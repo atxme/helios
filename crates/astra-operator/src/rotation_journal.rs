@@ -13,11 +13,12 @@
 //! The next vault, sealed like any vault, its credentials and relay, the signed
 //! transition and the result to deposit. **No private key in the clear.** The
 //! transition stays until the gateway confirms it: with no `--out` file, this is
-//! its only copy. Past `not_after` the gateway refuses it for good, and a new
-//! signature would be a new epoch, not this one. What is not public is the result
-//! token, a bearer credential for one deposit, and the sealed vault, so the file is
-//! as private as the vault beside it. `Debug` prints neither, which is what makes
-//! `{journal:?}` safe in a log.
+//! its only copy. Past `not_after` the gateway refuses it, and it is never signed
+//! again: a new signature would reuse an epoch Astra already holds, with other
+//! bytes, which is a conflict (`ROTATION-CERTIFICATS.md` §4.2). What is not public
+//! is the result token, a bearer credential for one deposit, and the sealed vault,
+//! so the file is as private as the vault beside it. `Debug` prints neither, which
+//! is what makes `{journal:?}` safe in a log.
 //!
 //! # The older records
 //!
@@ -928,7 +929,7 @@ pub enum ResumeStep {
     /// to choose.
     DomainConflict,
     /// `not_after` passed with the transition not on the gateway. It refuses it
-    /// from now on, and no repair exists (spec §5.4). Until then a late installation
+    /// from now on, and no repair exists (spec §0.10). Until then a late installation
     /// is still taken, past `activation_at`.
     InstallDeadlinePassed,
 }
