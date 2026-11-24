@@ -18,6 +18,12 @@ pub struct ClientTlsCaState {
 
 impl ClientTlsCaState {
     /// Installs a rotation of the client TLS anchor, authorized by `CA-PQ`.
+    ///
+    /// The eight arguments are the signed document, the anchors and epochs it
+    /// is checked against, the ledger, and the caller's install limit. They are
+    /// kept flat, as in the sibling `verify`, so that no caller can pass the
+    /// wrong anchor through a struct it built itself.
+    #[allow(clippy::too_many_arguments)]
     pub fn apply_transition(
         &mut self,
         transition: &ClientTlsCaTransition,
@@ -25,6 +31,7 @@ impl ClientTlsCaState {
         trust_domain_id: &TrustDomainId,
         ca_epoch: u64,
         ledger: &TrustLedger,
+        limit: InstallLimit,
         now_unix: u64,
     ) -> Result<InstallOutcome, CertificateError> {
         ledger.assert_not_revoked(&[transition.next_client_tls_ca_certificate.fingerprint()])?;
@@ -47,10 +54,13 @@ impl ClientTlsCaState {
             self.ca_tls_epoch,
             &self.active_client_tls_ca_certificate.fingerprint(),
         )?;
-        if now_unix >= transition.window.activation_at {
-            return Err(CertificateError::IllegalStateTransition(
-                "TLS CA rotation activates in the past",
-            ));
+        // After `verify`, as for the gateway's CA-PQ: only a genuine document
+        // reaches the limit.
+        if now_unix >= limit.instant(&transition.window) {
+            return Err(CertificateError::IllegalStateTransition(match limit {
+                InstallLimit::Activation => "TLS CA rotation activates in the past",
+                InstallLimit::Retirement => "TLS CA rotation retires in the past",
+            }));
         }
         self.next_client_tls_ca_certificate =
             Some(transition.next_client_tls_ca_certificate.clone());

@@ -76,6 +76,32 @@ pub enum InstallOutcome {
     AlreadyPresent,
 }
 
+/// The instant from which installing a CA transition is refused.
+///
+/// The same signed document has two honest uses. A gateway may still install
+/// it late, as long as its overlap has not closed: the window carries both
+/// anchors until `not_after`, and a gateway that was offline across
+/// `activation_at` must be able to take the successor in time. A client keeps
+/// refusing from activation, so its trust never moves before the fleet's own
+/// switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallLimit {
+    /// Refused once `now_unix >= activation_at`.
+    Activation,
+    /// Refused once `now_unix >= not_after`.
+    Retirement,
+}
+
+impl InstallLimit {
+    /// The first instant at which this limit refuses.
+    pub(crate) fn instant(self, window: &TransitionWindow) -> u64 {
+        match self {
+            Self::Activation => window.activation_at,
+            Self::Retirement => window.not_after,
+        }
+    }
+}
+
 mod astra;
 mod client_identity;
 mod gateway_identity;

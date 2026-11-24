@@ -60,8 +60,8 @@ use aether::certificates::{
     gateway::{GatewayIdentityTransition, GatewayTransitionAbort},
     state::{
         AstraIssuerState, AstraProfile, ClientCertificateState, ClientTlsCaState,
-        GatewayCertificateState, GatewayServiceRollback, InstallOutcome, PendingStageState,
-        RevocationTombstone, RevokedFamily, TrustLedger,
+        GatewayCertificateState, GatewayServiceRollback, InstallLimit, InstallOutcome,
+        PendingStageState, RevocationTombstone, RevokedFamily, TrustLedger,
     },
     status::CertificateServiceRollbackAuthorization,
     transport::{TrustUpdateChunk, TrustUpdateTransactionManifest},

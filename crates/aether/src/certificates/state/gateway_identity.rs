@@ -519,10 +519,14 @@ impl GatewayCertificateState {
     }
 
     /// Installs a CA rotation, keeping at most two anchors (spec §9.2).
+    ///
+    /// `limit` names how late this caller may still install it; see
+    /// [`InstallLimit`].
     pub fn apply_ca_transition(
         &mut self,
         transition: &CaTransition,
         ledger: &TrustLedger,
+        limit: InstallLimit,
         now_unix: u64,
     ) -> Result<InstallOutcome, CertificateError> {
         ledger.assert_not_revoked(&[transition.next_ca_fingerprint])?;
@@ -543,10 +547,13 @@ impl GatewayCertificateState {
             &self.trust_domain_id,
             self.ca_epoch,
         )?;
-        if now_unix >= transition.window.activation_at {
-            return Err(CertificateError::IllegalStateTransition(
-                "CA rotation activates in the past",
-            ));
+        // Checked after `verify`, so a refusal here is always for a document
+        // that is genuine: the limit only decides how late it may still land.
+        if now_unix >= limit.instant(&transition.window) {
+            return Err(CertificateError::IllegalStateTransition(match limit {
+                InstallLimit::Activation => "CA rotation activates in the past",
+                InstallLimit::Retirement => "CA rotation retires in the past",
+            }));
         }
         self.next_ca_public_key = Some(transition.next_ca_public_key.clone());
         self.next_ca_transition_fingerprint = Some(fingerprint);

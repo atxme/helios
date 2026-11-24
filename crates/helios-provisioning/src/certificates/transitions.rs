@@ -8,7 +8,7 @@
 use super::{
     CaTransition, CertificateError, CertificateRegistry, CertificateServiceRollbackAuthorization,
     Fingerprint, GatewayIdentityTransition, GatewayServiceRollback, GatewayTransitionAbort,
-    InstallOutcome, RegistryError,
+    InstallLimit, InstallOutcome, RegistryError,
 };
 
 impl CertificateRegistry {
@@ -17,7 +17,9 @@ impl CertificateRegistry {
     /// The state machine verifies it against the anchor this registry already
     /// pins — the outgoing `CA-PQ` authorises its successor, and the successor
     /// proves its own key — and refuses a second rotation while one is in
-    /// flight, or one whose activation is already in the past.
+    /// flight, or one already past `not_after`. A gateway may still take a
+    /// rotation whose activation has passed, because the overlap it carries
+    /// stays open until retirement.
     ///
     /// The anchor does **not** move here. Both are acceptable from
     /// `activation_at`, which is what [`RegistryState::client_leaf_issuers`](super::RegistryState::client_leaf_issuers)
@@ -30,9 +32,12 @@ impl CertificateRegistry {
     ) -> Result<InstallOutcome, RegistryError> {
         let mut state = self.state.clone();
         let ledger = state.ledger.clone();
-        let outcome = state
-            .gateway
-            .apply_ca_transition(transition, &ledger, now_unix)?;
+        let outcome = state.gateway.apply_ca_transition(
+            transition,
+            &ledger,
+            InstallLimit::Retirement,
+            now_unix,
+        )?;
         if matches!(outcome, InstallOutcome::Installed) {
             self.persist(state)?;
         }
