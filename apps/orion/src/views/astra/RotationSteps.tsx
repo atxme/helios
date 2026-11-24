@@ -30,11 +30,11 @@ import {
 import type { RotationStepContext } from './RotationsPanel'
 import { ArtifactDownloads } from './ArtifactDownloads'
 import {
-  INSTALL_DEADLINE_TO_CHECK,
   PROPOSED_TERMS,
   formatDate,
   formatDateTime,
   formatTime,
+  installLine,
   liveOperation,
   valueOf,
 } from './rotationRows'
@@ -301,13 +301,14 @@ function FollowUp({
     (!journal && status.operation === 'rotate_anchor' && !!manifest && !manifest.campaign)
 
   const incoming = manifest?.next_anchor_fingerprint || journal?.nextFingerprint || null
+  // With no journal written, the stage is what the journal would say: applied once something
+  // is deposited, or without a campaign once signed (nothing is deposited there).
+  const appliedWithoutJournal = withoutCampaign ? signed || deposited : deposited
+  const stage = journal ? journal.stage : appliedWithoutJournal ? 'applied' : 'signed'
   // From the journal and this clock alone: the resumption's own refusal is the dead end,
   // said by the ceremony.
-  const toCheck =
-    dates !== null &&
-    !installed &&
-    now >= dates.activationAt &&
-    status.refusal?.refusal !== 'install_deadline_passed'
+  const late = dates !== null && now >= dates.activationAt
+  const lateWarning = late && !installed && status.refusal?.refusal !== 'install_deadline_passed'
 
   return (
     <Box sx={{ mt: 1.25, pt: 1.25, borderTop: `1px solid ${RULE}` }}>
@@ -317,7 +318,7 @@ function FollowUp({
         <Step label="Installée sur la gateway" state={installed ? 'done' : 'todo'} />
         {!withoutCampaign && <Step label="Copie du coffre" state={copy} />}
       </Box>
-      {dates && !installed && (
+      {dates && !installed && !late && (
         <Typography sx={{ mt: 0.75, fontSize: 11.5, fontWeight: 600 }}>
           {`À installer avant le ${formatDateTime(dates.activationAt)}`}
         </Typography>
@@ -337,9 +338,12 @@ function FollowUp({
           </Typography>
         </Box>
       )}
-      {toCheck && (
+      {lateWarning && dates && (
         <Alert severity="warning" variant="outlined" sx={{ mt: 1, fontSize: 11.5 }}>
-          {INSTALL_DEADLINE_TO_CHECK}
+          {installLine(
+            { stage, activationAt: dates.activationAt, notAfter: dates.notAfter },
+            now,
+          )}
         </Alert>
       )}
     </Box>

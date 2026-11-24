@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gestureSentence, refusalSentence, refusalWithCut, retryLabel } from './OperatorCeremony'
+import { formatDateTime } from './astra/rotationRows'
 
 describe('refusalSentence for the acceptance', () => {
   it('names the consumed invitation and where to resume it', () => {
@@ -134,8 +135,8 @@ describe('refusalSentence for the issuer delegation', () => {
       /astra-signer/,
     )
     expect(refusalSentence({ refusal: 'gateway_names_no_anchor' }, journal)).toMatch(/CA-PQ/)
-    expect(refusalSentence({ refusal: 'install_deadline_passed' }, journal)).toMatch(
-      /^Délai dépassé le .*Intervention manuelle requise/,
+    expect(refusalSentence({ refusal: 'install_deadline_passed' }, journal)).toBe(
+      `Délai dépassé le ${formatDateTime(journal.notAfter)}. Intervention manuelle requise.`,
     )
   })
 

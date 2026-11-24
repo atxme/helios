@@ -10,9 +10,12 @@ import {
   vaultOverview,
 } from './rotationFixtures'
 import {
+  INSTALL_DEADLINE_TO_CHECK,
   allGreen,
   effectiveNow,
   expiringWorkstationWarnings,
+  formatDateTime,
+  installLine,
   journalLine,
   liveOperation,
   plainFingerprint,
@@ -515,10 +518,12 @@ describe('the stops', () => {
     expect(stopSentence('install_deadline_passed', journal)).toMatch(/Intervention manuelle requise/)
   })
 
-  it('an_install_deadline_gives_the_cut_date_apart_from_the_activation', () => {
+  it('an_install_deadline_gives_the_date_of_not_after_and_no_cut_date', () => {
     const sentence = stopSentence('install_deadline_passed', journal)
-    expect(sentence).toMatch(/Coupure le .*2027/)
-    expect(sentence).toMatch(/Intervention manuelle requise\.$/)
+    expect(sentence).toBe(
+      `Délai dépassé le ${formatDateTime(journal.notAfter)}. Intervention manuelle requise.`,
+    )
+    expect(sentence).not.toMatch(/Coupure/)
     expect(stopSentence('install_deadline_passed', null)).toBe(
       'Délai dépassé. Intervention manuelle requise.',
     )
@@ -599,24 +604,90 @@ describe('the journal line', () => {
     expect(line.text).toMatch(/^Rotation CA-PQ · à installer avant le /)
   })
 
-  it('past_the_activation_it_is_to_check_at_the_connection_and_not_a_dead_end', () => {
+  it('past_the_activation_the_install_is_late_and_not_a_dead_end', () => {
     const line = journalLine({ ...journal, activationAt: NOW - DAY }, NOW)
     expect(line.blocking).toBe(false)
-    expect(line.text).toBe('Rotation CA-PQ · Délai d’installation passé : à vérifier à la connexion')
+    expect(line.text).toBe(
+      `Rotation CA-PQ · Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}`,
+    )
   })
 
-  it('a_resumption_that_found_the_deadline_passed_is_blocking_with_the_cut_date', () => {
+  it('a_late_signed_journal_only_asks_to_be_checked', () => {
+    const line = journalLine({ ...journal, stage: 'signed', activationAt: NOW - DAY }, NOW)
+    expect(line.blocking).toBe(false)
+    expect(line.text).toBe(`Rotation CA-PQ · ${INSTALL_DEADLINE_TO_CHECK}`)
+  })
+
+  it('the_journal_line_follows_the_install_boundaries', () => {
+    const { activationAt, notAfter } = journal
+    expect(journalLine(journal, activationAt - 1).text).toMatch(/^Rotation CA-PQ · à installer avant le /)
+    expect(journalLine(journal, activationAt).text).toBe(
+      `Rotation CA-PQ · ${installLine(journal, activationAt)}`,
+    )
+    expect(journalLine(journal, notAfter - 1).text).toBe(
+      `Rotation CA-PQ · Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`,
+    )
+    expect(journalLine(journal, notAfter).text).toBe(`Rotation CA-PQ · ${INSTALL_DEADLINE_TO_CHECK}`)
+    expect(journalLine(journal, notAfter).blocking).toBe(false)
+  })
+
+  it('a_resumption_that_found_the_deadline_passed_is_blocking_with_the_date_of_not_after', () => {
     const line = journalLine({ ...journal, activationAt: NOW - DAY }, NOW, true)
     expect(line.blocking).toBe(true)
-    expect(line.text).toMatch(/^Délai dépassé le /)
-    expect(line.text).toMatch(/Coupure le /)
-    expect(line.text).toMatch(/Intervention manuelle requise/)
+    expect(line.text).toBe(
+      `Délai dépassé le ${formatDateTime(journal.notAfter)}. Intervention manuelle requise.`,
+    )
   })
 
   it('an_installed_rotation_only_awaits_its_copy', () => {
     const line = journalLine({ ...journal, kind: 'ca_tls', stage: 'installed' }, NOW - 400 * DAY)
     expect(line.blocking).toBe(false)
     expect(line.text).toBe('Rotation CA TLS · copie du coffre en attente')
+  })
+})
+
+describe('the install line', () => {
+  const timing = {
+    kind: 'ca_pq' as const,
+    stage: 'applied' as const,
+    activationAt: NOW,
+    notAfter: NOW + 30 * DAY,
+    nextFingerprint: 'aa',
+    offline: false,
+    withoutCampaign: false,
+  }
+  const late = `Installation en retard : possible jusqu’au ${formatDateTime(timing.notAfter)}`
+
+  it('is_late_from_activation_to_not_after_exclusive_for_an_accepted_or_applied_journal', () => {
+    for (const stage of ['accepted', 'applied'] as const) {
+      const journal = { ...timing, stage }
+      expect(installLine(journal, timing.activationAt)).toBe(late)
+      expect(installLine(journal, timing.notAfter - 1)).toBe(late)
+      expect(installLine(journal, timing.notAfter)).toBe(INSTALL_DEADLINE_TO_CHECK)
+    }
+  })
+
+  it('a_signed_journal_past_activation_only_asks_to_be_checked', () => {
+    const journal = { ...timing, stage: 'signed' as const }
+    expect(installLine(journal, timing.activationAt)).toBe(INSTALL_DEADLINE_TO_CHECK)
+    expect(installLine(journal, timing.notAfter - 1)).toBe(INSTALL_DEADLINE_TO_CHECK)
+    expect(installLine(journal, timing.notAfter)).toBe(INSTALL_DEADLINE_TO_CHECK)
+  })
+
+  it('the_resume_row_keeps_its_own_wording_before_activation_and_is_late_after_it', () => {
+    // An unread domain leaves the clock to this machine, the one the boundaries are set on.
+    const o = overview({
+      resumable: true,
+      journal: { ...timing, stage: 'accepted' as const },
+      domain: { state: 'unreachable' },
+    })
+    const resumeAt = (now: number) =>
+      rotationRows(o, now).find((candidate) => candidate.action === 'resume')?.state
+    expect(resumeAt(timing.activationAt - 1)).toBe(
+      `CA-PQ · Acceptée · installation avant le ${formatDateTime(timing.activationAt)}`,
+    )
+    expect(resumeAt(timing.activationAt)).toBe(`CA-PQ · Acceptée · ${late}`)
+    expect(resumeAt(timing.notAfter)).toBe(`CA-PQ · Acceptée · ${INSTALL_DEADLINE_TO_CHECK}`)
   })
 })
 
