@@ -426,6 +426,13 @@ fn install_transition_at(
     })
 }
 
+/// Whether a CA rotation was installed at or after its `activation_at`. Clients
+/// refuse a rotation from that instant, so a late install reaches only the
+/// clients that already hold it. A replay installs nothing and is not late.
+pub(crate) fn is_late_install(outcome: &InstallOutcome, now_unix: u64, activation_at: u64) -> bool {
+    matches!(outcome, InstallOutcome::Installed) && now_unix >= activation_at
+}
+
 /// Opens the registry for an **offline** operator command (spec §12.2).
 ///
 /// The console route goes through the running daemon, which already owns the

@@ -157,8 +157,19 @@ pub(crate) fn install_ca_transition(source: &Path) -> anyhow::Result<()> {
         "not after: {}",
         aether::display_time::format_paris_timestamp(transition.window.not_after)
     );
+    let late = crate::gateway_rotation::is_late_install(
+        &outcome,
+        now_unix,
+        transition.window.activation_at,
+    );
     match outcome {
         InstallOutcome::AlreadyPresent => info!("this rotation was already installed"),
+        InstallOutcome::Installed if late => warn!(
+            not_after = transition.window.not_after,
+            "CA-PQ rotation installed late: activation_at has passed, so clients refuse it from \
+             there and only a client that already holds it is unaffected; the outgoing anchor \
+             retires at not_after"
+        ),
         InstallOutcome::Installed => warn!(
             "CA-PQ rotation staged: both anchors verify from activation_at, and the outgoing one              is retired at not_after. Every client must have received this transition before that              date — one that has not is repaired by an operator, not by a late delivery"
         ),
@@ -247,8 +258,20 @@ pub(crate) fn install_client_tls_ca(source: &Path) -> anyhow::Result<()> {
         "not after: {}",
         aether::display_time::format_paris_timestamp(transition.window.not_after)
     );
+    let late = crate::gateway_rotation::is_late_install(
+        &outcome,
+        now_unix,
+        transition.window.activation_at,
+    );
     match outcome {
         InstallOutcome::AlreadyPresent => info!("this rotation was already installed"),
+        InstallOutcome::Installed if late => warn!(
+            not_after = transition.window.not_after,
+            "client TLS CA rotation installed late: activation_at has passed, so clients refuse it \
+             from there and only a client that already holds it is unaffected; the outgoing anchor \
+             retires at not_after; heliosd must restart to offer the next root, as the QUIC root set \
+             is read once at startup"
+        ),
         InstallOutcome::Installed => info!(
             "client TLS CA rotation staged: both chains are accepted from activation_at, and the \
              outgoing anchor retires at not_after"

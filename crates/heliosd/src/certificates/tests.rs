@@ -1850,6 +1850,55 @@ fn client_tls_ca_transition(
     use aether::certificates::window::TransitionWindow;
 
     let now = now_unix();
+    client_tls_ca_transition_within(
+        service,
+        signer,
+        TransitionWindow::new(now, now + 600, now + 900).expect("window"),
+    )
+}
+
+/// The window of a rotation that a gateway offline across `activation_at`
+/// installs late: activation has passed, retirement has not.
+fn late_window() -> aether::certificates::window::TransitionWindow {
+    let now = now_unix();
+    aether::certificates::window::TransitionWindow::new(now - 1_200, now - 60, now + 900)
+        .expect("late window")
+}
+
+/// A CA-PQ rotation of the fixture's anchor to a fresh successor, signed by
+/// both keys the way the companion does, over the given window.
+fn ca_pq_transition_within(
+    service: &CertificateService,
+    signer: &[u8],
+    window: aether::certificates::window::TransitionWindow,
+) -> aether::certificates::authority::CaTransition {
+    use aether::certificates::authority::CaTransition;
+
+    let (next_private, next_public) = generate_ml_dsa_87_keypair().expect("successor key");
+    let registry = service.registry.try_lock().expect("registry");
+    let state = registry.state();
+    CaTransition {
+        format_version: aether::certificates::CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: state.trust_domain_id,
+        current_ca_epoch: state.gateway.ca_epoch,
+        next_ca_epoch: state.gateway.ca_epoch + 1,
+        current_ca_fingerprint: state.gateway.current_ca_public_key.authority_fingerprint(),
+        next_ca_fingerprint: next_public.authority_fingerprint(),
+        next_ca_public_key: next_public,
+        window,
+        current_ca_signature: MlDsa87Signature::placeholder(),
+        next_ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(signer, &next_private)
+    .expect("sign both halves of the CA-PQ rotation")
+}
+
+/// The client CA-TLS rotation of `client_tls_ca_transition`, over a given window.
+fn client_tls_ca_transition_within(
+    service: &CertificateService,
+    signer: &[u8],
+    window: aether::certificates::window::TransitionWindow,
+) -> aether::certificates::authority::ClientTlsCaTransition {
     let registry = service.registry.try_lock().expect("registry");
     let active = registry
         .state()
@@ -1867,11 +1916,7 @@ fn client_tls_ca_transition(
             "successor",
         )
         .authority,
-        window: TransitionWindow {
-            not_before: now,
-            activation_at: now + 600,
-            not_after: now + 900,
-        },
+        window,
         ca_pq_signature: aether::certificates::encoding::MlDsa87Signature::placeholder(),
     }
     .sign(signer)
@@ -1955,6 +2000,69 @@ async fn client_tls_ca_install_replay_answers_already_present() {
 
     assert!(!first.already_present);
     assert!(replay.already_present);
+}
+
+/// A gateway offline across `activation_at` still takes the successor through
+/// the console. The first install is late; the replay is recognised as such.
+#[tokio::test]
+async fn a_late_client_tls_ca_transition_is_installed_through_the_tunnel() {
+    use helios_api::certificates::GatewayIdentityHandler;
+
+    let (service, _directory, private) = service_with_known_anchor();
+    let transition = client_tls_ca_transition_within(&service, &private, late_window());
+
+    let first = service
+        .install_client_tls_ca_transition(Box::new(transition.clone()))
+        .await
+        .expect("late install");
+    let replay = service
+        .install_client_tls_ca_transition(Box::new(transition))
+        .await
+        .expect("replay");
+
+    assert!(!first.already_present);
+    assert!(replay.already_present);
+}
+
+/// The CA-PQ twin of the late client TLS install: accepted through the
+/// console, replay answered as already present.
+#[tokio::test]
+async fn a_late_ca_transition_is_installed_through_the_tunnel() {
+    use helios_api::certificates::GatewayIdentityHandler;
+
+    let (service, _directory, private) = service_with_known_anchor();
+    let transition = ca_pq_transition_within(&service, &private, late_window());
+
+    let first = service
+        .install_ca_transition(Box::new(transition.clone()))
+        .await
+        .expect("late install");
+    let replay = service
+        .install_ca_transition(Box::new(transition))
+        .await
+        .expect("replay");
+
+    assert!(!first.already_present);
+    assert!(replay.already_present);
+}
+
+/// Only a fresh install at or after activation is late: a replay is not, and
+/// neither is an install still before its activation.
+#[test]
+fn only_a_fresh_install_at_or_after_activation_is_late() {
+    use aether::certificates::state::InstallOutcome::{AlreadyPresent, Installed};
+
+    assert!(!crate::gateway_rotation::is_late_install(
+        &Installed, 1_999, 2_000
+    ));
+    assert!(crate::gateway_rotation::is_late_install(
+        &Installed, 2_000, 2_000
+    ));
+    assert!(!crate::gateway_rotation::is_late_install(
+        &AlreadyPresent,
+        2_001,
+        2_000
+    ));
 }
 
 /// The console places both leaves on the calendar: the PQ expiry is carried
