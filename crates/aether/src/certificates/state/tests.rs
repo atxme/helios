@@ -1302,6 +1302,39 @@ mod gateway_machine {
             assert_eq!(gateway, before);
         }
 
+        /// The limit is checked after `verify`: a forged document at
+        /// `not_after` reports the forgery, not the retirement.
+        #[test]
+        fn a_forged_rotation_at_retirement_fails_verification_not_the_limit() {
+            let case = fresh_case();
+            let mut forged = case.transition.clone();
+            forged.next_ca_signature = MlDsa87Signature::placeholder();
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            let at_activation = gateway.apply_ca_transition(
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            );
+            let at_retirement = gateway.apply_ca_transition(
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                3_000,
+            );
+
+            assert!(at_retirement.is_err());
+            assert_ne!(
+                at_retirement,
+                Err(CertificateError::IllegalStateTransition(
+                    "CA rotation retires in the past"
+                ))
+            );
+            assert_eq!(at_retirement, at_activation);
+            assert_eq!(gateway, before);
+        }
+
         #[test]
         fn a_late_replay_is_already_present() {
             let case = fresh_case();
@@ -1485,6 +1518,7 @@ mod gateway_machine {
                 ),
                 Ok(InstallOutcome::Installed)
             );
+            assert_eq!(state.acceptable_anchors(2_001).len(), 2);
             assert!(!state.promote_if_due(2_999));
             assert_eq!(state.ca_tls_epoch, 1);
             assert!(state.promote_if_due(3_000));
@@ -1580,6 +1614,43 @@ mod gateway_machine {
                 Err(CertificateError::IllegalStateTransition(_))
             ));
             assert_eq!(state, before);
+        }
+
+        /// The limit is checked after `verify`: a forged document at
+        /// `not_after` reports the forgery, not the retirement.
+        #[test]
+        fn a_forged_rotation_at_retirement_fails_verification_not_the_limit() {
+            let ca_pq = keys();
+            let base = base();
+            let mut forged = rotation(&ca_pq, &base, 2);
+            forged.ca_pq_signature = MlDsa87Signature::placeholder();
+            let mut state = base.clone();
+            let at_activation = apply(
+                &mut state,
+                &ca_pq,
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            );
+            let at_retirement = apply(
+                &mut state,
+                &ca_pq,
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                3_000,
+            );
+
+            assert!(at_retirement.is_err());
+            assert_ne!(
+                at_retirement,
+                Err(CertificateError::IllegalStateTransition(
+                    "TLS CA rotation retires in the past"
+                ))
+            );
+            assert_eq!(at_retirement, at_activation);
+            assert_eq!(state, base);
         }
 
         #[test]

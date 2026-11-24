@@ -500,10 +500,16 @@ fn a_client_tls_ca_transition_past_not_after_writes_nothing() {
     let transition = client_tls_ca_transition(&fixture, 1, active, window());
     let before = std::fs::read(&fixture.registry.path).expect("registry bytes");
 
-    assert!(fixture
+    let error = fixture
         .registry
         .install_client_tls_ca_transition(&transition, 3_000)
-        .is_err());
+        .expect_err("a retired rotation is refused");
+    assert!(matches!(
+        error,
+        RegistryError::Certificate(CertificateError::IllegalStateTransition(
+            "TLS CA rotation retires in the past"
+        ))
+    ));
     assert_eq!(
         std::fs::read(&fixture.registry.path).expect("registry bytes"),
         before

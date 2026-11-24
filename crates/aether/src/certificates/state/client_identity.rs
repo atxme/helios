@@ -19,10 +19,10 @@ pub struct ClientTlsCaState {
 impl ClientTlsCaState {
     /// Installs a rotation of the client TLS anchor, authorized by `CA-PQ`.
     ///
-    /// The eight arguments are the signed document, the anchors and epochs it
-    /// is checked against, the ledger, and the caller's install limit. They are
-    /// kept flat, as in the sibling `verify`, so that no caller can pass the
-    /// wrong anchor through a struct it built itself.
+    /// The arguments are the signed document, the anchors and epochs it is
+    /// checked against, the ledger, the caller's install limit and the clock.
+    /// They are kept flat, as in the sibling `verify`, so that no caller can
+    /// pass the wrong anchor through a struct it built itself.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_transition(
         &mut self,
