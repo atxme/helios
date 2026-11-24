@@ -73,8 +73,8 @@ pub const DEFAULT_PREPARE_DAYS: u64 = 7;
 pub const DEFAULT_OVERLAP_DAYS: u64 = 30;
 pub const DEFAULT_CA_TLS_VALIDITY_DAYS: u64 = 1825;
 
-/// The gateway refuses a transition past `activation_at`, with no repair (§5.4),
-/// so the installation gets at least a day.
+/// Clients refuse a transition from `activation_at` on, so the workstations get at
+/// least a day to take it.
 const MIN_PREPARE_DAYS: u64 = 1;
 
 const DAY_SECS: u64 = 86_400;

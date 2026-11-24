@@ -13,10 +13,11 @@
 //! The next vault, sealed like any vault, its credentials and relay, the signed
 //! transition and the result to deposit. **No private key in the clear.** The
 //! transition stays until the gateway confirms it: with no `--out` file, this is
-//! its only copy, and past `activation_at` the vault cannot sign another. What
-//! is not public is the result token, a bearer credential for one deposit, and
-//! the sealed vault, so the file is as private as the vault beside it. `Debug`
-//! prints neither, which is what makes `{journal:?}` safe in a log.
+//! its only copy. Past `not_after` the gateway refuses it for good, and a new
+//! signature would be a new epoch, not this one. What is not public is the result
+//! token, a bearer credential for one deposit, and the sealed vault, so the file is
+//! as private as the vault beside it. `Debug` prints neither, which is what makes
+//! `{journal:?}` safe in a log.
 //!
 //! # The older records
 //!
@@ -872,9 +873,9 @@ pub struct ResumeFacts {
 
 /// `Tunnel::gateway_next_anchor` of the rotation's kind, as far as it is known.
 ///
-/// Three states because "no anchor" meant two things, and past `activation_at`
-/// each read as a transition lost for good: a gateway that was not asked, and one
-/// that has nothing to say.
+/// Three states because "no anchor" meant two things, and past `not_after` each
+/// read as a transition lost for good: a gateway that was not asked, and one that
+/// has nothing to say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GatewayAnchor {
     /// Not asked yet: [`ResumeStep::ReadGateway`] asks for it.
@@ -926,8 +927,9 @@ pub enum ResumeStep {
     /// adopted. Nothing is cleared and nothing moves: it is not for this machine
     /// to choose.
     DomainConflict,
-    /// `activation_at` passed with the transition not on the gateway. It refuses
-    /// it from now on, and no repair exists (spec §5.4).
+    /// `not_after` passed with the transition not on the gateway. It refuses it
+    /// from now on, and no repair exists (spec §5.4). Until then a late installation
+    /// is still taken, past `activation_at`.
     InstallDeadlinePassed,
 }
 
@@ -941,12 +943,14 @@ pub fn next_step(journal: &RotationJournal, facts: &ResumeFacts) -> ResumeStep {
             // Never the dead end: this says nothing of the transition, which the
             // gateway may well hold.
             GatewayAnchor::NotNamed => ResumeStep::GatewayOutdated,
-            // Checked before the clock: past `activation_at` the gateway refuses
-            // a first installation, but one it already holds is not lost.
+            // Checked before the clock: a transition the gateway already holds is not
+            // lost, whatever the date.
             GatewayAnchor::Named(anchor) if anchor == journal.next_anchor_fingerprint => {
                 ResumeStep::SendVaultCopy
             }
-            GatewayAnchor::Named(_) if facts.now >= journal.activation_at => {
+            // The gateway takes the transition until `not_after`, exclusive: past
+            // `activation_at` the installation is late, not refused.
+            GatewayAnchor::Named(_) if facts.now >= journal.not_after => {
                 ResumeStep::InstallDeadlinePassed
             }
             GatewayAnchor::Named(_) => ResumeStep::Install,
@@ -1501,16 +1505,23 @@ mod tests {
         );
     }
 
+    /// Past `activation_at` the gateway still takes the transition, up to `not_after`
+    /// (exclusive): a late installation is possible, and only `not_after` closes it.
     #[test]
-    fn applied_past_activation_and_not_on_the_gateway_is_a_dead_end() {
+    fn applied_late_installs_until_not_after() {
         let applied = journal(JournalStage::Applied);
         let elsewhere = GatewayAnchor::Named(Fingerprint::of(b"une autre"));
-        for now in [ACTIVATION, NOT_AFTER] {
+        for now in [ACTIVATION, NOT_AFTER - 1] {
             assert_eq!(
                 next_step(&applied, &with_gateway(now, elsewhere)),
-                ResumeStep::InstallDeadlinePassed
+                ResumeStep::Install,
+                "{now}"
             );
         }
+        assert_eq!(
+            next_step(&applied, &with_gateway(NOT_AFTER, elsewhere)),
+            ResumeStep::InstallDeadlinePassed
+        );
     }
 
     /// `gateway_next` is the next anchor, or the current one when nothing is in

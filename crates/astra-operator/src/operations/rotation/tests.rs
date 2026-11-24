@@ -1552,6 +1552,93 @@ fn a_refused_install_keeps_the_journal_and_a_second_look_finishes() {
     assert_eq!(step, ResumeStep::Finished);
 }
 
+/// Refused at `NOW`, the installation lands later, past `activation_at`: one
+/// installation, then the copy, with no key touched. It holds for both kinds, and for
+/// a journal with no campaign (CA-PQ only).
+#[test]
+fn a_late_resume_installs_and_finishes() {
+    for kind in [RotationKind::CaPq, RotationKind::CaTls] {
+        let domain = domain();
+        let mut journal = domain.signed(kind);
+        let remote = Remote::watching(&domain.path);
+        remote.install_refused.set(Some(503));
+        advance(&remote, &domain.path, &mut journal, NOW).expect_err("not installed");
+        remote.install_refused.set(None);
+        let (touches, calls) = (domain.touches(), remote.calls().len());
+        let late = journal.activation_at;
+
+        let step = advance(&remote, &domain.path, &mut journal, late).expect("resumed");
+
+        assert_eq!(step, ResumeStep::Finished, "{kind:?}");
+        let installs = remote.calls()[calls..]
+            .iter()
+            .filter(|call| call.starts_with("install"))
+            .count();
+        assert_eq!(installs, 1, "{kind:?}");
+        assert_eq!(domain.touches(), touches, "{kind:?}");
+        assert_eq!(domain.journal_on_disk(), None, "{kind:?}");
+    }
+
+    let domain = domain();
+    let mut signed = domain.signed(RotationKind::CaPq);
+    without_origin(&domain);
+    // Applying moves the relay to the one the journal carries: none of it names an origin.
+    if let Some(next) = signed.next.as_mut() {
+        next.handoff.astra_authority_url = None;
+    }
+    let mut journal = RotationJournal {
+        without_campaign: true,
+        deposit: None,
+        stage: JournalStage::Accepted,
+        ..signed
+    };
+    rotation_journal::save(&rotation_journal::path_beside(&domain.path), &journal).expect("saved");
+    let remote = WithoutCampaign {
+        outgoing: journal.transition.outgoing_anchor_fingerprint(),
+        next: journal.next_anchor_fingerprint,
+        installs: Cell::new(0),
+        reads: Cell::new(0),
+        refuse_installs: Cell::new(true),
+        identity: gateway_names(&domain.path),
+    };
+    let touches = domain.touches();
+    advance(&remote, &domain.path, &mut journal, NOW).expect_err("not installed");
+    remote.refuse_installs.set(false);
+    let late = journal.activation_at;
+
+    let step = advance(&remote, &domain.path, &mut journal, late).expect("resumed");
+
+    assert_eq!(step, ResumeStep::Finished, "without a campaign");
+    assert_eq!(remote.installs.get(), 1);
+    assert_eq!(domain.touches(), touches);
+    assert_eq!(domain.journal_on_disk(), None);
+}
+
+/// The gateway refuses the installation at `activation_at` (409): the call fails, the
+/// journal stays on disk at `Applied`, and the look sends one installation, no loop.
+#[test]
+fn a_late_install_refused_by_the_gateway_keeps_the_journal() {
+    let domain = domain();
+    let mut journal = domain.signed(RotationKind::CaTls);
+    let remote = Remote::watching(&domain.path);
+    remote.install_refused.set(Some(409));
+    advance(&remote, &domain.path, &mut journal, NOW).expect_err("not installed");
+    let kept = domain.journal_on_disk();
+    let calls = remote.calls().len();
+    let late = journal.activation_at;
+
+    advance(&remote, &domain.path, &mut journal, late).expect_err("refused again");
+
+    let installs = remote.calls()[calls..]
+        .iter()
+        .filter(|call| call.starts_with("install"))
+        .count();
+    assert_eq!(installs, 1, "one installation per look");
+    assert_eq!(journal.stage, JournalStage::Applied);
+    assert_eq!(domain.journal_on_disk(), kept);
+    assert_eq!(domain.journal_on_disk().as_ref(), Some(&journal));
+}
+
 /// Refused at `Signed` only: the deposit is what got refused, and a read that
 /// says Astra holds it after all means the answer was lost.
 #[test]
@@ -1844,15 +1931,15 @@ fn a_failed_gateway_read_is_an_error_and_not_a_deadline() {
 }
 
 #[test]
-fn past_activation_and_not_on_the_gateway_stops_with_the_journal() {
+fn past_not_after_and_not_on_the_gateway_stops_with_the_journal() {
     let domain = domain();
     let mut journal = domain.signed(RotationKind::CaPq);
     let remote = Remote::watching(&domain.path);
     remote.install_refused.set(Some(503));
     assert!(advance(&remote, &domain.path, &mut journal, NOW).is_err());
-    let past_activation = journal.activation_at;
+    let past_not_after = journal.not_after;
 
-    let step = advance(&remote, &domain.path, &mut journal, past_activation).expect("advanced");
+    let step = advance(&remote, &domain.path, &mut journal, past_not_after).expect("advanced");
 
     assert_eq!(step, ResumeStep::InstallDeadlinePassed);
     assert_eq!(domain.journal_on_disk().as_ref(), Some(&journal));
@@ -2287,7 +2374,7 @@ fn a_journal_stuck_on_the_gateway_is_never_promoted() {
         assert_eq!(journal.stage, JournalStage::Applied);
         remote.install_refused.set(None);
         *remote.gateway_anchor.borrow_mut() = read;
-        let at = if late { journal.activation_at } else { NOW };
+        let at = if late { journal.not_after } else { NOW };
         assert_eq!(
             advance(&remote, &domain.path, &mut journal, at).expect("stopped"),
             stop
@@ -2652,12 +2739,12 @@ fn resume_dead_ends_fail_safely_and_repeatedly() {
     }
     assert_eq!(domain.touches(), touches);
 
-    // Past the activation, and still not installed.
+    // Past `not_after`, and still not installed.
     let domain = domain_with_install_refused();
     let (mut journal, remote) = domain.1;
-    let activation = journal.activation_at;
+    let not_after = journal.not_after;
     for _ in 0..2 {
-        let step = advance(&remote, &domain.0.path, &mut journal, activation).expect("stopped");
+        let step = advance(&remote, &domain.0.path, &mut journal, not_after).expect("stopped");
         assert_eq!(step, ResumeStep::InstallDeadlinePassed);
         assert!(domain.0.journal_on_disk().is_some());
     }
@@ -2753,6 +2840,8 @@ struct WithoutCampaign {
     next: Fingerprint,
     installs: Cell<u32>,
     reads: Cell<u32>,
+    /// Refuses the installation with a 503, as a gateway out of reach does.
+    refuse_installs: Cell<bool>,
     identity: GatewayIdentityRead,
 }
 
@@ -2783,6 +2872,9 @@ impl RotationRemote for WithoutCampaign {
     }
 
     fn install_ca_transition(&self, _: &CaTransition) -> Result<()> {
+        if self.refuse_installs.get() {
+            return Err(admin_refusal(503, None));
+        }
         self.installs.set(self.installs.get() + 1);
         Ok(())
     }
@@ -2825,6 +2917,7 @@ fn advance_without_campaign_finishes_without_the_copy() {
         next: journal.next_anchor_fingerprint,
         installs: Cell::new(0),
         reads: Cell::new(0),
+        refuse_installs: Cell::new(false),
         identity: gateway_names(&domain.path),
     };
 
@@ -2910,6 +3003,7 @@ fn advance_without_campaign_stops_when_the_relay_names_an_origin() {
         next: journal.next_anchor_fingerprint,
         installs: Cell::new(0),
         reads: Cell::new(0),
+        refuse_installs: Cell::new(false),
         identity: gateway_names(&domain.path),
     };
     let mut held = journal.clone();
@@ -2962,6 +3056,7 @@ fn without_campaign_remote(identity: GatewayIdentityRead) -> WithoutCampaign {
         next: identity.ca_pq_fingerprint,
         installs: Cell::new(0),
         reads: Cell::new(0),
+        refuse_installs: Cell::new(false),
         identity,
     }
 }
