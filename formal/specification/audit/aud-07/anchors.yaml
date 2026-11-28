@@ -16,10 +16,6 @@
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [61, 61]
   quote: lease signée de 24 heures au plus, puis purge atomique si Orion n'a pas committé le grant
-- id: R-DEC-EXPIRED
-  file: docs/specification/ROTATION-CERTIFICATS.md
-  lines: [68, 68]
-  quote: une leaf expirée reste refusée par la négociation
 - id: R-DEC-RENEW
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [67, 67]
@@ -392,6 +388,10 @@
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [2979, 2980]
   quote: 'lever `revoked` : seule une réadmission explicite crée une nouvelle admission.'
+- id: R-ORD-INTRO
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2985, 2987]
+  quote: ni l'instant où un slot devient `next`; toute divergence avec les sections
 - id: R-ORD-GW5
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [2997, 2999]
@@ -508,6 +508,10 @@
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [3295, 3298]
   quote: chevauchements. Le listener de négociation charge au démarrage la CA
+- id: R-IMPL-GWLOAD
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3753, 3758]
+  quote: parce que la feuille en service est descellée une fois et tenue pour la vie
 - id: R-IMPL-GWRESTART
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [3756, 3758]
@@ -556,10 +560,6 @@
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [500, 502]
   quote: n'accuse pas, est renvoyée à la gateway par le balayage périodique, jusqu'à
-- id: R-PQ-TWOCA-HVLT
-  file: docs/specification/ROTATION-CERTIFICATS.md
-  lines: [64, 64]
-  quote: clés maîtresses `CA-PQ` et `CA-TLS` dans un coffre HVLT chiffré
 - id: R-VAULT-GW
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [97, 99]
@@ -876,6 +876,94 @@
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [4392, 4393]
   quote: '**La co-implantation lie les disponibilités.** Une panne disque de la gateway'
+- id: R-GW-SAME
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1144, 1145]
+  quote: La gateway ne traite pas les empreintes TLS et PQ comme deux ensembles
+- id: R-TEST-MIXED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4124, 4124]
+  quote: '- refus de tous les couples mixtes TLS/PQ entre générations clientes ;'
+- id: R-TEST-PSKTRAFFIC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4293, 4294]
+  quote: '- rotation cliente sous trafic, sans changement de clé WireGuard ni du PSK'
+- id: R-EMERG
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3730, 3732]
+  quote: 'ce document exact. Il est **servi immédiatement** : il n''y a plus d''identité'
+- id: R-EMERG-I
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3723, 3725]
+  quote: Le motif `emergency_replacement` de §6.1 est livré, et avec lui la sortie
+- id: R-TRANS-FIELDS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1403, 1406]
+  quote: '| `next_gateway_tls_certificate` | DER complet, facultatif si TLS ne change pas |'
+- id: R-TRANS-ACTIVE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1403, 1406]
+  quote: '| `active_gateway_certificate_fingerprint` | empreinte PQ active attendue |'
+- id: R-SM-ASTRA-PLANS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1543, 1543]
+  quote: une fois ; Astra planifie ce redémarrage sans en changer l'ordre de sûreté.
+- id: R-LIM-ORDER
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4346, 4348]
+  quote: ordonner et observer le redémarrage ; elle ne le supprime pas.
+- id: R-OPERATOR-GESTE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3948, 3950]
+  quote: '- **Le redémarrage après une bascule** reste un geste opérateur, par décision'
+- id: R-STATUS-EXPIRED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2358, 2358]
+  quote: '`pending_commit`, `overlap`, `promoted`, `expired`, `revoked` |'
+- id: R-VAULT-NEVER
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [98, 99]
+  quote: 'déchiffrée : le compagnon de signature opérateur ouvre le coffre localement à'
+- id: R-OLD-LIMIT2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [459, 459]
+  quote: '`not_after` à la re-délégation, l''émission en ligne d''Astra est refusée ;'
+- id: R-WIN-ORD
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1220, 1220]
+  quote: 'Tout objet de transition ordinaire contient :'
+- id: R-COMMIT-REC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1738, 1738]
+  quote: expirée, Orion le remet à Astra avec l'opération YubiKey encore valide ; Astra
+- id: R-STAGE-AUTH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1609, 1609]
+  quote: '|| trust_domain_id:16 || ca_epoch:u64 || ca_tls_epoch:u64'
+- id: V-HOTRELOAD
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [482, 482]
+  quote: L'admission, le chargement initial et le hot-reload refusent les doublons en
+- id: V-T-CAP
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [755, 755]
+  quote: '| retrait ferme par échéance | à 24 heures ou 100 Gio, sans grâce supplémentaire |'
+- id: V-REL-SER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1123, 1123]
+  quote: Le traitement prend le sérialiseur générationnel du pair défini au §11.1 et
+- id: V-PLANCHER-RELU
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1539, 1539]
+  quote: les PSK courants sont relus sous le sérialiseur du slot ; les attentes de
+- id: C-IDE04
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [253, 253]
+  quote: Le certificat PQ vérifie la version, le rôle, la série, l'ancre, l'identité liée, la fenêtre de validité et la forme des clés.
+- id: A-HIST
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [456, 457]
+  quote: propriétés ; elle n'appelle jamais le validateur du chemin de négociation en
 - id: A-GW-AUTH
   file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
   lines: [889, 890]
