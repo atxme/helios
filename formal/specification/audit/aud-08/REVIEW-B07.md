@@ -143,3 +143,59 @@ Exigences §11.1, §11.2, §11.3, §12.2, §12.4, §12.5 relues avec porteur ide
 ## 10. Périmètre NON couvert
 
 `H/candidate.rs` et `H/identity.rs` (non relus : cycle de vie des certificats), `H/origin.rs` (seulement `tunnel_renewal_allowed`), `H/server.rs` hors 40-52, 136-142, 180-217 ; `A/endpoint.rs`, `A/client.rs`, `A/rate_limit.rs`, `A/lib.rs` (constantes seules) ; `release` (`H/protocol.rs:684-817`, survolé) ; `defguard_wireguard_rs`, `helios_api::require_peer`, noyau et WireGuard-NT ; `O/reload.rs`, `O/commands.rs` (grep et 281-288 seulement) ; `C/config.rs` hors `save_*` ; contrat §14 et §1-§10 (index `clauses-01-10.yaml` non rouvert, sauf C-05.3-12, C-06.1-12, C-06.1-13, C-06.2-01) ; `formal/ACCEPTANCE-CRITERIA.md` non rouvert ; 123 des 143 tests et 95 des 125 fonctions non relus ; aucune exécution.
+
+## Contre-revue des corrections (commit 2148ebe8)
+
+Méthode : fast-forward vers `2148ebe8`, relecture du diff `86a4a11f..2148ebe8`, code et contrat rouverts aux lignes citées (pas le récit du producteur). Script relancé : `functions=128 transitions=27 await_points=73 discarded=37 anchors_checked=644`, `ERRORS: 0`. Tout est par lecture ; rien n'a été exécuté.
+
+**Script, deux nouveaux contrôles, altérations sur copie** : (1) couverture des `.await` : `line: 228` des `discarded_awaits` changé en 229 donne 2 erreurs (« await neither in await_points nor in discarded_awaits: A/server.rs:228 » et « entry is not an await line: 229 ») ; AP-70 déplacé de 87 à 88 donne 2 erreurs ; (2) ancres contrat : `§11.2:1584-9999` donne 1 erreur (« outside NEGOCIATION-DE-CLE-V5.md »). Limites inchangées : bornes seulement, aucune sémantique de `role`, `locks`, fenêtres, gardes ; une ancre contrat dans les bornes mais fausse passe.
+
+### État de mes constats
+- B-1 (D-06) : corrigé. D-06 réécrit, `order_at_commit` n=10, T-26, AP-32 disent « aucune restauration du slot lisible » ; relu : `H/transaction.rs:553-556`, `H/protocol.rs:603-621`, `A/server.rs:580-583` concordent.
+- B-2 (D-07) : corrigé. Écart retiré, §8 et `order_at_commit` n=8 citent `C/private_file.rs:99-100,176-186` ; **mais** la transition T-13 (`code-map-gateway.yaml:3146`) garde « whether it syncs to disk is not visible in the files read » : contradiction interne (voir N-1).
+- B-3 (R-02) : corrigé (D-25 ; AP-31 : « DROP … slot still Preparing{tx} … restored » ; AP-32 distingue DROP et `Err`).
+- B-4 (R-01) : corrigé. Table §3 relue dans les deux sens, 9 causes du contrat (1639-1646, 1649) toutes portées aux lignes citées (`A/server.rs:537-541,548-566,554-558`, `H/protocol.rs:489-514,531-546,585-591`, `H/transaction.rs:893-901`, `O/data_plane.rs:360-371`) ; sens inverse : RNG, ML-KEM, réponse, pose, lecture `after`, slot déplacé, 2e verrou, destruction (y compris après signature), refus avant réservation : complet à ma lecture.
+- C-1 : corrigé (D-01 fusionne D-02 ; D-04, D-08, D-18 resserrés ; D-09 prérequis ajouté). D-10 : voir ci-dessous.
+- C-2 : corrigé. AP-70 à AP-73 (`H/protocol.rs:87,89,162,169`, garde armée avant 513, slot non réservé) exacts ; 37 `discarded_awaits` relus ligne à ligne (9 `client.rs`, 14 `A/server.rs`, 8 `H/protocol.rs`, 3 `H/server.rs`, 3 `H/transaction.rs`) : raisons exactes (par ex. 413 second `challenge_request`, 426 version, 758 appel `release_owned_slot`, 351/397 verrous du registre emboîtés dans AP-70/AP-73).
+- C-3 : corrigé (D-26, D-28 ; `F-o-install_peer_psk` 276-381, `F-o-observe_peer_handshake` 52-65 ; aussi `F-af-short_type_name`).
+- C-4 : corrigé (AP-55 à AP-60 distinguent attente de verrou et écriture backend ; AP-57 et AP-60 citent l'écriture en vol).
+- C-5 : partiel. « sans test dédié » corrigé ; deux `exercises` faux vidés (`[]`) au lieu d'être remplacés par la fonction réellement appelée (`ClientMessage` serde, `static_psk_commitment`) : honnête mais la couverture de ces tests n'est plus tracée (mineur). `calls` : 25 fonctions tirées (graine 20261203), chaque appel ajouté retrouvé dans le corps, aucun appel mappé manquant ; 44 champs `calls` et 16 `tests` modifiés, `transitions` seulement T-10 et T-26 (effets).
+
+### Verdict par écart (relu code et contrat)
+- D-01 : confirmé par lecture (`H/protocol.rs:532-536`, §11.2:1601-1606 ; 1602 « valeur brute » conforme).
+- D-03 : confirmé ; chaîne §5 exacte (359, 374-424, `H/transaction.rs:608,609,469,472`, `O/data_plane.rs:345,358`, 531) ; liste « à observer sur cible » pertinente (rekey ≈120 s, résolution de `last_handshake`, témoin négatif, `configure_peer`).
+- D-04 : confirmé, resserré correctement (`active` proxy, comparaison 560 tardive).
+- D-05 : confirmé (644 ; §11.2:1596 contre §11.1:1521).
+- D-06 : confirmé (ambigu, effet corrigé).
+- D-08 : confirmé, resserré (`replay_set` 202-209, éviction 300-304 vérifiée).
+- D-09 : confirmé (prérequis authentification complète, `A/server.rs:490,521`).
+- D-10 : confirmé par lecture, et **je rétracte mon « exagéré »**. C-06.1-13 (`clauses-01-10.yaml:2976-2983`, §6.1:918-919) : « la consommation et la décision d'acceptation sont la même opération, sous le même verrou » ; §13:2265 place la consommation en dernier avec la réservation. Le code consomme en `A/server.rs:455` (`take`, 655) avant `validate` (474) et avant `prepare` : ce n'est pas « la même opération ». Mon argument (aucun second consommateur, règle 7 tenue) porte sur l'effet, pas sur la lettre de la clause ; le producteur a raison de garder l'écart, en précisant que l'effet est borné.
+- D-18 : confirmé (surplus ; §11.1:1556).
+- D-21 : confirmé (`H/protocol.rs:531`, §11.3:1644, §13:2328-2332).
+- D-24 : confirmé (table dans les deux sens).
+- D-25 : confirmé (586 puis 603/606, `A/transaction.rs:103-123`, §11.2:1617).
+- D-26 : confirmé (`H/transaction.rs:566-576`, `A/transaction.rs:94`) ; renvoi `H/protocol.rs:210-218` à ±1 ligne de 209-217.
+- D-27 : confirmé (567-581, 695-698, 761-764).
+- D-28 : confirmé (`O/data_plane.rs:293-304`) ; nature « ambigu » discutable (porteur trouvé, plutôt traçabilité) : à resserrer en « porteur identifié ».
+- D-29 : confirmé (`A/server.rs:562-565`).
+- D-30 : confirmé (`H/transaction.rs:585-587,635`).
+
+### Nouveaux constats
+- Bloquant : aucun.
+- À corriger N-1 : `code-map-gateway.yaml:3146` (T-13) : « whether it syncs to disk is not visible in the files read (definition in crates/aether not read) » contredit §8, `order_at_commit` n=8 et le retrait de D-07 ; un modèle qui lit T-13 hérite de l'ancien doute.
+- À corriger N-2 : D-28 classé `ambigu` sans ambiguïté exposée ; D-12 garde « D-13 retiré » dans le corps, acceptable, mais la table §13 devrait nommer D-28 comme porteur, non comme écart.
+- Mineur : T-26 emploie « lisible » pour « lisible par lecture » (formulation) ; `exercises: []` pour deux tests (C-5) ; ancres abrégées `ht:`/`hp L` toujours non résolues par le script ; les `discarded_awaits` ne sont validés que comme lignes `await` (la raison n'est pas contrôlable).
+
+### Périmètre encore non couvert
+Inchangé : `H/candidate.rs`, `H/identity.rs`, `A/endpoint.rs`, `A/rate_limit.rs`, `defguard_wireguard_rs`, noyau et WireGuard-NT, `O/reload.rs`, `O/commands.rs` (sauf 281-288), contrat §14 et §1-§10 (hors quatre clauses), 14 `exercises` corrigés non tous relus (2 vérifiés), fonctions non échantillonnées non relues, tout comportement d'exécution.
+
+### Réserves pour l'aval (modèles TLA+ B29 à B31, RUST-03, RUST-04, RUST-08, CMP-05)
+- Ne pas modéliser la preuve de handshake comme séquence monotone : D-01, D-03 ; le modèle doit représenter `Option<SystemTime>` et l'intervalle 359 → 345 avec l'ancien PSK actif, et traiter l'issue comme à observer sur cible.
+- Génération : deux incréments par transaction (D-05) et incrément après écriture backend (D-27).
+- Rollback : cause fermée §11.3 contre causes du code (D-24) ; destruction de future après signature qui restaure (D-25) ; échec de restauration sans reprise (D-26) ; un `Err` du 2e verrou ne restaure pas (D-06).
+- Consommation du challenge hors décision (D-10) et rejeu d'identifiant qui déclenche le rollback d'une autre connexion (D-09).
+- Dry-run : tout `confirm` refusé (D-22). Disque : synchronisation lue (`private_file.rs`), garanties du système de fichiers hors lecture.
+- Ne pas déduire une conformité du Rust de ces correspondances.
+
+### AVIS FINAL : accepté avec réserves listées
+Les quatre bloquants B-1 à B-4 et les constats « à corriger » sont corrigés ; reste à traiter N-1 (T-13 périmé) et N-2 avant consommation par l'aval, sans impact sur le reste de la carte.
