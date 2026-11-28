@@ -157,6 +157,11 @@ tasks:
     Versions, empreintes, prérequis, limites de calcul et procédure de reproduction par outil, à
     partir de l’image .devcontainer/formal-v5 et de la sortie de verify-tools
   write_scope: formal/governance/tools-pin/
+  status: accepted
+  accepted_scope: >-
+    Inventaire, tests de fumée positifs et négatifs et validateur remis en B02 et reproduits par Fable
+    (pas de revue indépendante). Empreinte de l'image non relevée (docker absent du conteneur), pire cas
+    mémoire à deux exécutions lourdes non atteint, push indisponible.
 - id: AUD-01
   phase: '01'
   title: Relever les clauses du contrat v5

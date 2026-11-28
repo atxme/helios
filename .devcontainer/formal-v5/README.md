@@ -80,6 +80,11 @@ Engine dans WSL) et VS Code avec l’extension Dev Containers, ou la CLI
   définis dans l’image. Sans eux : `unable to locate file: prelude.maude`,
   puis `Parse error`, ou `commitBuffer: invalid argument`. Ne pas les
   écraser dans un script.
+- **Pas de `-Xmx` en argument de `tlc`** : l’enveloppe le rejette
+  (`unrecognized option`). Régler le tas par `TLC_JAVA_OPTS`. Fixer aussi
+  `-workers` et `-N` : `nproc` rend 20 pour un quota de 16 cœurs.
+- **Le RSS de Tamarin dépasse `-M8G`** (jusqu’à 8,75 Gio mesurés en B02) :
+  compter 9 Gio par exécution Tamarin sous le plafond du conteneur.
 - UPPAAL est absent (licence). Le temps se modélise en TLA+ discret (TLC,
   Apalache) ou en automates temporisés avec TChecker.
 
