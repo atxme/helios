@@ -742,7 +742,7 @@ batches:
   - Producteur Sonnet
   reads: Sources primaires ML-KEM, HKDF et WireGuard.
   note: Peut s’exécuter dès B02 si une fenêtre a de la marge.
-  status: in_progress
+  status: done
 - id: B51
   title: ML-KEM, HKDF et PSK
   tasks:

@@ -926,6 +926,11 @@ tasks:
   - GOV-APPROVAL
   deliverable: Corpus primaire et carte des notions de sécurité
   write_scope: formal/models/composition/cmp-01/
+  status: delivered
+  accepted_scope: >-
+    Corpus de 47 sources remis en B50 (17 consultées, 24 au résumé seulement, 5 non consultées, 1
+    introuvable). Contrôle de Fable limité aux identifiants et aux citations des sources texte ; pas de
+    revue indépendante spécialisée. Lecture intégrale des sources ePrint à faire en CMP-02.
 - id: CMP-02
   phase: '07'
   title: Relier ML-KEM, HKDF et PSK Helios
