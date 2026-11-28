@@ -55,8 +55,8 @@ clauses:
   section: '1'
   lines: [348, 349]
   quote: slot `PresharedKey` du pair WireGuard, puis se tait.
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: gateway
   summary: Le port de négociation prépare le slot `PresharedKey` du pair WireGuard, puis se tait.
   refs: []
@@ -115,8 +115,8 @@ clauses:
   section: '1'
   lines: [359, 360]
   quote: connexion d'Orion. Orion conserve `classic` pour joindre directement un hôte
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: orion
   summary: Orion conserve `classic` pour joindre directement un hôte WireGuard générique qui ne sert pas Helios.
   refs: []
@@ -492,8 +492,8 @@ clauses:
   section: '3.2'
   lines: [460, 460]
   quote: Chaque pair est identifié par sa clé publique WireGuard Curve25519.
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: both
   summary: Chaque pair est identifié par sa clé publique WireGuard Curve25519.
   refs: []
@@ -1376,8 +1376,8 @@ clauses:
   section: '4.1'
   lines: [603, 603]
   quote: Le `release` ne passe pas dans cette trame QUIC. Son corps JSON signé traverse
-  kind: prohibition
-  modality: must-not
+  kind: definition
+  modality: is
   actor: orion
   summary: Le `release` ne passe pas dans la trame QUIC.
   refs: []
@@ -2018,8 +2018,8 @@ clauses:
   section: '4.4'
   lines: [721, 723]
   quote: '[ADR-002](../adr/ADR-002-SIGNATURES-PQ.md) : Ed25519 **et** ML-DSA-65, trousseau'
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: n/a
   summary: Les signatures d'artefacts éditeur restent Ed25519 et ML-DSA-65, trousseau compilé, `REQUIRED_ALGS` inchangé.
   refs: []
@@ -2380,7 +2380,7 @@ clauses:
   obligations: [VIE-06]
 - id: C-04.5-30
   section: '4.5'
-  lines: [773, 775]
+  lines: [771, 774]
   quote: c'est l'âge au-delà duquel, dans ce dépôt, un handshake ne prouve plus rien. La
   kind: definition
   modality: is
@@ -3090,8 +3090,8 @@ clauses:
   section: '6.2'
   lines: [941, 942]
   quote: Le cache de 4096 identifiants de transaction est **conservé**, mais il change de
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: gateway
   summary: Le cache de 4096 identifiants de transaction est conservé, mais n'est plus une propriété de sécurité.
   refs: []
@@ -3100,8 +3100,8 @@ clauses:
   section: '6.2'
   lines: [942, 944]
   quote: évidente et l'écarte tôt, ce qui économise une vérification ML-DSA-87. Sa perte
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: gateway
   summary: Le cache détecte une répétition évidente et l'écarte tôt, ce qui économise une vérification ML-DSA-87.
   refs: []
@@ -3303,12 +3303,13 @@ clauses:
   section: '7.1'
   lines: [986, 986]
   quote: La gateway ne vérifie **pas** que `client_nonce` n'a jamais été vu. C'est
-  kind: prohibition
-  modality: must-not
+  kind: definition
+  modality: is
   actor: gateway
   summary: La gateway ne vérifie pas que `client_nonce` n'a jamais été vu (choix délibéré).
   refs: []
   obligations: [FRA-02, CLE-02]
+  note: 'Constat de conception déclaré (« C''est délibéré », l. 986) sur ce que la gateway ne fait pas ; le contrat n''emploie aucun « doit » ni « ne doit pas » : classé `is`.'
 - id: C-07.1-19
   section: '7.1'
   lines: [987, 990]
@@ -3527,7 +3528,7 @@ clauses:
   obligations: [FIL-03]
 - id: C-07.2-18
   section: '7.2'
-  lines: [1031, 1032]
+  lines: [1030, 1032]
   quote: légitime ; elle n'est jamais ramenée silencieusement à une borne. Orion refuse
   kind: prohibition
   modality: must-not
@@ -3662,8 +3663,8 @@ clauses:
   section: '7.5'
   lines: [1075, 1075]
   quote: Le `release` n'est pas un message de l'ALPN public. Orion l'envoie avant
-  kind: prohibition
-  modality: must-not
+  kind: definition
+  modality: is
   actor: both
   summary: Le `release` n'est pas un message de l'ALPN public.
   refs: []
@@ -3981,7 +3982,7 @@ clauses:
   lines: [1132, 1132]
   quote: 'Les statuts HTTP sont bornés et ne révèlent jamais l''état du slot :'
   kind: security-claim
-  modality: must-not
+  modality: is
   actor: gateway
   summary: Les statuts HTTP du `release` sont bornés et ne révèlent jamais l'état du slot.
   refs: []
@@ -4146,9 +4147,20 @@ clauses:
   kind: prohibition
   modality: must-not
   actor: orion
-  summary: 'Sans `heliosd_url` valide, aucun renouvellement n''est tenté : l''échéance mène au chemin de reconnexion existant.'
+  summary: Sans `heliosd_url` valide, aucun renouvellement n'est tenté.
   refs: []
   obligations: [VIE-01, VIE-03]
+- id: C-07.6-24
+  section: '7.6'
+  lines: [1164, 1165]
+  quote: '  `heliosd_url` valide, aucun renouvellement n''est tenté : l''échéance mène au'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Sans `heliosd_url` valide, l'échéance mène au chemin de reconnexion existant.
+  refs: []
+  obligations: [VIE-01, VIE-03]
+  note: ajoutée après revue B03
 - id: C-07.6-07
   section: '7.6'
   lines: [1166, 1167]
@@ -4961,8 +4973,8 @@ clauses:
   section: '9.1'
   lines: [1393, 1393]
   quote: 'La v5 remplace l''empreinte par un engagement lié à la transaction :'
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: both
   summary: La v5 remplace l'empreinte `SHA-256(static_psk)` par un engagement lié à la transaction.
   refs: []
@@ -5127,8 +5139,8 @@ clauses:
   section: '9.2'
   lines: [1430, 1430]
   quote: 6. les deux parties obtiennent le même secret de 32 octets ;
-  kind: ordering
-  modality: must
+  kind: definition
+  modality: is
   actor: both
   summary: 'Étape 6 : les deux parties obtiennent le même secret de 32 octets.'
   refs: []
@@ -5137,8 +5149,8 @@ clauses:
   section: '9.2'
   lines: [1431, 1431]
   quote: 7. les deux parties dérivent le PSK WireGuard.
-  kind: ordering
-  modality: must
+  kind: definition
+  modality: is
   actor: both
   summary: 'Étape 7 : les deux parties dérivent le PSK WireGuard.'
   refs: []

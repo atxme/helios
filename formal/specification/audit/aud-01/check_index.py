@@ -56,6 +56,8 @@ for path in paths:
             err("%s: %s cannot have modality is" % (cid, c["kind"]))
         if c["kind"] == "prohibition" and c["modality"] != "must-not":
             err("%s: prohibition must have modality must-not" % cid)
+        if c["kind"] == "security-claim" and c["modality"] != "is":
+            err("%s: security-claim must have modality is" % cid)
         for key, allowed in (("kind", KINDS), ("modality", MODS), ("actor", ACTORS)):
             if c[key] not in allowed:
                 err("%s: bad %s %r" % (cid, key, c[key]))

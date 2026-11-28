@@ -43,7 +43,7 @@ intégralement : lignes 338 à 1508 (`## 1.` à la fin de `## 10.`). Toutes les 
 2. Pour retrouver une clause depuis un énoncé : repérer la section (titres `##`/`###`), filtrer `section` dans le YAML, puis lire `summary` ; `lines` donne l'intervalle exact dans le contrat à la baseline (`git show fced071d:docs/specification/NEGOCIATION-DE-CLE-V5.md`).
 3. `quote` est un extrait verbatim d'une seule ligne comprise dans `lines` : il permet de rechercher la clause par grep dans le contrat. Quand la clause est une ligne de tableau, `quote` est la ligne du tableau.
 4. Un intervalle `lines` peut chevaucher celui d'une clause voisine : une phrase portant plusieurs exigences indépendantes a été scindée en plusieurs clauses qui partagent des lignes (et parfois la même `quote`).
-5. Modalités (règle révisée après la revue B03) : `must` / `must-not` quand le texte prescrit ou interdit, y compris par un présent de l'indicatif à valeur normative (« la gateway refuse », « n'est jamais ») ; `is` est réservé aux définitions, paramètres, formats et constats (dont les `security-claim`) ; aucune `requirement` n'est en `is` et toute `prohibition` est en `must-not` (contrôlé par le script) ; un énoncé qui mêle une partie positive et une négation prescriptive est scindé. En cas de doute réel, la modalité la plus faible est retenue (parfois avec reclassement en `definition`) et une `note` le dit. `kind: ordering` est en `must`.
+5. Modalités (convention de lecture exacte) : `must` / `must-not` signifient « présent normatif du contrat » : l'énoncé prescrit ou interdit un comportement, une valeur ou un format, que le contrat emploie une forme impérative (« doit », « interdit ») ou un indicatif à valeur normative (« la gateway refuse », « n'est jamais »). `must` ne signifie donc pas « formulation impérative » ; un lot aval qui filtre sur la modalité doit le savoir. `is` est réservé aux définitions, paramètres, formats et constats ou descriptions de conception, et à tous les `security-claim` (revendications, jamais `must`/`must-not`, contrôlé par le script). Aucune `requirement` n'est en `is` et toute `prohibition` est en `must-not` (contrôlé). Un énoncé qui mêle une partie positive et une négation prescriptive est scindé. En cas de doute réel, la modalité la plus faible est retenue (souvent avec reclassement en `definition`) et une `note` le dit. `kind: ordering` est en `must`. `should` n'est jamais utilisé (le contrat n'a pas de « devrait ») ; `may` n'apparaît que pour les « peut » / « admis » du contrat (3 entrées).
 6. `refs` ne contient que les renvois `§N` littéralement présents dans les lignes de la clause (calculés mécaniquement).
 7. `obligations` est une PROPOSITION de rattachement au catalogue (section `## Obligations` de `VERIFICATION-FORMELLE-NEGOCIATION-V5.md`) ; elle n'est ni validée ni exhaustive ; les identifiants `HYP-*` et `MEN-*` n'ont pas été rattachés.
 8. `note` consigne des faits (ambiguïté, quantificateur implicite, terme non défini, tension apparente, valeur répétée) sans arbitrage ; les points transversaux sont numérotés au §4 ci-dessous.
@@ -53,11 +53,11 @@ intégralement : lignes 338 à 1508 (`## 1.` à la fin de `## 10.`). Toutes les 
 ## 2. Statistiques (sortie du script, telle quelle)
 
 ```text
-clauses: 534
-by section: 1=31, 2.1=8, 2.2=8, 3.1=1, 3.2=4, 3.3=9, 3.4=38, 4.1=39, 4.2=17, 4.3=39, 4.4=10, 4.5=46, 5.1=4, 5.2=8, 5.3=17, 6.1=23, 6.2=4, 7.1=24, 7.2=18, 7.3=2, 7.4=3, 7.5=46, 7.6=23, 8=33, 8.1=3, 8.2=3, 8.3=2, 8.4=7, 9=6, 9.1=19, 9.2=10, 10=11, 10.1=4, 10.2=14
-by kind: assumption=2, definition=66, error=23, format=84, ordering=16, parameter=90, prohibition=60, rationale-only=16, requirement=140, security-claim=34, state=3
+clauses: 535
+by section: 1=31, 2.1=8, 2.2=8, 3.1=1, 3.2=4, 3.3=9, 3.4=38, 4.1=39, 4.2=17, 4.3=39, 4.4=10, 4.5=46, 5.1=4, 5.2=8, 5.3=17, 6.1=23, 6.2=4, 7.1=24, 7.2=18, 7.3=2, 7.4=3, 7.5=46, 7.6=24, 8=33, 8.1=3, 8.2=3, 8.3=2, 8.4=7, 9=6, 9.1=19, 9.2=10, 10=11, 10.1=4, 10.2=14
+by kind: assumption=2, definition=78, error=23, format=84, ordering=14, parameter=90, prohibition=57, rationale-only=16, requirement=134, security-claim=34, state=3
 quotes under 30 chars (entire short line): 19
-scope lines 338-1508: non-blank covered 847/948 = 89.3%
+scope lines 338-1508: non-blank covered 846/948 = 89.2%
 uncovered ranges over 25 lines: none
 WARN C-10.1-01: no significant summary word found in lines 1458-1458
 warnings: 1
@@ -66,11 +66,12 @@ errors: 0
 
 ## 3. Lignes sans clause et justification
 
-Aucune plage de plus de 25 lignes consécutives n'est non couverte. Les lignes non vides non couvertes (101 sur 948) sont toutes sans contenu normatif propre :
+Aucune plage de plus de 25 lignes consécutives n'est non couverte. Les lignes non vides non couvertes (102 sur 948) sont toutes sans contenu normatif propre :
 
 - titres de section et de sous-section (`##`, `###`, `####`) : 338, 408, 410, 425, 444, 446, 458, 470, 489, 542, 544, 606, 631, 706, 733, 804, 806, 821, 845, 882, 884, 906 (« Règles normatives : » est une amorce), 939, 949, 951, 1002, 1037, 1053, 1067, 1150, 1195, 1253, 1274, 1300, 1319, 1351, 1364, 1369, 1384, 1421, 1437, 1455, 1466 ;
 - en-têtes et séparateurs de tableaux : 343-344, 353-354, 448-449, 495-496, 546-547, 592-593, 608-609, 735-736, 854-855, 963-964, 997-998, 1014-1015, 1134-1135, 1197-1198, 1215-1216, 1489-1490 ;
 - balises de blocs de code (` ``` `) : 679, 687, 813, 825, 827, 829, 831, 833, 835, 837, 839, 895, 904, 1078, 1081, 1102, 1240, 1395, 1406, 1457, 1460, 1468, 1479 ;
+- fin de renvoi sans énoncé propre : 775 (« [§12.4](…) dit pourquoi. ») ;
 - amorces de listes sans énoncé propre : 412 (« Le protocole fournit : »), 427 (« Le protocole ne fournit pas : »), 1444 (« Soit : »).
 
 Les blocs de code et exemples sont couverts par une clause de format (JSON des enveloppes 5.2, structure des messages, octets signés 8.1 à 8.4, engagement 9.1, `salt`/`info` 10.1-10.2) ; aucun exemple n'a été écarté. Aucune plage n'a été jugée « justification pure » : les paragraphes de justification qui énoncent une contrainte ou une revendication ont été relevés (`kind: rationale-only`, 16 clauses).
@@ -140,7 +141,7 @@ Renvois présents dans le périmètre (ligne : cible) : l. 433 : §12.5 ; l. 437
 - Pas d'inventaire des énoncés des lignes 1-337 (listés au §5 seulement).
 - Les rattachements `obligations` sont des propositions ; les obligations `HYP-*` et `MEN-*` du catalogue n'ont pas été rapprochées ; `ENR-04` (hors §1-§10) n'apparaît dans aucune clause ; `VIE-08` est proposée sur C-01-22 et C-07.6-01 depuis la revue de §1-§10.
 - Aucune revue indépendante ; les résumés n'ont été relus que par le producteur (contrôle mécanique des citations et des ancres seulement).
-- Les modalités `should` et `may` sont peu utilisées : le contrat emploie surtout l'indicatif ; les « peut » du contrat (par exemple l. 376, 655) sont codés `may`.
+- Modalités : `should` n'est jamais utilisé et `may` ne l'est que 3 fois (convention au §1.5) ; les constats de conception sont en `is`.
 - Les clauses de forme (`format`) des structures binaires résument les champs ; l'ordre exact des octets signés est celui du bloc cité (lignes `lines`), non recopié intégralement dans `quote`.
 
 ## 8. Corrections après revue (REVIEW-B03.md, « accepté sous corrections »)
@@ -182,3 +183,11 @@ Les ids existants sont inchangés ; les 32 clauses ajoutées portent `note: ajou
 **Plages non lues par la revue** (338-387, 413-424, 471-487, 1001-1012, 1038-1052, 1150-1175, 1195-1212, 1238-1287, 1313-1337) : relues contre le contrat ; défauts trouvés et corrigés : « jamais « nettoyé » » (l. 383) isolé en C-01-31 ; clé WireGuard de la requête jamais clé de recherche en 7.6 (l. 1169-1170) isolée en C-07.6-23 ; clôture de la connexion QUIC après commit en 7.6 (l. 1187-1188) isolée en C-07.6-21 ; « interdit/jamais » du JSON signé (l. 1208-1209) isolé en C-08-32. Aucune autre omission trouvée.
 
 **Contestations** : seulement M10 (ci-dessus). Les deux ambiguïtés manquantes (port 8080 ; référence d'horloge) sont les points 31 et 32 du §4. Réserve : la couverture par ligne reste gonflée par les intervalles qui se chevauchent (constat de la revue, non corrigeable sans changer le critère).
+
+**Contre-revue (4107cf27, dernier tour)** : décisions par id, relues contre le contrat.
+- N1 (constats, fonctions décrites ou choix de conception, donc `is`) : C-06.2-01 (« il change de statut », l. 941-942) `definition`/`is` ; C-06.2-02 (« détecte… écarte tôt », l. 942-943) `definition`/`is` ; C-07.5-33 `security-claim`/`is` (revendication « ne révèlent jamais », l. 1132) ; C-04.1-37 (« ne passe pas dans cette trame », l. 603) `definition`/`is` ; C-07.5-46 `definition`/`is` ; C-07.1-18 (« ne vérifie pas… C'est délibéré », l. 986) `definition`/`is` avec note : choix de conception déclaré, aucun « doit / ne doit pas ».
+- N2 (descriptions sans prescription, donc `is`/`definition`) : C-04.4-05 (« restent régies »), C-09.1-08 (« remplace l'empreinte »), C-09.2-07 et C-09.2-08 (résultats d'étapes, `ordering` reclassés `definition`), C-01-12 (« Orion conserve `classic` »), C-03.2-01 (« est identifié »), C-01-06 (« prépare… puis se tait »). Aucun n'est resté en `must`.
+- Cohérence : contrôle ajouté au script (un `security-claim` doit être en `is`) ; aucune autre entrée concernée.
+- N3 : C-07.6-06 réduite à la partie négative (aucun renouvellement sans `heliosd_url` valide) ; ajout C-07.6-24 (`requirement`/`must`, « l'échéance mène au chemin de reconnexion existant », note « ajoutée après revue B03 »).
+- N4 : C-04.5-30 `lines` [771, 774] (jeton `HANDSHAKE_STALE_AFTER_SECS`) ; C-07.2-18 `lines` [1030, 1032] (`[1, 45]`).
+- N5 : phrase sur `should`/`may` harmonisée (§1.5 et §7). Le compte est maintenant de 535 clauses.
