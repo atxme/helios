@@ -42,9 +42,9 @@ batches:
   reads: Contrat v5 §1 à §10.
   note: Produit l’index des clauses avec ancres de lignes, réutilisé par tous les batches suivants à la
     place du contrat complet.
-  status: in_progress
-- id: B04
-  title: Inventaire des clauses, seconde moitié
+  status: done
+- id: B04a
+  title: Inventaire des clauses, sections 11 à 15
   tasks:
   - AUD-01
   after:
@@ -52,8 +52,20 @@ batches:
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
-  reads: Contrat v5 §11 à §22 et index produit par B03.
-  note: Clôt AUD-01.
+  reads: Contrat v5 §11 à §15 et index produit par B03.
+  note: Scindé de B04 après B03 (une moitié du contrat a demandé trois tours de revue).
+  status: in_progress
+- id: B04b
+  title: Inventaire des clauses, sections 16 à 22 et préambule
+  tasks:
+  - AUD-01
+  after:
+  - B03
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Contrat v5 §16 à §22, lignes 1 à 337 (statut, §0) et index produit par B03.
+  note: Clôt AUD-01 avec B04a.
   status: planned
 - id: B05
   title: Amendements et couverture du §17
@@ -61,7 +73,8 @@ batches:
   - AUD-02
   - AUD-03
   after:
-  - B04
+  - B04a
+  - B04b
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
@@ -111,7 +124,8 @@ batches:
   - AUD-05
   - AUD-06
   after:
-  - B04
+  - B04a
+  - B04b
   - B05
   agents:
   - Producteur Sonnet
@@ -140,7 +154,8 @@ batches:
   - SPEC-EVENTS
   - SPEC-STATE
   after:
-  - B04
+  - B04a
+  - B04b
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
@@ -152,7 +167,8 @@ batches:
   - SPEC-ADVERSARY
   - SPEC-HYPOTHESES
   after:
-  - B04
+  - B04a
+  - B04b
   - B06
   - B09
   agents:

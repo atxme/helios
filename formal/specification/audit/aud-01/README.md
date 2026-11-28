@@ -50,6 +50,14 @@ intégralement : lignes 338 à 1508 (`## 1.` à la fin de `## 10.`). Toutes les 
 9. Les lignes de tableau de moins de 30 caractères (19 cas, voir la sortie du script) ont pour `quote` la ligne entière : aucune citation de 30 caractères n'existe sur une seule ligne ; le script les accepte uniquement quand la ligne entière est plus courte que 30 caractères. Le tableau 3.1 (7 lignes courtes) forme une seule clause.
 10. Contrôle : `python3 formal/specification/audit/aud-01/check_index.py [répertoire ou fichiers]` depuis la racine du dépôt (schéma, ids, ordre des débuts de lignes, bornes, citation littérale à la baseline, section, cohérence kind/modality, avertissements de lien summary/lines, statistiques, couverture). Les ids ajoutés après revue prennent le prochain numéro libre de leur sous-section : l'ordre des ids peut différer de l'ordre des lignes, le fichier est trié par lignes. Le YAML a été produit par un générateur local non versionné ; seul le YAML fait foi.
 
+**Réserves de la revue (avis final, `REVIEW-B03.md`), à appliquer par tout lot aval.**
+Ne jamais filtrer sur `must` seul : une entrée `is` de `kind` `parameter`,
+`format`, `definition`, `state` ou `ordering` peut porter une valeur ou un
+comportement contractuel. Relire le contrat avant de conclure à l'absence
+d'exigence pour C-01-06, C-01-12, C-04.4-05, C-09.1-08 et C-09.2-08. Environ
+20 % des entrées n'ont subi que les contrôles mécaniques. Le champ
+`obligations` reste une proposition.
+
 ## 2. Statistiques (sortie du script, telle quelle)
 
 ```text
