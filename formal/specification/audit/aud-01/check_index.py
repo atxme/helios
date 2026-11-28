@@ -11,7 +11,15 @@ KINDS = {"requirement", "prohibition", "parameter", "format", "ordering", "state
 MODS = {"must", "must-not", "should", "may", "is"}
 ACTORS = {"gateway", "orion", "both", "operator", "backend", "astra", "adversary", "n/a"}
 FIELDS = ["id", "section", "lines", "quote", "kind", "modality", "actor", "summary", "refs", "obligations"]
-ID_RE = re.compile(r"^C-(\d{2})(\.\d+)?-(\d{2,})$")
+ID_RE = re.compile(r"^C-(\d{2}|P)(\.\d+)?-(\d{2,})$")
+# Sections: "P" = preamble (lines before the first numbered heading), then "0", "1", ... as in the contract.
+ORDER = ["P"] + [str(i) for i in range(0, 100)]
+
+
+def idpre(sec):
+    top, _, rest = sec.partition(".")
+    return (top if top == "P" else top.zfill(2)) + ("." + rest if rest else "")
+
 errors, warns = [], []
 err = errors.append
 
@@ -23,7 +31,7 @@ if src and src[-1] == "":
 N = len(src)
 
 # Section owning each line, from numbered ## / ### headings only.
-sec_of, cur, head_line = {}, None, {}
+sec_of, cur, head_line = {}, "P", {"P": 1}
 for i, ln in enumerate(src, 1):
     m = re.match(r"^(##|###) (\d+(?:\.\d+)?)[. ]", ln)
     if m:
@@ -44,10 +52,13 @@ for path in paths:
                 err("%s: missing field %s" % (cid, f))
         if any(f not in c for f in FIELDS):
             continue
+        if not isinstance(c["section"], str):
+            err("%s: section must be a quoted string, got %r (write section: '0', not 0)" % (cid, c["section"]))
+            continue
         m = ID_RE.match(cid)
         if not m:
             err("%s: malformed id" % cid)
-        elif not isinstance(c["section"], str) or c["section"].split(".")[0].zfill(2) + (c["section"][len(c["section"].split(".")[0]):]) != cid[2:].rsplit("-", 1)[0]:
+        elif not isinstance(c["section"], str) or idpre(c["section"]) != cid[2:].rsplit("-", 1)[0]:
             err("%s: id does not match section %r" % (cid, c["section"]))
         if cid in ids:
             err("%s: duplicate id" % cid)
@@ -87,17 +98,17 @@ for path in paths:
         words = set(re.findall(r"\w{5,}", c["summary"].lower())) if isinstance(c["summary"], str) else set()
         if words and not any(w in " ".join(src[a - 1:b]).lower() for w in words):
             warns.append("%s: no significant summary word found in lines %d-%d" % (cid, a, b))
-        tops.add(int(c["section"].split(".")[0]))
+        tops.add(c["section"].split(".")[0])
         clauses.append(c)
 
 print("clauses: %d" % len(clauses))
 by_sec = collections.Counter(c["section"] for c in clauses)
-print("by section:", ", ".join("%s=%d" % (k, by_sec[k]) for k in sorted(by_sec, key=lambda s: [int(x) for x in s.split(".")])))
+print("by section:", ", ".join("%s=%d" % (k, by_sec[k]) for k in sorted(by_sec, key=lambda s: [ORDER.index(s.split(".")[0])] + [int(x) for x in s.split(".")[1:]])))
 print("by kind:", ", ".join("%s=%d" % kv for kv in sorted(collections.Counter(c["kind"] for c in clauses).items())))
 print("quotes under 30 chars (entire short line): %d" % sum(len(c["quote"]) < 30 for c in clauses))
 if tops:
-    lo = head_line[str(min(tops))]
-    nxt = head_line.get(str(max(tops) + 1), N + 1)
+    lo = head_line[min(tops, key=ORDER.index)]
+    nxt = head_line.get(ORDER[ORDER.index(max(tops, key=ORDER.index)) + 1], N + 1)
     scope = [i for i in range(lo, nxt) if src[i - 1].strip()]
     cov = set(i for c in clauses for i in range(c["lines"][0], c["lines"][1] + 1))
     print("scope lines %d-%d: non-blank covered %d/%d = %.1f%%" % (lo, nxt - 1, len([i for i in scope if i in cov]), len(scope), 100.0 * len([i for i in scope if i in cov]) / len(scope)))
