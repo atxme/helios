@@ -27,8 +27,8 @@ batches:
   agents:
   - Producteur Sonnet
   reads: '`APPROVAL.md`, `ACCEPTANCE-CRITERIA.md`.'
-  runs: Installations et tests de fumée de chaque outil, sous plafond mémoire.
-  note: Travail surtout shell. Kani peut être reporté à B40 si son installation dépasse la fenêtre.
+  runs: verify-tools et tests de fumée de chaque outil de l’image, sous plafond mémoire.
+  note: Les outils sont déjà dans l’image du conteneur ; le batch les vérifie et enregistre empreintes et plafonds.
   status: planned
 - id: B03
   title: Inventaire des clauses, première moitié

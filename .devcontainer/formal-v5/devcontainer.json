@@ -1,0 +1,23 @@
+{
+  "name": "Helios formal v5",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "."
+  },
+  "runArgs": [
+    "--memory=24g",
+    "--memory-swap=25g",
+    "--cpus=16",
+    "--init"
+  ],
+  "mounts": [
+    "source=helios-formal-claude,target=/home/vscode/.claude,type=volume",
+    "source=helios-formal-artifacts,target=/home/vscode/.cache/helios-formal,type=volume",
+    "source=helios-formal-cargo-target,target=/home/vscode/.cache/helios-target,type=volume"
+  ],
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "HELIOS_FORMAL_ARTIFACTS": "/home/vscode/.cache/helios-formal"
+  },
+  "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.cache && verify-tools"
+}

@@ -20,6 +20,8 @@ organise la construction des modèles, les preuves et leur validation.
 - [Sémantique commune](specification/MODEL-SEMANTICS.md) et
   [contrats d'interface](specification/INTERFACE-CONTRACTS.md) — propositions
   à valider avant les modèles.
+- [Conteneur d’exécution](../.devcontainer/formal-v5/README.md) — outils
+  épinglés, ressources et lancement pour la personne qui exécute.
 - [Autorisation initiale](governance/gov-approval/APPROVAL.md) — moyens,
   plafonds, outils, cibles et budget en vigueur pour la campagne.
 - [Décisions](governance/DECISIONS.md) et

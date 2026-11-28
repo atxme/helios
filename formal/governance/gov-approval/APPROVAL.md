@@ -25,15 +25,19 @@ Toute modification de ce document passe par le responsable humain.
 La campagne s’exécute sur la **machine d’un collaborateur du responsable
 humain**, sous WSL2, avec le compte Claude de ce collaborateur. C’est
 l’environnement prévu. État annoncé au lancement : 20 cœurs, 30 Go de RAM,
-813 Go libres. `TOOLS-PIN` relève et enregistre l’état exact.
+813 Go libres. La campagne tourne dans le conteneur
+[`.devcontainer/formal-v5`](../../../.devcontainer/formal-v5/README.md), qui
+épingle tous les outils. `TOOLS-PIN` relève et enregistre l’état exact et
+l’empreinte de l’image.
 
 Sous WSL2, la VM entière peut s’arrêter sans trace OOM si la mémoire
-engagée dépasse sa limite. Les plafonds sont donc appliqués par l’OS et
-non laissés aux outils.
+engagée dépasse sa limite. Le conteneur est donc limité à 24 Gio et
+16 cœurs, et chaque exécution lourde reçoit en plus son propre plafond.
 
 | Ressource | Plafond |
 | --- | --- |
-| Mémoire par exécution lourde (Tamarin, Maude, ProVerif, TLC, Apalache, TChecker, Kani) | 8 Gio, par `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=1G` ou, sans systemd, `prlimit --as`. |
+| Mémoire du conteneur | 24 Gio et 16 cœurs (`runArgs` du devcontainer). |
+| Mémoire par exécution lourde | 8 Gio : Tamarin `+RTS -M8G -RTS`, TLC et Apalache `-Xmx8g` (JVM), ProVerif, TChecker et Kani `prlimit --as=8589934592`. Pas de `prlimit --as` pour Tamarin, dont le runtime GHC réserve un grand espace d’adressage. |
 | Exécutions lourdes simultanées | 2. |
 | Fils par exécution | 8. |
 | Durée d’une exécution notée | 4 h, avec point de réévaluation à 1 h. |
@@ -42,9 +46,10 @@ non laissés aux outils.
 
 ## Outils
 
-- Installation en espace utilisateur, versions épinglées par `TOOLS-PIN` :
-  **autorisée** pour Tamarin, Maude, ProVerif, TLC, Apalache, TChecker et
-  Kani. Leur absence au lancement est attendue.
+- Tamarin, Maude, ProVerif, TLC, Apalache, TChecker et Kani sont fournis
+  par l’image du conteneur, épinglés par version et empreinte. Une mise à
+  jour de l’image est **autorisée** si `TOOLS-PIN` la justifie, avec la
+  nouvelle empreinte et les résultats à réexaminer.
 - UPPAAL : **non disponible**, aucune licence. `TIM-00` choisit par propriété
   entre le temps discret en TLA+, vérifié avec TLC ou Apalache, et les
   automates temporisés libres de TChecker. Le choix et ses limites de

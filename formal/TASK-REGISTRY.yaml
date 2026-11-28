@@ -38,6 +38,7 @@ governance:
   - formal/governance/DECISIONS.md
   - formal/governance/OPEN-QUESTIONS.md
   - formal/governance/checkpoints/
+  - .devcontainer/formal-v5/
   proposals_integrated_after_gate:
     AUD-GATE:
     - formal/specification/NORMATIVE-COVERAGE.md
@@ -142,7 +143,9 @@ tasks:
   title: Figer les chaînes de vérification
   depends_on:
   - GOV-APPROVAL
-  deliverable: Versions, empreintes, prérequis, limites de calcul et procédure de reproduction par outil
+  deliverable: >-
+    Versions, empreintes, prérequis, limites de calcul et procédure de reproduction par outil, à
+    partir de l’image .devcontainer/formal-v5 et de la sortie de verify-tools
   write_scope: formal/governance/tools-pin/
 - id: AUD-01
   phase: '01'

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Prints every tool version of the formal campaign image. TOOLS-PIN keeps
+# this output, with the image digest, as the reference for later runs.
+set -uo pipefail
+
+status=0
+check() {
+    local name="$1"
+    shift
+    local output
+    if output="$("$@" 2>&1)"; then
+        printf '%-12s %s\n' "$name" "$(printf '%s\n' "$output" | grep -m1 -E '[0-9]+\.[0-9]+' || printf '%s' "$output" | head -n1)"
+    else
+        printf '%-12s FAILED: %s\n' "$name" "$(printf '%s' "$output" | head -n1)"
+        status=1
+    fi
+}
+
+check tamarin   tamarin-prover --version
+check maude     maude --version
+check proverif  proverif -help
+check tlc       bash -c 'java -cp /opt/tla/tla2tools.jar tlc2.TLC -version 2>&1 | head -n1'
+check apalache  apalache-mc version
+check tchecker  tck-reach -h
+check java      java -version
+check rustc     rustc --version
+check kani      cargo kani --version
+check claude    claude --version
+# Tamarin depends on Maude, the locale and its prelude: prove a trivial lemma.
+smoke_dir="$(mktemp -d)"
+cat > "$smoke_dir/smoke.spthy" <<'SPTHY'
+theory Smoke
+begin
+rule A: [ Fr(~k) ] --[ S(~k) ]-> [ Out(~k) ]
+lemma ex: exists-trace "Ex k #i. S(k) @ i"
+end
+SPTHY
+if tamarin-prover --prove "$smoke_dir/smoke.spthy" 2>&1 | grep -q 'ex (exists-trace): verified'; then
+    printf '%-12s %s\n' "smoke" "tamarin proof OK"
+else
+    printf '%-12s %s\n' "smoke" "FAILED: tamarin could not prove a trivial lemma"
+    status=1
+fi
+rm -rf "$smoke_dir"
+exit "$status"
