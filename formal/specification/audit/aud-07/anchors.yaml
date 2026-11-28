@@ -1,0 +1,1042 @@
+# AUD-07 : ancres citées par AUD-07.md. Lignes relatives à la baseline fced071d8946c6a9c04ce050b06a9d36b11aafc3
+# (fichiers formal/* absents de la baseline : tête de campagne 83a0221e).
+- id: R-DEC-WIN
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [58, 58]
+  quote: '`not_before < activation_at < not_after`, chevauchement limité à 30 jours'
+- id: R-DEC-PROFILE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [56, 56]
+  quote: certificat actif et certificat suivant, jamais davantage
+- id: R-DEC-ANTIRB
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [59, 59]
+  quote: génération `u64` strictement séquentielle et persistée avant activation
+- id: R-DEC-STAGE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [61, 61]
+  quote: lease signée de 24 heures au plus, puis purge atomique si Orion n'a pas committé le grant
+- id: R-DEC-RENEW
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [67, 67]
+  quote: déclenchement automatique à 80 % exact de la validité écoulée
+- id: R-DEC-GWID
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [53, 53]
+  quote: clé publique WireGuard et `server_name`, tous deux inchangés pendant une rotation
+- id: R-DEC-GWTLS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [55, 55]
+  quote: une transition peut remplacer TLS, PQ ou les deux atomiquement
+- id: R-ANCHOR-OOB
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [553, 554]
+  quote: À l'enrôlement initial, Orion confirme hors bande l'empreinte de `CA-PQ`, puis
+- id: R-ANCHOR-NOUNK
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [559, 560]
+  quote: Un objet de mise à jour ne peut jamais apporter à la fois une CA inconnue et la
+- id: R-GW-FIELDS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [547, 548]
+  quote: Un objet dont l'un des trois premiers champs diffère du profil est refusé avant
+- id: R-GW-STATE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1045, 1070]
+  quote: 'active_gateway_tls_certificate: DerCertificate,'
+- id: R-GW-STATE-FP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1063, 1066]
+  quote: 'next_gateway_certificate_fingerprint: Option<[u8; 32]>,'
+- id: R-GW-TWO
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1080, 1081]
+  quote: ouverte d'empreintes. Pendant une transition, Orion accepte au plus deux leafs
+- id: R-GW-EPOCH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1083, 1089]
+  quote: d'une nouvelle promotion. Une restauration ne peut donc réutiliser l'époque
+- id: R-GW-RETIRE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1099, 1102]
+  quote: Quand un slot suivant existe, `retire_active_at` n'est pas une seconde source
+- id: R-GW-WIRE-EPOCH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1091, 1093]
+  quote: '`gateway_identity_epoch` nomme l''époque **candidate**, donc la décision'
+- id: R-CL-GEN
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1106, 1106]
+  quote: 'TLS et PQ forment une **génération indivisible** :'
+- id: R-CL-STRUCT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1109, 1117]
+  quote: 'tls_certificate_fingerprint: [u8; 32],'
+- id: R-CL-OWNER
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1136, 1138]
+  quote: persiste qu'un `pending_grant` et le conserve ainsi jusqu'au commit ; Orion ne
+- id: R-CL-NEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1139, 1142]
+  quote: 'grant. Le champ `next` signifie normativement `next_committed` : aucun reçu,'
+- id: R-CL-MIXED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1144, 1148]
+  quote: TLS `N` / PQ `N+1` et TLS `N+1` / PQ `N` sont refusés. Cette liaison empêche une
+- id: R-CL-MIXED-SAME
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1144, 1148]
+  quote: présenter et utiliser le certificat PQ de cette même génération. Les couples
+- id: R-CL-UNIQUE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1150, 1152]
+  quote: Une empreinte TLS ou PQ reste unique dans toute la table des pairs, génération
+- id: R-CL-PENDNEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1152, 1154]
+  quote: '`next` ne sont jamais renseignés simultanément : le commit remplace le premier'
+- id: R-WIN-PREP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1227, 1228]
+  quote: '- de `not_before` à `activation_at`, la nouvelle identité est préparée mais ne'
+- id: R-WIN-OVERLAP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1229, 1230]
+  quote: l'ancienne reste acceptée pour rollback opérationnel ;
+- id: R-WIN-LEN
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1234, 1235]
+  quote: dépasse jamais `2_592_000` secondes, soit 30 jours. Le nouveau certificat doit
+- id: R-WIN-VALID-OLD
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1236, 1238]
+  quote: '`not_after`. L''ancien doit être valide au moins jusqu''à `activation_at` ; une'
+- id: R-WIN-NOEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1237, 1238]
+  quote: transition ne prolonge jamais sa validité cryptographique propre.
+- id: R-CLOCK-ONE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1240, 1241]
+  quote: Le client prend une seule valeur d'horloge au début de la validation et
+- id: R-CNT-GW
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1256, 1256]
+  quote: '`gateway_decision_epoch` par clé WireGuard gateway ; la leaf active conserve `active_gateway_identity_epoch`'
+- id: R-CNT-CL
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1257, 1257]
+  quote: '`client_identity_generation` par clé WireGuard cliente'
+- id: R-CNT-CA
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1258, 1259]
+  quote: '| CA TLS cliente | `ca_tls_epoch` par `trust_domain_id` |'
+- id: R-CNT-REV
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1264, 1264]
+  quote: '`revocation_epoch` par identité WireGuard, indépendant des générations de certificat'
+- id: R-SEQ
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1266, 1270]
+  quote: Une transition ordinaire doit porter exactement `current + 1`. Une valeur
+- id: R-SEQ-ROLLBACK
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1268, 1270]
+  quote: 'valeur supérieure à `current + 1` est un saut refusé : les transitions'
+- id: R-CURRENT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1272, 1278]
+  quote: '`current` désigne ici le plus grand numéro de décision persisté, pas'
+- id: R-PERSIST
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1286, 1287]
+  quote: L'état et le compteur sont écrits atomiquement puis synchronisés avant qu'une
+- id: R-CLOCKBACK
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1288, 1290]
+  quote: 'l''ancienne empreinte : le compteur persistant et l''absence du slot retiré'
+- id: R-RENEW-80
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1305, 1305]
+  quote: renewal_at = not_before + floor(lifetime * 80 / 100)
+- id: R-RENEW-NONEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1324, 1326]
+  quote: elle ne naît qu'au commit de §7.3. Un refus ou une coupure laisse la leaf
+- id: R-RENEW-ALERTS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1316, 1319]
+  quote: validité, ni la fenêtre de chevauchement de 30 jours, ni le refus après
+- id: R-RB-SERVICE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1332, 1335]
+  quote: temporairement l'ancienne leaf. Elle ne modifie aucun compteur, n'efface pas le
+- id: R-RB-STATES
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1335, 1335]
+  quote: transition. Elle est refusée dans `active`, `promoted`, `expired` ou `revoked`.
+- id: R-RB-ORION
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1339, 1343]
+  quote: localement une identité cliente dont les deux générations ont déjà été
+- id: R-RB-PROMOTED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1345, 1347]
+  quote: réintroduites. Une restauration de fichier qui tenterait de les ramener reste
+- id: R-SM-STAGED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1462, 1463]
+  quote: '2. `staged` : la transition est vérifiée et persistée ; l''ancienne seule est'
+- id: R-SM-OVERLAP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1467, 1468]
+  quote: '4. `overlap` : Orion accepte les deux identités ; la gateway sert normalement'
+- id: R-SM-OVERLAP2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1468, 1468]
+  quote: la nouvelle, mais peut redémarrer temporairement sur l'ancienne.
+- id: R-SM-REVOKED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1474, 1476]
+  quote: '7. `revoked` : état terminal de l''identité gateway quand la règle d''urgence de'
+- id: R-SM-REV-RULE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1479, 1482]
+  quote: '`overlap` ou `promoted`, une révocation qui atteint la génération active place'
+- id: R-SM-REV-NEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1482, 1485]
+  quote: suivante en `staged`, `published` ou `overlap`, cette transition est retirée et
+- id: R-SM-REV-ATOMIC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1485, 1487]
+  quote: génération active gagne. Ces effets sont atomiques avec l'avancement de
+- id: R-SM-ABORT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1496, 1500]
+  quote: persisté, avec `aborted_at < activation_at` **et** une horloge locale lue sous
+- id: R-SM-TOMB
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1517, 1521]
+  quote: d'accepter une transition à l'époque suivante. Un client qui ne l'a pas encore
+- id: R-SM-PUBLISH-FIRST
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1523, 1525]
+  quote: Avant d'émettre le premier octet vers Orion ou d'exporter un document hors
+- id: R-SM-NOABORT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1526, 1529]
+  quote: client peut avoir persisté la décision, repartir hors ligne puis promouvoir
+- id: R-SM-TWOTRUTHS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1528, 1529]
+  quote: seul à `not_after`. Annuler seulement sur la gateway créerait alors deux
+- id: R-SM-OBSERVED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1534, 1537]
+  quote: 'n''autorise pas à supprimer l''ancienne avant `not_after` : d''autres clients ou'
+- id: R-SM-RESTART
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1541, 1543]
+  quote: nécessite toujours un redémarrage de `heliosd`, puisque l'identité est chargée
+- id: R-SM-STARTUP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1544, 1545]
+  quote: Au démarrage, `heliosd` ne sélectionne le slot suivant qu'après
+- id: R-SM-PROMO
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1545, 1550]
+  quote: persiste d'abord `promoted`, compose le nouveau slot actif avec les seules
+- id: R-REC-RECEIPT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1689, 1693]
+  quote: qu'après écriture atomique, `fsync` du fichier et de son répertoire compris. Un
+- id: R-REC-ORION
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1725, 1729]
+  quote: locales correspondantes puis persiste la génération candidate, encore marquée
+- id: R-REC-NOPRESENT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1727, 1729]
+  quote: '`pending_commit`. Elle ne peut pas être présentée à `activation_at` avant le'
+- id: R-COMMIT-SERIAL
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1754, 1756]
+  quote: signatures et le grant complet. Sous le même sérialiseur que la révocation et
+- id: R-COMMIT-CLOCK
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1756, 1758]
+  quote: '`committed_at < stage_expires_at` et `now < stage_expires_at`; un client ne'
+- id: R-COMMIT-NEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1758, 1760]
+  quote: candidat en `next_committed`, synchronise, puis répond de façon idempotente.
+- id: R-COMMIT-ORION
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1760, 1760]
+  quote: Orion ne transforme son propre candidat en `next` activable qu'après ce succès.
+- id: R-PURGE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1762, 1764]
+  quote: 'committé : retrait du candidat puis persistance de l''état vide sous le verrou,'
+- id: R-PURGE-REVOKED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1765, 1769]
+  quote: l'ancien stage n'est valable pour ce nouvel identifiant. `revoked` domine la
+- id: R-ACTIV
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1771, 1774]
+  quote: À partir de `activation_at`, seule une génération `next_committed` peut être
+- id: R-ACTIV2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1772, 1774]
+  quote: utilisée ; l'ancienne reste admise jusqu'à `not_after`. Si `activation_at` est
+- id: R-COMPROM-CL
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1781, 1783]
+  quote: normal. L'opérateur exécute la révocation d'admission existante `peer remove`,
+- id: R-EXPIRED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1789, 1789]
+  quote: Une leaf expirée reste refusée par mTLS, QUIC et les validateurs ordinaires.
+- id: R-REC-REFUSE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1846, 1848]
+  quote: La récupération est refusée si le pair est absent ou `revoked`, si une
+- id: R-REC-ACTIVATE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1851, 1854]
+  quote: '`activation_at` à l''instant de la cérémonie : le candidat reste bloqué en'
+- id: R-REC-REPLAY
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1866, 1868]
+  quote: rejeu et nécessite la réconciliation de la génération installée. Elle ne
+- id: R-CA-TRANS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2718, 2719]
+  quote: Orion et la gateway vérifient d'abord la signature de l'ancienne CA déjà
+- id: R-CA-OVERLAP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2725, 2726]
+  quote: Pendant le chevauchement, `current_ca` et `next_ca` sont les deux seules ancres
+- id: R-CA-OVERLAP2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2726, 2728]
+  quote: ne sont activées qu'à partir de `activation_at`. Les leafs sous l'ancienne CA
+- id: R-CA-COMPROM
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2741, 2743]
+  quote: Si la clé privée `CA-PQ` actuelle est compromise, sa signature ne prouve plus
+- id: R-REV-LIMIT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2942, 2947]
+  quote: '**Limitation actuelle :** Astra refuse les révocations dont `effective_at` est'
+- id: R-REV-LIMIT2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2943, 2944]
+  quote: ne planifie pas encore ces décisions et appliquerait immédiatement un tel objet
+- id: R-REV-FIELD
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2894, 2894]
+  quote: effet immédiat ou futur explicite
+- id: R-REV-EFFECT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2949, 2951]
+  quote: À `effective_at`, l'empreinte nommée est retirée même si sa validité ou son
+- id: R-REV-DOMINATES
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2950, 2951]
+  quote: chevauchement n'est pas terminé. La révocation domine `staged`, `overlap`, un
+- id: R-REV-FAILCLOSED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2951, 2953]
+  quote: identité de remplacement déjà vérifiée ne reste disponible, la connexion
+- id: R-REV-COUNTER
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2955, 2958]
+  quote: Le compteur de révocation est persisté avec les empreintes retirées et avance
+- id: R-REV-TOMB
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2958, 2961]
+  quote: numéro de génération concurrent. Une empreinte révoquée reste mémorisée
+- id: R-REV-FRESH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2963, 2965]
+  quote: Pour une gateway compromise, la révocation doit atteindre Orion par un canal
+- id: R-REV-NOINSTANT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2966, 2969]
+  quote: fraîcheur indépendant, la v5 ne peut garantir une révocation instantanée à un
+- id: R-REV-CLIENT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2971, 2973]
+  quote: Pour un client, `peer remove` reste la révocation immédiate de référence. Le
+- id: R-REV-CLIENT2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2972, 2973]
+  quote: présent objet sert surtout à distribuer et auditer la décision ; il ne doit
+- id: R-REV-ASTRA
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2975, 2977]
+  quote: Astra publie immédiatement le nouvel état signé et refuse toute rotation,
+- id: R-REV-STAGERACE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2977, 2979]
+  quote: privée sérialise la révocation avec un staging concurrent ; si la révocation
+- id: R-REV-TERMINAL
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2979, 2980]
+  quote: 'lever `revoked` : seule une réadmission explicite crée une nouvelle admission.'
+- id: R-ORD-INTRO
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2985, 2987]
+  quote: ni l'instant où un slot devient `next`; toute divergence avec les sections
+- id: R-ORD-GW5
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2997, 2999]
+  quote: 5. Installer et synchroniser clé, certificats et transition sur la gateway sans
+- id: R-ORD-GW6
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3000, 3002]
+  quote: 6. Persister `published` avant de distribuer la transition aux clients, puis
+- id: R-ORD-GW7
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3003, 3003]
+  quote: 7. À `activation_at`, redémarrer `heliosd` sur la nouvelle identité.
+- id: R-ORD-GW8
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3004, 3004]
+  quote: 8. Pendant le chevauchement, autoriser un rollback vers l'ancienne identité.
+- id: R-ORD-GW9
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3005, 3006]
+  quote: 9. À `not_after`, promouvoir la nouvelle et détruire l'ancienne clé privée
+- id: R-ORD-NOINVERT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3008, 3010]
+  quote: ne sert jamais une leaf dont la transition n'est pas déjà publiée, et Orion ne
+- id: R-ORD-GW-OLDPIN
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3010, 3010]
+  quote: supprime jamais l'ancien pin avant la fin du chevauchement.
+- id: R-ORD-CL5
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3024, 3026]
+  quote: 5. Helios vérifie l'autorisation, persiste et synchronise le
+- id: R-ORD-CL7
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3029, 3030]
+  quote: 7. Orion vérifie reçu et grant, persiste le candidat puis envoie
+- id: R-ORD-CL9
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3034, 3035]
+  quote: 9. Orion bascule à `activation_at` et une connexion v5 réussie marque la
+- id: R-ORD-CL10
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3036, 3036]
+  quote: 10. Les deux bouts retirent l'ancienne à `not_after`.
+- id: R-ORD-REC9
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3058, 3059]
+  quote: 9. Après le commit Helios, Orion active la nouvelle identité, négocie le PSK v5
+- id: R-ORD-REC-EXP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3061, 3063]
+  quote: La leaf expirée ne franchit aucune étape de négociation. Elle prouve seulement
+- id: R-ORD-CA5
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3073, 3073]
+  quote: 5. La distribuer aux gateways et clients avant toute leaf sous la nouvelle CA.
+- id: R-ORD-CA6
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3074, 3075]
+  quote: 6. Préparer les nouvelles leafs, puis les activer dans leur propre transition.
+- id: R-ORD-CA7
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3075, 3075]
+  quote: 7. À `not_after`, promouvoir la CA et retirer l'ancienne ancre.
+- id: R-WIRE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4077, 4080]
+  quote: exactement utilisée pour cette transaction**, active ou suivante pendant le
+- id: R-WIRE2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4082, 4084]
+  quote: l'empreinte demandée est autorisée à l'instant courant et correspond à la leaf
+- id: R-LIM-FRESH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4333, 4338]
+  quote: '**Astra co-implantée n''est pas un canal de fraîcheur indépendant de la'
+- id: R-LIM-FRESH2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4337, 4338]
+  quote: après les échéances ; elle ne prétend pas avoir reçu une révocation absente.
+- id: R-LIM-RECOVERY
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4327, 4331]
+  quote: '**La récupération expirée exige encore l''ancienne clé et une YubiKey opérateur'
+- id: R-LIM-RESTART
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4345, 4348]
+  quote: '**Le redémarrage de `heliosd` reste nécessaire pour une leaf gateway.** Le'
+- id: R-LIM-TLS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4362, 4370]
+  quote: '**La leaf TLS gateway reste auto-signée et épinglée.** `CA-PQ` autorise son'
+- id: R-LIM-BACKUP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4392, 4396]
+  quote: obligatoire ; il reste inutilisable sans YubiKey. La restauration doit vérifier
+- id: R-LIM-BACKUP2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4395, 4396]
+  quote: le dernier hash d'audit connu et refuser un fork de génération.
+- id: R-LIM-CAPQ
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4340, 4343]
+  quote: '**La compromission de `CA-PQ` rompt la continuité automatique.** Une transition'
+- id: R-IMPL-ANCHORS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3297, 3302]
+  quote: rotation exigent encore un redémarrage du listener ; la résolution de la
+- id: R-IMPL-ANCHORS2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3297, 3302]
+  quote: paire TLS/PQ reste bornée par l'horloge à chaque requête.
+- id: R-IMPL-ANCHORS3
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3295, 3298]
+  quote: chevauchements. Le listener de négociation charge au démarrage la CA
+- id: R-IMPL-GWLOAD
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3753, 3758]
+  quote: parce que la feuille en service est descellée une fois et tenue pour la vie
+- id: R-IMPL-GWRESTART
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3756, 3758]
+  quote: donc un redémarrage — `activation_at`, `not_after`, et l'expiration d'un
+- id: R-IMPL-NODAEMON
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3764, 3766]
+  quote: 'faire là. **Limite connue** : rien ne redémarre le démon à la place de'
+- id: R-IMPL-ORION
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3815, 3817]
+  quote: Avant chaque négociation pré-WireGuard, Orion applique aussi toute promotion
+- id: R-IMPL-ORION2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3818, 3820]
+  quote: génération servie. Avant `activation_at`, la connexion est refusée localement
+- id: R-TU-NOEXP
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1984, 1986]
+  quote: signé à distribuer. Orion n'accepte jamais pour autant un certificat expiré,
+- id: R-TU-NEXT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2059, 2063]
+  quote: unique état autorisé. Elle refuse un snapshot actif mélangé, une leaf présentée
+- id: R-TU-NOSTATUS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2070, 2073]
+  quote: service et ne fabrique aucune fraîcheur. Tous les objets sont pré-signés par
+- id: R-TU-ATOMIC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2152, 2156]
+  quote: l'instant d'activation minimal avant le commit, ou si le snapshot vivant a
+- id: R-011-PEERREMOVE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [472, 475]
+  quote: désigne la clé du poste. Cette coupure n'attend ni Astra, ni le coffre, ni la
+- id: R-011-MARGIN
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [483, 485]
+  quote: sortante à moins d'une heure de `not_after` (`OUTGOING_REVOCATION_MARGIN_SECS`,
+- id: R-011-AUTH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [497, 499]
+  quote: que la gateway ne connaît pas est refusé par son nom. Astra ne décide rien de
+- id: R-011-REPLAY
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [500, 502]
+  quote: n'accuse pas, est renvoyée à la gateway par le balayage périodique, jusqu'à
+- id: R-VAULT-GW
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [97, 99]
+  quote: ainsi autoriser seule sa remplaçante. Astra conserve le coffre chiffré et le
+- id: R-REC-LOST-KEY
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1854, 1856]
+  quote: 'privée a disparu avec le stockage DPAPI/TPM, cette procédure ne s''applique pas :'
+- id: R-NEXT-DEF
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1078, 1079]
+  quote: Les champs `next_*` sont soit tous absents pour une famille inchangée, soit
+- id: V-TLS-CL
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [477, 484]
+  quote: Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante
+- id: V-TLS-CL2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [477, 484]
+  quote: calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise
+- id: V-TLS-UNIQUE
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [477, 484]
+  quote: chacune appartenir qu'à un seul pair, génération active et suivante comprises.
+- id: V-TLS-GW
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [474, 475]
+  quote: La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec le
+- id: V-NO-RESUME
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [563, 565]
+  quote: La reprise TLS et le 0-RTT sont interdits. Chaque connexion refait le mTLS et
+- id: V-NO-RESUME2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [563, 565]
+  quote: session ne contourne ainsi la validité ou l'admission courante. Les paramètres
+- id: V-PQ-CAKEY
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [508, 509]
+  quote: cette CA reste sur le poste opérateur. La gateway génère et scelle sa propre clé
+- id: V-PQ-PIN
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [514, 517]
+  quote: Le profil épingle la CA déjà confirmée hors bande et conserve au plus une leaf
+- id: V-PQ-VERIF
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [519, 531]
+  quote: période de validité courante, par comparaisons vérifiées sans soustraction ;
+- id: V-PQ-LIFE
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [519, 531]
+  quote: '- `not_before_unix <= not_after_unix`, une durée de 825 jours au plus et la'
+- id: V-T-DRIFT
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [737, 737]
+  quote: '| dérive maximale de l''horloge | ±30 secondes |'
+- id: V-T-CHAL
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [738, 738]
+  quote: '| validité d''un `server_challenge` | 45 secondes |'
+- id: V-T-ABS
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [749, 749]
+  quote: '| durée absolue d''une connexion après Retry | 90 secondes, non renouvelable |'
+- id: V-T-PSK
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [752, 752]
+  quote: '| durée de vie maximale d''un PSK `ml_kem` | 24 heures |'
+- id: V-CHAL-FP
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [872, 880]
+  quote: celle de ce pair. Une empreinte inconnue est refusée avant émission d'un
+- id: V-CHAL-FP2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [872, 880]
+  quote: résolue vers **son** unique pair admis. La clé WireGuard de la requête doit être
+- id: V-S4-GWFP
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2256, 2257]
+  quote: 4. `gateway_wg_public_key`, `server_name` et `gateway_certificate_fingerprint`
+- id: V-S4-SERVED
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2257, 2257]
+  quote: égaux à l'identité effectivement servie ;
+- id: V-S4-PEER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2258, 2258]
+  quote: 5. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
+- id: V-S4-CAPQ
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2260, 2260]
+  quote: 7. certificat PQ client signé par `CA-PQ` ;
+- id: V-S4-ADMIT
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2261, 2261]
+  quote: 8. empreinte du certificat PQ admise pour le pair ;
+- id: V-S4-SER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2265, 2266]
+  quote: 12. **consommation atomique du challenge** et réservation de la génération,
+- id: V-S4-SER2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2266, 2266]
+  quote: sous le même sérialiseur que la décision.
+- id: V-S4-ORDER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2249, 2249]
+  quote: 'Le code gateway effectue ces contrôles, dans cet ordre :'
+- id: V-S7-ORION
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2300, 2303]
+  quote: WireGuard gateway, la chaîne du certificat PQ gateway sous la `CA-PQ` épinglée,
+- id: V-S7-ORION2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2302, 2303]
+  quote: l'autorisation de son empreinte dans l'état actif/suivant du profil et la
+- id: V-CONFIRM
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1050, 1051]
+  quote: La confirmation est envoyée seulement après un handshake WireGuard réussi avec
+- id: V-COMMIT-CL
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1064, 1065]
+  quote: Le client vérifie la signature du commit avant de déclarer la négociation
+- id: V-REL-VIP
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1105, 1107]
+  quote: résout l'adresse source réelle vers l'unique VIP `/32` admise, sans consulter
+- id: V-REL-CERT
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1110, 1112]
+  quote: certificat PQ, son empreinte admise et la signature sont vérifiés. Le retrait
+- id: V-REL-OWNER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1116, 1118]
+  quote: identifiant est le propriétaire `committed` courant. Un identifiant ancien, un
+- id: V-REN-SAME
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1152, 1155]
+  quote: 'inchangée** (challenge, requête signée, réponse, confirmation, commit) : mêmes'
+- id: V-REN-CLASS
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1166, 1172]
+  quote: n'est acceptée que si le pair de cette VIP est exactement celui que mTLS a
+- id: V-REN-CLASS2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1166, 1172]
+  quote: résolu depuis l'état de confiance (la clé WireGuard de la requête ne sert
+- id: V-GEN
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1521, 1525]
+  quote: Chaque pair possède une génération runtime `u64`, incrémentée avant toute
+- id: V-GEN-RESTART
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1521, 1526]
+  quote: 'redémarrage : celui-ci vide tous les slots négociés et annule toutes les'
+- id: V-SER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1554, 1557]
+  quote: Toutes les opérations qui peuvent modifier le pair passent par **le même
+- id: V-SER2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1554, 1557]
+  quote: fermeture QUIC, `release` reçu dans le tunnel, échéance, récupération par vieillissement,
+- id: V-SER3
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1557, 1559]
+  quote: verrou, mais toute écriture backend est validée par un compare-and-swap sur la
+- id: V-PRIO1
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1563, 1565]
+  quote: 1. `peer remove` incrémente la génération, passe en `revoked`, détruit candidat
+- id: V-PRIO1b
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1563, 1565]
+  quote: et précédent, puis retire le pair. Aucun rollback antérieur ne peut le
+- id: V-PRIO5
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1577, 1578]
+  quote: 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
+- id: V-REVOKE-ATOMIC
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1535, 1537]
+  quote: La transition de révocation et l'effacement du cache PSK runtime sont une seule
+- id: V-C-STEP1
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1588, 1588]
+  quote: 1. retrouver la transaction `preparing` et vérifier sa génération ;
+- id: V-C-STEP2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1589, 1589]
+  quote: 2. vérifier la signature de la confirmation, le challenge et la transaction ;
+- id: V-C-STEP5
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1595, 1595]
+  quote: 5. signer le commit — point de non-retour ;
+- id: V-C-POSTSIG
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1617, 1618]
+  quote: '**après la signature réussie de l''étape 5** ne retombe jamais sur le slot. Le tunnel'
+- id: V-PSK-LIST
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1819, 1820]
+  quote: Le PSK `ml_kem` est conservé des deux côtés après le commit. Il est retiré dans
+- id: V-PSK-LIST2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1819, 1820]
+  quote: 'les cas suivants, et seulement ceux-là :'
+- id: V-PSK-PEERREMOVE
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1826, 1826]
+  quote: '| révocation d''admission (`helios peer remove`) | pair retiré | — |'
+- id: V-PSK-RESTART
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1829, 1829]
+  quote: '| redémarrage de `heliosd` ([§12.5](#125-redémarrage-de-la-gateway)) | tous les slots vidés | PSK conservé jusqu''à renégociation |'
+- id: V-PSK-AGING
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1827, 1827]
+  quote: '| vieillissement du handshake ([§12.4](#124-récupération-dun-slot-sans-client)) | slot vidé après 300 s | — |'
+- id: V-RENEG-EVT
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1909, 1914]
+  quote: '- rotation de l''identité cliente ;'
+- id: V-LOADONCE
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2616, 2620]
+  quote: L'identité est chargée une fois au démarrage. Une rotation exige
+- id: V-NOCRL
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2721, 2722]
+  quote: '- Il ne révoque pas par CRL ni OCSP ; retirer un accès se fait par'
+- id: V-OOS-CRL
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [440, 440]
+  quote: '- une révocation par CRL ou OCSP ;'
+- id: V-PEERREMOVE-FAST
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2117, 2118]
+  quote: c'est `helios peer remove`, qui coupe au handshake suivant.
+- id: V-PSK-86400
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2304, 2306]
+  quote: '`confirmation_timeout_secs` dans `[1, 45]` et `psk_lifetime_secs = 86400` en'
+- id: V-LOSTCOMMIT
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1630, 1632]
+  quote: Ce que cet ordre laisse ouvert — l'état des deux bouts quand le commit se perd —
+- id: V-NOAGREE
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2716, 2718]
+  quote: '- Il ne garantit pas que les deux bouts s''accordent sur le verdict d''une'
+- id: V-TIMESTAMP
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [2253, 2254]
+  quote: 2. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
+- id: R-ORD-GW3
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2993, 2994]
+  quote: 3. Créer une campagne Astra liée aux empreintes actives et obtenir
+- id: R-ORD-GW4
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2995, 2996]
+  quote: 4. Émettre la leaf PQ sous `CA-PQ` et, si nécessaire, la nouvelle leaf TLS,
+- id: R-ORD-CA1
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3067, 3068]
+  quote: 1. Créer une campagne `trust_authorities` et recueillir deux approbations
+- id: R-ORD-CA3
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3071, 3071]
+  quote: 3. Produire la transition `N -> N+1`, signée par les deux CA.
+- id: R-ORD-CA4
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3072, 3072]
+  quote: 4. Publier durablement la transition numérotée dans Astra.
+- id: R-DEC-CATLS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [70, 70]
+  quote: deux ancres au plus, transition autorisée par `CA-PQ` avant toute nouvelle leaf mTLS
+- id: R-REC-5MIN
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1793, 1794]
+  quote: octets, `credential_id`, `created_at` et `expires_at` avec cinq minutes au plus.
+- id: R-LIM-ROOT
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4378, 4378]
+  quote: '**Docker et le veth n''isolent pas Astra de `root`.** Un contrôle du noyau peut'
+- id: V-T-HS
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [760, 761]
+  quote: '| âge de handshake déclenchant la renégociation Orion | 150 secondes |'
+- id: V-T-HS2
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [761, 761]
+  quote: '| âge de handshake déclenchant la récupération gateway | 300 secondes |'
+- id: R-COMMIT-SRC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1736, 1738]
+  quote: voyage dans WireGuard et Helios exige la source exacte du pair. En récupération
+- id: R-ORD-CL6
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3027, 3028]
+  quote: 6. Helios relaie le reçu à Astra ; Astra le vérifie, signe le grant et le remet
+- id: R-ORD-GW1
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2991, 2991]
+  quote: 1. Générer et sceller la nouvelle clé sur la gateway.
+- id: R-CA-DESTROY
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2735, 2737]
+  quote: être détruite seulement après la fin de la fenêtre et la publication durable
+- id: R-LIM-COLOC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4392, 4393]
+  quote: '**La co-implantation lie les disponibilités.** Une panne disque de la gateway'
+- id: R-GW-SAME
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1144, 1145]
+  quote: La gateway ne traite pas les empreintes TLS et PQ comme deux ensembles
+- id: R-TEST-MIXED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4124, 4124]
+  quote: '- refus de tous les couples mixtes TLS/PQ entre générations clientes ;'
+- id: R-TEST-PSKTRAFFIC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4293, 4294]
+  quote: '- rotation cliente sous trafic, sans changement de clé WireGuard ni du PSK'
+- id: R-EMERG
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3730, 3732]
+  quote: 'ce document exact. Il est **servi immédiatement** : il n''y a plus d''identité'
+- id: R-EMERG-I
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3723, 3725]
+  quote: Le motif `emergency_replacement` de §6.1 est livré, et avec lui la sortie
+- id: R-TRANS-FIELDS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1403, 1406]
+  quote: '| `next_gateway_tls_certificate` | DER complet, facultatif si TLS ne change pas |'
+- id: R-TRANS-ACTIVE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1403, 1406]
+  quote: '| `active_gateway_certificate_fingerprint` | empreinte PQ active attendue |'
+- id: R-SM-ASTRA-PLANS
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1543, 1543]
+  quote: une fois ; Astra planifie ce redémarrage sans en changer l'ordre de sûreté.
+- id: R-LIM-ORDER
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [4346, 4348]
+  quote: ordonner et observer le redémarrage ; elle ne le supprime pas.
+- id: R-OPERATOR-GESTE
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [3948, 3950]
+  quote: '- **Le redémarrage après une bascule** reste un geste opérateur, par décision'
+- id: R-STATUS-EXPIRED
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [2358, 2358]
+  quote: '`pending_commit`, `overlap`, `promoted`, `expired`, `revoked` |'
+- id: R-VAULT-NEVER
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [98, 99]
+  quote: 'déchiffrée : le compagnon de signature opérateur ouvre le coffre localement à'
+- id: R-OLD-LIMIT2
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [459, 459]
+  quote: '`not_after` à la re-délégation, l''émission en ligne d''Astra est refusée ;'
+- id: R-WIN-ORD
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1220, 1220]
+  quote: 'Tout objet de transition ordinaire contient :'
+- id: R-COMMIT-REC
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1738, 1738]
+  quote: expirée, Orion le remet à Astra avec l'opération YubiKey encore valide ; Astra
+- id: R-STAGE-AUTH
+  file: docs/specification/ROTATION-CERTIFICATS.md
+  lines: [1609, 1609]
+  quote: '|| trust_domain_id:16 || ca_epoch:u64 || ca_tls_epoch:u64'
+- id: V-HOTRELOAD
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [482, 482]
+  quote: L'admission, le chargement initial et le hot-reload refusent les doublons en
+- id: V-T-CAP
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [755, 755]
+  quote: '| retrait ferme par échéance | à 24 heures ou 100 Gio, sans grâce supplémentaire |'
+- id: V-REL-SER
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1123, 1123]
+  quote: Le traitement prend le sérialiseur générationnel du pair défini au §11.1 et
+- id: V-PLANCHER-RELU
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  lines: [1539, 1539]
+  quote: les PSK courants sont relus sous le sérialiseur du slot ; les attentes de
+- id: C-IDE04
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [253, 253]
+  quote: Le certificat PQ vérifie la version, le rôle, la série, l'ancre, l'identité liée, la fenêtre de validité et la forme des clés.
+- id: A-HIST
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [456, 457]
+  quote: propriétés ; elle n'appelle jamais le validateur du chemin de négociation en
+- id: A-GW-AUTH
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [889, 890]
+  quote: opérateur. La gateway reste l'autorité sur l'admission et doit persister la
+- id: A-GW-AUTH2
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [890, 890]
+  quote: génération avant que le client ne la reçoive.
+- id: A-EXPIRED
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [438, 440]
+  quote: Un statut `active` ou `not_revoked` ne rend jamais acceptable une leaf hors de
+- id: A-FREEZE
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [919, 922]
+  quote: co-implantée ne supprime pas l'attaque de gel sur les révocations ; un hôte qui
+- id: A-REGISTRY
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [111, 111]
+  quote: '- le registre des domaines, certificats, générations et révocations ;'
+- id: A-HVLT
+  file: docs/adr/ADR-008-ASTRA-AUTORITE-CERTIFICATS.md
+  lines: [115, 115]
+  quote: '- un coffre HVLT chiffré de l''autorité maîtresse ;'
+- id: C-MEN07
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [125, 125]
+  quote: Seules les paires de génération prévues et les leafs autorisées valent. Préciser le sort d'une transaction en vol à chaque transition.
+- id: C-MEN28
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [146, 146]
+  quote: Rattacher chaque revendication à l'état de confiance au moment de l'événement et au moment de chaque divulgation.
+- id: C-MEN28s
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [146, 146]
+  quote: Distinguer l'identité toujours admise de l'identité désormais retirée.
+- id: C-CAPQ-COMPROM
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [101, 101]
+  quote: Les affirmations fondées sur l'ancre compromise perdent leur justification.
+- id: C-IDE03
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [252, 252]
+  quote: Côté gateway, TLS et PQ appartiennent à la même génération cliente admise.
+- id: C-IDE03b
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [252, 252]
+  quote: Côté Orion, la leaf gateway est autorisée par le profil et la transaction se lie à la leaf exacte employée.
+- id: C-ETAT07
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [286, 286]
+  quote: Révocation, réadmission et rechargement ne permettent pas à une opération obsolète de restaurer un pair retiré, son ancien PSK ou un état moins protecteur.
+- id: C-HYP10
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [183, 183]
+  quote: La confirmation hors bande honnête identifie l'ancre opérateur attendue indépendamment du canal de fichiers.
+- id: C-HYP15
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [188, 188]
+  quote: Les horloges et compteurs satisfont les bornes d'erreur, de suspension et de réinitialisation déclarées par le modèle.
+- id: F-IFC02
+  file: formal/specification/INTERFACE-CONTRACTS.md
+  lines: [10, 10]
+  quote: État de confiance effectif par acteur avec génération, ancre, validité et révocation.
+- id: F-IFC02b
+  file: formal/specification/INTERFACE-CONTRACTS.md
+  lines: [10, 10]
+  quote: Modéliser la diffusion de la décision et son activation comme des étapes distinctes lorsque le contrat le permet.
+- id: F-Q07
+  file: formal/governance/OPEN-QUESTIONS.md
+  lines: [17, 17]
+  quote: Établir les points de réévaluation côté Helios et Orion, et la portée d’une session ouverte sous un état antérieur.
+- id: F-ACC-CIRC
+  file: formal/ACCEPTANCE-CRITERIA.md
+  lines: [25, 25]
+  quote: Une abstraction ne peut garantir par construction l’obligation qu’elle doit vérifier.
