@@ -1,9 +1,11 @@
 # Conteneur de la campagne de vérification formelle v5
 
 Environnement d’exécution de la campagne décrite dans [`formal/`](../../formal/README.md).
-Tous les outils sont épinglés par version et empreinte SHA-256 dans le
-[`Dockerfile`](Dockerfile). `TOOLS-PIN` enregistre l’empreinte de l’image et
-la sortie de `verify-tools`.
+Il contient aussi tout ce qu’il faut pour compiler et tester le dépôt Helios
+complet : workspace Rust (Orion compris), `web/`, `apps/orion/`, scripts,
+audit des dépendances et fuzzing. Tous les outils sont épinglés par version
+et empreinte SHA-256 dans le [`Dockerfile`](Dockerfile). `TOOLS-PIN`
+enregistre l’empreinte de l’image et la sortie de `verify-tools`.
 
 ## Lancement
 
@@ -22,6 +24,28 @@ VS Code avec l’extension Dev Containers, ou la CLI `devcontainer`.
 VS Code transmet l’agent SSH et les identifiants Git de l’hôte : le push vers
 la branche dédiée fonctionne depuis le conteneur. Avec la CLI seule,
 configurer `gh auth login` ou un agent SSH dans le conteneur.
+
+## Code Helios
+
+Rust 1.100.0 et Node 26.13.1 sont ceux de
+[`tools/build-env/Dockerfile`](../../tools/build-env/Dockerfile). Les paquets
+natifs reprennent [`scripts/setup-dev.sh`](../../scripts/setup-dev.sh) et
+l’image de build : WebKitGTK et GTK pour Orion, nftables, TPM (`tss2`),
+udev, D-Bus et clang. Les commandes du dépôt fonctionnent telles quelles.
+Construire d’abord `web/` : `helios-api` embarque `web/dist` et ne compile
+pas sans lui, comme en CI.
+
+```sh
+npm ci --prefix web && npm run build --prefix web
+scripts/wsl-cargo test -p <crate>
+CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/regression.sh
+npm ci --prefix apps/orion && npm run test:unit --prefix apps/orion
+cargo +nightly fuzz build --dev
+```
+
+Le conteneur ne remplace pas une cible : WireGuard noyau, nftables, TPM et
+l’interface graphique d’Orion restent hors de portée, comme sous WSL2
+([`TESTING.md`](../../docs/testing/TESTING.md)).
 
 ## Ressources
 
@@ -46,6 +70,9 @@ le cache Cargo (`~/.cache/helios-target`).
 | TChecker | 0.8 | MIT |
 | Kani | 0.68.0 | Apache-2.0 ou MIT |
 | Rust | 1.100.0 | Apache-2.0 ou MIT |
+| Node.js | 26.13.1 | MIT |
+| cargo-audit | 0.22.2 | Apache-2.0 ou MIT |
+| cargo-fuzz | 0.13.2 | Apache-2.0 ou MIT |
 | OpenJDK | 21 | GPL-2.0 avec exception de liaison |
 
 Ces outils sont utilisés, pas redistribués avec Helios. Les modèles et

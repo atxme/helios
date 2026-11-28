@@ -25,6 +25,14 @@ check tchecker  tck-reach -h
 check java      java -version
 check rustc     rustc --version
 check kani      cargo kani --version
+check node      node --version
+check npm       npm --version
+check audit     cargo audit --version
+check fuzz      cargo fuzz --version
+check nightly   rustc +nightly --version
+check webkit    pkg-config --modversion webkit2gtk-4.1
+check tss2      pkg-config --modversion tss2-esys
+check nftnl     pkg-config --modversion libnftnl
 check claude    claude --version
 # Tamarin depends on Maude, the locale and its prelude: prove a trivial lemma.
 smoke_dir="$(mktemp -d)"

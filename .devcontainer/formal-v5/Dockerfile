@@ -18,13 +18,25 @@ ARG TCHECKER_VERSION=0.8
 ARG TCHECKER_SHA256=8ff847bf8105fbe662ae3c19fd2b70c555f5fa5f5e6f6314170a3fe058aa70e2
 ARG KANI_VERSION=0.68.0
 ARG KANI_SHA256=32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3
+# Rust and Node match tools/build-env/Dockerfile (scripts/toolchain_pins.py).
+# Fuzzing uses the floating nightly, like .github/workflows/fuzz.yml; verify-tools
+# prints the nightly actually installed.
 ARG RUST_VERSION=1.100.0
+ARG NODE_VERSION=26.13.1
+ARG NODE_SHA256=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG CARGO_FUZZ_VERSION=0.13.2
+ARG CARGO_AUDIT_VERSION=0.22.2
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl git graphviz jq libboost-dev \
         ocaml-nox openjdk-21-jre-headless pkg-config python3 python3-yaml \
-        unzip util-linux \
+        unzip util-linux xz-utils \
+        clang libclang-dev cmake \
+        libssl-dev libudev-dev libdbus-1-dev \
+        libmnl-dev libnftnl-dev libtss2-dev \
+        libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+        libayatana-appindicator3-dev libglib2.0-dev patchelf \
     && rm -rf /var/lib/apt/lists/*
 
 # Tamarin prints Unicode and needs Maude's prelude next to the binary.
@@ -35,9 +47,11 @@ ENV LANG=C.UTF-8 \
 WORKDIR /tmp/tools
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-# fetch <url> <sha256> <file>: download and refuse any checksum mismatch.
+# fetch <url> <sha256> <file> [mirror]: download, falling back to the mirror,
+# and refuse any checksum mismatch.
 RUN printf '%s\n' '#!/bin/sh' 'set -eu' \
-        'curl -fsSL "$1" -o "$3"' \
+        'get() { curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 "$1" -o "$2"; }' \
+        'get "$1" "$3" || { [ -n "${4:-}" ] && get "$4" "$3"; }' \
         'echo "$2  $3" | sha256sum -c -' > /usr/local/bin/fetch \
     && chmod +x /usr/local/bin/fetch
 
@@ -47,6 +61,7 @@ RUN fetch "https://github.com/tamarin-prover/tamarin-prover/releases/download/${
     && mkdir -p /opt/maude && unzip -q maude.zip -d /opt/maude \
     && chmod +x /opt/maude/maude && ln -s /opt/maude/maude /usr/local/bin/maude \
     && fetch "https://bblanche.gitlabpages.inria.fr/proverif/proverif${PROVERIF_VERSION}.tar.gz" "${PROVERIF_SHA256}" proverif.tgz \
+        "https://opam.ocaml.org/cache/sha256/${PROVERIF_SHA256:0:2}/${PROVERIF_SHA256}" \
     && tar xzf proverif.tgz \
     && (cd "proverif${PROVERIF_VERSION}" && ./build -nointeract) \
     && install -m 0755 "proverif${PROVERIF_VERSION}/proverif" /usr/local/bin/proverif \
@@ -62,6 +77,13 @@ RUN fetch "https://github.com/tamarin-prover/tamarin-prover/releases/download/${
     && fetch "https://github.com/model-checking/kani/releases/download/kani-${KANI_VERSION}/kani-${KANI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" "${KANI_SHA256}" /opt/kani-bundle.tar.gz \
     && rm -rf /tmp/tools/*
 
+# Node for web/ and apps/orion, same archive and checksum as the build image.
+RUN fetch "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" "${NODE_SHA256}" /tmp/node.tar.xz \
+    && mkdir -p /usr/local/node \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local/node --strip-components=1 \
+    && rm /tmp/node.tar.xz
+ENV PATH=/usr/local/node/bin:$PATH
+
 COPY --chmod=0755 verify-tools /usr/local/bin/verify-tools
 
 USER vscode
@@ -71,6 +93,9 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal \
         --default-toolchain "${RUST_VERSION}" --component clippy,rustfmt \
     && cargo install --locked kani-verifier --version "${KANI_VERSION}" \
     && cargo kani setup --use-local-bundle /opt/kani-bundle.tar.gz \
+    && cargo install --locked cargo-audit --version "${CARGO_AUDIT_VERSION}" \
+    && rustup toolchain install nightly --profile minimal \
+    && cargo +nightly install --locked cargo-fuzz --version "${CARGO_FUZZ_VERSION}" \
     && rm -rf /home/vscode/.cargo/registry
 RUN curl -fsSL https://claude.ai/install.sh | bash \
     && mkdir -p /home/vscode/.claude /home/vscode/.cache/helios-formal /home/vscode/.cache/helios-target
