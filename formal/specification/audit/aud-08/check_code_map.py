@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Check code-map-gateway.yaml (and the anchors of AUD-08-gateway.md) against the baseline. Run from the repo root."""
+"""Check a code map (default code-map-gateway.yaml; or code-map-orion.yaml) and the anchors of the report that goes with it
+(AUD-08-gateway.md, AUD-08-orion.md) against the baseline. Run from the repo root:
+    python3 formal/specification/audit/aud-08/check_code_map.py [code-map-gateway.yaml | code-map-orion.yaml]"""
 import re, subprocess, sys, collections, yaml
 D = "formal/specification/audit/aud-08/"
 errs = []
 err = errs.append
-doc = yaml.safe_load(open(D + "code-map-gateway.yaml"))
+MAPFILE = sys.argv[1] if len(sys.argv) > 1 else "code-map-gateway.yaml"
+MAPFILE = MAPFILE if MAPFILE.startswith(D) else D + MAPFILE.split("/")[-1]
+REPORT = D + "AUD-08-" + MAPFILE.split("code-map-")[-1].replace(".yaml", ".md")
+doc = yaml.safe_load(open(MAPFILE))
 BASE = doc["meta"]["baseline"]
 cache = {}
 def src(path):
@@ -23,7 +28,10 @@ need = {"functions": "id file lines signature visibility async role calls locks 
         "transitions": "id from to trigger guard effects function file lines under_lock clauses",
         "await_points": "id file line function window state_at_await already_posed_or_persisted if_future_dropped_here",
         "discarded_awaits": "file line reason", "tests": "name file line asserts exercises", "trust_reads": "p summary reads note"}
-for k in ("states", "order_at_commit", "handshake_observation"):
+PART = doc["meta"].get("part", "gateway")
+REQUIRED = {"gateway": ("states", "order_at_commit", "handshake_observation"),
+            "orion": ("states", "handshake_observation", "client_sequence", "client_failure_paths", "renewal_and_release", "floor", "enrollment", "trust_reads")}
+for k in REQUIRED.get(PART, REQUIRED["gateway"]):
     if k not in doc: err(f"missing section {k}")
 for sec, keys in need.items():
     for e in doc.get(sec, []):
@@ -45,17 +53,18 @@ for t in doc["tests"]:
     if L is None or f"fn {t['name']}" not in L[t["line"] - 1]: err(f"test {t['name']}: not at {t['file']}:{t['line']}")
     err(f"test {t['name']}: unknown id") if any(e not in ids for e in t["exercises"]) else None
 CT = src("docs/specification/NEGOCIATION-DE-CLE-V5.md")
-PRE = {"H": "crates/heliosd/src/key_negotiation/", "A": "crates/aether-key-negotiation/src/", "W": "crates/helios-wireguard/src/", "O": "crates/heliosd/src/orchestrator/"}
+PRE = doc["meta"].get("anchor_prefixes") or {"H": "crates/heliosd/src/key_negotiation/", "A": "crates/aether-key-negotiation/src/", "W": "crates/helios-wireguard/src/", "O": "crates/heliosd/src/orchestrator/"}
+PRE_RE = "[" + "".join(PRE) + "]"
 def walk(x):
     if isinstance(x, str): yield x
     elif isinstance(x, (dict, list)):
         for v in (x.values() if isinstance(x, dict) else x): yield from walk(v)
-try: md = open(D + "AUD-08-gateway.md").read()
+try: md = open(REPORT).read()
 except FileNotFoundError: md = ""
 nanch = 0
 for s in list(walk(doc)) + [md]:
     for m in re.finditer(r"(crates/[\w./-]+\.rs):(\d+)(?:-(\d+))?", s): nanch += 1; bounds(m[1], int(m[2]), int(m[3] or m[2]), "anchor " + m[0])
-    for m in re.finditer(r"\b([HAWO])/([\w/]+\.rs):(\d+)(?:-(\d+))?", s): nanch += 1; bounds(PRE[m[1]] + m[2], int(m[3]), int(m[4] or m[3]), "md anchor " + m[0])
+    for m in re.finditer(r"\b(" + PRE_RE + r")/([\w/]+\.rs):(\d+)(?:-(\d+))?", s): nanch += 1; bounds(PRE[m[1]] + m[2], int(m[3]), int(m[4] or m[3]), "md anchor " + m[0])
     for m in re.finditer(r"§[\w.]*:(\d+)(?:-(\d+))?", s): nanch += 1; bounds("docs/specification/NEGOCIATION-DE-CLE-V5.md", int(m[1]), int(m[2] or m[1]), "contract anchor " + m[0])
 def prod(L):
     out, i = [], 0
@@ -85,6 +94,6 @@ for f in doc["meta"]["files_read"]:
 print(f"(files read with no await line in non-test code: {noawait})")
 print(f"{'TOTAL':72} {tot[0]:11} {tot[1]:10} {tot[2]:9}")
 print("await points by window:", dict(collections.Counter(p["window"] for p in doc["await_points"])))
-print(f"functions={len(doc['functions'])} states={len(doc['states']['slot_state_enum']['variants'])} transitions={len(doc['transitions'])} await_points={len(doc['await_points'])} discarded={len(doc['discarded_awaits'])} tests={len(doc['tests'])} anchors_checked={nanch}")
+print(f"functions={len(doc['functions'])} states={len(doc['states']['slot_state_enum']['variants']) if 'slot_state_enum' in doc['states'] else len(doc['states']['tunnel_state']['variants'])} transitions={len(doc['transitions'])} await_points={len(doc['await_points'])} discarded={len(doc['discarded_awaits'])} tests={len(doc['tests'])} anchors_checked={nanch}")
 print(f"ERRORS: {len(errs)}"); [print("  " + e) for e in errs]
 sys.exit(1 if errs else 0)
