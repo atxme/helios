@@ -1,7 +1,7 @@
 ---
 task: AUD-01
 batch: B03
-repo_sha: 3a118b1ee0e4ef9b420b82eb3aeb5f14bb56b09d   # tête de la branche de campagne ; contrat lu à la baseline_revision fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: 6877f0b6dbc2e1e258cfe24c0c7c667245f83c82   # tête du worktree au début des corrections (branche formal-v5/aud-01-b03, revue B03 incluse) ; contrat lu à la baseline_revision fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: docs/specification/NEGOCIATION-DE-CLE-V5.md
     git_blob_or_sha256: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed   # git rev-parse fced071d:docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -11,6 +11,8 @@ inputs:
     git_blob_or_sha256: ce48fa35ea97476d321e939d9a7e5c5d514570b5
   - path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md   # section Obligations seule (lignes 202-313)
     git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
+  - path: formal/specification/audit/aud-01/REVIEW-B03.md   # revue indépendante, lue en entier
+    git_blob_or_sha256: 1158b84d8b86860b76fcc6a3c06a455d03d7cb2a
   - path: formal/TASK-REGISTRY.yaml   # baseline_revision
     git_blob_or_sha256: 3c138a4a852f7543dcb45025c21ffcf61055ac64
 tool:
@@ -21,11 +23,11 @@ command: >-
 bounds: n/a (lecture intégrale et manuelle des lignes 338-1508 du contrat ; aucun outil de preuve, aucun build)
 verdict: ouverte
 limits: >-
-  Inventaire de la première moitié (§1 à §10) seulement, produit par un seul lecteur et non revu ;
+  Inventaire de la première moitié (§1 à §10) seulement ; revu une fois (REVIEW-B03.md, accepté sous corrections), corrections appliquées mais non re-vérifiées par le relecteur ;
   §11 à §22 relèvent de B04. Le contrôle mécanique garantit l'exactitude des ancres et des citations,
   pas l'exhaustivité ni la fidélité des résumés. Rattachements aux obligations : propositions non validées.
   Reprise possible : relecture par échantillonnage par un relecteur distinct, puis B04.
-reviewer: à désigner (relecteur indépendant distinct du producteur ; aucune revue effectuée à ce jour)
+reviewer: relecteur indépendant de REVIEW-B03.md (distinct du producteur) ; re-vérification des corrections à demander
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -41,22 +43,24 @@ intégralement : lignes 338 à 1508 (`## 1.` à la fin de `## 10.`). Toutes les 
 2. Pour retrouver une clause depuis un énoncé : repérer la section (titres `##`/`###`), filtrer `section` dans le YAML, puis lire `summary` ; `lines` donne l'intervalle exact dans le contrat à la baseline (`git show fced071d:docs/specification/NEGOCIATION-DE-CLE-V5.md`).
 3. `quote` est un extrait verbatim d'une seule ligne comprise dans `lines` : il permet de rechercher la clause par grep dans le contrat. Quand la clause est une ligne de tableau, `quote` est la ligne du tableau.
 4. Un intervalle `lines` peut chevaucher celui d'une clause voisine : une phrase portant plusieurs exigences indépendantes a été scindée en plusieurs clauses qui partagent des lignes (et parfois la même `quote`).
-5. `modality: is` désigne un énoncé descriptif à valeur contractuelle (indicatif du contrat sans « doit ») ; `must`/`must-not` ne sont utilisés que lorsque le contrat emploie une forme impérative ou un « jamais » / « seulement » exprimant une contrainte. Aucune modalité n'a été renforcée : en cas de doute c'est `is`.
+5. Modalités (règle révisée après la revue B03) : `must` / `must-not` quand le texte prescrit ou interdit, y compris par un présent de l'indicatif à valeur normative (« la gateway refuse », « n'est jamais ») ; `is` est réservé aux définitions, paramètres, formats et constats (dont les `security-claim`) ; aucune `requirement` n'est en `is` et toute `prohibition` est en `must-not` (contrôlé par le script) ; un énoncé qui mêle une partie positive et une négation prescriptive est scindé. En cas de doute réel, la modalité la plus faible est retenue (parfois avec reclassement en `definition`) et une `note` le dit. `kind: ordering` est en `must`.
 6. `refs` ne contient que les renvois `§N` littéralement présents dans les lignes de la clause (calculés mécaniquement).
 7. `obligations` est une PROPOSITION de rattachement au catalogue (section `## Obligations` de `VERIFICATION-FORMELLE-NEGOCIATION-V5.md`) ; elle n'est ni validée ni exhaustive ; les identifiants `HYP-*` et `MEN-*` n'ont pas été rattachés.
 8. `note` consigne des faits (ambiguïté, quantificateur implicite, terme non défini, tension apparente, valeur répétée) sans arbitrage ; les points transversaux sont numérotés au §4 ci-dessous.
-9. Les lignes de tableau de moins de 30 caractères (17 cas, voir la sortie du script) ont pour `quote` la ligne entière : aucune citation de 30 caractères n'existe sur une seule ligne ; le script les accepte uniquement quand la ligne entière est plus courte que 30 caractères. Le tableau 3.1 (7 lignes courtes) forme une seule clause.
-10. Contrôle : `python3 formal/specification/audit/aud-01/check_index.py` depuis la racine du dépôt (schéma, ids, ordre, bornes, citation littérale à la baseline, section, statistiques, couverture). Le YAML a été produit par un générateur local non versionné ; seul le YAML fait foi.
+9. Les lignes de tableau de moins de 30 caractères (19 cas, voir la sortie du script) ont pour `quote` la ligne entière : aucune citation de 30 caractères n'existe sur une seule ligne ; le script les accepte uniquement quand la ligne entière est plus courte que 30 caractères. Le tableau 3.1 (7 lignes courtes) forme une seule clause.
+10. Contrôle : `python3 formal/specification/audit/aud-01/check_index.py [répertoire ou fichiers]` depuis la racine du dépôt (schéma, ids, ordre des débuts de lignes, bornes, citation littérale à la baseline, section, cohérence kind/modality, avertissements de lien summary/lines, statistiques, couverture). Les ids ajoutés après revue prennent le prochain numéro libre de leur sous-section : l'ordre des ids peut différer de l'ordre des lignes, le fichier est trié par lignes. Le YAML a été produit par un générateur local non versionné ; seul le YAML fait foi.
 
 ## 2. Statistiques (sortie du script, telle quelle)
 
 ```text
-clauses: 502
-by section: 1=30, 2.1=8, 2.2=8, 3.1=1, 3.2=4, 3.3=9, 3.4=37, 4.1=38, 4.2=17, 4.3=33, 4.4=8, 4.5=43, 5.1=4, 5.2=8, 5.3=16, 6.1=22, 6.2=4, 7.1=24, 7.2=17, 7.3=2, 7.4=3, 7.5=42, 7.6=20, 8=31, 8.1=3, 8.2=3, 8.3=2, 8.4=7, 9=5, 9.1=15, 9.2=10, 10=10, 10.1=4, 10.2=14
-by kind: assumption=2, definition=53, error=23, format=84, ordering=15, parameter=90, prohibition=25, rationale-only=15, requirement=161, security-claim=32, state=2
-quotes under 30 chars (entire short line): 17
+clauses: 534
+by section: 1=31, 2.1=8, 2.2=8, 3.1=1, 3.2=4, 3.3=9, 3.4=38, 4.1=39, 4.2=17, 4.3=39, 4.4=10, 4.5=46, 5.1=4, 5.2=8, 5.3=17, 6.1=23, 6.2=4, 7.1=24, 7.2=18, 7.3=2, 7.4=3, 7.5=46, 7.6=23, 8=33, 8.1=3, 8.2=3, 8.3=2, 8.4=7, 9=6, 9.1=19, 9.2=10, 10=11, 10.1=4, 10.2=14
+by kind: assumption=2, definition=66, error=23, format=84, ordering=16, parameter=90, prohibition=60, rationale-only=16, requirement=140, security-claim=34, state=3
+quotes under 30 chars (entire short line): 19
 scope lines 338-1508: non-blank covered 847/948 = 89.3%
 uncovered ranges over 25 lines: none
+WARN C-10.1-01: no significant summary word found in lines 1458-1458
+warnings: 1
 errors: 0
 ```
 
@@ -69,7 +73,7 @@ Aucune plage de plus de 25 lignes consécutives n'est non couverte. Les lignes n
 - balises de blocs de code (` ``` `) : 679, 687, 813, 825, 827, 829, 831, 833, 835, 837, 839, 895, 904, 1078, 1081, 1102, 1240, 1395, 1406, 1457, 1460, 1468, 1479 ;
 - amorces de listes sans énoncé propre : 412 (« Le protocole fournit : »), 427 (« Le protocole ne fournit pas : »), 1444 (« Soit : »).
 
-Les blocs de code et exemples sont couverts par une clause de format (JSON des enveloppes 5.2, structure des messages, octets signés 8.1 à 8.4, engagement 9.1, `salt`/`info` 10.1-10.2) ; aucun exemple n'a été écarté. Aucune plage n'a été jugée « justification pure » : les paragraphes de justification qui énoncent une contrainte ou une revendication ont été relevés (`kind: rationale-only`, 15 clauses).
+Les blocs de code et exemples sont couverts par une clause de format (JSON des enveloppes 5.2, structure des messages, octets signés 8.1 à 8.4, engagement 9.1, `salt`/`info` 10.1-10.2) ; aucun exemple n'a été écarté. Aucune plage n'a été jugée « justification pure » : les paragraphes de justification qui énoncent une contrainte ou une revendication ont été relevés (`kind: rationale-only`, 16 clauses).
 
 ## 4. Ambiguïtés, valeurs divergentes et tensions repérées (sans arbitrage)
 
@@ -82,7 +86,7 @@ Matière pour AUD-04/05. Les ids renvoient à `clauses-01-10.yaml`.
 5. Périmètre de `rejected` : « tout refus avant installation du slot » (C-05.3-04, l. 857) face à `internal` « après authentification, à l'installation du slot ou après » (l. 858) ; la liste de causes de `rejected` (C-05.3-06, l. 860-863) n'inclut pas les dépassements de budget de débit ni les refus de 4.5. Les dépassements de limites (C-04.5-05, -06, -07) n'ont pas de code nommé.
 6. Indistinguabilité de `rejected` : revendiquée « par le code ou la forme de la réponse » (C-05.3-07, l. 863-864) mais l'uniformité « ne prétend pas rendre les coûts strictement constants » (C-05.3-11, l. 873-874) ; la portée (observables couvertes) n'est pas définie.
 7. Statuts HTTP du `release` : 7.5 affirme qu'ils « ne révèlent jamais l'état du slot » (C-07.5-33, l. 1132) mais distingue `401` (source non résolue), `403` (identité/certificat/signature) et `500` (échec d'écriture ou de transition) (C-07.5-36, -37, -40, l. 1138-1142).
-8. Aléa, contraintes de reseed : 4.3 exige un reseed `<= 2^20` générations, après chaque fork et avant toute clé privée, et `prediction_resistance = true` pour une clé privée (C-04.3-23, -24, l. 682-686) ; l'état en tête du document (l. 71-98, hors périmètre B03) déclare que le reseed avant chaque clé privée et la résistance à la prédiction par appel « restent une limite connue » et cite un reseed toutes les 4096 générations.
+8. Aléa, contraintes de reseed : 4.3 exige un reseed `<= 2^20` générations (C-04.3-23), après chaque fork (C-04.3-34) et avant toute clé privée (C-04.3-35), et `prediction_resistance = true` pour une clé privée (C-04.3-24, l. 682-686) ; l'état en tête du document (l. 71-98, hors périmètre B03) déclare que le reseed avant chaque clé privée et la résistance à la prédiction par appel « restent une limite connue » et cite un reseed toutes les 4096 générations.
 9. Délais : `server_challenge` valide 45 s (C-04.5-02), délai de confirmation 45 s (C-04.5-12), `expires_in_secs: 45` en exemple (C-06.1-05) ; durée absolue 90 s « non renouvelable » (C-04.5-13) ; la somme des délais de phase 10 + 5 + 15 + 45 = 75 s et la relation avec les 90 s ne sont pas énoncées. « Retry » n'est pas défini dans le périmètre.
 10. Idle timeout QUIC 50 s (C-04.5-14) avec « keep-alive QUIC : aucun » (C-04.5-20, l. 756) et un délai de confirmation pouvant atteindre 45 s : la marge n'est pas discutée (la micro-coupure du renouvellement est dite traversée « grâce à » ces 50 s, C-07.6-18, l. 1186-1188).
 11. Fenêtres de limitation : « 8 par fenêtre de 60 secondes » par adresse et par identité (C-04.5-05, -06) sans préciser fenêtre glissante ou fixe ; « IPv4 ou préfixe IPv6 `/64` » pour la clé de comptage.
@@ -106,7 +110,10 @@ Matière pour AUD-04/05. Les ids renvoient à `clauses-01-10.yaml`.
 29. Ancre de confiance côté profil : « le profil épingle la CA déjà confirmée hors bande » (C-03.4-19, l. 514) et « conserve au plus une leaf gateway active et une suivante » (C-03.4-20) renvoient à ROTATION-CERTIFICATS.md, hors contrat et non lu.
 30. Statut de l'élimination du rejeu : 2.1 (C-02.1-05, l. 420) revendique l'« élimination » du rejeu authentifié ; 6.2 (C-06.2-01 à -03) relègue le cache à la défense en profondeur ; 7.1 (C-07.1-18) précise que `client_nonce` n'est pas contrôlé ; la portée « rejeu authentifié » n'est pas définie (dont après redémarrage ou sur une autre gateway).
 
-Total : 30 points.
+31. Port du `release` : le bloc de la l. 1079 fixe `:8080` (C-07.5-05) alors que l'adresse « vient de `heliosd_url` » (C-07.5-07, l. 1083) ; le contrat ne dit pas que le port est celui de l'URL, ni que 8080 est une valeur normative ; ce port est absent du tableau 4.5. (Relevé par la revue.)
+32. Référence de l'horloge de la dérive de ±30 s : elle est citée pour `timestamp_unix` (C-04.5-01 l. 737, C-07.1-11 l. 974, C-10.2-10 l. 1497) sans définir quelle horloge sert de référence ni qui compare ; 10.2 dit seulement que l'horloge de la gateway sert au contrôle de fraîcheur. Distinct du point 16 (certificat). (Relevé par la revue.)
+
+Total : 32 points.
 
 ## 5. Énoncés normatifs repérés hors périmètre (lignes 1 à 337), non inventoriés (B04)
 
@@ -131,7 +138,47 @@ Renvois présents dans le périmètre (ligne : cible) : l. 433 : §12.5 ; l. 437
 
 - Pas de lecture de §11 à §22, ni de `ROTATION-CERTIFICATS.md`, ADR, ni du code Rust ; aucun renvoi résolu.
 - Pas d'inventaire des énoncés des lignes 1-337 (listés au §5 seulement).
-- Les rattachements `obligations` sont des propositions ; les obligations `HYP-*` et `MEN-*` du catalogue n'ont pas été rapprochées ; `VIE-08` et `ENR-04` n'apparaissent dans aucune clause de §1-§10.
+- Les rattachements `obligations` sont des propositions ; les obligations `HYP-*` et `MEN-*` du catalogue n'ont pas été rapprochées ; `ENR-04` (hors §1-§10) n'apparaît dans aucune clause ; `VIE-08` est proposée sur C-01-22 et C-07.6-01 depuis la revue de §1-§10.
 - Aucune revue indépendante ; les résumés n'ont été relus que par le producteur (contrôle mécanique des citations et des ancres seulement).
 - Les modalités `should` et `may` sont peu utilisées : le contrat emploie surtout l'indicatif ; les « peut » du contrat (par exemple l. 376, 655) sont codés `may`.
 - Les clauses de forme (`format`) des structures binaires résument les champs ; l'ordre exact des octets signés est celui du bloc cité (lignes `lines`), non recopié intégralement dans `quote`.
+
+## 8. Corrections après revue (REVIEW-B03.md, « accepté sous corrections »)
+
+Les ids existants sont inchangés ; les 32 clauses ajoutées portent `note: ajoutée après revue B03` et le prochain numéro libre de leur sous-section. Résultat : 534 clauses, 0 erreur, 1 avertissement (C-10.1-01, voir plus bas). Compteurs : 32 entrées ajoutées ; 172 entrées existantes modifiées, dont 126 pour `kind` ou `modality` (A8), 45 pour `lines`, 36 pour `summary`, 8 pour `quote`, 7 pour `obligations`.
+
+**Bloquants**
+- B1 : C-03.4-36 : `lines` [535, 536], `quote` = « signature ML-DSA-87 préfixée par sa longueur `u32`. Elle est représentée en » ; C-03.4-35 ramenée à [533, 535].
+- B2 : C-07.6-16 : `lines` [1182, 1182], `quote` sur la ligne 1182.
+- B3 : C-07.5-29 : `lines` [1127, 1128], `quote` = « attend au plus deux secondes, journalise « demandé »… » ; C-07.5-30 [1128, 1128] ; C-07.5-31 [1128, 1129].
+- B4 : ajout C-04.5-44 (`security-claim`, l. 788-790, ETAT-05, OBS-03).
+
+**À corriger**
+- A1 : C-03.2-04 : `lines` [467, 468].
+- A2 : C-04.4-08 : résumé limité à l'ajout de `ml-dsa-87` ; la conséquence d'un remplacement est portée par l'ajout C-04.4-10 (`rationale-only`, modalité `is`, « casserait `aether::sig` »).
+- A3 : C-07.1-19 reprend la prémisse « challenge à usage unique » (lines [987, 990]) ; C-07.1-20 la rappelle (« parce que… »).
+- A4 : C-09.1-15 réduit à « secret neuf par négociation » ; ajout C-09.1-17 (`requirement`, `must`, ETAT-09, ENR-05) pour « `ml_kem` est le plancher par défaut de toute admission ».
+- A5 : C-04.3-23 réduit à la borne `2^20` ; ajouts C-04.3-34 (après chaque fork) et C-04.3-35 (avant toute clé privée ; note de tension avec l'en-tête d'état).
+- A6 : C-06.1-21 réduit à la règle ; ajout C-06.1-23 (`security-claim` : un challenge injecté ne sert à rien).
+- A7 : C-10-01 réduit à la portée de §10 (`definition`) ; ajout C-10-11 (`prohibition`, `must-not`, PSK statique hors dérivation).
+- A8 : repassage de toutes les entrées. Règle au README §1.5. 126 entrées changent de `kind` ou de `modality` ; plus aucun couple `requirement`/`prohibition` en `is` ; toute `prohibition` est en `must-not` ; les « jamais » et négations prescriptives mêlées à une partie positive ont été scindées (ajouts C-01-31, C-03.4-38, C-04.1-39, C-04.3-37, -38, -39, C-04.5-46, C-05.3-17, C-07.2-18, C-07.5-43, -45, -46, C-07.6-22, -23, C-08-32, -33, C-09-06, C-09.1-18, -19, C-09.1-16 pour le temps constant). `ordering` passe en `must` ; C-05.3-07 passe en `is` (revendication de sécurité) ; C-07.5-33 en `must-not`.
+- Fusions secondaires : C-04.3-20 scindée (ajout C-04.3-36 : erreur fatale sans sortie) ; C-09.1-11 scindée (recalcul / ajout C-09.1-16 : temps constant).
+
+**Mineurs**
+- M1 : ajout C-04.5-45 (« quelques centaines de millisecondes »). M2 : ajout C-04.4-09. M3 : C-06.1-02 reprend « probabiliste et dépendait d'un état volatil ».
+- M4, M5 : les comptes ajoutés par l'index (« sept points », « quatre formes ») sont retirés de C-03.4-22 et C-05.2-01.
+- M6 : C-06.1-05 mentionne `"type":"challenge"`.
+- M7 : C-04.5-26 et C-04.5-30 ne portent plus 150/300 s hors intervalle ; C-07.2-15 passe à [1030, 1032] (borne `[1, 45]` ancrée).
+- M8 : C-08-25 reprend le texte du contrat (exception `u16` toujours en note).
+- M9 : ajout C-07.5-44 (`ordering`) : ordre complet des vérifications du `release`.
+- M10 : contesté, sans modification : les exclusions de §2.2 restent `definition` ; aucun `kind` dédié n'existe dans le schéma imposé et la revue elle-même les juge défendables.
+
+**Obligations** : retrait de CLE-01 sur C-01-02, de ETAT-08 sur C-09.1-03, de FRA-04 sur C-04.5-08 ; ETAT-09 aligné sur C-01-13, -14, -15 ; VIE-08 proposée sur C-01-22 et C-07.6-01.
+
+**Script** : accepte un répertoire ou des fichiers en argument (défaut inchangé) ; erreurs si `requirement`/`prohibition` est en `is` et si `prohibition` n'est pas en `must-not` ; avertissement compté (non bloquant) si aucun mot de 5 lettres ou plus du `summary` n'apparaît dans les `lines` ; le contrôle d'ordre porte sur les débuts de lignes (le fichier est trié par lignes). Test négatif exécuté sur une copie altérée : les deux erreurs sont détectées. L'avertissement restant, C-10.1-01 (« Extraction : `salt = C || T || N_O || N_H` » face à la ligne du bloc), est un faux positif : le résumé nomme l'extraction, la ligne ne contient que la formule. Non appliqué : refus d'un intervalle de plus de 3 lignes hors bloc de code (recommandation de la revue, hors consigne ; les intervalles larges restants sont des blocs de code ou des phrases qui courent sur 3 à 5 lignes). Le script compte 117 lignes.
+
+**Défaut de fond (quote / lines / summary)** : les 8 entrées dont la `quote` a été substituée par la ligne la plus proche et dont l'énoncé court sur plusieurs lignes ont été relues à la main avec leurs voisines ; 45 intervalles ont été resserrés ou élargis pour couvrir l'énoncé complet ; chaque ajout a une `quote` sur la ligne qui porte son énoncé.
+
+**Plages non lues par la revue** (338-387, 413-424, 471-487, 1001-1012, 1038-1052, 1150-1175, 1195-1212, 1238-1287, 1313-1337) : relues contre le contrat ; défauts trouvés et corrigés : « jamais « nettoyé » » (l. 383) isolé en C-01-31 ; clé WireGuard de la requête jamais clé de recherche en 7.6 (l. 1169-1170) isolée en C-07.6-23 ; clôture de la connexion QUIC après commit en 7.6 (l. 1187-1188) isolée en C-07.6-21 ; « interdit/jamais » du JSON signé (l. 1208-1209) isolé en C-08-32. Aucune autre omission trouvée.
+
+**Contestations** : seulement M10 (ci-dessus). Les deux ambiguïtés manquantes (port 8080 ; référence d'horloge) sont les points 31 et 32 du §4. Réserve : la couverture par ligne reste gonflée par les intervalles qui se chevauchent (constat de la revue, non corrigeable sans changer le critère).

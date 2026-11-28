@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check clauses-*.yaml against the v5 contract at the baseline revision.
-Run from the repository root: python3 formal/specification/audit/aud-01/check_index.py"""
+Run from the repository root: python3 formal/specification/audit/aud-01/check_index.py [DIR_OR_FILE ...]"""
 import collections, glob, os, re, subprocess, sys
 import yaml
 
@@ -12,24 +12,10 @@ MODS = {"must", "must-not", "should", "may", "is"}
 ACTORS = {"gateway", "orion", "both", "operator", "backend", "astra", "adversary", "n/a"}
 FIELDS = ["id", "section", "lines", "quote", "kind", "modality", "actor", "summary", "refs", "obligations"]
 ID_RE = re.compile(r"^C-(\d{2})(\.\d+)?-(\d{2,})$")
-errors = []
+errors, warns = [], []
 err = errors.append
 
-def find_baseline(node):
-    if isinstance(node, dict):
-        if "baseline_revision" in node:
-            return node["baseline_revision"]
-        for v in node.values():
-            r = find_baseline(v)
-            if r:
-                return r
-    elif isinstance(node, list):
-        for v in node:
-            r = find_baseline(v)
-            if r:
-                return r
-
-base = find_baseline(yaml.safe_load(open("formal/TASK-REGISTRY.yaml", encoding="utf-8")))
+base = yaml.safe_load(open("formal/TASK-REGISTRY.yaml", encoding="utf-8"))["baseline_revision"]
 text = subprocess.run(["git", "show", "%s:%s" % (base, SRC)], capture_output=True, check=True).stdout.decode("utf-8")
 src = text.split("\n")
 if src and src[-1] == "":
@@ -46,7 +32,9 @@ for i, ln in enumerate(src, 1):
     sec_of[i] = cur
 
 clauses, tops = [], set()
-for path in sorted(glob.glob(os.path.join(DIR, "clauses-*.yaml"))):
+args = sys.argv[1:] or [DIR]
+paths = sorted(f for a in args for f in (glob.glob(os.path.join(a, "clauses-*.yaml")) if os.path.isdir(a) else [a]))
+for path in paths:
     data = yaml.safe_load(open(path, encoding="utf-8"))["clauses"]
     ids, prev = set(), 0
     for c in data:
@@ -64,6 +52,10 @@ for path in sorted(glob.glob(os.path.join(DIR, "clauses-*.yaml"))):
         if cid in ids:
             err("%s: duplicate id" % cid)
         ids.add(cid)
+        if c["kind"] in ("requirement", "prohibition") and c["modality"] == "is":
+            err("%s: %s cannot have modality is" % (cid, c["kind"]))
+        if c["kind"] == "prohibition" and c["modality"] != "must-not":
+            err("%s: prohibition must have modality must-not" % cid)
         for key, allowed in (("kind", KINDS), ("modality", MODS), ("actor", ACTORS)):
             if c[key] not in allowed:
                 err("%s: bad %s %r" % (cid, key, c[key]))
@@ -90,6 +82,9 @@ for path in sorted(glob.glob(os.path.join(DIR, "clauses-*.yaml"))):
         for i in (a, b):
             if sec_of[i] != c["section"]:
                 err("%s: declared section %s but line %d is in section %s" % (cid, c["section"], i, sec_of[i]))
+        words = set(re.findall(r"\w{5,}", c["summary"].lower())) if isinstance(c["summary"], str) else set()
+        if words and not any(w in " ".join(src[a - 1:b]).lower() for w in words):
+            warns.append("%s: no significant summary word found in lines %d-%d" % (cid, a, b))
         tops.add(int(c["section"].split(".")[0]))
         clauses.append(c)
 
@@ -113,6 +108,9 @@ if tops:
             gaps.append((run[0], run[-1]))
         run = []
     print("uncovered ranges over 25 lines: %s" % (gaps if gaps else "none"))
+for w in warns:
+    print("WARN", w)
+print("warnings: %d" % len(warns))
 for e in errors:
     print("ERROR", e)
 print("errors: %d" % len(errors))
