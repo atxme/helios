@@ -176,10 +176,6 @@ functions:
   tests:
   - absent_port_returns_without_loading_an_invalid_gateway_key
   - invalid_gateway_key_refuses_start_with_an_identity_error
-  - startup_refuses_a_revoked_gateway_identity_before_unsealing_or_reading_identity_files
-  - startup_refuses_an_unpromoted_identity_at_the_end_of_its_overlap
-  - startup_refuses_an_unpublished_candidate_at_activation_before_unsealing
-  - startup_uses_the_active_identity_before_a_published_candidate_activates
 - id: F-hs-spawn_psk_reclaimer
   file: crates/heliosd/src/key_negotiation/server.rs
   lines:
@@ -272,6 +268,8 @@ functions:
   - F-ht-abandon
   - F-ht-install_candidate
   - 'crates/aether/src/key_negotiation: KeyNegotiationRequest::validate / assert_addressed_to / AuthenticatedKeyNegotiationRequest::verify_against / authenticate_response / static_psk_commitment (definitions not audited)'
+  - F-hm-hex_prefix
+  - F-ht-TransactionState_slot
   locks:
   - registry (inside helpers)
   - network.read (released)
@@ -300,8 +298,9 @@ functions:
   - C-05.3-14
   - C-05.3-16
   tests:
+  - a_candidate_being_prepared_is_not_reclaimable
+  - a_committed_static_psk_is_configuration_not_an_owned_slot
   - a_mode_below_the_peer_floor_is_refused
-  - a_peer_without_a_floor_is_not_given_one_by_a_negotiation
   - a_release_naming_the_displaced_psk_cannot_wipe_the_candidate
   - a_rolled_back_candidate_rests_the_peer
   - an_in_tunnel_negotiation_cannot_post_a_first_psk
@@ -331,6 +330,8 @@ functions:
   - F-ht-settle_admission
   - F-ht-raise_security_floor
   - 'crates/aether/src/key_negotiation: AuthenticatedKeyNegotiationConfirmation::verify / authenticate_commit (definitions not audited)'
+  - F-hm-hex_prefix
+  - F-ht-TransactionState_slot
   locks:
   - transactions.lock (489-490, released at 503)
   - transactions.lock (555-583)
@@ -356,7 +357,6 @@ functions:
   - a_confirmation_without_a_fresh_handshake_is_refused
   - a_release_naming_the_displaced_psk_cannot_wipe_the_candidate
   - a_removed_peer_is_not_committed
-  - committed_modes_only_raise_the_persistent_floor
   - confirm_at_max_refuses_before_raising_the_floor_or_committing
   - max_minus_two_allows_the_terminal_commit_or_rollback_transition
   - same_or_older_handshake_cannot_confirm_but_a_newer_one_can
@@ -374,6 +374,7 @@ functions:
   role: Trait entry point for rollback; logs then delegates to abandon.
   calls:
   - F-ht-abandon
+  - F-hm-hex_prefix
   locks: []
   state_read: []
   state_written: []
@@ -398,6 +399,7 @@ functions:
   - F-ht-release_owned_slot
   - F-hm-unix_time_now
   - 'crates/aether/src/key_negotiation: AuthenticatedPskRelease::verify_against (not audited)'
+  - F-hm-hex_prefix
   locks:
   - registry (inside)
   - network.read (726-736)
@@ -518,7 +520,8 @@ functions:
   visibility: pub(super)
   async: false
   role: 'Pure-state revocation/readmission of a slot (no await): generation+1, Revoked, drops peers/active of the peer; readmission Revoked->Empty with generation+1; Internal on u64::MAX.'
-  calls: []
+  calls:
+  - F-ht-TransactionState_slot
   locks: []
   state_read:
   - PeerSlot.{state,generation}
@@ -619,6 +622,7 @@ functions:
   role: 'Handler wrapper: reads network.peers membership, then under the held transactions lock settles the slot, clearing static_psks cache on revocation/readmission.'
   calls:
   - F-ht-settle_admission_slot
+  - F-ht-TransactionState_slot
   locks:
   - network.read (released before the next lock)
   - static_psks.write (only when !admitted || was_revoked)
@@ -647,7 +651,7 @@ functions:
   async: true
   role: Sends an InstallPskRequest on psk_tx (mpsc) and awaits the oneshot acknowledgment from the orchestrator.
   calls:
-  - crates/heliosd/src/orchestrator/data_plane.rs:install_peer_psk
+  - F-o-install_peer_psk
   locks: []
   state_read: []
   state_written:
@@ -666,7 +670,7 @@ functions:
   async: true
   role: Sends an ObserveHandshakeRequest on handshake_tx and awaits Option<SystemTime> (backend last_handshake); a read failure is an error, never Ok(None).
   calls:
-  - crates/heliosd/src/orchestrator/observation.rs:observe_peer_handshake
+  - F-o-observe_peer_handshake
   locks: []
   state_read: []
   state_written: []
@@ -690,6 +694,8 @@ functions:
   - F-ht-settle_admission
   - F-ht-install
   - F-ht-SlotState_duplicate
+  - F-hm-hex_prefix
+  - F-ht-TransactionState_slot
   locks:
   - transactions.lock (held to end, across the backend await)
   - network.read / static_psks.write (inside settle_admission)
@@ -732,6 +738,8 @@ functions:
   calls:
   - F-ht-settle_admission
   - F-ht-install
+  - F-hm-hex_prefix
+  - F-ht-TransactionState_slot
   locks:
   - transactions.lock (held across the backend await)
   - static_psks.write (642-646)
@@ -761,6 +769,8 @@ functions:
   calls:
   - F-ht-settle_admission
   - F-ht-install
+  - F-hm-hex_prefix
+  - F-ht-TransactionState_slot
   locks:
   - transactions.lock (held across backend await)
   state_read:
@@ -775,7 +785,6 @@ functions:
   - C-07.5-23
   - C-07.5-26
   tests:
-  - a_committed_static_psk_is_configuration_not_an_owned_slot
   - a_release_after_commit_clears_the_same_transaction
   - a_release_arriving_during_preparation_touches_nothing
   - clear_and_signed_release_at_max_refuse_without_clearing
@@ -792,6 +801,7 @@ functions:
   calls:
   - F-ht-settle_admission
   - F-ht-install
+  - F-ht-TransactionState_slot
   locks:
   - transactions.lock (held across backend await)
   state_read:
@@ -803,11 +813,9 @@ functions:
   - §12.4:2047-2118
   - §11.1:1571-1576
   tests:
-  - a_candidate_being_prepared_is_not_reclaimable
   - a_failed_clear_leaves_the_slot_owned_rather_than_orphaned
   - a_reclaimer_decision_cannot_clear_a_newer_committed_generation
   - a_release_naming_the_displaced_psk_cannot_wipe_the_candidate
-  - a_slot_without_a_handshake_since_its_commit_is_reclaimed
   - a_stale_actor_cannot_clear_a_slot_that_moved_on
   - cancellation_after_backend_clear_leaves_a_retryable_slot
   - clear_and_signed_release_at_max_refuse_without_clearing
@@ -895,8 +903,7 @@ functions:
   - §11.2:1593-1594
   - §11.2:1622-1632
   - §14:2340-2350
-  tests:
-  - committed_modes_only_raise_the_persistent_floor
+  tests: []
 - id: F-ho-classify
   file: crates/heliosd/src/key_negotiation/origin.rs
   lines:
@@ -906,7 +913,8 @@ functions:
   visibility: pub(super)
   async: false
   role: Classifies a source address as Public or Tunnel{peer} by matching peers[].address / address_v6.
-  calls: []
+  calls:
+  - F-ho-holds
   locks: []
   state_read:
   - NetworkConfig.peers[].address(_v6)
@@ -985,6 +993,8 @@ functions:
   role: 'Wrapper: seals a candidate gateway identity at the default paths.'
   calls:
   - F-hc-seal_candidate_identity_at
+  - F-hm-next_private_keystore_path
+  - F-hm-next_certificate_path
   locks: []
   state_read: []
   state_written: []
@@ -1004,6 +1014,7 @@ functions:
   - F-hm-write_public_atomic
   - F-hm-remove_if_present
   - F-hc-generate_candidate_tls
+  - F-hc-candidate_identity_context
   locks: []
   state_read: []
   state_written:
@@ -1045,6 +1056,7 @@ functions:
   role: Wrapper signing a gateway certificate request with the candidate key at the default path.
   calls:
   - F-hc-sign_certificate_request_at
+  - F-hm-next_private_keystore_path
   locks: []
   state_read: []
   state_written: []
@@ -1062,6 +1074,7 @@ functions:
   role: Unseals the candidate (and optionally the active) identity and signs the request.
   calls:
   - F-hi-load_active_private_identity
+  - F-hc-candidate_identity_context
   locks: []
   state_read:
   - sealed keystore
@@ -1084,6 +1097,7 @@ functions:
   role: Reads the candidate TLS leaf at the default path.
   calls:
   - F-hc-read_candidate_tls_certificate
+  - F-hm-next_certificate_path
   locks: []
   state_read: []
   state_written: []
@@ -1119,6 +1133,8 @@ functions:
   role: Checks the candidate can be composed with the active identity for the given transition.
   calls:
   - F-hi-compose_private_identity
+  - F-hi-load_active_private_identity_with_secret
+  - F-hi-load_candidate_private_identity
   locks: []
   state_read: []
   state_written: []
@@ -1138,6 +1154,9 @@ functions:
   - F-hc-validate_promoted_gateway_identity
   - F-hi-compose_private_identity
   - F-hm-write_public_atomic
+  - F-hi-negotiation_identity_context
+  - F-hi-load_active_private_identity_with_secret
+  - F-hi-load_candidate_private_identity
   locks: []
   state_read: []
   state_written:
@@ -1173,6 +1192,8 @@ functions:
   role: Removes the candidate files at the default paths.
   calls:
   - F-hc-discard_candidate_identity_at
+  - F-hm-next_private_keystore_path
+  - F-hm-next_certificate_path
   locks: []
   state_read: []
   state_written: []
@@ -1284,6 +1305,7 @@ functions:
   calls:
   - F-hi-verify_gateway_bootstrap_certificate
   - F-hm-write_public_atomic
+  - F-hi-read_gateway_bootstrap_request
   locks: []
   state_read: []
   state_written: []
@@ -1420,6 +1442,9 @@ functions:
   tests:
   - a_fresh_start_uses_the_active_slot_when_no_candidate_is_recorded
   - a_restart_selects_only_a_published_candidate_inside_the_overlap
+  - startup_refuses_a_revoked_gateway_identity_before_unsealing_or_reading_identity_files
+  - startup_refuses_an_unpromoted_identity_at_the_end_of_its_overlap
+  - startup_refuses_an_unpublished_candidate_at_activation_before_unsealing
   - startup_uses_the_active_identity_before_a_published_candidate_activates
 - id: F-hi-select_served_identity_slot
   file: crates/heliosd/src/key_negotiation/identity.rs
@@ -1444,6 +1469,7 @@ functions:
   - startup_refuses_a_revoked_gateway_identity_before_unsealing_or_reading_identity_files
   - startup_refuses_an_unpromoted_identity_at_the_end_of_its_overlap
   - startup_refuses_an_unpublished_candidate_at_activation_before_unsealing
+  - startup_uses_the_active_identity_before_a_published_candidate_activates
 - id: F-hi-negotiation_identity_context
   file: crates/heliosd/src/key_negotiation/identity.rs
   lines:
@@ -1473,12 +1499,18 @@ functions:
   - F-hi-load_active_identity
   - F-hi-compose_private_identity
   - F-hi-decode_loaded_identity
+  - F-hi-served_identity_slot
+  - F-hi-load_active_private_identity
+  - F-hi-load_candidate_private_identity
   locks: []
   state_read: []
   state_written: []
   clauses:
   - §6 (gateway identity), outside PSK slot
-  tests: []
+  tests:
+  - startup_refuses_a_revoked_gateway_identity_before_unsealing_or_reading_identity_files
+  - startup_refuses_an_unpromoted_identity_at_the_end_of_its_overlap
+  - startup_refuses_an_unpublished_candidate_at_activation_before_unsealing
 - id: F-hi-load_active_identity
   file: crates/heliosd/src/key_negotiation/identity.rs
   lines:
@@ -1509,6 +1541,7 @@ functions:
   role: Unseals the active identity (TPM) or reads the dev key in dry-run.
   calls:
   - F-hi-load_active_private_identity_with_secret
+  - F-hi-check_private_permissions
   locks: []
   state_read: []
   state_written: []
@@ -1525,7 +1558,8 @@ functions:
   visibility: pub(super)
   async: false
   role: Unseals the active identity from the TPM-sealed keystore.
-  calls: []
+  calls:
+  - F-hi-negotiation_identity_context
   locks: []
   state_read: []
   state_written: []
@@ -1541,7 +1575,9 @@ functions:
   visibility: pub(super)
   async: false
   role: Unseals the candidate identity.
-  calls: []
+  calls:
+  - F-hm-next_private_keystore_path
+  - F-hc-candidate_identity_context
   locks: []
   state_read: []
   state_written: []
@@ -1575,7 +1611,8 @@ functions:
   visibility: pub(super)
   async: false
   role: Decodes base64 keys and builds LoadedIdentity; verifies self-signed leaf when requested.
-  calls: []
+  calls:
+  - F-hm-unix_time_now
   locks: []
   state_read: []
   state_written: []
@@ -1612,6 +1649,7 @@ functions:
   calls:
   - F-hm-write_public_atomic
   - F-hm-remove_if_present
+  - F-hi-negotiation_identity_context
   locks: []
   state_read: []
   state_written: []
@@ -1692,7 +1730,6 @@ functions:
   tests:
   - all_modes_prepare_exactly_one_wireguard_slot_state
   - static_mode_rejects_another_psk_commitment
-  - the_same_static_psk_commits_differently_each_transaction
 - id: F-as-trait_announced_identity
   file: crates/aether-key-negotiation/src/server.rs
   lines:
@@ -1782,6 +1819,8 @@ functions:
   - F-ar-new
   - F-as-source_bucket
   - F-as-handle_connection
+  - F-as-canonical_remote
+  - F-as-absolute_lifetime_reached
   locks:
   - limiter std::sync::Mutex (not held across await)
   state_read:
@@ -1874,6 +1913,14 @@ functions:
   - F-as-drain_then_close
   - F-at-remaining
   - F-at-clamp
+  - F-as-canonical_remote
+  - F-as-absolute_lifetime_reached
+  - F-at-starting_now
+  - F-as-trait_prepare
+  - F-as-trait_confirm
+  - F-as-trait_rollback
+  - F-as-trait_resolve_admitted_peer
+  - F-as-trait_announced_identity
   locks:
   - per_identity std::sync::Mutex (347-351, not held across await)
   state_read:
@@ -1896,6 +1943,7 @@ functions:
   - a_prepare_refusal_is_delivered_before_the_connection_closes
   - aborting_inside_confirm_keeps_the_rollback_guard_armed
   - aborting_the_connection_handler_while_waiting_for_confirmation_rolls_back
+  - closing_an_unconfirmed_session_requests_rollback
   - disconnecting_orion_before_a_fresh_handshake_rolls_back_the_gateway_candidate
   - orion_preserves_the_wireguard_endpoint_on_a_separate_host
   - the_gateway_and_orion_derive_the_same_psk
@@ -1979,8 +2027,7 @@ functions:
   state_written: []
   clauses:
   - C-04.5-13
-  tests:
-  - the_absolute_lifetime_covers_every_phase_it_must_contain
+  tests: []
 - id: F-at-clamp
   file: crates/aether-key-negotiation/src/transaction.rs
   lines:
@@ -1990,7 +2037,8 @@ functions:
   visibility: pub(crate)
   async: false
   role: Phase duration clamped to the time left in the deadline.
-  calls: []
+  calls:
+  - F-at-remaining
   locks: []
   state_read: []
   state_written: []
@@ -2194,7 +2242,6 @@ functions:
   - C-04.1-21
   tests:
   - the_legacy_quic_release_message_is_refused_as_a_protocol_error
-  - the_quic_vocabulary_holds_no_recovery_message
 - id: F-ai-certificates
   file: crates/aether-key-negotiation/src/identity.rs
   lines:
@@ -2234,7 +2281,8 @@ functions:
   visibility: pub(crate)
   async: false
   role: SHA-256 hex of the leaf, for logs.
-  calls: []
+  calls:
+  - F-ai-certificate_fingerprint_der
   locks: []
   state_read: []
   state_written: []
@@ -2281,7 +2329,8 @@ functions:
   visibility: private
   async: false
   role: Downcasts the rustls peer identity chain and fingerprints the first certificate.
-  calls: []
+  calls:
+  - F-ai-certificate_fingerprint_der
   locks: []
   state_read: []
   state_written: []
@@ -2332,6 +2381,7 @@ functions:
   role: Server endpoint on an explicit bind address.
   calls:
   - F-ae-server_config
+  - F-ae-log_server_ready
   locks: []
   state_read: []
   state_written: []
@@ -2346,7 +2396,9 @@ functions:
   visibility: pub
   async: false
   role: Falls back to IPv4-only only when the OS lacks IPv6 (EAFNOSUPPORT); other errors propagate.
-  calls: []
+  calls:
+  - F-ae-ipv6_is_unsupported_unix
+  - F-ae-ipv6_is_unsupported_other
   locks: []
   state_read: []
   state_written: []
@@ -2363,7 +2415,8 @@ functions:
   visibility: private
   async: false
   role: 'Unix: error is EAFNOSUPPORT.'
-  calls: []
+  calls:
+  - F-ae-ipv6_is_unsupported_other
   locks: []
   state_read: []
   state_written: []
@@ -2378,7 +2431,8 @@ functions:
   visibility: private
   async: false
   role: 'Non-unix: always false.'
-  calls: []
+  calls:
+  - F-ae-ipv6_is_unsupported_unix
   locks: []
   state_read: []
   state_written: []
@@ -2397,6 +2451,7 @@ functions:
   - F-ae-server_config
   - F-ae-dual_stack_socket
   - F-ae-after_dual_stack_error
+  - F-ae-log_server_ready
   locks: []
   state_read: []
   state_written: []
@@ -2429,7 +2484,10 @@ functions:
   visibility: private
   async: false
   role: Server TLS 1.3, mandatory client certificates from client_cas, ALPN, no tickets, no early data, one bidirectional stream.
-  calls: []
+  calls:
+  - F-ai-certificates
+  - F-ai-private_key
+  - F-ae-pinned_transport
   locks: []
   state_read: []
   state_written: []
@@ -2453,7 +2511,9 @@ functions:
   visibility: private
   async: false
   role: Logs endpoint readiness.
-  calls: []
+  calls:
+  - F-ai-leaf_fingerprint
+  - F-ai-certificate_fingerprint_der
   locks: []
   state_read: []
   state_written: []
@@ -2468,7 +2528,8 @@ functions:
   visibility: pub
   async: false
   role: Client endpoint (Orion side).
-  calls: []
+  calls:
+  - F-ae-client_config
   locks: []
   state_read: []
   state_written: []
@@ -2483,7 +2544,8 @@ functions:
   visibility: pub
   async: false
   role: Client endpoint on a prepared socket (Orion side).
-  calls: []
+  calls:
+  - F-ae-client_config
   locks: []
   state_read: []
   state_written: []
@@ -2498,7 +2560,12 @@ functions:
   visibility: private
   async: false
   role: Client TLS config pinning the gateway CA, resumption disabled (Orion side).
-  calls: []
+  calls:
+  - F-ai-certificates
+  - F-ai-private_key
+  - F-ai-leaf_fingerprint
+  - F-ai-certificate_fingerprint_der
+  - F-ae-pinned_transport
   locks: []
   state_read: []
   state_written: []
@@ -2521,8 +2588,7 @@ functions:
   state_written: []
   clauses:
   - §11.2:1598-1599
-  tests:
-  - closing_an_unconfirmed_session_requests_rollback
+  tests: []
 - id: F-ac-open_with_challenge
   file: crates/aether-key-negotiation/src/client.rs
   lines:
@@ -2535,6 +2601,7 @@ functions:
   calls:
   - F-af-write_frame
   - F-af-read_frame
+  - F-ai-peer_certificate_sha256
   locks: []
   state_read: []
   state_written: []
@@ -2557,6 +2624,7 @@ functions:
   clauses: []
   tests:
   - a_gateway_announcing_another_identity_is_refused_before_signing
+  - closing_an_unconfirmed_session_requests_rollback
 - id: F-ac-negotiate
   file: crates/aether-key-negotiation/src/client.rs
   lines:
@@ -2569,6 +2637,69 @@ functions:
   calls:
   - F-af-write_frame
   - F-af-read_frame
+  locks: []
+  state_read: []
+  state_written: []
+  clauses: []
+  tests:
+  - closing_an_unconfirmed_session_requests_rollback
+- id: F-o-install_peer_psk
+  file: crates/heliosd/src/orchestrator/data_plane.rs
+  lines:
+  - 276
+  - 381
+  signature: pub(super) async fn install_peer_psk(
+  visibility: pub(super)
+  async: true
+  role: 'Orchestrator side of every PSK write: refuses (Err "peer unknown to the configuration") when the peer is absent from shared NetworkConfig (L298-304), else sets peer.preshared_key in memory (L333-334), projects all
+    peers with wg_config, calls wg.sync_peers, restores the in-memory PSK if sync fails (L360-371), replies on the oneshot (L358/L378). Carrier of "no earlier rollback can recreate the removed peer" (contract 11.1:1563-1565)
+    on the data-plane side.'
+  calls:
+  - crates/heliosd/src/orchestrator/data_plane.rs:wg_config
+  - crates/helios-wireguard/src/kernel.rs:sync_peers (L211-232)
+  - crates/helios-wireguard/src/dryrun.rs:sync_peers (L218-232)
+  locks:
+  - shared_network.write (L292, released at L338)
+  - shared_ipv6.read
+  - shared_network.read
+  state_read:
+  - NetworkConfig.peers[]
+  state_written:
+  - NetworkConfig.peers[].preshared_key
+  - backend peer PSK
+  clauses:
+  - §11.1:1563-1565
+  - §13:2286-2296
+  tests: []
+- id: F-o-observe_peer_handshake
+  file: crates/heliosd/src/orchestrator/observation.rs
+  lines:
+  - 52
+  - 65
+  signature: pub(super) async fn observe_peer_handshake(
+  visibility: pub(super)
+  async: true
+  role: 'Answers one ObserveHandshakeRequest: wg.peers(), finds the peer by public key, returns its last_handshake (Option<SystemTime>); peer absent -> Ok(None); backend error -> Err(string).'
+  calls:
+  - crates/helios-wireguard/src/lib.rs:peers (trait L190)
+  - crates/helios-wireguard/src/kernel.rs:peers (L234-254)
+  locks: []
+  state_read:
+  - backend peers()
+  state_written: []
+  clauses:
+  - §11.2:1590-1592
+  tests: []
+- id: F-af-short_type_name
+  file: crates/aether-key-negotiation/src/framing.rs
+  lines:
+  - 76
+  - 79
+  signature: 'fn short_type_name<T: ?Sized>() -> &''static str {'
+  visibility: private
+  async: false
+  role: Last path segment of a type name, for logs.
+  calls: []
   locks: []
   state_read: []
   state_written: []
@@ -2950,7 +3081,8 @@ transitions:
   - L244 peers.remove
   - L245-246 active.retain(other peers)
   - L434 static_psks.remove(peer) in the same critical section (no await between L432 and L434)
-  - 'NO backend call: removal of the peer from the data plane is done elsewhere (orchestrator reload, not read)'
+  - 'NO backend call from this transition. Carrier of "no earlier rollback can recreate the peer" on the data-plane side: install_peer_psk refuses any PSK write for a peer absent from the shared NetworkConfig (crates/heliosd/src/orchestrator/data_plane.rs:293-304,
+    F-o-install_peer_psk); on the table side: abandon/release/clear find Revoked and do nothing (ht:553-556, 681-686, 752); removal of the peer from the data plane itself is in a path not read'
   - L255 Err(Internal) if generation could not advance
   function: F-ht-settle_admission
   file: crates/heliosd/src/key_negotiation/transaction.rs
@@ -3171,7 +3303,9 @@ transitions:
   - 'as L580-593: Err -> guard.roll_back().await, then write Error frame, then Err'
   effects:
   - L580 confirm = T-04 and T-13
-  - 'L583 guard.roll_back (T-05) on Err; the signature may already have been produced inside confirm (hp L586) when the Err comes from lock #2 (hp L606-621)'
+  - 'L583 guard.roll_back().await on Err. When the Err comes from lock #2 (hp L606-621, after the signature at L586) the slot has moved (revoked, restored by another rollback, exhausted): abandon takes the `_` branch (ht L553-556)
+    and removes only the active record, so NO slot restoration is lisible; a restoration after a produced signature happens only when the future is DROPPED while the slot is still owned (AP-31, AP-32, D-25). The floor raised
+    at L585 stays raised in every case'
   function: F-as-handle_connection
   file: crates/aether-key-negotiation/src/server.rs
   lines:
@@ -3604,20 +3738,22 @@ await_points:
   function: F-hp-confirm
   window: reserved
   kind: await
-  state_at_await: Preparing{true}; floor persisted if mode was higher; commit signature already produced (L586) but not emitted
-  already_posed_or_persisted: floor persisted; commit value held in a local
+  state_at_await: Preparing{true}, still owned (nothing has moved the slot); floor persisted if mode was higher; commit signature already produced (L586) but not emitted
+  already_posed_or_persisted: floor persisted; commit value held in a local only
   if_future_dropped_here: *id003
-  note: 'transactions.lock().await (lock #2). A drop or failure from here until L646 restores the previous slot; the produced signature is discarded; the floor stays raised'
+  note: 'transactions.lock().await (lock #2, wait only). A DROP of the future here (timeout 90 s, abort, shutdown) runs the guard Drop -> rollback -> abandon: the slot is still Preparing{tx}, so the previous slot IS restored
+    although a valid signature was produced (not emitted); the floor stays raised. This is the R-02 case, contract 11.2:1617 (D-25). A mere FAILURE of the second block is not this case (see AP-32)'
 - id: AP-32
   file: crates/heliosd/src/key_negotiation/protocol.rs
   line: 606
   function: F-hp-confirm
   window: reserved
   kind: await
-  state_at_await: 'Preparing{true}; lock #2 held; signature produced'
+  state_at_await: 'Preparing{true} when polled; lock #2 held; signature produced'
   already_posed_or_persisted: floor persisted; commit signed (local)
   if_future_dropped_here: *id003
-  note: settle_admission(...).await?; Err returns to the caller, which rolls back (server.rs:583)
+  note: 'settle_admission(...).await?. DROP here: same as AP-31 (slot restored by the detached rollback, D-25). Err returned here (revoked peer, exhausted generation): the caller calls guard.roll_back() (server.rs:583) but
+    abandon finds the slot Revoked/moved and takes the `_` branch (ht:553-556): only active.remove, NO slot restoration (D-06)'
 - id: AP-33
   file: crates/heliosd/src/key_negotiation/protocol.rs
   line: 666
@@ -3852,159 +3988,110 @@ await_points:
   function: F-ht-release_owned_slot
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
-  already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
+  state_at_await: any slot state; transactions lock not yet held
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: &id005
+    mechanism: 'No guard: this actor is driven by the release handler, the reclaimer loop or the sweep. The table is updated only after the backend acknowledgment, so a drop leaves the table describing the old state and a
+      retry (retried release, next 10 s poll) re-attempts'
+    anchors: &id006
     - crates/heliosd/src/key_negotiation/transaction.rs:674-700
     - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: transactions.lock().await
+    - crates/heliosd/src/key_negotiation/transaction.rs:712-718
+    caveat: 'Waiting only: nothing was sent to the backend and nothing written to the table; a drop here has no effect.'
+  note: 'transactions.lock().await: lock wait of the signed release; Preparing slots are no-ops for release (ht:681-686)'
 - id: AP-56
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 680
   function: F-ht-release_owned_slot
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
-  already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: settle_admission(...).await?
+  state_at_await: lock held; any slot state
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: *id005
+  note: 'settle_admission(...).await?: may revoke the slot (T-10) under the lock; cancellation leaves the previous state'
 - id: AP-57
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 695
   function: F-ht-release_owned_slot
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
-  already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: self.install(address, None).await?; slot Committed until it returns Ok; a drop leaves Committed with the PSK possibly cleared on the backend (retryable)
+  state_at_await: Committed(tx) until the await returns Ok (ht:696-698 after)
+  already_posed_or_persisted: backend clear request sent (install(address, None)); data plane written first, table second
+  if_future_dropped_here: &id007
+    mechanism: 'No guard: this actor is driven by the release handler, the reclaimer loop or the sweep. The table is updated only after the backend acknowledgment, so a drop leaves the table describing the old state and a
+      retry (retried release, next 10 s poll) re-attempts'
+    anchors: *id006
+    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry.
+  note: 'self.install(address, None).await?: backend write in flight; a drop leaves Committed in the table while the data plane may already be cleared (retryable)'
 - id: AP-58
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 727
   function: F-ht-clear_slot
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
-  already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: transactions.lock().await
+  state_at_await: any slot state; lock not yet held
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: *id005
+  note: 'transactions.lock().await: lock wait of the reclaimer clear'
 - id: AP-59
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 728
   function: F-ht-clear_slot
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
-  already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: settle_admission(...).await?
+  state_at_await: lock held; any slot state
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: *id005
+  note: 'settle_admission(...).await?: may revoke under the lock; the generation CAS (ht:730) follows'
 - id: AP-60
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 761
   function: F-ht-clear_slot
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
-  already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: self.install(address, None).await?; slot Committed until it returns Ok (test cancellation_after_backend_clear_leaves_a_retryable_slot)
+  state_at_await: Committed (generation == expected) until the await returns Ok (ht:762-764 after)
+  already_posed_or_persisted: backend clear request sent (install(address, None))
+  if_future_dropped_here: *id007
+  note: 'self.install(address, None).await?: backend write in flight (test cancellation_after_backend_clear_leaves_a_retryable_slot)'
 - id: AP-61
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 775
   function: F-ht-revoke_unadmitted
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
+  state_at_await: Committed (release/clear) or any (sweep); Preparing slots are no-ops for these actors (ht:750,825)
   already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: transactions.lock().await
+  if_future_dropped_here: *id007
+  note: 'transactions.lock().await: sweep lock wait'
 - id: AP-62
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 779
   function: F-ht-revoke_unadmitted
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
+  state_at_await: Committed (release/clear) or any (sweep); Preparing slots are no-ops for these actors (ht:750,825)
   already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: network.read().await
+  if_future_dropped_here: *id007
+  note: 'network.read().await: reads admitted keys under the transactions lock'
 - id: AP-63
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 791
   function: F-ht-revoke_unadmitted
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
+  state_at_await: Committed (release/clear) or any (sweep); Preparing slots are no-ops for these actors (ht:750,825)
   already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
-  note: settle_admission(...).await
+  if_future_dropped_here: *id007
+  note: settle_admission(...).await per removed key; an Err is logged and the sweep continues
 - id: AP-64
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 820
   function: F-ht-reclaimable
   window: other-slot-writer
   kind: await
-  state_at_await: 'Committed (release/clear) or any (sweep); no Preparing involved: Preparing slots are no-ops for these actors (ht:681-686, ht:750)'
+  state_at_await: Committed (release/clear) or any (sweep); Preparing slots are no-ops for these actors (ht:750,825)
   already_posed_or_persisted: nothing before the awaited step
-  if_future_dropped_here:
-    mechanism: 'No guard: these actors are driven by the reclaimer loop or the release handler. State is committed only after the backend acknowledgment, so a drop leaves the table describing the old state and the next 10
-      s poll or a retried release re-attempts'
-    anchors:
-    - crates/heliosd/src/key_negotiation/transaction.rs:674-700
-    - crates/heliosd/src/key_negotiation/transaction.rs:722-766
-    caveat: A drop after the backend write and before the table update leaves backend and table out of step until the retry (ht:712-718 comment).
+  if_future_dropped_here: *id005
   note: transactions.lock().await (read-only decision)
 - id: AP-65
   file: crates/heliosd/src/key_negotiation/server.rs
@@ -4081,6 +4168,165 @@ await_points:
     - crates/heliosd/src/key_negotiation/server.rs:190-217
     caveat: Process-lifetime task; a runtime shutdown drops it mid-await.
   note: handler.clear_slot(&public_key, generation).await
+- id: AP-70
+  file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 87
+  function: F-hp-prepare
+  window: armed-unreserved
+  kind: await
+  state_at_await: slot = previous state; no reservation
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: &id008
+    mechanism: Guard armed (server.rs:513-517) but the slot is not Preparing for this transaction yet (reservation is at protocol.rs:315-326). A drop spawns a rollback that finds no owned slot and removes only the record (ht:553-556);
+      settle_admission inside may still revoke or readmit the slot independently of this transaction
+    anchors:
+    - crates/aether-key-negotiation/src/server.rs:513-517
+    - crates/aether-key-negotiation/src/transaction.rs:103-123
+    - crates/heliosd/src/key_negotiation/transaction.rs:553-556
+    caveat: No candidate can exist for this connection at these points.
+  note: registered_identity(...).await (registry lock, nested ht:351)
+- id: AP-71
+  file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 89
+  function: F-hp-prepare
+  window: armed-unreserved
+  kind: await
+  state_at_await: slot = previous state; no reservation
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: *id008
+  note: network.read().await (peer lookup by fingerprint)
+- id: AP-72
+  file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 162
+  function: F-hp-prepare
+  window: armed-unreserved
+  kind: await
+  state_at_await: slot = previous state; no reservation
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: *id008
+  note: network.read().await inside origin::classify(...) argument
+- id: AP-73
+  file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 169
+  function: F-hp-prepare
+  window: armed-unreserved
+  kind: await
+  state_at_await: slot = previous state; no reservation
+  already_posed_or_persisted: nothing
+  if_future_dropped_here: *id008
+  note: client_leaf_issuers(now).await (registry lock, nested ht:397)
+discarded_awaits:
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 54
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 60
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 102
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 145
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 153
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 156
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 183
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 257
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/client.rs
+  line: 268
+  reason: 'client-side (Orion) code of the shared crate: no gateway slot, no guard'
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 228
+  reason: 'accept loop of serve: no connection task and no guard yet'
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 323
+  reason: QUIC/TLS handshake await of handle_connection, before the guard (L513) and before any slot is reserved
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 333
+  reason: resolve_admitted_peer before any challenge (registry and network read); guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 374
+  reason: 'accept_bi: waiting for the stream, guard not armed'
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 396
+  reason: challenge-loop read_frame under the 90 s remaining-time timeout (L395); guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 413
+  reason: error frame for a second challenge_request; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 426
+  reason: error frame for a wrong protocol version; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 446
+  reason: challenge frame write; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 454
+  reason: error frame after consume_challenge refusal, then return Ok without close (D-11); guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 466
+  reason: error frame for a premature confirmation; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 481
+  reason: error frame for a malformed request; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 486
+  reason: drain_then_close for a malformed request; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 497
+  reason: error frame for certificate/WireGuard identity mismatch; guard not armed
+- file: crates/aether-key-negotiation/src/server.rs
+  line: 503
+  reason: drain_then_close for identity mismatch; guard not armed
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 24
+  reason: 'resolve_admitted_peer (before any challenge): fingerprint to peer; no guard, no slot'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 25
+  reason: 'resolve_admitted_peer: network read for origin classification; no guard, no slot'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 724
+  reason: 'release path (in-tunnel signed release): registered_pq_fingerprints; no transaction window'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 726
+  reason: 'release path: network read of the pin; no transaction window'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 738
+  reason: 'release path: client_leaf_issuers; no transaction window'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 758
+  reason: 'release path: release_owned_slot call (its own awaits are AP-55..AP-57)'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 803
+  reason: 'certificate_peer (called from resolve_admitted_peer before any challenge): registry lookup'
+- file: crates/heliosd/src/key_negotiation/protocol.rs
+  line: 809
+  reason: 'certificate_peer: network read of pins'
+- file: crates/heliosd/src/key_negotiation/server.rs
+  line: 28
+  reason: 'start(): network read before the service exists'
+- file: crates/heliosd/src/key_negotiation/server.rs
+  line: 60
+  reason: 'start(): registry lock before the service exists'
+- file: crates/heliosd/src/key_negotiation/server.rs
+  line: 83
+  reason: 'start(): registry lock to collect TLS anchors before the service exists'
+- file: crates/heliosd/src/key_negotiation/transaction.rs
+  line: 351
+  reason: 'registered_identity: registry lock (nested in AP-70 L87 or in resolve/certificate_peer paths)'
+- file: crates/heliosd/src/key_negotiation/transaction.rs
+  line: 376
+  reason: 'registered_pq_fingerprints: registry lock (release path only)'
+- file: crates/heliosd/src/key_negotiation/transaction.rs
+  line: 397
+  reason: 'client_leaf_issuers: registry lock (nested in AP-73 L169 or the release path)'
 order_at_commit:
   contract_sequence:
     file: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -4156,7 +4402,8 @@ order_at_commit:
     code: crates/heliosd/src/key_negotiation/protocol.rs:585 ; crates/heliosd/src/key_negotiation/transaction.rs:878-904
     contract_step: '4'
     contract_lines: 1593-1594
-    difference: no fsync or sync_all call is visible in the files read; the save functions are defined in crates/aether (not read)
+    difference: 'save_redacted/save_for_development -> save_projected (crates/aether/src/config.rs:844,854,868-886) -> write_private_atomic (crates/aether/src/private_file.rs:72-115): 0600 create_new temp, write_all then sync_all
+      (L99-100) before rename, parent directory fsync on Unix (L176-186); MOVEFILE_WRITE_THROUGH on Windows (L127-148); sync_parent is a no-op on non-Unix (L190-193)'
   - n: 9
     operation: sign the commit (authenticate_commit); failure -> Internal
     code: crates/heliosd/src/key_negotiation/protocol.rs:586-591
@@ -4168,7 +4415,9 @@ order_at_commit:
     code: crates/heliosd/src/key_negotiation/protocol.rs:603-621
     contract_step: (no step)
     contract_lines: 1614-1620
-    difference: 'a failure here comes AFTER the signature (step 9) and produces Err -> guard.roll_back (server.rs:583): the slot is restored; contract 11.2:1617 says a failure after the signature never falls back on the slot'
+    difference: a failure here comes AFTER the signature (step 9) and returns Err; the caller calls guard.roll_back (server.rs:583) but the slot has moved (revoked or restored elsewhere), so abandon takes the `_` branch (ht:553-556)
+      and restores nothing by reading; the signed commit is discarded unemitted and the floor stays raised. A DROP of the future between L586 and the end of the block (awaits L603, L606) with the slot still owned does restore
+      the previous slot (D-25, contract 11.2:1617)
   - n: 11
     operation: 'destroy rollback data and move the slot: active.remove, peers.remove, slot.state = Committed|ConfiguredStatic, slot.generation = next'
     code: crates/heliosd/src/key_negotiation/protocol.rs:622-646
@@ -4198,8 +4447,8 @@ order_at_commit:
   - D-04
   - D-05
   - D-06
-  - D-07
-  - D-08
+  - D-25
+  - D-07 (retiré)
 handshake_observation:
   type: 'Option<std::time::SystemTime>: Transaction.handshake_before_install (ht:26), observe_handshake return (ht:482-485), helios_wireguard::PeerStatus.last_handshake (W lib.rs:161)'
   chain:
@@ -4263,6 +4512,23 @@ handshake_observation:
     - 'Equal values give false (strict >). On a coarse clock two distinct handshakes can carry equal timestamps (test fixtures note this for the simulated plane: crates/heliosd/src/key_negotiation/tests/fixtures.rs:223-225).'
     - A real-time clock correction between the two reads can make a genuine later handshake compare lower (false negative) per the contract wording; whether the backend value can move without a new handshake is not determinable
       from the files read.
+  interval_chain:
+  - '1 reservation under the lock: hp:188-326 (slot Preparing{install_attempted:false}); the backend carries the PREVIOUS PSK (previous_psk copied from network.peers[] at hp:292: previous ml_kem, configured static, or none)'
+  - '2 reference read: hp:358-359 -> ht:482-498 -> O/mod.rs:290-293 -> O/observation.rs:52-65 -> W/kernel.rs:234-254'
+  - '3 interval: random_nonce (hp:374), prepare_key_material (hp:382), authenticate_response (hp:403), Transaction construction (hp:416-424), all synchronous; then install_candidate: transactions.lock (ht:608, global mutex,
+    may wait for another peer backend write), settle_admission (ht:609), psk_tx.send (ht:469, queue of 8), reply wait (ht:472)'
+  - '4 pose: O/data_plane.rs:333-334 (memory) then wg.sync_peers (O/data_plane.rs:345) -> W/kernel.rs:211-232 (configure_peer, 227); ack O/data_plane.rs:358. No removal of the old PSK before 345, no session reset: configure_peer
+    keeps the peer; remove_revoked_peers (W/kernel.rs:31-48) removes only unwanted peers'
+  - '5 next read: hp:531; comparison hp:532-536'
+  - '6 mechanism excluding a handshake with the previous PSK between 2 and 4: none found; the value carries no PSK, generation or transaction (W/lib.rs:155-166)'
+  observe_on_target:
+  - 'kernel and WireGuard-NT: which clock and which resolution the backend last_handshake carries (seconds, coarse real time or monotonic converted), and whether two distinct handshakes can carry equal values'
+  - whether last_handshake can change without a new handshake (clock step, interface reconfiguration, peer re-add) between the two reads
+  - whether configure_peer on an existing peer changes last_handshake or resets the session (WireGuard keeps the current session keys; confirm on target)
+  - handshakes initiated by the peer with the OLD PSK inside the interval of step 3, on a tunnel carrying traffic (rekey at about 120 s), and whether the value then exceeds `before`
+  - the time actually elapsed between hp:359 and O/data_plane.rs:345 under load (global mutex waits, mpsc queue depth 8)
+  - that a client with a wrong PSK or no WireGuard key cannot raise the value (negative control)
+  - 'dry-run backend (DryRunBackend::new) never yields Some(_): every confirm refused'
   contract_reconciliation:
     contract: docs/specification/NEGOCIATION-DE-CLE-V5.md:1601-1607 (« séquence monotone ... attribue ... chaque fois que le backend publie une nouvelle valeur non nulle ... séquence strictement supérieure ») ; §13 étape 8
       :2325-2332
@@ -4460,8 +4726,6 @@ tests:
   line: 137
   asserts: after commits the persisted floor only rises (static_psk then ml_kem), never lowers
   exercises:
-  - F-hp-confirm
-  - F-ht-raise_security_floor
   - F-ht-elevate_security_floor
   - T-13
 - name: a_peer_without_a_floor_is_not_given_one_by_a_negotiation
@@ -4469,7 +4733,6 @@ tests:
   line: 158
   asserts: a peer without a floor is refused (Rejected) and still has no floor
   exercises:
-  - F-hp-prepare
   - F-ht-elevate_security_floor
 - name: a_confirmation_without_a_fresh_handshake_is_refused
   file: crates/heliosd/src/key_negotiation/tests/transaction.rs
@@ -4483,8 +4746,8 @@ tests:
   line: 199
   asserts: static_psk commit leaves ConfiguredStatic; release and reclamation leave it untouched
   exercises:
+  - F-hp-prepare
   - F-hp-confirm
-  - F-ht-release_owned_slot
   - F-ht-reclaimable
   - T-04
 - name: a_stale_actor_cannot_clear_a_slot_that_moved_on
@@ -4504,11 +4767,10 @@ tests:
 - name: a_candidate_being_prepared_is_not_reclaimable
   file: crates/heliosd/src/key_negotiation/tests/transaction.rs
   line: 368
-  asserts: reclamation decision on an old snapshot never wipes a Preparing candidate (one backend write only)
+  asserts: reclaimable returns no decision for a Preparing slot (and one backend write only)
   exercises:
+  - F-hp-prepare
   - F-ht-reclaimable
-  - F-ht-clear_slot
-  - T-09
 - name: a_handshake_older_than_the_slot_does_not_reclaim_it
   file: crates/heliosd/src/key_negotiation/tests/transaction.rs
   line: 430
@@ -4518,11 +4780,9 @@ tests:
 - name: a_slot_without_a_handshake_since_its_commit_is_reclaimed
   file: crates/heliosd/src/key_negotiation/tests/transaction.rs
   line: 445
-  asserts: once the commit itself is older than the threshold with no handshake, the slot is reclaimed
+  asserts: reclaimable (decision only, clear_slot is not called) returns one decision naming "no WireGuard handshake"
   exercises:
   - F-ht-reclaimable
-  - F-ht-clear_slot
-  - T-09
 - name: a_release_naming_the_displaced_psk_cannot_wipe_the_candidate
   file: crates/heliosd/src/key_negotiation/tests/transaction.rs
   line: 482
@@ -4852,29 +5112,32 @@ tests:
   line: 55
   asserts: start errors with "identity is revoked", not a TPM error
   exercises:
-  - F-hs-start
+  - F-hi-load_served_identity
+  - F-hi-served_identity_slot
   - F-hi-select_served_identity_slot
 - name: startup_refuses_an_unpublished_candidate_at_activation_before_unsealing
   file: crates/heliosd/src/key_negotiation/tests/server_startup.rs
   line: 66
   asserts: start errors with "before publication"
   exercises:
-  - F-hs-start
+  - F-hi-load_served_identity
+  - F-hi-served_identity_slot
   - F-hi-select_served_identity_slot
 - name: startup_refuses_an_unpromoted_identity_at_the_end_of_its_overlap
   file: crates/heliosd/src/key_negotiation/tests/server_startup.rs
   line: 80
   asserts: start errors with "without being promoted"
   exercises:
-  - F-hs-start
+  - F-hi-load_served_identity
+  - F-hi-served_identity_slot
   - F-hi-select_served_identity_slot
 - name: startup_uses_the_active_identity_before_a_published_candidate_activates
   file: crates/heliosd/src/key_negotiation/tests/server_startup.rs
   line: 94
   asserts: before activation the active slot is selected (d'après le nom et l'assertion sur le slot)
   exercises:
-  - F-hs-start
   - F-hi-served_identity_slot
+  - F-hi-select_served_identity_slot
 - name: absent_port_returns_without_loading_an_invalid_gateway_key
   file: crates/heliosd/src/key_negotiation/tests/server_startup.rs
   line: 123
@@ -5279,8 +5542,11 @@ tests:
   line: 130
   asserts: 'session closed before confirmation: rollback requested'
   exercises:
-  - F-ac-confirm
+  - F-ac-request_challenge
+  - F-ac-negotiate
+  - F-as-handle_connection
   - F-at-roll_back
+  - T-25
 - name: every_configured_client_ca_can_authenticate_a_connection
   file: crates/aether-key-negotiation/src/tests/transport.rs
   line: 29
@@ -5363,9 +5629,8 @@ tests:
 - name: the_absolute_lifetime_covers_every_phase_it_must_contain
   file: crates/aether-key-negotiation/src/tests/limits.rs
   line: 112
-  asserts: the 90 s ceiling exceeds the sum of the phase bounds it must contain
-  exercises:
-  - F-at-starting_now
+  asserts: 'constants only: MAX_CONNECTION_LIFETIME >= challenge + response + max confirmation timeouts and > idle timeout'
+  exercises: []
 - name: a_phase_is_clamped_to_what_is_left_of_the_connection
   file: crates/aether-key-negotiation/src/tests/limits.rs
   line: 128
@@ -5419,12 +5684,10 @@ tests:
 - name: the_same_static_psk_commits_differently_each_transaction
   file: crates/aether-key-negotiation/src/tests/material.rs
   line: 95
-  asserts: the commitment differs per transaction
-  exercises:
-  - F-as-prepare_key_material
+  asserts: two transactions with the same PSK give different commitments (calls the aether static_psk_commitment through the fixture, not prepare_key_material)
+  exercises: []
 - name: the_quic_vocabulary_holds_no_recovery_message
   file: crates/aether-key-negotiation/src/tests/protocol.rs
   line: 11
-  asserts: ClientMessage decoding refuses recovery-like message tags
-  exercises:
-  - F-af-read_frame
+  asserts: 'serde decoding of ClientMessage: challenge_request decodes; recovery-like tags do not (type-level test, no function of the map)'
+  exercises: []

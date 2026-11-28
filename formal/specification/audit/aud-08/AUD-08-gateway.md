@@ -34,6 +34,9 @@ inputs:   # blobs Git ; code et contrat à fced071d, documents de campagne à la
   - {path: formal/governance/gov-review/ARBITRAGE-B01.md, git_blob_or_sha256: 3ab57208919f9c706c949fbef40fe5fb96898f01}
   - {path: formal/specification/audit/aud-07/AUD-07.md, git_blob_or_sha256: 3d4796e51aed965359c3e7f20c363319df53df0d}
   - {path: AGENTS.md, git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328}
+  - {path: crates/aether/src/config.rs, git_blob_or_sha256: df4472b79ec35552623816535a0521673187cc2b, note: lecture partielle après REVIEW-B07 (sauvegarde du plancher)}
+  - {path: crates/aether/src/private_file.rs, git_blob_or_sha256: 450bb7be5fe93c35550e7fb220fc8d898e66ffbe, note: lecture partielle après REVIEW-B07 (sauvegarde du plancher)}
+  - {path: formal/specification/audit/aud-08/REVIEW-B07.md, git_blob_or_sha256: 65b2de3662e31083244b9dda5a4363aed161a4e4, note: revue lue en entier}
   - {path: formal/specification/audit/aud-08/code-map-gateway.yaml, note: "meta.test_files : blobs des 18 fichiers de tests lus par noms et assertions principales"}
 tool: {name: python3 + PyYAML, version: "3.12.3 / 6.0.1"}
 command: python3 formal/specification/audit/aud-08/check_code_map.py
@@ -41,9 +44,9 @@ bounds: n/a (audit par lecture ; aucun build, aucun test, aucun outil de preuve 
 verdict: ouverte
 limits: >-
   Cartographie par lecture : exactitude mécanique des ancres, pas des résumés ni de l'exhaustivité. Tests relevés par noms et assertions principales, non exécutés. Non lus : crates/aether
-  (key_negotiation, save_*), defguard_wireguard_rs, reste de helios-wireguard et de l'orchestrateur, helios_api::require_peer, ACCEPTANCE-CRITERIA.md. §1-§10 du contrat via l'index revu.
+  (key_negotiation, random, net), defguard_wireguard_rs, reste de helios-wireguard et de l'orchestrateur, helios_api::require_peer, ACCEPTANCE-CRITERIA.md. §1-§10 du contrat via l'index revu.
   Les ids de clause du §11-§14 ne sont pas encore rattachés (cités en §x.y:lignes). Aucune conformité du Rust n'est établie. Reprise : relecture indépendante de la carte contre le code.
-reviewer: relecteur indépendant distinct du producteur (à désigner) ; contrôle de la carte contre le code
+reviewer: relecteur de REVIEW-B07 (accepté sous corrections ; corrections appliquées, re-vérification à demander)
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -127,15 +130,15 @@ détruit (l'orchestrateur attend `install_peer_psk` en ligne, le résultat de `r
 
 ## 3. Points d'annulation entre réservation et commit/rollback
 
-**Total : 69 points** dans le YAML `await_points` (sur 110 lignes `.await`/`select!` du code hors tests des fichiers lus ; 41 écartés,
-voir §13). Par fenêtre : `reserving` 4 (verrous avant que le slot passe `Preparing`), **`reserved` 44** (slot `Preparing`, de
+**Total : 73 points** dans le YAML `await_points` (sur 110 lignes `.await`/`select!` du code hors tests des fichiers lus ; 37 écartés, chacun
+listé avec sa raison dans `discarded_awaits`, et le script refuse tout `.await` ni référencé ni écarté). Par fenêtre : `armed-unreserved` 4 (garde armée, slot non réservé : `H/protocol.rs:87,89,162,169`), `reserving` 4 (verrous avant que le slot passe `Preparing`), **`reserved` 44** (slot `Preparing`, de
 `H/protocol.rs:319` au commit 634 ou à la restauration `H/transaction.rs:580`), `post-rollback` 3, `post-commit` 3, `other-slot-writer` 15
 (release, clear, balayage, récupérateur : sans `Preparing`). Totaux par fonction (fenêtres `reserving`+`reserved`) :
 
 | Fonction | Nb | Lignes `.await` | État du slot / ce qui est posé |
 | --- | --- | --- | --- |
-| `H/protocol.rs` `prepare` | 11 | 188, 193, 271, 277 (avant réservation) ; 359, 369, 378, 398, 411, 440, 451 | `Preparing{false}` avant 440, rien sur le backend ; `before` en variable locale seulement |
-| `H/protocol.rs` `confirm` | 7 | 490, 531, 555, 558, 585, 603, 606 | `Preparing{true}`, candidat posé ; plancher persisté dès le retour de 585 ; signature produite avant 603 |
+| `H/protocol.rs` `prepare` | 15 | 87, 89, 162, 169 (garde armée, slot non réservé) ; 188, 193, 271, 277 (avant réservation) ; 359, 369, 378, 398, 411, 440, 451 | `Preparing{false}` avant 440, rien sur le backend ; `before` en variable locale seulement |
+| `H/protocol.rs` `confirm` | 7 | 490, 531, 555, 558, 585, 603, 606 | `Preparing{true}`, candidat posé ; plancher persisté dès le retour de 585 ; signature produite avant 603 ; une destruction en 603/606 restaure le slot (D-25), un échec non (D-06) |
 | `H/protocol.rs` `rollback` | 1 | 666 | rollback en cours |
 | `H/transaction.rs` `install_candidate` | 4 | 608, 609, 641, 645 | `Preparing{false→true}` ; 641 : requête peut être partie, état backend inconnu ; 645 : candidat acquitté, pas encore de record |
 | `install` / `observe_handshake` | 2 / 2 | 469, 472 / 492, 495 | requête envoyée puis exécutée par l'orchestrateur quoi qu'il arrive au demandeur |
@@ -152,10 +155,29 @@ et non dans `active` (commentaire 60-65), donc fonctionne même sans record. (b)
 du rollback (87-95) : une destruction pendant le rollback relance le rollback (commentaire 76-86). (c) La garde est désarmée après
 le `Ok` de `confirm` (`A/server.rs:594`), sans `await` entre les deux. (d) Si la restauration backend échoue, le slot reste
 `Preparing` et le pair réservé (fail-closed, `H/transaction.rs:566-576`). **Réserves (par lecture)** : le `spawn` n'a lieu que si un
-runtime courant existe (`A/transaction.rs:120`) ; le rollback détaché n'est lui-même gardé par rien ; le rollback restaure
+runtime courant existe (`A/transaction.rs:120`) ; le rollback détaché n'est lui-même gardé par rien ; après un échec de restauration backend, `roll_back` désarme quand même la garde (`A/transaction.rs:94`) et rien ne reprend (D-26) ; le rollback restaure
 `previous_psk` même si la pose n'a pas commencé (`H/transaction.rs:566-568`, D-19) ; aucun rollback n'est protégé contre un
 rejeu d'un même `transaction_id` par une autre connexion (D-09). `timeout` de 45 s (`A/server.rs:548-552`) et de 90 s (271-276) :
 ces échéances aboutissent à `roll_back` (563) ou à la destruction (T-30 → T-31).
+
+**Causes de rollback : liste fermée du §11.3 (1636-1646, « si, et seulement si ») ↔ déclencheurs du code** (B-4 ; D-24).
+
+| Cause du contrat (ligne) | Porteur dans le code |
+| --- | --- |
+| réponse préparée non envoyée (1639) | `A/server.rs:537-541` (`roll_back` en 539) |
+| lecture de la confirmation échoue / connexion fermée (1640) | `A/server.rs:548-566` (erreur de lecture → `roll_back` 563) |
+| délai de confirmation expiré (1641) | `A/server.rs:548-552` (`timeout` borné à 45 s et au reste des 90 s) → 563 |
+| transaction ou challenge invalide (1642) | `A/server.rs:554-558` → 563 ; `H/protocol.rs:489-511` → `Err` → 583 |
+| signature de confirmation échoue (1643) | `H/protocol.rs:512-514` → 583 |
+| aucun nouveau handshake dans le délai (1644) | `H/protocol.rs:531-546` → 583 (lecture unique, D-21) |
+| persistance du plancher échoue (1645) | `H/protocol.rs:585`, `H/transaction.rs:893-901` → 583 |
+| commit non signable (1646) | `H/protocol.rs:586-591` → 583 |
+| restauration backend si `sync_peers` échoue (1649-1650) | `O/data_plane.rs:360-371` |
+
+Cause du contrat sans porteur : aucune trouvée. Déclencheurs du code hors liste (tous avant la signature sauf les deux derniers) : lecture de référence en échec (`H/protocol.rs:359-372`) ; échec RNG (374-380) ;
+échec ML-KEM / matériau (382-400) ; échec de signature de la réponse (403-413) ; échec de pose ou propriété perdue (`install_candidate`, 431-452) ; refus de `prepare` avant réservation
+(replay, pair en vol, repos, validation : `guard.roll_back()` `A/server.rs:521`, sans effet par lecture) ; lecture `after` en échec (`H/protocol.rs:531`) ; slot déplacé ou génération épuisée (565-582) ;
+échec du second verrou après la signature (606-621, aucune restauration, D-06) ; destruction de la future (90 s, abort, arrêt : `A/server.rs:271-276` → `A/transaction.rs:103-123`), y compris après la signature (D-25).
 
 ## 4. Ordre au commit : code ↔ §11.2 (`§11.2:1584-1599`)
 
@@ -169,15 +191,15 @@ ces échéances aboutissent à `roll_back` (563) ou à la destruction (T-30 → 
 | 4 | seconde observation `after` | `H/protocol.rs:531` | 3 (1590-1592) |
 | 5 | comparaison `(before, after)` ; refus → rollback par l'appelant | `H/protocol.rs:532-546` | 3 |
 | 6 | verrou 1 : `settle_admission`, génération + propriétaire `Preparing` | `H/protocol.rs:554-583` | 1 (génération) |
-| 7 | plancher : élévation mémoire puis `save_redacted`/`save_for_development` (synchrone) | `H/protocol.rs:585`, `H/transaction.rs:878-904` | 4 (1593-1594) |
+| 7 | plancher : élévation mémoire puis `save_redacted`/`save_for_development` → `write_private_atomic` (`sync_all` avant `rename`, §8) | `H/protocol.rs:585`, `H/transaction.rs:878-904` | 4 (1593-1594) |
 | 8 | signature du commit | `H/protocol.rs:586-591` | 5 (1595) |
-| 9 | verrou 2 : `settle_admission`, `active`, génération (échec possible après la signature) | `H/protocol.rs:603-621` | hors liste (1614-1620) |
+| 9 | verrou 2 : `settle_admission`, `active`, génération ; un échec renvoie `Err` après la signature, `abandon` ne restaure rien (D-06) ; une destruction de la future ici restaure le slot (D-25) | `H/protocol.rs:603-621` | hors liste (1614-1620) |
 | 10 | destruction des données de restauration, slot `Committed`/`ConfiguredStatic`, **génération +1** | `H/protocol.rs:622-646` | 6 (1596-1597) |
 | 11 | `Ok(commit)` puis désarmement | `H/protocol.rs:654`, `A/server.rs:594` | 5-6 |
 | 12 | émission du commit (échec : journal, pas de rollback) | `A/server.rs:596-604` | 7 (1598) |
 | 13 | `finish`, attente `stopped` (5 s), `close`, permis relâché | `A/server.rs:615-617,624-637` | 8 (1599) |
 
-Écarts d'ordre : D-04 à D-07.
+Écarts d'ordre : D-04, D-05, D-06, D-25 ; persistance du plancher : §8.
 
 ## 5. Chaîne d'observation du handshake (`ETAT-03`) et rapprochement avec la « séquence monotone » (Q-01, condition B01 B07)
 
@@ -197,8 +219,13 @@ Type exact : `Option<std::time::SystemTime>` (`H/transaction.rs:26,485` ; `W/lib
    `let handshake_proven = match (before, after) { (_, None) => false, (None, Some(_)) => true, (Some(before), Some(after)) => after > before, };`
 5. **Rattachement** : l'observation est l'horodatage du dernier handshake du pair, indexé par clé publique. Ni la lecture, ni la valeur,
    ni la comparaison ne portent le PSK en vigueur, la génération ou la transaction. Le seul lien est temporel (`before` lu en 359,
-   `after` en 531). Entre 359 et l'écriture backend (`O/data_plane.rs:345`) s'exécutent dérivation ML-KEM, signature (`H/protocol.rs:374-424`,
-   synchrones) et des attentes (`H/transaction.rs:608,609,469`) : un handshake fait avec l'ancien PSK dans cet intervalle donne `after > before` (D-03).
+   `after` en 531). Chaîne exacte de D-03 : réservation (`H/protocol.rs:188-326`, le backend porte alors l'**ancien PSK**, `previous_psk` copié en 292) →
+   lecture de référence 359 → dérivation ML-KEM, signature de réponse, `Transaction` (374-424, synchrones) → `install_candidate` : verrou global (`H/transaction.rs:608`), `settle_admission` (609),
+   `psk_tx.send` (469), attente (472) → pose `O/data_plane.rs:345` (`sync_peers`, `W/kernel.rs:227`), acquittement 358 → lecture 531 → comparaison 532-536. Aucun mécanisme n'exclut,
+   dans l'intervalle 359 → 345, un handshake fait avec l'ancien PSK, qui donnerait `after > before` (D-03) ; l'ancien PSK n'est retiré qu'en 345, la session n'est pas réinitialisée.
+   **À observer sur cible** pour confirmer ou infirmer (rien n'a été exécuté) : résolution et horloge de `last_handshake` (noyau, WireGuard-NT), égalité de deux handshakes distincts ;
+   valeur modifiable sans nouveau handshake (saut d'horloge, reconfiguration du pair) ; effet de `configure_peer` sur la session et sur `last_handshake` ; handshake de rekey avec l'ancien PSK
+   (≈ 120 s) entre 359 et 345 sous charge ; délai réel 359 → 345 (verrou global, file `mpsc` de 8) ; témoin négatif (client sans clé WireGuard ou mauvais PSK ne fait pas monter la valeur) ; dry-run toujours `None`.
    `(None, Some(_)) => true` : un pair sans handshake préalable est prouvé par toute valeur ultérieure. Égalité → faux.
 
 **Rapprochement écrit.** Le §11.2 (1601-1607) décrit un contrôleur qui mémorise la valeur brute et un *watcher* qui attribue une
@@ -208,7 +235,7 @@ numéro ; (b) n'a aucun composant attribuant une séquence : `PeerStatus` (`W/li
 aucun *watcher* n'a été trouvé dans les fichiers lus (le sondeur `O/observation.rs:171-215`, lu, n'en attribue pas) ; (c) accepte
 `None → Some` ; (d) refuse l'égalité et le recul comme le ferait une séquence qui n'a pas progressé. Que la comparaison
 `SystemTime` soit une réalisation correcte de la séquence sous Linux et WireGuard-NT n'est pas déterminable par lecture :
-elle exige la lecture de `defguard_wireguard_rs` et une exécution (Q-01 reste ouverte). Voir D-01, D-02, D-03, D-21.
+elle exige la lecture de `defguard_wireguard_rs` et une exécution (Q-01 reste ouverte). Voir D-01 (D-02 fusionné), D-03, D-21.
 
 ## 6. `consume_challenge` par rapport à la validation et à `prepare` (Q-05)
 
@@ -235,41 +262,46 @@ Ce que le code lit de l'état de confiance/admission (détail et ancres : YAML `
 
 ## 8. Persistance du plancher et redémarrage (Q-08)
 
-`confirm` élève le plancher en mémoire puis appelle `save_redacted` ou, en dry-run, `save_for_development` (`H/transaction.rs:888-892`),
-appel synchrone sous le verrou d'écriture de `network` ; un échec restaure le plancher mémoire et renvoie `Internal` (893-901). Une fois
-persisté, aucun échec ultérieur ne le redescend (cohérent avec §11.2:1622-1632). Que ces fonctions synchronisent le disque n'est pas visible
-dans les fichiers lus (D-07). Slots, générations, transactions, cache anti-rejeu et `installed_at` ne sont qu'en mémoire
+`confirm` élève le plancher en mémoire puis appelle `save_redacted` ou, en dry-run, `save_for_development` (`H/transaction.rs:888-892`) → `save_projected` (`C/config.rs:868-886`) → `write_private_atomic` (`C/private_file.rs:72-115`), sous le verrou d'écriture de `network` ; un échec restaure le plancher mémoire et renvoie `Internal` (893-901). Lu (REVIEW-B07 B-2, écart D-07 retiré) : fichier temporaire 0600 `create_new` (86), `write_all` puis `sync_all` **avant** `rename` (99-100), `rename` (119-120) ou `MoveFileExW` avec `MOVEFILE_WRITE_THROUGH` sous Windows (127-148), `fsync` du répertoire parent sous Unix (176-186) ; `sync_parent` est un no-op hors Unix (190-193). Reste hors lecture : garanties du système de fichiers et du matériel (cache disque, `fsync` effectif), durabilité sous Windows du répertoire. Une fois persisté, aucun échec ultérieur ne le redescend (cohérent avec §11.2:1622-1632). Slots, générations, transactions, cache anti-rejeu et `installed_at` ne sont qu'en mémoire
 (`TransactionState::default()`, `H/server.rs:139` ; `Instant`) ; le cache `static_psks` est reconstruit depuis `network` au démarrage
 (`H/server.rs:42-50`). `elevate_security_floor` (`H/transaction.rs:305-326`) ne sait qu'élever. Aucun code des fichiers lus ne détecte la restauration
 d'un ancien instantané de `network.toml` ni n'abaisse le plancher ; l'adoption au rechargement à chaud (`adopt_runtime_secrets_from`, §11.1:1574-1576)
 n'est pas dans les fichiers lus : non trouvé.
 
-## 9. Écarts code ↔ contrat (constats de lecture, 2026-11-28, révision `fced071d`)
+## 9. Écarts code ↔ contrat (constats de lecture, 2026-11-28, révision `fced071d`, corrigés après revue B07)
 
-Nature : `écart` (le code fait autre chose que le texte), `absence` (exigé, non trouvé dans les fichiers lus), `surplus`, `ambigu`.
-Aucun n'est présenté comme une vulnérabilité ni accompagné d'un correctif.
+Nature : `écart` (le code fait autre chose que le texte), `absence` (exigé, non trouvé dans les fichiers lus), `surplus`, `ambigu`. Aucun n'est présenté comme une vulnérabilité
+ni accompagné d'un correctif. Les ids sont stables : un écart retiré garde son numéro (D-02, D-07, D-13) ; les nouveaux commencent à D-24.
 
-- **D-01 écart** · §11.2:1601-1607, §13:2325-2332 · `H/protocol.rs:532-536` : le Rust compare deux `Option<SystemTime>` lues du backend ; le contrat décrit une séquence monotone attribuée par un *watcher*. Confirmer : lire `defguard_wireguard_rs`, exécuter sur backend noyau et WireGuard-NT (Q-01, EXP-01..04).
-- **D-02 absence** · §11.2:1601-1604 (le contrat annonce aussi le changement dans `helios-wireguard`, `NEGOCIATION-DE-CLE-V5.md:3135`) · `W/lib.rs:155-166` : aucun champ ni composant de séquence trouvé. Confirmer : lire le reste de `helios-wireguard` et de l'orchestrateur.
-- **D-03 écart** · §11.2:1590-1592 « immédiatement avant la pose », 1608-1612 · `H/protocol.rs:358-359` vs `H/transaction.rs:640` : la référence est lue avant dérivation, signature et attentes de verrou ; un handshake avec l'ancien PSK dans l'intervalle suffit à `after > before`. Confirmer : exécution avec un plan de données qui handshake entre lecture et pose.
-- **D-04 écart** · §11.2:1588 · `H/protocol.rs:487-503` vs `554-583` : l'étape 1 (retrouver la transaction, vérifier la génération) ne lit que `active` ; génération et propriétaire du slot ne sont comparés qu'après vérification de signature et observation.
-- **D-05 écart** · §11.2:1596-1597 « sans changer la génération » · `H/protocol.rs:614-644` : génération +1 au commit (le test `undelivered_commit_restores_the_previous_slot`, `H/tests/transaction.rs:36`, affirme génération 2).
-- **D-06 écart** · §11.2:1614-1620 · `H/protocol.rs:586-621` et `A/server.rs:580-593` : un échec du second verrou (`settle_admission`, `active`, génération, 606-621) survient après la signature (586) et mène à `guard.roll_back()`, donc à la restauration du slot ; le commit signé n'est pas émis.
-- **D-07 absence** · §11.2:1593-1594 « attendre la synchronisation disque » · `H/transaction.rs:888-892` : appel de `save_redacted`/`save_for_development`, aucune synchronisation visible. Confirmer : lire ces fonctions dans `crates/aether`.
-- **D-08 écart** · §11.1:1577-1578 « même génération et même transaction » · `H/transaction.rs:534-557`, `A/server.rs:191` : `rollback(tx, clé)` ne porte pas de génération ; `abandon` compare l'identifiant seul.
-- **D-09 ambigu** · §6.2 (C-06.2-01), §11.1:1577 · `H/protocol.rs:202-209`, `A/server.rs:521` : une seconde connexion authentifiée rejouant le `transaction_id` d'un candidat en vol est refusée par `replay_set`, puis sa garde appelle `rollback(tx)` qui, par lecture, retrouve le slot `Preparing{tx}` de la première connexion (T-05). Le contrat ne dit pas l'effet d'un refus sur une transaction en vol de même identifiant. Confirmer : exécution à deux connexions.
-- **D-10 écart** · §13:2255,2265, C-06.1-12, C-06.1-13 · `A/server.rs:449-457,650-668` : consommation par `Option::take` avant validation et avant le sérialiseur du pair (Q-05, §6).
-- **D-11 ambigu** · C-05.3-12 (« ferme la connexion après tout `rejected` ») · `A/server.rs:454-455` : après l'erreur de challenge, `return Ok(())` sans `drain_then_close` ni `close` (les autres refus appellent `drain_then_close`, 486, 503, 527). Confirmer : comportement de quinn à la perte du dernier handle.
-- **D-12 ambigu** (texte muet : AUD-07 P13, P15, P18) · `H/protocol.rs:171-182`→`H/transaction.rs:640`, `H/protocol.rs:487-514,555-583` : aucune relecture du registre ni des épingles de certificat après `verify_against` ; seules l'appartenance à `network.peers` et la génération sont relues. Voir aussi (P01, P24) `H/server.rs:72-89` : ancres TLS figées au démarrage, identités relues à chaque requête (D-13 fusionné ici).
-- **D-14 écart / ambigu** · §12.3:1901-1904 « depuis la pose du candidat », monotone avec suspension · `H/protocol.rs:640` : `installed_at = Instant::now()` au commit ; la sémantique de suspension de `std::time::Instant` n'est pas déterminable ici.
-- **D-15 écart** · §12.3:1893 « enregistre au commit » · `H/protocol.rs:641` (`bytes_baseline: None`), `H/transaction.rs:148-155,846-850` : posé au premier instantané du récupérateur.
-- **D-16 absence** · §11.1:1547,1571-1575 · `H/transaction.rs:66-81,750,825` : pas de champ « événement différé » ; `clear_slot` et `reclaimable` ignorent `Preparing`, la ré-évaluation se fait au sondage suivant (10 s).
-- **D-17 ambigu** · §11.1:1563-1565 · `H/transaction.rs:225-229,230-268,774-802` : `peer remove` est appris paresseusement (section suivante ou balayage ≤ 10 s) ; l'ordre « incrémente, `revoked`, puis retire le pair » est inversé par lecture, le retrait du plan de données est dans un chemin non lu.
-- **D-18 ambigu** · §11.1:1554-1559, §13:2268 · `H/transaction.rs:302` : un verrou global pour tous les pairs, tenu pendant les écritures backend ; le contrat demande un sérialiseur par clé.
-- **D-19 surplus** · §11.1:1544-1552 · `H/transaction.rs:66-81,635,566-568` : `Preparing` dès la réservation avec sous-état `install_attempted` ; restauration backend écrite même si la pose n'a pas commencé.
+- **D-01 écart** (fusionne D-02) · §11.2:1601-1607, §13:2325-2332 · `H/protocol.rs:532-536`, `W/lib.rs:155-166` : la valeur brute est bien mémorisée (conforme à 1602), mais le Rust compare deux `Option<SystemTime>` lues à la demande ; l'attribution d'une séquence monotone par un *watcher* n'existe pas dans les fichiers lus (`PeerStatus` sans champ de séquence ; le contrat annonce le changement dans `helios-wireguard`, `NEGOCIATION-DE-CLE-V5.md:3135`). Confirmer : lire `defguard_wireguard_rs`, exécuter sur backend noyau et WireGuard-NT (Q-01).
+- **D-02** retiré après revue B07 : fusionné dans D-01 (même fait).
+- **D-03 écart** (confirmé par la revue) · §11.2:1590-1592 « immédiatement avant la pose », 1608-1612 · `H/protocol.rs:359` → `O/data_plane.rs:345` → `H/protocol.rs:531` → 532-536 : le backend porte l'ancien PSK pendant l'intervalle (dérivation, signature, verrou global, file `mpsc`) ; un handshake fait avec lui donne `after > before` ; rien ne rattache la valeur au PSK, à la génération ou à la transaction. Chaîne exacte et liste « à observer sur cible » : §5.
+- **D-04 écart (resserré)** · §11.2:1588 · `H/protocol.rs:487-503` vs `560` : la présence dans `active` est déjà un proxy de propriété (retraits : `abandon` 577, `settle_admission` 245-246, commit 623) et la lecture 531 n'écrit rien ; seule la comparaison de génération (560) est tardive.
+- **D-05 écart + ambigu** · §11.2:1596-1597 « sans changer la génération » ; §11.1:1521 « incrémentée avant toute mutation logique de son slot » · `H/protocol.rs:614-644` : génération +1 au commit (le test `undelivered_commit_restores_the_previous_slot`, `H/tests/transaction.rs:36`, affirme génération 2) ; le contrat est lui-même en tension entre 1521 et 1596.
+- **D-06 ambigu (effet corrigé)** · §11.2:1614-1620 · `H/protocol.rs:586-621`, `A/server.rs:580-593`, `H/transaction.rs:553-556` : un échec du second bloc (606-621) survient après la signature ; l'appelant appelle `guard.roll_back()`, mais le slot a bougé (révoqué, restauré ailleurs, épuisé) : `abandon` prend la branche `_` et ne retire que l'enregistrement `active` ; **aucune restauration du slot n'est lisible** ; le commit signé est écarté sans émission, le plancher reste élevé. Le texte (« ne retombe jamais sur le slot ») n'est donc pas contredit par ce chemin ; l'appel de rollback y est superflu.
+- **D-07** retiré après revue B07 : la synchronisation disque est faite (`C/private_file.rs:99-100,176-186`), voir §8 ; reste hors lecture : garanties du système de fichiers.
+- **D-08 écart (resserré)** · §11.1:1577-1578 « même génération et même transaction » · `H/transaction.rs:534-557`, `A/server.rs:191` : littéralement, aucune génération n'est comparée ; l'identifiant est lié à une seule réservation par `replay_set` (`H/protocol.rs:202-209`, 4096 entrées, éviction FIFO 300-304) ; fissures : D-09 et l'éviction au-delà de 4096.
+- **D-09 ambigu** · §6.2 (C-06.2-01, une définition), §11.1:1577 · `H/protocol.rs:202-217`, `A/server.rs:490,513-527`, `H/transaction.rs:534-557` : prérequis : une requête **entièrement authentifiée pour le même pair** (clé = `admitted_peer`, signature liée au challenge de sa connexion, `verify_against` 169-182) rejouant le `transaction_id` d'un candidat en vol ; elle est refusée par `replay_set`/`peers`, puis sa garde appelle `rollback(tx)` qui retrouve le slot `Preparing{tx}` de la première connexion (T-05). Un refus avec un identifiant neuf est sans effet (branche `_`). Confirmer : exécution à deux connexions.
+- **D-10 écart (resserré)** · §13:2255,2265 ; §6.1:917-921 (règles 5 et 7), C-06.1-12, C-06.1-13 · `A/server.rs:449-457,474,650-668` : la consommation (`Option::take`, 655) précède validation et décision d'acceptation (§6) alors que le contrat la place en dernier et la veut « la même opération » que la décision ; l'atomicité elle-même est tenue par construction (`Option` local à la tâche, aucun second consommateur possible) et la règle 7 aussi (toute sortie de boucle termine la connexion) : l'absence de verrou par pair n'est pas un manque.
+- **D-11 ambigu** · C-05.3-12 (§5.3:874-875) · `A/server.rs:450-455` : après l'erreur de challenge, `return Ok(())` sans `drain_then_close` ni `close` (les autres refus appellent `drain_then_close`, 486, 503, 527) ; la fermeture implicite par abandon du dernier handle `quinn` n'est pas lisible dans le dépôt.
+- **D-12 ambigu** (texte muet : AUD-07 P13, P15, P18 ; l'id D-13, fusionné ici, est retiré) · `H/protocol.rs:171-182`→`H/transaction.rs:640`, `H/protocol.rs:487-514,555-583`, `H/server.rs:72-89` : aucune relecture du registre ni des épingles après `verify_against` ; seules l'appartenance à `network.peers` et la génération sont relues ; ancres TLS figées au démarrage, identités relues à chaque requête.
+- **D-13** retiré après revue B07 : fusionné dans D-12.
+- **D-14 écart / ambigu** · §12.3:1901-1904 · `H/protocol.rs:640` : `installed_at = Instant::now()` au commit, pas à la pose du candidat ; sémantique de suspension de `std::time::Instant` non déterminable ici.
+- **D-15 écart** · §12.3:1893 · `H/protocol.rs:641`, `H/transaction.rs:148-164` : `bytes_baseline` posée au premier instantané du récupérateur (cadence 10 s), pas au commit.
+- **D-16 absence** · §11.1:1547,1571-1575 · `H/transaction.rs:66-81,750,825`, cadence `H/server.rs:166,195-198` : pas de champ « événement différé » ; `clear_slot` et `reclaimable` ignorent `Preparing`, ré-évaluation au sondage suivant.
+- **D-17 ambigu** · §11.1:1563-1565 · `H/transaction.rs:225-268,774-802`, `O/commands.rs:281-288` : `peer remove` est appris paresseusement (section suivante ou balayage ≤ 10 s) ; l'ordre « incrémente, `revoked`, puis retire » n'est pas démontrable (retrait par `sync_peers`, chemin partiellement lu).
+- **D-18 surplus (requalifié)** · §11.1:1554-1559, §13:2268-2269 · `H/transaction.rs:302` : un verrou global est un sérialiseur plus grossier, admis par « un acteur ou un verrou » (1556) ; effet : blocage inter-pairs pendant les écritures backend ; §13:2269 vise l'origine de la clé, non la granularité.
+- **D-19 surplus** · §11.1:1550 · `H/protocol.rs:297-326`, `H/transaction.rs:566-568,635` : `Preparing` dès la réservation avec `install_attempted` ; restauration backend écrite même si la pose n'a pas commencé.
 - **D-20 ambigu** · §11.1:1545 · `H/transaction.rs:188-194`, `H/server.rs:42-50` : un pair à PSK statique configuré est `Empty` dans la table jusqu'au premier commit statique.
-- **D-21 ambigu** · §13:2328-2332 « dans le même délai » · `H/protocol.rs:531` : une seule lecture après la confirmation, ni attente ni nouvelle tentative.
-- **D-22 ambigu** (contrat muet sur le dry-run) · `O/data_plane.rs:12-14`, `W/dryrun.rs:236` : le backend de simulation de production ne rapporte jamais de handshake, donc tout `confirm` y est refusé (`(_, None) => false`).
+- **D-21 ambigu** · §13:2328-2332, §11.3:1644 « dans le délai » · `H/protocol.rs:531` : une seule lecture après la confirmation, ni attente ni nouvelle tentative.
+- **D-22 ambigu** · `O/data_plane.rs:12-14`, `W/dryrun.rs:235-243`, `O/tests.rs:597` : le backend de simulation de production ne rapporte jamais de handshake (`(_, None) => false`) ; seul appelant de `with_handshakes` hors `W/dryrun.rs` : `O/tests.rs:597`.
+- **D-24 ambigu** (R-01) · §11.3:1636-1646 « si, et seulement si » · `H/protocol.rs:359-452,531,565-582`, `A/server.rs:271-276` : le code déclenche le rollback pour des causes hors de la liste fermée (table §3) ; toutes avant la signature sauf D-25.
+- **D-25 écart** (R-02) · §11.2:1617 · `H/protocol.rs:585-604`, `A/transaction.rs:103-123`, AP-31/AP-32 : une destruction de la future entre la signature (586) et la fin du bloc 603-646, le slot étant encore possédé, lance le rollback qui restaure le slot précédent alors qu'une signature valide a été produite (non émise).
+- **D-26 surplus / ambigu** (R-03) · §11.3:1648-1649 (muet) · `H/transaction.rs:566-576`, `A/transaction.rs:87-95`, `H/transaction.rs:750`, `H/protocol.rs:210-218` : si la restauration backend échoue, le slot reste `Preparing` et le pair réservé ; `roll_back` désarme quand même la garde (94), le récupérateur ignore `Preparing`, `prepare` refuse ; seuls retrait du pair ou redémarrage libèrent ; la carte disait « fail-closed » sans signaler l'absence de reprise.
+- **D-27 ambigu** (R-04) · §11.1:1521-1522, 1558-1559 · `H/transaction.rs:567-581,695-698,761-764` : dans `abandon`, `release`, `clear` la génération est incrémentée **après** l'écriture backend (seul `checked_add` est précalculé), sous verrou ; si la future est détruite pendant l'attente, la table reste à l'ancien état alors que la requête envoyée est exécutée.
+- **D-28 ambigu** (R-05) · §11.1:1563-1565 « Aucun rollback antérieur ne peut le recréer » · `O/data_plane.rs:293-304`, `H/transaction.rs:553-556` : porteur identifié par lecture : `install_peer_psk` refuse d'écrire un PSK pour un pair absent de la configuration, et `abandon`/`release`/`clear` ne font rien sur `Revoked` ; consigné pour traçabilité (ajouté à `functions` : `F-o-install_peer_psk`).
+- **D-29 ambigu** (R-06) · §11.3:1640-1642 · `A/server.rs:562-565` : confirmation absente, expirée ou non concordante : `roll_back` puis `return Ok(())` sans trame d'erreur ni fermeture explicite (même famille que D-11).
+- **D-30 ambigu** (R-07) · §11.3:1648-1651 « survenu après installation du candidat » · `H/transaction.rs:585-587,635` : le repos de 10 s est dû dès `install_attempted = true` (posé avant l'appel), y compris si la pose a échoué sans atteindre le plan de données.
 
 ## 10. Invariants de `AGENTS.md` (« Key negotiation ») : où le code les porte
 
@@ -287,21 +319,42 @@ Aucun n'est présenté comme une vulnérabilité ni accompagné d'un correctif.
 
 ## 11. Couverture de tests par transition
 
-143 tests nommés dans le YAML `tests` (nom, ligne, assertion, exercé) ; **aucun n'a été exécuté**, assertions relevées par nom et assertions
-principales (« d'après le nom » si le corps n'a pas été lu). Un nom peut contredire l'assertion (`undelivered_commit_restores_the_previous_slot`, `H/tests/transaction.rs:36`). **Transitions sans test cité** : T-00 (création implicite),
-T-14 (restauration du plancher après échec de persistance), T-20 (émission du challenge), T-22, T-23, T-24 (validation de requête,
-armement de la garde, écriture de la réponse). Un seul test pour T-13, T-21, T-25, T-26, T-29. Fonctions sans test cité : 60 sur 125 (liste : YAML `functions[].tests`), dont, au centre du flux : `announced_identity`, `certificate_peer`,
+143 tests nommés dans le YAML `tests` (nom, ligne, assertion, exercé = fonctions atteintes directement ou par callee) ; **aucun n'a été exécuté**, assertions relevées par nom et assertions
+principales (« d'après le nom » si le corps n'a pas été lu). Un nom peut contredire l'assertion (`undelivered_commit_restores_the_previous_slot`, `H/tests/transaction.rs:36`). **Transitions sans test dédié** (T-00, T-20, T-22, T-23, T-24 sont seulement traversées par tout test QUIC de bout en bout, `A/tests/connection_lifecycle.rs`, `H/tests/interop.rs`) ; **T-14 sans aucun test** (échec de persistance du plancher). Un seul test pour T-13, T-21, T-25, T-26, T-29. Fonctions sans test cité : voir YAML (le décompte est calculé par le champ `tests`) (liste : YAML `functions[].tests`), dont, au centre du flux : `announced_identity`, `certificate_peer`,
 `random_nonce`, `random_challenge`, `registered_pq_fingerprints`, `client_leaf_issuers`, `install`, `RollbackGuard::arm` (exercées seulement indirectement).
 
 ## 12. Ce qui n'a pas été lu, limites
 
-Lecture intégrale des 16 fichiers de production des deux dossiers ; tests lus par noms et assertions principales (18 fichiers, 143 tests) ; contrat
-§11-§14 (lignes 1509-2385) et lignes 2177-2338 relues ; §1-§10 via l'index revu, avec ses réserves (`clauses-01-10.yaml`). Non lus : `crates/aether`
-(`key_negotiation`, `NetworkConfig::save_*`, `random`, `net`), `defguard_wireguard_rs`, reste de `helios-wireguard`, reste de l'orchestrateur
+Lecture intégrale des 16 fichiers de production des deux dossiers ; tests lus par noms et assertions principales (18 fichiers, 143 tests ; `exercises` revus après REVIEW-B07) ; contrat
+§11-§14 (lignes 1509-2385) et lignes 2177-2338 relues ; §1-§10 via l'index revu, avec ses réserves (`clauses-01-10.yaml`). Lus après revue : `C/config.rs:840-890`, `C/private_file.rs:60-195`. Non lus : `crates/aether`
+(`key_negotiation`, `random`, `net`), `defguard_wireguard_rs`, reste de `helios-wireguard`, reste de l'orchestrateur
 (`reload`, `commands`), `helios_api::require_peer`, `ACCEPTANCE-CRITERIA.md` (critères de revue), noyau et WireGuard-NT. Aucun comportement d'exécution n'est
 affirmé ; le script contrôle les ancres, pas les résumés.
 
-## 13. Sortie du script (`python3 formal/specification/audit/aud-08/check_code_map.py`, depuis la racine)
+## 13. Corrections après revue B07 (`REVIEW-B07.md`, « accepté sous corrections »)
+
+Chaque constat a été rouvert au code et au contrat avant correction. Constat → action :
+
+| Constat | Vérification (lecture) | Action |
+| --- | --- | --- |
+| B-1 D-06 effet faux | `H/transaction.rs:553-556`, `H/protocol.rs:603-646` : la branche `_` de `abandon` ne restaure rien quand le slot a bougé ; confirmé | D-06 réécrit (ambigu) ; `order_at_commit` n=10, AP-31/AP-32, T-26 corrigés |
+| B-2 D-07 faux | `C/config.rs:844-886`, `C/private_file.rs:72-115,176-193` : `sync_all` avant `rename`, `fsync` du parent (Unix) ; confirmé | D-07 retiré ; ligne factuelle en §8 (plateformes, hors lecture) |
+| B-3 R-02 | destruction aux `await` 603/606, slot encore possédé : le `Drop` restaure ; confirmé | D-25 (écart), AP-31/AP-32 reliés |
+| B-4 R-01 | liste fermée §11.3:1636-1646 ; confirmé | table cause à cause en §3 ; D-24 |
+| R-03, R-04, R-05, R-06, R-07 | `H/transaction.rs:566-576`, `A/transaction.rs:94` ; 567-581/695-698/761-764 ; `O/data_plane.rs:293-304` ; `A/server.rs:562-565` ; `H/transaction.rs:585-587,635` ; tous confirmés | D-26 à D-30 ; `F-o-install_peer_psk` ajouté à `functions` |
+| D-04, D-08, D-18 exagérés | présence dans `active`, `replay_set`, §11.1:1556 « un acteur ou un verrou » ; confirmés | textes resserrés, D-18 requalifié surplus |
+| D-10 exagéré | **partiellement contesté** : l'`Option` locale exclut tout second consommateur et la règle 7 est tenue (acceptés) ; mais la consommation à `A/server.rs:449-457` précède la décision d'acceptation (`H/protocol.rs:43-465`), alors que C-06.1-13 veut « la même opération » et §13:2265 la place en dernier | D-10 resserré à l'ordre et à « même opération », sans « manque de verrou » |
+| D-01/D-02, D-05, D-09, D-21 | confirmés | D-01 fusionne D-02 ; D-05 + §11.1:1521 ; D-09 prérequis ; D-21 + §11.3:1644 |
+| Fenêtre « garde armée, slot non réservé » | `H/protocol.rs:87,89,162,169` ; confirmé | 4 points `armed-unreserved` (AP-70 à AP-73) |
+| 41 `.await` écartés | recomptés : 37 après ajout des 4 ci-dessus | section `discarded_awaits` (file:line + raison), contrôle par le script |
+| AP-55 à AP-60 identiques | confirmé | réécrits un par un (attente de verrou vs écriture backend) |
+| `exercises` faux, `calls` incomplets | revue de tous les corps de tests : 14 `exercises` corrigés (au lieu des 2 cités) ; `calls` complétés par balayage des corps de toutes les fonctions (assistants compris) | YAML régénéré ; `F-o-install_peer_psk`, `F-o-observe_peer_handshake`, `F-af-short_type_name` ajoutées |
+| D-03 | confirmé par le relecteur | chaîne exacte et « à observer sur cible » en §5 et YAML `handshake_observation` |
+| Script | attendu | contrôle de couverture des `.await` (erreur si ni référencé ni écarté) et ancres `§x.y:lignes` dans les bornes du contrat |
+
+Constats contestés : D-10 en partie (ci-dessus). Les autres sont acceptés après vérification ; l'aspect « mal lu côté code » de D-07 est reconnu.
+
+## 14. Sortie du script (`python3 formal/specification/audit/aud-08/check_code_map.py`, depuis la racine)
 
 ```text
 file read                                                                await lines referenced discarded
@@ -309,12 +362,12 @@ aether-key-negotiation/src/client.rs                                            
 aether-key-negotiation/src/framing.rs                                              4          4         0
 aether-key-negotiation/src/server.rs                                              29         15        14
 aether-key-negotiation/src/transaction.rs                                          2          2         0
-heliosd/src/key_negotiation/protocol.rs                                           31         19        12
+heliosd/src/key_negotiation/protocol.rs                                           31         23         8
 heliosd/src/key_negotiation/server.rs                                              8          5         3
 heliosd/src/key_negotiation/transaction.rs                                        27         24         3
 (files read with no await line in non-test code: 9)
-TOTAL                                                                            110         69        41
-await points by function/window: {('F-af-read_frame', 'reserved'): 2, ('F-af-write_frame', 'reserved'): 2, ('F-as-drain_then_close', 'post-commit'): 1, ('F-as-handle_connection', 'post-commit'): 2, ('F-as-handle_connection', 'post-rollback'): 3, ('F-as-handle_connection', 'reserved'): 8, ('F-as-serve', 'reserved'): 1, ('F-at-drop', 'reserved'): 1, ('F-at-roll_back', 'reserved'): 1, ('F-hp-confirm', 'reserved'): 7, ('F-hp-prepare', 'reserved'): 7, ('F-hp-prepare', 'reserving'): 4, ('F-hp-rollback', 'reserved'): 1, ('F-hs-spawn_psk_reclaimer', 'other-slot-writer'): 5, ('F-ht-abandon', 'reserved'): 3, ('F-ht-clear_slot', 'other-slot-writer'): 3, ('F-ht-install', 'reserved'): 2, ('F-ht-install_candidate', 'reserved'): 4, ('F-ht-observe_handshake', 'reserved'): 2, ('F-ht-raise_security_floor', 'reserved'): 1, ('F-ht-reclaimable', 'other-slot-writer'): 1, ('F-ht-release_owned_slot', 'other-slot-writer'): 3, ('F-ht-revoke_unadmitted', 'other-slot-writer'): 3, ('F-ht-settle_admission', 'reserved'): 2}
-functions=125 states=5 transitions=27 await_points=69 tests=143 anchors_checked=424
+TOTAL                                                                            110         73        37
+await points by window: {'reserving': 4, 'reserved': 44, 'post-rollback': 3, 'post-commit': 3, 'other-slot-writer': 15, 'armed-unreserved': 4}
+functions=128 states=5 transitions=27 await_points=73 discarded=37 tests=143 anchors_checked=644
 ERRORS: 0
 ```
