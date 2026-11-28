@@ -175,3 +175,22 @@ Les lignes 1-337 et §11+ (B04) ; HYP-* et MEN-* ; l'ensemble des 534 entrées n
 ### AVIS FINAL : corrections encore requises
 
 Liste exacte : (1) N1 : passer en `is` (ou `definition`) C-06.2-01, C-06.2-02, C-07.5-33, C-04.1-37, C-07.5-46, et trancher C-07.1-18. Tout le reste (N2 à N5) peut être porté comme réserve mineure. Après ces cinq modifications ponctuelles, l'index serait « accepté avec réserves » (N2 à N5, plus la convention `must` = présent normatif à rappeler aux lots aval).
+
+## Avis final (commit 08af5811)
+
+Contrôlé : `git diff 4107cf27..08af5811` rejoué par id contre le contrat. Entrées modifiées : C-01-06, C-01-12, C-03.2-01, C-04.1-37, C-04.4-05, C-04.5-30, C-06.2-01, C-06.2-02, C-07.1-18, C-07.2-18, C-07.5-33, C-07.5-46, C-07.6-06, C-09.1-08, C-09.2-07, C-09.2-08 ; une ajoutée, C-07.6-24 ; aucune autre entrée n'a changé (535 clauses). Script rejoué : 0 erreur, 1 avertissement (faux positif C-10.1-01) ; le contrôle « `security-claim` doit être en `is` » est présent (2 lignes) ; je ne l'ai pas rejoué par altération.
+
+État : N1 corrigé (C-06.2-01, -02, C-04.1-37, C-07.5-46, C-07.1-18 en `definition`/`is` avec note, C-07.5-33 en `security-claim`/`is`). N3 corrigé : C-07.6-06 réduite à « aucun renouvellement n'est tenté » (l. 1164), C-07.6-24 ajoutée pour « l'échéance mène au chemin de reconnexion existant » (quote l. 1164, `must` : défendable, conséquence prescriptive, à la limite). N4 corrigé : C-04.5-30 [771,774] contient le jeton (l. 771) et l'énoncé (l. 774) ; C-07.2-18 [1030,1032] contient `[1, 45]`. N5 corrigé (README §1.5 et §7, 535 clauses).
+
+N2, sept entrées passées en `is`/`definition`, jugées une à une : pas de sur-correction massive, mais le gain est inégal.
+- C-03.2-01 (l. 460 « est identifié ») : `definition` juste.
+- C-09.2-07 (l. 1430, résultat de l'étape 6) : `definition` juste ; C-09.2-08 (l. 1431, « dérivent le PSK ») : juste car C-10-02 (`must`) porte l'exigence ; mais ces deux étapes sortent de `ordering`, donc la séquence 9.2 n'apparaît plus entièrement dans un filtre `ordering` (étapes 1 à 5 seulement).
+- C-04.4-05 (l. 721-723, « REQUIRED_ALGS inchangé ») : `is` défendable ; la contrainte de build reste portée par C-04.4-07 et -08 (`must`).
+- C-09.1-08 (l. 1393, « remplace l'empreinte ») : `is` défendable ; le format de l'engagement est en C-09.1-09 et -10 ; mais « `SHA-256(static_psk)` n'est plus envoyé » n'existe plus sous `must`.
+- C-01-12 (l. 359-360, « Orion conserve `classic` ») : `is` limite ; la frontière est tenue par C-01-13 à -15 (`must-not`) et C-09-03/-04 ; un filtre `must` ne verra pas l'obligation de préserver le chemin `classic`.
+- C-01-06 (l. 348-349, « prépare le slot… puis se tait ») : la plus fragile : « se tait » fixe un comportement du port ; seule C-01-05 (`must-not`) le protège en partie.
+Un énoncé au présent qui fixe un comportement perd donc sa force pour un lecteur qui filtre sur `must` ; la convention du README §1.5 dit exactement ce que signifie `must`, mais ne dit pas l'inverse : `is` couvre aussi 215 paramètres, formats et définitions à valeur contractuelle (bornes, tailles, ctx) et quelques descriptions qui fixent un comportement. Elle ne suffit pas seule.
+
+Réserves que l'aval doit porter : (1) lire les trois modalités ainsi : `must`/`must-not` = présent normatif du contrat, `is` = peut encore porter une valeur ou un comportement contractuel ; ne jamais filtrer sur `must` seul, filtrer aussi `kind` (`parameter`, `format`, `definition`, `state`, `ordering`) ; (2) pour C-01-06, C-01-12, C-09.1-08, C-09.2-08, C-04.4-05, relire le contrat (l. 348-349, 359-360, 1393, 1431, 721-723) avant de conclure qu'il n'y a pas d'exigence ; (3) environ 20 % des entrées (hors plages lues, échantillons de la revue initiale et ajouts) n'ont subi que les contrôles mécaniques (ancres, nombres, recouvrement, ordre des champs signés) : aucune lecture de leur résumé ; (4) le script ne détecte ni un nombre changé dans un `summary` ni un intervalle `lines` trop large ; (5) la couverture par ligne est gonflée par les intervalles chevauchants ; (6) lignes 1-337 et §11 et suivants hors périmètre (B04) ; obligations HYP-* et MEN-* non rattachées, rattachements `obligations` = propositions.
+
+Avis : **accepté avec réserves listées** (réserves 1 à 6 ci-dessus). Aucun constat bloquant ni à corriger ne reste ouvert.
