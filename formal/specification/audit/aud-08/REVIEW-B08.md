@@ -148,3 +148,50 @@ Verdicts : `confirmé par lecture` (C), `mal lu côté code` (MC), `mal lu côt�
 ## 10. Périmètre non couvert
 
 Aucune exécution : D-33, D-34, D-35, D-39, D-42, D-38 restent des lectures (comportement de `defguard_wireguard_rs`, du noyau et de WireGuard-NT sur `configure_interface`, `remove_peer`, `last_handshake`, saut d'horloge ; effacement par `Drop` d'`aws-lc-rs`). Non relus : les 251 `functions` hors échantillon, les 158 `tests` hors échantillon, les 7 sections YAML (`trust_reads`, `handshake_observation`, `floor`, `enrollment`, `renewal_and_release`, `client_failure_paths`) hors des affirmations recoupées ci-dessus, `S/signing/enrollment.rs:278-375` (signature du document), `K/enrollment.rs:415-597` (import), `K/enrollment_draft.rs`, le tableau §7 du `.md` hors consommation, les transitions T-O-17 à T-O-24 hors lecture de `consume` et `accept_request`, les appelants de `accept_request`, `E/service/enrollment.rs`, `E/lock_watch.rs` (grep seulement), `K/certificate_renewal` hors `promotion.rs`, le registre `helios-provisioning` hors `assert_fingerprints_free`, la partie gateway (`code-map-gateway.yaml`, `AUD-08-gateway.md` hors D-01 à D-30 pour le renvoi). Les clauses ont été lues dans le contrat, non dans les index `clauses-*.yaml`.
+
+## Contre-revue des corrections (commit 5d9954bc)
+
+Méthode : fast-forward sur 5d9954bc ; `git diff 76b3a759..5d9954bc` lu (script, `AUD-08-orion.md`, carte) ; chaque correction rouverte dans le code et le contrat aux lignes citées, par lecture seule ; aucun fichier du dépôt autre que celui-ci modifié. Graine 20261205 pour les tirages.
+Script : carte Orion `await_points=67 discarded=28 anchors_checked=540 ERRORS: 0` ; carte gateway `ERRORS: 0`, inchangée. Le chemin en argument est respecté : une copie altérée placée hors du dossier (un `await_points` retiré) est lue et détectée (`await neither ... client.rs:156`) ; un nom sans `code-map-` est refusé ; l'avertissement « report not found » existe. Corrections du script conformes à mes limites (a).
+
+### État des constats
+- **B-1** corrigé : D-39 requalifié en écart, texte de §11.5:1677,1688-1691 cité exactement (relu), cas « pas de handshake » dit conforme (§12.3:1988-1992).
+- **B-2** corrigé : D-46 retiré (numéro conservé), `floor.can_lower` et §6/§11 réécrits ; cohérent avec `K/profile_import/json.rs:258-264`.
+- **B-3** corrigé : étape 12 `difference` dit `Protection` (negotiation.rs:241) puis `Up` (254), élévation détachée (connection.rs:378) non ordonnée ; exact par lecture.
+- **B-4** corrigé : `slot_renewal.rs:223` est un point `post-commit` (AP-O-48), retiré des écartés ; conséquence « reçu ancien conservé » exacte (settle_renewal non appelé).
+- **B-5** corrigé : AP-O-40 (`slot_renewal.rs:77`, `restore-task`, détachée, non abortée, restauration sautée si l'époque a bougé 70-76) et AP-O-67 (`connection.rs:379`, `floor-task`, reçu stocké, plancher non élevé) sont exacts.
+- **C-1 à C-5** corrigés (natures et clauses relues, voir ci-dessous). **C-6** corrigé : AP-O-24 `renewal-run` décrit les deux phases avant et après la garde (124) ; AP-O-11 `connect-run` exact. **C-8** corrigé : AP-O-62 (`connection.rs:264`, `disconnect`) cite `lock.rs:151-155` ; AP-O-10 (`controller.rs:134`, `legacy-posed`) ; `connection.rs:343` écarté à juste titre (`renew_now` rend la main après `start_renewal`, la tâche garde son handle : controller.rs:821-835).
+- **C-2** corrigé : D-49 à D-53 reprennent R-01 à R-05 ; R-06 consigné pour la gateway. **C-7** corrigé en grande partie (échantillon ci-dessous). Les 65 points ont tous un texte réécrit ; 18 relus un par un.
+
+### Verdict par écart (contrôle code et contrat)
+- D-31 : confirmé par lecture (§12.5:2159-2161 cité, code conforme). D-33 : confirmé. D-34 : confirmé (portée réduite, `up` « déjà montée » 868-872). D-39 : confirmé, requalification exacte.
+- D-40 : à resserrer. §12.2:1831-1833 « release avant le démontage, puis la zéroïsation locale » ordonne release avant démontage et zéroïsation après le release ; il ne dit pas que la zéroïsation suit le démontage. Écrire « le §12.2 peut se lire zéroïsation après démontage » au lieu de « place ». §7.5:1128-1129 (zéroïse puis démonte) est explicite et le code (controller.rs:564-577, destruction du reçu avant `down`) le suit : `ambigu` réduit est défendable, sans l'affirmation.
+- D-42 : confirmé. D-43 : confirmé (surplus, P23 type I ; `prepare_for_profile` sans `.await` interne). D-44 : confirmé (§3.3:480-484 ; `two_peers_receive_two_vips`, admission.rs:478-483, admet deux pairs avec les mêmes empreintes d'aide ; il n'asserte que des adresses distinctes, c'est la lecture de l'aide 335-345 qui porte). D-45 : confirmé. D-48 : confirmé.
+- D-49 : confirmé (config.rs:1004-1082 sans comparaison). D-50 : confirmé (K/key_negotiation.rs:459-471 ; `Drop` non lisible, dit). D-52 : confirmé (key_negotiation.rs:717-722 contre 756, `RELEASE_TIMEOUT` 681). D-53 : confirmé (controller.rs:622-628, 658-667).
+- D-51 : confirmé comme `ambigu`, point tranché en faveur du producteur. §7.5:1083-1087 : « Si [l'adresse est] absente, hors des `AllowedIPs`, ou si le tunnel ne transporte déjà plus de trafic, Orion n'essaie jamais le port QUIC public en repli : il démonte ». « En repli » désigne le port public ; le texte n'écrit pas « n'envoie pas de release ». Ma lecture (« il démonte » vaut abstention) est plausible mais non littérale : R-03 retombe en `ambigu`.
+
+### Échantillons
+- 20 fonctions parmi les 95 complétées : rôles et `state_*` exacts 18/20 ; `F-ox-config_upsert` omet `check_kind` et `check_replacement_of` dans `calls` ; `F-en-fingerprints` ne cite que `fingerprint_of` (le corps appelle aussi `pq_certificate_fingerprint`). 2/20 = 10 %, mineurs.
+- 15 tests `exercises_basis: body` (61 sur 158) : 0 `exercises` faux ; 7 passent par un appel indirect (aides `announced_protection`, `settle_renewal` pour `retry_delay`, `consume` pour `write`, `poll_renewal` pour `due`) : « body » inclut le transitif, ce que le champ ne dit pas. 97 restent `name`, non vérifiés.
+
+### Nouveaux constats
+**Bloquant** : aucun.
+**À corriger** : D-40, reformuler comme ci-dessus (une phrase).
+**Mineur**
+- AP-O-56 (`K/key_negotiation.rs:610`) écrit « Dropping the future may interrupt the promotion » : l'impl `prepare_for_profile` (61-72) n'a aucun `.await` interne, la promotion est synchrone (D-43 le dit) ; incohérence interne.
+- AP-O-14 (`controller.rs:577`, `backend.down`) reprend le mécanisme du `release` (« abandons the HTTP request ») ; `down` n'a pas de `.await` interne, une destruction avant l'appel laisse l'adaptateur monté et l'état non `Down`.
+- AP-O-10 (`controller.rs:134`) : mécanisme « see window legacy-posed » non autonome ; plusieurs `state_at_await` répètent la phrase en double (« X. X »).
+- `exercises_basis: body` : préciser « direct ou transitif ».
+**Régressions** : aucune trouvée ; toutes les modifications du diff répondent à un constat.
+
+### Périmètre encore non couvert
+Aucune exécution. Hors échantillon : 75 fonctions complétées, 46 tests `body`, les 97 tests `name`, 47 des 67 points relus seulement par recoupement, `trust_reads`, `handshake_observation`, `enrollment` du YAML, import `K/enrollment.rs:415-597`, signature du document, appelants de `accept_request`, `E/service/enrollment.rs`. Clauses lues dans le contrat, non dans les index `clauses-*.yaml`.
+
+### Réserves pour l'aval
+- Modèles TLA+ et Tamarin : ne pas modéliser D-33/D-34 comme une séquence monotone ; la preuve Orion est un test `age <= elapsed` non lié au PSK (horloge murale contre monotone). Modéliser D-39 (restauration de l'ancien PSK après `confirm` en échec) et D-32 (fermeture avant `verify`) comme comportements du code, non comme conformes. Les fenêtres `restore-task` et `floor-task` sont détachées : hors d'`abort_task`.
+- RUST-03/04/08/09 : D-50 (effacement de la clé ML-KEM, `Drop` non lu), D-52 (borne de 2 s), D-53 (`None` ≡ vieilli) et l'unicité des empreintes (D-44, D-49) sont des cibles de lecture Rust ; l'effet de `configure_interface`, `remove_peer` et `last_handshake` reste non lu (defguard, noyau, WireGuard-NT).
+- EXP-01 à EXP-04 : D-31, D-34, D-35, D-36, D-37, D-39, D-42 attendent une mesure sur cible (renouvellement avec commit perdu, saut d'horloge, 24 h sans renouvellement, changement de réseau, rotation de feuille gateway) ; la carte n'affirme aucun comportement exécuté.
+- CMP-05 : les ids de clause du §11-§14 sont cités en `§x.y:lignes`, non rattachés aux `C-…` ; D-44/D-49 portent §3.3 qui n'est pas dans l'index 11-15.
+
+### AVIS FINAL
+**Accepté avec réserves listées.** Toutes les corrections bloquantes et à corriger de la première revue sont faites et exactes par lecture. Reste une reformulation de D-40 (« à corriger », une phrase), les quatre points mineurs ci-dessus et les réserves pour l'aval ; aucune ne bloque l'usage de la carte.
