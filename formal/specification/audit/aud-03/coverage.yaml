@@ -20,6 +20,10 @@ claims:
     role: partiel
     covers: 'le candidat n''est annoncé qu''après sa pose gateway : le PSK existe côté gateway avant tout handshake qui l''emploie'
     gap: ne dit rien du côté Orion (socket de négociation hors tunnel avant montée de l'interface, C-13-07/-08) ni que le premier handshake WireGuard emploie le PSK négocié
+  - id: ETAT-03
+    role: support
+    covers: 'un handshake observé après la pose a employé le candidat (cat. l. 282) : appui partiel au premier handshake'
+    gap: ne dit pas que le premier handshake WireGuard est protégé contre une capture différée
   initial_candidates:
   - CLE-02
   - ETAT-02
@@ -32,9 +36,9 @@ claims:
     verdict: confirmé
     reason: ordre pose puis annonce, soutien partiel
   - id: ETAT-03
-    verdict: à retirer
-    reason: ETAT-03 établit qu'un handshake observé après la pose a employé le candidat avant le commit ; il ne dit rien de la confidentialité du premier handshake face à une capture différée (l. 2657,
-      414-415) ; relation indirecte seulement
+    verdict: confirmé
+    reason: 'retrait contesté en revue : le résidu inscrit (« le premier handshake emploie le PSK négocié ») est ce qu''énonce ETAT-03 (cat. l. 282, l. 1608-1609) ; support partiel conservé, la ligne reste
+      partielle'
   added: []
   coverage: partielle
   residual: mode `static_psk` (aucune protection post-quantique du PSK statique) ; ordre côté Orion (C-13-07/-08, non couvert) ; composition avec les clés de transport WireGuard (HYP-17)
@@ -249,8 +253,8 @@ claims:
   obligations:
   - id: FRA-03
     role: principal
-    covers: réponse, confirmation, commit liés à leur transaction, vérifiés à chaque réception
-    gap: 'côté Orion la vérification explicite du commit contre la transaction courante n''est pas écrite par le contrat (C-07.4-02, C-13-95) : voir K-11'
+    covers: réponse, confirmation, commit liés à leur transaction, vérifiés à chaque réception (« des deux côtés », l. 2663)
+    gap: none
   - id: AUT-01
     role: partiel
     covers: la réponse correspond à la requête
@@ -478,8 +482,8 @@ claims:
   obligations:
   - id: FIL-03
     role: principal
-    covers: refus d'un délai hors [1, 45] même signé
-    gap: 'la ligne ne nomme pas la borne ; table 7.2 dit « strictement positif » (l. 1024, pt 1) : FIL-03 retient [1, 45]'
+    covers: refus d'un délai hors [1, 45] même signé (la ligne ne nomme pas la borne ; table 7.2 « strictement positif », l. 1024)
+    gap: none
   - id: OBS-03
     role: support
     covers: l'échéance absolue libère le permis sans extension par progrès partiel
@@ -510,7 +514,7 @@ claims:
   - id: OBS-03
     role: principal
     covers: Retry précède les opérations protégées par validation d'adresse
-    gap: none
+    gap: ne nomme pas TLS parmi les opérations protégées
   initial_candidates:
   - OBS-03
   candidates_verdict:
@@ -518,8 +522,8 @@ claims:
     verdict: confirmé
     reason: ''
   added: []
-  coverage: complète
-  residual: none
+  coverage: partielle
+  residual: '« avant TLS » : OBS-03 parle d''« opérations protégées par validation d''adresse » sans nommer le handshake TLS (C-13-23) ; dépend du modélisateur'
 - claim_id: C-17.1-15
   contract_lines:
   - 2671
@@ -670,7 +674,7 @@ claims:
   - id: ETAT-03
     role: principal
     covers: un commit signé implique une observation de handshake avec le candidat de la transaction courante
-    gap: énonce le résultat recherché, pas le mécanisme du contrat (séquence strictement supérieure à celle mémorisée) ; modes non séparés ; la preuve dépend du contrat d'observation du backend (Q-01, IFC)
+    gap: énonce la conclusion, non le mécanisme revendiqué (progression de séquence du backend gateway) ; relation observation/candidat conditionnelle au contrat du backend (contrat sous-spécifié, L-03)
   - id: AUT-03
     role: partiel
     covers: Orion obtient le handshake avant la confirmation
@@ -686,8 +690,8 @@ claims:
     verdict: confirmé
     reason: 'obligation plus forte que le mécanisme : voir K-05'
   added: []
-  coverage: complète
-  residual: none
+  coverage: partielle
+  residual: mécanisme « progression du handshake vérifiée sur le backend gateway » (séquence) ; contrat sous-spécifié (L-03) ; élévation du plancher sans preuve de handshake (C-13-93, L-01)
 - claim_id: C-17.1-20
   contract_lines:
   - 2676
@@ -737,7 +741,7 @@ claims:
   - id: VIE-03
     role: principal
     covers: déclenchement au premier seuil de temps ou d'octets, retrait au premier plafond
-    gap: 'valeurs (24 h, 100 Gio, 80 %) absentes de l''énoncé : renvoi aux paramètres du contrat ; mécanisme « non validé » (C-20.0-09), statut de mise en oeuvre'
+    gap: la valeur de 24 h n'est pas dans l'énoncé
   - id: VIE-02
     role: partiel
     covers: transaction complète avec nouveau contexte et nouveau secret
@@ -759,8 +763,8 @@ claims:
   added:
   - id: FIL-03
     reason: la durée est signée dans la réponse (`psk_lifetime_secs`)
-  coverage: complète
-  residual: none
+  coverage: partielle
+  residual: 'durée de vie de 24 h : valeur absente de VIE-03 (portée par la durée signée, FIL-03, en soutien) ; même traitement que les lignes 2678 et 2679'
 - claim_id: C-17.1-22
   contract_lines:
   - 2678
@@ -844,7 +848,7 @@ claims:
   - id: VIE-04
     role: principal
     covers: release par le tunnel, pair issu de la source, certificat PQ et signature vérifiés, seul le slot nommé est effacé
-    gap: none
+    gap: n'énonce pas que certificat et signature sont ceux du pair issu de la source ; clé gateway du corps non comparée dans l'énoncé
   - id: IDE-04
     role: support
     covers: vérification du certificat PQ (rôle, clé WireGuard liée, empreinte)
@@ -862,8 +866,8 @@ claims:
   added:
   - id: IDE-04
     reason: vérification du certificat client dans la chaîne du release (C-07.5-18)
-  coverage: complète
-  residual: none
+  coverage: partielle
+  residual: '« certificat et signature du même pair » : VIE-04 n''égale pas le certificat et la signature au pair issu de la source (l. 1107-1112) ; comparaison de la clé gateway (C-07.5-17) non énoncée'
 - claim_id: C-17.1-25
   contract_lines:
   - 2681
@@ -913,8 +917,8 @@ claims:
   obligations:
   - id: VIE-09
     role: principal
-    covers: un échec de négociation côté Orion conserve la protection de routage
-    gap: 'plus forte que le contrat : C-11.4-01 limite le cas à l''échec après la pose locale ; à la déconnexion l''adaptateur est démonté'
+    covers: protection de routage annoncée conservée après un échec de négociation côté Orion
+    gap: énonce la protection de routage annoncée, non le mécanisme (adaptateur conservé, paquets rejetés par WireGuard) ; portée des échecs d'Orion non fixée par le contrat
   initial_candidates:
   - VIE-09
   candidates_verdict:
@@ -922,8 +926,8 @@ claims:
     verdict: confirmé
     reason: 'mais plus forte : K-06'
   added: []
-  coverage: complète
-  residual: none
+  coverage: partielle
+  residual: 'mécanisme « adaptateur conservé, paquets rejetés » non énoncé par VIE-09 (« protection de routage annoncée ») ; échecs avant la pose : contrat muet'
 - claim_id: C-17.1-27
   contract_lines:
   - 2683
@@ -940,7 +944,7 @@ claims:
   - id: ETAT-09
     role: principal
     covers: les deux côtés refusent la baisse réseau du mode ; Orion conserve le plancher d'un profil Helios
-    gap: tension sur `static_psk` et le plancher `ml_kem` « sans exception » (C-14-23 vs C-19-20/-21, pt 33)
+    gap: tension sur `static_psk` et le plancher `ml_kem` « sans exception » (C-14-23 contre C-19-20/-21, pt 33) ; rien sur l'élévation du plancher sans preuve
   - id: ETAT-04
     role: partiel
     covers: plancher durable avant la signature du commit, élévation survivante
@@ -964,8 +968,8 @@ claims:
     verdict: confirmé
     reason: ''
   added: []
-  coverage: complète
-  residual: none
+  coverage: partielle
+  residual: élévation du plancher par une identité sans preuve de handshake (C-13-93, l. 2332-2333, L-01) non énoncée par ETAT-03 ni ETAT-04 ; plancher d'un pair `static_psk` (pt 33)
 - claim_id: C-17.1-28
   contract_lines:
   - 2684
@@ -1181,8 +1185,8 @@ claims:
   obligations:
   - id: FRA-04
     role: principal
-    covers: fenêtre de la v5
-    gap: horloge de référence non définie (pt 32)
+    covers: fenêtre de la v5 (horloge de référence non définie par le contrat, pt 32)
+    gap: none
   initial_candidates: []
   candidates_verdict: []
   added: []
@@ -1365,7 +1369,8 @@ claims:
   added: []
   coverage: hors vérification formelle
   residual: none
-  overclaim_risk: 'none : OBS-03/OBS-04 parlent de bornes d''admission, pas de résistance au DoS ; MEN-23 sépare « saturation hors contrat »'
+  overclaim_risk: 'faible : OBS-03/OBS-04 parlent de bornes d''admission ; cat. l. 160-161 (« le déni de service sur les ressources et la progression ») est une couverture d''angle, non une résistance ;
+    MEN-23 sépare « saturation hors contrat »'
 - claim_id: C-17.3-02
   contract_lines:
   - 2713
@@ -1428,7 +1433,8 @@ claims:
   added: []
   coverage: hors vérification formelle
   residual: none
-  overclaim_risk: 'faible : AUT-02 et FRA-03 portent la nature « Accord » ; une propriété « commit signé implique Orion Up » contredirait la non-revendication ; MEN-25 la borne'
+  overclaim_risk: 'faible : AUT-02 et FRA-03 portent la nature « Accord » ; une propriété « commit signé implique Orion Up » contredirait la non-revendication ; MEN-25 la borne ; VIE-07 « le client peut
+    rétablir l''accord » et MEN-18 « maîtrise de la divergence » (cat. l. 136) se lisent sous ctr. l. 2716-2718'
 - claim_id: C-17.3-05
   contract_lines:
   - 2717
@@ -1452,7 +1458,8 @@ claims:
   added: []
   coverage: hors vérification formelle
   residual: none
-  overclaim_risk: 'faible : même risque que C-17.3-04 pour AUT-03 (« déclare la négociation terminée après vérification du commit »)'
+  overclaim_risk: 'faible : même risque que C-17.3-04 pour AUT-03 (« déclare la négociation terminée après vérification du commit ») ; VIE-07 « le client peut rétablir l''accord » et MEN-18 « maîtrise de
+    la divergence » (cat. l. 136) se lisent sous ctr. l. 2716-2718'
 - claim_id: C-17.3-06
   contract_lines:
   - 2719
@@ -1573,8 +1580,8 @@ claims:
     gap: none
   - id: CLE-03
     role: support
-    covers: comparaison de l'engagement en temps constant (C-09.1-16)
-    gap: none
+    covers: engagement lié au contexte, comparaison à évaluer
+    gap: le temps constant de la comparaison (C-09.1-16) n'est énoncé par aucune obligation
   initial_candidates: []
   candidates_verdict: []
   added: []
@@ -1673,6 +1680,10 @@ obligations:
     role: précise
   - id: C-02.1-04
     role: précise
+  - id: C-07.2-13
+    role: précise
+  - id: C-02.1-03
+    role: précise
   comparison:
     quantifier:
       value: obligation plus faible
@@ -1737,9 +1748,9 @@ obligations:
       value: identique
       why: 'Cat. l. 258 « même transaction et même challenge » ; contrat l. 1321-1333 octets signés : version, challenge, `transaction_id`.'
     population:
-      value: obligation plus forte
-      why: 'Cat. « Relier ces garanties aux messages précédents » ; les octets signés de la confirmation et du commit (l. 1321-1333) ne contiennent que version, challenge et `transaction_id`, ni le mode,
-        ni les clés, ni le certificat : le lien aux messages précédents passe par ces seuls identifiants (README.md §4 pt 18).'
+      value: non comparable
+      why: '« aux messages précédents » : lu comme liaison par `transaction_id` et challenge (l. 1306-1307, 1321-1333) l''énoncé est fidèle ; lu comme accord sur le contenu (mode, clés) il serait plus fort
+        : non comparable.'
     exceptions:
       value: identique
       why: Pas d'exception.
@@ -1750,8 +1761,7 @@ obligations:
   sections_check: 'Citées §7.3–7.4, §8.4, §11.2 : pertinentes. Hors citées : §6.1 (C-06.1-15 règle 6 challenge dans tous les messages).'
   claims: []
   verdict: à préciser
-  issue: '« Relier aux messages précédents » (cat. l. 258) est plus fort que la liaison portée par les octets signés (contrat l. 1321-1333, identifiants seulement) : un contre-exemple d''accord sur le mode
-    ou les clés pour la confirmation serait un faux positif relatif au contrat.'
+  issue: '« Relier aux messages précédents » (cat. l. 258) est ambigu : fidèle si lu comme liaison par `transaction_id` et challenge, plus fort si lu comme accord sur le contenu des messages précédents.'
 - id: AUT-03
   catalogue_lines:
   - 259
@@ -1782,6 +1792,10 @@ obligations:
     role: précise
   - id: C-12.2-08
     role: précise
+  - id: C-12.3-61
+    role: précise
+  - id: C-12.3-66
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -1794,8 +1808,8 @@ obligations:
       value: identique
       why: Pas d'exception ; contrat l. 2030-2031 « supprimer la preuve n'est pas une issue admise ».
     hypotheses:
-      value: identique
-      why: 'HYP-09, HYP-18 : la relation observation-candidat est la question ouverte de ETAT-03 (cat. l. 195-200).'
+      value: non comparable
+      why: 'Même frontière que ETAT-03 : l''observation d''Orion est aussi une progression de séquence (l. 2325-2326) ; relation au candidat renvoyée à HYP-09, HYP-18.'
   modes: 'Le contrat distingue : en `static_psk` « Une négociation statique prouve le handshake » (C-12.2-08, l. 1814-1817) ; l''obligation ne sépare pas les modes (cohérent, la preuve est exigée dans les
     deux).'
   sections_check: 'Citées §7.3–7.4, §13 : pertinentes. Hors citées : §12.3 (C-12.3-57, -61 à -66 handshake forcé au renouvellement, l. 1959-1976), §12.2 (C-12.2-08).'
@@ -1838,6 +1852,22 @@ obligations:
   - id: C-17.2-03
     role: précise
   - id: C-20.1-01
+    role: précise
+  - id: C-09.2-03
+    role: précise
+  - id: C-09.2-05
+    role: précise
+  - id: C-13-58
+    role: précise
+  - id: C-13-59
+    role: précise
+  - id: C-13-60
+    role: précise
+  - id: C-13-61
+    role: précise
+  - id: C-13-77
+    role: précise
+  - id: C-13-79
     role: précise
   comparison:
     quantifier:
@@ -1944,7 +1974,7 @@ obligations:
   - id: C-09.1-14
     role: précise
   - id: C-09.1-16
-    role: précise
+    role: condition
   - id: C-10-11
     role: fonde
   - id: C-12.2-06
@@ -1958,6 +1988,8 @@ obligations:
   - id: C-17.1-10
     role: précise
   - id: C-17.1-11
+    role: précise
+  - id: C-12.2-09
     role: précise
   comparison:
     quantifier:
@@ -2014,7 +2046,7 @@ obligations:
   - id: C-09.1-04
     role: précise
   - id: C-09.1-06
-    role: précise
+    role: condition
   - id: C-15.2-17
     role: précise
   - id: C-15.2-49
@@ -2032,15 +2064,14 @@ obligations:
       value: identique
       why: Pas d'exception divergente.
     hypotheses:
-      value: contrat muet
-      why: 'Cat. « faible probabilité de collision » et « hypothèses d''entropie » : le contrat ne quantifie aucune probabilité de collision ; la seule exigence est la force 256 bits et le pipeline (l.
-        638-641) ; HYP-04, HYP-19 portent la quantification.'
+      value: non comparable
+      why: « documentent les hypothèses » est une consigne de documentation du modèle (HYP-04, HYP-19), sans pendant normatif ; non comparable.
   modes: Le contrat range les PSK statiques dans le même pipeline mais admet un secret possédé hors bande (C-19-20) ; l'obligation ne distingue pas les modes.
   sections_check: 'Citées §4.3, §6, §9, §15 : pertinentes. Hors citées : §13 (C-13-10 génération après réception du challenge).'
   claims:
   - C-17.1-11
-  verdict: à préciser
-  issue: La « faible probabilité de collision » (cat. l. 272) n'a pas de pendant normatif dans le contrat ; la couverture des PSK statiques repose sur l'outillage non vérifiable par le code (l. 1375-1382).
+  verdict: fidèle
+  issue: none
 - id: CLE-05
   catalogue_lines:
   - 273
@@ -2065,7 +2096,7 @@ obligations:
   - id: C-12.3-83
     role: précise
   - id: C-16-02
-    role: précise
+    role: condition
   - id: C-16-03
     role: fonde
   - id: C-16-04
@@ -2095,6 +2126,14 @@ obligations:
   - id: C-09.1-18
     role: précise
   - id: C-15.2-31
+    role: précise
+  - id: C-12.2-20
+    role: précise
+  - id: C-12.2-29
+    role: précise
+  - id: C-12.3-82
+    role: précise
+  - id: C-13-78
     role: précise
   comparison:
     quantifier:
@@ -2134,13 +2173,13 @@ obligations:
   - id: C-04.3-08
     role: fonde
   - id: C-04.3-09
-    role: précise
+    role: condition
   - id: C-04.3-11
-    role: précise
+    role: condition
   - id: C-04.3-12
-    role: précise
+    role: condition
   - id: C-04.3-15
-    role: précise
+    role: condition
   - id: C-04.3-17
     role: précise
   - id: C-04.3-19
@@ -2169,6 +2208,8 @@ obligations:
     role: exception
   - id: C-P-55
     role: exception
+  - id: C-04.3-18
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2178,9 +2219,8 @@ obligations:
       value: identique
       why: Cat. « pannes empêchent l'émission de matériel et tout repli » ; contrat l. 676-678 et 700-704.
     exceptions:
-      value: non comparable
-      why: 'Le préambule (l. 85-98, C-P-47, -54, -55) déclare que le reseed avant chaque clé privée et la résistance à la prédiction par appel « restent une limite connue » : le corps exige (`must`) ce
-        que l''implémentation déclare ne pas satisfaire (README.md §4 pt 8) ; l''obligation ne dit pas laquelle prévaut.'
+      value: identique
+      why: 'Le préambule (l. 93-98) décrit l''état d''implémentation (« limite connue »), non une exception du contrat : pas d''exception omise.'
     hypotheses:
       value: identique
       why: 'Pas d''hypothèse supplémentaire ; validation CAVP/ACVP non exigée (l. 658-664) : « séparément de sa validation » cohérent.'
@@ -2188,9 +2228,8 @@ obligations:
   sections_check: 'Citée §4.3 : pertinente. Hors citée : §20.1 (C-20.1-29 à -34 essais), §22, préambule (C-P-47 à -57).'
   claims:
   - C-17.1-11
-  verdict: à préciser
-  issue: Le corps exige reseed avant toute clé privée et résistance à la prédiction (l. 683-686) alors que le préambule les déclare limite connue (l. 93-98) ; les clauses de provenance et de faux fournisseur
-    (C-04.3-09 à -12, -37) sont de l'ordre de l'audit sans énoncé dans l'obligation.
+  verdict: fidèle
+  issue: none
 - id: ENR-01
   catalogue_lines:
   - 237
@@ -2222,6 +2261,14 @@ obligations:
     role: condition
   - id: C-21-49
     role: condition
+  - id: C-15.2-36
+    role: précise
+  - id: C-15.2-37
+    role: précise
+  - id: C-15.2-42
+    role: précise
+  - id: C-15.3-21
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2292,6 +2339,10 @@ obligations:
     role: exception
   - id: C-P-87
     role: exception
+  - id: C-15.2-06
+    role: précise
+  - id: C-15.2-10
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2357,6 +2408,8 @@ obligations:
     role: précise
   - id: C-15.3-02
     role: précise
+  - id: C-15.2-03
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2413,6 +2466,8 @@ obligations:
     role: condition
   - id: C-21-55
     role: condition
+  - id: C-15.2-07
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2425,16 +2480,14 @@ obligations:
       value: identique
       why: Cat. « un échec ultérieur ne rouvre pas » ; contrat l. 2508-2510 « il ne rouvre jamais l'ancienne ».
     hypotheses:
-      value: non comparable
-      why: Cat. « atomique et durable » (HYP-05) ; le contrat écrit « synchronise ce registre » (l. 2507) sans définir la durabilité et ne dit « atomiquement » qu'au diagramme (l. 2417) et au §17.1 (l.
-        2686) ; le corps ne porte que « sous son verrou de consommation » (l. 2455-2456) (pt 20 de README-16-22 §4).
+      value: identique
+      why: '« durable » = « synchronise » sous HYP-05 ; « atomique » : §17.1 l. 2686 « consommée atomiquement » et verrou de consommation (l. 2455-2456).'
   modes: 'sans objet : §15 ne concerne que la variante `HeliosKeyNegotiation` (contrat l. 2388-2389) ; le contrat ne distingue pas `ml_kem` et `static_psk` ici'
   sections_check: 'Citées §15.1–15.2 : pertinentes. Hors citées : §17.1 (C-17.1-30), §21 (C-21-55 perte du registre), §22 (C-22-17 verrou par invitation).'
   claims:
   - C-17.1-30
-  verdict: à préciser
-  issue: '« Atomique et durable » (l. 240) précise le contrat : celui-ci écrit « synchronise » (l. 2507) sans sémantique de durabilité ni d''atomicité hors du diagramme ; un modèle doit choisir ce sens
-    (HYP-05).'
+  verdict: fidèle
+  issue: none
 - id: ENR-05
   catalogue_lines:
   - 241
@@ -2472,13 +2525,11 @@ obligations:
       value: identique
       why: Cat. l. 241 « exige une invitation qui l'autorise explicitement » ; contrat l. 2509-2510 « ne peut être réadmise que par une invitation portant `allow_readmission = true` ».
     population:
-      value: non comparable
-      why: 'Cat. « clé révoquée » ; contrat l. 2509 « clé retirée par `peer remove` » : le corps n''identifie pas explicitement « révoquée » (état `revoked` du slot, l. 1548) à « retirée » ; « conforme
-        » est indéfini.'
+      value: identique
+      why: '« clé révoquée » = « retirée par `peer remove` » : l''état `revoked` (l. 1548, 1563-1565) et l. 2509-2510 décrivent le même retrait.'
     exceptions:
-      value: non comparable
-      why: 'Contrat l. 2804-2807 : `static_psk` reste un mode v5 pour les déploiements qui possèdent le secret ; l. 2381 « sans exception » : tension non tranchée (README-16-22 §4 pt 33) ; le qualificatif
-        « conforme » du catalogue ne dit pas comment elle se résout.'
+      value: identique
+      why: 'Admission = plancher `ml_kem` (l. 2381, 2805) ; `static_psk` s''obtient par édition locale (l. 2360-2362) : pas de conflit.'
     hypotheses:
       value: identique
       why: Aucune hypothèse supplémentaire.
@@ -2488,9 +2539,8 @@ obligations:
   claims:
   - C-17.1-30
   - C-17.3-07
-  verdict: à préciser
-  issue: « Clé révoquée » (cat. l. 241) et « admission conforme » ne sont pas les termes du contrat (« retirée par `peer remove` », « toute nouvelle admission », l. 2509, 2381) ; l'exception `static_psk`
-    (l. 2805-2807) n'est ni reprise ni exclue.
+  verdict: fidèle
+  issue: none
 - id: ENR-06
   catalogue_lines:
   - 242
@@ -2547,6 +2597,12 @@ obligations:
     role: fonde
   - id: C-P-96
     role: exception
+  - id: C-15.2-08
+    role: précise
+  - id: C-15.2-09
+    role: précise
+  - id: C-15.3-06
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2608,6 +2664,12 @@ obligations:
     role: précise
   - id: C-17.1-29
     role: précise
+  - id: C-15.2-32
+    role: précise
+  - id: C-15.2-33
+    role: précise
+  - id: C-15.2-63
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2662,6 +2724,10 @@ obligations:
     role: condition
   - id: C-15.2-13
     role: condition
+  - id: C-15.4-02
+    role: précise
+  - id: C-15.4-05
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2721,6 +2787,18 @@ obligations:
     role: précise
   - id: C-12.2-46
     role: précise
+  - id: C-11.1-19
+    role: précise
+  - id: C-11.1-20
+    role: précise
+  - id: C-11.1-21
+    role: précise
+  - id: C-11.1-22
+    role: précise
+  - id: C-11.1-23
+    role: précise
+  - id: C-13-45
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2774,6 +2852,8 @@ obligations:
     role: condition
   - id: C-13-84
     role: condition
+  - id: C-12.3-51
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2841,35 +2921,46 @@ obligations:
   - id: C-13-89
     role: fonde
   - id: C-13-93
-    role: précise
+    role: condition
   - id: C-17.1-19
+    role: précise
+  - id: C-11.2-01
+    role: précise
+  - id: C-11.2-16
+    role: précise
+  - id: C-13-92
+    role: précise
+  - id: C-13-94
+    role: précise
+  - id: C-13-91
     role: précise
   comparison:
     quantifier:
-      value: obligation plus forte
-      why: 'Cat. l. 282 « observation établissant un handshake du pair avec le candidat de la transaction courante » ; contrat l. 1590-1592 et l. 1604 « le commit exige une séquence strictement supérieure
-        » à celle mémorisée avant la pose : l''obligation énonce la conclusion (usage du candidat), le contrat un mécanisme (progression de séquence) et affirme la conclusion (l. 1608-1609 « a nécessairement
-        utilisé le candidat ») ; le catalogue le dit « résultat recherché » (l. 195-198).'
+      value: identique
+      why: 'Cat. l. 282 « observation établissant un handshake du pair avec le candidat de la transaction courante » reprend la conclusion que le contrat affirme lui-même (l. 1608-1612 « a nécessairement
+        utilisé le candidat », l. 2330-2333) : même énoncé.'
     population:
       value: non comparable
-      why: 'Le contrat décrit un seul chemin pour les deux modes (l. 1596-1597 : `configured_static` pour `static_psk`) ; en `static_psk` « le candidat » est le PSK configuré, identique d''une transaction
-        à l''autre : l''appartenance à la transaction ne peut pas être établie par le PSK (arbitrage N3, DEC-12) ; l''énoncé ne distingue pas les modes.'
+      why: 'Le contrat décrit un seul chemin pour les deux modes (l. 1596-1597) ; en `static_psk` le candidat est le PSK configuré (l. 1415) : appartenance à la transaction non déductible du PSK (DEC-12)
+        ; ni le contrat ni l''obligation ne séparent les modes.'
     exceptions:
       value: identique
-      why: Pas d'exception ; l. 1613-1614 « une correction d'horloge peut provoquer un faux négatif ».
+      why: Pas d'exception ; l. 1604-1606 une correction d'horloge ne fabrique pas de preuve (L-04).
     hypotheses:
-      value: obligation plus forte
-      why: Cat. « Justifier la relation entre la preuve demandée et le contrat du backend » (HYP-09, HYP-18) ; le contrat affirme la relation au lieu d'en faire une hypothèse (l. 1608-1611, HYP-09 « ne
-        rattache aucun handshake observé à un candidat »).
-  modes: '`ml_kem` : candidat propre à la transaction ; `static_psk` : candidat = PSK de configuration (contrat l. 1415, 1596-1597) ; l''énoncé les confond (N3 : fraîcheur de l''observation et appartenance
-    au PSK candidat sont deux énoncés distincts par mode).'
+      value: obligation plus faible
+      why: 'Cat. l. 282 demande de « justifier la relation entre la preuve demandée et le contrat du backend » (HYP-09, HYP-18 ; l. 195-200 : verdict ouvert si la frontière est insuffisante) ; le contrat
+        l''affirme sans condition (l. 1608-1611) : l''obligation est conditionnelle, donc plus faible sur les hypothèses.'
+  modes: Le contrat n'a qu'un chemin pour `ml_kem` et `static_psk` (l. 1596-1597) ; fraîcheur de l'observation et appartenance au PSK candidat sont deux énoncés par mode (DEC-12) que ni le contrat ni l'énoncé
+    ne séparent.
   sections_check: 'Citées §11.2, §13 : pertinentes. Hors citées : §12.3 (C-12.3-57, -65, -95), §17.1 (C-17.1-19), §11.3 (C-11.3-09).'
   claims:
+  - C-17.1-01
   - C-17.1-19
-  verdict: écart
-  issue: 'Le catalogue énonce « handshake avec le candidat de la transaction courante » (l. 282) là où le contrat exige une séquence d''observation strictement supérieure à celle d''avant la pose (l. 1590-1592,
-    1604) et en infère l''usage du candidat (l. 1608-1609) ; fraîcheur de l''observation et appartenance au PSK candidat ne sont pas séparées, ni par mode (DEC-12) : le verdict reste ouvert tant que ces
-    deux énoncés ne sont pas distincts.'
+  verdict: à préciser
+  issue: 'Contrat sous-spécifié, non obligation trop forte : il mémorise l''observation « immédiatement avant la pose » (l. 1601-1604, 2288-2290), exige une séquence d''observation strictement supérieure
+    puis conclut l''usage du candidat (l. 1608-1609) ; une observation publiée après la pose d''un handshake antérieur à la pose franchit ce test (confusion entre instant du handshake et instant d''observation,
+    L-03), alors que cat. l. 282 distingue les trois instants. Sous le contrat d''interface le plus permissif un contre-exemple est attendu : il se rapporte « contredite dans le modèle » avec sa portée
+    (DEC-11), non comme faux positif.'
 - id: ETAT-04
   catalogue_lines:
   - 283
@@ -2905,6 +2996,10 @@ obligations:
     role: précise
   - id: C-13-40
     role: condition
+  - id: C-02.1-06
+    role: précise
+  - id: C-11.5-23
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -2982,6 +3077,18 @@ obligations:
     role: précise
   - id: C-P-12
     role: exception
+  - id: C-11.1-38
+    role: précise
+  - id: C-12.2-35
+    role: précise
+  - id: C-12.2-43
+    role: précise
+  - id: C-13-46
+    role: précise
+  - id: C-13-62
+    role: précise
+  - id: C-02.1-07
+    role: précise
   comparison:
     quantifier:
       value: obligation plus faible
@@ -3045,6 +3152,30 @@ obligations:
     role: exception
   - id: C-17.3-05
     role: exception
+  - id: C-01-24
+    role: précise
+  - id: C-11.1-48
+    role: précise
+  - id: C-11.2-10
+    role: précise
+  - id: C-11.2-11
+    role: précise
+  - id: C-11.5-03
+    role: précise
+  - id: C-11.5-04
+    role: précise
+  - id: C-11.5-06
+    role: précise
+  - id: C-11.5-07
+    role: précise
+  - id: C-11.5-08
+    role: précise
+  - id: C-11.5-09
+    role: précise
+  - id: C-11.5-10
+    role: précise
+  - id: C-12.2-34
+    role: précise
   comparison:
     quantifier:
       value: obligation plus faible
@@ -3057,8 +3188,8 @@ obligations:
       value: identique
       why: 'La divergence admise : contrat l. 2716-2718 (non-revendications).'
     hypotheses:
-      value: contrat muet
-      why: 'Cat. « Orion accepte le commit seulement pour sa transaction courante » : le contrat dit « vérifie la signature du commit » (l. 1064-1065) sans énoncer la comparaison (voir FRA-03).'
+      value: identique
+      why: '« Orion accepte le commit seulement pour sa transaction courante » : le corps est muet (l. 1064-1065) mais §17.1 l. 2663 le revendique.'
   modes: 'Le contrat ne distingue pas les modes pour ce point (valable en `ml_kem` et `static_psk`, mTLS et ALPN identiques) ; l''obligation non plus : cohérent.'
   sections_check: 'Citées §7.4, §11.2, §11.4–11.5, §12.1 : pertinentes. Hors citées : §17.1/§17.3 (C-17.1-20, C-17.3-04, -05), §11.1 (C-11.1-49 destruction des données de restauration à la signature).'
   claims:
@@ -3119,6 +3250,10 @@ obligations:
     role: précise
   - id: C-P-102
     role: condition
+  - id: C-11.1-24
+    role: précise
+  - id: C-11.1-33
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -3131,9 +3266,8 @@ obligations:
       value: identique
       why: Pas d'exception divergente.
     hypotheses:
-      value: identique
-      why: 'Contrat : la révocation prend effet à chaque transition sur le slot par confrontation à l''admission courante (préambule l. 164-168, C-P-102) ; le corps (l. 1563-1564) dit « puis retire le pair
-        » ; MEN-06 demande les points de réévaluation : la précision manque au contrat, pas à l''obligation.'
+      value: non comparable
+      why: 'Le contrat ne donne pas les points de réévaluation de la révocation (MEN-06, cat. l. 124) : hypothèse non comparable (L-07).'
   modes: 'Le contrat ne distingue pas les modes pour ce point (valable en `ml_kem` et `static_psk`, mTLS et ALPN identiques) ; l''obligation non plus : cohérent.'
   sections_check: 'Citées §11.1, §14 : pertinentes. Hors citées : §12.2 (C-12.2-14), préambule (C-P-99 à -107, état `revoked` : points de réévaluation).'
   claims:
@@ -3241,6 +3375,8 @@ obligations:
     role: précise
   - id: C-10.2-08
     role: précise
+  - id: C-01-19
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -3312,6 +3448,8 @@ obligations:
     role: fonde
   - id: C-04.3-30
     role: précise
+  - id: C-13-33
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -3321,8 +3459,8 @@ obligations:
       value: identique
       why: Même population (messages v5 reçus par la gateway ; Orion pour les réponses).
     exceptions:
-      value: identique
-      why: Aucune exception ; la forme du code (`protocol` ou `rejected`) n'est pas dans l'énoncé (README.md §4 pt 3), donc sans conflit.
+      value: non comparable
+      why: Le code `protocol` « avant toute authentification » (l. 856) n'est pas dans « avant mutation du slot » ; code et moment relèvent d'OBS-01 (pt 3).
     hypotheses:
       value: identique
       why: Les contrôles d'entrée FIPS sont renvoyés à OBS-05 (cat. l. 312), cohérent avec le contrat l. 624-629.
@@ -3380,6 +3518,8 @@ obligations:
     role: précise
   - id: C-04.5-39
     role: précise
+  - id: C-08.4-06
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -3432,6 +3572,12 @@ obligations:
   - id: C-13-74
     role: précise
   - id: C-04.5-12
+    role: précise
+  - id: C-13-75
+    role: précise
+  - id: C-13-76
+    role: précise
+  - id: C-12.3-28
     role: précise
   comparison:
     quantifier:
@@ -3492,6 +3638,18 @@ obligations:
     role: précise
   - id: C-13-53
     role: précise
+  - id: C-13-24
+    role: précise
+  - id: C-13-26
+    role: précise
+  - id: C-13-27
+    role: précise
+  - id: C-13-37
+    role: précise
+  - id: C-13-54
+    role: précise
+  - id: C-13-55
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -3550,6 +3708,8 @@ obligations:
   - id: C-13-47
     role: précise
   - id: C-13-48
+    role: précise
+  - id: C-13-44
     role: précise
   comparison:
     quantifier:
@@ -3616,9 +3776,8 @@ obligations:
       value: identique
       why: 'Acteurs : Orion (réponse, commit), gateway (confirmation).'
     exceptions:
-      value: contrat muet
-      why: 'Cat. « Vérifier ... à chaque réception » pour le commit côté Orion ; contrat l. 1064-1065 « Le client vérifie la signature du commit » et l. 2337 sans écrire la comparaison du challenge et de
-        `transaction_id` : le contrat est muet sur cette comparaison explicite.'
+      value: identique
+      why: '§17.1 l. 2663 revendique « vérifiés des deux côtés » ; le corps est muet sur la comparaison du commit par Orion (l. 1064-1065, 2337) mais la ligne l''exige : pas d''écart de l''obligation.'
     hypotheses:
       value: identique
       why: 'Renouvellement : transaction complète, nouveau challenge et `transaction_id` (l. 1920-1921).'
@@ -3626,8 +3785,8 @@ obligations:
   sections_check: 'Citées §7.1–7.4, §8 : pertinentes. Hors citées : §6.1 (C-06.1-15), §13 (C-13-69 Étape 7), §12.3 (C-12.3-35).'
   claims:
   - C-17.1-07
-  verdict: à préciser
-  issue: Pour le commit reçu par Orion, le contrat ne dit pas que `transaction_id` et challenge sont comparés (l. 1064-1065, 2337) ; l'obligation exige la vérification à chaque réception.
+  verdict: fidèle
+  issue: none
 - id: FRA-04
   catalogue_lines:
   - 268
@@ -3723,6 +3882,14 @@ obligations:
     role: précise
   - id: C-03.4-26
     role: condition
+  - id: C-03.3-02
+    role: précise
+  - id: C-03.3-08
+    role: précise
+  - id: C-13-19
+    role: précise
+  - id: C-02.1-02
+    role: précise
   comparison:
     quantifier:
       value: obligation plus faible
@@ -3840,6 +4007,8 @@ obligations:
     role: précise
   - id: C-15.4-14
     role: condition
+  - id: C-15.2-28
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -3926,9 +4095,8 @@ obligations:
       value: identique
       why: Refus de l'empreinte `serde_json` (l. 538-540) couvert par « l'empreinte canonique fait foi ».
     hypotheses:
-      value: non comparable
-      why: '« la fenêtre de validité » : le contrat précise `not_before_unix <= not_after_unix`, 825 jours au plus et validité courante par comparaisons sans soustraction (l. 528-529) ; unité des horodatages
-        et dérive ±30 s non dites (README.md §4 pt 16) : la comparaison ne peut pas être menée sans ce choix.'
+      value: obligation plus faible
+      why: La borne de 825 jours et `not_before_unix <= not_after_unix` (l. 528-529) sont des éléments de vérification omis ; unité et dérive non dites (pt 16).
   modes: 'Le contrat ne distingue pas les modes pour ce point (valable en `ml_kem` et `static_psk`, mTLS et ALPN identiques) ; l''obligation non plus : cohérent.'
   sections_check: 'Citées §3.4, §4.2, §8.1, §19 : pertinentes. Hors citées : §7.5 (C-07.5-18), §13 (C-13-41, -42, -70).'
   claims:
@@ -3979,14 +4147,17 @@ obligations:
     role: précise
   - id: C-17.3-13
     role: précise
+  - id: C-05.3-17
+    role: précise
+  - id: C-11.5-30
+    role: précise
   comparison:
     quantifier:
       value: identique
       why: Cat. l. 308 « ne révèlent pas les motifs privés » ; contrat l. 863-864 « Le client ne peut pas distinguer ces causes par le code ou la forme de la réponse ».
     population:
-      value: obligation plus faible
-      why: 'Le contrat distingue deux observateurs : `rejected` indistinct pour tous, `internal` observable seulement par un pair admis (l. 866-867) ; le catalogue ne distingue pas WAN anonyme et pair admis
-        dans l''énoncé (MEN-22 le fait pour les scénarios).'
+      value: non comparable
+      why: 'Le contrat limite l''observabilité de `internal` aux pairs admis (l. 866-867) ; l''énoncé est muet sur l''observateur : au plus plus fort ou non comparable.'
     exceptions:
       value: identique
       why: Cat. « garanties temporelles qui demandent des mesures » ; contrat l. 873-874 « ne prétend pas rendre des chemins ... strictement constants ».
@@ -4043,9 +4214,9 @@ obligations:
     role: fonde
   comparison:
     quantifier:
-      value: obligation plus faible
-      why: 'Cat. l. 309 « réponse uniforme entre retrait réussi et commande authentifiée sans effet » (204 dans les deux cas, contrat l. 1124-1126, 1136) ; le contrat revendique plus : les statuts « ne
-        révèlent jamais l''état du slot » (l. 1132) ; l''obligation ne reprend que l''égalité retrait/no-op et renvoie le reste à « la convention prévue ».'
+      value: identique
+      why: Cat. l. 309 « la convention prévue » renvoie au tableau entier des statuts (l. 1132-1142) ; la revendication « ne révèlent jamais l'état du slot » (l. 1132) est contredite dans le contrat par
+        500 (l. 1142).
     population:
       value: identique
       why: 'Même population (API interne dans le tunnel) ; historique : l. 801-802 « refuse le message QUIC historique avec `protocol` ».'
@@ -4061,8 +4232,7 @@ obligations:
   claims:
   - C-17.1-12
   verdict: à préciser
-  issue: 'La revendication « les statuts ne révèlent jamais l''état du slot » (contrat l. 1132) n''est pas énoncée ; 500 (écriture ou transition échouée, l. 1142) peut se distinguer de 204 (no-op) pour
-    le pair authentifié : l''égalité 204 retrait/no-op ne suffit pas à la couvrir (pt 7).'
+  issue: L'incohérence est dans le contrat (l. 1132 « jamais » contre 500, l. 1142, distinguable de 204 pour le pair authentifié ; pt 7) ; l'obligation renvoie à la convention sans la trancher.
 - id: OBS-03
   catalogue_lines:
   - 310
@@ -4106,6 +4276,8 @@ obligations:
   - id: C-07.6-19
     role: précise
   - id: C-12.1-02
+    role: précise
+  - id: C-13-29
     role: précise
   comparison:
     quantifier:
@@ -4275,6 +4447,8 @@ obligations:
     role: précise
   - id: C-12.3-44
     role: précise
+  - id: C-07.6-04
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -4330,6 +4504,14 @@ obligations:
     role: précise
   - id: C-12.3-41
     role: précise
+  - id: C-12.3-52
+    role: précise
+  - id: C-12.3-53
+    role: précise
+  - id: C-12.3-55
+    role: précise
+  - id: C-11.2-27
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -4341,8 +4523,8 @@ obligations:
       value: identique
       why: 'Échec : contrat l. 1988-1992 restauration du PSK précédent des deux côtés.'
     hypotheses:
-      value: identique
-      why: HYP-16 pour les reprises ; contrat l. 1929-1931 reprises à 1, 2, 4, 8 puis 15 minutes (voir VIE-07 pour la borne).
+      value: non comparable
+      why: « règles de reprise » renvoie aux bornes contradictoires (l. 1660, 1929-1931, 2155-2161 ; Q-02).
   modes: '`ml_kem` seulement : contrat l. 1814-1817 (le PSK `static_psk` n''expire pas, n''est pas remplacé et n''est pas retiré par `release`) ; l''obligation parle de « slot ml_kem committé » : cohérent.'
   sections_check: 'Citées §11, §12.2–12.3 : pertinentes. Hors citées : §7.6 (C-07.6-01 rejeu de la transaction inchangée).'
   claims:
@@ -4397,6 +4579,12 @@ obligations:
     role: précise
   - id: C-04.5-19
     role: précise
+  - id: C-12.3-42
+    role: précise
+  - id: C-12.3-98
+    role: précise
+  - id: C-02.1-08
+    role: précise
   comparison:
     quantifier:
       value: identique
@@ -4408,17 +4596,16 @@ obligations:
       value: identique
       why: Cat. « événement différé pendant `preparing` » ; contrat l. 1571-1573 (priorité 3) et l. 1896-1897 « ces limites ne visent jamais un candidat `preparing` ».
     hypotheses:
-      value: contrat muet
-      why: 'Contrat l. 1909-1925 : Orion renégocie aussi sur événement (reconnexion, changement de réseau, rotation, incident) et sur vieillissement du handshake à 150 s ; l''obligation ne mentionne pas
-        ces autres déclencheurs : le contrat prévoit d''autres déclencheurs que « le premier seuil ».'
+      value: identique
+      why: « premier seuil » = « le premier atteint » (l. 1879-1881) ; 80 % et 100 % sont des paramètres du contrat ; les autres déclencheurs d'Orion (l. 1909-1925) n'infirment rien (l'énoncé ne dit pas
+        « seulement »).
   modes: '`ml_kem` seulement : contrat l. 1814-1817 (le PSK `static_psk` n''expire pas, n''est pas remplacé et n''est pas retiré par `release`) ; l''obligation parle de « slot ml_kem committé » : cohérent.'
   sections_check: 'Citées §4.5, §11.1, §12.3 : pertinentes. Hors citées : §12.2 (C-12.2-15, -16 causes d''échéance), §12.5 (C-12.5-13 déclencheur à 150 s).'
   claims:
   - C-17.1-21
   - C-17.3-06
-  verdict: à préciser
-  issue: '« Au premier seuil » (cat. l. 296) ne dit pas que le seuil d''Orion est 80 % tandis que la gateway retire à 100 % (contrat l. 1879-1881), ni les autres déclencheurs d''Orion (événements utilisateur,
-    réseau, rotation, incident, âge de handshake : l. 1909-1925) ; un modèle peut ne pas relier renouvellement et retrait.'
+  verdict: fidèle
+  issue: none
 - id: VIE-04
   catalogue_lines:
   - 297
@@ -4434,13 +4621,13 @@ obligations:
   - id: C-07.5-02
     role: fonde
   - id: C-07.5-14
-    role: précise
+    role: condition
   - id: C-07.5-15
     role: fonde
   - id: C-07.5-16
     role: fonde
   - id: C-07.5-17
-    role: fonde
+    role: condition
   - id: C-07.5-18
     role: fonde
   - id: C-07.5-22
@@ -4452,7 +4639,7 @@ obligations:
   - id: C-07.5-26
     role: fonde
   - id: C-07.5-44
-    role: précise
+    role: condition
   - id: C-11.1-36
     role: fonde
   - id: C-11.1-37
@@ -4464,6 +4651,18 @@ obligations:
   - id: C-12.2-05
     role: précise
   - id: C-08.4-04
+    role: précise
+  - id: C-04.1-39
+    role: précise
+  - id: C-05.2-07
+    role: précise
+  - id: C-07.5-43
+    role: précise
+  - id: C-07.5-45
+    role: précise
+  - id: C-07.5-19
+    role: précise
+  - id: C-07.5-21
     role: précise
   comparison:
     quantifier:
@@ -4488,7 +4687,7 @@ obligations:
   - C-17.2-04
   verdict: à préciser
   issue: La comparaison de la clé gateway du corps à l'identité locale (contrat l. 1109) et l'ordre des vérifications (C-07.5-44) ne figurent pas dans l'énoncé ; la ligne §17.1 « génération courante obligatoire
-    » (l. 2681) n'y apparaît pas (portée par ETAT-01).
+    » (l. 2681) n'y apparaît pas (portée par ETAT-01). L'énoncé n'égale pas non plus le certificat et la signature au pair issu de la source (l. 1107-1112 ; §17.1 l. 2680 « du même pair »).
 - id: VIE-05
   catalogue_lines:
   - 298
@@ -4523,7 +4722,7 @@ obligations:
   - id: C-12.2-10
     role: précise
   - id: C-12.2-11
-    role: fonde
+    role: condition
   - id: C-12.2-12
     role: précise
   - id: C-12.2-13
@@ -4545,6 +4744,20 @@ obligations:
   - id: C-12.2-39
     role: précise
   - id: C-12.2-40
+    role: précise
+  - id: C-01-25
+    role: précise
+  - id: C-07.4-03
+    role: précise
+  - id: C-12.1-05
+    role: précise
+  - id: C-12.1-06
+    role: précise
+  - id: C-12.1-08
+    role: précise
+  - id: C-12.2-18
+    role: précise
+  - id: C-12.2-28
     role: précise
   comparison:
     quantifier:
@@ -4605,6 +4818,12 @@ obligations:
   - id: C-04.5-25
     role: précise
   - id: C-04.5-28
+    role: condition
+  - id: C-12.4-25
+    role: précise
+  - id: C-04.5-26
+    role: précise
+  - id: C-12.4-14
     role: précise
   comparison:
     quantifier:
@@ -4618,9 +4837,8 @@ obligations:
       value: identique
       why: Cat. « instantané antérieur au commit » ; contrat l. 2067 « Ce silence se compte au plus tôt depuis le commit du slot ».
     hypotheses:
-      value: contrat muet
-      why: 'Contrat l. 1778-1779, 1798-1802 et 2082-2087 : la gateway pose elle-même le keep-alive et l''admission/rechargement le refusent à 0 ; l''obligation ne reprend pas ces conditions (C-12.1-25,
-        -28, -29) ; HYP-16 couvre les bornes de progression.'
+      value: obligation plus faible
+      why: Le contrat pose le keep-alive côté gateway (l. 1778-1779, 1798-1802, 2082-2087) ; l'obligation « dépend de la politique de keep-alive » reste plus conditionnelle.
   modes: '`ml_kem` seulement : contrat l. 1814-1817 (le PSK `static_psk` n''expire pas, n''est pas remplacé et n''est pas retiré par `release`) ; l''obligation parle de « slot ml_kem committé » : cohérent.'
   sections_check: 'Citées §11.1, §12.1, §12.4 : pertinentes. Hors citées : §4.5 (C-04.5-25, -28 seuils et plancher de 120 s), §12.2 (C-12.2-15), §17.3 (C-17.3-02, -03).'
   claims:
@@ -4671,6 +4889,32 @@ obligations:
   - id: C-12.5-30
     role: précise
   - id: C-12.5-32
+    role: précise
+  - id: C-11.5-12
+    role: précise
+  - id: C-11.5-13
+    role: précise
+  - id: C-12.5-07
+    role: précise
+  - id: C-12.5-08
+    role: précise
+  - id: C-12.5-09
+    role: précise
+  - id: C-12.5-10
+    role: précise
+  - id: C-12.5-11
+    role: précise
+  - id: C-12.5-15
+    role: précise
+  - id: C-12.5-18
+    role: précise
+  - id: C-12.5-20
+    role: précise
+  - id: C-12.5-21
+    role: précise
+  - id: C-12.5-26
+    role: précise
+  - id: C-12.5-33
     role: précise
   comparison:
     quantifier:
@@ -4731,18 +4975,16 @@ obligations:
       why: 'Cat. « chaque chemin applicable » : le contrat n''énumère pas de chemins nominaux de bout en bout ; trois numérotations d''étapes coexistent (§1, §11.2, §13 ; README.md §1 règle 6) : l''obligation
         d''atteignabilité n''a pas de pendant normatif.'
     exceptions:
-      value: contrat muet
-      why: 'Cat. « si le backend répond et que le nettoyage progresse » : le contrat ne conditionne le rollback ni à une réponse du backend ni à une progression (HYP-06, HYP-16 ajoutent des hypothèses)
-        ; l. 1647-1648 « le backend restaure aussi son état en cas d''échec de `sync_peers` ».'
+      value: identique
+      why: Pas d'exception divergente.
     hypotheses:
-      value: contrat muet
-      why: Contrat muet sur la progression du nettoyage (aucune clause avec « nettoyage » dans le corps).
+      value: non comparable
+      why: '« si le backend répond et que le nettoyage progresse » = HYP-06, HYP-16 ; la trace nominale est une exigence de modèle (cat. l. 327) : sans pendant normatif.'
   modes: 'Le contrat ne distingue pas les modes pour ce point (valable en `ml_kem` et `static_psk`, mTLS et ALPN identiques) ; l''obligation non plus : cohérent.'
   sections_check: 'Citées : §7, §11–13, §15 (large) : peu de clauses pertinentes ; §15 (enrôlement) : aucune clause de quitter `preparing`.'
   claims: []
   verdict: à préciser
-  issue: L'obligation ajoute une condition de progression (backend, nettoyage) absente du contrat et un critère d'atteignabilité sans clause (chemins nominaux) ; elle repose sur très peu de clauses (C-12.2-30
-    à -32).
+  issue: Critère d'atteignabilité (« chaque chemin applicable ») et conditions de progression propres au modèle, sans pendant dans le contrat ; l'obligation ne repose que sur C-12.2-30 à -32.
 - id: VIE-09
   catalogue_lines:
   - 302
@@ -4777,17 +5019,27 @@ obligations:
     role: précise
   - id: C-17.1-26
     role: précise
+  - id: C-12.3-70
+    role: précise
+  - id: C-12.3-71
+    role: précise
+  - id: C-12.3-73
+    role: précise
+  - id: C-12.3-76
+    role: précise
+  - id: C-12.3-94
+    role: précise
   comparison:
     quantifier:
-      value: obligation plus forte
-      why: 'Cat. l. 302 « Un échec de négociation côté Orion conserve la protection de routage » (tout échec) ; contrat l. 1655-1658 « Un échec après la pose locale peut laisser le nouveau PSK côté Orion
-        ... Orion conserve l''adaptateur monté » : le contrat vise l''échec après la pose locale ; à la déconnexion explicite Orion démonte l''adaptateur (l. 1075-1076, 1831-1833).'
+      value: contrat muet
+      why: 'Cat. l. 302 « Un échec de négociation côté Orion conserve la protection de routage annoncée » ; le contrat l''annonce pour l''échec après la pose locale (l. 1655-1658) ; avant la pose il est
+        muet : l''obligation n''est pas plus forte que ce qu''il annonce, le contrat ne dit rien du reste.'
     population:
-      value: obligation plus forte
-      why: 'Population : tous les échecs d''Orion (catalogue) contre les échecs après pose locale (contrat) ; l''état après trois échecs (« le tunnel reste en erreur », l. 1663-1664) ne dit rien de l''adaptateur.'
+      value: contrat muet
+      why: 'Échecs avant la pose locale et état après trois échecs (l. 1663-1664) : contrat muet sur l''adaptateur.'
     exceptions:
-      value: obligation plus forte
-      why: 'Exception du contrat non reprise : démontage de l''adaptateur à la déconnexion et à l''échec du `release` (l. 1084-1087, 1831-1833).'
+      value: identique
+      why: 'Démontage à la déconnexion explicite et à l''échec du `release` (l. 1075-1087, 1831-1833) : ce ne sont pas des échecs de négociation ; aucune exception omise.'
     hypotheses:
       value: identique
       why: 'Cat. « essai sur WireGuard Linux et WireGuard-NT » ; contrat l. 2026-2029 et §20.2 : l''interruption n''est pas mesurée (C-21-29).'
@@ -4796,15 +5048,16 @@ obligations:
   claims:
   - C-17.1-26
   - C-17.3-06
-  verdict: écart
-  issue: 'L''obligation (cat. l. 302) couvre tout échec de négociation côté Orion ; le contrat ne conserve l''adaptateur que dans le cas d''un échec après la pose locale (l. 1655-1658) et le démonte à la
-    déconnexion (l. 1075-1076) : contre-exemple possible sans violation du contrat.'
+  verdict: à préciser
+  issue: 'Le mot « annoncée » (cat. l. 302) renvoie à l''annonce du contrat (l. 1655-1658, échec après la pose locale) ; le contrat est muet sur les échecs d''Orion avant la pose et sur l''état de l''adaptateur
+    après trois échecs : la portée de la propriété à vérifier n''est pas fixée.'
 uncovered_requirements:
 - section: '1'
   items:
   - clause: C-01-05
     motif: 'non couverte : à instruire'
     justification: '« Le port de négociation ne transporte aucun trafic utilisateur » (l. 348) : aucune obligation (OBS-01 rattaché par l''index ne traite que les codes et sondes).'
+    group: C-01-05
     kind: prohibition
     clause_lines:
     - 348
@@ -4824,21 +5077,24 @@ uncovered_requirements:
     - 351
     - 351
   - clause: C-01-13
-    motif: hors périmètre déclaré
-    justification: 'Frontière `classic` : §2.2 puce 1 (l. 360-361) et catalogue l. 13-14 (le mode `classic` n''intervient que comme frontière de version et de profil).'
+    motif: 'non couverte : à instruire'
+    justification: 'Frontière `classic` : §2.2 puce 1 (l. 360-361) et catalogue l. 13-14 (le mode `classic` n''intervient que comme frontière de version et de profil). Frontière de version et de profil
+      nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: prohibition
     clause_lines:
     - 360
     - 361
   - clause: C-01-14
-    motif: hors périmètre déclaré
-    justification: 'Idem : un profil `classic` ne construit aucun message v5.'
+    motif: 'non couverte : à instruire'
+    justification: 'Idem : un profil `classic` ne construit aucun message v5. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: prohibition
     clause_lines:
     - 361
     - 361
   - clause: C-01-15
-    motif: hors périmètre déclaré
+    motif: exigence d'exploitation ou de test
     justification: 'Idem : affichage sans propriété post-quantique pour `classic` (exigence d''IHM).'
     kind: prohibition
     clause_lines:
@@ -4855,6 +5111,7 @@ uncovered_requirements:
     motif: 'non couverte : à instruire'
     justification: 'Discriminant `type` obligatoire après import : validation de profil Orion ; ETAT-09 ne traite que la conversion implicite d''un profil Helios (l. 380), non la validation du schéma de
       profil.'
+    group: profil-validation
     kind: requirement
     clause_lines:
     - 380
@@ -4862,6 +5119,7 @@ uncovered_requirements:
   - clause: C-01-21
     motif: 'non couverte : à instruire'
     justification: 'Un profil `classic` portant un champ de négociation est « ambigu et refusé » (l. 381-383) : moment et code non donnés (README.md §4 pt 27) ; aucune obligation.'
+    group: profil-validation
     kind: requirement
     clause_lines:
     - 381
@@ -4869,6 +5127,7 @@ uncovered_requirements:
   - clause: C-01-31
     motif: 'non couverte : à instruire'
     justification: 'Un profil `classic` portant un champ Helios n''est jamais « nettoyé » automatiquement (l. 383) : même sous-ensemble que C-01-21.'
+    group: profil-validation
     kind: prohibition
     clause_lines:
     - 383
@@ -4878,6 +5137,7 @@ uncovered_requirements:
   - clause: C-04.3-09
     motif: 'non couverte : à instruire'
     justification: 'Le DRBG vient de la bibliothèque du projet, aucun DRBG ni dérivation de seed ré-implémentés (l. 651-654) : CLE-06 énonce les exigences de fonctionnement, pas la provenance.'
+    group: aleatoire-provenance
     kind: prohibition
     clause_lines:
     - 651
@@ -4885,6 +5145,7 @@ uncovered_requirements:
   - clause: C-04.3-10
     motif: 'non couverte : à instruire'
     justification: 'Adaptation de type et de configuration admise seulement si elle ne produit aucun octet (l. 654-655) : même sous-ensemble.'
+    group: aleatoire-provenance
     kind: prohibition
     clause_lines:
     - 654
@@ -4892,6 +5153,7 @@ uncovered_requirements:
   - clause: C-04.3-11
     motif: 'non couverte : à instruire'
     justification: 'Faux fournisseur déterministe permis seulement sous `cfg(test)` (l. 655-656) : propriété de construction du binaire, non couverte par CLE-06.'
+    group: aleatoire-provenance
     kind: prohibition
     clause_lines:
     - 655
@@ -4899,6 +5161,7 @@ uncovered_requirements:
   - clause: C-04.3-12
     motif: 'non couverte : à instruire'
     justification: 'Le faux fournisseur ne peut être sélectionné par aucun binaire livré (l. 656-657) : idem.'
+    group: aleatoire-provenance
     kind: prohibition
     clause_lines:
     - 656
@@ -4906,6 +5169,7 @@ uncovered_requirements:
   - clause: C-04.3-15
     motif: 'non couverte : à instruire'
     justification: 'Aucun code, journal ni document ne présente le pipeline comme validé (l. 662-664) : CLE-06 sépare « choix et annonce » de la « validation » sans énoncer cette interdiction.'
+    group: aleatoire-provenance
     kind: prohibition
     clause_lines:
     - 662
@@ -4913,10 +5177,34 @@ uncovered_requirements:
   - clause: C-04.3-16
     motif: 'non couverte : à instruire'
     justification: 'Un numéro de certificat ne s''affirme jamais depuis une constante compilée (l. 664-665) : même sous-ensemble.'
+    group: aleatoire-provenance
     kind: prohibition
     clause_lines:
     - 664
     - 665
+  - clause: C-04.3-14
+    motif: exigence d'exploitation ou de test
+    justification: 'Un déploiement peut construire la variante validée de la bibliothèque (« peut ») : choix de déploiement.'
+    kind: requirement
+    clause_lines:
+    - 660
+    - 662
+  - clause: C-04.3-38
+    motif: 'non couverte : à instruire'
+    justification: 'Le choix du mécanisme ne se négocie pas sur le fil : CLE-06 vise « le choix et l''annonce », pas l''absence de négociation.'
+    kind: prohibition
+    clause_lines:
+    - 671
+    - 671
+    group: aleatoire-provenance
+  - clause: C-04.3-39
+    motif: 'non couverte : à instruire'
+    justification: 'La borne 2^20 n''est pas réalisée par un second DRBG applicatif : provenance, même sous-ensemble.'
+    kind: prohibition
+    clause_lines:
+    - 691
+    - 691
+    group: aleatoire-provenance
 - section: '4.4'
   items:
   - clause: C-04.4-07
@@ -4933,11 +5221,19 @@ uncovered_requirements:
     clause_lines:
     - 728
     - 731
+  - clause: C-04.4-03
+    motif: exigence d'exploitation ou de test
+    justification: 'Réémission des certificats PQ et ré-enrôlement du parc : migration (§18).'
+    kind: requirement
+    clause_lines:
+    - 715
+    - 718
 - section: '4.5'
   items:
   - clause: C-04.5-28
     motif: 'non couverte : à instruire'
     justification: 'Aucun seuil de vivacité ne descend sous 120 s, période de rekey (l. 766-768) : contrainte de paramètres entre 150 s, 300 s et le plan de données ; VIE-03 et VIE-06 ne la citent pas.'
+    group: C-04.5-28
     kind: prohibition
     clause_lines:
     - 766
@@ -4956,6 +5252,7 @@ uncovered_requirements:
   - clause: C-07.5-08
     motif: 'non couverte : à instruire'
     justification: 'L''adresse du `release` ne déclenche aucune résolution DNS (l. 1084) : VIE-04 dit « utilise le tunnel » sans cette condition (VIE-01 ne la porte que pour le renouvellement).'
+    group: release-route
     kind: prohibition
     clause_lines:
     - 1084
@@ -4963,6 +5260,7 @@ uncovered_requirements:
   - clause: C-07.5-09
     motif: 'non couverte : à instruire'
     justification: 'Adresse absente ou hors `AllowedIPs` : Orion n''essaie jamais le port QUIC public en repli (l. 1084-1087) : seul le renouvellement a son énoncé (VIE-01).'
+    group: release-route
     kind: prohibition
     clause_lines:
     - 1084
@@ -4970,6 +5268,7 @@ uncovered_requirements:
   - clause: C-07.5-14
     motif: 'non couverte : à instruire'
     justification: '`require_peer` appliqué avant la vérification ML-DSA (l. 1105) : ordre de contrôles non repris par VIE-04.'
+    group: release-controles
     kind: ordering
     clause_lines:
     - 1105
@@ -4977,6 +5276,7 @@ uncovered_requirements:
   - clause: C-07.5-17
     motif: 'non couverte : à instruire'
     justification: 'La clé gateway du corps est comparée à l''identité locale (l. 1109) : absente de l''énoncé de VIE-04.'
+    group: release-controles
     kind: requirement
     clause_lines:
     - 1109
@@ -4984,6 +5284,7 @@ uncovered_requirements:
   - clause: C-07.5-44
     motif: 'non couverte : à instruire'
     justification: 'Ordre complet des vérifications du `release` (l. 1105-1110) : même sous-ensemble.'
+    group: release-controles
     kind: ordering
     clause_lines:
     - 1105
@@ -4995,11 +5296,20 @@ uncovered_requirements:
     clause_lines:
     - 1129
     - 1130
+  - clause: C-07.5-04
+    motif: 'non couverte : à instruire'
+    justification: 'Orion envoie le `release` avant `VpnBackend::down()` : ordre non repris par VIE-04 ni VIE-05.'
+    kind: requirement
+    clause_lines:
+    - 1075
+    - 1076
+    group: release-avant-demontage
 - section: '9.1'
   items:
   - clause: C-09.1-03
     motif: 'non couverte : à instruire'
     justification: 'Un PSK statique mal formé : la gateway ne démarre pas (l. 1373) ; contrôle au chargement, distinct du décodage des messages (FIL-01) ; hot-reload non dit (pt 15).'
+    group: psk-statique-chargement
     kind: error
     clause_lines:
     - 1373
@@ -5007,6 +5317,7 @@ uncovered_requirements:
   - clause: C-09.1-06
     motif: 'non couverte : à instruire'
     justification: 'Le code impose longueur exacte et format du PSK statique (l. 1380-1381) : même sous-ensemble.'
+    group: psk-statique-chargement
     kind: requirement
     clause_lines:
     - 1380
@@ -5014,10 +5325,18 @@ uncovered_requirements:
   - clause: C-09.1-16
     motif: 'non couverte : à instruire'
     justification: 'Comparaison de l''engagement en temps constant (l. 1411) : aucune obligation ne mentionne le temps constant (CLE-03 : « évaluer »).'
+    group: temps-constant
     kind: requirement
     clause_lines:
     - 1411
     - 1411
+  - clause: C-09.1-19
+    motif: exigence d'exploitation ou de test
+    justification: 'L''exigence de génération du PSK statique n''est jamais portée par une saisie libre : outillage.'
+    kind: prohibition
+    clause_lines:
+    - 1381
+    - 1382
 - section: '11.1'
   items:
   - clause: C-11.1-30
@@ -5030,7 +5349,7 @@ uncovered_requirements:
 - section: '11.4'
   items:
   - clause: C-11.4-10
-    motif: exigence d'exploitation ou de test
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
     justification: 'Après trois échecs l''utilisateur doit se déconnecter puis se reconnecter (l. 1663-1664) : comportement d''IHM.'
     kind: requirement
     clause_lines:
@@ -5071,6 +5390,7 @@ uncovered_requirements:
   - clause: C-12.1-25
     motif: 'non couverte : à instruire'
     justification: 'L''admission refuse d''écrire un pair négocié sans keep-alive (l. 1798-1799) : condition de VIE-06 et de la non-revendication C-17.3-03 ; aucune obligation.'
+    group: keepalive-pose
     kind: requirement
     clause_lines:
     - 1798
@@ -5078,6 +5398,7 @@ uncovered_requirements:
   - clause: C-12.1-26
     motif: 'non couverte : à instruire'
     justification: 'Valeur par défaut de 25 s à l''admission (l. 1799-1800) : même sous-ensemble.'
+    group: keepalive-pose
     kind: requirement
     clause_lines:
     - 1799
@@ -5085,6 +5406,7 @@ uncovered_requirements:
   - clause: C-12.1-27
     motif: 'non couverte : à instruire'
     justification: 'Un keep-alive 0 explicite est un refus, non une désactivation (l. 1799-1800) : même sous-ensemble.'
+    group: keepalive-pose
     kind: requirement
     clause_lines:
     - 1799
@@ -5092,6 +5414,7 @@ uncovered_requirements:
   - clause: C-12.1-28
     motif: 'non couverte : à instruire'
     justification: 'Chargement de `network.toml` et relecture à chaud valident la même règle (l. 1801-1802) : même sous-ensemble.'
+    group: keepalive-pose
     kind: requirement
     clause_lines:
     - 1801
@@ -5099,6 +5422,7 @@ uncovered_requirements:
   - clause: C-12.1-29
     motif: 'non couverte : à instruire'
     justification: 'Un fichier édité pour désactiver le keep-alive fait échouer le démarrage en nommant le pair (l. 1802-1804) : même sous-ensemble (échec « à chaud » indéfini, pt 38).'
+    group: keepalive-pose
     kind: error
     clause_lines:
     - 1802
@@ -5110,11 +5434,42 @@ uncovered_requirements:
     clause_lines:
     - 1796
     - 1797
+  - clause: C-12.1-19
+    motif: 'non couverte : à instruire'
+    justification: 'La gateway émet un paquet toutes les 25 s vers chaque pair négocié : mécanisme du keep-alive posé.'
+    kind: requirement
+    clause_lines:
+    - 1788
+    - 1789
+    group: keepalive-pose
+  - clause: C-12.1-23
+    motif: 'non couverte : à instruire'
+    justification: 'Les trois conséquences normatives du keep-alive posé : chapeau de C-12.1-24 à -29.'
+    kind: requirement
+    clause_lines:
+    - 1794
+    - 1794
+    group: keepalive-pose
+  - clause: C-12.1-20
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
+    justification: 'Description du rekey toutes les deux minutes : état, couvert par le contexte de VIE-06.'
+    kind: state
+    clause_lines:
+    - 1789
+    - 1790
+  - clause: C-12.1-31
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
+    justification: 'Coût du keep-alive : constat.'
+    kind: state
+    clause_lines:
+    - 1806
+    - 1808
 - section: '12.2'
   items:
   - clause: C-12.2-11
     motif: 'non couverte : à instruire'
     justification: 'Le PSK `ml_kem` n''est retiré que dans les six cas du tableau (l. 1819-1820) : l''exclusivité n''est pas dans VIE-05 (voir K-08).'
+    group: C-12.2-11
     kind: requirement
     clause_lines:
     - 1819
@@ -5147,11 +5502,52 @@ uncovered_requirements:
     clause_lines:
     - 1838
     - 1839
+  - clause: C-12.2-19
+    motif: 'non couverte : à instruire'
+    justification: 'Le `release` précède le démontage de l''adaptateur : même sous-ensemble.'
+    kind: ordering
+    clause_lines:
+    - 1831
+    - 1833
+    group: release-avant-demontage
+  - clause: C-12.2-03
+    motif: 'non couverte : à instruire'
+    justification: 'Le PSK `static_psk` n''expire pas (l. 1812-1814) : aucune obligation sur le cycle de vie du PSK statique (VIE-04 ne traite que le `release`).'
+    kind: prohibition
+    clause_lines:
+    - 1812
+    - 1814
+    group: static-psk-cycle
+  - clause: C-12.2-04
+    motif: 'non couverte : à instruire'
+    justification: 'Le PSK `static_psk` n''est pas remplacé par une transaction fraîche : même sous-ensemble.'
+    kind: prohibition
+    clause_lines:
+    - 1812
+    - 1814
+    group: static-psk-cycle
+  - clause: C-12.2-33
+    motif: 'non couverte : à instruire'
+    justification: 'Aucun `release` sans commit vérifié et sans tunnel établi (L-05) : ni VIE-04 ni VIE-05 ne l''énoncent.'
+    kind: prohibition
+    clause_lines:
+    - 1845
+    - 1845
+    group: release-non-envoye
+  - clause: C-12.2-36
+    motif: 'non couverte : à instruire'
+    justification: 'En `static_psk`, la fermeture pendant `preparing` n''envoie aucun `release` : même sous-ensemble.'
+    kind: prohibition
+    clause_lines:
+    - 1843
+    - 1849
+    group: release-non-envoye
 - section: '12.3'
   items:
   - clause: C-12.3-15
     motif: 'non couverte : à instruire'
     justification: 'Aucune variable ni option ne raccourcit durée de vie ou plafond dans un binaire livré (l. 1890-1891) : fixe les paramètres du modèle de temps de VIE-03.'
+    group: C-12.3-15
     kind: prohibition
     clause_lines:
     - 1890
@@ -5173,6 +5569,7 @@ uncovered_requirements:
   - clause: C-12.3-29
     motif: 'non couverte : à instruire'
     justification: 'Orion renégocie sur reconnexion utilisateur (l. 1909-1911) : déclencheur absent de VIE-02 et VIE-03.'
+    group: declencheurs-orion
     kind: requirement
     clause_lines:
     - 1909
@@ -5180,6 +5577,7 @@ uncovered_requirements:
   - clause: C-12.3-30
     motif: 'non couverte : à instruire'
     justification: 'Orion renégocie sur changement de réseau (l. 1909-1912) : idem.'
+    group: declencheurs-orion
     kind: requirement
     clause_lines:
     - 1909
@@ -5187,6 +5585,7 @@ uncovered_requirements:
   - clause: C-12.3-31
     motif: 'non couverte : à instruire'
     justification: 'Orion renégocie sur rotation de l''identité cliente (l. 1909-1913) : idem.'
+    group: declencheurs-orion
     kind: requirement
     clause_lines:
     - 1909
@@ -5194,6 +5593,7 @@ uncovered_requirements:
   - clause: C-12.3-32
     motif: 'non couverte : à instruire'
     justification: 'Orion renégocie sur incident déclaré par l''opérateur (l. 1909-1914) : idem.'
+    group: declencheurs-orion
     kind: requirement
     clause_lines:
     - 1909
@@ -5247,11 +5647,27 @@ uncovered_requirements:
     clause_lines:
     - 1972
     - 1973
+  - clause: C-12.3-14
+    motif: exigence d'exploitation ou de test
+    justification: 'Changer la valeur du plafond exigera de la signer : évolution future.'
+    kind: requirement
+    clause_lines:
+    - 1889
+    - 1890
+  - clause: C-12.3-33
+    motif: 'non couverte : à instruire'
+    justification: 'Orion renégocie sur vieillissement du handshake à 150 s : déclencheur absent de VIE-07 (K-08).'
+    kind: requirement
+    clause_lines:
+    - 1916
+    - 1918
+    group: declencheurs-orion
 - section: '12.4'
   items:
   - clause: C-12.4-16
     motif: 'non couverte : à instruire'
     justification: 'La gateway pose elle-même le keep-alive sur chaque pair négocié (l. 2082-2085) : prémisse de la récupération à 300 s ; voir C-12.1-25.'
+    group: keepalive-pose
     kind: requirement
     clause_lines:
     - 2082
@@ -5259,6 +5675,7 @@ uncovered_requirements:
   - clause: C-12.4-18
     motif: 'non couverte : à instruire'
     justification: 'Un `network.toml` édité pour créer un pair négocié sans keep-alive fait échouer le démarrage (l. 2086-2087) : même sous-ensemble.'
+    group: keepalive-pose
     kind: error
     clause_lines:
     - 2086
@@ -5266,23 +5683,47 @@ uncovered_requirements:
   - clause: C-12.4-22
     motif: 'non couverte : à instruire'
     justification: 'À 150 s la gateway cesse de compter le pair comme connecté (état du tunnel et kill-switch, l. 2090-2097) : aucun énoncé sur l''état « connecté » ni sur le kill-switch.'
+    group: declencheurs-orion
     kind: requirement
     clause_lines:
     - 2094
     - 2095
+  - clause: C-12.4-17
+    motif: 'non couverte : à instruire'
+    justification: 'Un pair négocié sans keep-alive ne peut exister par un chemin supporté : conséquence des règles de keep-alive, sans obligation.'
+    kind: security-claim
+    clause_lines:
+    - 2085
+    - 2086
+    group: keepalive-pose
+  - clause: C-12.4-27
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
+    justification: 'Un slot posé pour un pair absent n''autorise personne d''autre : conséquence de l''authentification WireGuard (HYP-08).'
+    kind: security-claim
+    clause_lines:
+    - 2104
+    - 2106
+  - clause: C-12.4-29
+    motif: hors périmètre déclaré
+    justification: 'Fenêtre de 300 s offerte à un attaquant disposant de la clé WireGuard et de l''enregistrement : limite déclarée (§21, C-21-03 ; §17.3).'
+    kind: security-claim
+    clause_lines:
+    - 2108
+    - 2110
+  - clause: C-12.4-30
+    motif: hors périmètre déclaré
+    justification: 'Idem : l''attaquant détenant aussi l''identité de négociation peut renégocier lui-même.'
+    kind: security-claim
+    clause_lines:
+    - 2110
+    - 2112
 - section: '13'
   items:
-  - clause: C-13-05
-    motif: détail d'encodage couvert par une obligation de niveau supérieur
-    justification: 'Étape 1 : préparation côté Orion (l. 2209-2218) : le contrôle `mode >= minimum_mode` est dans ETAT-09 (C-13-06).'
-    kind: ordering
-    clause_lines:
-    - 2209
-    - 2218
   - clause: C-13-07
     motif: 'non couverte : à instruire'
     justification: 'Orion ouvre un socket UDP épinglé à l''interface de négociation (l. 2212-2213) : première négociation hors du tunnel, prémisse de « ML-KEM avant WireGuard » (§17.1 l. 2657) ; aucune
       obligation.'
+    group: socket-hors-tunnel
     kind: requirement
     clause_lines:
     - 2212
@@ -5290,6 +5731,7 @@ uncovered_requirements:
   - clause: C-13-08
     motif: 'non couverte : à instruire'
     justification: 'Le socket est préparé avant la montée de l''interface WireGuard (l. 2213-2214) : ordre côté Orion non couvert (ETAT-02 ne vise que la gateway).'
+    group: socket-hors-tunnel
     kind: ordering
     clause_lines:
     - 2213
@@ -5297,6 +5739,7 @@ uncovered_requirements:
   - clause: C-13-82
     motif: 'non couverte : à instruire'
     justification: 'Le profil temporaire porte `preshared_key_is_negotiated = true` (l. 2311-2318) : distinction PSK négocié / PSK statique, utile à N3/DEC-12 ; aucune obligation.'
+    group: drapeau-psk-negocie
     kind: requirement
     clause_lines:
     - 2311
@@ -5304,6 +5747,7 @@ uncovered_requirements:
   - clause: C-13-84
     motif: 'non couverte : à instruire'
     justification: '`validate()` refuse un PSK d''exécution sans le drapeau (l. 2319-2320) : même sous-ensemble.'
+    group: drapeau-psk-negocie
     kind: error
     clause_lines:
     - 2319
@@ -5315,6 +5759,21 @@ uncovered_requirements:
     clause_lines:
     - 2324
     - 2325
+  - clause: C-13-32
+    motif: exigence d'exploitation ou de test
+    justification: 'L''écart d''identité est journalisé : journal.'
+    kind: requirement
+    clause_lines:
+    - 2244
+    - 2245
+  - clause: C-13-93
+    motif: 'non couverte : à instruire'
+    justification: 'Une identité TLS/ML-DSA privée de la clé WireGuard ne peut jamais committer « ni relever le plancher » (L-01, l. 2332-2333) : ni ETAT-03 ni ETAT-04 n''énoncent la seconde moitié.'
+    kind: security-claim
+    clause_lines:
+    - 2332
+    - 2333
+    group: plancher-sans-preuve
 - section: '14'
   items:
   - clause: C-14-19
@@ -5341,22 +5800,26 @@ uncovered_requirements:
 - section: '15.1'
   items:
   - clause: C-15.1-03
-    motif: hors périmètre déclaré
-    justification: 'Un profil `classic` ne reçoit aucune invitation Helios (l. 2390-2393) : frontière `classic`, §2.2 puce 1.'
+    motif: 'non couverte : à instruire'
+    justification: 'Un profil `classic` ne reçoit aucune invitation Helios (l. 2390-2393) : frontière `classic`, §2.2 puce 1. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation
+      ne l''énonce.'
+    group: frontiere-classic
     kind: prohibition
     clause_lines:
     - 2390
     - 2393
   - clause: C-15.1-04
-    motif: hors périmètre déclaré
-    justification: 'Idem : aucun certificat de négociation.'
+    motif: 'non couverte : à instruire'
+    justification: 'Idem : aucun certificat de négociation. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: prohibition
     clause_lines:
     - 2390
     - 2393
   - clause: C-15.1-05
-    motif: hors périmètre déclaré
-    justification: 'Idem : aucun document prétendant avoir été admis par une gateway Helios.'
+    motif: 'non couverte : à instruire'
+    justification: 'Idem : aucun document prétendant avoir été admis par une gateway Helios. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: prohibition
     clause_lines:
     - 2390
@@ -5380,6 +5843,7 @@ uncovered_requirements:
   - clause: C-15.2-59
     motif: 'non couverte : à instruire'
     justification: 'L''opérateur compare le HMAC en temps constant (l. 2497-2498) : aucune obligation sur le temps constant.'
+    group: temps-constant
     kind: requirement
     clause_lines:
     - 2497
@@ -5387,6 +5851,7 @@ uncovered_requirements:
   - clause: C-15.2-76
     motif: 'non couverte : à instruire'
     justification: 'Orion assemble le brouillon public autour des feuilles émises (l. 2513-2515) : côté émission ; ENR-06 ne porte que la vérification à l''import.'
+    group: brouillon-signature
     kind: requirement
     clause_lines:
     - 2513
@@ -5394,15 +5859,24 @@ uncovered_requirements:
   - clause: C-15.2-77
     motif: 'non couverte : à instruire'
     justification: 'Orion signe le brouillon après avoir vérifié qu''il nomme les feuilles émises, la `CA-PQ` et la gateway de l''invitation (l. 2514-2515) : même sous-ensemble.'
+    group: brouillon-signature
     kind: ordering
     clause_lines:
     - 2514
     - 2515
+  - clause: C-15.2-28
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
+    justification: 'Slot suivant absent à l''enrôlement initial : même phrase que C-15.2-27 (IDE-03).'
+    kind: state
+    clause_lines:
+    - 2446
+    - 2448
 - section: '15.4'
   items:
   - clause: C-15.4-14
     motif: 'non couverte : à instruire'
     justification: 'L''identité de la gateway est chargée une fois au démarrage (l. 2616) : modèle de visibilité des générations côté gateway (IDE-03, MEN-07) ; la rotation est une interface (AUD-07).'
+    group: C-15.4-14
     kind: requirement
     clause_lines:
     - 2616
@@ -5447,6 +5921,7 @@ uncovered_requirements:
   - clause: C-16-02
     motif: 'non couverte : à instruire'
     justification: 'Chaque secret listé est tenu dans un conteneur à effacement (l. 2624-2626) : CLE-05 énonce l''effacement, pas le conteneur.'
+    group: secrets-conteneur-clone
     kind: requirement
     clause_lines:
     - 2624
@@ -5454,6 +5929,7 @@ uncovered_requirements:
   - clause: C-16-13
     motif: 'non couverte : à instruire'
     justification: 'Aucun secret n''est copié dans une structure `Clone` dérivée sans conteneur (l. 2640-2644) : règle de construction non couverte.'
+    group: secrets-conteneur-clone
     kind: prohibition
     clause_lines:
     - 2640
@@ -5461,26 +5937,13 @@ uncovered_requirements:
   - clause: C-16-14
     motif: 'non couverte : à instruire'
     justification: Une dérivation automatique de `Clone` sur un type portant un secret est un défaut (l. 2642-2644).
+    group: secrets-conteneur-clone
     kind: prohibition
     clause_lines:
     - 2642
     - 2644
-  - clause: C-16-16
-    motif: 'non couverte : à instruire'
-    justification: 'Les types portant des secrets implémentent `Debug` en masquant la valeur (l. 2646-2647) : CLE-05 dit « pas dans les diagnostics » sans cette mesure.'
-    kind: requirement
-    clause_lines:
-    - 2646
-    - 2647
 - section: '18'
   items:
-  - clause: C-18-02
-    motif: détail d'encodage couvert par une obligation de niveau supérieur
-    justification: 'Pas de double pile (l. 2735-2737) : couvert par ETAT-09 (« aucun format hérité ne permet de contourner »).'
-    kind: prohibition
-    clause_lines:
-    - 2735
-    - 2737
   - clause: C-18-06
     motif: exigence d'exploitation ou de test
     justification: 'Étape 1 : nouvelle CA `CA-PQ` à côté de l''ancienne (l. 2741-2742) : procédure de migration.'
@@ -5645,29 +6108,34 @@ uncovered_requirements:
     - 2781
     - 2783
   - clause: C-19-06
-    motif: hors périmètre déclaré
-    justification: 'Un profil `type = classic` explicite est accepté comme profil WireGuard générique (l. 2791) : frontière `classic`, §2.2 puce 1 et catalogue l. 13-14.'
+    motif: 'non couverte : à instruire'
+    justification: 'Un profil `type = classic` explicite est accepté comme profil WireGuard générique (l. 2791) : frontière `classic`, §2.2 puce 1 et catalogue l. 13-14. Frontière de version et de profil
+      nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: requirement
     clause_lines:
     - 2791
     - 2791
   - clause: C-19-07
-    motif: hors périmètre déclaré
-    justification: 'Idem : n''appelle pas le protocole v5.'
+    motif: 'non couverte : à instruire'
+    justification: 'Idem : n''appelle pas le protocole v5. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: prohibition
     clause_lines:
     - 2791
     - 2791
   - clause: C-19-08
-    motif: hors périmètre déclaré
-    justification: 'Idem : ancien profil sans bloc ni ancre Helios importé une fois comme `classic`.'
+    motif: 'non couverte : à instruire'
+    justification: 'Idem : ancien profil sans bloc ni ancre Helios importé une fois comme `classic`. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: requirement
     clause_lines:
     - 2792
     - 2792
   - clause: C-19-09
-    motif: hors périmètre déclaré
-    justification: 'Idem : réécrit ensuite avec le discriminant explicite.'
+    motif: 'non couverte : à instruire'
+    justification: 'Idem : réécrit ensuite avec le discriminant explicite. Frontière de version et de profil nommée par cat. l. 13-14 ; aucune obligation ne l''énonce.'
+    group: frontiere-classic
     kind: ordering
     clause_lines:
     - 2792
@@ -5686,3 +6154,65 @@ uncovered_requirements:
     clause_lines:
     - 2810
     - 2811
+- section: '3.4'
+  items:
+  - clause: C-03.4-01
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
+    justification: 'ML-DSA-87 catégorie 5 : paramètre d''algorithme repris par IDE-04 et FIL-02 (domaines et `ctx` v5).'
+    kind: requirement
+    clause_lines:
+    - 491
+    - 491
+- section: '6.1'
+  items:
+  - clause: C-06.1-19
+    motif: détail d'encodage couvert par une obligation de niveau supérieur
+    justification: 'Challenge non signé par la gateway (choix) : l''effet voulu (un challenge injecté ne sert à rien) est porté par FRA-02.'
+    kind: prohibition
+    clause_lines:
+    - 927
+    - 927
+- section: '9'
+  items:
+  - clause: C-09-04
+    motif: 'non couverte : à instruire'
+    justification: 'Un profil `classic` n''ouvre pas de session QUIC ni n''en présente les certificats : frontière de version et de profil (cat. l. 13-14) sans obligation.'
+    kind: prohibition
+    clause_lines:
+    - 1359
+    - 1361
+    group: frontiere-classic
+  - clause: C-09-06
+    motif: 'non couverte : à instruire'
+    justification: '`classic` ne peut produire ni requête, ni plancher, ni slot vide : même frontière (FIL-01 ne vise que le décodage).'
+    kind: prohibition
+    clause_lines:
+    - 1354
+    - 1355
+    group: frontiere-classic
+- section: '12.5'
+  items:
+  - clause: C-12.5-16
+    motif: exigence d'exploitation ou de test
+    justification: 'Le journal client nomme la cause de la renégociation : journal.'
+    kind: requirement
+    clause_lines:
+    - 2151
+    - 2153
+  - clause: C-12.5-19
+    motif: exigence d'exploitation ou de test
+    justification: 'Message d''invitation à se reconnecter : IHM.'
+    kind: requirement
+    clause_lines:
+    - 2155
+    - 2156
+- section: '11.2'
+  items:
+  - clause: C-11.2-17
+    motif: 'non couverte : à instruire'
+    justification: 'Une correction d''horloge ne peut pas fabriquer une preuve d''observation (L-04) : aucune obligation ne l''énonce (ETAT-03).'
+    kind: security-claim
+    clause_lines:
+    - 1605
+    - 1606
+    group: observation-clock

@@ -31,15 +31,12 @@ sect = {k: c["section"] for k, c in idx.items() if c["section"] in ("17.1", "17.
 doc = yaml.safe_load(open(D + "aud-03/coverage.yaml", encoding="utf-8"))
 if set(doc) != {"claims", "obligations", "uncovered_requirements"}: err("top-level keys: %s" % sorted(doc))
 
-def known(l, table, kind, where):
-    for c in l:
-        if c not in table: err("%s: unknown %s %s" % (where, kind, c))
+def known(l, table, kind, where): [err("%s: unknown %s %s" % (where, kind, c)) for c in l if c not in table]
 
 claims = {}
 for c in doc["claims"]:
     cid = c.get("claim_id"); w = "claim %s" % cid
-    for k in ("claim_id", "contract_lines", "claim", "mechanism_clauses", "obligations", "initial_candidates", "candidates_verdict", "added", "coverage", "residual"):
-        if k not in c: err("%s: missing %s" % (w, k))
+    err("%s: missing keys" % w) if not {"claim_id", "contract_lines", "claim", "mechanism_clauses", "obligations", "initial_candidates", "candidates_verdict", "added", "coverage", "residual"} <= set(c) else None
     if cid in claims: err("%s: duplicate" % w)
     claims[cid] = c
     if c.get("coverage") not in COV: err("%s: coverage %r" % (w, c.get("coverage")))
@@ -54,10 +51,10 @@ for c in doc["claims"]:
     if sorted(v["id"] for v in vd) != sorted(ini): err("%s: candidates_verdict does not match initial_candidates" % w)
     for v in vd:
         if v.get("verdict") not in VCAND or (v["verdict"] != "confirmé" and not v.get("reason")): err("%s: bad verdict %s" % (w, v.get("id")))
-    for a in c.get("added", []):
-        if a["id"] in ini or a["id"] not in {o["id"] for o in os_}: err("%s: added %s inconsistent" % (w, a["id"]))
-    if c.get("coverage") == "complète" and (c.get("residual") != "none" or not any(o["role"] == "principal" for o in os_)):
-        err("%s: complète needs a principal obligation and residual none" % w)
+    err("%s: added inconsistent" % w) if any(a["id"] in ini or a["id"] not in {o["id"] for o in os_} for a in c.get("added", [])) else None
+    pg = [o["gap"] for o in os_ if o["role"] == "principal"]
+    if c.get("coverage") == "complète" and (c.get("residual") != "none" or not pg or any(g != "none" for g in pg)):
+        err("%s: complète needs a principal obligation, residual none and gap none on every principal" % w)
     if sect.get(cid) == "17.3" and not c.get("overclaim_risk"): err("%s: overclaim_risk missing" % w)
 for cid in sect:
     if cid not in claims: err("clause %s (section %s) missing from claims" % (cid, sect[cid]))
@@ -87,9 +84,13 @@ for o in doc["obligations"]:
 for oid in rows:
     if oid not in obls: err("obligation %s missing from obligations" % oid)
 
-unc = collections.Counter()
+unc, grp = collections.Counter(), set()
+attached = {(c["id"], c["role"]) for o in obls.values() for c in o["clauses"]}
 for s in doc["uncovered_requirements"]:
     for it in s["items"]:
+        if it["motif"] == "non couverte : à instruire":
+            grp.add(it.get("group") or "?")
+            if (it["clause"], "fonde") in attached or (it["clause"], "précise") in attached: err("uncovered %s is also attached fonde/précise" % it["clause"])
         c = idx.get(it["clause"])
         if not c: err("uncovered: unknown clause %s" % it["clause"]); continue
         if it["motif"] not in MOTIFS: err("uncovered %s: motif" % it["clause"])
@@ -102,7 +103,7 @@ print("verdicts:", dict(collections.Counter(o["verdict"] for o in obls.values())
 gaps = collections.Counter(v["value"] for o in obls.values() for v in o["comparison"].values() if v["value"] != "identique")
 print("comparison fields not identical:", dict(gaps))
 print("candidate verdicts:", dict(collections.Counter(v["verdict"] for c in claims.values() for v in c["candidates_verdict"])))
-print("uncovered clauses by motif:", dict(unc))
+print("uncovered clauses by motif:", dict(unc), "; distinct gaps to instruct:", len(grp))
 print("errors: %d" % len(errs))
 for e in errs: print("ERROR", e)
 sys.exit(1 if errs else 0)
