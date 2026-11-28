@@ -193,3 +193,58 @@ Aucun verdict `fidèle` n'est faux ; aucune obligation n'a été dite plus faibl
 - Contrat §20 à §22 non relu (hors 2730-2890) ; HYP et MEN non rapprochées clause par clause.
 - 425 clauses rattachées par l'index non vérifiées une à une (18 sondées) ; 143 clauses non listées examinées à 60 ; clauses `format`, `parameter`, `error`, `definition` non tirées.
 - Aucune obligation instruite ; aucune vérification de la correspondance au Rust ; le comptage de couverture reste un décompte d'énoncés (B01 N9).
+
+## Contre-revue des corrections (commit 93663798)
+
+Méthode : fast-forward sur 93663798, `git diff 5e4a5d85..93663798`, relecture des champs modifiés de `coverage.yaml` contre cat. et ctr. ; les 23 `fidèle` ré-examinés texte contre texte ; 30 rattachements tirés (`random.Random(20261211)`, 131 clauses nouvellement rattachées) ; script relancé (`errors: 0`, exit 0 : 15 complète, 17 partielle ; 23 fidèle, 24 à préciser, 4 écart ; 23 lacunes distinctes).
+
+### État de chaque constat
+
+- **B1 (K-05, ETAT-03) : corrigé.** Quantificateur `identique` (ctr. 1608-1612, 2330-2333), population `non comparable` (ctr. 1596-1597, 1415), hypothèses `plus faible` (cat. 282 « justifier la relation… contrat du backend »), verdict `à préciser`, nature « contrat sous-spécifié » avec L-03 (ctr. 1601-1604, 2288-2290). « Faux positif » n'apparaît plus que dans la négation (« non comme faux positif »). Renvoi à DEC-11 (verdict « contredite dans le modèle » attendu sous IFC-04 permissif, B01 l. 32) et à DEC-12 (fraîcheur et appartenance par mode, B01 l. 34) exact.
+- **B2 (L-01) : corrigé pour les lignes, partiel pour l'obligation.** Lacune `plancher-sans-preuve` (C-13-93), lignes 2675 et 2683 partielles. Mais ETAT-04 reste `fidèle` tous champs `identique` alors que l'index rattache C-13-93 à ETAT-04 et que L-01 dit qu'un modèle conforme à ETAT-04 relève le plancher sans preuve : `fidèle` doit se lire « sur ce qu'il énonce ».
+- **B3, B4 (2680, 2675) : corrigés.** Partielles, résidus exacts (« même pair » ; mécanisme de séquence). Règle « principale `gap` = none » ajoutée au script.
+- **À corriger (13)** : 11 corrigés (VIE-03 `fidèle`, OBS-01 `non comparable`, VIE-09 trois champs et `à préciser`, VIE-06 et IDE-04 `plus faible`, FRA-03/ETAT-06/VIE-03 sans « contrat muet », ETAT-03 retiré puis conservé en support de 2657 (ctr. 414-415 ; cat. 282 énonce l'usage du candidat), lignes 2670/2677/2682/2683 partielles, frontière `classic` reclassée en lacune, renvoi « voir K-11 » supprimé, §7 sur N7 exact, L-03 intégré). 2 partiels : contradictions internes L-06 (C-13-93, C-07.5-17, C-12.2-11, C-09.1-16 résolues) mais d'autres subsistent (nouveaux constats ci-dessous) ; le motif de C-12.4-27 (« détail d'encodage » pour une `security-claim`) est à revoir.
+- **Mineurs (7)** : L-04 et L-05 (lacunes `observation-clock`, `release-non-envoye`) corrigés ; L-07 (ETAT-07 `non comparable`) corrigé ; réserves AUT-03, FIL-01, VIE-02 notées `non comparable` (fidèle conservé, admis) ; doublons : 69 clauses en 23 groupes, regroupements justes pour l'essentiel ; §17.3 : deux `faible` ajoutés ; 25 `security-claim` : examinées en partie (C-02.1-06, C-11.5-23, C-12.4-14, C-13-29, C-15.3-21 rattachées).
+
+### Sur-correction : les 23 `fidèle`
+
+Texte contre texte, aucun écart actif trouvé qui ferait repasser un verdict. Les six nouveaux : **VIE-03** (« premier seuil » = « le premier atteint », ctr. 1879-1881 ; l'énoncé ne dit pas « seulement ») ; **FRA-03** (§17.1 l. 2663 « des deux côtés » ; ctr. 1064-1065 muet mais la ligne suffit) ; **ENR-04** (« consommée atomiquement » l. 2686, « synchronise » l. 2507 = durable sous HYP-05) ; **ENR-05** (`peer remove` → `revoked`, ctr. 1548, 1563-1565, 2509 ; `static_psk` par édition locale, 2360-2362) ; **CLE-04** (consigne de documentation, `non comparable` conservé) ; **CLE-06**. Pour CLE-06 : l'index n'a pas laissé le statut en suspens. Après B04b, `clauses-00.yaml` (C-P-47, -54, -55) les classe `rationale-only / is`, « état d'implémentation déclaré », avec la note « exigence `must` du corps déclarée non satisfaite par l'implémentation », et README-16-22 §8 range ces phrases en déclarations d'état. Le préambule ne crée donc pas d'exception au contrat ; `identique` est cohérent, mais le défaut de conformité (reseed avant clé privée, prédiction par appel, ctr. 683-686) relève de la correspondance Rust, pas de la modélisation. Champs passés à `identique` ou `non comparable` : tous fondés sur un texte cité ; seul VIE-08 exceptions (« pas d'exception divergente ») est charitable (le contrat ne conditionne pas la sortie de `preparing`, ctr. 1843-1844 ; cat. 301 ajoute la condition) sans effet sur le verdict `à préciser`. Verdicts `fidèle` contestés : aucun ; réservés : ETAT-04 (L-01), AUT-03, ETAT-07, FIL-01, VIE-02, CLE-06 (conformité Rust).
+
+### Lignes du §17.1
+
+15 « complète » confirmées une à une (2658, 2659, 2660, 2661, 2663, 2664, 2669, 2672, 2673, 2674, 2681, 2685, 2686, 2687, 2688). 17 « partielle » : le `residual` dit ce qui manque (2657 : static_psk, ordre Orion, HYP-17 ; support partiel ETAT-03 admis). Réserve : la ligne 2657 ne mentionne pas que le support d'ETAT-03 ne couvre que l'emploi du candidat.
+
+### K et L, version finale
+
+Confirmés : K-01, K-02, K-03, K-04, K-05 (requalifié), K-08, K-12, K-14, K-17 (VIE-04), L-01 à L-05. À resserrer encore : K-13 (ENR-04/05 retirés, ENR-02 seul), K-16 (CLE-04/06 retirés). Retiré à bon droit : K-10 (corps muet, mais §17.1 l. 2663 revendique la comparaison ; FRA-03 `fidèle`). Faux : aucun. L-06 : partiellement résolu ; L-07 : confirmé.
+
+### Nouveaux constats
+
+**Bloquant : aucun.**
+
+**À corriger (4)**
+1. Rattachements de complaisance (30 tirés : 1 net, 2 faibles) : C-15.2-28 `précise` IDE-03 (cat. 252 n'énonce pas l'état initial `active`/`epoch = 1`/slot suivant absent, ctr. 2446-2448) ; C-12.3-42 `précise` VIE-03 (calendrier 1, 2, 4, 8, 15 min, ctr. 1929-1931 : VIE-07) ; C-03.3-08 `précise` IDE-01 (énoncé descriptif).
+2. Clauses ni rattachées ni examinées : C-07.6-21 (idle timeout 50 s, ctr. 1187-1188) est citée comme lacune dans AUD-03.md l. 224 mais absente de `coverage.yaml` ; C-07.5-10, C-07.6-06, C-13-05, C-18-02 retirées des lacunes sans rattachement.
+3. C-13-60 `précise` CLE-01 : la ligne `static_psk` « en temps constant » (ctr. 2280) n'entre pas dans CLE-01, limité à `ml_kem`.
+4. Script : le champ `group` n'est pas validé (renommer un groupe : exit 0) ; rattacher une lacune avec le rôle `condition` ou `exception` contourne le contrôle « fonde/précise » (exit 0) ; aucun contrôle de complétude des clauses. Les deux autres contrôles sont efficaces (altérations testées : « complète » sans `gap` none → erreur ; lacune rattachée `précise` → erreur).
+
+**Mineurs (4)** : `frontiere-classic` et `declencheurs-orion` (C-12.4-22, acteur gateway) regroupent des acteurs différents ; réserve AUT-03/FIL-01 non portée dans `issue` ; ETAT-04 `fidèle` sans note L-01 dans son `issue` ; VIE-08 exceptions.
+
+### Taux d'erreur mis à jour
+
+Champs « plus forte » 1 exact sur 1 ; « contrat muet » 2 sur 2 exacts ; « plus faible » 17 : 16 exacts, 1 discutable (AUT-01, axe) ; verdicts 51 : 50 exacts, 1 réservé (ETAT-04) ; `fidèle` 23 : 0 faux, 6 réservés ; « complète » 15 sur 15 ; rattachements nouveaux 30 tirés : 27 portés, 3 de complaisance (10 %, intervalle large) ; exigences encore manquées : environ 13 sur 131 rattachements de complaisance probables (3 à 30 %) plus 5 clauses non comptabilisées.
+
+### Périmètre encore non couvert
+
+ROTATION-CERTIFICATS.md, Rust, modèles, contrat §20-§22 hors lignes citées ; HYP et MEN non rapprochées ; 425 clauses d'origine non rouvertes une à une ; clauses `format`, `parameter`, `error`, `definition` non tirées.
+
+### Réserves pour l'aval
+
+- `coverage: complète` = énoncé d'une obligation principale portant toute la revendication, `gap` none ; ce n'est pas une preuve (N9). Les 17 partielles listent dans `residual` ce que l'aval doit instruire.
+- `verdict: fidèle` = fidèle sur ce qu'il énonce ; il ne vaut ni couverture de la revendication (ETAT-04 et L-01 ; ligne 2683) ni conformité de l'implémentation (CLE-06). AUD-04 à AUD-06 doivent partir des 69 clauses « à instruire » regroupées en 23 lacunes.
+- PROP-ETAT (B16) : ETAT-03 s'écrit en deux énoncés par mode (DEC-12), sous hypothèse `H-ETAT03-<backend>-<mode>` (DEC-12/N2), le contre-exemple sous IFC-04 permissif étant rapporté (DEC-11) ; ajouter la lacune « plancher sans preuve » (L-01).
+- PROP-SCHEMA, AUD-09 : relire le `group` et le motif de chaque lacune avant tout comptage ; les 59 clauses d'exploitation ne sont pas des propriétés.
+
+### AVIS FINAL : accepté avec réserves listées
+
+Corrections encore requises, sans bloquer l'aval : (1) note L-01 dans l'`issue` d'ETAT-04 ; (2) retirer ou réexaminer les rattachements C-15.2-28, C-12.3-42, C-03.3-08, C-13-60 ; (3) rendre compte de C-07.6-21, C-07.5-10, C-07.6-06, C-13-05, C-18-02 ; (4) durcir le script (groupes, rôles `condition`/`exception`).
