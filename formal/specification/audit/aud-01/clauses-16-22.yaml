@@ -1,0 +1,4217 @@
+# Index des clauses normatives du contrat v5, sections 16 a 22 (AUD-01, batch B04b).
+# Le champ `obligations` est une PROPOSITION de rattachement, non validee.
+# Genere puis relu a la main ; seul le YAML fait foi.
+clauses:
+- id: C-16-01
+  section: '16'
+  lines: [2624, 2624]
+  quote: La zéroïsation n'est plus laissée aux destructeurs par défaut.
+  kind: definition
+  modality: is
+  actor: both
+  summary: La zéroïsation n'est plus laissée aux destructeurs par défaut.
+  refs: []
+  obligations: [CLE-05]
+  note: '« n''est plus » : changement par rapport à la v4 (ligne 16 du tableau de §0, C-00-23). Aucune règle de qui effectue l''effacement n''est énoncée ici ; l''exigence est portée par la clause suivante et par les lignes du tableau.'
+- id: C-16-02
+  section: '16'
+  lines: [2624, 2626]
+  quote: listé ci-dessous est tenu dans un conteneur à effacement
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Chaque secret listé dans le tableau est tenu dans un conteneur à effacement.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Clause scindée : la partie « effacé au moment indiqué » est la clause suivante. Le PSK : conteneur à effacement aussi en C-10.2-13 (l. 1506).'
+- id: C-16-03
+  section: '16'
+  lines: [2624, 2626]
+  quote: conteneur à effacement et effacé au
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Chaque secret listé dans le tableau est effacé au moment indiqué.
+  refs: []
+  obligations: [CLE-05]
+  note: Les moments sont ceux de la colonne « Effacé » du tableau (C-16-04 à C-16-12).
+- id: C-16-04
+  section: '16'
+  lines: [2630, 2630]
+  quote: '| clé privée ML-KEM éphémère | immédiatement après décapsulation, avant la dérivation |'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: La clé privée ML-KEM éphémère est effacée immédiatement après décapsulation, avant la dérivation.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Même exigence en C-09.2-09 (l. 1433-1434, qui renvoie à §16) et C-13-78 (Orion zéroïse la clé privée éphémère, sans moment). C-09.2-10 : la gateway ne conserve aucune clé ML-KEM entre deux transactions.'
+- id: C-16-05
+  section: '16'
+  lines: [2631, 2631]
+  quote: '| secret partagé ML-KEM | après `HKDF-Extract`, avant l''expansion |'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le secret partagé ML-KEM est effacé après `HKDF-Extract`, avant l'expansion.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Aucune clause de §1 à §15 n''énonce l''effacement du secret partagé `S` (C-10-03 le définit seulement) : l''exigence n''existe qu''en §16.'
+- id: C-16-06
+  section: '16'
+  lines: [2632, 2632]
+  quote: '| `PRK` HKDF | après `HKDF-Expand` |'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le `PRK` HKDF est effacé après `HKDF-Expand`.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Aucune clause de §1 à §15 n''énonce l''effacement de `PRK` (C-10.1-02, C-10.2-02 le définissent seulement) : l''exigence n''existe qu''en §16.'
+- id: C-16-07
+  section: '16'
+  lines: [2633, 2633]
+  quote: '| PSK négocié, côté Orion | à la déconnexion, au remplacement, à la désinstallation |'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le PSK négocié côté Orion est effacé à la déconnexion, au remplacement, à la désinstallation.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Comparer C-07.5-31 (déconnexion : zéroïsation dans tous les cas), C-12.2-12 et C-12.2-16 (release, échéance : PSK zéroïsé côté Orion), C-12.2-13 (remplacé côté Orion), C-12.2-23 (désinstallation). C-12.2-14, -15, -17 : aucun effacement côté Orion indiqué pour la révocation, le vieillissement et le redémarrage.'
+- id: C-16-08
+  section: '16'
+  lines: [2634, 2634]
+  quote: '| PSK négocié, côté gateway | au retrait du slot, quelle qu''en soit la cause |'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le PSK négocié côté gateway est effacé au retrait du slot, quelle qu'en soit la cause.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Comparer C-12.2-11 à C-12.2-17 (causes de retrait ; « slot vidé » ou « écrasé », sans mot « zéroïsé » côté gateway sauf C-12.4-07 « retiré et zéroïsé »). « Quelle qu''en soit la cause » : toutes les causes de C-12.2-12 à -17 et le rollback (C-11.3-12 à C-11.3-14) relèvent-elles du « retrait du slot » ? Non dit.'
+- id: C-16-09
+  section: '16'
+  lines: [2635, 2635]
+  quote: '| slot précédent conservé pour rollback | à la signature du commit, ou après restauration |'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le slot précédent conservé pour rollback est effacé à la signature du commit, ou après restauration.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Comparer C-11.1-49 (données de restauration détruites au moment où le commit est signé) et C-12.2-43 (ancien PSK en mémoire de transaction jusqu''à la signature). « Détruit » (§11.1) et « effacé » (§16) : même opération non établie.'
+- id: C-16-10
+  section: '16'
+  lines: [2636, 2636]
+  quote: '| PSK statique chargé en mémoire | à l''arrêt du processus |'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le PSK statique chargé en mémoire est effacé à l'arrêt du processus.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Aucune clause de §1 à §15 ne donne ce moment d''effacement ; C-12.2-28 : en `static_psk`, Orion libère sa copie mémoire à la déconnexion. Tension avec la ligne suivante : la clé HMAC de l''engagement est le `static_psk` (C-09.1-09). Le tableau ne nomme pas le processus (gateway ou Orion).'
+- id: C-16-11
+  section: '16'
+  lines: [2637, 2637]
+  quote: '| clé HMAC de l''engagement PSK statique | après calcul, des deux côtés |'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La clé HMAC de l'engagement PSK statique est effacée après calcul, des deux côtés.
+  refs: []
+  obligations: [CLE-05]
+  note: 'C-09.1-09 : la clé de l''HMAC est `static_psk` ; C-09.1-13 : le slot reçoit la valeur configurée telle quelle, donc la gateway détient encore le PSK après le calcul de l''engagement (C-09.1-11). Distinction entre copie de calcul et PSK chargé non dite (voir la ligne l. 2636, C-16-10). Aucune clause de §1 à §15 n''énonce cet effacement.'
+- id: C-16-12
+  section: '16'
+  lines: [2638, 2638]
+  quote: '| clés privées descellées du TPM | à l''arrêt du processus |'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Les clés privées descellées du TPM sont effacées à l'arrêt du processus.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Le tableau ne nomme ni le processus ni les clés : C-15.4-03 (l. 2604-2606) scelle les deux clés privées de la gateway au TPM ; C-03.4-15 (la gateway scelle sa clé ML-DSA-87). Aucune clause de §1 à §15 n''énonce cet effacement. Acteur `gateway` déduit du TPM, non écrit dans la ligne.'
+- id: C-16-13
+  section: '16'
+  lines: [2640, 2644]
+  quote: Aucun secret n'est copié dans une structure `Clone` dérivée sans conteneur à
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun secret n'est copié dans une structure `Clone` dérivée sans conteneur à effacement.
+  refs: []
+  obligations: [CLE-05]
+  note: Règle 1 de « Trois règles complètent le tableau ». Aucune clause de §1 à §15 ne la porte.
+- id: C-16-14
+  section: '16'
+  lines: [2642, 2644]
+  quote: Une dérivation automatique de `Clone` sur un type portant un
+  kind: definition
+  modality: is
+  actor: both
+  summary: Une dérivation automatique de `Clone` sur un type portant un secret est un défaut.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Qualifie de défaut sans écrire « interdit » : lue comme la contrepartie de C-16-13 ; modalité la plus faible retenue (README.md §1.5). Aucune clause de §1 à §15 ne la porte.'
+- id: C-16-15
+  section: '16'
+  lines: [2645, 2646]
+  quote: Aucun secret n'apparaît dans un message d'erreur, un `Debug`, un message de
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun secret n'apparaît dans un message d'erreur, un `Debug`, un message de journal, ni dans un buffer JSON.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Règle 2. Rapprochements : C-04.3-17 (la bannière de démarrage journalise « sans secret »), C-05.3-17 (le motif réel du refus n''est jamais exposé sur le réseau, sans rapport avec les secrets). Aucune clause de §1 à §15 ne porte l''interdiction générale.'
+- id: C-16-16
+  section: '16'
+  lines: [2646, 2647]
+  quote: Les types portant des secrets implémentent
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les types portant des secrets implémentent `Debug` manuellement en masquant la valeur.
+  refs: []
+  obligations: [CLE-05]
+- id: C-16-17
+  section: '16'
+  lines: [2648, 2649]
+  quote: Le tampon JSON de sérialisation d'un message est effacé après envoi lorsqu'il
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le tampon JSON de sérialisation d'un message est effacé après envoi lorsqu'il a contenu un engagement ou du matériel de mode.
+  refs: []
+  obligations: [CLE-05]
+  note: 'Règle 3. « Matériel de mode » : `kem_public_key`, `static_psk_commitment` (C-07.1-22) ou `kem_ciphertext` (C-07.2-09) ; le contrat ne définit pas l''expression en §16. Aucune clause de §1 à §15 ne porte cet effacement. En tension de lecture avec la règle 2 (« ni dans un buffer JSON ») : un engagement n''est pas un secret au sens de la règle 2 ? Non dit.'
+- id: C-17.1-01
+  section: '17.1'
+  lines: [2657, 2657]
+  quote: '| protection du premier handshake | ML-KEM-1024 avant WireGuard |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « protection du premier handshake » : mécanisme « ML-KEM-1024 avant WireGuard ».'
+  refs: []
+  obligations: [CLE-02]
+  note: 'Propriété : protection du premier handshake ; mécanisme : ML-KEM-1024 avant WireGuard ; condition : aucune dans la ligne. Mécanisme porté par C-09.2-01, C-01-01 (WireGuard doit connaître le PSK avant son premier handshake) ; revendication de fond C-02.1-01.'
+- id: C-17.1-02
+  section: '17.1'
+  lines: [2658, 2658]
+  quote: '| substitution de `kem_public_key` | signature ML-DSA-87 de la requête |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « substitution de `kem_public_key` » : mécanisme « signature ML-DSA-87 de la requête ».'
+  refs: []
+  obligations: [AUT-01, FIL-02]
+  note: 'Propriété : substitution de `kem_public_key` ; mécanisme : signature ML-DSA-87 de la requête ; condition : aucune dans la ligne. `kem_public_key` figure dans les octets signés de la requête (C-08.2-01, `optional(kem_public_key)`, l. 1276-1291) ; C-04.4-01 énonce la même justification.'
+- id: C-17.1-03
+  section: '17.1'
+  lines: [2659, 2659]
+  quote: '| substitution du ciphertext | signature ML-DSA-87 de la réponse |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « substitution du ciphertext » : mécanisme « signature ML-DSA-87 de la réponse ».'
+  refs: []
+  obligations: [AUT-01]
+  note: 'Propriété : substitution du ciphertext ; mécanisme : signature ML-DSA-87 de la réponse ; condition : aucune dans la ligne. `kem_ciphertext` figure dans les octets signés de la réponse (C-08.3-01) ; C-08-04, C-10.2-12 (le ciphertext est lié à la signature de la réponse).'
+- id: C-17.1-04
+  section: '17.1'
+  lines: [2660, 2660]
+  quote: '| confusion de pair | clés WireGuard des deux bouts dans la requête, la réponse et le HKDF |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « confusion de pair » : mécanisme « clés WireGuard des deux bouts dans la requête, la réponse et le HKDF ».'
+  refs: []
+  obligations: [AUT-01, CLE-01]
+  note: 'Propriété : confusion de pair ; mécanisme : clés WireGuard des deux bouts dans la requête, la réponse et le HKDF ; condition : aucune dans la ligne. Clés WireGuard dans la requête (C-08.2-01), la réponse (C-08.3-01) et `info` du HKDF (C-10.2-01, `K_O`, `K_H` : C-10-09, C-10-10) ; revendication de fond C-02.1-04.'
+- id: C-17.1-05
+  section: '17.1'
+  lines: [2661, 2661]
+  quote: '| **rejeu d''une requête authentifiée** | **challenge gateway à usage unique, consommé atomiquement** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « rejeu d''une requête authentifiée » : mécanisme « challenge gateway à usage unique, consommé atomiquement ».'
+  refs: []
+  obligations: [FRA-02]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : rejeu d''une requête authentifiée ; mécanisme : challenge gateway à usage unique, consommé atomiquement ; condition : aucune dans la ligne. Mécanisme porté par C-06.1-07, C-06.1-12, C-06.1-13 ; revendication de fond C-02.1-05 (« élimination du rejeu authentifié ») ; C-07.1-18 : `client_nonce` non contrôlé ; C-06.2-01 à -03 : le cache est une défense en profondeur. Points ouverts : README.md §4 point 30.'
+- id: C-17.1-06
+  section: '17.1'
+  lines: [2662, 2662]
+  quote: '| **rejeu vers une autre gateway** | **gateway visée signée et vérifiée avant toute pose** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « rejeu vers une autre gateway » : mécanisme « gateway visée signée et vérifiée avant toute pose ».'
+  refs: []
+  obligations: [FRA-02, AUT-01]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : rejeu vers une autre gateway ; mécanisme : gateway visée signée et vérifiée avant toute pose ; condition : « avant toute pose ». La gateway visée est signée (C-08.2-01 : `gateway_wg_public_key`, `server_name`, `gateway_certificate_fingerprint`) ; vérifiée au contrôle 4 de l''Étape 4 (C-13-38), avant la pose (étape 6 de §13) ; C-07.1-17 (claim correspondant).'
+- id: C-17.1-07
+  section: '17.1'
+  lines: [2663, 2663]
+  quote: '| réponse d''une autre transaction | `transaction_id` et challenge vérifiés des deux côtés |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « réponse d''une autre transaction » : mécanisme « `transaction_id` et challenge vérifiés des deux côtés ».'
+  refs: []
+  obligations: [FRA-03]
+  note: 'Propriété : réponse d''une autre transaction ; mécanisme : `transaction_id` et challenge vérifiés des deux côtés ; condition : aucune dans la ligne. Côté Orion : C-07.2-03, C-07.2-04 (identiques à la requête) ; signés dans la réponse (C-08.3-01) ; côté gateway : contrôles de l''Étape 4 (challenge, C-13-37 ; signature, C-13-43) et confirmation/commit (C-08.4-01, C-08.4-03 : version, challenge et `transaction_id`).'
+- id: C-17.1-08
+  section: '17.1'
+  lines: [2664, 2664]
+  quote: '| changement de mode | mode signé et comparaison stricte |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « changement de mode » : mécanisme « mode signé et comparaison stricte ».'
+  refs: []
+  obligations: [AUT-01, FIL-03]
+  note: 'Propriété : changement de mode ; mécanisme : mode signé et comparaison stricte ; condition : aucune dans la ligne. `mode` est signé dans la requête (C-08.2-01) et `selected_mode` dans la réponse (C-08.3-01) ; comparaison : C-07.2-05, C-07.2-12 (Orion refuse une réponse qui sélectionne un autre mode). « Stricte » n''est pas défini dans la ligne.'
+- id: C-17.1-09
+  section: '17.1'
+  lines: [2665, 2665]
+  quote: '| modification de l''horodatage | horodatage couvert par ML-DSA-87 |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « modification de l''horodatage » : mécanisme « horodatage couvert par ML-DSA-87 ».'
+  refs: []
+  obligations: [FRA-04]
+  note: 'Propriété : modification de l''horodatage ; mécanisme : horodatage couvert par ML-DSA-87 ; condition : aucune dans la ligne. `timestamp_unix` figure dans les octets signés de la requête (C-08.2-01) et dans `info` (C-10.2-01, C-10.2-09) ; §17.2 en précise le rôle.'
+- id: C-17.1-10
+  section: '17.1'
+  lines: [2666, 2666]
+  quote: '| **corrélation de deux sessions `static_psk`** | **engagement HMAC lié à la transaction** |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « corrélation de deux sessions `static_psk` » : mécanisme « engagement HMAC lié à la transaction ».'
+  refs: []
+  obligations: [CLE-03]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : corrélation de deux sessions `static_psk` ; mécanisme : engagement HMAC lié à la transaction ; condition : aucune dans la ligne. Mécanisme : C-09.1-09 (HMAC-SHA-256 avec `transaction_id`, `client_nonce`, `server_challenge` et les deux clés WireGuard), C-09.1-12 ; C-09.1-07 (la v4 envoyait `SHA-256(static_psk)`). C-09.1-14 : compromettre le secret compromet toutes les sessions.'
+- id: C-17.1-11
+  section: '17.1'
+  lines: [2667, 2667]
+  quote: '| **recherche exhaustive sur un PSK statique** | **32 octets issus d''un pipeline TRNG → DRBG** |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « recherche exhaustive sur un PSK statique » : mécanisme « 32 octets issus d''un pipeline TRNG → DRBG ».'
+  refs: []
+  obligations: [CLE-03, CLE-04]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : recherche exhaustive sur un PSK statique ; mécanisme : 32 octets issus d''un pipeline TRNG → DRBG ; condition : aucune dans la ligne. Corps : un PSK statique est exactement 32 octets (C-09.1-02), la génération par le pipeline de §4.3 est une exigence portée par l''outillage et non vérifiée par le code (C-09.1-04 à -06, C-09.1-19) ; C-09.1-07 (« la taille et l''aléa imposés écartent la recherche exhaustive hors ligne »). La ligne présente comme acquise une origine que le corps dit non vérifiable par le code ; §19 (C-19-20) : secret possédé « hors bande ».'
+- id: C-17.1-12
+  section: '17.1'
+  lines: [2668, 2668]
+  quote: '| **énumération des pairs par les erreurs** | **connexion liée au pair par mTLS, trois codes publics, motifs au journal protégé** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « énumération des pairs par les erreurs » : mécanisme « connexion liée au pair par mTLS, trois codes publics, motifs au journal protégé ».'
+  refs: []
+  obligations: [OBS-01, IDE-02]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : énumération des pairs par les erreurs ; mécanisme : connexion liée au pair par mTLS, trois codes publics, motifs au journal protégé ; condition : aucune dans la ligne. Mécanismes : C-05.3-13 (empreinte TLS résolue vers son unique pair), C-05.3-02 (trois codes), C-05.3-09 (motif au journal protégé), C-05.3-15, -16. Tensions déjà relevées : README.md §4 points 6 et 7 (statuts HTTP du `release` 401/403/500 contre « ne révèlent jamais l''état du slot », C-07.5-33 ; indistinguabilité de `rejected` et coûts non constants, C-05.3-07, C-05.3-11) ; voir aussi la dernière non-revendication de §17.3 (C-17.3-11 à C-17.3-13).'
+- id: C-17.1-13
+  section: '17.1'
+  lines: [2669, 2669]
+  quote: '| **immobilisation par délai signé** | **`confirmation_timeout_secs` strictement refusé hors borne** |'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: 'Propriété « immobilisation par délai signé » : mécanisme « `confirmation_timeout_secs` strictement refusé hors borne ».'
+  refs: []
+  obligations: [FIL-03]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : immobilisation par délai signé ; mécanisme : `confirmation_timeout_secs` strictement refusé hors borne ; condition : « hors borne ». La borne est `[1, 45]` secondes (C-07.2-14, C-07.2-15, C-04.5-12) ; la ligne ne nomme pas la borne. « Strictement » : C-07.2-18 (jamais ramenée silencieusement à une borne). Tension : C-07.2-10 dit « strictement positif » pour le même champ (README.md §4 point 1). C-07.2-17 : justification.'
+- id: C-17.1-14
+  section: '17.1'
+  lines: [2670, 2670]
+  quote: '| source UDP falsifiée | Retry QUIC avant TLS |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « source UDP falsifiée » : mécanisme « Retry QUIC avant TLS ».'
+  refs: []
+  obligations: [OBS-03]
+  note: 'Propriété : source UDP falsifiée ; mécanisme : Retry QUIC avant TLS ; condition : aucune dans la ligne. C-13-13 (Étape 2, contrôle 1 : Retry QUIC pour valider l''adresse source), C-13-23 (une adresse source falsifiée n''atteint jamais TLS).'
+- id: C-17.1-15
+  section: '17.1'
+  lines: [2671, 2671]
+  quote: '| abus CPU par source réelle | limites par IPv4/préfixe IPv6, identité et plafond global |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « abus CPU par source réelle » : mécanisme « limites par IPv4/préfixe IPv6, identité et plafond global ».'
+  refs: []
+  obligations: [OBS-03]
+  note: 'Propriété : abus CPU par source réelle ; mécanisme : limites par IPv4/préfixe IPv6, identité et plafond global ; condition : aucune dans la ligne. C-04.5-05 (8 par fenêtre de 60 s par adresse), C-04.5-06 (par identité admise), C-04.5-07 (128 négociations simultanées), C-04.5-33, C-04.5-36.'
+- id: C-17.1-16
+  section: '17.1'
+  lines: [2672, 2672]
+  quote: '| rétention des permis QUIC | une phase par connexion et échéance absolue non renouvelable |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « rétention des permis QUIC » : mécanisme « une phase par connexion et échéance absolue non renouvelable ».'
+  refs: []
+  obligations: [OBS-03, FRA-01]
+  note: 'Propriété : rétention des permis QUIC ; mécanisme : une phase par connexion et échéance absolue non renouvelable ; condition : aucune dans la ligne. C-04.5-13 (90 s, non renouvelable), C-04.5-34, C-04.5-35 (aucun progrès partiel ne repousse l''échéance), C-06.1-17, C-04.5-03, C-04.5-04.'
+- id: C-17.1-17
+  section: '17.1'
+  lines: [2673, 2673]
+  quote: '| concurrence par pair | génération et sérialiseur commun à toutes les mutations |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « concurrence par pair » : mécanisme « génération et sérialiseur commun à toutes les mutations ».'
+  refs: []
+  obligations: [ETAT-01]
+  note: 'Propriété : concurrence par pair ; mécanisme : génération et sérialiseur commun à toutes les mutations ; condition : aucune dans la ligne. C-11.1-01, C-11.1-02 (génération), C-11.1-29 (toutes les opérations qui peuvent modifier le pair passent par le sérialiseur), C-12.2-45.'
+- id: C-17.1-18
+  section: '17.1'
+  lines: [2674, 2674]
+  quote: '| PSK annoncé avant pose | installation gateway avant réponse |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « PSK annoncé avant pose » : mécanisme « installation gateway avant réponse ».'
+  refs: []
+  obligations: [ETAT-02]
+  note: 'Propriété : PSK annoncé avant pose ; mécanisme : installation gateway avant réponse ; condition : aucune dans la ligne. C-13-03 (le diagramme place l''installation du slot candidat avant la réponse), C-12.3-50 (au renouvellement, la gateway pose avant d''envoyer la réponse) ; C-11.3-02 (cause de rollback : la réponse préparée ne peut pas être envoyée).'
+- id: C-17.1-19
+  section: '17.1'
+  lines: [2675, 2675]
+  quote: '| confirmation sans clé WireGuard | progression du handshake vérifiée sur le backend gateway |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « confirmation sans clé WireGuard » : mécanisme « progression du handshake vérifiée sur le backend gateway ».'
+  refs: []
+  obligations: [AUT-03, ETAT-03]
+  note: 'Propriété : confirmation sans clé WireGuard ; mécanisme : progression du handshake vérifiée sur le backend gateway ; condition : aucune dans la ligne. C-11.2-12 à -17 (observation du handshake sur le backend, séquence monotone), C-13-87, C-13-89, C-13-93 (une identité privée de la clé WireGuard ne peut jamais committer).'
+- id: C-17.1-20
+  section: '17.1'
+  lines: [2676, 2676]
+  quote: '| **état incohérent après commit** | **point de non-retour unique, aucun rollback après signature** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « état incohérent après commit » : mécanisme « point de non-retour unique, aucun rollback après signature ».'
+  refs: []
+  obligations: [ETAT-06]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : état incohérent après commit ; mécanisme : point de non-retour unique, aucun rollback après signature ; condition : « après signature ». C-11-02, C-11-03 (aucun rollback), C-11.2-07 (signature du commit), C-11.1-49. Ambiguïté sur « après son émission » : README-11-15.md §4 point 37. Voir C-17.3-04 et C-17.3-05 (non-revendication : les deux bouts peuvent diverger).'
+- id: C-17.1-21
+  section: '17.1'
+  lines: [2677, 2677]
+  quote: '| **vieillissement d''un PSK** | **durée de vie de 24 h et renouvellement complet** |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « vieillissement d''un PSK » : mécanisme « durée de vie de 24 h et renouvellement complet ».'
+  refs: []
+  obligations: [VIE-03]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : vieillissement d''un PSK ; mécanisme : durée de vie de 24 h et renouvellement complet ; condition : aucune dans la ligne. C-04.5-16 (24 h), C-04.5-18, C-04.5-19 (retrait ferme), C-12.3-04 à -10 (paramètres), C-12.3-37 (renouvellement dans le tunnel). §21 : le renouvellement est « non validé » (C-20.0-09, C-21-29).'
+- id: C-17.1-22
+  section: '17.1'
+  lines: [2678, 2678]
+  quote: '| **slot conservé pour un pair disparu** | **récupération à 300 s d''âge de handshake** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « slot conservé pour un pair disparu » : mécanisme « récupération à 300 s d''âge de handshake ».'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : slot conservé pour un pair disparu ; mécanisme : récupération à 300 s d''âge de handshake ; condition : aucune dans la ligne. C-04.5-25 (300 s), C-12.4-04, C-12.4-07 ; C-12.4-14 (« ne détruit jamais quelque chose qui fonctionnait encore »). Voir C-17.3-02 (détection non immédiate : cinq minutes, ou rien sans keep-alive persistant) et §21 (C-21-03, C-21-07).'
+- id: C-17.1-23
+  section: '17.1'
+  lines: [2679, 2679]
+  quote: '| **tunnel mort après redémarrage gateway** | **renégociation Orion à 150 s d''âge de handshake** |'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: 'Propriété « tunnel mort après redémarrage gateway » : mécanisme « renégociation Orion à 150 s d''âge de handshake ».'
+  refs: []
+  obligations: [VIE-07, ETAT-08]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : tunnel mort après redémarrage gateway ; mécanisme : renégociation Orion à 150 s d''âge de handshake ; condition : aucune dans la ligne. C-04.5-24 (150 s), C-12.3-33 (déclencheur), C-12.5-27 (reçu de commit `ml_kem`), C-12.5-04, C-12.5-08 à C-12.5-15 (redémarrage) ; C-21-35 (« les clients se réparent seuls en moins de trois minutes »).'
+- id: C-17.1-24
+  section: '17.1'
+  lines: [2680, 2680]
+  quote: '| **retrait demandé par un autre pair** | **VIP source résolue vers la clé WireGuard admise, puis certificat et signature ML-DSA-87 du même pair** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « retrait demandé par un autre pair » : mécanisme « VIP source résolue vers la clé WireGuard admise, puis certificat et signature ML-DSA-87 du même pair ».'
+  refs: []
+  obligations: [VIE-04]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : retrait demandé par un autre pair ; mécanisme : VIP source résolue vers la clé WireGuard admise, puis certificat et signature ML-DSA-87 du même pair ; condition : « puis certificat et signature ML-DSA-87 du même pair ». Mécanisme : C-07.5-15 à -18 et C-07.5-44 (ordre des vérifications : source, clé du corps, clé gateway, puis certificat, empreinte, signature) ; C-07.5-19 (claim correspondant).'
+- id: C-17.1-25
+  section: '17.1'
+  lines: [2681, 2681]
+  quote: '| **ancien retrait rejoué contre un nouveau tunnel** | **`installed_transaction_id` propriétaire et génération courante obligatoires** |'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Propriété « ancien retrait rejoué contre un nouveau tunnel » : mécanisme « `installed_transaction_id` propriétaire et génération courante obligatoires ».'
+  refs: []
+  obligations: [VIE-04, ETAT-01]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : ancien retrait rejoué contre un nouveau tunnel ; mécanisme : `installed_transaction_id` propriétaire et génération courante obligatoires ; condition : aucune dans la ligne. C-07.5-22 (le slot n''est retiré que si `installed_transaction_id` est le propriétaire `committed` courant), C-07.5-21, C-07.5-23, C-11.1-36 à -40 (priorité 2 : `release`). La « génération courante » n''est pas un champ du `release` (C-07.5-12) : elle est portée par le sérialiseur (C-07.5-25).'
+- id: C-17.1-26
+  section: '17.1'
+  lines: [2682, 2682]
+  quote: '| fuite après échec Orion | adaptateur conservé, paquets rejetés |'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: 'Propriété « fuite après échec Orion » : mécanisme « adaptateur conservé, paquets rejetés ».'
+  refs: []
+  obligations: [VIE-09]
+  note: 'Propriété : fuite après échec Orion ; mécanisme : adaptateur conservé, paquets rejetés ; condition : aucune dans la ligne. C-11.4-03, C-11.4-04 (Orion conserve l''adaptateur monté, les paquets sont rejetés par WireGuard) ; C-07.5-31 et C-12.2-19 : démontage de l''adaptateur à la déconnexion (autres cas).'
+- id: C-17.1-27
+  section: '17.1'
+  lines: [2683, 2683]
+  quote: '| downgrade réseau | planchers persistants des deux côtés |'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Propriété « downgrade réseau » : mécanisme « planchers persistants des deux côtés ».'
+  refs: []
+  obligations: [ETAT-09, ETAT-04]
+  note: 'Propriété : downgrade réseau ; mécanisme : planchers persistants des deux côtés ; condition : aucune dans la ligne. C-14-02 (plancher des deux côtés), C-14-04, C-14-07 à -12 ; C-02.1-06 (plancher anti-downgrade monotone). Tension de lecture : C-14-12 (le redémarrage supprime l''état runtime plus fort) et C-14-11 (abaissement par édition de `network.toml`) face à « persistants » (README-11-15.md §4 point 11).'
+- id: C-17.1-28
+  section: '17.1'
+  lines: [2684, 2684]
+  quote: '| vol du fichier d''identité Windows | DPAPI lié au compte |'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: 'Propriété « vol du fichier d''identité Windows » : mécanisme « DPAPI lié au compte ».'
+  refs: []
+  obligations: [OBS-05]
+  note: 'Propriété : vol du fichier d''identité Windows ; mécanisme : DPAPI lié au compte ; condition : aucune dans la ligne. Aucune clause de §1 à §15 ne décrit DPAPI comme mécanisme v5 : C-15.1-08 le mentionne comme mécanisme de la v4, C-15.1-09 parle d''un « stockage protégé » sans le nommer ; §20.2 (C-20.2-35) prévoit un essai « DPAPI réel ». Limite : C-17.3-09 (poste compromis sous le compte de l''utilisateur).'
+- id: C-17.1-29
+  section: '17.1'
+  lines: [2685, 2685]
+  quote: '| **fuite de clé privée à l''enrôlement** | **aucune clé privée dans le document** |'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: 'Propriété « fuite de clé privée à l''enrôlement » : mécanisme « aucune clé privée dans le document ».'
+  refs: []
+  obligations: [ENR-07]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : fuite de clé privée à l''enrôlement ; mécanisme : aucune clé privée dans le document ; condition : aucune dans la ligne. C-15.1-09, C-15.1-10 (les trois clés privées ne sortent jamais du poste client), C-15.1-08 (v4).'
+- id: C-17.1-30
+  section: '17.1'
+  lines: [2686, 2686]
+  quote: '| **demande d''enrôlement non autorisée ou rejouée** | **invitation opérateur ciblée, expirante et consommée atomiquement** |'
+  kind: security-claim
+  modality: is
+  actor: operator
+  summary: 'Propriété « demande d''enrôlement non autorisée ou rejouée » : mécanisme « invitation opérateur ciblée, expirante et consommée atomiquement ».'
+  refs: []
+  obligations: [ENR-02, ENR-04]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : demande d''enrôlement non autorisée ou rejouée ; mécanisme : invitation opérateur ciblée, expirante et consommée atomiquement ; condition : aucune dans la ligne. Invitation : C-15.2-12 à C-15.2-26 (contenu), C-15.2-29 à C-15.2-34 (registre et expiration), C-15.2-64 à C-15.2-74 (traitement et consommation). Tension : « consommée atomiquement » (la ligne) et ENR-04 (consommation durable avant émission) : README-11-15.md §4 point 28.'
+- id: C-17.1-31
+  section: '17.1'
+  lines: [2687, 2687]
+  quote: '| **absence de possession WireGuard** | **challenge X25519 opérateur dédié et HMAC lié aux trois clés** |'
+  kind: security-claim
+  modality: is
+  actor: operator
+  summary: 'Propriété « absence de possession WireGuard » : mécanisme « challenge X25519 opérateur dédié et HMAC lié aux trois clés ».'
+  refs: []
+  obligations: [ENR-03]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : absence de possession WireGuard ; mécanisme : challenge X25519 opérateur dédié et HMAC lié aux trois clés ; condition : aucune dans la ligne. C-15.2-52 à -60 (clé X25519 éphémère de l''invitation, `Z`, HMAC `wireguard_proof`), C-15.2-54, C-15.2-55.'
+- id: C-17.1-32
+  section: '17.1'
+  lines: [2688, 2688]
+  quote: '| **substitution du document d''enrôlement** | **CA épinglée avant la demande, signature JCS et hash de la demande** |'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: 'Propriété « substitution du document d''enrôlement » : mécanisme « CA épinglée avant la demande, signature JCS et hash de la demande ».'
+  refs: []
+  obligations: [ENR-06, ENR-01]
+  note: 'Ligne en gras (l. 2690 : absente ou partielle en v4). Propriété : substitution du document d''enrôlement ; mécanisme : CA épinglée avant la demande, signature JCS et hash de la demande ; condition : aucune dans la ligne. C-15.3-08, C-15.3-09 (signature JCS), C-15.3-13, C-15.3-14 (la CA est épinglée avant la demande ; une CA fournie par le seul document n''est jamais une ancre), C-15.3-16 (liaison à la demande locale).'
+- id: C-17.1-33
+  section: '17.1'
+  lines: [2690, 2690]
+  quote: Les lignes en gras sont celles que la v4 n'avait pas, ou n'avait qu'en partie.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Les lignes en gras du tableau sont celles que la v4 n'avait pas, ou n'avait qu'en partie.
+  refs: []
+  obligations: []
+  note: Seize lignes sont en gras (l. 2661, 2662, 2666 à 2669, 2676 à 2681, 2685 à 2688). Le contrat ne dit pas lesquelles étaient absentes ou partielles.
+- id: C-17.2-01
+  section: '17.2'
+  lines: [2694, 2695]
+  quote: Le `timestamp_unix` de la requête de négociation reste signé
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le `timestamp_unix` de la requête de négociation reste signé.
+  refs: ['7.5']
+  obligations: [FRA-04]
+  note: 'Équivalent : C-08.2-01 (octets signés de la requête, `timestamp_unix:u64`) ; C-17.1-09 (ligne du tableau).'
+- id: C-17.2-02
+  section: '17.2'
+  lines: [2694, 2695]
+  quote: de la requête de négociation reste signé, vérifié dans une
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le `timestamp_unix` de la requête de négociation est vérifié dans une fenêtre de ±30 secondes.
+  refs: ['7.5']
+  obligations: [FRA-04]
+  note: 'Équivalents : C-04.5-01 (dérive maximale ±30 secondes), C-07.1-11, C-13-35 (contrôle 2 de l''Étape 4). Acteur `gateway` déduit de C-13-35, non écrit dans la phrase. Référence d''horloge non définie : README.md §4 point 32.'
+- id: C-17.2-03
+  section: '17.2'
+  lines: [2694, 2695]
+  quote: fenêtre de ±30 secondes et lié à la dérivation.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le `timestamp_unix` de la requête de négociation est lié à la dérivation.
+  refs: ['7.5']
+  obligations: [FRA-04, CLE-01]
+  note: 'Équivalents : C-10.2-01 (`timestamp_unix:u64` dans `info`), C-10.2-09 (les deux côtés utilisent exactement le `timestamp_unix` reçu), C-10.2-10.'
+- id: C-17.2-04
+  section: '17.2'
+  lines: [2694, 2696]
+  quote: n'en porte pas. L'horodatage n'est
+  kind: format
+  modality: is
+  actor: orion
+  summary: Le `release` interne de §7.5 ne porte pas de `timestamp_unix`.
+  refs: ['7.5']
+  obligations: [FRA-04]
+  note: 'Équivalent : C-07.5-20 (le `release` ne contient ni `server_challenge`, ni horodatage). Sujet « Le `release` interne de §7.5 » à la fin de la ligne 2695 ; « n''en porte pas » renvoie à `timestamp_unix` de la phrase précédente.'
+- id: C-17.2-05
+  section: '17.2'
+  lines: [2696, 2697]
+  quote: L'horodatage n'est **plus** présenté comme le mécanisme
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: L'horodatage n'est plus présenté comme le mécanisme anti-rejeu principal.
+  refs: []
+  obligations: [FRA-04]
+  note: 'Équivalents : C-00-06 (ligne 4 du tableau de §0, rétrogradé en contrôle secondaire), C-06.2-01 à -03, C-02.1-05. « Présenté » : énoncé sur la présentation du mécanisme, pas sur un comportement.'
+- id: C-17.2-06
+  section: '17.2'
+  lines: [2699, 2702]
+  quote: écarter une requête retardée avant toute vérification cryptographique, par
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Rôle de l''horodatage en v5 : écarter une requête retardée avant toute vérification cryptographique.'
+  refs: []
+  obligations: [FRA-04]
+  note: 'Rôle, non formulé en « doit » : modalité la plus faible retenue. Le comportement prescrit est porté par C-13-35 (fraîcheur de l''horodatage « avant toute cryptographie »). Acteur `gateway` déduit de C-13-35.'
+- id: C-17.2-08
+  section: '17.2'
+  lines: [2699, 2704]
+  quote: rendre visible une erreur d'exploitation, typiquement une horloge de poste
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Rôle de l''horodatage en v5 : rendre visible une erreur d''exploitation, typiquement une horloge de poste dérivée, avec un message interne qui nomme l''horloge.'
+  refs: []
+  obligations: [FRA-04]
+  note: 'Message « interne » : au journal protégé de la gateway ? Non dit. « Nomme l''horloge » : laquelle (poste client ou gateway) n''est pas dit. Équivalent possible : C-05.3-09 (motif réel du refus journalisé, nommé) ; aucune clause de §1 à §15 ne prescrit le message qui nomme l''horloge.'
+- id: C-17.2-07
+  section: '17.2'
+  lines: [2701, 2702]
+  quote: un calcul vérifié qui ne déborde sur aucune valeur `u64` ;
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: L'écartement d'une requête retardée se fait par un calcul vérifié qui ne déborde sur aucune valeur `u64`.
+  refs: []
+  obligations: [FRA-04]
+  note: 'Rédigé en « par un calcul vérifié… » (moyen du rôle) : modalité la plus faible retenue. Équivalents prescriptifs : C-13-35, C-13-36 (aucune soustraction susceptible de déborder), C-03.4-32 (comparaisons vérifiées sans soustraction, certificat).'
+- id: C-17.2-09
+  section: '17.2'
+  lines: [2706, 2706]
+  quote: La défense anti-rejeu est le challenge.
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La défense anti-rejeu est le challenge.
+  refs: []
+  obligations: [FRA-02, FRA-04]
+  note: 'Équivalents : C-06.1-07, C-06.1-12 ; C-06.2-01 à -03 (le cache est de la défense en profondeur).'
+- id: C-17.2-10
+  section: '17.2'
+  lines: [2706, 2707]
+  quote: C'est lui qui rend le rejeu impossible
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le challenge rend le rejeu impossible et non simplement improbable.
+  refs: []
+  obligations: [FRA-02]
+  note: Revendication forte (« impossible », non « improbable ») ; portée du « rejeu » non définie (README.md §4 point 30). Comparer C-02.1-05.
+- id: C-17.3-01
+  section: '17.3'
+  lines: [2711, 2712]
+  quote: Il n'empêche pas un déni de service par botnet ou par saturation de la bande
+  kind: security-claim
+  modality: is
+  actor: adversary
+  summary: Le protocole ne prétend pas empêcher un déni de service par botnet ou par saturation de la bande passante.
+  refs: []
+  obligations: [OBS-01, OBS-03]
+  note: 'Non-revendication. Les bornes de §4.5 (C-04.5-05 à -07, C-04.5-33 à -36) bornent l''abus par source réelle ; aucune clause de §1 à §15 ne revendique l''inverse. Acteur `adversary` : la clause porte sur ce que l''adversaire peut encore faire.'
+- id: C-17.3-02
+  section: '17.3'
+  lines: [2713, 2715]
+  quote: 'Il ne détecte pas **immédiatement** la disparition brutale d''un client : cinq'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Le protocole ne prétend pas détecter immédiatement la disparition brutale d''un client : cinq minutes d''âge de handshake.'
+  refs: ['12.4']
+  obligations: [VIE-06]
+  note: 'Non-revendication. Équivalents : C-04.5-25, C-12.4-04, C-12.4-07 (300 s) ; C-21-03 (limite : cinq minutes contre trente-cinq secondes en v4). « Immédiatement » en gras dans le contrat.'
+- id: C-17.3-03
+  section: '17.3'
+  lines: [2713, 2715]
+  quote: minutes d'âge de handshake, et rien du tout si le pair n'a pas de keep-alive
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le protocole ne prétend pas détecter la disparition brutale d'un client si le pair n'a pas de keep-alive persistant (« rien du tout »).
+  refs: ['12.4']
+  obligations: [VIE-06]
+  note: 'Non-revendication conditionnelle (« rien du tout si le pair n''a pas de keep-alive persistant »). Équivalents : C-12.4-15 à -18 (keep-alive persistant), C-21-07 (limite : la gateway pose le keep-alive). Renvoi §12.4 en fin de ligne 2715.'
+- id: C-17.3-04
+  section: '17.3'
+  lines: [2716, 2717]
+  quote: Il ne garantit pas que les deux bouts s'accordent sur le verdict d'une
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole ne prétend pas garantir que les deux bouts s'accordent sur le verdict d'une transaction.
+  refs: []
+  obligations: [ETAT-06, VIE-07]
+  note: 'Non-revendication. Équivalents : C-11.5-01 à C-11.5-19 (perte du commit), C-21-21 (limite : les deux bouts peuvent diverger).'
+- id: C-17.3-05
+  section: '17.3'
+  lines: [2717, 2718]
+  quote: la perte du commit est tolérée, pas empêchée
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Le protocole ne prétend pas empêcher la perte du commit : elle est tolérée.'
+  refs: ['11.5']
+  obligations: [ETAT-06, VIE-07]
+  note: 'Non-revendication. Équivalents : C-11.5-14, C-11.5-17 à C-11.5-19 (divergence tolérée), C-11.4-01 à C-11.4-10 (désynchronisation), C-21-21. Renvoi §11.5 en fin de ligne 2718.'
+- id: C-17.3-06
+  section: '17.3'
+  lines: [2719, 2720]
+  quote: Il ne renouvelle pas un PSK sans interrompre brièvement le trafic
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole ne prétend pas renouveler un PSK sans interrompre brièvement le trafic.
+  refs: ['12.3']
+  obligations: [VIE-03, VIE-09]
+  note: 'Non-revendication. Équivalents : C-12.3-68 à -73 (micro-coupure), C-21-25 (limite) ; C-12.3-88 (critère d''interruption < 1 seconde). Renvoi §12.3.'
+- id: C-17.3-07
+  section: '17.3'
+  lines: [2721, 2722]
+  quote: Il ne révoque pas par CRL ni OCSP ; retirer un accès se fait par
+  kind: security-claim
+  modality: is
+  actor: operator
+  summary: Le protocole ne prétend pas révoquer par CRL ni OCSP.
+  refs: []
+  obligations: [ENR-05, ETAT-07]
+  note: 'Non-revendication. La suite de la phrase (retrait par `helios peer remove`) est la clause suivante. Équivalents : C-12.2-14 (révocation d''admission `helios peer remove`), C-12.4-32.'
+- id: C-17.3-08
+  section: '17.3'
+  lines: [2721, 2722]
+  quote: ni OCSP ; retirer un accès se fait par
+  kind: definition
+  modality: is
+  actor: operator
+  summary: Retirer un accès se fait par `helios peer remove`.
+  refs: []
+  obligations: [ETAT-07]
+  note: 'Procédure d''exploitation énoncée comme constat ; équivalents : C-12.2-14, C-12.4-32. Modalité la plus faible retenue (« se fait par », non « doit »). Un autre moyen de retrait (API, fichier) est décrit au préambule (l. 160-162, C-P-100).'
+- id: C-17.3-09
+  section: '17.3'
+  lines: [2723, 2723]
+  quote: Il ne protège pas un poste compromis sous le compte de l'utilisateur.
+  kind: security-claim
+  modality: is
+  actor: adversary
+  summary: Le protocole ne prétend pas protéger un poste compromis sous le compte de l'utilisateur.
+  refs: []
+  obligations: [OBS-05]
+  note: 'Non-revendication. Rapprochement : ligne « vol du fichier d''identité Windows » (C-17.1-28, DPAPI lié au compte), C-15.1-09, C-20.2-35.'
+- id: C-17.3-10
+  section: '17.3'
+  lines: [2724, 2724]
+  quote: Il ne tunnelle pas le DNS du client.
+  kind: security-claim
+  modality: is
+  actor: n/a
+  summary: Le protocole ne prétend pas tunneller le DNS du client.
+  refs: []
+  obligations: []
+  note: Non-revendication. Aucune clause de §1 à §15 ne traite le DNS du client (n'existe qu'ici).
+- id: C-17.3-11
+  section: '17.3'
+  lines: [2725, 2727]
+  quote: Il ne rend pas tous les chemins de rejet strictement constants en temps ; il
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le protocole ne prétend pas rendre tous les chemins de rejet strictement constants en temps.
+  refs: ['5.3']
+  obligations: [OBS-01]
+  note: 'Non-revendication. Équivalent : C-05.3-11 (l''uniformité du code ne prétend pas rendre les chemins de coûts différents strictement constants) ; C-21-57 (limite). Renvoi §5.3 en fin de ligne 2727. Tension : C-05.3-07 (indistinguabilité par le code ou la forme) et la ligne « énumération » (C-17.1-12).'
+- id: C-17.3-12
+  section: '17.3'
+  lines: [2725, 2727]
+  quote: empêche l'identité admise de choisir un autre pair à sonder
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le protocole empêche l'identité admise de choisir un autre pair à sonder.
+  refs: ['5.3']
+  obligations: [OBS-01, IDE-02]
+  note: 'Partie positive de la même phrase. Équivalents : C-05.3-13 (la gateway ne permet pas à une identité admise de choisir le pair qu''elle sonde), C-05.3-14 à -16.'
+- id: C-17.3-13
+  section: '17.3'
+  lines: [2726, 2727]
+  quote: autre pair à sonder et borne le nombre
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le protocole borne le nombre de mesures possibles.
+  refs: ['5.3']
+  obligations: [OBS-01, OBS-03]
+  note: 'Partie positive de la même phrase ; « mesures » : de coût de rejet (suite du même énoncé). Équivalents : C-04.5-05, C-04.5-06 (8 par fenêtre de 60 s, par adresse et par identité admise) ; C-21-57 reprend « le nombre de mesures est borné ».'
+- id: C-18-01
+  section: '18'
+  lines: [2731, 2733]
+  quote: 'La v5 est incompatible sur tous les axes à la fois : ALPN, version applicative,'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'La v5 est incompatible sur tous les axes à la fois : ALPN, version applicative, domaines de signature, format du certificat PQ, algorithme de signature, empreintes admises et format du document d''enrôlement.'
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalents partiels : C-04.5-38, C-04.5-39 (ALPN versionné avec le format filaire ; une modification incompatible incrémente version, domaines et ALPN), C-08.1-03 (le domaine change avec l''algorithme).'
+- id: C-18-02
+  section: '18'
+  lines: [2735, 2737]
+  quote: Il n'y a **pas** de double pile.
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Il n'y a pas de double pile.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Présent normatif « il n''y a pas » retenu en `must-not` (même lecture que « Il n''existe aucun rollback », C-11-03). Aucune clause de §1 à §15 ne l''énonce ; reprise au préambule (« la v4 n''est plus servie », C-P-03) et en §21 (C-21-41 : « aucune double pile Helios »). Le contrat ne dit pas si « double pile » vise le même port seulement : la phrase suivante parle du « même port ».'
+- id: C-18-03
+  section: '18'
+  lines: [2735, 2737]
+  quote: Servir la v4 et la v5 sur le même port
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: Servir la v4 et la v5 sur le même port maintiendrait en vie la fenêtre de rejeu que la v5 existe pour fermer, et doublerait la surface d'attaque du parseur.
+  refs: []
+  obligations: []
+  note: 'Justification de l''absence de double pile. Fenêtre de rejeu de la v4 : voir C-06.1-02.'
+- id: C-18-04
+  section: '18'
+  lines: [2737, 2737]
+  quote: Un ALPN, une version, un chemin.
+  kind: definition
+  modality: is
+  actor: both
+  summary: Un ALPN, une version, un chemin.
+  refs: []
+  obligations: [FIL-01]
+  note: 'Formule de synthèse sans verbe. Équivalents : C-04.5-38, C-04.5-39 (ALPN versionné avec le format filaire).'
+- id: C-18-05
+  section: '18'
+  lines: [2739, 2739]
+  quote: 'Procédure, dans cet ordre :'
+  kind: ordering
+  modality: must
+  actor: operator
+  summary: 'La procédure de migration se fait « dans cet ordre » : les étapes de la liste suivante, dans l''ordre énoncé.'
+  refs: []
+  obligations: [ETAT-09]
+  note: Clause de tête de la procédure (même convention que C-11.2-01). Les rangs sont ceux de la numérotation de la liste ; les actions listées à l'intérieur d'une même étape ne portent aucun ordre propre, sauf celles que « puis » relie (étapes 5 et 7).
+- id: C-18-06
+  section: '18'
+  lines: [2741, 2742]
+  quote: Émettre une nouvelle CA opérateur `CA-PQ` en ML-DSA-87, à côté de l'ancienne,
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 1 : émettre une nouvelle CA opérateur `CA-PQ` en ML-DSA-87, à côté de l''ancienne, dans `~/.helios/certs/internal-ca`.'
+  refs: []
+  obligations: [ENR-01]
+  note: 'Équivalents : C-03.4-13 (certificats signés par `CA-PQ`), C-04.4-03 (CA opérateur PQ à réémettre ; renvoi §18). Le chemin `~/.helios/certs/internal-ca` n''apparaît pas dans §1 à §15.'
+- id: C-18-07
+  section: '18'
+  lines: [2741, 2742]
+  quote: dans `~/.helios/certs/internal-ca`. La CA TLS est inchangée.
+  kind: definition
+  modality: is
+  actor: operator
+  summary: La CA TLS est inchangée.
+  refs: []
+  obligations: []
+  note: 'Définition de `CA-TLS` : C-03.1-01.'
+- id: C-18-08
+  section: '18'
+  lines: [2743, 2744]
+  quote: Avec l'outil v5, préparer sur la gateway l'identité ML-DSA-87 et son
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 2 : avec l''outil v5, préparer sur la gateway l''identité ML-DSA-87 et son certificat lié à la clé WireGuard dans un chemin de staging distinct.'
+  refs: []
+  obligations: [ENR-08]
+  note: 'Équivalents partiels : C-03.4-15 (la gateway génère et scelle sa propre clé ML-DSA-87), C-15.4-03. Le mot « staging » n''apparaît dans aucune clause de §1 à §15 (voir C-18-30).'
+- id: C-18-09
+  section: '18'
+  lines: [2743, 2745]
+  quote: remplacer les fichiers v4 et sans redémarrer le démon. Une reprise imprévue
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: L'étape 2 ne remplace pas les fichiers v4.
+  refs: []
+  obligations: [ETAT-09]
+  note: '« sans remplacer les fichiers v4 et sans redémarrer le démon » : deux négations, deux clauses.'
+- id: C-18-10
+  section: '18'
+  lines: [2743, 2745]
+  quote: remplacer les fichiers v4 et sans redémarrer le démon. Une reprise imprévue
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: L'étape 2 ne redémarre pas le démon.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-18-11
+  section: '18'
+  lines: [2745, 2746]
+  quote: redémarrer le démon. Une reprise imprévue
+  kind: definition
+  modality: is
+  actor: operator
+  summary: Une reprise imprévue de la v4 reste donc possible.
+  refs: []
+  obligations: []
+  note: 'Conséquence, énoncée comme constat. Contraste : C-18-22 (à partir de l''étape 5, les clients v4 sont coupés).'
+- id: C-18-12
+  section: '18'
+  lines: [2746, 2747]
+  quote: de la v4 reste donc possible. Rapatrier le certificat public et vérifier son
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 2 : rapatrier le certificat public et vérifier son empreinte.'
+  refs: []
+  obligations: [ENR-08]
+  note: Aucun ordre entre rapatrier et vérifier n'est écrit autrement que par la suite de l'énoncé.
+- id: C-18-13
+  section: '18'
+  lines: [2747, 2747]
+  quote: empreinte ; aucun profil v5 n'est encore distribué.
+  kind: definition
+  modality: is
+  actor: operator
+  summary: À l'étape 2, aucun profil v5 n'est encore distribué.
+  refs: []
+  obligations: []
+  note: '« encore » : constat d''état de la procédure ; la distribution est à l''étape 6.'
+- id: C-18-14
+  section: '18'
+  lines: [2748, 2751]
+  quote: Produire une invitation v5 par poste, la distribuer, faire confirmer hors
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 3 : produire une invitation v5 par poste, la distribuer, faire confirmer hors bande l''empreinte de la nouvelle CA et recueillir les demandes liées.'
+  refs: ['15.2']
+  obligations: [ENR-01, ENR-02]
+  note: 'Les actions sont listées sans ordre propre. Équivalents : C-15.2-01 à C-15.2-10 (déroulement, invitation, confirmation hors bande : C-15.2-02). Renvoi §15.2.'
+- id: C-18-15
+  section: '18'
+  lines: [2750, 2751]
+  quote: ([§15.2](#152-déroulement)). Cette étape ne coupe rien et peut se faire
+  kind: definition
+  modality: is
+  actor: operator
+  summary: L'étape 3 ne coupe rien.
+  refs: ['15.2']
+  obligations: []
+  note: Contraste avec l'étape 5 (« Tous les clients Helios v4 de cette gateway sont coupés »).
+- id: C-18-16
+  section: '18'
+  lines: [2750, 2751]
+  quote: ([§15.2](#152-déroulement)). Cette étape ne coupe rien et peut se faire
+  kind: requirement
+  modality: may
+  actor: operator
+  summary: L'étape 3 peut se faire pendant que la v4 tourne.
+  refs: ['15.2']
+  obligations: []
+- id: C-18-17
+  section: '18'
+  lines: [2752, 2753]
+  quote: Consommer les invitations, produire les documents `.orion` v5 liés aux
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 4 : consommer les invitations, produire les documents `.orion` v5 liés aux demandes correspondantes.'
+  refs: []
+  obligations: [ENR-02, ENR-04]
+  note: 'Équivalent : C-15.2-69, C-15.2-70 (consommation de l''invitation). Les deux actions sont listées sans ordre propre.'
+- id: C-18-18
+  section: '18'
+  lines: [2752, 2753]
+  quote: demandes correspondantes, sans les distribuer.
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: À l'étape 4, les documents `.orion` v5 ne sont pas distribués.
+  refs: []
+  obligations: []
+  note: La distribution est à l'étape 6.
+- id: C-18-19
+  section: '18'
+  lines: [2754, 2756]
+  quote: Sur la gateway, déployer le binaire v5, promouvoir atomiquement l'identité de
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 5, sur la gateway : déployer le binaire v5 et promouvoir atomiquement l''identité de staging.'
+  refs: []
+  obligations: [ETAT-09, ENR-08]
+  note: 'Aucun ordre entre déployer et promouvoir n''est écrit ; « puis » ne sépare que ces actions de la commande de redémarrage (clause suivante). Outil : `promote-key-negotiation` (C-18-34).'
+- id: C-18-20
+  section: '18'
+  lines: [2755, 2756]
+  quote: staging, puis exécuter `systemctl restart heliosd`. Il charge l'identité
+  kind: ordering
+  modality: must
+  actor: operator
+  summary: 'Étape 5 : exécuter `systemctl restart heliosd` après avoir déployé le binaire v5 et promu l''identité de staging (« puis »).'
+  refs: []
+  obligations: [ETAT-09]
+  note: Le rang « après » vient du mot « puis » de la liste « déployer…, promouvoir…, puis exécuter… » ; le texte ne distingue pas si « puis » suit les deux actions ou la seule dernière.
+- id: C-18-21
+  section: '18'
+  lines: [2755, 2756]
+  quote: staging, puis exécuter `systemctl restart heliosd`. Il charge l'identité
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Il charge l'identité préparée à l'étape 2.
+  refs: []
+  obligations: [ETAT-08]
+  note: '« Il » : sujet non nommé (le démon redémarré ou le binaire déployé). Équivalent : C-15.4-14 (l''identité de la gateway est chargée une fois au démarrage).'
+- id: C-18-22
+  section: '18'
+  lines: [2757, 2758]
+  quote: '**Tous les clients Helios v4 de cette gateway sont coupés à partir de ce'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Tous les clients Helios v4 de cette gateway sont coupés à partir de ce point (l'étape 5).
+  refs: []
+  obligations: []
+  note: Conséquence de l'absence de double pile (C-18-02). Reprise en §21 (C-21-41) et au préambule (l. 3-5).
+- id: C-18-23
+  section: '18'
+  lines: [2758, 2759]
+  quote: point.** Les profils `classic` dirigés vers des hôtes WireGuard génériques
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Les profils `classic` dirigés vers des hôtes WireGuard génériques ne sont ni migrés ni interrompus par cette opération.
+  refs: []
+  obligations: []
+  note: 'Équivalents : C-09-03, C-09-04, C-01-12 ; reprise en §21 (C-21-41).'
+- id: C-18-24
+  section: '18'
+  lines: [2760, 2760]
+  quote: 6. Distribuer les documents `.orion` v5 et les importer.
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 6 : distribuer les documents `.orion` v5 et les importer.'
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent : C-15.3-13 à C-15.3-23 (import et vérification du document).'
+- id: C-18-25
+  section: '18'
+  lines: [2761, 2762]
+  quote: Vérifier qu'aucune admission ne porte plus d'empreinte au format hérité,
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Étape 7 : vérifier qu''aucune admission ne porte plus d''empreinte au format hérité.'
+  refs: []
+  obligations: [ETAT-09, IDE-04]
+  note: 'Équivalent : C-03.4-38 (l''ancienne empreinte `serde_json` n''est plus acceptée, renvoi §19) ; §19 (C-19-22) exige l''audit avant le redémarrage.'
+- id: C-18-26
+  section: '18'
+  lines: [2761, 2762]
+  quote: puis retirer l'acceptation de l'ancienne CA.
+  kind: ordering
+  modality: must
+  actor: operator
+  summary: 'Étape 7 : retirer l''acceptation de l''ancienne CA, après la vérification qu''aucune admission ne porte plus d''empreinte au format hérité (« puis »).'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Voir aussi la dernière règle de §18 : la CA opérateur n''est jamais remplacée à la légère (C-18-37).'
+- id: C-18-27
+  section: '18'
+  lines: [2764, 2764]
+  quote: Les étapes 5 et 6 forment la fenêtre d'indisponibilité.
+  kind: definition
+  modality: is
+  actor: operator
+  summary: Les étapes 5 et 6 forment la fenêtre d'indisponibilité.
+  refs: []
+  obligations: []
+  note: 'Fenêtre reprise en §21 (C-21-41) : « du redémarrage de la gateway à l''import du dernier profil ».'
+- id: C-18-28
+  section: '18'
+  lines: [2764, 2765]
+  quote: d'indisponibilité. Elle dure le temps de
+  kind: definition
+  modality: is
+  actor: operator
+  summary: La fenêtre d'indisponibilité dure le temps de l'import sur chaque poste, pas davantage.
+  refs: []
+  obligations: []
+  note: 'Aucune borne chiffrée. Condition : « les documents de l''étape 4 doivent être prêts » (clause suivante).'
+- id: C-18-29
+  section: '18'
+  lines: [2764, 2766]
+  quote: l'import sur chaque poste, pas davantage, et les documents de l'étape 4 doivent
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Les documents de l'étape 4 doivent être prêts avant que la fenêtre d'indisponibilité ne s'ouvre.
+  refs: []
+  obligations: []
+- id: C-18-30
+  section: '18'
+  lines: [2768, 2771]
+  quote: 'L''outillage v5 expose ces deux gestes séparément :'
+  kind: definition
+  modality: is
+  actor: operator
+  summary: 'L''outillage v5 expose ces deux gestes séparément : `init-key-negotiation --staging-dir <répertoire>` et `promote-key-negotiation --staging-dir <répertoire>`.'
+  refs: []
+  obligations: [ENR-08]
+  note: Aucune de ces deux commandes n'est nommée dans §1 à §15 ; C-15.4-03 cite `heliosd init-key-negotiation` sans `--staging-dir`.
+- id: C-18-31
+  section: '18'
+  lines: [2769, 2770]
+  quote: '`init-key-negotiation --staging-dir <répertoire>` produit et synchronise le lot'
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: '`init-key-negotiation --staging-dir <répertoire>` produit et synchronise le lot.'
+  refs: []
+  obligations: [ENR-08]
+- id: C-18-32
+  section: '18'
+  lines: [2769, 2771]
+  quote: sans toucher à l'identité active ; `promote-key-negotiation --staging-dir
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: '`init-key-negotiation --staging-dir <répertoire>` ne touche pas à l''identité active.'
+  refs: []
+  obligations: [ETAT-09]
+- id: C-18-33
+  section: '18'
+  lines: [2770, 2771]
+  quote: <répertoire>` vérifie à nouveau le lot, remplace atomiquement les fichiers
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: '`promote-key-negotiation --staging-dir <répertoire>` vérifie à nouveau le lot.'
+  refs: []
+  obligations: [ENR-08]
+- id: C-18-34
+  section: '18'
+  lines: [2770, 2772]
+  quote: <répertoire>` vérifie à nouveau le lot, remplace atomiquement les fichiers
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: '`promote-key-negotiation --staging-dir <répertoire>` remplace atomiquement les fichiers publics et scellés.'
+  refs: []
+  obligations: [ENR-08]
+  note: Aucun ordre entre « vérifie à nouveau » et « remplace » n'est écrit autrement que par la suite des verbes.
+- id: C-18-35
+  section: '18'
+  lines: [2771, 2772]
+  quote: publics et scellés, puis synchronise leur répertoire. Aucun script ne reproduit
+  kind: ordering
+  modality: must
+  actor: operator
+  summary: '`promote-key-negotiation` synchronise le répertoire des fichiers publics et scellés après les avoir remplacés (« puis »).'
+  refs: []
+  obligations: [ENR-08]
+- id: C-18-36
+  section: '18'
+  lines: [2771, 2773]
+  quote: publics et scellés, puis synchronise leur répertoire. Aucun script ne reproduit
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: Aucun script ne reproduit ces renommages à la main.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-18-37
+  section: '18'
+  lines: [2775, 2776]
+  quote: 'La CA opérateur n''est jamais remplacée à la légère : la gateway n''en épingle'
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: La CA opérateur n'est jamais remplacée à la légère.
+  refs: []
+  obligations: [ENR-01]
+  note: '« À la légère » : seuil de légèreté non défini. Équivalent partiel : C-03.4-19 (le profil épingle la CA confirmée hors bande).'
+- id: C-18-38
+  section: '18'
+  lines: [2775, 2776]
+  quote: 'La CA opérateur n''est jamais remplacée à la légère : la gateway n''en épingle'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La gateway n'épingle qu'une CA opérateur.
+  refs: []
+  obligations: [ENR-01]
+  note: '« n''en épingle qu''une » : « en » = CA opérateur. Équivalents partiels : C-03.4-19, C-03.4-20 (leaf active et suivante, renvoi hors contrat).'
+- id: C-18-39
+  section: '18'
+  lines: [2776, 2777]
+  quote: qu'une, et une CA fabriquée ailleurs par un script qui ne la trouve pas
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Une CA fabriquée ailleurs par un script qui ne la trouve pas couperait tous les clients admis.
+  refs: []
+  obligations: []
+  note: Justification de la règle précédente.
+- id: C-19-01
+  section: '19'
+  lines: [2781, 2783]
+  quote: La v5 n'embarque aucun calendrier de sécurité dépendant de l'horloge. Sa bascule
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: La v5 n'embarque aucun calendrier de sécurité dépendant de l'horloge.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Rapprochement (sans arbitrage) : C-04.5-18 mentionne un seuil historique de 90 % avant le 2026-10-09 ; C-12.3-04 à C-12.3-10 : échéances de 24 h et d''octets, qui sont des durées et non des dates.'
+- id: C-19-02
+  section: '19'
+  lines: [2781, 2783]
+  quote: est déjà coupante et réémet tous les certificats ; maintenir temporairement des
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La bascule de la v5 est déjà coupante et réémet tous les certificats ; maintenir temporairement des chemins hérités dans le nouveau parseur n'apporterait donc aucune continuité.
+  refs: []
+  obligations: []
+- id: C-19-03
+  section: '19'
+  lines: [2784, 2785]
+  quote: Cette fermeture du parseur v5 ne supprime pas la capacité WireGuard générique
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Cette fermeture du parseur v5 ne supprime pas la capacité WireGuard générique d'Orion, qui demeure un chemin produit distinct.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-09-03, C-01-12.'
+- id: C-19-04
+  section: '19'
+  lines: [2789, 2789]
+  quote: '| empreinte PQ issue de `serde_json` | refus au chargement de `network.toml` |'
+  kind: error
+  modality: must
+  actor: gateway
+  summary: Une empreinte PQ issue de `serde_json` est refusée au chargement de `network.toml`.
+  refs: []
+  obligations: [FIL-01, IDE-04]
+  note: 'Équivalent : C-03.4-38 (renvoi §19).'
+- id: C-19-05
+  section: '19'
+  lines: [2790, 2790]
+  quote: '| `mode = classic`, valeur filaire `0x00` ou valeur réservée dans un message v5 | refus au décodage et à l''admission v5 |'
+  kind: error
+  modality: must
+  actor: both
+  summary: '`mode = classic`, la valeur filaire `0x00` ou une valeur réservée dans un message v5 sont refusés au décodage et à l''admission v5.'
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalents : C-09-02, C-09-06, C-10.2-08 (`0x00` et valeurs autres que `0x01`, `0x02` réservées et refusées).'
+- id: C-19-06
+  section: '19'
+  lines: [2791, 2791]
+  quote: '| profil Orion explicite `type = classic` | accepté comme profil WireGuard générique ; aucun appel au protocole v5 |'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Un profil Orion explicite `type = classic` est accepté comme profil WireGuard générique.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-09-03, C-01-12, C-14-19.'
+- id: C-19-07
+  section: '19'
+  lines: [2791, 2791]
+  quote: '| profil Orion explicite `type = classic` | accepté comme profil WireGuard générique ; aucun appel au protocole v5 |'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Un profil Orion explicite `type = classic` n'appelle pas le protocole v5.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-09-04, C-01-13, C-01-14. Clause scindée de la précédente.'
+- id: C-19-08
+  section: '19'
+  lines: [2792, 2792]
+  quote: '| ancien profil sans bloc `key_negotiation` et sans ancre Helios | importé une fois comme `type = classic`, puis réécrit avec le discriminant explicite |'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Un ancien profil sans bloc `key_negotiation` et sans ancre Helios est importé une fois comme `type = classic`.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents partiels : C-01-19 (l''absence accidentelle du bloc ne transforme jamais un profil Helios en `classic`), C-01-20 (le discriminant est obligatoire après import).'
+- id: C-19-09
+  section: '19'
+  lines: [2792, 2792]
+  quote: '| ancien profil sans bloc `key_negotiation` et sans ancre Helios | importé une fois comme `type = classic`, puis réécrit avec le discriminant explicite |'
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: Un ancien profil sans bloc `key_negotiation` et sans ancre Helios, après son import comme `type = classic`, est réécrit avec le discriminant explicite (« puis »).
+  refs: []
+  obligations: [ETAT-09]
+  note: Clause scindée de la précédente ; le rang « après l'import » vient de « puis ».
+- id: C-19-10
+  section: '19'
+  lines: [2793, 2793]
+  quote: '| profil connu comme Helios dont le bloc `key_negotiation` a disparu | refus comme downgrade ; jamais reclassé automatiquement en `classic` |'
+  kind: error
+  modality: must
+  actor: orion
+  summary: Un profil connu comme Helios dont le bloc `key_negotiation` a disparu est refusé comme downgrade.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent : C-14-15 (supprimer le bloc est traité comme un downgrade et refusé). « Connu comme Helios » : définition dans la clause suivante du tableau (C-19-15).'
+- id: C-19-11
+  section: '19'
+  lines: [2793, 2793]
+  quote: '| profil connu comme Helios dont le bloc `key_negotiation` a disparu | refus comme downgrade ; jamais reclassé automatiquement en `classic` |'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Un profil connu comme Helios dont le bloc `key_negotiation` a disparu n'est jamais reclassé automatiquement en `classic`.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-01-19, C-14-15 à -17. Clause scindée de la précédente.'
+- id: C-19-12
+  section: '19'
+  lines: [2794, 2794]
+  quote: '| certificat PQ v1 / ML-DSA-65 présenté au chemin Helios v5 | refus avant admission |'
+  kind: error
+  modality: must
+  actor: gateway
+  summary: Un certificat PQ v1 / ML-DSA-65 présenté au chemin Helios v5 est refusé avant admission.
+  refs: []
+  obligations: [IDE-04, ETAT-09]
+  note: 'Équivalents partiels : C-08.1-03 (un certificat v1 ML-DSA-65 et un certificat v2 ML-DSA-87 ne produisent pas le même message signé), C-14-25.'
+- id: C-19-13
+  section: '19'
+  lines: [2795, 2795]
+  quote: '| document `.orion` Helios v5 sans invitation et demande liées | brouillon non connectable, jamais importé comme confiance |'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Un document `.orion` Helios v5 sans invitation et demande liées est un brouillon non connectable.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalents : C-15.2-85 (sans correspondance le brouillon s''affiche), C-15.3-15.'
+- id: C-19-14
+  section: '19'
+  lines: [2795, 2795]
+  quote: '| document `.orion` Helios v5 sans invitation et demande liées | brouillon non connectable, jamais importé comme confiance |'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Un document `.orion` Helios v5 sans invitation et demande liées n'est jamais importé comme confiance.
+  refs: []
+  obligations: [ENR-01, ENR-06]
+  note: 'Équivalent : C-15.3-14 (une CA fournie par le seul document n''est jamais une ancre). Clause scindée de la précédente.'
+- id: C-19-15
+  section: '19'
+  lines: [2797, 2799]
+  quote: Un ancien profil est « connu comme Helios » dès qu'il porte ou a porté, sous le
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Un ancien profil est « connu comme Helios » dès qu''il porte ou a porté, sous le même identifiant stable, une ancre de négociation : certificat gateway, identité cliente, port de négociation, empreinte PQ ou plancher.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Un seul des cinq éléments suffit (« ou »). Équivalent partiel : C-14-15 à -17 (profil « déjà enregistré comme Helios », sans définition).'
+- id: C-19-16
+  section: '19'
+  lines: [2799, 2800]
+  quote: fait donc jamais sur la seule absence actuelle d'un champ.
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: La classification ne se fait jamais sur la seule absence actuelle d'un champ.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Sujet : la classification d''un ancien profil (phrase précédente). Équivalent : C-01-19.'
+- id: C-19-17
+  section: '19'
+  lines: [2800, 2802]
+  quote: downgrade par suppression tout en conservant l'import des configurations
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: Cette règle ferme le downgrade par suppression tout en conservant l'import des configurations WireGuard génériques existantes.
+  refs: []
+  obligations: [ETAT-09]
+  note: '« Cette règle » : la définition de « connu comme Helios » et l''interdiction de classer sur l''absence d''un champ.'
+- id: C-19-18
+  section: '19'
+  lines: [2804, 2805]
+  quote: Une admission sans certificat PQ est refusée ;
+  kind: error
+  modality: must
+  actor: gateway
+  summary: Une admission sans certificat PQ est refusée.
+  refs: []
+  obligations: [ENR-05, ETAT-09]
+  note: 'Équivalent : C-14-25 (renvoi §19, lui-même résolu ici), C-14-24.'
+- id: C-19-19
+  section: '19'
+  lines: [2804, 2805]
+  quote: toute nouvelle admission reçoit
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Toute nouvelle admission reçoit `ml_kem` comme plancher.
+  refs: []
+  obligations: [ENR-05, ETAT-09]
+  note: 'Équivalents : C-14-23 (sans exception), C-09.1-17.'
+- id: C-19-20
+  section: '19'
+  lines: [2805, 2806]
+  quote: Le mode `static_psk` reste un mode v5 explicite pour les
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le mode `static_psk` reste un mode v5 explicite pour les déploiements qui possèdent déjà ce secret hors bande.
+  refs: []
+  obligations: [CLE-03]
+  note: 'Équivalents : C-09-01, C-09.1-01 (secret fourni hors bande). Voir C-17.1 ligne « recherche exhaustive sur un PSK statique » (C-17.1-11).'
+- id: C-19-21
+  section: '19'
+  lines: [2805, 2807]
+  quote: déploiements qui possèdent déjà ce secret hors bande, mais aucune admission
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Aucune admission automatique ne choisit le mode `static_psk`.
+  refs: []
+  obligations: [ENR-05, ETAT-09]
+  note: '« le » : le mode `static_psk`. Rapprochement : C-14-23 (toute nouvelle admission reçoit `ml_kem`).'
+- id: C-19-22
+  section: '19'
+  lines: [2809, 2809]
+  quote: 'L''audit du parc Helios est un **prérequis de bascule**, pas une échéance future :'
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: L'audit du parc Helios est un prérequis de bascule, pas une échéance future.
+  refs: []
+  obligations: [ETAT-09]
+  note: '« Prérequis de bascule » : la bascule est le redémarrage v5 (clause suivante).'
+- id: C-19-23
+  section: '19'
+  lines: [2810, 2811]
+  quote: '`helios peer list` doit montrer les invitations consommées, les empreintes'
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: '`helios peer list` doit montrer les invitations consommées, les empreintes v2 et un plancher compatible pour tous les pairs avant le redémarrage v5.'
+  refs: []
+  obligations: [ETAT-09, ENR-04]
+  note: 'Équivalent partiel : C-11.5-29 (`helios peer list` affiche le plancher courant de chaque pair). « Empreintes v2 » : le contrat ne les définit pas dans §19 (voir C-08.1-03 pour les certificats v2).'
+- id: C-20-01
+  section: '20'
+  lines: [2815, 2815]
+  quote: La v4 était prouvée sur ce qui se teste en WSL2 et supposée sur le reste.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: La v4 était prouvée sur ce qui se teste en WSL2 et supposée sur le reste.
+  refs: []
+  obligations: []
+  note: Historique ; la distinction WSL2 / machines cibles est reprise en §20.1 et §20.2.
+- id: C-20-02
+  section: '20'
+  lines: [2815, 2816]
+  quote: ne peut pas être déclarée implémentée sans les essais suivants.
+  kind: prohibition
+  modality: must-not
+  actor: n/a
+  summary: La v5 ne peut pas être déclarée implémentée sans les essais suivants.
+  refs: []
+  obligations: []
+  note: '« Les essais suivants » : ceux de §20.0, §20.1 et §20.2 (la section 20 entière). Voir aussi : « Tous restent obligatoires avant de déclarer la v5 implémentée » (C-20.0-11). Acteur de la déclaration non nommé.'
+- id: C-20.0-01
+  section: '20.0'
+  lines: [2820, 2820]
+  quote: La plupart des essais de ce chapitre valident du code déjà écrit.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La plupart des essais de ce chapitre valident du code déjà écrit.
+  refs: []
+  obligations: []
+- id: C-20.0-02
+  section: '20.0'
+  lines: [2820, 2822]
+  quote: été posé comme préalable à l'écriture du code correspondant, parce qu'il peut
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Un seul essai avait été posé comme préalable à l'écriture du code correspondant, parce qu'il peut invalider une décision de conception plutôt qu'une implémentation.
+  refs: []
+  obligations: [VIE-03]
+  note: '« Avait été posé » : temps du passé ; le verrou est levé par décision du 2026-10-09 (clause suivante du texte, C-20.0-05).'
+- id: C-20.0-03
+  section: '20.0'
+  lines: [2824, 2826]
+  quote: toute la politique de renouvellement de [§12.3](#123-politique-de-renouvellement)
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Verrou « renouvellement à chaud avec trafic actif » (§20.2) : il conditionne toute la politique de renouvellement de §12.3.'
+  refs: ['20.2', '12.3']
+  obligations: [VIE-03]
+  note: 'Colonne « Ce qu''il conditionne » du tableau de verrous (un seul verrou). Essai V1 : C-20.2-07.'
+- id: C-20.0-04
+  section: '20.0'
+  lines: [2824, 2826]
+  quote: bascule vers la reconnexion complète pré-définie en §12.3
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Si l''essai du verrou échoue : bascule vers la reconnexion complète pré-définie en §12.3.'
+  refs: ['20.2', '12.3']
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-92, C-12.3-93 (issue de repli unique : déconnexion puis reconnexion complètes planifiées par Orion à 80 %). Reprise : C-20.0-07, C-21-29.'
+- id: C-20.0-05
+  section: '20.0'
+  lines: [2828, 2829]
+  quote: '**Essai bloquant levé par décision du 2026-10-09'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: L'essai bloquant est levé par décision du 2026-10-09.
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Décision datée. Même énoncé : préambule l. 102-109 (C-P-61), C-12.3-86 (« la mesure ne bloque plus l''écriture du code »).'
+- id: C-20.0-06
+  section: '20.0'
+  lines: [2828, 2829]
+  quote: code de production via l'action manuelle
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: La mesure V1 se fait sur le code de production via l'action manuelle.
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-43 (action manuelle « Renouveler la clé post-quantique »), C-12.3-46, C-12.3-86.'
+- id: C-20.0-07
+  section: '20.0'
+  lines: [2829, 2830]
+  quote: le repli §12.3 reste l'issue si V1
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le repli de §12.3 reste l'issue si V1 échoue.
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-93, C-12.3-95 (supprimer la preuve n''est pas une issue admise).'
+- id: C-20.0-08
+  section: '20.0'
+  lines: [2830, 2832]
+  quote: 'est assumé : le chemin de production'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Le risque que ce verrou couvrait (découvrir un défaut de conception à travers une implémentation qui le masque) est assumé : le chemin de production est écrit d''abord, et la mesure V1 le juge ensuite sur cible.'
+  refs: []
+  obligations: [VIE-03]
+- id: C-20.0-09
+  section: '20.0'
+  lines: [2832, 2834]
+  quote: été exécutée avec un verdict PASS sur chaque critère, le renouvellement en place
+  kind: state
+  modality: is
+  actor: n/a
+  summary: Tant que V1 n'a pas été exécutée avec un verdict PASS sur chaque critère, le renouvellement en place est livré mais non validé.
+  refs: []
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09 (décision citée ; texte non daté autrement). Critère de levée du statut « non validé » : verdict PASS sur chaque critère (critères : C-12.3-87 à C-12.3-90 et C-20.2-07). Même état : préambule (C-P-61), C-21-29.'
+- id: C-20.0-10
+  section: '20.0'
+  lines: [2836, 2836]
+  quote: Aucun autre essai n'est bloquant en ce sens.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Aucun autre essai n'est bloquant en ce sens.
+  refs: []
+  obligations: []
+- id: C-20.0-11
+  section: '20.0'
+  lines: [2836, 2837]
+  quote: Tous restent obligatoires avant de
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: Tous les autres essais restent obligatoires avant de déclarer la v5 implémentée.
+  refs: []
+  obligations: []
+  note: '« Tous » : lu comme les essais de la section 20 hors le verrou levé ; le texte dit « Tous restent obligatoires ». Voir C-20-02.'
+- id: C-20.1-01
+  section: '20.1'
+  lines: [2841, 2841]
+  quote: '- dérivation identique des deux côtés, sur les deux modes ;'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : dérivation identique des deux côtés, sur les deux modes.'
+  refs: []
+  obligations: [CLE-01]
+  note: '« Sur les deux modes » : §10 ne s''applique qu''au mode `ml_kem` (C-10-01) et `static_psk` ne passe jamais par la dérivation (C-10-11) ; voir C-10-02.'
+- id: C-20.1-02
+  section: '20.1'
+  lines: [2842, 2843]
+  quote: refus de `classic`, de `0x00` et de toute valeur de mode réservée dans chaque
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus de `classic`, de `0x00` et de toute valeur de mode réservée dans chaque message, parseur, admission et bloc de profil Helios v5.'
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalents : C-09-02, C-09-06, C-10.2-08, C-19-05.'
+- id: C-20.1-03
+  section: '20.1'
+  lines: [2844, 2846]
+  quote: '- connexion réussie d''un profil Orion `type = classic` à un serveur WireGuard'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : connexion réussie d''un profil Orion `type = classic` à un serveur WireGuard générique, en vérifiant qu''aucun socket QUIC, challenge, certificat de négociation ou plancher v5 n''est utilisé.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-09-03, C-09-04, C-01-13, C-01-14, C-19-06.'
+- id: C-20.1-04
+  section: '20.1'
+  lines: [2847, 2849]
+  quote: '- coexistence d''un profil `classic` et d''un profil Helios vers le même endpoint'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : coexistence d''un profil `classic` et d''un profil Helios vers le même endpoint sous deux identifiants distincts.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-14-19, C-14-20, C-14-22.'
+- id: C-20.1-05
+  section: '20.1'
+  lines: [2847, 2849]
+  quote: sous deux identifiants distincts ; suppression du bloc Helios, changement de
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : suppression du bloc Helios, changement de discriminant ou réutilisation de son identifiant refusés comme downgrade.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-14-15, C-14-16, C-14-17, C-19-10. Scindé de la clause précédente (même puce).'
+- id: C-20.1-06
+  section: '20.1'
+  lines: [2850, 2851]
+  quote: '- import d''un ancien profil WireGuard sans ancre Helios comme `classic`, mais'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : import d''un ancien profil WireGuard sans ancre Helios comme `classic`.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent : C-19-08.'
+- id: C-20.1-07
+  section: '20.1'
+  lines: [2850, 2851]
+  quote: refus de reclasser ainsi un profil qui porte ou a porté une ancre Helios ;
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus de reclasser comme `classic` un profil qui porte ou a porté une ancre Helios.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-19-15, C-01-19. Scindé de la clause précédente (même puce).'
+- id: C-20.1-08
+  section: '20.1'
+  lines: [2852, 2853]
+  quote: '- refus d''un profil `classic` mélangé à un port, certificat, plancher ou autre'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus d''un profil `classic` mélangé à un port, certificat, plancher ou autre champ Helios, sans ignorer silencieusement le champ surnuméraire.'
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalents : C-01-21, C-01-31 (jamais « nettoyé » automatiquement). Moment du refus non dit (README.md §4 point 27).'
+- id: C-20.1-09
+  section: '20.1'
+  lines: [2854, 2854]
+  quote: '- rejet d''un challenge absent, expiré, inconnu, ou déjà consommé ;'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rejet d''un challenge absent, expiré, inconnu, ou déjà consommé.'
+  refs: []
+  obligations: [FRA-01, FRA-02]
+  note: 'Équivalents : C-05.3-06 (`rejected`), C-13-37.'
+- id: C-20.1-10
+  section: '20.1'
+  lines: [2855, 2856]
+  quote: '**duplication de challenge** : deux requêtes concurrentes portant le même'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : duplication de challenge : deux requêtes concurrentes portant le même challenge, une seule acceptée.'
+  refs: []
+  obligations: [FRA-02]
+  note: 'Équivalents : C-06.1-12, C-06.1-13 (consommation atomique sous le même verrou).'
+- id: C-20.1-11
+  section: '20.1'
+  lines: [2857, 2859]
+  quote: '- second `challenge_request`, seconde requête de négociation, message hors'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : second `challenge_request`, seconde requête de négociation, message hors ordre ou second flux : fermeture sans renouveler challenge ni échéance.'
+  refs: []
+  obligations: [FRA-01, OBS-04]
+  note: 'Équivalents : C-04.1-18 (second flux), C-06.1-09 (second `challenge_request`), C-04.5-35 (aucun nouveau challenge ne repousse l''échéance). Code d''erreur non nommé ici (README.md §4 point 4).'
+- id: C-20.1-12
+  section: '20.1'
+  lines: [2860, 2862]
+  quote: '- rétention des permis : 128 connexions lentes sont toutes libérées à leur'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rétention des permis : 128 connexions lentes sont toutes libérées à leur échéance absolue.'
+  refs: []
+  obligations: [OBS-03]
+  note: 'Équivalents : C-04.5-07 (128 négociations simultanées), C-04.5-13 (90 s), C-04.5-34. « Lentes » non défini.'
+- id: C-20.1-13
+  section: '20.1'
+  lines: [2860, 2862]
+  quote: échéance absolue ; un flux de paquets ne la repousse pas ; 0-RTT et reprise
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rétention des permis : un flux de paquets ne repousse pas l''échéance absolue.'
+  refs: []
+  obligations: [OBS-03]
+  note: 'Équivalent : C-04.5-35 (aucun progrès partiel ne repousse l''échéance).'
+- id: C-20.1-14
+  section: '20.1'
+  lines: [2860, 2862]
+  quote: échéance absolue ; un flux de paquets ne la repousse pas ; 0-RTT et reprise
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rétention des permis : 0-RTT et reprise TLS sont refusés.'
+  refs: []
+  obligations: [OBS-03, IDE-01]
+  note: 'Équivalents : C-04.1-04, C-04.1-15, C-13-16.'
+- id: C-20.1-15
+  section: '20.1'
+  lines: [2863, 2865]
+  quote: '- limite réseau : plusieurs adresses d''un même préfixe IPv6 `/64` partagent le'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : limite réseau : plusieurs adresses d''un même préfixe IPv6 `/64` partagent le même budget.'
+  refs: []
+  obligations: [OBS-03]
+  note: 'Équivalent : C-04.5-05 (par IPv4 ou préfixe IPv6 `/64`).'
+- id: C-20.1-16
+  section: '20.1'
+  lines: [2863, 2865]
+  quote: même budget ; après mTLS, plusieurs adresses d'un même pair partagent aussi
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : limite réseau : après mTLS, plusieurs adresses d''un même pair partagent aussi son budget.'
+  refs: []
+  obligations: [OBS-03]
+  note: 'Équivalents : C-04.5-06, C-04.5-36.'
+- id: C-20.1-17
+  section: '20.1'
+  lines: [2866, 2867]
+  quote: '- rejet d''une requête nommant une autre gateway — clé WireGuard, `server_name`'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rejet d''une requête nommant une autre gateway : clé WireGuard, `server_name` ou empreinte de certificat.'
+  refs: []
+  obligations: [AUT-01, FRA-02]
+  note: 'Équivalents : C-13-38 (contrôle 4 de l''Étape 4), C-07.1-17.'
+- id: C-20.1-18
+  section: '20.1'
+  lines: [2868, 2869]
+  quote: '- **rejeu inter-gateway** : deux instances `heliosd` distinctes partageant la'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rejeu inter-gateway : deux instances `heliosd` distinctes partageant la même `CA-PQ` ; une requête authentique pour l''une est refusée par l''autre.'
+  refs: []
+  obligations: [FRA-02, AUT-01]
+  note: 'Équivalent : C-07.1-17.'
+- id: C-20.1-19
+  section: '20.1'
+  lines: [2870, 2872]
+  quote: '- engagement `static_psk` : deux négociations avec le même PSK produisent deux'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : engagement `static_psk` : deux négociations avec le même PSK produisent deux engagements différents.'
+  refs: []
+  obligations: [CLE-03]
+  note: 'Équivalents : C-09.1-09, C-09.1-12.'
+- id: C-20.1-20
+  section: '20.1'
+  lines: [2870, 2872]
+  quote: engagements différents ; un engagement d'une transaction est refusé dans une
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : engagement `static_psk` : un engagement d''une transaction est refusé dans une autre.'
+  refs: []
+  obligations: [CLE-03]
+  note: 'Équivalent : C-09.1-09 (l''engagement lie `transaction_id`).'
+- id: C-20.1-21
+  section: '20.1'
+  lines: [2873, 2873]
+  quote: '- refus d''un PSK statique dont la longueur décodée n''est pas 32 ;'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus d''un PSK statique dont la longueur décodée n''est pas 32.'
+  refs: []
+  obligations: [CLE-03, FIL-01]
+  note: 'Équivalent : C-09.1-02.'
+- id: C-20.1-22
+  section: '20.1'
+  lines: [2874, 2876]
+  quote: '- refus de clés ML-KEM de 1568 octets qui échouent au contrôle d''entrée FIPS'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus de clés ML-KEM de 1568 octets qui échouent au contrôle d''entrée FIPS 203.'
+  refs: []
+  obligations: [FIL-01, OBS-05]
+  note: 'Équivalents : C-07.1-12, C-04.2-14 à C-04.2-17.'
+- id: C-20.1-23
+  section: '20.1'
+  lines: [2874, 2876]
+  quote: 203, de ciphertexts non valides et des représentations base64/hex non
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus de ciphertexts non valides.'
+  refs: []
+  obligations: [FIL-01, OBS-05]
+  note: 'Équivalent : C-04.2-15. Énumération « refus de A, de B et des C » : trois refus, trois clauses (A, B, C).'
+- id: C-20.1-24
+  section: '20.1'
+  lines: [2874, 2876]
+  quote: 203, de ciphertexts non valides et des représentations base64/hex non
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : refus des représentations base64/hex non canoniques.'
+  refs: []
+  obligations: [FIL-01]
+  note: 'Équivalents : C-04.1-22, C-04.1-26 (README.md §4 points 2 et 3 : code d''erreur non nommé).'
+- id: C-20.1-25
+  section: '20.1'
+  lines: [2877, 2879]
+  quote: '- chaque certificat et message ML-DSA-87 accepté avec le `ctx` exact de §8,'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : chaque certificat et message ML-DSA-87 est accepté avec le `ctx` exact de §8.'
+  refs: ['8']
+  obligations: [FIL-02, IDE-04]
+  note: 'Équivalents : C-08-22 et la table `ctx` de §8 (C-08-18 à -21).'
+- id: C-20.1-26
+  section: '20.1'
+  lines: [2877, 2879]
+  quote: puis refusé avec `ctx = ""`, le contexte d'un autre type, un NUL final ou
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : chaque certificat et message ML-DSA-87 est refusé avec `ctx = ""`, le contexte d''un autre type, un NUL final ou HashML-DSA, y compris sous une signature `CA-PQ` cryptographiquement valide.'
+  refs: ['8']
+  obligations: [FIL-02, IDE-04]
+  note: '« puis refusé » : le texte ne dit pas si l''ordre accepté/refusé est un ordre d''essai. Équivalents : C-08-22 ; préambule l. 74-79 (C-P-33).'
+- id: C-20.1-27
+  section: '20.1'
+  lines: [2880, 2886]
+  quote: '- l''un des deux mécanismes DRBG autorisés, fourni par la bibliothèque'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : le mécanisme DRBG est l''un des deux mécanismes autorisés, fourni par la bibliothèque cryptographique.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalents : C-04.3-04, C-04.3-09. Les puces de l''essai DRBG sont énumérées par une seule phrase : sujet « le mécanisme » sous-entendu pour les clauses suivantes.'
+- id: C-20.1-28
+  section: '20.1'
+  lines: [2880, 2882]
+  quote: cryptographique, refusant toute sortie après échec de la source plateforme ou
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : le mécanisme DRBG refuse toute sortie après échec de la source plateforme ou du reseed.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalents : C-04.3-20, C-04.3-36, C-04.3-32.'
+- id: C-20.1-29
+  section: '20.1'
+  lines: [2880, 2882]
+  quote: du reseed, avec au plus `2^20` appels entre deux apports d'entropie,
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : le mécanisme DRBG effectue au plus `2^20` appels entre deux apports d''entropie.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent : C-04.3-23. Valeur divergente : le préambule cite un reseed toutes les 4096 générations (C-P-47).'
+- id: C-20.1-30
+  section: '20.1'
+  lines: [2880, 2883]
+  quote: du reseed, avec au plus `2^20` appels entre deux apports d'entropie,
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : le mécanisme DRBG fait une réinstanciation ou un reseed dans l''enfant après fork.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalents : C-04.3-28, C-04.3-34.'
+- id: C-20.1-31
+  section: '20.1'
+  lines: [2880, 2884]
+  quote: réinstanciation ou reseed dans l'enfant après fork, et aucun octet partiel
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : le mécanisme DRBG ne rend aucun octet partiel en erreur.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalent : C-04.3-33 (aucune sortie partielle).'
+- id: C-20.1-32
+  section: '20.1'
+  lines: [2880, 2885]
+  quote: rendu en erreur ; fournisseur absent, CTR-DRBG ni dérivé ni semé en pleine
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : fournisseur absent : refusé.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent : C-04.3-19 (erreur de démarrage).'
+- id: C-20.1-33
+  section: '20.1'
+  lines: [2880, 2885]
+  quote: rendu en erreur ; fournisseur absent, CTR-DRBG ni dérivé ni semé en pleine
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : CTR-DRBG ni dérivé ni semé en pleine entropie : refusé.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalents : C-04.3-06, C-04.3-07, C-04.3-37 (deux instanciations acceptables : avec fonction de dérivation, ou avec entropie pleine d''un `seedlen`). « ni… ni » : le texte ne dit pas si l''absence d''un seul des deux suffit au refus ; aucune des deux instanciations acceptables n''est un CTR-DRBG « ni dérivé ni semé en pleine entropie ».'
+- id: C-20.1-34
+  section: '20.1'
+  lines: [2880, 2886]
+  quote: entropie, et DRBG applicatif maison refusés ; une valeur nulle filtrée ne
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : DRBG applicatif maison : refusé.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalents : C-04.3-09, C-04.3-33, C-04.3-39.'
+- id: C-20.1-35
+  section: '20.1'
+  lines: [2880, 2886]
+  quote: entropie, et DRBG applicatif maison refusés ; une valeur nulle filtrée ne
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : une valeur nulle filtrée ne compte jamais comme un succès du générateur.'
+  refs: []
+  obligations: [CLE-04]
+  note: 'Équivalents : C-04.3-30, C-04.3-31 (un générateur défaillant n''a pas le droit de produire puis filtrer la valeur).'
+- id: C-20.1-36
+  section: '20.1'
+  lines: [2887, 2888]
+  quote: '- horodatages `0`, `u64::MAX`, juste dans et juste hors de la fenêtre : aucun'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : horodatages `0`, `u64::MAX`, juste dans et juste hors de la fenêtre : aucun overflow ni panic, résultat déterministe.'
+  refs: []
+  obligations: [FRA-04]
+  note: 'Équivalents : C-13-35, C-13-36, C-17.2 (C-17.1-09).'
+- id: C-20.1-37
+  section: '20.1'
+  lines: [2889, 2889]
+  quote: '- `confirmation_timeout_secs` hors de `[1, 45]` refusé par Orion, même signé ;'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `confirmation_timeout_secs` hors de `[1, 45]` refusé par Orion, même signé.'
+  refs: []
+  obligations: [FIL-03]
+  note: 'Équivalents : C-07.2-14, C-07.2-15 ; tension C-07.2-10 (« strictement positif », README.md §4 point 1).'
+- id: C-20.1-38
+  section: '20.1'
+  lines: [2890, 2891]
+  quote: '- `psk_lifetime_secs` différent de `86400` en `ml_kem` ou de `0` en'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `psk_lifetime_secs` différent de `86400` en `ml_kem` ou de `0` en `static_psk` refusé par Orion, même signé.'
+  refs: []
+  obligations: [FIL-03]
+  note: 'Équivalents : C-07.2-11, C-07.2-16.'
+- id: C-20.1-39
+  section: '20.1'
+  lines: [2892, 2893]
+  quote: '- uniformité des codes d''erreur : chaque cause de refus produit exactement'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : uniformité des codes d''erreur : chaque cause de refus produit exactement `rejected` sur le fil.'
+  refs: []
+  obligations: [OBS-01]
+  note: 'Équivalent : C-05.3-06. Tension : C-05.3-03 (`protocol` avant authentification) et C-13-51 (« unique `rejected` ») : README.md §4 points 3 et 4, README-11-15.md §4 point 17.'
+- id: C-20.1-40
+  section: '20.1'
+  lines: [2892, 2893]
+  quote: '`rejected` sur le fil, ferme la connexion et garde un motif distinct au journal ;'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : uniformité des codes d''erreur : chaque cause de refus ferme la connexion.'
+  refs: []
+  obligations: [OBS-01]
+  note: 'Équivalent : C-05.3-12.'
+- id: C-20.1-41
+  section: '20.1'
+  lines: [2892, 2893]
+  quote: '`rejected` sur le fil, ferme la connexion et garde un motif distinct au journal ;'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : uniformité des codes d''erreur : chaque cause de refus garde un motif distinct au journal.'
+  refs: []
+  obligations: [OBS-01]
+  note: 'Équivalent : C-05.3-09.'
+- id: C-20.1-42
+  section: '20.1'
+  lines: [2894, 2895]
+  quote: '- une identité TLS admise ne peut demander ni mesurer le traitement d''une'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : une identité TLS admise ne peut demander ni mesurer le traitement d''une autre clé WireGuard.'
+  refs: []
+  obligations: [OBS-01, IDE-02]
+  note: 'Équivalents : C-05.3-13, C-05.3-14, C-05.3-16.'
+- id: C-20.1-43
+  section: '20.1'
+  lines: [2896, 2897]
+  quote: '- admission, chargement et hot-reload refusent une empreinte TLS ou PQ déjà'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : admission, chargement et hot-reload refusent une empreinte TLS ou PQ déjà liée à une autre clé WireGuard.'
+  refs: []
+  obligations: [IDE-02]
+  note: 'Équivalents : C-03.3-06, C-03.3-07 (unicité des empreintes et refus des doublons), C-22-15 (admission : unicité des empreintes TLS/PQ).'
+- id: C-20.1-44
+  section: '20.1'
+  lines: [2898, 2899]
+  quote: '- rollback avant commit sur chacune des causes de'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : rollback avant commit sur chacune des causes de §11.3.'
+  refs: ['11.3']
+  obligations: [ETAT-05]
+  note: 'Équivalents : C-11.3-02 à C-11.3-11 (causes de rollback).'
+- id: C-20.1-45
+  section: '20.1'
+  lines: [2900, 2901]
+  quote: '- **fausse confirmation** : un client possédant TLS et ML-DSA mais incapable de'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : fausse confirmation : un client possédant TLS et ML-DSA mais incapable de faire progresser le handshake WireGuard ne commit pas.'
+  refs: []
+  obligations: [AUT-03, ETAT-03]
+  note: 'Équivalent : C-13-93 (une identité TLS/ML-DSA privée de la clé WireGuard ne peut jamais committer ni relever le plancher).'
+- id: C-20.1-46
+  section: '20.1'
+  lines: [2900, 2902]
+  quote: faire progresser le handshake WireGuard ne commit pas, ne relève pas le
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : fausse confirmation : le même client ne relève pas le plancher.'
+  refs: []
+  obligations: [ETAT-04, ETAT-03]
+  note: 'Équivalent : C-13-93.'
+- id: C-20.1-47
+  section: '20.1'
+  lines: [2900, 2902]
+  quote: plancher, rollbacke et entre en repos dix secondes ;
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : fausse confirmation : le même client rollbacke.'
+  refs: []
+  obligations: [ETAT-05]
+  note: 'Équivalents : C-11.3-02 à C-11.3-11.'
+- id: C-20.1-48
+  section: '20.1'
+  lines: [2900, 2902]
+  quote: plancher, rollbacke et entre en repos dix secondes ;
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : fausse confirmation : le même client entre en repos dix secondes.'
+  refs: []
+  obligations: [ETAT-05]
+  note: 'Équivalents : C-04.5-15, C-04.5-37, C-11.3-14.'
+- id: C-20.1-49
+  section: '20.1'
+  lines: [2903, 2905]
+  quote: '- **preuve bilatérale** : la confirmation cliente sans progression de'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : preuve bilatérale : la confirmation cliente sans progression de l''observation gateway échoue.'
+  refs: []
+  obligations: [AUT-03]
+  note: 'Équivalents : C-13-89, C-11.2-15.'
+- id: C-20.1-50
+  section: '20.1'
+  lines: [2903, 2905]
+  quote: l'observation gateway échoue, et réciproquement le client n'envoie pas de
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : preuve bilatérale : réciproquement, le client n''envoie pas de confirmation sans sa propre progression.'
+  refs: []
+  obligations: [AUT-03]
+  note: 'Équivalents : C-13-87, C-12.3-64.'
+- id: C-20.1-51
+  section: '20.1'
+  lines: [2906, 2908]
+  quote: '- **matrice de courses générationnelles** : `preparing` en concurrence avec'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : matrice de courses générationnelles : `preparing` en concurrence avec un `release` dans le tunnel, timeout, échéance, récupération, hot-reload et `peer remove`.'
+  refs: ['11.1']
+  obligations: [ETAT-01, ETAT-07]
+  note: 'Équivalents : C-11.1-29 (liste des opérations passant par le sérialiseur), C-11.1-33 à -47 (priorités).'
+- id: C-20.1-52
+  section: '20.1'
+  lines: [2906, 2908]
+  quote: hot-reload et `peer remove`. Le résultat respecte les priorités de §11.1 ; un
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : matrice de courses générationnelles : le résultat respecte les priorités de §11.1.'
+  refs: ['11.1']
+  obligations: [ETAT-01, ETAT-07]
+  note: 'Équivalents : C-11.1-33 à -47.'
+- id: C-20.1-53
+  section: '20.1'
+  lines: [2906, 2910]
+  quote: callback obsolète ne touche jamais le backend et une révocation n'est jamais
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : matrice de courses générationnelles : un callback obsolète ne touche jamais le backend.'
+  refs: ['11.1']
+  obligations: [ETAT-01, ETAT-07]
+  note: 'Équivalent : C-11.1-46 (rollback sous génération et transaction courantes, sinon no-op).'
+- id: C-20.1-54
+  section: '20.1'
+  lines: [2906, 2910]
+  quote: callback obsolète ne touche jamais le backend et une révocation n'est jamais
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : matrice de courses générationnelles : une révocation n''est jamais annulée par rollback.'
+  refs: ['11.1']
+  obligations: [ETAT-07]
+  note: 'Équivalents : C-11.1-24 (`revoked` terminal), C-11.1-37 (priorité 1).'
+- id: C-20.1-55
+  section: '20.1'
+  lines: [2911, 2912]
+  quote: '- **absence de rollback après signature du commit** : une erreur d''envoi laisse'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : absence de rollback après signature du commit : une erreur d''envoi laisse le slot posé.'
+  refs: []
+  obligations: [ETAT-06]
+  note: 'Équivalents : C-11-02, C-11-03, C-11.2-24, C-11.2-25 ; ambiguïté d''« émission » : README-11-15.md §4 point 37.'
+- id: C-20.1-56
+  section: '20.1'
+  lines: [2913, 2914]
+  quote: '- **perte de la réponse et perte du commit** : le client renégocie, le'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : perte de la réponse et perte du commit : le client renégocie, le remplacement atomique remet les bouts en phase.'
+  refs: []
+  obligations: [ETAT-06, VIE-07]
+  note: 'Équivalents : C-11.4-06 à C-11.4-10, C-11.5-11, C-11.5-12, C-12.2-42.'
+- id: C-20.1-57
+  section: '20.1'
+  lines: [2915, 2917]
+  quote: '- **divergence après perte du commit**, cas par cas de'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : divergence après perte du commit, cas par cas de §11.5 : les deux PSK sont identiques.'
+  refs: ['11.5']
+  obligations: [ETAT-06]
+  note: 'Équivalent : C-11.5-03 à C-11.5-07 (table des états après perte). Énumération : quatre constats et un test de journal ; une clause chacun.'
+- id: C-20.1-58
+  section: '20.1'
+  lines: [2915, 2918]
+  quote: identiques, le plancher gateway est monté, Orion compte l'échec, et la
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : divergence après perte du commit : le plancher gateway est monté.'
+  refs: ['11.5']
+  obligations: [ETAT-04, ETAT-06]
+  note: 'Équivalent : C-11.5-05, C-11.5-20.'
+- id: C-20.1-59
+  section: '20.1'
+  lines: [2915, 2918]
+  quote: identiques, le plancher gateway est monté, Orion compte l'échec, et la
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : divergence après perte du commit : Orion compte l''échec.'
+  refs: ['11.5']
+  obligations: [ETAT-06]
+  note: 'Équivalent : C-11.5-20 (le plancher monte pour une session qu''Orion compte comme échouée).'
+- id: C-20.1-60
+  section: '20.1'
+  lines: [2915, 2918]
+  quote: identiques, le plancher gateway est monté, Orion compte l'échec, et la
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : divergence après perte du commit : la renégociation converge.'
+  refs: ['11.5']
+  obligations: [ETAT-06, VIE-07]
+  note: 'Équivalents : C-11.4-06 à C-11.4-10, C-12.2-42.'
+- id: C-20.1-61
+  section: '20.1'
+  lines: [2915, 2919]
+  quote: renégociation converge ; un test vérifie aussi que le journal gateway nomme
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : un test vérifie que le journal gateway nomme côte à côte l''élévation du plancher et l''échec d''envoi du commit.'
+  refs: ['11.5']
+  obligations: [ETAT-06, CLE-05]
+  note: 'Équivalents : C-11.5-27, C-11.5-28.'
+- id: C-20.1-62
+  section: '20.1'
+  lines: [2920, 2922]
+  quote: '- **plancher monté puis mode client abaissé** : la connexion suivante est'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : plancher monté puis mode client abaissé : la connexion suivante est refusée par `rejected`.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent : C-11.5-21.'
+- id: C-20.1-63
+  section: '20.1'
+  lines: [2920, 2922]
+  quote: refusée par `rejected`, et `helios peer list` expose le plancher qui
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : plancher monté puis mode client abaissé : `helios peer list` expose le plancher qui l''explique.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent : C-11.5-29.'
+- id: C-20.1-64
+  section: '20.1'
+  lines: [2923, 2924]
+  quote: '- **redémarrage de `heliosd` au milieu d''une négociation**, et séparément'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : essai de redémarrage de `heliosd` au milieu d''une négociation.'
+  refs: []
+  obligations: [ETAT-08]
+  note: 'Équivalent : C-12.5-04. Le résultat attendu de ce cas n''est pas écrit dans la puce ; seul le second cas (après le commit) donne ses attentes.'
+- id: C-20.1-65
+  section: '20.1'
+  lines: [2923, 2924]
+  quote: '**après le commit** : dans le second cas, tous les slots négociés doivent être'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : essai de redémarrage de `heliosd` séparément, après le commit.'
+  refs: []
+  obligations: [ETAT-08]
+- id: C-20.1-66
+  section: '20.1'
+  lines: [2923, 2925]
+  quote: '**après le commit** : dans le second cas, tous les slots négociés doivent être'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : redémarrage après le commit : tous les slots négociés doivent être vides au retour.'
+  refs: []
+  obligations: [ETAT-08]
+  note: 'Équivalents : C-12.5-04, C-11.1-06.'
+- id: C-20.1-67
+  section: '20.1'
+  lines: [2923, 2926]
+  quote: vides au retour, l'état ne doit pas prétendre le contraire, et l'événement
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : redémarrage après le commit : l''état ne doit pas prétendre le contraire.'
+  refs: []
+  obligations: [ETAT-08]
+- id: C-20.1-68
+  section: '20.1'
+  lines: [2923, 2926]
+  quote: vides au retour, l'état ne doit pas prétendre le contraire, et l'événement
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : redémarrage après le commit : l''événement doit être journalisé.'
+  refs: []
+  obligations: [ETAT-08]
+  note: Aucune clause de §11 à §15 ne prescrit ce journal (C-12.5-01 à C-12.5-33 n'en parlent pas).
+- id: C-20.1-69
+  section: '20.1'
+  lines: [2927, 2930]
+  quote: '- **renégociation Orion sur vieillissement du handshake** : simulée par un'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : simulée par un backend dont l''âge de handshake est piloté.'
+  refs: []
+  obligations: [VIE-07]
+- id: C-20.1-70
+  section: '20.1'
+  lines: [2927, 2928]
+  quote: backend dont l'âge de handshake est piloté, elle se déclenche à 150 s, reste
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : elle se déclenche à 150 s.'
+  refs: []
+  obligations: [VIE-07]
+  note: 'Équivalents : C-04.5-24, C-12.3-33, C-12.5-13.'
+- id: C-20.1-71
+  section: '20.1'
+  lines: [2927, 2929]
+  quote: bornée à trois tentatives et journalise la cause comme vieillissement, non
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : elle reste bornée à trois tentatives.'
+  refs: []
+  obligations: [VIE-07]
+  note: 'Équivalent : C-12.5-17 (README-11-15.md §4 points 1 et 2).'
+- id: C-20.1-72
+  section: '20.1'
+  lines: [2927, 2930]
+  quote: bornée à trois tentatives et journalise la cause comme vieillissement, non
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : elle journalise la cause comme vieillissement, non comme échec de négociation.'
+  refs: []
+  obligations: [VIE-07, CLE-05]
+  note: 'Équivalent : C-12.5-16.'
+- id: C-20.1-73
+  section: '20.1'
+  lines: [2931, 2933]
+  quote: '- **récupération gateway sur vieillissement du handshake** : déclenchée à 300 s,'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : récupération gateway sur vieillissement du handshake : déclenchée à 300 s.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-04.5-25, C-12.4-07.'
+- id: C-20.1-74
+  section: '20.1'
+  lines: [2931, 2933]
+  quote: jamais avant, et sans jamais confondre son seuil avec les 150 s de
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : récupération gateway sur vieillissement du handshake : jamais avant 300 s.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalent : C-12.4-23.'
+- id: C-20.1-75
+  section: '20.1'
+  lines: [2931, 2933]
+  quote: jamais avant, et sans jamais confondre son seuil avec les 150 s de
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : récupération gateway sur vieillissement du handshake : sans jamais confondre son seuil avec les 150 s de `HANDSHAKE_STALE_AFTER_SECS` qui décident de l''état du tunnel.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.4-19, C-12.4-20, C-12.4-22, C-04.5-29, C-04.5-30.'
+- id: C-20.1-76
+  section: '20.1'
+  lines: [2934, 2937]
+  quote: '- **keep-alive garanti par la gateway** : l''admission d''un pair négocié écrit un'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : keep-alive garanti par la gateway : l''admission d''un pair négocié écrit un intervalle non nul.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.1-25, C-12.1-26.'
+- id: C-20.1-77
+  section: '20.1'
+  lines: [2934, 2935]
+  quote: intervalle non nul, un `0` explicite est refusé, et le chargement comme la
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : keep-alive garanti par la gateway : un `0` explicite est refusé.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalent : C-12.1-27.'
+- id: C-20.1-78
+  section: '20.1'
+  lines: [2934, 2937]
+  quote: intervalle non nul, un `0` explicite est refusé, et le chargement comme la
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : keep-alive garanti par la gateway : le chargement comme la relecture à chaud d''un `network.toml` portant un pair négocié sans keep-alive échouent en nommant le pair.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.1-28, C-12.1-29, C-12.4-18. Ce texte dit que la relecture à chaud échoue : résout le point 22 de README-11-15.md §4 (résultat d''une relecture à chaud non dit) ; comparer C-09.1-03.'
+- id: C-20.1-79
+  section: '20.1'
+  lines: [2938, 2942]
+  quote: '- `release` en `ml_kem` sur l''API interne : corps refusé au-delà de 32 Kio,'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : corps refusé au-delà de 32 Kio.'
+  refs: []
+  obligations: [VIE-04, OBS-04]
+  note: 'Équivalents : C-07.5-11, C-07.5-38. Énumération : sept contrôles ; une clause chacun.'
+- id: C-20.1-80
+  section: '20.1'
+  lines: [2938, 2939]
+  quote: source inconnue refusée avant ML-DSA, VIP liée à un autre pair refusée, clé
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : source inconnue refusée avant ML-DSA.'
+  refs: []
+  obligations: [VIE-04]
+  note: 'Équivalents : C-07.5-14, C-07.5-44.'
+- id: C-20.1-81
+  section: '20.1'
+  lines: [2938, 2940]
+  quote: source inconnue refusée avant ML-DSA, VIP liée à un autre pair refusée, clé
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : VIP liée à un autre pair refusée.'
+  refs: []
+  obligations: [VIE-04]
+  note: 'Équivalent : C-07.5-16.'
+- id: C-20.1-82
+  section: '20.1'
+  lines: [2938, 2940]
+  quote: source inconnue refusée avant ML-DSA, VIP liée à un autre pair refusée, clé
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : clé gateway différente refusée.'
+  refs: []
+  obligations: [VIE-04]
+  note: 'Équivalent : C-07.5-17.'
+- id: C-20.1-83
+  section: '20.1'
+  lines: [2938, 2941]
+  quote: gateway différente refusée, signature invalide refusée, retrait effectif du
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : signature invalide refusée.'
+  refs: []
+  obligations: [VIE-04]
+  note: 'Équivalent : C-07.5-18.'
+- id: C-20.1-84
+  section: '20.1'
+  lines: [2938, 2941]
+  quote: gateway différente refusée, signature invalide refusée, retrait effectif du
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : retrait effectif du propriétaire `committed`.'
+  refs: []
+  obligations: [VIE-04]
+  note: 'Équivalent : C-07.5-22.'
+- id: C-20.1-85
+  section: '20.1'
+  lines: [2938, 2942]
+  quote: propriétaire `committed`, idempotence et no-op pour un identifiant périmé,
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : idempotence et no-op pour un identifiant périmé, un slot statique ou un état `preparing`.'
+  refs: []
+  obligations: [VIE-04, ETAT-01]
+  note: 'Équivalent : C-07.5-23.'
+- id: C-20.1-86
+  section: '20.1'
+  lines: [2943, 2944]
+  quote: '- déconnexion Orion : aucun socket QUIC nouveau, tentative HTTP bornée à deux'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : déconnexion Orion : aucun socket QUIC nouveau.'
+  refs: []
+  obligations: [VIE-05]
+  note: 'Équivalents : C-06.1-16, C-04.5-40.'
+- id: C-20.1-87
+  section: '20.1'
+  lines: [2943, 2944]
+  quote: '- déconnexion Orion : aucun socket QUIC nouveau, tentative HTTP bornée à deux'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : déconnexion Orion : tentative HTTP bornée à deux secondes avant `down()`.'
+  refs: []
+  obligations: [VIE-05]
+  note: 'Équivalents : C-12.2-21, C-07.5-29, C-12.2-19.'
+- id: C-20.1-88
+  section: '20.1'
+  lines: [2943, 2944]
+  quote: secondes avant `down()`, puis démontage et zéroïsation même sans réponse ;
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : déconnexion Orion : puis démontage et zéroïsation même sans réponse (le « puis » suit la tentative HTTP).'
+  refs: []
+  obligations: [VIE-05, CLE-05]
+  note: 'Ordre entre démontage et zéroïsation non établi : README-11-15.md §4 point 36 ; C-07.5-31, C-12.2-19, C-12.2-20.'
+- id: C-20.1-89
+  section: '20.1'
+  lines: [2945, 2947]
+  quote: '- durée de vie du PSK : renouvellement déclenché à 80 % de la durée ou du'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : durée de vie du PSK : renouvellement déclenché à 80 % de la durée ou du plafond de 100 Gio.'
+  refs: []
+  obligations: [VIE-03]
+  note: 'Équivalents : C-04.5-18, C-12.3-07, C-12.3-08.'
+- id: C-20.1-90
+  section: '20.1'
+  lines: [2945, 2947]
+  quote: plafond de 100 Gio, retrait ferme à 24 h ou 100 Gio, sans extension après
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : durée de vie du PSK : retrait ferme à 24 h ou 100 Gio.'
+  refs: []
+  obligations: [VIE-03]
+  note: 'Équivalents : C-04.5-19, C-12.3-09.'
+- id: C-20.1-91
+  section: '20.1'
+  lines: [2945, 2947]
+  quote: plafond de 100 Gio, retrait ferme à 24 h ou 100 Gio, sans extension après
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : durée de vie du PSK : sans extension après recul d''horloge ou suspension simulée.'
+  refs: []
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-22 à -26 (horloges monotone et murale), VIE-03 (suspension, recul d''horloge).'
+- id: C-20.1-92
+  section: '20.1'
+  lines: [2948, 2949]
+  quote: '- enrôlement : invitation expirée, rejouée, révoquée, ciblant une autre gateway'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : enrôlement : invitation expirée, rejouée, révoquée, ciblant une autre gateway ou déjà consommée refusée.'
+  refs: []
+  obligations: [ENR-02, ENR-04]
+  note: 'Équivalents : C-15.2-64 à C-15.2-74 (traitement, consommation), C-15.2-29 à C-15.2-34 (registre).'
+- id: C-20.1-93
+  section: '20.1'
+  lines: [2948, 2949]
+  quote: ou déjà consommée refusée ; `allow_readmission` exigé après révocation ;
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : enrôlement : `allow_readmission` exigé après révocation.'
+  refs: []
+  obligations: [ENR-05]
+  note: 'Équivalent : C-15.2-25 (`allow_readmission`, vrai seulement sur choix explicite).'
+- id: C-20.1-94
+  section: '20.1'
+  lines: [2950, 2951]
+  quote: '- preuve de possession WireGuard fausse ou secret X25519 nul refusés ; CSR et'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : preuve de possession WireGuard fausse ou secret X25519 nul refusés.'
+  refs: []
+  obligations: [ENR-03]
+  note: 'Équivalent : C-15.2-57 (résultat X25519 nul refusé par Orion).'
+- id: C-20.1-95
+  section: '20.1'
+  lines: [2950, 2951]
+  quote: auto-signature ML-DSA doivent lier les trois mêmes clés ;
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : CSR et auto-signature ML-DSA doivent lier les trois mêmes clés.'
+  refs: []
+  obligations: [ENR-03]
+  note: 'Équivalents : C-15.2-43 à C-15.2-50 (contenu de la demande), C-15.3-02.'
+- id: C-20.1-96
+  section: '20.1'
+  lines: [2952, 2953]
+  quote: '- document `.orion` substitué, signé par une CA apportée seulement par lui-même,'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : document `.orion` substitué, signé par une CA apportée seulement par lui-même, lié à une autre demande ou modifié après JCS refusé.'
+  refs: []
+  obligations: [ENR-06, ENR-01]
+  note: 'Équivalents : C-15.3-13 à -16. Énumération de quatre cas de refus ; une clause.'
+- id: C-20.1-97
+  section: '20.1'
+  lines: [2954, 2955]
+  quote: '- matrice complète de rotation gateway, client, `CA-PQ`, `CA-TLS` et révocation'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : matrice complète de rotation gateway, client, `CA-PQ`, `CA-TLS` et révocation urgente définie au §14 de la spécification dédiée.'
+  refs: ['14']
+  obligations: []
+  note: Le renvoi « §14 » vise `ROTATION-CERTIFICATS.md`, non le §14 de ce contrat (refs calculé mécaniquement). Fichier non lu.
+- id: C-20.1-98
+  section: '20.1'
+  lines: [2956, 2958]
+  quote: '- **réutilisation du `client_nonce`** : deux transactions du même client portant'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : réutilisation du `client_nonce` : deux transactions du même client portant le même nonce produisent deux PSK différents, ce qui vaut vérification de l''argument de §7.1.'
+  refs: ['7.1']
+  obligations: [CLE-02, FRA-02]
+  note: 'Équivalents : C-07.1-19, C-07.1-20 (l''argument). Le renvoi §7.1 est présent dans les lignes ; C-07.1-18 (`client_nonce` non contrôlé).'
+- id: C-20.1-99
+  section: '20.1'
+  lines: [2959, 2960]
+  quote: '- borne de trame : le pire cas ML-DSA-87 tient sous 64 Kio, vérifié par un test'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : borne de trame : le pire cas ML-DSA-87 tient sous 64 Kio, vérifié par un test et non par calcul.'
+  refs: []
+  obligations: [OBS-04]
+  note: 'Équivalents : C-04.1-35, C-04.1-36. Ambiguïté 64 Kio / 65536 : README.md §4 point 12.'
+- id: C-20.1-100
+  section: '20.1'
+  lines: [2961, 2962]
+  quote: '- **fuzzing** des trames JSON — enveloppe, longueur, champs inconnus, tableaux'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : fuzzing des trames JSON (enveloppe, longueur, champs inconnus, tableaux de taille incorrecte) et du parseur de certificats PQ.'
+  refs: []
+  obligations: [FIL-01, OBS-04]
+  note: Aucune clause de §1 à §15 ne prescrit le fuzzing.
+- id: C-20.1-101
+  section: '20.1'
+  lines: [2963, 2964]
+  quote: '- interopérabilité QUIC gateway/Orion sur socket réel, avec le vrai handler et'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : interopérabilité QUIC gateway/Orion sur socket réel, avec le vrai handler et le vrai client.'
+  refs: []
+  obligations: []
+  note: Aucune clause de §1 à §15 ne la prescrit.
+- id: C-20.1-102
+  section: '20.1'
+  lines: [2965, 2966]
+  quote: '- zéroïsation : chaque conteneur de [§16](#16-hygiène-mémoire) est vérifié par'
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Essai WSL2 : zéroïsation : chaque conteneur de §16 est vérifié par un test qui inspecte le tampon après libération, là où c''est observable.'
+  refs: ['16']
+  obligations: [CLE-05]
+  note: '« Chaque conteneur de §16 » : les neuf lignes du tableau (C-16-04 à C-16-12) et les tampons des règles ; « là où c''est observable » : la limite n''est pas définie.'
+- id: C-20.2-01
+  section: '20.2'
+  lines: [2970, 2970]
+  quote: Ces essais sont target-only et suivent
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Ces essais sont target-only.
+  refs: []
+  obligations: []
+  note: Distinction avec §20.1 (essais WSL2). Voir C-20.2-44.
+- id: C-20.2-02
+  section: '20.2'
+  lines: [2970, 2971]
+  quote: Ces essais sont target-only et suivent
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Ces essais suivent docs/testing/TESTING.md.
+  refs: []
+  obligations: []
+  note: '`docs/testing/TESTING.md` non lu (hors du contrat).'
+- id: C-20.2-03
+  section: '20.2'
+  lines: [2971, 2972]
+  quote: '[docs/testing/TESTING.md](../testing/TESTING.md). Aucun ne peut être remplacé par'
+  kind: prohibition
+  modality: must-not
+  actor: n/a
+  summary: Aucun de ces essais ne peut être remplacé par une compilation WSL2.
+  refs: []
+  obligations: []
+  note: 'Équivalents dans le texte : « Aucune de ces lignes ne doit être cochée depuis WSL2 » (C-20.2-44) ; C-21-67.'
+- id: C-20.2-04
+  section: '20.2'
+  lines: [2974, 2975]
+  quote: '- pose réelle du slot sur le **noyau WireGuard** de la gateway, et lecture du'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : pose réelle du slot sur le noyau WireGuard de la gateway.'
+  refs: []
+  obligations: [ETAT-02, ETAT-03]
+  note: 'Équivalents : C-11.2-12 à -17 (observation du handshake sur le backend), C-13-03. Backends et distinction pose / acquittement : ETAT-02.'
+- id: C-20.2-05
+  section: '20.2'
+  lines: [2974, 2975]
+  quote: '- pose réelle du slot sur le **noyau WireGuard** de la gateway, et lecture du'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : lecture du compteur de handshake (noyau WireGuard de la gateway).'
+  refs: []
+  obligations: [ETAT-03]
+  note: 'Équivalents : C-11.2-12 à -17, C-12.3-57.'
+- id: C-20.2-06
+  section: '20.2'
+  lines: [2976, 2976]
+  quote: '- pose réelle sur **WireGuard-NT** sous Windows ;'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : pose réelle sur WireGuard-NT sous Windows.'
+  refs: []
+  obligations: [ETAT-02, ETAT-03]
+  note: 'Équivalent : C-12.3-57 (observations sur les deux backends).'
+- id: C-20.2-07
+  section: '20.2'
+  lines: [2977, 2978]
+  quote: '- **renouvellement à chaud d''un PSK sur un tunnel monté, avec trafic actif'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : renouvellement à chaud d''un PSK sur un tunnel monté, avec trafic actif (V1, §20.0).'
+  refs: ['20.0']
+  obligations: [VIE-03, VIE-09]
+  note: Essai V1, nommé aussi en §12.3 (C-12.3-85) et §21 (C-21-29).
+- id: C-20.2-08
+  section: '20.2'
+  lines: [2977, 2979]
+  quote: (V1, [§20.0](#200-essais-bloquants)).** C'est l'essai de ce document qui peut
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Essai sur machines cibles : V1 est l''essai de ce document qui peut invalider une décision de conception plutôt qu''une implémentation.'
+  refs: ['20.0']
+  obligations: [VIE-03]
+- id: C-20.2-09
+  section: '20.2'
+  lines: [2977, 2980]
+  quote: invalider une décision de conception plutôt qu'une implémentation. Levé comme
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Essai sur machines cibles : V1 est levé comme préalable par la décision du 2026-10-09.'
+  refs: ['20.0']
+  obligations: [VIE-03]
+  note: 'Même décision : C-20.0-05, C-12.3-86.'
+- id: C-20.2-10
+  section: '20.2'
+  lines: [2977, 2981]
+  quote: préalable par la décision du 2026-10-09, il se mène sur le **code de
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 se mène sur le code de production, via l''action « Renouveler la clé post-quantique ».'
+  refs: ['20.0']
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-43, C-12.3-46 (action manuelle), C-12.3-86.'
+- id: C-20.2-11
+  section: '20.2'
+  lines: [2977, 2982]
+  quote: production**, via l'action « Renouveler la clé post-quantique », sur le noyau
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 se mène sur le noyau Linux et sur WireGuard-NT.'
+  refs: ['20.0']
+  obligations: [VIE-03, VIE-09]
+  note: 'Distinction machines cibles : noyau Linux (gateway) et WireGuard-NT (Windows).'
+- id: C-20.2-12
+  section: '20.2'
+  lines: [2977, 2983]
+  quote: Linux et sur WireGuard-NT, et se juge sur le tableau de critères de
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 se juge sur le tableau de critères de §12.3.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03]
+  note: 'Tableau de critères : C-12.3-87 à C-12.3-90 (« sur un chemin sain »).'
+- id: C-20.2-13
+  section: '20.2'
+  lines: [2977, 2984]
+  quote: '[§12.3](#123-politique-de-renouvellement) : handshake sous 5 secondes après la'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 : handshake sous 5 secondes après la réinitialisation.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent : C-12.3-87 (handshake observé après la réinitialisation de session en moins de 5 secondes).'
+- id: C-20.2-14
+  section: '20.2'
+  lines: [2977, 2984]
+  quote: réinitialisation et observé **sur les deux backends**, interruption sous une
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 : le handshake est observé sur les deux backends.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03, ETAT-03]
+  note: 'Équivalent : C-12.3-57. « Les deux backends » : noyau Linux et WireGuard-NT (lignes précédentes).'
+- id: C-20.2-15
+  section: '20.2'
+  lines: [2977, 2985]
+  quote: réinitialisation et observé **sur les deux backends**, interruption sous une
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 : interruption sous une seconde.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03, VIE-09]
+  note: 'Équivalent : C-12.3-88. Voir C-21-29 (aucun chiffre d''interruption ne doit être cité tant que V1 n''est pas faite).'
+- id: C-20.2-16
+  section: '20.2'
+  lines: [2977, 2985]
+  quote: seconde, aucune session TCP rompue,
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 : aucune session TCP rompue.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent : C-12.3-89.'
+- id: C-20.2-17
+  section: '20.2'
+  lines: [2977, 2985]
+  quote: vingt renouvellements consécutifs réussis.
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : V1 : vingt renouvellements consécutifs réussis.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent : C-12.3-90 (20 sur 20). Le préambule (l. 106-107) écrit « 20 renouvellements consécutifs sous trafic » (C-P-61).'
+- id: C-20.2-18
+  section: '20.2'
+  lines: [2977, 2986]
+  quote: '- **renouvellement à chaud d''un PSK sur un tunnel monté, avec trafic actif'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : À défaut, le renouvellement devient la reconnexion complète définie en §12.3.'
+  refs: ['20.0', '12.3']
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-93, C-20.0-07.'
+- id: C-20.2-19
+  section: '20.2'
+  lines: [2987, 2989]
+  quote: Le rejeu sur un chemin dégradé — perte de paquets et latence injectées, là
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Essai sur machines cibles : Le rejeu de l''essai sur un chemin dégradé (perte de paquets et latence injectées, là où la marge du délai de confirmation se consomme) est écarté par décision du 24 octobre 2026.'
+  refs: []
+  obligations: [VIE-03, VIE-07]
+  note: 'Décision datée du 24 octobre 2026 (autre forme de date que 2026-10-09). Tension : le préambule (l. 106-107) cite encore « chemin sain puis dégradé » (C-P-61) ; C-12.3-91 traite le chemin dégradé (la marge du délai de confirmation rend l''échec « peu probable — pas … impossible sur un chemin dégradé, à forte perte ou à latence élevée »), alors que ce chemin n''est pas un cas d''usage visé.'
+- id: C-20.2-20
+  section: '20.2'
+  lines: [2987, 2989]
+  quote: '24 octobre 2026 : ce n''est pas un cas d''usage visé, et un renouvellement qui'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Essai sur machines cibles : Le chemin dégradé n''est pas un cas d''usage visé.'
+  refs: []
+  obligations: [VIE-03]
+- id: C-20.2-21
+  section: '20.2'
+  lines: [2989, 2991]
+  quote: n'y aboutit pas laisse l'ancienne clé en place jusqu'à son échéance et
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : Un renouvellement qui n''aboutit pas laisse l''ancienne clé en place jusqu''à son échéance.'
+  refs: []
+  obligations: [VIE-02, VIE-03]
+  note: 'Équivalents : C-12.3-40 (retente après 1, 2, 4, 8 puis 15 minutes), C-12.3-41, C-12.3-42 (la gateway retire le slot au-delà de 100 % de la limite). Le texte dit « l''ancienne clé » : le PSK courant.'
+- id: C-20.2-22
+  section: '20.2'
+  lines: [2989, 2991]
+  quote: reprogramme un essai. La recette est dans
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : Un renouvellement qui n''aboutit pas reprogramme un essai.'
+  refs: []
+  obligations: [VIE-02, VIE-03]
+  note: 'Équivalent : C-12.3-40.'
+- id: C-20.2-23
+  section: '20.2'
+  lines: [2991, 2992]
+  quote: reprogramme un essai. La recette est dans
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Essai sur machines cibles : La recette est dans TESTING (renouvellement du PSK à chaud, V1).'
+  refs: []
+  obligations: [VIE-03]
+  note: '`docs/testing/TESTING.md` non lu.'
+- id: C-20.2-24
+  section: '20.2'
+  lines: [2992, 2994]
+  quote: 'aussi être vus sur cible : le comportement de `remove_peer` puis'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : Doivent aussi être vus sur cible : le comportement de `remove_peer` puis `configure_peer` sur le noyau et sur WireGuard-NT.'
+  refs: []
+  obligations: [ETAT-02, VIE-03]
+  note: 'Équivalent : C-12.3-62 (réinitialisation de la session : retrait, puis réinscription du pair).'
+- id: C-20.2-25
+  section: '20.2'
+  lines: [2992, 2995]
+  quote: '`configure_peer` sur le noyau et sur WireGuard-NT, et la règle de pare-feu'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : Doivent aussi être vus sur cible : la règle de pare-feu réelle du port de négociation sur `wg_iface`.'
+  refs: []
+  obligations: [OBS-05]
+  note: Aucune clause de §1 à §15 ne décrit cette règle de pare-feu (ni §7.5 ni §4.1 ne la nomment). OBS-05 la mentionne (comportement du pare-feu sur les interfaces autorisées).
+- id: C-20.2-26
+  section: '20.2'
+  lines: [2996, 2998]
+  quote: '- **redémarrage de `heliosd` sous des tunnels montés** : chaque client doit'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : redémarrage de `heliosd` sous des tunnels montés : chaque client doit renégocier de lui-même en moins de trois minutes, sans geste utilisateur.'
+  refs: []
+  obligations: [VIE-07, ETAT-08]
+  note: 'Équivalents : C-12.5-15 (« en moins de trois minutes », sans geste de l''utilisateur), C-12.5-13. Borne non démontrable par le modèle seul (README-11-15.md §4 point 3).'
+- id: C-20.2-27
+  section: '20.2'
+  lines: [2996, 2998]
+  quote: renégocier de lui-même en moins de trois minutes, sans geste utilisateur, et
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : redémarrage de `heliosd` sous des tunnels montés : le journal des deux côtés doit nommer le vieillissement du handshake.'
+  refs: []
+  obligations: [VIE-07, CLE-05]
+  note: 'Équivalent : C-12.5-16 (journal client seulement). Aucune clause de §12.5 ne prescrit le journal côté gateway.'
+- id: C-20.2-28
+  section: '20.2'
+  lines: [2999, 3001]
+  quote: '- **récupération d''un slot après arrêt brutal d''un client** : poste éteint sans'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : récupération d''un slot après arrêt brutal d''un client : poste éteint sans `release`, slot retiré à 300 s.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-04.5-25, C-12.4-07.'
+- id: C-20.2-29
+  section: '20.2'
+  lines: [2999, 3001]
+  quote: '`release`, slot retiré à 300 s, vérifié sur le plan de données réel et non sur'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : récupération d''un slot après arrêt brutal d''un client : le retrait est vérifié sur le plan de données réel et non sur l''état interne de la gateway.'
+  refs: []
+  obligations: [VIE-06, ETAT-07]
+  note: Voir ETAT-07 (retrait effectif du plan de données).
+- id: C-20.2-30
+  section: '20.2'
+  lines: [3002, 3003]
+  quote: '- **libération dans un tunnel réel** : la requête atteint l''API avant'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : libération dans un tunnel réel : la requête atteint l''API avant `down()`.'
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalents : C-12.2-19, C-07.5-10.'
+- id: C-20.2-31
+  section: '20.2'
+  lines: [3002, 3004]
+  quote: '`down()`, le slot est retiré même si la réponse HTTP ne revient pas après la'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : libération dans un tunnel réel : le slot est retiré même si la réponse HTTP ne revient pas après la modification du PSK.'
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalents : C-07.5-26 (plan de données d''abord), C-07.5-28.'
+- id: C-20.2-32
+  section: '20.2'
+  lines: [3002, 3005]
+  quote: modification du PSK, et aucune route physique ni socket QUIC public n'est
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : libération dans un tunnel réel : aucune route physique ni socket QUIC public n''est utilisé en repli.'
+  refs: []
+  obligations: [VIE-05, OBS-02]
+  note: 'Équivalents : C-06.1-16, C-04.5-40.'
+- id: C-20.2-33
+  section: '20.2'
+  lines: [3006, 3007]
+  quote: '- **scellement TPM réel** de l''identité ML-DSA-87 gateway, dont la taille de clé'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : scellement TPM réel de l''identité ML-DSA-87 gateway.'
+  refs: []
+  obligations: [OBS-05]
+  note: 'Équivalents : C-15.4-03, C-03.4-15.'
+- id: C-20.2-34
+  section: '20.2'
+  lines: [3006, 3007]
+  quote: '- **scellement TPM réel** de l''identité ML-DSA-87 gateway, dont la taille de clé'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Essai sur machines cibles : la taille de clé privée de l''identité ML-DSA-87 gateway passe de 4032 à 4896 octets.'
+  refs: []
+  obligations: [OBS-05]
+  note: Constat sur lequel porte l'essai de scellement ; 4896 est la valeur de C-04.2-07 ; 4032 n'apparaît dans aucune clause de §1 à §15.
+- id: C-20.2-35
+  section: '20.2'
+  lines: [3008, 3009]
+  quote: '- **DPAPI réel** : génération des trois clés privées clientes dans le stockage'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : DPAPI réel : génération des trois clés privées clientes dans le stockage protégé.'
+  refs: []
+  obligations: [OBS-05, ENR-07]
+  note: 'Équivalents : C-15.1-09, C-15.2-03. DPAPI n''est nommé en §1 à §15 qu''en C-15.1-08 (v4).'
+- id: C-20.2-36
+  section: '20.2'
+  lines: [3008, 3009]
+  quote: '- **DPAPI réel** : génération des trois clés privées clientes dans le stockage'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Essai sur machines cibles : DPAPI réel : rechargement après redémarrage du poste.'
+  refs: []
+  obligations: [OBS-05]
+  note: 'Équivalent : C-15.4-14 (gateway : identité chargée au démarrage) ; côté poste client, non dit en §1 à §15.'
+- id: C-20.2-37
+  section: '20.2'
+  lines: [3010, 3011]
+  quote: '- comportement réseau d''une installation publique : Retry, fragmentation du'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Essai sur machines cibles : comportement réseau d''une installation publique : Retry.'
+  refs: []
+  obligations: [OBS-03, OBS-04]
+  note: 'Équivalents : C-13-13, C-13-23.'
+- id: C-20.2-38
+  section: '20.2'
+  lines: [3010, 3011]
+  quote: '- comportement réseau d''une installation publique : Retry, fragmentation du'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : comportement réseau d''une installation publique : fragmentation du matériel PQ à 1200 octets.'
+  refs: []
+  obligations: [OBS-04]
+  note: 'Équivalents : C-04.1-13, C-04.1-27, C-04.1-28.'
+- id: C-20.2-39
+  section: '20.2'
+  lines: [3010, 3011]
+  quote: matériel PQ à 1200 octets, MTU capturé par l'interface WireGuard ;
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : comportement réseau d''une installation publique : MTU capturé par l''interface WireGuard.'
+  refs: []
+  obligations: [OBS-04]
+  note: 'Équivalent : C-04.1-29 (découverte de MTU désactivée).'
+- id: C-20.2-40
+  section: '20.2'
+  lines: [3012, 3014]
+  quote: '- coupure WAN de plus de 35 secondes sur un tunnel monté : **le tunnel doit'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : coupure WAN de plus de 35 secondes sur un tunnel monté : le tunnel doit survivre.'
+  refs: []
+  obligations: [VIE-05, VIE-06]
+  note: 'Équivalents : C-12.4-31 (« toute coupure WAN de 35 secondes tuait un tunnel sain » en v4), C-01-26.'
+- id: C-20.2-41
+  section: '20.2'
+  lines: [3012, 3014]
+  quote: survivre**, ce qui n'était pas le cas en v4 et constitue le bénéfice
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Essai sur machines cibles : Survivre à une coupure WAN de plus de 35 secondes n''était pas le cas en v4 et constitue le bénéfice fonctionnel de la fermeture de QUIC.'
+  refs: []
+  obligations: [VIE-05]
+  note: 'Rationale. Équivalent : C-12.4-31.'
+- id: C-20.2-42
+  section: '20.2'
+  lines: [3012, 3016]
+  quote: fonctionnel de la fermeture de QUIC. La même coupure prolongée au-delà de
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : coupure prolongée au-delà de cinq minutes : doit aboutir à une récupération propre des deux côtés.'
+  refs: []
+  obligations: [VIE-06, VIE-07]
+  note: 'Équivalents : C-04.5-25, C-12.4-07 (300 s). « Récupération propre » non défini.'
+- id: C-20.2-43
+  section: '20.2'
+  lines: [3012, 3016]
+  quote: cinq minutes doit, elle, aboutir à une récupération propre des deux côtés,
+  kind: ordering
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : coupure prolongée au-delà de cinq minutes : après la récupération propre, une reconnexion (« puis »).'
+  refs: []
+  obligations: [VIE-06, VIE-07]
+  note: Le rang « après la récupération » vient de « puis à une reconnexion » (ligne 3016).
+- id: C-20.2-44
+  section: '20.2'
+  lines: [3018, 3018]
+  quote: Aucune de ces lignes ne doit être cochée depuis WSL2.
+  kind: prohibition
+  modality: must-not
+  actor: n/a
+  summary: Aucune de ces lignes ne doit être cochée depuis WSL2.
+  refs: []
+  obligations: []
+  note: 'Reprise : C-21-67. « Ces lignes » : les puces de §20.2.'
+- id: C-21-01
+  section: '21'
+  lines: [3022, 3023]
+  quote: Rassemblées ici pour qu'aucune ne dépende d'une lecture attentive de la section
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Les limites sont rassemblées ici pour qu'aucune ne dépende d'une lecture attentive de la section où elle apparaît.
+  refs: []
+  obligations: []
+- id: C-21-02
+  section: '21'
+  lines: [3023, 3024]
+  quote: où elle apparaît. Chacune dit ce qui est hors périmètre, **pourquoi**, et ce qui
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Chacune des limites dit ce qui est hors périmètre, pourquoi, et ce qui la débloquerait.
+  refs: []
+  obligations: []
+  note: Constat sur la structure de la section. Plusieurs limites ne disent pas ce qui les débloquerait (voir le tableau de README-16-22.md §4).
+- id: C-21-03
+  section: '21'
+  lines: [3026, 3027]
+  quote: '**La détection d''un client disparu tombe à cinq minutes.** Contre trente-cinq'
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: La détection d'un client disparu tombe à cinq minutes, contre trente-cinq secondes en v4.
+  refs: []
+  obligations: [VIE-06]
+  note: 'Restreint : la détection d''un client disparu (vivacité côté gateway) à cinq minutes d''âge de handshake. Levée dite par le texte : une détection plus fine supposerait un canal de contrôle permanent (clause C-21-06). Équivalents : C-02.2-03, C-12.4-04, C-12.4-07, C-12.4-25 ; non-revendication C-17.3-02.'
+- id: C-21-04
+  section: '21'
+  lines: [3027, 3028]
+  quote: secondes en v4. Le signal vient du plan de données au lieu d'un lien de
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Le signal vient du plan de données au lieu d'un lien de contrôle.
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.2-37, C-01-30.'
+- id: C-21-05
+  section: '21'
+  lines: [3027, 3029]
+  quote: contrôle, et il ne peut pas être plus rapide sans traiter une coupure réseau
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: Le signal ne peut pas être plus rapide sans traiter une coupure réseau ordinaire comme une disparition.
+  refs: []
+  obligations: [VIE-06]
+  note: Pourquoi de la limite.
+- id: C-21-06
+  section: '21'
+  lines: [3029, 3031]
+  quote: ordinaire comme une disparition. Débloquer une détection plus fine supposerait
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: Débloquer une détection plus fine supposerait un canal de contrôle permanent, exactement ce que la v5 supprime, et pour de bonnes raisons.
+  refs: []
+  obligations: [VIE-06]
+  note: Ce qui lèverait la limite, selon le texte.
+- id: C-21-07
+  section: '21'
+  lines: [3033, 3034]
+  quote: '**La vivacité dépend du keep-alive, mais cette dépendance n''est plus'
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: La vivacité dépend du keep-alive, mais cette dépendance n'est plus silencieuse.
+  refs: []
+  obligations: [VIE-06]
+  note: 'Restreint : la vivacité repose sur le keep-alive persistant. Levée dite par le texte : aucune ; la dépendance est traitée par la pose du keep-alive par la gateway (clauses suivantes). Équivalents : C-12.4-15, C-12.4-16, C-12.4-17, C-12.1-22.'
+- id: C-21-08
+  section: '21'
+  lines: [3034, 3035]
+  quote: silencieuse.** Sans keep-alive persistant, il n'y aurait aucune détection du
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: 'Sans keep-alive persistant, il n''y aurait aucune détection du tout : ni récupération gateway, ni renégociation client.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalent : C-12.4-15 ; rapprochement : C-17.3-03 (« rien du tout si le pair n''a pas de keep-alive persistant »).'
+- id: C-21-09
+  section: '21'
+  lines: [3035, 3037]
+  quote: une consigne d'exploitation, la gateway pose elle-même le keep-alive sur chaque
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway pose elle-même le keep-alive sur chaque pair négocié, plutôt que d'en faire une consigne d'exploitation.
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.1-24, C-12.4-16, C-04.5-22.'
+- id: C-21-10
+  section: '21'
+  lines: [3036, 3037]
+  quote: pair négocié, l'admission refuse d'en écrire un sans, et le chargement de la
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: L'admission refuse d'écrire un pair négocié sans keep-alive.
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.1-25, C-12.4-16. Phrase : « l''admission refuse d''en écrire un sans » (« un » : un keep-alive).'
+- id: C-21-11
+  section: '21'
+  lines: [3037, 3039]
+  quote: pair négocié, l'admission refuse d'en écrire un sans, et le chargement de la
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le chargement de la configuration valide la règle du keep-alive (§12.1).
+  refs: ['12.1']
+  obligations: [VIE-06]
+  note: 'Équivalents : C-12.1-28, C-12.1-29. Renvoi « §12.1 » : lien vers « le keep-alive n''est pas une consigne, c''est une pose ».'
+- id: C-21-12
+  section: '21'
+  lines: [3039, 3041]
+  quote: 'hors de portée : un client qui désactiverait le sien conserve la détection,'
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: 'Ce qui reste hors de portée : un client qui désactiverait son keep-alive conserve la détection, puisque les handshakes que la gateway observe viennent de ses propres keep-alives.'
+  refs: ['12.1']
+  obligations: [VIE-06]
+  note: 'Restreint : le cas d''un client qui désactiverait son keep-alive. Le texte écrit « le sien » et « ses propres keep-alives » sans dire de quel côté (le keep-alive du pair est posé par la gateway, C-04.5-22) ; rapprochement avec C-17.3-03.'
+- id: C-21-13
+  section: '21'
+  lines: [3039, 3043]
+  quote: keep-alives — mais il perdrait la traversée de NAT, ce qui est son problème et
+  kind: assumption
+  modality: is
+  actor: orion
+  summary: Un client qui désactiverait son keep-alive perdrait la traversée de NAT, ce qui est son problème et se voit immédiatement.
+  refs: ['12.1']
+  obligations: []
+  note: Aucune clause de §1 à §15 ne traite la traversée de NAT par le keep-alive.
+- id: C-21-14
+  section: '21'
+  lines: [3045, 3045]
+  quote: '**Le `release` est best-effort.**'
+  kind: assumption
+  modality: is
+  actor: orion
+  summary: Le `release` est best-effort.
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Restreint : l''effacement anticipé du PSK à la déconnexion. Levée dite par le texte : aucune. Équivalents : C-04.5-41 (l''échec du `release` : poursuivre la déconnexion puis récupération à 300 s), C-04.5-42, C-07.5-28.'
+- id: C-21-15
+  section: '21'
+  lines: [3045, 3046]
+  quote: Il suppose un arrêt propre d'Orion et un
+  kind: assumption
+  modality: is
+  actor: orion
+  summary: Le `release` suppose un arrêt propre d'Orion et un tunnel encore capable de joindre l'API interne.
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalent : C-07.5-10.'
+- id: C-21-16
+  section: '21'
+  lines: [3045, 3046]
+  quote: tunnel encore capable de joindre l'API interne. Aucune reprise n'est tentée,
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Aucune reprise n'est tentée.
+  refs: []
+  obligations: [VIE-05]
+  note: 'Sujet implicite : le `release` (sujet de la phrase précédente). Équivalents partiels : C-07.5-10 ; C-12.2-21 (tentative bornée à deux secondes).'
+- id: C-21-17
+  section: '21'
+  lines: [3045, 3047]
+  quote: 'et surtout aucun second QUIC public n''est ouvert en repli : le PSK retombe sur'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Aucun second QUIC public n'est ouvert en repli.
+  refs: []
+  obligations: [VIE-05, OBS-02]
+  note: 'Équivalents : C-06.1-16, C-04.5-40, C-12.2-33 ; C-20.2-32 (essai : aucun socket QUIC public en repli).'
+- id: C-21-18
+  section: '21'
+  lines: [3045, 3048]
+  quote: 'et surtout aucun second QUIC public n''est ouvert en repli : le PSK retombe sur'
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le PSK retombe sur la récupération par vieillissement.
+  refs: []
+  obligations: [VIE-05, VIE-06]
+  note: 'Équivalents : C-04.5-41, C-12.2-34, C-12.4-07.'
+- id: C-21-19
+  section: '21'
+  lines: [3045, 3049]
+  quote: la récupération par vieillissement. La réponse HTTP peut disparaître quand la
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La réponse HTTP peut disparaître quand la gateway vide le slot qui transportait cette réponse.
+  refs: []
+  obligations: [VIE-05]
+  note: 'Équivalent : C-07.5-28 (le changement de PSK peut rendre la réponse intransportable).'
+- id: C-21-20
+  section: '21'
+  lines: [3045, 3050]
+  quote: gateway vide le slot qui transportait cette réponse ; Orion ne la traite donc
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Orion ne traite jamais la réponse HTTP du `release` comme une condition de déconnexion.
+  refs: []
+  obligations: [VIE-05]
+  note: 'Équivalent : C-07.5-28 (Orion ne fonde aucune décision sur la réponse HTTP du `release`).'
+- id: C-21-21
+  section: '21'
+  lines: [3052, 3052]
+  quote: '**Les deux bouts peuvent diverger sur le verdict d''une transaction.**'
+  kind: assumption
+  modality: is
+  actor: both
+  summary: Les deux bouts peuvent diverger sur le verdict d'une transaction.
+  refs: []
+  obligations: [ETAT-06, VIE-07]
+  note: 'Restreint : l''accord des deux bouts sur le verdict (perte du commit). Levée dite par le texte : aucune (le problème des deux généraux n''a pas de solution par échange de messages). Équivalents : C-11.5-01 à C-11.5-19 ; non-revendication C-17.3-04.'
+- id: C-21-22
+  section: '21'
+  lines: [3052, 3054]
+  quote: du commit est tolérée et non empêchée
+  kind: definition
+  modality: is
+  actor: both
+  summary: La perte du commit est tolérée et non empêchée (§11.5).
+  refs: ['11.5']
+  obligations: [ETAT-06]
+  note: 'Équivalent : C-17.3-05, C-11.5-01 à C-11.5-19. Renvoi §11.5.'
+- id: C-21-23
+  section: '21'
+  lines: [3054, 3056]
+  quote: 'd''effort : le problème des deux généraux n''a pas de solution par échange de'
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: 'Ce n''est pas un manque d''effort : le problème des deux généraux n''a pas de solution par échange de messages.'
+  refs: ['11.5']
+  obligations: [ETAT-06]
+  note: 'Pourquoi de la limite ; aucune solution par échange de messages (cf. C-11.5-14 : le `commit_ack` est écarté).'
+- id: C-21-24
+  section: '21'
+  lines: [3056, 3056]
+  quote: messages, et la v5 choisit délibérément quel côté porte l'ambiguïté.
+  kind: definition
+  modality: is
+  actor: both
+  summary: La v5 choisit délibérément quel côté porte l'ambiguïté.
+  refs: []
+  obligations: [ETAT-06]
+  note: 'Équivalents : C-11.5-17, C-11.5-18, C-11.5-19 (la gateway commit unilatéralement, le client renégocie : le côté qui porte l''ambiguïté est celui qui peut la résoudre seul).'
+- id: C-21-25
+  section: '21'
+  lines: [3058, 3058]
+  quote: '**Un renouvellement de PSK interrompt brièvement le trafic.**'
+  kind: assumption
+  modality: is
+  actor: both
+  summary: Un renouvellement de PSK interrompt brièvement le trafic.
+  refs: []
+  obligations: [VIE-03, VIE-09]
+  note: 'Restreint : la continuité du trafic au renouvellement. Levée dite par le texte : supprimer l''interruption demanderait deux slots PSK simultanés par pair, ce que WireGuard n''offre pas (clause C-21-28). Équivalents : C-12.3-68 à C-12.3-73 ; non-revendication C-17.3-06.'
+- id: C-21-26
+  section: '21'
+  lines: [3058, 3060]
+  quote: par le protocole impose de forcer un handshake, donc de réinitialiser la session
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La preuve exigée par le protocole impose de forcer un handshake, donc de réinitialiser la session WireGuard.
+  refs: []
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-61, C-12.3-62.'
+- id: C-21-27
+  section: '21'
+  lines: [3060, 3060]
+  quote: WireGuard. L'interruption vaut un handshake ; la supprimer demanderait deux
+  kind: definition
+  modality: is
+  actor: both
+  summary: L'interruption vaut un handshake.
+  refs: []
+  obligations: [VIE-03, VIE-09]
+  note: 'Équivalent : C-12.3-68 (le trafic nouveau est interrompu le temps d''un handshake WireGuard).'
+- id: C-21-28
+  section: '21'
+  lines: [3060, 3061]
+  quote: WireGuard. L'interruption vaut un handshake ; la supprimer demanderait deux
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: Supprimer l'interruption demanderait deux slots PSK simultanés par pair, ce que WireGuard n'offre pas.
+  refs: []
+  obligations: [VIE-03]
+  note: 'Ce qui lèverait la limite, selon le texte. Tension de lecture : C-12.2-44 (« Il n''y a jamais deux PSK valides simultanément pour un même pair »).'
+- id: C-21-29
+  section: '21'
+  lines: [3063, 3063]
+  quote: '**Et cette interruption n''est pas encore mesurée.**'
+  kind: assumption
+  modality: is
+  actor: both
+  summary: Cette interruption n'est pas encore mesurée.
+  refs: []
+  obligations: [VIE-03, VIE-09]
+  note: 'Restreint : toute valeur chiffrée de l''interruption. Levée dite par le texte : la mesure V1 sur cible (C-20.2-07) ; son échec choisirait la reconnexion complète. état d''implémentation déclaré au 2026-10-09 (« écrit depuis le 2026-10-09 »).'
+- id: C-21-30
+  section: '21'
+  lines: [3063, 3064]
+  quote: est écrit depuis le 2026-10-09, mais le raisonnement de
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: Le renouvellement en place est écrit depuis le 2026-10-09.
+  refs: []
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09 ; même état : C-20.0-09, préambule (C-P-61).'
+- id: C-21-31
+  section: '21'
+  lines: [3064, 3066]
+  quote: '[§12.3](#123-politique-de-renouvellement) sur le comportement de WireGuard n''a'
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: Le raisonnement de §12.3 sur le comportement de WireGuard n'a pas été confronté à un plan de données réel.
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent : C-12.3-84 (« un raisonnement sur le comportement de WireGuard, pas une mesure »).'
+- id: C-21-32
+  section: '21'
+  lines: [3066, 3068]
+  quote: 'pas été confronté à un plan de données réel : la mesure V1 reste à mener sur'
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La mesure V1 reste à mener sur cible, sur le noyau Linux et sur WireGuard-NT, avec le code de production (§20.0, §20.2).
+  refs: ['20.0', '20.2']
+  obligations: [VIE-03]
+  note: état d'implémentation déclaré au 2026-10-09 (mesure à exécuter) ; l'exigence d'exécution est portée par C-20.2-07.
+- id: C-21-33
+  section: '21'
+  lines: [3066, 3070]
+  quote: Son échec choisirait la reconnexion complète pré-arbitrée en §12.3 plutôt
+  kind: definition
+  modality: is
+  actor: orion
+  summary: L'échec de V1 choisirait la reconnexion complète pré-arbitrée en §12.3 plutôt qu'une suppression de la preuve.
+  refs: ['20.0', '20.2', '12.3']
+  obligations: [VIE-03]
+  note: 'Équivalents : C-12.3-93, C-12.3-95, C-20.0-07.'
+- id: C-21-34
+  section: '21'
+  lines: [3066, 3071]
+  quote: qu'une suppression de la preuve. Tant qu'elle n'est pas faite, aucun chiffre
+  kind: prohibition
+  modality: must-not
+  actor: n/a
+  summary: Tant que la mesure V1 n'est pas faite, aucun chiffre d'interruption ne doit être cité.
+  refs: ['20.0', '20.2', '12.3']
+  obligations: [VIE-03]
+  note: 'Tension : C-12.3-69 (« typiquement moins d''une seconde »), C-12.3-73 (« environ une toutes les 11 minutes »), C-12.3-94 (« quelques secondes ») citent des chiffres ; les critères C-12.3-88 et V1 (« sous une seconde ») sont des seuils d''acceptation et non des mesures.'
+- id: C-21-35
+  section: '21'
+  lines: [3073, 3074]
+  quote: '**Un redémarrage de `heliosd` coupe tous les tunnels négociés de cette'
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: Un redémarrage de `heliosd` coupe tous les tunnels négociés de cette gateway.
+  refs: []
+  obligations: [ETAT-08, VIE-07]
+  note: 'Restreint : la continuité des tunnels négociés au redémarrage de la gateway. Levée dite par le texte : aucune (le choix est volontaire) ; réparation côté client en moins de trois minutes. Équivalents : C-12.5-04, C-12.5-08 à -11, C-12.5-15.'
+- id: C-21-36
+  section: '21'
+  lines: [3074, 3074]
+  quote: gateway.** Les PSK négociés ne sont pas persistés, et ce choix est volontaire.
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Les PSK négociés ne sont pas persistés.
+  refs: []
+  obligations: [ETAT-08]
+  note: 'Équivalent : C-12.5-01.'
+- id: C-21-37
+  section: '21'
+  lines: [3074, 3074]
+  quote: gateway.** Les PSK négociés ne sont pas persistés, et ce choix est volontaire.
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: Ce choix (de ne pas persister les PSK négociés) est volontaire.
+  refs: []
+  obligations: [ETAT-08]
+  note: 'Équivalent : C-12.5-06.'
+- id: C-21-38
+  section: '21'
+  lines: [3075, 3076]
+  quote: Les clients Helios se réparent seuls en moins de trois minutes
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Les clients Helios se réparent seuls en moins de trois minutes (§12.5).
+  refs: ['12.5']
+  obligations: [VIE-07]
+  note: 'Équivalents : C-12.5-15, C-12.5-13. Tension : la borne « trois minutes » n''est pas dérivée des seuils (150 s, repos, durée de négociation) : README-11-15.md §4 point 3.'
+- id: C-21-39
+  section: '21'
+  lines: [3076, 3077]
+  quote: ([§12.5](#125-redémarrage-de-la-gateway)), mais la coupure est réelle et n'est
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La coupure est réelle et n'est pas annoncée.
+  refs: ['12.5']
+  obligations: [VIE-07]
+  note: 'Équivalent : C-12.5-11 (aucun canal qui le dise au client).'
+- id: C-21-40
+  section: '21'
+  lines: [3077, 3078]
+  quote: pas annoncée. Un tunnel `classic` vers un autre hôte WireGuard ne dépend pas de
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Un tunnel `classic` vers un autre hôte WireGuard ne dépend pas de ce démon.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-09-03, C-12.5-29.'
+- id: C-21-41
+  section: '21'
+  lines: [3080, 3081]
+  quote: '**La migration v4 → v5 coupe tout le parc Helios de la gateway et impose son'
+  kind: assumption
+  modality: is
+  actor: operator
+  summary: La migration v4 → v5 coupe tout le parc Helios de la gateway et impose son ré-enrôlement complet.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Restreint : la continuité du parc Helios pendant la migration. Levée dite par le texte : la fenêtre d''indisponibilité se réduit en préparant tous les documents avant, pas autrement. Équivalents : C-18-22, C-04.4-03.'
+- id: C-21-42
+  section: '21'
+  lines: [3081, 3082]
+  quote: ré-enrôlement complet.** Certificats réémis en ML-DSA-87, format du document
+  kind: definition
+  modality: is
+  actor: operator
+  summary: Certificats réémis en ML-DSA-87, format du document d'enrôlement changé, aucune double pile Helios.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent : C-18-02 (« Il n''y a pas de double pile »), C-04.4-03.'
+- id: C-21-43
+  section: '21'
+  lines: [3082, 3084]
+  quote: d'enrôlement changé, aucune double pile Helios. La fenêtre d'indisponibilité
+  kind: definition
+  modality: is
+  actor: operator
+  summary: La fenêtre d'indisponibilité court du redémarrage de la gateway à l'import du dernier profil (§18).
+  refs: ['18']
+  obligations: [ETAT-09]
+  note: 'Équivalent : « Les étapes 5 et 6 forment la fenêtre d''indisponibilité » (§18).'
+- id: C-21-44
+  section: '21'
+  lines: [3082, 3085]
+  quote: ([§18](#18-migration-v4--v5)). Elle se réduit en préparant tous les documents
+  kind: definition
+  modality: is
+  actor: operator
+  summary: La fenêtre d'indisponibilité se réduit en préparant tous les documents avant, pas autrement.
+  refs: ['18']
+  obligations: [ETAT-09]
+  note: 'Ce qui lèverait (en partie) la limite, selon le texte. Équivalent : l''exigence de §18 « les documents de l''étape 4 doivent être prêts ».'
+- id: C-21-45
+  section: '21'
+  lines: [3085, 3086]
+  quote: avant, pas autrement. Les profils `classic` vers des hôtes WireGuard génériques
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Les profils `classic` vers des hôtes WireGuard génériques sont hors de cette migration et continuent d'utiliser leur chemin direct.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-09-03, C-18-22.'
+- id: C-21-46
+  section: '21'
+  lines: [3088, 3088]
+  quote: '**La confiance initiale exige encore un humain.**'
+  kind: assumption
+  modality: is
+  actor: operator
+  summary: La confiance initiale exige encore un humain.
+  refs: []
+  obligations: [ENR-01]
+  note: 'Restreint : l''automatisation de la confiance initiale. Levée dite par le texte : une ancre déjà distribuée par l''installation d''Orion ou une attestation d''entreprise (clause C-21-50). Équivalents : C-15.2-02, C-15.3-13, C-15.3-14.'
+- id: C-21-47
+  section: '21'
+  lines: [3088, 3089]
+  quote: exige encore un humain.** La CA est épinglée lors de
+  kind: definition
+  modality: is
+  actor: orion
+  summary: La CA est épinglée lors de l'invitation, avant la demande et avant le document final.
+  refs: []
+  obligations: [ENR-01]
+  note: 'Équivalents : C-15.2-02 (étape B, avant la demande), C-15.3-13, C-15.3-14.'
+- id: C-21-48
+  section: '21'
+  lines: [3088, 3090]
+  quote: l'invitation, avant la demande et avant le document final ; elle n'est plus
+  kind: definition
+  modality: is
+  actor: orion
+  summary: La CA n'est plus auto-authentifiée par le document final.
+  refs: []
+  obligations: [ENR-01, ENR-06]
+  note: 'Équivalent : C-15.3-14 (une CA fournie par le seul document n''est jamais une ancre). Sujet « elle » : la CA.'
+- id: C-21-50
+  section: '21'
+  lines: [3088, 3093]
+  quote: réellement. Le débloquer exigerait une ancre déjà distribuée par l'installation
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Débloquer la confiance initiale exigerait une ancre déjà distribuée par l'installation d'Orion ou une attestation d'entreprise.
+  refs: []
+  obligations: [ENR-01]
+  note: Ce qui lèverait la limite, selon le texte.
+- id: C-21-49
+  section: '21'
+  lines: [3090, 3092]
+  quote: auto-authentifiée par ce dernier. Le premier contrôle reste toutefois une
+  kind: assumption
+  modality: is
+  actor: operator
+  summary: Le premier contrôle reste toutefois une empreinte confirmée hors bande, et sa valeur dépend d'un opérateur qui la lit réellement.
+  refs: []
+  obligations: [ENR-01]
+  note: 'Hypothèse sur l''opérateur humain ; équivalent : C-15.2-02.'
+- id: C-21-51
+  section: '21'
+  lines: [3095, 3095]
+  quote: '**L''enrôlement gagne un aller-retour et un registre opérateur.**'
+  kind: assumption
+  modality: is
+  actor: operator
+  summary: L'enrôlement gagne un aller-retour et un registre opérateur.
+  refs: []
+  obligations: [ENR-04]
+  note: 'Restreint : la simplicité de l''enrôlement (invitation avant demande, registre à conserver). Levée dite par le texte : aucune. Équivalents : C-15.2-31 à -34 (registre).'
+- id: C-21-52
+  section: '21'
+  lines: [3095, 3097]
+  quote: précède la demande et sa clé X25519 éphémère doit rester disponible jusqu'à la
+  kind: ordering
+  modality: must
+  actor: operator
+  summary: L'invitation précède la demande.
+  refs: []
+  obligations: [ENR-02]
+  note: 'Équivalent : C-15.2-01 à C-15.2-04 (étapes A à D du déroulement : l''invitation avant la demande).'
+- id: C-21-53
+  section: '21'
+  lines: [3095, 3097]
+  quote: précède la demande et sa clé X25519 éphémère doit rester disponible jusqu'à la
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: La clé X25519 éphémère de l'invitation doit rester disponible jusqu'à la consommation.
+  refs: []
+  obligations: [ENR-03, ENR-07]
+  note: 'Équivalents : C-15.2-31 (clé détruite à la consommation, à la révocation ou à l''expiration), C-15.2-52.'
+- id: C-21-54
+  section: '21'
+  lines: [3097, 3098]
+  quote: consommation. Perdre ce registre ne fuit aucun secret client, mais invalide les
+  kind: security-claim
+  modality: is
+  actor: operator
+  summary: Perdre ce registre ne fuit aucun secret client.
+  refs: []
+  obligations: [ENR-07]
+  note: 'Équivalent : C-15.1-09, C-15.1-10 (aucune clé privée du client ne quitte le poste).'
+- id: C-21-55
+  section: '21'
+  lines: [3097, 3098]
+  quote: consommation. Perdre ce registre ne fuit aucun secret client, mais invalide les
+  kind: definition
+  modality: is
+  actor: operator
+  summary: Perdre ce registre invalide les invitations en attente.
+  refs: []
+  obligations: [ENR-04]
+  note: 'Équivalents : C-15.2-31.'
+- id: C-21-56
+  section: '21'
+  lines: [3097, 3098]
+  quote: invitations en attente ; l'opérateur doit en émettre de nouvelles.
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Après la perte du registre, l'opérateur doit émettre de nouvelles invitations.
+  refs: []
+  obligations: [ENR-02]
+  note: 'Sujet : « l''opérateur doit en émettre de nouvelles » (« en » : invitations).'
+- id: C-21-57
+  section: '21'
+  lines: [3100, 3100]
+  quote: '**Les refus ne sont pas tous constants en temps.**'
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: Les refus ne sont pas tous constants en temps.
+  refs: []
+  obligations: [OBS-01]
+  note: 'Restreint : l''indistinguabilité temporelle des refus. Levée dite par le texte : la supprimer complètement demanderait d''exécuter les opérations les plus coûteuses sur toute entrée hostile, ce qui contredirait la défense DoS (clause C-21-62). Équivalents : C-05.3-11 ; non-revendication C-17.3-11.'
+- id: C-21-58
+  section: '21'
+  lines: [3100, 3101]
+  quote: temps.** L'identité TLS ne peut sonder
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: L'identité TLS ne peut sonder que son propre pair.
+  refs: []
+  obligations: [OBS-01, IDE-02]
+  note: 'Équivalents : C-05.3-13, C-17.3-12.'
+- id: C-21-59
+  section: '21'
+  lines: [3101, 3102]
+  quote: que son propre pair, les réponses ont la même forme et le nombre de mesures est
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Les réponses ont la même forme.
+  refs: []
+  obligations: [OBS-01]
+  note: 'Contexte : les refus (titre de la limite). Équivalent : C-05.3-07 (indistinguabilité par le code ou la forme).'
+- id: C-21-60
+  section: '21'
+  lines: [3101, 3102]
+  quote: que son propre pair, les réponses ont la même forme et le nombre de mesures est
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le nombre de mesures est borné.
+  refs: []
+  obligations: [OBS-01, OBS-03]
+  note: 'Équivalents : C-04.5-05, C-04.5-06, C-17.3-13.'
+- id: C-21-61
+  section: '21'
+  lines: [3102, 3103]
+  quote: borné, mais une différence de coût entre validation syntaxique et ML-DSA reste
+  kind: assumption
+  modality: is
+  actor: gateway
+  summary: Une différence de coût entre validation syntaxique et ML-DSA reste observable.
+  refs: []
+  obligations: [OBS-01]
+  note: 'Équivalent : C-05.3-11.'
+- id: C-21-62
+  section: '21'
+  lines: [3103, 3104]
+  quote: observable. La supprimer complètement demanderait d'exécuter les opérations
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: La supprimer complètement demanderait d'exécuter les opérations les plus coûteuses sur toute entrée hostile, ce qui contredirait la défense DoS.
+  refs: []
+  obligations: [OBS-01, OBS-03]
+  note: 'Ce qui lèverait la limite, selon le texte, et pourquoi il ne le fait pas. Équivalent : C-13-35 (fraîcheur de l''horodatage avant toute cryptographie).'
+- id: C-21-63
+  section: '21'
+  lines: [3106, 3106]
+  quote: '**Le cycle complet des certificats est implémenté.**'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le cycle complet des certificats est implémenté.
+  refs: []
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231 ; la section n''est pas datée). Même énoncé : préambule l. 222-223 (C-P-151). Cette entrée figure sous « Limites connues » alors qu''elle déclare un état livré. Renvoi à un document hors contrat (`ROTATION-CERTIFICATS.md`, non lu).'
+- id: C-21-64
+  section: '21'
+  lines: [3106, 3109]
+  quote: bornés, générations anti-rollback, Astra, planificateur à 80 %,
+  kind: rationale-only
+  modality: is
+  actor: astra
+  summary: Formats signés, deux slots bornés, générations anti-rollback, Astra, planificateur à 80 %, récupération expirée et campagnes YubiKey sont livrés selon la spécification de rotation.
+  refs: ['12.5']
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note) ; mêmes éléments au préambule (C-P-151). Le planificateur « à 80 % » : voir C-04.5-18, C-12.3-07.'
+- id: C-21-65
+  section: '21'
+  lines: [3109, 3111]
+  quote: 'qui reste : deux décisions opérateur et la validation sur les machines cibles,'
+  kind: assumption
+  modality: is
+  actor: operator
+  summary: 'Le §12.5 de la spécification de rotation nomme ce qui reste : deux décisions opérateur et la validation sur les machines cibles.'
+  refs: ['12.5']
+  obligations: []
+  note: 'Restreint : la clôture du cycle des certificats. Levée dite par le texte : les deux décisions opérateur et la validation sur cible, non détaillées ici. Le renvoi « §12.5 » désigne `ROTATION-CERTIFICATS.md` (le champ `refs` le reprend mécaniquement sous la forme « 12.5 » ; ce n''est pas le §12.5 de ce contrat, redémarrage de la gateway).'
+- id: C-21-66
+  section: '21'
+  lines: [3110, 3111]
+  quote: qui ne se coche pas par une compilation.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La validation sur les machines cibles ne se coche pas par une compilation.
+  refs: []
+  obligations: []
+  note: 'Équivalents : C-20.2-44, C-21-67.'
+- id: C-21-67
+  section: '21'
+  lines: [3113, 3113]
+  quote: '**Les effets matériels ne sont pas prouvés en WSL2.**'
+  kind: assumption
+  modality: is
+  actor: n/a
+  summary: Les effets matériels ne sont pas prouvés en WSL2.
+  refs: []
+  obligations: [OBS-05]
+  note: 'Restreint : toute preuve de WSL2 sur les effets matériels (noyau WireGuard, WireGuard-NT, TPM, DPAPI). Levée dite par le texte : les essais de §20.2 sur machines cibles.'
+- id: C-21-68
+  section: '21'
+  lines: [3113, 3114]
+  quote: en WSL2.** La liste de ce qui exige
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La liste de ce qui exige les machines cibles est au §20.2.
+  refs: ['20.2']
+  obligations: [OBS-05]
+  note: Renvoi §20.2.
+- id: C-21-69
+  section: '21'
+  lines: [3114, 3115]
+  quote: aucune de ses lignes ne se coche par une compilation.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Aucune des lignes de la liste du §20.2 ne se coche par une compilation.
+  refs: ['20.2']
+  obligations: [OBS-05]
+  note: 'Même formulation que C-21-66 (« ne se coche pas par une compilation ») ; modalité `is` (aucun « doit »). Équivalent prescriptif : C-20.2-44.'
+- id: C-22-01
+  section: '22'
+  lines: [3119, 3119]
+  quote: Modules concernés par l'achèvement. Cette table décrit la cible, pas l'état
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La table liste les modules concernés par l'achèvement.
+  refs: []
+  obligations: []
+- id: C-22-02
+  section: '22'
+  lines: [3119, 3120]
+  quote: Modules concernés par l'achèvement. Cette table décrit la cible, pas l'état
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Cette table décrit la cible, pas l'état courant détaillé en tête de note.
+  refs: []
+  obligations: []
+  note: '« En tête de note » : le bloc de statut (l. 1-227) ; voir C-P-01.'
+- id: C-22-03
+  section: '22'
+  lines: [3124, 3124]
+  quote: '| [`aether::key_negotiation`](../../crates/aether/src/key_negotiation.rs) | types v5, challenge, engagement HMAC, certificats v2, signatures ML-DSA-87, HKDF |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Composant `aether::key_negotiation` : types v5, challenge, engagement HMAC, certificats v2, signatures ML-DSA-87, HKDF.'
+  refs: []
+  obligations: [CLE-01, AUT-01, IDE-04]
+- id: C-22-04
+  section: '22'
+  lines: [3125, 3125]
+  quote: '| [`aether::pq`](../../crates/aether/src/pq.rs) | abstraction ML-KEM-1024, zéroïsation de la clé éphémère |'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Composant `aether::pq` : abstraction ML-KEM-1024, zéroïsation de la clé éphémère.'
+  refs: []
+  obligations: [CLE-05, CLE-01]
+  note: 'Équivalent : C-09.2-09 (zéroïsation après décapsulation), C-16-04.'
+- id: C-22-05
+  section: '22'
+  lines: [3126, 3126]
+  quote: '| [`aether::sig`](../../crates/aether/src/sig.rs) | **inchangé** — ADR-002, artefacts éditeur, Ed25519 + ML-DSA-65 |'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Composant `aether::sig` : inchangé (ADR-002, artefacts éditeur, Ed25519 + ML-DSA-65).'
+  refs: []
+  obligations: []
+  note: 'Équivalent : C-04.4-05 (les signatures d''artefacts éditeur restent Ed25519 et ML-DSA-65), C-04.4-10.'
+- id: C-22-06
+  section: '22'
+  lines: [3127, 3127]
+  quote: '| [`aether-key-negotiation`](../../crates/aether-key-negotiation/src/lib.rs) | QUIC sans reprise/0-RTT, trames, flux et délais bornés, phase unique de challenge, fermeture après commit |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Composant `aether-key-negotiation` : QUIC sans reprise/0-RTT, trames, flux et délais bornés, phase unique de challenge, fermeture après commit.'
+  refs: []
+  obligations: [OBS-04, OBS-03, FIL-01]
+  note: 'Équivalents : C-04.1-04, C-04.1-15 (0-RTT), C-12.1-01 (fermeture après commit).'
+- id: C-22-07
+  section: '22'
+  lines: [3128, 3128]
+  quote: machine d'état générationnelle, pose, preuve WireGuard gateway, rollback, point de non-retour, traitement sérialisé du `release`, échéance de PSK, staging et promotion de l'identité v5
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Composant `heliosd::key_negotiation` : machine d''état générationnelle, pose, preuve WireGuard gateway, rollback, point de non-retour, traitement sérialisé du `release`, échéance de PSK, staging et promotion de l''identité v5.'
+  refs: []
+  obligations: [ETAT-01, ETAT-05, ETAT-06, VIE-04]
+  note: 'Le « staging et promotion » : voir C-18-30.'
+- id: C-22-08
+  section: '22'
+  lines: [3129, 3129]
+  quote: '| [`helios-api`](../../crates/helios-api/src/lib.rs) | `POST /api/key-negotiation/release`, résolution de la VIP source par `require_peer`, borne JSON et transfert au sérialiseur du slot |'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Composant `helios-api` : `POST /api/key-negotiation/release`, résolution de la VIP source par `require_peer`, borne JSON et transfert au sérialiseur du slot.'
+  refs: []
+  obligations: [VIE-04, OBS-04]
+  note: 'Équivalents : C-07.5-05 à -11, C-07.5-14, C-07.5-25.'
+- id: C-22-09
+  section: '22'
+  lines: [3130, 3130]
+  quote: challenge, requête, décapsulation, dérivation et confirmation ; construction/signature du `release` sans transport QUIC
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Composant `orion-core::key_negotiation` : challenge, requête, décapsulation, dérivation et confirmation ; construction/signature du `release` sans transport QUIC.'
+  refs: []
+  obligations: [AUT-01, AUT-02, VIE-04]
+- id: C-22-10
+  section: '22'
+  lines: [3131, 3131]
+  quote: '| cycle de vie des certificats | objets signés, deux slots bornés, générations, Astra et récupération de [ROTATION-CERTIFICATS](ROTATION-CERTIFICATS.md) |'
+  kind: definition
+  modality: is
+  actor: astra
+  summary: 'Composant « cycle de vie des certificats » : objets signés, deux slots bornés, générations, Astra et récupération de ROTATION-CERTIFICATS.'
+  refs: []
+  obligations: []
+  note: Fichier `ROTATION-CERTIFICATS.md` non lu.
+- id: C-22-11
+  section: '22'
+  lines: [3132, 3132]
+  quote: '| configuration Orion | union explicite `ClassicWireGuard` / `HeliosKeyNegotiation`, migration des profils génériques hérités et refus des changements de variante implicites |'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Composant « configuration Orion » : union explicite `ClassicWireGuard` / `HeliosKeyNegotiation`, migration des profils génériques hérités et refus des changements de variante implicites.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalents : C-01-16, C-14-13 à -18, C-19-08.'
+- id: C-22-12
+  section: '22'
+  lines: [3133, 3133]
+  quote: chemin WireGuard direct pour `classic` sans ouvrir QUIC ; pose client, preuve WireGuard, renouvellement à chaud et `release` HTTP borné avant `down()` pour Helios
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Composant `orion-core::backend` : chemin WireGuard direct pour `classic` sans ouvrir QUIC ; pose client, preuve WireGuard, renouvellement à chaud et `release` HTTP borné avant `down()` pour Helios.'
+  refs: []
+  obligations: [ETAT-09, VIE-04, VIE-03]
+  note: 'Équivalents : C-01-13, C-12.2-19, C-12.2-21.'
+- id: C-22-13
+  section: '22'
+  lines: [3134, 3134]
+  quote: '| [`aether::config`](../../crates/aether/src/config.rs) | ports, pairs, secrets runtime, planchers, longueur des PSK statiques, **keep-alive de `WgPeer`** |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Composant `aether::config` : ports, pairs, secrets runtime, planchers, longueur des PSK statiques, keep-alive de `WgPeer`.'
+  refs: []
+  obligations: [ETAT-07, VIE-06]
+  note: '« keep-alive de `WgPeer` » en gras dans le contrat. Équivalents : C-12.1-24, C-11.1-44, C-09.1-02.'
+- id: C-22-14
+  section: '22'
+  lines: [3135, 3135]
+  quote: '| [`helios-wireguard`](../../crates/helios-wireguard/src/lib.rs) | **keep-alive de `PeerConfig`**, séquence monotone d''observation du handshake, `HANDSHAKE_STALE_AFTER_SECS` et récupération à 300 s |'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Composant `helios-wireguard` : keep-alive de `PeerConfig`, séquence monotone d''observation du handshake, `HANDSHAKE_STALE_AFTER_SECS` et récupération à 300 s.'
+  refs: []
+  obligations: [VIE-06, ETAT-03]
+  note: '« keep-alive de `PeerConfig` » en gras dans le contrat. Équivalents : C-12.1-24, C-11.2-12 à -17, C-12.4-19, C-12.4-07.'
+- id: C-22-15
+  section: '22'
+  lines: [3136, 3136]
+  quote: '| [`helios-provisioning::admission`](../../crates/helios-provisioning/src/admission.rs) | unicité des empreintes TLS/PQ, refus d''un pair négocié sans keep-alive, plancher `ml_kem` par défaut |'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Composant `helios-provisioning::admission` : unicité des empreintes TLS/PQ, refus d''un pair négocié sans keep-alive, plancher `ml_kem` par défaut.'
+  refs: []
+  obligations: [IDE-02, VIE-06, ENR-05]
+  note: 'Équivalents : C-12.1-25, C-09.1-17, C-14-23.'
+- id: C-22-16
+  section: '22'
+  lines: [3137, 3137]
+  quote: invitation, demande, preuve WireGuard, octets signés et empreintes ; document `.orion` v5 et sa forme JCS
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Composant `aether::key_negotiation::enrollment` : invitation, demande, preuve WireGuard, octets signés et empreintes ; document `.orion` v5 et sa forme JCS.'
+  refs: []
+  obligations: [ENR-02, ENR-03, ENR-06, FIL-02]
+  note: 'Équivalents : C-15.3-01, C-15.3-02, C-15.3-08, C-15.3-09.'
+- id: C-22-17
+  section: '22'
+  lines: [3138, 3138]
+  quote: '| [`astra-operator::enrollment`](../../crates/astra-operator/src/enrollment.rs) | registre des invitations à usage unique, verrou par invitation, consommation avant émission, réadmission |'
+  kind: definition
+  modality: is
+  actor: operator
+  summary: 'Composant `astra-operator::enrollment` : registre des invitations à usage unique, verrou par invitation, consommation avant émission, réadmission.'
+  refs: []
+  obligations: [ENR-02, ENR-04, ENR-05]
+  note: 'Équivalents : C-15.2-31 à -34, C-15.2-69, C-15.2-70, C-15.2-25.'
+- id: C-22-18
+  section: '22'
+  lines: [3139, 3139]
+  quote: signature de l'invitation, acceptation de la demande et émission des feuilles, signature du document après contrôle des feuilles émises
+  kind: definition
+  modality: is
+  actor: operator
+  summary: 'Composant `astra-operator::signing::enrollment` : signature de l''invitation, acceptation de la demande et émission des feuilles, signature du document après contrôle des feuilles émises.'
+  refs: []
+  obligations: [ENR-02, ENR-06]
+  note: 'Équivalent : C-15.2-77 (Orion signe le brouillon après avoir vérifié qu''il nomme les feuilles émises).'
+- id: C-22-19
+  section: '22'
+  lines: [3140, 3140]
+  quote: gestes `invite`, `accept`, `sign-document` sous credential matériel ; `list` et `revoke` sans credential, car ils ne font que restreindre
+  kind: definition
+  modality: is
+  actor: operator
+  summary: 'Composant « Orion, Astra › Enrôlement » (l''ancien `astra-signer enroll` est retiré au lot 7 de F14) : gestes `invite`, `accept`, `sign-document` sous credential matériel ; `list` et `revoke` sans credential, car ils ne font que restreindre.'
+  refs: []
+  obligations: [ENR-02]
+  note: 'Le préambule (l. 111-130, C-P-69) décrit l''ancienne CLI comme retirée au lot 7 de F14 (15 novembre 2026) alors que l''amendement du 2026-10-27 est « sur la branche non fusionnée ». Quote : la cellule de responsabilité seule (le nom du composant est dans la cellule précédente).'
+- id: C-22-20
+  section: '22'
+  lines: [3141, 3141]
+  quote: 'brouillon public du document : matériel gateway, bloc de confiance, contrôle des feuilles contre la demande'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Composant `orion_core::enrollment_draft` (l''ancien `helios enroll document` est retiré au lot 7 de F14) : brouillon public du document : matériel gateway, bloc de confiance, contrôle des feuilles contre la demande.'
+  refs: []
+  obligations: [ENR-06, ENR-08]
+  note: 'Équivalents : C-15.2-76, C-15.2-77.'
+- id: C-22-21
+  section: '22'
+  lines: [3142, 3142]
+  quote: prévisualisation de l'invitation, confirmation de l'empreinte, génération et scellement de la demande en attente, vérification et complétion du document signé
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Composant `orion-core::enrollment` : prévisualisation de l''invitation, confirmation de l''empreinte, génération et scellement de la demande en attente, vérification et complétion du document signé.'
+  refs: []
+  obligations: [ENR-01, ENR-06]
+  note: 'Équivalents : C-15.2-83 à -88, C-15.3-13 à -16.'
+- id: C-22-22
+  section: '22'
+  lines: [3144, 3145]
+  quote: '`AGENTS.md` décrit l''implémentation v5 effectivement servie et nomme les écarts'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: '`AGENTS.md` décrit l''implémentation v5 effectivement servie et nomme les écarts encore ouverts.'
+  refs: []
+  obligations: []
+  note: Renvoi hors contrat ; `AGENTS.md` non lu pour ce lot (sa lecture était requise pour l'intervention, non pour l'index).

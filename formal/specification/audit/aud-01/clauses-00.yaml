@@ -1,0 +1,2424 @@
+# Index des enonces normatifs et des etats d'implementation declares du preambule (l. 1-247, section `P`) et de la section 0 (l. 248-337) du contrat v5 (AUD-01, batch B04b).
+# Le champ `obligations` est une PROPOSITION de rattachement, non validee.
+# Genere puis relu a la main ; seul le YAML fait foi.
+clauses:
+- id: C-P-01
+  section: P
+  lines: [3, 3]
+  quote: '**Statut** : **partiellement implémenté**.'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Statut : partiellement implémenté.'
+  refs: []
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-09 (date de la note, l. 231). N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Le statut en tête est repris par « Cette note reste un contrat à finir d'implémenter » (l. 241-243).
+- id: C-P-02
+  section: P
+  lines: [3, 4]
+  quote: Le protocole servi par le code est
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le protocole servi par le code est la v5.
+  refs: []
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-09 (date de la note, l. 231). N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-03
+  section: P
+  lines: [4, 4]
+  quote: la v5 ; la [v4](NEGOCIATION-DE-CLE-V4.md) n'est plus servie. Cette note reste
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: La v4 n'est plus servie.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231). Équivalent dans §1 à §22 : C-18-02, C-18-22. Équivalent partiel seulement : §18 interdit la double pile et dit que les clients v4 sont coupés à partir de l''étape 5 ; aucune clause ne dit que « la v4 n''est plus servie » comme état déclaré.'
+- id: C-P-04
+  section: P
+  lines: [4, 5]
+  quote: un **contrat à finir d'implémenter**, pas une description du système.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Cette note reste un contrat à finir d'implémenter, pas une description du système.
+  refs: []
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231). Équivalent dans §1 à §22 : C-22-02 (« Cette table décrit la cible, pas l''état courant »).'
+- id: C-P-05
+  section: P
+  lines: [7, 9]
+  quote: plusieurs écarts subsistaient. Six des sept ont été corrigés.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Six des sept défauts bloquants relevés par la revue du 6 août 2026 ont été corrigés.
+  refs: []
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-06 (date de la revue citée). N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Le septième défaut n'est pas nommé ici ; le bloc de limites (l. 71-97) ne nomme que la validation du fournisseur d'aléa, sans dire que c'est le septième.
+- id: C-P-06
+  section: P
+  lines: [11, 13]
+  quote: bloquants restaient dans le cycle transactionnel du PSK. Ils sont corrigés à
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Les deux défauts bloquants restants dans le cycle transactionnel du PSK sont corrigés.
+  refs: []
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-07 (date des revues citées). N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-07
+  section: P
+  lines: [21, 22]
+  quote: signer un commit pour un PSK qu'elle ne détenait plus. L'état `preparing`
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: L'état `preparing` du §11.1 existe désormais.
+  refs: ['11.1']
+  obligations: [ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-08-07. Équivalent dans §1 à §22 : C-11.1-23 (état `preparing`), C-11.1-25 (`preparing` remplace `active`).'
+- id: C-P-08
+  section: P
+  lines: [22, 23]
+  quote: du [§11.1](#111-états-gateway) existe désormais, la génération est prise
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La génération est prise sous le même verrou que la réservation du pair.
+  refs: ['11.1']
+  obligations: [ETAT-01]
+  note: 'Équivalent dans §1 à §22 : C-11.1-17 (mode minimal et PSK courants relus sous le sérialiseur à la réservation), C-11.1-02, C-13-48 (consommation du challenge et réservation de la génération sous le même sérialiseur). « le même verrou » : verrou du pair, nommé « sérialiseur du slot » dans §11.1 ; le texte ne dit pas que verrou et sérialiseur sont le même objet.'
+- id: C-P-09
+  section: P
+  lines: [23, 25]
+  quote: revérifie l'appartenance du slot avant de persister le plancher et de
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La confirmation revérifie l'appartenance du slot avant de persister le plancher et de signer.
+  refs: []
+  obligations: [ETAT-03, ETAT-04]
+  note: 'Équivalent dans §1 à §22 : C-11.2-02 (étape 1 : retrouver la transaction `preparing` et vérifier sa génération), C-11.2-22, C-11.2-23. Le mot « appartenance » n''est repris dans aucune clause ; les étapes 1 et 4 de §11.2 (génération, puis plancher) sont les plus proches.'
+- id: C-P-10
+  section: P
+  lines: [31, 32]
+  quote: seule connexion inachevée. Chaque phase est maintenant bornée par ce qui
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Chaque phase est bornée par ce qui reste de l'échéance.
+  refs: []
+  obligations: [OBS-03]
+  note: 'Équivalent dans §1 à §22 : C-04.5-13 (90 s non renouvelable), C-04.5-34, C-04.5-35 (aucun progrès ne repousse l''échéance). Équivalent partiel : « chaque phase bornée par ce qui reste de l''échéance » n''est énoncé qu''ici ; §4.5 donne l''échéance absolue et les délais de phase (C-04.5-09 à -12).'
+- id: C-P-11
+  section: P
+  lines: [32, 32]
+  quote: reste de l'échéance, et une garde de destruction rattrape le cas résiduel.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Une garde de destruction rattrape le cas résiduel de l'échéance absolue.
+  refs: []
+  obligations: [ETAT-05]
+  note: 'Équivalent dans §1 à §22 : C-12.2-32 (la garde gateway rollbacke le candidat), C-11.1-38 (seule la garde de rollback peut restaurer pendant `preparing`), C-07.5-24.'
+- id: C-P-12
+  section: P
+  lines: [32, 34]
+  quote: 'La garde ne se désarme qu''**après** le retour du rollback : le désarmer'
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: La garde de destruction ne se désarme qu'après le retour du rollback.
+  refs: []
+  obligations: [ETAT-05]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Aucune clause de §1 à §22 ne porte le moment du désarmement ; C-12.3-78 (garde qui survit à l'annulation de la tâche, côté Orion) est la plus proche.
+- id: C-P-13
+  section: P
+  lines: [35, 38]
+  quote: lui-même un `await` que l'échéance peut détruire. Le repos du §11.3 se lit
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le repos du §11.3 se lit sur le slot, pas sur la présence d'un enregistrement de transaction.
+  refs: ['11.3']
+  obligations: [ETAT-05]
+  note: 'Équivalent dans §1 à §22 : C-04.5-37, C-11.3-14 (repos de dix secondes après un rollback post-installation). Équivalent partiel : « se lit sur le slot » n''est énoncé qu''ici ; le slot « sait qu''une écriture backend a été tentée » (l. 38) n''est pas repris.'
+- id: C-P-14
+  section: P
+  lines: [40, 41]
+  quote: Une revue supplémentaire du 7 août a fermé les deux dernières courses de cette
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Une revue supplémentaire du 7 août a fermé les deux dernières courses de cette correction.
+  refs: []
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-07. N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-15
+  section: P
+  lines: [45, 47]
+  quote: retirer le PSK désormais committé. La vérification d'appartenance, l'écriture
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La vérification d'appartenance, l'écriture backend et l'insertion de la transaction forment une seule section sérialisée.
+  refs: []
+  obligations: [ETAT-01, ETAT-02]
+  note: 'Équivalent dans §1 à §22 : C-11.1-31 (écriture backend validée par compare-and-swap), C-11.1-26 (le candidat est propriétaire dès l''installation). Équivalent partiel : l''atomicité de l''ensemble (appartenance, écriture, insertion) n''est énoncée qu''ici.'
+- id: C-P-16
+  section: P
+  lines: [46, 47]
+  quote: section sérialisée ; la classification et l'application du `release` aussi.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La classification et l'application du `release` forment aussi une seule section sérialisée.
+  refs: []
+  obligations: [VIE-04, ETAT-01]
+  note: 'Équivalent dans §1 à §22 : C-07.5-25 (le traitement du `release` prend le sérialiseur générationnel), C-07.5-26.'
+- id: C-P-17
+  section: P
+  lines: [48, 48]
+  quote: Si le commit gagne, le `release` retire le PSK committé.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Si le commit gagne, le `release` retire le PSK committé.
+  refs: []
+  obligations: [VIE-04, ETAT-06]
+  note: 'Équivalent dans §1 à §22 : C-07.5-22 (retrait du propriétaire `committed` courant), C-11.1-36 (priorité 2).'
+- id: C-P-18
+  section: P
+  lines: [50, 52]
+  quote: '8 août : un `release` arrivé pendant `preparing` ne restaure plus rien, c''est'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Un `release` arrivé pendant `preparing` ne restaure plus rien : c''est un no-op.'
+  refs: []
+  obligations: [VIE-04, ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-08-08 (revue du 8 août citée). Équivalent dans §1 à §22 : C-11.1-37, C-07.5-23.'
+- id: C-P-19
+  section: P
+  lines: [52, 53]
+  quote: un no-op. La garde de rollback de la connexion qui prépare est la seule
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La garde de rollback de la connexion qui prépare est la seule sortie du candidat.
+  refs: []
+  obligations: [ETAT-05]
+  note: 'Équivalent dans §1 à §22 : C-11.1-38 (seule la garde de rollback de la transaction peut restaurer), C-07.5-24.'
+- id: C-P-20
+  section: P
+  lines: [52, 53]
+  quote: sortie du candidat, et elle survit à la destruction de sa tâche — d'où la
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La garde de rollback survit à la destruction de la tâche de la connexion qui prépare.
+  refs: []
+  obligations: [ETAT-05]
+  note: 'Équivalent dans §1 à §22 : C-12.3-78 (côté Orion : garde qui survit à l''annulation de la tâche). Aucune clause de §11 ne le dit pour la garde gateway ; C-12.3-79 y fait allusion (« pour la même raison que la garde de la gateway »).'
+- id: C-P-21
+  section: P
+  lines: [57, 58]
+  quote: 'Sont posés au passage : la période de repos de dix secondes après rollback'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Est posée la période de repos de dix secondes après rollback post-installation.
+  refs: ['4.5', '11.3']
+  obligations: [ETAT-05, OBS-03]
+  note: 'Équivalent dans §1 à §22 : C-04.5-15, C-04.5-37, C-11.3-14.'
+- id: C-P-22
+  section: P
+  lines: [59, 59]
+  quote: les paramètres de transport normatifs — idle timeout de 50 s, fenêtres de
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Paramètre de transport normatif posé : idle timeout de 50 s.'
+  refs: []
+  obligations: [OBS-04]
+  note: 'Équivalent dans §1 à §22 : C-04.5-14.'
+- id: C-P-23
+  section: P
+  lines: [59, 60]
+  quote: '`196620` octets, reprise TLS et 0-RTT explicitement désactivés des deux'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Paramètre de transport normatif posé : fenêtres de `196620` octets.'
+  refs: []
+  obligations: [OBS-04]
+  note: 'Équivalent dans §1 à §22 : C-04.1-19.'
+- id: C-P-24
+  section: P
+  lines: [60, 61]
+  quote: '`196620` octets, reprise TLS et 0-RTT explicitement désactivés des deux'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Reprise TLS et 0-RTT sont explicitement désactivés des deux côtés.
+  refs: []
+  obligations: [OBS-04, IDE-01]
+  note: 'Équivalent dans §1 à §22 : C-04.1-04, C-04.1-15, C-13-16.'
+- id: C-P-25
+  section: P
+  lines: [61, 61]
+  quote: côtés, limites de flux annoncées des deux côtés ; la **priorité 2 du
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les limites de flux sont annoncées des deux côtés.
+  refs: []
+  obligations: [OBS-04]
+  note: 'Équivalent dans §1 à §22 : C-04.1-17 (paramètres de transport annonçant un seul flux bidirectionnel), C-04.1-05, C-04.1-06.'
+- id: C-P-26
+  section: P
+  lines: [61, 64]
+  quote: transaction par un `release` visant le candidat — **remplacée le 8 août** par
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La priorité 2 du §11.1, dont la rédaction du 7 août faisait annuler la transaction par un `release` visant le candidat, est remplacée le 8 août par le no-op, seule la garde de rollback défaisant un candidat.
+  refs: ['11.1']
+  obligations: [VIE-04, ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-08-08. Équivalent dans §1 à §22 : C-11.1-36 à C-11.1-40 (priorité 2).'
+- id: C-P-27
+  section: P
+  lines: [65, 67]
+  quote: une empreinte TLS non admise étant refusée sans qu'un challenge lui soit
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Une empreinte TLS non admise est refusée sans qu'un challenge lui soit émis (résolution de l'identité avant le challenge, §5.3).
+  refs: ['5.3']
+  obligations: [IDE-02, OBS-01]
+  note: 'Équivalent dans §1 à §22 : C-05.3-15, C-05.3-13.'
+- id: C-P-28
+  section: P
+  lines: [67, 67]
+  quote: émis, le budget par identité n'étant débité que d'un pair admis, et la clé
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le budget par identité n'est débité que d'un pair admis.
+  refs: []
+  obligations: [OBS-03]
+  note: 'Équivalent dans §1 à §22 : C-04.5-06 (négociations par identité admise), C-04.5-36. Équivalent partiel : « n''étant débité que d''un pair admis » n''est énoncé qu''ici.'
+- id: C-P-29
+  section: P
+  lines: [67, 69]
+  quote: WireGuard de la requête étant vérifiée contre le pair résolu au lieu de
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La clé WireGuard de la requête est vérifiée contre le pair résolu au lieu de servir elle-même de clé de recherche.
+  refs: []
+  obligations: [IDE-02]
+  note: 'Équivalent dans §1 à §22 : C-05.3-14, C-05.3-16.'
+- id: C-P-30
+  section: P
+  lines: [73, 73]
+  quote: la **validation du fournisseur d'aléa** du §4.3. Le reste de l'alignement
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: La validation du fournisseur d'aléa du §4.3 est une limite d'implémentation restante.
+  refs: ['4.3']
+  obligations: [CLE-06]
+  note: 'état d''implémentation déclaré au 2026-08-16 (« alignement cryptographique du 16 août »). Équivalent dans §1 à §22 : C-04.3-13 (la validation CAVP/ACVP n''est pas exigée), C-04.3-15. La date du 16 août est postérieure à la « Date de la note » 2026-08-09 (l. 231).'
+- id: C-P-31
+  section: P
+  lines: [73, 74]
+  quote: 'cryptographique du 16 août est livré : toute signature ML-DSA-87 passe par'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le reste de l'alignement cryptographique du 16 août est livré.
+  refs: ['4.3']
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-16. N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-32
+  section: P
+  lines: [74, 75]
+  quote: 'cryptographique du 16 août est livré : toute signature ML-DSA-87 passe par'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Toute signature ML-DSA-87 passe par `aether::ml_dsa`.
+  refs: ['8']
+  obligations: [FIL-02, IDE-04]
+  note: 'Équivalent dans §1 à §22 : C-08-10, C-08-11 (signatures ML-DSA pur avec `ctx`), sans le nom du module `aether::ml_dsa` ; la clause C-04.4-05 nomme `aether::sig` pour les artefacts éditeur. Le nom `aether::ml_dsa` n''est cité dans aucune clause de §1 à §22.'
+- id: C-P-33
+  section: P
+  lines: [75, 75]
+  quote: '`aether::ml_dsa`, qui exige le `ctx` non vide du §8, refuse un contexte'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`aether::ml_dsa` exige le `ctx` non vide du §8.'
+  refs: ['8']
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-08-11 (`ctx` non vide, exactement le domaine ASCII du type).'
+- id: C-P-34
+  section: P
+  lines: [75, 76]
+  quote: vide, celui d'un autre type, un NUL ou un octet non imprimable, et refuse
+  kind: error
+  modality: must
+  actor: both
+  summary: '`aether::ml_dsa` refuse un contexte vide, celui d''un autre type, un NUL ou un octet non imprimable.'
+  refs: ['8']
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-08-23 (`ctx` vide, d''un autre type ou HashML-DSA refusés), C-08-11 (sans NUL final). Équivalent partiel : « un octet non imprimable » n''est refusé que dans cette phrase ; C-08-11 dit seulement « sans NUL final » (« un NUL » ici : NUL en tout point ?).'
+- id: C-P-35
+  section: P
+  lines: [75, 77]
+  quote: un message qui ne s'ouvre pas sur son domaine — le préfixe interne et le
+  kind: error
+  modality: must
+  actor: both
+  summary: '`aether::ml_dsa` refuse un message qui ne s''ouvre pas sur son domaine.'
+  refs: ['8']
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-08-21 (le message `M` conserve le domaine comme préfixe).'
+- id: C-P-36
+  section: P
+  lines: [77, 78]
+  quote: contexte externe sont deux contrôles distincts, tous deux appliqués. Une
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le préfixe interne et le contexte externe sont deux contrôles distincts, tous deux appliqués.
+  refs: []
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-08-21 (`ctx` et le préfixe interne sont deux contrôles distincts).'
+- id: C-P-37
+  section: P
+  lines: [78, 79]
+  quote: signature HashML-DSA ne vérifie pas sous ce chemin, et aucun appel n'emprunte
+  kind: error
+  modality: must
+  actor: both
+  summary: Une signature HashML-DSA ne vérifie pas sous ce chemin.
+  refs: []
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-08-23, C-08-33 (les signatures n''emploient jamais HashML-DSA).'
+- id: C-P-38
+  section: P
+  lines: [79, 80]
+  quote: signature HashML-DSA ne vérifie pas sous ce chemin, et aucun appel n'emprunte
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun appel n'emprunte une variante préhachée.
+  refs: []
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-08-33.'
+- id: C-P-39
+  section: P
+  lines: [80, 80]
+  quote: une variante préhachée. Tout tirage passe de même par `aether::random`,
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Tout tirage passe par `aether::random`.
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-01 (tout matériel aléatoire suit le même pipeline), C-04.3-09. Le nom `aether::random` n''est cité dans aucune clause de §1 à §22.'
+- id: C-P-40
+  section: P
+  lines: [80, 81]
+  quote: 'qui ne contient **aucun** état DRBG : c''est une adaptation de type vers le'
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: '`aether::random` ne contient aucun état DRBG.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-09, C-04.3-39.'
+- id: C-P-41
+  section: P
+  lines: [80, 82]
+  quote: 'qui ne contient **aucun** état DRBG : c''est une adaptation de type vers le'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`aether::random` est une adaptation de type vers le fournisseur.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-10 (adaptation de type admise si elle ne produit aucun octet). Scindé de la clause précédente (négation prescriptive, puis partie positive).'
+- id: C-P-42
+  section: P
+  lines: [80, 82]
+  quote: fournisseur, un refus ferme quand il échoue, et la bannière de démarrage que
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`aether::random` est un refus ferme quand le fournisseur échoue.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-32, C-04.3-36.'
+- id: C-P-43
+  section: P
+  lines: [80, 83]
+  quote: fournisseur, un refus ferme quand il échoue, et la bannière de démarrage que
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`aether::random` comprend la bannière de démarrage que « ce paragraphe » exige.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-08, C-04.3-17. « ce paragraphe » : le §4.3 d''après la phrase d''ouverture de la puce.'
+- id: C-P-44
+  section: P
+  lines: [83, 83]
+  quote: ce paragraphe exige. La source est `aws_lc_rs::rand::SystemRandom` — le
+  kind: definition
+  modality: is
+  actor: both
+  summary: La source est `aws_lc_rs::rand::SystemRandom`.
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-02, C-04.3-03 (source d''entropie plateforme puis DRBG de la bibliothèque cryptographique), sans nommer `aws_lc_rs`. Le nom `aws_lc_rs` n''est cité dans aucune clause de §1 à §22.'
+- id: C-P-45
+  section: P
+  lines: [83, 85]
+  quote: '`RAND_bytes` d''AWS-LC déjà employé pour AES-GCM, HKDF et HMAC : CTR-DRBG-AES-256'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'La source est le `RAND_bytes` d''AWS-LC déjà employé pour AES-GCM, HKDF et HMAC : CTR-DRBG-AES-256 sans DF, avec un seed de pleine entropie.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-04, C-04.3-06 (CTR-DRBG : fonction de dérivation, ou entropie pleine d''un `seedlen`), C-04.3-07. CTR-DRBG sans DF avec entropie pleine est l''une des deux instanciations acceptables de §4.3.'
+- id: C-P-46
+  section: P
+  lines: [83, 85]
+  quote: sans DF, avec un seed de pleine entropie, état par thread, reseed toutes
+  kind: definition
+  modality: is
+  actor: both
+  summary: La source a un état par thread.
+  refs: []
+  obligations: [CLE-06]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Aucune clause de §4.3 ne parle d'état par thread.
+- id: C-P-47
+  section: P
+  lines: [83, 86]
+  quote: sans DF, avec un seed de pleine entropie, état par thread, reseed toutes
+  kind: parameter
+  modality: is
+  actor: both
+  summary: La source fait un reseed toutes les 4096 générations.
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-23 (intervalle de reseed d''au plus 2^20 appels `generate`), C-04.3-26 (une génération est un appel au DRBG). VALEUR DIVERGENTE : §4.3 borne l''intervalle à 2^20 appels (C-04.3-23) ; le préambule dit 4096 générations (4096 est aussi la taille du cache anti-rejeu, C-04.5-08). 4096 est inférieur à 2^20 : la borne est tenue, mais la valeur n''est pas celle de §4.3.'
+- id: C-P-48
+  section: P
+  lines: [83, 88]
+  quote: réinstanciation avant toute sortie après fork ou reprise d'instantané, ce
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La source fait une réinstanciation avant toute sortie après fork ou reprise d'instantané.
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-28, C-04.3-34 (fork). Équivalent partiel : la « reprise d''instantané » n''est citée dans aucune clause de §4.3.'
+- id: C-P-49
+  section: P
+  lines: [88, 88]
+  quote: qui est précisément pourquoi le module n'a pas de détection de fork à lui.
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le module n'a pas de détection de fork à lui.
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-09 (aucune réimplémentation du DRBG ni des tests de santé).'
+- id: C-P-50
+  section: P
+  lines: [89, 89]
+  quote: La validation CAVP/ACVP est hors périmètre et rien ne la revendique.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La validation CAVP/ACVP est hors périmètre et rien ne la revendique.
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-13, C-04.3-15.'
+- id: C-P-51
+  section: P
+  lines: [90, 91]
+  quote: L'adaptation native appelle `RAND_bytes_with_user_prediction_resistance`
+  kind: definition
+  modality: is
+  actor: both
+  summary: L'adaptation native appelle `RAND_bytes_with_user_prediction_resistance` via `aws-lc-sys` avec 32 octets du DRBG public séparé.
+  refs: []
+  obligations: [CLE-06]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Aucune clause de §4.3 ne nomme cette fonction ni le « DRBG public séparé ».
+- id: C-P-52
+  section: P
+  lines: [91, 92]
+  quote: injecté comme donnée additionnelle ; l'appel ne force pas un reseed avec
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le matériau de 32 octets est injecté comme donnée additionnelle.
+  refs: []
+  obligations: [CLE-06]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-53
+  section: P
+  lines: [92, 93]
+  quote: injecté comme donnée additionnelle ; l'appel ne force pas un reseed avec
+  kind: definition
+  modality: is
+  actor: both
+  summary: L'appel ne force pas un reseed avec entropie fraîche.
+  refs: []
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-24, C-04.3-35 (exigences contraires : `prediction_resistance = true` et reseed avant toute clé privée). Constat opposé aux exigences de §4.3 : l''écart est déclaré limite connue dans les deux clauses suivantes.'
+- id: C-P-54
+  section: P
+  lines: [93, 94]
+  quote: entropie fraîche. La **résistance à la prédiction par appel** et le reseed
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La résistance à la prédiction par appel exigée par §4.3 reste une limite connue.
+  refs: ['4.3']
+  obligations: [CLE-06]
+  note: 'état d''implémentation déclaré au 2026-08-16 (limite d''implémentation restante, bloc du 16 août). Équivalent dans §1 à §22 : C-04.3-24 (`prediction_resistance = true` pour une clé privée). Exigence `must` du corps déclarée non satisfaite par l''implémentation ; README.md §4 point 8.'
+- id: C-P-55
+  section: P
+  lines: [93, 94]
+  quote: entropie fraîche. La **résistance à la prédiction par appel** et le reseed
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: Le reseed avant chaque clé privée exigé par §4.3 reste une limite connue.
+  refs: ['4.3']
+  obligations: [CLE-06]
+  note: 'état d''implémentation déclaré au 2026-08-16. Équivalent dans §1 à §22 : C-04.3-35 (reseed avant toute génération de clé privée). Exigence `must` du corps déclarée non satisfaite par l''implémentation.'
+- id: C-P-56
+  section: P
+  lines: [93, 95]
+  quote: La bannière ne revendique pas cette garantie. La levée exige une API du
+  kind: definition
+  modality: is
+  actor: both
+  summary: La bannière de démarrage ne revendique pas cette garantie.
+  refs: ['4.3']
+  obligations: [CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-15 (aucun code ni journal ne présente le pipeline comme validé), C-04.3-17 (contenu de la bannière). Équivalent partiel : l''absence de revendication de la résistance à la prédiction par la bannière n''est énoncée qu''ici.'
+- id: C-P-57
+  section: P
+  lines: [95, 97]
+  quote: fournisseur qui la garantisse aussi pour ses clés internes ML-KEM/TLS,
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La levée de la limite exige une API du fournisseur qui garantisse la résistance à la prédiction aussi pour ses clés internes ML-KEM/TLS, sans état DRBG applicatif.
+  refs: []
+  obligations: [CLE-06]
+  note: état d'implémentation déclaré au 2026-08-16. N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-58
+  section: P
+  lines: [99, 99]
+  quote: '**Migration** : le `ctx` entre dans la vérification, donc tout certificat PQ'
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le `ctx` entre dans la vérification.
+  refs: []
+  obligations: [FIL-02, IDE-04]
+  note: 'Équivalent dans §1 à §22 : C-08-11, C-08-24.'
+- id: C-P-59
+  section: P
+  lines: [99, 100]
+  quote: '**Migration** : le `ctx` entre dans la vérification, donc tout certificat PQ'
+  kind: definition
+  modality: is
+  actor: both
+  summary: Tout certificat PQ émis avant l'introduction du `ctx` cesse de vérifier.
+  refs: []
+  obligations: [IDE-04]
+  note: 'Équivalent dans §1 à §22 : C-04.4-03 (certificats PQ à réémettre), §18 (C-18-22). N''existe que sous cette forme dans le préambule : les clauses de §4.4 et §18 parlent de la migration v4 vers v5, non de l''introduction du `ctx` en cours de v5.'
+- id: C-P-60
+  section: P
+  lines: [100, 101]
+  quote: émis avant ce changement cesse de vérifier. Un parc existant se ré-émet
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Un parc existant se ré-émet (enrôlement v5 du §15, `heliosd init-key-negotiation --rotate`).
+  refs: ['15']
+  obligations: [ENR-08]
+  note: 'Équivalent dans §1 à §22 : C-04.4-03, C-18-05. L''option `--rotate` de `heliosd init-key-negotiation` n''est citée dans aucune clause de §1 à §22 (C-15.4-01 à -05 décrivent la commande sans option).'
+- id: C-P-61
+  section: P
+  lines: [102, 102]
+  quote: la **mesure sur cible du renouvellement de PSK en place**
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: La mesure sur cible du renouvellement de PSK en place est une limite d'implémentation restante.
+  refs: []
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09. Équivalent dans §1 à §22 : C-20.0-09, C-21-29.'
+- id: C-P-62
+  section: P
+  lines: [104, 105]
+  quote: '[§12.3](#123-politique-de-renouvellement)). Le renouvellement est spécifié le'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le renouvellement est spécifié le 2026-10-09.
+  refs: ['12.3', '20.0']
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09. Équivalent dans §1 à §22 : C-21-29 (« écrit depuis le 2026-10-09 »). « spécifié » (préambule) et « écrit » (§21) ; le préambule date de 2026-10-09 un texte qui porte « Date de la note : 2026-08-09 ».'
+- id: C-P-63
+  section: P
+  lines: [105, 106]
+  quote: '2026-10-09 : l''essai bloquant du [§20.0](#200-essais-bloquants) est levé par'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: L'essai bloquant du §20.0 est levé par décision.
+  refs: ['20.0']
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09. Équivalent dans §1 à §22 : C-20.0-05.'
+- id: C-P-64
+  section: P
+  lines: [106, 107]
+  quote: décision, et la recette V1 (20 renouvellements consécutifs sous trafic, noyau
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: La recette V1 reste à exécuter sur cible avec le code de production.
+  refs: []
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09. Équivalent dans §1 à §22 : C-20.2-07.'
+- id: C-P-65
+  section: P
+  lines: [106, 106]
+  quote: décision, et la recette V1 (20 renouvellements consécutifs sous trafic, noyau
+  kind: parameter
+  modality: is
+  actor: n/a
+  summary: La recette V1 compte 20 renouvellements consécutifs sous trafic.
+  refs: []
+  obligations: [VIE-03]
+  note: 'Équivalent dans §1 à §22 : C-12.3-90 (20 sur 20), C-20.2-07 (vingt renouvellements consécutifs réussis).'
+- id: C-P-66
+  section: P
+  lines: [106, 107]
+  quote: Linux et WireGuard-NT, chemin sain puis dégradé) reste à exécuter sur cible
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La recette V1 couvre le noyau Linux et WireGuard-NT, chemin sain puis dégradé.
+  refs: []
+  obligations: [VIE-03, VIE-09]
+  note: 'Équivalent dans §1 à §22 : C-20.2-07 (noyau Linux et WireGuard-NT) ; chemin dégradé : C-20.2-19. VALEUR DIVERGENTE : « chemin sain puis dégradé » (préambule) face au chemin dégradé écarté par décision du 24 octobre 2026 (§20.2) et aux critères « sur un chemin sain » (C-12.3-87 à C-12.3-90).'
+- id: C-P-67
+  section: P
+  lines: [106, 108]
+  quote: avec le code de production. Aucune de ses mesures n'existe aujourd'hui ; si
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Aucune des mesures de V1 n'existe aujourd'hui.
+  refs: []
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09. Équivalent dans §1 à §22 : C-21-29, C-12.3-86 (« rien n''est mesuré à ce jour »).'
+- id: C-P-68
+  section: P
+  lines: [108, 109]
+  quote: V1 échoue, le repli de [§12.3](#123-politique-de-renouvellement) s'applique.
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Si V1 échoue, le repli de §12.3 s'applique.
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent dans §1 à §22 : C-20.0-07, C-12.3-93.'
+- id: C-P-69
+  section: P
+  lines: [111, 115]
+  quote: et 2).** Sur la branche `feat/f14-orion-seul-client`, non fusionnée, les gestes
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Sur la branche `feat/f14-orion-seul-client`, non fusionnée, les gestes `invite`, `accept`, la signature du document, la reprise et la révocation se font dans Orion, onglet Astra.
+  refs: []
+  obligations: [ENR-02]
+  note: 'état d''implémentation déclaré au 2026-10-27 (amendement F14, lots 1 et 2). Équivalent dans §1 à §22 : C-22-19 (gestes `invite`, `accept`, `sign-document`, `list`, `revoke` dans Orion, « Astra › Enrôlement »), C-15.2-11, C-15.2-75. Branche non fusionnée : l''état décrit n''est pas celui d''un code livré.'
+- id: C-P-70
+  section: P
+  lines: [113, 114]
+  quote: '`invite`, `accept` (avec l''admission du pair par l''API d''administration dans le'
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: '`accept` admet le pair par l''API d''administration dans le tunnel, avec `admin: false` et un plancher ML-KEM.'
+  refs: []
+  obligations: [ENR-05, ENR-04]
+  note: 'état d''implémentation déclaré au 2026-10-27. Équivalent dans §1 à §22 : C-15.2-07 (étape G : admission du pair par `heliosd peer add`), C-15.2-75 (« imprime la ligne `heliosd peer add` »), C-14-23. TENSION : cet amendement (2026-10-27) admet le pair par l''API d''administration ; l''amendement du 2026-10-23 (l. 140-141) et C-15.2-75 passent par la ligne `heliosd peer add` imprimée. `admin: false` n''apparaît dans aucune clause de §1 à §22.'
+- id: C-P-71
+  section: P
+  lines: [117, 119]
+  quote: décrivent l'ancienne CLI, retirée au lot 7 de F14 (15 novembre 2026). Le parcours Orion est à valider
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Les mentions de `astra-signer enroll` et de `helios enroll document` décrivent l'ancienne CLI, retirée au lot 7 de F14 (15 novembre 2026).
+  refs: []
+  obligations: [ENR-02]
+  note: 'état d''implémentation déclaré au 2026-10-27 (amendement) ; la date de retrait citée, 15 novembre 2026, est postérieure à l''amendement. Équivalent dans §1 à §22 : C-22-19, C-22-20 (« retiré au lot 7 de F14 »). L''amendement du 2026-10-27 donne au passé une date de retrait du 15 novembre 2026.'
+- id: C-P-72
+  section: P
+  lines: [118, 119]
+  quote: décrivent l'ancienne CLI, retirée au lot 7 de F14 (15 novembre 2026). Le parcours Orion est à valider
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Le parcours Orion est à valider en recette sous Windows.
+  refs: []
+  obligations: [ENR-02]
+  note: état d'implémentation déclaré au 2026-10-27. N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-73
+  section: P
+  lines: [121, 123]
+  quote: '[§15](#15-enrôlement) est implémenté sur la branche `feat/v5-enrolement`, non'
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Le §15 est implémenté sur la branche `feat/v5-enrolement`, non fusionnée.
+  refs: ['15']
+  obligations: [ENR-02]
+  note: état d'implémentation déclaré au 2026-10-23 (amendement). N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Branche non fusionnée ; le même bloc dit (l. 111-119) que l'enrôlement est désormais dans Orion.
+- id: C-P-74
+  section: P
+  lines: [123, 125]
+  quote: gestes de l'ancien `astra-signer enroll` (`invite`, `accept`, `sign-document`, `list`,
+  kind: definition
+  modality: is
+  actor: operator
+  summary: L'invitation, l'acceptation et la signature du document sont des gestes de l'ancien `astra-signer enroll` (`invite`, `accept`, `sign-document`, `list`, `revoke`) sous un credential opérateur matériel.
+  refs: []
+  obligations: [ENR-02]
+  note: 'Équivalent dans §1 à §22 : C-22-19. TENSION : cette puce place `list` et `revoke` sous un credential matériel ; §22 (l. 3140) dit « `list` et `revoke` sans credential, car ils ne font que restreindre ».'
+- id: C-P-75
+  section: P
+  lines: [125, 126]
+  quote: '`revoke`) sous un credential opérateur matériel ; l''ancien `helios enroll document`'
+  kind: definition
+  modality: is
+  actor: operator
+  summary: L'ancien `helios enroll document` n'assemblait que le brouillon public.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-22-20, C-15.2-76.'
+- id: C-P-76
+  section: P
+  lines: [126, 127]
+  quote: n'assemblait que le brouillon public ; Orion importe l'invitation, fait
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion importe l'invitation, fait recopier l'empreinte `CA-PQ`.
+  refs: []
+  obligations: [ENR-01]
+  note: 'Équivalent dans §1 à §22 : C-15.2-36 (Orion importe l''invitation), C-15.2-37, C-15.2-38 (confirmation hors bande bloquante). « fait recopier l''empreinte » : le mot « recopier » n''est repris dans aucune clause ; C-15.2-37 dit qu''Orion affiche l''empreinte.'
+- id: C-P-77
+  section: P
+  lines: [126, 128]
+  quote: recopier l'empreinte `CA-PQ`, génère et scelle ses trois paires avant
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: Orion génère et scelle ses trois paires avant d'écrire la demande.
+  refs: []
+  obligations: [ENR-03, ENR-07]
+  note: 'Équivalent dans §1 à §22 : C-15.2-03, C-15.2-04 (étapes C et D), C-15.1-09. « scelle » : le sceau (DPAPI) n''est nommé qu''en C-15.1-08 (v4) ; C-15.2-03 dit « dans le stockage protégé ».'
+- id: C-P-78
+  section: P
+  lines: [126, 128]
+  quote: d'écrire la demande, puis complète le document signé. L'ancien
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: Orion complète le document signé après avoir écrit la demande (« puis »).
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.2-09, C-15.3-23 (étape I : vérification), C-15.2-83 à C-15.2-87.'
+- id: C-P-79
+  section: P
+  lines: [128, 129]
+  quote: '`helios enroll`, qui livrait les clés privées dans le profil, est retiré, et'
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: L'ancien `helios enroll`, qui livrait les clés privées dans le profil, est retiré.
+  refs: []
+  obligations: [ENR-07]
+  note: 'état d''implémentation déclaré au 2026-10-23. Équivalent dans §1 à §22 : C-15.1-08 (v4 : `helios enroll` émettait les trois clés privées).'
+- id: C-P-80
+  section: P
+  lines: [130, 130]
+  quote: Orion refuse un document v1 Helios en nommant la procédure qui le remplace.
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion refuse un document v1 Helios en nommant la procédure qui le remplace.
+  refs: []
+  obligations: [ENR-06]
+  note: état d'implémentation déclaré au 2026-10-23. N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-81
+  section: P
+  lines: [133, 134]
+  quote: une invitation exige un domaine de confiance (création du domaine dans Orion
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Une invitation exige un domaine de confiance (création du domaine dans Orion, « Astra › Coffre et clés », puis `heliosd init-trust-domain`).
+  refs: []
+  obligations: [ENR-02, ENR-08]
+  note: 'état d''implémentation déclaré au 2026-10-23 (choix d''implémentation). Équivalent dans §1 à §22 : C-15.2-12 (domaine de confiance créé dans Orion puis initialisé par `heliosd init-trust-domain`).'
+- id: C-P-82
+  section: P
+  lines: [133, 135]
+  quote: '`heliosd init-trust-domain`) : elle est signée sous `CA-PQ` et nomme une'
+  kind: definition
+  modality: is
+  actor: operator
+  summary: L'invitation est signée sous `CA-PQ`.
+  refs: []
+  obligations: [ENR-02]
+  note: 'Équivalent dans §1 à §22 : C-15.2-26 (`operator_signature` : signature ML-DSA-87 `CA-PQ`).'
+- id: C-P-83
+  section: P
+  lines: [133, 135]
+  quote: '`heliosd init-trust-domain`) : elle est signée sous `CA-PQ` et nomme une'
+  kind: definition
+  modality: is
+  actor: operator
+  summary: L'invitation nomme une leaf gateway émise sous `CA-PQ`.
+  refs: []
+  obligations: [ENR-02]
+  note: 'Équivalent dans §1 à §22 : C-15.2-13 (l''invitation exige la leaf PQ que la gateway sert sous `CA-PQ`), C-15.2-19.'
+- id: C-P-84
+  section: P
+  lines: [136, 137]
+  quote: le registre des invitations est `~/.helios/enrollment-invitations`, que
+  kind: parameter
+  modality: is
+  actor: operator
+  summary: Le registre des invitations est `~/.helios/enrollment-invitations`, que `HELIOS_ENROLLMENT_REGISTRY` déplace.
+  refs: []
+  obligations: [ENR-04]
+  note: 'Équivalent dans §1 à §22 : C-15.2-29 (conservé sous `~/.helios/enrollment-invitations`) ; la variable `HELIOS_ENROLLMENT_REGISTRY` : aucune clause. Équivalent partiel : la variable d''environnement n''existe que dans le préambule.'
+- id: C-P-85
+  section: P
+  lines: [137, 137]
+  quote: '`HELIOS_ENROLLMENT_REGISTRY` déplace ; chaque invitation y a son verrou ;'
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Chaque invitation a son verrou dans le registre.
+  refs: []
+  obligations: [ENR-04]
+  note: 'Équivalent dans §1 à §22 : C-15.2-34 (chaque fiche réécrite sous son verrou de consommation), C-22-17.'
+- id: C-P-86
+  section: P
+  lines: [138, 139]
+  quote: une tolérance d'horloge de 300 s s'applique au bord d'ouverture de la
+  kind: parameter
+  modality: is
+  actor: operator
+  summary: Une tolérance d'horloge de 300 s s'applique au bord d'ouverture de la fenêtre.
+  refs: []
+  obligations: [ENR-02, FRA-04]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Aucune clause de §15 ne prévoit de tolérance ; C-15.2-23 dit « fenêtre positive de 24 heures au plus » ; référence d'horloge non définie (README.md §4 point 32).
+- id: C-P-87
+  section: P
+  lines: [138, 139]
+  quote: fenêtre seulement, jamais à l'échéance ;
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: La tolérance d'horloge de 300 s ne s'applique jamais à l'échéance de la fenêtre.
+  refs: []
+  obligations: [ENR-02]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-88
+  section: P
+  lines: [140, 141]
+  quote: l'admission passe par la ligne `heliosd peer add` qu'imprime
+  kind: definition
+  modality: is
+  actor: operator
+  summary: L'admission passe par la ligne `heliosd peer add` qu'imprime « Accepter une demande… » dans Orion (« Astra › Enrôlement »), à partir de la demande.
+  refs: []
+  obligations: [ENR-04]
+  note: 'Équivalent dans §1 à §22 : C-15.2-75, C-15.2-07. TENSION interne : l''amendement du 2026-10-27 (l. 113-114) admet le pair par l''API d''administration dans le tunnel.'
+- id: C-P-89
+  section: P
+  lines: [142, 143]
+  quote: '`client_pq_certificate` est le base64 du JSON de la leaf, l''encodage de'
+  kind: format
+  modality: is
+  actor: orion
+  summary: '`client_pq_certificate` est le base64 du JSON de la leaf, l''encodage de `gateway_pq_certificate`.'
+  refs: []
+  obligations: [FIL-02]
+  note: 'Équivalent dans §1 à §22 : C-15.2-78 (le document contient « les deux certificats »), C-15.3-11 (champs du schéma). Les noms `client_pq_certificate` et `gateway_pq_certificate` et leur encodage n''existent que dans le préambule.'
+- id: C-P-90
+  section: P
+  lines: [143, 144]
+  quote: '`gateway_pq_certificate` ; le document refuse flottants et entiers'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le document refuse les flottants et les entiers au-delà de 2^53, que JCS ne signe pas sans ambiguïté.
+  refs: []
+  obligations: [FIL-02, ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.3-10 (le schéma refuse les champs inconnus et dupliqués), C-08-31 (parseur : nombres hors type refusés). Équivalent partiel : la borne 2^53 n''existe que dans le préambule.'
+- id: C-P-91
+  section: P
+  lines: [145, 146]
+  quote: 'l''identité scellée s''appelle `enrollment-<request_id>` : le document ne'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: L'identité scellée s'appelle `enrollment-<request_id>`.
+  refs: []
+  obligations: [ENR-03, ENR-07]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-92
+  section: P
+  lines: [145, 146]
+  quote: 'l''identité scellée s''appelle `enrollment-<request_id>` : le document ne'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Le document ne nomme aucune identité, et le profil n'en porte pas.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.2-79 (le document `.orion` ne contient plus de champ `key_negotiation_identity`). Équivalent partiel : le nom `enrollment-<request_id>` et l''absence d''identité dans le profil n''existent que dans le préambule.'
+- id: C-P-93
+  section: P
+  lines: [147, 149]
+  quote: un document qu'aucune demande en attente n'attend s'affiche en brouillon
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Un document qu'aucune demande en attente n'attend s'affiche en brouillon sans clé privée, non vérifié.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.2-85, C-15.2-86 (sans correspondance, le brouillon s''affiche et reste non connectable), C-19-13. Équivalent partiel : « non vérifié — rien sur le poste ne permettrait de le vérifier » ; C-15.3-15 vérifie la signature avant d''afficher le profil (README-11-15.md §4 point 29).'
+- id: C-P-94
+  section: P
+  lines: [147, 149]
+  quote: vérifier — et n'est jamais complété par une clé locale ;
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Ce document n'est jamais complété par une clé locale.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.2-87, C-15.2-88 (la correspondance se fait sur les clés et la demande). Équivalent partiel : « jamais complété par une clé locale » n''est énoncé qu''ici.'
+- id: C-P-95
+  section: P
+  lines: [150, 152]
+  quote: le point 4 du [§15.3](#153-authentification-du-document) est appliqué
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Le point 4 du §15.3 est appliqué strictement : la clé WireGuard gateway, le `server_name`, la leaf gateway et la `CA-PQ` du bloc de confiance doivent être ceux de l''invitation confirmée.'
+  refs: ['15.3']
+  obligations: [ENR-06, ENR-01]
+  note: 'Équivalent dans §1 à §22 : C-15.3-17 à C-15.3-20 (étape 4 de l''import). Équivalent partiel : « strictement » et la liste de quatre éléments n''existent que dans le préambule ; C-15.3-17 ne cite que la clé WireGuard gateway.'
+- id: C-P-96
+  section: P
+  lines: [153, 154]
+  quote: 'document n''est pas acceptée : elle exige une nouvelle invitation.'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Une transition de rotation survenue entre l'invitation et le document n'est pas acceptée.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.3-19 (une transition signée par la CA déjà épinglée et de génération consécutive est appliquée sans nouvelle confirmation), C-15.3-20. TENSION : C-15.3-19 accepte une transition de rotation valide sans nouvelle confirmation ; le préambule la refuse entre l''invitation et le document (choix d''implémentation plus strict, README-11-15.md §4 point 31). Scindé : la suite (« elle exige une nouvelle invitation ») est la clause suivante.'
+- id: C-P-97
+  section: P
+  lines: [153, 154]
+  quote: 'document n''est pas acceptée : elle exige une nouvelle invitation.'
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Une transition de rotation survenue entre l'invitation et le document exige une nouvelle invitation.
+  refs: []
+  obligations: [ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.3-20 (tout autre changement exige une confirmation hors bande et un nouveau profil).'
+- id: C-P-98
+  section: P
+  lines: [156, 157]
+  quote: 'Non validé ici : le scellement DPAPI réel, une YubiKey réelle et le parcours'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Non validé ici : le scellement DPAPI réel, une YubiKey réelle et le parcours Windows complet, qui ne s''exécutent pas sous WSL2.'
+  refs: []
+  obligations: [OBS-05]
+  note: 'état d''implémentation déclaré au 2026-10-23. Équivalent dans §1 à §22 : C-20.2-35, C-21-67.'
+- id: C-P-99
+  section: P
+  lines: [159, 160]
+  quote: '**Amendement du 2026-10-19 — état `revoked`.** La priorité 1 du'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La priorité 1 du §11.1 est portée par le sérialiseur du slot.
+  refs: ['11.1']
+  obligations: [ETAT-07, ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-10-19 (amendement). Équivalent dans §1 à §22 : C-11.1-34, C-11.1-29, C-11.1-33.'
+- id: C-P-100
+  section: P
+  lines: [160, 162]
+  quote: d'un pair — `peer remove`, API ou fichier — arrive à la gateway comme un
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Le retrait d'un pair (`peer remove`, API ou fichier) arrive à la gateway comme un nouveau `network.toml`.
+  refs: ['11.1']
+  obligations: [ETAT-07]
+  note: 'Équivalent dans §1 à §22 : C-12.2-14 (révocation d''admission `helios peer remove`), C-11.1-29 (hot-reload, révocation parmi les opérations). Équivalent partiel : l''arrivée par un nouveau `network.toml` n''existe que dans le préambule.'
+- id: C-P-101
+  section: P
+  lines: [162, 163]
+  quote: 'nouveau `network.toml` : l''orchestrateur retire le pair du plan de données et'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: L'orchestrateur retire le pair du plan de données et refuse dès lors toute pose de PSK pour lui.
+  refs: []
+  obligations: [ETAT-07]
+  note: 'Équivalent dans §1 à §22 : C-11.1-34 (`peer remove` ... puis retire le pair), C-11.1-35. « refuse dès lors toute pose de PSK pour lui » n''existe que dans le préambule.'
+- id: C-P-102
+  section: P
+  lines: [164, 166]
+  quote: 'que tiennent toutes ses transitions : chaque section qui agit sur un slot —'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Chaque section qui agit sur un slot (préparation, pose du candidat, confirmation, commit, rollback, `release`, récupération) confronte d'abord ce slot à l'admission courante.
+  refs: []
+  obligations: [ETAT-07]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Aucune clause de §11 ne prescrit cette confrontation avant chaque section ; C-11.1-29 liste les opérations qui passent par le sérialiseur.
+- id: C-P-103
+  section: P
+  lines: [166, 168]
+  quote: récupération — confronte d'abord ce slot à l'admission courante, et le
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le balayage de récupération, toutes les 10 s, confronte de même à l'admission courante les slots que rien ne touche.
+  refs: []
+  obligations: [ETAT-07, VIE-06]
+  note: 'Équivalent dans §1 à §22 : C-12.4-05 (période d''observation du plan de données : 10 secondes), C-04.5-23. Équivalent partiel : la période de 10 s est la même valeur que C-12.4-05 ; la confrontation à l''admission par ce balayage n''existe que dans le préambule.'
+- id: C-P-104
+  section: P
+  lines: [168, 170]
+  quote: 'rien ne touche. Un pair qui n''est plus admis passe en `revoked` : génération'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Un pair qui n''est plus admis passe en `revoked` : génération incrémentée, transactions et réservation abandonnées, candidat et données de rollback détruits, PSK statique de référence oublié.'
+  refs: []
+  obligations: [ETAT-07]
+  note: 'Équivalent dans §1 à §22 : C-11.1-34 (incrémente la génération, passe en `revoked`, détruit candidat et précédent), C-11.1-09, C-11.1-24. Équivalent partiel : « transactions et réservation abandonnées » et « PSK statique de référence oublié » (comparer C-11.1-09 : PSK statique retenu en mémoire détruit à l''épuisement du compteur).'
+- id: C-P-106
+  section: P
+  lines: [168, 174]
+  quote: jusqu'à une nouvelle admission de la clé, qui repart d'un slot vide sous une
+  kind: state
+  modality: is
+  actor: gateway
+  summary: L'état `revoked` est terminal jusqu'à une nouvelle admission de la clé, qui repart d'un slot vide sous une nouvelle génération.
+  refs: []
+  obligations: [ETAT-07]
+  note: 'Équivalent dans §1 à §22 : C-11.1-24 (terminal jusqu''à une nouvelle admission locale), C-11.1-16. Équivalent partiel : « slot vide sous une nouvelle génération » n''est écrit qu''ici (README-11-15.md §4 point 12).'
+- id: C-P-105
+  section: P
+  lines: [170, 172]
+  quote: rollback détruits, PSK statique de référence oublié. Aucun rollback, aucune
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: 'Aucun rollback, aucune confirmation et aucun `release` décidés auparavant ne peuvent plus écrire : ils présentent une génération qu''ils ne détiennent plus.'
+  refs: []
+  obligations: [ETAT-07, ETAT-01]
+  note: 'Équivalent dans §1 à §22 : C-11.1-31, C-11.1-32, C-11.1-35.'
+- id: C-P-107
+  section: P
+  lines: [174, 175]
+  quote: nouvelle génération. Un pair laissé bloqué par un rollback en échec redevient
+  kind: definition
+  modality: is
+  actor: operator
+  summary: Un pair laissé bloqué par un rollback en échec redevient récupérable par un simple `peer remove` suivi d'une réadmission.
+  refs: []
+  obligations: [ETAT-07, VIE-08]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-108
+  section: P
+  lines: [178, 179]
+  quote: '`ProtectionMode` ne porte plus que `static_psk` et `ml_kem`'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`ProtectionMode` ne porte plus que `static_psk` et `ml_kem` (§19).'
+  refs: ['19']
+  obligations: [ETAT-09]
+  note: 'état d''implémentation déclaré au 2026-10-18 (amendement). Équivalent dans §1 à §22 : C-09-01 (la v5 ne définit que `static_psk` et `ml_kem`).'
+- id: C-P-109
+  section: P
+  lines: [179, 180]
+  quote: '([§19](#19-fin-des-chemins-hérités)) : un message v5 qui nomme `classic`'
+  kind: error
+  modality: must
+  actor: both
+  summary: Un message v5 qui nomme `classic` échoue au décodage.
+  refs: ['19']
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-09-02, C-19-05.'
+- id: C-P-110
+  section: P
+  lines: [180, 181]
+  quote: échoue au décodage. `classic` désignait en réalité l'absence de négociation,
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`classic` désignait en réalité l''absence de négociation, et c''est désormais ce qu''il exprime.'
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-09-05 (le mot `classic` désigne l''absence volontaire de participation au protocole).'
+- id: C-P-111
+  section: P
+  lines: [181, 183]
+  quote: 'et c''est désormais ce qu''il exprime : un pair WireGuard ordinaire n''a aucun'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Un pair WireGuard ordinaire n'a aucun plancher (`minimum_key_negotiation_mode` absent de `network.toml`) et ne négocie pas.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-14-18 (variante `ClassicWireGuard` sans plancher v5, côté Orion), C-14-03. Équivalent partiel : l''absence du champ dans `network.toml` côté gateway n''existe que dans le préambule.'
+- id: C-P-112
+  section: P
+  lines: [183, 184]
+  quote: négocie pas. Un pair qui négocie doit avoir un plancher, et un plancher
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Un pair qui négocie doit avoir un plancher.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-14-03 (chaque pair porte `minimum_key_negotiation_mode`), C-12.1-25 (admission d''un pair négocié). Équivalent partiel : « doit avoir un plancher » n''est énoncé qu''ici ; C-14-03 est une définition.'
+- id: C-P-113
+  section: P
+  lines: [183, 184]
+  quote: négocie pas. Un pair qui négocie doit avoir un plancher, et un plancher
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Un plancher suppose une identité PQ ; le chargement refuse les deux incohérences.
+  refs: []
+  obligations: [ETAT-09, IDE-04]
+  note: 'Équivalent dans §1 à §22 : C-14-25, C-19-12, C-12.1-28 (chargement valide le keep-alive). Équivalent partiel : le refus au chargement du plancher sans identité PQ et du pair négociant sans plancher n''existe que dans le préambule (le corps dit : admission sans certificat PQ refusée).'
+- id: C-P-114
+  section: P
+  lines: [184, 186]
+  quote: '`network.toml` antérieur qui porte encore `"classic"` est refusé au'
+  kind: error
+  modality: must
+  actor: gateway
+  summary: Un `network.toml` antérieur qui porte encore `"classic"` est refusé au chargement.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-09-02 (valeur `classic` refusée au décodage), C-19-05. Équivalent partiel : le refus au chargement de `network.toml` n''est cité que dans le préambule.'
+- id: C-P-115
+  section: P
+  lines: [185, 187]
+  quote: 'chargement, et `heliosd run` le réécrit avant son premier chargement : un'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: '`heliosd run` réécrit un `network.toml` antérieur portant `"classic"` avant son premier chargement.'
+  refs: []
+  obligations: [ETAT-09]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). La réécriture n'existe que dans le préambule.
+- id: C-P-116
+  section: P
+  lines: [186, 187]
+  quote: pair sans identité PQ perd la clé, un pair avec identité PQ reçoit `ml_kem`.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Dans la réécriture, un pair sans identité PQ perd la clé et un pair avec identité PQ reçoit `ml_kem`.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-14-23 (toute nouvelle admission reçoit `ml_kem`), C-14-24 (la règle v4 « sans certificat PQ, le défaut est `classic` » est supprimée). Équivalent partiel : la conversion d''un pair existant en `ml_kem` n''existe que dans le préambule ; « perd la clé » : quelle clé n''est pas dit.'
+- id: C-P-117
+  section: P
+  lines: [188, 189]
+  quote: La réécriture conserve les valeurs du fichier, pas ses commentaires ni
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La réécriture conserve les valeurs du fichier, pas ses commentaires ni l'ordre de ses clés.
+  refs: []
+  obligations: [ETAT-09]
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-118
+  section: P
+  lines: [189, 191]
+  quote: l'ordre de ses clés. Un manifeste de coffre Orion antérieur dont l'octet
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Un manifeste de coffre Orion antérieur dont l'octet `mode_id` vaut `0` se lit comme `ml_kem` et s'écrit à `2` au scellement suivant.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-10.2-08 (`0x00` réservé et refusé, pour `mode_security_level`), C-09-02. TENSION : `0` est lu comme `ml_kem` pour `mode_id` (manifeste de coffre) alors que `0x00` est réservé et refusé pour `mode_security_level` et sur le fil ; `mode_id` n''est défini dans aucune clause de §1 à §22.'
+- id: C-P-119
+  section: P
+  lines: [191, 192]
+  quote: suivant. Le profil Orion `type = "classic"` — WireGuard générique — est
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le profil Orion `type = "classic"` (WireGuard générique) est inchangé.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-01-12, C-09-03, C-14-18.'
+- id: C-P-120
+  section: P
+  lines: [192, 194]
+  quote: 'inchangé : le discriminant de type de profil, livré auparavant, est porté par'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le discriminant de type de profil, livré auparavant, est porté par le document `.orion`, scellé par le manifeste v5 et lu par le chemin de connexion.
+  refs: []
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-01-16, C-01-20 (le discriminant `type` est obligatoire après import). Équivalent partiel : « scellé par le manifeste v5 » et « lu par le chemin de connexion » n''existent que dans le préambule.'
+- id: C-P-123
+  section: P
+  lines: [196, 201]
+  quote: '[§12.3](#123-politique-de-renouvellement). Sa conception est dans'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La conception du renouvellement est dans le document `renouvellement-psk-design`.
+  refs: ['7.6', '12.3']
+  obligations: []
+  note: état d'implémentation déclaré au 2026-10-09. N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Renvoi hors contrat, non lu.
+- id: C-P-124
+  section: P
+  lines: [196, 201]
+  quote: Sa validation sur cible n'est pas faite.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: La validation sur cible du renouvellement n'est pas faite.
+  refs: ['7.6', '12.3']
+  obligations: [VIE-03]
+  note: 'état d''implémentation déclaré au 2026-10-09. Équivalent dans §1 à §22 : C-20.0-09, C-21-29.'
+- id: C-P-121
+  section: P
+  lines: [197, 198]
+  quote: renouvellement automatique du PSK `ml_kem`, déclenché par Orion à 80 % de la
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le renouvellement automatique du PSK `ml_kem` est déclenché par Orion à 80 % de la durée de vie ou du plafond d'octets.
+  refs: []
+  obligations: [VIE-03]
+  note: 'Équivalent dans §1 à §22 : C-04.5-18, C-12.3-07. Valeur 80 % identique au corps ; le préambule mentionne un seuil de 80 % là où C-04.5-18 rappelle un 90 % historique avant le 2026-10-09 (C-12.3-10).'
+- id: C-P-122
+  section: P
+  lines: [197, 199]
+  quote: durée de vie ou du plafond d'octets et négocié dans le tunnel, est spécifié au
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le renouvellement automatique du PSK `ml_kem` est négocié dans le tunnel.
+  refs: ['7.6']
+  obligations: [VIE-01]
+  note: 'Équivalent dans §1 à §22 : C-12.3-37, C-07.6-01.'
+- id: C-P-125
+  section: P
+  lines: [203, 204]
+  quote: '**Ce qui est en place et couvert par la régression** : challenge à usage'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : challenge à usage unique.'
+  refs: []
+  obligations: [FRA-02]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-06.1-07, C-06.1-12. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-126
+  section: P
+  lines: [203, 204]
+  quote: unique, liaison à la gateway visée, ML-DSA-87, engagement HMAC du PSK
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : liaison à la gateway visée.'
+  refs: []
+  obligations: [AUT-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-07.1-14, C-07.1-17, C-08.2-01. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-127
+  section: P
+  lines: [203, 204]
+  quote: unique, liaison à la gateway visée, ML-DSA-87, engagement HMAC du PSK
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : ML-DSA-87.'
+  refs: []
+  obligations: [IDE-04]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.4-02, C-03.4-01. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-128
+  section: P
+  lines: [203, 205]
+  quote: unique, liaison à la gateway visée, ML-DSA-87, engagement HMAC du PSK
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : engagement HMAC du PSK statique.'
+  refs: []
+  obligations: [CLE-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-09.1-08, C-09.1-09. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-129
+  section: P
+  lines: [203, 205]
+  quote: statique, trois codes d'erreur, point de non-retour, preuve de handshake
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : trois codes d''erreur.'
+  refs: []
+  obligations: [OBS-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-05.3-02. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-130
+  section: P
+  lines: [203, 205]
+  quote: statique, trois codes d'erreur, point de non-retour, preuve de handshake
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : point de non-retour.'
+  refs: []
+  obligations: [ETAT-06]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-11-02, C-11-03. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-131
+  section: P
+  lines: [203, 206]
+  quote: statique, trois codes d'erreur, point de non-retour, preuve de handshake
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : preuve de handshake WireGuard au commit.'
+  refs: []
+  obligations: [AUT-03, ETAT-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-11.2-04, C-11.2-15. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-132
+  section: P
+  lines: [203, 207]
+  quote: générationnelle par pair avec état `preparing`, réservation de la génération
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : machine d''état générationnelle par pair avec état `preparing`.'
+  refs: []
+  obligations: [ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-11.1-01, C-11.1-23. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-133
+  section: P
+  lines: [203, 208]
+  quote: générationnelle par pair avec état `preparing`, réservation de la génération
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : réservation de la génération sous le verrou de la réservation du pair.'
+  refs: []
+  obligations: [ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-11.1-17, C-13-48. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-134
+  section: P
+  lines: [203, 209]
+  quote: sous le verrou de la réservation du pair et compare-and-swap avant chaque
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : compare-and-swap avant chaque écriture backend.'
+  refs: []
+  obligations: [ETAT-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-11.1-31. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-135
+  section: P
+  lines: [203, 210]
+  quote: écriture backend, installation et enregistrement du candidat atomiques
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : installation et enregistrement du candidat atomiques vis-à-vis d''un `release`.'
+  refs: []
+  obligations: [ETAT-01, VIE-04]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-07.5-23, C-11.1-26. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-136
+  section: P
+  lines: [203, 211]
+  quote: vis-à-vis d'un `release`, classification et application du `release` dans la
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : classification et application du `release` dans la même transition.'
+  refs: []
+  obligations: [VIE-04]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-07.5-25, C-07.5-26. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-137
+  section: P
+  lines: [203, 211]
+  quote: même transition, rollback garanti même quand la tâche est détruite, période
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : rollback garanti même quand la tâche est détruite.'
+  refs: []
+  obligations: [ETAT-05]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-11.1-38, C-12.2-32, C-12.3-78. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-138
+  section: P
+  lines: [203, 212]
+  quote: même transition, rollback garanti même quand la tâche est détruite, période
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : période de repos après rollback post-installation.'
+  refs: []
+  obligations: [ETAT-05]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.5-37, C-11.3-14. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-139
+  section: P
+  lines: [203, 213]
+  quote: de repos après rollback post-installation, PSK statique hors du cycle
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : PSK statique hors du cycle transactionnel.'
+  refs: []
+  obligations: [CLE-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-10-11, C-12.2-28. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-140
+  section: P
+  lines: [203, 213]
+  quote: transactionnel, `psk_lifetime_secs` signé et contrôlé, récupération par
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : `psk_lifetime_secs` signé et contrôlé.'
+  refs: []
+  obligations: [FIL-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-07.2-11, C-07.2-16. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-141
+  section: P
+  lines: [203, 214]
+  quote: transactionnel, `psk_lifetime_secs` signé et contrôlé, récupération par
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : récupération par vieillissement.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-12.4-07. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-142
+  section: P
+  lines: [203, 214]
+  quote: vieillissement, keep-alive posé par la gateway, plancher `ml_kem` à
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : keep-alive posé par la gateway.'
+  refs: []
+  obligations: [VIE-06]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-12.1-15, C-12.1-24. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-143
+  section: P
+  lines: [203, 215]
+  quote: vieillissement, keep-alive posé par la gateway, plancher `ml_kem` à
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : plancher `ml_kem` à l''admission.'
+  refs: []
+  obligations: [ENR-05, ETAT-09]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-09.1-17, C-14-23. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-144
+  section: P
+  lines: [203, 216]
+  quote: l'admission, résolution de l'empreinte TLS vers son unique pair admis avant
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : résolution de l''empreinte TLS vers son unique pair admis avant toute émission de challenge.'
+  refs: []
+  obligations: [IDE-02, OBS-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-05.3-13, C-05.3-15. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-145
+  section: P
+  lines: [203, 217]
+  quote: toute émission de challenge, et les bornes DoS du
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : bornes DoS du §4.5 : challenge unique par connexion.'
+  refs: ['4.5']
+  obligations: [OBS-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.5-03, C-04.5-04, C-06.1-08. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-146
+  section: P
+  lines: [203, 218]
+  quote: '[§4.5](#45-délais-et-limites) — challenge unique par connexion, durée absolue'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : bornes DoS du §4.5 : durée absolue de 90 s bornant chaque phase.'
+  refs: ['4.5']
+  obligations: [OBS-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.5-13, C-04.5-35. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-147
+  section: P
+  lines: [203, 218]
+  quote: de 90 s bornant chaque phase, budget par préfixe IPv6 `/64`, budget par
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : bornes DoS du §4.5 : budget par préfixe IPv6 `/64`.'
+  refs: ['4.5']
+  obligations: [OBS-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.5-05. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-148
+  section: P
+  lines: [203, 219]
+  quote: de 90 s bornant chaque phase, budget par préfixe IPv6 `/64`, budget par
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : bornes DoS du §4.5 : budget par identité admise.'
+  refs: ['4.5']
+  obligations: [OBS-03]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.5-06, C-04.5-36. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-149
+  section: P
+  lines: [203, 219]
+  quote: identité admise, reprise TLS et 0-RTT désactivés, flux et fenêtres bornés des
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : bornes DoS du §4.5 : reprise TLS et 0-RTT désactivés.'
+  refs: ['4.5']
+  obligations: [OBS-03, IDE-01]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.1-04, C-04.1-15. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-150
+  section: P
+  lines: [203, 220]
+  quote: identité admise, reprise TLS et 0-RTT désactivés, flux et fenêtres bornés des
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'En place et couvert par la régression : bornes DoS du §4.5 : flux et fenêtres bornés des deux côtés.'
+  refs: ['4.5']
+  obligations: [OBS-04]
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; le bloc n''est pas daté et liste des éléments décrits par des amendements postérieurs à cette date. Équivalent dans §1 à §22 : C-04.1-05, C-04.1-17, C-04.1-19. Intervalle élargi à la tête de la phrase (l. 203) qui porte « en place et couvert par la régression ».'
+- id: C-P-151
+  section: P
+  lines: [222, 225]
+  quote: 'Le **cycle complet des certificats est implémenté** : leaf PQ gateway'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Le cycle complet des certificats est implémenté : leaf PQ gateway émise par `CA-PQ`, slots actif/suivant, générations anti-rollback, import manuel de transition, Astra, renouvellement automatique, récupération expirée et campagnes YubiKey.'
+  refs: ['21']
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231) ; non daté dans le bloc. Équivalent dans §1 à §22 : C-21-63 (§21, même énoncé). Bloc rédigé comme « implémenté » alors que le statut l. 3-5 est « partiellement implémenté » ; le détail est renvoyé à `ROTATION-CERTIFICATS.md` (non lu).'
+- id: C-P-152
+  section: P
+  lines: [225, 227]
+  quote: expirée et campagnes YubiKey. Le [§21](#21-limites-connues) et la
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le §21 et la spécification de rotation détaillent les décisions opérateur et validations sur machines cibles restantes.
+  refs: ['21']
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231). Équivalent dans §1 à §22 : C-21-63.'
+- id: C-P-153
+  section: P
+  lines: [229, 229]
+  quote: '**Version** : 5'
+  kind: parameter
+  modality: is
+  actor: n/a
+  summary: 'Version : 5.'
+  refs: []
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : C-04.5-39, C-06.1-04 (`protocol_version` : 5). Valeur de la version applicative reprise par le corps (`protocol_version` 5).'
+- id: C-P-154
+  section: P
+  lines: [231, 231]
+  quote: '**Date de la note** : 2026-08-09'
+  kind: parameter
+  modality: is
+  actor: n/a
+  summary: 'Date de la note : 2026-08-09.'
+  refs: []
+  obligations: []
+  note: 'N''existe que dans le préambule (aucune clause équivalente dans §1 à §22). TENSION : la date de la note est antérieure à des événements que le texte relate (16 août, 2026-10-09, 2026-10-18, 2026-10-19, 2026-10-23, 2026-10-27, 15 novembre 2026) et à la décision du 24 octobre 2026 (§20.2).'
+- id: C-P-155
+  section: P
+  lines: [233, 234]
+  quote: Cette note décrit le protocole **cible**, révisé après la revue de sécurité de
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Cette note décrit le protocole cible, révisé après la revue de sécurité de la v4.
+  refs: []
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : C-22-02.'
+- id: C-P-156
+  section: P
+  lines: [234, 236]
+  quote: la v4. Elle complète [ADR-005](../adr/ADR-005-NEGOCIATION-DE-CLE.md), dont
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Cette note complète l'ADR-005, dont l'amendement du 6 août 2026 porte les décisions qui renversent des choix antérieurs.
+  refs: []
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : C-00-28 (§0 : les trois changements qui renversent une décision de l''ADR-005). ADR-005 hors contrat, non lu.'
+- id: C-P-157
+  section: P
+  lines: [236, 239]
+  quote: le renouvellement automatique et la récupération expirée sont normés dans la
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Le cycle de vie des certificats, Astra, ses formats de transition, le renouvellement automatique et la récupération expirée sont normés dans la note rotation des certificats v5 et ADR-008.
+  refs: []
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : C-03.4-19, C-03.4-20, C-15.3-18 à C-15.3-20 (renvois à `ROTATION-CERTIFICATS.md`). Ces objets sont normés hors de ce contrat (`ROTATION-CERTIFICATS.md`, ADR-008), non lus ; le renouvellement automatique du PSK est pourtant normé dans ce contrat (§7.6, §12.3).'
+- id: C-P-158
+  section: P
+  lines: [241, 243]
+  quote: Le code sert déjà une partie de cette cible en v5. Cette note reste un contrat
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le code sert déjà une partie de cette cible en v5.
+  refs: []
+  obligations: []
+  note: état d'implémentation déclaré au 2026-08-09 (date de la note, l. 231). N'existe que dans le préambule (aucune clause équivalente dans §1 à §22).
+- id: C-P-159
+  section: P
+  lines: [242, 243]
+  quote: 'à finir d''implémenter : le bloc d''état en tête distingue les mécanismes en'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Cette note reste un contrat à finir d''implémenter : le bloc d''état en tête distingue les mécanismes en place de ceux qui manquent.'
+  refs: []
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231). Équivalent dans §1 à §22 : C-P-01.'
+- id: C-P-160
+  section: P
+  lines: [243, 243]
+  quote: place de ceux qui manquent. La v4 n'est conservée que comme historique.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: La v4 n'est conservée que comme historique.
+  refs: []
+  obligations: []
+  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231). Équivalent dans §1 à §22 : C-P-03.'
+- id: C-P-161
+  section: P
+  lines: [245, 246]
+  quote: Les noms de structures et de fonctions cités sont ceux qu'attend le code Rust
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: Les noms de structures et de fonctions cités sont ceux qu'attend le code Rust après bascule.
+  refs: []
+  obligations: []
+  note: N'existe que dans le préambule (aucune clause équivalente dans §1 à §22). Fait des noms de code cités (`aether::ml_dsa`, `derive_negotiated_psk`, etc.) une partie du contrat ; la vérification contre le code Rust n'est pas faite ici.
+- id: C-00-01
+  section: '0'
+  lines: [250, 252]
+  quote: suivant est l'index de leur traitement ; chaque ligne renvoie à la section
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Le tableau suivant est l'index du traitement des vingt défauts ou zones grises de la v4 ; chaque ligne renvoie à la section normative.
+  refs: []
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : §0 lui-même décrit l''index ; les sections normatives sont celles de la colonne « § ». « vingt » vient du texte (l. 250) ; le tableau compte vingt lignes.'
+- id: C-00-02
+  section: '0'
+  lines: [256, 256]
+  quote: QUIC est **fermé** après le commit ; la vivacité revient à WireGuard
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Ligne 1 du tableau de §0 — traitement v5 : QUIC est fermé après le commit.'
+  refs: ['12']
+  obligations: [ETAT-06, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-12.1-01, C-12.1-02, C-01-25, C-01-26.'
+- id: C-00-03
+  section: '0'
+  lines: [256, 256]
+  quote: QUIC est **fermé** après le commit ; la vivacité revient à WireGuard
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Ligne 1 du tableau de §0 — traitement v5 : La vivacité revient à WireGuard.'
+  refs: ['12']
+  obligations: [VIE-05, VIE-06]
+  note: 'Équivalent dans §1 à §22 : C-12.1-09, C-12.2-37, C-01-27.'
+- id: C-00-04
+  section: '0'
+  lines: [257, 257]
+  quote: 'Cycle de vie explicite : `release` signé dans WireGuard, remplacement atomique, révocation, vieillissement du handshake, durée maximale'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Ligne 2 du tableau de §0 — traitement v5 : Cycle de vie explicite : `release` signé dans WireGuard, remplacement atomique, révocation, vieillissement du handshake, durée maximale.'
+  refs: ['12.2']
+  obligations: [VIE-03, VIE-04, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-01-28 (causes de retrait), C-12.2-11 à C-12.2-17. La liste n''inclut pas le redémarrage de `heliosd` que C-12.2-17 ajoute (README-11-15.md §4 point 19).'
+- id: C-00-05
+  section: '0'
+  lines: [258, 258]
+  quote: Phase `challenge` gateway, challenge de 32 octets à usage unique, consommé atomiquement
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Ligne 3 du tableau de §0 — traitement v5 : Phase `challenge` gateway, challenge de 32 octets à usage unique, consommé atomiquement.'
+  refs: ['6.1']
+  obligations: [FRA-01, FRA-02]
+  note: 'Équivalent dans §1 à §22 : C-06.1-06, C-06.1-07, C-06.1-12.'
+- id: C-00-06
+  section: '0'
+  lines: [259, 259]
+  quote: Horodatage rétrogradé en contrôle secondaire ; le cache devient de la défense en profondeur
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Ligne 4 du tableau de §0 — traitement v5 : L''horodatage est rétrogradé en contrôle secondaire.'
+  refs: ['6.1', '17.2']
+  obligations: [FRA-04]
+  note: 'Équivalent dans §1 à §22 : C-17.2-05 (§17.2), C-13-35, C-04.5-01.'
+- id: C-00-07
+  section: '0'
+  lines: [259, 259]
+  quote: Horodatage rétrogradé en contrôle secondaire ; le cache devient de la défense en profondeur
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Ligne 4 du tableau de §0 — traitement v5 : Le cache devient de la défense en profondeur.'
+  refs: ['6.1', '17.2']
+  obligations: [FRA-02, FRA-04]
+  note: 'Équivalent dans §1 à §22 : C-06.2-01, C-04.5-08.'
+- id: C-00-08
+  section: '0'
+  lines: [260, 260]
+  quote: 32 octets exactement, exigés après décodage, refus sinon
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Ligne 5 du tableau de §0 — traitement v5 : PSK statique : 32 octets exactement, exigés après décodage, refus sinon.'
+  refs: ['9.1']
+  obligations: [CLE-03, FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-09.1-02, C-04.2-12.'
+- id: C-00-09
+  section: '0'
+  lines: [261, 261]
+  quote: Pipeline TRNG → seed/reseed → DRBG → PSK, échec ferme sans repli
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Ligne 6 du tableau de §0 — traitement v5 : Pipeline TRNG → seed/reseed → DRBG → PSK, échec ferme sans repli (origine de l''aléa du PSK statique).'
+  refs: ['9.1']
+  obligations: [CLE-04, CLE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.3-01, C-04.3-32, C-04.3-33, C-09.1-04 ; C-17.1-11 (§17.1 : « pipeline TRNG → DRBG »). Le sigle « TRNG » n''est employé dans aucune clause de §1 à §15 (C-04.3-01 : « source d''entropie plateforme fail-closed, puis DRBG ») ; deux formulations du pipeline (§0 : TRNG → seed/reseed → DRBG → PSK ; §17.1 : TRNG → DRBG).'
+- id: C-00-10
+  section: '0'
+  lines: [262, 262]
+  quote: Remplacé par un engagement HMAC lié à la transaction
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Ligne 7 du tableau de §0 — traitement v5 : `SHA-256(static_psk)` est remplacé par un engagement HMAC lié à la transaction.'
+  refs: ['9.1']
+  obligations: [CLE-03]
+  note: 'Équivalent dans §1 à §22 : C-09.1-08, C-09.1-09.'
+- id: C-00-11
+  section: '0'
+  lines: [263, 263]
+  quote: '`gateway_wg_public_key`, `server_name` et empreinte du certificat PQ gateway attendus, signés et vérifiés'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Ligne 8 du tableau de §0 — traitement v5 : `gateway_wg_public_key`, `server_name` et empreinte du certificat PQ gateway attendus sont signés et vérifiés.'
+  refs: ['7.1']
+  obligations: [AUT-01, FRA-02]
+  note: 'Équivalent dans §1 à §22 : C-07.1-07, C-07.1-15, C-07.1-16, C-08.2-01, C-13-38.'
+- id: C-00-12
+  section: '0'
+  lines: [264, 264]
+  quote: Challenge, gateway et identités dans toutes les signatures et dans le HKDF
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Ligne 9 du tableau de §0 — traitement v5 : Challenge, gateway et identités sont dans toutes les signatures et dans le HKDF.'
+  refs: ['8', '10']
+  obligations: [AUT-01, AUT-02, CLE-01]
+  note: 'Équivalent dans §1 à §22 : C-06.1-15 (challenge dans la requête, la réponse, la confirmation et le commit), C-08.2-01, C-08.3-01, C-10.2-01. TENSION : « toutes les signatures » ; le `release` ne contient ni challenge ni horodatage (C-07.5-20) et la confirmation et le commit ne signent que version, challenge et `transaction_id` (README.md §4 point 18).'
+- id: C-00-13
+  section: '0'
+  lines: [265, 265]
+  quote: Borné localement à `[1, 45]` secondes
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Ligne 10 du tableau de §0 — traitement v5 : `confirmation_timeout_secs` est borné localement à `[1, 45]` secondes.'
+  refs: ['7.2']
+  obligations: [FIL-03]
+  note: 'Équivalent dans §1 à §22 : C-07.2-14, C-07.2-15.'
+- id: C-00-14
+  section: '0'
+  lines: [266, 266]
+  quote: Trois codes seulement ; les motifs restent au journal protégé
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Ligne 11 du tableau de §0 — traitement v5 : Trois codes d''erreur seulement.'
+  refs: ['5.3']
+  obligations: [OBS-01]
+  note: 'Équivalent dans §1 à §22 : C-05.3-02. TENSION : les statuts HTTP du `release` (C-07.5-34 à -40) ne relèvent pas de ces trois codes (README.md §4 point 7).'
+- id: C-00-15
+  section: '0'
+  lines: [266, 266]
+  quote: Trois codes seulement ; les motifs restent au journal protégé
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Ligne 11 du tableau de §0 — traitement v5 : Les motifs de refus restent au journal protégé.'
+  refs: ['5.3']
+  obligations: [OBS-01]
+  note: 'Équivalent dans §1 à §22 : C-05.3-09, C-05.3-17.'
+- id: C-00-16
+  section: '0'
+  lines: [267, 267]
+  quote: '`classic` reste un profil WireGuard générique hors protocole ; la v5 ne l''accepte jamais comme mode filaire'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Ligne 12 du tableau de §0 — traitement v5 : `classic` reste un profil WireGuard générique hors protocole.'
+  refs: ['9', '19']
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-09-03, C-09-05, C-01-12.'
+- id: C-00-17
+  section: '0'
+  lines: [267, 267]
+  quote: '`classic` reste un profil WireGuard générique hors protocole ; la v5 ne l''accepte jamais comme mode filaire'
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: 'Ligne 12 du tableau de §0 — traitement v5 : La v5 ne l''accepte jamais comme mode filaire.'
+  refs: ['9', '19']
+  obligations: [ETAT-09, FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-09-02, C-09-06, C-10.2-08.'
+- id: C-00-18
+  section: '0'
+  lines: [268, 268]
+  quote: Absente de la v5 et refusée dès la bascule
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Ligne 13 du tableau de §0 — traitement v5 : L''empreinte PQ `serde_json` est absente de la v5.'
+  refs: ['19']
+  obligations: [IDE-04]
+  note: 'Équivalent dans §1 à §22 : C-03.4-37, C-03.4-38.'
+- id: C-00-19
+  section: '0'
+  lines: [268, 268]
+  quote: Absente de la v5 et refusée dès la bascule
+  kind: error
+  modality: must
+  actor: gateway
+  summary: 'Ligne 13 du tableau de §0 — traitement v5 : L''empreinte PQ `serde_json` est refusée dès la bascule.'
+  refs: ['19']
+  obligations: [IDE-04, FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-03.4-38, C-19-04.'
+- id: C-00-20
+  section: '0'
+  lines: [269, 269]
+  quote: Orion génère ses clés localement ; l'enrôlement ne transporte que du public
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Ligne 14 du tableau de §0 — traitement v5 : Orion génère ses clés localement.'
+  refs: ['15']
+  obligations: [ENR-07]
+  note: 'Équivalent dans §1 à §22 : C-15.1-09, C-15.2-03.'
+- id: C-00-21
+  section: '0'
+  lines: [269, 269]
+  quote: Orion génère ses clés localement ; l'enrôlement ne transporte que du public
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Ligne 14 du tableau de §0 — traitement v5 : L''enrôlement ne transporte que du public.'
+  refs: ['15']
+  obligations: [ENR-07]
+  note: 'Équivalent dans §1 à §22 : C-15.1-06, C-15.1-10, C-15.2-82.'
+- id: C-00-22
+  section: '0'
+  lines: [270, 270]
+  quote: Signature opérateur, vérification à l'import, empreinte hors bande
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Ligne 15 du tableau de §0 — traitement v5 : Le document d''enrôlement est authentifié : signature opérateur, vérification à l''import, empreinte hors bande.'
+  refs: ['15.3']
+  obligations: [ENR-01, ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.3-06 (signature opérateur), C-15.3-15 (vérification avant l''affichage), C-15.2-37, C-15.2-38 (empreinte confirmée hors bande).'
+- id: C-00-23
+  section: '0'
+  lines: [271, 271]
+  quote: Zéroïsation explicite et nommée de chaque secret
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Ligne 16 du tableau de §0 — traitement v5 : Zéroïsation explicite et nommée de chaque secret.'
+  refs: ['16']
+  obligations: [CLE-05]
+  note: 'Équivalent dans §1 à §22 : C-16-04 à C-16-12, C-16-13 ; C-09.2-09, C-10.2-13. Le corps ne reprend que l''effacement de la clé ML-KEM (C-09.2-09) et le conteneur du PSK (C-10.2-13) avant §16.'
+- id: C-00-24
+  section: '0'
+  lines: [272, 272]
+  quote: 'Sémantique unique : le commit signé est le **point de non-retour**'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Ligne 17 du tableau de §0 — traitement v5 : Sémantique unique : le commit signé est le point de non-retour.'
+  refs: ['11']
+  obligations: [ETAT-06]
+  note: 'Équivalent dans §1 à §22 : C-11-02, C-11-03.'
+- id: C-00-25
+  section: '0'
+  lines: [273, 273]
+  quote: 'Politique de renouvellement : 24 h, plus événements'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Ligne 18 du tableau de §0 — traitement v5 : Politique de renouvellement : 24 h, plus événements.'
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent dans §1 à §22 : C-04.5-16, C-04.5-18, C-12.3-04, C-12.3-07. « plus événements » n''est pas défini ici ; le corps ajoute le plafond de 100 Gio (C-12.3-05).'
+- id: C-00-26
+  section: '0'
+  lines: [274, 274]
+  quote: '**ML-DSA-87** : tout le protocole passe en catégorie 5'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Ligne 19 du tableau de §0 — traitement v5 : ML-DSA-87 : tout le protocole passe en catégorie 5.'
+  refs: ['4.4']
+  obligations: [IDE-04]
+  note: 'Équivalent dans §1 à §22 : C-04.4-02 (« sur toute la PKI de négociation »), C-03.4-01. TENSION de portée : « tout le protocole » (§0) face à « toute la PKI de négociation » (C-04.4-02) ; les signatures d''artefacts éditeur restent ML-DSA-65, catégorie 3 (C-04.4-05, C-22-05).'
+- id: C-00-27
+  section: '0'
+  lines: [275, 275]
+  quote: Plan de validation explicite, cible par cible
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: 'Ligne 20 du tableau de §0 — traitement v5 : Plan de validation explicite, cible par cible.'
+  refs: ['20']
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : C-20-02, §20.1 (WSL2) et §20.2 (machines cibles).'
+- id: C-00-28
+  section: '0'
+  lines: [277, 279]
+  quote: 'Trois de ces changements renversent une décision de l''ADR-005 : la fermeture de'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Trois de ces changements renversent une décision de l''ADR-005 : la fermeture de QUIC (§5 de l''ADR), le niveau de signature (§2) et l''abandon du cache anti-rejeu comme mécanisme principal (§3).'
+  refs: ['5', '2', '3']
+  obligations: []
+  note: 'N''existe que dans §0 (aucune clause équivalente dans §1 à §22). ADR-005 hors contrat, non lu ; les numéros « §5 », « §2 », « §3 » de ce passage sont ceux de l''ADR, non ceux du contrat (refs : aucun).'
+- id: C-00-29
+  section: '0'
+  lines: [289, 289]
+  quote: Réinitialisation forcée côté client, observation sur les deux backends, micro-coupure nommée et bornée
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Constat A (seconde revue), traitement : réinitialisation forcée côté client.'
+  refs: ['12.3']
+  obligations: [VIE-03, VIE-09]
+  note: 'Équivalent dans §1 à §22 : C-12.3-61, C-12.3-62.'
+- id: C-00-30
+  section: '0'
+  lines: [289, 289]
+  quote: Réinitialisation forcée côté client, observation sur les deux backends, micro-coupure nommée et bornée
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Constat A (seconde revue), traitement : observation sur les deux backends.'
+  refs: ['12.3']
+  obligations: [ETAT-03, VIE-03]
+  note: 'Équivalent dans §1 à §22 : C-12.3-57.'
+- id: C-00-31
+  section: '0'
+  lines: [289, 289]
+  quote: Réinitialisation forcée côté client, observation sur les deux backends, micro-coupure nommée et bornée
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Constat A (seconde revue), traitement : micro-coupure nommée et bornée.'
+  refs: ['12.3']
+  obligations: [VIE-03, VIE-09]
+  note: 'Équivalent dans §1 à §22 : C-12.3-68, C-12.3-69, C-12.3-88. « bornée » : seule borne chiffrée, < 1 seconde, est un critère d''acceptation non mesuré (C-12.3-88, C-21-29).'
+- id: C-00-32
+  section: '0'
+  lines: [290, 290]
+  quote: Divergence énumérée, convergence démontrée ; l'accusé proposé est refusé — il déplace l'ambiguïté sans la supprimer
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Constat B (seconde revue), traitement : divergence énumérée, convergence démontrée.'
+  refs: ['11.5']
+  obligations: [ETAT-06, VIE-07]
+  note: 'Équivalent dans §1 à §22 : C-11.5-03 à C-11.5-13 (table des états et convergence), C-11.2-27.'
+- id: C-00-33
+  section: '0'
+  lines: [290, 290]
+  quote: Divergence énumérée, convergence démontrée ; l'accusé proposé est refusé — il déplace l'ambiguïté sans la supprimer
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Constat B (seconde revue), traitement : l''accusé proposé est refusé : il déplace l''ambiguïté sans la supprimer.'
+  refs: ['11.5']
+  obligations: [ETAT-06]
+  note: 'Équivalent dans §1 à §22 : C-11.5-14, C-11.5-15, C-21-21.'
+- id: C-00-34
+  section: '0'
+  lines: [291, 291]
+  quote: Un redémarrage **vide** les slots ; le vrai défaut était la mort silencieuse des tunnels, sans canal pour la dire
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Constat C (seconde revue), traitement : un redémarrage vide les slots.'
+  refs: ['12.5']
+  obligations: [ETAT-08]
+  note: 'Équivalent dans §1 à §22 : C-12.5-04, C-11.1-06.'
+- id: C-00-35
+  section: '0'
+  lines: [291, 291]
+  quote: Un redémarrage **vide** les slots ; le vrai défaut était la mort silencieuse des tunnels, sans canal pour la dire
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: 'Constat C (seconde revue), traitement : le vrai défaut était la mort silencieuse des tunnels, sans canal pour la dire.'
+  refs: ['12.5']
+  obligations: [VIE-07]
+  note: 'Équivalent dans §1 à §22 : C-12.5-10, C-12.5-11, C-12.5-12.'
+- id: C-00-36
+  section: '0'
+  lines: [292, 292]
+  quote: Section de limites connues consolidée
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Constat D (seconde revue), traitement : section de limites connues consolidée.'
+  refs: ['21']
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : §21 (C-21-01).'
+- id: C-00-37
+  section: '0'
+  lines: [293, 293]
+  quote: La fraîcheur vient de deux valeurs produites par la gateway ; l'argument est désormais écrit plutôt que sous-entendu
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Constat E (seconde revue), traitement : la fraîcheur vient de deux valeurs produites par la gateway.'
+  refs: ['7.1']
+  obligations: [FRA-02, CLE-02]
+  note: 'Équivalent dans §1 à §22 : C-07.1-19, C-07.1-20.'
+- id: C-00-38
+  section: '0'
+  lines: [294, 294]
+  quote: La revue du 8 août supprime l'accusé applicatif et la seconde connexion QUIC ; le retrait devient une commande best-effort dans WireGuard
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Constat F (seconde revue), traitement : la revue du 8 août supprime l''accusé applicatif et la seconde connexion QUIC.'
+  refs: ['7.5']
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-06.1-16, C-04.5-40, C-04.5-43.'
+- id: C-00-39
+  section: '0'
+  lines: [294, 294]
+  quote: La revue du 8 août supprime l'accusé applicatif et la seconde connexion QUIC ; le retrait devient une commande best-effort dans WireGuard
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Constat F (seconde revue), traitement : le retrait devient une commande best-effort dans WireGuard.'
+  refs: ['7.5']
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-21-14, C-04.5-41, C-07.5-28.'
+- id: C-00-40
+  section: '0'
+  lines: [297, 299]
+  quote: supprimé sans le remplacer le seul canal qui disait à un client que la gateway
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: En supprimant le lien QUIC, la v5 avait supprimé sans le remplacer le seul canal qui disait à un client que la gateway avait perdu son PSK.
+  refs: []
+  obligations: [VIE-07]
+  note: 'Équivalent dans §1 à §22 : C-12.5-11 (après le redémarrage, aucun canal qui le dise au client, le lien QUIC n''existant plus), C-12.5-12.'
+- id: C-00-41
+  section: '0'
+  lines: [299, 300]
+  quote: avait perdu son PSK. Le protocole reconstruit donc cette vivacité **sur le plan
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Le protocole reconstruit la vivacité sur le plan de données : âge du dernier handshake WireGuard, lu des deux côtés.'
+  refs: []
+  obligations: [VIE-06, VIE-07]
+  note: 'Équivalent dans §1 à §22 : C-12.4-03, C-12.1-09, C-12.3-33 (Orion), C-12.4-06 (gateway).'
+- id: C-00-42
+  section: '0'
+  lines: [300, 302]
+  quote: 'rend cohérente avec la décision de fond de la v5 : la vivacité se lit là où'
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La vivacité se lit là où passe le trafic.
+  refs: []
+  obligations: [VIE-06]
+  note: 'Équivalent dans §1 à §22 : C-01-30, C-12.2-41.'
+- id: C-00-43
+  section: '0'
+  lines: [307, 308]
+  quote: La négociation initiale doit traverser Internet **avant** WireGuard et justifie
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La négociation initiale doit traverser Internet avant WireGuard et justifie donc le port QUIC public.
+  refs: []
+  obligations: []
+  note: 'Équivalent dans §1 à §22 : C-01-01, C-01-02.'
+- id: C-00-44
+  section: '0'
+  lines: [308, 311]
+  quote: 'handshake WireGuard réussi : rouvrir ce même port public pour annoncer l''arrêt'
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: 'La déconnexion explicite arrive après un handshake WireGuard réussi : rouvrir ce même port public pour annoncer l''arrêt réauthentifiait par mTLS, challenge et ML-DSA une machine qui disposait déjà d''un canal chiffré et authentifié vers la gateway.'
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-07.5-13 (le tunnel fournit déjà chiffrement, anti-rejeu réseau et authentification de la clé WireGuard), C-07.5-01.'
+- id: C-00-45
+  section: '0'
+  lines: [313, 314]
+  quote: Le `release` reste utile pour zéroïser immédiatement un secret lors d'un arrêt
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le `release` reste utile pour zéroïser immédiatement un secret lors d'un arrêt propre.
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-07.5-01, C-04.5-42.'
+- id: C-00-46
+  section: '0'
+  lines: [313, 314]
+  quote: propre, mais il quitte l'ALPN public. Orion l'envoie sur l'API interne à travers
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le `release` quitte l'ALPN public.
+  refs: []
+  obligations: [VIE-04, OBS-02]
+  note: 'Équivalent dans §1 à §22 : C-06.1-16, C-04.5-40, C-04.5-43.'
+- id: C-00-47
+  section: '0'
+  lines: [313, 315]
+  quote: propre, mais il quitte l'ALPN public. Orion l'envoie sur l'API interne à travers
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion envoie le `release` sur l'API interne à travers le tunnel encore monté.
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: 'Équivalent dans §1 à §22 : C-12.2-18, C-07.5-04, C-07.5-07, C-07.5-09.'
+- id: C-00-48
+  section: '0'
+  lines: [315, 317]
+  quote: le tunnel encore monté. La gateway résout d'abord la VIP source vers son unique
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: La gateway résout d'abord la VIP source vers son unique pair admis, compare la clé du message à ce pair, puis vérifie la signature PQ et l'identifiant propriétaire.
+  refs: []
+  obligations: [VIE-04]
+  note: 'Équivalent dans §1 à §22 : C-07.5-44 (ordre des vérifications du `release`), C-07.5-14 à C-07.5-18, C-07.5-22. Équivalent partiel : cette phrase n''énonce pas la comparaison de la clé gateway à l''identité locale (C-07.5-17) et place « l''identifiant propriétaire » après la signature, alors que C-07.5-44 termine l''ordre par la signature et que l''identifiant propriétaire est contrôlé sous le sérialiseur (C-07.5-22, C-07.5-25).'
+- id: C-00-49
+  section: '0'
+  lines: [317, 318]
+  quote: et l'identifiant propriétaire. Il n'existe plus de message QUIC `Release`, de
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Il n'existe plus de message QUIC `Release`, de réponse `Released`, ni de challenge de libération.
+  refs: []
+  obligations: [VIE-04, OBS-02]
+  note: 'Équivalent dans §1 à §22 : C-04.5-43 (une gateway mise à jour refuse le message QUIC historique avec `protocol`), C-04.5-46, C-06.1-16.'
+- id: C-00-50
+  section: '0'
+  lines: [318, 319]
+  quote: réponse `Released`, ni de challenge de libération. Une déconnexion brutale
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Une déconnexion brutale ou un tunnel déjà mort retombe sans reprise sur la récupération à 300 secondes.
+  refs: []
+  obligations: [VIE-05, VIE-06]
+  note: 'Équivalent dans §1 à §22 : C-04.5-41, C-12.4-07, C-07.5-09, C-07.5-10, C-21-14.'
+- id: C-00-51
+  section: '0'
+  lines: [329, 329]
+  quote: Le commit exige aussi une progression du handshake observée par la gateway après la pose
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Constat G (revue amont), traitement normatif : le commit exige aussi une progression du handshake observée par la gateway après la pose.'
+  refs: ['11.2', '13']
+  obligations: [AUT-03, ETAT-03]
+  note: 'Équivalent dans §1 à §22 : C-11.2-04, C-11.2-15, C-13-89. README.md §5 (B03) classait cet énoncé « sans équivalent identifié » ; il a un équivalent en §11.2.'
+- id: C-00-52
+  section: '0'
+  lines: [330, 330]
+  quote: Machine d'état générationnelle et verrou unique par pair ; la révocation domine
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Constat H (revue amont), traitement normatif : machine d''état générationnelle et verrou unique par pair.'
+  refs: ['11.1']
+  obligations: [ETAT-01]
+  note: 'Équivalent dans §1 à §22 : C-11.1-01, C-11.1-29, C-11.1-30.'
+- id: C-00-53
+  section: '0'
+  lines: [330, 330]
+  quote: Machine d'état générationnelle et verrou unique par pair ; la révocation domine
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Constat H (revue amont), traitement normatif : la révocation domine.'
+  refs: ['11.1']
+  obligations: [ETAT-07]
+  note: 'Équivalent dans §1 à §22 : C-11.1-07 (le retrait reste prioritaire), C-11.1-34, C-11.1-35 (priorité 1). README.md §5 (B03) classait « la révocation domine » « sans équivalent identifié » ; l''équivalent est la priorité 1 de §11.1.'
+- id: C-00-54
+  section: '0'
+  lines: [331, 331]
+  quote: Invitation opérateur signée, à usage unique, challenge X25519 dédié et réponse liée à la demande
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: 'Constat I (revue amont), traitement normatif : invitation opérateur signée, à usage unique, challenge X25519 dédié et réponse liée à la demande.'
+  refs: ['15']
+  obligations: [ENR-02, ENR-03]
+  note: 'Équivalent dans §1 à §22 : C-15.2-01, C-15.2-22, C-15.2-52, C-15.2-54, C-15.2-55.'
+- id: C-00-55
+  section: '0'
+  lines: [332, 332]
+  quote: Formats binaires de l'invitation et de la demande ; JCS pour le document public
+  kind: format
+  modality: is
+  actor: operator
+  summary: 'Constat J (revue amont), traitement normatif : formats binaires de l''invitation et de la demande ; JCS pour le document public.'
+  refs: ['15.3']
+  obligations: [FIL-02, ENR-06]
+  note: 'Équivalent dans §1 à §22 : C-15.3-01, C-15.3-02, C-15.3-08, C-15.3-09.'
+- id: C-00-56
+  section: '0'
+  lines: [333, 333]
+  quote: Une requête par phase, durée absolue, limites de flux, 0-RTT et reprise TLS désactivés
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Constat K (revue amont), traitement normatif : une requête par phase, durée absolue, limites de flux, 0-RTT et reprise TLS désactivés.'
+  refs: ['4.1', '6.1']
+  obligations: [OBS-03, OBS-04]
+  note: 'Équivalent dans §1 à §22 : C-06.1-17 (une requête par phase), C-04.5-13, C-04.5-35 (durée absolue), C-04.1-05, C-04.1-06, C-04.1-17 (flux), C-04.1-04, C-04.1-15 (0-RTT, reprise).'
+- id: C-00-57
+  section: '0'
+  lines: [334, 334]
+  quote: Contrôles d'entrée FIPS 203 et représentations canoniques obligatoires
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Constat L (revue amont), traitement normatif : contrôles d''entrée FIPS 203 et représentations canoniques obligatoires.'
+  refs: ['4.2', '8']
+  obligations: [FIL-01]
+  note: 'Équivalent dans §1 à §22 : C-04.2-14, C-04.2-15, C-04.2-16, C-04.1-22.'
+- id: C-00-58
+  section: '0'
+  lines: [335, 335]
+  quote: Retrait ferme à 24 h, la fenêtre de renouvellement est incluse
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Constat M (revue amont), traitement normatif : retrait ferme à 24 h, la fenêtre de renouvellement est incluse.'
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: 'Équivalent dans §1 à §22 : C-04.5-19, C-12.3-08, C-12.3-09. README.md §5 (B03) classait cet énoncé « sans équivalent identifié » ; l''équivalent est C-12.3-08/-09 (fenêtre restante incluse dans les limites, retrait ferme sans grâce).'
+- id: C-00-59
+  section: '0'
+  lines: [336, 336]
+  quote: '`classic` est sorti du protocole v5, mais conservé comme chemin Orion vers un hôte WireGuard générique'
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'Constat N (revue amont), traitement normatif : `classic` est sorti du protocole v5, mais conservé comme chemin Orion vers un hôte WireGuard générique.'
+  refs: ['9', '19']
+  obligations: [ETAT-09]
+  note: 'Équivalent dans §1 à §22 : C-09-02, C-09-03, C-01-12.'
