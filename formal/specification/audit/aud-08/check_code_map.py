@@ -6,9 +6,10 @@ import re, subprocess, sys, collections, yaml
 D = "formal/specification/audit/aud-08/"
 errs = []
 err = errs.append
-MAPFILE = sys.argv[1] if len(sys.argv) > 1 else "code-map-gateway.yaml"
-MAPFILE = MAPFILE if MAPFILE.startswith(D) else D + MAPFILE.split("/")[-1]
-REPORT = D + "AUD-08-" + MAPFILE.split("code-map-")[-1].replace(".yaml", ".md")
+MAPFILE = sys.argv[1] if len(sys.argv) > 1 else D + "code-map-gateway.yaml"
+if "code-map-" not in MAPFILE.split("/")[-1]: sys.exit(f"{MAPFILE}: expected a code-map-<part>.yaml file")
+_d, _b = MAPFILE.rsplit("/", 1) if "/" in MAPFILE else (".", MAPFILE)
+REPORT = (_d + "/" if "/" in MAPFILE else "") + "AUD-08-" + _b.split("code-map-")[-1].replace(".yaml", ".md")
 doc = yaml.safe_load(open(MAPFILE))
 BASE = doc["meta"]["baseline"]
 cache = {}
@@ -60,7 +61,7 @@ def walk(x):
     elif isinstance(x, (dict, list)):
         for v in (x.values() if isinstance(x, dict) else x): yield from walk(v)
 try: md = open(REPORT).read()
-except FileNotFoundError: md = ""
+except FileNotFoundError: md = ""; print(f"WARNING: report {REPORT} not found, anchors of the report are not checked")
 nanch = 0
 for s in list(walk(doc)) + [md]:
     for m in re.finditer(r"(crates/[\w./-]+\.rs):(\d+)(?:-(\d+))?", s): nanch += 1; bounds(m[1], int(m[2]), int(m[3] or m[2]), "anchor " + m[0])

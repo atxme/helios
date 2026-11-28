@@ -94,7 +94,7 @@ functions:
   signature: 'async fn load(&self, identity: &str) -> Result<ClientIdentity>;'
   visibility: private
   async: true
-  role: (no doc comment) load
+  role: 'IdentityProvider::load declaration: returns the client TLS chain, PKCS#8 key, PQ certificate and PQ key for an identity name.'
   calls: []
   locks: []
   state_read: []
@@ -130,10 +130,11 @@ functions:
   signature: 'async fn load(&self, identity: &str) -> Result<ClientIdentity> {'
   visibility: private
   async: true
-  role: (no doc comment) load
+  role: 'ProtectedIdentityStore implementation of load: reads the sealed bundle and base64-decodes its four parts.'
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - protected identity store (sealed bundle)
   state_written: []
   clauses: []
   tests: []
@@ -332,10 +333,11 @@ functions:
   signature: fn unix_time_now() -> Result<u64> {
   visibility: private
   async: false
-  role: (no doc comment) unix_time_now
+  role: Wall-clock Unix seconds (SystemTime), error if before the epoch.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - system clock
   state_written: []
   clauses: []
   tests: []
@@ -434,7 +436,7 @@ functions:
   signature: 'fn parse_prefix(entry: &str) -> Option<(std::net::IpAddr, u32)> {'
   visibility: private
   async: false
-  role: (no doc comment) parse_prefix
+  role: Parses one AllowedIPs entry 'addr/prefix' into (IpAddr, prefix) with the width bound.
   calls: []
   locks: []
   state_read: []
@@ -449,8 +451,9 @@ functions:
   signature: 'fn prefix_contains(network: std::net::IpAddr, prefix: u32, address: std::net::IpAddr) -> bool {'
   visibility: private
   async: false
-  role: (no doc comment) prefix_contains
-  calls: []
+  role: True when an address lies in the prefix (mask built by shift_mask); mixed families are false.
+  calls:
+  - F-ok-shift_mask
   locks: []
   state_read: []
   state_written: []
@@ -466,7 +469,7 @@ functions:
   signature: 'fn shift_mask<T: PrimitiveMask>(prefix: u32) -> T {'
   visibility: private
   async: false
-  role: '`!0 << (width - prefix)`, with `/0` handled rather than shifted'
+  role: Mask !0 << (width - prefix) with /0 handled.
   calls: []
   locks: []
   state_read: []
@@ -730,7 +733,6 @@ functions:
   state_written: []
   clauses: []
   tests:
-  - incomplete_profile_rejected_before_the_network
   - a_literal_endpoint_is_mounted_as_written
   - a_hostname_endpoint_is_mounted_as_the_literal_it_resolved_to
   - an_unresolvable_endpoint_fails_explicitly_before_the_backend
@@ -879,11 +881,13 @@ functions:
   signature: pub(super) fn new(
   visibility: pub(super)
   async: false
-  role: Builds the receipt; RenewalClock starts at Instant::now() when the receipt is created (after commit verification).
-  calls: []
+  role: Builds the receipt; RenewalClock starts at Instant::now()/SystemTime::now() when the receipt is created (after commit verification).
+  calls:
+  - F-ob-clock_start
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - receipt (new value)
   clauses:
   - §12.3
   - §12.2
@@ -896,10 +900,11 @@ functions:
   signature: pub(super) fn duplicate(&self) -> Self {
   visibility: pub(super)
   async: false
-  role: (no doc comment) duplicate
+  role: Copies a receipt (transaction id, both profiles with their PSK, clock, failures, next_attempt).
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - receipt (InstalledNegotiation)
   state_written: []
   clauses: []
   tests: []
@@ -911,11 +916,14 @@ functions:
   signature: 'pub fn new(backend: Arc<dyn VpnBackend>) -> Self {'
   visibility: pub
   async: false
-  role: (no doc comment) new
+  role: 'VpnController constructor: state Down, empty receipt, link_lost false, renewing false, epoch 0.'
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - state=Down
+  - installed=None
+  - data_plane_epoch=0
   clauses: []
   tests: []
 - id: F-ob-with_key_negotiation_identities
@@ -926,11 +934,12 @@ functions:
   signature: pub fn with_key_negotiation_identities(
   visibility: pub
   async: false
-  role: Supplies the protected client-certificate store used before WireGuard.
+  role: Stores the protected identity provider in the controller.
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - key_negotiation_identities
   clauses: []
   tests: []
 - id: F-ob-key_negotiation_ready
@@ -941,10 +950,11 @@ functions:
   signature: pub fn key_negotiation_ready(&self) -> bool {
   visibility: pub
   async: false
-  role: 'Can this client actually negotiate a key before WireGuard?  One condition, now that the negotiation is part of every build: the shell must have supplied a protected identity store'
+  role: True when an identity provider was supplied.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - key_negotiation_identities
   state_written: []
   clauses: []
   tests: []
@@ -956,10 +966,11 @@ functions:
   signature: pub fn state(&self) -> TunnelState {
   visibility: pub
   async: false
-  role: Current tunnel state.
+  role: Current TunnelState.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - state (RwLock read)
   state_written: []
   clauses: []
   tests: []
@@ -1001,10 +1012,12 @@ functions:
   signature: pub async fn mounted_profile(&self) -> Option<String> {
   visibility: pub
   async: true
-  role: The profile this tunnel was mounted for, while it is mounted
+  role: Name of the profile the current tunnel was mounted for.
   calls: []
-  locks: []
-  state_read: []
+  locks:
+  - mounted_profile (tokio Mutex)
+  state_read:
+  - mounted_profile
   state_written: []
   clauses: []
   tests:
@@ -1017,11 +1030,12 @@ functions:
   signature: 'fn wrap_sink(&self, user_sink: EventSink) -> EventSink {'
   visibility: private
   async: false
-  role: Builds a sink that synchronizes internal state **before** relaying the event to `user_sink`
+  role: Wraps the user sink so StateChanged events update the controller state before being relayed.
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - state (RwLock write)
   clauses: []
   tests: []
 - id: F-ob-connect
@@ -1057,8 +1071,10 @@ functions:
   - starting_a_same_profile_renegotiation_keeps_the_previous_receipt
   - connecting_another_profile_drops_an_unrelated_receipt
   - only_explicit_disconnection_unmounts
+  - polling_infers_up_then_falls_back_if_stale
+  - a_lost_session_link_ends_the_up_state_despite_a_fresh_handshake
   - reconnecting_clears_the_lost_link_verdict
-  - incomplete_profile_rejected_before_the_network
+  - the_upgrade_never_unmounts_the_adapter
   - a_literal_endpoint_is_mounted_as_written
 - id: F-ob-release_installed_psk
   file: crates/orion-core/src/backend/controller.rs
@@ -1133,6 +1149,7 @@ functions:
   - a_successful_handshake_restores_the_repair_budget
   - polling_infers_up_then_falls_back_if_stale
   - a_lost_session_link_ends_the_up_state_despite_a_fresh_handshake
+  - reconnecting_clears_the_lost_link_verdict
   - handshake_poll_moves_stale_tunnel_to_connecting_and_fresh_back_to_up
 - id: F-ob-renegotiate_on_stale_handshake
   file: crates/orion-core/src/backend/controller.rs
@@ -1209,7 +1226,9 @@ functions:
   clauses:
   - §12.3
   tests:
+  - nothing_is_renewed_before_the_threshold_or_without_a_tunnel
   - a_manual_renewal_requested_while_one_runs_is_refused_aloud
+  - a_renewal_announces_when_it_starts_and_when_it_ends
 - id: F-ob-start_renewal
   file: crates/orion-core/src/backend/controller.rs
   lines:
@@ -1261,10 +1280,11 @@ functions:
   signature: 'pub(super) fn claim(epoch: &Arc<AtomicU64>) -> Self {'
   visibility: pub(super)
   async: false
-  role: (no doc comment) claim
+  role: Records the current data-plane epoch for a renewal.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - data_plane_epoch
   state_written: []
   clauses: []
   tests: []
@@ -1276,10 +1296,11 @@ functions:
   signature: pub(super) fn still_held(&self) -> bool {
   visibility: pub(super)
   async: false
-  role: (no doc comment) still_held
+  role: True while the data-plane epoch equals the claimed one (no connect/disconnect since).
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - data_plane_epoch
   state_written: []
   clauses: []
   tests:
@@ -1293,11 +1314,12 @@ functions:
   signature: fn drop(&mut self) {
   visibility: private
   async: false
-  role: (no doc comment) drop
+  role: 'Drop of ClearOnDrop: clears the renewing flag then announces Renewal{in_flight:false}.'
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - renewing=false
   clauses: []
   tests: []
 - id: F-ob-trigger_describe
@@ -1323,11 +1345,12 @@ functions:
   signature: 'pub fn start(now: Instant, wall: SystemTime, bytes: Option<u64>) -> Self {'
   visibility: pub
   async: false
-  role: (no doc comment) start
+  role: 'RenewalClock constructor: committed_at/committed_wall = given instants, byte baseline = given counter.'
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - RenewalClock fields
   clauses: []
   tests: []
 - id: F-ob-clock_due
@@ -1373,7 +1396,7 @@ functions:
   signature: fn psk(&self) -> Option<&aether::SecretString>;
   visibility: private
   async: false
-  role: (no doc comment) psk
+  role: PendingRenewal::psk declaration (PSK of the prepared renewal).
   calls: []
   locks: []
   state_read: []
@@ -1388,7 +1411,7 @@ functions:
   signature: fn transaction_id(&self) -> [u8; 16];
   visibility: private
   async: false
-  role: (no doc comment) transaction_id
+  role: PendingRenewal::transaction_id declaration.
   calls: []
   locks: []
   state_read: []
@@ -1403,7 +1426,7 @@ functions:
   signature: fn confirmation_timeout(&self) -> Duration;
   visibility: private
   async: false
-  role: (no doc comment) confirmation_timeout
+  role: PendingRenewal::confirmation_timeout declaration.
   calls: []
   locks: []
   state_read: []
@@ -1418,7 +1441,7 @@ functions:
   signature: 'async fn confirm(self: Box<Self>) -> anyhow::Result<()>;'
   visibility: private
   async: true
-  role: (no doc comment) confirm
+  role: PendingRenewal::confirm declaration (consumes the boxed pending renewal).
   calls: []
   locks: []
   state_read: []
@@ -1433,10 +1456,11 @@ functions:
   signature: fn psk(&self) -> Option<&aether::SecretString> {
   visibility: private
   async: false
-  role: (no doc comment) psk
+  role: 'NegotiatedKey: returns its PSK reference.'
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - NegotiatedKey.psk
   state_written: []
   clauses: []
   tests: []
@@ -1448,8 +1472,9 @@ functions:
   signature: fn transaction_id(&self) -> [u8; 16] {
   visibility: private
   async: false
-  role: (no doc comment) transaction_id
-  calls: []
+  role: 'NegotiatedKey: returns its transaction id.'
+  calls:
+  - F-ok-transaction_id
   locks: []
   state_read: []
   state_written: []
@@ -1463,10 +1488,11 @@ functions:
   signature: fn confirmation_timeout(&self) -> Duration {
   visibility: private
   async: false
-  role: (no doc comment) confirmation_timeout
+  role: 'NegotiatedKey: returns the gateway-chosen confirmation timeout.'
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - NegotiatedKey.confirmation_timeout
   state_written: []
   clauses: []
   tests: []
@@ -1478,8 +1504,9 @@ functions:
   signature: 'async fn confirm(self: Box<Self>) -> anyhow::Result<()> {'
   visibility: private
   async: true
-  role: (no doc comment) confirm
-  calls: []
+  role: Delegates to NegotiatedKey::confirm.
+  calls:
+  - F-ok-confirm
   locks: []
   state_read: []
   state_written: []
@@ -1493,11 +1520,12 @@ functions:
   signature: fn disarm(mut self) {
   visibility: private
   async: false
-  role: (no doc comment) disarm
+  role: Disarms the guard by dropping the stored previous profile (sets previous=None).
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - RestorePrevious.previous=None
   clauses: []
   tests: []
 - id: F-ob-restore_previous_drop
@@ -1549,6 +1577,7 @@ functions:
   - a_renewal_restarts_the_volume_count_from_the_re_registered_peer
   - a_failed_confirmation_puts_the_previous_psk_back
   - a_cancelled_renewal_still_puts_the_previous_psk_back
+  - a_rollback_never_touches_a_tunnel_that_changed_hands
   - a_renewal_that_lost_the_data_plane_installs_nothing
 - id: F-ob-settle_renewal
   file: crates/orion-core/src/backend/slot_renewal.rs
@@ -1614,11 +1643,12 @@ functions:
   signature: 'pub fn with_ifname(ifname: &str) -> anyhow::Result<Self> {'
   visibility: pub
   async: false
-  role: (no doc comment) with_ifname
+  role: Builds the WireGuard backend for a named interface (defguard API handle, adapter_up false).
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - WireGuardBackend fields
   clauses: []
   tests: []
 - id: F-ob-api
@@ -2065,12 +2095,14 @@ functions:
   signature: async fn apply_gateway_dns(
   visibility: private
   async: true
-  role: (no doc comment) apply_gateway_dns
+  role: Retains the gateway DNS proposal and applies it when the adapter is up; no PSK state.
   calls:
   - F-ob-gateway_dns
   - F-ob-dns_applied
   - F-ob-apply_dns
-  locks: []
+  locks:
+  - api Mutex
+  - gateway_dns Mutex
   state_read: []
   state_written: []
   clauses: []
@@ -2118,10 +2150,11 @@ functions:
   signature: fn adapter_is_up(&self) -> bool {
   visibility: private
   async: false
-  role: (no doc comment) adapter_is_up
+  role: Reads the adapter_up flag.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - adapter_up
   state_written: []
   clauses: []
   tests: []
@@ -2133,7 +2166,7 @@ functions:
   signature: fn kind(&self) -> &'static str {
   visibility: private
   async: false
-  role: (no doc comment) kind
+  role: Backend name by platform.
   calls: []
   locks: []
   state_read: []
@@ -2166,7 +2199,6 @@ functions:
   - an_explicit_profile_connects_without_changing_the_selection
   - absent_or_unknown_profile_is_refused_before_starting_a_poll_or_adapter
   - failed_handshake_keeps_the_adapter_until_explicit_disconnect
-  - handshake_poll_moves_stale_tunnel_to_connecting_and_fresh_back_to_up
 - id: F-oe-stop_connection
   file: crates/orion-engine/src/service/connection.rs
   lines:
@@ -2253,7 +2285,7 @@ functions:
   signature: fn transcript(&self) -> CanonicalBytes {
   visibility: private
   async: false
-  role: (no doc comment) transcript
+  role: Builds the canonical bytes CA-PQ signs for an invitation (domain, versions, id, gateway key and leaf fingerprint, server_name, CA key, proof key, window, floor, readmission).
   calls: []
   locks: []
   state_read: []
@@ -2364,7 +2396,7 @@ functions:
   signature: fn transcript(&self) -> CanonicalBytes {
   visibility: private
   async: false
-  role: (no doc comment) transcript
+  role: Builds the canonical bytes the client signs for a request (invitation id and fingerprint, request id, timestamp, name, WG key, CSR, ML-DSA key, proof).
   calls: []
   locks: []
   state_read: []
@@ -2482,7 +2514,7 @@ functions:
   signature: fn proof_tag(
   visibility: private
   async: false
-  role: (no doc comment) proof_tag
+  role: HMAC-SHA256 proof tag keyed by the X25519 shared secret over the invitation fingerprint, request id, WG key, CSR and ML-DSA key digests; refuses a non-contributory secret.
   calls: []
   locks: []
   state_read: []
@@ -2590,7 +2622,7 @@ functions:
   signature: 'fn encode<T: Serialize>(value: &T) -> String {'
   visibility: private
   async: false
-  role: (no doc comment) encode
+  role: serde_json serialization of a file envelope.
   calls: []
   locks: []
   state_read: []
@@ -2605,7 +2637,7 @@ functions:
   signature: 'fn strip_bom(text: &str) -> &str {'
   visibility: private
   async: false
-  role: (no doc comment) strip_bom
+  role: Removes a leading U+FEFF.
   calls: []
   locks: []
   state_read: []
@@ -2620,7 +2652,7 @@ functions:
   signature: 'fn validate_versions(format_version: u16, protocol_version: u16) -> Result<(), EnrollmentError> {'
   visibility: private
   async: false
-  role: (no doc comment) validate_versions
+  role: Checks format_version and protocol_version.
   calls: []
   locks: []
   state_read: []
@@ -2650,7 +2682,7 @@ functions:
   signature: 'fn fingerprint_of(mut signed: Vec<u8>, signature: &MlDsa87Signature) -> Fingerprint {'
   visibility: private
   async: false
-  role: (no doc comment) fingerprint_of
+  role: SHA-256 of signed bytes followed by the length-prefixed signature.
   calls: []
   locks: []
   state_read: []
@@ -2665,7 +2697,7 @@ functions:
   signature: 'pub fn serialize<S: Serializer>(value: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {'
   visibility: pub
   async: false
-  role: (no doc comment) serialize
+  role: Serializes the 32-byte proof as lowercase hex.
   calls: []
   locks: []
   state_read: []
@@ -2680,7 +2712,7 @@ functions:
   signature: 'pub fn deserialize<''de, D: Deserializer<''de>>(deserializer: D) -> Result<[u8; 32], D::Error> {'
   visibility: pub
   async: false
-  role: (no doc comment) deserialize
+  role: Deserializes 64 lowercase hex digits into 32 bytes.
   calls: []
   locks: []
   state_read: []
@@ -2734,7 +2766,7 @@ functions:
   signature: pub(crate) fn request_file(&self) -> String {
   visibility: pub(crate)
   async: false
-  role: The request file, as [`begin_enrollment`] first returned it.
+  role: Public .helios-request text of the pending request.
   calls:
   - F-en-encode_request_file
   locks: []
@@ -2743,6 +2775,7 @@ functions:
   clauses: []
   tests:
   - the_request_file_carries_no_private_material
+  - a_pending_request_is_exported_again_without_its_secrets
 - id: F-en-summary
   file: crates/orion-core/src/enrollment.rs
   lines:
@@ -2751,10 +2784,11 @@ functions:
   signature: pub(crate) fn summary(&self) -> PendingEnrollment {
   visibility: pub(crate)
   async: false
-  role: (no doc comment) summary
+  role: 'PendingSecrets::summary: public view (ids, name, server_name, created_at, expiry) with no secret.'
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - pending record
   state_written: []
   clauses: []
   tests: []
@@ -2766,10 +2800,11 @@ functions:
   signature: pub(crate) fn encode(&self) -> Result<Zeroizing<Vec<u8>>> {
   visibility: pub(crate)
   async: false
-  role: (no doc comment) encode
+  role: Serializes the pending record (invitation, request, three private keys) into a zeroizing SecretJson buffer bounded to 128 KiB.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - PendingSecrets
   state_written: []
   clauses: []
   tests:
@@ -2782,11 +2817,12 @@ functions:
   signature: 'pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {'
   visibility: pub(crate)
   async: false
-  role: (no doc comment) decode
+  role: Parses a pending record, checks its format version and base64-decodes the TLS and ML-DSA keys.
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - PendingSecrets (in memory)
   clauses: []
   tests:
   - a_pending_record_round_trips_and_never_debugs_a_key
@@ -2798,7 +2834,7 @@ functions:
   signature: 'fn pending_name(request_id: &Id16) -> String {'
   visibility: private
   async: false
-  role: (no doc comment) pending_name
+  role: Store name 'pending-enrollment-<request id hex>'.
   calls: []
   locks: []
   state_read: []
@@ -2875,11 +2911,14 @@ functions:
   signature: 'pub fn pending_enrollments(store: &ProtectedIdentityStore) -> Result<Vec<PendingEnrollment>> {'
   visibility: pub
   async: false
-  role: Every pending enrollment on this machine, oldest first.
+  role: Lists the pending records (summaries), oldest first.
   calls:
+  - F-en-pending_decode
   - F-en-pending_name
+  - F-en-summary
   locks: []
-  state_read: []
+  state_read:
+  - protected store
   state_written: []
   clauses: []
   tests:
@@ -2892,12 +2931,13 @@ functions:
   signature: 'pub fn discard_enrollment(store: &ProtectedIdentityStore, request_id: &Id16) -> Result<()> {'
   visibility: pub
   async: false
-  role: 'Abandons a pending enrollment: its three private keys are destroyed.'
+  role: Removes a pending record (destroys its three private keys).
   calls:
   - F-en-pending_name
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - protected store (pending removed)
   clauses: []
   tests:
   - a_pending_enrollment_survives_reopening_the_store_and_can_be_discarded
@@ -2909,16 +2949,16 @@ functions:
   signature: 'pub fn pending_request_file(store: &ProtectedIdentityStore, request_id: &Id16) -> Result<String> {'
   visibility: pub
   async: false
-  role: The `.helios-request` of a pending enrollment, written again
+  role: Returns the public request file of a pending record.
   calls:
-  - F-en-request_file
   - F-en-open_pending
+  - F-en-request_file
   locks: []
-  state_read: []
+  state_read:
+  - protected store
   state_written: []
   clauses: []
-  tests:
-  - a_pending_request_is_exported_again_without_its_secrets
+  tests: []
 - id: F-en-settle_enrollment
   file: crates/orion-core/src/enrollment.rs
   lines:
@@ -2946,11 +2986,13 @@ functions:
   signature: pub(crate) fn open_pending(
   visibility: pub(crate)
   async: false
-  role: Opens one pending enrollment, private keys included.
+  role: Opens a pending record from the protected store and checks its request id.
   calls:
+  - F-en-pending_decode
   - F-en-pending_name
   locks: []
-  state_read: []
+  state_read:
+  - protected store pending record
   state_written: []
   clauses: []
   tests: []
@@ -2962,7 +3004,7 @@ functions:
   signature: 'fn decode_pq_leaf(value: &str) -> Result<PqCertificate> {'
   visibility: private
   async: false
-  role: (no doc comment) decode_pq_leaf
+  role: Base64 then JSON decode of a PQ leaf.
   calls: []
   locks: []
   state_read: []
@@ -3144,8 +3186,9 @@ functions:
   signature: fn fingerprints(&self) -> Result<IssuedLeafFingerprints> {
   visibility: private
   async: false
-  role: (no doc comment) fingerprints
-  calls: []
+  role: Fingerprints of the accepted TLS leaf and PQ leaf.
+  calls:
+  - F-en-fingerprint_of
   locks: []
   state_read: []
   state_written: []
@@ -3174,7 +3217,7 @@ functions:
   signature: 'fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {'
   visibility: private
   async: false
-  role: (no doc comment) serialize
+  role: Serializes the X25519 proof private key as base64 into the registry record.
   calls: []
   locks: []
   state_read: []
@@ -3189,7 +3232,7 @@ functions:
   signature: 'fn deserialize<D: Deserializer<''de>>(deserializer: D) -> Result<Self, D::Error> {'
   visibility: private
   async: false
-  role: (no doc comment) deserialize
+  role: Parses the proof private key (32 bytes) from the registry record.
   calls: []
   locks: []
   state_read: []
@@ -3219,7 +3262,7 @@ functions:
   signature: 'pub fn at(directory: PathBuf) -> Self {'
   visibility: pub
   async: false
-  role: (no doc comment) at
+  role: Registry handle on a directory.
   calls: []
   locks: []
   state_read: []
@@ -3234,7 +3277,7 @@ functions:
   signature: pub fn directory(&self) -> &Path {
   visibility: pub
   async: false
-  role: (no doc comment) directory
+  role: Registry directory path.
   calls: []
   locks: []
   state_read: []
@@ -3249,7 +3292,7 @@ functions:
   signature: 'pub(crate) fn path_of(&self, id: &Id16) -> PathBuf {'
   visibility: pub(crate)
   async: false
-  role: (no doc comment) path_of
+  role: Registry record path '<id hex>.json'.
   calls: []
   locks: []
   state_read: []
@@ -3283,13 +3326,18 @@ functions:
   signature: 'pub fn load(&self, id: &Id16) -> Result<InvitationRecord> {'
   visibility: pub
   async: false
-  role: Reads one record, without its secret.
-  calls: []
+  role: Reads one record without its secret.
+  calls:
+  - F-en-read
   locks: []
-  state_read: []
+  state_read:
+  - registry record
   state_written: []
   clauses: []
-  tests: []
+  tests:
+  - an_issued_invitation_is_consumed_once
+  - a_bad_proof_leaves_the_invitation_issued
+  - a_late_consumption_marks_the_invitation_expired
 - id: F-en-registry_list
   file: crates/astra-operator/src/enrollment.rs
   lines:
@@ -3298,11 +3346,14 @@ functions:
   signature: 'pub fn list(&self, now_unix: u64) -> Result<Vec<InvitationRecord>> {'
   visibility: pub
   async: false
-  role: Every record, after marking the lapsed ones `expired` — which destroys their proof key.
+  role: Purges lapsed invitations then lists every record sorted by not_before.
   calls:
   - F-en-registry_purge_lapsed
+  - F-en-ids
+  - F-en-read
   locks: []
-  state_read: []
+  state_read:
+  - registry records
   state_written: []
   clauses: []
   tests:
@@ -3318,12 +3369,20 @@ functions:
   signature: 'pub fn purge_lapsed(&self, now_unix: u64) -> Result<()> {'
   visibility: pub
   async: false
-  role: Marks every lapsed `issued` invitation `expired`, destroying its proof key (§15.2)
-  calls: []
-  locks: []
-  state_read: []
-  state_written: []
-  clauses: []
+  role: Marks every lapsed issued invitation expired (proof key dropped), skipping those whose lock is held.
+  calls:
+  - F-en-ids
+  - F-en-read
+  - F-en-lock_take
+  - F-en-expire
+  locks:
+  - ConsumptionLock (try, skipped if held)
+  state_read:
+  - registry records
+  state_written:
+  - 'registry records: issued -> expired'
+  clauses:
+  - §15.2
   tests:
   - an_expired_invitation_is_purged_by_list_and_cannot_be_consumed
   - list_never_rewrites_an_invitation_another_command_holds
@@ -3392,13 +3451,15 @@ functions:
   signature: 'pub fn store_accepted(&self, id: &Id16, accepted: &AcceptedEnrollment) -> Result<()> {'
   visibility: pub
   async: false
-  role: Revokes an invitation that has not been consumed
+  role: Under the lock, checks and writes the accepted request and leaves.
   calls:
-  - F-en-accepted_path_of
+  - F-en-lock_take
   - F-en-check_accepted
-  locks: []
+  locks:
+  - ConsumptionLock
   state_read: []
-  state_written: []
+  state_written:
+  - accepted file
   clauses: []
   tests:
   - accepted_leaves_round_trip
@@ -3412,12 +3473,14 @@ functions:
   signature: 'pub fn accepted(&self, id: &Id16) -> Result<Option<AcceptedEnrollment>> {'
   visibility: pub
   async: false
-  role: The accepted request and leaves kept for this invitation, if any
+  role: Reads the kept accepted enrollment, bounded and checked against the record.
   calls:
   - F-en-accepted_path_of
   - F-en-check_accepted
   locks: []
-  state_read: []
+  state_read:
+  - accepted file
+  - registry record
   state_written: []
   clauses: []
   tests:
@@ -3430,7 +3493,7 @@ functions:
   signature: 'fn accepted_path_of(&self, id: &Id16) -> PathBuf {'
   visibility: private
   async: false
-  role: (no doc comment) accepted_path_of
+  role: Path '<id hex>.accepted.json' of the kept accepted enrollment.
   calls: []
   locks: []
   state_read: []
@@ -3445,11 +3508,13 @@ functions:
   signature: 'fn check_accepted(&self, id: &Id16, accepted: &AcceptedEnrollment) -> Result<()> {'
   visibility: private
   async: false
-  role: (no doc comment) check_accepted
+  role: Requires state consumed, matching request id and fingerprint, and issued fingerprints equal to the kept leaves.
   calls:
+  - F-en-read
   - F-en-fingerprints
   locks: []
-  state_read: []
+  state_read:
+  - registry record
   state_written: []
   clauses: []
   tests:
@@ -3463,13 +3528,20 @@ functions:
   signature: 'pub fn revoke(&self, id: &Id16, now_unix: u64) -> Result<()> {'
   visibility: pub
   async: false
-  role: (no doc comment) revoke
+  role: Revokes an issued invitation (state revoked, proof key dropped) under the consumption lock.
   calls:
   - F-en-registry_purge_lapsed
-  locks: []
-  state_read: []
-  state_written: []
-  clauses: []
+  - F-en-lock_take
+  - F-en-read
+  - F-en-write
+  locks:
+  - ConsumptionLock
+  state_read:
+  - registry record
+  state_written:
+  - 'registry record: issued -> revoked'
+  clauses:
+  - §15.2
   tests:
   - a_revoked_invitation_cannot_be_consumed
 - id: F-en-registry_readmits
@@ -3498,11 +3570,13 @@ functions:
   signature: 'fn expire(&self, id: &Id16, record: RecordFile, now_unix: u64) -> Result<RecordFile> {'
   visibility: private
   async: false
-  role: (no doc comment) expire
-  calls: []
+  role: Writes state expired (proof key dropped).
+  calls:
+  - F-en-write
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - 'registry record: -> expired'
   clauses: []
   tests:
   - a_late_consumption_marks_the_invitation_expired
@@ -3514,10 +3588,11 @@ functions:
   signature: fn ids(&self) -> Result<Vec<Id16>> {
   visibility: private
   async: false
-  role: (no doc comment) ids
+  role: Lists record ids from the registry directory (*.json whose stem is a valid id).
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - registry directory
   state_written: []
   clauses: []
   tests:
@@ -3530,10 +3605,11 @@ functions:
   signature: 'fn read(&self, id: &Id16) -> Result<RecordFile> {'
   visibility: private
   async: false
-  role: (no doc comment) read
+  role: 'Reads and validates one record: regular file, size bound, id matches, proof key present iff state is issued.'
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - registry record
   state_written: []
   clauses: []
   tests: []
@@ -3545,11 +3621,12 @@ functions:
   signature: 'fn write(&self, id: &Id16, record: &RecordFile) -> Result<()> {'
   visibility: private
   async: false
-  role: (no doc comment) write
+  role: Writes one record through write_private_atomic (private file, atomic).
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - registry record
   clauses: []
   tests:
   - consumption_destroys_the_ephemeral_key_on_disk
@@ -3562,11 +3639,12 @@ functions:
   signature: 'fn take(registry: &InvitationRegistry, id: &Id16) -> Result<Self> {'
   visibility: private
   async: false
-  role: (no doc comment) take
+  role: Creates '<id>.lock' with create_new; refuses when it exists.
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - registry lock file
   clauses: []
   tests:
   - list_never_rewrites_an_invitation_another_command_holds
@@ -3578,11 +3656,12 @@ functions:
   signature: fn drop(&mut self) {
   visibility: private
   async: false
-  role: (no doc comment) drop
+  role: Removes the lock file on drop.
   calls: []
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - registry lock file removed
   clauses: []
   tests: []
 - id: F-en-enrollment_credentials
@@ -3623,7 +3702,7 @@ functions:
   signature: 'fn decode_pq_certificate(value: &str) -> Option<PqCertificate> {'
   visibility: private
   async: false
-  role: (no doc comment) decode_pq_certificate
+  role: Base64+JSON decode of a PQ leaf, None on failure.
   calls: []
   locks: []
   state_read: []
@@ -3638,10 +3717,11 @@ functions:
   signature: 'fn anchor(vault: &AuthorityVault) -> Result<MlDsa87PublicKey> {'
   visibility: private
   async: false
-  role: (no doc comment) anchor
+  role: CA-PQ public key from the vault.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - vault ca_pq_public_key
   state_written: []
   clauses: []
   tests: []
@@ -3653,7 +3733,7 @@ functions:
   signature: 'fn registry_error(error: anyhow::Error) -> GestureError {'
   visibility: private
   async: false
-  role: (no doc comment) registry_error
+  role: Wraps a registry error as GestureError::Anchors.
   calls: []
   locks: []
   state_read: []
@@ -3727,7 +3807,7 @@ functions:
   signature: pub fn changed_config(&self) -> bool {
   visibility: pub
   async: false
-  role: Whether the configuration changed and must be persisted.
+  role: True unless the outcome is Unchanged.
   calls: []
   locks: []
   state_read: []
@@ -3786,10 +3866,11 @@ functions:
   signature: 'fn declared_copy(peer: &WgPeer) -> WgPeer {'
   visibility: private
   async: false
-  role: The peer as declared, minus its PSK
+  role: Peer copy with the PSK removed.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - WgPeer
   state_written: []
   clauses: []
   tests: []
@@ -3873,10 +3954,11 @@ functions:
   signature: pub fn server_challenge(&self) -> [u8; SERVER_CHALLENGE_LEN] {
   visibility: pub
   async: false
-  role: (no doc comment) server_challenge
+  role: Returns the challenge held by a PendingChallenge.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - PendingChallenge.challenge
   state_written: []
   clauses: []
   tests: []
@@ -4073,12 +4155,18 @@ functions:
   signature: pub(crate) fn prepare_identity_for_connection(
   visibility: pub(crate)
   async: false
-  role: Promotes what is due and refuses an expired outgoing identity while the recovered successor is still waiting for its signed activation instant.
+  role: Promotes the local identity if due, then, with a trust block, refuses with ActivationPending when the active leaf is expired while a committed successor waits.
   calls: []
   locks: []
-  state_read: []
-  state_written: []
-  clauses: []
+  state_read:
+  - identity store bundle
+  - client config path
+  - local certificate state
+  - system clock (argument)
+  state_written:
+  - identity store (promotion by promote_local_identity_if_due)
+  clauses:
+  - AUD-07 P23
   tests: []
 - id: F-ox-negotiation_socket
   file: crates/orion-core/src/net_pin.rs
@@ -4118,14 +4206,16 @@ functions:
   signature: pub fn validate(&self) -> Result<()> {
   visibility: pub
   async: false
-  role: (no doc comment) validate
+  role: 'ClientProfile::validate: kind coherence, endpoint, keys, DNS, and validate_key_negotiation (floor check mode >= minimum_mode).'
   calls:
   - F-ox-validate_key_negotiation
   locks: []
-  state_read: []
+  state_read:
+  - profile fields incl. key_negotiation.minimum_mode
   state_written: []
   clauses: []
-  tests: []
+  tests:
+  - incomplete_profile_rejected_before_the_network
 - id: F-ox-validate_key_negotiation
   file: crates/orion-core/src/config.rs
   lines:
@@ -4134,12 +4224,14 @@ functions:
   signature: pub fn validate_key_negotiation(
   visibility: pub
   async: false
-  role: Validates a key-negotiation block against the profile carrying it
+  role: Checks settings completeness, mode >= minimum_mode, CA and PQ leaf decoding, and static-PSK coherence.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - KeyNegotiationSettings
   state_written: []
-  clauses: []
+  clauses:
+  - §13 step 1
   tests: []
 - id: F-ox-profile_negotiates
   file: crates/orion-core/src/config.rs
@@ -4149,10 +4241,11 @@ functions:
   signature: pub fn negotiates(&self) -> bool {
   visibility: pub
   async: false
-  role: Does this profile negotiate before WireGuard?  The single question the connection path asks
+  role: True when the profile kind is HeliosKeyNegotiation.
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - profile kind
   state_written: []
   clauses: []
   tests: []
@@ -4164,13 +4257,15 @@ functions:
   signature: 'pub fn upsert(&mut self, mut profile: ClientProfile) -> Result<()> {'
   visibility: pub
   async: false
-  role: Inserts or replaces a profile (key = `name`)
+  role: Inserts or replaces a profile; on replacement checks the replacement and keeps the strongest floor.
   calls:
   - F-ox-keep_strongest_floor
   locks: []
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - ClientConfig.profiles
+  clauses:
+  - §14 Orion
   tests: []
 - id: F-ox-keep_strongest_floor
   file: crates/orion-core/src/config.rs
@@ -4180,12 +4275,15 @@ functions:
   signature: 'fn keep_strongest_floor(incoming: &mut ClientProfile, known: &ClientProfile) {'
   visibility: private
   async: false
-  role: Carries the known floor over to the profile about to replace it
+  role: Raises the incoming profile's minimum_mode (and mode) to the known floor.
   calls: []
   locks: []
-  state_read: []
-  state_written: []
-  clauses: []
+  state_read:
+  - known profile minimum_mode
+  state_written:
+  - incoming profile minimum_mode, mode
+  clauses:
+  - §14 Orion
   tests: []
 - id: F-ox-config_remove
   file: crates/orion-core/src/config.rs
@@ -4195,12 +4293,15 @@ functions:
   signature: 'pub fn remove(&mut self, name: &str) {'
   visibility: pub
   async: false
-  role: Removes the profile with this name
+  role: Removes a profile by name and re-selects the first one if it was selected.
   calls: []
   locks: []
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - ClientConfig.profiles
+  - selected
+  clauses:
+  - §14 Orion
   tests: []
 - id: F-ox-parse_v5
   file: crates/orion-core/src/profile_import/json.rs
@@ -4210,13 +4311,16 @@ functions:
   signature: 'fn parse_v5(contents: &str) -> Result<ParsedJson> {'
   visibility: private
   async: false
-  role: The signed v5 document (NEGOCIATION-DE-CLE-V5 §15.3)
+  role: Parses a signed v5 document into a profile; refuses a private key, a PresharedKey and any mode or floor other than ml_kem.
   calls:
   - F-en-identity_name
   locks: []
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - ParsedJson (in memory)
+  clauses:
+  - §15.3
+  - §14 Admission
   tests: []
 - id: F-ox-store_remove_profile
   file: crates/orion-core/src/vault/store.rs
@@ -4226,11 +4330,14 @@ functions:
   signature: 'pub fn remove_profile(&self, name: &str) -> Result<(), VaultError> {'
   visibility: pub
   async: false
-  role: (no doc comment) remove_profile
+  role: Removes a profile from the vault registry and deletes its manifest (the manifest holds the profile settings, including minimum_mode).
   calls: []
-  locks: []
+  locks:
+  - store writing lock
   state_read: []
-  state_written: []
+  state_written:
+  - vault registry
+  - vault manifest file
   clauses: []
   tests: []
 - id: F-ox-delete_profile
@@ -4241,15 +4348,19 @@ functions:
   signature: pub async fn delete_profile(
   visibility: pub
   async: true
-  role: Removes a profile, unmounting its tunnel first if that tunnel is the one up
+  role: 'Engine: when the profile is the mounted one, stop_connection first (release then down), then remove it from the vault and the config.'
   calls:
-  - F-ob-mounted_profile
   - F-oe-stop_connection
   - F-ox-store_remove_profile
-  locks: []
+  - F-ox-config_remove
+  locks:
+  - config (tokio Mutex, after the disconnection)
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - vault
+  - config
+  clauses:
+  - §12.2
   tests: []
 - id: F-ox-complete_signed_document
   file: crates/orion-engine/src/service/profiles.rs
@@ -4259,13 +4370,15 @@ functions:
   signature: fn complete_signed_document(
   visibility: private
   async: false
-  role: Completes a signed v5 document against the pending enrollment it answers
+  role: Calls complete_enrollment with the store and the document; returns the import outcome and whether the identity was sealed.
   calls:
   - F-en-complete_enrollment
   locks: []
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - protected store (identity)
+  clauses:
+  - §15.3
   tests: []
 - id: F-ox-settle_saved_enrollment
   file: crates/orion-engine/src/service/profiles.rs
@@ -4275,12 +4388,13 @@ functions:
   signature: 'fn settle_saved_enrollment(identities: &Path, identity: &str) {'
   visibility: private
   async: false
-  role: Destroys the pending enrollment record once its profile is saved
+  role: After a profile save, calls settle_enrollment; a failure is only logged.
   calls:
   - F-en-settle_enrollment
   locks: []
   state_read: []
-  state_written: []
+  state_written:
+  - protected store (pending removed)
   clauses: []
   tests: []
 - id: F-ox-teardown
@@ -4291,7 +4405,7 @@ functions:
   signature: async fn teardown(&self) {
   visibility: private
   async: true
-  role: (no doc comment) teardown
+  role: 'Engine teardown: clears session events, calls stop_connection with a discarding sink; logs a failure.'
   calls:
   - F-oe-stop_connection
   locks: []
@@ -4307,16 +4421,22 @@ functions:
   signature: pub async fn peer_admit(
   visibility: pub
   async: true
-  role: Admits a peer and assigns it its VIP (ADR-004 §4)
+  role: 'API route: duplicates the network config, admit_with_key_negotiation, register_first_generation if Admitted, apply_network if changed.'
   calls:
-  - F-ob-duplicate
-  - F-ad-changed_config
   - F-ad-admit_with_key_negotiation
   - F-ox-register_first_generation
-  locks: []
-  state_read: []
-  state_written: []
-  clauses: []
+  locks:
+  - s.network RwLock (read)
+  - s.peer_runtime RwLock (read)
+  state_read:
+  - s.network (read lock)
+  - s.peer_runtime (read lock)
+  state_written:
+  - network config via apply_network (not read)
+  - certificate registry (via register_first_generation)
+  clauses:
+  - §14 Admission
+  - §15.4
   tests: []
 - id: F-ox-register_first_generation
   file: crates/helios-api/src/routes/peers.rs
@@ -4326,12 +4446,15 @@ functions:
   signature: async fn register_first_generation(
   visibility: private
   async: true
-  role: Hands the peer's first generation to the certificate registry
-  calls: []
+  role: Without a trust domain returns Ok; otherwise decodes both certificates, checks them against the admission fingerprints, records the first generation in the registry.
+  calls:
+  - F-ox-registry_admit
   locks: []
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - certificate registry
+  clauses:
+  - §3.3
   tests: []
 - id: F-ox-registry_admit
   file: crates/helios-provisioning/src/certificates/staging.rs
@@ -4341,13 +4464,15 @@ functions:
   signature: pub fn admit(
   visibility: pub
   async: false
-  role: Registers a peer's first generation, at admission (spec §13.1).
+  role: 'CertificateRegistry::admit: assert_fingerprints_free then inserts the peer and persists.'
   calls:
   - F-ox-assert_fingerprints_free
   locks: []
   state_read: []
-  state_written: []
-  clauses: []
+  state_written:
+  - registry state (persisted)
+  clauses:
+  - §3.3
   tests: []
 - id: F-ox-assert_fingerprints_free
   file: crates/helios-provisioning/src/certificates/staging.rs
@@ -4357,12 +4482,14 @@ functions:
   signature: fn assert_fingerprints_free(
   visibility: private
   async: false
-  role: Refuses a fingerprint already bound to another peer (spec §3.3)
+  role: Refuses a fingerprint occupied by another peer (FingerprintTaken).
   calls: []
   locks: []
-  state_read: []
+  state_read:
+  - registry peers
   state_written: []
-  clauses: []
+  clauses:
+  - §3.3
   tests: []
 - id: F-ox-validate_peer_identities
   file: crates/aether/src/config.rs
@@ -4372,13 +4499,15 @@ functions:
   signature: pub fn validate_peer_identities(&self) -> Result<()> {
   visibility: pub
   async: false
-  role: Validates the identity table used by the API to attach a request's source address to the WireGuard peer that sent it
+  role: Validates VIP /32 uniqueness, public key uniqueness, TLS/PQ identity pairing, fingerprint format, floor/identity pairing and keep-alive; no duplicate-fingerprint check.
   calls:
   - F-ak-validate_certificate_fingerprint
   locks: []
-  state_read: []
+  state_read:
+  - NetworkConfig.peers
   state_written: []
-  clauses: []
+  clauses:
+  - §3.3
   tests: []
 - id: F-ox-certificate_peer
   file: crates/heliosd/src/key_negotiation/protocol.rs
@@ -4388,13 +4517,16 @@ functions:
   signature: 'async fn certificate_peer(&self, certificate_sha256: &str) -> Option<String> {'
   visibility: private
   async: true
-  role: The peer a certificate fingerprint is admitted for, ignoring where the connection comes from.
+  role: 'Resolves a TLS fingerprint to a peer key: registry first, else first peer whose pinned TLS fingerprint matches (.find).'
   calls:
   - F-ok-unix_time_now
   locks: []
-  state_read: []
+  state_read:
+  - certificate registry
+  - network.peers
   state_written: []
-  clauses: []
+  clauses:
+  - §3.3
   tests: []
 states:
   tunnel_state:
@@ -4853,729 +4985,747 @@ transitions:
   - §15.4
 await_points:
 - id: AP-O-01
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 230
-  function: F-ok-confirm
-  window: confirm-sent
-  kind: await
-  note: 'session.confirm: write + finish + 5 s commit read (client.rs:38-78)'
-  state_at_await: Confirmation being written/awaited or commit being read
-  already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
-- id: AP-O-02
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 280
-  function: F-ok-prepare
-  window: pre-request
-  kind: await
-  note: resolve_candidates
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-03
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 331
-  function: F-ok-prepare
-  window: pre-request
-  kind: await
-  note: 'request_challenge inside the race: connection open, challenge pending; the race may drop losing candidates here'
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-04
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 341
-  function: F-ok-prepare
-  window: pre-request
-  kind: await
-  note: the race itself (endpoint_resolution::race, not read)
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-05
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 425
-  function: F-ok-prepare
-  window: request-sent
-  kind: await
-  note: 'negotiate: request written then response read (15 s)'
-  state_at_await: Signed request written or being answered; the gateway may have reserved a slot and posed a candidate (see code-map-gateway)
-  already_posed_or_persisted: 'local: nothing posed (up() has not run)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the connection; the gateway-side RollbackGuard acts on the closure (gateway map). Orion has nothing to undo locally.
-- id: AP-O-06
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 502
-  function: F-ok-prepare_for_profile
-  window: pre-request
-  kind: await
-  note: wrapper over prepare_for_profile_via
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-07
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 522
-  function: F-ok-prepare_renewal_for_profile
-  window: pre-request
-  kind: await
-  note: wrapper over prepare_for_profile_via (in-tunnel)
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-08
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 610
-  function: F-ok-prepare_for_profile_via
-  window: pre-request
-  kind: await
-  note: 'identities.prepare_for_profile: may promote the local identity (writes the identity store)'
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-09
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 611
-  function: F-ok-prepare_for_profile_via
-  window: pre-request
-  kind: await
-  note: identities.load
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-10
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 639
-  function: F-ok-prepare_for_profile_via
-  window: pre-request
-  kind: await
-  note: wrapper over prepare
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-11
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 717
-  function: F-ok-release_for_profile
-  window: disconnect
-  kind: await
-  note: identity load before signing the release
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
-  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
-  if_future_dropped_here:
-    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-12
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 738
-  function: F-ok-release_for_profile
-  window: disconnect
-  kind: await
-  note: post_release
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
-  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
-  if_future_dropped_here:
-    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-13
-  file: crates/orion-core/src/key_negotiation.rs
-  line: 771
-  function: F-ok-post_release
-  window: disconnect
-  kind: await
-  note: HTTP send, 2 s total timeout
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
-  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
-  if_future_dropped_here:
-    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-14
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 121
-  function: F-ob-connect_with_key_negotiation
-  window: pre-request
-  kind: await
-  note: prepare_attempt (whole preparation)
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-15
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 156
-  function: F-ob-connect_with_key_negotiation
-  window: retry-sleep
-  kind: await
-  note: sleep 11 s after a preparation failure
-  state_at_await: Waiting between two negotiation attempts
-  already_posed_or_persisted: 'local: candidate PSK of the previous attempt may still be posed (if up() had run); gateway: rolled back or committed (commit lost)'
-  if_future_dropped_here:
-    mechanism: 'Task aborted: nothing is undone; no timer survives.'
-- id: AP-O-16
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 211
-  function: F-ob-connect_with_key_negotiation
-  window: posed-unconfirmed
-  kind: await
-  note: commit_negotiated_slot (up, wait, confirm)
-  state_at_await: Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
-  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
-      the adapter stays mounted.
-- id: AP-O-17
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 226
-  function: F-ob-connect_with_key_negotiation
-  window: post-commit
-  kind: await
-  note: backend.transfer_bytes after commit
-  state_at_await: Commit verified; the receipt and Up are not yet recorded
-  already_posed_or_persisted: 'local: candidate PSK is the committed one on both sides; receipt (installed) not yet stored'
-  if_future_dropped_here:
-    mechanism: 'Dropping the future leaves a committed slot with no receipt: no release will be sent at disconnection (§12.2 last paragraph accepts this case); floor not yet raised (Protection event not emitted).'
-- id: AP-O-18
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 227
-  function: F-ob-connect_with_key_negotiation
-  window: post-commit
-  kind: await
-  note: installed.lock before the receipt is stored
-  state_at_await: Commit verified; the receipt and Up are not yet recorded
-  already_posed_or_persisted: 'local: candidate PSK is the committed one on both sides; receipt (installed) not yet stored'
-  if_future_dropped_here:
-    mechanism: 'Dropping the future leaves a committed slot with no receipt: no release will be sent at disconnection (§12.2 last paragraph accepts this case); floor not yet raised (Protection event not emitted).'
-- id: AP-O-19
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 271
-  function: F-ob-connect_with_key_negotiation
-  window: retry-sleep
-  kind: await
-  note: sleep 11 s after a commit_negotiated_slot failure (candidate PSK still posed locally)
-  state_at_await: Waiting between two negotiation attempts
-  already_posed_or_persisted: 'local: candidate PSK of the previous attempt may still be posed (if up() had run); gateway: rolled back or committed (commit lost)'
-  if_future_dropped_here:
-    mechanism: 'Task aborted: nothing is undone; no timer survives.'
-- id: AP-O-20
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 356
-  function: F-ob-resolve_wireguard_endpoint
-  window: pre-request
-  kind: await
-  note: resolve_candidates for the WireGuard endpoint
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-21
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 414
-  function: F-ob-prepare_attempt
-  window: pre-request
-  kind: await
-  note: resolve the WireGuard host before negotiating (different hosts)
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-22
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 417
-  function: F-ob-prepare_attempt
-  window: pre-request
-  kind: await
-  note: key_negotiation::prepare_for_profile
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-23
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 452
-  function: F-ob-commit_negotiated_slot
-  window: posed-unconfirmed
-  kind: await
-  note: 'backend.up(negotiated_profile): the body of the real backend contains no await, so a drop cannot interrupt it midway (wireguard.rs has no await line)'
-  state_at_await: Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
-  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
-      the adapter stays mounted.
-- id: AP-O-24
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 454
-  function: F-ob-commit_negotiated_slot
-  window: posed-unconfirmed
-  kind: await
-  note: wait_for_new_handshake
-  state_at_await: Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
-  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
-      the adapter stays mounted.
-- id: AP-O-25
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 475
-  function: F-ob-commit_negotiated_slot
-  window: confirm-sent
-  kind: await
-  note: negotiated.confirm()
-  state_at_await: Confirmation being written/awaited or commit being read
-  already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
-- id: AP-O-26
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 487
-  function: F-ob-wait_for_new_handshake
-  window: posed-unconfirmed
-  kind: await
-  note: backend.last_handshake_age (poll every 250 ms)
-  state_at_await: Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
-  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
-      the adapter stays mounted.
-- id: AP-O-27
-  file: crates/orion-core/src/backend/negotiation.rs
-  line: 492
-  function: F-ob-wait_for_new_handshake
-  window: posed-unconfirmed
-  kind: await
-  note: sleep NEGOTIATION_POLL_INTERVAL 250 ms
-  state_at_await: Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
-  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
-      the adapter stays mounted.
-- id: AP-O-28
-  file: crates/orion-core/src/backend/controller.rs
-  line: 480
-  function: F-ob-connect
-  window: pre-request
-  kind: await
-  note: connect_with_key_negotiation inside the spawned connection task (this task is what abort_task aborts)
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-29
-  file: crates/orion-core/src/backend/controller.rs
-  line: 540
-  function: F-ob-release_installed_psk
-  window: disconnect
-  kind: await
-  note: release_for_profile (2 s HTTP bound inside)
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
-  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
-  if_future_dropped_here:
-    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-30
-  file: crates/orion-core/src/backend/controller.rs
-  line: 575
-  function: F-ob-disconnect
-  window: disconnect
-  kind: await
-  note: release_installed_psk
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
-  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
-  if_future_dropped_here:
-    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-31
-  file: crates/orion-core/src/backend/controller.rs
-  line: 577
-  function: F-ob-disconnect
-  window: disconnect
-  kind: await
-  note: backend.down
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
-  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
-  if_future_dropped_here:
-    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-32
-  file: crates/orion-core/src/backend/controller.rs
-  line: 626
-  function: F-ob-poll_handshake
-  window: poll
-  kind: await
-  note: last_handshake_age
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-33
-  file: crates/orion-core/src/backend/controller.rs
-  line: 636
-  function: F-ob-poll_handshake
-  window: poll
-  kind: await
-  note: installed.lock (receipt presence)
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-34
-  file: crates/orion-core/src/backend/controller.rs
-  line: 667
-  function: F-ob-poll_handshake
-  window: poll
-  kind: await
-  note: renegotiate_on_stale_handshake
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-35
-  file: crates/orion-core/src/backend/controller.rs
-  line: 704
-  function: F-ob-renegotiate_on_stale_handshake
-  window: poll
-  kind: await
-  note: installed.lock (duplicate of the receipt)
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-36
-  file: crates/orion-core/src/backend/controller.rs
-  line: 731
-  function: F-ob-renegotiate_on_stale_handshake
-  window: poll
-  kind: await
-  note: 'self.connect: public-endpoint renegotiation from the profile of the receipt'
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-37
-  file: crates/orion-core/src/backend/controller.rs
-  line: 745
-  function: F-ob-poll_renewal
-  window: poll
-  kind: await
-  note: backend.transfer_bytes (read before the receipt lock)
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-38
-  file: crates/orion-core/src/backend/controller.rs
-  line: 747
-  function: F-ob-poll_renewal
-  window: poll
-  kind: await
-  note: installed.lock
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-39
-  file: crates/orion-core/src/backend/controller.rs
-  line: 766
-  function: F-ob-poll_renewal
-  window: poll
-  kind: await
-  note: start_renewal
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-40
-  file: crates/orion-core/src/backend/controller.rs
-  line: 794
-  function: F-ob-renew_now
-  window: poll
-  kind: await
-  note: start_renewal
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-41
-  file: crates/orion-core/src/backend/controller.rs
-  line: 831
-  function: F-ob-start_renewal
-  window: renewal-armed
-  kind: await
-  note: run_renewal inside the spawned renewal task (this task is what abort_task aborts)
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-42
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 32
-  function: F-ob-pr_impl_confirm
-  window: confirm-sent
-  kind: await
-  note: wrapper over NegotiatedKey::confirm
-  state_at_await: Confirmation being written/awaited or commit being read
-  already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
-- id: AP-O-43
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 77
-  function: F-ob-restore_previous_drop
-  window: renewal-armed
-  kind: await
-  note: rekey_peer(previous) in the task spawned by Drop; skipped when the epoch moved (70-76)
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-44
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 132
-  function: F-ob-renew_slot
-  window: renewal-armed
-  kind: await
-  note: 'rekey_peer(renewed): remove_peer + configure_peer (no await inside the real backend)'
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-45
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 134
-  function: F-ob-renew_slot
-  window: renewal-armed
-  kind: await
-  note: wait_for_new_handshake
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-46
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 140
-  function: F-ob-renew_slot
-  window: renewal-armed
-  kind: await
-  note: 'pending.confirm(): confirmation sent, commit read; on error or drop the guard restores the previous peer even if the gateway may have committed'
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-47
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 146
-  function: F-ob-renew_slot
-  window: post-commit
-  kind: await
-  note: 'backend.transfer_bytes after disarm (141): the guard is disarmed, the receipt not yet replaced'
-  state_at_await: Commit verified; the receipt and Up are not yet recorded
-  already_posed_or_persisted: 'local: candidate PSK is the committed one on both sides; receipt (installed) not yet stored'
-  if_future_dropped_here:
-    mechanism: 'Dropping the future leaves a committed slot with no receipt: no release will be sent at disconnection (§12.2 last paragraph accepts this case); floor not yet raised (Protection event not emitted).'
-- id: AP-O-48
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 218
-  function: F-ob-run_renewal
-  window: pre-request
-  kind: await
-  note: prepare_renewal_for_profile (in-tunnel negotiation up to the response)
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
-  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
-  if_future_dropped_here:
-    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-49
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 219
-  function: F-ob-run_renewal
-  window: renewal-armed
-  kind: await
-  note: renew_slot
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-50
-  file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 221
-  function: F-ob-run_renewal
-  window: renewal-armed
-  kind: await
-  note: end of the async block
-  state_at_await: In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
-  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
-  if_future_dropped_here:
-    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
-- id: AP-O-51
   file: crates/aether-key-negotiation/src/client.rs
   line: 54
   function: F-ac-confirm
   window: confirm-sent
   kind: await
   note: write_frame of the confirmation
-  state_at_await: Confirmation being written/awaited or commit being read
+  state_at_await: write_frame of the confirmation. Confirmation being written/awaited or commit being read
   already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
   if_future_dropped_here:
     mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
-- id: AP-O-52
+- id: AP-O-02
   file: crates/aether-key-negotiation/src/client.rs
   line: 60
   function: F-ac-confirm
   window: confirm-sent
   kind: await
   note: commit read under a literal 5 s timeout
-  state_at_await: Confirmation being written/awaited or commit being read
+  state_at_await: commit read under a literal 5 s timeout. Confirmation being written/awaited or commit being read
   already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
   if_future_dropped_here:
     mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
-- id: AP-O-53
+- id: AP-O-03
   file: crates/aether-key-negotiation/src/client.rs
   line: 102
   function: F-ac-open_with_challenge
   window: pre-request
   kind: await
   note: connect under CONNECT_TIMEOUT 10 s
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  state_at_await: connect under CONNECT_TIMEOUT 10 s. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
   already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-54
+- id: AP-O-04
   file: crates/aether-key-negotiation/src/client.rs
   line: 145
   function: F-ac-open_with_challenge
   window: pre-request
   kind: await
   note: open_bi
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  state_at_await: open_bi. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
   already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-55
+- id: AP-O-05
   file: crates/aether-key-negotiation/src/client.rs
   line: 153
   function: F-ac-open_with_challenge
   window: pre-request
   kind: await
   note: write ChallengeRequest
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  state_at_await: write ChallengeRequest. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
   already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-56
+- id: AP-O-06
   file: crates/aether-key-negotiation/src/client.rs
   line: 156
   function: F-ac-open_with_challenge
   window: pre-request
   kind: await
   note: challenge read under CHALLENGE_TIMEOUT 5 s
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  state_at_await: challenge read under CHALLENGE_TIMEOUT 5 s. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
   already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-57
+- id: AP-O-07
   file: crates/aether-key-negotiation/src/client.rs
   line: 183
   function: F-ac-request_challenge
   window: pre-request
   kind: await
   note: open_with_challenge
-  state_at_await: QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  state_at_await: open_with_challenge. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
   already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
-- id: AP-O-58
+- id: AP-O-08
   file: crates/aether-key-negotiation/src/client.rs
   line: 257
   function: F-ac-negotiate
   window: request-sent
   kind: await
   note: write_frame of the signed request
-  state_at_await: Signed request written or being answered; the gateway may have reserved a slot and posed a candidate (see code-map-gateway)
+  state_at_await: write_frame of the signed request. Signed request written or being answered; the gateway may have reserved a slot and posed a candidate (see code-map-gateway)
   already_posed_or_persisted: 'local: nothing posed (up() has not run)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the connection; the gateway-side RollbackGuard acts on the closure (gateway map). Orion has nothing to undo locally.
-- id: AP-O-59
+- id: AP-O-09
   file: crates/aether-key-negotiation/src/client.rs
   line: 268
   function: F-ac-negotiate
   window: request-sent
   kind: await
   note: response read under RESPONSE_TIMEOUT 15 s
-  state_at_await: Signed request written or being answered; the gateway may have reserved a slot and posed a candidate (see code-map-gateway)
+  state_at_await: response read under RESPONSE_TIMEOUT 15 s. Signed request written or being answered; the gateway may have reserved a slot and posed a candidate (see code-map-gateway)
   already_posed_or_persisted: 'local: nothing posed (up() has not run)'
   if_future_dropped_here:
     mechanism: Dropping the future drops the connection; the gateway-side RollbackGuard acts on the closure (gateway map). Orion has nothing to undo locally.
+- id: AP-O-10
+  file: crates/orion-core/src/backend/controller.rs
+  line: 134
+  function: F-ob-upgrade_to_post_quantum
+  window: legacy-posed
+  kind: await
+  note: backend.up with the provisioned PSK
+  state_at_await: 'backend.up(&upgraded) with the PSK obtained by crate::provisioning::provision (legacy path, tested: tests.rs 567-640)'
+  already_posed_or_persisted: gateway holds the PSK; local peer not yet re-posed
+  if_future_dropped_here:
+    mechanism: see window legacy-posed
+- id: AP-O-11
+  file: crates/orion-core/src/backend/controller.rs
+  line: 480
+  function: F-ob-connect
+  window: connect-run
+  kind: await
+  note: connect_with_key_negotiation inside the spawned connection task
+  state_at_await: connect_with_key_negotiation inside the spawned connection task. Whole initial negotiation inside the spawned connection task (every window below occurs inside this await)
+  already_posed_or_persisted: varies with the inner await reached
+  if_future_dropped_here:
+    mechanism: abort_task aborts this task (controller.rs:845-847); the future is dropped at its current inner await, see the points of the functions it calls
+- id: AP-O-12
+  file: crates/orion-core/src/backend/controller.rs
+  line: 540
+  function: F-ob-release_installed_psk
+  window: disconnect
+  kind: await
+  note: release_for_profile (2 s HTTP bound inside)
+  state_at_await: 'release_for_profile (2 s HTTP bound inside). Disconnection: release in flight or backend.down pending'
+  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
+  if_future_dropped_here:
+    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
+- id: AP-O-13
+  file: crates/orion-core/src/backend/controller.rs
+  line: 575
+  function: F-ob-disconnect
+  window: disconnect
+  kind: await
+  note: release_installed_psk
+  state_at_await: 'release_installed_psk. Disconnection: release in flight or backend.down pending'
+  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
+  if_future_dropped_here:
+    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
+- id: AP-O-14
+  file: crates/orion-core/src/backend/controller.rs
+  line: 577
+  function: F-ob-disconnect
+  window: disconnect
+  kind: await
+  note: backend.down
+  state_at_await: 'backend.down. Disconnection: release in flight or backend.down pending'
+  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
+  if_future_dropped_here:
+    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
+- id: AP-O-15
+  file: crates/orion-core/src/backend/controller.rs
+  line: 626
+  function: F-ob-poll_handshake
+  window: poll
+  kind: await
+  note: last_handshake_age
+  state_at_await: last_handshake_age. Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-16
+  file: crates/orion-core/src/backend/controller.rs
+  line: 636
+  function: F-ob-poll_handshake
+  window: poll
+  kind: await
+  note: installed.lock (receipt presence)
+  state_at_await: installed.lock (receipt presence). Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-17
+  file: crates/orion-core/src/backend/controller.rs
+  line: 667
+  function: F-ob-poll_handshake
+  window: poll
+  kind: await
+  note: renegotiate_on_stale_handshake
+  state_at_await: renegotiate_on_stale_handshake. Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-18
+  file: crates/orion-core/src/backend/controller.rs
+  line: 704
+  function: F-ob-renegotiate_on_stale_handshake
+  window: poll
+  kind: await
+  note: installed.lock (duplicate of the receipt)
+  state_at_await: installed.lock (duplicate of the receipt). Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-19
+  file: crates/orion-core/src/backend/controller.rs
+  line: 731
+  function: F-ob-renegotiate_on_stale_handshake
+  window: poll
+  kind: await
+  note: 'self.connect: public-endpoint renegotiation from the profile of the receipt'
+  state_at_await: 'self.connect: public-endpoint renegotiation from the profile of the receipt. Handshake poll or state inference'
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-20
+  file: crates/orion-core/src/backend/controller.rs
+  line: 745
+  function: F-ob-poll_renewal
+  window: poll
+  kind: await
+  note: backend.transfer_bytes (read before the receipt lock)
+  state_at_await: backend.transfer_bytes (read before the receipt lock). Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-21
+  file: crates/orion-core/src/backend/controller.rs
+  line: 747
+  function: F-ob-poll_renewal
+  window: poll
+  kind: await
+  note: installed.lock
+  state_at_await: installed.lock. Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-22
+  file: crates/orion-core/src/backend/controller.rs
+  line: 766
+  function: F-ob-poll_renewal
+  window: poll
+  kind: await
+  note: start_renewal
+  state_at_await: start_renewal. Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-23
+  file: crates/orion-core/src/backend/controller.rs
+  line: 794
+  function: F-ob-renew_now
+  window: poll
+  kind: await
+  note: start_renewal
+  state_at_await: start_renewal. Handshake poll or state inference
+  already_posed_or_persisted: no negotiation state
+  if_future_dropped_here:
+    mechanism: No effect.
+- id: AP-O-24
+  file: crates/orion-core/src/backend/controller.rs
+  line: 831
+  function: F-ob-start_renewal
+  window: renewal-run
+  kind: await
+  note: run_renewal inside the spawned renewal task
+  state_at_await: 'run_renewal inside the spawned renewal task. run_renewal awaited in the spawned renewal task: spans the in-tunnel negotiation up to the response (guard not armed) and renew_slot (guard armed from slot_renewal.rs:124)'
+  already_posed_or_persisted: 'local: depends on where the task is: before slot_renewal.rs:124 nothing changed; after rekey_peer the new PSK is in the peer'
+  if_future_dropped_here:
+    mechanism: 'abort_task aborts this task (controller.rs:842-844): before the guard is armed nothing needs restoring; after it, RestorePrevious::drop spawns the restore (slot_renewal.rs:59-98)'
+- id: AP-O-25
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 121
+  function: F-ob-connect_with_key_negotiation
+  window: pre-request
+  kind: await
+  note: prepare_attempt (whole preparation)
+  state_at_await: prepare_attempt (whole preparation). QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-26
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 156
+  function: F-ob-connect_with_key_negotiation
+  window: retry-sleep
+  kind: await
+  note: sleep 11 s after a preparation failure
+  state_at_await: sleep 11 s after a preparation failure. Waiting between two negotiation attempts
+  already_posed_or_persisted: 'local: candidate PSK of the previous attempt may still be posed (if up() had run); gateway: rolled back or committed (commit lost)'
+  if_future_dropped_here:
+    mechanism: 'Task aborted: nothing is undone; no timer survives.'
+- id: AP-O-27
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 211
+  function: F-ob-connect_with_key_negotiation
+  window: posed-unconfirmed
+  kind: await
+  note: commit_negotiated_slot (up, wait, confirm)
+  state_at_await: 'commit_negotiated_slot awaited: spans backend.up, the handshake wait and the confirmation (windows posed-unconfirmed then confirm-sent)'
+  already_posed_or_persisted: 'local: candidate PSK posed once up() returned; gateway: preparing, then possibly committed'
+  if_future_dropped_here:
+    mechanism: Dropping drops the NegotiatedKey held by commit_negotiated_slot (QUIC closed); the local PSK stays posed; no guard in this path
+- id: AP-O-28
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 226
+  function: F-ob-connect_with_key_negotiation
+  window: post-commit
+  kind: await
+  note: backend.transfer_bytes after commit
+  state_at_await: backend.transfer_bytes after the commit was verified (confirm returned Ok at 475)
+  already_posed_or_persisted: committed on both sides; receipt not yet stored; Protection event (241) not yet emitted, so the floor is not raised
+  if_future_dropped_here:
+    mechanism: Dropping here leaves a committed slot with no receipt (no release at disconnection, accepted by §12.2:1843-1848) and no floor elevation
+- id: AP-O-29
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 227
+  function: F-ob-connect_with_key_negotiation
+  window: post-commit
+  kind: await
+  note: installed.lock before the receipt is stored
+  state_at_await: installed.lock before the receipt store (227-235)
+  already_posed_or_persisted: 'same as 226: committed, receipt not stored, floor not raised'
+  if_future_dropped_here:
+    mechanism: Same consequence as 226
+- id: AP-O-30
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 271
+  function: F-ob-connect_with_key_negotiation
+  window: retry-sleep
+  kind: await
+  note: sleep 11 s after a commit_negotiated_slot failure (candidate PSK still posed locally)
+  state_at_await: sleep 11 s after a commit_negotiated_slot failure (candidate PSK still posed locally). Waiting between two negotiation attempts
+  already_posed_or_persisted: 'local: candidate PSK of the previous attempt may still be posed (if up() had run); gateway: rolled back or committed (commit lost)'
+  if_future_dropped_here:
+    mechanism: 'Task aborted: nothing is undone; no timer survives.'
+- id: AP-O-31
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 356
+  function: F-ob-resolve_wireguard_endpoint
+  window: pre-request
+  kind: await
+  note: resolve_candidates for the WireGuard endpoint
+  state_at_await: resolve_candidates for the WireGuard endpoint. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-32
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 414
+  function: F-ob-prepare_attempt
+  window: pre-request
+  kind: await
+  note: resolve the WireGuard host before negotiating (different hosts)
+  state_at_await: resolve the WireGuard host before negotiating (different hosts). QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-33
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 417
+  function: F-ob-prepare_attempt
+  window: pre-request
+  kind: await
+  note: key_negotiation::prepare_for_profile
+  state_at_await: key_negotiation::prepare_for_profile. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-34
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 452
+  function: F-ob-commit_negotiated_slot
+  window: posed-unconfirmed
+  kind: await
+  note: 'backend.up(negotiated_profile): the body of the real backend contains no await, so a drop cannot interrupt it midway (wireguard.rs has no await line)'
+  state_at_await: 'start of backend.up(negotiated_profile): the real backend body has no await, so a drop can fall before the call or after it returned, never inside'
+  already_posed_or_persisted: 'before the call: nothing posed; after: candidate PSK posed (APPEL/ACQUITTEMENT)'
+  if_future_dropped_here:
+    mechanism: 'Drop before: nothing; drop after: as posed-unconfirmed (no restore)'
+- id: AP-O-35
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 454
+  function: F-ob-commit_negotiated_slot
+  window: posed-unconfirmed
+  kind: await
+  note: wait_for_new_handshake
+  state_at_await: wait_for_new_handshake. Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
+  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
+      the adapter stays mounted.
+- id: AP-O-36
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 475
+  function: F-ob-commit_negotiated_slot
+  window: confirm-sent
+  kind: await
+  note: negotiated.confirm()
+  state_at_await: negotiated.confirm(). Confirmation being written/awaited or commit being read
+  already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
+- id: AP-O-37
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 487
+  function: F-ob-wait_for_new_handshake
+  window: posed-unconfirmed
+  kind: await
+  note: backend.last_handshake_age (poll every 250 ms)
+  state_at_await: backend.last_handshake_age (poll every 250 ms). Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
+  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
+      the adapter stays mounted.
+- id: AP-O-38
+  file: crates/orion-core/src/backend/negotiation.rs
+  line: 492
+  function: F-ob-wait_for_new_handshake
+  window: posed-unconfirmed
+  kind: await
+  note: sleep NEGOTIATION_POLL_INTERVAL 250 ms
+  state_at_await: sleep NEGOTIATION_POLL_INTERVAL 250 ms. Candidate PSK being or already posed in the data plane by backend.up; no confirmation sent
+  already_posed_or_persisted: 'local: candidate PSK posed in the peer configuration (APPEL: up() called; ACQUITTEMENT: configure_interface returned Ok; EFFET SUPPOSE: kernel carries the PSK, not read back); gateway: preparing'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops NegotiatedKey (QUIC closed, gateway rolls back). There is NO guard restoring the previous local PSK in the initial negotiation path (RestorePrevious exists only in renew_slot); the data plane keeps the candidate;
+      the adapter stays mounted.
+- id: AP-O-39
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 32
+  function: F-ob-pr_impl_confirm
+  window: confirm-sent
+  kind: await
+  note: wrapper over NegotiatedKey::confirm
+  state_at_await: wrapper over NegotiatedKey::confirm. Confirmation being written/awaited or commit being read
+  already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
+- id: AP-O-40
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 77
+  function: F-ob-restore_previous_drop
+  window: restore-task
+  kind: await
+  note: rekey_peer(previous) in the task spawned by RestorePrevious::drop
+  state_at_await: rekey_peer(previous) in the task spawned by RestorePrevious::drop. Detached restore task spawned by RestorePrevious::drop; it awaits rekey_peer(previous)
+  already_posed_or_persisted: 'local: the failed renewal''s NEW PSK is in the peer until rekey_peer(previous) acts; gateway: rolled back or committed'
+  if_future_dropped_here:
+    mechanism: 'The task is detached (runtime.spawn, handle not kept): abort_task does not stop it; it skips the restore when the data-plane epoch moved (slot_renewal.rs:70-76); if the runtime is shutting down the restore is lost (error log at 94)'
+- id: AP-O-41
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 132
+  function: F-ob-renew_slot
+  window: renewal-armed
+  kind: await
+  note: 'rekey_peer(renewed): remove_peer + configure_peer (no await inside the real backend)'
+  state_at_await: 'rekey_peer(renewed): remove_peer + configure_peer (no await inside the real backend). In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)'
+  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
+  if_future_dropped_here:
+    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
+- id: AP-O-42
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 134
+  function: F-ob-renew_slot
+  window: renewal-armed
+  kind: await
+  note: wait_for_new_handshake
+  state_at_await: wait_for_new_handshake. In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
+  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
+  if_future_dropped_here:
+    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
+- id: AP-O-43
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 140
+  function: F-ob-renew_slot
+  window: renewal-armed
+  kind: await
+  note: 'pending.confirm(): confirmation sent, commit read; on error or drop the guard restores the previous peer even if the gateway may have committed'
+  state_at_await: 'pending.confirm(): confirmation sent, commit read; on error or drop the guard restores the previous peer even if the gateway may have committed. In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)'
+  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
+  if_future_dropped_here:
+    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
+- id: AP-O-44
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 146
+  function: F-ob-renew_slot
+  window: post-commit
+  kind: await
+  note: 'backend.transfer_bytes after disarm (141): the guard is disarmed, the receipt not yet replaced'
+  state_at_await: 'backend.transfer_bytes after disarm (141): confirm returned Ok'
+  already_posed_or_persisted: committed on both sides, the peer carries the new PSK; the guard is disarmed; the receipt still holds the OLD transaction id and data_plane profile
+  if_future_dropped_here:
+    mechanism: 'Dropping leaves the receipt on the old transaction (a later failed renewal would restore the old profile; a release would name the old id: no-op per §7.5)'
+- id: AP-O-45
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 218
+  function: F-ob-run_renewal
+  window: pre-request
+  kind: await
+  note: prepare_renewal_for_profile (in-tunnel negotiation up to the response)
+  state_at_await: 'prepare_renewal_for_profile: in-tunnel negotiation up to the response; RestorePrevious is not armed yet (armed at 124)'
+  already_posed_or_persisted: 'local: previous PSK in place, nothing changed; gateway: may hold a reserved candidate'
+  if_future_dropped_here:
+    mechanism: Dropping drops the connection (QUIC closed, gateway rolls back); nothing local to restore
+- id: AP-O-46
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 219
+  function: F-ob-run_renewal
+  window: renewal-armed
+  kind: await
+  note: renew_slot
+  state_at_await: renew_slot. In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
+  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
+  if_future_dropped_here:
+    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
+- id: AP-O-47
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 221
+  function: F-ob-run_renewal
+  window: renewal-armed
+  kind: await
+  note: end of the async block
+  state_at_await: end of the async block. In-tunnel renewal after RestorePrevious was armed (slot_renewal.rs:124-129)
+  already_posed_or_persisted: 'local: previous profile held by the guard; peer re-registered with the new PSK once rekey_peer returned'
+  if_future_dropped_here:
+    mechanism: Dropping the future runs RestorePrevious::drop which spawns rekey_peer(previous) if a runtime exists and the data-plane epoch is still held (slot_renewal.rs:59-98).
+- id: AP-O-48
+  file: crates/orion-core/src/backend/slot_renewal.rs
+  line: 223
+  function: F-ob-run_renewal
+  window: post-commit
+  kind: await
+  note: installed.lock before settle_renewal
+  state_at_await: installed.lock before settle_renewal, after the commit (141) and the new receipt value built (142-147)
+  already_posed_or_persisted: committed on both sides; new InstalledNegotiation built in memory; the controller receipt still holds the old one
+  if_future_dropped_here:
+    mechanism: 'Dropping skips settle_renewal: same consequence as 146 (old receipt kept, failures/next_attempt untouched, no ProtectionKind event)'
+- id: AP-O-49
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 230
+  function: F-ok-confirm
+  window: confirm-sent
+  kind: await
+  note: 'session.confirm: write + finish + 5 s commit read (client.rs:38-78)'
+  state_at_await: 'session.confirm: write + finish + 5 s commit read (client.rs:38-78). Confirmation being written/awaited or commit being read'
+  already_posed_or_persisted: 'local: candidate PSK posed; gateway: may have committed (commit unilateral, §11.5) or not'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops ClientSession (QUIC closed). Local PSK unchanged (candidate stays). In a renewal the RestorePrevious guard (armed) re-registers the previous peer; in the initial negotiation nothing does.
+- id: AP-O-50
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 280
+  function: F-ok-prepare
+  window: pre-request
+  kind: await
+  note: resolve_candidates
+  state_at_await: resolve_candidates. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-51
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 331
+  function: F-ok-prepare
+  window: pre-request
+  kind: await
+  note: 'request_challenge inside the race: connection open, challenge pending; the race may drop losing candidates here'
+  state_at_await: 'request_challenge inside the race: connection open, challenge pending; the race may drop losing candidates here. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge'
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-52
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 341
+  function: F-ok-prepare
+  window: pre-request
+  kind: await
+  note: the race itself (endpoint_resolution::race, not read)
+  state_at_await: the race itself (endpoint_resolution::race, not read). QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-53
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 425
+  function: F-ok-prepare
+  window: request-sent
+  kind: await
+  note: 'negotiate: request written then response read (15 s)'
+  state_at_await: 'negotiate: request written then response read (15 s). Signed request written or being answered; the gateway may have reserved a slot and posed a candidate (see code-map-gateway)'
+  already_posed_or_persisted: 'local: nothing posed (up() has not run)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the connection; the gateway-side RollbackGuard acts on the closure (gateway map). Orion has nothing to undo locally.
+- id: AP-O-54
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 502
+  function: F-ok-prepare_for_profile
+  window: pre-request
+  kind: await
+  note: wrapper over prepare_for_profile_via
+  state_at_await: wrapper over prepare_for_profile_via. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-55
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 522
+  function: F-ok-prepare_renewal_for_profile
+  window: pre-request
+  kind: await
+  note: wrapper over prepare_for_profile_via (in-tunnel)
+  state_at_await: wrapper over prepare_for_profile_via (in-tunnel). QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-56
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 610
+  function: F-ok-prepare_for_profile_via
+  window: pre-request
+  kind: await
+  note: 'identities.prepare_for_profile: may promote the local identity (writes the identity store)'
+  state_at_await: 'identities.prepare_for_profile: may promote the local identity, i.e. write the protected identity store (promotion.rs:126-158, not followed beyond)'
+  already_posed_or_persisted: local identity store may be written by the promotion; no PSK state
+  if_future_dropped_here:
+    mechanism: Dropping the future may interrupt the promotion (atomicity of the store write not read); no negotiation, PSK or floor state is involved
+- id: AP-O-57
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 611
+  function: F-ok-prepare_for_profile_via
+  window: pre-request
+  kind: await
+  note: identities.load
+  state_at_await: identities.load. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-58
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 639
+  function: F-ok-prepare_for_profile_via
+  window: pre-request
+  kind: await
+  note: wrapper over prepare
+  state_at_await: wrapper over prepare. QUIC/identity/resolution phase; the gateway holds at most the QUIC connection and its challenge
+  already_posed_or_persisted: 'local: nothing posed; gateway: no slot reserved (the signed request has not been sent)'
+  if_future_dropped_here:
+    mechanism: Dropping the future drops the endpoint/connection; quinn closes a connection whose last handle is dropped (comment key_negotiation.rs:283-292). No local PSK change.
+- id: AP-O-59
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 717
+  function: F-ok-release_for_profile
+  window: disconnect
+  kind: await
+  note: identity load before signing the release
+  state_at_await: 'identity load before signing the release. Disconnection: release in flight or backend.down pending'
+  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
+  if_future_dropped_here:
+    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
 - id: AP-O-60
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 738
+  function: F-ok-release_for_profile
+  window: disconnect
+  kind: await
+  note: post_release
+  state_at_await: 'post_release. Disconnection: release in flight or backend.down pending'
+  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
+  if_future_dropped_here:
+    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
+- id: AP-O-61
+  file: crates/orion-core/src/key_negotiation.rs
+  line: 771
+  function: F-ok-post_release
+  window: disconnect
+  kind: await
+  note: HTTP send, 2 s total timeout
+  state_at_await: 'HTTP send, 2 s total timeout. Disconnection: release in flight or backend.down pending'
+  already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
+  if_future_dropped_here:
+    mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
+- id: AP-O-62
+  file: crates/orion-engine/src/service/connection.rs
+  line: 264
+  function: F-oe-start_connection
+  window: disconnect
+  kind: await
+  note: settle_mount (nomad lock)
+  state_at_await: 'settle_mount awaited: when a nomad lock landed since the generation was read, it calls stop_connection (release then down) and refuses (lock.rs:151-155)'
+  already_posed_or_persisted: a connection was just started; the receipt may not exist yet
+  if_future_dropped_here:
+    mechanism: 'Dropping interrupts the stop_connection it may be running: release may be unsent, down may not run'
+- id: AP-O-63
   file: crates/orion-engine/src/service/connection.rs
   line: 280
   function: F-oe-start_connection
   window: poll
   kind: await
   note: interval tick of the 3 s poll task
-  state_at_await: Handshake poll or state inference
+  state_at_await: interval tick of the 3 s poll task. Handshake poll or state inference
   already_posed_or_persisted: no negotiation state
   if_future_dropped_here:
     mechanism: No effect.
-- id: AP-O-61
+- id: AP-O-64
   file: crates/orion-engine/src/service/connection.rs
   line: 287
   function: F-oe-start_connection
   window: poll
   kind: await
   note: controller.poll_handshake
-  state_at_await: Handshake poll or state inference
+  state_at_await: controller.poll_handshake. Handshake poll or state inference
   already_posed_or_persisted: no negotiation state
   if_future_dropped_here:
     mechanism: No effect.
-- id: AP-O-62
+- id: AP-O-65
   file: crates/orion-engine/src/service/connection.rs
   line: 288
   function: F-oe-start_connection
   window: poll
   kind: await
   note: controller.poll_renewal
-  state_at_await: Handshake poll or state inference
+  state_at_await: controller.poll_renewal. Handshake poll or state inference
   already_posed_or_persisted: no negotiation state
   if_future_dropped_here:
     mechanism: No effect.
-- id: AP-O-63
+- id: AP-O-66
   file: crates/orion-engine/src/service/connection.rs
   line: 332
   function: F-oe-stop_connection
   window: disconnect
   kind: await
   note: controller.disconnect (release then down)
-  state_at_await: 'Disconnection: release in flight or backend.down pending'
+  state_at_await: 'controller.disconnect (release then down). Disconnection: release in flight or backend.down pending'
   already_posed_or_persisted: 'local: receipt taken from the controller; PSK copy zeroized when the receipt is dropped'
   if_future_dropped_here:
     mechanism: Dropping the future abandons the HTTP request (no retry); backend.down may not run; the gateway reclaims the slot by handshake silence (§12.4).
-- id: AP-O-64
-  file: crates/orion-engine/src/service/connection.rs
-  line: 343
-  function: F-oe-renew_psk
-  window: poll
-  kind: await
-  note: controller.renew_now
-  state_at_await: Handshake poll or state inference
-  already_posed_or_persisted: no negotiation state
-  if_future_dropped_here:
-    mechanism: No effect.
-- id: AP-O-65
+- id: AP-O-67
   file: crates/orion-engine/src/service/connection.rs
   line: 379
   function: F-oe-raise_key_negotiation_floor
-  window: post-commit
+  window: floor-task
   kind: await
-  note: config.lock in a detached task; store.save_profile is synchronous
-  state_at_await: Commit verified; the receipt and Up are not yet recorded
-  already_posed_or_persisted: 'local: candidate PSK is the committed one on both sides; receipt (installed) not yet stored'
+  note: config.lock in the detached floor task; store.save_profile is synchronous
+  state_at_await: config.lock in the detached floor task; store.save_profile is synchronous. Detached task of raise_key_negotiation_floor waiting for the config lock
+  already_posed_or_persisted: 'local: commit verified, receipt stored (negotiation.rs:226-235), Protection event emitted (241); the floor is not yet raised in memory nor persisted'
   if_future_dropped_here:
-    mechanism: 'Dropping the future leaves a committed slot with no receipt: no release will be sent at disconnection (§12.2 last paragraph accepts this case); floor not yet raised (Protection event not emitted).'
+    mechanism: The task is detached (tokio::spawn, crates/orion-engine/src/service/connection.rs:378) and ordered neither before nor after TunnelState::Up (negotiation.rs:241 then 254); dropping it only loses the floor elevation (it never touches the PSK
+      or the tunnel)
 discarded_awaits:
-- file: crates/orion-core/src/backend/negotiation.rs
-  line: 374
-  reason: 'legacy: classic profile: resolve WireGuard endpoint'
 - file: crates/orion-core/src/backend/controller.rs
   line: 26
   reason: 'legacy: legacy classic wait'
@@ -5588,9 +5738,6 @@ discarded_awaits:
 - file: crates/orion-core/src/backend/controller.rs
   line: 102
   reason: 'legacy: crate::provisioning::provision (HTTP in tunnel; not read)'
-- file: crates/orion-core/src/backend/controller.rs
-  line: 134
-  reason: 'legacy: backend.up with the provisioned PSK'
 - file: crates/orion-core/src/backend/controller.rs
   line: 405
   reason: 'other: getter'
@@ -5639,12 +5786,12 @@ discarded_awaits:
 - file: crates/orion-core/src/backend/controller.rs
   line: 845
   reason: 'other: task.lock then abort'
+- file: crates/orion-core/src/backend/negotiation.rs
+  line: 374
+  reason: 'legacy: classic profile: resolve WireGuard endpoint'
 - file: crates/orion-core/src/backend/slot_renewal.rs
   line: 201
   reason: 'other: installed.lock to duplicate the receipt'
-- file: crates/orion-core/src/backend/slot_renewal.rs
-  line: 223
-  reason: 'other: installed.lock before settle_renewal'
 - file: crates/orion-engine/src/service/connection.rs
   line: 53
   reason: 'other: config.lock'
@@ -5661,8 +5808,8 @@ discarded_awaits:
   line: 259
   reason: 'other: controller.connect (returns once the task is spawned)'
 - file: crates/orion-engine/src/service/connection.rs
-  line: 264
-  reason: 'other: settle_mount (nomad lock)'
+  line: 343
+  reason: 'other: renew_now returns once the renewal task is spawned (start_renewal stores its handle); dropping this future does not cancel the renewal'
 tests:
 - name: a_release_target_must_be_a_literal_inside_the_tunnel
   file: crates/orion-core/src/key_negotiation/tests.rs
@@ -5670,30 +5817,35 @@ tests:
   asserts: an IP literal inside AllowedIPs is accepted and the path is set to /api/key-negotiation/release
   exercises:
   - F-ok-tunnel_routed_address
+  exercises_basis: name
 - name: a_url_carrying_userinfo_is_refused
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 32
   asserts: userinfo in heliosd_url is refused
   exercises:
   - F-ok-tunnel_routed_address
+  exercises_basis: name
 - name: a_url_that_is_not_a_bare_origin_is_refused
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 48
   asserts: path, query or fragment is refused
   exercises:
   - F-ok-tunnel_routed_address
+  exercises_basis: name
 - name: a_hostname_is_refused_before_anything_is_signed
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 63
   asserts: a host name (no DNS) is refused
   exercises:
   - F-ok-tunnel_routed_address
+  exercises_basis: name
 - name: a_foreign_scheme_is_refused
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 71
   asserts: a scheme other than http/https is refused
   exercises:
   - F-ok-tunnel_routed_address
+  exercises_basis: name
 - name: an_address_outside_the_allowed_ips_is_refused
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 79
@@ -5701,30 +5853,35 @@ tests:
   exercises:
   - F-ok-tunnel_routed_address
   - F-ok-prefix_contains
+  exercises_basis: name
 - name: a_two_hundred_from_the_spa_fallback_is_not_a_release
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 154
   asserts: HTTP 200 with HTML is an error, only 204 succeeds
   exercises:
   - F-ok-post_release
+  exercises_basis: name
 - name: a_two_hundred_and_four_is_accepted
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 173
   asserts: HTTP 204 is accepted
   exercises:
   - F-ok-post_release
+  exercises_basis: name
 - name: a_redirect_is_never_followed
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 193
   asserts: a 3xx is reported, not followed
   exercises:
   - F-ok-post_release
+  exercises_basis: name
 - name: an_environment_proxy_is_ignored
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 219
   asserts: the request does not go through an environment proxy
   exercises:
   - F-ok-post_release
+  exercises_basis: name
 - name: a_default_route_carries_every_address
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 261
@@ -5733,24 +5890,28 @@ tests:
   - F-ok-tunnel_routed_address
   - F-ok-prefix_contains
   - F-ok-shift_mask
+  exercises_basis: name
 - name: a_renewal_dials_the_gateway_inside_the_tunnel_from_the_vip
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 304
   asserts: renewal remote is the heliosd_url host on the negotiation port, local VIP of the same family
   exercises:
   - F-ok-renewal_route
+  exercises_basis: name
 - name: an_ipv6_gateway_address_takes_the_ipv6_vip
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 314
   asserts: an IPv6 gateway address selects address_v6 as source
   exercises:
   - F-ok-renewal_route
+  exercises_basis: name
 - name: a_renewal_route_is_refused_rather_than_guessed
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 326
   asserts: missing URL, host name, missing port or missing VIP are errors
   exercises:
   - F-ok-renewal_route
+  exercises_basis: name
 - name: profile_renewal_refuses_an_invalid_tunnel_route_before_reading_identity
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 368
@@ -5758,11 +5919,13 @@ tests:
   exercises:
   - F-ok-prepare_renewal_for_profile
   - F-ok-renewal_route
+  exercises_basis: name
 - name: the_tunnel_socket_is_bound_to_the_given_source
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 388
   asserts: net_pin::tunnel_socket binds the given source address (net_pin not mapped)
   exercises: []
+  exercises_basis: name
 - name: release_signs_the_installed_transaction_with_the_profile_identity
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 414
@@ -5770,12 +5933,14 @@ tests:
   exercises:
   - F-ok-release_for_profile
   - F-ok-post_release
+  exercises_basis: name
 - name: release_keeps_missing_profile_settings_and_identity_errors_local
   file: crates/orion-core/src/key_negotiation/tests.rs
   line: 492
   asserts: missing settings/URL/identity give a local error, nothing is sent
   exercises:
   - F-ok-release_for_profile
+  exercises_basis: name
 - name: temporary_identity_failures_reach_every_attempt_without_mounting
   file: crates/orion-core/src/backend/negotiation/tests.rs
   line: 77
@@ -5783,6 +5948,7 @@ tests:
   exercises:
   - F-ob-connect_with_key_negotiation
   - F-ob-prepare_attempt
+  exercises_basis: name
 - name: a_terminal_error_on_the_retry_stops_before_the_third_attempt
   file: crates/orion-core/src/backend/negotiation/tests.rs
   line: 110
@@ -5790,6 +5956,7 @@ tests:
   exercises:
   - F-ob-connect_with_key_negotiation
   - F-ob-is_terminal_negotiation_error
+  exercises_basis: name
 - name: wireguard_endpoint_errors_precede_identity_access
   file: crates/orion-core/src/backend/negotiation/tests.rs
   line: 136
@@ -5797,59 +5964,69 @@ tests:
   exercises:
   - F-ob-prepare_attempt
   - F-ob-resolve_wireguard_endpoint
+  exercises_basis: name
 - name: negotiation_retry_waits_out_the_gateway_rollback_rest
   file: crates/orion-core/src/backend/tests.rs
   line: 5
   asserts: KEY_NEGOTIATION_RETRY_DELAY is strictly greater than 10 s (assertion on the constant only)
   exercises: []
+  exercises_basis: body
 - name: certificate_signature_failure_is_terminal
   file: crates/orion-core/src/backend/tests.rs
   line: 13
   asserts: a BadSignature error is terminal
   exercises:
   - F-ob-is_terminal_negotiation_error
+  exercises_basis: body
 - name: a_committed_recovery_waiting_for_activation_is_not_retried
   file: crates/orion-core/src/backend/tests.rs
   line: 21
   asserts: RenewalError::ActivationPending is terminal
   exercises:
   - F-ob-is_terminal_negotiation_error
+  exercises_basis: body
 - name: network_timeout_remains_retryable
   file: crates/orion-core/src/backend/tests.rs
   line: 33
   asserts: a timeout message is not terminal
   exercises:
   - F-ob-is_terminal_negotiation_error
+  exercises_basis: body
 - name: a_profile_carrying_the_persisted_address_raises_no_warning
   file: crates/orion-core/src/backend/tests.rs
   line: 44
   asserts: no warning when the profile address equals the announced one
   exercises:
   - F-ob-stale_profile_address
+  exercises_basis: body
 - name: a_profile_with_another_address_is_reported_stale
   file: crates/orion-core/src/backend/tests.rs
   line: 55
   asserts: a different IPv4 VIP is reported as a stale profile
   exercises:
   - F-ob-stale_profile_address
+  exercises_basis: body
 - name: a_profile_agreeing_on_the_ipv6_address_raises_no_warning
   file: crates/orion-core/src/backend/tests.rs
   line: 68
   asserts: 'same IPv6 VIP in two spellings: no warning'
   exercises:
   - F-ob-stale_profile_address_v6
+  exercises_basis: body
 - name: a_profile_with_another_ipv6_address_is_reported_stale
   file: crates/orion-core/src/backend/tests.rs
   line: 86
   asserts: a different IPv6 VIP is reported
   exercises:
   - F-ob-stale_profile_address_v6
+  exercises_basis: body
 - name: connecting_is_announced_before_the_backend_is_reached
   file: crates/orion-core/src/backend/tests.rs
   line: 171
   asserts: state Connecting is emitted by connect before the task reaches the backend
   exercises:
   - F-ob-connect
+  exercises_basis: body
 - name: adapter_stays_mounted_after_failure
   file: crates/orion-core/src/backend/tests.rs
   line: 203
@@ -5857,6 +6034,7 @@ tests:
   exercises:
   - F-ob-connect
   - F-ob-trait_up
+  exercises_basis: body
 - name: the_mounted_profile_is_named_from_the_start_and_forgotten_at_disconnection
   file: crates/orion-core/src/backend/tests.rs
   line: 233
@@ -5865,30 +6043,35 @@ tests:
   - F-ob-connect
   - F-ob-disconnect
   - F-ob-mounted_profile
+  exercises_basis: body
 - name: a_failed_disconnection_keeps_the_mounted_profile_owned
   file: crates/orion-core/src/backend/tests.rs
   line: 260
   asserts: a failing down() keeps the profile owned and reports Failed
   exercises:
   - F-ob-disconnect
+  exercises_basis: body
 - name: starting_a_same_profile_renegotiation_keeps_the_previous_receipt
   file: crates/orion-core/src/backend/tests.rs
   line: 277
   asserts: connect for the same Helios profile keeps the receipt (transaction_id unchanged)
   exercises:
   - F-ob-connect
+  exercises_basis: body
 - name: a_returning_old_handshake_recovers_a_failed_renegotiation
   file: crates/orion-core/src/backend/tests.rs
   line: 315
   asserts: Failed + retained receipt + fresh handshake gives Up
   exercises:
   - F-ob-poll_handshake
+  exercises_basis: body
 - name: connecting_another_profile_drops_an_unrelated_receipt
   file: crates/orion-core/src/backend/tests.rs
   line: 333
   asserts: connect for another profile empties the receipt (no release is asserted)
   exercises:
   - F-ob-connect
+  exercises_basis: body
 - name: a_stale_handshake_on_a_negotiated_tunnel_renegotiates_by_itself
   file: crates/orion-core/src/backend/tests.rs
   line: 385
@@ -5896,6 +6079,7 @@ tests:
   exercises:
   - F-ob-poll_handshake
   - F-ob-renegotiate_on_stale_handshake
+  exercises_basis: body
 - name: a_tunnel_without_a_receipt_only_falls_back
   file: crates/orion-core/src/backend/tests.rs
   line: 413
@@ -5903,6 +6087,7 @@ tests:
   exercises:
   - F-ob-poll_handshake
   - F-ob-renegotiate_on_stale_handshake
+  exercises_basis: body
 - name: the_repair_gives_up_after_its_budget_instead_of_looping
   file: crates/orion-core/src/backend/tests.rs
   line: 427
@@ -5910,12 +6095,14 @@ tests:
   exercises:
   - F-ob-poll_handshake
   - F-ob-renegotiate_on_stale_handshake
+  exercises_basis: body
 - name: a_successful_handshake_restores_the_repair_budget
   file: crates/orion-core/src/backend/tests.rs
   line: 453
   asserts: a fresh handshake resets the counter to 0
   exercises:
   - F-ob-poll_handshake
+  exercises_basis: body
 - name: only_explicit_disconnection_unmounts
   file: crates/orion-core/src/backend/tests.rs
   line: 467
@@ -5923,61 +6110,74 @@ tests:
   exercises:
   - F-ob-disconnect
   - F-ob-connect
+  exercises_basis: body
 - name: polling_infers_up_then_falls_back_if_stale
   file: crates/orion-core/src/backend/tests.rs
   line: 481
   asserts: fresh handshake gives Up, stale gives Connecting
   exercises:
   - F-ob-poll_handshake
+  - F-ob-connect
+  exercises_basis: body
 - name: a_lost_session_link_ends_the_up_state_despite_a_fresh_handshake
   file: crates/orion-core/src/backend/tests.rs
   line: 513
   asserts: link_lost forces Down
   exercises:
   - F-ob-poll_handshake
+  - F-ob-connect
+  exercises_basis: body
 - name: reconnecting_clears_the_lost_link_verdict
   file: crates/orion-core/src/backend/tests.rs
   line: 549
   asserts: connect resets link_lost
   exercises:
   - F-ob-connect
+  - F-ob-poll_handshake
+  exercises_basis: body
 - name: static_psk_already_present_short_circuits_the_upgrade
   file: crates/orion-core/src/backend/tests.rs
   line: 567
   asserts: 'legacy upgrade: a profile PSK skips provisioning'
   exercises:
   - F-ob-upgrade_to_post_quantum
+  exercises_basis: body
 - name: absence_of_internal_url_gives_up_while_reporting_it
   file: crates/orion-core/src/backend/tests.rs
   line: 586
   asserts: 'legacy upgrade: no heliosd_url gives up and reports'
   exercises:
   - F-ob-upgrade_to_post_quantum
+  exercises_basis: body
 - name: a_static_psk_announces_itself_as_static_not_pqc
   file: crates/orion-core/src/backend/tests.rs
   line: 640
   asserts: legacy upgrade announces PskKind::Static
   exercises:
   - F-ob-upgrade_to_post_quantum
+  exercises_basis: body
 - name: a_tunnel_without_psk_announces_itself_as_lacking_one
   file: crates/orion-core/src/backend/tests.rs
   line: 651
   asserts: legacy upgrade announces PskKind::None
   exercises:
   - F-ob-upgrade_to_post_quantum
+  exercises_basis: body
 - name: the_upgrade_never_unmounts_the_adapter
   file: crates/orion-core/src/backend/tests.rs
   line: 660
   asserts: legacy upgrade does not call down
   exercises:
   - F-ob-upgrade_to_post_quantum
+  - F-ob-connect
+  exercises_basis: body
 - name: incomplete_profile_rejected_before_the_network
   file: crates/orion-core/src/backend/tests.rs
   line: 680
-  asserts: an incomplete profile is refused before any network activity
+  asserts: ClientProfile::validate fails for an empty private key and an empty endpoint (the test does not call connect)
   exercises:
-  - F-ob-connect
-  - F-ob-classic_data_plane_profile
+  - F-ox-profile_validate
+  exercises_basis: body
 - name: a_literal_endpoint_is_mounted_as_written
   file: crates/orion-core/src/backend/tests.rs
   line: 748
@@ -5985,6 +6185,7 @@ tests:
   exercises:
   - F-ob-classic_data_plane_profile
   - F-ob-connect
+  exercises_basis: body
 - name: a_hostname_endpoint_is_mounted_as_the_literal_it_resolved_to
   file: crates/orion-core/src/backend/tests.rs
   line: 764
@@ -5992,30 +6193,35 @@ tests:
   exercises:
   - F-ob-classic_data_plane_profile
   - F-ob-resolve_wireguard_endpoint
+  exercises_basis: body
 - name: an_unresolvable_endpoint_fails_explicitly_before_the_backend
   file: crates/orion-core/src/backend/tests.rs
   line: 788
   asserts: 'classic: resolution failure before up()'
   exercises:
   - F-ob-classic_data_plane_profile
+  exercises_basis: body
 - name: the_data_plane_copy_only_replaces_the_endpoint
   file: crates/orion-core/src/backend/tests.rs
   line: 822
   asserts: with_wireguard_endpoint changes only the endpoint
   exercises:
   - F-ob-with_wireguard_endpoint
+  exercises_basis: body
 - name: the_wireguard_endpoint_log_names_the_family_and_its_origin
   file: crates/orion-core/src/backend/tests.rs
   line: 843
   asserts: describe() names the family and origin
   exercises:
   - F-ob-wireguard_endpoint_describe
+  exercises_basis: body
 - name: a_confirmed_renewal_installs_the_new_psk_and_a_new_receipt
   file: crates/orion-core/src/backend/tests.rs
   line: 932
   asserts: renew_slot with Ok confirm re-registers with the new PSK and returns a new receipt
   exercises:
   - F-ob-renew_slot
+  exercises_basis: body
 - name: a_renewal_restarts_the_volume_count_from_the_re_registered_peer
   file: crates/orion-core/src/backend/tests.rs
   line: 944
@@ -6023,6 +6229,7 @@ tests:
   exercises:
   - F-ob-renew_slot
   - F-ob-clock_due
+  exercises_basis: body
 - name: a_failed_confirmation_puts_the_previous_psk_back
   file: crates/orion-core/src/backend/tests.rs
   line: 964
@@ -6030,6 +6237,7 @@ tests:
   exercises:
   - F-ob-renew_slot
   - F-ob-restore_previous_drop
+  exercises_basis: body
 - name: a_cancelled_renewal_still_puts_the_previous_psk_back
   file: crates/orion-core/src/backend/tests.rs
   line: 984
@@ -6037,12 +6245,14 @@ tests:
   exercises:
   - F-ob-renew_slot
   - F-ob-restore_previous_drop
+  exercises_basis: body
 - name: a_renewal_outcome_never_overwrites_a_newer_receipt
   file: crates/orion-core/src/backend/tests.rs
   line: 1001
   asserts: settle_renewal ignores an outcome whose origin receipt is gone
   exercises:
   - F-ob-settle_renewal
+  exercises_basis: body
 - name: a_failed_renewal_schedules_the_next_attempt
   file: crates/orion-core/src/backend/tests.rs
   line: 1016
@@ -6050,6 +6260,7 @@ tests:
   exercises:
   - F-ob-settle_renewal
   - F-ob-retry_delay
+  exercises_basis: body
 - name: nothing_is_renewed_before_the_threshold_or_without_a_tunnel
   file: crates/orion-core/src/backend/tests.rs
   line: 1028
@@ -6057,6 +6268,8 @@ tests:
   exercises:
   - F-ob-poll_renewal
   - F-ob-clock_due
+  - F-ob-renew_now
+  exercises_basis: body
 - name: a_manual_renewal_requested_while_one_runs_is_refused_aloud
   file: crates/orion-core/src/backend/tests.rs
   line: 1050
@@ -6064,20 +6277,25 @@ tests:
   exercises:
   - F-ob-renew_now
   - F-ob-start_renewal
+  exercises_basis: body
 - name: a_renewal_announces_when_it_starts_and_when_it_ends
   file: crates/orion-core/src/backend/tests.rs
   line: 1070
   asserts: Renewal in_flight events true then false
   exercises:
   - F-ob-start_renewal
+  - F-ob-renew_now
+  exercises_basis: body
 - name: a_rollback_never_touches_a_tunnel_that_changed_hands
   file: crates/orion-core/src/backend/tests.rs
   line: 1103
   asserts: after a data-plane epoch bump the restore is skipped
   exercises:
+  - F-ob-renew_slot
   - F-ob-restore_previous_drop
   - F-ob-abort_task
   - F-ob-still_held
+  exercises_basis: body
 - name: a_renewal_that_lost_the_data_plane_installs_nothing
   file: crates/orion-core/src/backend/tests.rs
   line: 1129
@@ -6085,12 +6303,14 @@ tests:
   exercises:
   - F-ob-renew_slot
   - F-ob-still_held
+  exercises_basis: body
 - name: key_negotiation_fails_closed_without_a_protected_identity_provider
   file: crates/orion-core/src/backend/tests.rs
   line: 1193
   asserts: 'no identity provider: error, adapter not mounted, nothing logged'
   exercises:
   - F-ob-connect_with_key_negotiation
+  exercises_basis: body
 - name: terminal_certificate_failure_stops_negotiation_after_one_attempt
   file: crates/orion-core/src/backend/tests.rs
   line: 1220
@@ -6098,18 +6318,21 @@ tests:
   exercises:
   - F-ob-connect_with_key_negotiation
   - F-ob-is_terminal_negotiation_error
+  exercises_basis: body
 - name: transient_identity_failures_use_the_bounded_negotiation_retries
   file: crates/orion-core/src/backend/tests.rs
   line: 1257
   asserts: 'non-terminal errors: 3 attempts, abandonment log'
   exercises:
   - F-ob-connect_with_key_negotiation
+  exercises_basis: body
 - name: only_a_fresh_wireguard_handshake_confirms_negotiation
   file: crates/orion-core/src/backend/tests.rs
   line: 1301
   asserts: 'wait_for_new_handshake: age 0 with prepared_at 2 s ago true; age 10 s false; None false'
   exercises:
   - F-ob-wait_for_new_handshake
+  exercises_basis: body
 - name: a_wrong_confirmation_generates_nothing
   file: crates/orion-core/src/enrollment/tests.rs
   line: 65
@@ -6117,12 +6340,14 @@ tests:
   exercises:
   - F-en-prepare_request
   - F-en-begin_enrollment
+  exercises_basis: name
 - name: the_confirmation_tolerates_spaces_and_case
   file: crates/orion-core/src/enrollment/tests.rs
   line: 85
   asserts: spaces and case in the typed fingerprint are ignored
   exercises:
   - F-en-prepare_request
+  exercises_basis: name
 - name: an_invitation_signed_by_another_key_than_its_ca_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 94
@@ -6130,6 +6355,7 @@ tests:
   exercises:
   - F-en-prepare_request
   - F-en-invitation_verify
+  exercises_basis: name
 - name: an_expired_invitation_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 104
@@ -6137,6 +6363,7 @@ tests:
   exercises:
   - F-en-preview_invitation
   - F-en-prepare_request
+  exercises_basis: name
 - name: a_prepared_request_verifies_and_proves_its_keys
   file: crates/orion-core/src/enrollment/tests.rs
   line: 117
@@ -6145,12 +6372,14 @@ tests:
   - F-en-prepare_request
   - F-en-request_verify
   - F-en-wireguard_proof
+  exercises_basis: name
 - name: the_request_file_carries_no_private_material
   file: crates/orion-core/src/enrollment/tests.rs
   line: 141
   asserts: request file holds no private key
   exercises:
   - F-en-request_file
+  exercises_basis: name
 - name: a_pending_record_round_trips_and_never_debugs_a_key
   file: crates/orion-core/src/enrollment/tests.rs
   line: 153
@@ -6158,24 +6387,28 @@ tests:
   exercises:
   - F-en-pending_encode
   - F-en-pending_decode
+  exercises_basis: name
 - name: preview_reads_a_bom_or_utf16_invitation
   file: crates/orion-core/src/enrollment/tests.rs
   line: 175
   asserts: BOM and UTF-16 invitations are read
   exercises:
   - F-en-preview_invitation
+  exercises_basis: name
 - name: the_request_is_not_produced_when_sealing_is_unavailable
   file: crates/orion-core/src/enrollment/tests.rs
   line: 200
   asserts: begin_enrollment returns no request file if sealing fails
   exercises:
   - F-en-begin_enrollment
+  exercises_basis: name
 - name: settling_a_saved_enrollment_removes_only_its_own_pending_record
   file: crates/orion-core/src/enrollment/tests.rs
   line: 220
   asserts: settle_enrollment removes only the matching pending record
   exercises:
   - F-en-settle_enrollment
+  exercises_basis: name
 - name: a_pending_enrollment_survives_reopening_the_store_and_can_be_discarded
   file: crates/orion-core/src/enrollment/tests.rs
   line: 265
@@ -6184,22 +6417,26 @@ tests:
   - F-en-begin_enrollment
   - F-en-pending_enrollments
   - F-en-discard_enrollment
+  exercises_basis: name
 - name: a_v5_document_parses_without_identity_or_private_key
   file: crates/orion-core/src/enrollment/tests.rs
   line: 475
   asserts: signed document parses to a draft with no identity and no private key
   exercises: []
+  exercises_basis: name
 - name: a_v5_profile_carrying_a_private_key_or_an_identity_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 490
   asserts: document with a private key or identity refused (profile_import, not mapped)
   exercises: []
+  exercises_basis: name
 - name: a_matching_document_yields_the_identity_and_the_wireguard_key
   file: crates/orion-core/src/enrollment/tests.rs
   line: 521
   asserts: match_document returns the identity bundle and the pending WireGuard key
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: a_v5_document_without_pending_request_is_an_unmatched_draft
   file: crates/orion-core/src/enrollment/tests.rs
   line: 547
@@ -6207,42 +6444,49 @@ tests:
   exercises:
   - F-en-match_document
   - F-en-complete_enrollment
+  exercises_basis: name
 - name: a_pending_request_is_exported_again_without_its_secrets
   file: crates/orion-core/src/enrollment/tests.rs
   line: 572
-  asserts: pending_request_file returns the public request
+  asserts: PendingSecrets::request_file (not pending_request_file) round-trips through decode_request_file, same fingerprint, no private material in the text
   exercises:
-  - F-en-pending_request_file
+  - F-en-request_file
+  exercises_basis: body
 - name: a_v5_document_with_an_unreadable_leaf_and_no_pending_request_is_a_draft
   file: crates/orion-core/src/enrollment/tests.rs
   line: 589
   asserts: 'unreadable leaf without pending: still Unmatched'
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: a_v5_document_under_an_unpinned_ca_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 601
   asserts: document under another CA-PQ fingerprint refused
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: a_tampered_document_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 613
   asserts: altered document fails signature
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: a_document_for_another_request_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 623
   asserts: other request id refused
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: leaves_that_do_not_certify_the_local_keys_are_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 632
   asserts: TLS/PQ leaves not matching local keys refused
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: a_v5_document_naming_another_gateway_key_is_refused_before_sealing
   file: crates/orion-core/src/enrollment/tests.rs
   line: 647
@@ -6250,24 +6494,28 @@ tests:
   exercises:
   - F-en-match_document
   - F-en-complete_enrollment
+  exercises_basis: name
 - name: a_v5_document_naming_another_gateway_leaf_is_refused_before_sealing
   file: crates/orion-core/src/enrollment/tests.rs
   line: 670
   asserts: gateway leaf fingerprint differing from the invitation refused
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: a_trust_block_naming_another_ca_is_refused
   file: crates/orion-core/src/enrollment/tests.rs
   line: 684
   asserts: trust block CA-PQ differing from the pinned one refused
   exercises:
   - F-en-match_document
+  exercises_basis: name
 - name: completion_without_a_protected_store_leaves_an_unmatched_draft
   file: crates/orion-core/src/enrollment/tests.rs
   line: 697
   asserts: 'no store: Unmatched draft'
   exercises:
   - F-en-complete_enrollment
+  exercises_basis: name
 - name: a_signed_document_completes_the_pending_enrollment_it_answers
   file: crates/orion-core/src/enrollment/tests.rs
   line: 714
@@ -6276,12 +6524,14 @@ tests:
   - F-en-complete_enrollment
   - F-en-match_document
   - F-en-settle_enrollment
+  exercises_basis: name
 - name: a_draft_without_a_trust_domain_is_refused
   file: crates/orion-core/src/enrollment_draft/tests.rs
   line: 166
   asserts: build_draft refuses a gateway without a trust block
   exercises:
   - F-en-build_draft
+  exercises_basis: name
 - name: a_draft_for_leaves_that_do_not_certify_the_request_is_refused
   file: crates/orion-core/src/enrollment_draft/tests.rs
   line: 174
@@ -6289,18 +6539,21 @@ tests:
   exercises:
   - F-en-build_draft
   - F-en-check_leaves
+  exercises_basis: name
 - name: a_draft_carries_no_identity_and_no_signature
   file: crates/orion-core/src/enrollment_draft/tests.rs
   line: 188
   asserts: draft has no identity and operator_signature None
   exercises:
   - F-en-build_draft
+  exercises_basis: name
 - name: the_negotiation_endpoint_keeps_the_host_and_takes_the_published_port
   file: crates/orion-core/src/enrollment_draft/tests.rs
   line: 217
   asserts: negotiation endpoint = tunnel host + published port
   exercises:
   - F-en-resolve_negotiation_endpoint
+  exercises_basis: name
 - name: an_issued_invitation_is_consumed_once
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 22
@@ -6308,12 +6561,15 @@ tests:
   exercises:
   - F-en-registry_issue
   - F-en-registry_consume
+  - F-en-registry_load
+  exercises_basis: body
 - name: a_second_request_on_a_consumed_invitation_is_refused
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 54
   asserts: second consume refused
   exercises:
   - F-en-registry_consume
+  exercises_basis: body
 - name: consumption_destroys_the_ephemeral_key_on_disk
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 69
@@ -6321,6 +6577,7 @@ tests:
   exercises:
   - F-en-registry_consume
   - F-en-write
+  exercises_basis: body
 - name: a_bad_proof_leaves_the_invitation_issued
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 90
@@ -6328,6 +6585,8 @@ tests:
   exercises:
   - F-en-registry_consume
   - F-en-verify_wireguard_proof
+  - F-en-registry_load
+  exercises_basis: body
 - name: an_expired_invitation_is_purged_by_list_and_cannot_be_consumed
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 111
@@ -6336,6 +6595,7 @@ tests:
   - F-en-registry_list
   - F-en-registry_purge_lapsed
   - F-en-registry_consume
+  exercises_basis: body
 - name: a_late_consumption_marks_the_invitation_expired
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 128
@@ -6343,6 +6603,8 @@ tests:
   exercises:
   - F-en-registry_consume
   - F-en-expire
+  - F-en-registry_load
+  exercises_basis: body
 - name: a_revoked_invitation_cannot_be_consumed
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 150
@@ -6350,6 +6612,7 @@ tests:
   exercises:
   - F-en-registry_revoke
   - F-en-registry_consume
+  exercises_basis: name
 - name: a_key_already_enrolled_needs_allow_readmission
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 171
@@ -6357,12 +6620,14 @@ tests:
   exercises:
   - F-en-registry_consume
   - F-en-registry_readmits
+  exercises_basis: name
 - name: an_invitation_id_is_issued_once
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 205
   asserts: issue refuses an existing id
   exercises:
   - F-en-registry_issue
+  exercises_basis: name
 - name: registry_files_are_private
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 215
@@ -6370,6 +6635,7 @@ tests:
   exercises:
   - F-en-registry_issue
   - F-en-write
+  exercises_basis: name
 - name: list_never_rewrites_an_invitation_another_command_holds
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 237
@@ -6378,12 +6644,14 @@ tests:
   - F-en-registry_list
   - F-en-registry_purge_lapsed
   - F-en-lock_take
+  exercises_basis: name
 - name: every_registry_command_purges_lapsed_invitations
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 256
   asserts: each command purges lapsed ones first
   exercises:
   - F-en-registry_purge_lapsed
+  exercises_basis: name
 - name: accepted_leaves_round_trip
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 334
@@ -6391,6 +6659,7 @@ tests:
   exercises:
   - F-en-registry_store_accepted
   - F-en-accepted
+  exercises_basis: name
 - name: accepted_leaves_must_match_the_recorded_fingerprints
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 352
@@ -6398,6 +6667,7 @@ tests:
   exercises:
   - F-en-registry_store_accepted
   - F-en-check_accepted
+  exercises_basis: name
 - name: an_issued_invitation_cannot_store_leaves
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 375
@@ -6405,6 +6675,7 @@ tests:
   exercises:
   - F-en-registry_store_accepted
   - F-en-check_accepted
+  exercises_basis: name
 - name: listing_ignores_accepted_files
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 399
@@ -6412,6 +6683,7 @@ tests:
   exercises:
   - F-en-registry_list
   - F-en-ids
+  exercises_basis: name
 - name: an_invitation_accepted_by_the_cli_lists_without_resume
   file: crates/astra-operator/src/enrollment/tests.rs
   line: 409
@@ -6419,102 +6691,119 @@ tests:
   exercises:
   - F-en-registry_list
   - F-en-registry_record_issued
+  exercises_basis: name
 - name: admission_assigns_a_32_vip_within_the_cgnat
   file: crates/helios-provisioning/src/admission.rs
   line: 348
   asserts: new peer gets a /32 CGNAT VIP and no PSK
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: admission_binds_both_canonical_certificate_fingerprints
   file: crates/helios-provisioning/src/admission.rs
   line: 365
   asserts: both fingerprints stored in the peer
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: invalid_certificate_fingerprint_is_refused_before_any_write
   file: crates/helios-provisioning/src/admission.rs
   line: 380
   asserts: a non canonical fingerprint is refused, config untouched
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: an_admission_without_a_pq_identity_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 401
   asserts: missing TLS and/or PQ fingerprint refused
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: an_admission_below_the_ml_kem_floor_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 428
   asserts: floor other than ml_kem refused (FloorBelowMlKem)
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: admission_poses_the_gateway_keep_alive
   file: crates/helios-provisioning/src/admission.rs
   line: 449
   asserts: persistent_keepalive_secs is the gateway default
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: the_admitted_vip_is_the_natural_one_when_nothing_collides
   file: crates/helios-provisioning/src/admission.rs
   line: 468
   asserts: VIP derivation without collision
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: two_peers_receive_two_vips
   file: crates/helios-provisioning/src/admission.rs
   line: 478
   asserts: distinct VIPs
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: the_same_public_key_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 486
   asserts: KeyTaken
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: the_same_name_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 499
   asserts: NameTaken
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: an_invalid_key_is_refused_before_any_write
   file: crates/helios-provisioning/src/admission.rs
   line: 509
   asserts: invalid WireGuard key refused
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: an_empty_name_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 523
   asserts: EmptyName
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: the_gateways_vip_is_never_assigned
   file: crates/helios-provisioning/src/admission.rs
   line: 534
   asserts: gateway address reserved
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: admission_preserves_the_psk_of_other_peers
   file: crates/helios-provisioning/src/admission.rs
   line: 551
   asserts: other peers' PSK untouched
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: revocation_removes_the_named_peer
   file: crates/helios-provisioning/src/admission.rs
   line: 569
   asserts: revoke removes the peer
   exercises:
   - F-ad-revoke
+  exercises_basis: name
 - name: revoking_an_unknown_peer_fails_without_changing_anything
   file: crates/helios-provisioning/src/admission.rs
   line: 581
   asserts: revoke Unknown
   exercises:
   - F-ad-revoke
+  exercises_basis: name
 - name: readmitting_after_revocation_yields_the_same_vip
   file: crates/helios-provisioning/src/admission.rs
   line: 594
@@ -6522,102 +6811,119 @@ tests:
   exercises:
   - F-ad-admit_with_key_negotiation
   - F-ad-revoke
+  exercises_basis: name
 - name: admission_on_a_dual_stack_gateway_declares_both_vips
   file: crates/helios-provisioning/src/admission.rs
   line: 605
   asserts: IPv4 and IPv6 VIPs
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: admission_avoids_an_address_held_in_the_live_table
   file: crates/helios-provisioning/src/admission.rs
   line: 628
   asserts: live table collision avoided
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: provisioning_announces_the_vip_admission_chose_after_a_collision
   file: crates/helios-provisioning/src/admission.rs
   line: 649
   asserts: provisioning session returns the admitted VIP (legacy session.rs)
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: readmission_is_idempotent
   file: crates/helios-provisioning/src/admission.rs
   line: 690
   asserts: 'same identity: Unchanged'
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: readmission_after_the_gateway_gained_a_prefix_adds_only_the_ipv6_vip
   file: crates/helios-provisioning/src/admission.rs
   line: 723
   asserts: Ipv6Added
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: a_readmission_with_another_identity_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 750
   asserts: ReadmissionDiffers
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: a_readmission_without_a_readable_address_is_refused
   file: crates/helios-provisioning/src/admission.rs
   line: 778
   asserts: UndeclaredAddress
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: admission_without_ipv6_writes_the_same_file_as_before
   file: crates/helios-provisioning/src/admission.rs
   line: 798
   asserts: 'no IPv6: same file content'
   exercises:
   - F-ad-admit_with_key_negotiation
+  exercises_basis: name
 - name: no_protection_event_does_not_raise_a_floor
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 180
   asserts: PskKind::None leaves the floor unchanged
   exercises:
   - F-oe-raise_key_negotiation_floor
+  exercises_basis: body
 - name: mlkem_observation_raises_a_static_floor_in_memory_and_in_the_vault
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 214
   asserts: MlKem Protection raises the floor in memory and in the vault
   exercises:
   - F-oe-raise_key_negotiation_floor
+  exercises_basis: body
 - name: static_psk_observation_never_downgrades_an_mlkem_floor
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 225
   asserts: Static after an ml_kem floor leaves it
   exercises:
   - F-oe-raise_key_negotiation_floor
+  exercises_basis: body
 - name: static_psk_observation_is_idempotent_at_the_static_floor
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 236
   asserts: no change at the same floor
   exercises:
   - F-oe-raise_key_negotiation_floor
+  exercises_basis: body
 - name: an_unknown_profile_does_not_create_or_persist_a_floor
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 247
   asserts: 'unknown profile name: nothing created'
   exercises:
   - F-oe-raise_key_negotiation_floor
+  exercises_basis: body
 - name: a_profile_without_negotiation_settings_has_no_floor_to_raise
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 263
   asserts: 'classic profile: nothing raised'
   exercises:
   - F-oe-raise_key_negotiation_floor
+  exercises_basis: name
 - name: an_explicit_profile_connects_without_changing_the_selection
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 329
   asserts: start_connection(name) keeps the selection
   exercises:
   - F-oe-start_connection
+  exercises_basis: name
 - name: absent_or_unknown_profile_is_refused_before_starting_a_poll_or_adapter
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 372
   asserts: unknown profile refused before poll/adapter
   exercises:
   - F-oe-start_connection
+  exercises_basis: name
 - name: failed_handshake_keeps_the_adapter_until_explicit_disconnect
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 413
@@ -6625,47 +6931,54 @@ tests:
   exercises:
   - F-oe-start_connection
   - F-oe-stop_connection
+  exercises_basis: name
 - name: handshake_poll_moves_stale_tunnel_to_connecting_and_fresh_back_to_up
   file: crates/orion-engine/src/service/connection/tests.rs
   line: 497
-  asserts: 'engine poll loop: stale gives Connecting, fresh gives Up'
+  asserts: 'poll_handshake called directly on a classic profile: stale gives Connecting, fresh gives Up (not the engine loop)'
   exercises:
-  - F-oe-start_connection
   - F-ob-poll_handshake
+  exercises_basis: name
 - name: preview_serializes_the_confirmation_fields_and_preserves_the_signed_invitation
   file: crates/orion-engine/src/service/enrollment/tests.rs
   line: 34
   asserts: preview exposes CA fingerprint fields
   exercises:
   - F-en-preview_invitation
+  exercises_basis: name
 - name: preview_refuses_an_expired_invitation
   file: crates/orion-engine/src/service/enrollment/tests.rs
   line: 71
   asserts: expired refused
   exercises:
   - F-en-preview_invitation
+  exercises_basis: name
 - name: preview_refuses_an_invitation_with_an_invalid_lifetime
   file: crates/orion-engine/src/service/enrollment/tests.rs
   line: 82
   asserts: lifetime 0 or > 24 h refused
   exercises:
   - F-en-preview_invitation
+  exercises_basis: name
 - name: preview_reports_a_truncated_utf16_document
   file: crates/orion-engine/src/service/enrollment/tests.rs
   line: 95
   asserts: truncated UTF-16 reported
   exercises:
   - F-en-preview_invitation
+  exercises_basis: name
 - name: request_id_allows_surrounding_whitespace
   file: crates/orion-engine/src/service/enrollment/tests.rs
   line: 105
   asserts: request id trimmed
   exercises: []
+  exercises_basis: name
 - name: request_id_refuses_noncanonical_or_reserved_values
   file: crates/orion-engine/src/service/enrollment/tests.rs
   line: 111
   asserts: non canonical/reserved request ids refused
   exercises: []
+  exercises_basis: name
 handshake_observation:
   type: 'Option<Duration>: backend.last_handshake_age() (trait declaration crates/orion-core/src/backend/mod.rs:124), whole seconds in the dry-run backend, SystemTime-based in the real one'
   chain:
@@ -6853,7 +7166,9 @@ client_sequence:
   detail: 'Commit matched on transaction_id and challenge (client.rs:62-75); connection.close(0, ''negotiation committed'') (76) BEFORE the signature is verified by the caller (crates/orion-core/src/key_negotiation.rs:242-244, under the pinned gateway
     ML-DSA-87 key); then receipt stored (crates/orion-core/src/backend/negotiation.rs:226-235, ml_kem only), Protection event (241), TunnelState::Up (254). The Protection event reaches the engine sink, which spawns raise_key_negotiation_floor (crates/orion-engine/src/service/connection.rs:143-151,
     364-398): in-memory raise, then store.save_profile; failure only logged.'
-  difference: 'Order differs from §12.1/§13:2338 ''vérifier le commit, Up, puis fermer'': the close precedes verification and Up. Floor persistence is after Up and asynchronous.'
+  difference: 'Order differs from §12.1:1745 and §13:2338 (verify the commit, Up, then close) and from §7.4:1064-1065: the close precedes the signature verification and Up. If verify then fails: confirm returns Err (no receipt, no Protection event, no
+    Up), the log says the gateway restored its slot (crates/orion-core/src/backend/negotiation.rs:262-268) although it signed, retry after 11 s. Event order: Protection (crates/orion-core/src/backend/negotiation.rs:241) then Up (254); the floor elevation
+    is a detached task (crates/orion-engine/src/service/connection.rs:378) ordered neither before nor after Up.'
 client_failure_paths:
 - id: FP-O-01
   point: preparation error before the request (identity load, resolution, QUIC connect 10 s, challenge 5 s, identity mismatch)
@@ -6920,7 +7235,8 @@ client_failure_paths:
   restore: none
   retries: same loop
   contract: §13 step 9
-  note: the mismatch path returns before connection.close (client.rs:69-75); the signature-failure path occurs after the close (client.rs:76).
+  note: 'the mismatch path returns before connection.close (client.rs:69-75); the signature-failure path occurs after the close (client.rs:76): confirm returns Err, no receipt, no Protection event, no Up, journal ''non confirmée ... La gateway a restauré
+    son slot'' (crates/orion-core/src/backend/negotiation.rs:262-268) although the gateway signed; retry after 11 s.'
 - id: FP-O-07
   point: future cancelled by connect() or disconnect() (abort_task)
   code:
@@ -7036,9 +7352,9 @@ renewal_and_release:
   - n: 5
     op: 'backend.down(): interface removed; on error state Failed and the error is returned'
     code: crates/orion-core/src/backend/controller.rs:577-586, crates/orion-core/src/backend/wireguard.rs:942-965
-  order_summary: 'code: send (<= 2 s, failure logged ''PSK release requested without confirmation'' crates/orion-core/src/backend/controller.rs:551-557) -> local receipt zeroized -> adapter removed. Contract text (§7.5:1128-1129) says wait, log, ''puis
-    zéroïse sa copie et démonte''; §12.2 says release ''avant le démontage ... puis la zéroïsation locale'': the two orders are not the same, the code follows neither literally (zeroization is between the send and the teardown). Other copies of the PSK
-    (backend peer configuration, defguard Key) are not zeroized by Orion code read.'
+  order_summary: 'code: send (<= 2 s, failure logged ''PSK release requested without confirmation'' crates/orion-core/src/backend/controller.rs:551-557) -> local receipt zeroized -> adapter removed. This is the order of §7.5:1128-1129 (wait, log, zeroize,
+    unmount); §12.2:1831-1833 (release before the teardown, then the local zeroization) is compatible under one reading (the local copy zeroized after the send), residual ambiguity only. Other copies of the PSK (backend peer configuration, defguard Key)
+    are not zeroized by Orion code read.'
   no_release_cases:
   - 'static_psk: receipt never stored (crates/orion-core/src/backend/negotiation.rs:218-235)'
   - 'profile switch: connect() drops the receipt of another profile without release (crates/orion-core/src/backend/controller.rs:436-442)'
@@ -7055,9 +7371,9 @@ floor:
   persisted:
   - crates/orion-engine/src/service/connection.rs:392-396
   - 'crates/orion-core/src/vault/store.rs (save_profile: not read)'
-  can_lower: 'no path found in the files read that lowers it from a network message: raise_key_negotiation_floor only raises (crates/orion-engine/src/service/connection.rs:386-389); ClientConfig::upsert keeps the strongest known floor (crates/orion-core/src/config.rs:975-987).
-    Local paths that may reset it: deleting the profile (EG/PR delete_profile 619-643 -> ClientConfig::remove crates/orion-core/src/config.rs:991 and store.remove_profile, vault/store.rs:1065-1077) then importing a profile of the same name (upsert pushes
-    when no slot exists, crates/orion-core/src/config.rs:957-966; import default minimum_mode = mode, profile_import/json.rs:144).'
+  can_lower: 'no path found that lowers a Helios profile floor: raise_key_negotiation_floor only raises (crates/orion-engine/src/service/connection.rs:386-389); ClientConfig::upsert keeps the strongest known floor (crates/orion-core/src/config.rs:975-987);
+    the only import creating a Helios profile is the signed v5 document, which refuses any mode or minimum_mode other than ml_kem, the maximal floor (profile_import/json.rs:258-264); the v1 import refuses a key_negotiation block (json.rs:224-229, per REVIEW-B08).
+    Deleting then creating a classic profile of the same name is a different case (§14:2368), without effect on a Helios floor (former D-46 withdrawn after review B08).'
   timing: 'elevated after the commit is verified and after Up (the Protection event follows the receipt, crates/orion-core/src/backend/negotiation.rs:226-241), in a detached task; commit lost: floor unchanged (§11.5 table ''plancher Orion: inchangé'' holds
     because the event is emitted only after confirm returned Ok).'
   gateway_pair: gateway floor is raised and persisted before it signs the commit (gateway map); Orion's is after.
@@ -7177,4 +7493,4 @@ trust_reads:
   - crates/orion-core/src/certificate_renewal/promotion.rs:126-158
   note: 'IdentityProvider::prepare_for_profile (ProtectedIdentityStore) calls prepare_identity_for_connection(settings, store, unix_time_now()) (crates/orion-core/src/key_negotiation.rs:65-69): promote_local_identity_if_due, and when a trust block exists
     an ActivationPending refusal if the active leaf is expired while a committed successor waits (promotion.rs 147-155). The call sits in prepare_for_profile_via (crates/orion-core/src/key_negotiation.rs:610), which the in-tunnel renewal also uses (crates/orion-core/src/key_negotiation.rs:509-523,
-    568-610): the AUD-07 P23 note ''ne vise pas les renouvellements dans le tunnel'' does not match the code path.'
+    568-610): AUD-07 P23 is type I (implementation source only) and says it does not target in-tunnel renewals: observation without contract clause (nature surplus).'
