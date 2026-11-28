@@ -42,7 +42,7 @@ batches:
   reads: Contrat v5 §1 à §10.
   note: Produit l’index des clauses avec ancres de lignes, réutilisé par tous les batches suivants à la
     place du contrat complet.
-  status: planned
+  status: in_progress
 - id: B04
   title: Inventaire des clauses, seconde moitié
   tasks:
