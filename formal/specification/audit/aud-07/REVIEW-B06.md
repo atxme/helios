@@ -109,3 +109,57 @@ Voir C9, C1 (R:4293-4294), §5 (paires mono-famille R:1392-1406), M7. Aucun ND �
 
 Lu intégralement par moi : R 20-46, 49-506 (§0.1 à §0.11), 507-563, 1025-1348, 1388-1551, 1596-1884, 1962-2000, 2326-2384, 2686-2760, 2876-3108, 3700-3835, 3922-3960, 4086-4397 ; V 10-30, 425-457, 466-570, 733-790, 855-885, 1037-1200, 1319-1350, 1437-1670, 1796-1925, 2055-2125, 2236-2345, 2600-2735, 2890-2915, 3040-3145 (grep) ; ADR 14-40, 436-472, 851-959 ; catalogue l. 163-200, 244-292 (partiel) ; INTERFACE-CONTRACTS l. 8-12 ; Q-07, Q-08 ; ACCEPTANCE-CRITERIA l. 20-30.
 Non lu : R §5 (1349-1387), §7.1-7.2 hors 1596-1656, §7.6 (1884-1961), §8.1.2-8.5 (2159-2325, 2385-2685), §9.4-9.6 (2751-2875) hors en-têtes, §13.1-13.2 (3962-4075), §16-17, §2.3-2.4 (564-1024) ; V §1-2.1 (1-424), §4.2-4.4, §5.1-5.2, §6-7.2 (884-1036), §8.1-8.3, §9, §15.1-15.3, §16, §18-22 ; ADR 41-435, 473-850 (grep seul) ; catalogue 1-74 et fiches 202-313 hors lignes citées ; INTERFACE-CONTRACTS et OPEN-QUESTIONS hors lignes citées. Les greps ciblés sur ces zones n'ont révélé aucun énoncé modifiant une G-A, un P ou un E au-delà de ceux listés. Aucune lecture du Rust, aucun outil de preuve.
+
+## Contre-revue des corrections (commit fc11d50d)
+
+Méthode : fast-forward sur `fc11d50d` ; `git diff 0f15b9ac..fc11d50d` sur `AUD-07.md`, `anchors.yaml`, `check_anchors.py` ; chaque correction rouverte dans les sources aux lignes citées. `python3 -I formal/specification/audit/aud-07/check_anchors.py` rejoué depuis la racine de ce worktree : `anchors=260 cited=260 files_from_HEAD_fallback=3 failures=0`. Le script versionné déduit ses chemins de son emplacement (`HERE`), ce qui corrige le défaut de chemin relevé en §2 ; mêmes limites sémantiques qu'avant.
+
+### État de chaque constat
+
+| Constat | État | Vérification |
+| --- | --- | --- |
+| B1 (P06) | corrigé | AUD-07.md:120 : `exigé`, acteur « la gateway », portée « génération cliente seulement », étape et instant non nommés. Conforme à R:1144-1148 et R:4124 ; pas trop fort : le texte dit « La gateway… doit présenter et utiliser », sans nommer d'étape. E-04 (:224) cohérent. |
+| B2 (P07) | corrigé, avec réserve | AUD-07.md:121 : `exigé (V §3.4)`, étape et instant non nommés. V:519-531 vise « la vérification du certificat » sans acteur ni étape : l'attribution à la gateway repose sur R:1789 (« mTLS, QUIC et validateurs ordinaires »). Acceptable car la colonne remarque dit ce qui n'est pas nommé. P10, P20, ND-07 alignés. |
+| C1 | corrigé | P22, N-A07, ND-08, E-05 cohérents ; R:4293-4294 ajouté (`R-TEST-PSKTRAFFIC`). |
+| C2 | corrigé | E-17 (:237), N-A05 (:176), §2 étape 5 ; R:1543, 4346-4348, 3765, 3948-3950 cités exactement. |
+| C3 | corrigé | G-A05 (:154), G-A07 (:156), G-A08 (:157) disent « ordinaire » + exception `emergency_replacement` étiquetée état d'implémentation (R:3723-3732). G-A01 : voir M8. |
+| C4 | corrigé | G-A09 (:158) : deux canaux, R:1736-1740. |
+| C5 | corrigé | G-A13 (:162) : énoncé réduit à A:438-439 et A:456-457 ; C-04 (:168) écarte « ne franchit aucune étape de négociation » (R:3061) vers IDE-01/IDE-04. |
+| C6, C7, C8 | corrigés | E-10 « formulation divergente », E-11 « limite déclarée », E-12 « lien non défini » (R:2339-2341, 2358). |
+| C9 | corrigé, avec réserve | N-A19, ND-16, ND-17 fidèles (R:483-485, 2152-2155, 3753-3758). N-A20 : voir M9. P08 précisé (:122). |
+| M1 à M7 | corrigés | G-A03 « par famille », G-A04 « jamais ensemble », P23 « pré-WireGuard », N-A09, ND-14, ND-03, E-13 (R:1609), plafond 100 Gio (V:755). |
+
+### Éléments nouveaux (22 ancres + N-A19, N-A20, ND-16, ND-17, E-17, C-04)
+
+- Les 22 ancres nouvelles ont été relues une à une dans les sources : toutes exactes et employées pour ce qu'elles disent, sauf `R-TRANS-ACTIVE` (M8). `R-DEC-EXPIRED` et `R-PQ-TWOCA-HVLT` sont supprimées sans perte (remplacées par `R-EXPIRED`, `R-VAULT-GW`/`R-VAULT-NEVER`).
+- N-A19, ND-16, ND-17, E-17, C-04 : fidèles, qualifications justes (E-17 « contradiction » est cette fois exact : R:1543 et 4347-4348 contre R:3765 et 3948-3950).
+- Régressions : aucune ligne modifiée hors de mes constats n'altère le sens (relues : §1, §2 étape 5, §3 colonne gateway, P05, P10, P13, P20, P22, G-A03, G-A04, G-A12, N-A06, N-A09, N-A10, ND-03, ND-14, ND-15, E-03, E-13).
+
+### Les 9 « non spécifié » restants : recherche refaite
+
+P15, P16, P18, P19 : relu V:1037-1135 (confirmation, commit, `release`), 1584-1660 (ordre au commit, causes de rollback), 2286-2340 (pose, preuve WireGuard), 2340-2385 (plancher et admission), et les préambules V:10-52, 205-222, 310-320 ; grep `relu|revérif|recharg|appartenance|admis|courant|expir|révo` sur tout V. Résultat : aucune clause ne nomme une relecture de validité, de génération de certificat ou de révocation à la confirmation (V:1588-1589, 1050-1051) ni à la vérification du commit (V:1064-1065) ; les seules « relectures » sont le plancher et les PSK sous le sérialiseur (V:1539), l'appartenance du slot (V:24, génération runtime) et, au `release`, la VIP résolue vers le pair admis (V:1105-1112, P20). Les NS de P15, P16, P18, P19 sont confirmés. P03, P08, P13, P23, P24 : confirmés (R:3302, 3815 sont des états d'implémentation).
+
+### Nouveaux constats
+
+Bloquant : aucun. À corriger : aucun.
+
+Mineurs :
+- M8 : AUD-07.md:150 (G-A01) dit que « le texte ne dit pas ici la règle des transitions non ordinaires » et cite `R-TRANS-ACTIVE` (R:1403-1406, champ d'empreinte PQ active), ancre qui ne porte pas cette affirmation. R:1400 donne `gateway_decision_epoch + 1` pour toute `GatewayIdentityTransition`, quelle que soit `reason` (R:1408). La restriction « ordinaire » reste prudente et exacte ; retirer ou re-sourcer la phrase.
+- M9 : AUD-07.md:191 (N-A20) « De `not_after` à la re-délégation, l'émission en ligne d'Astra est refusée » omet le contexte de R:457-460 (§0.10, rotation d'une ancre `CA-PQ` : « Limites connues… De `Applied` à `not_after`… ») ; énoncé trop général, ajouter « après une rotation d'ancre ».
+- M10 : AUD-07.md:127 (P13) affirme que `hot-reload` « applique l'admission [V-HOTRELOAD] » ; V:482 dit seulement que l'admission, le chargement et le hot-reload « refusent les doublons ». Erreur que j'avais moi-même induite (§4) ; reformuler en « inférence ».
+- M11 : AUD-07.md:177 (N-A06) « seul V l.1497 sur la fraîcheur » : V:1601-1606 parle aussi d'horloge (observation WireGuard, hors certificat) ; le NS reste vrai.
+
+### Périmètre encore non couvert
+
+Inchangé pour le fond (§9) : R §5, §7.6, §8.1.2-8.5, §9.4-9.6, §13.1-13.2, §16-17, §2.3-2.4 ; V §1-2.1 (hors préambules lus), §4.2-4.4, §6, §8.1-8.3, §9, §15, §16, §18-22 ; ADR 41-435 et 473-850 (grep seul) ; catalogue 1-74 et fiches 202-313 hors lignes citées. Aucune lecture du Rust.
+
+### Réserves que l'aval doit porter
+
+- IFC-02 : P06 et P07 sont « exigés » par une règle écrite, pas par une étape nommée de la procédure v5 (E-04, E-07) ; ne pas figer d'instant de relecture. L'intention du sort du PSK après `not_after`, expiration ou révocation signée hors `peer remove` est ouverte (E-05, N-A07, ND-08) : garder les deux branches hors lecture littérale.
+- SPEC-INTERFACES : « génération » a quatre sens (E-08), « activation » au moins quatre (E-09, E-17) ; le déclencheur de l'activation gateway (Astra ou opérateur) n'est pas tranché. Aucune garantie G-A ne couvre `emergency_replacement` ni les transitions `key_recovery` au-delà de ce qu'elles disent.
+- SPEC-ADVERSARY : l'adversaire peut proposer les quatre couples TLS/PQ ; le refus est `IDE-03`, pas une entrée. Gel de révocation (N-A01), co-implantation (N-A02), effet futur de `effective_at` (N-A03, E-11) restent des non-garanties.
+- TLA-08 : points NS à modéliser comme non-déterminisme ou comme question ouverte, jamais comme garantie : P03, P08, P13, P15, P16, P18, P19, P23, P24 ; en particulier validité, génération et révocation du certificat client à la confirmation et au commit (P15, P18), et état de confiance lu par Orion à la vérification du commit (P19).
+
+### AVIS FINAL : accepté avec réserves listées
+
+Aucun constat bloquant ni « à corriger » ne subsiste. Les réserves sont les mineurs M8 à M11 (corrections de forme, sans effet sur les valeurs P, la liste G-A ni les non-garanties) et les réserves aval ci-dessus.
