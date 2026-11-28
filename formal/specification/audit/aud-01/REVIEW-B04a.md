@@ -144,3 +144,74 @@ Réserves à porter par l'aval : ne pas filtrer sur `must` seul (README §1.5, r
 - Entrées non rouvertes une à une contre leur intervalle : environ 390 sur 647 (hors échantillon de 254 et hors sous-sections critiques) ; pour elles : lecture du résumé et de la citation contre le texte déjà lu, plus les contrôles de script (jetons, nombres, couverture). Aucun contrôle d'exhaustivité fin sur les formules de §15.2/15.3 au-delà de l'ordre des champs (relu : conforme au texte pour les trois blocs d'octets signés et le HMAC).
 - `refs` non recalculés ; `HYP-*` et `MEN-*` non examinés ; cohérence des 170 notes citant un id : 30 vérifiées en contenu, 170 en existence.
 - Pas de test d'altération du script, pas d'outil de preuve, pas de build.
+
+## Contre-revue des corrections (commit e818ef20)
+
+Méthode : fast-forward sur e818ef20 (tête de formal-v5/aud-01-b04a) ; `git diff 904e33c4..e818ef20` rejoué par id (`diff2.py` : 647 ids avant et après, 0 ajoutée, 0 supprimée, 114 entrées modifiées :
+changements de `lines` 60 environ, de `summary` 45 environ, de `quote` 0, de kind/modality 51, de `note` 22, d'`obligations` 4, d'`actor` 3). Chaque `summary` / `lines` modifié relu contre les lignes du contrat ;
+chaque changement de kind/modality jugé contre le texte ; ambiguïtés 36 à 38 du README contrôlées contre les lignes citées.
+Script rejoué : répertoire : 1182 clauses, 0 erreur, 2 avertissements (C-10.1-01, C-15.2-10) ; fichier seul : 647 clauses, 0 erreur, 1 avertissement (C-15.2-10, faux positif), couverture 848/904 = 93,8 %.
+Rejouées aussi : ancres (0 jeton non numérique du `summary` hors `lines`, contre 31 avant), nombres (0 absent, hors faux positif « v4 »), mots-nombres (0), ids cités en notes (179, tous existants).
+
+### État de chaque constat
+
+- A1 corrigé : C-12.2-20 « vient après le `release` » (l. 1831-1832 « puis la zéroïsation locale ») ; notes croisées avec C-07.5-31 (l. 1128-1129) sans trancher ; README point 36 exact. A7 corrigé : points 36, 37 (« émission », l. 1516-1517 / 1595 / 1598 / 1581) et 38 exacts, note de C-11-03.
+- A2 corrigé (C-13-05 : « puis ouvrir un socket » seul rang, note et obligation alignées). A3 corrigé : C-13-20/-21 et C-13-45/-46 « même rang » ; C-11.2-05 « avant 4b », C-11.2-06 « après 4a », « puis » de l. 1593 rétabli ; 5a/5b gardent leur ordre (« puis », l. 2228).
+- A4 corrigé (C-11.5-21 : « décide ensuite », plancher déjà élevé, `lines` [1715,1719]). A5 corrigé (C-11.5-14 : « écarte la solution … à ne persister le plancher qu'à sa réception », `lines` [1693,1696] : sens conforme à l. 1695-1696).
+- A6 corrigé pour les 8 entrées : 7 en `prohibition`/`must-not` (C-11.2-19, C-12.1-05/-06/-08, C-12.4-21, C-12.5-21, C-15.2-32), C-14-12 en `state`/`must` ; tous justes contre le texte (« ne fait donc plus confiance », « Disparaissent », « n'introduit pas », « n'est pas celui de deux secondes », « Aucun processus ne veille »). Réserve N2.
+- M1 corrigé : 31/31 (sujet ou jeton dans `lines` ; C-15.1-09 et C-15.2-29 réglés au fond). M2, M3, M4, M5, M7, M8, M9, M10, obligations (OBS-03/OBS-04 retirés, VIE-06 ajouté) : corrigés, vérifiés. M6 : appliqué (voir ci-dessous), règle consignée README §1.4.
+- Les 12 « défauts nouveaux » du producteur (§12.3, §15.2) : corrections justes. C-12.3-59 « il n'y a aucune raison qu'un handshake survienne » (l. 1963) ; C-12.3-95 parenthèse retirée ; C-15.2-56 « cette opération » (l. 2495) ; C-15.2-83 et -41 sujet et glose retirés (l. 2462 « la clé est épinglée ») ; C-15.2-72 note ; C-15.2-32/-33 resserrés ([2453,2454], [2454,2455]) ; C-12.3-85/-97/-98/-99 resserrés (réserve N1).
+
+### Changements de kind / modality (51), un par un
+
+- 7 `prohibition`/`must-not` et C-14-12 : ci-dessus. Aucun renforcement : chaque énoncé est un présent normatif négatif ou une disparition prescrite.
+- C-12.5-02 et -03 (`requirement`/`must` vers `definition`/`is`, initiative du producteur) : « Un redémarrage de `heliosd` relit `network.toml`, qui n'en contient aucun, et resynchronise la table des pairs » (l. 2122-2124) décrit le mécanisme ; l'effet prescrit est porté par C-12.5-04 et C-11.1-06 (`must`). Affaiblissement défendable, non faux : réserve R3.
+- 34 `format` en `is` : « La demande contient … », valeurs, tailles, ordres d'octets : constats de format ; C-15.2-25 en `requirement`/`must` (« vrai seulement sur choix opérateur explicite », l. 2443) juste. Cas à surveiller : C-15.3-11 (« contient **obligatoirement** », l. 2577), C-15.2-17 (« non nuls »), C-15.2-23 (« au plus »), C-15.3-03/-04 (« borné ») restent `is` alors que le texte prescrit : réserve R2 (N3).
+- 6 `parameter` en `requirement`/`must` (C-11.4-07, C-12.2-21, C-12.3-40, C-12.5-17, C-12.5-22, C-13-86) : chacun prescrit un comportement ou un calendrier (« tente », « bornée », « retente », « interroge ») ; aucun renforcement.
+
+### Nouveaux constats
+
+Bloquant : aucun. À corriger : aucun.
+
+| # | Id / lignes | Constat |
+|---|---|---|
+| N1 | C-12.3-98 [2035,2036] ; C-12.3-85 [2005,2007] | resserrement excessif : « par le vieillissement du / handshake » (2036-2037) : le mot « handshake » est l. 2037, hors intervalle ; « avec trafic / actif » (2007-2008) : « actif » hors intervalle. Élargir à [2035,2037] et [2005,2008] |
+| N2 | C-12.4-21 `prohibition`/`must-not` | « Le protocole n'introduit pas de seuil concurrent : il en ajoute un **second, plus long** » (2092-2093) mêle négation et partie positive : à scinder selon README §1.5 |
+| N3 | C-15.3-11, C-15.2-17, C-15.2-23, C-15.3-03, -04 | `format`/`is` pour des énoncés à bornes ou obligation explicite (« obligatoirement ») ; cohérent avec la nouvelle règle, mais un filtre `must` ne les voit pas |
+| N4 | C-11.2-05 | le résumé de 4a recopie 4b (« puis (4b) persister et synchroniser ») : doublon de C-11.2-06, sans faute de sens |
+| N5 | C-12.3-84 (échantillon) | « (renouvellement et plan de données) » ajouté à « Tout ce qui précède » (l. 2004) : glose de portée |
+
+### Échantillon d'entrées non modifiées (étape 4)
+
+`random.seed(20261202)`, `random.sample` de 60 parmi les 142 entrées de §12.3 et §15.2 non modifiées par le producteur ; `lines` rouvertes dans le contrat une à une (C-12.3-04 à -96 : 40 entrées ; C-15.2-02 à -89 : 20).
+Résultat : 0 omission, 0 ancre fausse, 0 résumé qui change le sens, 0 modalité fautive, 0 ordre faux ; 1 glose mineure (N5). Taux résiduel : 1/60 mineur (1,7 %) ; 0/60 à corriger ou bloquant (borne haute à 95 % pour un défaut substantiel : environ 5 %).
+
+### Taux d'erreur mis à jour (647 entrées)
+
+| Catégorie | Avant | Après |
+|---|---|---|
+| Omission d'exigence | 0 | 0 |
+| Ancre fausse | 0 | 0 |
+| Ancre incomplète | 31 (4,8 %) | 2 mineures (N1) |
+| Résumé infidèle | 1 | 0 |
+| Gloses, conditions perdues | 7 | 2 (N4, N5) |
+| Ordre (`ordering`, 91) | 6 | 0 |
+| Classification | 8 (+40 de convention) | 1 (N2) ; convention : règle unique appliquée, N3 documenté |
+
+### Périmètre encore non couvert
+
+Lignes du contrat : 1509-2621 lues en entier à la revue initiale ; hors de cette plage rien. Entrées rouvertes une à une contre leurs `lines` après correction : les 114 modifiées + 60 tirées (174 sur 647) ; les ~470 autres n'ont que la lecture initiale et les contrôles de script ; hors §12.3 et §15.2, aucun tirage de contrôle sur entrées non modifiées. `refs`, `HYP-*`, `MEN-*` toujours non examinés ; script producteur non testé par altération ; ROTATION-CERTIFICATS.md, TESTING.md, §16 et suivants, Rust non lus.
+
+### Réserves que l'aval doit porter
+
+- R1 : ne jamais filtrer sur `must` seul : `format`/`is`, `parameter`/`is`, `state`/`is`, `definition`/`is` portent des valeurs ou obligations contractuelles (N3) ; filtrer aussi sur `kind`.
+- R2 : C-15.3-11 (champs obligatoires du `.orion`), C-15.2-17, C-15.2-23, C-15.3-03/-04 sont des contraintes de format, non des constats.
+- R3 : C-12.5-02/-03 sont `is` : l'effet prescrit du redémarrage est en C-12.5-04 et C-11.1-06 ; ETAT-08 doit s'appuyer sur celles-ci.
+- R4 : l'ordre démontage / zéroïsation (README point 36), le sens de « émission » du commit (point 37) et « valide » dans « jamais deux PSK valides » (point 38) ne sont pas tranchés par le contrat ; ne pas les figer dans un modèle.
+- R5 : les numérotations d'étapes de §1, §11.2 et §13/§12.3/§11.5 diffèrent (point 15) ; les rangs « étape n » de C-12.3-50, -51, -57 et C-11.5-03 suivent §13.
+- R6 : C-12.4-21 mêle une négation et un ajout (N2) ; lire aussi C-12.4-22 et -23 ; C-11.2-05 répète 4b (N4).
+- R7 : les obligations restent des propositions ; la revue de la première moitié (clauses-01-10) n'est pas rejouée ici.
+
+### AVIS FINAL : accepté avec réserves listées
+
+Aucune correction exigée : N1 à N5 et R1 à R7 sont des réserves ; N1 et N2 sont à reprendre à la prochaine passe.
