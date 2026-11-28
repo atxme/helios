@@ -1,0 +1,9 @@
+theory Load
+begin
+builtins: hashing, symmetric-encryption
+rule Start: [ Fr(~k) ] --[ Start(~k) ]-> [ !C(~k), Out(h(~k)) ]
+rule Next: [ !C(x) ] --> [ !C(h(x)) ]
+rule Use: [ !C(x), In(y) ] --[ U(x), V(y) ]-> [ Out(senc(<x, y>, h(y))) ]
+// true but the chain of !C(h(h(...))) makes the default heuristic unfold indefinitely
+lemma chain: all-traces "All x y #i. U(x) @ i & V(y) @ i ==> Ex k #j. Start(k) @ j & #j < #i"
+end

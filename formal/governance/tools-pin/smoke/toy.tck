@@ -1,0 +1,12 @@
+system:toy
+event:a
+event:b
+process:P
+clock:1:x
+location:P:l0{initial:}
+location:P:l1{labels:goal}
+location:P:l2{labels:never}
+location:P:l3{}
+edge:P:l0:l1:a{provided: x>=2}
+edge:P:l1:l1:b{}
+edge:P:l0:l3:b{provided: x<1 : do: x=0}

@@ -1,0 +1,20 @@
+tamarin       checking version: tamarin-prover 1.12.0, (C) David Basin, Cas Cremers, Jannik Dreier, Simon Meier, Ralf Sasse, Benedikt Schmidt, 2010-2023
+maude        3.5.1
+proverif     Proverif 2.05. Cryptographic protocol verifier, by Bruno Blanchet, Vincent Cheval, and Marc Sylvestre
+tlc          TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+apalache     0.62.4
+tchecker     Usage: tck-reach [options] [file]
+java         openjdk version "21.0.13.1" 2026-11-17
+rustc        rustc 1.100.0 (0ef1bc386 2026-11-09)
+kani         Kani Rust Verifier 0.68.0 (cargo plugin)
+node         v26.13.1
+npm          11.20.0
+audit        cargo-audit-audit 0.22.2
+fuzz         cargo-fuzz 0.13.2
+nightly      rustc 1.102.0-nightly (c82ce1563 2026-11-27)
+webkit       2.52.6
+tss2         4.0.1
+nftnl        1.2.6
+claude       2.1.332 (Claude Code)
+smoke        tamarin proof OK
+exit=0

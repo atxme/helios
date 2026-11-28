@@ -1,0 +1,5 @@
+(* negative: the secret is published on c, so the query is false *)
+free c: channel.
+free s: bitstring [private].
+query attacker(s).
+process out(c, s)
