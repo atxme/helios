@@ -30,7 +30,7 @@ batches:
   runs: verify-tools et tests de fumée de chaque outil de l’image, sous plafond mémoire. Validateur minimal
     du registre et des batches, test `git ls-remote` et push à blanc (arbitrage B01).
   note: Les outils sont déjà dans l’image du conteneur ; le batch les vérifie et enregistre empreintes et plafonds.
-  status: planned
+  status: in_progress
 - id: B03
   title: Inventaire des clauses, première moitié
   tasks:
