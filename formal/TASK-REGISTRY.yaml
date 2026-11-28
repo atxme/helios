@@ -172,7 +172,8 @@ tasks:
   status: in_progress
   accepted_scope: >-
     Sections 1 à 10 indexées et revues en B03 (535 clauses, accepté avec réserves listées dans
-    REVIEW-B03.md). Sections 11 et suivantes, et lignes 1 à 337, à traiter en B04.
+    REVIEW-B03.md). Sections 11 à 15 indexées et revues en B04a (647 clauses, accepté avec réserves,
+    REVIEW-B04a.md). Sections 16 à 22 et lignes 1 à 337 à traiter en B04b.
 - id: AUD-02
   phase: '01'
   title: Auditer les amendements ADR-005

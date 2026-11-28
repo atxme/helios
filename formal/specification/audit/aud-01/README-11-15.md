@@ -38,6 +38,17 @@ reviewer: relecteur indépendant de REVIEW-B04a.md (Claude Sonnet 5.5, distinct 
 artifacts: n/a (aucun artefact hors Git)
 ---
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B04a.md](REVIEW-B04a.md), contre-revue du commit `e818ef20`). Cinq
+constats mineurs restent ouverts et ne sont pas corrigés : N1 (intervalles
+trop serrés de C-12.3-98 et C-12.3-85), N2 (C-12.4-21 mêle négation et partie
+positive), N3 (C-15.3-11, C-15.2-17, C-15.2-23, C-15.3-03, C-15.3-04 :
+contraintes de format classées `is`), N4 (C-11.2-05 répète l'étape 4b), N5
+(glose dans C-12.3-84). Réserves R1 à R7 de la revue à appliquer par tout lot
+aval : ne jamais filtrer sur `must` seul ; ne pas figer dans un modèle l'ordre
+démontage/zéroïsation, le sens d'« émission » du commit ni « valide » dans
+« jamais deux PSK valides » ; trois numérotations d'étapes coexistent.
+
 # AUD-01 / B04a : index des clauses du contrat v5, §11 à §15
 
 Fichiers : `clauses-11-15.yaml` (l'index), ce `README-11-15.md`. `check_index.py` est inchangé : il accepte le

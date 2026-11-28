@@ -54,7 +54,7 @@ batches:
   - Relecteur Sonnet indépendant
   reads: Contrat v5 §11 à §15 et index produit par B03.
   note: Scindé de B04 après B03 (une moitié du contrat a demandé trois tours de revue).
-  status: in_progress
+  status: done
 - id: B04b
   title: Inventaire des clauses, sections 16 à 22 et préambule
   tasks:
@@ -66,7 +66,7 @@ batches:
   - Relecteur Sonnet indépendant
   reads: Contrat v5 §16 à §22, lignes 1 à 337 (statut, §0) et index produit par B03.
   note: Clôt AUD-01 avec B04a.
-  status: planned
+  status: in_progress
 - id: B05
   title: Amendements et couverture du §17
   tasks:
