@@ -10,6 +10,7 @@ decisions:
   basis: 'l.9-13 : règle de hiérarchie énoncée par l''ADR lui-même'
   contract: ['§pré:234-243']
   relation: same
+  basis_scope: detail
   note: Le contrat (l.236-241) dit que l'amendement du 6 août « porte les décisions qui renversent des choix antérieurs » et que la v4 n'est conservée que comme historique. Aucun des deux textes ne dit lequel l'emporte en cas de désaccord ADR/contrat (voir AGENTS.md, Source of truth).
 - id: A-V4-02
   adr_lines: [40, 41]
@@ -20,35 +21,51 @@ decisions:
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués »'
   contract: [C-01-02, C-01-06]
   relation: same
-- id: A-V4-03
+  basis_scope: detail
+- id: A-V4-03a
   adr_lines: [45, 46]
   quote: '| `key_negotiation_port` | 51821 par défaut | négociation, aucun trafic utilisateur |'
   topic: transport
-  summary: key_negotiation_port vaut 51821 par défaut, sans trafic utilisateur ; wg_listen_port vaut 51820 par défaut.
+  summary: Le second port UDP de négociation ne transporte aucun trafic utilisateur ; wg_listen_port reste le transport WireGuard.
   status_v5: in-force
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués »'
-  contract: [C-01-03, C-01-04, C-01-05]
+  contract: [C-01-05, C-01-04]
   relation: same
-  note: Seul le rôle du port est confirmé par l'amendement (l.953-954) ; les valeurs par défaut ne sont pas citées par l'amendement.
+  basis_scope: subject
+  note: Seul le rôle du port est confirmé par l'amendement (l.953-954) ; les valeurs par défaut ne sont pas citées par l'amendement. scindée après revue B05.
+- id: A-V4-03b
+  adr_lines: [45, 46]
+  quote: '| `key_negotiation_port` | 51821 par défaut | négociation, aucun trafic utilisateur |'
+  topic: transport
+  summary: key_negotiation_port vaut 51821 par défaut ; wg_listen_port 51820 par défaut.
+  status_v5: unclear
+  basis: 'aucune : les valeurs par défaut ne sont pas citées par l''amendement (l.953-954 ne nomme que « le second port UDP et son rôle »)'
+  contract: [C-01-03, C-01-04]
+  relation: same
+  basis_scope: none
+  note: Valeurs identiques dans le contrat (l.345-346). scindée après revue B05.
 - id: A-V4-04
   adr_lines: [49, 50]
   quote: qui réclame une négociation échoue — il n'existe **aucun repli** vers un
   topic: modes
   summary: 'Sans second port, un profil qui réclame une négociation échoue : aucun repli vers un premier handshake nu.'
-  status_v5: in-force
-  basis: 'l.932-934 : suppression du bloc de négociation d''un profil Helios = downgrade refusé, jamais conversion implicite en classic'
+  status_v5: unclear
+  basis: aucune pour « Sans le second port » ; l.932-934 ne vise que la suppression du bloc de négociation d'un profil Helios (downgrade refusé)
   contract: [C-14-15, C-01-19]
-  relation: same
+  relation: refined
+  basis_scope: subject
+  note: 'Revue B05 : la basis précédente ne portait pas la disposition. Les clauses C-01-19 et C-14-15 traitent la suppression du bloc, non l''absence ou la fermeture du port ; non trouvé dans les clauses consultées.'
 - id: A-V4-05
   adr_lines: [83, 83]
   quote: Le port public ne transporte ni trafic utilisateur, ni clé privée, ni PSK en
   topic: transport
-  summary: Le port public ne transporte ni trafic utilisateur, ni clé privée, ni PSK en clair.
+  summary: Le port public ne transporte ni trafic utilisateur ni PSK en clair.
   status_v5: in-force
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués »'
-  contract: [C-01-05, C-09.1-18]
-  relation: same
-  note: Rôle du port confirmé (l.953-954). « ni clé privée » est cohérent avec l'enrôlement v5 (C-15.1-06), mais l'enrôlement ne passe pas par ce port.
+  contract: [C-01-05, C-09.1-18, C-15.1-06]
+  relation: refined
+  basis_scope: subject
+  note: Rôle du port confirmé (l.953-954). « ni clé privée » (l.83) n'est porté que pour l'enrôlement (C-15.1-06), pas pour ce port ; non trouvé pour le port de négociation.
 - id: A-V4-06
   adr_lines: [85, 85]
   quote: QUIC devient un lien de vivacité conservé pendant toute la durée du tunnel.
@@ -59,6 +76,7 @@ decisions:
   basis: 'l.763-764 : « Ce choix est abandonné »'
   contract: [C-12.1-01, C-12.1-04]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-07
   adr_lines: [92, 92]
   quote: '| ALPN | `helios-key-negotiation/4` | séparation nette des versions filaires |'
@@ -69,16 +87,18 @@ decisions:
   basis: 'l.1076 : « L''ALPN reste `/5` » ; l.1044 : enveloppe `helios-key-negotiation/5`. Remplacement implicite : aucune phrase d''amendement ne dit que le `/4` est remplacé'
   contract: [C-04.1-01, C-04.1-02]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-08
   adr_lines: [93, 93]
   quote: '| transport | QUIC avec TLS 1.3 mutuel | authentification classique préalable et chiffrement du parseur |'
   topic: transport
   summary: Transport QUIC avec TLS 1.3 mutuel, authentification classique préalable et chiffrement du parseur.
-  status_v5: in-force
-  basis: 'l.1099-1100 : « celui que mTLS a résolu » ; l.955 : ancre applicative « superposée à TLS »'
+  status_v5: unclear
+  basis: 'l.1099-1100 : « celui que mTLS a résolu » (confirme mTLS) ; ne dit ni TLS 1.3 ni le chiffrement du parseur'
   contract: [C-04.1-03, C-03.3-01]
   relation: same
-  note: La mutualité de TLS n'est citée par aucun amendement en toutes lettres ; elle se déduit de l'amendement du 9 octobre.
+  basis_scope: subject
+  note: 'La mutualité de TLS n''est citée par aucun amendement en toutes lettres ; elle se déduit de l''amendement du 9 octobre. Revue B05 : seule la mutualité de TLS est reprise par un amendement ; « TLS 1.3 » et « chiffrement du parseur » ne le sont pas.'
 - id: A-V4-09
   adr_lines: [94, 94]
   quote: '| flux QUIC | un flux bidirectionnel | une transaction ordonnée par connexion |'
@@ -88,6 +108,7 @@ decisions:
   basis: 'l.907-908 : « elle utilise un flux bidirectionnel et aucun flux unidirectionnel »'
   contract: [C-04.1-05, C-04.1-06, C-04.1-17, C-04.1-18]
   relation: refined
+  basis_scope: detail
   note: 'Le contrat précise : un flux initié par le client, zéro flux unidirectionnel, un second flux est une erreur de protocole (l.552-553, 565-568).'
 - id: A-V4-10
   adr_lines: [95, 95]
@@ -98,6 +119,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-04.1-07, C-05.1-01]
   relation: same
+  basis_scope: none
 - id: A-V4-11
   adr_lines: [96, 96]
   quote: '| taille maximale d''un message | 64 Kio | borne mémoire du parseur |'
@@ -107,6 +129,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-04.1-08, C-04.1-35]
   relation: same
+  basis_scope: none
   note: Le contrat écrit 65536 octets (l.555) et dit conserver la borne de 64 Kio (l.599) ; l'inclusion de l'en-tête de 4 octets est ambiguë (AUD-01 B03 §4 point 12).
 - id: A-V4-12
   adr_lines: [97, 97]
@@ -117,6 +140,7 @@ decisions:
   basis: 'l.959 : « les 1200 octets de datagramme »'
   contract: [C-04.1-13, C-04.1-27]
   relation: same
+  basis_scope: detail
 - id: A-V4-13
   adr_lines: [98, 98]
   quote: '| découverte de MTU | désactivée | évite `WSAEMSGSIZE` après capture de route par WireGuard |'
@@ -126,6 +150,7 @@ decisions:
   basis: 'l.959 : « la découverte de MTU désactivée »'
   contract: [C-04.1-14, C-04.1-29]
   relation: same
+  basis_scope: detail
 - id: A-V4-14
   adr_lines: [99, 99]
   quote: '| connexion QUIC | 10 s au plus | erreur rapide si le port dédié n''est pas joignable |'
@@ -135,6 +160,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-04.5-09]
   relation: same
+  basis_scope: none
 - id: A-V4-15
   adr_lines: [100, 100]
   quote: '| réponse de préparation | 15 s au plus | couvre ML-KEM, ML-DSA et la pose sur le plan de données |'
@@ -144,6 +170,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-04.5-11]
   relation: same
+  basis_scope: none
 - id: A-V4-16
   adr_lines: [101, 101]
   quote: '| confirmation WireGuard | 45 s au plus | rollback si aucun handshake ne réussit avec le PSK posé |'
@@ -153,6 +180,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-04.5-12, C-07.2-14, C-11.3-05, C-11.3-09]
   relation: refined
+  basis_scope: none
   note: Le contrat fait de ce délai un champ signé `confirmation_timeout_secs`, accepté par Orion dans [1, 45] s (l.1030-1032) ; la valeur 45 s est le maximum, non une constante imposée.
 - id: A-V4-17
   adr_lines: [102, 102]
@@ -163,6 +191,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: 'Non trouvé dans les clauses consultées : §4.5 (l.737-760) ne porte pas de borne de commit ; le seul délai de 5 s est celui du `challenge_request` (l.746). Voir V-09 pour le sens du mot « ACK ».'
 - id: A-V4-18
   adr_lines: [103, 103]
@@ -174,6 +203,7 @@ decisions:
   basis: 'l.764-766 : « Les keep-alives de 10 s, le délai de 35 s et toute libération de PSK déclenchée par une fermeture disparaissent »'
   contract: [C-12.1-05, C-12.1-06]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-19
   adr_lines: [105, 106]
   quote: Tous les objets JSON du protocole refusent les champs inconnus. Les
@@ -183,6 +213,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-04.1-09, C-04.1-10, C-04.3-01]
   relation: same
+  basis_scope: none
   note: Le contrat précise la chaîne d'aléa (DRBG SP 800-90A, §4.3), absente de l'ADR.
 - id: A-V4-20
   adr_lines: [115, 115]
@@ -193,6 +224,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: 'Non trouvé dans les clauses consultées ; recherche du motif key_negotiation_port dans le contrat : seulement l.345 et l.361.'
 - id: A-V4-21
   adr_lines: [116, 118]
@@ -203,6 +235,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-15.4-14, C-15.4-01]
   relation: refined
+  basis_scope: none
   note: Le contrat dit seulement que l'identité gateway est chargée une fois au démarrage (l.2616) ; la condition d'activation et l'écoute sur toutes les adresses ne sont pas reprises.
 - id: A-V4-22
   adr_lines: [118, 120]
@@ -213,6 +246,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: 'Non trouvé dans les clauses consultées : le contrat dit que les clés sont scellées au TPM (l.2605) et que l''absence de fournisseur d''aléa est une erreur de démarrage (C-04.3-19), pas la règle ci-contre.'
 - id: A-V4-23
   adr_lines: [122, 124]
@@ -222,7 +256,9 @@ decisions:
   status_v5: in-force
   basis: 'l.932-934 : profils Helios et classic = variantes distinctes ; suppression du bloc = downgrade refusé'
   contract: [C-01-16, C-01-19, C-14-15]
-  relation: same
+  relation: refined
+  basis_scope: subject
+  note: 'Revue B05 : les clauses citées (variantes de profil, suppression du bloc) portent l''interdiction de convertir un profil Helios en classic pour la suppression du bloc ; la règle sur l''absence de stockage protégé, le port fermé et l''identité invalide n''a pas été trouvée dans les clauses consultées.'
 - id: A-V4-24
   adr_lines: [125, 125]
   quote: Un profil sans ce bloc conserve le provisioning hérité.
@@ -232,6 +268,7 @@ decisions:
   basis: 'aucune : l.929-934 traite le profil Orion `classic` mais ne dit rien du « provisioning hérité » d''ADR-001'
   contract: ['§19:2792-2793', C-01-12]
   relation: refined
+  basis_scope: none
   note: Le contrat (l.2792) importe un ancien profil sans bloc et sans ancre Helios une fois comme `type = classic` sans appel au protocole v5 ; il ne parle pas du provisioning hérité par l'API.
 - id: A-V4-25
   adr_lines: [127, 129]
@@ -242,6 +279,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: Non trouvé dans les clauses consultées (le hot-reload n'est traité que pour les secrets et le plancher, C-11.1-44).
 - id: A-V4-26
   adr_lines: [131, 131]
@@ -253,17 +291,31 @@ decisions:
   basis: 'l.925-929 : « `classic` n''existe pas dans le protocole de négociation v5 » ; la v5 accepte static_psk et ml_kem'
   contract: [C-01-11, C-09-01, C-14-01]
   relation: n/a
-  note: Le mode `classic` (slot vidé) disparaît du protocole ; les deux autres restent (l.953-954).
-- id: A-V4-27
+  basis_scope: subject
+  partial: true
+  note: 'Le mode `classic` (slot vidé) disparaît du protocole ; les deux autres restent (l.953-954). Survivent : static_psk, ml_kem et le choix par le client (l.953-954).'
+- id: A-V4-27a
   adr_lines: [136, 136]
   quote: '| `static_psk` | PSK déjà configuré, retrouvé par comparaison d''empreinte |'
   topic: modes
-  summary: 'Mode static_psk : le slot préparé est le PSK déjà configuré, retrouvé par comparaison d''empreinte.'
+  summary: 'Mode static_psk : le slot préparé est le PSK déjà configuré.'
   status_v5: in-force
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués » (les deux modes v5)'
-  contract: [C-01-09, C-09.1-09, C-09.1-11, C-09.1-16]
+  contract: [C-01-09, C-12.2-02]
+  relation: same
+  basis_scope: subject
+  note: scindée après revue B05.
+- id: A-V4-27b
+  adr_lines: [136, 136]
+  quote: '| `static_psk` | PSK déjà configuré, retrouvé par comparaison d''empreinte |'
+  topic: modes
+  summary: En static_psk le PSK configuré est retrouvé par comparaison d'empreinte.
+  status_v5: unclear
+  basis: 'aucune : l.953-954 nomme « les deux modes v5 » (et reprend le titre du §1, l.131) mais pas le mécanisme d''empreinte ; l.754-755 dit que la plupart des constats de la revue n''engagent pas l''ADR'
+  contract: [C-09.1-09, C-09.1-11, C-09.1-16]
   relation: diverges
-  note: 'Voir V-01. ADR l.136 : « comparaison d''empreinte » ; contrat l.1410-1411 : « Il recalcule l''engagement pour chacun » des PSK statiques configurés (HMAC-SHA-256 lié à la transaction, l.1396-1405).'
+  basis_scope: subject
+  note: 'Voir V-01 ; deux lectures consignées, question ouverte : (a) l.953-954 confirme le sujet « modes » donc le mécanisme du §1 ; (b) le contrat remplace l''empreinte (« La v5 remplace l''empreinte par un engagement lié à la transaction », l.1393) et l''ADR renvoie ce type d''ajout à la spécification (l.754-755). ADR l.136 : « retrouvé par comparaison d''empreinte » ; contrat l.1410-1411 : « Il recalcule l''engagement pour chacun » des PSK statiques configurés. scindée après revue B05.'
 - id: A-V4-28
   adr_lines: [137, 137]
   quote: '| `ml_kem` | PSK frais dérivé d''une encapsulation ML-KEM-1024 |'
@@ -273,6 +325,7 @@ decisions:
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués »'
   contract: [C-01-10, C-09.2-01]
   relation: same
+  basis_scope: detail
 - id: A-V4-29
   adr_lines: [139, 141]
   quote: Orion choisit ; Helios exécute exactement le mode demandé ou refuse. Une
@@ -280,18 +333,20 @@ decisions:
   summary: Orion choisit le mode ; Helios exécute exactement ce mode ou refuse ; une réponse sélectionnant un autre mode est rejetée par le client ; le mode est couvert par les signatures et la dérivation.
   status_v5: in-force
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués »'
-  contract: [C-01-07, C-01-08, C-07.2-05, C-07.2-12, C-07.2-13]
+  contract: [C-01-07, C-01-08, C-07.2-05, C-07.2-12, C-07.2-13, C-10.2-05, C-08.2-01]
   relation: same
+  basis_scope: detail
 - id: A-V4-30
   adr_lines: [143, 144]
   quote: 'En `static_psk`, seule l''**empreinte** du PSK circule : la valeur ne quitte'
   topic: modes
   summary: En static_psk seule l'empreinte du PSK circule ; la valeur ne quitte jamais les deux configurations.
   status_v5: unclear
-  basis: 'aucune : l''amendement du 6 août n''évoque pas l''engagement du PSK statique (l.754-755 renvoie les constats « par ajout » à la spécification)'
+  basis: 'aucune : même mécanisme que A-V4-27b ; l.953-954 reprend le titre du §1 sans nommer l''empreinte'
   contract: [C-09.1-07, C-09.1-08, C-09.1-18, C-07.1-13]
   relation: diverges
-  note: Voir V-01. La moitié « la valeur ne quitte jamais » est reprise (C-09.1-18, l.1366-1367) ; la moitié « empreinte » est remplacée dans le contrat par un engagement HMAC-SHA-256 lié à la transaction (« La v5 remplace l'empreinte par un engagement lié à la transaction », l.1393).
+  basis_scope: subject
+  note: Voir V-01. La moitié « la valeur ne quitte jamais » est reprise (C-09.1-18, l.1366-1367) ; la moitié « empreinte » est remplacée dans le contrat par un engagement HMAC-SHA-256 lié à la transaction (« La v5 remplace l'empreinte par un engagement lié à la transaction », l.1393). Aligné sur A-V4-27b après revue B05 (même statut, mêmes deux lectures, V-01 ouverte).
 - id: A-V4-31
   adr_lines: [146, 146]
   quote: '### 2. L''ancre d''authentification est ML-DSA-65, pas TLS'
@@ -302,6 +357,7 @@ decisions:
   basis: 'l.841 : « ML-DSA-87 sur toute la PKI de négociation »'
   contract: [C-04.4-02, C-03.4-01]
   relation: n/a
+  basis_scope: detail
   note: La moitié « pas TLS » reste en vigueur (A-V4 suivante).
 - id: A-V4-32
   adr_lines: [148, 149]
@@ -311,7 +367,8 @@ decisions:
   status_v5: in-force
   basis: 'l.955 : « l''ancre d''authentification applicative superposée à TLS »'
   contract: [C-03.3-01, C-03.3-08, C-03.3-09]
-  relation: same
+  relation: refined
+  basis_scope: detail
   note: 'La mention ECDSA P-256 n''a pas été trouvée dans le contrat (recherche du motif ECDSA : aucune occurrence).'
 - id: A-V4-33
   adr_lines: [154, 154]
@@ -323,16 +380,20 @@ decisions:
   basis: 'l.841 : ML-DSA-87 sur toute la PKI de négociation'
   contract: [C-04.4-02]
   relation: n/a
+  basis_scope: subject
+  partial: true
+  note: 'Reste en vigueur : la superposition d''une PKI applicative à TLS (l.955) ; seul ML-DSA-65 est remplacé.'
 - id: A-V4-34
   adr_lines: [156, 157]
   quote: '- **CA opérateur** — deux autorités créées ensemble sur le poste opérateur,'
   topic: authentication
   summary: Deux autorités (TLS et ML-DSA) créées ensemble sur le poste opérateur, leurs moitiés privées jamais sur une gateway.
-  status_v5: in-force
-  basis: 'l.937-939 : « `CA-PQ` émet la leaf depuis le poste opérateur » ; l.841'
+  status_v5: unclear
+  basis: 'l.937-939 : « `CA-PQ` émet la leaf depuis le poste opérateur » (CA-PQ seule)'
   contract: [C-03.4-13, C-03.4-14, C-03.4-17, C-03.1-01]
   relation: refined
-  note: L'algorithme ML-DSA-65 est remplacé par ML-DSA-87 (A-AM1 l.841). Le contrat nomme les deux autorités CA-TLS et CA-PQ (l.450-456) ; « créées ensemble » n'est pas repris.
+  basis_scope: subject
+  note: 'L''algorithme ML-DSA-65 est remplacé par ML-DSA-87 (A-AM1 l.841). Le contrat nomme les deux autorités CA-TLS et CA-PQ (l.450-456) ; « créées ensemble » n''est pas repris. Revue B05 : « créées ensemble » et la CA TLS ne sont pas reprises par un amendement ; ML-DSA-65 est remplacé (l.841). Les clauses citées portent CA-PQ ; la CA TLS : C-03.1-01 (l.450-456) et C-03.3-04.'
 - id: A-V4-35
   adr_lines: [159, 161]
   quote: '- **Certificat gateway** — naît **sur** la gateway, auto-signé, ses clés'
@@ -343,17 +404,20 @@ decisions:
   basis: 'l.937-938 : « Le certificat PQ gateway v5 n''est plus auto-signé : la gateway génère et scelle sa clé, puis `CA-PQ` émet la leaf »'
   contract: [C-03.4-15, C-03.4-18]
   relation: n/a
+  basis_scope: subject
+  partial: true
   note: « Auto-signé » remplacé par une leaf émise par CA-PQ ; scellement TPM et ancrage nom/clé WireGuard maintenus.
 - id: A-V4-36
   adr_lines: [162, 163]
   quote: '- **Certificat client** — émis par la CA opérateur, lie la clé de signature du'
   topic: authentication
   summary: Le certificat client est émis par la CA opérateur, lie la clé de signature du client à sa clé WireGuard ; son empreinte est déclarée à l'admission.
-  status_v5: in-force
-  basis: 'l.870-874 : l''opérateur émet les certificats après consommation de l''invitation'
+  status_v5: unclear
+  basis: 'l.870-874 : l''opérateur émet les certificats après consommation de l''invitation (émission, non la liaison clé de signature / clé WireGuard ni l''empreinte admise)'
   contract: [C-03.4-13, C-03.4-28, C-15.2-06]
   relation: refined
-  note: Le contrat précise que l'émission suit l'invitation consommée et la demande de l'enrôlement (C-15.2-05 à -07).
+  basis_scope: subject
+  note: 'Le contrat précise que l''émission suit l''invitation consommée et la demande de l''enrôlement (C-15.2-05 à -07). Revue B05 : basis insuffisante pour la liaison et l''empreinte déclarée à l''admission.'
 - id: A-V4-37
   adr_lines: [165, 168]
   quote: Le certificat client est d'abord accepté par mTLS, puis son empreinte TLS et
@@ -363,16 +427,29 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-03.3-05, C-03.3-06, C-03.4-29]
   relation: same
-- id: A-V4-38
-  adr_lines: [171, 173]
+  basis_scope: none
+- id: A-V4-38a
+  adr_lines: [171, 171]
   quote: Les signatures utilisent une sérialisation canonique binaire, distincte du
   topic: algorithms
-  summary: Sérialisation canonique binaire distincte du JSON ; chaque famille de message porte son domaine propre.
+  summary: Les signatures utilisent une sérialisation canonique binaire, distincte du JSON de transport.
   status_v5: unclear
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
-  contract: [C-08-09, C-08-32, C-08.1-02]
+  contract: [C-08-09, C-08-32]
+  relation: same
+  basis_scope: none
+  note: Les domaines passent en v5/-v2 (C-08-12 à -17) ; l'ADR ne les énumère pas. scindée après revue B05.
+- id: A-V4-38b
+  adr_lines: [172, 172]
+  quote: 'JSON de transport. Chaque famille de message porte son domaine propre :'
+  topic: algorithms
+  summary: Chaque famille de message porte son domaine de signature propre.
+  status_v5: in-force
+  basis: 'l.857-858 : domaine de certificat en `-v2` ; l.1055-1056 : « Un nouveau domaine de signature » pour le release'
+  contract: [C-08-12, C-08-17, C-08.4-06]
   relation: refined
-  note: Les domaines passent en v5/-v2 (C-08-12 à -17) ; l'ADR ne les énumère pas.
+  basis_scope: subject
+  note: Les domaines passent en v5/-v2 (C-08-12 à -17). scindée après revue B05.
 - id: A-V4-39
   adr_lines: [177, 177]
   quote: '| requête Orion | version, transaction, mode, clé WireGuard client, nonce client, horodatage, `kpub` ou empreinte du PSK statique, empreinte du certificat PQ client |'
@@ -383,6 +460,8 @@ decisions:
   basis: 'l.817-819 : challenge « couverts par toutes les signatures ainsi que par le sel HKDF »'
   contract: [C-08.2-01, C-08.3-01, C-08.4-01]
   relation: n/a
+  basis_scope: subject
+  partial: true
   note: 'Les cinq lignes (l.176-180) changent : algorithme ML-DSA-87 (l.841), challenge ajouté, certificat v2. Le contrat ajoute les champs de ciblage de la gateway et un engagement HMAC (voir contract_beyond_adr).'
 - id: A-V4-40
   adr_lines: [182, 183]
@@ -393,6 +472,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-03.4-35, C-03.4-36, C-03.4-37]
   relation: same
+  basis_scope: none
 - id: A-V4-41
   adr_lines: [184, 185]
   quote: encore l'ancienne empreinte `serde_json` pour les admissions existantes, mais
@@ -403,15 +483,18 @@ decisions:
   basis: 'l.847-848 : « l''empreinte PQ héritée disparaît »'
   contract: [C-03.4-38, '§19:2789']
   relation: n/a
+  basis_scope: detail
 - id: A-V4-42
   adr_lines: [187, 188]
   quote: Casser ECDSA ne permet donc ni de substituer `kpub`, ni d'altérer le
   topic: authentication
   summary: Casser ECDSA ne permet ni de substituer kpub, ni d'altérer le ciphertext, ni de forger une confirmation ou un commit utilisable.
-  status_v5: in-force
-  basis: l.955 (ancre applicative) ; l.843-845 reprend l'analyse sur la substitution de kpub
+  status_v5: unclear
+  basis: 'l.955 : « l''ancre d''authentification applicative superposée à TLS » (sujet) ; l.843-845 vise ML-DSA-65'
   contract: [C-03.3-09, '§17.1:2658-2659']
   relation: same
+  basis_scope: subject
+  note: 'Revue B05 : le détail (substitution de kpub, altération du ciphertext, forge de confirmation ou de commit) n''est pas repris par un amendement.'
 - id: A-V4-43
   adr_lines: [191, 191]
   quote: Le protocole applicatif courant est **v4**. Toute autre version est refusée
@@ -422,16 +505,18 @@ decisions:
   basis: 'l.1076 : « L''ALPN reste `/5` » ; l''en-tête de l''amendement du 6 août parle de « protocole v5 »'
   contract: [C-04.1-01]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-44
   adr_lines: [192, 193]
   quote: avant modification du plan de données ; il n'existe pas de négociation de
   topic: transport
   summary: Toute autre version est refusée avant modification du plan de données ; pas de négociation de version ni de compatibilité silencieuse.
-  status_v5: in-force
-  basis: 'l.999-1002 : « Il n''y a pas de double pile v4/v5 »'
+  status_v5: unclear
+  basis: 'l.999-1002 : « Il n''y a pas de double pile v4/v5 » (ne dit pas que toute autre version est refusée avant modification du plan de données)'
   contract: [C-04.5-38, C-04.5-39, C-05.3-03, '§18:2731-2736']
   relation: refined
-  note: Le contrat précise que toute modification incompatible incrémente version, domaines et ALPN (C-04.5-39).
+  basis_scope: subject
+  note: 'Le contrat précise que toute modification incompatible incrémente version, domaines et ALPN (C-04.5-39). Revue B05 : la basis traite la double pile, non le refus de version.'
 - id: A-V4-45
   adr_lines: [195, 198]
   quote: La v3 et la v4 utilisent des ALPN distincts. Leur déploiement exige donc une
@@ -441,15 +526,18 @@ decisions:
   basis: 'aucune : migration v3 vers v4 sans objet en v5 ; l.846-849 impose le ré-enrôlement du parc'
   contract: []
   relation: n/a
+  basis_scope: none
 - id: A-V4-46
   adr_lines: [202, 203]
   quote: En mode ML-KEM, Orion génère une paire éphémère, envoie `kpub`, conserve
   topic: derivation
   summary: En ML-KEM, Orion génère une paire éphémère, envoie kpub ; Helios encapsule et renvoie le ciphertext ; les deux dérivent le PSK.
-  status_v5: in-force
-  basis: 'l.955-956 : « ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres, le rejet de KMAC »'
+  status_v5: unclear
+  basis: 'l.955-956 : ML-KEM-1024 et HKDF-SHA-512 « avec leur justification de paramètres » (algorithme, non le déroulé)'
   contract: [C-09.2-02, C-09.2-03, C-09.2-04, C-09.2-05, C-09.2-06]
   relation: same
+  basis_scope: subject
+  note: 'Revue B05 : le déroulé (paire éphémère, kpub, encapsulation) n''est pas repris en tant que tel.'
 - id: A-V4-47
   adr_lines: [207, 207]
   quote: sel = identifiant de transaction ‖ nonce client ‖ nonce gateway
@@ -460,26 +548,42 @@ decisions:
   basis: 'l.818-819 : challenge couvert « par le sel HKDF »'
   contract: [C-10.1-01, C-10.2-01]
   relation: n/a
-  note: 'Le contrat : salt = C ‖ T ‖ N_O ‖ N_H (l.1458, 80 octets), info avec `SN` (server_name) en plus (l.1469-1476). L''ADR amendé dit seulement que le challenge entre dans le sel, sans ordre ni `server_name`.'
-- id: A-V4-48
-  adr_lines: [218, 220]
+  basis_scope: subject
+  partial: true
+  note: 'Le contrat : salt = C ‖ T ‖ N_O ‖ N_H (l.1458, 80 octets), info avec `SN` (server_name) en plus (l.1469-1476). L''ADR amendé dit seulement que le challenge entre dans le sel, sans ordre ni `server_name`. Le salt est remplacé (l.818-819). Pour `info`, voir V-11 et A-V4-48b : l''ADR l.213-214 préfixe les clés WireGuard de leur longueur, le contrat l.1475-1476 écrit `K_O:32 || K_H:32` sans préfixe.'
+- id: A-V4-48a
+  adr_lines: [218, 219]
   quote: Lier ces éléments rend inutilisable un ciphertext rejoué, destiné à un autre
   topic: derivation
-  summary: La liaison de la transaction, des deux clés WireGuard, du mode et de l'instant rend inutilisable un ciphertext rejoué, détourné ou réémis ; les clés WireGuard sont préfixées de leur longueur.
+  summary: La liaison de la transaction, des deux clés WireGuard, du mode et de l'instant rend inutilisable un ciphertext rejoué, détourné ou réémis.
   status_v5: unclear
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-10.2-03, C-10.1-04, C-10.2-12]
   relation: refined
-  note: Le contrat ajoute le challenge et le server_name à la dérivation et exclut le ciphertext de `info` (C-10.2-12).
+  basis_scope: none
+  note: L'amendement l.913-915 (clés WireGuard dans le HKDF) en confirme la substance (cf. A-V4-117). scindée après revue B05.
+- id: A-V4-48b
+  adr_lines: [219, 221]
+  quote: 'WireGuard sont préfixées de leur longueur : aucun décalage de frontière entre'
+  topic: derivation
+  summary: 'Les deux clés WireGuard sont préfixées de leur longueur dans `info` : aucun décalage de frontière.'
+  status_v5: unclear
+  basis: 'aucune explicite : l.913-915 (« forme binaire de 32 octets dans les signatures et le HKDF ») lit dans le sens du contrat sans retirer le préfixe'
+  contract: [C-10.2-01, C-10.2-03, C-08-28]
+  relation: diverges
+  basis_scope: none
+  note: 'Voir V-11 (divergence manquée par la première version). ADR l.213-214 et l.219-220 : `len(clé WG client) ‖ clé WireGuard client ‖ len(clé WG gateway) ‖ clé WireGuard gateway`, « préfixées de leur longueur » ; contrat l.1475-1476 : `K_O:32 || K_H:32`, et l.1481-1482 : seuls les champs de longueur variable (`SN`) sont préfixés. La sortie HKDF diffère octet pour octet. scindée après revue B05.'
 - id: A-V4-49
   adr_lines: [222, 222]
   quote: '**jamais** écrit sur disque, d''aucun côté.'
   topic: persistence
-  summary: Le PSK fait 32 octets et n'est jamais écrit sur disque, d'aucun côté.
+  summary: Le PSK négocié n'est jamais écrit sur disque, d'aucun côté.
   status_v5: in-force
   basis: 'l.991-992 : « Les PSK négociés ne sont pas persistés — c''est voulu »'
   contract: [C-10.2-14, C-12.5-01]
   relation: same
+  basis_scope: detail
+  note: 'Revue B05 : « 32 octets » retiré du résumé (non porté par la basis ; la taille est donnée par le contrat C-04.2-10).'
 - id: A-V4-50
   adr_lines: [226, 231]
   quote: '**ML-KEM-1024** (catégorie NIST 5) plutôt que 768 (catégorie 3). Ce que ce KEM'
@@ -489,6 +593,7 @@ decisions:
   basis: 'l.955-956 : « ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres, le rejet de KMAC »'
   contract: [C-04.2-01, C-04.2-02, C-04.2-03, C-04.2-04]
   relation: same
+  basis_scope: detail
 - id: A-V4-51
   adr_lines: [234, 238]
   quote: '**HKDF-SHA-512** plutôt que SHA-256. L''argument n''est pas que SHA-256 serait'
@@ -497,7 +602,9 @@ decisions:
   status_v5: in-force
   basis: 'l.955-956 : « ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres, le rejet de KMAC »'
   contract: [C-04.2-09, C-04.2-10, C-10.1-02]
-  relation: same
+  relation: refined
+  basis_scope: detail
+  note: La justification (ne pas faire de la dérivation le plafond du protocole) n'est pas reprise par le contrat, qui fixe seulement HKDF-SHA-512 (C-04.2-09).
 - id: A-V4-52
   adr_lines: [244, 244]
   quote: catégories du protocole de négociation ; il ne rend pas le tunnel plus fort.
@@ -507,7 +614,8 @@ decisions:
   basis: 'l.955-956 : « ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres, le rejet de KMAC »'
   contract: []
   relation: absent
-  note: 'Non trouvé dans les clauses consultées (recherche du motif BLAKE2 : aucune occurrence) ; C-04.4-01 traite des catégories mais pas du plafond du tunnel.'
+  basis_scope: detail
+  note: 'Non trouvé dans les clauses consultées (recherche du motif BLAKE2 : aucune occurrence) ; C-04.4-01 traite des catégories mais pas du plafond du tunnel. Revue B05 : conservé `in-force` ; contesté (voir la section des constats contestés de AUD-02.md) : le paragraphe l.241-244 appartient à la section Choix des paramètres (l.224), dont l.955-956 reprend « leur justification de paramètres ».'
 - id: A-V4-53
   adr_lines: [246, 255]
   quote: '**KMAC256 a été étudié et écarté.** L''idée — réutiliser le cœur Keccak déjà'
@@ -517,16 +625,30 @@ decisions:
   basis: 'l.956 : « le rejet de KMAC »'
   contract: []
   relation: absent
+  basis_scope: detail
   note: 'Non trouvé dans les clauses consultées (recherche du motif KMAC : aucune occurrence).'
-- id: A-V4-54
+- id: A-V4-54a
   adr_lines: [260, 263]
   quote: La requête porte un horodatage Unix signé et lié à la dérivation. Helios refuse
   topic: anti-replay
-  summary: La requête porte un horodatage Unix signé lié à la dérivation ; Helios refuse au-delà de 30 s de dérive, dans les deux sens, avant toute vérification de signature.
+  summary: La requête porte un horodatage Unix signé lié à la dérivation ; Helios le contrôle avant toute vérification de signature.
   status_v5: in-force
   basis: 'l.829-832 : l''horodatage signé devient un contrôle secondaire qui écarte les requêtes retardées avant toute cryptographie'
-  contract: [C-07.1-11, C-04.5-01, C-10.2-09, C-10.2-10, '§13:2253-2255']
+  contract: [C-07.1-11, C-10.2-09, C-10.2-10, '§13:2253-2255']
   relation: same
+  basis_scope: detail
+  note: scindée après revue B05.
+- id: A-V4-54b
+  adr_lines: [261, 262]
+  quote: au-delà de trente secondes de dérive, dans les deux sens, **avant** toute
+  topic: anti-replay
+  summary: Dérive maximale de 30 secondes, dans les deux sens.
+  status_v5: unclear
+  basis: 'aucune : l.829-832 ne chiffre pas la fenêtre'
+  contract: [C-04.5-01, C-07.1-11]
+  relation: same
+  basis_scope: none
+  note: Valeur identique dans le contrat (±30 s). scindée après revue B05.
 - id: A-V4-55
   adr_lines: [270, 271]
   quote: un challenge supplémentaire ou un compteur persistant ; ce coût n'est pas
@@ -537,16 +659,29 @@ decisions:
   basis: 'l.816 : « Ce refus est levé. »'
   contract: [C-06.1-01, C-06.1-02]
   relation: n/a
-- id: A-V4-56
-  adr_lines: [275, 277]
+  basis_scope: detail
+- id: A-V4-56a
+  adr_lines: [274, 275]
   quote: l'horloge dérive reçoit un message interne qui **nomme l'horloge** ; la
   topic: anti-replay
-  summary: Un poste dont l'horloge dérive reçoit un message interne qui nomme l'horloge ; la frontière publique garde une erreur grossière.
+  summary: Un poste dont l'horloge dérive reçoit un message interne qui nomme l'horloge.
   status_v5: in-force
   basis: 'l.830-831 : l''horodatage « nomme une horloge dérivée »'
-  contract: ['§17.2:2701-2704', C-05.3-02, C-05.3-06]
+  contract: ['§17.2:2703-2704']
   relation: same
-  note: La phrase « Une requête venue du futur est refusée aussi » (l.273) n'est pas reprise isolément ; le contrat borne la dérive à ±30 s (C-04.5-01).
+  basis_scope: detail
+  note: La phrase « Une requête venue du futur est refusée aussi » (l.273) n'est pas reprise isolément ; le contrat borne la dérive à ±30 s (C-04.5-01). scindée après revue B05.
+- id: A-V4-56b
+  adr_lines: [276, 277]
+  quote: frontière publique conserve néanmoins une erreur grossière afin de ne pas
+  topic: anti-replay
+  summary: La frontière publique conserve une erreur grossière afin de ne pas faire du port un oracle d'admission.
+  status_v5: unclear
+  basis: 'aucune : l.830-831 ne parle que du message interne'
+  contract: [C-05.3-02, C-05.3-06, C-05.3-07]
+  relation: refined
+  basis_scope: none
+  note: Le contrat fixe trois codes publics (§5.3) ; voir AUD-01 B03 §4 points 3, 5 et 6. scindée après revue B05.
 - id: A-V4-57
   adr_lines: [279, 280]
   quote: La v4 inclut l'horodatage après le nonce client dans la sérialisation ML-DSA.
@@ -556,16 +691,29 @@ decisions:
   basis: 'aucune : description de l''ordre d''octets v4 ; le format v5 est celui du contrat'
   contract: [C-08.2-01]
   relation: n/a
-- id: A-V4-58
-  adr_lines: [319, 322]
+  basis_scope: none
+- id: A-V4-58a
+  adr_lines: [319, 320]
   quote: 1. **Préfiltrage public.** QUIC impose un Retry tant que l'adresse source
   topic: transport
-  summary: QUIC impose un Retry tant que l'adresse n'est pas validée, puis limite de huit handshakes par minute et par adresse, puis limite globale de 128 négociations, puis le handshake mTLS.
+  summary: QUIC impose un Retry tant que l'adresse source n'est pas validée ; les limites de source s'appliquent ensuite.
   status_v5: in-force
   basis: 'l.958 : « la validation d''adresse QUIC et les limites de source »'
   contract: [C-04.5-05, C-04.5-07, C-04.5-33, '§13:2224-2229']
   relation: refined
-  note: Même ordre que le contrat. Le contrat ajoute la clé /64 pour IPv6 (aussi l.909-910), la limite par identité admise (8 par 60 s) et la durée absolue de 90 s.
+  basis_scope: subject
+  note: Même ordre que le contrat. Le contrat ajoute la clé /64 pour IPv6 (aussi l.909-910), la limite par identité admise (8 par 60 s) et la durée absolue de 90 s. scindée après revue B05.
+- id: A-V4-58b
+  adr_lines: [320, 322]
+  quote: de huit handshakes par minute et par adresse, puis la limite globale de
+  topic: transport
+  summary: Huit handshakes par minute et par adresse, puis 128 négociations actives, puis le handshake mTLS.
+  status_v5: unclear
+  basis: 'aucune : l.958 nomme « les limites de source » sans les chiffrer ; l.804-806 nomme 128'
+  contract: [C-04.5-05, C-04.5-07, C-04.5-33]
+  relation: same
+  basis_scope: none
+  note: Valeurs reprises par le contrat (8 par 60 s, 128). Même ordre que §13 Étape 2. scindée après revue B05.
 - id: A-V4-59
   adr_lines: [325, 327]
   quote: '`classic`, une empreinte SHA-256 en `static_psk`, une `kpub` éphémère en'
@@ -575,6 +723,7 @@ decisions:
   basis: aucune pour le matériel `static_psk` ; la partie `classic` est remplacée par l.925-929
   contract: [C-07.1-13, C-07.1-23, C-07.1-24]
   relation: diverges
+  basis_scope: none
   note: Voir V-01 (empreinte SHA-256 face à `static_psk_commitment`, C-07.1-13). La partie `classic` est remplacée par l'amendement (le mode n'existe plus au filaire).
 - id: A-V4-60
   adr_lines: [330, 332]
@@ -584,8 +733,9 @@ decisions:
   status_v5: unclear
   basis: 'aucune : liste d''étapes v4 non reprise par les amendements (l.829-832 ne change que le rôle du cache et de l''horodatage)'
   contract: ['§13:2250-2264']
-  relation: diverges
-  note: 'Voir V-05. L''ADR (l.329-332) place la vérification du certificat PQ avant l''horloge et le plancher après la signature ; le contrat (l.2250-2264) place l''horodatage au rang 2, le plancher au rang 6, le certificat PQ au rang 7, la signature au rang 9. Réserve : l''ADR ne dit pas que cette énumération est un ordre normatif, et sa propre phrase l.260-263 (horodatage « avant toute vérification de signature ») est compatible avec le rang 2 du contrat ; la divergence porte surtout sur le rang du plancher (après la signature dans l''ADR, avant elle dans le contrat).'
+  relation: refined
+  basis_scope: none
+  note: 'Voir V-05. L''ADR (l.329-332) place la vérification du certificat PQ avant l''horloge et le plancher après la signature ; le contrat (l.2250-2264) place l''horodatage au rang 2, le plancher au rang 6, le certificat PQ au rang 7, la signature au rang 9. Réserve : l''ADR ne dit pas que cette énumération est un ordre normatif, et sa propre phrase l.260-263 (horodatage « avant toute vérification de signature ») est compatible avec le rang 2 du contrat ; la divergence porte surtout sur le rang du plancher (après la signature dans l''ADR, avant elle dans le contrat). Revue B05 : relation ramenée de `diverges` à `refined` (V-05) : l''ADR n''énonce pas son énumération comme un ordre normatif.'
 - id: A-V4-61
   adr_lines: [334, 337]
   quote: retrouve la valeur locale dont l'empreinte correspond en temps constant ;
@@ -595,6 +745,7 @@ decisions:
   basis: aucune pour la comparaison d'empreinte ; la partie `classic` est remplacée par l.925-929
   contract: [C-09.1-11, C-09.1-16, '§13:2280-2280']
   relation: diverges
+  basis_scope: none
   note: 'Voir V-01 : le contrat : « retrouver le PSK dont l''engagement correspond, en temps constant » (l.2280). Le slot précédent en mémoire est repris (C-13-62).'
 - id: A-V4-62
   adr_lines: [338, 342]
@@ -603,30 +754,55 @@ decisions:
   summary: Helios prépare la réponse, demande la pose au plan de données et attend l'acquittement ; la réponse ne part qu'après ce succès ; aucune valeur négociée n'est persistée.
   status_v5: in-force
   basis: 'l.956-957 : « la pose gateway avant annonce »'
-  contract: [C-13-64, C-13-66, C-13-67, C-13-68, '§17.1:2674']
+  contract: [C-13-64, C-13-66, C-13-67, C-13-68, C-12.5-01, '§17.1:2674']
   relation: same
+  basis_scope: detail
   note: Le contrat ne fixe pas, aux étapes 5 et 6 (l.2276-2296), le moment de la signature de la réponse par rapport à la pose.
-- id: A-V4-63
-  adr_lines: [342, 345]
+- id: A-V4-63a
+  adr_lines: [342, 342]
   quote: 6. **Pose Orion.** Orion vérifie le certificat PQ gateway auto-signé et épinglé,
   topic: sequence
-  summary: Orion vérifie le certificat PQ gateway auto-signé et épinglé, le nom, la clé, la signature, la transaction et le mode, décapsule, reconfigure le backend et marque preshared_key_is_negotiated.
+  summary: Orion vérifie le certificat PQ gateway auto-signé et épinglé.
   status_v5: superseded
   superseded_by: A-AM1-46
   basis: 'l.937-938 : la leaf gateway n''est plus auto-signée'
-  contract: [C-13-69, C-13-70, C-13-71, '§13:2314-2316']
+  contract: [C-13-70, C-13-71, C-03.4-18]
   relation: n/a
-  note: Seul « auto-signé » est remplacé ; le marquage `preshared_key_is_negotiated` est repris par le contrat (l.2315).
-- id: A-V4-64
-  adr_lines: [347, 349]
+  basis_scope: detail
+  note: 'Seul « auto-signé » est remplacé (l.937-938) : la vérification contre la CA épinglée subsiste (C-13-70). scindée après revue B05.'
+- id: A-V4-63b
+  adr_lines: [343, 346]
+  quote: le nom, la clé WireGuard, la signature, la transaction et le mode. Il
+  topic: sequence
+  summary: Orion vérifie le nom, la clé WireGuard, la signature, la transaction et le mode ; il décapsule, reconfigure le backend avec le même slot et marque preshared_key_is_negotiated.
+  status_v5: unclear
+  basis: 'aucune : seul « auto-signé » est visé par l.937-938'
+  contract: [C-13-69, C-13-72, C-13-77, '§13:2314-2316']
+  relation: same
+  basis_scope: none
+  note: Repris par le contrat §13 Étape 7. scindée après revue B05.
+- id: A-V4-64a
+  adr_lines: [347, 348]
   quote: 7. **Preuve par le plan de données.** Orion ne confirme pas sur la seule foi des
   topic: sequence
-  summary: Orion interroge le backend toutes les 250 ms et exige un handshake WireGuard plus récent que la pose, dans la fenêtre de 45 s.
+  summary: 'Orion ne confirme pas sur la seule foi des calculs : il exige une progression de handshake observée par son backend.'
   status_v5: in-force
   basis: 'l.892-894 : preuve WireGuard bilatérale, Orion confirme après une progression observée par son backend'
   contract: [C-13-85, C-13-86, C-13-87, C-12.3-64]
   relation: refined
-  note: 'Le contrat remplace « un handshake WireGuard plus récent que la pose » par une séquence d''observation strictement supérieure (C-11.2-15) et ajoute l''observation côté gateway ; 250 ms est repris (l.2324-2325). Ambiguïtés : AUD-01 B04a §4 point 7.'
+  basis_scope: subject
+  note: 'Le contrat remplace « un handshake WireGuard plus récent que la pose » par une séquence d''observation strictement supérieure (C-11.2-15) et ajoute l''observation côté gateway ; 250 ms est repris (l.2324-2325). Ambiguïtés : AUD-01 B04a §4 point 7. scindée après revue B05.'
+- id: A-V4-64b
+  adr_lines: [348, 349]
+  quote: 'calculs : il interroge le backend toutes les 250 ms et exige un handshake'
+  topic: sequence
+  summary: Orion interroge le backend toutes les 250 ms et exige un handshake WireGuard plus récent que la pose, dans la fenêtre de 45 s.
+  status_v5: unclear
+  basis: 'aucune : l.892-894 ne reprend ni 250 ms, ni 45 s, ni « plus récent que la pose » (le contrat parle d''une séquence d''observation strictement supérieure)'
+  contract: [C-13-86, C-11.2-15, C-04.5-12]
+  relation: refined
+  basis_scope: none
+  note: Le contrat reprend 250 ms (l.2324-2325) et remplace « plus récent que la pose » par une séquence strictement supérieure (C-11.2-15) ; ambiguïtés AUD-01 B04a §4 point 7. scindée après revue B05.
 - id: A-V4-65
   adr_lines: [350, 354]
   quote: 8. **Commit bilatéral.** Orion signe la confirmation. Helios la vérifie, élève
@@ -636,7 +812,8 @@ decisions:
   basis: 'aucune : l.994-998 (« La perte du commit est tolérée, pas empêchée ») contredit implicitement le rollback sur ACK non livré, sans le dire'
   contract: [C-11-01, C-11-02, C-11.1-48, C-11.1-49, C-11.2-07, C-13-95]
   relation: diverges
-  note: 'Voir V-07 et V-09. Contrat l.1516-1517 : « Le commit signé est le point de non-retour. Il n''existe aucun rollback après son émission. » ; l.1580-1582 : données de restauration détruites « au moment où le commit est signé, et non après une livraison » ; l.1511-1514 décrit ce modèle comme celui de la v4.'
+  basis_scope: none
+  note: 'Voir V-07 et V-09. Contrat l.1516-1517 : « Le commit signé est le point de non-retour. Il n''existe aucun rollback après son émission. » ; l.1580-1582 : données de restauration détruites « au moment où le commit est signé, et non après une livraison » ; l.1511-1514 décrit ce modèle comme celui de la v4. Nature (V-07) : le contrat nomme lui-même cette sémantique « v4 » (l.1511-1514) ; l.994-998 (en vigueur) s''accorde avec le contrat : disposition v4 non reprise, non divergence ADR en vigueur / contrat.'
 - id: A-V4-66
   adr_lines: [355, 356]
   quote: 9. **Vivacité.** Le flux applicatif est fini, mais la connexion QUIC reste
@@ -647,6 +824,7 @@ decisions:
   basis: 'l.763-764 : « Ce choix est abandonné »'
   contract: [C-12.1-01]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-67
   adr_lines: [359, 362]
   quote: 'La pose gateway de l''étape 5 précède la réponse : un PSK annoncé mais non posé'
@@ -656,6 +834,7 @@ decisions:
   basis: 'l.956-957 : « la pose gateway avant annonce »'
   contract: [C-13-66, C-13-67, C-13-68, '§17.1:2674']
   relation: same
+  basis_scope: detail
 - id: A-V4-68
   adr_lines: [364, 366]
   quote: Si la session QUIC se ferme, si le handshake n'arrive pas dans le délai, si la
@@ -665,6 +844,7 @@ decisions:
   basis: 'aucune : seule la cause « ACK non livré » est implicitement contredite par l.994-998 ; le reste n''est ni confirmé ni remplacé'
   contract: [C-11.3-01, C-11.3-04, C-11.3-05, C-11.3-09, C-11.2-24]
   relation: diverges
+  basis_scope: none
   note: Voir V-07. Les causes avant commit coïncident avec C-11.3-02 à -11 ; la cause « ACK ne peut pas être livré » n'existe plus (aucune restauration après signature, C-11.2-24, l.1616-1617).
 - id: A-V4-69
   adr_lines: [377, 379]
@@ -674,8 +854,9 @@ decisions:
   status_v5: unclear
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-11.4-06, C-11.4-07, C-11.4-08, C-12.5-17, C-12.5-22]
-  relation: same
-  note: 'Le contrat porte aussi onze secondes pour la boucle de §12.5 (l.2159-2162) : AUD-01 B04a §4 point 1 ; question ouverte Q-02.'
+  relation: refined
+  basis_scope: none
+  note: 'Le contrat porte deux valeurs : deux secondes en §11.4 (l.1660-1661) et, pour la boucle de §12.5, onze secondes (« L''espacement n''est pas celui de deux secondes que cette section nommait à l''origine », l.2158-2162). Revue B05 : `same` corrigé en `refined` ; AUD-01 B04a §4 point 1 ; question ouverte Q-02.'
 - id: A-V4-70
   adr_lines: [383, 385]
   quote: rattrapera vraisemblablement pas non plus. Le code réessaie désormais aussi la
@@ -685,6 +866,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-11.4-06, C-12.5-17]
   relation: refined
+  basis_scope: none
   note: Le contrat parle de « trois négociations complètes » sans distinguer les échecs de préparation.
 - id: A-V4-71
   adr_lines: [390, 393]
@@ -695,6 +877,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-11.4-03, C-11.4-04, C-11.4-05, '§17.1:2682']
   relation: same
+  basis_scope: none
 - id: A-V4-72
   adr_lines: [410, 410]
   quote: 'Vivante --> Liberee: lien QUIC fermé'
@@ -705,6 +888,7 @@ decisions:
   basis: 'l.763-766 : plus de libération déclenchée par la fermeture'
   contract: [C-12.1-07]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-73
   adr_lines: [424, 425]
   quote: elle est authentifiée, elle est déjà là, et **sa fermeture est un signal**. Elle
@@ -715,6 +899,7 @@ decisions:
   basis: 'l.763-764 : « Ce choix est abandonné »'
   contract: [C-12.1-01, C-12.1-04]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-74
   adr_lines: [427, 428]
   quote: '- Orion se déconnecte explicitement → il ferme QUIC avant de démonter'
@@ -725,6 +910,7 @@ decisions:
   basis: 'l.1044-1048 : le `release` passe dans le tunnel avant VpnBackend::down()'
   contract: [C-07.5-04, C-12.2-18]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-75
   adr_lines: [429, 430]
   quote: '- Orion s''arrête brutalement ou le chemin disparaît → aucun message d''adieu'
@@ -735,6 +921,7 @@ decisions:
   basis: 'l.792-794 : récupération à 300 s d''âge de handshake'
   contract: [C-12.4-07, C-07.5-41]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-76
   adr_lines: [432, 434]
   quote: '- Helios s''arrête ou le réseau coupe le lien → Orion le journalise. Le tunnel'
@@ -745,6 +932,7 @@ decisions:
   basis: 'l.785-794 : le signal est reconstruit sur le plan de données (renégociation Orion à 150 s)'
   contract: [C-12.5-13, C-12.5-10]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-77
   adr_lines: [436, 437]
   quote: 'Libérer le slot ne crée pas de repli : le prochain `connect` repasse par la'
@@ -752,8 +940,10 @@ decisions:
   summary: 'Libérer le slot ne crée pas de repli : le prochain connect repasse par la négociation imposée par le profil et le plancher.'
   status_v5: unclear
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
-  contract: [C-12.3-42, C-14-15]
-  relation: same
+  contract: []
+  relation: absent
+  basis_scope: none
+  note: 'Non trouvé dans les clauses consultées : C-12.3-42 (retrait au-delà de 100 % puis négociation publique) et C-14-15 ne portent pas la règle selon laquelle le prochain connect repasse par la négociation imposée par le profil et le plancher. Revue B05 : `same` corrigé.'
 - id: A-V4-78
   adr_lines: [438, 439]
   quote: 'inattendue du lien ne déclenche pas aujourd''hui de reconnexion automatique :'
@@ -764,6 +954,7 @@ decisions:
   basis: 'l.792-794 : « Orion renégocie à 150 secondes d''âge »'
   contract: [C-12.5-13, C-12.5-17]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-79
   adr_lines: [443, 445]
   quote: Cette règle vaut aussi pour `static_psk`. Le lien QUIC représente une
@@ -774,6 +965,7 @@ decisions:
   basis: 'l.763-766 et l.780 : « Le PSK statique reste gouverné par la configuration »'
   contract: [C-12.2-02, C-07.5-03]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-80
   adr_lines: [448, 451]
   quote: Le lien ne transporte plus de message applicatif après le commit. Sans trafic,
@@ -784,6 +976,7 @@ decisions:
   basis: 'l.764-766 : keep-alives de 10 s et délai de 35 s disparaissent'
   contract: [C-12.1-05, C-12.1-06, C-04.5-20, C-04.5-21]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-81
   adr_lines: [454, 457]
   quote: La découverte de MTU est désactivée et la taille UDP est épinglée à 1200
@@ -793,6 +986,7 @@ decisions:
   basis: 'l.959 : « les 1200 octets de datagramme et la découverte de MTU désactivée »'
   contract: [C-04.1-13, C-04.1-14, C-04.1-27, C-04.1-28, C-04.1-29]
   relation: same
+  basis_scope: detail
 - id: A-V4-82
   adr_lines: [460, 462]
   quote: 'Le permis de concurrence est relâché **avant** l''attente de fermeture : la'
@@ -803,6 +997,7 @@ decisions:
   basis: 'l.804-806 : la limite de 128 redevient « un plafond de négociations »'
   contract: [C-04.5-34, C-04.5-31]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-83
   adr_lines: [466, 467]
   quote: 'L''ordre des modes est monotone : `classic < static_psk < ml_kem`. Chaque pair'
@@ -813,7 +1008,9 @@ decisions:
   basis: 'l.925-929 : classic n''existe pas dans le protocole v5'
   contract: [C-14-01, C-09-06]
   relation: n/a
-  note: 'Le contrat : static_psk < ml_kem (C-14-01, l.2342-2346).'
+  basis_scope: subject
+  partial: true
+  note: 'Le contrat : static_psk < ml_kem (C-14-01, l.2342-2346). Survit : le plancher monotone (l.957) ; seul `classic` disparaît de l''ordre.'
 - id: A-V4-84
   adr_lines: [467, 467]
   quote: Helios et chaque profil Orion portent un `minimum_key_negotiation_mode`.
@@ -823,6 +1020,7 @@ decisions:
   basis: 'l.957 : « le plancher anti-downgrade monotone des deux côtés »'
   contract: [C-14-02, C-14-03, C-14-13]
   relation: same
+  basis_scope: detail
   note: Le contrat précise que seule la variante HeliosKeyNegotiation porte le plancher (C-14-13), cohérent avec l.961-963.
 - id: A-V4-85
   adr_lines: [469, 470]
@@ -833,6 +1031,7 @@ decisions:
   basis: 'l.957 : plancher monotone des deux côtés'
   contract: [C-14-04, C-14-05, C-14-06]
   relation: same
+  basis_scope: detail
   note: Le contrat fixe le code public `rejected` (C-14-04, l.2352-2354).
 - id: A-V4-86
   adr_lines: [471, 471]
@@ -843,6 +1042,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-14-23, C-14-24, C-14-25, C-09.1-17]
   relation: refined
+  basis_scope: none
   note: 'Le contrat généralise : toute nouvelle admission reçoit ml_kem « sans exception » et une admission sans certificat PQ est refusée (l.2381-2384).'
 - id: A-V4-87
   adr_lines: [472, 472]
@@ -853,16 +1053,19 @@ decisions:
   basis: 'l.894-897 : une identité volée ne peut jamais « relever le plancher » ; l.957'
   contract: [C-14-07, C-14-08, C-11.2-05, C-11.2-06, C-11.2-28]
   relation: same
+  basis_scope: detail
   note: 'Le contrat place l''élévation et la persistance avant la signature du commit (l.1593-1594, 1622) : AUD-01 B04a §4 point 11.'
 - id: A-V4-88
   adr_lines: [473, 474]
   quote: '- Le hot-reload refuse de recopier un plancher inférieur depuis la vue'
   topic: floor
   summary: Le hot-reload refuse de recopier un plancher inférieur depuis la vue expurgée de l'API.
-  status_v5: in-force
-  basis: 'l.957 : plancher monotone ; l.901 : le hot-reload passe par le sérialiseur'
+  status_v5: unclear
+  basis: 'l.957 : plancher anti-downgrade monotone des deux côtés ; l.901 : le hot-reload passe par le sérialiseur (ne nomme pas la règle du hot-reload)'
   contract: [C-14-09, C-14-10, C-11.1-44, C-11.1-45]
   relation: same
+  basis_scope: subject
+  note: 'Revue B05 : la règle propre au hot-reload n''est pas reprise.'
 - id: A-V4-89
   adr_lines: [476, 479]
   quote: Un pair peut donc passer de classique à statique puis à ML-KEM, jamais dans
@@ -872,6 +1075,7 @@ decisions:
   basis: aucune pour « y compris après redémarrage » ; la partie `classique` est remplacée par l.925-929
   contract: [C-14-09, C-14-11, C-14-12]
   relation: refined
+  basis_scope: none
   note: 'Le contrat ajoute qu''une baisse exige l''édition puis un redémarrage de heliosd « qui supprime l''état runtime plus fort » (l.2360-2362) ; tension sur la durabilité : AUD-01 B04a §4 point 11 ; question ouverte Q-08.'
 - id: A-V4-90
   adr_lines: [481, 484]
@@ -882,6 +1086,7 @@ decisions:
   basis: 'l.932-934 : la suppression du bloc de négociation d''un profil Helios est un downgrade refusé'
   contract: [C-14-14, C-14-15, C-14-16, C-14-17]
   relation: same
+  basis_scope: detail
 - id: A-V4-91
   adr_lines: [488, 489]
   quote: L'identité cliente — deux certificats et leurs deux clés privées — naît sur le
@@ -892,15 +1097,17 @@ decisions:
   basis: 'l.868-869 : « Ce modèle est abandonné. » ; les trois clés privées du client « naissent dans le stockage protégé du poste client »'
   contract: [C-15.1-08, C-15.1-09, C-15.1-10]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-92
   adr_lines: [492, 494]
   quote: 'Le Credential Manager a été écarté : il plafonne un secret à 2560 octets quand'
   topic: client-identity
   summary: Le Credential Manager est écarté (plafond de 2560 octets) ; DPAPI scelle l'identité, liée au compte et à une entropie propre.
   status_v5: unclear
-  basis: 'aucune : l''amendement parle de « stockage protégé » sans nommer DPAPI'
+  basis: 'aucune : l.863-864 cite DPAPI dans le modèle décrit, abandonné l.868 ; l.868-869 dit « stockage protégé » sans nommer de remplaçant ni écarter le Credential Manager'
   contract: ['§17.1:2684', '§20.2:3006-3009']
   relation: refined
+  basis_scope: none
   note: Le contrat cite DPAPI (l.2684, l.3008) mais ne reprend pas le choix contre le Credential Manager ; la taille de la clé privée ML-DSA passe de 4032 (ML-DSA-65) à 4896 octets (l.3006), au-dessus du plafond cité.
 - id: A-V4-93
   adr_lines: [496, 496]
@@ -911,7 +1118,8 @@ decisions:
   basis: 'aucune : l.868-874 abandonne le transport de l''identité mais ne dit pas si le profil porte un nom d''entrée'
   contract: ['§pré:145-146']
   relation: diverges
-  note: 'Voir V-08. Contrat l.145-146 : « l''identité scellée s''appelle `enrollment-<request_id>` : le document ne nomme aucune identité, et le profil n''en porte pas ». Ce passage du contrat est un « Choix d''implémentation » de l''amendement du 2026-10-23 (l.121-155, branche non fusionnée) ; l''ADR amendé ne dit pas si le profil porte un nom d''identité.'
+  basis_scope: none
+  note: 'Voir V-08. Contrat l.145-146 : « l''identité scellée s''appelle `enrollment-<request_id>` : le document ne nomme aucune identité, et le profil n''en porte pas ». Ce passage du contrat est un « Choix d''implémentation » de l''amendement du 2026-10-23 (l.121-155, branche non fusionnée) ; l''ADR amendé ne dit pas si le profil porte un nom d''identité. Nature : choix d''implémentation (l.121-155, branche non fusionnée) face à une disposition du §7 que l''amendement abandonne (l.868) ; non divergence de spécification.'
 - id: A-V4-94
   adr_lines: [497, 499]
   quote: transporte l'identité une seule fois dans un champ `key_negotiation_identity`
@@ -922,17 +1130,30 @@ decisions:
   basis: 'l.872-874 : « un document qui n''est plus un secret »'
   contract: [C-15.2-79, C-15.2-80]
   relation: n/a
-- id: A-V4-95
-  adr_lines: [501, 506]
+  basis_scope: detail
+- id: A-V4-95a
+  adr_lines: [501, 502]
   quote: Une invitation créée avec `enroll --public-key` ne transporte pas la clé
   topic: enrollment
-  summary: Une invitation `enroll --public-key` ne transporte pas la clé privée WireGuard ; à l'import Orion cherche un profil local dont la clé publique est la clé admise ; le nom ne participe jamais ; sans correspondance le brouillon reste non connectable.
+  summary: Une invitation créée avec enroll --public-key ne transporte pas la clé privée WireGuard ; Orion cherche un profil local dont la clé publique dérivée est la clé admise.
   status_v5: superseded
   superseded_by: A-AM1-23
   basis: 'l.870-874 : nouvelle invitation signée, ciblée, à usage unique'
   contract: [C-15.2-83, C-15.2-84, C-15.2-85, C-15.2-86, C-15.2-87, C-15.2-88]
   relation: n/a
-  note: Le mécanisme d'invitation est remplacé, mais la règle de correspondance par les clés et non par le nom est reprise par le contrat (C-15.2-87, -88).
+  basis_scope: detail
+  note: 'Mécanisme remplacé : les clés naissent chez le client (l.868-869). scindée après revue B05.'
+- id: A-V4-95b
+  adr_lines: [504, 506]
+  quote: client. Le nom du profil ne participe jamais à cette correspondance. Si aucune
+  topic: enrollment
+  summary: Le nom du profil ne participe jamais à la correspondance ; sans clé locale correspondante, le brouillon reste affiché, nomme la clé attendue et reste non connectable.
+  status_v5: unclear
+  basis: 'aucune : aucune phrase d''amendement ne remplace cette règle ; le contrat la reprend'
+  contract: [C-15.2-85, C-15.2-86, C-15.2-87, C-15.2-88, '§19:2795']
+  relation: same
+  basis_scope: none
+  note: Règle de correspondance par les clés et non par le nom reprise par le contrat. scindée après revue B05.
 - id: A-V4-96
   adr_lines: [510, 511]
   quote: Le client à enrôler n'a pas besoin d'avoir déjà monté WireGuard. Deux chemins
@@ -943,6 +1164,7 @@ decisions:
   basis: 'l.868-874 : modèle d''enrôlement abandonné'
   contract: [C-15.2-01, C-15.2-10]
   relation: n/a
+  basis_scope: detail
   note: Le contrat (l.116-119) dit que l'ancienne CLI `helios enroll` est retirée.
 - id: A-V4-97
   adr_lines: [536, 544]
@@ -954,16 +1176,18 @@ decisions:
   basis: 'l.868-874 : modèle d''enrôlement abandonné'
   contract: [C-15.2-07, C-15.2-11]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-98
   adr_lines: [544, 551]
   quote: '**Chemin d''amorçage hors API.** L''API vit derrière `admin_iface`; le tout'
   topic: enrollment
   summary: 'Chemin d''amorçage : matériel public copié par SSH, admission locale par heliosd peer add, relecture obligatoire de l''identité avec --client-pki-dir.'
-  status_v5: superseded
-  superseded_by: A-AM1-23
-  basis: 'l.868-874 : modèle d''enrôlement abandonné'
+  status_v5: unclear
+  basis: 'aucune : aucune phrase d''amendement ne vise l''amorçage hors API (SSH, heliosd peer add) ; l.868-874 abandonne le document secret'
   contract: [C-15.2-07, C-15.4-04]
-  relation: n/a
+  relation: refined
+  basis_scope: none
+  note: 'Revue B05 : remplacement déduit, non fondé. Le contrat garde l''admission par `heliosd peer add` (C-15.2-07).'
 - id: A-V4-99
   adr_lines: [557, 562]
   quote: 5. place séparément dans `key_negotiation_identity` les certificats et clés
@@ -974,6 +1198,7 @@ decisions:
   basis: 'l.872-874 : le document n''est plus un secret ; l.868-869 : les clés privées ne quittent pas le poste client'
   contract: [C-15.2-79, C-15.2-81, C-15.2-24]
   relation: n/a
+  basis_scope: detail
   note: Le `0600` est conservé « par prudence » (C-15.2-81) ; le plancher initial devient `minimum_mode = ml_kem` (C-15.2-24).
 - id: A-V4-100
   adr_lines: [565, 566]
@@ -984,6 +1209,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: ['§19:2805-2807', C-15.2-24]
   relation: refined
+  basis_scope: none
   note: Le contrat dit que static_psk « reste un mode v5 explicite pour les déploiements qui possèdent déjà ce secret hors bande, mais aucune admission automatique ne le choisit » (l.2805-2807).
 - id: A-V4-101
   adr_lines: [567, 568]
@@ -995,24 +1221,51 @@ decisions:
   basis: 'l.872-874 : « un document qui n''est plus un secret »'
   contract: [C-15.2-80, C-15.2-82]
   relation: n/a
-- id: A-V4-102
+  basis_scope: detail
+- id: A-V4-102a
   adr_lines: [575, 575]
   quote: '| CA clientes TLS et ML-DSA privées | poste opérateur | hors gateway, sauvegarde opérateur |'
   topic: persistence
-  summary: Les CA clientes privées vivent sur le poste opérateur, hors gateway.
+  summary: La CA-PQ (ML-DSA) privée vit sur le poste opérateur, hors gateway.
   status_v5: in-force
   basis: 'l.937-939 : CA-PQ émet depuis le poste opérateur'
   contract: [C-03.4-14, C-03.4-17, C-15.4-12]
   relation: same
-- id: A-V4-103
+  basis_scope: detail
+  note: scindée après revue B05.
+- id: A-V4-102b
+  adr_lines: [575, 575]
+  quote: '| CA clientes TLS et ML-DSA privées | poste opérateur | hors gateway, sauvegarde opérateur |'
+  topic: persistence
+  summary: La CA cliente TLS privée vit sur le poste opérateur, hors gateway ; sauvegarde opérateur.
+  status_v5: unclear
+  basis: 'aucune : l.937-939 ne nomme que CA-PQ'
+  contract: [C-03.1-01, C-03.3-04]
+  relation: refined
+  basis_scope: none
+  note: Le contrat nomme la CA-TLS opérateur (l.450-456) sans dire où vit sa clé privée dans les clauses consultées. scindée après revue B05.
+- id: A-V4-103a
   adr_lines: [576, 576]
   quote: '| identité gateway TLS et ML-DSA privée | keystore scellé TPM | créée sur la gateway, descellée en mémoire au démarrage |'
   topic: persistence
-  summary: L'identité gateway TLS et ML-DSA privée est scellée au TPM, créée sur la gateway, descellée en mémoire au démarrage.
+  summary: La clé privée ML-DSA de la gateway est scellée au TPM, créée sur la gateway.
   status_v5: in-force
   basis: 'l.858-859 : « clé privée gateway de 4896 octets à sceller au TPM » ; l.937-938'
+  contract: [C-15.4-02, C-15.4-03, C-03.4-15, C-15.4-14]
+  relation: same
+  basis_scope: detail
+  note: scindée après revue B05.
+- id: A-V4-103b
+  adr_lines: [576, 576]
+  quote: '| identité gateway TLS et ML-DSA privée | keystore scellé TPM | créée sur la gateway, descellée en mémoire au démarrage |'
+  topic: persistence
+  summary: La clé privée TLS de la gateway est dans un keystore scellé TPM, descellée en mémoire au démarrage.
+  status_v5: unclear
+  basis: 'aucune : l.858-859 ne nomme que la clé ML-DSA'
   contract: [C-15.4-02, C-15.4-03, C-15.4-14, '§16:2638']
   relation: same
+  basis_scope: none
+  note: Le contrat scelle « les deux clés privées au TPM » (l.2605). scindée après revue B05.
 - id: A-V4-104
   adr_lines: [577, 577]
   quote: '| certificats gateway et CA clientes publiques | `/var/lib/helios` | publiables à l''outillage, jamais secrets |'
@@ -1022,6 +1275,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: 'Non trouvé dans les clauses consultées (recherche du motif var/lib/helios : aucune occurrence) ; C-15.4-01 dit seulement que init-key-negotiation lit les CA clientes publiques.'
 - id: A-V4-105
   adr_lines: [578, 578]
@@ -1032,6 +1286,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-14-09, C-14-10, C-03.3-07]
   relation: same
+  basis_scope: none
 - id: A-V4-106
   adr_lines: [579, 579]
   quote: '| profil Orion et nom de l''identité protégée | `profiles.toml` | aucune clé privée de négociation, aucun PSK négocié |'
@@ -1041,6 +1296,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: ['§pré:145-146', C-15.1-10]
   relation: diverges
+  basis_scope: none
   note: Voir V-08 pour « nom de l'identité protégée » ; « aucune clé privée » est cohérent avec C-15.1-10.
 - id: A-V4-107
   adr_lines: [580, 580]
@@ -1048,20 +1304,22 @@ decisions:
   topic: persistence
   summary: L'identité cliente privée est un blob DPAPI du compte Windows, scellée à l'import, chargée seulement pour négocier.
   status_v5: unclear
-  basis: 'aucune : l.868-869 dit « stockage protégé » sans nommer DPAPI'
+  basis: 'aucune : l.863-864 cite DPAPI dans le modèle abandonné (l.868) ; l.868-869 dit « stockage protégé » sans nommer DPAPI comme remplaçant'
   contract: [C-15.1-09, '§17.1:2684']
   relation: refined
+  basis_scope: none
   note: En v5 les clés naissent dans le stockage protégé (« à l'import » ne décrit plus l'origine) ; le contrat nomme DPAPI en §17.1 et §20.2.
 - id: A-V4-108
   adr_lines: [581, 581]
   quote: '| transaction, ancien slot côté gateway et PSK ML-KEM | mémoire des deux processus | jamais sur disque, restaurés ou libérés à la fin |'
   topic: persistence
   summary: Transaction, ancien slot gateway et PSK ML-KEM restent en mémoire des deux processus, jamais sur disque.
-  status_v5: in-force
-  basis: 'l.991-992 : PSK négociés non persistés'
+  status_v5: unclear
+  basis: 'l.991-992 : « Les PSK négociés ne sont pas persistés » (ne parle que des PSK)'
   contract: [C-12.5-01, C-10.2-14, C-13-62, '§16:2628-2638']
   relation: refined
-  note: Le contrat détruit le slot précédent à la signature du commit (l.2635, C-11.2-08) au lieu de « restaurés ou libérés à la fin ».
+  basis_scope: subject
+  note: 'Le contrat détruit le slot précédent à la signature du commit (l.2635, C-11.2-08) au lieu de « restaurés ou libérés à la fin ». Revue B05 : transaction et ancien slot en mémoire ne sont pas repris par un amendement.'
 - id: A-V4-109
   adr_lines: [582, 582]
   quote: '| PSK statique éventuel | configurations des deux pairs | secret hors bande, distinct d''un PSK négocié |'
@@ -1071,15 +1329,18 @@ decisions:
   basis: 'l.780 : « Le PSK statique reste gouverné par la configuration » ; l.922-923'
   contract: [C-09.1-01, C-12.2-02, C-01-29]
   relation: same
+  basis_scope: detail
 - id: A-V4-110
   adr_lines: [590, 590]
   quote: '| Récolte passive, déchiffrement quantique différé | PSK ML-KEM-1024 dans le slot dès le premier handshake |'
   topic: threat-model
   summary: 'Récolte passive : arrêtée par le PSK ML-KEM-1024 posé dans le slot dès le premier handshake.'
-  status_v5: in-force
-  basis: 'l.955-956 : « ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres, le rejet de KMAC »'
+  status_v5: unclear
+  basis: 'l.955-956 : ML-KEM-1024 (le sujet, non la revendication de menace)'
   contract: ['§17.1:2657', C-02.1-01]
   relation: same
+  basis_scope: subject
+  note: 'Revue B05 : la revendication d''une protection dès le premier handshake n''est pas reprise par un amendement.'
 - id: A-V4-111
   adr_lines: [591, 592]
   quote: '| Substitution de `kpub` ou du ciphertext | Signature ML-DSA-65 couvrant requête et réponse |'
@@ -1090,6 +1351,8 @@ decisions:
   basis: 'l.841 : ML-DSA-87'
   contract: ['§17.1:2658-2659']
   relation: n/a
+  basis_scope: subject
+  partial: true
   note: La revendication demeure avec ML-DSA-87 (contrat l.2658-2659) ; la valeur ML-DSA-65 des deux lignes l.591-592 est remplacée.
 - id: A-V4-112
   adr_lines: [593, 594]
@@ -1101,6 +1364,7 @@ decisions:
   basis: 'l.816-819 : phase challenge à usage unique ; l.828-832 : le cache n''est plus une propriété de sécurité'
   contract: ['§17.1:2661', C-06.2-01]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-113
   adr_lines: [595, 595]
   quote: '| Flood CPU par source falsifiée | Validation d''adresse QUIC (Retry) avant toute allocation ou cryptographie |'
@@ -1110,16 +1374,29 @@ decisions:
   basis: 'l.958 : validation d''adresse QUIC'
   contract: ['§17.1:2670', '§13:2233-2234']
   relation: same
-- id: A-V4-114
+  basis_scope: detail
+- id: A-V4-114a
   adr_lines: [596, 596]
   quote: '| Flood CPU par une adresse réelle | Huit handshakes par minute et par adresse |'
   topic: threat-model
-  summary: 'Flood CPU par adresse réelle : huit handshakes par minute et par adresse.'
+  summary: 'Flood CPU par adresse réelle : arrêté par une limite par adresse (IPv4 ou préfixe IPv6 /64, puis identité admise).'
   status_v5: in-force
   basis: 'l.909-910 et l.958 : limites de source, IPv4 ou /64 puis identité admise'
   contract: ['§17.1:2671', C-04.5-05, C-04.5-06]
   relation: refined
-  note: Le contrat compte par IPv4 ou préfixe IPv6 /64 et ajoute une limite par identité admise et un plafond global.
+  basis_scope: subject
+  note: Le contrat compte par IPv4 ou préfixe IPv6 /64 et ajoute une limite par identité admise et un plafond global. scindée après revue B05.
+- id: A-V4-114b
+  adr_lines: [596, 596]
+  quote: '| Flood CPU par une adresse réelle | Huit handshakes par minute et par adresse |'
+  topic: threat-model
+  summary: 'Flood CPU par adresse réelle : huit handshakes par minute et par adresse.'
+  status_v5: unclear
+  basis: 'aucune : le chiffre n''est pas cité par l''amendement'
+  contract: [C-04.5-05, '§17.1:2671']
+  relation: same
+  basis_scope: none
+  note: Valeur reprise par le contrat. scindée après revue B05.
 - id: A-V4-115
   adr_lines: [597, 597]
   quote: '| Perte d''un message ou échec transitoire | Nouvelle transaction côté client, jusqu''à trois tentatives |'
@@ -1129,6 +1406,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-11.4-06, C-11.5-11]
   relation: same
+  basis_scope: none
   note: Ce n'est pas une ligne de §17.1 du contrat ; le comportement est en §11.4 et §12.5.
 - id: A-V4-116
   adr_lines: [598, 598]
@@ -1140,15 +1418,18 @@ decisions:
   basis: 'l.792-794 : récupération à 300 secondes d''âge de handshake'
   contract: ['§17.1:2678', C-12.4-07]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-117
   adr_lines: [599, 599]
   quote: '| Confusion de pair | Les deux identités WireGuard entrent dans la dérivation |'
   topic: threat-model
   summary: 'Confusion de pair : les deux identités WireGuard entrent dans la dérivation.'
-  status_v5: unclear
-  basis: 'aucune : ni confirmé ni remplacé par les amendements'
+  status_v5: in-force
+  basis: 'l.913-915 : « Clés WireGuard et empreintes entrent [...] dans les signatures et le HKDF »'
   contract: ['§17.1:2660', C-10.2-01]
   relation: same
+  basis_scope: detail
+  note: 'Revue B05 : confirmation en substance par l''amendement (les deux identités WireGuard entrent dans la dérivation).'
 - id: A-V4-118
   adr_lines: [600, 600]
   quote: '| Downgrade forcé par le réseau | Plancher persistant des deux côtés, refus avant toute pose |'
@@ -1158,6 +1439,7 @@ decisions:
   basis: 'l.957 : plancher des deux côtés'
   contract: ['§17.1:2683', C-14-04, C-14-05]
   relation: same
+  basis_scope: detail
 - id: A-V4-119
   adr_lines: [601, 601]
   quote: '| Client non admis | Empreinte du certificat PQ vérifiée contre la table des pairs |'
@@ -1167,6 +1449,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-03.3-05, C-03.4-29]
   relation: same
+  basis_scope: none
   note: Pas de ligne équivalente en §17.1 ; la règle est en §3.3, §3.4 et §13 (rangs 7 et 8 de l'étape 4).
 - id: A-V4-120
   adr_lines: [602, 602]
@@ -1177,6 +1460,7 @@ decisions:
   basis: 'l.956-957 : « la pose gateway avant annonce »'
   contract: ['§17.1:2674', C-11.3-05]
   relation: same
+  basis_scope: detail
 - id: A-V4-121
   adr_lines: [603, 603]
   quote: '| Vol du blob d''identité sur un autre compte Windows | DPAPI lié au compte et à l''entropie applicative |'
@@ -1185,8 +1469,9 @@ decisions:
   status_v5: unclear
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: ['§17.1:2684']
-  relation: same
-  note: Le contrat écrit « DPAPI lié au compte » sans l'entropie applicative.
+  relation: refined
+  basis_scope: none
+  note: 'Le contrat écrit « DPAPI lié au compte » sans l''entropie applicative (l.2684) : revue B05, `same` corrigé en `refined`.'
 - id: A-V4-122
   adr_lines: [607, 616]
   quote: '- **La saturation du lien.** La validation d''adresse et la limite par'
@@ -1196,6 +1481,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-02.2-04, '§17.3:2711-2712']
   relation: same
+  basis_scope: none
   note: 'Les trois premières puces l.607-616 ; contrat : C-02.2-04, C-02.2-05, §17.3 l.2711-2712 et l.2723.'
 - id: A-V4-123
   adr_lines: [617, 618]
@@ -1206,6 +1492,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: Non trouvé dans les clauses consultées ni dans §17.3 (l.2709-2727) ; la rotation de CA-PQ relève de ROTATION-CERTIFICATS.md (non lu).
 - id: A-V4-124
   adr_lines: [620, 621]
@@ -1216,6 +1503,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-02.2-06, '§17.3:2721-2722', C-12.4-32]
   relation: same
+  basis_scope: none
 - id: A-V4-125
   adr_lines: [622, 623]
   quote: '- **L''analyse de trafic.** Le port de négociation est visible et identifiable ;'
@@ -1225,6 +1513,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: 'Non trouvé dans les clauses consultées (recherche du motif « analyse de trafic » : aucune occurrence ; §17.3 ne la liste pas).'
 - id: A-V4-126
   adr_lines: [624, 625]
@@ -1235,17 +1524,30 @@ decisions:
   basis: 'aucune dans les trois amendements : annotation insérée dans le corps v4, qui renvoie à ADR-001 (non lu)'
   contract: [C-02.2-07, '§17.3:2724']
   relation: diverges
-  note: 'Voir V-02. ADR l.624-625 : « Levé par F7 le 21 novembre 2026 » ; contrat l.441 et l.2724 : « le tunnelage du DNS client » est hors périmètre et « Il ne tunnelle pas le DNS du client ». La note du contrat est datée du 2026-08-09 (l.231), antérieure au 21 novembre 2026 ; ADR-001 n''a pas été lu.'
-- id: A-V4-127
-  adr_lines: [629, 633]
+  basis_scope: none
+  note: 'Voir V-02. ADR l.624-625 : « Levé par F7 le 21 novembre 2026 » ; contrat l.441 et l.2724 : « le tunnelage du DNS client » est hors périmètre et « Il ne tunnelle pas le DNS du client ». La note du contrat est datée du 2026-08-09 (l.231), antérieure au 21 novembre 2026 ; ADR-001 n''a pas été lu. Revue B05 : divergence apparente ; les objets ne sont pas démontrés identiques (l.2724 énumère ce que le protocole ne revendique pas ; l.624-625 date une limite produit levée ailleurs, ADR-001 non lu).'
+- id: A-V4-127a
+  adr_lines: [629, 629]
   quote: 'Le port applique, dans cet ordre : validation d''adresse QUIC, limite par'
   topic: transport
-  summary: 'Le port applique dans l''ordre : validation d''adresse QUIC, limite par adresse, limite globale de 128, mTLS, ALPN dédié, JSON strict borné à 64 Kio, verrou par pair, cache anti-rejeu borné.'
+  summary: Le port applique la validation d'adresse QUIC, puis la limite par adresse source, puis la limite globale ; un verrou par pair.
   status_v5: in-force
-  basis: 'l.958 : validation d''adresse QUIC, limites de source, sérialiseur par pair'
-  contract: ['§13:2220-2232', C-04.5-33, C-04.5-36]
+  basis: 'l.958 : « le sérialiseur par pair, la validation d''adresse QUIC et les limites de source »'
+  contract: ['§13:2220-2232', C-04.5-33, C-04.5-36, C-11.1-29]
   relation: refined
-  note: Même début d'ordre que §13 Étape 2. Le contrat insère la résolution de l'empreinte TLS et la limite par identité avant l'ALPN et la durée absolue de 90 s ; le cache anti-rejeu n'est plus qu'une défense en profondeur (l.828-832).
+  basis_scope: subject
+  note: Même début d'ordre que §13 Étape 2. Le contrat insère la résolution de l'empreinte TLS et la limite par identité avant l'ALPN et la durée absolue de 90 s ; le cache anti-rejeu n'est plus qu'une défense en profondeur (l.828-832). scindée après revue B05.
+- id: A-V4-127b
+  adr_lines: [630, 633]
+  quote: ALPN dédié, des messages JSON stricts (`deny_unknown_fields`) bornés à 64 Kio,
+  topic: transport
+  summary: Puis mTLS avant tout protocole, ALPN dédié, JSON strict borné à 64 Kio, verrou par pair, cache anti-rejeu borné (dans cet ordre).
+  status_v5: unclear
+  basis: 'aucune : l.958 ne nomme que trois des huit étapes ; le cache n''est plus qu''une défense en profondeur (l.828-832)'
+  contract: ['§13:2224-2234', C-04.5-33, C-04.5-36]
+  relation: refined
+  basis_scope: none
+  note: Le contrat insère la résolution de l'empreinte TLS et la limite par identité avant l'ALPN et ajoute la durée absolue de 90 s (§13 l.2224-2232). scindée après revue B05.
 - id: A-V4-128
   adr_lines: [633, 634]
   quote: volontairement peu détaillées — elles ne distinguent pas un pair inconnu d'une
@@ -1255,6 +1557,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-05.3-02, C-05.3-06, C-05.3-07]
   relation: refined
+  basis_scope: none
   note: Le contrat fixe trois codes (protocol, rejected, internal) et revendique l'indistinguishabilité des causes de rejected ; AUD-01 B03 §4 points 3, 5 et 6.
 - id: A-V4-129
   adr_lines: [645, 649]
@@ -1265,25 +1568,40 @@ decisions:
   basis: 'l.958 : « la validation d''adresse QUIC »'
   contract: ['§13:2224-2234', '§17.1:2670']
   relation: same
-- id: A-V4-130
-  adr_lines: [649, 652]
+  basis_scope: detail
+- id: A-V4-130a
+  adr_lines: [649, 650]
   quote: 2. **Limite par adresse source.** La validation prouve qu'une adresse est
   topic: transport
-  summary: Au-delà de huit handshakes par minute et par adresse, les suivants sont refusés.
+  summary: Une limite par adresse source suit la validation d'adresse.
   status_v5: in-force
   basis: 'l.909-910 et l.958 : limites de source'
   contract: [C-04.5-05, C-04.5-06]
   relation: refined
-  note: Le contrat compte par IPv4 ou /64 (aussi l.909-910) et ajoute la limite par identité.
+  basis_scope: subject
+  note: Le contrat compte par IPv4 ou /64 (aussi l.909-910) et ajoute la limite par identité. scindée après revue B05.
+- id: A-V4-130b
+  adr_lines: [650, 652]
+  quote: réelle, pas qu'elle est amicale. Au-delà de huit handshakes par minute et
+  topic: transport
+  summary: Au-delà de huit handshakes par minute et par adresse, les suivants sont refusés.
+  status_v5: unclear
+  basis: 'aucune : le chiffre n''est pas cité par l''amendement'
+  contract: [C-04.5-05]
+  relation: same
+  basis_scope: none
+  note: Valeur reprise par le contrat. scindée après revue B05.
 - id: A-V4-131
   adr_lines: [655, 656]
   quote: La limite globale de 128 connexions ne borne ensuite que ce qui a franchi les
   topic: transport
   summary: La limite globale de 128 connexions ne borne que ce qui a franchi la validation d'adresse et la limite par adresse.
-  status_v5: in-force
-  basis: 'l.804-806 : la limite de 128 est un plafond de négociations'
+  status_v5: unclear
+  basis: 'l.804-806 : la limite de 128 redevient « un plafond de négociations » (ne dit pas qu''elle ne borne que ce qui a franchi les deux premières bornes)'
   contract: [C-04.5-07, C-04.5-31, C-04.5-33]
   relation: same
+  basis_scope: subject
+  note: 'Revue B05 : détail d''ordre non repris.'
 - id: A-V4-132
   adr_lines: [663, 664]
   quote: hors gateway. Un enrôlement par client, qui produit un fichier **secret** à
@@ -1294,6 +1612,9 @@ decisions:
   basis: 'l.872-874 : « un document qui n''est plus un secret »'
   contract: [C-15.2-80]
   relation: n/a
+  basis_scope: subject
+  partial: true
+  note: 'Ne sont pas visés : les deux redirections UDP et la CA conservée hors gateway ; seul le fichier secret de l''enrôlement est remplacé.'
 - id: A-V4-133
   adr_lines: [668, 671]
   quote: L'écran *Profils* d'Orion expose le mode, le plancher, l'empreinte du
@@ -1303,6 +1624,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: Non trouvé dans les clauses consultées ; seul C-14-21 (avertissement de l'IHM pour un profil classic) touche l'interface.
 - id: A-V4-134
   adr_lines: [675, 681]
@@ -1313,6 +1635,7 @@ decisions:
   basis: 'aucune : décision de structure de code, hors des amendements'
   contract: []
   relation: absent
+  basis_scope: none
   note: Décision de code et de test, non filaire ; non trouvée dans les clauses consultées.
 - id: A-V4-135
   adr_lines: [685, 689]
@@ -1324,6 +1647,7 @@ decisions:
   basis: 'l.816 : « Ce refus est levé »'
   contract: [C-06.1-02, C-06.2-03]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-136
   adr_lines: [691, 695]
   quote: '- **La preuve WireGuard est contrôlée par Orion.** La gateway vérifie la'
@@ -1334,6 +1658,7 @@ decisions:
   basis: 'l.892-894 : « La preuve WireGuard devient bilatérale »'
   contract: [C-11.2-04, C-13-88, C-13-89]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-137
   adr_lines: [696, 699]
   quote: '- **La chute du lien de vivacité ne reconnecte pas automatiquement.** Orion la'
@@ -1344,6 +1669,7 @@ decisions:
   basis: 'l.785-794 : plus de lien ; renégociation Orion à 150 s'
   contract: [C-12.5-13, C-12.5-17]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-138
   adr_lines: [700, 704]
   quote: '- **DPAPI ne se compile ni ne s''exerce en WSL2.** Hors Windows, le scellement'
@@ -1353,7 +1679,8 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: ['§20.2:3008-3009', '§21:3113-3116']
   relation: refined
-  note: 'Le contrat dit que DPAPI réel n''est pas validé en WSL2 ; non trouvé : l''erreur UnsupportedPlatform, libsecret, macOS (recherches : aucune occurrence).'
+  basis_scope: none
+  note: 'Le contrat dit que DPAPI réel n''est pas validé en WSL2 ; non trouvé : l''erreur UnsupportedPlatform, libsecret, macOS (recherches : aucune occurrence). Nuance : le contrat (l.3113-3116, §20.2 l.3008) ne reprend pas l''erreur `UnsupportedPlatform` ; « subsiste » ne vaut que pour l''absence d''exercice en WSL2.'
 - id: A-V4-139
   adr_lines: [705, 708]
   quote: '- **Les effets matériels ne sont pas prouvés en WSL2.** La transaction est'
@@ -1363,6 +1690,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: ['§21:3113-3116', '§20.2:2968-3012']
   relation: same
+  basis_scope: none
 - id: A-V4-140
   adr_lines: [709, 713]
   quote: '- **Le cycle des certificats est porté par Astra.** Planification à 80 %,'
@@ -1372,6 +1700,7 @@ decisions:
   basis: 'aucune : mention ajoutée au corps après le 8 octobre 2026 (renvoi au §12.5 de la spécification de rotation), contredite par l.946-948'
   contract: ['§21:3106-3110']
   relation: same
+  basis_scope: none
   note: 'Voir V-03 : la même matière est dite non implémentée par l''amendement du 6 août (l.946-948).'
 - id: A-V4-141
   adr_lines: [714, 722]
@@ -1383,6 +1712,7 @@ decisions:
   basis: 'l.841 : « Elle est prise ici : ML-DSA-87 »'
   contract: [C-04.4-01, C-04.4-02]
   relation: n/a
+  basis_scope: detail
 - id: A-V4-142
   adr_lines: [723, 725]
   quote: '- **Le profil hérité reste servi.** Un profil sans bloc `key_negotiation`'
@@ -1392,6 +1722,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: ['§19:2792-2793']
   relation: refined
+  basis_scope: none
   note: Le contrat reclasse ces profils en `classic` (l.2792) sans parler du provisioning hérité.
 - id: A-V4-143
   adr_lines: [729, 732]
@@ -1401,8 +1732,9 @@ decisions:
   status_v5: in-force
   basis: 'l.953-954 : « Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port UDP et son rôle, les deux modes v5 choisis par le client et jamais substitués »'
   contract: [C-01-02]
-  relation: same
-  note: Le contrat énonce le second port (l.340-341) sans reprendre les raisons de l'alternative écartée.
+  relation: refined
+  basis_scope: detail
+  note: Le contrat énonce le second port (l.340-341) sans reprendre les raisons de l'alternative écartée ni l'alternative.
 - id: A-V4-144
   adr_lines: [734, 737]
   quote: '**S''en remettre à TLS seul.** C''était l''implémentation initiale. Elle protège'
@@ -1412,6 +1744,7 @@ decisions:
   basis: 'l.955 : ancre applicative superposée à TLS'
   contract: [C-03.3-09]
   relation: same
+  basis_scope: detail
 - id: A-V4-145
   adr_lines: [740, 742]
   quote: '**Négocier à chaque handshake WireGuard.** WireGuard rekeye seul toutes les'
@@ -1421,6 +1754,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements ; l.1094-1096 ajoute un renouvellement périodique'
   contract: [C-12.3-38, C-12.1-11, C-12.3-02]
   relation: refined
+  basis_scope: none
   note: Le contrat conserve l'exclusion (« aucun PSK n'est négocié à l'avance ») mais borne la durée d'usage d'un PSK (24 h, 100 Gio) parce qu'un PSK unique protégerait des mois de trafic (C-12.3-02).
 - id: A-V4-146
   adr_lines: [744, 746]
@@ -1431,6 +1765,7 @@ decisions:
   basis: 'aucune : ni confirmé ni remplacé par les amendements'
   contract: [C-03.3-09, C-03.4-01]
   relation: refined
+  basis_scope: none
   note: Le contrat retient la superposition (TLS 1.3 + ML-DSA-87) sans discuter l'alternative.
 - id: A-AM1-01
   adr_lines: [750, 752]
@@ -1451,7 +1786,7 @@ decisions:
   basis: décision de l'amendement lui-même (l.754-758)
   contract: ['§0:249-279']
   relation: diverges
-  note: 'Voir V-10. ADR l.756-758 : « Quatre décisions initiales » renversent ou restreignent des choix acceptés ; contrat l.277-279 : « Trois de ces changements renversent une décision de l''ADR-005 » (fermeture de QUIC, niveau de signature, cache anti-rejeu) : l''enrôlement (ADR point 4) n''est pas compté par le contrat, qui le traite comme une ligne de son tableau (n° 14, l.269). Conséquence pour les lots aval : les ajouts du contrat sans décision d''ADR (ciblage de la gateway, engagement HMAC, trois codes d''erreur, point de non-retour) sont voulus par l''ADR lui-même ; voir contract_beyond_adr.'
+  note: 'Voir V-10. ADR l.756-758 : « Quatre décisions initiales » renversent ou restreignent des choix acceptés ; contrat l.277-279 : « Trois de ces changements renversent une décision de l''ADR-005 » (fermeture de QUIC, niveau de signature, cache anti-rejeu). Un seul objet d''écart : l''enrôlement (ADR point 4), que le contrat range dans son tableau (n° 14, l.269) sans le compter. L''ADR dit que les constats traités par ajout « n''engagent pas cet ADR » (l.754-755) : il ne les approuve ni ne les rejette ; les ajouts du contrat sans décision d''ADR restent donc hors décision d''ADR (voir contract_beyond_adr).'
 - id: A-AM1-03
   adr_lines: [763, 764]
   quote: longtemps que le tunnel. **Ce choix est abandonné.** Après vérification du
@@ -1516,8 +1851,8 @@ decisions:
   status_v5: in-force
   basis: décision de l'amendement lui-même (l.792-794)
   contract: [C-04.5-24, C-04.5-25, C-12.3-33, C-12.4-07, C-12.5-13, C-12.5-27]
-  relation: diverges
-  note: 'Voir V-06. ADR : le déclencheur d''Orion est énoncé sans condition ; contrat l.2166 : « Le déclencheur exige un reçu de commit `ml_kem` » (un slot `static_psk` ou un tunnel `classic` n''est pas concerné, l.2166-2170) et la renégociation est « bornée à trois tentatives » (l.2155-2156) avec onze secondes entre essais (l.2159-2162). Les seuils 150 s et 300 s sont identiques.'
+  relation: refined
+  note: 'Raffinement (ex-V-06, retiré des divergences après revue B05) : les seuils 150 s et 300 s sont identiques ; l''ADR borne déjà le retrait au PSK négocié (l.778-780, 922-923) ; le contrat ajoute la condition de mode (l.2166 : « Le déclencheur exige un **reçu de commit `ml_kem`** » ; un slot `static_psk` ou un tunnel `classic` n''est pas concerné, l.2166-2170), une borne de trois tentatives (l.2155-2156) et onze secondes entre essais (l.2159-2162, question ouverte Q-02).'
 - id: A-AM1-10
   adr_lines: [795, 796]
   quote: session. Cela suppose un keep-alive persistant configuré, qui devient une
@@ -1788,7 +2123,7 @@ decisions:
   summary: Le renouvellement part à 21 h 36 (90 % de 24 h) ; le contrat date du 2026-10-09 le passage de 90 % à 80 % (C-12.3-10).
   status_v5: superseded
   superseded_by: A-AM3-02
-  basis: 'l.1094-1096 (amendement du 9 octobre) : renouvellement à 80 % de la durée de vie'
+  basis: décision datée du 6 août, recouverte par l'amendement du 9 octobre (l.1094-1096) ; règle de récence l.12-13 (« le plus récent fait foi en cas de contradiction ») ; l'amendement du 9 octobre ne cite pas l.920
   contract: [C-04.5-18, C-12.3-07, C-12.3-10]
   relation: n/a
   note: 'Tension interne à l''ADR : l.920 (21 h 36) contre l.1094 (80 %). L''amendement du 9 octobre ne dit pas qu''il remplace l.920 ; le remplacement est déduit de l''ordre des dates et de la règle « le plus récent fait foi » (l.11).'
@@ -1874,16 +2209,26 @@ decisions:
   contract: [C-03.4-20, C-03.4-26, C-03.4-27, C-03.4-21]
   relation: refined
   note: Le contrat renvoie les formats de transition à ROTATION-CERTIFICATS.md (l.516, non lu) ; « génération consécutive » n'est pas définie dans les clauses consultées (AUD-01 B04a §4 point 31).
-- id: A-AM1-48
-  adr_lines: [941, 943]
+- id: A-AM1-48a
+  adr_lines: [941, 942]
   quote: datée et de génération strictement consécutive. Une rotation de `CA-PQ` exige
   topic: authentication
-  summary: Une rotation de CA-PQ exige les signatures de l'ancienne et de la nouvelle CA ; la CA TLS cliente porte aussi un slot actif/suivant, transition autorisée par CA-PQ.
+  summary: Une rotation de CA-PQ exige les signatures de l'ancienne et de la nouvelle CA.
   status_v5: in-force
   basis: décision de l'amendement lui-même (l.941-943)
   contract: []
   relation: absent
-  note: 'Non trouvé dans les clauses consultées pour la double signature de CA-PQ (recherche de la chaîne `ancienne et la nouvelle` : aucune occurrence ; §18 l.2741 parle de CA-PQ « à côté de l''ancienne » pour la migration v4 vers v5, non pour une rotation) ; C-03.3-04 dit seulement que la CA-TLS active ou suivante est autorisée par la spécification de rotation (l.477-478).'
+  note: 'Non trouvé dans les clauses consultées pour la double signature de CA-PQ (recherche de la chaîne `ancienne et la nouvelle` : aucune occurrence ; §18 l.2741 parle de CA-PQ « à côté de l''ancienne » pour la migration v4 vers v5, non pour une rotation ; l.2592-2593 ne parle que d''une transition signée par la CA déjà épinglée) ; ROTATION-CERTIFICATS.md non lu. scindée après revue B05.'
+- id: A-AM1-48b
+  adr_lines: [942, 943]
+  quote: également un slot actif/suivant, dont la transition est autorisée par `CA-PQ`.
+  topic: authentication
+  summary: La CA TLS cliente porte aussi un slot actif/suivant, dont la transition est autorisée par CA-PQ.
+  status_v5: in-force
+  basis: décision de l'amendement lui-même (l.941-943)
+  contract: [C-03.3-04, C-03.4-20]
+  relation: refined
+  note: 'Porteur : C-03.3-04 (CA-TLS active ou suivante, l.477-478) et l.514-516 ; le contrat renvoie les règles de transition à ROTATION-CERTIFICATS.md (non lu). scindée après revue B05.'
 - id: A-AM1-49
   adr_lines: [944, 948]
   quote: seul cycle cible. Aucun de ces éléments ne doit être présenté comme déjà
@@ -1893,7 +2238,7 @@ decisions:
   basis: 'aucune : la phrase est datée du 6 août ; le corps (l.709-713) et le contrat (l.3106-3110) disent ces éléments implémentés, sans date'
   contract: ['§21:3106-3110', '§pré:225-229']
   relation: diverges
-  note: 'Voir V-03. ADR l.946-948 : « Aucun de ces éléments ne doit être présenté comme déjà implémenté » ; contrat l.3106-3107 : « Le cycle complet des certificats est implémenté ».'
+  note: Voir V-03 (tension interne à l'ADR, état d'avancement daté, non décision de comportement). ADR l.946-948 « Aucun de ces éléments ne doit être présenté comme déjà implémenté » (6 août) ; le corps de l'ADR l.709-713 (ajout postérieur au 8 octobre) et le contrat l.3106 « Le cycle complet des certificats est implémenté » disent le contraire.
 - id: A-AM1-50
   adr_lines: [953, 954]
   quote: 'Restent en vigueur, tels que décrits dans le corps de l''ADR : le second port'
@@ -1994,16 +2339,27 @@ decisions:
   basis: décision de l'amendement lui-même (l.976-978)
   contract: [C-12.3-60, C-12.3-61, C-12.3-62, C-12.3-63, C-12.3-68]
   relation: same
-- id: A-AM1-61
-  adr_lines: [976, 982]
-  quote: '  réinitialiser la session WireGuard, ce que la spécification impose désormais.'
+- id: A-AM1-61a
+  adr_lines: [979, 982]
+  quote: Que cette réinitialisation tienne les délais sur un vrai plan de données reste
   topic: renewal
-  summary: 'Que la réinitialisation tienne les délais sur un vrai plan de données reste à établir : c''est le seul essai bloquant de la v5 (§20.0), il précède l''écriture du chemin de renouvellement, et son échec choisit la reconnexion complète de §12.3, jamais la suppression de la preuve.'
-  status_v5: unclear
-  basis: 'aucune : l.1108-1110 (amendement du 9 octobre) garde la mesure V1 « à faire sur cible » sans reprendre le caractère bloquant ; le contrat le lève (l.104-106, l.2828)'
-  contract: ['§20.0:2818-2836', '§pré:104-106', C-12.3-84, C-12.3-85, C-12.3-93]
-  relation: diverges
-  note: 'Voir V-04. ADR l.979-981 : « il précède l''écriture du chemin de renouvellement » ; contrat l.2828 : « Essai bloquant levé par décision du 2026-10-09 ; la mesure V1 se fait sur le code de production ». Le repli par reconnexion complète est identique des deux côtés.'
+  summary: Que la réinitialisation tienne les délais sur un vrai plan de données reste à établir ; son échec choisit la reconnexion complète de §12.3, jamais la suppression de la preuve.
+  status_v5: in-force
+  basis: décision de l'amendement lui-même (l.979-982)
+  contract: ['§20.0:2818-2836', C-12.3-84, C-12.3-85, C-12.3-93, C-07.6-20]
+  relation: same
+  note: 'Le contrat dit la même chose : V1 non mesurée, repli par reconnexion complète (§12.3), « la mesure V1 se fait sur le code de production » (l.2828). scindée après revue B05.'
+- id: A-AM1-61b
+  adr_lines: [980, 981]
+  quote: '**à établir** : c''est le seul essai bloquant de la v5 (§20.0), il précède'
+  topic: renewal
+  summary: L'essai V1 est le seul essai bloquant de la v5 (§20.0) et précède l'écriture du chemin de renouvellement.
+  status_v5: superseded
+  superseded_by: A-AM3-07
+  basis: 'l.1108-1110 : V1 « reste à faire sur cible » alors que le chemin de renouvellement est décidé (l.1090-1103) ; règle de récence l.12-13 (appliquée comme pour A-AM1-38)'
+  contract: ['§20.0:2818-2836', '§pré:104-106']
+  relation: n/a
+  note: 'Tension interne à l''ADR (V-04), non divergence : le contrat est daté du même 2026-10-09 et s''aligne sur l''amendement du 9 octobre (l.2828 « Essai bloquant levé par décision du 2026-10-09 »). L''amendement du 9 octobre ne dit pas qu''il lève le caractère bloquant ; le remplacement est déduit de la récence. scindée après revue B05.'
 - id: A-AM1-62
   adr_lines: [983, 987]
   quote: '- **Le `release` est best-effort.** Il suppose un arrêt propre d''Orion et'
@@ -2170,7 +2526,8 @@ decisions:
   status_v5: in-force
   basis: décision de l'amendement lui-même (l.1057-1059)
   contract: [C-07.5-22, C-07.5-23, C-07.5-24, C-11.1-36, C-11.1-37, C-11.1-39, C-11.1-40]
-  relation: same
+  relation: refined
+  note: Le contrat ajoute que l'abandon de `preparing` relève aussi de la fermeture de sa connexion QUIC (C-07.5-24, l.1119-1121) ; l'ADR (l.1059) ne cite que la garde de rollback.
 - id: A-AM2-10
   adr_lines: [1060, 1060]
   quote: '- Le retrait conserve l''ordre plan de données, puis état, sous le sérialiseur'
@@ -2422,7 +2779,7 @@ contract_beyond_adr:
 - id: B-17
   theme: renouvellement dans le tunnel
   clauses: [C-12.3-05, C-12.3-16, C-12.3-17, C-12.3-18, C-12.3-19, C-12.3-21, C-12.3-22]
-  adds: Plafond d'octets mesuré par rx_bytes + tx_bytes du pair à partir d'un point de départ enregistré au commit (réinitialisé si le compteur régresse), jamais appliqué à un candidat preparing ; Orion retient la plus proche des horloges monotone et murale.
+  adds: '(Détail : l''ADR dit déjà « retire le slot à 100 % » l.1095-1096 et cite la source de temps écoulé l.921-922.) Plafond d''octets mesuré par rx_bytes + tx_bytes du pair à partir d''un point de départ enregistré au commit (réinitialisé si le compteur régresse), jamais appliqué à un candidat preparing ; Orion retient la plus proche des horloges monotone et murale.'
   why_it_matters: Définit la mesure sur laquelle repose « 100 Gio » et le point de départ des deux seuils ; l'ADR ne dit ni le compteur ni le départ.
   adr: 'l.1094-1096 : « constante `aether`, non signée »'
 - id: B-18
@@ -2476,7 +2833,7 @@ contract_beyond_adr:
 - id: B-26
   theme: corrections de la revue amont
   clauses: [C-04.2-14, C-04.2-15, C-04.2-16, C-04.2-17, C-04.1-22, C-04.1-26, C-08-31]
-  adds: Contrôles d'entrée FIPS 203/204 nommés (modulus de la clé d'encapsulation, validation du ciphertext, forme des clés et signatures ML-DSA), refus des membres JSON dupliqués, des nombres hors type et de toute représentation non canonique avant vérification.
+  adds: '(Détail : l''ADR dit déjà que ML-KEM applique « tous les contrôles d''entrée FIPS 203 », l.915-916.) Contrôles d''entrée FIPS 203/204 nommés (modulus de la clé d''encapsulation, validation du ciphertext, forme des clés et signatures ML-DSA), refus des membres JSON dupliqués, des nombres hors type et de toute représentation non canonique avant vérification.'
   why_it_matters: Réalise « Les représentations et contrôles cryptographiques sont canoniques » ; un modèle d'entrée du parseur en dépend.
   adr: 'l.913-917 : principe en une phrase'
 - id: B-27

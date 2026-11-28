@@ -1,7 +1,7 @@
 ---
 task: AUD-02
 batch: B05
-repo_sha: e0cd17a5a45706f0a94723a2f2a05e4c8273bf0f   # tête de campagne à laquelle les entrées ont été lues ; sources normatives lues à la baseline_revision fced071d8946c6a9c04ce050b06a9d36b11aafc3, inchangées à la tête
+repo_sha: c28aeee48e01a41888830de692f5389accb9a062   # tête du worktree au début des corrections après revue B05 (production initiale : e0cd17a5) ; sources normatives lues à la baseline_revision fced071d8946c6a9c04ce050b06a9d36b11aafc3, inchangées à la tête
 inputs:
   - path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md   # lu en entier (1111 lignes)
     git_blob_or_sha256: 8d91986999003a10013a4cf45593d157c5b883a2   # git rev-parse fced071d:docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
@@ -15,6 +15,8 @@ inputs:
     git_blob_or_sha256: b69d5b85556468f60831c3da136d22ec8d517e23
   - path: formal/specification/audit/aud-01/README-11-15.md   # encadré de réserves et §4
     git_blob_or_sha256: 5971e0154a022081a7ae97fcbfa9895da2fdba9d
+  - path: formal/specification/audit/aud-02/REVIEW-B05-AUD-02.md   # lu en entier
+    git_blob_or_sha256: 3043c9bea92c3032a10404ffe8dc6870e0d05de6
   - path: formal/governance/OPEN-QUESTIONS.md
     git_blob_or_sha256: f6caff44bee2bbd00a6d24029a8f1e7263231baf
   - path: formal/specification/NORMATIVE-COVERAGE.md   # ligne « Amendements v5 de l'ADR-005 »
@@ -31,17 +33,17 @@ command: >-
 bounds: n/a (lecture manuelle ; aucun outil de preuve, aucun build ; auto-contrôle par échantillon, graine 6031)
 verdict: ouverte
 limits: >-
-  Matrice produite par un seul agent, non relue au moment de la remise. Le contrôle mécanique garantit citations de l'ADR, ancres de lignes et ids de clauses,
+  Matrice produite par un agent, relue une fois (REVIEW-B05-AUD-02.md, « accepté sous corrections listées »), corrections appliquées et non re-vérifiées. Le contrôle mécanique garantit citations de l'ADR, ancres de lignes et ids de clauses,
   pas la fidélité des résumés ni des statuts. Contrat §16, §20.1-20.2, ADR-001, ADR-002, ADR-008 et ROTATION-CERTIFICATS.md non lus ;
   les rapprochements §1 à §15 reposent sur l'index AUD-01 (revu mais non intégralement vérifié), rouvert aux lignes des clauses pour chaque écart.
   Aucun verdict sur une obligation, aucun arbitrage ADR/contrat, aucune conclusion sur le Rust. Reprise possible : relecture indépendante des entrées `unclear`, `diverges`, `absent`.
-reviewer: relecteur indépendant, distinct du producteur (à attribuer ; non relu)
+reviewer: REVIEW-B05-AUD-02.md (relecteur indépendant Claude Sonnet 5.5, distinct du producteur) ; corrections appliquées, non re-vérifiées par le relecteur
 artifacts: n/a (aucun artefact hors Git)
 ---
 
 # AUD-02 / B05 : amendements de l'ADR-005 et contrat v5
 
-Fichiers : `decisions.yaml` (241 entrées + 28 règles du contrat au-delà de l'ADR), `check_decisions.py`, ce fichier.
+Fichiers : `decisions.yaml` (258 entrées + 28 règles du contrat au-delà de l'ADR), `check_decisions.py`, ce fichier.
 Toutes les lignes sont celles de la baseline `fced071d` (ADR 1111 lignes, contrat 3145). Les clauses `C-…` renvoient à l'index AUD-01 ;
 les `§x:a-b` sont des lignes du contrat lues directement. « Statut » ci-dessous est toujours `status_v5` : `in-force`, `superseded`, `historical`, `unclear`.
 Une relation `n/a` marque une décision remplacée ou historique : c'est la décision qui la remplace qui porte le rapprochement avec le contrat.
@@ -59,195 +61,158 @@ Une relation `n/a` marque une décision remplacée ou historique : c'est la déc
 | AGENTS.md | « Accepted ADRs: architectural intent and security decisions. [...] Specifications: protocol/wire behavior » ; « If code and an accepted ADR disagree, do not silently choose one. » | Répartition ADR = intention, contrat = comportement filaire ; pas d'arbitrage silencieux. |
 | NORMATIVE-COVERAGE.md | « Vérifier la hiérarchie des décisions de négociation, retrait et renouvellement avec le contrat. Le corps v4 est historique. » | Confirme la consigne de ce lot. |
 
-Conclusion de lecture : aucun des deux textes n'ordonne l'ADR et le contrat entre eux. Les écarts du §4 sont donc listés sans arbitrage ; les lots aval doivent les porter comme `ouverte`.
+Conclusion de lecture : aucun des deux textes n'ordonne l'ADR et le contrat entre eux. Les écarts du §4 sont listés sans arbitrage ; les lots aval les portent comme `ouverte`.
+Règle de lecture du corps v4 (proposée par la revue B05, appliquée à toutes les entrées `A-V4`) : **R1** entre parties de l'ADR, l'amendement le plus récent l'emporte (l.12-13) ; **R2** une disposition v4 n'est `in-force` que si l.953-959 la nomme ou si un amendement la reprend, et seulement pour le sujet nommé ; **R3** `unclear` = ni confirmée ni renversée, aucune exigence n'en est tirée, le contrat reste la seule source de valeur filaire ; **R4** pas de promotion d'un détail sur la foi de « tels que décrits ». Le champ `basis_scope` (`subject`, `detail`, `none`) le consigne ; `partial: true` marque un remplacement partiel (la `note` dit ce qui survit).
 
 ## 2. Synthèse
 
-Par partie, statut et relation (sortie du script, §11) : A-V4 146 entrées, A-AM1 70, A-AM2 18, A-AM3 7.
+Par partie (sortie du script, §11) : A-V4 161 entrées (146 initiales, 15 issues de scissions), A-AM1 72, A-AM2 18, A-AM3 7.
 
 | Partie | en vigueur | remplacées | historiques | incertaines |
 | --- | ---: | ---: | ---: | ---: |
-| A-V4 (corps, l.1-747) | 51 | 40 | 2 | 53 |
-| A-AM1 (6 août) | 67 | 1 | 0 | 2 |
+| A-V4 (corps, l.1-747) | 42 | 39 | 2 | 78 |
+| A-AM1 (6 août) | 69 | 2 | 0 | 1 |
 | A-AM2 (8 août) | 18 | 0 | 0 | 0 |
 | A-AM3 (9 octobre) | 7 | 0 | 0 | 0 |
-| Total | 143 | 41 | 2 | 55 |
+| Total | 136 | 41 | 2 | 79 |
 
-Relations : `same` 129, `refined` 41, `diverges` 14, `absent` 14, `n/a` 43. (Dans A-V4, 10 `in-force` sont `refined`, 1 `diverges` et 2 `absent` ; les 43 `n/a` sont les 41 remplacées et les 2 historiques.)
+Relations : `same` 130, `refined` 58, `diverges` 12, `absent` 15, `n/a` 43 (41 remplacées, 2 historiques). Dans A-V4 : `basis_scope` `detail` 63 (32 `in-force`, 31 `superseded`), `subject` 31, `none` 67 ; 8 entrées `partial`.
 
 | Thème | en vigueur | remplacées | historiques | incertaines |
 | --- | ---: | ---: | ---: | ---: |
-| algorithms | 9 | 2 | 0 | 1 |
-| anti-replay | 6 | 1 | 0 | 0 |
-| authentication | 8 | 3 | 1 | 3 |
+| algorithms | 10 | 2 | 0 | 1 |
+| anti-replay | 6 | 1 | 0 | 2 |
+| authentication | 6 | 3 | 1 | 6 |
 | client-identity | 1 | 2 | 0 | 4 |
-| derivation | 1 | 1 | 0 | 1 |
-| enrollment | 7 | 7 | 0 | 0 |
-| floor | 6 | 1 | 0 | 2 |
+| derivation | 0 | 1 | 0 | 3 |
+| enrollment | 7 | 6 | 0 | 2 |
+| floor | 5 | 1 | 0 | 3 |
 | limits | 10 | 4 | 0 | 5 |
-| modes | 13 | 1 | 0 | 5 |
+| modes | 12 | 1 | 0 | 7 |
 | other | 3 | 0 | 0 | 5 |
-| persistence | 5 | 0 | 0 | 4 |
+| persistence | 4 | 0 | 0 | 7 |
 | release | 19 | 1 | 0 | 0 |
-| renewal | 12 | 1 | 0 | 2 |
-| sequence | 8 | 1 | 0 | 8 |
+| renewal | 13 | 2 | 0 | 1 |
+| sequence | 8 | 1 | 0 | 10 |
 | session-liveness | 8 | 11 | 0 | 1 |
-| threat-model | 6 | 3 | 0 | 9 |
-| transport | 21 | 2 | 1 | 5 |
+| threat-model | 6 | 3 | 0 | 10 |
+| transport | 18 | 2 | 1 | 12 |
 
-Lecture : le thème `session-liveness` est celui où la v4 est le plus renversée (11 sur 20) ; `sequence` et `threat-model` concentrent les `unclear` (le corps v4 y décrit des étapes et des garanties que ni la liste de l.953-959 ni un renversement n'atteignent).
+Lecture : `session-liveness` est le thème le plus renversé (11 sur 20) ; `sequence`, `threat-model`, `transport` et `persistence` concentrent les `unclear` (détails que ni l.953-959 ni un renversement n'atteignent).
 
 ## 3. Sort des neuf sous-sections de la Décision v4
 
 | § v4 (lignes) | Sort en v5 | Phrase d'amendement à l'appui | Ids |
 | --- | --- | --- | --- |
-| 1. Trois modes (131-144) | Renversé pour `classic` ; `static_psk` et `ml_kem` en vigueur ; choix par le client en vigueur ; « empreinte » du PSK statique non traitée (V-01) | l.925 « `classic` n'existe pas dans le protocole de négociation v5 » ; l.953-954 « les deux modes v5 choisis par le client et jamais substitués » | A-V4-26 à -30 ; A-AM1-42 à -45, -50, -56 |
-| 2. Ancre ML-DSA-65 (146-198) | Renversé pour l'algorithme (ML-DSA-87), pour le certificat gateway auto-signé et pour l'empreinte `serde_json` ; principe « TLS n'est pas l'ancre » en vigueur ; migration v3-v4 historique | l.841 « Elle est prise ici : ML-DSA-87 » ; l.937 « n'est plus auto-signé » ; l.847-848 ; l.955 | A-V4-31 à -45 ; A-AM1-17, -19, -46 |
-| 3. Dérivation (200-281) | ML-KEM-1024, HKDF-SHA-512, rejet de KMAC en vigueur ; sel enrichi du challenge ; fenêtre résiduelle de rejeu levée ; horodatage rétrogradé en contrôle secondaire | l.955-956 ; l.818-819 ; l.816 « Ce refus est levé » ; l.829-832 | A-V4-46 à -57 ; A-AM1-13 à -16 |
-| 4. Méthode complète (283-414) | Préfiltrage, pose avant annonce et preuve de handshake en vigueur ; commit « ACK » et rollback sur ACK non livré non repris (V-07) ; étape 9 vivacité renversée ; rattrapage non mentionné | l.956-958 ; l.892-894 ; l.763-764 ; l.994-998 (implicite) | A-V4-58 à -72 ; A-AM1-29, -65 |
-| 5. La session reste ouverte (416-462) | Renversé en bloc ; seuls MTU et 1200 octets restent ; la libération passe dans le tunnel | l.763-766 « Ce choix est abandonné » ; l.1044-1048 ; l.959 | A-V4-73 à -82 ; A-AM1-03, -04, -09 ; A-AM2-05, -06 |
-| 6. Plancher (464-484) | En vigueur ; l'ordre à trois modes perd `classic` ; suppression du bloc de négociation = downgrade | l.957 « le plancher anti-downgrade monotone des deux côtés » ; l.932-934 | A-V4-83 à -90 ; A-AM1-45, -53 |
-| 7. Identité cliente (486-506) | Modèle de l'identité née sur le poste opérateur et voyageant « une fois » abandonné ; DPAPI et nom d'entrée non mentionnés | l.868 « **Ce modèle est abandonné.** » | A-V4-91 à -95 ; A-AM1-22 |
-| 8. Enrôlement complet (508-569) | Abandonné (`helios enroll`, document secret, deux chemins) ; la phrase sur `static_psk` non proposé par `enroll` non mentionnée | l.868-874 « un document qui n'est plus un secret » | A-V4-96 à -101 ; A-AM1-23 à -28 |
-| 9. Données persistantes (571-582) | Non traitée en bloc ; lignes TPM, mémoire seule et PSK statique confirmées par recoupement ; lignes profil/DPAPI/emplacements non tranchées | l.858 (TPM) ; l.991-992 (non persistés) ; l.780 | A-V4-102 à -109 |
+| 1. Trois modes (131-144) | `classic` renversé ; `static_psk` et `ml_kem` (sujet) en vigueur ; le mécanisme « empreinte » du PSK statique non confirmé (`unclear`, V-01 ouverte) | l.925 « `classic` n'existe pas dans le protocole de négociation v5 » ; l.953-954 « les deux modes v5 choisis par le client et jamais substitués » | A-V4-26 à -30 ; A-AM1-42 à -45, -50, -56 |
+| 2. Ancre ML-DSA-65 (146-198) | Algorithme, certificat gateway auto-signé et empreinte `serde_json` renversés ; « TLS n'est pas l'ancre » (sujet) en vigueur ; détails (ECDSA, certificat client, canonique) `unclear` ; migration v3-v4 historique | l.841 ; l.937 ; l.847-848 ; l.955 | A-V4-31 à -45 ; A-AM1-17, -19, -46 |
+| 3. Dérivation (200-281) | ML-KEM-1024, HKDF-SHA-512, rejet de KMAC en vigueur ; salt renversé (challenge) ; `info` : préfixes de longueur non repris (V-11) ; fenêtre de rejeu levée ; horodatage secondaire, 30 s `unclear` | l.955-956 ; l.818-819 ; l.816 ; l.829-832 ; l.913-915 | A-V4-46 à -57 ; A-AM1-13 à -16, -37 |
+| 4. Méthode (283-414) | Retry et limites de source (sujet), pose avant annonce, progression de handshake côté Orion en vigueur ; valeurs et ordre `unclear` ; commit « ACK » non repris (V-07) ; étape 9 renversée ; contrôles d'Orion sur la réponse `unclear` hors « auto-signé » | l.956-958 ; l.892-894 ; l.763-764 ; l.937-938 | A-V4-58 à -72 ; A-AM1-29, -65 |
+| 5. Session ouverte (416-462) | Renversé pour l'essentiel (8 `superseded` sur 10) ; A-V4-77 (« prochain connect ») `unclear` ; MTU 1200 en vigueur | l.763-766 « Ce choix est abandonné » ; l.1044-1048 ; l.959 | A-V4-73 à -82 ; A-AM1-03, -04, -09 ; A-AM2-05, -06 |
+| 6. Plancher (464-484) | Sujet en vigueur ; `classic` retiré de l'ordre ; règle propre au hot-reload `unclear` | l.957 ; l.932-934 | A-V4-83 à -90 ; A-AM1-45, -53 |
+| 7. Identité cliente (486-506) | Modèle « naît sur le poste opérateur » abandonné ; DPAPI cité l.863-864 dans le modèle abandonné, non nommé comme remplaçant (l.868-869) ; règle de correspondance par clés non remplacée (`unclear`) | l.868 « **Ce modèle est abandonné.** » | A-V4-91 à -95b ; A-AM1-22 |
+| 8. Enrôlement (508-569) | Document secret et chemin par API abandonnés ; amorçage hors API non visé (`unclear`) ; `static_psk` non proposé non mentionné | l.868-874 | A-V4-96 à -101 ; A-AM1-23 à -28 |
+| 9. Persistance (571-582) | Non traitée en bloc ; CA-PQ, clé ML-DSA gateway, PSK statique confirmés ; reste `unclear` | l.858 ; l.937-939 ; l.780 | A-V4-102a à -109 |
 
-Dispositions v4 que les amendements ne mentionnent pas du tout (statut `unclear`, 53 entrées dans A-V4) : table des délais (10, 15, 45 s, ACK de commit 5 s), trame et 64 Kio, activation et démarrage (`key_negotiation_port`), signatures canoniques, rattrapage 3 tentatives à 2 s, `profiles.toml`, les lignes du modèle de menace, les alternatives écartées 3 et 4. Voir §10.
+## 4. Divergences et écarts, en trois listes (aucune arbitrée)
 
-## 4. Divergences ADR et contrat
+**4.1 Divergences ADR en vigueur ↔ contrat.** Une seule après revue.
+**V-10 · portée · nombre de renversements.** A-AM1-02. ADR l.756-758 « Quatre décisions initiales » ; contrat l.277-279 « Trois de ces changements renversent une décision de l'ADR-005 ». Seul objet d'écart : l'enrôlement (ADR point 4), rangé dans le tableau du contrat (n° 14, l.269) sans être compté. Sans effet sur un modèle.
+Raffinement (ex-divergence V-06, retirée) : A-AM1-09, `refined`. Seuils 150 s et 300 s identiques ; l'ADR borne le retrait au PSK négocié (l.778-780, 922-923) ; le contrat ajoute la condition « reçu de commit `ml_kem` » (l.2166), trois tentatives (l.2155-2156), onze secondes (l.2159-2162, Q-02).
 
-Chaque divergence a été déclarée après réouverture des deux textes aux lignes citées. Aucune n'est arbitrée.
+**4.2 Tensions internes à l'ADR.**
+**V-03 · état d'avancement du cycle des certificats.** A-AM1-49 (`unclear`) : l.946-948 « Aucun de ces éléments ne doit être présenté comme déjà implémenté » (6 août) contre le corps l.709-713 (ajout postérieur au 8 octobre, A-V4-140) ; le contrat l.3106 « Le cycle complet des certificats est implémenté » suit le corps. État daté, non décision de comportement.
+**V-04 · l'essai V1 est-il bloquant ?** A-AM1-61a (`in-force`, `same`) et 61b (`superseded` par A-AM3-07). l.979-981 « seul essai bloquant [...] précède l'écriture du chemin de renouvellement » contre l.1108-1110 (V1 « reste à faire sur cible », chemin décidé) ; règle de récence l.12-13, appliquée comme pour A-AM1-38. Le contrat, daté du même 2026-10-09, suit l'amendement du 9 octobre (l.2828) : pas de divergence ADR en vigueur ↔ contrat ; la reconnexion §12.3 est identique.
+**V-11 · préfixes de longueur des clés WireGuard dans `info` (nouvelle, W-01).** A-V4-48b (`unclear`, `diverges`) ; A-V4-47. ADR l.213-214 et l.219-220 : `len(clé WG client) ‖ clé WireGuard client ‖ len(clé WG gateway) ‖ clé WireGuard gateway`, « préfixées de leur longueur » ; contrat l.1475-1476 `K_O:32 || K_H:32` sans préfixe, l.1481-1482 seuls les champs de longueur variable (`SN`) le sont ; l'amendement l.913-915 (« forme binaire de 32 octets dans les signatures et le HKDF ») lit dans le sens du contrat sans retirer le préfixe. La sortie HKDF diffère octet pour octet : un modèle suit le contrat ; le corps v4 ne doit pas servir à définir `info`.
+Autres tensions : A-AM1-38 (21 h 36, l.919-920) `superseded` par A-AM3-02 (80 %, l.1094-1096) par récence, citée dans la `basis` ; keep-alive « configuré » (A-AM1-10) contre « posé par la gateway » (A-AM1-59), le contrat suit le second.
 
-**V-01 · valeur · SHA-256 du PSK statique contre engagement HMAC.** Ids A-V4-27, -30, -59, -61 (statut `in-force` pour -27, `unclear` pour les autres). ADR l.136 « retrouvé par comparaison d'empreinte » ; l.143 « seule l'**empreinte** du PSK circule » ; l.326 « une empreinte SHA-256 en `static_psk` ». Contrat l.1393 « La v5 remplace l'empreinte par un engagement lié à la transaction » (HMAC-SHA-256, l.1396-1405 ; C-07.1-13, l.976 ; §13 l.2280). Aucun amendement de l'ADR ne parle de l'engagement (l.754-755 renvoie à la spécification). Pour un modèle : le transcript signé de `static_psk` et l'observable (corrélation de sessions) dépendent de la source retenue ; la v4 est explicitement décrite comme corrélable (contrat l.1386-1391).
+**4.3 Dispositions v4 non confirmées, en écart ou sans équivalent dans le contrat** (statut `unclear` ou `in-force` de sujet ; R3).
+**V-01 · valeur · SHA-256 du PSK statique contre engagement HMAC.** A-V4-27b, -30, -59, -61 (tous `unclear`, `diverges`). ADR l.136 « retrouvé par comparaison d'empreinte », l.143, l.326 ; contrat l.1393 « La v5 remplace l'empreinte par un engagement lié à la transaction » (l.1396-1405, C-07.1-13, §13 l.2280). Deux lectures consignées, question ouverte : l.953-954 reprend le titre du §1 (donc le sujet « modes ») ; l.754-755 dit que la plupart des constats n'engagent pas l'ADR. Observable : corrélation de sessions (contrat l.1386-1391).
+**V-02 · DNS du client (divergence apparente).** A-V4-126. ADR l.624-625 « Levé par F7 le 21 novembre 2026 » ; contrat l.2724 « Il ne tunnelle pas le DNS du client ». l.2724 énumère ce que le protocole ne revendique pas ; l.624-625 date une limite levée ailleurs (ADR-001, non lu), après la note du contrat (l.231, 2026-08-09). Objets non démontrés identiques.
+**V-05 · ordre des contrôles de la requête.** A-V4-60, `refined`. ADR l.330-332 (énumération, sans dire que c'est un ordre) ; contrat l.2251-2263 « dans cet ordre » (plancher au rang 6, signature au rang 9). Écart net seulement sur plancher/signature.
+**V-07 · rollback sur ACK non livré.** A-V4-65, -68 (`unclear`, `diverges`). ADR l.350-354, 364-366 ; contrat l.1516-1517 « Le commit signé est le point de non-retour. Il n'existe aucun rollback après son émission. », l.1511-1514 (« La v4 tenait deux sémantiques à la fois »). Le contrat nomme lui-même ce modèle « v4 » ; l.994-998 (« La perte du commit est tolérée ») s'accorde avec lui : disposition v4 non reprise, non divergence ADR en vigueur ↔ contrat (B-11).
+**V-08 · nom d'identité dans le profil.** A-V4-93, -106. ADR l.496, 579 ; contrat l.145-146 « le profil n'en porte pas » : choix d'implémentation (l.121-155, branche non fusionnée) face à une disposition du §7 que l.868 abandonne ; non divergence de spécification.
+**V-09 · terminologie « ACK », « accusé », `active`.** A-V4-17, -65. Corps v4 : « ACK » = commit signé de la gateway (l.102, 351-354) ; amendement l.995 et contrat §11.5 (l.1693-1696) : « accusé applicatif » / `commit_ack` = message du client, écarté ; contrat l.1204 « l'accusé final » = commit ; `active` devient `preparing` (C-11.1-25).
 
-**V-02 · portée · DNS du client.** A-V4-126. ADR l.624-625 « Le DNS du client, hors tunnel à la rédaction de cet ADR. Levé par F7 le 21 novembre 2026 » ; contrat l.2724 « Il ne tunnelle pas le DNS du client » et l.441. La note du contrat est datée du 2026-08-09 (l.231), antérieure à F7 ; ADR-001 n'a pas été lu. Pour un modèle : l'hypothèse « DNS hors tunnel » n'est pas stable entre les deux textes ; elle n'entre pas dans les propriétés de négociation, mais dans l'observable de fuite.
+## 5. Décisions sans porteur trouvé dans le contrat
 
-**V-03 · portée · état d'implémentation du cycle des certificats.** A-AM1-49 (`unclear`). ADR l.946-948 « Aucun de ces éléments ne doit être présenté comme déjà implémenté » ; contrat l.3106 « Le cycle complet des certificats est implémenté ». Le corps de l'ADR (A-V4-140, l.709-713, ajout postérieur au 8 octobre) dit « implémentées », comme le contrat. Pour un modèle : ne rien déduire d'un statut d'implémentation ; la rotation relève de ROTATION-CERTIFICATS.md (non lu).
-
-**V-04 · condition · l'essai V1 est-il bloquant ?** A-AM1-61 (`unclear`). ADR l.979-981 « c'est le seul essai bloquant de la v5 (§20.0), il précède l'écriture du chemin de renouvellement » ; contrat l.2828 « Essai bloquant levé par décision du 2026-10-09 ». L'amendement du 9 octobre (l.1108-1110) garde V1 « à faire sur cible » sans reprendre le caractère bloquant. Le repli (reconnexion complète, §12.3) est identique. Pour un modèle : la preuve du renouvellement reste conditionnelle à V1 dans les deux textes ; seul l'ordre d'écriture diffère.
-
-**V-05 · ordre · contrôles de la requête.** A-V4-60 (`unclear`). ADR l.329-332 : empreinte TLS, certificat PQ et empreinte admise, puis « la fenêtre d'horloge, la signature, le plancher et le cache anti-rejeu ». Contrat l.2251-2263 (« dans cet ordre ») : horodatage au rang 2, plancher au rang 6, certificat PQ au rang 7, empreinte au rang 8, signature au rang 9, cache au rang 10. Réserve : l'ADR ne dit pas que son énumération est un ordre normatif, et sa phrase l.260-263 (horodatage « avant toute vérification de signature ») est compatible avec le rang 2. La divergence nette porte sur le plancher (après la signature dans l'ADR, avant dans le contrat). Pour un modèle : suivre le contrat pour l'ordre ; ne pas déduire une exigence de l'énumération v4.
-
-**V-06 · condition · renégociation à 150 s.** A-AM1-09 (`in-force`). ADR l.792-794 « Orion renégocie à 150 secondes d'âge » sans condition ; contrat l.2166 « Le déclencheur exige un **reçu de commit `ml_kem`** » (un slot `static_psk` ou un tunnel `classic` n'est pas concerné, l.2166-2170), « bornée à trois tentatives » (l.2155-2156), onze secondes entre essais (l.2159-2162). Les seuils 150 s et 300 s sont identiques. Pour un modèle : l'ADR ne suffit pas à définir quand Orion renégocie ; la condition de mode et le budget viennent du contrat seul (voir Q-02).
-
-**V-07 · condition et ordre · le commit est-il un point de non-retour ?** A-V4-65 et -68 (`unclear`). ADR l.350-354 « signe l'ACK tant que la transaction reste restaurable [...] Les données du slot précédent restent disponibles jusqu'à la livraison » et l.364-366 « ou si la réponse ou l'ACK ne peut pas être livré, Helios **restaure le slot précédent** » ; contrat l.1516-1517 « Le commit signé est le point de non-retour. Il n'existe aucun rollback après son émission. » et l.1580-1582 (restauration détruite à la signature). Le contrat décrit lui-même le modèle de l'ADR comme celui de la v4 (l.1511-1514). Aucun amendement ne retire l'ancien modèle ; l.994-998 (« La perte du commit est tolérée ») le contredit implicitement. Pour un modèle : deux sémantiques de rollback coexistent dans l'ADR ; la décision de contrat sans décision d'ADR explicite est B-11 (§6).
-
-**V-08 · portée · nom de l'identité dans le profil.** A-V4-93 et -106 (`unclear`). ADR l.496 « Le profil VPN ne porte que le **nom** de l'entrée » et l.579 ; contrat l.145-146 « le document ne nomme aucune identité, et le profil n'en porte pas ». Le passage du contrat est un « Choix d'implémentation » (l.121-155, branche non fusionnée). Confiance moyenne : l'ADR amendé ne dit pas si le profil porte un nom d'identité.
-
-**V-09 · terminologie · « ACK », « accusé », « active ».** A-V4-17, -65 ; A-AM1-65. Dans le corps v4, « ACK » désigne le commit signé envoyé par Helios à Orion (l.102, 351-354) ; dans l'amendement (l.995) et dans le contrat §11.5 (l.1693-1696), un « accusé applicatif » ou `commit_ack` est un message du client vers la gateway, écarté ; le contrat appelle encore le commit « l'accusé final » (l.1204). L'état v4 `active` devient `preparing` (C-11.1-25). Pour un modèle : ne pas traduire « ACK de commit 5 s » (l.102) en un délai d'accusé client ; il n'a pas de porteur trouvé dans le contrat.
-
-**V-10 · portée · nombre de renversements.** A-AM1-02. ADR l.756-758 « Quatre décisions initiales » renversent ou restreignent ; contrat l.277-279 « Trois de ces changements renversent une décision de l'ADR-005 » (QUIC, signature, cache). L'enrôlement (ADR point 4) est compté par l'ADR, rangé dans le tableau du contrat (n° 14, l.269). Sans effet sur un modèle ; ne pas s'appuyer sur un décompte.
-
-## 5. Décisions en vigueur sans porteur trouvé dans le contrat
-
-Recherches : motifs `KMAC`, `BLAKE2`, `ECDSA`, `var/lib/helios`, `analyse de trafic`, `compromission`, `key_negotiation_port`, `fraîcheur`, `route interne`, `extension QUIC`, `5 secondes`, `UnsupportedPlatform` dans le contrat entier, puis lecture de §17.3, §18, §19, §21. Formule : « non trouvé dans les clauses consultées ».
+Motifs cherchés dans tout le contrat : `KMAC`, `BLAKE2`, `ECDSA`, `var/lib/helios`, `analyse de trafic`, `compromission`, `key_negotiation_port`, `fraîcheur`, `route interne`, `extension QUIC`, `5 secondes`, `UnsupportedPlatform`, `ancienne et la nouvelle` ; puis §17.3, §18, §19, §21. Formule : « non trouvé dans les clauses consultées ».
 
 | Id | Statut | Disposition | Note |
 | --- | --- | --- | --- |
-| A-V4-52 | in-force | sécurité effective du tunnel inchangée (BLAKE2s, 2^128) | l.241-244 ; C-04.4-01 ne traite que des catégories |
-| A-V4-53 | in-force | rejet de KMAC256 | l.956 le confirme ; aucune occurrence dans le contrat |
-| A-AM1-48 | in-force | rotation de CA-PQ par double signature | l.941-943 ; ROTATION-CERTIFICATS.md non lu |
-| A-AM1-70 | in-force | révocation de certificat non instantanée sans canal de fraîcheur | l.1012-1017 |
-| A-AM2-18 | in-force | distribution des transitions de certificat par la route interne du tunnel | l.1081-1086 ; C-15.4-17 dit seulement « distribuée et synchronisée » |
-| A-V4-17 | unclear | ACK de commit 5 s | voir V-09 |
-| A-V4-20, -22, -25 | unclear | activation par `key_negotiation_port`, échec de démarrage sans TPM, port non déplacé au hot-reload | l.115, 118-119, 127-129 |
-| A-V4-104, -123, -125, -133, -134 | unclear | `/var/lib/helios`, compromission de la CA, analyse de trafic, écran Profils, dépendance de test | l.577, 617-619, 622-623, 668-671, 675-681 |
+| A-V4-52, -53 | in-force | sécurité effective du tunnel inchangée ; rejet de KMAC256 | l.241-244, 956 |
+| A-AM1-48a | in-force | rotation de CA-PQ par double signature (la CA TLS « active/suivante », 48b, a un porteur : l.477-478, 514-516) | l.941-942 ; ROTATION-CERTIFICATS.md non lu |
+| A-AM1-70 | in-force | révocation non instantanée sans canal de fraîcheur | l.1012-1017 |
+| A-AM2-18 | in-force | distribution des transitions par la route interne du tunnel | l.1081-1086 |
+| A-V4-17, -20, -22, -25, -77 | unclear | ACK de commit 5 s ; activation par `key_negotiation_port` ; échec sans TPM ; port non déplacé au hot-reload ; « prochain connect » | l.102, 115, 118-119, 127-129, 436 |
+| A-V4-104, -123, -125, -133, -134 | unclear | `/var/lib/helios`, compromission de la CA, analyse de trafic, écran Profils, dépendance de test | l.577, 617-623, 668-681 |
 
 ## 6. Règles du contrat au-delà de l'ADR (borné aux thèmes des amendements)
 
-Détail complet dans `decisions.yaml`, section `contract_beyond_adr` (B-01 à B-28 : clauses, ce que le contrat ajoute, pourquoi cela compte, ligne de l'ADR). Les clauses ont été choisies sur leur `summary` et leurs `lines` (existence des ids contrôlée par le script) ; les lignes n'ont pas été rouvertes une à une pour B-01 à B-28 (§13). Recherche non exhaustive sur le reste du contrat.
+Détail dans `decisions.yaml`, `contract_beyond_adr` (B-01 à B-28). Les clauses ont été choisies sur leur `summary` et leurs `lines` ; leurs lignes n'ont pas été rouvertes une à une (§13). B-04 et B-11 : l'ADR n'est pas muet (corps l.143, 326 ; l.994-998), le champ `adr` le dit ; B-17 et B-26 sont du détail (l.1095-1096, l.915-916).
 
 | Thème | Items | Contenu (résumé) |
 | --- | --- | --- |
-| anti-rejeu par challenge | B-01 à B-03 | 45 s, un challenge par connexion, second `challenge_request` fermant ; résolution de l'empreinte TLS avant challenge ; ciblage signé de la gateway |
-| corrections de la revue amont | B-04 à B-06, B-10 à B-12, B-25 à B-28 | engagement HMAC ; bornes de `confirmation_timeout_secs` ; trois codes d'erreur ; états et priorités du slot ; point de non-retour et ordre des huit opérations au commit ; repos de 10 s ; classification des profils ; contrôles FIPS ; réparation après redémarrage ; admission toujours en `ml_kem` |
-| fermeture de QUIC et vivacité | B-07 à B-09 | idle timeout 50 s, fenêtres 196620 ; keep-alive 25 s ; point de départ du silence, reçu `ml_kem` |
-| libération dans le tunnel | B-13, B-14 | statuts HTTP et corps 32 Kio ; désinstallation de profil, déconnexion pendant `preparing` |
-| renouvellement | B-15 à B-18 | handshake forcé par retrait-réinscription ; calendrier 1, 2, 4, 8, 15 min et action manuelle ; compteur `rx_bytes + tx_bytes` ; budget par identité, idle de 50 s |
-| ML-DSA-87 | B-19 à B-21 | contexte externe `ctx` et préfixe interne ; contrôles du certificat (825 jours) ; pipeline d'aléa |
-| enrôlement | B-22 à B-24 | fenêtre 24 h, registre `0600` ; preuve HMAC et ordre de traitement ; quatre étapes d'import |
+| anti-rejeu par challenge | B-01 à B-03 | 45 s, un challenge par connexion ; empreinte TLS résolue avant challenge ; ciblage signé de la gateway |
+| corrections de la revue amont | B-04 à B-06, B-10 à B-12, B-25 à B-28 | engagement HMAC ; bornes de `confirmation_timeout_secs` ; trois codes ; états et priorités du slot ; point de non-retour ; repos de 10 s ; classification des profils ; contrôles FIPS ; réparation après redémarrage ; admission en `ml_kem` |
+| fermeture de QUIC, vivacité | B-07 à B-09 | idle 50 s, fenêtres 196620 ; keep-alive 25 s ; point de départ du silence |
+| libération | B-13, B-14 | statuts HTTP, corps 32 Kio ; désinstallation, déconnexion pendant `preparing` |
+| renouvellement | B-15 à B-18 | handshake forcé ; calendrier 1-15 min ; compteur `rx_bytes + tx_bytes` ; budget par identité |
+| ML-DSA-87 | B-19 à B-21 | `ctx` et préfixe ; contrôles du certificat (825 jours) ; pipeline d'aléa |
+| enrôlement | B-22 à B-24 | fenêtre 24 h, registre `0600` ; preuve HMAC et ordre ; import en quatre étapes |
 
-## 7. Tensions internes à l'ADR (sans lien direct avec le contrat)
+## 7. Limites connues (ADR) et §21 du contrat
 
-1. **Renouvellement : 21 h 36 contre 80 %.** A-AM1-38 (l.919-920) contre A-AM3-02 (l.1094-1096). Statut : A-AM1-38 `superseded` par A-AM3-02, par la règle « le plus récent fait foi » (l.11) ; l'amendement du 9 octobre ne cite pas l.920. Contrat : 80 %, « 90 % avant l'amendement du 2026-10-09 » (C-12.3-10).
-2. **Keep-alive : « configuré » contre « posé par la gateway ».** A-AM1-10 (l.795-796) et A-AM1-59 (l.970-976). Le contrat suit le second.
-3. **Cycle des certificats implémenté ou non.** A-AM1-49 (l.946-948) contre A-V4-140 (l.709-713) : V-03.
-4. **Essai bloquant.** A-AM1-61 (l.979-981) contre A-AM3-07 (l.1108-1110) : V-04.
+v4 : cache anti-rejeu (A-V4-135), preuve contrôlée par Orion (-136), chute du lien (-137), catégories NIST (-141) : remplacées, disparues du §21. DPAPI en WSL2 (-138) et effets matériels (-139) : subsistent (§21 l.3113-3116 ; le contrat ne reprend pas `UnsupportedPlatform`). Cycle des certificats (-140) : V-03. Profil hérité (-142) : reclassé `classic` (§19 l.2792).
+AM1 §7 : cinq minutes (A-AM1-58, §21 l.3026), keep-alive posé (-59, l.3033), renouvellement non mesuré (-60, -61a, l.3063), `release` best-effort (-62, l.3045), interruption (-63, l.3058), redémarrage (-64, l.3073), verdict divergent (-65, l.3052), migration (-66, l.3080), confiance humaine (-67, l.3088), enrôlement (-68, l.3095), refus non constants (-69, l.3100) : toutes reprises. Révocation non instantanée (-70) : non trouvée dans §21. Le §21 ajoute « Le cycle complet des certificats est implémenté » (l.3106).
 
-## 8. Limites connues de l'ADR et §21 du contrat
+## 8. Modèle de menace de l'ADR et §17
 
-| Limite de l'ADR | Id | Sort | Rapprochement §21 (l.3020-3116) |
-| --- | --- | --- | --- |
-| v4 : cache anti-rejeu borné et volatil (l.685) | A-V4-135 | remplacée (challenge) | disparue ; §17.2 l.2706 « impossible et non simplement improbable » |
-| v4 : preuve WireGuard contrôlée par Orion (l.691) | A-V4-136 | remplacée (preuve bilatérale) | disparue ; C-13-91 |
-| v4 : chute du lien sans reconnexion (l.696) | A-V4-137 | remplacée | renégociation à 150 s (C-12.5-13), limitée à trois tentatives |
-| v4 : DPAPI non exercé en WSL2 (l.700) | A-V4-138 | `unclear` | subsiste : §21 l.3113-3116, §20.2 l.3008 ; l'erreur `UnsupportedPlatform` non trouvée |
-| v4 : effets matériels non prouvés en WSL2 (l.705) | A-V4-139 | `unclear` | subsiste : §21 l.3113-3116 |
-| v4 : cycle des certificats (l.709) | A-V4-140 | `unclear` | contrat l.3106 : implémenté (V-03) |
-| v4 : catégories NIST hétérogènes (l.714) | A-V4-141 | remplacée (ML-DSA-87) | disparue ; C-04.4-01 |
-| v4 : profil hérité reste servi (l.723) | A-V4-142 | `unclear` | reclassé en `classic` (§19 l.2792) |
-| AM1 : détection à cinq minutes (l.968) | A-AM1-58 | en vigueur | §21 l.3026 |
-| AM1 : keep-alive posé par la gateway (l.970) | A-AM1-59 | en vigueur | §21 l.3033 ; 25 s |
-| AM1 : renouvellement non mesuré, essai bloquant (l.976) | A-AM1-60, -61 | en vigueur ; `unclear` | §21 l.3063 ; V-04 |
-| AM1 : `release` best-effort (l.983) | A-AM1-62 | en vigueur | §21 l.3045 |
-| AM1 : renouvellement interrompt le trafic (l.987) | A-AM1-63 | en vigueur | §21 l.3058 |
-| AM1 : redémarrage coupe tous les tunnels (l.991) | A-AM1-64 | en vigueur | §21 l.3073 |
-| AM1 : divergence du verdict (l.994) | A-AM1-65 | en vigueur | §21 l.3052 ; §17.3 l.2716 |
-| AM1 : migration coupante (l.999) | A-AM1-66 | en vigueur | §21 l.3080 ; §18 |
-| AM1 : confiance initiale humaine (l.1003) | A-AM1-67 | en vigueur | §21 l.3088 |
-| AM1 : enrôlement, aller-retour et registre (l.1006) | A-AM1-68 | en vigueur | §21 l.3095 |
-| AM1 : refus non constants en temps (l.1009) | A-AM1-69 | en vigueur | §21 l.3100 |
-| AM1 : révocation non instantanée (l.1012) | A-AM1-70 | en vigueur | non trouvé dans §21 (§5) |
+« Arrête » (ADR l.590-603, 14 lignes) face à §17.1 (l.2657-2688, 32 lignes) : reprises (récolte passive A-V4-110, confusion de pair, flood source falsifiée, downgrade, pose partielle, vol DPAPI sans l'entropie applicative) ; modifiées (ML-DSA-87 ; flood par IPv4/`/64`, identité et plafond ; 35 s devenu 300 s) ; retirées comme revendications (rejeu immédiat et différé, remplacés par le challenge l.2661 ; l'horodatage n'est plus « le mécanisme anti-rejeu », §17.2 l.2694-2697) ; ajoutées (lignes en gras l.2661-2688 : autre gateway, corrélation `static_psk`, énumération des pairs, délai signé, point de non-retour, vieillissement, redémarrage, retrait par un autre pair, enrôlement). « N'arrête pas » (l.607-625) face à §17.3 (l.2711-2727) : reprises (saturation, poste compromis, révocation) ; non retrouvées : compromission de la CA, analyse de trafic ; DNS : V-02 ; ajoutées : détection non immédiate, verdict divergent, interruption du renouvellement, refus non constants. Questions ouvertes liées : Q-03, Q-04.
 
-Limites ajoutées par le contrat seul dans §21 : « Le cycle complet des certificats est implémenté » (l.3106) et la liste §20.2 des essais sur machines cibles ; aucune limite de §21 n'est retirée par rapport à l'amendement, sauf la révocation de certificat (non retrouvée).
+## 9. Dispositions `unclear`
 
-## 9. Modèle de menace de l'ADR et §17 du contrat
+79 entrées (78 dans le corps, 1 dans AM1). Raison : l'ADR dit le corps « historique » (l.9), pas « caduc » ; l.953-959 ne couvre pas tout et aucun amendement ne renverse ces points (R3). Aucune exigence n'en est tirée. Parmi elles 13 ont un sujet confirmé (`basis_scope: subject`, la `note` dit quoi) ; 65 n'ont aucune `basis`.
 
-« Ce que la feature arrête » (ADR l.588-603, 14 lignes) face à §17.1 (l.2657-2688, 32 lignes) :
-
-- **Reprises à l'identique** (même mécanisme) : récolte passive (A-V4-110 ; §17.1 l.2657), confusion de pair, flood source falsifiée, downgrade, pose partielle (l.2674), vol de blob DPAPI (l.2684, sans l'entropie applicative).
-- **Modifiées** : substitution de `kpub` (ML-DSA-65 devient ML-DSA-87, l.2658-2659) ; flood par adresse réelle (« limites par IPv4/préfixe IPv6, identité et plafond global », l.2671) ; slot conservé pour un pair disparu (35 s devient 300 s, l.2678).
-- **Retirées comme revendications** : rejeu immédiat par cache et nonces ; rejeu différé par horodatage (l.593-594) : remplacés par le challenge (l.2661) ; l'horodatage n'est plus « le mécanisme anti-rejeu » (§17.2 l.2695-2697). Aucune ligne §17.1 pour la perte d'un message et le client non admis (comportements en §11.4 et §3).
-- **Ajoutées** (lignes en gras de §17.1, l.2661-2688) : rejeu vers une autre gateway, corrélation de sessions `static_psk`, recherche exhaustive du PSK statique, énumération des pairs par les erreurs, immobilisation par délai signé, état incohérent après commit, vieillissement, tunnel mort après redémarrage, retrait demandé par un autre pair, ancien retrait rejoué, et les quatre revendications d'enrôlement.
-
-« Ce qu'elle n'arrête pas » (ADR l.607-625) face à §17.3 (l.2711-2727) : reprises (botnet et saturation, poste compromis, révocation par CRL/OCSP) ; **non retrouvées** : compromission de la CA opérateur (A-V4-123) et analyse de trafic (A-V4-125) ; **divergence** : DNS (V-02) ; **ajoutées par le contrat** : détection non immédiate (cinq minutes), divergence de verdict, interruption du renouvellement, refus non constants en temps. Question ouverte liée : Q-03, Q-04 (observables).
-
-## 10. Dispositions `unclear`
-
-55 entrées (53 dans le corps, 2 dans AM1). Raison : le corps est déclaré historique (l.9) mais la liste de l.953-959 ne couvre pas tout, et aucun amendement ne renverse ces points. Elles ne sont pas des exigences v5 prouvées par l'ADR ; le contrat les porte ou non (colonne `relation`).
-
-- Porteur `same` (19) : trame, 64 Kio, délais 10, 15 s, champs inconnus, certificat client mTLS, empreinte PQ canonique, rattrapage, invariant anti-fuite, modèle de menace (lignes confusion de pair, client non admis, vol DPAPI, saturation), limites WSL2, révocation.
-- Porteur `refined` (16) : délai de confirmation 45 s, activation (champ présent), profil hérité, sérialisation canonique, plancher par défaut à l'admission, « jamais dans l'autre sens », Credential Manager, `static_psk` non proposé, blob DPAPI, erreurs publiques, DPAPI en WSL2, alternatives 3 et 4.
-- Porteur `diverges` (11) : A-V4-30, -59, -60, -61, -65, -68, -93, -106, -126 ; A-AM1-49, -61 (V-01, V-05, V-07, V-08, V-02, V-03, V-04).
-- Porteur `absent` (9) : §5.
-
-## 11. Sortie du script (`python3 formal/specification/audit/aud-02/check_decisions.py`, code de retour 0)
+## 10. Sortie du script (`python3 formal/specification/audit/aud-02/check_decisions.py`, code 0)
 
 ```text
-decisions by part: {'A-V4': 146, 'A-AM1': 70, 'A-AM2': 18, 'A-AM3': 7}
-status_v5: {'historical': 2, 'in-force': 143, 'superseded': 41, 'unclear': 55}
-relation: {'absent': 14, 'diverges': 14, 'n/a': 43, 'refined': 41, 'same': 129}
+decisions by part: {'A-V4': 161, 'A-AM1': 72, 'A-AM2': 18, 'A-AM3': 7}
+status_v5: {'historical': 2, 'in-force': 136, 'superseded': 41, 'unclear': 79}
+relation: {'absent': 15, 'diverges': 12, 'n/a': 43, 'refined': 58, 'same': 130}
 coverage A-AM1 (l.748-1018): 183/230 non-blank lines covered
 coverage A-AM2 (l.1019-1087): 55/59 non-blank lines covered
 coverage A-AM3 (l.1088-1112): 20/21 non-blank lines covered
 beyond-ADR items: 28; baseline fced071d; errors: 0
 ```
 
-Les totaux du §2 (en vigueur, remplacées, historiques, incertaines) sont ceux de la sortie ci-dessus : 143, 41, 2, 55.
+Plages des amendements sans décision (aucune de plus de 15 lignes ; 52 sur 310) : titres 748, 760, 808, 834, 861, 887, 951, 966, 1019, 1025, 1042, 1068, 1088 ; raisonnement 762, 768-775, 782-788, 810-814, 836-839, 849, 863-866, 876-879, 889-890 ; fins de phrase 884, 904, 949. Aucune décision omise (confirmé par la revue). Le script contrôle désormais que toute entrée `A-V4` a un `basis_scope`, qu'une entrée `in-force` a un `basis_scope` autre que `none` et une `basis` dont une ligne tombe dans les amendements (l. >= 748) ou l'en-tête (l.9-13), et que `partial: true` a une `note`. Il ne prouve toujours ni la justesse d'un statut ni qu'une clause porte la disposition.
 
-Plages des amendements sans décision (aucune de plus de 15 lignes ; 52 lignes sur 310). Titres : 748, 760, 808, 834, 861, 887, 951, 966, 1019, 1025, 1042, 1068, 1088. Raisonnement ou constat sans énoncé décidant : 762, 768-775, 782-788 (pourquoi la vivacité change de support, cause du redémarrage de heliosd portée par C-12.5-07 à -12), 810-814, 836-839, 849, 863-866, 876-879, 889-890 ; fins de phrase : 884, 904, 949. Relues une à une : aucune décision omise ; cinq entrées ont été ajoutées après un premier relevé (A-AM1-01, -02, -18 ; A-AM2-02, -03).
+## 11. Auto-contrôle de la première version (avant revue)
 
-## 12. Auto-contrôle réellement exécuté
+13 des 14 `diverges` rouvertes sur les deux textes, 14 `absent` par motifs ; 40 entrées tirées (graine 6031) : A-AM1-40, -62, A-V4-127, -144, A-AM1-07, A-AM2-01, A-AM1-18, A-V4-49, A-AM1-33, A-V4-108, A-AM2-06, A-V4-105, A-V4-89, A-V4-96, A-AM2-08, A-V4-87, A-V4-42, A-V4-36, A-AM1-46, A-V4-83, A-V4-99, A-V4-12, A-AM2-17, A-V4-109, A-AM1-11, A-V4-141, A-V4-24, A-V4-71, A-V4-85, A-AM1-55, A-V4-132, A-V4-140, A-V4-16, A-V4-144, A-AM1-69, A-V4-143, A-V4-54, A-AM1-65, A-V4-29, A-AM1-06 (ids de la première version, à relire dans l'historique Git). Dix défauts corrigés alors (citations non littérales, renvois de lignes, plages §21/§13/§16, V-05/V-08/V-02, B-02, V-10).
 
-- **13 des 14 entrées `diverges`** rouvertes sur les deux textes (viewer jetable du scratchpad : lignes de l'ADR et lignes des clauses citées) ; la 14e (A-AM1-02, V-10) lue directement dans le préambule du contrat. **14 entrées `absent`** : relecture du texte de l'ADR et recherche par motifs dans le contrat entier (liste au §5).
-- **40 entrées** tirées au hasard (graine 6031, `random.sample` sur les 213 entrées ni `diverges` ni `absent`) : A-AM1-40, A-AM1-62, A-V4-127, A-V4-144, A-AM1-07, A-AM2-01, A-AM1-18, A-V4-49, A-AM1-33, A-V4-108, A-AM2-06, A-V4-105, A-V4-89, A-V4-96, A-AM2-08, A-V4-87, A-V4-42, A-V4-36, A-AM1-46, A-V4-83, A-V4-99, A-V4-12, A-AM2-17, A-V4-109, A-AM1-11, A-V4-142, A-V4-24, A-V4-71, A-V4-85, A-AM1-55, A-V4-132, A-V4-141, A-V4-16, A-V4-145, A-AM1-69, A-V4-143, A-V4-54, A-AM1-65, A-V4-29, A-AM1-06. Relecture de l'ADR et du contrat aux lignes citées.
-- Vérification mécanique complémentaire (hors script remis) : 30 citations entre « » des notes comparées au texte normalisé de l'ADR et du contrat.
-- **Défauts corrigés** : (1) 30 citations entre guillemets qui n'étaient pas littérales, réécrites ; (2) trois renvois de lignes faux dans des notes (A-V4-61 `l.2278-2279`, A-V4-108 `l.2634`, A-V4-96 `l.113-115`) ; (3) douze plages de lignes `§21`, `§13` et `§16` recalées sur les paragraphes du contrat ; (4) V-05 : réserve ajoutée, l'ADR n'énonce pas son énumération comme un ordre ; (5) V-08 : contexte du passage « choix d'implémentation » ajouté ; (6) V-02 : date de la note du contrat ajoutée ; (7) A-AM1-48 : relation `absent` avec renvoi non vide, corrigée ; (8) B-02 : clause non pertinente retirée, thèmes de six items corrigés ; (9) V-10 découvert à la relecture du préambule du contrat ; (10) numérotation des ids portée à trois chiffres au-delà de 99 (146 entrées dans le corps).
-- Test négatif du script : citation altérée et relation incohérente sur une copie : erreurs détectées, copie restaurée.
+## 12. Corrections après revue B05
+
+Constat de REVIEW-B05-AUD-02.md → action (ids touchés). Chaque ligne citée de l'ADR et du contrat a été rouverte avant correction.
+- **Bloquant 1** (A-V4-27 `in-force` / -30 `unclear`) → -27 scindée : 27a sujet `in-force`, 27b mécanisme « empreinte » `unclear`, `diverges` ; -30 aligné ; V-01 : deux lectures, ouverte.
+- **Bloquant 2** (W-01) → V-11 ajoutée ; A-V4-48 scindée (48a liaison `refined`, 48b préfixes `unclear` `diverges`) ; A-V4-47 `partial`, renvoi à V-11 ; A-AM1-37 balisée.
+- **Bloquant 3** (A-V4-63) → 63a « auto-signé » `superseded`, 63b contrôles d'Orion `unclear`, `same`.
+- **Bloquant 4** (A-V4-95, -98) → 95a mécanisme `enroll --public-key` `superseded`, 95b correspondance par clés `unclear` `same` ; -98 `unclear`, remplacement déduit retiré.
+- **Bloquant 5** (A-V4-127) → 127a (3 étapes nommées l.958) `in-force`, 127b (mTLS, ALPN, 64 Kio, cache) `unclear`.
+- **R1-R4, `basis_scope`, partial** → champ ajouté aux 161 entrées `A-V4` ; 51 `in-force` repassées : A-V4-03, 54, 56, 58, 64, 102, 103, 114, 130 scindées (sujet `in-force`, valeur ou détail `unclear`) ; -04, 08, 34, 36, 42, 44, 46, 88, 108, 110, 131 passées `unclear` avec `note` ; -49 résumé réduit ; -117 passée `in-force` (l.913-915) ; -38 scindée (domaines `in-force`, sérialisation `unclear`) ; 40 `superseded` repassées : 33, 132 annotées `partial` (26, 35, 39, 47, 83, 111 `partial` aussi). 8 entrées `partial`.
+- **A-AM1-61** → scindée comme A-AM1-38 (61b `superseded` par A-AM3-07, récence l.12-13) ; **A-AM1-38** : `basis` cite l.12-13. **A-AM1-09** `refined` (V-06 retirée des divergences). **A-AM1-48** scindée (W-02).
+- **V-03, V-04, V-07, V-08, V-09** requalifiées (§4) ; V-01, V-02, V-04, V-05 resserrées ; V-10 : seul écart = enrôlement ; A-AM1-02 : note ramenée à l.754-755.
+- **Erreurs `same`/`refined`** : A-V4-04, -23 (clauses sur la suppression du bloc), -77 (`absent`), -121 (`refined`), -69 (`refined`, 2 s contre 11 s), -05 (« ni clé privée »), -34, -102 (CA-TLS), A-AM2-09 (`refined`). Relecture du contrat aux `lines` de toutes les `A-V4` `in-force` `same`/`refined` restantes (40) : A-V4-29 (clauses mode ajoutées), -32 (ECDSA absent du contrat : `refined`), -51 (justification : `refined`), -56a (clauses §17.2), -62, -103a, -127a (clauses ajoutées), -143 (`refined`) ; les autres confirmées.
+- **DPAPI** : basis « sans nommer DPAPI » fausse (l.864 le nomme) : A-V4-92, -107 corrigées ; ligne 7 du §3 corrigée ; ligne 5 : « en bloc » retiré ; A-V4-138 nuancée ; B-17, B-26 présentés comme détail.
+- Mineurs : l'en-tête de l'ADR (l.2-3) ne cite que deux amendements alors qu'un troisième existe (l.4-7 le lie) : signalé, non corrigé ; `verdict: ouverte` conservé.
+
+**Constats contestés.** (1) A-V4-52 (revue 4.1 : `basis` insuffisante) : conservée `in-force` ; l.241-244 est dans la section Choix des paramètres (l.224), dont l.955-956 reprend « leur justification de paramètres ». (2) A-V4-49 : non passée `unclear` ; l.991-992 (« ne sont pas persistés ») couvre « jamais écrit sur disque » ; seul « 32 octets » a été retiré du résumé. (3) A-V4-95/-98 : la revue classe 96-97 `superseded` correctement (document secret abandonné, l.868-874) ; maintenu. (4) Revue 3 (« V-07 non divergence ») : relation `diverges` conservée sur A-V4-65/-68 faute de valeur `relation` pour « disposition v4 non reprise » ; la nature est portée par la `note` et le §4.3.
+
+Décomptes avant → après. Statuts : `in-force` 143 → 136, `superseded` 41 → 41, `historical` 2 → 2, `unclear` 55 → 79 (total 241 → 258). Relations : `same` 129 → 130, `refined` 41 → 58, `diverges` 14 → 12, `absent` 14 → 15, `n/a` 43 → 43.
 
 ## 13. Ce qui n'a pas été fait
 
-- ADR-001, ADR-002, ADR-008, `ROTATION-CERTIFICATS.md`, `TESTING.md`, contrat §16 (sauf le tableau), §20.1 et §20.2, `REVIEW-B03.md`, `REVIEW-B04a.md`, le catalogue d'obligations : non lus. Aucun Rust lu.
-- Les clauses §1 à §15 ont été lues par leurs `summary` puis rouvertes aux `lines` pour les écarts et pour l'échantillon ; les autres entrées `same` et `refined` (170 au total) reposent sur le résumé de la clause et, pour 40, sur la relecture de l'échantillon. Les lignes des 28 règles `contract_beyond_adr` n'ont pas été rouvertes une à une.
-- Le contexte de l'ADR (l.19-37) et les phrases purement explicatives des amendements ne sont pas des entrées ; leurs plages sont justifiées au §11.
-- Aucune conclusion sur une obligation ou une propriété ; les rattachements `obligations` de l'index AUD-01 n'ont pas été utilisés.
-- Non relu par un relecteur indépendant : verdict `ouverte`.
+- ADR-001, ADR-002, ADR-008, `ROTATION-CERTIFICATS.md`, `TESTING.md`, contrat §16 (sauf tableau), §20.1, §20.2, §22, `REVIEW-B03.md`, `REVIEW-B04a.md`, catalogue d'obligations, Rust : non lus.
+- Les 130 `same` et 58 `refined` : les 40 `A-V4` `in-force` restantes ont été relues sur le contrat ; les entrées `A-AM…` reposent sur le résumé de la clause et l'échantillon de la revue (20 sur 72, aucune erreur franche). Lignes des 28 `contract_beyond_adr` non rouvertes une à une (10 relues par la revue).
+- Aucune conclusion sur une obligation ; correctifs non re-vérifiés par le relecteur : verdict `ouverte`.

@@ -7,7 +7,8 @@ TOPICS = set('modes authentication derivation sequence session-liveness floor cl
 STATUS = {'in-force', 'superseded', 'historical', 'unclear'}
 REL = {'same', 'refined', 'diverges', 'absent', 'n/a'}
 KEYS = {'id', 'adr_lines', 'quote', 'topic', 'summary', 'status_v5', 'basis', 'contract', 'relation'}
-OPT = {'superseded_by', 'note'}
+OPT = {'superseded_by', 'note', 'partial'}
+SCOPE = {'subject', 'detail', 'none'}
 errs = []
 def err(m): errs.append(m); print('ERROR', m)
 def git(path):
@@ -34,17 +35,21 @@ def check_ref(who, r):
 last, seen = {}, set()
 for d in dec:
     i = d.get('id', '?')
-    if set(d) - KEYS - OPT or KEYS - set(d): err(f'{i}: bad keys {sorted(set(d) ^ KEYS)}'); continue
+    v4 = str(i).startswith('A-V4')
+    req = KEYS | ({'basis_scope'} if v4 else set())
+    if set(d) - req - OPT or req - set(d): err(f'{i}: bad keys {sorted(set(d) ^ req)}'); continue
     if i in seen: err(f'{i}: duplicate id')
     seen.add(i)
     a, b = d['adr_lines']
     if not (isinstance(a, int) and isinstance(b, int) and 1 <= a <= b <= len(adr)): err(f'{i}: bad adr_lines'); continue
     p = part_of(a)
-    if not re.fullmatch(re.escape(p) + r'-\d{2,3}', i): err(f'{i}: id prefix does not match part {p}')
+    if not re.fullmatch(re.escape(p) + r'-\d{2,3}[a-z]?', i): err(f'{i}: id prefix does not match part {p}')
     if p in last and a < last[p][0]: err(f'{i}: lines not ordered ({a} after {last[p][0]})')
-    n = int(i.rsplit('-', 1)[1])
-    if n != last.get(p, (0, 0))[1] + 1: err(f'{i}: number not sequential')
-    last[p] = (a, n)
+    m_ = re.fullmatch(r'.*-(\d+)([a-z]?)', i)
+    n, sf = int(m_[1]), m_[2]
+    ln, ls = last.get(p, (0, 0, ''))[1:]
+    if not ((n == ln + 1 and sf in ('', 'a')) or (n == ln and sf and sf > ls)): err(f'{i}: number not sequential')
+    last[p] = (a, n, sf)
     q = d['quote']
     if not 30 <= len(q) <= 200: err(f'{i}: quote length {len(q)}')
     if not any(q in adr[k - 1] for k in range(a, b + 1)): err(f'{i}: quote not found verbatim on lines {a}-{b}')
@@ -62,6 +67,12 @@ for d in dec:
     if r in ('same', 'refined', 'diverges') and not d['contract']: err(f'{i}: relation {r} needs contract refs')
     if r in ('diverges', 'absent', 'refined') and not d.get('note'): err(f'{i}: note required for {r}')
     if not d['basis'] or not d['summary']: err(f'{i}: empty basis or summary')
+    if v4:
+        if d['basis_scope'] not in SCOPE: err(f'{i}: bad basis_scope')
+        if s == 'in-force':
+            ls_ = [int(x) for x in re.findall(r'l\.(\d+)', d['basis'])]
+            if d['basis_scope'] == 'none' or not any(x >= 748 or 9 <= x <= 13 for x in ls_): err(f'{i}: in-force v4 needs basis_scope != none and a basis in the amendments or header')
+    if d.get('partial') and not d.get('note'): err(f'{i}: partial needs a note')
     if p.startswith('A-AM') and s == 'historical': err(f'{i}: amendment decision cannot be historical')
     for r_ in d['contract']: check_ref(i, r_)
 for b_ in doc.get('contract_beyond_adr', []):
