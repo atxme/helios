@@ -245,3 +245,20 @@ disponibilité réelle des outils (inventaire laissé à `TOOLS-PIN`), ni la
 durée réelle des exécutions, ni la configuration de la machine de lancement
 (le push, le réseau et les limites ont été mesurés dans ce conteneur
 seulement), ni le `Dockerfile` en dehors de la lecture de `verify-tools`.
+
+## Lecture croisée du rapport scientifique (après remise)
+
+Lu : `REVIEW-SCIENTIFIC-B01.md` au commit 74e04c94. Mon avis ci-dessus reste inchangé.
+
+1. **Nuances d’exécutabilité.**
+   - N5 (relecteur recevant le modèle complet) contredit `AGENTS.md:69-74` (« diff du batch »). Coût : le contexte d’un relecteur grossit, surtout en B28 et B54 où il reproduit B19 à B27 et B41 à B49 ; réaliste pour B52 et B53 (un lot chacun), à prévoir en scindant B28 et B54 (`B28a/b`, règle `AGENTS.md:84-85`). Le critère « Opus si le compte le permet » n’est pas mesurable ici ; la règle « revue spécialisée absente = lot ouvert » est applicable sans coût.
+   - N8 (TAM-04 à TAM-12 dépendent du pilote) : correction cheap, aucun batch de plus. Seuls B23 (TAM-01), B24 (TAM-06/08) et B26 (TAM-09/10) n’ont pas B21 parmi leurs ancêtres ; B22, B25 et B27 l’ont déjà. Ajouter B21 à ces trois `after` laisse l’ordre de liste valide. Effet de bord : un B21 `partial` bloque alors toute la chaîne Tamarin, ce qui aggrave P0-2 tant que `blocked`/`done_open` manque.
+   - N4 (second relecteur pour lever une objection) : B28 et B54 ont déjà deux relecteurs ; B35, B39, B52, B53 en ont un. Un troisième agent dépasse la consigne de 2 en parallèle (P1-4) ; il faut le séquencer dans la fenêtre ou ouvrir un batch de levée d’objection par domaine, soit jusqu’à 4 batches de plus.
+   - N6 et N10 (champ « garanties importées », colonne mutation → lot) : propres, mais ils alourdissent B14, déjà à trois livrables ; je propose de scinder B14 (`B14a` jalon, `B14b` schéma et validateur).
+2. **Renforcements.** N6 et la ligne « suivi/périmé » de mon P1-1 convergent : schéma, import et empreintes viennent trop tard (B14, B55). N11 (EXP livrent des protocoles, à étiqueter « protocole ») confirme mon P1-5. N12 recoupe mon P1-8 (rôles, affectation réelle à consigner). N1 (verdict `conditionnelle` inexistant) appuie P0-2 sur les statuts indéfinis.
+3. **Points à trancher par le coordinateur.**
+   - A écrit que l’accès aux sources des backends (B46) est « non vérifié, hors ligne ? » : mesuré ici, HTTPS sortant répond 200 (`eprint.iacr.org`, `github.com`). Le push reste, lui, bloquant (P0-1).
+   - A recommande de suspendre l’annonce de verdicts « établi » ou « conditionnel » sur ETAT-03 ; je recommande de ne pas suspendre les batches, seulement la clôture de B53, ce qui est cohérent avec « poursuivre sous conditions ».
+   - Ordre des corrections avant B14 : A place N1, N2, N6, N7 dans le schéma de B14 ; je place d’abord un format minimal en B02 (P1-1). Les deux sont compatibles si le minimal est un en-tête de B02 que B14 étend, à décider.
+   - Verdict `conditionnelle` : N1 propose de le mapper vers « établie sous hypothèses H_b » ; `CLAUDE-PROMPT.md:181` et `APPROVAL.md:61-65` doivent alors être alignés, sinon mon statut `delivered` et le verdict scientifique se contredisent.
+4. **Avis final.** Inchangé dans le fond : lancer B02 après P0-1 et P0-2. J’ajoute que N8 et le séquencement de N4 doivent être décidés avant B19, car ils modifient `after` et le nombre de batches.
