@@ -1,0 +1,5 @@
+(* positive: the secret is never output, so the attacker cannot learn it *)
+free c: channel.
+free s: bitstring [private].
+query attacker(s).
+process 0

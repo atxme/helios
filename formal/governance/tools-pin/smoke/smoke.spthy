@@ -1,0 +1,12 @@
+theory Smoke
+begin
+rule A: [ Fr(~k) ] --[ S(~k) ]-> [ Out(~k) ]
+// positive: a trace exists
+lemma pos_exists: exists-trace "Ex k #i. S(k) @ i"
+// positive: holds on all traces
+lemma pos_all: all-traces "All k #i. S(k) @ i ==> Ex #j. S(k) @ j"
+// negative: false, the tool must find a trace (the rule can fire)
+lemma neg_all: all-traces "not (Ex k #i. S(k) @ i)"
+// negative: false, Out(~k) leaks the key to the adversary
+lemma neg_secret: all-traces "All k #i. S(k) @ i ==> not (Ex #j. K(k) @ j)"
+end
