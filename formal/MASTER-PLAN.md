@@ -140,6 +140,10 @@ seulement s’il contient une investigation et un motif revus.
 
 ## Continuité, sauvegarde et conditions d’arrêt
 
+L’exécution est découpée en [batches](BATCHES.yaml) qui tiennent chacun dans
+une fenêtre d’usage Claude de 5 heures. Une session exécute un batch et se
+termine par un point de reprise sous `formal/governance/checkpoints/`.
+
 À chaque livrable partiel significatif, changement de responsabilité ou
 interruption prévisible, Fable enregistre un point de reprise dans Git.
 Le point de reprise identifie la tâche, les révisions d’entrée et d’outil,

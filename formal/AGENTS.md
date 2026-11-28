@@ -49,6 +49,37 @@ ouverte vers `main`.
   restent des documents de la branche dédiée. Le responsable humain décide
   de leur suite après `IND-04`, comme de toute fusion vers `main`.
 
+## Batches
+
+La campagne s’exécute par batches définis dans [BATCHES.yaml](BATCHES.yaml).
+Un batch tient dans une fenêtre d’usage Claude de 5 heures, sous-agents
+compris.
+
+- **Une session, un batch.** Prendre le premier batch `planned` ou `partial`
+  dont tous les batches `after` sont `done`. Ne pas en commencer un second
+  dans la même session.
+- **Lectures bornées.** Lire le dernier point de reprise sous
+  `formal/governance/checkpoints/`, puis seulement les `reads` du batch.
+  Dès qu’ils existent, passer par l’index des clauses d’`AUD-01` et la carte
+  du code d’`AUD-08` au lieu des sources complètes.
+- **Agents.** Lancer au plus les agents listés pour le batch, deux au plus en
+  parallèle, Sonnet par défaut. Opus seulement là où le batch l’indique et si
+  le compte le permet. Le relecteur est un sous-agent distinct : il reçoit le
+  diff du batch et les critères d’acceptation, pas le raisonnement du
+  producteur. Les rôles « Opus … » du registre désignent des responsabilités,
+  pas un modèle imposé.
+- **Exécutions longues.** Limiter une exécution d’outil à 30 minutes
+  dans la session. Au-delà, la lancer en détaché sous le plafond mémoire
+  d’[APPROVAL.md](governance/gov-approval/APPROVAL.md), consigner la commande
+  et le journal dans le point de reprise et récolter le résultat au batch
+  suivant du même domaine.
+- **Clôture.** Après le dernier livrable, ou dès que la session signale
+  l’approche de la limite d’usage, mettre à jour les statuts du registre et
+  du batch, écrire `formal/governance/checkpoints/<batch>.md`, commiter et
+  pousser. Un batch inachevé passe `partial` avec la suite exacte.
+- **Découpage.** Un batch qui ne tient pas dans une fenêtre est scindé
+  (`B07a`, `B07b`) dans `BATCHES.yaml`, avec ses dépendances recalculées.
+
 ## Exécution et revue
 
 - Attribuer chaque lot à un propriétaire et à un relecteur distinct.

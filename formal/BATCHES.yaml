@@ -1,0 +1,829 @@
+# Découpage de la campagne en batches. Un batch tient dans une fenêtre d’usage
+# Claude de 5 heures, sous-agents compris. Règles : formal/AGENTS.md, section Batches.
+# `after` liste les batches dont les livrables sont nécessaires. L’ordre de la liste
+# est l’ordre recommandé ; un batch prêt plus loin peut passer avant si une fenêtre
+# a de la marge. `status` : planned, in_progress, partial, done.
+schema_version: 1
+registry: formal/TASK-REGISTRY.yaml
+done_before_batches:
+- GOV-APPROVAL
+- GOV-PLAN
+batches:
+- id: B01
+  title: Revue de lancement
+  tasks:
+  - GOV-REVIEW
+  after: []
+  agents:
+  - 2 relecteurs Sonnet indépendants en parallèle (scientifique, opérationnel)
+  reads: Diff `922c782b..HEAD` de `formal/` et rapports existants sous `formal/governance/gov-review/`.
+  note: Revue des écarts seulement, pas une relecture complète.
+  status: planned
+- id: B02
+  title: Outillage
+  tasks:
+  - TOOLS-PIN
+  after: []
+  agents:
+  - Producteur Sonnet
+  reads: '`APPROVAL.md`, `ACCEPTANCE-CRITERIA.md`.'
+  runs: Installations et tests de fumée de chaque outil, sous plafond mémoire.
+  note: Travail surtout shell. Kani peut être reporté à B40 si son installation dépasse la fenêtre.
+  status: planned
+- id: B03
+  title: Inventaire des clauses, première moitié
+  tasks:
+  - AUD-01
+  after: []
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Contrat v5 §1 à §10.
+  note: Produit l’index des clauses avec ancres de lignes, réutilisé par tous les batches suivants à la
+    place du contrat complet.
+  status: planned
+- id: B04
+  title: Inventaire des clauses, seconde moitié
+  tasks:
+  - AUD-01
+  after:
+  - B03
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Contrat v5 §11 à §22 et index produit par B03.
+  note: Clôt AUD-01.
+  status: planned
+- id: B05
+  title: Amendements et couverture du §17
+  tasks:
+  - AUD-02
+  - AUD-03
+  after:
+  - B04
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Sections v5 de l’ADR-005, index AUD-01, `NORMATIVE-COVERAGE.md`.
+  status: planned
+- id: B06
+  title: Frontière Astra
+  tasks:
+  - AUD-07
+  after: []
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Sections de `ROTATION-CERTIFICATS.md` sur l’état de confiance visible, l’activation, la révocation
+    et le chevauchement.
+  note: Ne pas lire la spécification de rotation en entier.
+  status: planned
+- id: B07
+  title: Écarts Rust, gateway
+  tasks:
+  - AUD-08
+  after: []
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: '`crates/heliosd/src/key_negotiation/`, `crates/aether-key-negotiation/src/`, index AUD-01.'
+  note: Produit la carte du code (fonctions, transitions, points d’annulation, tests) réutilisée par les
+    lots Rust.
+  status: planned
+- id: B08
+  title: Écarts Rust, Orion et enrôlement
+  tasks:
+  - AUD-08
+  after:
+  - B07
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Négociation côté `orion-core`/`orion-engine`, enrôlement dans `helios-provisioning`, carte du
+    code B07.
+  note: Clôt AUD-08.
+  status: planned
+- id: B09
+  title: Contradictions, ambiguïtés et exigences implicites
+  tasks:
+  - AUD-04
+  - AUD-05
+  - AUD-06
+  after:
+  - B04
+  - B05
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Livrables AUD-01 et AUD-02, `OPEN-QUESTIONS.md`.
+  status: planned
+- id: B10
+  title: Bilan d’audit et jalon
+  tasks:
+  - AUD-09
+  - AUD-GATE
+  after:
+  - B01
+  - B05
+  - B06
+  - B08
+  - B09
+  agents:
+  - Relecteur Sonnet indépendant
+  reads: Livrables AUD-03 à AUD-08 et revues B01.
+  note: Le coordinateur arbitre ; un relecteur contrôle le bilan.
+  status: planned
+- id: B11
+  title: Événements et états
+  tasks:
+  - SPEC-EVENTS
+  - SPEC-STATE
+  after:
+  - B04
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: '`MODEL-SEMANTICS.md`, index AUD-01, carte du code.'
+  status: planned
+- id: B12
+  title: Adversaire et hypothèses
+  tasks:
+  - SPEC-ADVERSARY
+  - SPEC-HYPOTHESES
+  after:
+  - B04
+  - B06
+  - B09
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Catalogue (menaces, compromissions, HYP), livrables AUD-05 et AUD-07.
+  status: planned
+- id: B13
+  title: Interfaces et projections
+  tasks:
+  - SPEC-INTERFACES
+  - SPEC-SEMANTICS
+  after:
+  - B08
+  - B11
+  - B12
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: '`INTERFACE-CONTRACTS.md`, livrables B11 et B12, carte du code.'
+  status: planned
+- id: B14
+  title: Jalon du référentiel, schéma et suivi
+  tasks:
+  - SPEC-GATE
+  - PROP-SCHEMA
+  - IND-01
+  after:
+  - B02
+  - B10
+  - B11
+  - B12
+  - B13
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Livrables B11 à B13.
+  runs: Validateur du registre et des batches (graphe, couverture des natures, DEC-09).
+  note: PROP-SCHEMA fixe le format machine des résultats avant toute exécution notée.
+  status: planned
+- id: B15
+  title: Propriétés fraîcheur et identité
+  tasks:
+  - PROP-FRA
+  - PROP-IDE
+  after:
+  - B14
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées.
+  status: planned
+- id: B16
+  title: Propriétés état et enrôlement
+  tasks:
+  - PROP-ETAT
+  - PROP-ENR
+  after:
+  - B14
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées.
+  status: planned
+- id: B17
+  title: Propriétés dérivation et observations
+  tasks:
+  - PROP-CLE
+  - PROP-OBS
+  after:
+  - B14
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées.
+  status: planned
+- id: B18
+  title: Propriétés cycle du PSK, jalon et plan de revue
+  tasks:
+  - PROP-VIE
+  - PROP-GATE
+  - REV-PLAN
+  after:
+  - B14
+  - B15
+  - B16
+  - B17
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Schéma PROP-SCHEMA, livrables B15 à B17.
+  status: planned
+- id: B19
+  title: Noyau Tamarin
+  tasks:
+  - TAM-00
+  after:
+  - B02
+  - B14
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Référentiel commun, profils adverses.
+  runs: Traces de base Tamarin.
+  note: Désigner l’intégrateur du noyau Tamarin.
+  status: planned
+- id: B20
+  title: Admission et négociation nominale
+  tasks:
+  - TAM-02
+  - TAM-03
+  after:
+  - B15
+  - B17
+  - B19
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Noyau B19, propriétés PROP-IDE et PROP-CLE.
+  runs: Lemmes d’atteignabilité et d’accord.
+  status: planned
+- id: B21
+  title: Pilote FRA-02
+  tasks:
+  - TAM-FRA-02
+  after:
+  - B08
+  - B15
+  - B20
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Noyau, PROP-FRA, carte du code autour de `consume_challenge`.
+  runs: Lemmes, trace nominale et mutation.
+  note: Valide la méthode avant d’étendre Tamarin.
+  status: planned
+- id: B22
+  title: Authentification et anti-rejeu
+  tasks:
+  - TAM-04
+  - TAM-05
+  after:
+  - B15
+  - B20
+  - B21
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles B20 et B21, PROP-FRA.
+  runs: Lemmes d’accord injectif et de rejeu.
+  status: planned
+- id: B23
+  title: Enrôlement symbolique
+  tasks:
+  - TAM-01
+  after:
+  - B16
+  - B19
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Noyau, PROP-ENR.
+  runs: Lemmes d’enrôlement.
+  status: planned
+- id: B24
+  title: Secret des PSK et mode statique
+  tasks:
+  - TAM-06
+  - TAM-08
+  after:
+  - B17
+  - B20
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèle B20, PROP-CLE.
+  runs: Lemmes de secret.
+  status: planned
+- id: B25
+  title: Compromissions et déchiffrement différé
+  tasks:
+  - TAM-07
+  - TAM-12
+  after:
+  - B12
+  - B22
+  - B24
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles B22 et B24, SPEC-ADVERSARY.
+  runs: Matrice de divulgation.
+  status: planned
+- id: B26
+  title: Rotation, renouvellement et release
+  tasks:
+  - TAM-09
+  - TAM-10
+  after:
+  - B13
+  - B16
+  - B18
+  - B20
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèle B20, SPEC-INTERFACES, PROP-ETAT, PROP-VIE.
+  runs: Lemmes de rotation et de retrait.
+  status: planned
+- id: B27
+  title: Équivalence observationnelle
+  tasks:
+  - TAM-11
+  after:
+  - B17
+  - B24
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèle statique B24, PROP-OBS.
+  runs: 'Preuves d’équivalence, souvent longues : lancer en détaché.'
+  status: planned
+- id: B28
+  title: Intégration et revue Tamarin
+  tasks:
+  - TAM-RESULTS
+  - REV-TAM
+  after:
+  - B18
+  - B22
+  - B23
+  - B25
+  - B26
+  - B27
+  agents:
+  - Relecteur Sonnet indépendant
+  - Second relecteur Sonnet pour la reproduction
+  reads: Résultats B19 à B27.
+  runs: Reproduction des lemmes critiques.
+  status: planned
+- id: B29
+  title: Slots et concurrence
+  tasks:
+  - TLA-01
+  - TLA-02
+  after:
+  - B02
+  - B15
+  - B16
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: PROP-ETAT, PROP-FRA, référentiel d’état.
+  runs: TLC sur petites instances.
+  note: Désigner l’intégrateur du noyau TLA+.
+  status: planned
+- id: B30
+  title: Pose backend, confirmation et commit
+  tasks:
+  - TLA-03
+  - TLA-04
+  after:
+  - B13
+  - B29
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèle B29, IFC-04.
+  runs: TLC.
+  note: Cœur de la frontière ETAT-03.
+  status: planned
+- id: B31
+  title: Rollback et persistance
+  tasks:
+  - TLA-05
+  - TLA-06
+  after:
+  - B16
+  - B29
+  - B30
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles B29 et B30, PROP-ENR, IFC-05.
+  runs: TLC.
+  status: planned
+- id: B32
+  title: Redémarrage et révocation
+  tasks:
+  - TLA-07
+  - TLA-08
+  after:
+  - B13
+  - B15
+  - B29
+  - B31
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèle B31, SPEC-INTERFACES.
+  runs: TLC.
+  status: planned
+- id: B33
+  title: Renouvellement et release
+  tasks:
+  - TLA-09
+  - TLA-10
+  after:
+  - B17
+  - B18
+  - B30
+  - B31
+  - B32
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles B30 à B32, PROP-VIE, PROP-OBS.
+  runs: TLC.
+  status: planned
+- id: B34
+  title: Ressources et vivacité
+  tasks:
+  - TLA-11
+  - TLA-12
+  after:
+  - B17
+  - B29
+  - B31
+  - B32
+  - B33
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles B29 à B33, PROP-OBS.
+  runs: TLC avec équité déclarée.
+  status: planned
+- id: B35
+  title: Modèle intégré et revue TLA+
+  tasks:
+  - TLA-13
+  - REV-TLA
+  after:
+  - B18
+  - B33
+  - B34
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles B29 à B34.
+  runs: Configurations intégrées, en détaché si nécessaire.
+  status: planned
+- id: B36
+  title: Choix du temps, challenge et confirmation
+  tasks:
+  - TIM-00
+  - TIM-01
+  - TIM-02
+  after:
+  - B02
+  - B14
+  - B15
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Référentiel, PROP-FRA, PROP-IDE, `APPROVAL.md` (pas d’UPPAAL).
+  runs: TLC/Apalache ou TChecker.
+  status: planned
+- id: B37
+  title: Durée de vie, seuils et horloges
+  tasks:
+  - TIM-03
+  - TIM-04
+  - TIM-07
+  - TIM-09
+  after:
+  - B18
+  - B33
+  - B36
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèle TLA-09, PROP-VIE.
+  runs: Modèles temporels.
+  status: planned
+- id: B38
+  title: Retrait, retard d’observation et ressources
+  tasks:
+  - TIM-05
+  - TIM-06
+  - TIM-10
+  after:
+  - B30
+  - B33
+  - B34
+  - B36
+  - B37
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Modèles TLA-03, TLA-10, TLA-11.
+  runs: Modèles temporels.
+  status: planned
+- id: B39
+  title: Reprise, intégration et revue temporelles
+  tasks:
+  - TIM-08
+  - TIM-RESULTS
+  - REV-TIM
+  after:
+  - B18
+  - B34
+  - B36
+  - B37
+  - B38
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Résultats B36 à B38, TLA-12.
+  runs: Modèles temporels.
+  status: planned
+- id: B40
+  title: Correspondance des événements
+  tasks:
+  - RUST-08
+  after:
+  - B08
+  - B14
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Carte du code AUD-08, événements SPEC-EVENTS.
+  status: planned
+- id: B41
+  title: Encodages et calculs
+  tasks:
+  - RUST-01
+  - RUST-02
+  after:
+  - B02
+  - B08
+  - B15
+  - B17
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Carte du code, PROP-IDE, PROP-CLE, PROP-FRA.
+  runs: Kani ou tests ciblés, builds via les règles du dépôt.
+  status: planned
+- id: B42
+  title: Invariants et annulations
+  tasks:
+  - RUST-03
+  - RUST-04
+  after:
+  - B02
+  - B08
+  - B29
+  - B30
+  - B31
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Carte du code, modèles TLA-01, TLA-03, TLA-05.
+  runs: Vérifications ciblées.
+  status: planned
+- id: B43
+  title: Entrées et dépendances cryptographiques
+  tasks:
+  - RUST-05
+  - RUST-07
+  after:
+  - B02
+  - B08
+  - B15
+  - B17
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Carte du code, `Cargo.lock` pour les dépendances.
+  runs: Outillage retenu par TOOLS-PIN.
+  status: planned
+- id: B44
+  title: Secrets et enrôlement
+  tasks:
+  - RUST-06
+  - RUST-09
+  after:
+  - B02
+  - B08
+  - B16
+  - B17
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Carte du code (gateway, Orion, enrôlement).
+  status: planned
+- id: B45
+  title: Surface publique et intégration Rust
+  tasks:
+  - RUST-10
+  - RUST-RESULTS
+  after:
+  - B02
+  - B08
+  - B15
+  - B17
+  - B40
+  - B41
+  - B42
+  - B43
+  - B44
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Carte du code, résultats B40 à B44.
+  status: planned
+- id: B46
+  title: Protocoles de mesure et handshake
+  tasks:
+  - EXP-PLAN
+  - EXP-01
+  - EXP-02
+  after:
+  - B02
+  - B13
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: IFC-04, `TESTING.md`, sources du backend WireGuard Linux et WireGuard-NT utiles à l’observation
+    du handshake.
+  note: 'Sans cible : protocoles, analyse des sources et limites documentées.'
+  status: planned
+- id: B47
+  title: Changement de PSK, observations et annulation
+  tasks:
+  - EXP-03
+  - EXP-04
+  - EXP-05
+  after:
+  - B46
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Livrables B46.
+  status: planned
+- id: B48
+  title: Persistance, canal, secrets et routage
+  tasks:
+  - EXP-06
+  - EXP-07
+  - EXP-08
+  - EXP-09
+  after:
+  - B46
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Livrables B46, IFC-05 et IFC-07.
+  status: planned
+- id: B49
+  title: Rejets, charge, seuils et intégration
+  tasks:
+  - EXP-10
+  - EXP-11
+  - EXP-12
+  - EXP-RESULTS
+  after:
+  - B17
+  - B18
+  - B46
+  - B47
+  - B48
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Livrables B46 à B48.
+  status: planned
+- id: B50
+  title: Corpus de composition
+  tasks:
+  - CMP-01
+  after: []
+  agents:
+  - Producteur Sonnet
+  reads: Sources primaires ML-KEM, HKDF et WireGuard.
+  note: Peut s’exécuter dès B02 si une fenêtre a de la marge.
+  status: planned
+- id: B51
+  title: ML-KEM, HKDF et PSK
+  tasks:
+  - CMP-02
+  after:
+  - B13
+  - B24
+  - B50
+  agents:
+  - Producteur Sonnet
+  - Relecteur Sonnet indépendant
+  reads: Corpus B50, résultats TAM-06 et TAM-08, IFC-03.
+  status: planned
+- id: B52
+  title: Composition WireGuard et validation
+  tasks:
+  - CMP-03
+  - CMP-04
+  after:
+  - B25
+  - B47
+  - B51
+  agents:
+  - Producteur Sonnet
+  - Relecteur indépendant spécialisé (Opus si le compte le permet)
+  reads: Livrables B51, TAM-12, EXP-03.
+  status: planned
+- id: B53
+  title: Argument ETAT-03
+  tasks:
+  - CMP-05
+  after:
+  - B30
+  - B38
+  - B40
+  - B47
+  agents:
+  - Producteur Sonnet
+  - Relecteur indépendant spécialisé (Opus si le compte le permet)
+  reads: TLA-04, TIM-06, EXP-03, EXP-04, RUST-08.
+  note: Résultat critique de la campagne.
+  status: planned
+- id: B54
+  title: Revues composition et Rust
+  tasks:
+  - REV-COMP
+  - REV-RUST
+  after:
+  - B18
+  - B45
+  - B49
+  - B52
+  - B53
+  agents:
+  - Relecteur Sonnet indépendant
+  - Second relecteur Sonnet indépendant
+  reads: Résultats CMP, RUST et EXP.
+  runs: Reproduction des éléments déterminants.
+  status: planned
+- id: B55
+  title: Consolidation et vérification continue
+  tasks:
+  - REV-GATE
+  - IND-02
+  after:
+  - B14
+  - B18
+  - B28
+  - B35
+  - B39
+  - B54
+  agents:
+  - Relecteur Sonnet indépendant
+  reads: Revues B28, B35, B39, B54.
+  status: planned
+- id: B56
+  title: Dossier et remise
+  tasks:
+  - IND-03
+  - IND-04
+  after:
+  - B18
+  - B55
+  agents:
+  - Relecteur Sonnet indépendant
+  reads: Registre, résultats revus, revues.
+  note: Remise au responsable humain.
+  status: planned

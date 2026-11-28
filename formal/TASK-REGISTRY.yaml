@@ -34,8 +34,10 @@ governance:
   - formal/ACCEPTANCE-CRITERIA.md
   - formal/CLAUDE-PROMPT.md
   - formal/TASK-REGISTRY.yaml
+  - formal/BATCHES.yaml
   - formal/governance/DECISIONS.md
   - formal/governance/OPEN-QUESTIONS.md
+  - formal/governance/checkpoints/
   proposals_integrated_after_gate:
     AUD-GATE:
     - formal/specification/NORMATIVE-COVERAGE.md
@@ -131,6 +133,8 @@ tasks:
   - GOV-PLAN
   deliverable: Autorisation initiale consignée, ressources autorisées et délégation à Fable jusqu’à la remise
   write_scope: formal/governance/gov-approval/
+  status: accepted
+  accepted_scope: Autorisation en vigueur dans formal/governance/gov-approval/APPROVAL.md, sans signature séparée.
   owner: Responsable humain du projet
   reviewer: Fable
 - id: TOOLS-PIN

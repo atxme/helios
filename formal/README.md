@@ -13,6 +13,8 @@ organise la construction des modèles, les preuves et leur validation.
   — contrat d'exécution et de revue.
 - [Registre des tâches](TASK-REGISTRY.yaml) — lots prévus, pilotes, preuves
   attendues et dépendances.
+- [Batches](BATCHES.yaml) — découpage des tâches en sessions de 5 heures,
+  une session par batch.
 - [Couverture normative initiale](specification/NORMATIVE-COVERAGE.md) —
   index de traçabilité à contrôler pendant l'audit.
 - [Sémantique commune](specification/MODEL-SEMANTICS.md) et
