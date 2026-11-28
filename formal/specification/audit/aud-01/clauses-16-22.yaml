@@ -149,13 +149,13 @@ clauses:
   section: '16'
   lines: [2642, 2644]
   quote: Une dérivation automatique de `Clone` sur un type portant un
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: both
   summary: Une dérivation automatique de `Clone` sur un type portant un secret est un défaut.
   refs: []
   obligations: [CLE-05]
-  note: 'Qualifie de défaut sans écrire « interdit » : lue comme la contrepartie de C-16-13 ; modalité la plus faible retenue (README.md §1.5). Aucune clause de §1 à §15 ne la porte.'
+  note: 'Qualifie de défaut sans écrire « interdit » : lue comme la contrepartie de C-16-13 ; « est un défaut » lu comme non-conformité donc interdiction (revue B04b, M1). Aucune clause de §1 à §15 ne la porte.'
 - id: C-16-15
   section: '16'
   lines: [2645, 2646]
@@ -610,35 +610,35 @@ clauses:
   section: '17.2'
   lines: [2699, 2702]
   quote: écarter une requête retardée avant toute vérification cryptographique, par
-  kind: definition
-  modality: is
+  kind: requirement
+  modality: must
   actor: gateway
   summary: 'Rôle de l''horodatage en v5 : écarter une requête retardée avant toute vérification cryptographique.'
   refs: []
   obligations: [FRA-04]
-  note: 'Rôle, non formulé en « doit » : modalité la plus faible retenue. Le comportement prescrit est porté par C-13-35 (fraîcheur de l''horodatage « avant toute cryptographie »). Acteur `gateway` déduit de C-13-35.'
+  note: 'Rôle, non formulé en « doit » : présent prescriptif (revue B04b, M2). Le comportement prescrit est porté par C-13-35 (fraîcheur de l''horodatage « avant toute cryptographie »). Acteur `gateway` déduit de C-13-35. Rôle énoncé au présent : lu comme exigence (README.md §1.5).'
 - id: C-17.2-08
   section: '17.2'
   lines: [2699, 2704]
   quote: rendre visible une erreur d'exploitation, typiquement une horloge de poste
-  kind: definition
-  modality: is
+  kind: requirement
+  modality: must
   actor: gateway
   summary: 'Rôle de l''horodatage en v5 : rendre visible une erreur d''exploitation, typiquement une horloge de poste dérivée, avec un message interne qui nomme l''horloge.'
   refs: []
   obligations: [FRA-04]
-  note: 'Message « interne » : au journal protégé de la gateway ? Non dit. « Nomme l''horloge » : laquelle (poste client ou gateway) n''est pas dit. Équivalent possible : C-05.3-09 (motif réel du refus journalisé, nommé) ; aucune clause de §1 à §15 ne prescrit le message qui nomme l''horloge.'
+  note: 'Message « interne » : au journal protégé de la gateway ? Non dit. « Nomme l''horloge » : laquelle (poste client ou gateway) n''est pas dit. Équivalent possible : C-05.3-09 (motif réel du refus journalisé, nommé) ; aucune clause de §1 à §15 ne prescrit le message qui nomme l''horloge. Rôle énoncé au présent : lu comme exigence (README.md §1.5).'
 - id: C-17.2-07
   section: '17.2'
   lines: [2701, 2702]
   quote: un calcul vérifié qui ne déborde sur aucune valeur `u64` ;
-  kind: definition
-  modality: is
+  kind: requirement
+  modality: must
   actor: gateway
   summary: L'écartement d'une requête retardée se fait par un calcul vérifié qui ne déborde sur aucune valeur `u64`.
   refs: []
   obligations: [FRA-04]
-  note: 'Rédigé en « par un calcul vérifié… » (moyen du rôle) : modalité la plus faible retenue. Équivalents prescriptifs : C-13-35, C-13-36 (aucune soustraction susceptible de déborder), C-03.4-32 (comparaisons vérifiées sans soustraction, certificat).'
+  note: 'Rédigé en « par un calcul vérifié… » (moyen du rôle) : présent prescriptif (revue B04b, M2). Équivalents prescriptifs : C-13-35, C-13-36 (aucune soustraction susceptible de déborder), C-03.4-32 (comparaisons vérifiées sans soustraction, certificat). Rôle énoncé au présent : lu comme exigence (README.md §1.5).'
 - id: C-17.2-09
   section: '17.2'
   lines: [2706, 2706]
@@ -1663,7 +1663,7 @@ clauses:
   note: 'Équivalents : C-14-19, C-14-20, C-14-22.'
 - id: C-20.1-05
   section: '20.1'
-  lines: [2847, 2849]
+  lines: [2848, 2849]
   quote: sous deux identifiants distincts ; suppression du bloc Helios, changement de
   kind: requirement
   modality: must
@@ -1759,7 +1759,7 @@ clauses:
   summary: 'Essai WSL2 : rétention des permis : un flux de paquets ne repousse pas l''échéance absolue.'
   refs: []
   obligations: [OBS-03]
-  note: 'Équivalent : C-04.5-35 (aucun progrès partiel ne repousse l''échéance).'
+  note: 'Équivalent : C-04.5-35 (aucun progrès partiel ne repousse l''échéance). Intervalle partagé avec C-20.1-12, C-20.1-14 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-14
   section: '20.1'
   lines: [2860, 2862]
@@ -1770,7 +1770,7 @@ clauses:
   summary: 'Essai WSL2 : rétention des permis : 0-RTT et reprise TLS sont refusés.'
   refs: []
   obligations: [OBS-03, IDE-01]
-  note: 'Équivalents : C-04.1-04, C-04.1-15, C-13-16.'
+  note: 'Équivalents : C-04.1-04, C-04.1-15, C-13-16. Intervalle partagé avec C-20.1-12, C-20.1-13 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-15
   section: '20.1'
   lines: [2863, 2865]
@@ -1792,7 +1792,7 @@ clauses:
   summary: 'Essai WSL2 : limite réseau : après mTLS, plusieurs adresses d''un même pair partagent aussi son budget.'
   refs: []
   obligations: [OBS-03]
-  note: 'Équivalents : C-04.5-06, C-04.5-36.'
+  note: 'Équivalents : C-04.5-06, C-04.5-36. Intervalle partagé avec C-20.1-15 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-17
   section: '20.1'
   lines: [2866, 2867]
@@ -1836,7 +1836,7 @@ clauses:
   summary: 'Essai WSL2 : engagement `static_psk` : un engagement d''une transaction est refusé dans une autre.'
   refs: []
   obligations: [CLE-03]
-  note: 'Équivalent : C-09.1-09 (l''engagement lie `transaction_id`).'
+  note: 'Équivalent : C-09.1-09 (l''engagement lie `transaction_id`). Intervalle partagé avec C-20.1-19 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-21
   section: '20.1'
   lines: [2873, 2873]
@@ -1924,7 +1924,7 @@ clauses:
   summary: 'Essai WSL2 : le mécanisme DRBG refuse toute sortie après échec de la source plateforme ou du reseed.'
   refs: []
   obligations: [CLE-04, CLE-06]
-  note: 'Équivalents : C-04.3-20, C-04.3-36, C-04.3-32.'
+  note: 'Équivalents : C-04.3-20, C-04.3-36, C-04.3-32. Intervalle partagé avec C-20.1-27, C-20.1-29, C-20.1-30, C-20.1-31 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-29
   section: '20.1'
   lines: [2880, 2882]
@@ -1935,18 +1935,18 @@ clauses:
   summary: 'Essai WSL2 : le mécanisme DRBG effectue au plus `2^20` appels entre deux apports d''entropie.'
   refs: []
   obligations: [CLE-06]
-  note: 'Équivalent : C-04.3-23. Valeur divergente : le préambule cite un reseed toutes les 4096 générations (C-P-47).'
+  note: 'Équivalent : C-04.3-23. Valeur divergente : le préambule cite un reseed toutes les 4096 générations (C-P-47). Intervalle partagé avec C-20.1-27, C-20.1-28, C-20.1-30, C-20.1-31 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-30
   section: '20.1'
   lines: [2880, 2883]
-  quote: du reseed, avec au plus `2^20` appels entre deux apports d'entropie,
+  quote: réinstanciation ou reseed dans l'enfant après fork, et aucun octet partiel
   kind: requirement
   modality: must
   actor: n/a
   summary: 'Essai WSL2 : le mécanisme DRBG fait une réinstanciation ou un reseed dans l''enfant après fork.'
   refs: []
   obligations: [CLE-06]
-  note: 'Équivalents : C-04.3-28, C-04.3-34.'
+  note: 'Équivalents : C-04.3-28, C-04.3-34. Intervalle partagé avec C-20.1-27, C-20.1-28, C-20.1-29, C-20.1-31 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-31
   section: '20.1'
   lines: [2880, 2884]
@@ -1957,10 +1957,10 @@ clauses:
   summary: 'Essai WSL2 : le mécanisme DRBG ne rend aucun octet partiel en erreur.'
   refs: []
   obligations: [CLE-04, CLE-06]
-  note: 'Équivalent : C-04.3-33 (aucune sortie partielle).'
+  note: 'Équivalent : C-04.3-33 (aucune sortie partielle). Intervalle partagé avec C-20.1-27, C-20.1-28, C-20.1-29, C-20.1-30, C-20.1-32, C-20.1-33 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-32
   section: '20.1'
-  lines: [2880, 2885]
+  lines: [2884, 2885]
   quote: rendu en erreur ; fournisseur absent, CTR-DRBG ni dérivé ni semé en pleine
   kind: requirement
   modality: must
@@ -1971,7 +1971,7 @@ clauses:
   note: 'Équivalent : C-04.3-19 (erreur de démarrage).'
 - id: C-20.1-33
   section: '20.1'
-  lines: [2880, 2885]
+  lines: [2884, 2885]
   quote: rendu en erreur ; fournisseur absent, CTR-DRBG ni dérivé ni semé en pleine
   kind: requirement
   modality: must
@@ -1982,7 +1982,7 @@ clauses:
   note: 'Équivalents : C-04.3-06, C-04.3-07, C-04.3-37 (deux instanciations acceptables : avec fonction de dérivation, ou avec entropie pleine d''un `seedlen`). « ni… ni » : le texte ne dit pas si l''absence d''un seul des deux suffit au refus ; aucune des deux instanciations acceptables n''est un CTR-DRBG « ni dérivé ni semé en pleine entropie ».'
 - id: C-20.1-34
   section: '20.1'
-  lines: [2880, 2886]
+  lines: [2885, 2886]
   quote: entropie, et DRBG applicatif maison refusés ; une valeur nulle filtrée ne
   kind: requirement
   modality: must
@@ -1993,7 +1993,7 @@ clauses:
   note: 'Équivalents : C-04.3-09, C-04.3-33, C-04.3-39.'
 - id: C-20.1-35
   section: '20.1'
-  lines: [2880, 2886]
+  lines: [2885, 2886]
   quote: entropie, et DRBG applicatif maison refusés ; une valeur nulle filtrée ne
   kind: requirement
   modality: must
@@ -2133,7 +2133,7 @@ clauses:
   summary: 'Essai WSL2 : fausse confirmation : le même client rollbacke.'
   refs: []
   obligations: [ETAT-05]
-  note: 'Équivalents : C-11.3-02 à C-11.3-11.'
+  note: 'Équivalents : C-11.3-02 à C-11.3-11. Intervalle partagé avec C-20.1-45, C-20.1-46, C-20.1-48 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-48
   section: '20.1'
   lines: [2900, 2902]
@@ -2144,7 +2144,7 @@ clauses:
   summary: 'Essai WSL2 : fausse confirmation : le même client entre en repos dix secondes.'
   refs: []
   obligations: [ETAT-05]
-  note: 'Équivalents : C-04.5-15, C-04.5-37, C-11.3-14.'
+  note: 'Équivalents : C-04.5-15, C-04.5-37, C-11.3-14. Intervalle partagé avec C-20.1-45, C-20.1-46, C-20.1-47 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-49
   section: '20.1'
   lines: [2903, 2905]
@@ -2166,7 +2166,7 @@ clauses:
   summary: 'Essai WSL2 : preuve bilatérale : réciproquement, le client n''envoie pas de confirmation sans sa propre progression.'
   refs: []
   obligations: [AUT-03]
-  note: 'Équivalents : C-13-87, C-12.3-64.'
+  note: 'Équivalents : C-13-87, C-12.3-64. Intervalle partagé avec C-20.1-49 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-51
   section: '20.1'
   lines: [2906, 2908]
@@ -2188,7 +2188,7 @@ clauses:
   summary: 'Essai WSL2 : matrice de courses générationnelles : le résultat respecte les priorités de §11.1.'
   refs: ['11.1']
   obligations: [ETAT-01, ETAT-07]
-  note: 'Équivalents : C-11.1-33 à -47.'
+  note: 'Équivalents : C-11.1-33 à -47. Intervalle partagé avec C-20.1-51, C-20.1-53, C-20.1-54 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-53
   section: '20.1'
   lines: [2906, 2910]
@@ -2199,7 +2199,7 @@ clauses:
   summary: 'Essai WSL2 : matrice de courses générationnelles : un callback obsolète ne touche jamais le backend.'
   refs: ['11.1']
   obligations: [ETAT-01, ETAT-07]
-  note: 'Équivalent : C-11.1-46 (rollback sous génération et transaction courantes, sinon no-op).'
+  note: 'Équivalent : C-11.1-46 (rollback sous génération et transaction courantes, sinon no-op). Intervalle partagé avec C-20.1-51, C-20.1-52, C-20.1-54 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-54
   section: '20.1'
   lines: [2906, 2910]
@@ -2210,7 +2210,7 @@ clauses:
   summary: 'Essai WSL2 : matrice de courses générationnelles : une révocation n''est jamais annulée par rollback.'
   refs: ['11.1']
   obligations: [ETAT-07]
-  note: 'Équivalents : C-11.1-24 (`revoked` terminal), C-11.1-37 (priorité 1).'
+  note: 'Équivalents : C-11.1-24 (`revoked` terminal), C-11.1-37 (priorité 1). Intervalle partagé avec C-20.1-51, C-20.1-52, C-20.1-53 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-55
   section: '20.1'
   lines: [2911, 2912]
@@ -2254,7 +2254,7 @@ clauses:
   summary: 'Essai WSL2 : divergence après perte du commit : le plancher gateway est monté.'
   refs: ['11.5']
   obligations: [ETAT-04, ETAT-06]
-  note: 'Équivalent : C-11.5-05, C-11.5-20.'
+  note: 'Équivalent : C-11.5-05, C-11.5-20. Intervalle partagé avec C-20.1-57, C-20.1-59, C-20.1-60, C-20.1-61 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-59
   section: '20.1'
   lines: [2915, 2918]
@@ -2265,21 +2265,21 @@ clauses:
   summary: 'Essai WSL2 : divergence après perte du commit : Orion compte l''échec.'
   refs: ['11.5']
   obligations: [ETAT-06]
-  note: 'Équivalent : C-11.5-20 (le plancher monte pour une session qu''Orion compte comme échouée).'
+  note: 'Équivalent : C-11.5-20 (le plancher monte pour une session qu''Orion compte comme échouée). Intervalle partagé avec C-20.1-57, C-20.1-58, C-20.1-60, C-20.1-61 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-60
   section: '20.1'
   lines: [2915, 2918]
-  quote: identiques, le plancher gateway est monté, Orion compte l'échec, et la
+  quote: renégociation converge ; un test vérifie aussi que le journal gateway nomme
   kind: requirement
   modality: must
   actor: n/a
   summary: 'Essai WSL2 : divergence après perte du commit : la renégociation converge.'
   refs: ['11.5']
   obligations: [ETAT-06, VIE-07]
-  note: 'Équivalents : C-11.4-06 à C-11.4-10, C-12.2-42.'
+  note: 'Équivalents : C-11.4-06 à C-11.4-10, C-12.2-42. Intervalle partagé avec C-20.1-57, C-20.1-58, C-20.1-59, C-20.1-61 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-61
   section: '20.1'
-  lines: [2915, 2919]
+  lines: [2918, 2919]
   quote: renégociation converge ; un test vérifie aussi que le journal gateway nomme
   kind: requirement
   modality: must
@@ -2309,7 +2309,7 @@ clauses:
   summary: 'Essai WSL2 : plancher monté puis mode client abaissé : `helios peer list` expose le plancher qui l''explique.'
   refs: []
   obligations: [ETAT-09]
-  note: 'Équivalent : C-11.5-29.'
+  note: 'Équivalent : C-11.5-29. Intervalle partagé avec C-20.1-62 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-64
   section: '20.1'
   lines: [2923, 2924]
@@ -2341,7 +2341,7 @@ clauses:
   summary: 'Essai WSL2 : redémarrage après le commit : tous les slots négociés doivent être vides au retour.'
   refs: []
   obligations: [ETAT-08]
-  note: 'Équivalents : C-12.5-04, C-11.1-06.'
+  note: 'Équivalents : C-12.5-04, C-11.1-06. Intervalle partagé avec C-20.1-64, C-20.1-65, C-20.1-67, C-20.1-68 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-67
   section: '20.1'
   lines: [2923, 2926]
@@ -2352,17 +2352,18 @@ clauses:
   summary: 'Essai WSL2 : redémarrage après le commit : l''état ne doit pas prétendre le contraire.'
   refs: []
   obligations: [ETAT-08]
+  note: Intervalle partagé avec C-20.1-64, C-20.1-65, C-20.1-66, C-20.1-68 (début de puce élargi pour contenir le sujet ; revue B04b).
 - id: C-20.1-68
   section: '20.1'
   lines: [2923, 2926]
-  quote: vides au retour, l'état ne doit pas prétendre le contraire, et l'événement
+  quote: doit être journalisé ;
   kind: requirement
   modality: must
   actor: n/a
   summary: 'Essai WSL2 : redémarrage après le commit : l''événement doit être journalisé.'
   refs: []
   obligations: [ETAT-08]
-  note: Aucune clause de §11 à §15 ne prescrit ce journal (C-12.5-01 à C-12.5-33 n'en parlent pas).
+  note: Aucune clause de §11 à §15 ne prescrit ce journal (C-12.5-01 à C-12.5-33 n'en parlent pas). Intervalle partagé avec C-20.1-64, C-20.1-65, C-20.1-66, C-20.1-67 (début de puce élargi pour contenir le sujet ; revue B04b).
 - id: C-20.1-69
   section: '20.1'
   lines: [2927, 2930]
@@ -2383,7 +2384,7 @@ clauses:
   summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : elle se déclenche à 150 s.'
   refs: []
   obligations: [VIE-07]
-  note: 'Équivalents : C-04.5-24, C-12.3-33, C-12.5-13.'
+  note: 'Équivalents : C-04.5-24, C-12.3-33, C-12.5-13. Intervalle partagé avec C-20.1-69, C-20.1-71, C-20.1-72 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-71
   section: '20.1'
   lines: [2927, 2929]
@@ -2394,7 +2395,7 @@ clauses:
   summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : elle reste bornée à trois tentatives.'
   refs: []
   obligations: [VIE-07]
-  note: 'Équivalent : C-12.5-17 (README-11-15.md §4 points 1 et 2).'
+  note: 'Équivalent : C-12.5-17 (README-11-15.md §4 points 1 et 2). Intervalle partagé avec C-20.1-69, C-20.1-70, C-20.1-72 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-72
   section: '20.1'
   lines: [2927, 2930]
@@ -2405,7 +2406,7 @@ clauses:
   summary: 'Essai WSL2 : renégociation Orion sur vieillissement du handshake : elle journalise la cause comme vieillissement, non comme échec de négociation.'
   refs: []
   obligations: [VIE-07, CLE-05]
-  note: 'Équivalent : C-12.5-16.'
+  note: 'Équivalent : C-12.5-16. Intervalle partagé avec C-20.1-69, C-20.1-70, C-20.1-71 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-73
   section: '20.1'
   lines: [2931, 2933]
@@ -2438,7 +2439,7 @@ clauses:
   summary: 'Essai WSL2 : récupération gateway sur vieillissement du handshake : sans jamais confondre son seuil avec les 150 s de `HANDSHAKE_STALE_AFTER_SECS` qui décident de l''état du tunnel.'
   refs: []
   obligations: [VIE-06]
-  note: 'Équivalents : C-12.4-19, C-12.4-20, C-12.4-22, C-04.5-29, C-04.5-30.'
+  note: 'Équivalents : C-12.4-19, C-12.4-20, C-12.4-22, C-04.5-29, C-04.5-30. Intervalle partagé avec C-20.1-73, C-20.1-74 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-76
   section: '20.1'
   lines: [2934, 2937]
@@ -2460,7 +2461,7 @@ clauses:
   summary: 'Essai WSL2 : keep-alive garanti par la gateway : un `0` explicite est refusé.'
   refs: []
   obligations: [VIE-06]
-  note: 'Équivalent : C-12.1-27.'
+  note: 'Équivalent : C-12.1-27. Intervalle partagé avec C-20.1-76, C-20.1-78 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-78
   section: '20.1'
   lines: [2934, 2937]
@@ -2471,7 +2472,7 @@ clauses:
   summary: 'Essai WSL2 : keep-alive garanti par la gateway : le chargement comme la relecture à chaud d''un `network.toml` portant un pair négocié sans keep-alive échouent en nommant le pair.'
   refs: []
   obligations: [VIE-06]
-  note: 'Équivalents : C-12.1-28, C-12.1-29, C-12.4-18. Ce texte dit que la relecture à chaud échoue : résout le point 22 de README-11-15.md §4 (résultat d''une relecture à chaud non dit) ; comparer C-09.1-03.'
+  note: 'Équivalents : C-12.1-28, C-12.1-29, C-12.4-18. Ce texte dit que la relecture à chaud échoue : résout le point 22 de README-11-15.md §4 (résultat d''une relecture à chaud non dit) ; comparer C-09.1-03. Intervalle partagé avec C-20.1-76, C-20.1-77 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-79
   section: '20.1'
   lines: [2938, 2942]
@@ -2493,7 +2494,7 @@ clauses:
   summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : source inconnue refusée avant ML-DSA.'
   refs: []
   obligations: [VIE-04]
-  note: 'Équivalents : C-07.5-14, C-07.5-44.'
+  note: 'Équivalents : C-07.5-14, C-07.5-44. Intervalle partagé avec C-20.1-79, C-20.1-81, C-20.1-82, C-20.1-83, C-20.1-84, C-20.1-85 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-81
   section: '20.1'
   lines: [2938, 2940]
@@ -2504,7 +2505,7 @@ clauses:
   summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : VIP liée à un autre pair refusée.'
   refs: []
   obligations: [VIE-04]
-  note: 'Équivalent : C-07.5-16.'
+  note: 'Équivalent : C-07.5-16. Intervalle partagé avec C-20.1-79, C-20.1-80, C-20.1-82, C-20.1-83, C-20.1-84, C-20.1-85 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-82
   section: '20.1'
   lines: [2938, 2940]
@@ -2515,7 +2516,7 @@ clauses:
   summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : clé gateway différente refusée.'
   refs: []
   obligations: [VIE-04]
-  note: 'Équivalent : C-07.5-17.'
+  note: 'Équivalent : C-07.5-17. Intervalle partagé avec C-20.1-79, C-20.1-80, C-20.1-81, C-20.1-83, C-20.1-84, C-20.1-85 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-83
   section: '20.1'
   lines: [2938, 2941]
@@ -2526,7 +2527,7 @@ clauses:
   summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : signature invalide refusée.'
   refs: []
   obligations: [VIE-04]
-  note: 'Équivalent : C-07.5-18.'
+  note: 'Équivalent : C-07.5-18. Intervalle partagé avec C-20.1-79, C-20.1-80, C-20.1-81, C-20.1-82, C-20.1-84, C-20.1-85 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-84
   section: '20.1'
   lines: [2938, 2941]
@@ -2537,7 +2538,7 @@ clauses:
   summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : retrait effectif du propriétaire `committed`.'
   refs: []
   obligations: [VIE-04]
-  note: 'Équivalent : C-07.5-22.'
+  note: 'Équivalent : C-07.5-22. Intervalle partagé avec C-20.1-79, C-20.1-80, C-20.1-81, C-20.1-82, C-20.1-83, C-20.1-85 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-85
   section: '20.1'
   lines: [2938, 2942]
@@ -2548,7 +2549,7 @@ clauses:
   summary: 'Essai WSL2 : `release` en `ml_kem` sur l''API interne : idempotence et no-op pour un identifiant périmé, un slot statique ou un état `preparing`.'
   refs: []
   obligations: [VIE-04, ETAT-01]
-  note: 'Équivalent : C-07.5-23.'
+  note: 'Équivalent : C-07.5-23. Intervalle partagé avec C-20.1-79, C-20.1-80, C-20.1-81, C-20.1-82, C-20.1-83, C-20.1-84 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-86
   section: '20.1'
   lines: [2943, 2944]
@@ -2559,7 +2560,7 @@ clauses:
   summary: 'Essai WSL2 : déconnexion Orion : aucun socket QUIC nouveau.'
   refs: []
   obligations: [VIE-05]
-  note: 'Équivalents : C-06.1-16, C-04.5-40.'
+  note: 'Équivalents proches : C-12.2-33 (aucun `release` sans tunnel établi), C-21-17 (aucun second QUIC public en repli) ; C-06.1-16 et C-04.5-40 (le `release` ne passe plus par QUIC) ne disent pas la même chose.'
 - id: C-20.1-87
   section: '20.1'
   lines: [2943, 2944]
@@ -2581,7 +2582,7 @@ clauses:
   summary: 'Essai WSL2 : déconnexion Orion : puis démontage et zéroïsation même sans réponse (le « puis » suit la tentative HTTP).'
   refs: []
   obligations: [VIE-05, CLE-05]
-  note: 'Ordre entre démontage et zéroïsation non établi : README-11-15.md §4 point 36 ; C-07.5-31, C-12.2-19, C-12.2-20.'
+  note: 'Ordre entre démontage et zéroïsation non établi : README-11-15.md §4 point 36 ; C-07.5-31, C-12.2-19, C-12.2-20. Intervalle partagé avec C-20.1-86, C-20.1-87 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-89
   section: '20.1'
   lines: [2945, 2947]
@@ -2603,7 +2604,7 @@ clauses:
   summary: 'Essai WSL2 : durée de vie du PSK : retrait ferme à 24 h ou 100 Gio.'
   refs: []
   obligations: [VIE-03]
-  note: 'Équivalents : C-04.5-19, C-12.3-09.'
+  note: 'Équivalents : C-04.5-19, C-12.3-09. Intervalle partagé avec C-20.1-89, C-20.1-91 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-91
   section: '20.1'
   lines: [2945, 2947]
@@ -2614,7 +2615,7 @@ clauses:
   summary: 'Essai WSL2 : durée de vie du PSK : sans extension après recul d''horloge ou suspension simulée.'
   refs: []
   obligations: [VIE-03]
-  note: 'Équivalents : C-12.3-22 à -26 (horloges monotone et murale), VIE-03 (suspension, recul d''horloge).'
+  note: 'Équivalents : C-12.3-22 à -26 (horloges monotone et murale), VIE-03 (suspension, recul d''horloge). Intervalle partagé avec C-20.1-89, C-20.1-90 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-92
   section: '20.1'
   lines: [2948, 2949]
@@ -2636,7 +2637,7 @@ clauses:
   summary: 'Essai WSL2 : enrôlement : `allow_readmission` exigé après révocation.'
   refs: []
   obligations: [ENR-05]
-  note: 'Équivalent : C-15.2-25 (`allow_readmission`, vrai seulement sur choix explicite).'
+  note: 'Équivalent : C-15.2-25 (`allow_readmission`, vrai seulement sur choix explicite). Intervalle partagé avec C-20.1-92 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.1-94
   section: '20.1'
   lines: [2950, 2951]
@@ -2823,6 +2824,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 est l''essai de ce document qui peut invalider une décision de conception plutôt qu''une implémentation.'
   refs: ['20.0']
   obligations: [VIE-03]
+  note: Intervalle partagé avec C-20.2-07, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).
 - id: C-20.2-09
   section: '20.2'
   lines: [2977, 2980]
@@ -2833,7 +2835,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 est levé comme préalable par la décision du 2026-10-09.'
   refs: ['20.0']
   obligations: [VIE-03]
-  note: 'Même décision : C-20.0-05, C-12.3-86.'
+  note: 'Même décision : C-20.0-05, C-12.3-86. Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-10
   section: '20.2'
   lines: [2977, 2981]
@@ -2844,7 +2846,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 se mène sur le code de production, via l''action « Renouveler la clé post-quantique ».'
   refs: ['20.0']
   obligations: [VIE-03]
-  note: 'Équivalents : C-12.3-43, C-12.3-46 (action manuelle), C-12.3-86.'
+  note: 'Équivalents : C-12.3-43, C-12.3-46 (action manuelle), C-12.3-86. Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-11
   section: '20.2'
   lines: [2977, 2982]
@@ -2855,7 +2857,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 se mène sur le noyau Linux et sur WireGuard-NT.'
   refs: ['20.0']
   obligations: [VIE-03, VIE-09]
-  note: 'Distinction machines cibles : noyau Linux (gateway) et WireGuard-NT (Windows).'
+  note: 'Distinction machines cibles : noyau Linux (gateway) et WireGuard-NT (Windows). Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-12
   section: '20.2'
   lines: [2977, 2983]
@@ -2866,7 +2868,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 se juge sur le tableau de critères de §12.3.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03]
-  note: 'Tableau de critères : C-12.3-87 à C-12.3-90 (« sur un chemin sain »).'
+  note: 'Tableau de critères : C-12.3-87 à C-12.3-90 (« sur un chemin sain »). Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-13
   section: '20.2'
   lines: [2977, 2984]
@@ -2877,7 +2879,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 : handshake sous 5 secondes après la réinitialisation.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03]
-  note: 'Équivalent : C-12.3-87 (handshake observé après la réinitialisation de session en moins de 5 secondes).'
+  note: 'Équivalent : C-12.3-87 (handshake observé après la réinitialisation de session en moins de 5 secondes). Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-14
   section: '20.2'
   lines: [2977, 2984]
@@ -2888,7 +2890,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 : le handshake est observé sur les deux backends.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03, ETAT-03]
-  note: 'Équivalent : C-12.3-57. « Les deux backends » : noyau Linux et WireGuard-NT (lignes précédentes).'
+  note: 'Équivalent : C-12.3-57. « Les deux backends » : noyau Linux et WireGuard-NT (lignes précédentes). Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-15, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-15
   section: '20.2'
   lines: [2977, 2985]
@@ -2899,7 +2901,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 : interruption sous une seconde.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03, VIE-09]
-  note: 'Équivalent : C-12.3-88. Voir C-21-29 (aucun chiffre d''interruption ne doit être cité tant que V1 n''est pas faite).'
+  note: 'Équivalent : C-12.3-88. Voir C-21-29 (aucun chiffre d''interruption ne doit être cité tant que V1 n''est pas faite). Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-16, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-16
   section: '20.2'
   lines: [2977, 2985]
@@ -2910,7 +2912,7 @@ clauses:
   summary: 'Essai sur machines cibles : V1 : aucune session TCP rompue.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03]
-  note: 'Équivalent : C-12.3-89.'
+  note: 'Équivalent : C-12.3-89. Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-17, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-17
   section: '20.2'
   lines: [2977, 2985]
@@ -2921,18 +2923,18 @@ clauses:
   summary: 'Essai sur machines cibles : V1 : vingt renouvellements consécutifs réussis.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03]
-  note: 'Équivalent : C-12.3-90 (20 sur 20). Le préambule (l. 106-107) écrit « 20 renouvellements consécutifs sous trafic » (C-P-61).'
+  note: 'Équivalent : C-12.3-90 (20 sur 20). Le préambule (l. 106-107) écrit « 20 renouvellements consécutifs sous trafic » (C-P-61). Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-18 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-18
   section: '20.2'
   lines: [2977, 2986]
-  quote: '- **renouvellement à chaud d''un PSK sur un tunnel monté, avec trafic actif'
+  quote: À défaut, le renouvellement devient la reconnexion complète définie en §12.3.
   kind: requirement
   modality: must
   actor: orion
   summary: 'Essai sur machines cibles : À défaut, le renouvellement devient la reconnexion complète définie en §12.3.'
   refs: ['20.0', '12.3']
   obligations: [VIE-03]
-  note: 'Équivalents : C-12.3-93, C-20.0-07.'
+  note: 'Équivalents : C-12.3-93, C-20.0-07. Intervalle partagé avec C-20.2-07, C-20.2-08, C-20.2-09, C-20.2-10, C-20.2-11, C-20.2-12, C-20.2-13, C-20.2-14, C-20.2-15, C-20.2-16, C-20.2-17 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-19
   section: '20.2'
   lines: [2987, 2989]
@@ -2956,23 +2958,23 @@ clauses:
   obligations: [VIE-03]
 - id: C-20.2-21
   section: '20.2'
-  lines: [2989, 2991]
+  lines: [2987, 2991]
   quote: n'y aboutit pas laisse l'ancienne clé en place jusqu'à son échéance et
   kind: requirement
   modality: must
   actor: orion
-  summary: 'Essai sur machines cibles : Un renouvellement qui n''aboutit pas laisse l''ancienne clé en place jusqu''à son échéance.'
+  summary: 'Essai sur machines cibles : Sur un chemin dégradé, un renouvellement qui n''y aboutit pas laisse l''ancienne clé en place jusqu''à son échéance.'
   refs: []
   obligations: [VIE-02, VIE-03]
   note: 'Équivalents : C-12.3-40 (retente après 1, 2, 4, 8 puis 15 minutes), C-12.3-41, C-12.3-42 (la gateway retire le slot au-delà de 100 % de la limite). Le texte dit « l''ancienne clé » : le PSK courant.'
 - id: C-20.2-22
   section: '20.2'
-  lines: [2989, 2991]
+  lines: [2987, 2991]
   quote: reprogramme un essai. La recette est dans
   kind: requirement
   modality: must
   actor: orion
-  summary: 'Essai sur machines cibles : Un renouvellement qui n''aboutit pas reprogramme un essai.'
+  summary: 'Essai sur machines cibles : Sur un chemin dégradé, un renouvellement qui n''y aboutit pas reprogramme un essai.'
   refs: []
   obligations: [VIE-02, VIE-03]
   note: 'Équivalent : C-12.3-40.'
@@ -3012,7 +3014,7 @@ clauses:
 - id: C-20.2-26
   section: '20.2'
   lines: [2996, 2998]
-  quote: '- **redémarrage de `heliosd` sous des tunnels montés** : chaque client doit'
+  quote: renégocier de lui-même en moins de trois minutes, sans geste utilisateur, et
   kind: requirement
   modality: must
   actor: orion
@@ -3030,11 +3032,11 @@ clauses:
   summary: 'Essai sur machines cibles : redémarrage de `heliosd` sous des tunnels montés : le journal des deux côtés doit nommer le vieillissement du handshake.'
   refs: []
   obligations: [VIE-07, CLE-05]
-  note: 'Équivalent : C-12.5-16 (journal client seulement). Aucune clause de §12.5 ne prescrit le journal côté gateway.'
+  note: 'Équivalent : C-12.5-16 (journal client seulement). Aucune clause de §12.5 ne prescrit le journal côté gateway. Intervalle partagé avec C-20.2-26 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-28
   section: '20.2'
   lines: [2999, 3001]
-  quote: '- **récupération d''un slot après arrêt brutal d''un client** : poste éteint sans'
+  quote: '`release`, slot retiré à 300 s, vérifié sur le plan de données réel et non sur'
   kind: requirement
   modality: must
   actor: gateway
@@ -3052,7 +3054,7 @@ clauses:
   summary: 'Essai sur machines cibles : récupération d''un slot après arrêt brutal d''un client : le retrait est vérifié sur le plan de données réel et non sur l''état interne de la gateway.'
   refs: []
   obligations: [VIE-06, ETAT-07]
-  note: Voir ETAT-07 (retrait effectif du plan de données).
+  note: Voir ETAT-07 (retrait effectif du plan de données). Intervalle partagé avec C-20.2-28 (début de puce élargi pour contenir le sujet ; revue B04b).
 - id: C-20.2-30
   section: '20.2'
   lines: [3002, 3003]
@@ -3074,7 +3076,7 @@ clauses:
   summary: 'Essai sur machines cibles : libération dans un tunnel réel : le slot est retiré même si la réponse HTTP ne revient pas après la modification du PSK.'
   refs: []
   obligations: [VIE-04, VIE-05]
-  note: 'Équivalents : C-07.5-26 (plan de données d''abord), C-07.5-28.'
+  note: 'Équivalents : C-07.5-26 (plan de données d''abord), C-07.5-28. Intervalle partagé avec C-20.2-30, C-20.2-32 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-32
   section: '20.2'
   lines: [3002, 3005]
@@ -3085,7 +3087,7 @@ clauses:
   summary: 'Essai sur machines cibles : libération dans un tunnel réel : aucune route physique ni socket QUIC public n''est utilisé en repli.'
   refs: []
   obligations: [VIE-05, OBS-02]
-  note: 'Équivalents : C-06.1-16, C-04.5-40.'
+  note: 'Équivalents : C-06.1-16, C-04.5-40. Intervalle partagé avec C-20.2-30, C-20.2-31 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-33
   section: '20.2'
   lines: [3006, 3007]
@@ -3100,7 +3102,7 @@ clauses:
 - id: C-20.2-34
   section: '20.2'
   lines: [3006, 3007]
-  quote: '- **scellement TPM réel** de l''identité ML-DSA-87 gateway, dont la taille de clé'
+  quote: privée passe de 4032 à 4896 octets ;
   kind: definition
   modality: is
   actor: gateway
@@ -3122,7 +3124,7 @@ clauses:
 - id: C-20.2-36
   section: '20.2'
   lines: [3008, 3009]
-  quote: '- **DPAPI réel** : génération des trois clés privées clientes dans le stockage'
+  quote: protégé et rechargement après redémarrage du poste ;
   kind: requirement
   modality: must
   actor: orion
@@ -3144,7 +3146,7 @@ clauses:
 - id: C-20.2-38
   section: '20.2'
   lines: [3010, 3011]
-  quote: '- comportement réseau d''une installation publique : Retry, fragmentation du'
+  quote: matériel PQ à 1200 octets, MTU capturé par l'interface WireGuard ;
   kind: requirement
   modality: must
   actor: both
@@ -3162,7 +3164,7 @@ clauses:
   summary: 'Essai sur machines cibles : comportement réseau d''une installation publique : MTU capturé par l''interface WireGuard.'
   refs: []
   obligations: [OBS-04]
-  note: 'Équivalent : C-04.1-29 (découverte de MTU désactivée).'
+  note: 'Équivalent : C-04.1-29 (découverte de MTU désactivée). Intervalle partagé avec C-20.2-37, C-20.2-38 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-40
   section: '20.2'
   lines: [3012, 3014]
@@ -3184,18 +3186,7 @@ clauses:
   summary: 'Essai sur machines cibles : Survivre à une coupure WAN de plus de 35 secondes n''était pas le cas en v4 et constitue le bénéfice fonctionnel de la fermeture de QUIC.'
   refs: []
   obligations: [VIE-05]
-  note: 'Rationale. Équivalent : C-12.4-31.'
-- id: C-20.2-42
-  section: '20.2'
-  lines: [3012, 3016]
-  quote: fonctionnel de la fermeture de QUIC. La même coupure prolongée au-delà de
-  kind: requirement
-  modality: must
-  actor: both
-  summary: 'Essai sur machines cibles : coupure prolongée au-delà de cinq minutes : doit aboutir à une récupération propre des deux côtés.'
-  refs: []
-  obligations: [VIE-06, VIE-07]
-  note: 'Équivalents : C-04.5-25, C-12.4-07 (300 s). « Récupération propre » non défini.'
+  note: 'Rationale. Équivalent : C-12.4-31. Intervalle partagé avec C-20.2-40, C-20.2-42, C-20.2-43 (début de puce élargi pour contenir le sujet ; revue B04b).'
 - id: C-20.2-43
   section: '20.2'
   lines: [3012, 3016]
@@ -3206,7 +3197,18 @@ clauses:
   summary: 'Essai sur machines cibles : coupure prolongée au-delà de cinq minutes : après la récupération propre, une reconnexion (« puis »).'
   refs: []
   obligations: [VIE-06, VIE-07]
-  note: Le rang « après la récupération » vient de « puis à une reconnexion » (ligne 3016).
+  note: Le rang « après la récupération » vient de « puis à une reconnexion » (ligne 3016). Intervalle partagé avec C-20.2-40, C-20.2-41, C-20.2-42 (début de puce élargi pour contenir le sujet ; revue B04b).
+- id: C-20.2-42
+  section: '20.2'
+  lines: [3014, 3016]
+  quote: fonctionnel de la fermeture de QUIC. La même coupure prolongée au-delà de
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Essai sur machines cibles : coupure prolongée au-delà de cinq minutes : doit aboutir à une récupération propre des deux côtés.'
+  refs: []
+  obligations: [VIE-06, VIE-07]
+  note: 'Équivalents : C-04.5-25, C-12.4-07 (300 s). « Récupération propre » non défini.'
 - id: C-20.2-44
   section: '20.2'
   lines: [3018, 3018]
@@ -3392,7 +3394,7 @@ clauses:
   summary: Aucune reprise n'est tentée.
   refs: []
   obligations: [VIE-05]
-  note: 'Sujet implicite : le `release` (sujet de la phrase précédente). Équivalents partiels : C-07.5-10 ; C-12.2-21 (tentative bornée à deux secondes).'
+  note: 'Sujet implicite : le `release` (sujet de la phrase précédente). Équivalents partiels : C-07.5-10 ; C-12.2-21 (tentative bornée à deux secondes). Modalité must/must-not par la convention README.md §1.5 (présent normatif d''un constat de limite) ; signalé après revue B04b (M6).'
 - id: C-21-17
   section: '21'
   lines: [3045, 3047]
@@ -3403,7 +3405,7 @@ clauses:
   summary: Aucun second QUIC public n'est ouvert en repli.
   refs: []
   obligations: [VIE-05, OBS-02]
-  note: 'Équivalents : C-06.1-16, C-04.5-40, C-12.2-33 ; C-20.2-32 (essai : aucun socket QUIC public en repli).'
+  note: 'Équivalents : C-06.1-16, C-04.5-40, C-12.2-33 ; C-20.2-32 (essai : aucun socket QUIC public en repli). Modalité must/must-not par la convention README.md §1.5 (présent normatif d''un constat de limite) ; signalé après revue B04b (M6).'
 - id: C-21-18
   section: '21'
   lines: [3045, 3048]
@@ -3436,7 +3438,7 @@ clauses:
   summary: Orion ne traite jamais la réponse HTTP du `release` comme une condition de déconnexion.
   refs: []
   obligations: [VIE-05]
-  note: 'Équivalent : C-07.5-28 (Orion ne fonde aucune décision sur la réponse HTTP du `release`).'
+  note: 'Équivalent : C-07.5-28 (Orion ne fonde aucune décision sur la réponse HTTP du `release`). Modalité must/must-not par la convention README.md §1.5 (présent normatif d''un constat de limite) ; signalé après revue B04b (M6).'
 - id: C-21-21
   section: '21'
   lines: [3052, 3052]
@@ -3612,7 +3614,7 @@ clauses:
   summary: Les PSK négociés ne sont pas persistés.
   refs: []
   obligations: [ETAT-08]
-  note: 'Équivalent : C-12.5-01.'
+  note: 'Équivalent : C-12.5-01. Modalité must/must-not par la convention README.md §1.5 (présent normatif d''un constat de limite) ; signalé après revue B04b (M6).'
 - id: C-21-37
   section: '21'
   lines: [3074, 3074]
@@ -3628,7 +3630,7 @@ clauses:
   section: '21'
   lines: [3075, 3076]
   quote: Les clients Helios se réparent seuls en moins de trois minutes
-  kind: definition
+  kind: state
   modality: is
   actor: orion
   summary: Les clients Helios se réparent seuls en moins de trois minutes (§12.5).
@@ -3788,7 +3790,7 @@ clauses:
   summary: L'invitation précède la demande.
   refs: []
   obligations: [ENR-02]
-  note: 'Équivalent : C-15.2-01 à C-15.2-04 (étapes A à D du déroulement : l''invitation avant la demande).'
+  note: 'Équivalent : C-15.2-01 à C-15.2-04 (étapes A à D du déroulement : l''invitation avant la demande). Modalité must/must-not par la convention README.md §1.5 (présent normatif d''un constat de limite) ; signalé après revue B04b (M6).'
 - id: C-21-53
   section: '21'
   lines: [3095, 3097]
@@ -3909,7 +3911,7 @@ clauses:
   summary: Le cycle complet des certificats est implémenté.
   refs: []
   obligations: []
-  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note, l. 231 ; la section n''est pas datée). Même énoncé : préambule l. 222-223 (C-P-151). Cette entrée figure sous « Limites connues » alors qu''elle déclare un état livré. Renvoi à un document hors contrat (`ROTATION-CERTIFICATS.md`, non lu).'
+  note: 'état d''implémentation déclaré (non daté ; en-tête « Date de la note » 2026-08-09 (l. 231), antérieur à des amendements du 2026-10-27 et du 15 novembre 2026 (l. 111, 118)). Même énoncé : préambule l. 222-223 (C-P-151). Cette entrée figure sous « Limites connues » alors qu''elle déclare un état livré. Renvoi à un document hors contrat (`ROTATION-CERTIFICATS.md`, non lu).'
 - id: C-21-64
   section: '21'
   lines: [3106, 3109]
@@ -3920,7 +3922,7 @@ clauses:
   summary: Formats signés, deux slots bornés, générations anti-rollback, Astra, planificateur à 80 %, récupération expirée et campagnes YubiKey sont livrés selon la spécification de rotation.
   refs: ['12.5']
   obligations: []
-  note: 'état d''implémentation déclaré au 2026-08-09 (date de la note) ; mêmes éléments au préambule (C-P-151). Le planificateur « à 80 % » : voir C-04.5-18, C-12.3-07.'
+  note: 'état d''implémentation déclaré (non daté ; en-tête « Date de la note » 2026-08-09 (l. 231), antérieur à des amendements du 2026-10-27 et du 15 novembre 2026 (l. 111, 118)) ; mêmes éléments au préambule (C-P-151). Le planificateur « à 80 % » : voir C-04.5-18, C-12.3-07.'
 - id: C-21-65
   section: '21'
   lines: [3109, 3111]

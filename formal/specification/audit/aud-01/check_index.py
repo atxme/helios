@@ -52,6 +52,9 @@ for path in paths:
                 err("%s: missing field %s" % (cid, f))
         if any(f not in c for f in FIELDS):
             continue
+        if not isinstance(c["section"], str):
+            err("%s: section must be a quoted string, got %r (write section: '0', not 0)" % (cid, c["section"]))
+            continue
         m = ID_RE.match(cid)
         if not m:
             err("%s: malformed id" % cid)
