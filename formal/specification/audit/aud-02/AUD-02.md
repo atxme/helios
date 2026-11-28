@@ -41,6 +41,21 @@ reviewer: REVIEW-B05-AUD-02.md (relecteur indépendant Claude Sonnet 5.5, distin
 artifacts: n/a (aucun artefact hors Git)
 ---
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B05-AUD-02.md](REVIEW-B05-AUD-02.md), contre-revue du commit
+`91b80bc9`). Trois points « à corriger » restent ouverts et ne sont pas
+appliqués dans ce texte : C-1, la divergence V-11 (préfixes de longueur dans
+`info`) est rangée parmi les tensions internes à l'ADR alors qu'elle oppose le
+corps v4 au contrat ; C-2, `basis_scope: detail` est trop fort sur A-V4-28,
+A-V4-29 et A-V4-143, dont la base ne nomme que le sujet ; C-3, la scission
+A-V4-95a/95b laisse la ligne 503 non couverte et partage la correspondance
+par clés entre deux statuts. Règles de lecture pour l'aval, en fin de revue :
+`in-force` vaut pour le sujet ou le détail indiqué par `basis_scope` ;
+`unclear` ne fonde aucune exigence ; `diverges` ou `absent` sur une entrée
+`unclear` n'est pas une divergence entre l'ADR en vigueur et le contrat ; la
+valeur filaire vient du contrat. Cet audit n'arbitre pas entre les deux
+textes.
+
 # AUD-02 / B05 : amendements de l'ADR-005 et contrat v5
 
 Fichiers : `decisions.yaml` (258 entrées + 28 règles du contrat au-delà de l'ADR), `check_decisions.py`, ce fichier.

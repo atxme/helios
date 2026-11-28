@@ -180,6 +180,11 @@ tasks:
   - GOV-APPROVAL
   deliverable: Matrice des décisions v5 et des dispositions historiques
   write_scope: formal/specification/audit/aud-02/
+  status: accepted
+  accepted_scope: >-
+    Matrice des décisions de l'ADR-005 acceptée avec réserves en B05 (REVIEW-B05-AUD-02.md) : 97
+    décisions d'amendement fidèles ; corps v4 classé selon la règle R1 à R4 de la revue ; trois points
+    à corriger ouverts (C-1 à C-3). N'arbitre pas entre ADR et contrat.
 - id: AUD-03
   phase: '01'
   title: Contrôler la couverture du §17
