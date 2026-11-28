@@ -169,11 +169,10 @@ tasks:
   - GOV-APPROVAL
   deliverable: Inventaire des clauses normatives
   write_scope: formal/specification/audit/aud-01/
-  status: in_progress
+  status: accepted
   accepted_scope: >-
-    Sections 1 à 10 indexées et revues en B03 (535 clauses, accepté avec réserves listées dans
-    REVIEW-B03.md). Sections 11 à 15 indexées et revues en B04a (647 clauses, accepté avec réserves,
-    REVIEW-B04a.md). Sections 16 à 22 et lignes 1 à 337 à traiter en B04b.
+    Index complet du contrat v5 à fced071d, 1787 clauses en quatre fichiers, accepté avec réserves par
+    partie (REVIEW-B03.md, REVIEW-B04a.md, REVIEW-B04b.md). Règles de lecture pour l'aval au README §0.
 - id: AUD-02
   phase: '01'
   title: Auditer les amendements ADR-005

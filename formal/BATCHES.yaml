@@ -66,7 +66,7 @@ batches:
   - Relecteur Sonnet indépendant
   reads: Contrat v5 §16 à §22, lignes 1 à 337 (statut, §0) et index produit par B03.
   note: Clôt AUD-01 avec B04a.
-  status: in_progress
+  status: done
 - id: B05
   title: Amendements et couverture du §17
   tasks:
@@ -79,7 +79,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Sections v5 de l’ADR-005, index AUD-01, `NORMATIVE-COVERAGE.md`.
-  status: planned
+  status: in_progress
 - id: B06
   title: Frontière Astra
   tasks:

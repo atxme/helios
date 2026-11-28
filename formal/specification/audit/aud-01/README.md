@@ -37,6 +37,44 @@ Fichiers : `clauses-01-10.yaml` (l'index), `check_index.py` (contrôle), ce `REA
 Source : `docs/specification/NEGOCIATION-DE-CLE-V5.md` à la baseline `fced071d` (3145 lignes) ; périmètre lu
 intégralement : lignes 338 à 1508 (`## 1.` à la fin de `## 10.`). Toutes les ancres de lignes sont celles de la baseline.
 
+## 0. Index complet du contrat (consolidation à la clôture d'AUD-01)
+
+L'index couvre tout le contrat v5 à la baseline `fced071d` : 1787 clauses.
+
+| Fichier | Périmètre | Clauses | README de la partie | Revue |
+| --- | --- | --- | --- | --- |
+| `clauses-00.yaml` | lignes 1 à 337 : préambule (`C-P-nn`) et §0 (`C-00-nn`) | 220 | [README-16-22.md](README-16-22.md) | [REVIEW-B04b.md](REVIEW-B04b.md) |
+| `clauses-01-10.yaml` | §1 à §10 | 535 | ce fichier | [REVIEW-B03.md](REVIEW-B03.md) |
+| `clauses-11-15.yaml` | §11 à §15 | 647 | [README-11-15.md](README-11-15.md) | [REVIEW-B04a.md](REVIEW-B04a.md) |
+| `clauses-16-22.yaml` | §16 à §22 | 385 | [README-16-22.md](README-16-22.md) | [REVIEW-B04b.md](REVIEW-B04b.md) |
+
+Les trois parties sont « acceptées avec réserves ». Règles de lecture
+communes, issues des revues, à appliquer par tout lot aval :
+
+1. Ne jamais filtrer sur `must` seul. Filtrer aussi sur `kind` : une entrée
+   `is` de `kind` `parameter`, `format`, `definition`, `state` ou `ordering`
+   peut porter une valeur ou un comportement contractuel.
+2. `clauses-00.yaml` ne se lit pas par `kind` ni par `modality` : le préambule
+   est fait de déclarations d'état. Les règles sont dans le corps (ids en
+   `note`), sauf 12 règles qui n'existent que dans le préambule et 19 qui n'y
+   existent qu'en partie ; leur `note` dit « statut normatif non tranché ».
+   Liste au README-16-22.md §8.
+3. En §20, `requirement` signifie « essai à exécuter » ; le comportement exigé
+   est dans le corps.
+4. Quand un intervalle `lines` est partagé entre plusieurs clauses, la `quote`
+   discrimine.
+5. Le champ `obligations` est une proposition, validée par `AUD-03` seulement
+   pour les lignes du §17.1. `HYP` et `MEN` ne sont pas rattachés.
+6. Trois numérotations d'étapes coexistent dans le contrat (§1, §11.2,
+   §13) ; ne pas figer dans un modèle un ordre que le contrat ne tranche pas
+   (README-11-15.md, points 36 à 38).
+7. Une part des entrées n'a subi que les contrôles mécaniques (environ 20 %
+   en §1 à §10, environ 470 entrées en §11 à §15). Avant de fonder un énoncé
+   de propriété sur une clause, rouvrir le contrat à ses `lines`.
+
+Les ambiguïtés et tensions du contrat sont numérotées dans chaque README de
+partie (32, 38 et 68 points) : matière de `AUD-04` et `AUD-05`.
+
 ## 1. Mode d'emploi de l'index
 
 1. Chaque entrée de `clauses` est une clause : `id` (`C-<section>-<nn>`, numérotation par sous-section dans l'ordre du texte), `section`, `lines`, `quote`, `kind`, `modality`, `actor`, `summary`, `refs`, `obligations`, `note` (facultatif).
