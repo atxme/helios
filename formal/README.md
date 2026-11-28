@@ -19,7 +19,7 @@ organise la construction des modèles, les preuves et leur validation.
   [contrats d'interface](specification/INTERFACE-CONTRACTS.md) — propositions
   à valider avant les modèles.
 - [Autorisation initiale](governance/gov-approval/APPROVAL.md) — moyens,
-  plafonds, outils et cibles à signer avant le lancement.
+  plafonds, outils, cibles et budget en vigueur pour la campagne.
 - [Décisions](governance/DECISIONS.md) et
   [questions ouvertes](governance/OPEN-QUESTIONS.md) — arbitrages et effets sur
   les conclusions.

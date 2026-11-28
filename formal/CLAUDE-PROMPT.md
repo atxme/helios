@@ -22,9 +22,8 @@ couverture des obligations.
   `catalogue` dans le registre fixe la liste initiale des 51 obligations,
   30 scénarios et 20 hypothèses. Date et versionne tout écart avec le Rust
   ou entre les sources.
-- Lis `formal/governance/gov-approval/APPROVAL.md`. S’il est signé, applique
-  ses plafonds, outils et cibles. Sinon, consigne-y l’autorisation donnée dans
-  le message de lancement. Sans autorisation, ne lance aucun lot.
+- Lis `formal/governance/gov-approval/APPROVAL.md`, autorisation en vigueur
+  sans signature séparée. Applique ses plafonds, outils, cibles et budget.
   Les moyens et plafonds réellement autorisés font foi. Tu arbitres ensuite les
   outils, ressources, lots, hypothèses et interprétations. Les relecteurs
   indépendants examinent la validité scientifique.

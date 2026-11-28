@@ -1,9 +1,10 @@
 # Autorisation initiale `GOV-APPROVAL`
 
-**Statut : décisions arrêtées, signature à apposer par le responsable
-humain.** Tant que la section *Signature* est vide, aucun lot ne démarre.
-Une fois signé, ce document est l’autorisation unique de la campagne et
-Fable l’applique sans nouvelle sollicitation jusqu’à `IND-04`.
+**Statut : en vigueur.** Le responsable humain a arrêté ces décisions le
+2026-11-28 et a renoncé à une signature séparée : la version de ce document
+présente sur la branche dédiée fait foi. C’est l’autorisation unique de la
+campagne. Fable l’applique sans nouvelle sollicitation jusqu’à `IND-04`.
+Toute modification de ce document passe par le responsable humain.
 
 ## Délégation
 
@@ -68,12 +69,3 @@ Données : matériel de test uniquement, aucune identité ni PSK de production.
   reprise avant chaque arrêt prévisible. À l’épuisement, Fable prépare
   `IND-03` et `IND-04` avec les éléments disponibles. Une reprise après
   rechargement du quota repart du dernier point de reprise.
-
-## Signature
-
-| Champ | Valeur |
-| --- | --- |
-| Responsable humain | |
-| Date | |
-| Révision autorisée | |
-| Réserves | |
