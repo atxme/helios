@@ -3143,7 +3143,7 @@ transitions:
   effects:
   - L883 network.write().await
   - L884 elevate in memory
-  - 'L888-892 save_for_development (dry_run) or save_redacted: synchronous call, no await, under the write lock; whether it syncs to disk is not visible in the files read (definition in crates/aether not read)'
+  - 'L888-892 save_for_development (dry_run) or save_redacted: synchronous call, no await, under the write lock; disk sync is done by write_private_atomic (crates/aether, sync_all then parent sync; see AUD-08-gateway.md section 8); filesystem guarantees are outside the reading (fixed at integration, REVIEW-B07 N-1)'
   - L893-902 on error restore previous floor in memory and return Internal
   function: F-ht-raise_security_floor
   file: crates/heliosd/src/key_negotiation/transaction.rs

@@ -103,7 +103,7 @@ batches:
   reads: '`crates/heliosd/src/key_negotiation/`, `crates/aether-key-negotiation/src/`, index AUD-01.'
   note: Produit la carte du code (fonctions, transitions, points d’annulation, tests) réutilisée par les
     lots Rust.
-  status: in_progress
+  status: done
 - id: B08
   title: Écarts Rust, Orion et enrôlement
   tasks:
@@ -116,7 +116,7 @@ batches:
   reads: Négociation côté `orion-core`/`orion-engine`, enrôlement dans `helios-provisioning`, carte du
     code B07.
   note: Clôt AUD-08.
-  status: planned
+  status: in_progress
 - id: B09
   title: Contradictions, ambiguïtés et exigences implicites
   tasks:

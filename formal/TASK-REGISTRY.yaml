@@ -230,6 +230,10 @@ tasks:
   - GOV-APPROVAL
   deliverable: Cartographie initiale code–contrat et écarts datés
   write_scope: formal/specification/audit/aud-08/
+  status: in_progress
+  accepted_scope: >-
+    Partie gateway cartographiée et revue en B07 (accepté avec réserves, REVIEW-B07.md) : constats de
+    lecture à fced071d, sans exécution. Orion et enrôlement à traiter en B08.
 - id: AUD-09
   phase: '01'
   title: Dresser le bilan de couverture

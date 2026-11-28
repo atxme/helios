@@ -58,6 +58,15 @@ preuve n'a été exécuté ; « par lecture » vaut pour chaque phrase. Une corr
 du Rust. Préfixes d'ancres : `H/` = `crates/heliosd/src/key_negotiation/`, `A/` = `crates/aether-key-negotiation/src/`,
 `W/` = `crates/helios-wireguard/src/`, `O/` = `crates/heliosd/src/orchestrator/`. `§x.y:n-m` = contrat, lignes `n-m`.
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B07.md](REVIEW-B07.md), contre-revue du commit `2148ebe8`). Les deux
+points « à corriger » N-1 et N-2 ont été appliqués à l'intégration. Restent
+ouverts : deux tests avec `exercises: []`, des ancres abrégées non résolues
+par le script. Tout ce document est un constat de lecture à `fced071d` :
+aucun build, aucun test exécuté, aucun backend réel. Une correspondance
+relevée ici n'établit pas la conformité du Rust. Les réserves par lot aval
+sont en fin de revue.
+
 ## 1. Vue d'ensemble
 
 - **Modules heliosd** : `H/server.rs` démarre le service (`start`, 13-160 : lit le port, charge l'identité **une fois**, construit
@@ -299,7 +308,7 @@ ni accompagné d'un correctif. Les ids sont stables : un écart retiré garde so
 - **D-25 écart** (R-02) · §11.2:1617 · `H/protocol.rs:585-604`, `A/transaction.rs:103-123`, AP-31/AP-32 : une destruction de la future entre la signature (586) et la fin du bloc 603-646, le slot étant encore possédé, lance le rollback qui restaure le slot précédent alors qu'une signature valide a été produite (non émise).
 - **D-26 surplus / ambigu** (R-03) · §11.3:1648-1649 (muet) · `H/transaction.rs:566-576`, `A/transaction.rs:87-95`, `H/transaction.rs:750`, `H/protocol.rs:210-218` : si la restauration backend échoue, le slot reste `Preparing` et le pair réservé ; `roll_back` désarme quand même la garde (94), le récupérateur ignore `Preparing`, `prepare` refuse ; seuls retrait du pair ou redémarrage libèrent ; la carte disait « fail-closed » sans signaler l'absence de reprise.
 - **D-27 ambigu** (R-04) · §11.1:1521-1522, 1558-1559 · `H/transaction.rs:567-581,695-698,761-764` : dans `abandon`, `release`, `clear` la génération est incrémentée **après** l'écriture backend (seul `checked_add` est précalculé), sous verrou ; si la future est détruite pendant l'attente, la table reste à l'ancien état alors que la requête envoyée est exécutée.
-- **D-28 ambigu** (R-05) · §11.1:1563-1565 « Aucun rollback antérieur ne peut le recréer » · `O/data_plane.rs:293-304`, `H/transaction.rs:553-556` : porteur identifié par lecture : `install_peer_psk` refuse d'écrire un PSK pour un pair absent de la configuration, et `abandon`/`release`/`clear` ne font rien sur `Revoked` ; consigné pour traçabilité (ajouté à `functions` : `F-o-install_peer_psk`).
+- **D-28 porteur identifié, pas un écart** (R-05 ; requalifié à l’intégration, REVIEW-B07 N-2) · §11.1:1563-1565 « Aucun rollback antérieur ne peut le recréer » · `O/data_plane.rs:293-304`, `H/transaction.rs:553-556` : porteur identifié par lecture : `install_peer_psk` refuse d'écrire un PSK pour un pair absent de la configuration, et `abandon`/`release`/`clear` ne font rien sur `Revoked` ; consigné pour traçabilité (ajouté à `functions` : `F-o-install_peer_psk`).
 - **D-29 ambigu** (R-06) · §11.3:1640-1642 · `A/server.rs:562-565` : confirmation absente, expirée ou non concordante : `roll_back` puis `return Ok(())` sans trame d'erreur ni fermeture explicite (même famille que D-11).
 - **D-30 ambigu** (R-07) · §11.3:1648-1651 « survenu après installation du candidat » · `H/transaction.rs:585-587,635` : le repos de 10 s est dû dès `install_attempted = true` (posé avant l'appel), y compris si la pose a échoué sans atteindre le plan de données.
 
