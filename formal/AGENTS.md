@@ -58,6 +58,10 @@ compris.
 - **Une session, un batch.** Prendre le premier batch `planned` ou `partial`
   dont tous les batches `after` sont `done`. Ne pas en commencer un second
   dans la même session.
+- **Environnement.** Travailler dans le conteneur
+  [`.devcontainer/formal-v5`](../.devcontainer/formal-v5/README.md) et en
+  appliquer la section *Particularités*. Transmettre aux sous-agents les
+  règles qui concernent leur lot.
 - **Lectures bornées.** Lire le dernier point de reprise sous
   `formal/governance/checkpoints/`, puis seulement les `reads` du batch.
   Dès qu’ils existent, passer par l’index des clauses d’`AUD-01` et la carte

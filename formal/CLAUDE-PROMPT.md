@@ -14,7 +14,13 @@ batches dans `formal/BATCHES.yaml`, chacun dimensionné pour une fenêtre
 d’usage Claude de 5 heures, sous-agents compris. **Dans cette session,
 exécute un seul batch** : le premier `planned` ou `partial` dont les
 batches `after` sont `done`. Applique la section *Batches* de
-`formal/AGENTS.md` (lectures bornées, agents, exécutions longues, clôture).
+`formal/AGENTS.md` (lectures bornées, agents, exécutions longues, clôture)
+et la section *Particularités* de `.devcontainer/formal-v5/README.md` avant
+toute commande : plafonds par outil, ordre de build, Kani hors du code
+produit, fuzzing et limites du conteneur. **Aucune machine de test réelle
+n’est disponible** : les lots `EXP-*` produisent protocoles et limites
+documentées, et les conclusions qui dépendent d’une cible restent
+conditionnelles ou ouvertes.
 Termine la session par un point de reprise commité et poussé. Le reste de
 ce prompt décrit la campagne entière : n’en applique que ce qui concerne
 le batch courant.
