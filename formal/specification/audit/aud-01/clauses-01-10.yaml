@@ -1,0 +1,5470 @@
+# Index des clauses normatives du contrat v5, sections 1 a 10 (AUD-01, batch B03).
+# Le champ `obligations` est une PROPOSITION de rattachement, non validee.
+clauses:
+- id: C-01-01
+  section: '1'
+  lines: [340, 340]
+  quote: WireGuard doit connaître le PSK avant son premier handshake.
+  kind: assumption
+  modality: is
+  actor: n/a
+  summary: WireGuard doit connaître le PSK avant son premier handshake (prémisse du protocole).
+  refs: []
+  obligations: []
+- id: C-01-02
+  section: '1'
+  lines: [340, 341]
+  quote: donc un second port UDP public.
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le protocole ouvre un second port UDP public.
+  refs: []
+  obligations: []
+- id: C-01-03
+  section: '1'
+  lines: [345, 345]
+  quote: '| `key_negotiation_port` | négociation de clé, par défaut `51821` |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: Le port `key_negotiation_port` sert à la négociation de clé ; valeur par défaut `51821`.
+  refs: []
+  obligations: [OBS-03]
+- id: C-01-04
+  section: '1'
+  lines: [346, 346]
+  quote: '| `wg_listen_port` | trafic WireGuard, par défaut `51820` |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: Le port `wg_listen_port` sert au trafic WireGuard ; valeur par défaut `51820`.
+  refs: []
+  obligations: []
+- id: C-01-05
+  section: '1'
+  lines: [348, 348]
+  quote: Le port de négociation ne transporte aucun trafic utilisateur.
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Le port de négociation ne transporte aucun trafic utilisateur.
+  refs: []
+  obligations: [OBS-01]
+- id: C-01-06
+  section: '1'
+  lines: [348, 349]
+  quote: slot `PresharedKey` du pair WireGuard, puis se tait.
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Le port de négociation prépare le slot `PresharedKey` du pair WireGuard, puis se tait.
+  refs: []
+  obligations: [ETAT-02]
+- id: C-01-07
+  section: '1'
+  lines: [351, 351]
+  quote: Orion choisit un mode. Helios applique exactement ce mode.
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion choisit un mode.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-01-08
+  section: '1'
+  lines: [351, 351]
+  quote: Helios applique exactement ce mode.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Helios applique exactement le mode choisi par Orion.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-01-09
+  section: '1'
+  lines: [355, 355]
+  quote: '| `static_psk` | PSK statique déjà configuré |'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Mode `static_psk` : le slot WireGuard préparé est le PSK statique déjà configuré.'
+  refs: []
+  obligations: [CLE-03]
+- id: C-01-10
+  section: '1'
+  lines: [356, 356]
+  quote: '| `ml_kem` | PSK frais dérivé de ML-KEM-1024 |'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Mode `ml_kem` : le slot WireGuard préparé est un PSK frais dérivé de ML-KEM-1024.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-01-11
+  section: '1'
+  lines: [358, 359]
+  quote: Ces deux modes sont les modes du **protocole Helios v5**, pas tous les modes de
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Les deux modes (`static_psk`, `ml_kem`) sont les modes du protocole Helios v5, pas tous les modes de connexion d'Orion.
+  refs: []
+  obligations: []
+- id: C-01-12
+  section: '1'
+  lines: [359, 360]
+  quote: connexion d'Orion. Orion conserve `classic` pour joindre directement un hôte
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Orion conserve `classic` pour joindre directement un hôte WireGuard générique qui ne sert pas Helios.
+  refs: []
+  obligations: []
+- id: C-01-13
+  section: '1'
+  lines: [360, 361]
+  quote: WireGuard générique qui ne sert pas Helios. Ce chemin ne contacte jamais
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Le chemin `classic` ne contacte jamais `key_negotiation_port`.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-01-14
+  section: '1'
+  lines: [361, 361]
+  quote: '`key_negotiation_port`, ne construit aucun message v5 et n''affiche aucune'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Le chemin `classic` ne construit aucun message v5.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-01-15
+  section: '1'
+  lines: [361, 362]
+  quote: propriété de protection post-quantique du premier handshake.
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Le chemin `classic` n'affiche aucune propriété de protection post-quantique du premier handshake.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-01-16
+  section: '1'
+  lines: [364, 374]
+  quote: 'Le modèle de profil rend cette frontière explicite :'
+  kind: format
+  modality: is
+  actor: orion
+  summary: 'Modèle de profil `OrionTunnelSecurity` : variante `ClassicWireGuard { type = "classic" }` ou `HeliosKeyNegotiation { type = "helios_key_negotiation", mode = StaticPsk | MlKem, key_negotiation }`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-01-17
+  section: '1'
+  lines: [376, 377]
+  quote: Un profil `classic` peut porter la configuration WireGuard ordinaire, y compris
+  kind: requirement
+  modality: may
+  actor: orion
+  summary: Un profil `classic` peut porter la configuration WireGuard ordinaire, y compris un PSK WireGuard provisionné hors bande.
+  refs: []
+  obligations: []
+- id: C-01-18
+  section: '1'
+  lines: [377, 378]
+  quote: un PSK WireGuard provisionné hors bande. Ce PSK n'en fait pas une transaction
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Un PSK WireGuard provisionné hors bande dans un profil `classic` n'en fait pas une transaction `static_psk` v5.
+  refs: []
+  obligations: []
+- id: C-01-19
+  section: '1'
+  lines: [378, 380]
+  quote: '`key_negotiation` ne suffit jamais à transformer un profil Helios en profil'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: L'absence accidentelle du bloc `key_negotiation` ne suffit jamais à transformer un profil Helios en profil `classic`.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-01-20
+  section: '1'
+  lines: [380, 380]
+  quote: '`classic` ; le discriminant `type` est obligatoire après import. Les variantes'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le discriminant `type` est obligatoire après import.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+- id: C-01-21
+  section: '1'
+  lines: [381, 383]
+  quote: empreinte, un plancher ou un autre champ de négociation Helios est ambigu et
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Les variantes de profil sont exclusives : un profil `classic` qui porte un port, un certificat, une empreinte, un plancher ou un autre champ de négociation Helios est ambigu et refusé.'
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: Le motif de refus 'ambigu' n'est rattaché à aucun code d'erreur ni à un moment du traitement (import vs connexion).
+- id: C-01-31
+  section: '1'
+  lines: [383, 383]
+  quote: refusé, jamais « nettoyé » automatiquement.
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Un profil `classic` qui porte un champ de négociation Helios n'est jamais « nettoyé » automatiquement.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: ajoutée après revue B03
+- id: C-01-22
+  section: '1'
+  lines: [385, 395]
+  quote: 'Le protocole suit cette règle d''ordre :'
+  kind: ordering
+  modality: must
+  actor: both
+  summary: 'Ordre du protocole : 1 authentifier le transport ; 2 obtenir un challenge gateway lié à la connexion ; 3 authentifier l''identité applicative et consommer le challenge ; 4 préparer le slot gateway ; 5 répondre au client ; 6 poser le même slot côté Orion ; 7 prouver des deux côtés qu''un handshake WireGuard a réussi après la pose ; 8 confirmer, committer (point de non-retour) ; 9 fermer la connexion QUIC.'
+  refs: []
+  obligations: [AUT-03, ETAT-02, FRA-01, VIE-08]
+- id: C-01-23
+  section: '1'
+  lines: [393, 393]
+  quote: 7. prouver des **deux côtés** qu'un handshake WireGuard a réussi après la pose ;
+  kind: ordering
+  modality: must
+  actor: both
+  summary: 'Étape 7 : prouver des deux côtés qu''un handshake WireGuard a réussi après la pose.'
+  refs: []
+  obligations: [ETAT-03, AUT-03]
+  note: 'Source des ''deux côtés'' : voir 7.3/7.4 et 11.2 pour la forme exacte des preuves.'
+- id: C-01-24
+  section: '1'
+  lines: [394, 394]
+  quote: 8. confirmer, committer — **point de non-retour** ;
+  kind: ordering
+  modality: must
+  actor: both
+  summary: 'Étape 8 : confirmer, committer ; le commit est le point de non-retour.'
+  refs: []
+  obligations: [ETAT-06]
+- id: C-01-25
+  section: '1'
+  lines: [395, 395]
+  quote: 9. **fermer la connexion QUIC**.
+  kind: ordering
+  modality: must
+  actor: both
+  summary: 'Étape 9 : fermer la connexion QUIC.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-01-26
+  section: '1'
+  lines: [397, 399]
+  quote: 'connexion QUIC n''est plus un lien de vivacité : elle porte une transaction, puis'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'La connexion QUIC n''est plus un lien de vivacité : elle porte une transaction, puis disparaît.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-01-27
+  section: '1'
+  lines: [399, 399]
+  quote: disparaît. Ce qui maintient le tunnel est WireGuard et son keep-alive ; ce qui
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Le tunnel est maintenu par WireGuard et son keep-alive.
+  refs: []
+  obligations: [VIE-05]
+- id: C-01-28
+  section: '1'
+  lines: [399, 402]
+  quote: retire un PSK `ml_kem` est un message `release` signé transporté **dans le
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Ce qui retire un PSK `ml_kem` est : un message `release` signé transporté dans le tunnel, un remplacement, une révocation, une échéance, ou le constat que le pair ne handshake plus.'
+  refs: []
+  obligations: [VIE-04, VIE-05]
+  note: Énumération de causes de retrait ; comparer avec 12.2 pour la liste exhaustive.
+- id: C-01-29
+  section: '1'
+  lines: [402, 402]
+  quote: pair ne handshake plus. Le PSK statique reste gouverné par la configuration.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Le PSK statique reste gouverné par la configuration.
+  refs: []
+  obligations: [CLE-03]
+- id: C-01-30
+  section: '1'
+  lines: [404, 406]
+  quote: là où passe le trafic, et non sur un canal de contrôle parallèle dont la chute
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : la vivacité se lit sur le plan de données, là où passe le trafic, et non sur un canal de contrôle parallèle.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-02.1-01
+  section: '2.1'
+  lines: [414, 415]
+  quote: '- une protection du premier handshake contre « récolter maintenant, déchiffrer'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit une protection du premier handshake contre « récolter maintenant, déchiffrer plus tard ».
+  refs: []
+  obligations: [CLE-02]
+- id: C-02.1-02
+  section: '2.1'
+  lines: [416, 416]
+  quote: '- une authentification TLS du canal ;'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit une authentification TLS du canal.
+  refs: []
+  obligations: [IDE-01]
+- id: C-02.1-03
+  section: '2.1'
+  lines: [417, 417]
+  quote: '- une authentification applicative ML-DSA-87 ;'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit une authentification applicative ML-DSA-87.
+  refs: []
+  obligations: [AUT-01, IDE-04]
+- id: C-02.1-04
+  section: '2.1'
+  lines: [418, 419]
+  quote: '- une liaison entre identité WireGuard cliente, **identité de la gateway'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit une liaison entre identité WireGuard cliente, identité de la gateway visée, transaction, challenge et PSK.
+  refs: []
+  obligations: [AUT-01, AUT-02, FRA-03, CLE-01]
+- id: C-02.1-05
+  section: '2.1'
+  lines: [420, 420]
+  quote: '- une **élimination** du rejeu authentifié, et non plus une réduction ;'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit une élimination du rejeu authentifié, et non plus une réduction.
+  refs: []
+  obligations: [FRA-02, FRA-03]
+- id: C-02.1-06
+  section: '2.1'
+  lines: [421, 421]
+  quote: '- un plancher anti-downgrade monotone ;'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit un plancher anti-downgrade monotone.
+  refs: []
+  obligations: [ETAT-04, ETAT-09]
+- id: C-02.1-07
+  section: '2.1'
+  lines: [422, 422]
+  quote: '- un rollback du slot gateway strictement **avant** le commit ;'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le protocole fournit un rollback du slot gateway strictement avant le commit.
+  refs: []
+  obligations: [ETAT-05]
+- id: C-02.1-08
+  section: '2.1'
+  lines: [423, 423]
+  quote: '- un cycle de vie du PSK explicite et borné dans le temps.'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Le protocole fournit un cycle de vie du PSK explicite et borné dans le temps.
+  refs: []
+  obligations: [VIE-03]
+- id: C-02.2-01
+  section: '2.2'
+  lines: [429, 430]
+  quote: '- la connexion `classic` d''Orion à un hôte WireGuard générique : elle reste une'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : la connexion `classic` d''Orion à un hôte WireGuard générique, qui reste une fonction du client, entièrement hors de ce protocole.'
+  refs: []
+  obligations: []
+- id: C-02.2-02
+  section: '2.2'
+  lines: [431, 433]
+  quote: '- une reconnexion illimitée après échec — la renégociation automatique existe,'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : une reconnexion illimitée après échec ; la renégociation automatique existe mais reste bornée à trois tentatives.'
+  refs: ['12.5']
+  obligations: [VIE-07]
+  note: Bornée à trois tentatives ici ; vérifier la valeur dans 4.5 et 12.5 (B04).
+- id: C-02.2-03
+  section: '2.2'
+  lines: [434, 437]
+  quote: '- une détection **immédiate** de la disparition d''un client : elle passe'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : une détection immédiate de la disparition d''un client ; elle passe par le vieillissement du handshake WireGuard, à cinq minutes au lieu des trente-cinq secondes du lien QUIC de la v4.'
+  refs: ['12.4']
+  obligations: [VIE-06]
+  note: Cinq minutes ici ; comparer à la valeur 300 s de 4.5 (délai de récupération).
+- id: C-02.2-04
+  section: '2.2'
+  lines: [438, 438]
+  quote: '- une résistance à la saturation du lien réseau ;'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : une résistance à la saturation du lien réseau.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-02.2-05
+  section: '2.2'
+  lines: [439, 439]
+  quote: '- une protection d''un poste Orion compromis sous le compte utilisateur ;'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : une protection d''un poste Orion compromis sous le compte utilisateur.'
+  refs: []
+  obligations: []
+- id: C-02.2-06
+  section: '2.2'
+  lines: [440, 440]
+  quote: '- une révocation par CRL ou OCSP ;'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : une révocation par CRL ou OCSP.'
+  refs: []
+  obligations: []
+- id: C-02.2-07
+  section: '2.2'
+  lines: [441, 441]
+  quote: '- le tunnelage du DNS client ;'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : le tunnelage du DNS client.'
+  refs: []
+  obligations: []
+- id: C-02.2-08
+  section: '2.2'
+  lines: [442, 442]
+  quote: '- la preuve matérielle du plan de données en WSL2.'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Hors périmètre : la preuve matérielle du plan de données en WSL2.'
+  refs: []
+  obligations: [OBS-05]
+- id: C-03.1-01
+  section: '3.1'
+  lines: [450, 456]
+  quote: '| `CA-PQ` | CA opérateur ML-DSA-87 des certificats clients |'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Symboles d''acteurs : `O` client Orion ; `H` démon `heliosd` ; `WG-O` pair WireGuard côté client ; `WG-H` pair WireGuard côté gateway ; `CA-TLS` CA opérateur des certificats X.509 clients ; `CA-PQ` CA opérateur ML-DSA-87 des certificats clients ; `DP` plan de données WireGuard.'
+  refs: []
+  obligations: []
+  note: 'Tableau de sept lignes regroupé en une clause : plusieurs lignes ont moins de 30 caractères et ne peuvent servir de quote seules.'
+- id: C-03.2-01
+  section: '3.2'
+  lines: [460, 460]
+  quote: Chaque pair est identifié par sa clé publique WireGuard Curve25519.
+  kind: definition
+  modality: is
+  actor: both
+  summary: Chaque pair est identifié par sa clé publique WireGuard Curve25519.
+  refs: []
+  obligations: [IDE-02]
+- id: C-03.2-02
+  section: '3.2'
+  lines: [462, 464]
+  quote: La clé publique cliente apparaît dans le profil Orion, la table des pairs
+  kind: definition
+  modality: is
+  actor: both
+  summary: La clé publique cliente apparaît dans le profil Orion, la table des pairs Helios, le certificat PQ client, la requête de négociation et la dérivation du PSK.
+  refs: []
+  obligations: [AUT-01, CLE-01]
+- id: C-03.2-03
+  section: '3.2'
+  lines: [466, 468]
+  quote: La clé publique gateway apparaît dans le profil Orion, le certificat PQ gateway,
+  kind: definition
+  modality: is
+  actor: both
+  summary: La clé publique gateway apparaît dans le profil Orion, le certificat PQ gateway, le challenge, la requête, la réponse et la dérivation du PSK.
+  refs: []
+  obligations: [AUT-01, CLE-01]
+  note: Cite le challenge parmi les objets portant la clé gateway ; à comparer avec la liste des champs du challenge en 6.1.
+- id: C-03.2-04
+  section: '3.2'
+  lines: [467, 468]
+  quote: 'n''entrait pas dans la requête : c''était le défaut n° 8.'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: En v4 la clé publique gateway n'entrait pas dans la requête (défaut n° 8).
+  refs: []
+  obligations: []
+- id: C-03.3-01
+  section: '3.3'
+  lines: [472, 472]
+  quote: QUIC utilise TLS 1.3 avec authentification mutuelle.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: QUIC utilise TLS 1.3 avec authentification mutuelle.
+  refs: []
+  obligations: [IDE-01]
+- id: C-03.3-02
+  section: '3.3'
+  lines: [474, 474]
+  quote: La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec le
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway présente un certificat X.509 auto-signé.
+  refs: []
+  obligations: [IDE-01]
+- id: C-03.3-03
+  section: '3.3'
+  lines: [474, 476]
+  quote: La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec le
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion vérifie le certificat de la gateway avec le certificat public épinglé dans le profil et avec `server_name`.
+  refs: []
+  obligations: [IDE-01, IDE-03]
+- id: C-03.3-04
+  section: '3.3'
+  lines: [477, 478]
+  quote: Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante autorisée par la spécification de rotation.
+  refs: []
+  obligations: [IDE-03]
+  note: La règle d'autorisation est renvoyée à ROTATION-CERTIFICATS.md, hors contrat.
+- id: C-03.3-05
+  section: '3.3'
+  lines: [479, 480]
+  quote: calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Helios calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise pour la clé WireGuard.
+  refs: []
+  obligations: [IDE-02]
+- id: C-03.3-06
+  section: '3.3'
+  lines: [480, 481]
+  quote: chacune appartenir qu'à un seul pair, génération active et suivante comprises.
+  kind: state
+  modality: must
+  actor: gateway
+  summary: Une empreinte TLS et une empreinte PQ clientes ne peuvent chacune appartenir qu'à un seul pair, génération active et suivante comprises.
+  refs: []
+  obligations: [IDE-02]
+  note: 'Quantificateur : ''chacune'' (empreinte TLS, empreinte PQ) ; population : générations active et suivante.'
+- id: C-03.3-07
+  section: '3.3'
+  lines: [482, 484]
+  quote: L'admission, le chargement initial et le hot-reload refusent les doublons en
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: L'admission, le chargement initial et le hot-reload refusent les doublons d'empreintes en nommant les deux clés WireGuard concernées ; c'est ce qui rend totale la résolution mTLS vers un pair avant le challenge.
+  refs: []
+  obligations: [IDE-02]
+- id: C-03.3-08
+  section: '3.3'
+  lines: [486, 487]
+  quote: TLS protège le transport et réduit l'exposition du parseur. TLS n'est pas
+  kind: security-claim
+  modality: is
+  actor: n/a
+  summary: TLS protège le transport et réduit l'exposition du parseur.
+  refs: []
+  obligations: [IDE-01]
+- id: C-03.3-09
+  section: '3.3'
+  lines: [486, 487]
+  quote: l'ancre post-quantique du protocole.
+  kind: security-claim
+  modality: is
+  actor: n/a
+  summary: TLS n'est pas l'ancre post-quantique du protocole.
+  refs: []
+  obligations: [CLE-02]
+- id: C-03.4-01
+  section: '3.4'
+  lines: [491, 491]
+  quote: La couche applicative utilise **ML-DSA-87** (FIPS 204, catégorie NIST 5).
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La couche applicative utilise ML-DSA-87 (FIPS 204, catégorie NIST 5).
+  refs: []
+  obligations: [AUT-01, IDE-04]
+- id: C-03.4-02
+  section: '3.4'
+  lines: [493, 493]
+  quote: 'Le certificat PQ est un objet JSON `PqCertificate` de version `2` :'
+  kind: format
+  modality: is
+  actor: both
+  summary: Le certificat PQ est un objet JSON `PqCertificate` de version `2`.
+  refs: []
+  obligations: [IDE-04, FIL-01]
+- id: C-03.4-03
+  section: '3.4'
+  lines: [497, 497]
+  quote: '| `version` | version du certificat, `2` en v5 |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `version` : version du certificat, `2` en v5.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-04
+  section: '3.4'
+  lines: [498, 498]
+  quote: '| `serial` | série aléatoire de 16 octets, non nulle |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `serial` : série aléatoire de 16 octets, non nulle.'
+  refs: []
+  obligations: [IDE-04, CLE-04]
+- id: C-03.4-05
+  section: '3.4'
+  lines: [499, 499]
+  quote: '| `subject` | nom de l''identité |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `subject` : nom de l''identité.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-06
+  section: '3.4'
+  lines: [500, 500]
+  quote: '| `issuer` | nom de l''émetteur |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `issuer` : nom de l''émetteur.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-07
+  section: '3.4'
+  lines: [501, 501]
+  quote: '| `role` | `gateway` ou `client` |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `role` : `gateway` ou `client`.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-08
+  section: '3.4'
+  lines: [502, 502]
+  quote: '| `wireguard_public_key` | clé WireGuard liée |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `wireguard_public_key` : clé WireGuard liée.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-09
+  section: '3.4'
+  lines: [503, 503]
+  quote: '| `ml_dsa_87_public_key` | clé publique ML-DSA-87 en base64 |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `ml_dsa_87_public_key` : clé publique ML-DSA-87 en base64.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-10
+  section: '3.4'
+  lines: [504, 504]
+  quote: '| `not_before_unix` | début de validité |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `not_before_unix` : début de validité.'
+  refs: []
+  obligations: [IDE-04]
+  note: L'unité et l'époque (secondes Unix) ne sont pas précisées ici.
+- id: C-03.4-11
+  section: '3.4'
+  lines: [505, 505]
+  quote: '| `not_after_unix` | fin de validité |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `not_after_unix` : fin de validité.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-12
+  section: '3.4'
+  lines: [506, 506]
+  quote: '| `ml_dsa_87_signature` | signature de l''émetteur en base64 |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Champ `ml_dsa_87_signature` : signature de l''émetteur en base64.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-13
+  section: '3.4'
+  lines: [508, 508]
+  quote: Les certificats client et gateway sont signés par `CA-PQ`. La clé privée de
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: Les certificats client et gateway sont signés par `CA-PQ`.
+  refs: []
+  obligations: [IDE-04, ENR-08]
+- id: C-03.4-14
+  section: '3.4'
+  lines: [508, 509]
+  quote: cette CA reste sur le poste opérateur. La gateway génère et scelle sa propre clé
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: La clé privée de la `CA-PQ` reste sur le poste opérateur.
+  refs: []
+  obligations: [ENR-07]
+- id: C-03.4-15
+  section: '3.4'
+  lines: [509, 510]
+  quote: cette CA reste sur le poste opérateur. La gateway génère et scelle sa propre clé
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway génère et scelle sa propre clé ML-DSA-87.
+  refs: []
+  obligations: [ENR-08]
+- id: C-03.4-16
+  section: '3.4'
+  lines: [510, 510]
+  quote: ML-DSA-87, prouve sa possession dans une demande publique, puis reçoit sa leaf
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway prouve la possession de sa clé ML-DSA-87 dans une demande publique, puis reçoit sa leaf signée.
+  refs: []
+  obligations: [ENR-08]
+- id: C-03.4-17
+  section: '3.4'
+  lines: [511, 511]
+  quote: signée ; elle ne reçoit jamais la clé privée de CA. La v5 refuse une leaf
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: La gateway ne reçoit jamais la clé privée de CA.
+  refs: []
+  obligations: [ENR-07]
+- id: C-03.4-18
+  section: '3.4'
+  lines: [511, 512]
+  quote: signée ; elle ne reçoit jamais la clé privée de CA. La v5 refuse une leaf
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: La v5 refuse une leaf gateway auto-signée.
+  refs: []
+  obligations: [ENR-08, IDE-04]
+- id: C-03.4-19
+  section: '3.4'
+  lines: [514, 514]
+  quote: Le profil épingle la CA déjà confirmée hors bande et conserve au plus une leaf
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le profil épingle la CA déjà confirmée hors bande.
+  refs: []
+  obligations: [ENR-01, ENR-06]
+- id: C-03.4-20
+  section: '3.4'
+  lines: [514, 516]
+  quote: gateway active et une suivante, conformément à la
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le profil conserve au plus une leaf gateway active et une suivante, conformément à la spécification de rotation.
+  refs: []
+  obligations: [IDE-03]
+- id: C-03.4-21
+  section: '3.4'
+  lines: [516, 517]
+  quote: d'une requête reste celle de la leaf exactement utilisée par cette transaction.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: L'empreinte singulière d'une requête reste celle de la leaf exactement utilisée par cette transaction.
+  refs: []
+  obligations: [IDE-03, AUT-01]
+- id: C-03.4-22
+  section: '3.4'
+  lines: [519, 519]
+  quote: 'La vérification du certificat contrôle :'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'La vérification du certificat contrôle les points suivants : version, série, rôle attendu, sujet et clé WireGuard selon le rôle, validité, longueur et forme des clés ML-DSA-87, signature de l''émetteur.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-23
+  section: '3.4'
+  lines: [521, 521]
+  quote: '- la version, qui doit valoir `2` ;'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La vérification contrôle la version, qui doit valoir `2`.
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-24
+  section: '3.4'
+  lines: [522, 522]
+  quote: '- la série ;'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La vérification contrôle la série.
+  refs: []
+  obligations: [IDE-04]
+  note: Le critère de contrôle de la série n'est pas précisé ici (non nulle, 16 octets, d'après le tableau).
+- id: C-03.4-25
+  section: '3.4'
+  lines: [523, 523]
+  quote: '- le rôle attendu ;'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La vérification contrôle le rôle attendu.
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-26
+  section: '3.4'
+  lines: [524, 525]
+  quote: '- pour la gateway, le sujet égal au `server_name` et la clé WireGuard égale à'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Pour la gateway, le sujet doit être égal au `server_name`.
+  refs: []
+  obligations: [IDE-04, IDE-01]
+- id: C-03.4-27
+  section: '3.4'
+  lines: [524, 525]
+  quote: '- pour la gateway, le sujet égal au `server_name` et la clé WireGuard égale à'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Pour la gateway, la clé WireGuard doit être égale à celle du profil Orion.
+  refs: []
+  obligations: [IDE-04, IDE-03]
+- id: C-03.4-28
+  section: '3.4'
+  lines: [526, 527]
+  quote: '- pour le client, la clé WireGuard égale à celle de la requête et l''empreinte'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Pour le client, la clé WireGuard doit être égale à celle de la requête.
+  refs: []
+  obligations: [IDE-04, AUT-01]
+- id: C-03.4-29
+  section: '3.4'
+  lines: [526, 527]
+  quote: '- pour le client, la clé WireGuard égale à celle de la requête et l''empreinte'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Pour le client, l'empreinte doit être égale à celle du pair admis.
+  refs: []
+  obligations: [IDE-02, IDE-04]
+- id: C-03.4-30
+  section: '3.4'
+  lines: [528, 529]
+  quote: '- `not_before_unix <= not_after_unix`, une durée de 825 jours au plus et la'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Contrôle de validité : `not_before_unix <= not_after_unix`.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-31
+  section: '3.4'
+  lines: [528, 529]
+  quote: '- `not_before_unix <= not_after_unix`, une durée de 825 jours au plus et la'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Contrôle de validité : durée de 825 jours au plus.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-32
+  section: '3.4'
+  lines: [528, 529]
+  quote: période de validité courante, par comparaisons vérifiées sans soustraction ;
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Contrôle de validité : période de validité courante, par comparaisons vérifiées sans soustraction.'
+  refs: []
+  obligations: [IDE-04, FRA-04]
+  note: Le texte ne dit pas si la dérive d'horloge de ±30 s (4.5) s'applique à ce contrôle.
+- id: C-03.4-33
+  section: '3.4'
+  lines: [530, 530]
+  quote: '- la longueur et la forme des clés ML-DSA-87 ;'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La vérification contrôle la longueur et la forme des clés ML-DSA-87.
+  refs: []
+  obligations: [IDE-04, FIL-01]
+- id: C-03.4-34
+  section: '3.4'
+  lines: [531, 531]
+  quote: '- la signature de l''émetteur.'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La vérification contrôle la signature de l'émetteur.
+  refs: []
+  obligations: [IDE-04]
+- id: C-03.4-35
+  section: '3.4'
+  lines: [533, 535]
+  quote: 'canonique : les octets signés définis au [§8.1](#81-certificat), puis la'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'L''empreinte d''un certificat PQ est le SHA-256 d''une sérialisation binaire canonique : les octets signés définis au §8.1, puis la signature ML-DSA-87 préfixée par sa longueur `u32`.'
+  refs: ['8.1']
+  obligations: [IDE-04, FIL-02]
+- id: C-03.4-36
+  section: '3.4'
+  lines: [535, 536]
+  quote: signature ML-DSA-87 préfixée par sa longueur `u32`. Elle est représentée en
+  kind: format
+  modality: is
+  actor: both
+  summary: L'empreinte du certificat PQ est représentée en hexadécimal minuscule.
+  refs: []
+  obligations: [IDE-04, FIL-01]
+- id: C-03.4-37
+  section: '3.4'
+  lines: [538, 538]
+  quote: '**Une seule représentation d''empreinte existe en v5.** L''ancienne empreinte'
+  kind: format
+  modality: is
+  actor: both
+  summary: Une seule représentation d'empreinte existe en v5.
+  refs: []
+  obligations: [IDE-04, FIL-02]
+- id: C-03.4-38
+  section: '3.4'
+  lines: [538, 540]
+  quote: SHA-256 de la sérialisation `serde_json` n'est plus acceptée ; voir
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: L'ancienne empreinte SHA-256 de la sérialisation `serde_json` n'est plus acceptée.
+  refs: ['19']
+  obligations: [IDE-04, FIL-02]
+  note: ajoutée après revue B03
+- id: C-04.1-01
+  section: '4.1'
+  lines: [548, 548]
+  quote: '| version applicative | `5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Version applicative : `5`.'
+  refs: []
+  obligations: [FIL-01, IDE-01]
+- id: C-04.1-02
+  section: '4.1'
+  lines: [549, 549]
+  quote: '| ALPN QUIC | `helios-key-negotiation/5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'ALPN QUIC : `helios-key-negotiation/5`.'
+  refs: []
+  obligations: [IDE-01]
+- id: C-04.1-03
+  section: '4.1'
+  lines: [550, 550]
+  quote: '| transport | QUIC avec TLS 1.3 mutuel |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Transport : QUIC avec TLS 1.3 mutuel.'
+  refs: []
+  obligations: [IDE-01]
+- id: C-04.1-04
+  section: '4.1'
+  lines: [551, 551]
+  quote: '| reprise TLS / données 0-RTT | désactivées |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Reprise TLS et données 0-RTT : désactivées.'
+  refs: []
+  obligations: [IDE-01]
+- id: C-04.1-05
+  section: '4.1'
+  lines: [552, 552]
+  quote: '| flux bidirectionnels initiés par le client | `1` exactement |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Flux bidirectionnels initiés par le client : `1` exactement.'
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-06
+  section: '4.1'
+  lines: [553, 553]
+  quote: '| flux unidirectionnels | `0` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Flux unidirectionnels : `0`.'
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-07
+  section: '4.1'
+  lines: [554, 554]
+  quote: '| encodage de trame | longueur `u32` big-endian puis JSON |'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Encodage de trame : longueur `u32` big-endian puis JSON.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-04.1-08
+  section: '4.1'
+  lines: [555, 555]
+  quote: '| taille maximale d''une trame | `65536` octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Taille maximale d''une trame : `65536` octets.'
+  refs: []
+  obligations: [OBS-04]
+  note: Ne précise pas si la borne inclut les 4 octets de longueur ; voir ligne 571-572 (4 + 65536 par trame).
+- id: C-04.1-09
+  section: '4.1'
+  lines: [556, 556]
+  quote: '| champs inconnus | refusés par `deny_unknown_fields` |'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Champs inconnus : refusés par `deny_unknown_fields`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-04.1-10
+  section: '4.1'
+  lines: [557, 557]
+  quote: '| longueur transaction / nonce | 16 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Longueur transaction / nonce : 16 octets.'
+  refs: []
+  obligations: [CLE-04]
+- id: C-04.1-11
+  section: '4.1'
+  lines: [558, 558]
+  quote: '| longueur du challenge gateway | 32 octets |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Longueur du challenge gateway : 32 octets.'
+  refs: []
+  obligations: [FRA-01, CLE-04]
+- id: C-04.1-12
+  section: '4.1'
+  lines: [559, 559]
+  quote: '| source aléatoire | DRBG SP 800-90A à 256 bits de la bibliothèque cryptographique, voir [§4.3](#43-exigences-sur-laléa) |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Source aléatoire : DRBG SP 800-90A à 256 bits de la bibliothèque cryptographique.'
+  refs: ['4.3']
+  obligations: [CLE-04, CLE-06]
+- id: C-04.1-13
+  section: '4.1'
+  lines: [560, 560]
+  quote: '| taille maximale d''un datagramme QUIC | 1200 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Taille maximale d''un datagramme QUIC : 1200 octets.'
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-14
+  section: '4.1'
+  lines: [561, 561]
+  quote: '| découverte de MTU | désactivée |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Découverte de MTU : désactivée.'
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-15
+  section: '4.1'
+  lines: [563, 563]
+  quote: La reprise TLS et le 0-RTT sont interdits. Chaque connexion refait le mTLS et
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: La reprise TLS et le 0-RTT sont interdits.
+  refs: []
+  obligations: [IDE-01]
+- id: C-04.1-16
+  section: '4.1'
+  lines: [563, 565]
+  quote: présente le certificat client courant ; aucune identité héritée d'un ticket de
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Chaque connexion refait le mTLS et présente le certificat client courant ; aucune identité héritée d'un ticket de session ne contourne la validité ou l'admission courante.
+  refs: []
+  obligations: [IDE-01, IDE-03]
+- id: C-04.1-17
+  section: '4.1'
+  lines: [565, 567]
+  quote: de transport annoncent un seul flux bidirectionnel initié par Orion et aucun
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les paramètres de transport annoncent un seul flux bidirectionnel initié par Orion et aucun flux unidirectionnel.
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-18
+  section: '4.1'
+  lines: [567, 568]
+  quote: flux unidirectionnel. Un second flux est une erreur de protocole et ferme la
+  kind: error
+  modality: must
+  actor: both
+  summary: Un second flux est une erreur de protocole et ferme la connexion.
+  refs: []
+  obligations: [OBS-04]
+  note: Ne précise pas quel code d'erreur public est émis, ni si la fermeture est silencieuse.
+- id: C-04.1-19
+  section: '4.1'
+  lines: [570, 571]
+  quote: La fenêtre de réception du flux et celle de la connexion valent chacune
+  kind: parameter
+  modality: is
+  actor: both
+  summary: La fenêtre de réception du flux et celle de la connexion valent chacune `196620` octets, soit trois trames de `4 + 65536` octets, le maximum reçu par un bout dans une négociation.
+  refs: []
+  obligations: [OBS-04]
+  note: 'Les trois trames de 4+65536 octets : 3 x 65540 = 196620. Cohérent avec le chiffre cité.'
+- id: C-04.1-20
+  section: '4.1'
+  lines: [572, 573]
+  quote: trame complète non traitée par direction. La longueur est vérifiée **avant**
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Une implémentation ne conserve jamais plus d'une trame complète non traitée par direction.
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-21
+  section: '4.1'
+  lines: [573, 575]
+  quote: allocation du payload ; une longueur supérieure à 65536 ferme le flux sans
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La longueur est vérifiée avant l'allocation du payload ; une longueur supérieure à 65536 ferme le flux sans allouer la valeur annoncée.
+  refs: []
+  obligations: [OBS-04, FIL-01]
+- id: C-04.1-22
+  section: '4.1'
+  lines: [577, 577]
+  quote: 'Les représentations filaires sont canoniques : base64 RFC 4648 standard avec'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Les représentations filaires sont canoniques : base64 RFC 4648 standard avec padding, sans espace ni variante URL.'
+  refs: []
+  obligations: [FIL-01, FIL-02]
+- id: C-04.1-23
+  section: '4.1'
+  lines: [578, 579]
+  quote: décodées de 32 octets et réencodées canoniquement ; `server_name` sous forme
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Représentations canoniques : hexadécimal minuscule ; clés WireGuard décodées de 32 octets et réencodées canoniquement.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-04.1-24
+  section: '4.1'
+  lines: [579, 580]
+  quote: décodées de 32 octets et réencodées canoniquement ; `server_name` sous forme
+  kind: format
+  modality: is
+  actor: both
+  summary: '`server_name` sous forme DNS ASCII minuscule, sans point final, long de 1 à 253 octets.'
+  refs: []
+  obligations: [FIL-01, IDE-01]
+- id: C-04.1-25
+  section: '4.1'
+  lines: [580, 581]
+  quote: DNS ASCII minuscule, sans point final, long de 1 à 253 octets. Les noms humains
+  kind: format
+  modality: is
+  actor: both
+  summary: Les noms humains des certificats sont UTF-8 NFC et bornés à 255 octets.
+  refs: []
+  obligations: [FIL-01, IDE-04]
+- id: C-04.1-26
+  section: '4.1'
+  lines: [581, 583]
+  quote: différente est refusée, même si un décodeur permissif pourrait produire les
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Toute représentation différente de la représentation canonique est refusée, même si un décodeur permissif pourrait produire les mêmes octets.
+  refs: []
+  obligations: [FIL-01, FIL-02]
+- id: C-04.1-27
+  section: '4.1'
+  lines: [585, 585]
+  quote: Le code fixe le MTU à 1200 octets sur le client et la gateway. Le matériel PQ
+  kind: parameter
+  modality: is
+  actor: both
+  summary: Le code fixe le MTU à 1200 octets sur le client et la gateway.
+  refs: []
+  obligations: [OBS-04]
+  note: Formulé comme description du code ; la valeur du paramètre 'datagramme QUIC maximal' est aussi 1200.
+- id: C-04.1-28
+  section: '4.1'
+  lines: [585, 586]
+  quote: Le code fixe le MTU à 1200 octets sur le client et la gateway. Le matériel PQ
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le matériel PQ est fragmenté par QUIC.
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-29
+  section: '4.1'
+  lines: [586, 588]
+  quote: résultat valable avant la montée de l'interface WireGuard mais invalide après
+  kind: rationale-only
+  modality: is
+  actor: both
+  summary: La découverte automatique de MTU est désactivée pour éviter un résultat valable avant la montée de l'interface WireGuard mais invalide après capture de la route.
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-30
+  section: '4.1'
+  lines: [590, 591]
+  quote: 'Le passage à ML-DSA-87 augmente la taille des trames. Le pire cas reste borné :'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le passage à ML-DSA-87 augmente la taille des trames ; le pire cas reste borné (tableau suivant).
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-31
+  section: '4.1'
+  lines: [594, 594]
+  quote: '| `challenge` | < 1 Kio |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Taille JSON approximative du message `challenge` : inférieure à 1 Kio.'
+  refs: []
+  obligations: [OBS-04]
+  note: Valeur approximative, non contraignante par elle-même ; la borne normative est 65536 octets.
+- id: C-04.1-32
+  section: '4.1'
+  lines: [595, 595]
+  quote: '| requête `ml_kem` | ≈ 23 Kio |'
+  kind: parameter
+  modality: is
+  actor: orion
+  summary: 'Taille JSON approximative de la requête `ml_kem` : environ 23 Kio.'
+  refs: []
+  obligations: [OBS-04]
+  note: Approximation ; voir la borne de 65536.
+- id: C-04.1-33
+  section: '4.1'
+  lines: [596, 596]
+  quote: '| réponse `ml_kem` | ≈ 23 Kio |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Taille JSON approximative de la réponse `ml_kem` : environ 23 Kio.'
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-34
+  section: '4.1'
+  lines: [597, 597]
+  quote: '| confirmation, commit | ≈ 7 Kio |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Taille JSON approximative d''une confirmation ou d''un commit : environ 7 Kio.'
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-35
+  section: '4.1'
+  lines: [599, 599]
+  quote: La borne de 64 Kio est conservée ; elle laisse un facteur deux et demi sur le
+  kind: parameter
+  modality: is
+  actor: both
+  summary: La borne de 64 Kio est conservée ; elle laisse un facteur deux et demi sur le message le plus lourd.
+  refs: []
+  obligations: [OBS-04]
+  note: 'Facteur 2,5 : 65536/23 Kio environ 2,8 ; l''ordre de grandeur est approximatif.'
+- id: C-04.1-36
+  section: '4.1'
+  lines: [599, 601]
+  quote: message le plus lourd. Elle doit être vérifiée par un test, pas déduite de ce
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La borne de 64 Kio doit être vérifiée par un test, pas déduite du tableau des tailles.
+  refs: []
+  obligations: [OBS-04]
+- id: C-04.1-37
+  section: '4.1'
+  lines: [603, 603]
+  quote: Le `release` ne passe pas dans cette trame QUIC. Son corps JSON signé traverse
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le `release` ne passe pas dans la trame QUIC.
+  refs: []
+  obligations: [OBS-02, VIE-04]
+- id: C-04.1-39
+  section: '4.1'
+  lines: [603, 604]
+  quote: l'API HTTP interne et est borné séparément à 32 Kio avant désérialisation.
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le corps JSON signé du `release` traverse l'API HTTP interne.
+  refs: []
+  obligations: [OBS-02, VIE-04]
+  note: ajoutée après revue B03
+- id: C-04.1-38
+  section: '4.1'
+  lines: [604, 604]
+  quote: l'API HTTP interne et est borné séparément à 32 Kio avant désérialisation.
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: Le corps JSON signé du `release` est borné séparément à 32 Kio avant désérialisation.
+  refs: []
+  obligations: [OBS-04]
+  note: 32 Kio ici ; vérifier la valeur dans 7.5 (B04 ou même lot).
+- id: C-04.2-01
+  section: '4.2'
+  lines: [610, 610]
+  quote: '| KEM | ML-KEM-1024, FIPS 203 |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'KEM : ML-KEM-1024, FIPS 203.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-04.2-02
+  section: '4.2'
+  lines: [611, 611]
+  quote: '| clé publique ML-KEM | 1568 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Clé publique ML-KEM : 1568 octets.'
+  refs: []
+  obligations: [FIL-01, CLE-01]
+- id: C-04.2-03
+  section: '4.2'
+  lines: [612, 612]
+  quote: '| ciphertext ML-KEM | 1568 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Ciphertext ML-KEM : 1568 octets.'
+  refs: []
+  obligations: [FIL-01, CLE-01]
+- id: C-04.2-04
+  section: '4.2'
+  lines: [613, 613]
+  quote: '| secret ML-KEM | 32 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Secret ML-KEM : 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-04.2-05
+  section: '4.2'
+  lines: [614, 614]
+  quote: '| signature applicative | **ML-DSA-87**, FIPS 204 |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Signature applicative : ML-DSA-87, FIPS 204.'
+  refs: []
+  obligations: [AUT-01, IDE-04]
+- id: C-04.2-06
+  section: '4.2'
+  lines: [615, 615]
+  quote: '| clé publique ML-DSA-87 | 2592 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Clé publique ML-DSA-87 : 2592 octets.'
+  refs: []
+  obligations: [FIL-01, IDE-04]
+- id: C-04.2-07
+  section: '4.2'
+  lines: [616, 616]
+  quote: '| clé privée ML-DSA-87 | 4896 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Clé privée ML-DSA-87 : 4896 octets.'
+  refs: []
+  obligations: []
+- id: C-04.2-08
+  section: '4.2'
+  lines: [617, 617]
+  quote: '| signature ML-DSA-87 | 4627 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Signature ML-DSA-87 : 4627 octets.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-04.2-09
+  section: '4.2'
+  lines: [618, 618]
+  quote: '| KDF | HKDF-SHA-512 |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'KDF : HKDF-SHA-512.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-04.2-10
+  section: '4.2'
+  lines: [619, 619]
+  quote: '| sortie KDF | 32 octets |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Sortie KDF : 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-04.2-11
+  section: '4.2'
+  lines: [620, 620]
+  quote: '| engagement PSK statique | HMAC-SHA-256 |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Engagement du PSK statique : HMAC-SHA-256.'
+  refs: []
+  obligations: [CLE-03]
+- id: C-04.2-12
+  section: '4.2'
+  lines: [621, 621]
+  quote: '| PSK statique | 32 octets exactement |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'PSK statique : 32 octets exactement.'
+  refs: []
+  obligations: [CLE-03, FIL-01]
+- id: C-04.2-13
+  section: '4.2'
+  lines: [623, 623]
+  quote: La longueur n'est jamais le seul contrôle d'une entrée cryptographique.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: La longueur n'est jamais le seul contrôle d'une entrée cryptographique.
+  refs: []
+  obligations: [FIL-01]
+- id: C-04.2-14
+  section: '4.2'
+  lines: [624, 625]
+  quote: '`ML-KEM.Encaps` reçoit une clé d''encapsulation qui a passé les contrôles'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`ML-KEM.Encaps` reçoit une clé d''encapsulation qui a passé les contrôles d''entrée de FIPS 203, notamment le contrôle de modulus.'
+  refs: []
+  obligations: [FIL-01, CLE-01]
+- id: C-04.2-15
+  section: '4.2'
+  lines: [625, 625]
+  quote: d'entrée de FIPS 203, notamment le contrôle de modulus ; `ML-KEM.Decaps` reçoit
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`ML-KEM.Decaps` reçoit une clé de décapsulation et un ciphertext validés selon le même standard (FIPS 203).'
+  refs: []
+  obligations: [FIL-01, CLE-01]
+- id: C-04.2-16
+  section: '4.2'
+  lines: [626, 628]
+  quote: entrée de la bonne longueur mais non canonique est un refus `rejected`, jamais
+  kind: error
+  modality: must-not
+  actor: both
+  summary: Une entrée de la bonne longueur mais non canonique est un refus `rejected`, jamais une valeur réparée ou réduite silencieusement.
+  refs: []
+  obligations: [FIL-01]
+  note: Le code `rejected` est celui de 5.3 ; vérifier la correspondance avec la table des codes.
+- id: C-04.2-17
+  section: '4.2'
+  lines: [628, 629]
+  quote: passent de même les contrôles de forme de FIPS 204 avant vérification.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les clés et signatures ML-DSA-87 passent les contrôles de forme de FIPS 204 avant vérification.
+  refs: []
+  obligations: [FIL-01, IDE-04]
+- id: C-04.3-01
+  section: '4.3'
+  lines: [633, 641]
+  quote: Tout matériel aléatoire du protocole — `transaction_id`, `client_nonce`,
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Tout matériel aléatoire du protocole (`transaction_id`, `client_nonce`, `gateway_nonce`, `server_challenge`, séries de certificats, PSK statiques, clés ML-KEM et ML-DSA) suit le même pipeline : source d''entropie plateforme fail-closed, puis DRBG SP 800-90A de la bibliothèque cryptographique de force 256 bits, puis octets consommés.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+  note: Les noms `gateway_nonce` et `server_challenge` doivent être comparés à ceux des objets §6-§7 ; la 'série de certificats' est aussi concernée.
+- id: C-04.3-02
+  section: '4.3'
+  lines: [638, 638]
+  quote: source d'entropie plateforme fail-closed
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Étage 1 du pipeline : source d''entropie plateforme fail-closed.'
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-03
+  section: '4.3'
+  lines: [639, 639]
+  quote: '    → DRBG SP 800-90A de la bibliothèque cryptographique, force 256 bits'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Étage 2 du pipeline : DRBG SP 800-90A de la bibliothèque cryptographique, force 256 bits.'
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-04
+  section: '4.3'
+  lines: [643, 643]
+  quote: 'Deux mécanismes seulement sont admis : **HMAC-DRBG-SHA-512** ou'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Deux mécanismes seulement sont admis : HMAC-DRBG-SHA-512 ou CTR-DRBG-AES-256.'
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-05
+  section: '4.3'
+  lines: [644, 644]
+  quote: '**CTR-DRBG-AES-256**. Ils fournissent une force de sécurité de 256 bits. Pour'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: Les deux mécanismes fournissent une force de sécurité de 256 bits.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-06
+  section: '4.3'
+  lines: [644, 648]
+  quote: avec **fonction de dérivation** (`use_df = true`, SP 800-90Ar1 §10.2.1.3.2), ou
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Pour CTR-DRBG, deux instanciations sont acceptables : avec fonction de dérivation (`use_df = true`, SP 800-90Ar1 §10.2.1.3.2), ou avec une entrée d''entropie pleine d''exactement un `seedlen` (§10.2.1.3.1).'
+  refs: ['10.2']
+  obligations: [CLE-06]
+- id: C-04.3-07
+  section: '4.3'
+  lines: [645, 645]
+  quote: 'CTR-DRBG, deux instanciations sont acceptables et une seule doit être annoncée :'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Pour CTR-DRBG, une seule des deux instanciations doit être annoncée.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-08
+  section: '4.3'
+  lines: [649, 650]
+  quote: démarrage annonce laquelle est en service ; il n'existe pas de troisième forme,
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le démarrage annonce laquelle des deux instanciations est en service.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-37
+  section: '4.3'
+  lines: [650, 651]
+  quote: démarrage annonce laquelle est en service ; il n'existe pas de troisième forme,
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Il n'existe pas de troisième forme d'instanciation, ni d'annonce par défaut.
+  refs: []
+  obligations: [CLE-06]
+  note: ajoutée après revue B03
+- id: C-04.3-09
+  section: '4.3'
+  lines: [651, 654]
+  quote: Orion et leurs caisses communes ne réimplémentent ni DRBG, ni dérivation de
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le mécanisme vient de la bibliothèque cryptographique du projet ; Helios, Orion et leurs caisses communes ne réimplémentent ni DRBG, ni dérivation de seed, ni tests de santé.
+  refs: []
+  obligations: [CLE-06, CLE-04]
+- id: C-04.3-10
+  section: '4.3'
+  lines: [654, 655]
+  quote: seed, ni tests de santé. Une adaptation de type et de configuration est admise
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Une adaptation de type et de configuration est admise seulement si elle ne produit aucun octet elle-même.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-11
+  section: '4.3'
+  lines: [655, 656]
+  quote: déterministe est permis uniquement sous `cfg(test)`, ne peut être sélectionné
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Un faux fournisseur déterministe n'est permis que sous `cfg(test)`.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-12
+  section: '4.3'
+  lines: [656, 657]
+  quote: par aucun binaire livré et n'est jamais présenté comme conforme.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le faux fournisseur déterministe ne peut être sélectionné par aucun binaire livré et n'est jamais présenté comme conforme.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-13
+  section: '4.3'
+  lines: [659, 659]
+  quote: '**La validation CAVP/ACVP du fournisseur n''est pas exigée par cette version.**'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La validation CAVP/ACVP du fournisseur n'est pas exigée par cette version.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-14
+  section: '4.3'
+  lines: [660, 662]
+  quote: Un déploiement qui la veut construit la même bibliothèque dans sa variante
+  kind: requirement
+  modality: may
+  actor: operator
+  summary: Un déploiement qui veut la validation construit la même bibliothèque dans sa variante validée ; mécanisme et format filaire identiques.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-15
+  section: '4.3'
+  lines: [662, 664]
+  quote: présente le pipeline comme validé tant que cette variante n'est pas celle qui
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun code, journal ni document du projet ne présente le pipeline comme validé tant que la variante validée n'est pas celle qui tourne.
+  refs: []
+  obligations: [CLE-06, CLE-05]
+- id: C-04.3-16
+  section: '4.3'
+  lines: [664, 665]
+  quote: tourne, et un numéro de certificat ne s'affirme jamais depuis une constante
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Un numéro de certificat ne s'affirme jamais depuis une constante compilée.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-17
+  section: '4.3'
+  lines: [667, 669]
+  quote: Le démarrage journalise sans secret le fournisseur, sa version, le mécanisme
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le démarrage journalise sans secret le fournisseur, sa version, le mécanisme choisi, l'activation de `use_df` pour CTR-DRBG et l'intervalle de reseed annoncé.
+  refs: []
+  obligations: [CLE-06, CLE-05]
+- id: C-04.3-18
+  section: '4.3'
+  lines: [671, 671]
+  quote: Le choix du mécanisme est local, explicite et journalisé ; il ne se négocie pas
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le choix du mécanisme est local, explicite et journalisé.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-38
+  section: '4.3'
+  lines: [671, 671]
+  quote: Le choix du mécanisme est local, explicite et journalisé ; il ne se négocie pas
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le choix du mécanisme ne se négocie pas sur le fil.
+  refs: []
+  obligations: [CLE-06]
+  note: ajoutée après revue B03
+- id: C-04.3-19
+  section: '4.3'
+  lines: [672, 673]
+  quote: sur le fil. L'absence de fournisseur utilisable est une erreur de démarrage,
+  kind: error
+  modality: must
+  actor: both
+  summary: L'absence de fournisseur utilisable est une erreur de démarrage, sans bascule silencieuse vers un PRNG généraliste.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-20
+  section: '4.3'
+  lines: [673, 677]
+  quote: '`instantiated` et que sa dernière opération d''apport d''entropie plateforme —'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Un processus n'émet un identifiant, une clé, un PSK ou un challenge que si le DRBG du fournisseur est `instantiated` et que sa dernière opération d'apport d'entropie plateforme (instanciation initiale ou reseed) a réussi.
+  refs: []
+  obligations: [CLE-06, CLE-04]
+- id: C-04.3-36
+  section: '4.3'
+  lines: [676, 677]
+  quote: fatale et n'écrit aucun octet de sortie.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Si le DRBG n'est pas `instantiated` ou si la dernière opération d'apport d'entropie a échoué, l'appel retourne une erreur fatale et n'écrit aucun octet de sortie.
+  refs: []
+  obligations: [CLE-06, CLE-04]
+  note: ajoutée après revue B03
+- id: C-04.3-21
+  section: '4.3'
+  lines: [680, 680]
+  quote: 'instantiate : entropy_input >= 32 octets issus de la source plateforme'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Instanciation : `entropy_input` d''au moins 32 octets issus de la source plateforme.'
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-22
+  section: '4.3'
+  lines: [681, 681]
+  quote: '              + nonce >= 16 octets issu d''un tirage distinct'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Instanciation : nonce d''au moins 16 octets issu d''un tirage distinct.'
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-23
+  section: '4.3'
+  lines: [682, 682]
+  quote: 'reseed      : intervalle fournisseur configuré <= 2^20 appels generate,'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Reseed : intervalle fournisseur configuré d''au plus 2^20 appels `generate`.'
+  refs: []
+  obligations: [CLE-06]
+  note: Tension à examiner avec le bloc d'état (lignes 85-94) qui cite un reseed toutes les 4096 générations et une limite connue sur le reseed avant chaque clé privée (hors périmètre B03).
+- id: C-04.3-34
+  section: '4.3'
+  lines: [683, 683]
+  quote: '              après chaque fork, et avant toute génération de clé privée'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Reseed : après chaque fork.'
+  refs: []
+  obligations: [CLE-06]
+  note: ajoutée après revue B03
+- id: C-04.3-35
+  section: '4.3'
+  lines: [683, 684]
+  quote: '              après chaque fork, et avant toute génération de clé privée'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Reseed : avant toute génération de clé privée ML-DSA-87, ML-KEM ou TLS.'
+  refs: []
+  obligations: [CLE-06]
+  note: ajoutée après revue B03. Tension apparente avec l'en-tête d'état (l. 91-94, hors périmètre B03) qui déclare le reseed avant chaque clé privée comme limite connue ; voir README.
+- id: C-04.3-24
+  section: '4.3'
+  lines: [685, 685]
+  quote: 'generate    : prediction_resistance = true pour une clé privée ;'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Generate : `prediction_resistance = true` pour une clé privée.'
+  refs: []
+  obligations: [CLE-06]
+  note: 'Limite connue en lignes 91-94 : la résistance à la prédiction par appel n''est pas garantie par l''implémentation (hors périmètre B03).'
+- id: C-04.3-25
+  section: '4.3'
+  lines: [686, 686]
+  quote: '              false admis pour un transaction_id, nonce ou challenge public'
+  kind: parameter
+  modality: may
+  actor: both
+  summary: 'Generate : `prediction_resistance = false` admis pour un `transaction_id`, un nonce ou un challenge public.'
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-26
+  section: '4.3'
+  lines: [689, 689]
+  quote: Une « génération » est un appel au DRBG, indépendamment du nombre d'octets
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Une « génération » est un appel au DRBG, indépendamment du nombre d'octets demandé.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-27
+  section: '4.3'
+  lines: [690, 691]
+  quote: demandé. La borne de `2^20` est configurée dans le fournisseur ou garantie par
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La borne de `2^20` est configurée dans le fournisseur ou garantie par son profil validé.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-39
+  section: '4.3'
+  lines: [691, 691]
+  quote: son profil validé ; elle n'est pas réalisée par un second DRBG applicatif.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: La borne de `2^20` n'est pas réalisée par un second DRBG applicatif.
+  refs: []
+  obligations: [CLE-06]
+  note: ajoutée après revue B03
+- id: C-04.3-28
+  section: '4.3'
+  lines: [692, 693]
+  quote: Dans le processus enfant d'un fork, le contexte fournisseur hérité est invalide
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Dans le processus enfant d'un fork, le contexte fournisseur hérité est invalide et aucune sortie n'est permise avant réinstanciation ou reseed réussi.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-29
+  section: '4.3'
+  lines: [693, 696]
+  quote: '**pas** exigé que les 32 octets d''un PSK soient lus directement de la source'
+  kind: definition
+  modality: is
+  actor: both
+  summary: Il n'est pas exigé que les 32 octets d'un PSK soient lus directement de la source plateforme.
+  refs: []
+  obligations: [CLE-06]
+- id: C-04.3-30
+  section: '4.3'
+  lines: [698, 698]
+  quote: Un identifiant, nonce ou challenge entièrement nul est refusé à la réception,
+  kind: error
+  modality: must
+  actor: both
+  summary: Un identifiant, nonce ou challenge entièrement nul est refusé à la réception.
+  refs: []
+  obligations: [CLE-04, FIL-01]
+- id: C-04.3-31
+  section: '4.3'
+  lines: [699, 700]
+  quote: 'mais ce contrôle ne remplace pas le fournisseur : un générateur défaillant n''a'
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: 'Ce contrôle ne remplace pas le fournisseur : un générateur défaillant n''a pas le droit de produire puis filtrer la valeur.'
+  refs: []
+  obligations: [CLE-04, CLE-06]
+- id: C-04.3-32
+  section: '4.3'
+  lines: [700, 702]
+  quote: plateforme, de son test de santé, d'instanciation, de reseed ou de génération
+  kind: error
+  modality: must
+  actor: both
+  summary: Un échec de la source plateforme, de son test de santé, d'instanciation, de reseed ou de génération est une erreur ferme.
+  refs: []
+  obligations: [CLE-06, CLE-04]
+- id: C-04.3-33
+  section: '4.3'
+  lines: [702, 704]
+  quote: ou un compteur, aucune sortie partielle, aucune génération « au mieux » et
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun repli vers l'heure, un UUID, un PRNG généraliste ou un compteur ; aucune sortie partielle ; aucune génération « au mieux » ; aucun DRBG applicatif maison.
+  refs: []
+  obligations: [CLE-06, CLE-04]
+- id: C-04.4-01
+  section: '4.4'
+  lines: [708, 711]
+  quote: maillon le plus bas, et c'est elle qui protège la substitution de `kem_public_key`
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : la v4 mélangeait les catégories (ML-KEM-1024 catégorie 5, HKDF-SHA-512 au-dessus, ML-DSA-65 catégorie 3) ; l''authentification était le maillon le plus bas et protège la substitution de `kem_public_key` sur une négociation en cours.'
+  refs: []
+  obligations: [CLE-02]
+- id: C-04.4-02
+  section: '4.4'
+  lines: [713, 713]
+  quote: '**La v5 tranche : ML-DSA-87, catégorie 5, sur toute la PKI de négociation.**'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La v5 retient ML-DSA-87, catégorie 5, sur toute la PKI de négociation.
+  refs: []
+  obligations: [AUT-01, CLE-02]
+- id: C-04.4-03
+  section: '4.4'
+  lines: [715, 718]
+  quote: le certificat PQ gateway et **tous** les certificats PQ clients doivent être
+  kind: requirement
+  modality: must
+  actor: operator
+  summary: La CA opérateur PQ, le certificat PQ gateway et tous les certificats PQ clients doivent être réémis ; le parc est ré-enrôlé pendant la migration v4 vers v5.
+  refs: ['18']
+  obligations: [ENR-05]
+- id: C-04.4-04
+  section: '4.4'
+  lines: [720, 721]
+  quote: Ce changement ne concerne **que** la PKI de négociation de clé. Les signatures
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Ce changement ne concerne que la PKI de négociation de clé ; les signatures d'artefacts éditeur restent régies par ADR-002.
+  refs: []
+  obligations: []
+- id: C-04.4-05
+  section: '4.4'
+  lines: [721, 723]
+  quote: '[ADR-002](../adr/ADR-002-SIGNATURES-PQ.md) : Ed25519 **et** ML-DSA-65, trousseau'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: Les signatures d'artefacts éditeur restent Ed25519 et ML-DSA-65, trousseau compilé, `REQUIRED_ALGS` inchangé.
+  refs: []
+  obligations: []
+- id: C-04.4-06
+  section: '4.4'
+  lines: [723, 724]
+  quote: vérification de toutes les releases déjà signées.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : confondre les deux domaines (PKI de négociation et signatures d''artefacts éditeur) casserait la vérification de toutes les releases déjà signées.'
+  refs: []
+  obligations: []
+- id: C-04.4-07
+  section: '4.4'
+  lines: [726, 727]
+  quote: Concrètement, le workspace doit activer **les deux** jeux de paramètres à la
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: Le workspace doit activer les deux jeux de paramètres (ML-DSA-65 et ML-DSA-87) à la fois.
+  refs: []
+  obligations: []
+- id: C-04.4-09
+  section: '4.4'
+  lines: [727, 728]
+  quote: aucune dépendance nouvelle n'est nécessaire, mais la ligne du `Cargo.toml`
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: La dépendance `fips204` expose déjà `ml_dsa_87` derrière une feature ; aucune dépendance nouvelle n'est nécessaire.
+  refs: []
+  obligations: []
+  note: ajoutée après revue B03
+- id: C-04.4-08
+  section: '4.4'
+  lines: [728, 731]
+  quote: aucune dépendance nouvelle n'est nécessaire, mais la ligne du `Cargo.toml`
+  kind: requirement
+  modality: must
+  actor: n/a
+  summary: La ligne du `Cargo.toml` racine passe de `features = ["ml-dsa-65"]` à `features = ["ml-dsa-65", "ml-dsa-87"]` (ajout de `ml-dsa-87`).
+  refs: []
+  obligations: []
+  note: Prescription d'implémentation (build), sans propriété de protocole. La conséquence d'un remplacement est portée par C-04.4-10.
+- id: C-04.4-10
+  section: '4.4'
+  lines: [730, 731]
+  quote: casserait `aether::sig` et donc toute la chaîne de livraison.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Remplacer `ml-dsa-65` par `ml-dsa-87`, au lieu d'ajouter, casserait `aether::sig` et donc toute la chaîne de livraison.
+  refs: []
+  obligations: []
+  note: ajoutée après revue B03
+- id: C-04.5-01
+  section: '4.5'
+  lines: [737, 737]
+  quote: '| dérive maximale de l''horloge | ±30 secondes |'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: 'Dérive maximale de l''horloge : ±30 secondes.'
+  refs: []
+  obligations: [FRA-04]
+  note: Le texte ne précise pas, ici, quelles comparaisons de temps utilisent cette dérive.
+- id: C-04.5-02
+  section: '4.5'
+  lines: [738, 738]
+  quote: '| validité d''un `server_challenge` | 45 secondes |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Validité d''un `server_challenge` : 45 secondes.'
+  refs: []
+  obligations: [FRA-01]
+  note: Même chiffre 45 s que le délai de confirmation WireGuard (ligne 748) ; origine du compteur de 45 s non précisée ici.
+- id: C-04.5-03
+  section: '4.5'
+  lines: [739, 739]
+  quote: '| challenges vivants par connexion | 1 |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Challenges vivants par connexion : 1.'
+  refs: []
+  obligations: [FRA-01]
+- id: C-04.5-04
+  section: '4.5'
+  lines: [740, 740]
+  quote: '| demandes de challenge par connexion | 1 |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Demandes de challenge par connexion : 1.'
+  refs: []
+  obligations: [FRA-01]
+- id: C-04.5-05
+  section: '4.5'
+  lines: [741, 741]
+  quote: '| handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Handshakes par adresse : 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64`.'
+  refs: []
+  obligations: [OBS-03]
+  note: Le texte ne dit pas si la fenêtre est glissante ou fixe.
+- id: C-04.5-06
+  section: '4.5'
+  lines: [742, 742]
+  quote: '| négociations par identité admise | 8 par fenêtre de 60 secondes |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Négociations par identité admise : 8 par fenêtre de 60 secondes.'
+  refs: []
+  obligations: [OBS-03]
+  note: Le texte ne dit pas si la fenêtre est glissante ou fixe.
+- id: C-04.5-07
+  section: '4.5'
+  lines: [743, 743]
+  quote: '| **négociations** simultanées | 128 |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Négociations simultanées : 128.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-08
+  section: '4.5'
+  lines: [744, 744]
+  quote: '| identifiants anti-rejeu conservés | 4096, défense en profondeur seulement |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Identifiants anti-rejeu conservés : 4096, en défense en profondeur seulement.'
+  refs: []
+  obligations: [FRA-02]
+- id: C-04.5-09
+  section: '4.5'
+  lines: [745, 745]
+  quote: '| délai d''ouverture QUIC | 10 secondes |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Délai d''ouverture QUIC : 10 secondes.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-10
+  section: '4.5'
+  lines: [746, 746]
+  quote: '| délai de réponse au `challenge_request` | 5 secondes |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Délai de réponse au `challenge_request` : 5 secondes.'
+  refs: []
+  obligations: [FRA-01]
+- id: C-04.5-11
+  section: '4.5'
+  lines: [747, 747]
+  quote: '| délai de réponse de préparation | 15 secondes |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Délai de réponse de préparation : 15 secondes.'
+  refs: []
+  obligations: [ETAT-05]
+- id: C-04.5-12
+  section: '4.5'
+  lines: [748, 748]
+  quote: '| délai de confirmation WireGuard | 45 secondes, refusé hors borne par Orion |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Délai de confirmation WireGuard : 45 secondes, refusé hors borne par Orion.'
+  refs: []
+  obligations: [FIL-03]
+  note: Le catalogue FIL-03 cite l'intervalle [1, 45] s ; la valeur du tableau est '45 secondes' sans borne basse. La borne [1, 45] figure dans 0 (ligne 265) et 7.2.
+- id: C-04.5-13
+  section: '4.5'
+  lines: [749, 749]
+  quote: '| durée absolue d''une connexion après Retry | 90 secondes, non renouvelable |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Durée absolue d''une connexion après Retry : 90 secondes, non renouvelable.'
+  refs: []
+  obligations: [OBS-03, FRA-01]
+  note: Somme des délais de phase 10 + 5 + 15 + 45 = 75 s ; la relation avec les 90 s n'est pas énoncée.
+- id: C-04.5-14
+  section: '4.5'
+  lines: [750, 750]
+  quote: '| idle timeout QUIC | 50 secondes |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Idle timeout QUIC : 50 secondes.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-15
+  section: '4.5'
+  lines: [751, 751]
+  quote: '| repos après rollback post-installation | 10 secondes par pair |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Repos après rollback post-installation : 10 secondes par pair.'
+  refs: []
+  obligations: [ETAT-05]
+- id: C-04.5-16
+  section: '4.5'
+  lines: [752, 752]
+  quote: '| durée de vie maximale d''un PSK `ml_kem` | 24 heures |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Durée de vie maximale d''un PSK `ml_kem` : 24 heures.'
+  refs: []
+  obligations: [VIE-03]
+- id: C-04.5-17
+  section: '4.5'
+  lines: [753, 753]
+  quote: '| plafond d''octets d''un PSK `ml_kem` | 100 Gio, constante non signée ([§12.3](#123-politique-de-renouvellement)) |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Plafond d''octets d''un PSK `ml_kem` : 100 Gio, constante non signée.'
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: '''Gio'' non défini (2^30 octets supposé) ; ''constante non signée'' : non signée dans les messages, d''après le contexte.'
+- id: C-04.5-18
+  section: '4.5'
+  lines: [754, 754]
+  quote: '| déclenchement du renouvellement | à 80 % de la durée de vie ou du plafond, le premier atteint (90 % de la durée avant le 2026-10-09) |'
+  kind: parameter
+  modality: is
+  actor: orion
+  summary: 'Déclenchement du renouvellement : à 80 % de la durée de vie ou du plafond, le premier atteint (90 % de la durée avant le 2026-10-09).'
+  refs: []
+  obligations: [VIE-03]
+  note: Le seuil historique de 90 % (avant 2026-10-09) est mentionné ; la valeur en vigueur est 80 %.
+- id: C-04.5-19
+  section: '4.5'
+  lines: [755, 755]
+  quote: '| retrait ferme par échéance | à 24 heures ou 100 Gio, sans grâce supplémentaire |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Retrait ferme par échéance : à 24 heures ou 100 Gio, sans grâce supplémentaire.'
+  refs: []
+  obligations: [VIE-03]
+- id: C-04.5-20
+  section: '4.5'
+  lines: [756, 756]
+  quote: '| keep-alive QUIC | **aucun** |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Keep-alive QUIC : aucun.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-04.5-21
+  section: '4.5'
+  lines: [757, 757]
+  quote: '| expiration du lien QUIC | **sans objet** |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Expiration du lien QUIC : sans objet.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-04.5-22
+  section: '4.5'
+  lines: [758, 758]
+  quote: '| keep-alive persistant WireGuard, des deux côtés | 25 secondes, posé par la gateway |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Keep-alive persistant WireGuard, des deux côtés : 25 secondes, posé par la gateway.'
+  refs: []
+  obligations: [VIE-06]
+- id: C-04.5-23
+  section: '4.5'
+  lines: [759, 759]
+  quote: '| période d''observation du plan de données | 10 secondes |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: 'Période d''observation du plan de données : 10 secondes.'
+  refs: []
+  obligations: [VIE-03, VIE-06]
+- id: C-04.5-24
+  section: '4.5'
+  lines: [760, 760]
+  quote: '| âge de handshake déclenchant la renégociation Orion | 150 secondes |'
+  kind: parameter
+  modality: is
+  actor: orion
+  summary: 'Âge de handshake déclenchant la renégociation Orion : 150 secondes.'
+  refs: []
+  obligations: [VIE-07]
+  note: Le texte sous le tableau (lignes 770-772) l'identifie à `HANDSHAKE_STALE_AFTER_SECS`.
+- id: C-04.5-25
+  section: '4.5'
+  lines: [761, 761]
+  quote: '| âge de handshake déclenchant la récupération gateway | 300 secondes |'
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: 'Âge de handshake déclenchant la récupération gateway : 300 secondes.'
+  refs: []
+  obligations: [VIE-06]
+- id: C-04.5-26
+  section: '4.5'
+  lines: [763, 764]
+  quote: Les deux derniers seuils sont les seuls signaux de vivacité du protocole, et ils
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Les deux derniers seuils du tableau (âge de handshake déclenchant la renégociation Orion, âge déclenchant la récupération gateway) sont les seuls signaux de vivacité du protocole, et se lisent tous deux sur le plan de données.
+  refs: []
+  obligations: [VIE-06, VIE-07]
+  note: Les lignes 399-402 énumèrent d'autres causes de retrait (échéance, révocation) ; 'seuls signaux de vivacité' est à lire dans ce sens étroit.
+- id: C-04.5-27
+  section: '4.5'
+  lines: [764, 766]
+  quote: 'bout desquelles WireGuard abandonne lui-même une session : Orion répare avant,'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Les deux seuils encadrent les 180 secondes au bout desquelles WireGuard abandonne lui-même une session : Orion répare avant, la gateway récupère après.'
+  refs: []
+  obligations: [VIE-07]
+- id: C-04.5-28
+  section: '4.5'
+  lines: [766, 768]
+  quote: 120 secondes de la période de rekey, sous peine de traiter un tunnel sain comme
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun des deux seuils ne doit descendre sous les 120 secondes de la période de rekey, sous peine de traiter un tunnel sain comme mort.
+  refs: []
+  obligations: [VIE-03, VIE-06]
+  note: Le 120 s de rekey est une valeur de WireGuard, non fixée par le contrat.
+- id: C-04.5-29
+  section: '4.5'
+  lines: [770, 772]
+  quote: Le seuil client de 150 secondes est **le même nombre** que
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le seuil client de 150 secondes est le même nombre que `HANDSHAKE_STALE_AFTER_SECS`, déjà défini côté gateway et partagé par l'orchestrateur et l'API.
+  refs: []
+  obligations: [VIE-06]
+- id: C-04.5-30
+  section: '4.5'
+  lines: [771, 774]
+  quote: c'est l'âge au-delà duquel, dans ce dépôt, un handshake ne prouve plus rien. La
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La récupération gateway est la seule à s'écarter de l'âge au-delà duquel, dans ce dépôt, un handshake ne prouve plus rien (`HANDSHAKE_STALE_AFTER_SECS`).
+  refs: ['12.4']
+  obligations: [VIE-06]
+- id: C-04.5-31
+  section: '4.5'
+  lines: [777, 778]
+  quote: La limite de 128 est désormais une limite de **négociations simultanées**, pas
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La limite de 128 est une limite de négociations simultanées, pas de tunnels.
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-45
+  section: '4.5'
+  lines: [778, 779]
+  quote: quelques centaines de millisecondes en régime nominal. Le nombre de tunnels
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Une connexion QUIC ne vit plus que le temps d'une transaction, quelques centaines de millisecondes en régime nominal.
+  refs: []
+  obligations: [OBS-03]
+  note: ajoutée après revue B03
+- id: C-04.5-32
+  section: '4.5'
+  lines: [779, 780]
+  quote: WireGuard établis n'est plus borné par ce paramètre.
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Le nombre de tunnels WireGuard établis n'est plus borné par ce paramètre.
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-33
+  section: '4.5'
+  lines: [782, 784]
+  quote: Le permis global est acquis après validation de l'adresse et libéré au premier
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le permis global est acquis après validation de l'adresse.
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-34
+  section: '4.5'
+  lines: [782, 784]
+  quote: 'des événements suivants : fermeture, erreur, fin de transaction ou échéance'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Le permis global est libéré au premier des événements suivants : fermeture, erreur, fin de transaction ou échéance absolue de 90 secondes.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-04.5-35
+  section: '4.5'
+  lines: [784, 785]
+  quote: absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Aucun nouveau challenge, aucune nouvelle trame et aucun progrès partiel ne repoussent l'échéance absolue de 90 secondes.
+  refs: []
+  obligations: [OBS-03, FRA-01]
+- id: C-04.5-36
+  section: '4.5'
+  lines: [785, 787]
+  quote: seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Après authentification TLS, une seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment des adresses qu'il utilise.
+  refs: []
+  obligations: [OBS-03, IDE-02]
+- id: C-04.5-37
+  section: '4.5'
+  lines: [787, 790]
+  quote: 'arme en outre dix secondes de repos pour ce pair : une identité de négociation'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Un rollback survenu après la pose d'un candidat arme en outre dix secondes de repos pour ce pair.
+  refs: []
+  obligations: [ETAT-05]
+  note: Le rollback 'après la pose' ne couvre pas, d'après la lettre, un rollback avant pose.
+- id: C-04.5-44
+  section: '4.5'
+  lines: [788, 790]
+  quote: 'arme en outre dix secondes de repos pour ce pair : une identité de négociation'
+  kind: security-claim
+  modality: is
+  actor: adversary
+  summary: Une identité de négociation volée mais privée de la clé WireGuard ne peut pas maintenir le slot en oscillation continue.
+  refs: []
+  obligations: [ETAT-05, OBS-03]
+  note: ajoutée après revue B03
+- id: C-04.5-38
+  section: '4.5'
+  lines: [792, 792]
+  quote: L'ALPN est versionné avec le format filaire. Une modification incompatible des
+  kind: requirement
+  modality: must
+  actor: both
+  summary: L'ALPN est versionné avec le format filaire.
+  refs: []
+  obligations: [FIL-02, IDE-01]
+- id: C-04.5-39
+  section: '4.5'
+  lines: [792, 794]
+  quote: octets signés, des messages ou de la dérivation incrémente la version
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Une modification incompatible des octets signés, des messages ou de la dérivation incrémente la version applicative, les domaines cryptographiques et l'ALPN.
+  refs: []
+  obligations: [FIL-02]
+- id: C-04.5-40
+  section: '4.5'
+  lines: [796, 798]
+  quote: 'Le retrait du `release` public ne déclenche exceptionnellement pas une v6 : il'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Le retrait du `release` public ne déclenche pas une v6 : il n''entre ni dans la négociation, ni dans la dérivation, ni dans le verdict du commit.'
+  refs: []
+  obligations: [FIL-02, OBS-02]
+- id: C-04.5-41
+  section: '4.5'
+  lines: [798, 799]
+  quote: commit, et son échec a toujours eu pour sémantique normative de poursuivre la
+  kind: requirement
+  modality: must
+  actor: both
+  summary: L'échec du `release` a pour sémantique normative de poursuivre la déconnexion puis de récupérer le slot à 300 secondes.
+  refs: []
+  obligations: [VIE-05]
+- id: C-04.5-42
+  section: '4.5'
+  lines: [799, 801]
+  quote: continuent donc d'établir exactement le même tunnel ; elles perdent seulement
+  kind: definition
+  modality: is
+  actor: both
+  summary: Deux versions mixtes continuent d'établir exactement le même tunnel ; elles perdent seulement l'effacement anticipé best-effort.
+  refs: []
+  obligations: [VIE-05]
+- id: C-04.5-43
+  section: '4.5'
+  lines: [801, 802]
+  quote: QUIC historique avec `protocol` et ne lui donne aucun autre sens.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Une gateway mise à jour refuse le message QUIC historique avec `protocol`.
+  refs: []
+  obligations: [OBS-02, FIL-01]
+- id: C-04.5-46
+  section: '4.5'
+  lines: [801, 802]
+  quote: QUIC historique avec `protocol` et ne lui donne aucun autre sens.
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Une gateway mise à jour ne donne aucun autre sens au message QUIC historique.
+  refs: []
+  obligations: [OBS-02, FIL-01]
+  note: ajoutée après revue B03
+- id: C-05.1-01
+  section: '5.1'
+  lines: [808, 812]
+  quote: 'Chaque message est encodé ainsi :'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Chaque message est encodé ainsi : `length` en u32 big-endian, puis `payload` de `length` octets de JSON UTF-8.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-05.1-02
+  section: '5.1'
+  lines: [815, 815]
+  quote: La longueur autorisée va de 1 à 65536 octets inclus.
+  kind: parameter
+  modality: must
+  actor: both
+  summary: La longueur autorisée va de 1 à 65536 octets inclus.
+  refs: []
+  obligations: [FIL-01, OBS-04]
+  note: '''Longueur'' désigne ici la longueur du payload ; 4.1 donne une ''taille maximale d''une trame'' de 65536 octets sans préciser si l''en-tête de 4 octets est inclus.'
+- id: C-05.1-03
+  section: '5.1'
+  lines: [817, 818]
+  quote: Les tableaux `[u8; 16]`, `[u8; 32]` et `Vec<u8>` utilisent l'encodage JSON de
+  kind: format
+  modality: is
+  actor: both
+  summary: Les tableaux `[u8; 16]`, `[u8; 32]` et `Vec<u8>` utilisent l'encodage JSON de Serde, c'est-à-dire des tableaux d'entiers JSON.
+  refs: []
+  obligations: [FIL-01, FIL-02]
+  note: 'Tension apparente avec 4.1 (représentations canoniques base64/hex) : le contrat ne dit pas si les tableaux d''entiers sont une représentation canonique unique.'
+- id: C-05.1-04
+  section: '5.1'
+  lines: [818, 819]
+  quote: signatures représentées par des chaînes sont en base64.
+  kind: format
+  modality: is
+  actor: both
+  summary: Les clés et signatures représentées par des chaînes sont en base64.
+  refs: []
+  obligations: [FIL-01]
+- id: C-05.2-01
+  section: '5.2'
+  lines: [823, 823]
+  quote: 'Le serveur envoie une enveloppe taguée :'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: Le serveur envoie une enveloppe taguée ; les formes données sont `challenge`, `response`, `committed` et `error`.
+  refs: []
+  obligations: [FIL-01]
+- id: C-05.2-02
+  section: '5.2'
+  lines: [826, 826]
+  quote: '{"type":"challenge","challenge":{}}'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: 'Enveloppe `challenge` : `{"type":"challenge","challenge":{}}`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-05.2-03
+  section: '5.2'
+  lines: [830, 830]
+  quote: '{"type":"response","response":{}}'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: 'Enveloppe `response` : `{"type":"response","response":{}}`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-05.2-04
+  section: '5.2'
+  lines: [834, 834]
+  quote: '{"type":"committed","commit":{}}'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: 'Enveloppe `committed` : `{"type":"committed","commit":{}}`.'
+  refs: []
+  obligations: [FIL-01]
+  note: Le type est `committed` mais le champ est `commit` (nommage asymétrique, non commenté).
+- id: C-05.2-05
+  section: '5.2'
+  lines: [838, 838]
+  quote: '{"type":"error","error":{"code":"rejected"}}'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: 'Enveloppe `error` : `{"type":"error","error":{"code":"rejected"}}`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-05.2-06
+  section: '5.2'
+  lines: [841, 842]
+  quote: L'enveloppe publique ne contient ni `release`, ni accusé de retrait. Une fois
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: L'enveloppe publique ne contient ni `release`, ni accusé de retrait.
+  refs: []
+  obligations: [OBS-02]
+- id: C-05.2-07
+  section: '5.2'
+  lines: [842, 843]
+  quote: le commit émis, toute libération explicite passe par le tunnel WireGuard selon
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Une fois le commit émis, toute libération explicite passe par le tunnel WireGuard selon le §7.5.
+  refs: ['7.5']
+  obligations: [VIE-04, OBS-02]
+- id: C-05.2-08
+  section: '5.2'
+  lines: [843, 843]
+  quote: le §7.5. Le type QUIC historique `release` est une erreur `protocol`.
+  kind: error
+  modality: must
+  actor: gateway
+  summary: Le type QUIC historique `release` est une erreur `protocol`.
+  refs: ['7.5']
+  obligations: [OBS-02, FIL-01]
+- id: C-05.3-01
+  section: '5.3'
+  lines: [847, 850]
+  quote: '`busy` — répondaient à des questions qu''un attaquant n''avait pas le droit de'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : la v4 exposait sept codes ; `identity_mismatch`, `downgrade` et `busy` répondaient à des questions qu''un attaquant n''avait pas le droit de poser (énumérer les pairs admis, lire l''état de leur plancher depuis un port public).'
+  refs: []
+  obligations: [OBS-01]
+- id: C-05.3-02
+  section: '5.3'
+  lines: [852, 852]
+  quote: 'La v5 n''expose que trois codes :'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'La v5 n''expose que trois codes d''erreur publics : `protocol`, `rejected`, `internal`.'
+  refs: []
+  obligations: [OBS-01]
+- id: C-05.3-03
+  section: '5.3'
+  lines: [856, 856]
+  quote: '| `protocol` | trame, encodage ou version invalides | avant toute authentification |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Code `protocol` : trame, encodage ou version invalides, avant toute authentification.'
+  refs: []
+  obligations: [OBS-01, FIL-01]
+  note: Un second `challenge_request` (6.1) et un second flux (4.1) sont des 'erreurs de protocole' ; leur moment (après mTLS, avant authentification applicative) et leur code précis ne sont pas rattachés explicitement à ce tableau.
+- id: C-05.3-04
+  section: '5.3'
+  lines: [857, 857]
+  quote: '| `rejected` | demande refusée | tout refus **avant** installation du slot |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Code `rejected` : demande refusée, pour tout refus avant installation du slot.'
+  refs: []
+  obligations: [OBS-01]
+  note: 'Voir la ligne 856 : le tableau ne dit pas si ''avant installation'' couvre aussi les refus post-authentification qui précèdent la pose.'
+- id: C-05.3-05
+  section: '5.3'
+  lines: [858, 858]
+  quote: '| `internal` | échec après authentification | à l''installation du slot ou après |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Code `internal` : échec après authentification, à l''installation du slot ou après.'
+  refs: []
+  obligations: [OBS-01, ETAT-02]
+- id: C-05.3-06
+  section: '5.3'
+  lines: [860, 863]
+  quote: '`rejected` couvre indistinctement : pair inconnu, empreinte TLS incorrecte,'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: '`rejected` couvre indistinctement : pair inconnu, empreinte TLS incorrecte, certificat PQ invalide ou non admis, signature invalide, challenge absent, expiré ou déjà consommé, horodatage hors fenêtre, mode sous le plancher, mode indisponible, transaction concurrente, gateway visée incorrecte.'
+  refs: []
+  obligations: [OBS-01, FRA-02]
+  note: Liste de causes ; le refus de la limite de débit (4.5) et la dérive d'horloge ne sont pas nommés.
+- id: C-05.3-07
+  section: '5.3'
+  lines: [863, 864]
+  quote: peut pas distinguer ces causes par le code ou la forme de la réponse.
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le client ne peut pas distinguer les causes de `rejected` par le code ou la forme de la réponse.
+  refs: []
+  obligations: [OBS-01]
+  note: La réserve de 873-874 exclut les canaux temporels de cette revendication.
+- id: C-05.3-08
+  section: '5.3'
+  lines: [866, 867]
+  quote: '`internal` ne peut être observé que par un pair déjà authentifié et admis. Il'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: '`internal` ne peut être observé que par un pair déjà authentifié et admis ; il ne dit donc rien à un attaquant non admis.'
+  refs: []
+  obligations: [OBS-01]
+- id: C-05.3-09
+  section: '5.3'
+  lines: [869, 870]
+  quote: Le motif réel est journalisé côté gateway, en clair et nommé, dans le journal
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le motif réel du refus est journalisé côté gateway, en clair et nommé, dans le journal protégé du service.
+  refs: []
+  obligations: [OBS-01, CLE-05]
+- id: C-05.3-10
+  section: '5.3'
+  lines: [870, 871]
+  quote: '`journalctl --namespace=helios -u heliosd` ; un attaquant qui sonde lit `rejected`.'
+  kind: rationale-only
+  modality: is
+  actor: operator
+  summary: Un opérateur qui diagnostique lit `journalctl --namespace=helios -u heliosd` ; un attaquant qui sonde lit `rejected`.
+  refs: []
+  obligations: [OBS-01]
+- id: C-05.3-17
+  section: '5.3'
+  lines: [870, 870]
+  quote: protégé du service — jamais sur le réseau. Un opérateur qui diagnostique lit
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Le motif réel du refus n'est jamais exposé sur le réseau.
+  refs: []
+  obligations: [OBS-01, CLE-05]
+  note: ajoutée après revue B03
+- id: C-05.3-11
+  section: '5.3'
+  lines: [873, 874]
+  quote: L'uniformité du code ne prétend pas rendre des chemins cryptographiques de
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: L'uniformité du code ne prétend pas rendre des chemins cryptographiques de coûts différents strictement constants.
+  refs: []
+  obligations: [OBS-01]
+  note: Limite explicite des garanties temporelles ; à confronter à la revendication d'indistinguabilité de 863-864.
+- id: C-05.3-12
+  section: '5.3'
+  lines: [874, 875]
+  quote: coûts différents strictement constants. La gateway ferme la connexion après
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway ferme la connexion après tout `rejected`.
+  refs: []
+  obligations: [OBS-01, OBS-03]
+- id: C-05.3-13
+  section: '5.3'
+  lines: [874, 876]
+  quote: tout `rejected` et ne permet toutefois pas à une identité admise de choisir le
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: 'La gateway ne permet pas à une identité admise de choisir le pair qu''elle sonde : dès le mTLS terminé, l''empreinte DER du certificat TLS est résolue vers son unique pair admis.'
+  refs: []
+  obligations: [OBS-01, IDE-02]
+- id: C-05.3-14
+  section: '5.3'
+  lines: [877, 878]
+  quote: résolue vers **son** unique pair admis. La clé WireGuard de la requête doit être
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La clé WireGuard de la requête doit être celle du pair résolu à partir de l'empreinte TLS.
+  refs: []
+  obligations: [IDE-02]
+- id: C-05.3-15
+  section: '5.3'
+  lines: [878, 879]
+  quote: celle de ce pair. Une empreinte inconnue est refusée avant émission d'un
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Une empreinte inconnue est refusée avant émission d'un challenge.
+  refs: []
+  obligations: [IDE-02, FRA-01]
+- id: C-05.3-16
+  section: '5.3'
+  lines: [879, 880]
+  quote: challenge. Le champ fourni par la requête n'est jamais une clé de recherche
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Le champ fourni par la requête n'est jamais une clé de recherche dans la table des pairs.
+  refs: []
+  obligations: [IDE-02, OBS-01]
+- id: C-06.1-01
+  section: '6.1'
+  lines: [886, 886]
+  quote: C'est le changement de fond de la v5 en matière d'anti-rejeu.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: Le challenge gateway est le changement de fond de la v5 en matière d'anti-rejeu.
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.1-02
+  section: '6.1'
+  lines: [888, 891]
+  quote: En v4, une requête entièrement authentifiée restait rejouable pendant sa fenêtre
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : en v4, une requête entièrement authentifiée restait rejouable pendant sa fenêtre de trente secondes si son identifiant avait été évincé du cache de 4096 entrées ou si le démon avait redémarré ; la défense était probabiliste et dépendait d''un état volatil.'
+  refs: []
+  obligations: [FRA-04]
+- id: C-06.1-03
+  section: '6.1'
+  lines: [893, 893]
+  quote: En v5, la gateway impose sa propre fraîcheur.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: En v5, la gateway impose sa propre fraîcheur.
+  refs: []
+  obligations: [FRA-01]
+- id: C-06.1-04
+  section: '6.1'
+  lines: [896, 896]
+  quote: 'O → H : {"type":"challenge_request", "protocol_version": 5}'
+  kind: format
+  modality: is
+  actor: orion
+  summary: 'Message `challenge_request` envoyé par Orion : `{"type":"challenge_request", "protocol_version": 5}`.'
+  refs: []
+  obligations: [FIL-01, FRA-01]
+- id: C-06.1-05
+  section: '6.1'
+  lines: [897, 903]
+  quote: 'H → O : {"type":"challenge", "challenge": {'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: 'Message `challenge` de la gateway : enveloppe `"type":"challenge"` et objet `challenge` de champs `protocol_version` (5), `server_challenge` (32 octets), `gateway_wg_public_key`, `server_name`, `expires_in_secs` (45).'
+  refs: []
+  obligations: [FIL-01, FRA-01, AUT-01]
+  note: Le champ `expires_in_secs` vaut 45 dans l'exemple ; le texte normatif (règle 4) dit 45 secondes.
+- id: C-06.1-06
+  section: '6.1'
+  lines: [908, 909]
+  quote: 1. Le challenge fait **32 octets**, produit par le pipeline de
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Règle 1 : le challenge fait 32 octets, produit par le pipeline de §4.3.'
+  refs: ['4.3']
+  obligations: [CLE-04, FRA-01]
+- id: C-06.1-07
+  section: '6.1'
+  lines: [910, 910]
+  quote: 2. Il est **à usage unique**.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Règle 2 : le challenge est à usage unique.'
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.1-08
+  section: '6.1'
+  lines: [911, 912]
+  quote: 3. Il vit **dans l'état de la connexion QUIC**, pas dans une table globale. Une
+  kind: state
+  modality: must
+  actor: gateway
+  summary: 'Règle 3 : le challenge vit dans l''état de la connexion QUIC, pas dans une table globale ; une connexion détient exactement un challenge.'
+  refs: []
+  obligations: [FRA-01, FRA-02]
+- id: C-06.1-09
+  section: '6.1'
+  lines: [912, 913]
+  quote: connexion détient exactement un challenge. Un second `challenge_request`
+  kind: error
+  modality: must
+  actor: gateway
+  summary: 'Règle 3 : un second `challenge_request` est une erreur de protocole et ferme la connexion.'
+  refs: []
+  obligations: [FRA-01, OBS-03]
+  note: Le code d'erreur public associé n'est pas nommé.
+- id: C-06.1-10
+  section: '6.1'
+  lines: [913, 914]
+  quote: challenge ni l'échéance absolue.
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: 'Règle 3 : un second `challenge_request` ne rafraîchit ni le challenge ni l''échéance absolue.'
+  refs: []
+  obligations: [FRA-01]
+- id: C-06.1-11
+  section: '6.1'
+  lines: [915, 916]
+  quote: 4. Il expire au bout de 45 secondes, ou avec la connexion si elle se ferme
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Règle 4 : le challenge expire au bout de 45 secondes, ou avec la connexion si elle se ferme avant.'
+  refs: []
+  obligations: [FRA-01]
+- id: C-06.1-12
+  section: '6.1'
+  lines: [917, 918]
+  quote: 5. Il est **consommé atomiquement** au moment où la gateway accepte la requête
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Règle 5 : le challenge est consommé atomiquement au moment où la gateway accepte la requête qui le porte.'
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.1-13
+  section: '6.1'
+  lines: [918, 919]
+  quote: 'qui le porte : la consommation et la décision d''acceptation sont la même'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Règle 5 : la consommation et la décision d''acceptation sont la même opération, sous le même verrou.'
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.1-14
+  section: '6.1'
+  lines: [919, 920]
+  quote: opération, sous le même verrou. Deux requêtes concurrentes portant le même
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Règle 5 : deux requêtes concurrentes portant le même challenge ne peuvent pas être acceptées toutes les deux.'
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.1-15
+  section: '6.1'
+  lines: [921, 922]
+  quote: 6. Il entre dans le message signé de la requête, dans celui de la réponse, de
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Règle 6 : le challenge entre dans le message signé de la requête, dans celui de la réponse, de la confirmation et du commit, ainsi que dans le sel HKDF.'
+  refs: []
+  obligations: [AUT-01, AUT-02, FRA-03, CLE-01]
+- id: C-06.1-16
+  section: '6.1'
+  lines: [922, 923]
+  quote: circule plus tard dans WireGuard et ne consomme aucun challenge QUIC.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: 'Règle 6 : le `release` circule plus tard dans WireGuard et ne consomme aucun challenge QUIC.'
+  refs: []
+  obligations: [VIE-04, FRA-02]
+- id: C-06.1-17
+  section: '6.1'
+  lines: [924, 925]
+  quote: '7. La première requête applicative portant ce challenge termine sa phase : un'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Règle 7 : la première requête applicative portant ce challenge termine sa phase ; un succès le consomme.'
+  refs: []
+  obligations: [FRA-01, FRA-02]
+- id: C-06.1-18
+  section: '6.1'
+  lines: [925, 925]
+  quote: succès le consomme, un refus ferme la connexion et détruit le challenge.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Règle 7 : un refus de la première requête applicative ferme la connexion et détruit le challenge.'
+  refs: []
+  obligations: [FRA-01, FRA-02]
+  note: Les règles 7 et 3 sont les seules à lier la destruction du challenge au refus ; 5.3 dit que la gateway ferme la connexion après tout `rejected`.
+- id: C-06.1-19
+  section: '6.1'
+  lines: [927, 927]
+  quote: 'Le challenge n''est **pas signé** par la gateway. C''est délibéré : signer'
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Le challenge n'est pas signé par la gateway (choix délibéré).
+  refs: []
+  obligations: [FRA-02, OBS-03]
+- id: C-06.1-20
+  section: '6.1'
+  lines: [927, 930]
+  quote: imposerait une opération ML-DSA-87 à chaque connexion entrante, avant toute
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : signer imposerait une opération ML-DSA-87 à chaque connexion entrante, avant toute authentification du client, ce qui offrirait un amplificateur de déni de service.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-06.1-21
+  section: '6.1'
+  lines: [930, 932]
+  quote: à rien — la gateway n'accepte que les challenges qu'elle a elle-même émis sur
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway n'accepte que les challenges qu'elle a elle-même émis sur cette connexion ; un challenge inconnu est un `rejected`.
+  refs: []
+  obligations: [FRA-02, OBS-01]
+  note: 'Un challenge injecté par un attaquant actif ''ne lui sert à rien'' : revendication de sécurité justifiée par cette règle.'
+- id: C-06.1-23
+  section: '6.1'
+  lines: [930, 931]
+  quote: à rien — la gateway n'accepte que les challenges qu'elle a elle-même émis sur
+  kind: security-claim
+  modality: is
+  actor: adversary
+  summary: Un challenge injecté par un attaquant actif ne lui sert à rien.
+  refs: []
+  obligations: [FRA-02, OBS-01]
+  note: ajoutée après revue B03
+- id: C-06.1-22
+  section: '6.1'
+  lines: [934, 937]
+  quote: simultanées, et la durée absolue de 90 secondes empêche qu'un permis soit retenu
+  kind: rationale-only
+  modality: is
+  actor: gateway
+  summary: 'Justification : le challenge vit dans la connexion, ce qui borne sa mémoire au plafond des 128 connexions simultanées ; la durée absolue de 90 secondes empêche qu''un permis soit retenu indéfiniment.'
+  refs: []
+  obligations: [OBS-03]
+- id: C-06.2-01
+  section: '6.2'
+  lines: [941, 942]
+  quote: Le cache de 4096 identifiants de transaction est **conservé**, mais il change de
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Le cache de 4096 identifiants de transaction est conservé, mais n'est plus une propriété de sécurité.
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.2-02
+  section: '6.2'
+  lines: [942, 944]
+  quote: évidente et l'écarte tôt, ce qui économise une vérification ML-DSA-87. Sa perte
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: Le cache détecte une répétition évidente et l'écarte tôt, ce qui économise une vérification ML-DSA-87.
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.2-03
+  section: '6.2'
+  lines: [943, 944]
+  quote: au redémarrage n'ouvre aucune fenêtre.
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: La perte du cache au redémarrage n'ouvre aucune fenêtre.
+  refs: []
+  obligations: [FRA-02]
+- id: C-06.2-04
+  section: '6.2'
+  lines: [946, 947]
+  quote: Aucun document, aucun commentaire de code et aucun message de journal ne doit
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Aucun document, aucun commentaire de code et aucun message de journal ne doit présenter ce cache comme la défense anti-rejeu.
+  refs: []
+  obligations: [FRA-02]
+- id: C-07.1-01
+  section: '7.1'
+  lines: [953, 961]
+  quote: '`AuthenticatedKeyNegotiationRequest` contient :'
+  kind: format
+  modality: is
+  actor: orion
+  summary: '`AuthenticatedKeyNegotiationRequest` contient `request`, `certificate` et `ml_dsa_87_signature`.'
+  refs: []
+  obligations: [AUT-01, FIL-01]
+- id: C-07.1-02
+  section: '7.1'
+  lines: [965, 965]
+  quote: '| `protocol_version` | doit être `5` |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `protocol_version` : doit être `5`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-07.1-03
+  section: '7.1'
+  lines: [966, 966]
+  quote: '| `server_challenge` | 32 octets, identique au challenge reçu |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `server_challenge` : 32 octets, identique au challenge reçu.'
+  refs: []
+  obligations: [FRA-02, AUT-01]
+- id: C-07.1-04
+  section: '7.1'
+  lines: [967, 967]
+  quote: '| `transaction_id` | 16 octets, pas tous nuls |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `transaction_id` : 16 octets, pas tous nuls.'
+  refs: []
+  obligations: [CLE-04, FIL-01]
+- id: C-07.1-05
+  section: '7.1'
+  lines: [968, 968]
+  quote: '| `mode` | `static_psk` ou `ml_kem` ; toute autre valeur est refusée |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `mode` : `static_psk` ou `ml_kem` ; toute autre valeur est refusée.'
+  refs: []
+  obligations: [FIL-01, ETAT-09]
+- id: C-07.1-06
+  section: '7.1'
+  lines: [969, 969]
+  quote: '| `client_wg_public_key` | clé WireGuard valide |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `client_wg_public_key` : clé WireGuard valide.'
+  refs: []
+  obligations: [FIL-01, IDE-02]
+  note: '''Valide'' n''est pas défini ici ; 4.1 impose 32 octets décodés et réencodage canonique ; un X25519 nul ou point de faible ordre n''est pas évoqué.'
+- id: C-07.1-07
+  section: '7.1'
+  lines: [970, 970]
+  quote: '| `gateway_wg_public_key` | clé WireGuard gateway attendue par le client |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `gateway_wg_public_key` : clé WireGuard gateway attendue par le client.'
+  refs: []
+  obligations: [AUT-01, IDE-03]
+- id: C-07.1-08
+  section: '7.1'
+  lines: [971, 971]
+  quote: '| `server_name` | nom serveur attendu par le client |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `server_name` : nom serveur attendu par le client.'
+  refs: []
+  obligations: [AUT-01, IDE-01]
+- id: C-07.1-09
+  section: '7.1'
+  lines: [972, 972]
+  quote: '| `gateway_certificate_fingerprint` | empreinte de la leaf PQ gateway exactement visée, active ou suivante autorisée |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `gateway_certificate_fingerprint` : empreinte de la leaf PQ gateway exactement visée, active ou suivante autorisée.'
+  refs: []
+  obligations: [AUT-01, IDE-03]
+- id: C-07.1-10
+  section: '7.1'
+  lines: [973, 973]
+  quote: '| `client_nonce` | 16 octets aléatoires |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `client_nonce` : 16 octets aléatoires.'
+  refs: []
+  obligations: [CLE-04]
+- id: C-07.1-11
+  section: '7.1'
+  lines: [974, 974]
+  quote: '| `timestamp_unix` | non nul, dérive maximale ±30 s |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `timestamp_unix` : non nul, dérive maximale ±30 s.'
+  refs: []
+  obligations: [FRA-04]
+  note: Référentiel de la dérive (horloge gateway) non précisé ici ; 'non nul' est une borne basse seulement.
+- id: C-07.1-12
+  section: '7.1'
+  lines: [975, 975]
+  quote: '| `kem_public_key` | seulement en `ml_kem`, longueur 1568 et contrôles d''entrée FIPS 203 |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `kem_public_key` : seulement en `ml_kem`, longueur 1568 et contrôles d''entrée FIPS 203.'
+  refs: []
+  obligations: [FIL-01, CLE-01]
+- id: C-07.1-13
+  section: '7.1'
+  lines: [976, 976]
+  quote: '| `static_psk_commitment` | seulement en `static_psk`, HMAC-SHA-256 hex minuscule |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'Requête, `static_psk_commitment` : seulement en `static_psk`, HMAC-SHA-256 en hexadécimal minuscule.'
+  refs: []
+  obligations: [CLE-03, FIL-01]
+- id: C-07.1-14
+  section: '7.1'
+  lines: [978, 979]
+  quote: '`gateway_certificate_fingerprint` sont nouveaux. Ils disent **à quelle gateway'
+  kind: definition
+  modality: is
+  actor: both
+  summary: Les trois champs `gateway_wg_public_key`, `server_name` et `gateway_certificate_fingerprint` sont nouveaux et disent à quelle gateway le client croit parler.
+  refs: []
+  obligations: [AUT-01]
+- id: C-07.1-15
+  section: '7.1'
+  lines: [980, 981]
+  quote: le client croit parler**. Helios les vérifie contre sa propre identité servie
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Helios vérifie les trois champs de ciblage de la gateway contre sa propre identité servie.
+  refs: []
+  obligations: [AUT-01, IDE-03]
+- id: C-07.1-16
+  section: '7.1'
+  lines: [981, 981]
+  quote: et Orion contre son état actif/suivant borné avant toute pose de slot. Une
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion vérifie les trois champs de ciblage de la gateway contre son état actif/suivant borné, avant toute pose de slot.
+  refs: []
+  obligations: [IDE-03, AUT-01]
+  note: '''Vérifie'' côté Orion : la vérification porte sur la réponse/le certificat reçu ; l''objet exact de la comparaison n''est pas détaillé.'
+- id: C-07.1-17
+  section: '7.1'
+  lines: [981, 984]
+  quote: requête authentique destinée à une gateway ne peut donc plus être rejouée contre
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Une requête authentique destinée à une gateway ne peut plus être rejouée contre une autre gateway partageant la même CA opérateur, ce que la v4 n'empêchait pas dans une infrastructure mutualisée.
+  refs: []
+  obligations: [AUT-01, FRA-03]
+- id: C-07.1-18
+  section: '7.1'
+  lines: [986, 986]
+  quote: La gateway ne vérifie **pas** que `client_nonce` n'a jamais été vu. C'est
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La gateway ne vérifie pas que `client_nonce` n'a jamais été vu (choix délibéré).
+  refs: []
+  obligations: [FRA-02, CLE-02]
+  note: 'Constat de conception déclaré (« C''est délibéré », l. 986) sur ce que la gateway ne fait pas ; le contrat n''emploie aucun « doit » ni « ne doit pas » : classé `is`.'
+- id: C-07.1-19
+  section: '7.1'
+  lines: [987, 990]
+  quote: produit elle-même à chaque transaction — `server_challenge` et `gateway_nonce`
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'La fraîcheur de la dérivation ne repose pas sur l''aléa du client : le sel HKDF contient deux valeurs que la gateway produit elle-même à chaque transaction (`server_challenge` et `gateway_nonce`), et le challenge est de surcroît à usage unique.'
+  refs: []
+  obligations: [CLE-02, CLE-01]
+  note: À vérifier contre la composition réelle du sel HKDF en §10.
+- id: C-07.1-20
+  section: '7.1'
+  lines: [990, 993]
+  quote: nonce, par bogue ou par malveillance, n'obtiendrait donc jamais deux fois le
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Parce que le challenge est à usage unique et que le sel contient deux valeurs produites par la gateway, un client qui répéterait son nonce, par bogue ou par malveillance, n'obtiendrait jamais deux fois le même PSK, et ne nuirait qu'à lui-même.
+  refs: []
+  obligations: [CLE-02]
+  note: 'Vrai en `ml_kem` ; en `static_psk` le PSK installé est le PSK configuré, identique à chaque transaction : la portée (''même PSK'') n''est pas restreinte au mode `ml_kem`.'
+- id: C-07.1-21
+  section: '7.1'
+  lines: [992, 993]
+  quote: second cache volatil pour une propriété déjà garantie par construction.
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : y ajouter un contrôle imposerait un second cache volatil pour une propriété déjà garantie par construction.'
+  refs: []
+  obligations: [CLE-02]
+- id: C-07.1-22
+  section: '7.1'
+  lines: [995, 995]
+  quote: 'Les matériaux de mode restent mutuellement exclusifs :'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les matériaux de mode (`kem_public_key`, `static_psk_commitment`) restent mutuellement exclusifs.
+  refs: []
+  obligations: [FIL-03, FIL-01]
+- id: C-07.1-23
+  section: '7.1'
+  lines: [999, 999]
+  quote: '| `static_psk` | absent | présent |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'En mode `static_psk` : `kem_public_key` absent, `static_psk_commitment` présent.'
+  refs: []
+  obligations: [FIL-03]
+- id: C-07.1-24
+  section: '7.1'
+  lines: [1000, 1000]
+  quote: '| `ml_kem` | présent | absent |'
+  kind: format
+  modality: must
+  actor: orion
+  summary: 'En mode `ml_kem` : `kem_public_key` présent, `static_psk_commitment` absent.'
+  refs: []
+  obligations: [FIL-03]
+- id: C-07.2-01
+  section: '7.2'
+  lines: [1004, 1012]
+  quote: '`AuthenticatedKeyNegotiationResponse` contient :'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: '`AuthenticatedKeyNegotiationResponse` contient `response`, `certificate` et `ml_dsa_87_signature`.'
+  refs: []
+  obligations: [AUT-01, FIL-01]
+- id: C-07.2-02
+  section: '7.2'
+  lines: [1016, 1016]
+  quote: '| `protocol_version` | doit être `5` |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `protocol_version` : doit être `5`.'
+  refs: []
+  obligations: [FIL-01]
+- id: C-07.2-03
+  section: '7.2'
+  lines: [1017, 1017]
+  quote: '| `transaction_id` | identique à la requête |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `transaction_id` : identique à la requête.'
+  refs: []
+  obligations: [AUT-01, FRA-03]
+- id: C-07.2-04
+  section: '7.2'
+  lines: [1018, 1018]
+  quote: '| `server_challenge` | identique à la requête |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `server_challenge` : identique à la requête.'
+  refs: []
+  obligations: [AUT-01, FRA-03]
+- id: C-07.2-05
+  section: '7.2'
+  lines: [1019, 1019]
+  quote: '| `selected_mode` | identique au mode demandé |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `selected_mode` : identique au mode demandé.'
+  refs: []
+  obligations: [AUT-01, ETAT-09]
+- id: C-07.2-06
+  section: '7.2'
+  lines: [1020, 1020]
+  quote: '| `gateway_wg_public_key` | identique à la clé épinglée |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `gateway_wg_public_key` : identique à la clé épinglée.'
+  refs: []
+  obligations: [AUT-01, IDE-03]
+  note: '''La clé épinglée'' : épinglée dans le profil Orion (3.2/3.4) ; la table ne le dit pas.'
+- id: C-07.2-07
+  section: '7.2'
+  lines: [1021, 1021]
+  quote: '| `client_wg_public_key` | identique à la requête |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `client_wg_public_key` : identique à la requête.'
+  refs: []
+  obligations: [AUT-01]
+- id: C-07.2-08
+  section: '7.2'
+  lines: [1022, 1022]
+  quote: '| `gateway_nonce` | 16 octets aléatoires |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `gateway_nonce` : 16 octets aléatoires.'
+  refs: []
+  obligations: [CLE-04]
+- id: C-07.2-09
+  section: '7.2'
+  lines: [1023, 1023]
+  quote: '| `kem_ciphertext` | seulement en `ml_kem`, longueur 1568 |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `kem_ciphertext` : seulement en `ml_kem`, longueur 1568.'
+  refs: []
+  obligations: [FIL-01, CLE-01]
+  note: Le contrôle du ciphertext (FIPS 203 Decaps) est exigé en 4.2 ; ici seule la longueur est citée.
+- id: C-07.2-10
+  section: '7.2'
+  lines: [1024, 1024]
+  quote: '| `confirmation_timeout_secs` | strictement positif |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `confirmation_timeout_secs` : strictement positif.'
+  refs: []
+  obligations: [FIL-03]
+  note: 'Tension : la table dit ''strictement positif'' ; la règle d''Orion (ligne 1030) est l''intervalle [1, 45] secondes.'
+- id: C-07.2-11
+  section: '7.2'
+  lines: [1025, 1025]
+  quote: '| `psk_lifetime_secs` | `86400` en `ml_kem`, `0` en `static_psk` |'
+  kind: format
+  modality: must
+  actor: gateway
+  summary: 'Réponse, `psk_lifetime_secs` : `86400` en `ml_kem`, `0` en `static_psk`.'
+  refs: []
+  obligations: [FIL-03, VIE-03]
+  note: 86400 s = 24 h, cohérent avec 4.5 ; le contrat ne dit pas si c'est une valeur fixe ou un plafond.
+- id: C-07.2-12
+  section: '7.2'
+  lines: [1027, 1027]
+  quote: Le client refuse une réponse qui sélectionne un autre mode. Le mode n'est jamais
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le client refuse une réponse qui sélectionne un autre mode.
+  refs: []
+  obligations: [FIL-03, ETAT-09]
+- id: C-07.2-13
+  section: '7.2'
+  lines: [1027, 1028]
+  quote: négocié par une liste de capacités.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le mode n'est jamais négocié par une liste de capacités.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-07.2-14
+  section: '7.2'
+  lines: [1030, 1030]
+  quote: '**Orion accepte `confirmation_timeout_secs` seulement dans `[1, 45]` secondes.**'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion accepte `confirmation_timeout_secs` seulement dans `[1, 45]` secondes.
+  refs: []
+  obligations: [FIL-03]
+- id: C-07.2-15
+  section: '7.2'
+  lines: [1030, 1032]
+  quote: Une valeur hors de cette plage est un refus, même signée par une gateway
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Une valeur de `confirmation_timeout_secs` hors de `[1, 45]` est un refus, même signée par une gateway légitime.
+  refs: []
+  obligations: [FIL-03]
+- id: C-07.2-18
+  section: '7.2'
+  lines: [1030, 1032]
+  quote: légitime ; elle n'est jamais ramenée silencieusement à une borne. Orion refuse
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Une valeur de `confirmation_timeout_secs` hors de `[1, 45]` n'est jamais ramenée silencieusement à une borne.
+  refs: []
+  obligations: [FIL-03]
+  note: ajoutée après revue B03
+- id: C-07.2-16
+  section: '7.2'
+  lines: [1032, 1033]
+  quote: de même toute autre valeur de `psk_lifetime_secs` pour le mode signé. En v4, une gateway compromise
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion refuse de même toute autre valeur de `psk_lifetime_secs` pour le mode signé.
+  refs: []
+  obligations: [FIL-03]
+  note: '''Toute autre valeur'' : autre que 86400 en `ml_kem` et 0 en `static_psk` (table 1025) ; non reformulé.'
+- id: C-07.2-17
+  section: '7.2'
+  lines: [1033, 1035]
+  quote: pouvait immobiliser un client sur une valeur arbitrairement grande, signée et
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : en v4, une gateway compromise pouvait immobiliser un client sur une valeur arbitrairement grande, signée et donc acceptée.'
+  refs: []
+  obligations: [FIL-03]
+- id: C-07.3-01
+  section: '7.3'
+  lines: [1039, 1048]
+  quote: AuthenticatedKeyNegotiationConfirmation {
+  kind: format
+  modality: is
+  actor: orion
+  summary: '`AuthenticatedKeyNegotiationConfirmation` contient `confirmation` (`protocol_version`, `server_challenge`, `transaction_id`) et `ml_dsa_87_signature`.'
+  refs: []
+  obligations: [AUT-02, FIL-01]
+- id: C-07.3-02
+  section: '7.3'
+  lines: [1050, 1051]
+  quote: La confirmation est envoyée seulement après un handshake WireGuard réussi avec
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: La confirmation est envoyée seulement après un handshake WireGuard réussi avec le slot nouvellement posé.
+  refs: []
+  obligations: [AUT-03, ETAT-03]
+- id: C-07.4-01
+  section: '7.4'
+  lines: [1055, 1062]
+  quote: AuthenticatedKeyNegotiationCommit {
+  kind: format
+  modality: is
+  actor: gateway
+  summary: '`AuthenticatedKeyNegotiationCommit` contient `protocol_version`, `server_challenge`, `transaction_id` et `ml_dsa_87_signature`.'
+  refs: []
+  obligations: [AUT-02, FIL-01]
+- id: C-07.4-02
+  section: '7.4'
+  lines: [1064, 1065]
+  quote: Le client vérifie la signature du commit avant de déclarer la négociation
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: Le client vérifie la signature du commit avant de déclarer la négociation terminée.
+  refs: []
+  obligations: [AUT-03]
+- id: C-07.4-03
+  section: '7.4'
+  lines: [1064, 1065]
+  quote: terminée, puis **ferme la connexion QUIC**.
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Après la négociation terminée, le client ferme la connexion QUIC.
+  refs: []
+  obligations: [VIE-05]
+- id: C-07.5-01
+  section: '7.5'
+  lines: [1069, 1070]
+  quote: Le `release` porte la déconnexion explicite, que la fermeture de QUIC ne
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le `release` porte la déconnexion explicite, que la fermeture de QUIC ne signale plus.
+  refs: []
+  obligations: [VIE-04, VIE-05]
+- id: C-07.5-02
+  section: '7.5'
+  lines: [1070, 1070]
+  quote: signale plus. Il n'existe que pour un slot `ml_kem` **déjà committé**. Un PSK
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le `release` n'existe que pour un slot `ml_kem` déjà committé.
+  refs: []
+  obligations: [VIE-04]
+- id: C-07.5-03
+  section: '7.5'
+  lines: [1070, 1072]
+  quote: 'statique relève de la configuration persistante : une déconnexion cesse de'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Un PSK statique relève de la configuration persistante : une déconnexion cesse de l''utiliser côté client.'
+  refs: []
+  obligations: [VIE-04, CLE-03]
+- id: C-07.5-43
+  section: '7.5'
+  lines: [1072, 1073]
+  quote: l'utiliser côté client mais ne demande pas à la gateway d'effacer sa
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Une déconnexion ne demande pas à la gateway d'effacer la configuration du PSK statique.
+  refs: []
+  obligations: [VIE-04, CLE-03]
+  note: ajoutée après revue B03
+- id: C-07.5-04
+  section: '7.5'
+  lines: [1075, 1076]
+  quote: Le `release` n'est pas un message de l'ALPN public. Orion l'envoie avant
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion envoie le `release` avant `VpnBackend::down()`.
+  refs: []
+  obligations: [OBS-02, VIE-04]
+- id: C-07.5-46
+  section: '7.5'
+  lines: [1075, 1075]
+  quote: Le `release` n'est pas un message de l'ALPN public. Orion l'envoie avant
+  kind: definition
+  modality: is
+  actor: both
+  summary: Le `release` n'est pas un message de l'ALPN public.
+  refs: []
+  obligations: [OBS-02, VIE-04]
+  note: ajoutée après revue B03
+- id: C-07.5-05
+  section: '7.5'
+  lines: [1079, 1079]
+  quote: POST http://<adresse-WireGuard-gateway>:8080/api/key-negotiation/release
+  kind: format
+  modality: is
+  actor: orion
+  summary: Le `release` est envoyé par `POST http://<adresse-WireGuard-gateway>:8080/api/key-negotiation/release`.
+  refs: []
+  obligations: [VIE-04, OBS-02]
+  note: Port 8080 donné en clair dans le bloc ; pas dans le tableau 4.5.
+- id: C-07.5-06
+  section: '7.5'
+  lines: [1080, 1080]
+  quote: 'Content-Type: application/json'
+  kind: format
+  modality: is
+  actor: orion
+  summary: 'Le `release` est envoyé avec `Content-Type: application/json`.'
+  refs: []
+  obligations: [VIE-04, OBS-02]
+- id: C-07.5-07
+  section: '7.5'
+  lines: [1083, 1084]
+  quote: L'adresse vient de `heliosd_url`, doit être une adresse de la gateway routée
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: L'adresse du `release` vient de `heliosd_url` et doit être une adresse de la gateway routée par le tunnel déjà monté.
+  refs: []
+  obligations: [VIE-04, VIE-01]
+- id: C-07.5-08
+  section: '7.5'
+  lines: [1084, 1084]
+  quote: par le tunnel déjà monté et ne déclenche aucune résolution DNS. Si elle est
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: L'adresse du `release` ne déclenche aucune résolution DNS.
+  refs: []
+  obligations: [VIE-04]
+- id: C-07.5-09
+  section: '7.5'
+  lines: [1084, 1087]
+  quote: 'trafic, Orion n''essaie jamais le port QUIC public en repli : il démonte'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Si l'adresse est absente, hors des `AllowedIPs`, ou si le tunnel ne transporte déjà plus de trafic, Orion n'essaie jamais le port QUIC public en repli.
+  refs: ['12.4']
+  obligations: [VIE-04, VIE-01]
+- id: C-07.5-10
+  section: '7.5'
+  lines: [1086, 1087]
+  quote: 'trafic, Orion n''essaie jamais le port QUIC public en repli : il démonte'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Dans ces cas, Orion démonte l'adaptateur et laisse la récupération de §12.4 agir.
+  refs: ['12.4']
+  obligations: [VIE-05]
+- id: C-07.5-11
+  section: '7.5'
+  lines: [1089, 1089]
+  quote: 'Le corps, borné à 32 Kio avant désérialisation, est :'
+  kind: parameter
+  modality: must
+  actor: both
+  summary: Le corps du `release` est borné à 32 Kio avant désérialisation.
+  refs: []
+  obligations: [OBS-04, FIL-01]
+- id: C-07.5-12
+  section: '7.5'
+  lines: [1091, 1101]
+  quote: AuthenticatedPskRelease {
+  kind: format
+  modality: is
+  actor: orion
+  summary: '`AuthenticatedPskRelease` contient `release` (`protocol_version`, `installed_transaction_id`, `client_wg_public_key`, `gateway_wg_public_key`), `certificate` et `ml_dsa_87_signature`.'
+  refs: []
+  obligations: [VIE-04, FIL-01]
+- id: C-07.5-13
+  section: '7.5'
+  lines: [1104, 1105]
+  quote: Le tunnel fournit déjà chiffrement, anti-rejeu réseau et authentification de la
+  kind: assumption
+  modality: is
+  actor: both
+  summary: Le tunnel WireGuard fournit déjà chiffrement, anti-rejeu réseau et authentification de la clé WireGuard.
+  refs: []
+  obligations: [VIE-04]
+  note: Hypothèse sur WireGuard utilisée pour justifier l'absence de challenge et d'horodatage dans le `release`.
+- id: C-07.5-14
+  section: '7.5'
+  lines: [1105, 1105]
+  quote: 'clé WireGuard. L''API applique `require_peer` avant la vérification ML-DSA : elle'
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: L'API applique `require_peer` avant la vérification ML-DSA.
+  refs: []
+  obligations: [VIE-04]
+- id: C-07.5-15
+  section: '7.5'
+  lines: [1105, 1107]
+  quote: résout l'adresse source réelle vers l'unique VIP `/32` admise, sans consulter
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: L'API résout l'adresse source réelle vers l'unique VIP `/32` admise, sans consulter aucun header proxy, puis obtient la clé WireGuard de ce pair.
+  refs: []
+  obligations: [VIE-04, IDE-02]
+  note: '''/32'' seul ici ; 7.6 cite ''/32 IPv4 ou /128 IPv6'' pour les connexions de tunnel.'
+- id: C-07.5-44
+  section: '7.5'
+  lines: [1105, 1110]
+  quote: 'clé WireGuard. L''API applique `require_peer` avant la vérification ML-DSA : elle'
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: 'Ordre des vérifications du `release` : `require_peer` (source réelle résolue vers l''unique VIP `/32` admise, puis clé WireGuard de ce pair), comparaison de `client_wg_public_key` du corps à ce pair, comparaison de la clé gateway à l''identité locale, enfin certificat PQ, son empreinte admise et signature.'
+  refs: []
+  obligations: [VIE-04, IDE-02]
+  note: ajoutée après revue B03
+- id: C-07.5-16
+  section: '7.5'
+  lines: [1107, 1109]
+  quote: '`client_wg_public_key` du corps est comparée à ce pair ; elle ne sert jamais de'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La clé `client_wg_public_key` du corps est comparée au pair résolu depuis la source.
+  refs: []
+  obligations: [VIE-04, IDE-02]
+- id: C-07.5-45
+  section: '7.5'
+  lines: [1108, 1109]
+  quote: '`client_wg_public_key` du corps est comparée à ce pair ; elle ne sert jamais de'
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: La clé `client_wg_public_key` du corps ne sert jamais de clé de recherche.
+  refs: []
+  obligations: [VIE-04, IDE-02]
+  note: ajoutée après revue B03
+- id: C-07.5-17
+  section: '7.5'
+  lines: [1109, 1109]
+  quote: clé de recherche. La clé gateway est comparée à l'identité locale. Enfin, le
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La clé gateway du corps est comparée à l'identité locale.
+  refs: []
+  obligations: [VIE-04]
+- id: C-07.5-18
+  section: '7.5'
+  lines: [1109, 1110]
+  quote: certificat PQ, son empreinte admise et la signature sont vérifiés. Le retrait
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Enfin, le certificat PQ, son empreinte admise et la signature sont vérifiés.
+  refs: []
+  obligations: [VIE-04, IDE-04]
+- id: C-07.5-19
+  section: '7.5'
+  lines: [1110, 1112]
+  quote: prouver l'identité de négociation sur un second canal public.
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le retrait engage les clés WireGuard et ML-DSA du client au lieu de seulement prouver l'identité de négociation sur un second canal public.
+  refs: []
+  obligations: [VIE-04]
+- id: C-07.5-20
+  section: '7.5'
+  lines: [1114, 1114]
+  quote: Il n'y a ni `server_challenge`, ni horodatage. WireGuard rejette les paquets
+  kind: definition
+  modality: is
+  actor: orion
+  summary: Le `release` ne contient ni `server_challenge`, ni horodatage.
+  refs: []
+  obligations: [VIE-04, FRA-03]
+- id: C-07.5-21
+  section: '7.5'
+  lines: [1114, 1116]
+  quote: réseau rejoués ; au niveau applicatif, `installed_transaction_id` rend une
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: WireGuard rejette les paquets réseau rejoués ; au niveau applicatif, `installed_transaction_id` rend une ancienne commande inoffensive.
+  refs: []
+  obligations: [VIE-04, FRA-03]
+  note: 'Pas de borne temporelle sur la commande : la protection repose sur l''identifiant de transaction.'
+- id: C-07.5-22
+  section: '7.5'
+  lines: [1116, 1117]
+  quote: identifiant est le propriétaire `committed` courant. Un identifiant ancien, un
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway ne retire le slot que si `installed_transaction_id` est le propriétaire `committed` courant.
+  refs: []
+  obligations: [VIE-04, ETAT-07]
+- id: C-07.5-23
+  section: '7.5'
+  lines: [1117, 1119]
+  quote: slot vide ou `configured_static`, et une commande arrivée pendant `preparing`
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Un identifiant ancien, un slot vide ou `configured_static`, et une commande arrivée pendant `preparing` sont le même no-op idempotent.
+  refs: []
+  obligations: [VIE-04, OBS-02]
+- id: C-07.5-24
+  section: '7.5'
+  lines: [1119, 1121]
+  quote: de sa garde de rollback et de la fermeture de sa connexion QUIC, pas d'un
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: L'abandon d'une transaction `preparing` relève de sa garde de rollback et de la fermeture de sa connexion QUIC, pas d'un second message.
+  refs: []
+  obligations: [ETAT-05]
+- id: C-07.5-25
+  section: '7.5'
+  lines: [1123, 1123]
+  quote: Le traitement prend le sérialiseur générationnel du pair défini au §11.1 et
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le traitement du `release` prend le sérialiseur générationnel du pair défini au §11.1.
+  refs: ['11.1']
+  obligations: [VIE-04, ETAT-01]
+- id: C-07.5-26
+  section: '7.5'
+  lines: [1124, 1125]
+  quote: respecte l'ordre « plan de données d'abord, état ensuite ». La réponse HTTP est
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: Le traitement du `release` respecte l'ordre « plan de données d'abord, état ensuite ».
+  refs: []
+  obligations: [VIE-04]
+- id: C-07.5-27
+  section: '7.5'
+  lines: [1124, 1126]
+  quote: un `204 No Content` uniforme, émis seulement après le traitement, mais Orion ne
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La réponse HTTP est un `204 No Content` uniforme, émis seulement après le traitement.
+  refs: []
+  obligations: [OBS-02, VIE-04]
+- id: C-07.5-28
+  section: '7.5'
+  lines: [1125, 1127]
+  quote: intransportable sur la session WireGuard qui vient de porter la requête. Il
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: 'Orion ne fonde aucune décision sur la réponse HTTP du `release` : changer le PSK peut rendre la réponse intransportable sur la session WireGuard qui vient de porter la requête.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-07.5-29
+  section: '7.5'
+  lines: [1127, 1128]
+  quote: attend au plus deux secondes, journalise « demandé » si la réponse se perd, puis
+  kind: parameter
+  modality: must
+  actor: orion
+  summary: Orion attend au plus deux secondes la réponse du `release`.
+  refs: []
+  obligations: [VIE-05]
+  note: Seule borne de durée d'attente du `release` ; absente du tableau 4.5.
+- id: C-07.5-30
+  section: '7.5'
+  lines: [1128, 1128]
+  quote: attend au plus deux secondes, journalise « demandé » si la réponse se perd, puis
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion journalise « demandé » si la réponse se perd.
+  refs: []
+  obligations: [VIE-05, CLE-05]
+- id: C-07.5-31
+  section: '7.5'
+  lines: [1128, 1129]
+  quote: zéroïse sa copie et démonte l'adaptateur dans tous les cas. La gateway
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Orion zéroïse sa copie et démonte l'adaptateur dans tous les cas.
+  refs: []
+  obligations: [VIE-05, CLE-05]
+- id: C-07.5-32
+  section: '7.5'
+  lines: [1129, 1130]
+  quote: journalise seule le retrait effectivement appliqué.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: La gateway journalise seule le retrait effectivement appliqué.
+  refs: []
+  obligations: [VIE-04, CLE-05]
+- id: C-07.5-33
+  section: '7.5'
+  lines: [1132, 1132]
+  quote: 'Les statuts HTTP sont bornés et ne révèlent jamais l''état du slot :'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Les statuts HTTP du `release` sont bornés et ne révèlent jamais l'état du slot.
+  refs: []
+  obligations: [OBS-02]
+- id: C-07.5-34
+  section: '7.5'
+  lines: [1136, 1136]
+  quote: '| `204` | commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `204` : commande authentifiée, qu''elle ait retiré le propriétaire courant ou produit un no-op.'
+  refs: []
+  obligations: [OBS-02]
+- id: C-07.5-35
+  section: '7.5'
+  lines: [1137, 1137]
+  quote: '| `400` | JSON ou version de protocole invalide |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `400` : JSON ou version de protocole invalide.'
+  refs: []
+  obligations: [OBS-02, FIL-01]
+- id: C-07.5-36
+  section: '7.5'
+  lines: [1138, 1138]
+  quote: '| `401` | source non résolue vers un pair admis |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `401` : source non résolue vers un pair admis.'
+  refs: []
+  obligations: [OBS-02, IDE-02]
+  note: 'Le statut 401 distingue ''source non admise'' de 403 : écart possible avec l''uniformité visée ; comparer à la ligne 1132.'
+- id: C-07.5-37
+  section: '7.5'
+  lines: [1139, 1139]
+  quote: '| `403` | identité du corps, certificat ou signature refusés |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `403` : identité du corps, certificat ou signature refusés.'
+  refs: []
+  obligations: [OBS-02]
+- id: C-07.5-38
+  section: '7.5'
+  lines: [1140, 1140]
+  quote: '| `413` | corps supérieur à 32 Kio |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `413` : corps supérieur à 32 Kio.'
+  refs: []
+  obligations: [OBS-02, OBS-04]
+- id: C-07.5-39
+  section: '7.5'
+  lines: [1141, 1141]
+  quote: '| `415` | mutation sans `Content-Type: application/json` |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `415` : mutation sans `Content-Type: application/json`.'
+  refs: []
+  obligations: [OBS-02]
+- id: C-07.5-40
+  section: '7.5'
+  lines: [1142, 1142]
+  quote: '| `500` | écriture du plan de données ou transition interne échouée |'
+  kind: error
+  modality: is
+  actor: gateway
+  summary: 'Statut `500` : écriture du plan de données ou transition interne échouée.'
+  refs: []
+  obligations: [OBS-02]
+  note: '`500` révèle un échec d''écriture/transition, ce qui peut contraster avec ''ne révèlent jamais l''état du slot''.'
+- id: C-07.5-41
+  section: '7.5'
+  lines: [1144, 1146]
+  quote: Le `release` reste donc **best-effort**. Un poste qui s'éteint brutalement, un
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Le `release` reste best-effort : un poste qui s''éteint brutalement, un réseau qui tombe ou un processus tué n''en envoient aucun.'
+  refs: []
+  obligations: [VIE-05]
+- id: C-07.5-42
+  section: '7.5'
+  lines: [1145, 1148]
+  quote: posé jusqu'à sa récupération par vieillissement du handshake, son remplacement,
+  kind: state
+  modality: is
+  actor: gateway
+  summary: Sans `release`, le PSK reste posé jusqu'à sa récupération par vieillissement du handshake, son remplacement, sa révocation ou son échéance.
+  refs: ['12.4']
+  obligations: [VIE-05, VIE-06]
+- id: C-07.6-01
+  section: '7.6'
+  lines: [1152, 1155]
+  quote: 'inchangée** (challenge, requête signée, réponse, confirmation, commit) : mêmes'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: 'Le renouvellement d''un PSK `ml_kem` déjà committé rejoue la transaction v5 inchangée (challenge, requête signée, réponse, confirmation, commit) : mêmes messages, mêmes transcriptions signées, même ALPN ; seul le chemin réseau diffère de la première négociation.'
+  refs: []
+  obligations: [VIE-01, VIE-02, VIE-08]
+- id: C-07.6-02
+  section: '7.6'
+  lines: [1157, 1157]
+  quote: '- **Adresse.** Orion s''adresse à `<hôte de heliosd_url>:<port de négociation>`.'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'Adresse : Orion s''adresse à `<hôte de heliosd_url>:<port de négociation>`.'
+  refs: []
+  obligations: [VIE-01]
+- id: C-07.6-03
+  section: '7.6'
+  lines: [1158, 1159]
+  quote: adresse littérale comprise dans les `AllowedIPs`, aucune résolution DNS. Le
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: 'L''hôte du renouvellement est validé comme pour le `release` du §7.5 : adresse littérale comprise dans les `AllowedIPs`, aucune résolution DNS.'
+  refs: ['7.5']
+  obligations: [VIE-01]
+- id: C-07.6-04
+  section: '7.6'
+  lines: [1160, 1161]
+  quote: '  port est celui de l''endpoint de négociation du profil ; `server_name` et tous'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Le port est celui de l'endpoint de négociation du profil ; `server_name` et tous les épinglages restent ceux du profil.
+  refs: []
+  obligations: [VIE-01, IDE-01]
+- id: C-07.6-05
+  section: '7.6'
+  lines: [1162, 1162]
+  quote: '- **Socket.** La socket QUIC est liée à la VIP du client. La socket de la'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: La socket QUIC du renouvellement est liée à la VIP du client.
+  refs: []
+  obligations: [VIE-01]
+- id: C-07.6-22
+  section: '7.6'
+  lines: [1162, 1163]
+  quote: première négociation, épinglée hors du tunnel, ne peut pas servir ici. Sans
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: La socket de la première négociation, épinglée hors du tunnel, ne peut pas servir au renouvellement.
+  refs: []
+  obligations: [VIE-01]
+  note: ajoutée après revue B03
+- id: C-07.6-06
+  section: '7.6'
+  lines: [1164, 1165]
+  quote: '  `heliosd_url` valide, aucun renouvellement n''est tenté : l''échéance mène au'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Sans `heliosd_url` valide, aucun renouvellement n'est tenté.
+  refs: []
+  obligations: [VIE-01, VIE-03]
+- id: C-07.6-24
+  section: '7.6'
+  lines: [1164, 1165]
+  quote: '  `heliosd_url` valide, aucun renouvellement n''est tenté : l''échéance mène au'
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Sans `heliosd_url` valide, l'échéance mène au chemin de reconnexion existant.
+  refs: []
+  obligations: [VIE-01, VIE-03]
+  note: ajoutée après revue B03
+- id: C-07.6-07
+  section: '7.6'
+  lines: [1166, 1167]
+  quote: '- **Classement par la gateway.** Une connexion dont l''adresse source est la VIP'
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: 'Classement par la gateway : une connexion dont l''adresse source est la VIP d''un pair admis (`/32` IPv4 ou `/128` IPv6) est une connexion de tunnel.'
+  refs: []
+  obligations: [VIE-01]
+- id: C-07.6-08
+  section: '7.6'
+  lines: [1167, 1169]
+  quote: résolu depuis l'état de confiance (la clé WireGuard de la requête ne sert
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Une connexion de tunnel n'est acceptée que si le pair de cette VIP est exactement celui que mTLS a résolu depuis l'état de confiance.
+  refs: []
+  obligations: [VIE-01, IDE-02]
+- id: C-07.6-23
+  section: '7.6'
+  lines: [1169, 1170]
+  quote: résolu depuis l'état de confiance (la clé WireGuard de la requête ne sert
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: Pour la connexion de tunnel, la clé WireGuard de la requête ne sert jamais de clé de recherche.
+  refs: []
+  obligations: [IDE-02, VIE-01]
+  note: ajoutée après revue B03
+- id: C-07.6-09
+  section: '7.6'
+  lines: [1170, 1171]
+  quote: '  jamais de clé de recherche), si son slot est **committé en `ml_kem`**, et si'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Une connexion de tunnel n'est acceptée que si le slot du pair est committé en `ml_kem`, et si le mode demandé est `ml_kem`.
+  refs: []
+  obligations: [VIE-01, ETAT-09]
+- id: C-07.6-10
+  section: '7.6'
+  lines: [1171, 1172]
+  quote: '  le mode demandé est `ml_kem`. Tout autre cas reçoit l''erreur publique'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Tout autre cas reçoit l'erreur publique générique du §5.3, sans rien révéler de l'admission.
+  refs: ['5.3']
+  obligations: [VIE-01, OBS-01]
+  note: '''Erreur publique générique'' : le code précis (`rejected` ?) n''est pas nommé ici.'
+- id: C-07.6-11
+  section: '7.6'
+  lines: [1173, 1174]
+  quote: Le chemin dans le tunnel ne peut donc ni amorcer un premier PSK ni abaisser le
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: Le chemin dans le tunnel ne peut ni amorcer un premier PSK ni abaisser le mode.
+  refs: ['14']
+  obligations: [VIE-01, ETAT-09]
+- id: C-07.6-12
+  section: '7.6'
+  lines: [1174, 1174]
+  quote: mode ; le plancher du [§14](#14-plancher-anti-downgrade) est vérifié comme
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le plancher du §14 est vérifié comme ailleurs.
+  refs: ['14']
+  obligations: [VIE-01, ETAT-09]
+- id: C-07.6-13
+  section: '7.6'
+  lines: [1175, 1176]
+  quote: 'ailleurs. Une source usurpée depuis le WAN n''aboutit pas : la réponse part'
+  kind: security-claim
+  modality: is
+  actor: gateway
+  summary: 'Une source usurpée depuis le WAN n''aboutit pas : la réponse part dans le tunnel vers le vrai pair.'
+  refs: []
+  obligations: [VIE-01]
+- id: C-07.6-14
+  section: '7.6'
+  lines: [1177, 1179]
+  quote: '- **Aucun repli vers le port public.** Un renouvellement qui échoue est retenté'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: 'Aucun repli vers le port public : un renouvellement qui échoue est retenté dans le tunnel ; il n''emprunte jamais le port public, réservé à l''établissement initial et à la reconnexion.'
+  refs: []
+  obligations: [VIE-01, VIE-07]
+  note: 'La borne du nombre de reprises n''est pas donnée ici (2.2 : trois tentatives pour la renégociation automatique).'
+- id: C-07.6-15
+  section: '7.6'
+  lines: [1180, 1182]
+  quote: '- **Pare-feu.** Le port de négociation est ouvert en entrée (et la sortie'
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: 'Pare-feu : le port de négociation est ouvert en entrée (et la sortie correspondante) sur chaque interface WAN et sur `wg_iface`, nulle part ailleurs.'
+  refs: []
+  obligations: [OBS-05]
+  note: Le §1 présente le port comme 'public' ; ouverture additionnelle sur `wg_iface`.
+- id: C-07.6-16
+  section: '7.6'
+  lines: [1182, 1182]
+  quote: ailleurs. Le ruleset reste construit en entier puis appliqué atomiquement.
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le ruleset de pare-feu reste construit en entier puis appliqué atomiquement.
+  refs: []
+  obligations: [OBS-05]
+- id: C-07.6-17
+  section: '7.6'
+  lines: [1184, 1186]
+  quote: La transaction, la réservation de génération, le slot `preparing` et le
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'La transaction, la réservation de génération, le slot `preparing` et le rollback sont ceux du §11 : le remplacement d''un slot committé y est déjà défini.'
+  refs: ['11']
+  obligations: [VIE-02, ETAT-01]
+- id: C-07.6-18
+  section: '7.6'
+  lines: [1186, 1188]
+  quote: micro-coupure du [§12.3](#123-politique-de-renouvellement) grâce à son délai
+  kind: definition
+  modality: is
+  actor: both
+  summary: La connexion QUIC du renouvellement traverse la micro-coupure du §12.3 grâce à son délai d'inactivité de 50 s.
+  refs: ['12.3']
+  obligations: [VIE-03, VIE-09]
+- id: C-07.6-21
+  section: '7.6'
+  lines: [1187, 1188]
+  quote: micro-coupure du [§12.3](#123-politique-de-renouvellement) grâce à son délai
+  kind: requirement
+  modality: must
+  actor: both
+  summary: La connexion QUIC du renouvellement se ferme après le commit.
+  refs: ['12.3']
+  obligations: [VIE-03]
+  note: ajoutée après revue B03
+- id: C-07.6-19
+  section: '7.6'
+  lines: [1190, 1191]
+  quote: Le budget par identité du [§4.5](#45-délais-et-limites) s'applique comme sur le
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le budget par identité du §4.5 s'applique comme sur le port public.
+  refs: ['4.5']
+  obligations: [OBS-03]
+- id: C-07.6-20
+  section: '7.6'
+  lines: [1191, 1193]
+  quote: réinitialisation du pair, et la règle de pare-feu réelle sur `wg_iface`, ne sont
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Le comportement du noyau et de WireGuard-NT face à la réinitialisation du pair, et la règle de pare-feu réelle sur `wg_iface`, ne sont pas mesurés : ils relèvent du §20.2.'
+  refs: ['20.2']
+  obligations: [VIE-09, OBS-05]
+- id: C-08-01
+  section: '8'
+  lines: [1199, 1199]
+  quote: '| TLS 1.3 mTLS | authentifier le canal et chiffrer le transport |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche TLS 1.3 mTLS : authentifier le canal et chiffrer le transport.'
+  refs: []
+  obligations: [IDE-01]
+- id: C-08-02
+  section: '8'
+  lines: [1200, 1200]
+  quote: '| certificat PQ | lier une clé ML-DSA-87 à une clé WireGuard |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche certificat PQ : lier une clé ML-DSA-87 à une clé WireGuard.'
+  refs: []
+  obligations: [IDE-04]
+- id: C-08-03
+  section: '8'
+  lines: [1201, 1201]
+  quote: '| signature requête | authentifier le choix, le matériel client et **la gateway visée** |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche signature requête : authentifier le choix, le matériel client et la gateway visée.'
+  refs: []
+  obligations: [AUT-01]
+- id: C-08-04
+  section: '8'
+  lines: [1202, 1202]
+  quote: '| signature réponse | authentifier le ciphertext et le résultat gateway |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche signature réponse : authentifier le ciphertext et le résultat gateway.'
+  refs: []
+  obligations: [AUT-01]
+- id: C-08-05
+  section: '8'
+  lines: [1203, 1203]
+  quote: '| signature confirmation | autoriser le commit de la transaction `preparing` |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche signature confirmation : autoriser le commit de la transaction `preparing`.'
+  refs: []
+  obligations: [AUT-02]
+- id: C-08-06
+  section: '8'
+  lines: [1204, 1204]
+  quote: '| signature commit | authentifier l''accusé final |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche signature commit : authentifier l''accusé final.'
+  refs: []
+  obligations: [AUT-02]
+- id: C-08-07
+  section: '8'
+  lines: [1205, 1205]
+  quote: '| transport WireGuard du `release` | prouver que la commande vient du pair dont la VIP est admise |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche transport WireGuard du `release` : prouver que la commande vient du pair dont la VIP est admise.'
+  refs: []
+  obligations: [VIE-04]
+- id: C-08-08
+  section: '8'
+  lines: [1206, 1206]
+  quote: '| signature du `release` | lier le retrait à l''identité PQ cliente, au propriétaire du slot et à la gateway visée |'
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Couche signature du `release` : lier le retrait à l''identité PQ cliente, au propriétaire du slot et à la gateway visée.'
+  refs: []
+  obligations: [VIE-04]
+- id: C-08-09
+  section: '8'
+  lines: [1208, 1208]
+  quote: Les signatures ML-DSA utilisent une sérialisation binaire dédiée. Le JSON ne
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les signatures ML-DSA utilisent une sérialisation binaire dédiée.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-32
+  section: '8'
+  lines: [1208, 1209]
+  quote: sert jamais de message signé.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le JSON ne sert jamais de message signé.
+  refs: []
+  obligations: [FIL-02]
+  note: ajoutée après revue B03
+- id: C-08-10
+  section: '8'
+  lines: [1211, 1211]
+  quote: Elles emploient **ML-DSA pur** de FIPS 204, jamais HashML-DSA. Le paramètre
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les signatures emploient ML-DSA pur de FIPS 204.
+  refs: []
+  obligations: [FIL-02, IDE-04]
+- id: C-08-11
+  section: '8'
+  lines: [1211, 1213]
+  quote: externe `ctx` est non vide et vaut exactement le domaine ASCII du type, sans
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le paramètre externe `ctx` est non vide et vaut exactement le domaine ASCII du type, sans NUL final, normalisation ni encodage de longueur.
+  refs: []
+  obligations: [FIL-02, IDE-04]
+- id: C-08-33
+  section: '8'
+  lines: [1211, 1211]
+  quote: Elles emploient **ML-DSA pur** de FIPS 204, jamais HashML-DSA. Le paramètre
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Les signatures n'emploient jamais HashML-DSA.
+  refs: []
+  obligations: [FIL-02, IDE-04]
+  note: ajoutée après revue B03
+- id: C-08-12
+  section: '8'
+  lines: [1217, 1217]
+  quote: '| certificat PQ v2 | `helios-key-negotiation-pq-certificate-v2` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` du certificat PQ v2 : `helios-key-negotiation-pq-certificate-v2`.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-13
+  section: '8'
+  lines: [1218, 1218]
+  quote: '| requête v5 | `helios-key-negotiation-pq-request-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` de la requête v5 : `helios-key-negotiation-pq-request-v5`.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-14
+  section: '8'
+  lines: [1219, 1219]
+  quote: '| réponse v5 | `helios-key-negotiation-pq-response-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` de la réponse v5 : `helios-key-negotiation-pq-response-v5`.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-15
+  section: '8'
+  lines: [1220, 1220]
+  quote: '| confirmation v5 | `helios-key-negotiation-pq-confirmation-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` de la confirmation v5 : `helios-key-negotiation-pq-confirmation-v5`.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-16
+  section: '8'
+  lines: [1221, 1221]
+  quote: '| commit v5 | `helios-key-negotiation-pq-commit-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` du commit v5 : `helios-key-negotiation-pq-commit-v5`.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-17
+  section: '8'
+  lines: [1222, 1222]
+  quote: '| libération in-tunnel v5 | `helios-key-negotiation-pq-in-tunnel-release-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` de la libération in-tunnel v5 : `helios-key-negotiation-pq-in-tunnel-release-v5`.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-18
+  section: '8'
+  lines: [1223, 1223]
+  quote: '| invitation d''enrôlement v5 | `helios-key-negotiation-enrollment-invitation-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` de l''invitation d''enrôlement v5 : `helios-key-negotiation-enrollment-invitation-v5`.'
+  refs: []
+  obligations: [FIL-02, ENR-02]
+- id: C-08-19
+  section: '8'
+  lines: [1224, 1224]
+  quote: '| demande d''enrôlement v5 | `helios-key-negotiation-enrollment-request-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` de la demande d''enrôlement v5 : `helios-key-negotiation-enrollment-request-v5`.'
+  refs: []
+  obligations: [FIL-02, ENR-03]
+- id: C-08-20
+  section: '8'
+  lines: [1225, 1225]
+  quote: '| document `.orion` v5 | `helios-key-negotiation-orion-document-v5` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`ctx` du document `.orion` v5 : `helios-key-negotiation-orion-document-v5`.'
+  refs: []
+  obligations: [FIL-02, ENR-06]
+- id: C-08-21
+  section: '8'
+  lines: [1227, 1228]
+  quote: 'Le message `M` conserve ce même domaine comme préfixe : `ctx` et le préfixe'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le message `M` conserve ce même domaine comme préfixe ; `ctx` et le préfixe interne sont deux contrôles distincts.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-22
+  section: '8'
+  lines: [1228, 1230]
+  quote: emploient le même contexte quelle que soit la clé signataire, notamment
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les deux signatures d'un même type emploient le même contexte quelle que soit la clé signataire, notamment lorsque `CA-PQ` émet un certificat.
+  refs: []
+  obligations: [FIL-02, IDE-04]
+- id: C-08-23
+  section: '8'
+  lines: [1230, 1231]
+  quote: lorsque `CA-PQ` émet un certificat. Un `ctx` vide, celui d'un autre type ou une
+  kind: error
+  modality: must
+  actor: both
+  summary: Un `ctx` vide, celui d'un autre type ou une signature HashML-DSA sont refusés.
+  refs: []
+  obligations: [FIL-02, IDE-04]
+- id: C-08-24
+  section: '8'
+  lines: [1231, 1232]
+  quote: contexte externe est non conforme ; préfixer seulement `M` ne l'émule pas.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Une bibliothèque qui ne sait pas passer le contexte externe est non conforme ; préfixer seulement `M` ne l'émule pas.
+  refs: []
+  obligations: [FIL-02, CLE-06]
+- id: C-08-25
+  section: '8'
+  lines: [1234, 1234]
+  quote: Les entiers sont big-endian. Les champs de longueur sont des `u32`. Un champ
+  kind: format
+  modality: is
+  actor: both
+  summary: Les entiers sont big-endian ; les champs de longueur sont des `u32`.
+  refs: []
+  obligations: [FIL-02]
+  note: 'Exception : la longueur de `SN` dans HKDF est `u16` (10.2, ligne 1500) ; hors sérialisation signée.'
+- id: C-08-26
+  section: '8'
+  lines: [1234, 1239]
+  quote: 'optionnel est encodé par :'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Un champ optionnel est encodé : `0` si absent, `1 || len:u32 || bytes` si présent.'
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-27
+  section: '8'
+  lines: [1242, 1243]
+  quote: Les chaînes sont les octets UTF-8 de leur représentation canonique définie au
+  kind: format
+  modality: is
+  actor: both
+  summary: Les chaînes sont les octets UTF-8 de leur représentation canonique définie au §4.1.
+  refs: ['4.1']
+  obligations: [FIL-02]
+- id: C-08-28
+  section: '8'
+  lines: [1243, 1245]
+  quote: '§4.1. Une clé WireGuard ou une empreinte est décodée avant sérialisation : elle'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Une clé WireGuard ou une empreinte est décodée avant sérialisation : elle occupe toujours 32 octets, sans longueur ni texte base64/hexadécimal dans le message signé.'
+  refs: ['4.1']
+  obligations: [FIL-02]
+- id: C-08-29
+  section: '8'
+  lines: [1244, 1245]
+  quote: message signé. L'engagement HMAC hexadécimal est lui aussi décodé en 32 octets
+  kind: format
+  modality: is
+  actor: both
+  summary: L'engagement HMAC hexadécimal est décodé en 32 octets dans `optional(static_psk_commitment)`.
+  refs: []
+  obligations: [FIL-02, CLE-03]
+- id: C-08-30
+  section: '8'
+  lines: [1246, 1248]
+  quote: préfixe `len` reste présent pour rendre tout changement de paramètres
+  kind: format
+  modality: is
+  actor: both
+  summary: Les clés et signatures PQ ont leur longueur normative ; le préfixe `len` reste présent pour rendre tout changement de paramètres incompatible par construction.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08-31
+  section: '8'
+  lines: [1249, 1251]
+  quote: les nombres hors type et toute représentation non canonique avant de produire
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Un parseur refuse les membres JSON dupliqués, les nombres hors type et toute représentation non canonique avant de produire les octets signés.
+  refs: []
+  obligations: [FIL-01, FIL-02]
+- id: C-08.1-01
+  section: '8.1'
+  lines: [1255, 1266]
+  quote: '|| len(ml_dsa_87_public_key):u32 || ml_dsa_87_public_key'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Octets signés du certificat : `PQ_CERTIFICATE_DOMAIN || version:u16 || serial:16 || role:u8 || len(subject):u32 || subject || len(issuer):u32 || issuer || wireguard_public_key:32 || len(ml_dsa_87_public_key):u32 || ml_dsa_87_public_key || not_before_unix:u64 || not_after_unix:u64`.'
+  refs: []
+  obligations: [IDE-04, FIL-02]
+  note: L'encodage numérique du champ `role` (u8) n'est pas défini dans cette section.
+- id: C-08.1-02
+  section: '8.1'
+  lines: [1268, 1268]
+  quote: Le domaine vaut `helios-key-negotiation-pq-certificate-v2`.
+  kind: parameter
+  modality: is
+  actor: both
+  summary: Le domaine du certificat vaut `helios-key-negotiation-pq-certificate-v2`.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08.1-03
+  section: '8.1'
+  lines: [1270, 1272]
+  quote: Le domaine change avec l'algorithme. Un certificat v1 ML-DSA-65 et un certificat
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Le domaine change avec l''algorithme : un certificat v1 ML-DSA-65 et un certificat v2 ML-DSA-87 ne peuvent pas produire le même message signé, même par accident de sérialisation.'
+  refs: []
+  obligations: [FIL-02, IDE-04]
+- id: C-08.2-01
+  section: '8.2'
+  lines: [1276, 1291]
+  quote: '|| optional(static_psk_commitment)'
+  kind: format
+  modality: is
+  actor: orion
+  summary: 'Octets signés de la requête : `PQ_REQUEST_DOMAIN || protocol_version:u16 || server_challenge:32 || transaction_id:16 || mode:u8 || client_wg_public_key:32 || gateway_wg_public_key:32 || len(server_name):u32 || server_name || gateway_certificate_fingerprint:32 || client_nonce:16 || timestamp_unix:u64 || optional(kem_public_key) || optional(static_psk_commitment) || certificate_fingerprint:32`.'
+  refs: []
+  obligations: [AUT-01, FIL-02]
+  note: '`mode:u8` : l''encodage est celui de `mode_security_level` (10.2) d''après 1486-1487 ; non répété ici.'
+- id: C-08.2-02
+  section: '8.2'
+  lines: [1293, 1293]
+  quote: Le domaine vaut `helios-key-negotiation-pq-request-v5`.
+  kind: parameter
+  modality: is
+  actor: orion
+  summary: Le domaine de la requête vaut `helios-key-negotiation-pq-request-v5`.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08.2-03
+  section: '8.2'
+  lines: [1295, 1298]
+  quote: 'La signature couvre donc, en une seule structure : l''autorisation (challenge),'
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: La signature de la requête couvre, en une seule structure, l'autorisation (challenge), la destination (gateway attendue), la transaction, le mode, le matériel du mode, l'identité WireGuard du client et son certificat ; aucun de ces éléments ne peut être déplacé d'une requête à l'autre.
+  refs: []
+  obligations: [AUT-01, FRA-03]
+- id: C-08.3-01
+  section: '8.3'
+  lines: [1302, 1315]
+  quote: '|| optional(kem_ciphertext)'
+  kind: format
+  modality: is
+  actor: gateway
+  summary: 'Octets signés de la réponse : `PQ_RESPONSE_DOMAIN || protocol_version:u16 || transaction_id:16 || server_challenge:32 || selected_mode:u8 || gateway_wg_public_key:32 || client_wg_public_key:32 || gateway_nonce:16 || optional(kem_ciphertext) || confirmation_timeout_secs:u32 || psk_lifetime_secs:u32 || certificate_fingerprint:32`.'
+  refs: []
+  obligations: [AUT-01, FIL-02]
+  note: Le `server_name` de la gateway n'entre pas dans les octets signés de la réponse (il entre dans la requête).
+- id: C-08.3-02
+  section: '8.3'
+  lines: [1317, 1317]
+  quote: Le domaine vaut `helios-key-negotiation-pq-response-v5`.
+  kind: parameter
+  modality: is
+  actor: gateway
+  summary: Le domaine de la réponse vaut `helios-key-negotiation-pq-response-v5`.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08.4-01
+  section: '8.4'
+  lines: [1321, 1328]
+  quote: 'La confirmation est signée sur :'
+  kind: format
+  modality: is
+  actor: orion
+  summary: 'Octets signés de la confirmation : `PQ_CONFIRMATION_DOMAIN || protocol_version:u16 || server_challenge:32 || transaction_id:16`.'
+  refs: []
+  obligations: [AUT-02, FIL-02]
+  note: La confirmation et le commit ne signent ni les clés WireGuard, ni le mode ; le lien à ces éléments passe par `transaction_id` et `server_challenge`.
+- id: C-08.4-02
+  section: '8.4'
+  lines: [1330, 1330]
+  quote: Le domaine vaut `helios-key-negotiation-pq-confirmation-v5`.
+  kind: parameter
+  modality: is
+  actor: orion
+  summary: Le domaine de la confirmation vaut `helios-key-negotiation-pq-confirmation-v5`.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08.4-03
+  section: '8.4'
+  lines: [1332, 1333]
+  quote: Le commit est signé sur la même forme, avec le domaine
+  kind: format
+  modality: is
+  actor: gateway
+  summary: Le commit est signé sur la même forme que la confirmation, avec le domaine `helios-key-negotiation-pq-commit-v5`.
+  refs: []
+  obligations: [AUT-02, FIL-02]
+- id: C-08.4-04
+  section: '8.4'
+  lines: [1335, 1344]
+  quote: 'Le `release` dans le tunnel est signé sur :'
+  kind: format
+  modality: is
+  actor: orion
+  summary: 'Octets signés du `release` dans le tunnel : `PQ_IN_TUNNEL_RELEASE_DOMAIN || protocol_version:u16 || installed_transaction_id:16 || client_wg_public_key:32 || gateway_wg_public_key:32 || certificate_fingerprint:32`.'
+  refs: []
+  obligations: [VIE-04, FIL-02]
+- id: C-08.4-05
+  section: '8.4'
+  lines: [1346, 1346]
+  quote: Le domaine vaut `helios-key-negotiation-pq-in-tunnel-release-v5`. Il diffère du
+  kind: parameter
+  modality: is
+  actor: orion
+  summary: Le domaine du `release` vaut `helios-key-negotiation-pq-in-tunnel-release-v5`.
+  refs: []
+  obligations: [FIL-02]
+- id: C-08.4-06
+  section: '8.4'
+  lines: [1346, 1348]
+  quote: domaine du message QUIC retiré afin qu'aucune signature produite par l'ancien
+  kind: security-claim
+  modality: is
+  actor: orion
+  summary: Ce domaine diffère du domaine du message QUIC retiré, afin qu'aucune signature produite par l'ancien chemin ne soit valide sur l'API interne.
+  refs: []
+  obligations: [VIE-04, FIL-02]
+- id: C-08.4-07
+  section: '8.4'
+  lines: [1348, 1349]
+  quote: objet cryptographique et ne porte aucune signature.
+  kind: definition
+  modality: is
+  actor: gateway
+  summary: La réponse HTTP du `release` ne constitue pas un objet cryptographique et ne porte aucune signature.
+  refs: []
+  obligations: [VIE-04]
+- id: C-09-01
+  section: '9'
+  lines: [1353, 1353]
+  quote: La v5 ne définit que `static_psk` et `ml_kem`. La valeur historique de
+  kind: definition
+  modality: is
+  actor: both
+  summary: La v5 ne définit que `static_psk` et `ml_kem`.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-09-02
+  section: '9'
+  lines: [1353, 1354]
+  quote: '`classic` est réservée et refusée au décodage ; elle ne peut produire ni'
+  kind: error
+  modality: must
+  actor: both
+  summary: La valeur historique `classic` est réservée et refusée au décodage.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+- id: C-09-06
+  section: '9'
+  lines: [1354, 1355]
+  quote: '`classic` est réservée et refusée au décodage ; elle ne peut produire ni'
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: La valeur `classic` ne peut produire ni requête, ni valeur de plancher, ni slot vide.
+  refs: []
+  obligations: [ETAT-09, FIL-01]
+  note: ajoutée après revue B03
+- id: C-09-03
+  section: '9'
+  lines: [1357, 1359]
+  quote: Cette interdiction porte sur le **protocole de négociation**, pas sur Orion.
+  kind: definition
+  modality: is
+  actor: orion
+  summary: 'L''interdiction de `classic` porte sur le protocole de négociation, pas sur Orion : un profil Orion de type `classic` reste connectable à un hôte WireGuard non Helios par le backend WireGuard ordinaire.'
+  refs: []
+  obligations: [ETAT-09]
+- id: C-09-04
+  section: '9'
+  lines: [1359, 1361]
+  quote: présente ni certificat TLS/PQ de négociation, ne possède pas de plancher v5 et
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: Un profil `classic` n'ouvre pas de session QUIC, ne présente ni certificat TLS/PQ de négociation, ne possède pas de plancher v5 et ne passe jamais par ce parseur.
+  refs: []
+  obligations: [ETAT-09]
+- id: C-09-05
+  section: '9'
+  lines: [1361, 1362]
+  quote: 'mode v5 : il désigne l''absence volontaire de participation au protocole.'
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Le mot `classic` ne désigne pas un troisième mode v5 : il désigne l''absence volontaire de participation au protocole.'
+  refs: []
+  obligations: [ETAT-09]
+- id: C-09.1-01
+  section: '9.1'
+  lines: [1366, 1366]
+  quote: Le secret est fourni hors bande dans les deux configurations. Il ne circule
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le secret PSK statique est fourni hors bande dans les deux configurations.
+  refs: []
+  obligations: [CLE-05, CLE-03]
+  note: '''Les deux configurations'' : non définies ici (côté client et côté gateway, d''après le contexte).'
+- id: C-09.1-18
+  section: '9.1'
+  lines: [1366, 1367]
+  quote: jamais dans le protocole.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le secret PSK statique ne circule jamais dans le protocole.
+  refs: []
+  obligations: [CLE-05, CLE-03]
+  note: ajoutée après revue B03
+- id: C-09.1-02
+  section: '9.1'
+  lines: [1371, 1373]
+  quote: Un PSK statique est **exactement 32 octets** après décodage base64. Toute autre
+  kind: parameter
+  modality: must
+  actor: gateway
+  summary: Un PSK statique est exactement 32 octets après décodage base64 ; toute autre longueur est un refus au chargement de la configuration, pas au moment de la négociation.
+  refs: []
+  obligations: [CLE-03, FIL-01]
+- id: C-09.1-03
+  section: '9.1'
+  lines: [1373, 1373]
+  quote: 'négociation : une gateway dont un pair porte un PSK mal formé ne démarre pas.'
+  kind: error
+  modality: must
+  actor: gateway
+  summary: Une gateway dont un pair porte un PSK mal formé ne démarre pas.
+  refs: []
+  obligations: [CLE-03]
+  note: 'Se lit à comparer avec ''hot-reload'' (3.3) : le comportement au rechargement n''est pas dit.'
+- id: C-09.1-04
+  section: '9.1'
+  lines: [1375, 1378]
+  quote: cryptographiques, et toute valeur produite autrement que par le pipeline de
+  kind: prohibition
+  modality: must-not
+  actor: operator
+  summary: 'Sont explicitement interdits pour un PSK statique : mots de passe, phrases secrètes, UUID, horodatages, valeurs dérivées de données humaines, sorties de PRNG non cryptographiques, et toute valeur produite autrement que par le pipeline du §4.3.'
+  refs: ['4.3']
+  obligations: [CLE-03, CLE-04]
+- id: C-09.1-05
+  section: '9.1'
+  lines: [1378, 1380]
+  quote: vérifiables par le code — un PSK est 32 octets, quelle que soit leur origine.
+  kind: definition
+  modality: is
+  actor: n/a
+  summary: 'Ces interdictions ne sont pas toutes vérifiables par le code : un PSK est 32 octets, quelle que soit leur origine.'
+  refs: ['4.3']
+  obligations: [CLE-03, CLE-04]
+- id: C-09.1-06
+  section: '9.1'
+  lines: [1380, 1381]
+  quote: reste est une exigence de génération, portée par l'outillage qui produit le
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le code impose la longueur exacte et le format ; le reste est une exigence de génération, portée par l'outillage qui produit le PSK.
+  refs: []
+  obligations: [CLE-03, CLE-04]
+- id: C-09.1-19
+  section: '9.1'
+  lines: [1381, 1382]
+  quote: PSK, jamais par une saisie libre dans une interface.
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: L'exigence de génération du PSK statique n'est jamais portée par une saisie libre dans une interface.
+  refs: []
+  obligations: [CLE-03, CLE-04]
+  note: ajoutée après revue B03
+- id: C-09.1-07
+  section: '9.1'
+  lines: [1386, 1391]
+  quote: 'La v4 envoyait `SHA-256(static_psk)`. Cette valeur est stable : elle identifie'
+  kind: rationale-only
+  modality: is
+  actor: n/a
+  summary: 'Justification : la v4 envoyait `SHA-256(static_psk)`, valeur stable qui permettait de corréler deux transactions utilisant le même secret ; la taille et l''aléa imposés écartent la recherche exhaustive hors ligne, mais pas cette corrélation.'
+  refs: []
+  obligations: [CLE-03]
+  note: Énonce une limite (corrélation non écartée par la taille/l'aléa) ; pertinente pour CLE-03 (recherche hors ligne).
+- id: C-09.1-08
+  section: '9.1'
+  lines: [1393, 1393]
+  quote: 'La v5 remplace l''empreinte par un engagement lié à la transaction :'
+  kind: definition
+  modality: is
+  actor: both
+  summary: La v5 remplace l'empreinte `SHA-256(static_psk)` par un engagement lié à la transaction.
+  refs: []
+  obligations: [CLE-03]
+- id: C-09.1-09
+  section: '9.1'
+  lines: [1396, 1405]
+  quote: data = "helios-static-psk-commitment-v5"
+  kind: format
+  modality: is
+  actor: both
+  summary: '`static_psk_commitment = HMAC-SHA-256(key = static_psk, data = "helios-static-psk-commitment-v5" || transaction_id:16 || client_nonce:16 || server_challenge:32 || client_wg_public_key:32 || gateway_wg_public_key:32)`.'
+  refs: []
+  obligations: [CLE-03, FIL-02]
+  note: Le `data` n'inclut ni `server_name`, ni l'empreinte du certificat gateway, ni `mode`, ni `timestamp_unix`.
+- id: C-09.1-10
+  section: '9.1'
+  lines: [1408, 1408]
+  quote: La valeur est représentée en hexadécimal minuscule, 64 caractères.
+  kind: format
+  modality: is
+  actor: both
+  summary: La valeur de l'engagement est représentée en hexadécimal minuscule, 64 caractères.
+  refs: []
+  obligations: [CLE-03, FIL-01]
+- id: C-09.1-11
+  section: '9.1'
+  lines: [1410, 1411]
+  quote: Helios connaît les PSK statiques configurés pour ce pair. Il recalcule
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Helios recalcule l'engagement pour chacun des PSK statiques configurés pour ce pair.
+  refs: []
+  obligations: [CLE-03]
+  note: 'Pluriel ''les PSK statiques configurés pour ce pair'' : le nombre de PSK par pair n''est pas borné ici ; le critère de choix en cas de correspondances multiples n''est pas donné.'
+- id: C-09.1-12
+  section: '9.1'
+  lines: [1411, 1413]
+  quote: voit une valeur différente à chaque négociation et ne peut plus relier deux
+  kind: security-claim
+  modality: is
+  actor: adversary
+  summary: Un observateur voit une valeur différente à chaque négociation et ne peut plus relier deux transactions.
+  refs: []
+  obligations: [CLE-03]
+  note: Revendication limitée à l'observation de l'engagement ; l'observateur voit aussi `transaction_id`, `client_wg_public_key`, etc. (7.1).
+- id: C-09.1-16
+  section: '9.1'
+  lines: [1411, 1411]
+  quote: l'engagement pour chacun et compare **en temps constant**. Un observateur, lui,
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Helios compare l'engagement en temps constant.
+  refs: []
+  obligations: [CLE-03]
+  note: ajoutée après revue B03
+- id: C-09.1-13
+  section: '9.1'
+  lines: [1415, 1415]
+  quote: Le slot reçoit la valeur configurée telle quelle. Le mode `static_psk` garde
+  kind: requirement
+  modality: must
+  actor: gateway
+  summary: Le slot reçoit la valeur configurée telle quelle (mode `static_psk`).
+  refs: []
+  obligations: [CLE-03]
+  note: Avec plusieurs PSK configurés, 'la valeur configurée' (celle qui correspond ?) n'est pas désignée explicitement.
+- id: C-09.1-14
+  section: '9.1'
+  lines: [1415, 1417]
+  quote: 'donc sa propriété de fond : compromettre le secret compromet toutes les'
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: 'Le mode `static_psk` garde sa propriété de fond : compromettre le secret compromet toutes les sessions, passées et futures.'
+  refs: []
+  obligations: [CLE-03]
+- id: C-09.1-15
+  section: '9.1'
+  lines: [1417, 1418]
+  quote: négociation produit un secret neuf, et la raison pour laquelle `ml_kem` est le
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: En `ml_kem`, chaque négociation produit un secret neuf (différence avec `static_psk`).
+  refs: []
+  obligations: [CLE-02, ETAT-09, ENR-05]
+- id: C-09.1-17
+  section: '9.1'
+  lines: [1418, 1419]
+  quote: négociation produit un secret neuf, et la raison pour laquelle `ml_kem` est le
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`ml_kem` est le plancher par défaut de toute admission.'
+  refs: []
+  obligations: [ETAT-09, ENR-05]
+  note: ajoutée après revue B03
+- id: C-09.2-01
+  section: '9.2'
+  lines: [1423, 1423]
+  quote: Le protocole utilise ML-KEM-1024.
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le protocole utilise ML-KEM-1024.
+  refs: []
+  obligations: [CLE-01]
+- id: C-09.2-02
+  section: '9.2'
+  lines: [1425, 1425]
+  quote: 1. Orion génère une paire ML-KEM éphémère ;
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: 'Étape 1 : Orion génère une paire ML-KEM éphémère.'
+  refs: []
+  obligations: [CLE-01, CLE-02]
+- id: C-09.2-03
+  section: '9.2'
+  lines: [1426, 1426]
+  quote: 2. Orion envoie la clé publique `kem_public_key` ;
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: 'Étape 2 : Orion envoie la clé publique `kem_public_key`.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-09.2-04
+  section: '9.2'
+  lines: [1427, 1427]
+  quote: 3. Helios applique le contrôle d'entrée FIPS 203 puis encapsule vers cette clé ;
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: 'Étape 3 : Helios applique le contrôle d''entrée FIPS 203 puis encapsule vers cette clé.'
+  refs: []
+  obligations: [CLE-01, FIL-01]
+- id: C-09.2-05
+  section: '9.2'
+  lines: [1428, 1428]
+  quote: 4. Helios envoie `kem_ciphertext` ;
+  kind: ordering
+  modality: must
+  actor: gateway
+  summary: 'Étape 4 : Helios envoie `kem_ciphertext`.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-09.2-06
+  section: '9.2'
+  lines: [1429, 1429]
+  quote: 5. Orion contrôle le ciphertext selon FIPS 203 puis décapsule ;
+  kind: ordering
+  modality: must
+  actor: orion
+  summary: 'Étape 5 : Orion contrôle le ciphertext selon FIPS 203 puis décapsule.'
+  refs: []
+  obligations: [CLE-01, FIL-01]
+- id: C-09.2-07
+  section: '9.2'
+  lines: [1430, 1430]
+  quote: 6. les deux parties obtiennent le même secret de 32 octets ;
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Étape 6 : les deux parties obtiennent le même secret de 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-09.2-08
+  section: '9.2'
+  lines: [1431, 1431]
+  quote: 7. les deux parties dérivent le PSK WireGuard.
+  kind: definition
+  modality: is
+  actor: both
+  summary: 'Étape 7 : les deux parties dérivent le PSK WireGuard.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-09.2-09
+  section: '9.2'
+  lines: [1433, 1434]
+  quote: La clé privée ML-KEM d'Orion est **zéroïsée immédiatement après la
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: La clé privée ML-KEM d'Orion est zéroïsée immédiatement après la décapsulation, avant même la dérivation du PSK.
+  refs: ['16']
+  obligations: [CLE-05]
+- id: C-09.2-10
+  section: '9.2'
+  lines: [1435, 1435]
+  quote: La gateway ne conserve aucune clé ML-KEM entre deux transactions.
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: La gateway ne conserve aucune clé ML-KEM entre deux transactions.
+  refs: []
+  obligations: [CLE-05, CLE-02]
+- id: C-10-01
+  section: '10'
+  lines: [1439, 1439]
+  quote: Cette section s'applique au mode `ml_kem`. `static_psk` installe exactement le
+  kind: definition
+  modality: is
+  actor: both
+  summary: Cette section s'applique au mode `ml_kem`.
+  refs: []
+  obligations: [CLE-03, CLE-01]
+- id: C-10-11
+  section: '10'
+  lines: [1439, 1440]
+  quote: Cette section s'applique au mode `ml_kem`. `static_psk` installe exactement le
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: '`static_psk` installe exactement le secret configuré et ne le passe jamais dans cette dérivation.'
+  refs: []
+  obligations: [CLE-03, CLE-01]
+  note: ajoutée après revue B03
+- id: C-10-02
+  section: '10'
+  lines: [1442, 1442]
+  quote: '`derive_negotiated_psk` est utilisée par les deux côtés en `ml_kem`.'
+  kind: requirement
+  modality: must
+  actor: both
+  summary: '`derive_negotiated_psk` est utilisée par les deux côtés en `ml_kem`.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-03
+  section: '10'
+  lines: [1446, 1446]
+  quote: '- `S` le secret partagé ML-KEM de 32 octets ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`S` : le secret partagé ML-KEM de 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-04
+  section: '10'
+  lines: [1447, 1447]
+  quote: '- `C` le challenge gateway de 32 octets ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`C` : le challenge gateway de 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-05
+  section: '10'
+  lines: [1448, 1448]
+  quote: '- `T` l''identifiant de transaction ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`T` : l''identifiant de transaction.'
+  refs: []
+  obligations: [CLE-01]
+  note: Longueur 16 octets non répétée ici (4.1).
+- id: C-10-06
+  section: '10'
+  lines: [1449, 1449]
+  quote: '- `N_O` le nonce client ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`N_O` : le nonce client.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-07
+  section: '10'
+  lines: [1450, 1450]
+  quote: '- `N_H` le nonce gateway ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`N_H` : le nonce gateway.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-08
+  section: '10'
+  lines: [1451, 1451]
+  quote: '- `SN` le `server_name` de la gateway ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`SN` : le `server_name` de la gateway.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-09
+  section: '10'
+  lines: [1452, 1452]
+  quote: '- `K_O` la clé publique WireGuard client décodée, 32 octets ;'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`K_O` : la clé publique WireGuard client décodée, 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10-10
+  section: '10'
+  lines: [1453, 1453]
+  quote: '- `K_H` la clé publique WireGuard gateway décodée, 32 octets.'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`K_H` : la clé publique WireGuard gateway décodée, 32 octets.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10.1-01
+  section: '10.1'
+  lines: [1458, 1458]
+  quote: salt = C || T || N_O || N_H
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Extraction : `salt = C || T || N_O || N_H`.'
+  refs: []
+  obligations: [CLE-01, FIL-02]
+- id: C-10.1-02
+  section: '10.1'
+  lines: [1459, 1459]
+  quote: PRK  = HKDF-Extract-SHA-512(salt, S)
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Extraction : `PRK = HKDF-Extract-SHA-512(salt, S)`.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10.1-03
+  section: '10.1'
+  lines: [1462, 1462]
+  quote: Le sel mesure 80 octets. Il en mesurait 48 en v4 ; le challenge gateway est la
+  kind: parameter
+  modality: is
+  actor: both
+  summary: Le sel mesure 80 octets (48 en v4 ; le challenge gateway est la différence).
+  refs: []
+  obligations: [CLE-01]
+  note: 32 + 16 + 16 + 16 = 80 si T, N_O, N_H font 16 octets chacun (4.1) ; cohérent.
+- id: C-10.1-04
+  section: '10.1'
+  lines: [1462, 1464]
+  quote: différence. Un secret dérivé est désormais lié à une autorisation que la gateway
+  kind: security-claim
+  modality: is
+  actor: both
+  summary: Un secret dérivé est désormais lié à une autorisation que la gateway a émise pour cette connexion précise.
+  refs: []
+  obligations: [CLE-02, FRA-03]
+- id: C-10.2-01
+  section: '10.2'
+  lines: [1469, 1476]
+  quote: '    "helios-key-negotiation-psk-v5"'
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Expansion : `info = "helios-key-negotiation-psk-v5" || protocol_version:u16 || mode_security_level:u8 || timestamp_unix:u64 || len(SN):u16 || SN || K_O:32 || K_H:32`.'
+  refs: []
+  obligations: [CLE-01, FIL-02]
+- id: C-10.2-02
+  section: '10.2'
+  lines: [1478, 1478]
+  quote: PSK = HKDF-Expand-SHA-512(PRK, info, 32)
+  kind: format
+  modality: is
+  actor: both
+  summary: 'Expansion : `PSK = HKDF-Expand-SHA-512(PRK, info, 32)`.'
+  refs: []
+  obligations: [CLE-01]
+- id: C-10.2-03
+  section: '10.2'
+  lines: [1481, 1482]
+  quote: Les champs de longueur variable sont préfixés par leur longueur. Cela fixe les
+  kind: format
+  modality: is
+  actor: both
+  summary: Les champs de longueur variable sont préfixés par leur longueur, ce qui fixe les frontières et évite toute ambiguïté de concaténation.
+  refs: []
+  obligations: [CLE-01, FIL-02]
+- id: C-10.2-04
+  section: '10.2'
+  lines: [1484, 1484]
+  quote: Le résultat est exactement la taille du slot `PresharedKey` WireGuard.
+  kind: parameter
+  modality: is
+  actor: both
+  summary: Le résultat de l'expansion est exactement la taille du slot `PresharedKey` WireGuard (32 octets).
+  refs: []
+  obligations: [CLE-01]
+- id: C-10.2-05
+  section: '10.2'
+  lines: [1486, 1487]
+  quote: '`mode_security_level` est le même octet que dans les messages signés et les'
+  kind: definition
+  modality: is
+  actor: both
+  summary: '`mode_security_level` est le même octet que dans les messages signés et les comparaisons de plancher.'
+  refs: []
+  obligations: [CLE-01, ETAT-09]
+- id: C-10.2-06
+  section: '10.2'
+  lines: [1491, 1491]
+  quote: '| `static_psk` | `0x01` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`mode_security_level` de `static_psk` : `0x01`.'
+  refs: []
+  obligations: [CLE-01, ETAT-09]
+- id: C-10.2-07
+  section: '10.2'
+  lines: [1492, 1492]
+  quote: '| `ml_kem` | `0x02` |'
+  kind: parameter
+  modality: is
+  actor: both
+  summary: '`mode_security_level` de `ml_kem` : `0x02`.'
+  refs: []
+  obligations: [CLE-01, ETAT-09]
+- id: C-10.2-08
+  section: '10.2'
+  lines: [1494, 1494]
+  quote: '`0x00` et les valeurs autres que `0x01` et `0x02` sont réservées et refusées.'
+  kind: error
+  modality: must
+  actor: both
+  summary: '`0x00` et les valeurs autres que `0x01` et `0x02` sont réservées et refusées.'
+  refs: []
+  obligations: [FIL-01, ETAT-09]
+- id: C-10.2-09
+  section: '10.2'
+  lines: [1496, 1496]
+  quote: Les deux côtés utilisent exactement le `timestamp_unix` reçu dans la requête. La
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Les deux côtés utilisent exactement le `timestamp_unix` reçu dans la requête.
+  refs: []
+  obligations: [CLE-01, FRA-04]
+- id: C-10.2-10
+  section: '10.2'
+  lines: [1497, 1498]
+  quote: gateway ne le remplace pas par son heure locale ; son horloge sert seulement au
+  kind: prohibition
+  modality: must-not
+  actor: gateway
+  summary: La gateway ne remplace pas le `timestamp_unix` par son heure locale ; son horloge sert seulement au contrôle de fraîcheur.
+  refs: []
+  obligations: [CLE-01, FRA-04]
+- id: C-10.2-11
+  section: '10.2'
+  lines: [1500, 1501]
+  quote: La longueur `u16` de `SN` est propre à HKDF ; sa borne DNS rend la conversion
+  kind: format
+  modality: is
+  actor: both
+  summary: La longueur `u16` de `SN` est propre à HKDF ; sa borne DNS rend la conversion totale ; les sérialisations signées utilisent des longueurs `u32`.
+  refs: []
+  obligations: [CLE-01, FIL-02]
+- id: C-10.2-12
+  section: '10.2'
+  lines: [1503, 1504]
+  quote: 'Le ciphertext n''est pas ajouté à `info` : il est déjà lié au secret ML-KEM et à'
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: 'Le ciphertext n''est pas ajouté à `info` : il est déjà lié au secret ML-KEM et à la signature de la réponse.'
+  refs: []
+  obligations: [CLE-01, AUT-01]
+- id: C-10.2-13
+  section: '10.2'
+  lines: [1506, 1506]
+  quote: Le PSK est tenu dans un conteneur à effacement mémoire. Il n'est jamais écrit
+  kind: requirement
+  modality: must
+  actor: both
+  summary: Le PSK est tenu dans un conteneur à effacement mémoire.
+  refs: []
+  obligations: [CLE-05]
+- id: C-10.2-14
+  section: '10.2'
+  lines: [1506, 1507]
+  quote: Le PSK est tenu dans un conteneur à effacement mémoire. Il n'est jamais écrit
+  kind: prohibition
+  modality: must-not
+  actor: both
+  summary: Le PSK n'est jamais écrit sur disque.
+  refs: []
+  obligations: [CLE-05]
