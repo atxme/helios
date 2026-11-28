@@ -62,7 +62,9 @@ compris.
   [`.devcontainer/formal-v5`](../.devcontainer/formal-v5/README.md) et en
   appliquer la section *Particularités*. Transmettre aux sous-agents les
   règles qui concernent leur lot.
-- **Lectures bornées.** Lire le dernier point de reprise sous
+- **Lectures bornées.** Lire d’abord
+  [`checkpoints/ETAT.md`](governance/checkpoints/ETAT.md), état courant et
+  consignes en vigueur, tenu à jour à chaque clôture. Lire le dernier point de reprise sous
   `formal/governance/checkpoints/`, puis seulement les `reads` du batch.
   Dès qu’ils existent, passer par l’index des clauses d’`AUD-01` et la carte
   du code d’`AUD-08` au lieu des sources complètes.

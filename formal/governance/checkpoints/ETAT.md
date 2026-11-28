@@ -1,0 +1,78 @@
+# État courant de la campagne
+
+Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
+et à chaque interruption prévisible. Dernière mise à jour : 2026-11-28,
+pendant B05.
+
+## Démarrer
+
+```sh
+git status -sb && git log --oneline -3
+python3 formal/governance/tools-pin/validate_registry.py   # prochain batch éligible
+git worktree list && git branch --list 'formal-v5/*'       # travaux en vol
+```
+
+Lire ensuite ce fichier, le point de reprise du batch en cours ou du dernier
+batch clos, puis les `reads` du batch dans `formal/BATCHES.yaml` et sa ligne
+dans les conditions de
+[l’arbitrage B01](../gov-review/ARBITRAGE-B01.md).
+
+## Consignes du responsable de l’environnement (2026-11-28)
+
+- **Pas de push par l’agent.** Le conteneur n’a pas d’accès Git au remote.
+  Commits en local seulement ; le responsable pousse lui-même en fin de
+  campagne. Ne pas retenter le push.
+- **Plusieurs batches par session autorisés** (« commit en local et
+  continue »), en dérogation à la règle « une session, un batch ».
+- **Arrêt demandé avant B09** : terminer B05, puis s’arrêter. Ne pas ouvrir
+  B09 ni B10 sans nouvelle instruction.
+- Identité Git absente du conteneur : les commits portent
+  `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
+  `Claude Sonnet 5.5`), posée par variables d’environnement
+  `GIT_AUTHOR_*` / `GIT_COMMITTER_*`.
+
+## Batches
+
+| Batch | Tâches | État | Point de reprise |
+| --- | --- | --- | --- |
+| B01 | `GOV-REVIEW` | clos | [B01.md](B01.md) |
+| B02 | `TOOLS-PIN` | clos | [B02.md](B02.md) |
+| B03 | `AUD-01` §1 à §10 | clos | [B03.md](B03.md) |
+| B04a | `AUD-01` §11 à §15 | clos | [B04a.md](B04a.md) |
+| B04b | `AUD-01` §16 à §22 et préambule | clos | [B04b.md](B04b.md) |
+| B06 | `AUD-07` | clos | [B06.md](B06.md) |
+| B07 | `AUD-08` gateway | clos | [B07.md](B07.md) |
+| B08 | `AUD-08` Orion et enrôlement | clos | [B08.md](B08.md) |
+| B50 | `CMP-01` | clos, revue spécialisée en attente | [B50.md](B50.md) |
+| **B05** | `AUD-02`, `AUD-03` | **en cours** | [B05.md](B05.md) |
+| B09, B10 et suivants | | non ouverts | |
+
+B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
+
+## Résultats à connaître avant de modéliser
+
+Tous sont des constats d’audit par lecture, sans exécution ni backend réel.
+Aucun verdict n’a encore été rendu sur une obligation du protocole.
+
+- Index du contrat : 1787 clauses, règles de lecture au
+  [README de l’index](../../specification/audit/aud-01/README.md), §0.
+- Preuve de handshake (`ETAT-03`) : le code compare deux horodatages, pas la
+  séquence monotone du §11.2 ; la référence est lue avant la pose du candidat
+  (écarts `D-01`, `D-03`, `D-33`, `D-34`).
+- Commit et rollback : écarts `D-05`, `D-24`, `D-25`, `D-32`, `D-39`.
+- Frontière Astra : 9 points de réévaluation de la confiance non spécifiés
+  par les textes ([AUD-07](../../specification/audit/aud-07/AUD-07.md), §4).
+- Composition : 13 trous dans la chaîne ML-KEM → HKDF → PSK → WireGuard
+  ([NOTIONS.md](../../models/composition/cmp-01/NOTIONS.md)).
+- Règles de verdict : `DEC-11` à `DEC-15`
+  ([journal](../DECISIONS.md)).
+
+## Actions en attente côté responsable
+
+1. `git push origin docs/verification-formelle-v5` (plus de 55 commits
+   locaux).
+2. Empreinte de l’image du conteneur, à relever sur l’hôte
+   ([B02.md](B02.md), limite 1).
+3. PDF des sources ePrint et extracteur de texte PDF pour `CMP-02`
+   ([B50.md](B50.md)).
+4. Confirmer ou réécrire l’identité d’auteur des commits avant publication.
