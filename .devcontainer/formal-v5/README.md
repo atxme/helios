@@ -105,9 +105,12 @@ Engine dans WSL) et VS Code avec l’extension Dev Containers, ou la CLI
 - **Cargo passe par `scripts/wsl-cargo`** (ou `regression.sh`). Le conteneur
   tourne sur le noyau WSL, donc le budget de 65 Gio du dépôt s’applique au
   cache `~/.cache/helios-target`. Ne pas définir d’autre `CARGO_TARGET_DIR`.
-  En cas de refus du budget, l’enregistrer dans le point de reprise : seul
-  le responsable humain l’élargit
-  ([`AGENTS.md`](../../AGENTS.md), *Validation*).
+  En cas de refus du budget, vider le cache du conteneur avec
+  `cargo clean --target-dir "$HOME/.cache/helios-target"`, relancer, et le
+  noter dans le point de reprise : ce nettoyage est autorisé par
+  [APPROVAL.md](../../formal/governance/gov-approval/APPROVAL.md). Ne jamais
+  relever le budget (`HELIOS_WSL_BUILD_OVER_BUDGET`) ni nettoyer un cache
+  hors du conteneur.
 - **`regression.sh`** : `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/regression.sh`.
   Plus de parallélisme sature la mémoire.
 

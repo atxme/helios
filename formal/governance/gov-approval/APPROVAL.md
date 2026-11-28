@@ -42,6 +42,7 @@ engagée dépasse sa limite. Le conteneur est donc limité à 24 Gio et
 | Fils par exécution | 8. |
 | Durée d’une exécution notée | 4 h, avec point de réévaluation à 1 h. |
 | Builds Cargo | Règles de validation du dépôt ([`AGENTS.md`](../../../AGENTS.md)), avec `CARGO_BUILD_JOBS=2`. |
+| Budget du cache Cargo | Autorisé par le responsable humain le 2026-11-28 : si `scripts/wsl-cargo` refuse un build pour dépassement des 65 Gio, vider le cache du conteneur sans nouvelle sollicitation (`cargo clean --target-dir "$HOME/.cache/helios-target"`), relancer le build et le noter dans le point de reprise. Limité au volume `helios-formal-cargo-target` du conteneur ; le budget n’est pas relevé (`HELIOS_WSL_BUILD_OVER_BUDGET` reste interdit). |
 | Artefacts volumineux | Hors Git, avec empreinte citée dans les résultats. |
 
 ## Outils
