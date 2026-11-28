@@ -217,6 +217,11 @@ tasks:
   - GOV-APPROVAL
   deliverable: Inventaire des garanties de confiance et étapes visibles
   write_scope: formal/specification/audit/aud-07/
+  status: accepted
+  accepted_scope: >-
+    Audit de la frontière Astra accepté avec réserves en B06 (REVIEW-B06.md) : lecture bornée des
+    sources, quatre constats mineurs ouverts, neuf points de réévaluation non spécifiés à garder
+    non déterministes dans les modèles.
 - id: AUD-08
   phase: '01'
   title: Auditer les écarts avec Rust

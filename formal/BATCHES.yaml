@@ -91,7 +91,7 @@ batches:
   reads: Sections de `ROTATION-CERTIFICATS.md` sur l’état de confiance visible, l’activation, la révocation
     et le chevauchement.
   note: Ne pas lire la spécification de rotation en entier.
-  status: in_progress
+  status: done
 - id: B07
   title: Écarts Rust, gateway
   tasks:

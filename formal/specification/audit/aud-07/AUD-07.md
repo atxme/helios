@@ -47,6 +47,15 @@ artifacts: "n/a : aucun artefact hors Git ; le script de contrôle est jetable (
 Les dispositions I et L sont rapportées comme telles, jamais comme garanties. Contrat visé : `IFC-02` [F-IFC02][F-IFC02b] ; question `Q-07` [F-Q07] ; critère de circularité [F-ACC-CIRC].
 Un fait central : la v5 consulte l'état de confiance **sans modifier ses messages** pendant une rotation [R-TU-NOEXP] ; Astra n'est jamais un participant des messages de négociation.
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B06.md](REVIEW-B06.md), contre-revue du commit `fc11d50d`). Quatre
+constats mineurs restent ouverts et ne sont pas corrigés dans ce texte : M8
+(G-A01, phrase sur les transitions non ordinaires mal sourcée), M9 (N-A20,
+énoncé trop général hors rotation d'une ancre `CA-PQ`), M10 (P13 : le
+`hot-reload` « refuse les doublons », il n'est pas dit qu'il applique
+l'admission), M11 (N-A06 : une seconde mention d'horloge existe). Les lots
+aval lisent les réserves par lot en fin de revue.
+
 ## 1. État de confiance visible par la négociation, par acteur
 
 | Acteur | Objet et champs | Écrit par | Persisté | Lu pendant une négociation | Sources |
