@@ -9,6 +9,12 @@ defaults:
   execution: Le propriétaire peut déléguer l’écriture et l’exécution à Sonnet. Toute attribution et tout
     changement de périmètre sont enregistrés.
   acceptance: formal/ACCEPTANCE-CRITERIA.md
+  statuses: >-
+    planned, in_progress, delivered (remise, revue en attente), accepted (revue et intégrée), blocked.
+    Le statut opérationnel est distinct du verdict scientifique (formal/AGENTS.md, DEC-15).
+  target: >-
+    Aucune cible réelle (APPROVAL.md). Un livrable de trace ou de mesure sur cible devient un protocole
+    de mesure, l'analyse des sources du backend et un verdict ouvert indiquant la mesure requise.
   dependencies: >-
     Un lot consomme les portions pertinentes et revues de ses prérequis. Leur état peut être utilisable,
     conditionnel ou ouvert, indépendamment du statut opérationnel de la tâche.
@@ -125,6 +131,10 @@ tasks:
   - GOV-APPROVAL
   deliverable: Deux rapports indépendants, objections conservées et arbitrage de Fable par périmètre
   write_scope: formal/governance/gov-review/
+  status: accepted
+  accepted_scope: >-
+    Revue des écarts 922c782b..4c442fa7 par deux relecteurs Sonnet indépendants (B01), arbitrage dans
+    formal/governance/gov-review/ARBITRAGE-B01.md. Lecture croisée du relecteur A non faite.
   owner: Deux Opus indépendants
   reviewer: Fable
 - id: GOV-APPROVAL
@@ -433,6 +443,7 @@ tasks:
   depends_on:
   - TAM-00
   - PROP-ENR
+  - TAM-FRA-02
   deliverable: Modèle d’enrôlement, preuves d’accord et traces nominales
   obligations:
   - ENR-01
@@ -473,6 +484,7 @@ tasks:
   depends_on:
   - TAM-03
   - PROP-IDE
+  - TAM-FRA-02
   deliverable: Propriétés d’accord et d’authentification
   obligations:
   - AUT-01
@@ -523,6 +535,7 @@ tasks:
   depends_on:
   - TAM-03
   - PROP-CLE
+  - TAM-FRA-02
   deliverable: Propriétés de secret et portée par session
   obligations:
   - CLE-01
@@ -549,6 +562,7 @@ tasks:
   depends_on:
   - TAM-03
   - PROP-CLE
+  - TAM-FRA-02
   deliverable: Modèle statique, engagements et divulgations
   obligations:
   - CLE-03
@@ -560,6 +574,7 @@ tasks:
   - TAM-02
   - SPEC-INTERFACES
   - PROP-ETAT
+  - TAM-FRA-02
   deliverable: Aspects symboliques de la rotation et de l’admission courante
   obligations:
   - IDE-03
@@ -573,6 +588,7 @@ tasks:
   - TAM-03
   - PROP-VIE
   - SPEC-INTERFACES
+  - TAM-FRA-02
   deliverable: Propriétés symboliques du retrait et du renouvellement
   obligations:
   - VIE-01

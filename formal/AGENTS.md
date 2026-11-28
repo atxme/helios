@@ -70,17 +70,36 @@ compris.
   parallèle, Sonnet par défaut. Opus seulement là où le batch l’indique et si
   le compte le permet. Le relecteur est un sous-agent distinct : il reçoit le
   diff du batch et les critères d’acceptation, pas le raisonnement du
-  producteur. Les rôles « Opus … » du registre désignent des responsabilités,
-  pas un modèle imposé.
+  producteur. Il reçoit aussi les fichiers complets du modèle, la
+  configuration, la sortie brute des outils et les hypothèses importées.
+  Les rôles « Opus … » du registre désignent des responsabilités,
+  pas un modèle imposé. L’affectation réelle est notée au point de reprise.
+- **Conditions de revue.** Lire les lignes du batch dans le tableau
+  *Conditions par batch* de
+  [l’arbitrage B01](governance/gov-review/ARBITRAGE-B01.md).
+- **Statuts.** Batch : `planned`, `in_progress`, `partial`, `done`. La session
+  pose et commite `in_progress` au début ; un batch trouvé `in_progress` au
+  démarrage se reprend comme `partial`. `done` clôt le batch même si des
+  verdicts sont ouverts. Après deux sessions `partial` sans livrable nouveau,
+  remettre les tâches restantes avec un verdict ouvert et leur limite, puis
+  clore. Tâche : `planned`, `in_progress`, `delivered` (remise, revue en
+  attente), `accepted` (revue et intégrée), `blocked` (motif au point de
+  reprise). Le statut d’une tâche ne dit rien de son verdict scientifique.
+- **Charge.** Les exécutions détachées comptent parmi les deux exécutions
+  lourdes. Une seule exécution lourde pendant un build Cargo. Fixer le nombre
+  de fils explicitement : `nproc` rend la VM, pas le quota du conteneur.
 - **Exécutions longues.** Limiter une exécution d’outil à 30 minutes
   dans la session. Au-delà, la lancer en détaché sous le plafond mémoire
   d’[APPROVAL.md](governance/gov-approval/APPROVAL.md), consigner la commande
   et le journal dans le point de reprise et récolter le résultat au batch
-  suivant du même domaine.
+  suivant du même domaine. Si une tâche du batch consomme ce résultat, le
+  batch reste `partial` et la session suivante le récolte.
 - **Clôture.** Après le dernier livrable, ou dès que la session signale
   l’approche de la limite d’usage, mettre à jour les statuts du registre et
   du batch, écrire `formal/governance/checkpoints/<batch>.md`, commiter et
-  pousser. Un batch inachevé passe `partial` avec la suite exacte.
+  pousser. Un batch inachevé passe `partial` avec la suite exacte. Si le
+  push échoue, ne tenter qu’une fois, garder le commit local et écrire
+  « push en attente » avec l’erreur dans le point de reprise.
 - **Découpage.** Un batch qui ne tient pas dans une fenêtre est scindé
   (`B07a`, `B07b`) dans `BATCHES.yaml`, avec ses dépendances recalculées.
 

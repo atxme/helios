@@ -50,6 +50,20 @@ précisera le résultat négatif attendu pour chaque mutation retenue.
   insuffisantes, si l’argument n’est pas validé ou si une décision normative
   manque. Identifier les travaux ou garanties nécessaires.
 
+Il n’existe pas de quatrième verdict. Un résultat conditionnel est « établie
+sous hypothèses » : l’hypothèse est nommée, son état indiqué, et elle se
+transmet à tout résultat qui l’importe. Une hypothèse ne peut pas être
+équivalente à l’obligation. Une composante de nature Cible sans trace
+exécutée sur une cible réelle est ouverte. Un contre-exemple obtenu sous le
+contrat d’interface le plus permissif est rapporté « contredite dans le
+modèle », à côté du résultat sous contrat restreint (`DEC-11`, `DEC-12`).
+
+Une objection P0 ou P1 d’un relecteur, non résolue, interdit « établie » sur
+son périmètre. Elle est levée par son auteur ou par un second relecteur
+indépendant. Un changement de quantificateur, de population, d’observable ou
+de condition de compromission est approuvé par le relecteur du lot
+(`DEC-13`).
+
 Le verdict d’une obligation agrégée tient compte de toutes ses propriétés
 élémentaires requises. Une preuve positive sur une composante et une
 question ouverte sur une autre donnent un verdict agrégé ouvert. Une trace
