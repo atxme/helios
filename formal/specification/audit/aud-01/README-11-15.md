@@ -29,12 +29,12 @@ command: >-
 bounds: n/a (lecture intégrale et manuelle des lignes 1509-2621 du contrat par tranches d'environ 200 lignes ; aucun outil de preuve, aucun build ; auto-contrôle : graine 4011, 60 entrées tirées plus toutes celles de §11.2 et §11.3)
 verdict: ouverte
 limits: >-
-  Inventaire de §11 à §15 seulement (lignes 1509-2621) ; première lecture par le producteur, aucune revue indépendante à ce jour.
+  Inventaire de §11 à §15 seulement (lignes 1509-2621) ; première lecture par le producteur ; revue indépendante rendue (REVIEW-B04a.md, « accepté sous corrections ») et corrections appliquées (§9), non re-vérifiées par le relecteur.
   Le contrôle mécanique garantit l'exactitude des ancres et des citations, pas l'exhaustivité ni la fidélité des résumés.
   Auto-contrôle par échantillon (103 entrées sur 647 relues contre le contrat) : les autres n'ont subi que des contrôles mécaniques (script, jetons du résumé dans la citation, mots-nombres, couverture, ids de renvoi).
   Rattachements aux obligations : propositions non validées. ROTATION-CERTIFICATS.md, TESTING.md, §16 à §22 et le code Rust non lus.
   Reprise possible : relecture par échantillonnage par un relecteur distinct, puis B04b.
-reviewer: à désigner, distinct du producteur (Claude Sonnet 5.5) ; aucun relecteur n'a encore contrôlé cet index
+reviewer: relecteur indépendant de REVIEW-B04a.md (Claude Sonnet 5.5, distinct du producteur) ; re-vérification des corrections à demander
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -53,7 +53,7 @@ les réserves de la revue B03 : ne jamais filtrer sur `must` seul). Précisions 
 1. Ids : `C-<section>-<nn>` avec la section à deux chiffres au premier niveau (`C-11-01`). Les sous-titres non numérotés de §13 (« Étape 1 » à « Étape 9 ») et de §14 (« Gateway », « Orion », « Admission ») portent la section parente `13` / `14` et une numérotation continue. Le fichier est trié par début de ligne ; les ids suivent l'ordre de saisie (contigus par section).
 2. Listes numérotées et séquences : une clause de tête quand le contrat dit « dans cet ordre » / « l'ordre est normatif » (C-11.2-01, C-13-12, C-13-33), puis une clause `ordering` / `must` par étape, dont le `summary` donne le rang et ce qu'elle précède. Un énoncé à plusieurs sous-exigences à un même rang est scindé (4a/4b, 5a/5b, 6a/6b, 7a/7b, 11a/11b).
 3. Listes à puces : une clause par puce ; la `quote` est la puce ; l'intervalle `lines` couvre la puce, plus la ligne de tête quand la condition y figure (causes de rollback de §11.3 : `lines` part de 1636 pour garder « avant la signature du commit »).
-4. Tableaux : une clause par ligne normative. Les lignes de la colonne « Contrainte » du tableau d'invitation (§15.2) sont `format` / `must` comme les tableaux de §7.1 et §7.2 ; les tableaux de paramètres (§12.1, §12.3, §12.4) sont `parameter` / `is`, sauf la ligne « retrait ferme » (`requirement`). Les cinq lignes du tableau d'états de §11.1 sont des clauses `state` / `is`.
+4. Tableaux : une clause par ligne normative. Après la revue B04a (M6), `format` et `parameter` sont `is` partout, y compris les lignes de la colonne « Contrainte » du tableau d'invitation (§15.2), sauf quand la ligne prescrit un comportement : elle est alors `requirement` / `must` (la ligne « retrait ferme » du §12.3, les calendriers et bornes de tentatives C-11.4-07, C-12.2-21, C-12.3-40, C-12.5-17, C-12.5-22, C-13-86, `allow_readmission` C-15.2-25). Les cinq lignes du tableau d'états de §11.1 sont des clauses `state` / `is`.
 5. Aucun compte ajouté par l'index dans un `summary` (« les huit étapes », « cinq priorités » retirés après auto-contrôle) ; les nombres des `summary` figurent dans les lignes citées, sauf les rangs (« rang 3 ») et « précède / après » qui sont du fait de l'index.
 6. Cas de modalité limites, tranchés vers la modalité la plus faible avec `note` : « Cette solution n'existe pas » (C-11.5-14, `is`), « conçu pour » (C-11.5-23, C-11.5-24, `is`), « Il n'existe plus de pré-admission » (C-15.2-89, `is`), « est l'inverse exact de la v4 » (`rationale-only`). Retenus `must` / `must-not` comme indicatifs à valeur normative : C-11.2-26 (« le client renégociera »), C-12.1-03 et C-12.1-07 (fermeture sans effet, « disparaît »). Les `security-claim` sont tous en `is` (contrôlé par le script).
 7. Les clauses `state` de la table du §11.5 sont des constats d'état (`is`), pas des exigences ; la perte du commit est traitée par C-11.5-11, -17, -18.
@@ -64,9 +64,9 @@ les réserves de la revue B03 : ne jamais filtrer sur `must` seul). Précisions 
 ```text
 clauses: 647
 by section: 11=3, 11.1=49, 11.2=34, 11.3=14, 11.4=10, 11.5=30, 12.1=31, 12.2=46, 12.3=102, 12.4=32, 12.5=33, 13=95, 14=25, 15.1=13, 15.2=89, 15.3=23, 15.4=18
-by kind: assumption=12, definition=67, error=32, format=34, ordering=91, parameter=20, prohibition=54, rationale-only=44, requirement=206, security-claim=31, state=56
+by kind: assumption=12, definition=61, error=32, format=33, ordering=91, parameter=14, prohibition=61, rationale-only=44, requirement=211, security-claim=31, state=57
 quotes under 30 chars (entire short line): 11
-scope lines 1509-2621: non-blank covered 846/904 = 93.6%
+scope lines 1509-2621: non-blank covered 848/904 = 93.8%
 uncovered ranges over 25 lines: none
 WARN C-15.2-10: no significant summary word found in lines 2423-2423
 warnings: 1
@@ -78,9 +78,9 @@ Le répertoire entier (`check_index.py` sans argument) donne 1182 clauses, 0 err
 
 ## 3. Lignes sans clause et justification
 
-Aucune plage de plus de 25 lignes n'est non couverte. 58 lignes non vides sont non couvertes, toutes sans contenu normatif propre :
+Aucune plage de plus de 25 lignes n'est non couverte. 56 lignes non vides sont non couvertes, toutes sans contenu normatif propre :
 
-- titres de section et de sous-section : 1509, 1519, 1584, 1634, 1653, 1666, 1693, 1713, 1741, 1743, 1767, 1810, 1869, 1938, 2002, 2040, 2047, 2098, 2120, 2177, 2220, 2236, 2247, 2276, 2286, 2298, 2322, 2335, 2340, 2350, 2364, 2379, 2386, 2388, 2409, 2532, 2602 ;
+- titres de section et de sous-section : 1509, 1519, 1584, 1634, 1653, 1666, 1713, 1741, 1743, 1767, 1810, 1869, 1938, 2002, 2040, 2047, 2098, 2120, 2177, 2220, 2236, 2247, 2276, 2286, 2298, 2322, 2335, 2340, 2350, 2364, 2379, 2386, 2388, 2409, 2532, 2602 ;
 - en-têtes et séparateurs de tableaux : 1542-1543, 1675-1676, 1781-1782, 1822-1823, 1875-1876, 2431-2432 ;
 - balises de blocs de code et de diagramme : 2316, 2411, 2412 (`flowchart TD`), 2424, 2480, 2493 ;
 - amorces sans énoncé propre : 1673 (« État immédiatement après la perte : », les quatre lignes du tableau suivant sont couvertes), 1944-1945 (« seconde impose une règle que la simple pose du nouveau slot ne suffit pas à satisfaire », annonce la règle de 1970-1976, couverte).
@@ -139,6 +139,12 @@ Matière pour AUD-04/05. Les ids renvoient à `clauses-11-15.yaml` (`C-11` à `C
 32. Gateway : « scelle les deux clés privées au TPM » (C-15.4-03) : comportement sans TPM non dit ; « les deux credentials de `CampaignScope::GatewayBootstrap` » (C-15.4-07) non définis ; « avant qu'Astra possède un registre ou un canal en ligne » (C-15.4-13).
 33. Admission et plancher : « toute nouvelle admission reçoit `ml_kem` » (C-14-23), `minimum_mode = ml_kem` de l'invitation (C-15.2-24), refus d'une admission sans certificat PQ (C-14-25, §19 non résolu) ; création d'un profil `classic` vers le même endpoint (C-14-19 à -22) face à C-01-19, C-01-31 et aux refus de C-14-15 à -17.
 
+**Ajouts après la revue B04a**
+
+36. Ordre démontage de l'adaptateur / zéroïsation locale à la déconnexion : §12.2 (l. 1831-1832) dit que le `release` part « avant le démontage de l'adaptateur, puis la zéroïsation locale » (C-12.2-19, C-12.2-20 ; la zéroïsation vient après le `release`, sans rang explicite face au démontage) ; §7.5 (l. 1128-1129, C-07.5-31) dit qu'Orion attend le `release`, journalise, « puis zéroïse sa copie et démonte l'adaptateur » (zéroïsation, puis démontage). L'ordre entre démontage et zéroïsation n'est établi par aucun des deux textes ; la désinstallation « fait de même » (C-12.2-23).
+37. « Il n'existe aucun rollback après son émission » (l. 1516-1517, C-11-03) : « émission » du commit = signature (étape 5, C-11.2-07, l. 1595 « point de non-retour »), envoi (étape 7, C-11.2-10, l. 1598) ou fin d'écriture du flux (étape 8) ? Le contrat dit aussi les données de restauration détruites « au moment où le commit est signé » (C-11.1-49, l. 1581) et traite l'échec « après la signature réussie de l'étape 5 » (C-11.2-24) ; un échec entre la signature et l'envoi n'est pas reparti entre « rollback interdit » et « jamais retomber sur le slot ».
+38. « Il n'y a jamais deux PSK valides simultanément pour un même pair » (C-12.2-44, l. 1862-1863) face à la fenêtre de désaccord du renouvellement où les PSK des deux bouts diffèrent (C-12.3-52, l. 1949-1951) et à l'ancien PSK conservé en mémoire de transaction jusqu'à la signature (C-12.2-43) : « valide » (installé dans le slot ?) n'est pas défini.
+
 **Reprise de points B03**
 
 34. Point 21 de README B03 (reprises bornées à trois) : voir 1 et 2. Point 22 (seuils 150/300/180/120 s) : voir 5 ; le « cinq minutes » de C-02.2-03 est C-12.4-07 (300 s). Point 23 (attente `release` de deux secondes) : même valeur en C-12.2-21, mais l'attente n'est pas dans le tableau 4.5. Point 24 (80 % / 90 %, 24 h, 100 Gio) : C-12.3-04 à -10 ; le « 90 % historique » est C-12.3-10 ; « Gio » reste non défini. Point 28 (ctx d'enrôlement) : résolu comme au point 30. Point 29 (ancre de confiance du profil) : C-15.2-41, -42, C-15.3-13, -14 ; la rotation reste dans `ROTATION-CERTIFICATS.md` (non lu).
@@ -151,7 +157,7 @@ Matière pour AUD-04/05. Les ids renvoient à `clauses-11-15.yaml` (`C-11` à `C
 | l. 433, C-02.2-02 | §12.5 | C-12.5-17, C-12.5-18 (trois tentatives, puis erreur), C-12.5-21 à -26 (espacement de onze secondes, budget) ; tension avec C-11.4-06, -07 et C-12.3-40 (points 1 et 2) |
 | l. 437, C-02.2-03 | §12.4 | C-12.4-04, C-12.4-07 (300 s, « cinq minutes »), C-12.4-01 à -03 |
 | l. 753, C-04.5-17 (et C-04.5-16 à -19) | §12.3 | C-12.3-04 à -10 (paramètres), C-12.3-16 à -26 (point de départ, horloges), C-12.3-97 à -102 |
-| l. 775, C-04.5-30 | §12.4 | C-12.4-19 à -24 (`HANDSHAKE_STALE_AFTER_SECS` 150 s, second seuil à 300 s), C-12.4-09 |
+| l. 775, C-04.5-30 (la l. 775 est hors de `lines` [771, 774] de cette clause de B03 : à corriger en première moitié, non imputable à B04a) | §12.4 | C-12.4-19 à -24 (`HANDSHAKE_STALE_AFTER_SECS` 150 s, second seuil à 300 s), C-12.4-09 |
 | l. 1087, C-07.5-09, C-07.5-10 | §12.4 | C-12.4-03, C-12.4-06 à -09 (récupération), C-12.2-15 |
 | l. 1123, C-07.5-25 | §11.1 | C-11.1-29, C-11.1-31, C-11.1-32 (sérialiseur), C-11.1-36 à -40 (priorité 2 : `release`) |
 | l. 1148, C-07.5-42 | §12.4 | C-12.4-07, C-12.2-11 à -17 (causes de retrait), C-12.3-100 (point 19) |
@@ -187,3 +193,43 @@ Scripts jetables : `/tmp/claude-1000/-workspaces-helios/4fbd9525-497e-4565-9da2-
 - Les revendications de sécurité de §12.4 et de §15 (« ne détruit jamais », « n'admet rien », « aucune clé ne voyage ») sont consignées, non évaluées.
 - `check_index.py` n'a pas été modifié : le contrôle d'ordre porte sur les débuts de lignes, les citations sont littérales ; il ne détecte ni un résumé qui change une borne ou un quantificateur ni un intervalle trop large (limites déjà relevées par la revue B03).
 - Pas de push, pas de build, pas d'outil de preuve.
+
+## 9. Corrections après revue B04a (REVIEW-B04a.md, « accepté sous corrections listées »)
+
+Aucun id n'est renuméroté, aucune clause n'est ajoutée (aucune scission n'était nécessaire). 114 entrées modifiées sur 647. Sortie du script : 647 clauses, 0 erreur, 1 avertissement (C-15.2-10, faux positif) sur le fichier ; 1182 clauses, 0 erreur, 2 avertissements sur le répertoire. Les entrées sont triées par début de ligne : quelques ids sont donc hors ordre dans le fichier (même convention que la première moitié).
+
+**Constats à corriger (A1 à A7)**
+
+| Constat | Action (ids touchés) |
+| --- | --- |
+| A1 ordre démontage / zéroïsation | C-12.2-19 (release avant démontage) et C-12.2-20 (zéroïsation « après le `release` ») reformulés, `note` croisée avec C-07.5-31 (l. 1128-1129 : zéroïsation puis démontage) sans trancher ; ambiguïté au README §4 point 36 |
+| A2 C-13-05 | résumé réduit à l'ordre porté par « puis » (socket après les quatre autres actions) ; « dans l'ordre » retiré ; note alignée ; obligation OBS-03 retirée |
+| A3 rangs intra-liste | C-13-20/-21 (7a/7b) et C-13-45/-46 (11a/11b) : « même rang », aucun ordre entre conjoints ; C-11.2-05/-06 : « puis » rétabli (4a avant 4b, 4b après 4a) ; C-13-17/-18 (5a/5b) gardent leur ordre, porté par « puis » |
+| A4 C-11.5-21 | « décide ensuite » et le plancher déjà élevé (C-11.5-20) rétablis dans le résumé ; `lines` [1715, 1719] ; note refaite |
+| A5 C-11.5-14 | résumé refait depuis le texte (le contrat écarte la solution « commit_ack puis persistance à sa réception ») ; `lines` [1693, 1696] |
+| A6 modalités | revue de toutes les 647 entrées selon README §1.5 : C-11.2-19, C-12.1-05, -06, -08, C-12.4-21, C-12.5-21, C-15.2-32 passent en `prohibition` / `must-not` (même liste que C-12.1-07) ; C-14-12 en `state` / `must` ; C-12.5-02 et -03 (description du redémarrage) en `definition` / `is` ; C-15.2-25 en `requirement` / `must` (« vrai seulement sur choix explicite ») ; voir M6 |
+| A7 ambiguïtés manquantes | README §4 points 36 (ordre démontage / zéroïsation) et 37 (« émission » du commit) ; `note` de C-11-03 |
+
+**Mineurs**
+
+| Constat | Action (ids touchés) |
+| --- | --- |
+| M1 sujet hors `lines` (31 entrées) | `lines` élargis : C-11.1-35, -37, -38 ; C-12.2-09, -21, -22, -35, -36 ; C-12.3-03 ; C-12.5-03 ; C-13-82 ; C-14-22 ; C-15.1-03, -04, -05 ; C-15.2-29, -41, -79 à -82 ; C-15.3-06 à -09 ; C-15.4-03, -04, -05, -10, -17 ; C-15.1-09 : « ML-DSA-87 » retiré du résumé (absent des lignes) et déplacé en note ; C-15.2-29 : `lines` [2450, 2452] (le chemin se termine l. 2452) ; C-15.3-10 et -11 : « du `.orion` » retiré du résumé (sujet hors lignes), C-15.2-83 idem ; C-15.2-41 : « `CA-PQ` » retiré |
+| M2 gloses | C-12.5-25 (« de tentatives » retiré), C-15.2-28 (« de leaf gateway » retiré ; `lines` [2446, 2448] pour « À l'enrôlement initial »), C-11.1-47 (parenthèse retirée, note), C-13-06 (« avant de négocier » retiré) |
+| M3 | C-12.2-23 : `release` avant démontage, puis zéroïsation, repris (`lines` [1831, 1835]) |
+| M4 | C-12.2-35, -36 : cadre « fermeture / déconnexion pendant `preparing` » rétabli (`lines` [1843, 1849]) |
+| M5 | `actor: orion` pour C-15.2-75 à -77, avec note (Orion sur le poste opérateur) |
+| M6 | `format` : 34 entrées passées de `must` à `is` (C-15.2-25 devenue `requirement` / `must`) ; `parameter` : 6 entrées (C-11.4-07, C-12.2-21, C-12.3-40, C-12.5-17, C-12.5-22, C-13-86) prescrivent un comportement et deviennent `requirement` / `must` ; règle consignée au §1.4. Couples (kind, modality) finaux : requirement/must 208, requirement/may 3, ordering/must 91, definition/is 61, prohibition/must-not 61, state/is 46, state/must 11, rationale-only/is 44, format/is 33, error/must 32, security-claim/is 31, parameter/is 14, assumption/is 12 |
+| M7 | note de C-12.3-73 : 10,67 min (10^9) à 11,45 min (2^30), aligné sur le point 3 |
+| M8 | C-12.4-19 : `lines` [2089, 2091] et résumé qui porte le « seuil de 300 secondes » |
+| M9 | notes de C-15.2-12 et -13 (sujet « Il » : l'action ou l'invitation) |
+| M10 | remarque ajoutée sous le tableau du §5 : l. 775 hors de `lines` [771, 774] de C-04.5-30, défaut de la première moitié |
+| Obligations faibles | OBS-03 retiré de C-13-05, OBS-04 retiré de C-13-07 ; VIE-06 ajouté à C-12.1-17 et C-12.1-30 |
+
+**Constats contestés** : aucun. Chaque constat a été vérifié contre le contrat (A1 l. 1831-1832 et 1128-1129 ; A2 l. 2211-2213 ; A3 l. 1593-1594, 2231, 2264 ; A4 l. 1715-1719 ; A5 l. 1693-1696 ; A7 l. 1516-1517, 1581, 1595, 1598). Deux nuances de forme : pour A2 le « puis » établit aussi que le socket vient après les quatre actions, donc la clause reste `ordering` avec ce seul rang ; pour A3 les listes de §11.3 et de 12.3 n'ont pas de sous-rang (non concernées).
+
+**Relecture de §12.3 (102 entrées) et de §15.2 (89 entrées)**, une par une contre les lignes citées (avec les trois lignes précédentes quand le sujet était en amont) : 191 entrées relues.
+- Omission d'exigence : 0. Ancre fausse : 0. Valeur numérique fausse : 0. Modalité inversée : 0.
+- Défauts trouvés en dehors de la liste du relecteur : 12 entrées. Résumé avec glose ou paraphrase qui change la portée : 5 (C-12.3-59 « rien ne provoque » pour « aucune raison qu'un handshake survienne » ; C-12.3-95 parenthèse « l'observation de handshake » ; C-15.2-56 « cette opération » glosée sans le dire ; C-15.2-83 « du .orion » ; C-15.2-41 « `CA-PQ` ») ; condition non écrite (C-15.2-72 « ultérieur », note ajoutée) : 1 ; intervalle `lines` trop large ou débordant l'énoncé : 6 (C-12.3-85, -97, -98, -99 ; C-15.2-32, -33).
+- Défauts déjà listés par le relecteur et confirmés dans ces deux sections : sujet hors `lines` 11 (C-12.3-03 ; C-15.2-29, -41, -79 à -82) ; modalité : 38 `format` / `parameter` en `must` (M6) dont C-12.3-40, C-15.2-25 requalifiée, C-15.2-32 (A6) ; acteur 3 (M5) ; glose 1 (C-15.2-28) ; note 1 (C-12.3-73) ; sujet ambigu 2 (C-15.2-12, -13).
+- Intervalles volontairement larges conservés : C-12.3-87 à -90 (le critère « Sur un chemin sain » l. 2012 et la ligne du tableau) et C-12.3-29 à -32 (ligne de tête + puce), C-15.2-01 à -10 (une ligne du diagramme chacune).

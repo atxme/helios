@@ -31,6 +31,7 @@ clauses:
   summary: Il n'existe aucun rollback après l'émission du commit signé.
   refs: []
   obligations: [ETAT-06]
+  note: '« Après son émission » : signature du commit (étape 5, C-11.2-07, l. 1595), envoi (étape 7, C-11.2-10, l. 1598) ou fin d''écriture (étape 8) ? C-11.1-49 dit les données de restauration détruites « au moment où le commit est signé » et C-11.2-24 parle d''un échec « après la signature ». Voir README-11-15 §4, point 37.'
 - id: C-11.1-01
   section: '11.1'
   lines: [1521, 1522]
@@ -387,7 +388,7 @@ clauses:
   note: 'La révocation en tête (§0 : « la révocation domine ») ; voir aussi C-11.1-07 pour le cas du compteur épuisé, où l''incrément est impossible.'
 - id: C-11.1-35
   section: '11.1'
-  lines: [1564, 1565]
+  lines: [1563, 1565]
   quote: et précédent, puis retire le pair. Aucun rollback antérieur ne peut le
   kind: prohibition
   modality: must-not
@@ -407,7 +408,7 @@ clauses:
   obligations: [VIE-04, ETAT-07]
 - id: C-11.1-37
   section: '11.1'
-  lines: [1567, 1568]
+  lines: [1566, 1568]
   quote: il nomme exactement le propriétaire. Pendant `preparing`, la commande est
   kind: requirement
   modality: must
@@ -417,7 +418,7 @@ clauses:
   obligations: [VIE-04, ETAT-05]
 - id: C-11.1-38
   section: '11.1'
-  lines: [1568, 1569]
+  lines: [1566, 1569]
   quote: 'un no-op : seule la garde de rollback de la transaction peut restaurer'
   kind: requirement
   modality: must
@@ -516,9 +517,10 @@ clauses:
   kind: requirement
   modality: must
   actor: gateway
-  summary: Sinon (état autre que `preparing`, génération ou transaction différente), le rollback est un no-op.
+  summary: Sinon, le rollback est un no-op.
   refs: []
   obligations: [ETAT-05]
+  note: '« Sinon » : état autre que `preparing` avec la même génération et la même transaction (lu depuis la phrase précédente, C-11.1-46).'
 - id: C-11.1-48
   section: '11.1'
   lines: [1580, 1580]
@@ -588,7 +590,7 @@ clauses:
   kind: ordering
   modality: must
   actor: gateway
-  summary: 'Étape 4a (après 3, avant 5) : élever le plancher si le mode est plus fort.'
+  summary: 'Étape 4a (après 3, avant 4b, avant 5) : élever le plancher si le mode est plus fort, puis (4b) persister et synchroniser.'
   refs: []
   obligations: [ETAT-04]
   note: « Plus fort » que quoi n'est pas dit (le plancher courant du pair ?).
@@ -599,7 +601,7 @@ clauses:
   kind: ordering
   modality: must
   actor: gateway
-  summary: 'Étape 4b (avant 5) : persister le plancher et attendre la synchronisation disque.'
+  summary: 'Étape 4b (après 4a, avant 5) : persister le plancher et attendre la synchronisation disque.'
   refs: []
   obligations: [ETAT-04]
   note: Le texte ne dit pas si la persistance a lieu quand le mode n'est pas plus fort (aucune élévation) ; « synchronisation disque » non défini (fsync ?).
@@ -734,8 +736,8 @@ clauses:
   section: '11.2'
   lines: [1609, 1610]
   quote: ne fait donc plus confiance à la seule affirmation du client. La confirmation
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: gateway
   summary: La gateway ne fait donc plus confiance à la seule affirmation du client.
   refs: []
@@ -1108,7 +1110,7 @@ clauses:
   section: '11.4'
   lines: [1660, 1661]
   quote: Orion tente trois négociations complètes, avec deux secondes entre les
-  kind: parameter
+  kind: requirement
   modality: must
   actor: orion
   summary: Deux secondes séparent les tentatives de négociation.
@@ -1282,15 +1284,15 @@ clauses:
   note: « Quelques secondes » non borné ; la durée inclut au moins l'attente du délai de la ligne 1688 (jusqu'à 45 s, C-04.5-12) avant la renégociation.
 - id: C-11.5-14
   section: '11.5'
-  lines: [1695, 1696]
+  lines: [1693, 1696]
   quote: persister le plancher qu'à sa réception. **Cette solution n'existe pas.** Elle
   kind: definition
   modality: is
   actor: both
-  summary: 'Le protocole n''a pas de `commit_ack` signé par le client : le plancher n''est pas persisté à la réception d''un accusé.'
+  summary: Le contrat écarte la solution consistant à ajouter un `commit_ack` signé par le client et à ne persister le plancher qu'à sa réception (« Cette solution n'existe pas »).
   refs: []
   obligations: [ETAT-06]
-  note: Formulé « cette solution n'existe pas » ; peut se lire comme une interdiction d'ajouter un `commit_ack`. Classé `is` (modalité la plus faible).
+  note: Le titre l. 1693 dit « Pourquoi il n'y a pas d'accusé de commit ». Formulé « cette solution n'existe pas » ; peut se lire comme une interdiction d'ajouter un `commit_ack`. Classé `is` (modalité la plus faible).
 - id: C-11.5-15
   section: '11.5'
   lines: [1696, 1702]
@@ -1354,15 +1356,15 @@ clauses:
   obligations: [ETAT-04]
 - id: C-11.5-21
   section: '11.5'
-  lines: [1716, 1719]
+  lines: [1715, 1719]
   quote: gateway refuse toute connexion suivante, avec `rejected` et sans motif sur le
   kind: error
   modality: must
   actor: gateway
-  summary: Si l'opérateur redescend le mode du profil client, la gateway refuse toute connexion suivante, avec `rejected` et sans motif sur le fil.
+  summary: Si l'opérateur décide ensuite de redescendre le mode du profil client (après l'élévation du plancher, C-11.5-20), la gateway refuse toute connexion suivante, avec `rejected` et sans motif sur le fil.
   refs: []
   obligations: [ETAT-04, ETAT-09, OBS-01]
-  note: '« Toute connexion suivante » : de ce pair seulement ? Le déclencheur (profil du client redescendu sous le plancher) est donné par l''exemple, non par une condition formelle ; voir §14.'
+  note: '« Ensuite » (l. 1715-1716) rattache le déclencheur à un plancher déjà élevé ; « typiquement parce qu''il croit que `ml_kem` a échoué » est un exemple. « Toute connexion suivante » : de ce pair seulement ? Voir §14 (C-14-04).'
 - id: C-11.5-22
   section: '11.5'
   lines: [1721, 1721]
@@ -1502,8 +1504,8 @@ clauses:
   section: '12.1'
   lines: [1752, 1754]
   quote: '- le keep-alive QUIC de 10 secondes ;'
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: both
   summary: 'Disparaît avec la fermeture sans effet : le keep-alive QUIC de 10 secondes.'
   refs: []
@@ -1513,8 +1515,8 @@ clauses:
   section: '12.1'
   lines: [1752, 1755]
   quote: '- le délai de vivacité de 35 secondes ;'
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: both
   summary: 'Disparaît : le délai de vivacité de 35 secondes.'
   refs: []
@@ -1534,8 +1536,8 @@ clauses:
   section: '12.1'
   lines: [1752, 1757]
   quote: '- la détention du lien par `VpnController`.'
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: orion
   summary: 'Disparaît : la détention du lien par `VpnController`.'
   refs: []
@@ -1632,7 +1634,7 @@ clauses:
   actor: orion
   summary: 'Keep-alive du profil Orion vers la gateway : 25 s, pour la traversée de NAT, inchangé depuis la v4.'
   refs: []
-  obligations: []
+  obligations: [VIE-06]
   note: 'Tension apparente avec C-04.5-22 (« des deux côtés … posé par la gateway ») : ici la valeur côté Orion est celle du profil, non posée par la gateway.'
 - id: C-12.1-18
   section: '12.1'
@@ -1768,7 +1770,7 @@ clauses:
   actor: gateway
   summary: Le keep-alive coûte un paquet de trente-deux octets toutes les 25 secondes et par pair.
   refs: []
-  obligations: []
+  obligations: [VIE-06]
   note: Valeur numérique écrite en lettres (32 octets).
 - id: C-12.1-31
   section: '12.1'
@@ -1833,6 +1835,17 @@ clauses:
   refs: []
   obligations: [VIE-04, ETAT-08]
   note: 'Voir C-11.1-40 (release en `configured_static` : no-op).'
+- id: C-12.2-09
+  section: '12.2'
+  lines: [1812, 1817]
+  quote: le handshake, mais le commit revient ensuite à l'état `configured_static` sans
+  kind: state
+  modality: must
+  actor: gateway
+  summary: En `static_psk`, le commit revient ensuite à l'état `configured_static`, sans propriétaire transactionnel.
+  refs: []
+  obligations: [CLE-03, ETAT-06]
+  note: Voir C-11.2-09 (étape 6b).
 - id: C-12.2-06
   section: '12.2'
   lines: [1814, 1817]
@@ -1864,17 +1877,6 @@ clauses:
   summary: Une négociation statique prouve le handshake.
   refs: []
   obligations: [CLE-03, AUT-03]
-- id: C-12.2-09
-  section: '12.2'
-  lines: [1814, 1817]
-  quote: le handshake, mais le commit revient ensuite à l'état `configured_static` sans
-  kind: state
-  modality: must
-  actor: gateway
-  summary: En `static_psk`, le commit revient ensuite à l'état `configured_static`, sans propriétaire transactionnel.
-  refs: []
-  obligations: [CLE-03, ETAT-06]
-  note: Voir C-11.2-09 (étape 6b).
 - id: C-12.2-10
   section: '12.2'
   lines: [1819, 1820]
@@ -1977,9 +1979,10 @@ clauses:
   kind: ordering
   modality: must
   actor: orion
-  summary: Le `release` est envoyé avant le démontage de l'adaptateur.
+  summary: Le `release` est envoyé sur l'API interne avant le démontage de l'adaptateur.
   refs: []
   obligations: [VIE-05]
+  note: 'Source : « avant le démontage de l''adaptateur, puis la zéroïsation locale ». Ordre démontage / zéroïsation non établi : le texte dit release avant démontage, puis zéroïsation (l. 1831-1832) ; C-07.5-31 (l. 1128-1129) dit « zéroïse sa copie et démonte l''adaptateur » (zéroïsation puis démontage). Voir README-11-15 §4, point 36.'
 - id: C-12.2-20
   section: '12.2'
   lines: [1831, 1833]
@@ -1987,14 +1990,15 @@ clauses:
   kind: ordering
   modality: must
   actor: orion
-  summary: La zéroïsation locale du PSK suit le démontage de l'adaptateur.
+  summary: La zéroïsation locale du PSK vient après le `release` (« puis la zéroïsation locale »).
   refs: []
   obligations: [VIE-05, CLE-05]
+  note: 'Le texte ne dit pas si elle précède ou suit le démontage. Ordre démontage / zéroïsation non établi : le texte dit release avant démontage, puis zéroïsation (l. 1831-1832) ; C-07.5-31 (l. 1128-1129) dit « zéroïse sa copie et démonte l''adaptateur » (zéroïsation puis démontage). Voir README-11-15 §4, point 36.'
 - id: C-12.2-21
   section: '12.2'
-  lines: [1832, 1834]
+  lines: [1831, 1833]
   quote: tentative est bornée à deux secondes et son échec ne retarde jamais davantage
-  kind: parameter
+  kind: requirement
   modality: must
   actor: orion
   summary: La tentative de `release` est bornée à deux secondes.
@@ -2003,7 +2007,7 @@ clauses:
   note: Même valeur que C-07.5-29 (« au plus deux secondes »).
 - id: C-12.2-22
   section: '12.2'
-  lines: [1833, 1834]
+  lines: [1831, 1834]
   quote: tentative est bornée à deux secondes et son échec ne retarde jamais davantage
   kind: prohibition
   modality: must-not
@@ -2013,12 +2017,12 @@ clauses:
   obligations: [VIE-05]
 - id: C-12.2-23
   section: '12.2'
-  lines: [1834, 1837]
+  lines: [1831, 1835]
   quote: 'reçu de commit et une identité utilisable sont encore disponibles : la'
   kind: requirement
   modality: must
   actor: orion
-  summary: La désinstallation d'un profil déclenche un `release` si le tunnel, le reçu de commit et une identité utilisable sont encore disponibles.
+  summary: La désinstallation d'un profil fait de même que la déconnexion explicite (`release` avant le démontage de l'adaptateur, puis zéroïsation locale) si le tunnel, le reçu de commit et une identité utilisable sont encore disponibles.
   refs: []
   obligations: [VIE-05, VIE-04]
   note: « Fait de même » reprend le `release` avant démontage puis la zéroïsation ; « en `ml_kem` » n'est pas répété.
@@ -2103,6 +2107,26 @@ clauses:
   summary: Dans ce cas, Orion ferme la connexion de transaction.
   refs: []
   obligations: [VIE-08, ETAT-05]
+- id: C-12.2-35
+  section: '12.2'
+  lines: [1843, 1849]
+  quote: '`static_psk`, la fermeture rollbacke vers `configured_static` et aucun'
+  kind: state
+  modality: must
+  actor: gateway
+  summary: En `static_psk`, la fermeture (cas de la déconnexion pendant `preparing`) rollbacke vers `configured_static`.
+  refs: ['12.4']
+  obligations: [ETAT-05, ETAT-08]
+- id: C-12.2-36
+  section: '12.2'
+  lines: [1843, 1849]
+  quote: '`static_psk`, la fermeture rollbacke vers `configured_static` et aucun'
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: En `static_psk`, dans le cas de la fermeture (déconnexion pendant `preparing`), aucun `release` n'est envoyé.
+  refs: ['12.4']
+  obligations: [VIE-04]
 - id: C-12.2-32
   section: '12.2'
   lines: [1844, 1844]
@@ -2136,26 +2160,6 @@ clauses:
   refs: ['12.4']
   obligations: [ETAT-06, VIE-05]
   note: '« Gagne la course » : course entre la déconnexion et le commit, non définie plus précisément.'
-- id: C-12.2-35
-  section: '12.2'
-  lines: [1847, 1849]
-  quote: '`static_psk`, la fermeture rollbacke vers `configured_static` et aucun'
-  kind: state
-  modality: must
-  actor: gateway
-  summary: En `static_psk`, la fermeture (pendant `preparing`) rollbacke vers `configured_static`.
-  refs: ['12.4']
-  obligations: [ETAT-05, ETAT-08]
-- id: C-12.2-36
-  section: '12.2'
-  lines: [1847, 1849]
-  quote: '`static_psk`, la fermeture rollbacke vers `configured_static` et aucun'
-  kind: prohibition
-  modality: must-not
-  actor: orion
-  summary: En `static_psk`, aucun `release` n'est envoyé.
-  refs: ['12.4']
-  obligations: [VIE-04]
 - id: C-12.2-37
   section: '12.2'
   lines: [1851, 1853]
@@ -2271,6 +2275,16 @@ clauses:
   summary: Le PSK `ml_kem` reste identique aussi longtemps qu'il est posé, alors que WireGuard renouvelle ses clés de session.
   refs: []
   obligations: [VIE-03]
+- id: C-12.3-03
+  section: '12.3'
+  lines: [1871, 1873]
+  quote: des mois de trafic avec un unique secret ML-KEM. La v5 y met une borne.
+  kind: definition
+  modality: is
+  actor: both
+  summary: La v5 met une borne à la durée d'usage d'un PSK `ml_kem`.
+  refs: []
+  obligations: [VIE-03]
 - id: C-12.3-02
   section: '12.3'
   lines: [1872, 1873]
@@ -2281,16 +2295,6 @@ clauses:
   summary: Un tunnel de longue durée finirait par protéger des mois de trafic avec un unique secret ML-KEM.
   refs: []
   obligations: []
-- id: C-12.3-03
-  section: '12.3'
-  lines: [1873, 1873]
-  quote: des mois de trafic avec un unique secret ML-KEM. La v5 y met une borne.
-  kind: definition
-  modality: is
-  actor: both
-  summary: La v5 met une borne à la durée d'usage d'un PSK `ml_kem`.
-  refs: []
-  obligations: [VIE-03]
 - id: C-12.3-04
   section: '12.3'
   lines: [1877, 1877]
@@ -2670,7 +2674,7 @@ clauses:
   section: '12.3'
   lines: [1929, 1930]
   quote: Après un rollback ou un délai dépassé, Orion retente dans le tunnel après 1, 2,
-  kind: parameter
+  kind: requirement
   modality: must
   actor: orion
   summary: Après un rollback ou un délai dépassé, Orion retente dans le tunnel après 1, 2, 4, 8 puis 15 minutes, le délai étant plafonné à 15 minutes.
@@ -2871,7 +2875,7 @@ clauses:
   kind: assumption
   modality: is
   actor: n/a
-  summary: 'Sur un renouvellement, rien ne provoque de handshake : la session en cours est valide, WireGuard ne rekeye qu''après 120 secondes d''usage et changer la configuration d''un pair ne réinitialise pas sa session.'
+  summary: 'Sur un renouvellement, il n''y a aucune raison qu''un handshake survienne : la session en cours est valide, WireGuard ne rekeye qu''après 120 secondes d''usage et changer la configuration d''un pair ne réinitialise pas sa session.'
   refs: []
   obligations: [VIE-02]
   note: Comportement WireGuard pris pour acquis (120 s).
@@ -3020,7 +3024,7 @@ clauses:
   summary: Un tunnel qui écoule 80 Gio plus vite subit davantage de micro-coupures (à 1 Gbit/s soutenu, environ une toutes les 11 minutes).
   refs: []
   obligations: [VIE-03, VIE-09]
-  note: '80 Gio à 1 Gbit/s soutenu : environ 11 à 12 minutes, selon que le Gio vaut 2^30 octets.'
+  note: '80 Gio à 1 Gbit/s soutenu : 10,67 minutes si le Gio vaut 10^9 octets, 11,45 minutes s''il vaut 2^30 octets.'
 - id: C-12.3-74
   section: '12.3'
   lines: [1988, 1991]
@@ -3135,7 +3139,7 @@ clauses:
   obligations: [VIE-09]
 - id: C-12.3-85
   section: '12.3'
-  lines: [2005, 2008]
+  lines: [2005, 2007]
   quote: '[TESTING](../testing/TESTING.md), renouvellement à chaud, sur cible, avec trafic'
   kind: definition
   modality: is
@@ -3247,9 +3251,10 @@ clauses:
   kind: prohibition
   modality: must-not
   actor: both
-  summary: Supprimer la preuve (l'observation de handshake avant commit) n'est pas une issue admise.
+  summary: Supprimer la preuve n'est pas une issue admise.
   refs: []
   obligations: [AUT-03, ETAT-03]
+  note: '« La preuve » = l''observation de handshake exigée avant le commit (C-12.3-57, C-13-89) : lecture du producteur.'
 - id: C-12.3-96
   section: '12.3'
   lines: [2031, 2033]
@@ -3262,7 +3267,7 @@ clauses:
   obligations: [AUT-03, ETAT-03]
 - id: C-12.3-97
   section: '12.3'
-  lines: [2035, 2037]
+  lines: [2035, 2035]
   quote: À 24 heures depuis la pose, ou à 100 Gio, la gateway vide le slot. Le tunnel meurt au
   kind: requirement
   modality: must
@@ -3273,7 +3278,7 @@ clauses:
   note: Répète la ligne « retrait ferme » du tableau (C-12.3-09).
 - id: C-12.3-98
   section: '12.3'
-  lines: [2035, 2037]
+  lines: [2035, 2036]
   quote: rekey WireGuard suivant, et Orion s'en aperçoit par le vieillissement du
   kind: state
   modality: is
@@ -3283,7 +3288,7 @@ clauses:
   obligations: [VIE-03, VIE-06]
 - id: C-12.3-99
   section: '12.3'
-  lines: [2037, 2038]
+  lines: [2037, 2037]
   quote: handshake. Le journal nomme l'échéance ; c'est le seul retrait de PSK que le
   kind: requirement
   modality: must
@@ -3519,7 +3524,7 @@ clauses:
   kind: definition
   modality: is
   actor: gateway
-  summary: '`HANDSHAKE_STALE_AFTER_SECS` est fixée à 150 secondes, âge au-delà duquel la gateway considère qu''un handshake ne prouve plus rien.'
+  summary: Le seuil de 300 secondes se lit à côté de `HANDSHAKE_STALE_AFTER_SECS`, fixée à 150 secondes, âge au-delà duquel la gateway considère qu'un handshake ne prouve plus rien.
   refs: []
   obligations: [VIE-06]
   note: Voir C-04.5-29 et C-04.5-30 ; symbole de code.
@@ -3538,8 +3543,8 @@ clauses:
   section: '12.4'
   lines: [2092, 2094]
   quote: 'concurrent : il en ajoute un **second, plus long**, pour une question'
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: gateway
   summary: 'Le protocole n''introduit pas de seuil concurrent : il ajoute un second seuil, plus long, pour une question différente.'
   refs: []
@@ -3673,18 +3678,18 @@ clauses:
   section: '12.5'
   lines: [2122, 2123]
   quote: Un PSK négocié n'est jamais persisté. Un redémarrage de `heliosd` relit
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: gateway
   summary: Un redémarrage de `heliosd` relit `network.toml`, qui ne contient aucun PSK négocié.
   refs: []
   obligations: [ETAT-08]
 - id: C-12.5-03
   section: '12.5'
-  lines: [2123, 2124]
+  lines: [2122, 2124]
   quote: '`network.toml`, qui n''en contient aucun, et resynchronise la table des pairs :'
-  kind: requirement
-  modality: must
+  kind: definition
+  modality: is
   actor: gateway
   summary: Un redémarrage de `heliosd` resynchronise la table des pairs.
   refs: []
@@ -3828,7 +3833,7 @@ clauses:
   section: '12.5'
   lines: [2155, 2156]
   quote: 'Cette renégociation reste **bornée** : trois tentatives, puis le tunnel passe'
-  kind: parameter
+  kind: requirement
   modality: must
   actor: orion
   summary: La renégociation déclenchée par le vieillissement du handshake est bornée à trois tentatives.
@@ -3870,8 +3875,8 @@ clauses:
   section: '12.5'
   lines: [2158, 2161]
   quote: 'n''est pas celui de deux secondes que cette section nommait à l''origine : chaque'
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: orion
   summary: L'espacement entre tentatives n'est pas celui de deux secondes que cette section nommait à l'origine.
   refs: ['4.5']
@@ -3881,7 +3886,7 @@ clauses:
   section: '12.5'
   lines: [2159, 2161]
   quote: tentative est elle-même la boucle bornée de la négociation, dont le délai entre
-  kind: parameter
+  kind: requirement
   modality: must
   actor: orion
   summary: Chaque tentative est elle-même la boucle bornée de la négociation, dont le délai entre essais est de onze secondes.
@@ -3917,7 +3922,7 @@ clauses:
   kind: requirement
   modality: must
   actor: orion
-  summary: Le budget de tentatives n'est rendu que par un handshake réussi.
+  summary: Le budget n'est rendu que par un handshake réussi.
   refs: []
   obligations: [VIE-07]
   note: « Le budget » (trois tentatives) non défini explicitement.
@@ -4052,10 +4057,10 @@ clauses:
   kind: ordering
   modality: must
   actor: orion
-  summary: 'Étape 1 (précède 2) : préparation côté Orion, dans l''ordre : charger le profil, vérifier le mode, charger l''identité protégée, résoudre l''endpoint, ouvrir un socket UDP épinglé.'
+  summary: 'Étape 1 (précède 2) : préparation côté Orion : charger le profil, vérifier que `mode >= minimum_mode`, charger l''identité protégée, résoudre l''endpoint, puis ouvrir un socket UDP épinglé à l''interface de négociation.'
   refs: []
-  obligations: [OBS-03]
-  note: 'L''ordre interne de l''Étape 1 n''est pas dit explicitement : la phrase est une énumération (« puis » ne précède que l''ouverture du socket).'
+  obligations: []
+  note: 'Seul « puis » établit un rang : l''ouverture du socket vient après les quatre autres actions ; entre celles-ci le texte n''établit aucun ordre. Le socket précède la montée de l''interface WireGuard (C-13-08).'
 - id: C-13-06
   section: '13'
   lines: [2211, 2212]
@@ -4063,10 +4068,10 @@ clauses:
   kind: requirement
   modality: must
   actor: orion
-  summary: Orion vérifie que `mode >= minimum_mode` avant de négocier.
+  summary: Orion vérifie que `mode >= minimum_mode`.
   refs: []
   obligations: [ETAT-09]
-  note: Relation d'ordre `static_psk < ml_kem` de §14 ; « avant de négocier » ajouté pour situer le contrôle dans l'Étape 1.
+  note: Relation d'ordre `static_psk < ml_kem` de §14 ; le moment exact de la vérification dans l'Étape 1 n'est pas donné.
 - id: C-13-07
   section: '13'
   lines: [2212, 2213]
@@ -4076,7 +4081,7 @@ clauses:
   actor: orion
   summary: Orion ouvre un socket UDP épinglé à l'interface de négociation.
   refs: []
-  obligations: [OBS-04]
+  obligations: []
 - id: C-13-08
   section: '13'
   lines: [2213, 2214]
@@ -4209,7 +4214,7 @@ clauses:
   kind: ordering
   modality: must
   actor: gateway
-  summary: 'Étape 2, contrôle 7a (après 6, avant 8) : un seul flux bidirectionnel et aucun flux unidirectionnel.'
+  summary: 'Étape 2, contrôle 7a (même rang 7 que 7b, avant 8) : un seul flux bidirectionnel et aucun flux unidirectionnel.'
   refs: []
   obligations: [OBS-04]
   note: 'Voir C-04.1-18 (second flux : erreur de protocole).'
@@ -4220,7 +4225,7 @@ clauses:
   kind: ordering
   modality: must
   actor: gateway
-  summary: 'Étape 2, contrôle 7b (après 7a, avant 8) : fenêtres bornées.'
+  summary: 'Étape 2, contrôle 7b (même rang 7 que 7a, avant 8) : fenêtres bornées.'
   refs: []
   obligations: [OBS-04]
   note: Bornes numériques non données ici (voir C-04.1-19, fenêtre de 196620 octets).
@@ -4474,7 +4479,7 @@ clauses:
   kind: ordering
   modality: must
   actor: gateway
-  summary: 'Étape 4, contrôle 11a (après 10, avant 12) : absence de transaction concurrente pour ce pair.'
+  summary: 'Étape 4, contrôle 11a (même rang 11 que 11b, après 10, avant 12) : absence de transaction concurrente pour ce pair.'
   refs: []
   obligations: [ETAT-01]
 - id: C-13-46
@@ -4484,7 +4489,7 @@ clauses:
   kind: ordering
   modality: must
   actor: gateway
-  summary: 'Étape 4, contrôle 11b (après 11a, avant 12) : absence de période de repos pour ce pair.'
+  summary: 'Étape 4, contrôle 11b (même rang 11 que 11a, après 10, avant 12) : absence de période de repos pour ce pair.'
   refs: []
   obligations: [ETAT-05]
   note: Période de repos de 10 s (C-04.5-15, C-11.3-14) ; le code de refus d'une reprise pendant le repos n'est pas donné ici.
@@ -4843,7 +4848,7 @@ clauses:
   lines: [2311, 2315]
   quote: preshared_key = PSK négocié
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: Le profil temporaire passé au backend porte `preshared_key = PSK négocié`.
   refs: []
@@ -4853,14 +4858,14 @@ clauses:
   lines: [2311, 2315]
   quote: preshared_key_is_negotiated = true
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: Le profil temporaire passé au backend porte `preshared_key_is_negotiated = true`.
   refs: []
   obligations: [ETAT-02]
 - id: C-13-82
   section: '13'
-  lines: [2318, 2318]
+  lines: [2311, 2318]
   quote: Cette distinction est obligatoire. Un PSK négocié et un PSK statique occupent le
   kind: requirement
   modality: must
@@ -4903,7 +4908,7 @@ clauses:
   section: '13'
   lines: [2324, 2325]
   quote: backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence
-  kind: parameter
+  kind: requirement
   modality: must
   actor: orion
   summary: Orion interroge le backend toutes les 250 ms.
@@ -5125,8 +5130,8 @@ clauses:
   section: '14'
   lines: [2361, 2362]
   quote: explicite de `network.toml` puis un redémarrage de `heliosd`, qui supprime
-  kind: definition
-  modality: is
+  kind: state
+  modality: must
   actor: gateway
   summary: Le redémarrage de `heliosd` supprime l'état runtime plus fort.
   refs: []
@@ -5204,6 +5209,16 @@ clauses:
   summary: Un utilisateur peut créer séparément un profil `classic`, y compris vers le même endpoint.
   refs: []
   obligations: [ETAT-09]
+- id: C-14-22
+  section: '14'
+  lines: [2373, 2377]
+  quote: pré-WireGuard Helios ne s'applique pas. Elle ne modifie jamais implicitement le
+  kind: prohibition
+  modality: must-not
+  actor: orion
+  summary: La création d'un profil `classic` ne modifie jamais implicitement le profil Helios existant.
+  refs: []
+  obligations: [ETAT-09]
 - id: C-14-20
   section: '14'
   lines: [2374, 2375]
@@ -5222,16 +5237,6 @@ clauses:
   modality: must
   actor: orion
   summary: L'IHM avertit explicitement que la protection pré-WireGuard Helios ne s'applique pas.
-  refs: []
-  obligations: [ETAT-09]
-- id: C-14-22
-  section: '14'
-  lines: [2376, 2377]
-  quote: pré-WireGuard Helios ne s'applique pas. Elle ne modifie jamais implicitement le
-  kind: prohibition
-  modality: must-not
-  actor: orion
-  summary: La création d'un profil `classic` ne modifie jamais implicitement le profil Helios existant.
   refs: []
   obligations: [ETAT-09]
 - id: C-14-23
@@ -5288,7 +5293,7 @@ clauses:
   obligations: [ENR-06]
 - id: C-15.1-03
   section: '15.1'
-  lines: [2391, 2393]
+  lines: [2390, 2393]
   quote: '`classic` utilise l''import de configuration WireGuard ordinaire : il ne reçoit'
   kind: prohibition
   modality: must-not
@@ -5299,7 +5304,7 @@ clauses:
   note: Voir C-01-21 et C-01-31 pour les champs de négociation interdits dans un profil `classic`.
 - id: C-15.1-04
   section: '15.1'
-  lines: [2391, 2393]
+  lines: [2390, 2393]
   quote: ni invitation Helios, ni certificats de négociation, ni document prétendant
   kind: prohibition
   modality: must-not
@@ -5309,7 +5314,7 @@ clauses:
   obligations: [ENR-06]
 - id: C-15.1-05
   section: '15.1'
-  lines: [2392, 2393]
+  lines: [2390, 2393]
   quote: ni invitation Helios, ni certificats de négociation, ni document prétendant
   kind: prohibition
   modality: must-not
@@ -5356,10 +5361,10 @@ clauses:
   kind: requirement
   modality: must
   actor: orion
-  summary: En v5, les trois clés privées du client (WireGuard, TLS, ML-DSA-87) naissent sur le poste client, dans son stockage protégé.
+  summary: En v5, les trois clés privées du client naissent sur le poste client, dans son stockage protégé.
   refs: []
   obligations: [ENR-07]
-  note: « Trois clés » identifiées par le contexte de la v4 (l. 2398-2399) et la demande (15.2).
+  note: « Les trois clés » (WireGuard, TLS, ML-DSA-87) sont déduites de la v4 (l. 2398-2399) et de la demande (C-15.2-44 à -46) ; la liste n'est pas dans les lignes citées.
 - id: C-15.1-10
   section: '15.1'
   lines: [2404, 2405]
@@ -5524,6 +5529,7 @@ clauses:
   summary: L'invitation exige un domaine de confiance, créé dans Orion puis initialisé par `heliosd init-trust-domain`.
   refs: []
   obligations: [ENR-02, ENR-08]
+  note: 'Sujet « Il » (l. 2426) : l''action « Inviter un poste… » ou l''invitation produite ; le résumé retient l''invitation.'
 - id: C-15.2-13
   section: '15.2'
   lines: [2428, 2429]
@@ -5534,6 +5540,7 @@ clauses:
   summary: L'invitation exige la leaf PQ que la gateway sert sous `CA-PQ`.
   refs: []
   obligations: [ENR-02, ENR-08]
+  note: 'Sujet « Il » (l. 2426) : l''action « Inviter un poste… » ou l''invitation produite ; le résumé retient l''invitation.'
 - id: C-15.2-14
   section: '15.2'
   lines: [2428, 2429]
@@ -5549,7 +5556,7 @@ clauses:
   lines: [2433, 2433]
   quote: '| `format_version` | `1` |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `format_version` : `1`.'
   refs: []
@@ -5560,7 +5567,7 @@ clauses:
   lines: [2434, 2434]
   quote: '| `protocol_version` | `5` |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `protocol_version` : `5`.'
   refs: []
@@ -5570,7 +5577,7 @@ clauses:
   lines: [2435, 2435]
   quote: '| `invitation_id` | 16 octets aléatoires, non nuls |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `invitation_id` : 16 octets aléatoires, non nuls.'
   refs: []
@@ -5581,7 +5588,7 @@ clauses:
   lines: [2436, 2436]
   quote: '| `gateway_wg_public_key` | 32 octets décodés |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `gateway_wg_public_key` : 32 octets décodés.'
   refs: []
@@ -5591,7 +5598,7 @@ clauses:
   lines: [2437, 2437]
   quote: '| `gateway_certificate_fingerprint` | 32 octets |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `gateway_certificate_fingerprint` : 32 octets.'
   refs: []
@@ -5601,7 +5608,7 @@ clauses:
   lines: [2438, 2438]
   quote: '| `server_name` | représentation canonique de §4.1 |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `server_name` : représentation canonique de §4.1.'
   refs: ['4.1']
@@ -5611,7 +5618,7 @@ clauses:
   lines: [2439, 2439]
   quote: '| `operator_ca_public_key` | clé ML-DSA-87 `CA-PQ` |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `operator_ca_public_key` : clé ML-DSA-87 `CA-PQ`.'
   refs: []
@@ -5621,7 +5628,7 @@ clauses:
   lines: [2440, 2440]
   quote: '| `wireguard_proof_public_key` | clé X25519 éphémère dédiée, 32 octets |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `wireguard_proof_public_key` : clé X25519 éphémère dédiée, 32 octets.'
   refs: []
@@ -5631,7 +5638,7 @@ clauses:
   lines: [2441, 2441]
   quote: '| `not_before_unix`, `not_after_unix` | fenêtre positive de 24 heures au plus |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `not_before_unix` et `not_after_unix` : fenêtre positive de 24 heures au plus.'
   refs: []
@@ -5642,7 +5649,7 @@ clauses:
   lines: [2442, 2442]
   quote: '| `minimum_mode` | `ml_kem` |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `minimum_mode` : `ml_kem`.'
   refs: []
@@ -5652,7 +5659,7 @@ clauses:
   section: '15.2'
   lines: [2443, 2443]
   quote: '| `allow_readmission` | faux par défaut, vrai seulement sur choix opérateur explicite |'
-  kind: format
+  kind: requirement
   modality: must
   actor: operator
   summary: 'Invitation, `allow_readmission` : faux par défaut, vrai seulement sur choix explicite de l''opérateur.'
@@ -5663,7 +5670,7 @@ clauses:
   lines: [2444, 2444]
   quote: '| `operator_signature` | signature ML-DSA-87 `CA-PQ` |'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Invitation, `operator_signature` : signature ML-DSA-87 `CA-PQ`.'
   refs: []
@@ -5681,17 +5688,18 @@ clauses:
   note: Acteur non nommé (Orion à l'import ?) ; voir C-03.4-20 (leaf active et suivante).
 - id: C-15.2-28
   section: '15.2'
-  lines: [2448, 2448]
+  lines: [2446, 2448]
   quote: '`gateway_identity_epoch = 1`. Le slot suivant est absent.'
   kind: state
   modality: is
   actor: orion
-  summary: À l'enrôlement initial, le slot de leaf gateway suivante est absent.
+  summary: À l'enrôlement initial, le slot suivant est absent.
   refs: []
   obligations: [IDE-03]
+  note: '« Le slot suivant » : slot de leaf gateway suivante (déduit de `active_gateway_certificate_fingerprint`, C-03.4-20).'
 - id: C-15.2-29
   section: '15.2'
-  lines: [2450, 2451]
+  lines: [2450, 2452]
   quote: La clé privée X25519 d'invitation et l'état `issued / consumed / revoked` sont
   kind: requirement
   modality: must
@@ -5722,17 +5730,17 @@ clauses:
   note: 'Tension : l''expiration est traitée paresseusement (l. 2453-2456, la clé n''est détruite qu''à la première commande suivante qui ouvre le registre) ; la destruction « à l''expiration » n''est donc pas immédiate.'
 - id: C-15.2-32
   section: '15.2'
-  lines: [2453, 2455]
+  lines: [2453, 2454]
   quote: la révocation ou à l'expiration. Aucun processus ne veille sur le registre entre
-  kind: definition
-  modality: is
+  kind: prohibition
+  modality: must-not
   actor: operator
   summary: Aucun processus ne veille sur le registre des invitations entre deux commandes.
   refs: []
   obligations: [ENR-07]
 - id: C-15.2-33
   section: '15.2'
-  lines: [2454, 2456]
+  lines: [2454, 2455]
   quote: ouvre le registre ensuite (`invite`, `accept`, `list`, `revoke`), chaque fiche
   kind: requirement
   modality: must
@@ -5792,6 +5800,16 @@ clauses:
   refs: []
   obligations: [ENR-01]
   note: '« Hors bande » : le canal n''est pas défini.'
+- id: C-15.2-41
+  section: '15.2'
+  lines: [2460, 2463]
+  quote: n'est considérée fiable. Après confirmation, la clé est épinglée localement et
+  kind: requirement
+  modality: must
+  actor: orion
+  summary: Après confirmation, la clé est épinglée localement.
+  refs: []
+  obligations: [ENR-01]
 - id: C-15.2-39
   section: '15.2'
   lines: [2461, 2462]
@@ -5812,16 +5830,6 @@ clauses:
   summary: Avant confirmation, aucune CA n'est considérée fiable.
   refs: []
   obligations: [ENR-01]
-- id: C-15.2-41
-  section: '15.2'
-  lines: [2462, 2463]
-  quote: n'est considérée fiable. Après confirmation, la clé est épinglée localement et
-  kind: requirement
-  modality: must
-  actor: orion
-  summary: Après confirmation, la clé `CA-PQ` est épinglée localement.
-  refs: []
-  obligations: [ENR-01]
 - id: C-15.2-42
   section: '15.2'
   lines: [2462, 2463]
@@ -5838,7 +5846,7 @@ clauses:
   lines: [2465, 2465]
   quote: 'La demande d''enrôlement contient ensuite :'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande d'enrôlement contient les éléments listés ensuite.
   refs: []
@@ -5848,7 +5856,7 @@ clauses:
   lines: [2467, 2467]
   quote: '- la clé publique WireGuard ;'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande d'enrôlement contient la clé publique WireGuard.
   refs: []
@@ -5858,7 +5866,7 @@ clauses:
   lines: [2468, 2468]
   quote: '- la clé publique TLS et une CSR X.509 signée par la clé privée TLS ;'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande contient la clé publique TLS et une CSR X.509 signée par la clé privée TLS.
   refs: []
@@ -5868,7 +5876,7 @@ clauses:
   lines: [2469, 2470]
   quote: '- la clé publique ML-DSA-87 et une auto-signature couvrant l''ensemble de la'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande contient la clé publique ML-DSA-87 et une auto-signature couvrant l'ensemble de la demande, qui prouve la possession de la clé privée correspondante.
   refs: []
@@ -5879,7 +5887,7 @@ clauses:
   lines: [2471, 2471]
   quote: '- le nom souhaité pour le pair ;'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande contient le nom souhaité pour le pair.
   refs: []
@@ -5889,7 +5897,7 @@ clauses:
   lines: [2472, 2472]
   quote: '- l''identifiant et l''empreinte de l''invitation ;'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande contient l'identifiant et l'empreinte de l'invitation.
   refs: []
@@ -5899,7 +5907,7 @@ clauses:
   lines: [2473, 2474]
   quote: '- un `request_id` aléatoire de 16 octets et un horodatage compris dans la'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande contient un `request_id` aléatoire de 16 octets et un horodatage compris dans la fenêtre de l'invitation.
   refs: []
@@ -5910,7 +5918,7 @@ clauses:
   lines: [2475, 2475]
   quote: '- une preuve de possession de la clé privée WireGuard.'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La demande contient une preuve de possession de la clé privée WireGuard.
   refs: []
@@ -5950,7 +5958,7 @@ clauses:
   lines: [2481, 2481]
   quote: Z = X25519(client_wg_private_key, wireguard_proof_public_key)
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: '`Z = X25519(client_wg_private_key, wireguard_proof_public_key)`.'
   refs: []
@@ -5960,7 +5968,7 @@ clauses:
   lines: [2483, 2492]
   quote: wireguard_proof = HMAC-SHA-256(
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: '`wireguard_proof` = HMAC-SHA-256 de clé `Z` sur : le domaine « helios-key-negotiation-wireguard-pop-v5 » || `invitation_fingerprint`:32 || `request_id`:16 || `client_wg_public_key`:32 || SHA-256(`tls_csr_der`):32 || SHA-256(`client_ml_dsa_87_public_key`):32 || `len(requested_name)`:u32 || `requested_name`.'
   refs: []
@@ -5973,7 +5981,7 @@ clauses:
   kind: ordering
   modality: must
   actor: orion
-  summary: Orion vérifie la signature de l'invitation avant le calcul de la preuve WireGuard.
+  summary: Orion vérifie la signature de l'invitation avant « cette opération » (le calcul de la preuve WireGuard qui précède).
   refs: []
   obligations: [ENR-01, ENR-03]
 - id: C-15.2-57
@@ -6140,6 +6148,7 @@ clauses:
   summary: Un échec ultérieur à la consommation exige une nouvelle invitation.
   refs: []
   obligations: [ENR-04]
+  note: '« Ultérieur » : à la consommation et à la synchronisation du registre (lecture du producteur) ; le texte ne le dit pas.'
 - id: C-15.2-73
   section: '15.2'
   lines: [2509, 2509]
@@ -6167,37 +6176,39 @@ clauses:
   quote: « Accepter une demande… » dans Orion (« Astra › Enrôlement ») traite la demande, écrit les deux feuilles et
   kind: definition
   modality: is
-  actor: operator
+  actor: orion
   summary: L'action « Accepter une demande… » dans Orion traite la demande, écrit les deux feuilles (TLS et PQ) et imprime la ligne `heliosd peer add` qui admet le pair.
   refs: []
   obligations: [ENR-02, ENR-08]
-  note: '« Les deux feuilles » : certificats TLS et PQ (déduit de l. 2519).'
+  note: '« Les deux feuilles » : certificats TLS et PQ (déduit de l. 2519). Acteur `orion` : Orion agit, sur le poste opérateur.'
 - id: C-15.2-76
   section: '15.2'
   lines: [2513, 2515]
   quote: imprime la ligne `heliosd peer add` qui admet le pair ; Orion assemble le brouillon
   kind: requirement
   modality: must
-  actor: operator
+  actor: orion
   summary: Orion assemble le brouillon public autour des feuilles émises.
   refs: []
   obligations: [ENR-06]
+  note: 'Acteur `orion` : Orion agit, sur le poste opérateur.'
 - id: C-15.2-77
   section: '15.2'
   lines: [2514, 2515]
   quote: public autour d'elles, puis le signe après avoir vérifié qu'il nomme les feuilles émises,
   kind: ordering
   modality: must
-  actor: operator
+  actor: orion
   summary: Orion signe le brouillon après avoir vérifié qu'il nomme les feuilles émises, la `CA-PQ` et la gateway de l'invitation.
   refs: []
   obligations: [ENR-06]
+  note: 'Acteur `orion` : Orion agit, sur le poste opérateur.'
 - id: C-15.2-78
   section: '15.2'
   lines: [2517, 2519]
   quote: Le document `.orion` produit en retour contient le profil, le bloc public de
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: Le document `.orion` produit en retour contient le profil, le bloc public de négociation (endpoint, `server_name`, CA TLS, certificat PQ gateway épinglé), les deux certificats du client, `invitation_id`, `request_id` et l'empreinte de la demande signée.
   refs: []
@@ -6205,7 +6216,7 @@ clauses:
   note: 'Liste partielle : le schéma de 15.3 exige aussi `operator_ca_fingerprint` et `issued_at_unix` (C-15.3-11).'
 - id: C-15.2-79
   section: '15.2'
-  lines: [2520, 2521]
+  lines: [2517, 2522]
   quote: la demande signée. Il ne contient **plus** de champ
   kind: prohibition
   modality: must-not
@@ -6215,7 +6226,7 @@ clauses:
   obligations: [ENR-07]
 - id: C-15.2-80
   section: '15.2'
-  lines: [2521, 2522]
+  lines: [2517, 2522]
   quote: '`key_negotiation_identity`. Il n''est plus un secret ; il reste écrit en `0600`'
   kind: definition
   modality: is
@@ -6225,7 +6236,7 @@ clauses:
   obligations: [ENR-07]
 - id: C-15.2-81
   section: '15.2'
-  lines: [2521, 2522]
+  lines: [2517, 2522]
   quote: '`key_negotiation_identity`. Il n''est plus un secret ; il reste écrit en `0600`'
   kind: requirement
   modality: must
@@ -6235,7 +6246,7 @@ clauses:
   obligations: [ENR-07]
 - id: C-15.2-82
   section: '15.2'
-  lines: [2521, 2522]
+  lines: [2517, 2522]
   quote: par prudence, mais sa fuite ne compromet aucune clé.
   kind: security-claim
   modality: is
@@ -6250,7 +6261,7 @@ clauses:
   kind: requirement
   modality: must
   actor: orion
-  summary: À l'import du `.orion`, Orion exige une demande locale en attente dont les deux identifiants et l'empreinte correspondent.
+  summary: À l'import, Orion exige une demande locale en attente dont les deux identifiants et l'empreinte correspondent.
   refs: []
   obligations: [ENR-06]
   note: '« Les deux identifiants » : `invitation_id` et `request_id` (déduit de l. 2519).'
@@ -6321,7 +6332,7 @@ clauses:
   lines: [2534, 2547]
   quote: '"helios-key-negotiation-enrollment-invitation-v5"'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Octets signés de l''invitation, dans l''ordre : domaine « helios-key-negotiation-enrollment-invitation-v5 » || `format_version`:u16 || `protocol_version`:u16 || `invitation_id`:16 || `gateway_wg_public_key`:32 || `gateway_certificate_fingerprint`:32 || `len(server_name)`:u32 || `server_name` || `len(operator_ca_public_key)`:u32 || `operator_ca_public_key` || `wireguard_proof_public_key`:32 || `not_before_unix`:u64 || `not_after_unix`:u64 || `minimum_mode`:u8 || `allow_readmission`:u8.'
   refs: []
@@ -6332,7 +6343,7 @@ clauses:
   lines: [2549, 2561]
   quote: '"helios-key-negotiation-enrollment-request-v5"'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: 'Octets auto-signés de la demande, dans l''ordre : domaine « helios-key-negotiation-enrollment-request-v5 » || `format_version`:u16 || `protocol_version`:u16 || `invitation_id`:16 || `invitation_fingerprint`:32 || `request_id`:16 || `timestamp_unix`:u64 || `len(requested_name)`:u32 || `requested_name` || `client_wg_public_key`:32 || `len(tls_csr_der)`:u32 || `tls_csr_der` || `len(client_ml_dsa_87_public_key)`:u32 || `client_ml_dsa_87_public_key` || `wireguard_proof`:32.'
   refs: []
@@ -6343,7 +6354,7 @@ clauses:
   lines: [2563, 2563]
   quote: '`requested_name` est UTF-8 NFC borné à 255 octets et la CSR DER à 16384 octets.'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: '`requested_name` est en UTF-8 NFC, borné à 255 octets.'
   refs: []
@@ -6354,7 +6365,7 @@ clauses:
   lines: [2563, 2563]
   quote: '`requested_name` est UTF-8 NFC borné à 255 octets et la CSR DER à 16384 octets.'
   kind: format
-  modality: must
+  modality: is
   actor: orion
   summary: La CSR DER est bornée à 16384 octets.
   refs: []
@@ -6364,7 +6375,7 @@ clauses:
   lines: [2564, 2565]
   quote: Les empreintes de l'invitation et de la demande sont le SHA-256 de leurs octets
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: Les empreintes de l'invitation et de la demande sont le SHA-256 de leurs octets signés suivis de leur signature ML-DSA-87 préfixée par `len:u32`.
   refs: []
@@ -6372,7 +6383,7 @@ clauses:
   note: Voir C-03.4-35 et C-03.4-36 (même construction pour le certificat PQ).
 - id: C-15.3-06
   section: '15.3'
-  lines: [2567, 2567]
+  lines: [2567, 2568]
   quote: Le document `.orion` porte une signature opérateur ML-DSA-87 produite par la
   kind: requirement
   modality: must
@@ -6382,10 +6393,10 @@ clauses:
   obligations: [ENR-06]
 - id: C-15.3-07
   section: '15.3'
-  lines: [2568, 2568]
+  lines: [2567, 2568]
   quote: clé privée `CA-PQ`. Le document est du JSON UTF-8 ; la signature est calculée
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: Le document `.orion` est du JSON UTF-8.
   refs: []
@@ -6393,10 +6404,10 @@ clauses:
   note: 'Voir C-08-32 (le JSON ne sert jamais de message signé) : ici la signature porte sur la forme JCS, non sur le JSON brut.'
 - id: C-15.3-08
   section: '15.3'
-  lines: [2568, 2569]
+  lines: [2567, 2569]
   quote: 'sur la forme JCS de RFC 8785 de l''objet **sans** le champ `operator_signature` :'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: La signature du `.orion` est calculée sur la forme JCS de RFC 8785 de l'objet sans le champ `operator_signature`.
   refs: []
@@ -6404,10 +6415,10 @@ clauses:
   note: Tension apparente avec C-08-09 (« les signatures ML-DSA utilisent une sérialisation binaire dédiée ») et C-08-32 (le JSON ne sert jamais de message signé) ; le document `.orion` est signé sur sa forme JCS préfixée (bloc suivant).
 - id: C-15.3-09
   section: '15.3'
-  lines: [2571, 2575]
+  lines: [2567, 2575]
   quote: '"helios-key-negotiation-orion-document-v5"'
   kind: format
-  modality: must
+  modality: is
   actor: operator
   summary: 'Octets signés du document `.orion`, dans l''ordre : domaine « helios-key-negotiation-orion-document-v5 » || `len(jcs_document)`:u32 || `jcs_document`.'
   refs: []
@@ -6420,7 +6431,7 @@ clauses:
   kind: error
   modality: must
   actor: orion
-  summary: Le schéma du `.orion` refuse les champs inconnus et dupliqués.
+  summary: Le schéma du document refuse les champs inconnus et dupliqués.
   refs: []
   obligations: [ENR-06, FIL-01]
   note: Voir C-08-31 (parseur refusant les membres JSON dupliqués).
@@ -6429,9 +6440,9 @@ clauses:
   lines: [2577, 2579]
   quote: '`format_version = 5`, `invitation_id`, `request_id`, `request_fingerprint`,'
   kind: format
-  modality: must
+  modality: is
   actor: operator
-  summary: Le `.orion` contient obligatoirement `format_version = 5`, `invitation_id`, `request_id`, `request_fingerprint`, `operator_ca_fingerprint`, `issued_at_unix` et tout le profil public.
+  summary: Le schéma contient obligatoirement `format_version = 5`, `invitation_id`, `request_id`, `request_fingerprint`, `operator_ca_fingerprint`, `issued_at_unix` et tout le profil public.
   refs: []
   obligations: [ENR-06, FIL-02]
   note: '`format_version = 5` pour le document, `1` pour l''invitation (C-15.2-15) ; unité de `issued_at_unix` non donnée.'
@@ -6581,7 +6592,7 @@ clauses:
   obligations: [ENR-08, CLE-04]
 - id: C-15.4-03
   section: '15.4'
-  lines: [2605, 2606]
+  lines: [2604, 2606]
   quote: gateway et une clé **ML-DSA-87** gateway, scelle les deux clés privées au TPM et
   kind: requirement
   modality: must
@@ -6592,7 +6603,7 @@ clauses:
   note: '« Au TPM » : comportement sans TPM non dit dans le périmètre.'
 - id: C-15.4-04
   section: '15.4'
-  lines: [2606, 2607]
+  lines: [2604, 2607]
   quote: produit `GatewayBootstrapRequest`, demande publique signée par la nouvelle clé
   kind: requirement
   modality: must
@@ -6602,7 +6613,7 @@ clauses:
   obligations: [ENR-08]
 - id: C-15.4-05
   section: '15.4'
-  lines: [2607, 2607]
+  lines: [2604, 2607]
   quote: et liée à la clé WireGuard gateway. Il ne produit aucune leaf PQ.
   kind: prohibition
   modality: must-not
@@ -6653,7 +6664,7 @@ clauses:
   obligations: [ENR-08]
 - id: C-15.4-10
   section: '15.4'
-  lines: [2611, 2612]
+  lines: [2610, 2612]
   quote: ensuite cette leaf publique, la vérifie sous l'ancre fournie et refuse une leaf
   kind: error
   modality: must
@@ -6714,6 +6725,16 @@ clauses:
   refs: []
   obligations: [IDE-03]
   note: Voir C-03.4-20 et ROTATION-CERTIFICATS.md.
+- id: C-15.4-17
+  section: '15.4'
+  lines: [2616, 2619]
+  quote: date d'écriture du fichier. La transition est distribuée et synchronisée avant
+  kind: ordering
+  modality: must
+  actor: operator
+  summary: La transition est distribuée et synchronisée avant le redémarrage de `heliosd`.
+  refs: []
+  obligations: [IDE-03]
 - id: C-15.4-16
   section: '15.4'
   lines: [2617, 2618]
@@ -6724,16 +6745,6 @@ clauses:
   summary: Le démarrage journalise l'empreinte servie et la date d'écriture du fichier.
   refs: []
   obligations: [IDE-03, OBS-01]
-- id: C-15.4-17
-  section: '15.4'
-  lines: [2618, 2619]
-  quote: date d'écriture du fichier. La transition est distribuée et synchronisée avant
-  kind: ordering
-  modality: must
-  actor: operator
-  summary: La transition est distribuée et synchronisée avant le redémarrage de `heliosd`.
-  refs: []
-  obligations: [IDE-03]
 - id: C-15.4-18
   section: '15.4'
   lines: [2619, 2620]
