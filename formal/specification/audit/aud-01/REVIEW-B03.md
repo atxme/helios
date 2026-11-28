@@ -124,3 +124,54 @@ Recommandations de contrôle, non appliquées : faire échouer le script si un j
 
 Lignes du contrat jamais lues directement : 338-387 (§1, début), 413-424 (§2.1), 471-487 (§3.3), 1001-1012 (7.2, en-tête), 1038-1052 (7.3), 1150-1175 (7.6, début), 1195-1212 (§8, début), 1238-1287 (§8.1, §8.2 hors ordre) et 1313-1337 (§8.3 fin, §8.4 début). Sur ces lignes seuls les contrôles mécaniques s'appliquent (couverture, nombres, ancres, ordre des champs signés, recouvrement de phrases) ; la fidélité des résumés correspondants n'a été vue que si l'entrée figure dans le tirage au sort ou la liste `security-claim`/`prohibition`.
 Non faits : rapprochement des obligations HYP-* et MEN-* ; lecture des lignes 1-337 et de §11 et suivants (B04) ; code Rust, ADR ; vérification de l'exhaustivité des champs `note` (non demandée) ; le YAML complet n'a pas été relu entrée par entrée (132 entrées tirées + 238 par plages).
+
+## Contre-revue des corrections (commit 06f40db6)
+
+Méthode : fast-forward sur 06f40db6 ; `git diff 6877f0b6..06f40db6` reconstruit par id (`diff2.py` : 32 ajoutées, 0 supprimée, 175 entrées avec au moins un champ modifié, dont 129 pour kind/modality, 45 `lines`, 36 `summary`, 8 `quote`). Relu contre le contrat : les 32 ajouts un à un ; toutes les modifications de `summary`/`quote`/`lines` ; les 129 changements de kind/modality (au lieu d'un tirage de 40, graine 20261129 conservée dans `samp40.json` : la liste complète a été lue, 109 passages `is` vers `must`/`must-not` classés selon la phrase du contrat) ; les 9 plages non lues (338-387, 413-424, 471-487, 1001-1012, 1038-1052, 1150-1175, 1195-1212, 1238-1287, 1313-1337). Scripts de contrôle rejoués sur le nouvel index (ancres par jetons, nombres, recouvrement, ordre des champs signés) : 153 nombres couverts, aucune ancre bloquante.
+
+### État de chaque constat
+
+- B1 C-03.4-36 : corrigé (`lines` [535,536], `quote` sur 535, C-03.4-35 ramenée à [533,535]). B2 C-07.6-16 : corrigé ([1182,1182], quote l. 1182). B3 C-07.5-29 : corrigé ([1127,1128], « attend au plus deux secondes » dans la quote). B4 : corrigé par C-04.5-44 (l. 788-790, `security-claim`, conforme).
+- A1 corrigé ([467,468]). A2 corrigé (C-04.4-08 limité à l'ajout ; « casserait » en C-04.4-10, `rationale-only`/`is`, fidèle). A3 corrigé (prémisse « usage unique » dans C-07.1-19 et C-07.1-20). A4 corrigé (C-09.1-17 ajoutée). A5 corrigé (C-04.3-34, -35). A6 corrigé (C-06.1-23). A7 corrigé (C-10-11, `must-not`).
+- A8 : cohérence obtenue (plus de `requirement`/`prohibition` en `is`, plus de « jamais » en `is`) mais par inversion de la règle du README §1.5 (« aucune modalité renforcée » devient « présent normatif = `must` »). 91 `is` passent en `must`, 17 en `must-not` ; voir N1 et N2. Partiellement corrigé.
+- A (fusions secondaires) C-04.3-20 et C-09.1-11 : corrigées (C-04.3-36, C-09.1-16).
+- M1 (C-04.5-45), M2 (C-04.4-09), M3 (C-06.1-02), M4, M5, M6, M8, M9 (C-07.5-44) : corrigés. M7 : partiel (150/300 retirés ; mais voir N4). M10 : contestation acceptée (aucun `kind` dédié ; `definition` défendable). Obligations : retraits corrects ; VIE-08 rattachée à C-01-22 et C-07.6-01 (plausible).
+- Recommandation « intervalle de plus de 3 lignes » non appliquée : acceptée, les intervalles larges restants sont des blocs de code ou des phrases continues ; réserve mineure.
+
+### 32 clauses ajoutées : bilan
+
+Les 32 ont une `quote` littérale sur une ligne de l'intervalle, un `summary` fidèle, aucune exigence inventée ; aucun doublon : chaque ajout a été retiré du `summary` de l'entrée d'origine (vérifié pour C-01-31/-21, C-03.4-38/-37, C-04.1-39/-37, C-04.3-34/-35/-23, C-04.3-36/-20, C-04.3-37/-08, C-04.3-38/-18, C-04.3-39/-27, C-04.5-46/-43, C-05.3-17/-09, C-06.1-23/-21, C-07.2-18/-15, C-07.5-43/-03, -45/-16, C-07.6-22/-05, -23/-08, -21/-18, C-08-32/-09, -33/-10, C-09-06/-02, C-09.1-16/-11, -17/-15, -18/-01, -19/-06, C-10-11/-01). Seules réserves : C-07.5-43 et C-07.5-46 en `must-not` pour un constat (voir N1/N2), C-07.5-44 redondante avec C-07.5-14 à -18 (assumé, mineur). Plages non lues relues : aucune omission, aucune infidélité (la seule remarque : C-07.6-06, N3).
+
+### Nouveaux constats
+
+Bloquant : aucun.
+
+| # | Gravité | Id / lignes | Contrat | Index | Correction attendue |
+|---|---|---|---|---|---|
+| N1 | à corriger | C-06.2-02 ; C-06.2-01 ; C-07.5-33 ; C-07.1-18 ; C-04.1-37 / C-07.5-46 | « Il détecte une répétition évidente et l'écarte tôt, ce qui économise une vérification » (942-943) ; « conservé, mais il change de statut : il n'est plus une propriété de sécurité » (941-942) ; « Les statuts HTTP sont bornés et ne révèlent jamais l'état du slot » (1132) ; « ne vérifie pas que `client_nonce` n'a jamais été vu. C'est délibéré » (986) ; « Le `release` ne passe pas dans cette trame QUIC » (603) | `must` / `must-not` sur un constat, une fonction décrite ou un choix de conception ; C-07.5-33 est un `security-claim` en `must-not`, contraire au README §1.5 (les `security-claim` sont en `is`) et non vu par le script | repasser en `is` (C-06.2-02, C-06.2-01, C-07.5-33, C-04.1-37 en `definition`, C-07.5-46) ; C-07.1-18 en `is` avec note, ou justifier `must-not` |
+| N2 | mineur | C-04.4-05 (721-723 « restent Ed25519 et ML-DSA-65 ») ; C-09.1-08 (1393 « remplace l'empreinte ») ; C-09.2-07, -08 (1430-1431, résultats d'étapes) ; C-01-12 (359-360 « Orion conserve `classic` ») ; C-03.2-01 (460 « est identifié ») ; C-01-06 (348-349) | constats ou descriptions de conception | `must` | `is` ou `definition` ; à porter comme réserve par l'aval : `must` signifie « présent normatif du contrat », pas « formulation impérative » |
+| N3 | mineur | C-07.6-06 (1164-1165) | « aucun renouvellement n'est tenté : l'échéance mène au chemin de reconnexion existant » | `prohibition` portant aussi une partie positive, contre la règle de scission du README | scinder ou classer `requirement`/`must` |
+| N4 | mineur | C-04.5-30 (jeton `HANDSHAKE_STALE_AFTER_SECS`, l. 771) ; C-07.2-18 (`[1, 45]`, l. 1030) | | jeton ou borne hors de `lines` (même classe que M7) | élargir `lines` ou retirer le jeton |
+| N5 | mineur | README §4 (point 143 et §8) | « les `should`/`may` sont peu utilisés » | texte non remis à jour avec la règle révisée | harmoniser |
+
+### Script
+
+Rejoué : 534 clauses, 0 erreur, 1 avertissement (C-10.1-01, faux positif confirmé : le résumé nomme l'extraction, la ligne ne porte que la formule). Altérations sur copies (`z/a..f.yaml`) : `requirement`/`is` rejeté ; `prohibition`/`must` rejeté ; une lettre de `quote` changée rejetée ; `summary` sans lien avec les lignes signalé par un avertissement (non bloquant) ; en revanche `deux` changé en `trois` dans un résumé et un intervalle élargi de 348-349 à 348-360 passent sans erreur ni avertissement. Le script accepte un répertoire ou des fichiers (testé).
+
+### Taux d'erreur mis à jour
+
+| Catégorie | Avant | Après |
+|---|---|---|
+| Omission | 4 / ≈320 | 0 / ≈470 énoncés (9 plages relues incluses) |
+| Ancre fausse ou incomplète | 4 / 502 | 0 bloquante ; 2 mineures / 534 (N4) |
+| Résumé infidèle | 5 / 370 | 0 / ≈115 résumés modifiés ou ajoutés |
+| Fusion / scission fautive | 5 / 370 | 1 / 534 (N3) |
+| Classification (renforcement ou kind) | ≈6 % | N1 : 6 / 129 changements (≈5 %) ; N2 : 7 / 129 (≈5 %) |
+
+### Périmètre encore non couvert
+
+Les lignes 1-337 et §11+ (B04) ; HYP-* et MEN-* ; l'ensemble des 534 entrées n'a pas été relu intégralement : les entrées inchangées hors des plages lues et de l'échantillon initial (132 tirées + plages) n'ont été vues que par contrôles mécaniques ; le critère de couverture par ligne reste gonflé par les intervalles chevauchants (réserve du producteur exacte).
+
+### AVIS FINAL : corrections encore requises
+
+Liste exacte : (1) N1 : passer en `is` (ou `definition`) C-06.2-01, C-06.2-02, C-07.5-33, C-04.1-37, C-07.5-46, et trancher C-07.1-18. Tout le reste (N2 à N5) peut être porté comme réserve mineure. Après ces cinq modifications ponctuelles, l'index serait « accepté avec réserves » (N2 à N5, plus la convention `must` = présent normatif à rappeler aux lots aval).
