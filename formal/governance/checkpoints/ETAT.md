@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-11-28,
-pendant B05.
+à la clôture de B05. Session arrêtée sur consigne.
 
 ## Démarrer
 
@@ -24,8 +24,8 @@ dans les conditions de
   campagne. Ne pas retenter le push.
 - **Plusieurs batches par session autorisés** (« commit en local et
   continue »), en dérogation à la règle « une session, un batch ».
-- **Arrêt demandé avant B09** : terminer B05, puis s’arrêter. Ne pas ouvrir
-  B09 ni B10 sans nouvelle instruction.
+- **Arrêt demandé avant B09** : B05 est clos, la session s’est arrêtée là.
+  Ne pas ouvrir B09 ni B10 sans nouvelle instruction du responsable.
 - Identité Git absente du conteneur : les commits portent
   `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
   `Claude Sonnet 5.5`), posée par variables d’environnement
@@ -44,8 +44,9 @@ dans les conditions de
 | B07 | `AUD-08` gateway | clos | [B07.md](B07.md) |
 | B08 | `AUD-08` Orion et enrôlement | clos | [B08.md](B08.md) |
 | B50 | `CMP-01` | clos, revue spécialisée en attente | [B50.md](B50.md) |
-| **B05** | `AUD-02`, `AUD-03` | **en cours** | [B05.md](B05.md) |
-| B09, B10 et suivants | | non ouverts | |
+| B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
+| **B09** | `AUD-04`, `AUD-05`, `AUD-06` | **prochain éligible, non ouvert** | |
+| B10 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
@@ -64,12 +65,18 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   par les textes ([AUD-07](../../specification/audit/aud-07/AUD-07.md), §4).
 - Composition : 13 trous dans la chaîne ML-KEM → HKDF → PSK → WireGuard
   ([NOTIONS.md](../../models/composition/cmp-01/NOTIONS.md)).
+- Amendements de l’ADR-005 : une disposition du corps v4 n’est en vigueur que
+  si un amendement la nomme
+  ([AUD-02](../../specification/audit/aud-02/AUD-02.md)).
+- Couverture du §17 : 15 propriétés sur 32 portées en entier par une
+  obligation, 23 exigences du contrat sans obligation
+  ([AUD-03](../../specification/audit/aud-03/AUD-03.md)).
 - Règles de verdict : `DEC-11` à `DEC-15`
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable
 
-1. `git push origin docs/verification-formelle-v5` (plus de 55 commits
+1. `git push origin docs/verification-formelle-v5` (plus de 60 commits
    locaux).
 2. Empreinte de l’image du conteneur, à relever sur l’hôte
    ([B02.md](B02.md), limite 1).

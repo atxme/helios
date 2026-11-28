@@ -192,6 +192,11 @@ tasks:
   - AUD-01
   deliverable: Matrice clause–obligation vérifiée
   write_scope: formal/specification/audit/aud-03/
+  status: accepted
+  accepted_scope: >-
+    Matrice clause-obligation acceptée avec réserves en B05 (REVIEW-B05-AUD-03.md) : décompte
+    d'énoncés, pas couverture de preuve ; quatre points à corriger ouverts ; 23 lacunes distinctes à
+    instruire par AUD-04 à AUD-06.
 - id: AUD-04
   phase: '01'
   title: Relever les contradictions normatives

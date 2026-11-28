@@ -44,6 +44,20 @@ reviewer: relecteur indépendant, distinct du producteur Claude Sonnet 5.5 (à d
 artifacts: n/a (aucun artefact hors Git)
 ---
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B05-AUD-03.md](REVIEW-B05-AUD-03.md), contre-revue du commit
+`93663798`). Quatre points « à corriger » restent ouverts et ne sont pas
+appliqués dans ce texte : la note L-01 (plancher sans preuve de handshake)
+manque dans l'`issue` d'`ETAT-04` ; quatre rattachements sont de complaisance
+(C-15.2-28, C-12.3-42, C-03.3-08, C-13-60) ; cinq clauses ne sont ni
+rattachées ni listées (C-07.6-21, C-07.5-10, C-07.6-06, C-13-05, C-18-02) ;
+le script ne valide pas le champ `group` et se contourne par les rôles
+`condition` et `exception`. Lecture pour l'aval : `coverage: complète` est un
+décompte d'énoncés, pas une couverture de preuve ; `fidèle` signifie « fidèle
+sur ce que l'obligation énonce », ni couverture de toute la revendication ni
+conformité de l'implémentation ; environ 10 % des rattachements nouveaux
+peuvent être trop larges.
+
 # AUD-03 / B05 : matrice clause-obligation vérifiée, §17 du contrat v5
 
 Fichiers : `coverage.yaml` (matrice : 56 revendications, 51 obligations, exigences non couvertes), `check_coverage.py` (contrôle), ce fichier. **Un décompte de couverture n'est pas une couverture de preuve** (arbitrage B01, N9) : « complète » dit seulement que l'énoncé d'au moins une obligation porte la revendication ; aucune obligation n'a été instruite ni prouvée. Les comparaisons sont faites texte contre texte, après réouverture du contrat aux lignes citées (baseline `fced071d`, 3145 lignes) ; le champ `obligations` de l'index AUD-01 est une proposition, ici contrôlée.

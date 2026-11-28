@@ -79,7 +79,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Sections v5 de l’ADR-005, index AUD-01, `NORMATIVE-COVERAGE.md`.
-  status: in_progress
+  status: done
 - id: B06
   title: Frontière Astra
   tasks:
