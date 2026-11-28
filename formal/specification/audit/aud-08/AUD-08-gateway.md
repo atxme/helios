@@ -312,6 +312,8 @@ ni accompagné d'un correctif. Les ids sont stables : un écart retiré garde so
 - **D-29 ambigu** (R-06) · §11.3:1640-1642 · `A/server.rs:562-565` : confirmation absente, expirée ou non concordante : `roll_back` puis `return Ok(())` sans trame d'erreur ni fermeture explicite (même famille que D-11).
 - **D-30 ambigu** (R-07) · §11.3:1648-1651 « survenu après installation du candidat » · `H/transaction.rs:585-587,635` : le repos de 10 s est dû dès `install_attempted = true` (posé avant l'appel), y compris si la pose a échoué sans atteindre le plan de données.
 
+- **D-54 surplus** (R-06 de `REVIEW-B08.md`, reporté ici à l'intégration de B08 ; non relu par le relecteur de B07) · §19:2787-2795 · `crates/helios-api/src/lib.rs:390`, `crates/helios-api/src/provision.rs:1-40` : la gateway sert toujours `POST /api/provision`, chemin hérité de pose d'un PSK hors négociation v5 ; pendant gateway de D-48 ([AUD-08-orion.md](AUD-08-orion.md)). À confirmer par `RUST-10` (surface publique).
+
 ## 10. Invariants de `AGENTS.md` (« Key negotiation ») : où le code les porte
 
 | Invariant | Ancres (par lecture) |

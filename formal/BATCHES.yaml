@@ -116,7 +116,7 @@ batches:
   reads: Négociation côté `orion-core`/`orion-engine`, enrôlement dans `helios-provisioning`, carte du
     code B07.
   note: Clôt AUD-08.
-  status: in_progress
+  status: done
 - id: B09
   title: Contradictions, ambiguïtés et exigences implicites
   tasks:
