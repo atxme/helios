@@ -2739,11 +2739,11 @@ et par la commande hors ligne `heliosd install-ca-transition`. Les vérification
 ne changent pas : époque exacte +1, ancre sortante, signatures, révocation. Une
 installation à `activation_at` ou après est tardive. Elle est journalisée, et
 les deux ancres sont acceptées jusqu'à `not_after`. À `not_after`, elle est
-refusée. Le recouvrement n'est pas prolongé : il reste celui de l'objet signé,
-soit 37 jours au plus par défaut. Une transition n'est jamais re-signée : une
-même époque avec d'autres octets est un conflit (§4.2). Après `not_after`, il
-n'existe pas de réparation (promotion sans recouvrement non construite) ; c'est
-une limite connue.
+refusée. Le recouvrement n'est pas prolongé : 30 jours au plus (§4.1). De la
+signature à `not_after`, 37 jours par défaut. Une transition n'est jamais
+re-signée : une même époque avec d'autres octets est un conflit (§4.2). Après
+`not_after`, il n'existe pas de réparation (promotion sans recouvrement non
+construite) ; c'est une limite connue.
 
 Chaque transition est conservée par l'outillage opérateur sous son numéro de
 génération afin qu'un client hors ligne puisse reconstruire une chaîne

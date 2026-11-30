@@ -1384,10 +1384,10 @@ dans [ROADMAP.md](ROADMAP.md) (F14-a à F14-f).
 - **Les postes ne suivent pas cette règle.** Un poste refuse à partir de
   `activation_at` (§8.1.1 de la spécification). Un poste qui a manqué la
   transition se répare par l'opérateur.
-- **Le recouvrement ne s'allonge pas.** Il reste celui de l'objet signé : 37
-  jours au plus par défaut (7 de préparation, 30 de recouvrement). Une
-  installation la veille de `not_after` laisse moins de temps pour « Tout
-  renouveler ».
+- **Le recouvrement ne s'allonge pas.** Il fait 30 jours au plus (§4.1 de la
+  spécification). De la signature à `not_after`, 37 jours par défaut (7 de
+  préparation, 30 de recouvrement). Une installation la veille de `not_after`
+  laisse moins de temps pour « Tout renouveler ».
 - **Passé `not_after`, l'impasse reste.** La gateway refuse la transition, Astra
   avance seul, et la gateway reste sur l'ancienne ancre. L'écran affiche « Délai
   dépassé le `not_after`. Intervention manuelle requise. » quand une reprise le

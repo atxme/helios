@@ -248,19 +248,34 @@ indique le résultat attendu.
    « Modifier » : préparation et recouvrement à 1. « Clé 1 » et « Clé 2 »
    validées, puis « Approuver ». Attendu : la rotation est signée, la ligne
    affiche « Signée » et « À installer avant le … ». Noter l'heure de signature.
-2. **Couper le tunnel à l'acceptation.** Dès que la ligne affiche « Acceptée »,
-   déconnecter le profil d'Orion avant que l'installation parte. Attendu :
-   « Acceptée » reste, rien n'est « Installée ». Si la ligne passe à « Installée »
-   avant la coupure, la gateway était joignable : recommencer à l'étape 1.
-3. **Dépasser `activation_at`.** Tunnel toujours coupé, attendre plus de 24 heures
-   et moins de 48 heures après la signature. Attendu : la ligne affiche
-   « Installation en retard : possible jusqu’au … », avertissement, rien de
-   bloquant. Aucune clé n'est demandée.
-4. **Reconnecter avant `not_after`.** Connecter le profil, sans autre geste.
-   Attendu : la reprise est automatique et sans clé ; la ligne affiche
-   « Installée ». La rotation ne se termine qu'à `not_after`, par « Terminer la
-   rotation CA-PQ » ; d'ici là, rien de plus à faire. Le journal de `heliosd` sur
-   la gateway porte un avertissement « installed late », avec `not_after`.
+2. **Faire échouer l'installation sur la gateway.** Orion installe sur la
+   gateway dans la même boucle, aussitôt après l'acceptation d'Astra : le tunnel
+   ne peut pas être coupé entre les deux, et le couper avant « Approuver »
+   empêche le dépôt d'atteindre Astra (le journal reste « Signée » et finit
+   effacé). Il faut donc qu'Astra accepte et que la gateway n'enregistre pas.
+   Depuis la console de la gateway, avant « Approuver », rendre le registre de
+   certificats non modifiable :
+   `sudo chattr +i /var/lib/helios/certificates.json` (chemin par défaut de
+   `CertificateRegistry::path()`, ou la valeur de `HELIOS_CERTIFICATE_REGISTRY`
+   si elle est posée). Puis « Approuver ».
+   Attendu : Astra accepte, l'installation échoue à l'écriture, rien n'est
+   « Installée ». La ligne « Reprendre une rotation » affiche « CA-PQ ·
+   Appliquée » et « installation avant le … ». À confirmer sur cible. Une
+   tentative ratée coûte une fenêtre entière (environ 48 heures à 1 et 1) : tant
+   que la rotation est sur la gateway, aucune nouvelle rotation CA-PQ ne s'ouvre
+   avant `not_after` et « Terminer la rotation CA-PQ ».
+3. **Dépasser `activation_at`.** Registre toujours verrouillé, attendre plus de
+   24 heures et moins de 48 heures après la signature. Attendu : la ligne
+   affiche « CA-PQ · Appliquée · Installation en retard : possible jusqu’au … »,
+   avertissement, rien de bloquant. Aucune clé n'est demandée.
+4. **Lever l'obstacle avant `not_after`.** Sur la gateway,
+   `sudo chattr -i /var/lib/helios/certificates.json`, puis reconnecter le
+   profil, sans autre geste. Attendu : la reprise est automatique et sans clé ;
+   la ligne « Reprendre une rotation » disparaît, et « Remplacer la CA-PQ »
+   affiche « Recouvrement CA-PQ en cours ». La rotation ne se termine qu'à
+   `not_after`, par « Terminer la rotation CA-PQ » ; d'ici là, rien de plus à
+   faire. Le journal de `heliosd` sur la gateway porte un avertissement
+   « installed late », avec `not_after`.
 5. **CA TLS et redémarrage de `heliosd`.** Refaire les étapes 1 à 4 avec
    « Remplacer la CA TLS » (« Validité CA TLS (jours) » derrière « Modifier »).
    Après « Installée », la racine suivante n'est offerte qu'après un redémarrage
@@ -271,12 +286,15 @@ indique le résultat attendu.
    redémarrage (à confirmer sur cible). Comme pour la CA-PQ, « Terminer la
    rotation CA TLS » n'est offert qu'à `not_after` (étape 48 de la recette du
    lot 5b).
-6. **Après `not_after`.** Refaire une rotation CA-PQ à 1 et 1 (étape 1), tunnel
-   coupé, attendre plus de 48 heures. Attendu, tunnel coupé : « Délai d’installation
-   passé : à vérifier à la connexion ». Tunnel monté : état bloquant « Délai
-   dépassé le `not_after`. Intervention manuelle requise. », aucune réparation
-   proposée, rien effacé. C'est la limite connue, voir étape 55 de la recette du
-   lot 5b.
+6. **Après `not_after`.** Une nouvelle rotation CA-PQ ne s'ouvre qu'une fois
+   celle de l'étape 4 finie (`not_after`, puis « Terminer la rotation
+   CA-PQ »). La refaire à 1 et 1 (étape 1) avec la même condition qu'à
+   l'étape 2 (registre verrouillé avant « Approuver »), attendre plus de
+   48 heures. Attendu, tunnel coupé : « Délai d’installation passé : à vérifier
+   à la connexion ». Tunnel monté : état bloquant « Délai dépassé le
+   `not_after`. Intervention manuelle requise. », aucune réparation proposée,
+   rien effacé. C'est la limite connue, voir étape 55 de la recette du lot 5b.
+   Lever ensuite le verrou (`chattr -i`).
 
 La gateway doit être à jour avant Orion : une gateway plus ancienne répond `409`,
 et le journal reprend après la mise à jour (étape 56 de la recette du lot 5b).

@@ -1,7 +1,8 @@
 # F14-a : installer une rotation de CA en retard
 
-Statut : **proposition**, 24 novembre 2026. Approche A choisie par l'opérateur
-le 24 novembre 2026. Lot sans nouvel objet signé ni nouvelle cérémonie.
+Statut : **implémenté** (branche `feat/f14a-installation-tardive`), 24 novembre
+2026. Approche A choisie par l'opérateur le 24 novembre 2026. Lot sans nouvel
+objet signé ni nouvelle cérémonie.
 
 ## 1. Besoin
 
@@ -123,6 +124,12 @@ Orion ancien devant une gateway à jour : affichage actuel, rien n'est perdu.
 - Le recouvrement n'est pas prolongé : `not_after` reste celui de l'objet signé.
 - Un objet gardé puis présenté en retard n'ouvre rien de plus que la même
   présentation à l'heure. Passé `not_after`, il est refusé.
+- Une transition dont le journal a été écarté (signée, jamais acceptée par
+  Astra, coffre suivant abandonné) reste installable par qui en détient les
+  octets et administre la gateway. Cette fenêtre allait jusqu'à `activation_at`
+  et va désormais jusqu'à `not_after`. Installée, elle fixe une ancre que
+  personne ne détient et bloque la rotation suivante (déjà en cours). Elle
+  exige l'administration de la gateway : impact faible.
 - `CA-PQ` compromise : §9.3 inchangé, une rotation ordinaire n'est pas la réponse.
 
 Limite : le recouvrement restant est plus court. Une installation la veille de
