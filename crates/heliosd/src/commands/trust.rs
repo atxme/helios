@@ -171,7 +171,10 @@ pub(crate) fn install_ca_transition(source: &Path) -> anyhow::Result<()> {
              retires at not_after"
         ),
         InstallOutcome::Installed => warn!(
-            "CA-PQ rotation staged: both anchors verify from activation_at, and the outgoing one              is retired at not_after. Every client must have received this transition before that              date — one that has not is repaired by an operator, not by a late delivery"
+            "CA-PQ rotation staged: both anchors verify from activation_at, and the outgoing one \
+             is retired at not_after. Every client must have taken this transition before \
+             activation_at, when clients start to refuse it: one that has not is repaired by an \
+             operator, not by a late delivery"
         ),
     }
     Ok(())

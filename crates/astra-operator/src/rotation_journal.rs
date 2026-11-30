@@ -929,8 +929,8 @@ pub enum ResumeStep {
     /// to choose.
     DomainConflict,
     /// `not_after` passed with the transition not on the gateway. It refuses it
-    /// from now on, and no repair exists (spec §0.10). Until then a late installation
-    /// is still taken, past `activation_at`.
+    /// from now on, and no repair exists (`ROTATION-CERTIFICATS.md` §0.10). Until then a
+    /// late installation is still taken, past `activation_at`.
     InstallDeadlinePassed,
 }
 
