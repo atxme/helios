@@ -257,9 +257,10 @@ indique le résultat attendu.
    « Installation en retard : possible jusqu’au … », avertissement, rien de
    bloquant. Aucune clé n'est demandée.
 4. **Reconnecter avant `not_after`.** Connecter le profil, sans autre geste.
-   Attendu : la reprise est automatique et sans clé ; la ligne passe à
-   « Installée », puis la rotation se termine. Le journal de `heliosd` sur la
-   gateway porte un avertissement « installed late », avec `not_after`.
+   Attendu : la reprise est automatique et sans clé ; la ligne affiche
+   « Installée ». La rotation ne se termine qu'à `not_after`, par « Terminer la
+   rotation CA-PQ » ; d'ici là, rien de plus à faire. Le journal de `heliosd` sur
+   la gateway porte un avertissement « installed late », avec `not_after`.
 5. **CA TLS et redémarrage de `heliosd`.** Refaire les étapes 1 à 4 avec
    « Remplacer la CA TLS » (« Validité CA TLS (jours) » derrière « Modifier »).
    Après « Installée », la racine suivante n'est offerte qu'après un redémarrage
@@ -267,15 +268,18 @@ indique le résultat attendu.
    redémarre seul. Attendu : le journal de `heliosd` porte l'avertissement
    « installed late » de la CA TLS, qui rappelle ce redémarrage ; l'effet sur un
    poste dont la feuille est sous la nouvelle CA est à constater après
-   redémarrage (à confirmer sur cible).
+   redémarrage (à confirmer sur cible). Comme pour la CA-PQ, « Terminer la
+   rotation CA TLS » n'est offert qu'à `not_after` (étape 48 de la recette du
+   lot 5b).
 6. **Après `not_after`.** Refaire une rotation CA-PQ à 1 et 1 (étape 1), tunnel
    coupé, attendre plus de 48 heures. Attendu, tunnel coupé : « Délai d’installation
    passé : à vérifier à la connexion ». Tunnel monté : état bloquant « Délai
    dépassé le `not_after`. Intervention manuelle requise. », aucune réparation
-   proposée, rien effacé. C'est la limite connue, voir étape 55.
+   proposée, rien effacé. C'est la limite connue, voir étape 55 de la recette du
+   lot 5b.
 
 La gateway doit être à jour avant Orion : une gateway plus ancienne répond `409`,
-et le journal reprend après la mise à jour (étape 56).
+et le journal reprend après la mise à jour (étape 56 de la recette du lot 5b).
 
 ## Orion et son IHM Tauri
 
