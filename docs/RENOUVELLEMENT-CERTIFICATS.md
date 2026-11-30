@@ -1373,16 +1373,29 @@ soit pris pour un manque à combler.
 À connaître avant de lancer une rotation. Les suivis sont
 dans [ROADMAP.md](ROADMAP.md) (F14-a à F14-f).
 
-- **« Délai dépassé » n'a pas de réparation.** La gateway refuse une transition
-  une fois `activation_at` passé (7 jours après la signature par défaut, 1 jour
-  au moins), et le coffre local ne peut plus en signer une autre : la clé
-  sortante n'y est plus. L'écran affiche « Délai dépassé », la date de coupure
-  (`not_after`, où Astra avance seul et la gateway reste sur l'ancienne ancre)
-  et « Intervention manuelle requise » quand une reprise le constate auprès de
-  la gateway ; avant, d'après les seules données du poste, la ligne dit « Délai
-  d'installation passé : à vérifier à la connexion », car le journal peut encore
-  se reprendre sans dommage. Éviter le cas : laisser Orion installer aussitôt
-  après l'acceptation, et se connecter dans la semaine.
+- **Une installation tardive reste possible jusqu'à `not_after`.** Passé
+  `activation_at` (7 jours après la signature par défaut, 1 jour au moins), la
+  gateway installe encore la transition déjà signée, sans clé ni geste nouveau.
+  Orion la reprend seul à la montée du tunnel, et la ligne dit « Installation en
+  retard : possible jusqu’au … ». Les vérifications ne changent pas. Une gateway
+  plus ancienne répond `409` ; Orion garde le journal et réessaie à la montée
+  suivante. Mettre la gateway à jour avant Orion. Une CA TLS installée en retard
+  demande un redémarrage de `heliosd` pour offrir la racine suivante.
+- **Les postes ne suivent pas cette règle.** Un poste refuse à partir de
+  `activation_at` (§8.1.1 de la spécification). Un poste qui a manqué la
+  transition se répare par l'opérateur.
+- **Le recouvrement ne s'allonge pas.** Il reste celui de l'objet signé : 37
+  jours au plus par défaut (7 de préparation, 30 de recouvrement). Une
+  installation la veille de `not_after` laisse moins de temps pour « Tout
+  renouveler ».
+- **Passé `not_after`, l'impasse reste.** La gateway refuse la transition, Astra
+  avance seul, et la gateway reste sur l'ancienne ancre. L'écran affiche « Délai
+  dépassé le `not_after`. Intervention manuelle requise. » quand une reprise le
+  constate auprès de la gateway ; avant, d'après les seules données du poste, la
+  ligne dit « Délai d’installation passé : à vérifier à la connexion », car le
+  journal peut encore se reprendre sans dommage. Aucune réparation n'est proposée : promouvoir
+  sans recouvrement n'est pas construit. Éviter le cas : laisser Orion installer
+  aussitôt après l'acceptation, et se connecter dans la semaine.
 - **De `Applied` à `not_after` (37 jours au plus par défaut), une révocation
   n'est signable que si la rotation garde la clé sortante.** Depuis le lot 5c,
   une rotation `CA-PQ` signée depuis ce lot garde sa clé sortante au coffre

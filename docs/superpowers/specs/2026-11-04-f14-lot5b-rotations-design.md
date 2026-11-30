@@ -230,6 +230,10 @@ S'il survient malgré tout, l'écran affiche un état bloquant « Délai dépass
 manuelle requise ». `RENOUVELLEMENT-CERTIFICATS.md` le dit comme limite connue, et `ROADMAP.md`
 ouvre le suivi d'une réparation.
 
+*Renvoi du 24 novembre 2026 (F14-a) : une installation reste possible jusqu'à
+`not_after` (`ROTATION-CERTIFICATS.md`, §9.2 et §9.4). Passé `not_after`, l'impasse
+décrite ici reste ; voir la conception F14-a.*
+
 ### 5.5 Installation sur la gateway
 
 - **CA-PQ** : la route existe, `POST /api/certificates/ca-transition`.
@@ -335,6 +339,7 @@ sert aussi de sauvegarde hors du poste. Astra la lit au démarrage, comme le doc
 - **Ce qui change d'exploitation** : Astra se met à jour sans redémarrage pour la délégation, la
   copie et le document de credentials.
 - **Limite non levée** : un délai d'installation dépassé n'a pas de réparation (§5.4).
+  Renvoi du 24 novembre 2026 (F14-a) : réparable jusqu'à `not_after`, voir §5.4.
 - **Ce qui sort** : le lancement d'un binaire externe depuis Orion, son canal loopback et
   son jeton sur la ligne de commande.
 - **Ce qui ne change pas** : fenêtre de cinq minutes, une opération vivante par famille,
@@ -582,6 +587,8 @@ Reprises dans `RENOUVELLEMENT-CERTIFICATS.md` (« Limites connues des rotations
 dans Orion ») et, pour les suivis, dans `ROADMAP.md` (F14-a à F14-f).
 
 - **« Délai dépassé » n'a pas de réparation** (§5.4, inchangé).
+  Renvoi du 24 novembre 2026 (F14-a) : une installation reste possible jusqu'à
+  `not_after` ; « Délai dépassé » ne vient qu'après. Voir `ROTATION-CERTIFICATS.md` §0.10.
 - **De `Applied` à `not_after` (37 jours au plus par défaut), la révocation
   d'urgence est impossible** : la clé sortante a quitté le coffre alors qu'Astra
   vérifie encore sous elle. Existant dans la commande ; à lever avec le lot 5c.

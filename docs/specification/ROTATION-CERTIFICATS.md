@@ -461,6 +461,11 @@ un délai d'installation dépassé n'a pas de réparation ; une copie du coffre
 peut être remplacée par un administrateur du tunnel. Détail et suivis : § 10.8
 de la conception du lot, `ROADMAP.md` (F14-a à F14-f).
 
+*Note du 24 novembre 2026 (F14-a) :* une transition signée s'installe encore
+sur la gateway jusqu'à `not_after` exclu, sans clé ni geste nouveau ; la règle
+est aux §9.2 (CA-PQ) et §9.4 (CA TLS). Passé `not_after`, la phrase ci-dessus
+reste vraie. Les postes refusent toujours à partir de `activation_at` (§8.1.1).
+
 ### 0.11 Amendement de la révocation depuis Orion du 9 novembre 2026
 
 Décidé par l'utilisateur le 8 novembre 2026 (F14, lot 5c). La révocation d'un
@@ -2728,6 +2733,18 @@ ne sont activées qu'à partir de `activation_at`. Les leafs sous l'ancienne CA
 restent vérifiables jusqu'à `not_after`. À cette date, la nouvelle CA devient
 l'unique ancre et l'ancienne est supprimée.
 
+**Installation par la gateway.** La gateway installe une transition `CA-PQ`
+déjà signée tant que `not_after` n'est pas atteint, par les routes du tunnel
+et par la commande hors ligne `heliosd install-ca-transition`. Les vérifications
+ne changent pas : époque exacte +1, ancre sortante, signatures, révocation. Une
+installation à `activation_at` ou après est tardive. Elle est journalisée, et
+les deux ancres sont acceptées jusqu'à `not_after`. À `not_after`, elle est
+refusée. Le recouvrement n'est pas prolongé : il reste celui de l'objet signé,
+soit 37 jours au plus par défaut. Une transition n'est jamais re-signée : une
+même époque avec d'autres octets est un conflit (§4.2). Après `not_after`, il
+n'existe pas de réparation (promotion sans recouvrement non construite) ; c'est
+une limite connue.
+
 Chaque transition est conservée par l'outillage opérateur sous son numéro de
 génération afin qu'un client hors ligne puisse reconstruire une chaîne
 séquentielle. Les fichiers sont publics mais signés ; les clés privées des deux
@@ -2806,7 +2823,17 @@ certification ; cette auto-signature classique ne remplace jamais
 
 Pendant le chevauchement, le vérificateur mTLS accepte les deux chaînes, puis
 résout toujours la leaf vers une génération cliente TLS/PQ exacte. À
-`not_after`, l'ancienne CA TLS est retirée. Si `CA-TLS` est soupçonnée
+`not_after`, l'ancienne CA TLS est retirée.
+
+**Installation par la gateway.** Comme au §9.2, la gateway installe une
+transition `ClientTlsCaTransition` déjà signée tant que `not_after` n'est pas
+atteint, par la route `client-tls-ca-transition` et la commande hors ligne
+`heliosd install-client-tls-ca`, avec les mêmes vérifications. Une installation
+tardive demande un redémarrage de `heliosd` : l'ensemble des racines QUIC est lu
+au démarrage, donc la racine suivante n'est offerte qu'après ce redémarrage.
+Rien ne redémarre seul. Le poste ne suit pas cette règle (§8.1.1).
+
+Si `CA-TLS` est soupçonnée
 compromise, la transition normale avec chevauchement est interdite : la gateway
 retire l'ancienne CA, les clients concernés reçoivent de nouvelles leafs et la
 signature PQ continue d'empêcher qu'un certificat TLS forgé suffise à négocier.
