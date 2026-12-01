@@ -1,4 +1,4 @@
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -162,6 +162,34 @@ fn persistent_refuses_a_missing_dir() {
         "{message}"
     );
     assert!(!missing.exists(), "the vault directory must not be created");
+}
+
+#[test]
+fn a_file_created_here_is_owned_by_the_effective_user() {
+    let fixture = fixture(0o700, &[1u8; 32], 0o600);
+    let uid = effective_uid();
+
+    assert_eq!(
+        std::fs::symlink_metadata(&fixture.key)
+            .expect("metadata")
+            .uid(),
+        uid,
+        "a file this process creates must carry the effective uid"
+    );
+    read_key_file(&fixture.key, uid).expect("the key file passes the owner check");
+    check_private_dir(&fixture.vault, uid).expect("the vault dir passes the owner check");
+}
+
+#[test]
+fn a_file_of_another_owner_is_refused() {
+    let fixture = fixture(0o700, &[1u8; 32], 0o600);
+    let other = effective_uid().wrapping_add(1);
+
+    let message = read_key_file(&fixture.key, other).expect_err("another owner");
+    assert!(
+        message.contains("n'appartient pas à l'utilisateur courant"),
+        "{message}"
+    );
 }
 
 #[test]

@@ -67,7 +67,7 @@ impl TestRoot {
     /// owner, mode or kind is not the one a private vault needs. Nothing is
     /// created: a missing key file stays missing.
     pub fn persistent(dir: &Path, key_file: &Path) -> Result<Self, String> {
-        let uid = effective_uid()?;
+        let uid = effective_uid();
         check_private_dir(dir, uid)?;
         let root = read_key_file(key_file, uid)?;
         let identity = identity_of(&root)?;
@@ -150,16 +150,13 @@ fn ephemeral_base() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
-/// Effective user of this process.
+/// Effective user of this process, the owner the vault files must have.
 ///
-/// `orion-core` carries no `libc`, so the owner of `/proc/self/`, the process
-/// directory, stands in: it is the effective user while the process is
-/// dumpable. A process that is not dumpable reads as root, which makes the
-/// checks refuse the user's own files: a refusal, never an acceptance.
-fn effective_uid() -> Result<u32, String> {
-    std::fs::metadata("/proc/self/")
-        .map(|metadata| metadata.uid())
-        .map_err(|error| format!("utilisateur courant illisible ({error})"))
+/// Not the owner of `/proc/self`: file capabilities make the process
+/// non-dumpable, and that directory then reads as root.
+fn effective_uid() -> u32 {
+    // SAFETY: `geteuid` takes no argument, reads no memory, and cannot fail.
+    unsafe { libc::geteuid() }
 }
 
 fn check_private_dir(dir: &Path, uid: u32) -> Result<(), String> {

@@ -55,6 +55,11 @@ aether-fido = { workspace = true }
 # saisie sur deux systèmes dérive deux clés différentes (ADR-006 §3).
 unicode-normalization = "0.1"
 
+# Identifiant effectif du processus, pour les contrôles de propriétaire du
+# coffre de test headless. Déjà au verrou du workspace : aucun nouveau paquet.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # Épinglage de la socket de négociation hors tunnel (`net_pin`). Pas plus
 # optionnel que le reste de la négociation : sans lui, la session QUIC change
 # d'interface quand WireGuard capte la route, et la confirmation se perd.
