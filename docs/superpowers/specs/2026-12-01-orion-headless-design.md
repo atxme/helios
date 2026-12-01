@@ -199,10 +199,12 @@ seulement. Rien ne change sous Windows ni pour la fenêtre Linux.
     elle dit ce qui est vrai (pas de racine matérielle, les deux dérogations
     posées), et c'est l'avertissement du journal qui nomme le coffre de test.
     Le protocole reste en version 4.
-- **Identité** : `ProtectedIdentityStore` reçoit un mode de scellement choisi à
-  la construction (DPAPI par défaut, test sous la feature). `EngineService`
-  garde ce mode et le passe à **chaque** construction du magasin : `assemble`
-  et `protected_store` des enrôlements. En mode test, `seal`/`unseal` chiffrent en AES-256-GCM (le conteneur
+- **Identité** : le scellement de test est installé une fois pour le processus
+  (`install_test_sealing`, comme `protected_root::install`), et les fonctions
+  `seal`/`unseal` hors Windows s'en servent quand il est installé. Il couvre
+  ainsi **toutes** les constructions du magasin, y compris celles d'`orion-core`
+  par `for_current_user` (renouvellement, récupération, mise à jour de
+  confiance). En mode test, `seal`/`unseal` chiffrent en AES-256-GCM (le conteneur
   `aether-vault`, comme le coffre) sous une clé dérivée de la racine de test,
   avec une étiquette de domaine propre à l'identité. Le format des fichiers
   scellés de Windows est inchangé.
