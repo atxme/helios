@@ -13,7 +13,9 @@
 //!
 //! Start-up, in order:
 //! 1. `--engine` is the elevated engine's mode: dispatched before anything
-//!    else, and it never returns to the window path.
+//!    else, and it never returns to the window path. `--headless` (Linux, the
+//!    `headless` feature) is dispatched the same way, before the logger and the
+//!    development server: it serves the engine on stdin and stdout, no window.
 //! 2. The single-instance plugin is registered first, so a second launch hands
 //!    its profile over and leaves, without a UAC prompt.
 //! 3. Off Windows the engine opens in this process. On Windows the UI runs at
@@ -22,6 +24,12 @@
 //! 4. `setup` manages the [`AppState`] and only then builds the window. The
 //!    configuration does not create it (`"create": false`), so it does not
 //!    exist before `setup`, and it appears once the engine has answered.
+
+/// The headless test mode never ships: it is refused for Windows builds.
+#[cfg(all(target_os = "windows", feature = "headless"))]
+compile_error!(
+    "The headless test mode (feature `headless`) is Linux only and must not be built for Windows."
+);
 
 /// Windows is the target platform: nothing is simulated there.
 ///
@@ -68,6 +76,10 @@ use orion_engine::EngineCommand;
 #[cfg(target_os = "windows")]
 use tauri::WindowEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+/// Headless mode: the engine channel on stdin and stdout, for test campaigns.
+#[cfg(all(feature = "headless", not(windows)))]
+mod headless;
 
 /// Engine mode: the elevated process the UI launches, with no window.
 mod engine_host;
@@ -619,6 +631,32 @@ fn main() {
         }
         Ok(Some(engine)) => std::process::exit(engine_host::run(engine)),
         Ok(None) => {}
+    }
+
+    // Headless mode, before the window's logger (which also writes stdout) and
+    // before the development server. The token is read here, before any thread.
+    #[cfg(all(feature = "headless", not(windows)))]
+    match headless::HeadlessArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
+        Err(message) => {
+            eprintln!("{message}");
+            std::process::exit(BAD_ARGUMENTS);
+        }
+        Ok(Some(headless_args)) => {
+            let token = match headless::token_from_env() {
+                Ok(token) => token,
+                Err(message) => {
+                    eprintln!("{message}");
+                    std::process::exit(BAD_ARGUMENTS);
+                }
+            };
+            std::process::exit(headless::run(headless_args, token));
+        }
+        Ok(None) => {}
+    }
+    #[cfg(not(all(feature = "headless", not(windows))))]
+    if startup_args.iter().skip(1).any(|word| word == "--headless") {
+        eprintln!("mode headless absent de cette build");
+        std::process::exit(BAD_ARGUMENTS);
     }
 
     let log_path = init_logging(ui_log_path());

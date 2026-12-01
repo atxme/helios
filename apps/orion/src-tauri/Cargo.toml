@@ -19,7 +19,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "=2.5.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
+# `io-std` : stdin/stdout of `orion --headless` (no new dependency).
+tokio = { workspace = true, features = ["io-std"] }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -76,3 +77,6 @@ astra-operator = { workspace = true, features = ["test-fixtures"] }
 default = []
 # Relais de la feature du backend WireGuard réel vers orion-core (target-only).
 wireguard = ["orion-core/wireguard"]
+# Mode `orion --headless` : moteur sur stdin/stdout pour les campagnes d'essai.
+# Linux seulement : main.rs refuse la feature sous Windows (compile_error!).
+headless = ["orion-engine/headless"]
