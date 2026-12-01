@@ -22,6 +22,10 @@ zeroize.workspace = true
 # The engine logs its start-up exactly as the shell did.
 tracing.workspace = true
 
+[features]
+# Test vault of `orion --headless` (Linux only): relays the core feature.
+headless = ["orion-core/headless"]
+
 [dev-dependencies]
 # `tokio::time::pause` for the hello timeout test.
 tokio = { workspace = true, features = ["test-util"] }
