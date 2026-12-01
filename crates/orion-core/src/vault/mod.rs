@@ -39,6 +39,8 @@ pub mod registry;
 pub mod relocation;
 pub mod settings;
 pub mod store;
+#[cfg(all(feature = "headless", not(windows)))]
+pub mod test_root;
 pub mod windows;
 
 pub use keys::{DeviceRootKey, KEY_LEN};

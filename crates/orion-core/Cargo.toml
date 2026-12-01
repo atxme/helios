@@ -114,6 +114,9 @@ wireguard = ["dep:defguard_wireguard_rs", "dep:wireguard-nt", "dep:ipnet"]
 # Signature ML-DSA-87 des objets de cycle de vie, pour les tests du magasin de
 # confiance. Un Orion livré ne signe aucun objet d'autorité : il en vérifie.
 certificate-signing = ["aether/key-negotiation-signing"]
+# Coffre et scellement de test pour `orion --headless` : Linux seulement, jamais
+# dans une build livrée. Sans la feature, rien de ce mode n'est compilé.
+headless = []
 
 [dev-dependencies]
 tempfile = "3"

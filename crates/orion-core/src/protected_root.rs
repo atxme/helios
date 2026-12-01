@@ -5,7 +5,7 @@
 //! Off Windows nothing moves: [`EnginePaths::for_current_user`] returns the
 //! paths the code reads and writes today.
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, all(feature = "headless", not(windows))))]
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -24,7 +24,7 @@ pub const LOG_FILE: &str = "orion.log";
 pub const NOT_ESTABLISHED: &str = "emplacement protégé d'Orion non établi";
 
 /// Reported when a protected root is set again with other paths.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, all(feature = "headless", not(windows))))]
 const ALREADY_ESTABLISHED: &str = "racine protégée déjà établie";
 
 /// Reported when the protected root is reachable by a non-administrator.
@@ -203,7 +203,7 @@ impl EnginePaths {
     }
 
     /// The layout of the protected root `root`: every file under it.
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, test, all(feature = "headless", not(windows))))]
     pub fn under(root: &Path) -> Self {
         Self {
             root: root.to_path_buf(),
@@ -215,13 +215,21 @@ impl EnginePaths {
             user_process: None,
         }
     }
+
+    /// The layout of the headless test vault `dir`: every file under it, and
+    /// nothing of the user's configuration. Neither user field is set, since a
+    /// test vault has no user TPM key.
+    #[cfg(all(feature = "headless", not(windows)))]
+    pub fn under_test_vault(dir: &Path) -> Self {
+        Self::under(dir)
+    }
 }
 
 /// Makes `paths` the protected root of this process.
 ///
 /// Installing the same paths again is harmless; other paths are refused,
 /// because the engine's files would otherwise move under a running process.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, all(feature = "headless", not(windows))))]
 pub fn install(paths: EnginePaths) -> Result<(), String> {
     let established = INSTALLED.get_or_init(|| paths.clone());
     if *established == paths {

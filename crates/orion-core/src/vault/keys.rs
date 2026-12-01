@@ -46,6 +46,9 @@ pub const KEY_LEN: usize = 32;
 const REGISTRY_INFO: &[u8] = b"orion/registry/v1";
 /// HKDF label of a profile root key.
 const PROFILE_ROOT_INFO: &[u8] = b"orion/profile-root/v1";
+/// HKDF label of the identity key of a headless test vault.
+#[cfg(all(feature = "headless", not(windows)))]
+const HEADLESS_IDENTITY_INFO: &[u8] = b"orion-headless identity";
 
 /// Installation root, tirée une fois au CSPRNG.
 ///
@@ -88,6 +91,14 @@ impl DeviceRootKey {
         profile: ProfileId,
     ) -> Result<Zeroizing<[u8; KEY_LEN]>, VaultError> {
         self.derive(profile.as_bytes(), PROFILE_ROOT_INFO)
+    }
+
+    /// Key sealing the identities of a headless test vault, `orion --headless`
+    /// only. Derived, never the root itself: it is one use of the root, kept
+    /// apart from the registry and the profiles by its `info`.
+    #[cfg(all(feature = "headless", not(windows)))]
+    pub fn headless_identity_key(&self) -> Result<Zeroizing<[u8; KEY_LEN]>, VaultError> {
+        self.derive(&[], HEADLESS_IDENTITY_INFO)
     }
 
     fn derive(&self, salt: &[u8], info: &[u8]) -> Result<Zeroizing<[u8; KEY_LEN]>, VaultError> {

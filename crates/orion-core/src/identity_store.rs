@@ -34,6 +34,10 @@
 //! target is Windows. Unblocking Linux means wiring the Secret Service API
 //! (`libsecret`), and macOS the Keychain — each with its own unlock
 //! semantics, which is why neither is faked here.
+//!
+//! With the `headless` feature, a test sealing installed by
+//! `install_test_sealing` answers instead, for `orion --headless` on a test
+//! machine only. It protects nothing, and it is never part of a shipped build.
 
 use std::{
     path::{Path, PathBuf},
@@ -803,14 +807,95 @@ pub fn unseal(sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "headless")))]
 pub fn seal(_plaintext: &[u8]) -> Result<Vec<u8>> {
     Err(IdentityStoreError::UnsupportedPlatform.into())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "headless")))]
 pub fn unseal(_sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     Err(IdentityStoreError::UnsupportedPlatform.into())
+}
+
+/// Domain of the test sealing. Another use of the vault cannot open these
+/// blobs, and these blobs cannot open another use.
+#[cfg(all(feature = "headless", not(windows)))]
+const TEST_SEAL_DOMAIN: &str = "orion-headless-identity-v1";
+
+/// Key of the test sealing, installed once for this process.
+#[cfg(all(feature = "headless", not(windows)))]
+static TEST_SEALING: std::sync::OnceLock<Zeroizing<[u8; 32]>> = std::sync::OnceLock::new();
+
+/// Installs the key of the test sealing for this process (`orion --headless`).
+///
+/// Once per process: a second key would make every blob sealed under the
+/// first unreadable, so it is refused.
+#[cfg(all(feature = "headless", not(windows)))]
+pub fn install_test_sealing(key: Zeroizing<[u8; 32]>) -> Result<(), String> {
+    TEST_SEALING
+        .set(key)
+        .map_err(|_| "scellement de test déjà installé pour ce processus".to_string())
+}
+
+#[cfg(all(feature = "headless", not(windows)))]
+fn sealing_key() -> Option<&'static [u8; 32]> {
+    TEST_SEALING.get().map(|key| &**key)
+}
+
+/// Seals under `key` with the test domain.
+#[cfg(all(feature = "headless", not(windows)))]
+fn seal_with(key: &[u8; 32], plaintext: &[u8]) -> Result<Vec<u8>> {
+    aether_vault::seal(
+        TEST_SEAL_DOMAIN,
+        &aether_vault::Context::new(),
+        &aether_vault::Unlock::Key(key),
+        plaintext,
+    )
+    .context("scellement de test refusé")
+}
+
+/// Opens a blob sealed by [`seal_with`] under the same `key`.
+#[cfg(all(feature = "headless", not(windows)))]
+fn unseal_with(key: &[u8; 32], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    aether_vault::open(
+        TEST_SEAL_DOMAIN,
+        &aether_vault::Context::new(),
+        &aether_vault::Unlock::Key(key),
+        sealed,
+    )
+    .context("ouverture de test refusée")
+}
+
+/// The decision behind [`seal`]: the test sealing when a key is installed,
+/// and the platform refusal otherwise, unchanged from a build without the
+/// feature.
+#[cfg(all(feature = "headless", not(windows)))]
+fn seal_via(key: Option<&[u8; 32]>, plaintext: &[u8]) -> Result<Vec<u8>> {
+    match key {
+        Some(key) => seal_with(key, plaintext),
+        None => Err(IdentityStoreError::UnsupportedPlatform.into()),
+    }
+}
+
+/// The decision behind [`unseal`], as [`seal_via`] is for [`seal`].
+#[cfg(all(feature = "headless", not(windows)))]
+fn unseal_via(key: Option<&[u8; 32]>, sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    match key {
+        Some(key) => unseal_with(key, sealed),
+        None => Err(IdentityStoreError::UnsupportedPlatform.into()),
+    }
+}
+
+/// Seals bytes with the test sealing installed by [`install_test_sealing`].
+#[cfg(all(feature = "headless", not(windows)))]
+pub fn seal(plaintext: &[u8]) -> Result<Vec<u8>> {
+    seal_via(sealing_key(), plaintext)
+}
+
+/// Opens bytes sealed by [`seal`] in this process.
+#[cfg(all(feature = "headless", not(windows)))]
+pub fn unseal(sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    unseal_via(sealing_key(), sealed)
 }
 
 /// Minimal DPAPI bindings.
