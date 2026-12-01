@@ -55,10 +55,11 @@ aether-fido = { workspace = true }
 # saisie sur deux systèmes dérive deux clés différentes (ADR-006 §3).
 unicode-normalization = "0.1"
 
-# Identifiant effectif du processus, pour les contrôles de propriétaire du
-# coffre de test headless. Déjà au verrou du workspace : aucun nouveau paquet.
+# Identifiant effectif du processus et ouverture sans suivre les liens, pour le
+# coffre de test headless. Optionnelle : seule la feature `headless` la tire.
+# Déjà au verrou du workspace : aucun nouveau paquet.
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { version = "0.2", optional = true }
 
 # Épinglage de la socket de négociation hors tunnel (`net_pin`). Pas plus
 # optionnel que le reste de la négociation : sans lui, la session QUIC change
@@ -121,7 +122,7 @@ wireguard = ["dep:defguard_wireguard_rs", "dep:wireguard-nt", "dep:ipnet"]
 certificate-signing = ["aether/key-negotiation-signing"]
 # Coffre et scellement de test pour `orion --headless` : Linux seulement, jamais
 # dans une build livrée. Sans la feature, rien de ce mode n'est compilé.
-headless = []
+headless = ["dep:libc"]
 
 [dev-dependencies]
 tempfile = "3"

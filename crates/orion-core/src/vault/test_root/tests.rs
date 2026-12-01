@@ -1,3 +1,4 @@
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
@@ -83,29 +84,56 @@ fn persistent_reads_the_key_and_is_stable() {
     assert_eq!(*first.identity_key(), *second.identity_key());
 }
 
+/// Asserts a refusal names the path and gives the expected reason.
+fn assert_refused(result: Result<TestRoot, String>, path: &Path, reason: &str) {
+    let message = refusal(result);
+    assert!(
+        message.contains(&path.display().to_string()),
+        "the message must name the path: {message}"
+    );
+    assert!(
+        message.contains(reason),
+        "the message must give the reason {reason:?}: {message}"
+    );
+}
+
 #[test]
-fn persistent_refuses_bad_key_files() {
-    let cases: [(&str, Vec<u8>, u32); 2] = [
-        ("31 bytes", vec![1u8; 31], 0o600),
-        ("33 bytes", vec![1u8; 33], 0o600),
-    ];
-    for (case, bytes, mode) in cases {
-        let fixture = fixture(0o700, &bytes, mode);
-        let message = refusal(TestRoot::persistent(&fixture.vault, &fixture.key));
-        assert!(
-            message.contains(&fixture.key.display().to_string()),
-            "{case}: the message must name the key file: {message}"
-        );
-    }
+fn persistent_refuses_a_key_file_of_31_bytes() {
+    let fixture = fixture(0o700, &[1u8; 31], 0o600);
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "moins de 32 octets",
+    );
+}
+
+#[test]
+fn persistent_refuses_a_key_file_of_33_bytes() {
+    let fixture = fixture(0o700, &[1u8; 33], 0o600);
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "plus de 32 octets",
+    );
 }
 
 #[test]
 fn persistent_refuses_a_key_file_readable_by_others() {
     let fixture = fixture(0o700, &[1u8; 32], 0o640);
-    let message = refusal(TestRoot::persistent(&fixture.vault, &fixture.key));
-    assert!(
-        message.contains(&fixture.key.display().to_string()),
-        "the message must name the key file: {message}"
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "mode 640 au lieu de 600",
+    );
+}
+
+#[test]
+fn persistent_refuses_a_setuid_key_file() {
+    let fixture = fixture(0o700, &[1u8; 32], 0o4600);
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "mode 4600 au lieu de 600",
     );
 }
 
@@ -116,10 +144,28 @@ fn persistent_refuses_a_symbolic_link_as_key_file() {
     std::fs::rename(&fixture.key, &target).expect("move key");
     std::os::unix::fs::symlink(&target, &fixture.key).expect("symlink");
 
-    let message = refusal(TestRoot::persistent(&fixture.vault, &fixture.key));
-    assert!(
-        message.contains(&fixture.key.display().to_string()),
-        "the message must name the key file: {message}"
+    // The open itself refuses the link: no by-path check runs before it.
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "lien symbolique refusé",
+    );
+}
+
+#[test]
+fn persistent_refuses_a_fifo_as_key_file_without_blocking() {
+    let fixture = fixture(0o700, &[1u8; 32], 0o600);
+    std::fs::remove_file(&fixture.key).expect("remove key");
+    let path = std::ffi::CString::new(fixture.key.as_os_str().as_bytes()).expect("path");
+    // SAFETY: `path` is a valid NUL-terminated string that outlives the call.
+    let made = unsafe { libc::mkfifo(path.as_ptr(), 0o600) };
+    assert_eq!(made, 0, "mkfifo");
+
+    // Without O_NONBLOCK this open would wait for a writer forever.
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "doit être un fichier régulier",
     );
 }
 
@@ -128,11 +174,10 @@ fn persistent_refuses_a_missing_key_file_and_does_not_create_it() {
     let fixture = fixture(0o700, &[1u8; 32], 0o600);
     std::fs::remove_file(&fixture.key).expect("remove key");
 
-    let message = refusal(TestRoot::persistent(&fixture.vault, &fixture.key));
-
-    assert!(
-        message.contains(&fixture.key.display().to_string()),
-        "the message must name the key file: {message}"
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.key,
+        "fichier de clé absent",
     );
     assert!(
         !fixture.key.exists(),
@@ -143,10 +188,34 @@ fn persistent_refuses_a_missing_key_file_and_does_not_create_it() {
 #[test]
 fn persistent_refuses_a_shared_dir() {
     let fixture = fixture(0o755, &[1u8; 32], 0o600);
-    let message = refusal(TestRoot::persistent(&fixture.vault, &fixture.key));
-    assert!(
-        message.contains(&fixture.vault.display().to_string()),
-        "the message must name the vault directory: {message}"
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.vault,
+        "mode 755 au lieu de 700",
+    );
+}
+
+#[test]
+fn persistent_refuses_a_setgid_dir() {
+    let fixture = fixture(0o2700, &[1u8; 32], 0o600);
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.vault,
+        "mode 2700 au lieu de 700",
+    );
+}
+
+#[test]
+fn persistent_refuses_a_symbolic_link_as_vault_dir() {
+    let fixture = fixture(0o700, &[1u8; 32], 0o600);
+    let real = fixture.vault.parent().expect("parent").join("real-vault");
+    std::fs::rename(&fixture.vault, &real).expect("move vault");
+    std::os::unix::fs::symlink(&real, &fixture.vault).expect("symlink");
+
+    assert_refused(
+        TestRoot::persistent(&fixture.vault, &fixture.key),
+        &fixture.vault,
+        "dossier réel",
     );
 }
 
@@ -155,11 +224,10 @@ fn persistent_refuses_a_missing_dir() {
     let fixture = fixture(0o700, &[1u8; 32], 0o600);
     let missing = fixture.vault.join("absent");
 
-    let message = refusal(TestRoot::persistent(&missing, &fixture.key));
-
-    assert!(
-        message.contains(&missing.display().to_string()),
-        "{message}"
+    assert_refused(
+        TestRoot::persistent(&missing, &fixture.key),
+        &missing,
+        "introuvable",
     );
     assert!(!missing.exists(), "the vault directory must not be created");
 }

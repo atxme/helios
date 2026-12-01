@@ -15,9 +15,9 @@
 //! * [`TestRoot::persistent`]: 32 raw bytes read from a key file that Orion
 //!   never creates, and a vault directory that must already exist.
 
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::Read as _;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use zeroize::Zeroizing;
@@ -159,6 +159,10 @@ fn effective_uid() -> u32 {
     unsafe { libc::geteuid() }
 }
 
+/// Checks the vault directory by path, then the vault uses it by path.
+///
+/// This check is best effort against a process of the same user, which can
+/// swap the directory after it: only the key file is read through a handle.
 fn check_private_dir(dir: &Path, uid: u32) -> Result<(), String> {
     let metadata = std::fs::symlink_metadata(dir)
         .map_err(|error| refuse(dir, &format!("dossier du coffre introuvable ({error})")))?;
@@ -171,48 +175,71 @@ fn check_private_dir(dir: &Path, uid: u32) -> Result<(), String> {
     if metadata.uid() != uid {
         return Err(refuse(dir, "n'appartient pas à l'utilisateur courant"));
     }
-    let mode = metadata.mode() & 0o777;
+    let mode = metadata.mode() & 0o7777;
     if mode != 0o700 {
         return Err(refuse(dir, &format!("mode {mode:o} au lieu de 700")));
     }
     Ok(())
 }
 
+/// Reads the key file through one handle.
+///
+/// The open refuses a symbolic link (`O_NOFOLLOW`) and does not block on a
+/// FIFO (`O_NONBLOCK`). Every check then runs on that handle, and the bytes
+/// come from it too: what is checked is what is read.
 fn read_key_file(path: &Path, uid: u32) -> Result<Zeroizing<[u8; KEY_LEN]>, String> {
-    let metadata = std::fs::symlink_metadata(path).map_err(|error| {
-        refuse(
-            path,
-            &format!("fichier de clé absent ou illisible ({error}) ; Orion ne le crée pas"),
-        )
-    })?;
-    if metadata.file_type().is_symlink() {
-        return Err(refuse(path, "lien symbolique refusé"));
-    }
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|error| open_refusal(path, &error))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| refuse(path, &format!("état illisible ({error})")))?;
     if !metadata.is_file() {
         return Err(refuse(path, "doit être un fichier régulier"));
     }
     if metadata.uid() != uid {
         return Err(refuse(path, "n'appartient pas à l'utilisateur courant"));
     }
-    let mode = metadata.mode() & 0o777;
+    let mode = metadata.mode() & 0o7777;
     if mode != 0o600 {
         return Err(refuse(path, &format!("mode {mode:o} au lieu de 600")));
+    }
+    if metadata.len() < KEY_LEN as u64 {
+        return Err(refuse(path, "moins de 32 octets"));
+    }
+    if metadata.len() > KEY_LEN as u64 {
+        return Err(refuse(path, "plus de 32 octets"));
     }
 
     // Bounded read: one byte past the length, so a file that grew is caught.
     let mut bytes = Zeroizing::new(Vec::with_capacity(KEY_LEN + 1));
-    File::open(path)
-        .and_then(|file| file.take(KEY_LEN as u64 + 1).read_to_end(&mut bytes))
+    file.by_ref()
+        .take(KEY_LEN as u64 + 1)
+        .read_to_end(&mut bytes)
         .map_err(|error| refuse(path, &format!("lecture impossible ({error})")))?;
-    if bytes.len() != KEY_LEN {
-        return Err(refuse(
-            path,
-            &format!("{} octets au lieu de {KEY_LEN}", bytes.len()),
-        ));
+    if bytes.len() > KEY_LEN {
+        return Err(refuse(path, "plus de 32 octets"));
+    }
+    if bytes.len() < KEY_LEN {
+        return Err(refuse(path, "moins de 32 octets"));
     }
     let mut key = Zeroizing::new([0u8; KEY_LEN]);
     key.copy_from_slice(&bytes);
     Ok(key)
+}
+
+/// Reason of a refused open: a link is named as such, a missing file as
+/// missing, and anything else as the system error.
+fn open_refusal(path: &Path, error: &std::io::Error) -> String {
+    if error.raw_os_error() == Some(libc::ELOOP) {
+        return refuse(path, "lien symbolique refusé");
+    }
+    if error.kind() == std::io::ErrorKind::NotFound {
+        return refuse(path, "fichier de clé absent ; Orion ne le crée pas");
+    }
+    refuse(path, &format!("ouverture impossible ({error})"))
 }
 
 fn refuse(path: &Path, reason: &str) -> String {
