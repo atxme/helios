@@ -83,6 +83,41 @@ def _lire_texte(chemin: str) -> str:
         return fichier.read()
 
 
+def identifiant_en_attente(en_attente: list, demande_chemin: str) -> str:
+    """Identifiant de l'unique enrôlement en attente, qui doit être celui de la demande écrite.
+
+    Pure : aucune commande n'est envoyée. Plusieurs enrôlements, ou aucun, sont
+    refusés : rien ne se choisit à la place de l'opérateur.
+    """
+    if len(en_attente) == 1:
+        return en_attente[0]["request_id"]
+    if not en_attente:
+        raise EnrollementError(
+            f"{demande_chemin} existe sans enrôlement en attente : le supprimer si l'enrôlement "
+            "est abandonné, ou s'il est déjà importé, ne rien refaire"
+        )
+    identifiants = ", ".join(entree["request_id"] for entree in en_attente)
+    raise EnrollementError(
+        f"plusieurs enrôlements en attente ({identifiants}) : en abandonner les inutiles avec "
+        "la commande `discard_pending_enrollment` (request_id) du mode headless, puis relancer"
+    )
+
+
+def _reprendre_demande(orion: OrionHeadless, demande_chemin: str) -> str:
+    """Relit la demande déjà écrite, sans recommencer `begin_enrollment`."""
+    en_attente = orion.call({"command": "list_pending_enrollments"}, timeout=60)["value"]
+    request_id = identifiant_en_attente(en_attente, demande_chemin)
+    demande = orion.call(
+        {"command": "export_pending_request", "request_id": request_id},
+        timeout=60,
+    )["value"]
+    if demande != _lire_texte(demande_chemin):
+        raise EnrollementError(
+            f"{demande_chemin} ne correspond pas à l'enrôlement en attente {request_id}"
+        )
+    return demande
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         description="Enrôle le poste d'essai dans un coffre d'Orion headless.",
@@ -115,17 +150,23 @@ def main() -> int:
             vault_key=args.vault_key,
             dry_run=True,
         ) as orion:
-            demande = orion.call(
-                {
-                    "command": "begin_enrollment",
-                    "invitation": invitation,
-                    "confirmed_ca_fingerprint": args.ca_fingerprint,
-                    "requested_name": args.name,
-                },
-                timeout=60,
-            )["value"]
-            _ecrire_nouveau(demande_chemin, demande.encode("utf-8"))
-            print(f"Demande d'enrôlement écrite : {demande_chemin}")
+            if os.path.lexists(demande_chemin):
+                # Reprise après interruption : `begin_enrollment` recréerait un
+                # enrôlement en attente, en plus de celui qui a déjà la demande.
+                demande = _reprendre_demande(orion, demande_chemin)
+                print(f"Demande d'enrôlement déjà écrite, reprise : {demande_chemin}")
+            else:
+                demande = orion.call(
+                    {
+                        "command": "begin_enrollment",
+                        "invitation": invitation,
+                        "confirmed_ca_fingerprint": args.ca_fingerprint,
+                        "requested_name": args.name,
+                    },
+                    timeout=60,
+                )["value"]
+                _ecrire_nouveau(demande_chemin, demande.encode("utf-8"))
+                print(f"Demande d'enrôlement écrite : {demande_chemin}")
             print("La remettre à l'opérateur, qui la signe depuis l'Orion Windows.")
 
             signe_chemin = args.signed
