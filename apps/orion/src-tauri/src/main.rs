@@ -25,8 +25,14 @@
 //!    configuration does not create it (`"create": false`), so it does not
 //!    exist before `setup`, and it appears once the engine has answered.
 
-/// The headless test mode never ships: it is refused for Windows builds.
-#[cfg(all(target_os = "windows", feature = "headless"))]
+/// The headless test mode never ships: it is refused for Windows release builds.
+///
+/// Debug builds are not refused: the Windows CI job runs clippy and tests with
+/// `--all-features`, and that must compile. The headless code is all
+/// `not(windows)`, so a Windows debug build with the feature is inert: the
+/// dispatch below is not compiled and `--headless` is refused as absent. The
+/// release guard keeps the MSI (`ORION_FEATURES = "wireguard"`) out of reach.
+#[cfg(all(target_os = "windows", feature = "headless", not(debug_assertions)))]
 compile_error!(
     "The headless test mode (feature `headless`) is Linux only and must not be built for Windows."
 );
