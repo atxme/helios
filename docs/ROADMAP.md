@@ -71,12 +71,13 @@ qui peut invalider une conception, ensuite ce qui valide du code existant.
 | V6 | Certificats §14.2 : TPM, FIDO2 réel, cérémonie `GetAssertion` unique | ROTATION-CERTIFICATS §12.5, §14.2 | **Non** : matériel requis (TPM, clé FIDO2) |
 | V7 | Fenêtre de mise à jour TPM réelle, billets de rescellement | ADR-007, TESTING.md | **Non** : matériel requis (TPM) |
 
-Outillage qui débloque plusieurs lignes (TESTING.md, « Limite connue : le slot
+Outillage qui débloque plusieurs lignes (TESTING.md, « Orion headless : le slot
 PSK côté client ») :
 
 - **mode headless d'Orion**, ou sous-commande `helios` qui *applique* un profil
   reçu au lieu de l'inspecter : **Oui**, c'est du code. Permet de vérifier le
-  slot PSK client en campagne automatisée ;
+  slot PSK client en campagne automatisée. Implémenté sur `feat/orion-headless`
+  (non fusionné) ; validation sur cible à faire ;
 - **second hôte client WireGuard** : **Non**, matériel requis ;
 - **cible à console série pilotable** : **Non**, matériel requis.
 
@@ -206,7 +207,7 @@ de générations ou de délégation :
 
 ```text
 Faisable maintenant (sans matériel)
-  outillage headless Orion · T2 · T4 compilation · T5 · T6 mesure
+  outillage headless Orion (`feat/orion-headless`, non fusionné ; validation sur cible à faire) · T2 · T4 compilation · T5 · T6 mesure
   D1, D6 à D8 arbitrages (D5 tranché le 21 novembre 2026)
   F14 Orion seul binaire client (enrôlement v5 d'abord), après F11
   F15 reproductible : fusionné le 24 novembre 2026, `reproducible.yml` vert
