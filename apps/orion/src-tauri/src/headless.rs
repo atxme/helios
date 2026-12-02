@@ -162,7 +162,7 @@ pub fn run(args: HeadlessArgs, token: SessionToken) -> i32 {
         return HEADLESS_STARTUP_FAILED;
     }
 
-    let runtime = match tokio::runtime::Builder::new_current_thread()
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
     {
