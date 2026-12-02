@@ -93,6 +93,42 @@ class CategoriesTests(unittest.TestCase):
         )
 
 
+class VariablesManquantesTests(unittest.TestCase):
+    COMPLET = {
+        "ORION_HEADLESS_VAULT_DIR": "/d",
+        "ORION_HEADLESS_VAULT_KEY": "/k",
+        "ORION_HEADLESS_PROFILE": "poste",
+    }
+
+    def test_all_present_gives_nothing_missing(self):
+        self.assertEqual(campaign.variables_manquantes(self.COMPLET), [])
+
+    def test_each_missing_variable_is_named(self):
+        for nom in self.COMPLET:
+            env = {k: v for k, v in self.COMPLET.items() if k != nom}
+            self.assertEqual(campaign.variables_manquantes(env), [nom])
+
+    def test_empty_value_counts_as_missing(self):
+        env = dict(self.COMPLET, ORION_HEADLESS_PROFILE="")
+        self.assertEqual(campaign.variables_manquantes(env), ["ORION_HEADLESS_PROFILE"])
+
+
+class RefusSudoTests(unittest.TestCase):
+    def test_sudo_refusals_are_recognised(self):
+        self.assertTrue(campaign.refus_sudo("sudo: a password is required\n"))
+        self.assertTrue(campaign.refus_sudo("Sorry, user x is not allowed to execute"))
+        self.assertTrue(campaign.refus_sudo("User x may not run sudo on host"))
+        self.assertTrue(campaign.refus_sudo("SUDO: A PASSWORD IS REQUIRED"))
+
+    def test_real_errors_are_not_refusals(self):
+        self.assertFalse(campaign.refus_sudo("Unable to find device orion0"))
+        self.assertFalse(campaign.refus_sudo(""))
+
+    def test_first_line_skips_blank_lines(self):
+        self.assertEqual(campaign.premiere_ligne("\n  \nvoilà\nensuite"), "voilà")
+        self.assertEqual(campaign.premiere_ligne(""), "(aucune sortie d'erreur)")
+
+
 class RegistreTests(unittest.TestCase):
     def test_the_old_out_of_reach_psk_scenario_is_gone_from_campagne(self):
         noms = [nom for nom, categorie, _ in campaign._REGISTRE if categorie == "campagne"]
