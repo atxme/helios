@@ -669,22 +669,26 @@ seulement :
 
 **Portée.** La feature Cargo `headless` est absente par défaut. Elle se relaie
 `orion` → `orion-engine` → `orion-core`, et le code est compilé sous
-`not(windows)`. `apps/orion/src-tauri/src/main.rs` contient un `compile_error!`
-si `headless` est activé pour Windows. **Elle n'est pas livrée** : vérifié dans le
-dépôt, l'Orion Windows est compilé par `cargo xtask orion-msi` avec
-`ORION_FEATURES = "wireguard"` (`tools/xtask/src/main.rs`), appelé par le job
-`orion-windows` de `.github/workflows/release.yml` ; le job `bundle` de ce même
-workflow ne compile que `heliosd`. Aucune liste de features de `tools/`,
-`.github/` ou `scripts/` n'active `headless`, hors la régression et la campagne
-d'essai, qui le compilent sur une machine de test. `release.yml` ne compile
-aucun Orion Linux.
+`not(windows)`. `apps/orion/src-tauri/src/main.rs` refuse `headless` pour les
+builds Windows **de release** (`not(debug_assertions)`). Le job Windows de
+`.github/workflows/regression.yml` compile et teste Orion en debug avec
+`--all-features` : `headless` y est donc activé, et la compilation y passe parce
+que le code headless est `not(windows)` (`--headless` y est refusé comme absent).
+Les jobs `--all-features` de `scripts/check.sh` l'activent aussi, sur Linux, où
+il est actif. **Elle n'est pas livrée** : l'Orion Windows livré est compilé par
+`cargo xtask orion-msi` avec `ORION_FEATURES = "wireguard"`
+(`tools/xtask/src/main.rs`), appelé par le job `orion-windows` de
+`.github/workflows/release.yml`. Le job `bundle` de ce même workflow ne compile
+aucun Orion ; `release.yml` ne compile aucun Orion Linux. `scripts/regression.sh`
+et la campagne d'essai compilent `headless` sur une machine de test.
 
-**Pourquoi cela ne contredit pas la section 3.** La section 3 interdit à un client
-de production de garder des secrets sans racine matérielle : hors Windows, Orion
-refuse de les garder, et c'est voulu. Le coffre de test est un second build,
-réservé à une machine d'essai et jamais livré. L'Orion livré n'a pas la feature
-et continue de refuser ; le code du coffre de test est sous la feature et ne
-change ni la fenêtre Linux ni Windows.
+**Pourquoi cela ne contredit pas la section 3.** La section 3 refuse de garder des
+secrets sans racine matérielle. Son unique échappatoire est le mode dégradé
+explicite et signalé `danger_allow_software_keystore = true`, réservé à Windows ;
+Orion Linux n'a pas ce mode et refuse, comme prévu. Le coffre de test est un
+second build, réservé à une machine d'essai et jamais livré. L'Orion livré n'a pas
+la feature et continue de refuser ; le code du coffre de test est sous la feature
+et ne change ni la fenêtre Linux ni Windows.
 
 ## Modèle de menace
 
@@ -837,7 +841,7 @@ remplace pas.
   n'est écrit que dans le journal du moteur.
 * **Orion Linux reste sans stockage protégé.** Câbler Secret Service
   (`libsecret`) relève d'un lot distinct ; le refus explicite actuel reste le bon
-  comportement en attendant. macOS est hors périmètre : Orion ne le cible pas.
+  comportement en attendant (hors build `headless` de test). macOS est hors périmètre : Orion ne le cible pas.
 * **Le DNS d'un poste passe par le tunnel depuis F7 (décision D5, 21 novembre
   2026).** La passerelle propose un résolveur (`/api/client/dns`), et Orion
   l'applique en tunnel complet. Ce qui reste ouvert : DoH/DoT, un résolveur sur

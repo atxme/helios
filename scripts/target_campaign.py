@@ -1205,9 +1205,9 @@ def _tunnel_bout_en_bout(ctx: Contexte):
         # cliente (`orion-core/src/backend/mod.rs`). Le client monté ici l'est
         # par `wg set`, et rien ne l'y renseigne.
         #
-        # Ce qui débloquerait la vérification : que `helios` applique le profil
-        # reçu au lieu de se limiter à l'inspecter. Le scénario du client Orion
-        # est dans la catégorie `orion`, qui pilote `orion --headless`.
+        # Ce qui débloquerait la vérification : un client Orion qui applique le
+        # profil reçu. C'est le rôle de la catégorie `orion`, qui pilote
+        # `orion --headless` ; ici, `helios` se limite à inspecter le profil.
         psk_cli = _psk_du_dump(_local(f"sudo -n wg show {IFACE_CLIENT} dump").stdout)
         if psk_cli:
             details.append("✓ PSK également présent côté client")

@@ -1049,6 +1049,10 @@ mot pour mot comme la campagne le passe à `setcap`. Quand sudo refuse, le
 scénario affiche la ligne exacte à poser, avec ce chemin, et se déclare hors
 portée.
 
+`NOPASSWD` sur `wg`, combiné à `setcap` sur un binaire placé dans un dossier cible
+accessible en écriture par l'utilisateur, donne à cet utilisateur `CAP_NET_ADMIN`
+pour du code arbitraire : machine d'essai seulement.
+
 **Lancer.** La catégorie `orion` n'est pas jouée sans `--only` :
 
 ```sh
@@ -1077,10 +1081,19 @@ un slot est vide ou diffère, si le renouvellement ne se termine pas, ou si
 l'arrêt échoue.
 
 **Journal et coffre.** Le journal est `<dossier du coffre>/orion.log`, ou le
-fichier donné par `--log` ; stdout ne porte que des trames. À chaque démarrage,
+fichier donné par `--log` ; stdout ne porte que des trames. Un coffre éphémère
+(sans `--vault-dir`) s'efface à la sortie avec son journal : sans `--log`, le
+journal disparaît avec lui. À chaque démarrage,
 un `WARN` écrit dans ce journal : « COFFRE DE TEST : aucune protection des
 secrets ; machine d'essai seulement », suivi du chemin du coffre persistant. La
-clé du coffre persistant est sur le même disque que lui. L'identité de test est
+clé du coffre persistant est sur le même disque que lui.
+
+**Codes de sortie de `orion --headless`.** `0` : fin normale (fin de stdin,
+`Disconnect`, `SIGTERM` ou `SIGINT`). `2` : arguments illisibles, jeton
+`ORION_HEADLESS_TOKEN` absent ou mal formé, ou mode absent de la build. `70` :
+échec au démarrage, avant la session (coffre, journal, backend). `71` : session
+rompue (premier message refusé, trame illisible ou trop grande, client qui ne lit
+plus les événements critiques). L'identité de test est
 une vraie identité du domaine : elle se révoque comme une autre (spec §6).
 
 **DNS, à confirmer sur cible.** Reste à savoir si l'application des DNS par
@@ -1144,9 +1157,10 @@ autre que celle du tunnel, loopback compris — « en tête de chaîne, avant m�
 le loopback » (`ruleset.rs`). La gateway ne peut donc pas se provisionner
 elle-même, et c'est l'invariant recherché, pas une gêne à contourner.
 
-Dans la catégorie `tunnel`, le scénario est déclaré « hors portée » plutôt que
-mis en échec : un échec laisserait croire à une régression du PSK alors que rien
-n'aurait été éprouvé. La catégorie `orion` joue ce client : le poste de dev
+Dans la catégorie `tunnel`, le scénario ne vérifie que le slot de la gateway : il
+renvoie OK avec la note « slot client non renseigné », sans déclarer le slot
+client établi, pour ne pas laisser croire à une régression du PSK alors que rien
+n'aurait été éprouvé de ce côté. La catégorie `orion` joue ce client : le poste de dev
 monte un Orion headless sur la gateway déployée (voir « Orion headless »), à
 confirmer sur cible.
 
