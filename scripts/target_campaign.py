@@ -269,7 +269,8 @@ class Cible:
             return Sortie(124, "", f"délai dépassé après {timeout}s")
         sortie = Sortie(proc.returncode, proc.stdout, proc.stderr)
         if self.verbeux and not sortie.ok:
-            detail(_c("2", (sortie.stderr or sortie.stdout).strip()[:2000]))
+            # stderr seul : stdout peut porter un PSK (`wg show ... preshared-keys`).
+            detail(_c("2", sortie.stderr.strip()[:2000] or "(sortie masquée)"))
         return sortie
 
     def deposer(self, contenu: str, chemin_distant: str) -> None:
@@ -1204,9 +1205,9 @@ def _tunnel_bout_en_bout(ctx: Contexte):
         # cliente (`orion-core/src/backend/mod.rs`). Le client monté ici l'est
         # par `wg set`, et rien ne l'y renseigne.
         #
-        # Ce qui débloquerait la vérification : un mode headless d'Orion, ou une
-        # sous-commande `helios` qui applique le profil reçu au lieu de se
-        # limiter à l'inspecter.
+        # Ce qui débloquerait la vérification : que `helios` applique le profil
+        # reçu au lieu de se limiter à l'inspecter. Le scénario du client Orion
+        # est dans la catégorie `orion`, qui pilote `orion --headless`.
         psk_cli = _psk_du_dump(_local(f"sudo -n wg show {IFACE_CLIENT} dump").stdout)
         if psk_cli:
             details.append("✓ PSK également présent côté client")
@@ -1344,9 +1345,15 @@ def _construire_orion_headless() -> str:
     Le binaire est celui de la ``target_directory`` que cargo rapporte, jamais
     un ``target/`` local. Lève ``RuntimeError`` si la compilation échoue.
     """
+    # Le wrapper du dépôt applique le budget du cache Cargo WSL ; hors WSL, il
+    # exécute cargo tel quel. Son message de budget part sur stderr, jamais sur
+    # stdout, qui porte le JSON de `cargo metadata`.
+    env = {**os.environ, "CARGO_BUILD_JOBS": os.environ.get("CARGO_BUILD_JOBS", "2")}
+    wrapper = os.path.join(RACINE_DEPOT, "scripts", "wsl-cargo")
     build = subprocess.run(
-        ["cargo", "build", "--release", "-p", "orion", "--features", "headless,wireguard"],
+        [wrapper, "build", "--release", "-p", "orion", "--features", "headless,wireguard"],
         cwd=RACINE_DEPOT,
+        env=env,
         capture_output=True,
         text=True,
         timeout=3600,
@@ -1354,8 +1361,9 @@ def _construire_orion_headless() -> str:
     if build.returncode != 0:
         raise RuntimeError((build.stderr or build.stdout).strip()[-800:])
     meta = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+        [wrapper, "metadata", "--format-version", "1", "--no-deps"],
         cwd=RACINE_DEPOT,
+        env=env,
         capture_output=True,
         text=True,
         timeout=300,
@@ -1409,6 +1417,8 @@ def _empreintes_slots(
     )
     if not cote_passerelle.ok:
         ligne = premiere_ligne(cote_passerelle.stderr)
+        if cote_passerelle.code == 124:
+            return None, None, (Etat.ECHEC, "délai dépassé sur la gateway pendant wg show")
         if refus_sudo(cote_passerelle.stderr):
             return None, None, (Etat.ECHEC, f"wg show refusé par sudo sur la gateway : {ligne}")
         return None, None, (
