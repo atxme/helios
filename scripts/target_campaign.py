@@ -1340,7 +1340,11 @@ def premiere_ligne(stderr: str) -> str:
 
 
 def _construire_orion_headless() -> str:
-    """Compile Orion headless en release et renvoie le chemin de son binaire.
+    """Compile Orion headless en debug et renvoie le chemin de son binaire.
+
+    Debug et non release : une build release d'``aether`` exige le trousseau
+    éditeur de production (``HELIOS_PUBLISHER_KEYRING_PATH``), sans objet pour un
+    binaire d'essai qui n'est jamais livré.
 
     Le binaire est celui de la ``target_directory`` que cargo rapporte, jamais
     un ``target/`` local. Lève ``RuntimeError`` si la compilation échoue.
@@ -1351,7 +1355,7 @@ def _construire_orion_headless() -> str:
     env = {**os.environ, "CARGO_BUILD_JOBS": os.environ.get("CARGO_BUILD_JOBS", "2")}
     wrapper = os.path.join(RACINE_DEPOT, "scripts", "wsl-cargo")
     build = subprocess.run(
-        [wrapper, "build", "--release", "-p", "orion", "--features", "headless,wireguard"],
+        [wrapper, "build", "-p", "orion", "--features", "headless,wireguard"],
         cwd=RACINE_DEPOT,
         env=env,
         capture_output=True,
@@ -1371,7 +1375,7 @@ def _construire_orion_headless() -> str:
     if meta.returncode != 0:
         raise RuntimeError("cargo metadata a échoué")
     cible = json.loads(meta.stdout)["target_directory"]
-    return os.path.join(cible, "release", "orion")
+    return os.path.join(cible, "debug", "orion")
 
 
 def _regle_orion_locale(binaire: str) -> str:
@@ -2178,7 +2182,11 @@ def main() -> int:
             # pas : une interruption (Ctrl-C, fin de session, exception) le
             # saute et laisse la table en place — donc une cible sans trafic
             # sortant, la chaîne `output` étant en `drop`. Constaté.
-            _remettre_en_etat(ctx)
+            # Sauf quand seules les catégories sur demande sont jouées : `orion`
+            # vise la gateway *déployée*, dont la table `inet helios` est le
+            # kill-switch et le heliosd le service. Les retirer la couperait.
+            if not set(categories) <= set(CATEGORIES_SUR_DEMANDE):
+                _remettre_en_etat(ctx)
             # Les clés jetables et la config ne survivent pas à la campagne.
             cible.executer(f"rm -rf {shlex.quote(tmp)}", dans_repo=False)
 

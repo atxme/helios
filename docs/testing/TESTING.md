@@ -1062,7 +1062,7 @@ python3 scripts/target_campaign.py --only orion
 Le scénario « PSK réellement posé dans le slot WireGuard, client Orion et
 gateway » :
 
-1. build `orion --release --features headless,wireguard`, puis `setcap` ;
+1. build `orion --features headless,wireguard` en debug (une build release exige le trousseau éditeur de production), puis `setcap` ;
 2. Orion headless avec le coffre persistant et le backend réel : `select_profile`,
    `connect`, attente de l'état `up` puis de l'événement `protection` dans 60 s.
    Un PSK autre que `ml_kem` (`static`, `none`) est un **échec** ;
