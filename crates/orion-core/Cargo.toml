@@ -61,6 +61,14 @@ unicode-normalization = "0.1"
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }
 
+# Suppression de l'interface par netlink quand `defguard` échoue avant (voir
+# `backend::wireguard::linux_link`). Mêmes versions que celles que `defguard`
+# tire déjà : aucun nouveau paquet au verrou.
+[target.'cfg(target_os = "linux")'.dependencies]
+netlink-packet-core = { version = "0.9", optional = true }
+netlink-packet-route = { version = "0.34", optional = true }
+netlink-sys = { version = "0.9", optional = true }
+
 # Épinglage de la socket de négociation hors tunnel (`net_pin`). Pas plus
 # optionnel que le reste de la négociation : sans lui, la session QUIC change
 # d'interface quand WireGuard capte la route, et la confirmation se perd.
@@ -116,7 +124,14 @@ default = []
 # userspace BoringTun). Compile partout, mais ne peut être *exercé* que sur une
 # machine disposant du plan de données WireGuard — comme la feature `netlink`
 # côté heliosd. Les anciens backends IKEv2 ont été supprimés avec la bascule.
-wireguard = ["dep:defguard_wireguard_rs", "dep:wireguard-nt", "dep:ipnet"]
+wireguard = [
+  "dep:defguard_wireguard_rs",
+  "dep:wireguard-nt",
+  "dep:ipnet",
+  "dep:netlink-packet-core",
+  "dep:netlink-packet-route",
+  "dep:netlink-sys",
+]
 # Signature ML-DSA-87 des objets de cycle de vie, pour les tests du magasin de
 # confiance. Un Orion livré ne signe aucun objet d'autorité : il en vérifie.
 certificate-signing = ["aether/key-negotiation-signing"]
