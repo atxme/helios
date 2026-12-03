@@ -988,7 +988,7 @@ il sert le canal du moteur sur stdin et stdout, sans fenêtre. Le binaire est un
 build de test (feature `headless`, Linux seulement) ; il n'est jamais livré
 (ADR-006, amendement du 1er décembre 2026).
 
-Statut : implémenté sur `feat/orion-headless`, non fusionné. **Validation sur
+Statut : fusionné dans `main` (Orion 7.3.0). **Validation sur
 cible à faire** : rien de ce qui suit n'a encore été joué contre la gateway
 réelle.
 

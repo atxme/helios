@@ -76,8 +76,8 @@ PSK côté client ») :
 
 - **mode headless d'Orion**, ou sous-commande `helios` qui *applique* un profil
   reçu au lieu de l'inspecter : **Oui**, c'est du code. Permet de vérifier le
-  slot PSK client en campagne automatisée. Implémenté sur `feat/orion-headless`
-  (non fusionné) ; validation sur cible à faire ;
+  slot PSK client en campagne automatisée. **Fusionné dans `main` le 3 décembre 2026
+  (Helios 6.3.0, Orion 7.3.0)** ; validation sur cible à faire ;
 - **second hôte client WireGuard** : **Non**, matériel requis ;
 - **cible à console série pilotable** : **Non**, matériel requis.
 
@@ -207,7 +207,7 @@ de générations ou de délégation :
 
 ```text
 Faisable maintenant (sans matériel)
-  outillage headless Orion (`feat/orion-headless`, non fusionné ; validation sur cible à faire) · T2 · T4 compilation · T5 · T6 mesure
+  outillage headless Orion (fusionné, Orion 7.3.0 ; validation sur cible à faire) · T2 · T4 compilation · T5 · T6 mesure
   D1, D6 à D8 arbitrages (D5 tranché le 21 novembre 2026)
   F14 Orion seul binaire client (enrôlement v5 d'abord), après F11
   F15 reproductible : fusionné le 24 novembre 2026, `reproducible.yml` vert
