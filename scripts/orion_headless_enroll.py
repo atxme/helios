@@ -38,6 +38,12 @@ from orion_headless import EngineError, OrionHeadless
 
 CLE_OCTETS = 32
 NOM_DEMANDE = "demande.helios-request"
+# Champs de `ProfileDraft` (crates/orion-engine/src/command.rs) repris de la vue
+# rendue par `import_profile` ; les secrets restent dans le moteur.
+CHAMPS_BROUILLON = (
+    "name", "endpoint", "peer_public_key", "address", "address_v6", "allowed_ips",
+    "persistent_keepalive", "heliosd_url", "ssh_target", "dns", "key_negotiation",
+)
 
 
 class EnrollementError(Exception):
@@ -181,6 +187,16 @@ def main() -> int:
                 },
                 timeout=60,
             )["value"]
+            # `import_profile` ne fait que préparer le profil : ses secrets
+            # attendent dans le moteur, et disparaissent avec la session. C'est
+            # `save_profile` qui l'écrit dans le coffre, comme le bouton
+            # « Enregistrer » de la fenêtre.
+            if issue.get("identity_sealed"):
+                vue = issue["profile"]
+                orion.call(
+                    {"command": "save_profile", "draft": {k: vue.get(k) for k in CHAMPS_BROUILLON}},
+                    timeout=60,
+                )
     except EnrollementError as exc:
         print(f"Coffre refusé : {exc}", file=sys.stderr)
         return 1
@@ -189,7 +205,7 @@ def main() -> int:
         return 1
 
     nom = issue["profile"]["name"]
-    print(f"Profil importé : {nom}")
+    print(f"Profil importé et enregistré : {nom}")
     print(f"Pour la campagne : export ORION_HEADLESS_PROFILE={nom}")
     if not issue.get("identity_sealed"):
         print("Identité non scellée : le document n'a pas complété la demande.", file=sys.stderr)
