@@ -688,6 +688,31 @@ fn direct_coverage_profiles() {
     unsafe { __llvm_profile_set_filename(name.as_ptr()) };
 }
 
+/// Exits the process, after writing the coverage profile when it is measured.
+///
+/// The profile runtime dumps at exit only when `LLVM_PROFILE_FILE` was set at
+/// start-up. The name set by [`direct_coverage_profiles`] comes too late for
+/// that, and `runas` strips the environment of the elevated engine: the
+/// profile is therefore written explicitly here, before the exit.
+#[cfg(all(windows, coverage))]
+fn exit_process(code: i32) -> ! {
+    extern "C" {
+        fn __llvm_profile_write_file() -> std::ffi::c_int;
+    }
+    // SAFETY: the profile runtime is linked in this build, and the call only
+    // writes the file named by `direct_coverage_profiles`.
+    unsafe {
+        __llvm_profile_write_file();
+    }
+    std::process::exit(code)
+}
+
+/// Outside the coverage build this is `std::process::exit`.
+#[cfg(not(all(windows, coverage)))]
+fn exit_process(code: i32) -> ! {
+    std::process::exit(code)
+}
+
 fn main() {
     #[cfg(all(windows, coverage))]
     direct_coverage_profiles();
@@ -697,14 +722,14 @@ fn main() {
         .collect::<Option<Vec<String>>>()
     else {
         eprintln!("argument non lisible");
-        std::process::exit(BAD_ARGUMENTS);
+        exit_process(BAD_ARGUMENTS);
     };
     match EngineArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
         Err(message) => {
             eprintln!("{message}");
-            std::process::exit(BAD_ARGUMENTS);
+            exit_process(BAD_ARGUMENTS);
         }
-        Ok(Some(engine)) => std::process::exit(engine_host::run(engine)),
+        Ok(Some(engine)) => exit_process(engine_host::run(engine)),
         Ok(None) => {}
     }
 
@@ -714,24 +739,24 @@ fn main() {
     match headless_cli::HeadlessArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
         Err(message) => {
             eprintln!("{message}");
-            std::process::exit(BAD_ARGUMENTS);
+            exit_process(BAD_ARGUMENTS);
         }
         Ok(Some(headless_args)) => {
             let token = match headless_cli::token_from_env() {
                 Ok(token) => token,
                 Err(message) => {
                     eprintln!("{message}");
-                    std::process::exit(BAD_ARGUMENTS);
+                    exit_process(BAD_ARGUMENTS);
                 }
             };
-            std::process::exit(run_headless(headless_args, token));
+            exit_process(run_headless(headless_args, token));
         }
         Ok(None) => {}
     }
     #[cfg(not(feature = "headless"))]
     if startup_args.iter().skip(1).any(|word| word == "--headless") {
         eprintln!("mode headless absent de cette build");
-        std::process::exit(BAD_ARGUMENTS);
+        exit_process(BAD_ARGUMENTS);
     }
 
     let log_path = init_logging(ui_log_path());
