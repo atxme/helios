@@ -72,6 +72,7 @@ from orion_windows import (
     check_commit,
     orion_pids,
     premier_appel,
+    valeur,
     probe_tunnel,
     relay_binary,
     repo_state,
@@ -1953,7 +1954,7 @@ def _orion_windows(ctx: Contexte):
     try:
         orion.start()
         demarre = True
-        config = premier_appel(orion, {"command": "get_config"})
+        config = valeur(premier_appel(orion, {"command": "get_config"}), "config")
         precedent = config.get("selected") if isinstance(config, dict) else None
         etat, message = _verifier_orion_windows(ctx, orion, profil_nom, iface, details, config)
     except (EngineError, TimeoutError, OSError, QualifError) as exc:

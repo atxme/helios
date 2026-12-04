@@ -196,5 +196,17 @@ class PremierAppelTests(unittest.TestCase):
         self.assertEqual(orion.fermes, 0)
 
 
+
+class ValeurTest(unittest.TestCase):
+    def test_the_value_of_the_expected_reply(self):
+        config = {"profiles": [{"name": "PC_FIXE"}], "selected": "PC_FIXE"}
+        self.assertEqual(ow.valeur({"reply": "config", "value": config}, "config"), config)
+
+    def test_another_reply_or_a_bare_value_is_refused(self):
+        for reponse in ({"reply": "state", "value": "down"}, {"profiles": []}, None):
+            with self.subTest(reponse=reponse), self.assertRaises(ow.QualifError):
+                ow.valeur(reponse, "config")
+
+
 if __name__ == "__main__":
     unittest.main()

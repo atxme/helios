@@ -24,7 +24,7 @@ from pathlib import Path
 import sys
 
 from orion_headless import EngineError, OrionHeadless
-from orion_windows import DELAI_FERMETURE_S, premier_appel
+from orion_windows import DELAI_FERMETURE_S, premier_appel, valeur
 
 ENV_COFFRE_DOSSIER = "ORION_HEADLESS_VAULT_DIR"
 ENV_COFFRE_CLE = "ORION_HEADLESS_VAULT_KEY"
@@ -126,7 +126,7 @@ def session_reelle(binaire, dossier, cle, profil):
         orion.start()
         if windows:
             # Premier appel : il couvre l'accord UAC et le démarrage du moteur élevé.
-            config = premier_appel(orion, {"command": "get_config"})
+            config = valeur(premier_appel(orion, {"command": "get_config"}), "config")
             print("  get_config : ok")
             precedent = config.get("selected") if isinstance(config, dict) else None
             lectures = [commande for commande in LECTURES if commande != "get_config"]

@@ -62,6 +62,8 @@ class FauxOrion:
         pass
 
     def call(self, command, timeout=30):
+        if command.get("command") == "get_config":
+            return {"reply": "config", "value": {"profiles": [], "selected": None}}
         return {}
 
     def wait_event(self, predicate, timeout=60):
@@ -174,7 +176,7 @@ class FauxSession:
         if self.refuse(nom, self.compte[nom]):
             raise e2e.EngineError("refus de test")
         if nom == "get_config":
-            return {"profiles": [], "selected": self.selection}
+            return {"reply": "config", "value": {"profiles": [], "selected": self.selection}}
         return {}
 
     def wait_event(self, predicate, timeout=60):

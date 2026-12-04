@@ -58,6 +58,18 @@ def premier_appel(orion, commande: dict) -> dict:
         raise
 
 
+def valeur(reponse, nature: str):
+    """Valeur d'une réponse du moteur, enveloppée en ``{"reply": nature, "value": ...}``.
+
+    Une autre nature, ou une enveloppe absente, est une ``QualifError`` : lire les
+    champs au mauvais niveau rendrait une configuration vide sans le dire.
+    """
+    if isinstance(reponse, dict) and reponse.get("reply") == nature and "value" in reponse:
+        return reponse["value"]
+    recue = reponse.get("reply") if isinstance(reponse, dict) else type(reponse).__name__
+    raise QualifError(f"réponse inattendue du moteur : « {nature} » attendue, « {recue} » reçue")
+
+
 def _run(args: list[str], what: str, check: bool = True, timeout: float | None = None, **kwargs):
     """subprocess.run qui ne laisse sortir que QualifError en cas d'échec."""
     try:
