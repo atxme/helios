@@ -4,10 +4,13 @@ No `orion` binary is needed: the sessions are covered by `coverage.sh --e2e`
 itself, the vault rule and the comparison here.
 """
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -47,6 +50,44 @@ class CoffreReelTest(unittest.TestCase):
             e2e.coffre_reel(dict(COFFRE, ORION_HEADLESS_PROFILE=""))
 
 
+class FauxOrion:
+    """Remplace OrionHeadless : enregistre ses arguments, rend des réponses vides."""
+
+    def __init__(self, binaire, **coffre):
+        self.binaire = binaire
+        self.coffre = coffre
+
+    def start(self):
+        pass
+
+    def call(self, command, timeout=30):
+        return {}
+
+    def wait_event(self, predicate, timeout=60):
+        return {}
+
+    def close(self, timeout=15):
+        return 0
+
+
+class SessionReelleTest(unittest.TestCase):
+    def test_without_vault_the_binary_is_started_without_vault_arguments(self):
+        faux = []
+
+        def construire(binaire, **coffre):
+            orion = FauxOrion(binaire, **coffre)
+            faux.append(orion)
+            return orion
+
+        with mock.patch.object(e2e, "OrionHeadless", side_effect=construire), \
+                mock.patch.object(e2e, "adaptateur_present", return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()):
+            avertissements = e2e.session_reelle("/orion.exe", None, None, "poste-essai")
+        self.assertEqual(avertissements, [])
+        self.assertEqual(faux[0].binaire, "/orion.exe")
+        self.assertEqual(faux[0].coffre, {})
+
+
 class AdaptateurTest(unittest.TestCase):
     def test_the_adapter_is_looked_up_by_name(self):
         import tempfile
@@ -62,6 +103,12 @@ class ComparaisonTest(unittest.TestCase):
             rapport(("/depot/crates/orion-core/src/a.rs", 10, 4), ("/ailleurs/lib.rs", 5, 1)), "/depot/"
         )
         self.assertEqual(fichiers, {"crates/orion-core/src/a.rs": (10, 4), "/ailleurs/lib.rs": (5, 1)})
+
+    def test_windows_paths_lose_the_repository_root(self):
+        fichiers = e2e.lignes_par_fichier(
+            rapport(("C:\\Users\\X\\q\\crates\\orion-core\\src\\a.rs", 10, 4),), "c:\\Users\\X\\q"
+        )
+        self.assertEqual(fichiers, {"crates/orion-core/src/a.rs": (10, 4)})
 
     def test_groups(self):
         self.assertEqual(e2e.groupe("crates/orion-core/src/a.rs"), "crates/orion-core")

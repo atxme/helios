@@ -107,12 +107,17 @@ def adaptateur_present(racine="/sys/class/net"):
 
 
 def session_reelle(binaire, dossier, cle, profil):
-    """Connexion, renouvellement, déconnexion. Renvoie les avertissements."""
+    """Connexion, renouvellement, déconnexion. Renvoie les avertissements.
+
+    `dossier` et `cle` à None : pas de coffre passé à Orion, qui ouvre alors le
+    coffre de son propre poste (cas du relais Windows).
+    """
     print(f"==> session réelle (profil {profil})")
     if adaptateur_present():
         raise SessionError(f"{ADAPTATEUR} existe déjà : la retirer (sudo ip link del {ADAPTATEUR}) avant la mesure")
     avertissements = []
-    orion = OrionHeadless(binaire, vault_dir=dossier, vault_key=cle)
+    coffre = {} if dossier is None else {"vault_dir": dossier, "vault_key": cle}
+    orion = OrionHeadless(binaire, **coffre)
     try:
         orion.start()
         for commande in LECTURES:
@@ -177,13 +182,23 @@ def cmd_sessions(args):
 # Comparaison ----------------------------------------------------------------
 
 
+def _separateurs_slash(chemin):
+    """llvm-cov écrit les chemins Windows avec `\\` : on les ramène à `/`."""
+    return chemin.replace("\\", "/")
+
+
 def lignes_par_fichier(rapport, racine):
-    """{chemin relatif à `racine`: (lignes, couvertes)} d'un export `llvm-cov --json --summary-only`."""
-    prefixe = racine.rstrip("/") + "/"
+    """{chemin relatif à `racine`: (lignes, couvertes)} d'un export `llvm-cov --json --summary-only`.
+
+    Les chemins et `racine` sont comparés à séparateurs `/`, et sans tenir compte
+    de la casse du préfixe : NTFS ne fait pas la différence, et la lettre de
+    lecteur peut être en minuscule dans un chemin, en majuscule dans l'autre.
+    """
+    prefixe = _separateurs_slash(racine).rstrip("/") + "/"
     fichiers = {}
     for entree in rapport["data"][0]["files"]:
-        chemin = entree["filename"]
-        if chemin.startswith(prefixe):
+        chemin = _separateurs_slash(entree["filename"])
+        if chemin[: len(prefixe)].casefold() == prefixe.casefold():
             chemin = chemin[len(prefixe):]
         lignes = entree["summary"]["lines"]
         fichiers[chemin] = (lignes["count"], lignes["covered"])

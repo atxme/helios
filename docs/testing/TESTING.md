@@ -1187,6 +1187,19 @@ répond à travers le tunnel. Il ne lit jamais de PSK : seules des empreintes
 (12 caractères hexadécimaux) sortent. Un code de sortie 70 signale un UAC refusé
 ou un autre Orion déjà lancé. Après l'arrêt, aucun `orion.exe` ne doit subsister.
 
+**Couverture de bout en bout du moteur Windows.** Même poste, mêmes prérequis,
+plus `cargo-llvm-cov` et `llvm-tools-preview` dans la chaîne Windows
+(`cargo install cargo-llvm-cov --locked`). Une session réelle, avec l'UAC :
+
+```sh
+python3 scripts/orion_windows_coverage.py --repo /mnt/c/Users/Christophe/helios-qualif \
+  --profile poste-essai-windows --output-dir ~/tmp/cov-win
+```
+
+Produit `e2e.json`, `unit.json`, `merged.json`, `html/` et `summary.txt` dans
+le dossier de sortie. Le dépôt Windows doit être au commit du dépôt WSL, sans
+modification suivie. Aucun jeton n'est affiché.
+
 ### Survie de la session SSH
 
 Le backend Netlink réel pose une table `inet helios` en politique `drop` sur la
