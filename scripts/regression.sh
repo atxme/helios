@@ -53,6 +53,8 @@ PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_orion_coverage_e2e.py'
 PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_orion_headless_wslenv.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_orion_windows.py'
 
 echo '==> Audit des dépendances Rust'
 if ! command -v cargo-audit >/dev/null 2>&1; then
