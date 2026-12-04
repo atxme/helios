@@ -245,5 +245,45 @@ class SessionReelleTests(unittest.TestCase):
                 self.assertEqual("MTU" in avertissements[0], mtu_attendue)
 
 
+
+class LecturesTunnelTest(unittest.TestCase):
+    ECRITURES = {
+        "save_profile", "delete_profile", "make_nomad", "make_service", "change_passphrase",
+        "select_profile", "begin_enrollment", "discard_pending_enrollment", "run_certificate_action",
+        "resume_certificate_recovery", "submit_certificate_approval", "allow_unencrypted_volume",
+        "adopt_preshared_key", "connect", "disconnect", "renew_psk", "shutdown",
+    }
+
+    class Faux:
+        def __init__(self):
+            self.commandes = []
+
+        def call(self, commande, timeout=30):
+            self.commandes.append(commande)
+            if commande["command"] == "get_config":
+                vue = {"name": "essai", "endpoint": "e:1", "peer_public_key": "k", "allowed_ips": "100.64.0.1/32",
+                       "persistent_keepalive": 25, "address": "100.96.231.40/32", "locked_reason": "x"}
+                return {"reply": "config", "value": {"profiles": [vue], "selected": "essai"}}
+            if commande["command"] == "adopt_private_key":
+                raise e2e.EngineError("clé refusée")
+            return {}
+
+    def test_only_reads_validations_and_refusals_reach_the_engine(self):
+        faux = self.Faux()
+        e2e._lectures_tunnel(faux, "essai")
+        noms = [c["command"] for c in faux.commandes]
+        self.assertFalse(self.ECRITURES.intersection(noms), noms)
+        self.assertIn("validate_profile", noms)
+        self.assertEqual(noms.count("discard_staged_key"), 2)
+        self.assertLess(noms.index("generate_private_key"), noms.index("discard_staged_key"))
+
+    def test_the_draft_keeps_only_draft_fields(self):
+        faux = self.Faux()
+        e2e._lectures_tunnel(faux, "essai")
+        brouillon = next(c["draft"] for c in faux.commandes if c["command"] == "validate_profile")
+        self.assertNotIn("locked_reason", brouillon)
+        self.assertEqual(brouillon["allowed_ips"], "100.64.0.1/32")
+
+
 if __name__ == "__main__":
     unittest.main()

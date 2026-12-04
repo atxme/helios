@@ -24,7 +24,7 @@ from pathlib import Path
 import sys
 
 from orion_headless import EngineError, OrionHeadless
-from orion_windows import DELAI_FERMETURE_S, premier_appel, valeur
+from orion_windows import DELAI_FERMETURE_S, QualifError, premier_appel, valeur
 
 ENV_COFFRE_DOSSIER = "ORION_HEADLESS_VAULT_DIR"
 ENV_COFFRE_CLE = "ORION_HEADLESS_VAULT_KEY"
@@ -68,10 +68,10 @@ def coffre_reel(environ):
     return tuple(valeurs)
 
 
-def _essai(orion, commande, **champs):
+def _essai(orion, commande, delai=60, **champs):
     """Envoie une commande ; un refus du moteur est un résultat, pas une panne."""
     try:
-        orion.call({"command": commande, **champs}, timeout=60)
+        orion.call({"command": commande, **champs}, timeout=delai)
         print(f"  {commande} : ok")
     except EngineError as exc:
         print(f"  {commande} : refusée ({str(exc)[:80]})")
@@ -105,6 +105,47 @@ def session_simulee(binaire):
 
 def adaptateur_present(racine="/sys/class/net"):
     return (Path(racine) / ADAPTATEUR).exists()
+
+
+# Champs d'un brouillon de profil (`ProfileDraft`) que la vue `get_config` porte.
+CHAMPS_BROUILLON = (
+    "name", "endpoint", "peer_public_key", "address", "address_v6", "allowed_ips",
+    "persistent_keepalive", "heliosd_url", "ssh_target", "dns", "key_negotiation",
+)
+
+
+def brouillon(vue):
+    """Brouillon de profil tiré de sa vue : `validate_profile` le juge sans rien écrire."""
+    return {champ: vue.get(champ) for champ in CHAMPS_BROUILLON if champ in vue}
+
+
+def _lectures_tunnel(orion, profil):
+    """Tunnel monté : lectures, validation et refus qui n'écrivent rien dans le coffre.
+
+    La clé générée reste dans l'emplacement de staging de la session, vidé aussitôt ;
+    les documents invalides et l'identifiant absent sont refusés avant toute écriture.
+    """
+    try:
+        config = valeur(orion.call({"command": "get_config"}, timeout=60), "config")
+    except (EngineError, TimeoutError, QualifError) as exc:
+        print(f"  get_config : refusée ({str(exc)[:80]})")
+        config = {}
+    vue = next((p for p in config.get("profiles") or [] if p.get("name") == profil), None)
+    if vue is not None:
+        _essai(orion, "validate_profile", draft=brouillon(vue))
+    _essai(orion, "ssh_command", name=profil)
+    for commande in ("key_negotiation_support", "certificate_overview", "certificate_inventory"):
+        _essai(orion, commande)
+    _essai(orion, "certificate_approval_manifest", name=profil)
+    _essai(orion, "run_speed_test", delai=180, mode="tcp")
+    _essai(orion, "generate_private_key")
+    _essai(orion, "discard_staged_key")
+    # Chemins de refus.
+    _essai(orion, "adopt_private_key", private_key="clé invalide")
+    _essai(orion, "discard_staged_key")
+    _essai(orion, "preview_enrollment_invitation", contents="invitation invalide")
+    _essai(orion, "import_profile", contents="profil invalide", file_name="invalide.orion")
+    _essai(orion, "export_pending_request", request_id="absent")
 
 
 def session_reelle(binaire, dossier, cle, profil):
@@ -143,6 +184,7 @@ def session_reelle(binaire, dossier, cle, profil):
             raise SessionError("le tunnel n'est pas monté dans le délai") from exc
         print("  tunnel monté, protection annoncée")
         _essai(orion, "adapter_is_up")
+        _lectures_tunnel(orion, profil)
         _essai(orion, "renew_psk")
         try:
             orion.wait_event(lambda e: e.get("type") == "renewal" and e.get("in_flight") is False, timeout=120)
