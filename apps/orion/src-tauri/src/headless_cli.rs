@@ -4,9 +4,6 @@
 //! Reading the options and the session token, and the two exit codes that
 //! the headless modes return. Nothing here starts an engine.
 
-// Until the Windows relay uses them, the Linux-only items are unused on Windows.
-#![cfg_attr(windows, allow(dead_code))]
-
 use std::path::PathBuf;
 
 use orion_engine::session::SessionToken;

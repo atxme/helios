@@ -51,6 +51,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Com",
   "Win32_System_LibraryLoader",
   "Win32_System_Threading",
+  # Liste des processus `orion.exe` avant un relais headless (`headless_relay`) : Toolhelp.
+  "Win32_System_Diagnostics_ToolHelp",
   # Lancement élevé du moteur (`engine_launch`) : ShellExecuteExW est gardé par
   # `Win32_System_Registry` dans windows-sys 0.61.
   "Win32_System_Registry",

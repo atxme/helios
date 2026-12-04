@@ -655,16 +655,16 @@ fn without_line_comments(source: &str) -> String {
 fn the_ui_grants_administrators_read_rights_before_the_prompt() {
     let launcher = without_line_comments(include_str!("engine_launch.rs"));
     let start = launcher
-        .split("async fn start(")
+        .split("async fn launch_engine(")
         .nth(1)
         .and_then(|rest| rest.split("\nfn ").next())
-        .expect("start is defined in engine_launch.rs");
+        .expect("launch_engine is defined in engine_launch.rs");
     let launch = start
         .find("launch(&parameters)")
-        .expect("start launches the engine");
+        .expect("launch_engine launches the engine");
     let grant = start
         .find("ui_access::let_administrators_observe_the_ui()")
-        .expect("start grants Administrators their read rights");
+        .expect("launch_engine grants Administrators their read rights");
     assert!(
         grant < launch,
         "the grant must come before the elevation prompt"

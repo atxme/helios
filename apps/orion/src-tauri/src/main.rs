@@ -13,9 +13,10 @@
 //!
 //! Start-up, in order:
 //! 1. `--engine` is the elevated engine's mode: dispatched before anything
-//!    else, and it never returns to the window path. `--headless` (Linux, the
-//!    `headless` feature) is dispatched the same way, before the logger and the
-//!    development server: it serves the engine on stdin and stdout, no window.
+//!    else, and it never returns to the window path. `--headless` (the
+//!    `headless` feature, Linux or Windows debug builds) is dispatched the same
+//!    way, before the logger and the development server: it serves the engine
+//!    on stdin and stdout, no window.
 //! 2. The single-instance plugin is registered first, so a second launch hands
 //!    its profile over and leaves, without a UAC prompt.
 //! 3. Off Windows the engine opens in this process. On Windows the UI runs at
@@ -28,10 +29,11 @@
 /// The headless test mode never ships: it is refused for Windows release builds.
 ///
 /// Debug builds are not refused: the Windows CI job runs clippy and tests with
-/// `--all-features`, and that must compile. The headless code is all
-/// `not(windows)`, so a Windows debug build with the feature is inert: the
-/// dispatch below is not compiled and `--headless` is refused as absent. The
-/// release guard keeps the MSI (`ORION_FEATURES = "wireguard"`) out of reach.
+/// `--all-features`, and that must compile. A Windows debug build with the
+/// feature carries the relay (`headless_relay`): `--headless` starts the
+/// elevated engine as the window does and copies its channel over stdin and
+/// stdout. The release guard keeps the MSI (`ORION_FEATURES = "wireguard"`)
+/// out of reach.
 #[cfg(all(target_os = "windows", feature = "headless", not(debug_assertions)))]
 compile_error!(
     "The headless test mode (feature `headless`) is Linux only and must not be built for Windows."
@@ -165,6 +167,26 @@ impl Drop for FrontendDevServer {
         }
         let _ = self.child.wait();
     }
+}
+
+/// Runs `--headless` on this platform, and returns its exit code: the engine
+/// channel on stdin and stdout (Linux), or the relay of the elevated engine
+/// (Windows debug builds).
+#[cfg(all(feature = "headless", not(windows)))]
+fn run_headless(
+    args: headless_cli::HeadlessArgs,
+    token: orion_engine::session::SessionToken,
+) -> i32 {
+    headless::run(args, token)
+}
+
+/// See the Linux variant above.
+#[cfg(all(feature = "headless", windows))]
+fn run_headless(
+    args: headless_cli::HeadlessArgs,
+    token: orion_engine::session::SessionToken,
+) -> i32 {
+    headless_relay::run(args, token)
 }
 
 #[cfg(debug_assertions)]
@@ -649,7 +671,7 @@ fn main() {
 
     // Headless mode, before the window's logger (which also writes stdout) and
     // before the development server. The token is read here, before any thread.
-    #[cfg(all(feature = "headless", not(windows)))]
+    #[cfg(feature = "headless")]
     match headless_cli::HeadlessArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
         Err(message) => {
             eprintln!("{message}");
@@ -663,11 +685,11 @@ fn main() {
                     std::process::exit(BAD_ARGUMENTS);
                 }
             };
-            std::process::exit(headless::run(headless_args, token));
+            std::process::exit(run_headless(headless_args, token));
         }
         Ok(None) => {}
     }
-    #[cfg(not(all(feature = "headless", not(windows))))]
+    #[cfg(not(feature = "headless"))]
     if startup_args.iter().skip(1).any(|word| word == "--headless") {
         eprintln!("mode headless absent de cette build");
         std::process::exit(BAD_ARGUMENTS);

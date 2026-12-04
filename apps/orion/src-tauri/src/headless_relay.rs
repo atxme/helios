@@ -4,13 +4,32 @@
 //! on stdin and stdout. This module holds the pure decisions: which options
 //! the real engine refuses, how the session ends, which exit code results,
 //! and whether another Orion is running. The Win32 code that uses them lives
-//! apart from here.
-
-// Until the Win32 relay of task 2 uses every item, Windows builds see them unused.
-#![cfg_attr(windows, allow(dead_code))]
+//! in the Windows part of this module.
 
 use std::time::Duration;
 
+#[cfg(windows)]
+use std::sync::Arc;
+
+#[cfg(windows)]
+use orion_engine::lifecycle::BAD_ARGUMENTS;
+#[cfg(windows)]
+use orion_engine::session::SessionToken;
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::NamedPipeClient;
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_NO_MORE_FILES, HANDLE, INVALID_HANDLE_VALUE,
+};
+#[cfg(windows)]
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+
+#[cfg(windows)]
+use crate::engine_launch::{launch_engine, EngineProcess};
+#[cfg(windows)]
+use crate::headless_cli::HEADLESS_STARTUP_FAILED;
 use crate::headless_cli::{HeadlessArgs, HEADLESS_SESSION_BROKEN};
 
 /// How long the relay waits for the engine child to exit after the pilot has
@@ -73,6 +92,158 @@ pub fn other_orion(own_pid: u32, running: &[(u32, String)]) -> Option<u32> {
         .iter()
         .find(|(pid, name)| *pid != own_pid && name.eq_ignore_ascii_case("orion.exe"))
         .map(|(pid, _)| *pid)
+}
+
+/// Runs the Windows relay of `orion --headless` and returns its exit code.
+///
+/// A refused option, another running Orion, or a launch that fails ends
+/// before the session, with one line on stderr. Otherwise the engine starts
+/// as the window starts it, and the relay copies bytes between stdin/stdout
+/// and the engine's pipe until one side ends. stdout carries engine bytes only.
+#[cfg(windows)]
+pub fn run(args: HeadlessArgs, token: SessionToken) -> i32 {
+    if let Some(refusal) = windows_refusal(&args) {
+        eprintln!("{refusal}");
+        return BAD_ARGUMENTS;
+    }
+    let running = match running_processes() {
+        Ok(running) => running,
+        Err(message) => {
+            eprintln!("{message}");
+            return HEADLESS_STARTUP_FAILED;
+        }
+    };
+    if other_orion(std::process::id(), &running).is_some() {
+        eprintln!("{OTHER_ORION}");
+        return HEADLESS_STARTUP_FAILED;
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("runtime headless impossible : {error}");
+            return HEADLESS_STARTUP_FAILED;
+        }
+    };
+    let code = runtime.block_on(async {
+        let (pipe, process) = match launch_engine(&token).await {
+            Ok(launched) => launched,
+            Err(message) => {
+                eprintln!("{message}");
+                return HEADLESS_STARTUP_FAILED;
+            }
+        };
+        serve_session(pipe, Arc::new(process)).await
+    });
+    // A read of stdin may still be pending on a blocking thread: do not wait for it.
+    runtime.shutdown_background();
+    code
+}
+
+/// Copies the pilot's bytes to the engine's pipe and the engine's bytes back,
+/// until one side ends. Returns the exit code of the relay.
+#[cfg(windows)]
+async fn serve_session(pipe: NamedPipeClient, process: Arc<EngineProcess>) -> i32 {
+    use std::pin::pin;
+
+    use tokio::io::AsyncWriteExt;
+
+    let (mut from_engine, mut to_engine) = tokio::io::split(pipe);
+    let mut stdin = tokio::io::stdin();
+    let mut stdout = tokio::io::stdout();
+    let mut pilot_to_engine = pin!(async {
+        // An error reading stdin ends the session as its end does.
+        let _ = tokio::io::copy(&mut stdin, &mut to_engine).await;
+        // The engine reads its end of the pipe to the end: no more requests.
+        let _ = to_engine.shutdown().await;
+    });
+    let mut engine_to_pilot = pin!(async {
+        let _ = tokio::io::copy(&mut from_engine, &mut stdout).await;
+        let _ = stdout.flush().await;
+    });
+
+    let pilot_closed_first = tokio::select! {
+        () = pilot_to_engine.as_mut() => true,
+        () = engine_to_pilot.as_mut() => false,
+    };
+    if pilot_closed_first {
+        // The engine answers what it has received: its pipe closes when it stops.
+        engine_to_pilot.await;
+        let (engine_exited, _) = wait_for_engine(process).await;
+        relay_exit_code(RelayEnd::PilotClosed { engine_exited })
+    } else {
+        // The engine's end is gone: stdin is not waited for, its read may be pending.
+        let (_, engine_exit) = wait_for_engine(process).await;
+        relay_exit_code(RelayEnd::EngineClosed { engine_exit })
+    }
+}
+
+/// Waits up to [`ENGINE_EXIT_WAIT`] for the engine child to exit, on a
+/// blocking thread. Returns whether it exited, and its exit code if readable.
+#[cfg(windows)]
+async fn wait_for_engine(process: Arc<EngineProcess>) -> (bool, Option<u32>) {
+    tokio::task::spawn_blocking(move || {
+        let exited = process.wait_for_exit_within(ENGINE_EXIT_WAIT);
+        (exited, process.exit_code())
+    })
+    .await
+    .unwrap_or((false, None))
+}
+
+/// The running processes as `(pid, image name)`, from a Toolhelp snapshot.
+#[cfg(windows)]
+fn running_processes() -> Result<Vec<(u32, String)>, String> {
+    // SAFETY: the flags and the process id 0 (every process) take no pointer.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Err(format!(
+            "liste des processus indisponible (erreur {})",
+            last_error()
+        ));
+    }
+    let listed = list_processes(snapshot);
+    // SAFETY: the snapshot is ours, and it is closed once, here.
+    unsafe { CloseHandle(snapshot) };
+    listed
+}
+
+/// Reads every entry of an open process snapshot.
+#[cfg(windows)]
+fn list_processes(snapshot: HANDLE) -> Result<Vec<(u32, String)>, String> {
+    let mut entry = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..Default::default()
+    };
+    let mut running = Vec::new();
+    // SAFETY: `entry` is a valid out-parameter, sized as the call expects.
+    let mut more = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+    while more {
+        let length = entry
+            .szExeFile
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(entry.szExeFile.len());
+        running.push((
+            entry.th32ProcessID,
+            String::from_utf16_lossy(&entry.szExeFile[..length]),
+        ));
+        // SAFETY: as for the first entry.
+        more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
+    }
+    // The end of the snapshot is the only way the loop ends with that error.
+    match last_error() {
+        ERROR_NO_MORE_FILES => Ok(running),
+        code => Err(format!("liste des processus interrompue (erreur {code})")),
+    }
+}
+
+/// The calling thread's last Win32 error.
+#[cfg(windows)]
+fn last_error() -> u32 {
+    // SAFETY: GetLastError reads the thread's last error, with no pointer.
+    unsafe { GetLastError() }
 }
 
 #[cfg(test)]
