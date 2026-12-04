@@ -20,6 +20,7 @@ du processus Orion, les réponses du moteur ne sont pas imprimées.
 import argparse
 import json
 import os
+from pathlib import Path
 import sys
 
 from orion_headless import EngineError, OrionHeadless
@@ -27,6 +28,9 @@ from orion_headless import EngineError, OrionHeadless
 ENV_COFFRE_DOSSIER = "ORION_HEADLESS_VAULT_DIR"
 ENV_COFFRE_CLE = "ORION_HEADLESS_VAULT_KEY"
 ENV_PROFIL = "ORION_HEADLESS_PROFILE"
+
+# Nom de l'adaptateur Linux d'Orion (`net_pin::TUNNEL_IFNAME`).
+ADAPTATEUR = "orion0"
 
 # Groupes affichés à part ; tout autre fichier se range sous son crate.
 GROUPES = ("crates/orion-core/", "crates/orion-engine/", "apps/orion/src-tauri/")
@@ -73,7 +77,10 @@ def _essai(orion, commande, **champs):
 
 
 def _fermer(orion, nom):
-    code = orion.close()
+    try:
+        code = orion.close()
+    except EngineError:
+        return  # jamais démarrée : l'erreur de démarrage suit son cours
     if code != 0:
         raise SessionError(f"session {nom} : Orion est sorti avec le code {code}")
 
@@ -81,8 +88,8 @@ def _fermer(orion, nom):
 def session_simulee(binaire):
     print("==> session simulée (--dry-run)")
     orion = OrionHeadless(binaire, dry_run=True)
-    orion.start()
     try:
+        orion.start()
         for commande in LECTURES:
             _essai(orion, commande)
         _essai(orion, "generate_private_key")
@@ -95,13 +102,19 @@ def session_simulee(binaire):
         _fermer(orion, "simulée")
 
 
+def adaptateur_present(racine="/sys/class/net"):
+    return (Path(racine) / ADAPTATEUR).exists()
+
+
 def session_reelle(binaire, dossier, cle, profil):
     """Connexion, renouvellement, déconnexion. Renvoie les avertissements."""
     print(f"==> session réelle (profil {profil})")
+    if adaptateur_present():
+        raise SessionError(f"{ADAPTATEUR} existe déjà : la retirer (sudo ip link del {ADAPTATEUR}) avant la mesure")
     avertissements = []
     orion = OrionHeadless(binaire, vault_dir=dossier, vault_key=cle)
-    orion.start()
     try:
+        orion.start()
         for commande in LECTURES:
             _essai(orion, commande)
         orion.call({"command": "select_profile", "name": profil}, timeout=60)
@@ -129,7 +142,16 @@ def session_reelle(binaire, dossier, cle, profil):
             orion.call({"command": "disconnect"}, timeout=60)
         except (EngineError, TimeoutError) as exc:
             avertissements.append(f"déconnexion : {exc}")
-        _fermer(orion, "réelle")
+        try:
+            _fermer(orion, "réelle")
+        finally:
+            # Un Orion tué pendant le démontage laisse l'adaptateur et ses routes.
+            if adaptateur_present():
+                print(
+                    f"{ADAPTATEUR} est restée montée : la retirer (sudo ip link del {ADAPTATEUR})",
+                    file=sys.stderr,
+                )
+                raise SessionError(f"{ADAPTATEUR} est restée montée après la session")
     return avertissements
 
 

@@ -196,6 +196,33 @@ with open(os.environ['AUDIT_LOG'], 'a') as stream:
             self.assertTrue(sessions["real_exists"])
             self.assertFalse(Path(real).exists())
 
+    def test_e2e_puts_back_the_ordinary_debug_binary(self):
+        vault = {"ORION_HEADLESS_VAULT_DIR": "/coffre", "ORION_HEADLESS_VAULT_KEY": "/coffre.key", "ORION_HEADLESS_PROFILE": "poste"}
+        temp, root, base, env, log = self.fixture()
+        with temp:
+            debug = root / "target" / "debug"
+            debug.mkdir(parents=True)
+            (debug / "orion").write_text("ordinary")
+            env = dict(env, **vault)
+            result = subprocess.run([str(root / "scripts" / "coverage.sh"), "--e2e", "--output-dir", str(base / "out")], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((debug / "orion").read_text(), "ordinary")
+            self.assertFalse((debug / "orion.before-e2e").exists())
+
+    def test_e2e_refuses_to_run_over_an_interrupted_backup(self):
+        vault = {"ORION_HEADLESS_VAULT_DIR": "/coffre", "ORION_HEADLESS_VAULT_KEY": "/coffre.key", "ORION_HEADLESS_PROFILE": "poste"}
+        temp, root, base, env, log = self.fixture()
+        with temp:
+            debug = root / "target" / "debug"
+            debug.mkdir(parents=True)
+            (debug / "orion.before-e2e").write_text("ordinary")
+            env = dict(env, **vault)
+            result = subprocess.run([str(root / "scripts" / "coverage.sh"), "--e2e", "--output-dir", str(base / "out")], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("an earlier --e2e run was interrupted", result.stderr)
+            self.assertEqual((debug / "orion.before-e2e").read_text(), "ordinary")
+            self.assertFalse(any("sudo" in call for call in self.calls(log)))
+
     def test_e2e_stops_when_the_instrumented_build_fails(self):
         temp, root, output, result, log = self.e2e_run(failure="build")
         with temp:

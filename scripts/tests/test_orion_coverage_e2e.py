@@ -47,6 +47,15 @@ class CoffreReelTest(unittest.TestCase):
             e2e.coffre_reel(dict(COFFRE, ORION_HEADLESS_PROFILE=""))
 
 
+class AdaptateurTest(unittest.TestCase):
+    def test_the_adapter_is_looked_up_by_name(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as racine:
+            self.assertFalse(e2e.adaptateur_present(racine))
+            (Path(racine) / "orion0").mkdir()
+            self.assertTrue(e2e.adaptateur_present(racine))
+
+
 class ComparaisonTest(unittest.TestCase):
     def test_paths_lose_the_repository_root(self):
         fichiers = e2e.lignes_par_fichier(

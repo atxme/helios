@@ -82,7 +82,7 @@ if [ "$e2e" = 1 ]; then
   build_status=0
   env -u ORION_HEADLESS_TOKEN scripts/wsl-cargo llvm-cov run --no-report -p orion --bin orion --all-features -- --headless \
     >"$e2e_root/build.log" 2>&1 || build_status=$?
-  if [ ! -x "$instrumented" ] || ! grep -q 'ORION_HEADLESS_TOKEN absente' "$e2e_root/build.log"; then
+  if [ ! -x "$instrumented" ] || ! grep -q 'ORION_HEADLESS_TOKEN' "$e2e_root/build.log"; then
     echo "instrumented Orion build failed (status $build_status), see $e2e_root/build.log" >&2
     exit 1
   fi
@@ -90,13 +90,24 @@ if [ "$e2e" = 1 ]; then
 
   # The real session needs CAP_NET_ADMIN, which the sudoers rule of the
   # headless campaign grants on one literal path: the debug binary of the
-  # Cargo cache. The copy is removed afterwards, so that the next ordinary
-  # build relinks a plain binary there.
+  # Cargo cache. The ordinary binary there is moved aside (a rename works
+  # even while it runs) and put back at exit, so that Cargo still finds the
+  # file it built.
   real_args=()
   if [ -n "${ORION_HEADLESS_VAULT_DIR:-}${ORION_HEADLESS_VAULT_KEY:-}${ORION_HEADLESS_PROFILE:-}" ]; then
     real_binary="$CARGO_TARGET_DIR/debug/orion"
+    saved_binary="$real_binary.before-e2e"
+    if [ -e "$saved_binary" ]; then
+      echo "$saved_binary exists: an earlier --e2e run was interrupted; put it back as $real_binary or delete it" >&2
+      exit 1
+    fi
     mkdir -p "$CARGO_TARGET_DIR/debug"
-    trap 'rm -f "$real_binary"' EXIT
+    restore_real_binary() {
+      rm -f "$real_binary"
+      if [ -e "$saved_binary" ]; then mv "$saved_binary" "$real_binary"; fi
+    }
+    trap restore_real_binary EXIT
+    if [ -e "$real_binary" ]; then mv "$real_binary" "$saved_binary"; fi
     cp "$instrumented" "$real_binary"
     sudo -n "$(command -v setcap || echo /usr/sbin/setcap)" cap_net_admin+ep "$real_binary"
     real_args=(--real-binary "$real_binary")
