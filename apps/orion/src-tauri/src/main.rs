@@ -87,6 +87,14 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(all(feature = "headless", not(windows)))]
 mod headless;
 
+/// The command line of `orion --headless`, shared by the Linux and Windows relays.
+#[cfg(feature = "headless")]
+mod headless_cli;
+
+/// Windows relay of `orion --headless`: refusals, exit codes and the engine child.
+#[cfg(all(feature = "headless", any(windows, test)))]
+mod headless_relay;
+
 /// Engine mode: the elevated process the UI launches, with no window.
 mod engine_host;
 
@@ -642,13 +650,13 @@ fn main() {
     // Headless mode, before the window's logger (which also writes stdout) and
     // before the development server. The token is read here, before any thread.
     #[cfg(all(feature = "headless", not(windows)))]
-    match headless::HeadlessArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
+    match headless_cli::HeadlessArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
         Err(message) => {
             eprintln!("{message}");
             std::process::exit(BAD_ARGUMENTS);
         }
         Ok(Some(headless_args)) => {
-            let token = match headless::token_from_env() {
+            let token = match headless_cli::token_from_env() {
                 Ok(token) => token,
                 Err(message) => {
                     eprintln!("{message}");

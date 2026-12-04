@@ -6,11 +6,7 @@
 //! closes, on SIGTERM or SIGINT, or on a broken frame, and the engine is then
 //! taken down before the process exits.
 
-use std::{
-    future::Future,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{future::Future, path::Path, sync::Arc};
 
 use orion_core::backend::{dryrun::DryRunBackend, VpnBackend};
 use orion_core::vault::test_root::TestRoot;
@@ -21,96 +17,7 @@ use orion_engine::service::{EngineService, LockEvent};
 use orion_engine::session::SessionToken;
 use orion_engine::EngineCommand;
 
-/// Exit code: the start-up failed before the session (vault, journal, backend).
-pub const HEADLESS_STARTUP_FAILED: i32 = 70;
-
-/// Exit code: the session ended on a refused hello, an unreadable or oversized
-/// frame, or a client that stopped reading.
-pub const HEADLESS_SESSION_BROKEN: i32 = 71;
-
-/// The variable that carries the session token, read before any thread starts.
-pub const TOKEN_ENV: &str = "ORION_HEADLESS_TOKEN";
-
-/// Options of `orion --headless`.
-#[derive(Debug, PartialEq, Eq)]
-pub struct HeadlessArgs {
-    /// Persistent test vault: its directory and its key file, given together.
-    pub vault: Option<(PathBuf, PathBuf)>,
-    /// Simulated backend: no WireGuard and no privilege.
-    pub dry_run: bool,
-    /// Journal file. Defaults to `orion.log` in the vault directory.
-    pub log: Option<PathBuf>,
-}
-
-impl HeadlessArgs {
-    /// Reads the options after the program name.
-    ///
-    /// `Ok(None)` when `--headless` is absent: the arguments belong to the
-    /// window, which may receive profile paths from the file association.
-    pub fn parse(args: &[String]) -> Result<Option<Self>, String> {
-        if !args.iter().any(|word| word == "--headless") {
-            return Ok(None);
-        }
-        let mut vault_dir: Option<PathBuf> = None;
-        let mut vault_key: Option<PathBuf> = None;
-        let mut dry_run = false;
-        let mut log: Option<PathBuf> = None;
-        let mut words = args.iter();
-        while let Some(word) = words.next() {
-            match word.as_str() {
-                "--headless" => {}
-                "--dry-run" => {
-                    if dry_run {
-                        return Err("--dry-run est donné deux fois".into());
-                    }
-                    dry_run = true;
-                }
-                "--vault-dir" => once(&mut vault_dir, word, value(&mut words, word)?)?,
-                "--vault-key" => once(&mut vault_key, word, value(&mut words, word)?)?,
-                "--log" => once(&mut log, word, value(&mut words, word)?)?,
-                other => return Err(format!("option inconnue en mode headless : {other}")),
-            }
-        }
-        let vault = match (vault_dir, vault_key) {
-            (None, None) => None,
-            (Some(dir), Some(key)) => Some((dir, key)),
-            (Some(_), None) => return Err("--vault-dir exige --vault-key".into()),
-            (None, Some(_)) => return Err("--vault-key exige --vault-dir".into()),
-        };
-        Ok(Some(Self {
-            vault,
-            dry_run,
-            log,
-        }))
-    }
-}
-
-/// The path that follows an option, which must be present.
-fn value<'a>(
-    words: &mut impl Iterator<Item = &'a String>,
-    option: &str,
-) -> Result<PathBuf, String> {
-    words
-        .next()
-        .map(PathBuf::from)
-        .ok_or_else(|| format!("{option} attend une valeur"))
-}
-
-/// Stores the value of an option that may be given once only.
-fn once(slot: &mut Option<PathBuf>, option: &str, path: PathBuf) -> Result<(), String> {
-    if slot.is_some() {
-        return Err(format!("{option} est donné deux fois"));
-    }
-    *slot = Some(path);
-    Ok(())
-}
-
-/// Reads the session token from [`TOKEN_ENV`]. The value is never echoed.
-pub fn token_from_env() -> Result<SessionToken, String> {
-    let text = std::env::var(TOKEN_ENV)
-        .map_err(|_| format!("{TOKEN_ENV} absente : le jeton de session est requis"))?;
-    SessionToken::parse(&text).map_err(|_| format!("{TOKEN_ENV} invalide"))
-}
+use crate::headless_cli::{HeadlessArgs, HEADLESS_SESSION_BROKEN, HEADLESS_STARTUP_FAILED};
 
 /// Runs the headless engine until its session ends, and returns the exit code.
 pub fn run(args: HeadlessArgs, token: SessionToken) -> i32 {
