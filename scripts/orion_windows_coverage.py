@@ -83,13 +83,42 @@ def _deplacer_profils(source: Path, cible: Path) -> None:
         shutil.move(str(profil), str(cible / profil.name))
 
 
-def _attendre_arret() -> None:
-    """Après la session, plus aucun orion.exe ; sinon la mesure n'est pas celle annoncée."""
-    fin = time.monotonic() + DELAI_ARRET_S
-    while orion_pids():
-        if time.monotonic() >= fin:
-            raise SessionError(f"orion.exe encore en cours {DELAI_ARRET_S} s après la session : le fermer")
-        time.sleep(PAUSE_S)
+def _attendre_arret(echec: BaseException | None = None) -> None:
+    """Après la session, plus aucun orion.exe ; sinon la mesure n'est pas celle annoncée.
+
+    `echec` : l'erreur de la session si elle a échoué. Elle est citée dans l'erreur
+    levée, sans être remplacée.
+    """
+    nommee = f"session interrompue ({echec}) ; " if echec is not None else ""
+    try:
+        pids = orion_pids()
+        fin = time.monotonic() + DELAI_ARRET_S
+        while pids:
+            if time.monotonic() >= fin:
+                raise SessionError(
+                    f"{nommee}orion.exe encore en cours {DELAI_ARRET_S} s après la session "
+                    f"(PID {', '.join(str(pid) for pid in pids)}) : le fermer"
+                )
+            time.sleep(PAUSE_S)
+            pids = orion_pids()
+    except QualifError as exc:
+        raise SessionError(f"{nommee}contrôle des orion.exe impossible : {exc}") from exc
+
+
+def _session_windows(binaire: str, profil: str) -> list[str]:
+    """Session réelle sur le poste, puis contrôle qu'aucun orion.exe ne reste.
+
+    Le contrôle tourne aussi quand la session échoue : un moteur élevé resté là
+    est nommé dans l'erreur. Renvoie les avertissements de la session.
+    """
+    echec = None
+    try:
+        return session_reelle(binaire, None, None, profil)
+    except Exception as exc:
+        echec = exc
+        raise
+    finally:
+        _attendre_arret(echec)
 
 
 def _build_instrumente(repo: str) -> str:
@@ -133,9 +162,8 @@ def mesurer(repo: str, profil: str, sortie: str) -> None:
     _cargo_ok(repo, ["llvm-cov", "clean", "--profraw-only"], "llvm-cov clean")
 
     print("==> session réelle")
-    for avertissement in session_reelle(binaire, None, None, profil):
+    for avertissement in _session_windows(binaire, profil):
         print(f"  avertissement : {avertissement}", file=sys.stderr)
-    _attendre_arret()
     _rapport_json(repo, "e2e.json")
 
     # Les profils de session sont mis de côté : le rapport unitaire ne les compte pas.

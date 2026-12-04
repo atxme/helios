@@ -24,6 +24,7 @@ from pathlib import Path
 import sys
 
 from orion_headless import EngineError, OrionHeadless
+from orion_windows import DELAI_FERMETURE_S, premier_appel
 
 ENV_COFFRE_DOSSIER = "ORION_HEADLESS_VAULT_DIR"
 ENV_COFFRE_CLE = "ORION_HEADLESS_VAULT_KEY"
@@ -76,9 +77,9 @@ def _essai(orion, commande, **champs):
         print(f"  {commande} : refusée ({str(exc)[:80]})")
 
 
-def _fermer(orion, nom):
+def _fermer(orion, nom, delai=15):
     try:
-        code = orion.close()
+        code = orion.close(timeout=delai)
     except EngineError:
         return  # jamais démarrée : l'erreur de démarrage suit son cours
     if code != 0:
@@ -110,17 +111,28 @@ def session_reelle(binaire, dossier, cle, profil):
     """Connexion, renouvellement, déconnexion. Renvoie les avertissements.
 
     `dossier` et `cle` à None : pas de coffre passé à Orion, qui ouvre alors le
-    coffre de son propre poste (cas du relais Windows).
+    coffre de son propre poste (cas du relais Windows). Ce coffre est celui de
+    l'Orion quotidien : le profil qui y était sélectionné est rétabli à la fin.
     """
     print(f"==> session réelle (profil {profil})")
     if adaptateur_present():
         raise SessionError(f"{ADAPTATEUR} existe déjà : la retirer (sudo ip link del {ADAPTATEUR}) avant la mesure")
     avertissements = []
-    coffre = {} if dossier is None else {"vault_dir": dossier, "vault_key": cle}
+    windows = dossier is None
+    coffre = {} if windows else {"vault_dir": dossier, "vault_key": cle}
     orion = OrionHeadless(binaire, **coffre)
+    precedent = None  # profil sélectionné dans le coffre réel avant la session (Windows)
     try:
         orion.start()
-        for commande in LECTURES:
+        if windows:
+            # Premier appel : il couvre l'accord UAC et le démarrage du moteur élevé.
+            config = premier_appel(orion, {"command": "get_config"})
+            print("  get_config : ok")
+            precedent = config.get("selected") if isinstance(config, dict) else None
+            lectures = [commande for commande in LECTURES if commande != "get_config"]
+        else:
+            lectures = LECTURES
+        for commande in lectures:
             _essai(orion, commande)
         orion.call({"command": "select_profile", "name": profil}, timeout=60)
         orion.call({"command": "connect"}, timeout=60)
@@ -136,10 +148,13 @@ def session_reelle(binaire, dossier, cle, profil):
             orion.wait_event(lambda e: e.get("type") == "renewal" and e.get("in_flight") is False, timeout=120)
             print("  renouvellement terminé")
         except TimeoutError:
-            avertissements.append(
-                "renouvellement sans réponse en 120 s : sous une MTU de sous-couche < 1308, "
-                "QUIC ne passe pas dans le tunnel (WSL démarre à 1280)"
-            )
+            message = "renouvellement sans réponse en 120 s"
+            if not windows:
+                message += (
+                    " : sous une MTU de sous-couche < 1308, QUIC ne passe pas dans le tunnel "
+                    "(MTU du chemin vers la gateway, WSL démarre à 1280)"
+                )
+            avertissements.append(message)
         _essai(orion, "certificate_actions")
         _essai(orion, "last_certificate_error", name=profil)
     finally:
@@ -147,8 +162,13 @@ def session_reelle(binaire, dossier, cle, profil):
             orion.call({"command": "disconnect"}, timeout=60)
         except (EngineError, TimeoutError) as exc:
             avertissements.append(f"déconnexion : {exc}")
+        if precedent not in (None, profil):
+            try:
+                orion.call({"command": "select_profile", "name": precedent}, timeout=60)
+            except (EngineError, TimeoutError, OSError) as exc:
+                avertissements.append(f"profil « {precedent} » non rétabli dans Orion : {exc}")
         try:
-            _fermer(orion, "réelle")
+            _fermer(orion, "réelle", delai=DELAI_FERMETURE_S if windows else 15)
         finally:
             # Un Orion tué pendant le démontage laisse l'adaptateur et ses routes.
             if adaptateur_present():

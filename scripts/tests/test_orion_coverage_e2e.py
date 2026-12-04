@@ -17,6 +17,7 @@ sys.path.insert(0, str(SCRIPTS))
 SPEC = importlib.util.spec_from_file_location("orion_coverage_e2e", SCRIPTS / "orion_coverage_e2e.py")
 e2e = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(e2e)
+import orion_windows as ow  # noqa: E402
 
 COFFRE = {
     "ORION_HEADLESS_VAULT_DIR": "/coffre",
@@ -141,6 +142,105 @@ class ComparaisonTest(unittest.TestCase):
 
     def test_an_empty_file_has_no_percentage(self):
         self.assertIn("-", e2e.tableau([("crates/x/src/vide.rs", 0, 0, 0, 0)]).splitlines()[1])
+
+
+class FauxSession:
+    """Orion simulé pour session_reelle : évènements servis dans l'ordre, appels notés."""
+
+    def __init__(self, selection="poste-windows", refuse=lambda nom, rang: False,
+                 premier_muet=False, sans_renouvellement=False):
+        self.selection = selection
+        self.refuse = refuse
+        self.premier_muet = premier_muet
+        self.evenements = [
+            {"type": "state_changed", "state": "up"},
+            {"type": "protection", "psk": "ml_kem"},
+        ]
+        if not sans_renouvellement:
+            self.evenements.append({"type": "renewal", "in_flight": False})
+        self.appels = []
+        self.compte = {}
+        self.delai_fermeture = None
+
+    def start(self):
+        pass
+
+    def call(self, commande, timeout=30):
+        nom = commande["command"]
+        self.compte[nom] = self.compte.get(nom, 0) + 1
+        self.appels.append((nom, commande.get("name")))
+        if self.premier_muet and len(self.appels) == 1:
+            raise TimeoutError("pas de réponse")
+        if self.refuse(nom, self.compte[nom]):
+            raise e2e.EngineError("refus de test")
+        if nom == "get_config":
+            return {"profiles": [], "selected": self.selection}
+        return {}
+
+    def wait_event(self, predicate, timeout=60):
+        for index, evenement in enumerate(self.evenements):
+            if predicate(evenement):
+                return self.evenements.pop(index)
+        raise TimeoutError("aucun événement attendu")
+
+    def close(self, timeout=15):
+        self.delai_fermeture = timeout
+        self.appels.append(("close", timeout))
+        return 0
+
+
+class SessionReelleTests(unittest.TestCase):
+    PROFIL = "poste-essai-windows"
+
+    def jouer(self, faux, dossier=None):
+        sortie = io.StringIO()
+        with mock.patch.object(e2e, "OrionHeadless", return_value=faux), \
+                mock.patch.object(e2e, "adaptateur_present", return_value=False), \
+                contextlib.redirect_stdout(sortie):
+            return e2e.session_reelle("/bin/orion", dossier, "/cle" if dossier else None, self.PROFIL)
+
+    def test_windows_restores_the_previous_profile_after_disconnect_and_before_close(self):
+        faux = FauxSession(selection="poste-windows")
+        self.assertEqual(self.jouer(faux), [])
+        fin = faux.appels[-3:]
+        self.assertEqual(
+            fin,
+            [("disconnect", None), ("select_profile", "poste-windows"), ("close", 75)],
+        )
+        self.assertEqual(faux.appels[0], ("get_config", None))
+
+    def test_windows_first_call_names_the_uac_when_the_engine_never_answers(self):
+        faux = FauxSession(premier_muet=True)
+        with self.assertRaises(ow.QualifError) as raised:
+            self.jouer(faux)
+        self.assertIn("accord UAC non donné", str(raised.exception))
+
+    def test_a_failed_restore_is_a_warning_and_close_still_runs(self):
+        faux = FauxSession(selection="poste-windows", refuse=lambda nom, rang: nom == "select_profile" and rang == 2)
+        avertissements = self.jouer(faux)
+        self.assertEqual(len(avertissements), 1)
+        self.assertIn("poste-windows", avertissements[0])
+        self.assertEqual(faux.appels[-1], ("close", 75))
+
+    def test_no_restore_when_the_previous_profile_is_the_test_profile(self):
+        faux = FauxSession(selection=self.PROFIL)
+        self.jouer(faux)
+        self.assertEqual(sum(1 for nom, _ in faux.appels if nom == "select_profile"), 1)
+
+    def test_linux_vault_session_keeps_its_selection_and_its_close_delay(self):
+        faux = FauxSession()
+        self.jouer(faux, dossier="/coffre")
+        self.assertEqual(sum(1 for nom, _ in faux.appels if nom == "select_profile"), 1)
+        self.assertEqual(faux.delai_fermeture, 15)
+
+    def test_renewal_timeout_is_neutral_on_windows_and_names_the_mtu_on_linux(self):
+        for dossier, mtu_attendue in [(None, False), ("/coffre", True)]:
+            with self.subTest(dossier=dossier):
+                faux = FauxSession(sans_renouvellement=True)
+                avertissements = self.jouer(faux, dossier=dossier)
+                self.assertEqual(len(avertissements), 1)
+                self.assertIn("renouvellement sans réponse en 120 s", avertissements[0])
+                self.assertEqual("MTU" in avertissements[0], mtu_attendue)
 
 
 if __name__ == "__main__":
