@@ -113,7 +113,7 @@ def _session_windows(binaire: str, profil: str) -> list[str]:
     """
     echec = None
     try:
-        return session_reelle(binaire, None, None, profil)
+        return session_reelle(binaire, None, None, profil, ecritures=True)
     except Exception as exc:
         echec = exc
         raise

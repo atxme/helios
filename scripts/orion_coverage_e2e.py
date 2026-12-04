@@ -22,6 +22,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 from orion_headless import EngineError, OrionHeadless
 from orion_windows import DELAI_FERMETURE_S, QualifError, premier_appel, valeur
@@ -148,12 +149,67 @@ def _lectures_tunnel(orion, profil):
     _essai(orion, "export_pending_request", request_id="absent")
 
 
-def session_reelle(binaire, dossier, cle, profil):
+# Plage d'adresses que la gateway n'attribue pas : le profil jetable n'a aucun pair.
+ADRESSE_JETABLE = "100.127.255.253/32"
+
+
+def profil_jetable(vue, nom):
+    """Brouillon d'un profil classique jetable, calqué sur le point d'accès du profil d'essai.
+
+    Sa clé est celle que `generate_private_key` vient de poser en staging ; la
+    gateway ne le connaît pas, il ne monte jamais de tunnel.
+    """
+    return {
+        "name": nom,
+        "endpoint": vue.get("endpoint"),
+        "peer_public_key": vue.get("peer_public_key"),
+        "address": ADRESSE_JETABLE,
+        "allowed_ips": "100.64.0.1/32",
+        "persistent_keepalive": 25,
+        "ssh_target": "essai@100.64.0.1",
+        "key_negotiation": None,
+        "useStagedKey": True,
+    }
+
+
+def _ecritures_essai(orion, profil, avertissements):
+    """Écritures consenties : renouvellement du certificat du profil d'essai, profil jetable.
+
+    Le profil jetable est supprimé dans un ``finally`` ; s'il survit, c'est un
+    avertissement nommé, jamais un silence.
+    """
+    _essai(orion, "run_certificate_action", delai=180, name=profil, action="renew_now")
+    _essai(orion, "certificate_overview")
+    _essai(orion, "last_certificate_error", name=profil)
+    config = valeur(orion.call({"command": "get_config"}, timeout=60), "config")
+    vue = next((p for p in config.get("profiles") or [] if p.get("name") == profil), None)
+    if vue is None:
+        avertissements.append(f"profil {profil} introuvable : profil jetable non joué")
+        return
+    nom = f"essai-couverture-{int(time.time())}"
+    _essai(orion, "generate_private_key")
+    brouillon_jetable = profil_jetable(vue, nom)
+    _essai(orion, "validate_profile", draft=brouillon_jetable)
+    try:
+        _essai(orion, "save_profile", draft=brouillon_jetable)
+        _essai(orion, "ssh_command", name=nom)
+        _essai(orion, "certificate_actions")
+    finally:
+        _essai(orion, "delete_profile", name=nom)
+        _essai(orion, "discard_staged_key")
+        restants = valeur(orion.call({"command": "get_config"}, timeout=60), "config")
+        if any(p.get("name") == nom for p in restants.get("profiles") or []):
+            avertissements.append(f"profil jetable {nom} encore présent dans le coffre : le supprimer dans Orion")
+
+
+def session_reelle(binaire, dossier, cle, profil, ecritures=False):
     """Connexion, renouvellement, déconnexion. Renvoie les avertissements.
 
     `dossier` et `cle` à None : pas de coffre passé à Orion, qui ouvre alors le
     coffre de son propre poste (cas du relais Windows). Ce coffre est celui de
     l'Orion quotidien : le profil qui y était sélectionné est rétabli à la fin.
+    `ecritures` (Windows, consenti par l'opérateur) ajoute le renouvellement du
+    certificat du profil d'essai et un profil jetable, supprimé en fin de session.
     """
     print(f"==> session réelle (profil {profil})")
     if adaptateur_present():
@@ -199,6 +255,8 @@ def session_reelle(binaire, dossier, cle, profil):
             avertissements.append(message)
         _essai(orion, "certificate_actions")
         _essai(orion, "last_certificate_error", name=profil)
+        if ecritures:
+            _ecritures_essai(orion, profil, avertissements)
     finally:
         try:
             orion.call({"command": "disconnect"}, timeout=60)

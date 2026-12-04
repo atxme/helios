@@ -285,5 +285,54 @@ class LecturesTunnelTest(unittest.TestCase):
         self.assertEqual(brouillon["allowed_ips"], "100.64.0.1/32")
 
 
+
+class EcrituresEssaiTest(unittest.TestCase):
+    class Faux:
+        def __init__(self, echoue=(), survit=False):
+            self.commandes, self.echoue, self.survit, self.profils = [], set(echoue), survit, ["essai"]
+
+        def call(self, commande, timeout=30):
+            self.commandes.append(commande)
+            nom = commande["command"]
+            if nom in self.echoue:
+                raise e2e.EngineError(f"{nom} refusée")
+            if nom == "save_profile":
+                self.profils.append(commande["draft"]["name"])
+            if nom == "delete_profile" and not self.survit and commande["name"] in self.profils:
+                self.profils.remove(commande["name"])
+            if nom == "get_config":
+                vues = [{"name": n, "endpoint": "e:1", "peer_public_key": "k"} for n in self.profils]
+                return {"reply": "config", "value": {"profiles": vues}}
+            return {}
+
+    def test_renews_the_test_profile_and_deletes_the_disposable_one(self):
+        faux, avertissements = self.Faux(), []
+        e2e._ecritures_essai(faux, "essai", avertissements)
+        renew = [c for c in faux.commandes if c["command"] == "run_certificate_action"]
+        self.assertEqual(renew, [{"command": "run_certificate_action", "name": "essai", "action": "renew_now"}])
+        supprimes = [c["name"] for c in faux.commandes if c["command"] == "delete_profile"]
+        self.assertEqual(len(supprimes), 1)
+        self.assertTrue(supprimes[0].startswith("essai-couverture-"))
+        self.assertEqual(faux.profils, ["essai"])
+        self.assertEqual(avertissements, [])
+
+    def test_the_disposable_profile_is_deleted_even_when_a_step_fails(self):
+        faux = self.Faux(echoue={"ssh_command", "save_profile"})
+        e2e._ecritures_essai(faux, "essai", [])
+        self.assertIn("delete_profile", [c["command"] for c in faux.commandes])
+
+    def test_a_surviving_disposable_profile_is_reported(self):
+        avertissements = []
+        e2e._ecritures_essai(self.Faux(survit=True), "essai", avertissements)
+        self.assertEqual(len(avertissements), 1)
+        self.assertIn("encore présent", avertissements[0])
+
+    def test_the_draft_uses_the_staged_key_and_no_gateway_address(self):
+        brouillon = e2e.profil_jetable({"endpoint": "e:1", "peer_public_key": "k"}, "essai-couverture-1")
+        self.assertTrue(brouillon["useStagedKey"])
+        self.assertEqual(brouillon["address"], e2e.ADRESSE_JETABLE)
+        self.assertIsNone(brouillon["key_negotiation"])
+
+
 if __name__ == "__main__":
     unittest.main()
