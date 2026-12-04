@@ -111,6 +111,41 @@ Les rapports navigables sont écrits dans
 `target/coverage/workspace.json`, ce qui permet de comparer deux campagnes sans
 dépendre d’un répertoire temporaire.
 
+### Couverture de bout en bout d’Orion
+
+```sh
+bash scripts/coverage.sh --e2e
+```
+
+Les tests unitaires ne montent jamais de vrai tunnel. Cette mesure compile
+`orion --headless` instrumenté et joue avec lui :
+
+- **une session simulée** (`--dry-run`), sans privilège ni réseau ;
+- **une session réelle** contre la passerelle, si `ORION_HEADLESS_VAULT_DIR`,
+  `ORION_HEADLESS_VAULT_KEY` et `ORION_HEADLESS_PROFILE` sont posées : mêmes
+  prérequis que la catégorie `orion` de `target_campaign.py` (coffre enrôlé
+  par `scripts/orion_headless_enroll.py`, règle sudoers `setcap`). Elle
+  connecte le tunnel, renouvelle le PSK puis déconnecte.
+
+Il suffit de poser une ou deux de ces trois variables pour que la mesure
+s’arrête : la session réelle était voulue, elle n’est pas sautée en silence.
+
+Les tests unitaires de `orion-core`, `orion-engine` et `orion` passent ensuite
+sous la même instrumentation. Le résultat est écrit dans
+`target/coverage/e2e/` :
+
+- `unit.json`, `e2e.json`, `merged.json` : chaque source seule, puis les deux ;
+- `html/html/index.html` : le rapport fusionné ;
+- `summary.txt` : la couverture par crate, puis les fichiers que seules les
+  sessions atteignent.
+
+Les crates `aether*` y figurent par ce qu’Orion en exerce : leurs propres
+tests ne sont pas joués. Sous WSL, la MTU d’`eth0` démarre à 1280. Il faut la
+porter à 1500 (`sudo ip link set eth0 mtu 1500`) avant la session réelle,
+sinon le renouvellement reste sans réponse (QUIC ne passe pas dans le tunnel).
+Le binaire muni de la capacité est une copie posée au seul chemin que la
+règle sudoers autorise ; elle est retirée en fin de mesure.
+
 ### Audit Rust local et comparaison
 
 Les contrôles complémentaires sont locaux : aucun job ni temps de campagne

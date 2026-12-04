@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Couverture de bout en bout d'Orion : sessions headless et comparaison.
+
+Appelé par `scripts/coverage.sh --e2e`, qui compile le binaire instrumenté et
+fixe `LLVM_PROFILE_FILE`. Deux sous-commandes :
+
+* `sessions` joue des sessions `orion --headless` :
+  - toujours une session simulée (`--dry-run`), sans privilège ni réseau ;
+  - une session réelle contre la passerelle si `ORION_HEADLESS_VAULT_DIR`,
+    `ORION_HEADLESS_VAULT_KEY` et `ORION_HEADLESS_PROFILE` sont posées (le
+    coffre de `scripts/orion_headless_enroll.py`) et `--real-binary` donné :
+    connexion, renouvellement du PSK, déconnexion.
+* `compare` met côte à côte la couverture des tests unitaires, celle des
+  sessions et leur fusion, par crate puis par fichier.
+
+Aucun secret n'est affiché : le jeton de session reste dans l'environnement
+du processus Orion, les réponses du moteur ne sont pas imprimées.
+"""
+
+import argparse
+import json
+import os
+import sys
+
+from orion_headless import EngineError, OrionHeadless
+
+ENV_COFFRE_DOSSIER = "ORION_HEADLESS_VAULT_DIR"
+ENV_COFFRE_CLE = "ORION_HEADLESS_VAULT_KEY"
+ENV_PROFIL = "ORION_HEADLESS_PROFILE"
+
+# Groupes affichés à part ; tout autre fichier se range sous son crate.
+GROUPES = ("crates/orion-core/", "crates/orion-engine/", "apps/orion/src-tauri/")
+
+# Lectures sans effet, jouées dans les deux sessions.
+LECTURES = (
+    "get_state", "backend_kind", "about_orion", "key_negotiation_support",
+    "vault_posture", "get_config", "list_pending_enrollments",
+    "certificate_overview", "certificate_inventory",
+)
+
+
+class SessionError(Exception):
+    """Une session n'a pas tenu : le rapport ne serait pas celui annoncé."""
+
+
+# Sessions -------------------------------------------------------------------
+
+
+def coffre_reel(environ):
+    """(dossier, clé, profil) si les trois variables sont posées, sinon None.
+
+    Une seule ou deux posées est une erreur : la session réelle a été voulue,
+    la sauter en silence rendrait un rapport plus pauvre sans le dire.
+    """
+    valeurs = [environ.get(nom, "") for nom in (ENV_COFFRE_DOSSIER, ENV_COFFRE_CLE, ENV_PROFIL)]
+    if not any(valeurs):
+        return None
+    if not all(valeurs):
+        raise SessionError(
+            f"{ENV_COFFRE_DOSSIER}, {ENV_COFFRE_CLE} et {ENV_PROFIL} vont ensemble : "
+            "les poser toutes les trois, ou aucune"
+        )
+    return tuple(valeurs)
+
+
+def _essai(orion, commande, **champs):
+    """Envoie une commande ; un refus du moteur est un résultat, pas une panne."""
+    try:
+        orion.call({"command": commande, **champs}, timeout=60)
+        print(f"  {commande} : ok")
+    except EngineError as exc:
+        print(f"  {commande} : refusée ({str(exc)[:80]})")
+
+
+def _fermer(orion, nom):
+    code = orion.close()
+    if code != 0:
+        raise SessionError(f"session {nom} : Orion est sorti avec le code {code}")
+
+
+def session_simulee(binaire):
+    print("==> session simulée (--dry-run)")
+    orion = OrionHeadless(binaire, dry_run=True)
+    orion.start()
+    try:
+        for commande in LECTURES:
+            _essai(orion, commande)
+        _essai(orion, "generate_private_key")
+        _essai(orion, "discard_staged_key")
+        _essai(orion, "last_certificate_error", name="absent")
+        # Chemins de refus : documents invalides.
+        _essai(orion, "preview_enrollment_invitation", contents="invitation invalide")
+        _essai(orion, "import_profile", contents="profil invalide", file_name="invalide.orion")
+    finally:
+        _fermer(orion, "simulée")
+
+
+def session_reelle(binaire, dossier, cle, profil):
+    """Connexion, renouvellement, déconnexion. Renvoie les avertissements."""
+    print(f"==> session réelle (profil {profil})")
+    avertissements = []
+    orion = OrionHeadless(binaire, vault_dir=dossier, vault_key=cle)
+    orion.start()
+    try:
+        for commande in LECTURES:
+            _essai(orion, commande)
+        orion.call({"command": "select_profile", "name": profil}, timeout=60)
+        orion.call({"command": "connect"}, timeout=60)
+        try:
+            orion.wait_event(lambda e: e.get("type") == "state_changed" and e.get("state") == "up", timeout=60)
+            orion.wait_event(lambda e: e.get("type") == "protection", timeout=60)
+        except TimeoutError as exc:
+            raise SessionError("le tunnel n'est pas monté dans le délai") from exc
+        print("  tunnel monté, protection annoncée")
+        _essai(orion, "adapter_is_up")
+        _essai(orion, "renew_psk")
+        try:
+            orion.wait_event(lambda e: e.get("type") == "renewal" and e.get("in_flight") is False, timeout=120)
+            print("  renouvellement terminé")
+        except TimeoutError:
+            avertissements.append(
+                "renouvellement sans réponse en 120 s : sous une MTU de sous-couche < 1308, "
+                "QUIC ne passe pas dans le tunnel (WSL démarre à 1280)"
+            )
+        _essai(orion, "certificate_actions")
+        _essai(orion, "last_certificate_error", name=profil)
+    finally:
+        try:
+            orion.call({"command": "disconnect"}, timeout=60)
+        except (EngineError, TimeoutError) as exc:
+            avertissements.append(f"déconnexion : {exc}")
+        _fermer(orion, "réelle")
+    return avertissements
+
+
+def cmd_sessions(args):
+    try:
+        coffre = coffre_reel(os.environ)
+        session_simulee(args.binary)
+        avertissements = []
+        if coffre is None:
+            print(f"==> session réelle sautée : {ENV_COFFRE_DOSSIER}, {ENV_COFFRE_CLE} et {ENV_PROFIL} absentes")
+        elif not args.real_binary:
+            raise SessionError("coffre réel donné sans --real-binary (binaire muni de CAP_NET_ADMIN)")
+        else:
+            avertissements = session_reelle(args.real_binary, *coffre)
+    except (SessionError, EngineError, TimeoutError, OSError) as exc:
+        print(f"Session interrompue : {exc}", file=sys.stderr)
+        return 1
+    for message in avertissements:
+        print(f"  avertissement : {message}", file=sys.stderr)
+    return 0
+
+
+# Comparaison ----------------------------------------------------------------
+
+
+def lignes_par_fichier(rapport, racine):
+    """{chemin relatif à `racine`: (lignes, couvertes)} d'un export `llvm-cov --json --summary-only`."""
+    prefixe = racine.rstrip("/") + "/"
+    fichiers = {}
+    for entree in rapport["data"][0]["files"]:
+        chemin = entree["filename"]
+        if chemin.startswith(prefixe):
+            chemin = chemin[len(prefixe):]
+        lignes = entree["summary"]["lines"]
+        fichiers[chemin] = (lignes["count"], lignes["covered"])
+    return fichiers
+
+
+def groupe(chemin):
+    for prefixe in GROUPES:
+        if chemin.startswith(prefixe):
+            return prefixe.rstrip("/")
+    morceaux = chemin.split("/")
+    if len(morceaux) > 2 and morceaux[0] in ("crates", "tools", "apps"):
+        return "/".join(morceaux[:2])
+    return "autre"
+
+
+def comparer(unitaire, e2e, fusion):
+    """Lignes (chemin, total, unitaire, e2e, fusion) ; la fusion fixe la liste des fichiers."""
+    lignes = []
+    for chemin, (total, couvertes) in sorted(fusion.items()):
+        lignes.append((chemin, total, unitaire.get(chemin, (total, 0))[1], e2e.get(chemin, (total, 0))[1], couvertes))
+    return lignes
+
+
+def _pct(couvertes, total):
+    return f"{100 * couvertes / total:5.1f}" if total else "    -"
+
+
+def tableau(lignes, fichiers=25):
+    """Texte du résumé : par groupe, puis les fichiers que seules les sessions atteignent le plus."""
+    groupes = {}
+    for chemin, total, unit, e2e, fusion in lignes:
+        cumul = groupes.setdefault(groupe(chemin), [0, 0, 0, 0])
+        for i, valeur in enumerate((total, unit, e2e, fusion)):
+            cumul[i] += valeur
+    sortie = [f"{'groupe':34} {'lignes':>7} {'unit %':>7} {'e2e %':>7} {'fusion %':>8} {'+e2e':>6}"]
+    for nom, (total, unit, e2e, fusion) in sorted(groupes.items(), key=lambda kv: (-(kv[1][3] - kv[1][1]), kv[0])):
+        sortie.append(
+            f"{nom:34} {total:7} {_pct(unit, total):>7} {_pct(e2e, total):>7} {_pct(fusion, total):>8} {fusion - unit:6}"
+        )
+    gains = sorted((l for l in lignes if l[4] > l[2]), key=lambda l: (-(l[4] - l[2]), l[0]))
+    if gains:
+        sortie.append("")
+        sortie.append("Fichiers que seules les sessions atteignent le plus :")
+        for chemin, total, unit, _e2e, fusion in gains[:fichiers]:
+            sortie.append(f"  {chemin:66} {total:6}  {_pct(unit, total)} → {_pct(fusion, total)}  (+{fusion - unit})")
+    return "\n".join(sortie) + "\n"
+
+
+def cmd_compare(args):
+    charges = []
+    for chemin in (args.unit, args.e2e, args.merged):
+        with open(chemin, encoding="utf-8") as fichier:
+            charges.append(lignes_par_fichier(json.load(fichier), args.root))
+    texte = tableau(comparer(*charges))
+    with open(args.output, "w", encoding="utf-8") as fichier:
+        fichier.write(texte)
+    sys.stdout.write(texte)
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sous = p.add_subparsers(dest="commande", required=True)
+    s = sous.add_parser("sessions", help="joue les sessions headless instrumentées")
+    s.add_argument("--binary", required=True, help="orion instrumenté (session simulée)")
+    s.add_argument("--real-binary", help="copie munie de CAP_NET_ADMIN (session réelle)")
+    s.set_defaults(func=cmd_sessions)
+    c = sous.add_parser("compare", help="compare unitaire, sessions et fusion")
+    c.add_argument("--root", required=True, help="racine du dépôt, retirée des chemins")
+    c.add_argument("--unit", required=True)
+    c.add_argument("--e2e", required=True)
+    c.add_argument("--merged", required=True)
+    c.add_argument("--output", required=True, help="fichier texte du résumé")
+    c.set_defaults(func=cmd_compare)
+    args = p.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

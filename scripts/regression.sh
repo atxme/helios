@@ -49,6 +49,8 @@ ORION_HEADLESS_BIN="$headless_target_dir/debug/orion" PYTHONDONTWRITEBYTECODE=1 
   python3 -m unittest discover -s scripts/tests -p 'test_orion_headless.py'
 PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_target_campaign_orion.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_orion_coverage_e2e.py'
 
 echo '==> Audit des dépendances Rust'
 if ! command -v cargo-audit >/dev/null 2>&1; then
