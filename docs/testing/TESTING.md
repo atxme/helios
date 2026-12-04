@@ -1171,6 +1171,12 @@ dans le clone Windows, pilote `orion.exe --headless` (le relais lance le moteur
 - `ORION_WINDOWS_REPO` : clone Windows d'Helios, chemin `/mnt/c/…`, au même
   commit que le dépôt WSL qui lance la campagne, sans modification suivie ;
 - `ORION_WINDOWS_PROFILE` : profil enrôlé dans le coffre de l'Orion quotidien ;
+  ses routes autorisées se limitent à `100.64.0.1/32` (plus les résolveurs DNS
+  du profil, en `/32`) : un tunnel complet capte aussi le chemin SSH de la
+  campagne vers la gateway (Tailscale, par exemple) et la campagne perd la
+  gateway en cours de route ;
+- sur la gateway, la règle sudo d'essai autorise `wg show <iface>
+  preshared-keys`, `allowed-ips` et `latest-handshakes`, en lecture seule ;
 - l'Orion quotidien est fermé (la campagne refuse de jouer sinon) ;
 - l'utilisateur est présent pour accorder l'élévation UAC au démarrage.
 
