@@ -64,6 +64,15 @@ from typing import Callable
 
 # Client Orion headless (scripts/orion_headless.py), à côté de ce script.
 from orion_headless import EngineError, OrionHeadless
+from orion_windows import (
+    QualifError,
+    cargo,
+    check_commit,
+    orion_pids,
+    probe_tunnel,
+    relay_binary,
+    repo_state,
+)
 
 # ── Présentation ────────────────────────────────────────────────────────────
 
@@ -314,12 +323,13 @@ CATEGORIES = (
     "tunnel",
     "pare-feu",
     "orion",
+    "orion-windows",
 )
 
 # Catégories qu'une exécution sans ``--only`` ne joue pas : elles exigent une
 # préparation hors campagne (enrôlement d'Orion headless, voir
 # scripts/orion_headless_enroll.py).
-CATEGORIES_SUR_DEMANDE = ("orion",)
+CATEGORIES_SUR_DEMANDE = ("orion", "orion-windows")
 
 
 def categories_demandees(only: list[str] | None) -> list[str]:
@@ -1288,6 +1298,13 @@ ENV_PROFIL = "ORION_HEADLESS_PROFILE"
 DELAI_MONTEE_S = 60
 DELAI_RENOUVELLEMENT_S = 120
 RACINE_DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV_WINDOWS_REPO = "ORION_WINDOWS_REPO"
+ENV_WINDOWS_PROFILE = "ORION_WINDOWS_PROFILE"
+URL_API_TUNNEL = "http://100.64.0.1:8080/api/status"
+# Code de sortie de `orion --headless` quand il échoue au démarrage (voir TESTING.md) :
+# UAC refusé ou moteur qui ne démarre pas, et aussi un autre Orion déjà lancé.
+CODE_SORTIE_DEMARRAGE = 70
+DELAI_ORION_SORTIE_S = 10
 # Fragments de la sortie de sudo quand il refuse une commande sans mot de passe.
 MARQUEURS_REFUS_SUDO = ("a password is required", "not allowed", "may not run")
 
@@ -1306,6 +1323,35 @@ def empreinte_psk(sortie_wg: str, cle_pair: str) -> str | None:
                 return None
             return hashlib.sha256(champs[1].encode()).hexdigest()
     return None
+
+
+def pair_par_adresse(sortie_allowed_ips: str, adresse: str) -> str | None:
+    """Clé publique du pair dont une allowed-ip égale ``adresse``.
+
+    Lit la sortie de ``wg show <iface> allowed-ips`` : une ligne par pair,
+    ``<clé>\\t<ip> <ip>…``. Une adresse sans préfixe vaut ``/32``. Renvoie
+    ``None`` quand aucun pair ne porte cette adresse.
+    """
+    cible = adresse if "/" in adresse else f"{adresse}/32"
+    for ligne in sortie_allowed_ips.splitlines():
+        champs = ligne.split()
+        if len(champs) >= 2 and cible in champs[1:]:
+            return champs[0]
+    return None
+
+
+def poignee_depuis(sortie_handshakes: str, cle: str, depuis: int) -> bool:
+    """Vrai si ``cle`` a une poignée de main horodatée ``>= depuis``.
+
+    Lit ``wg show <iface> latest-handshakes`` (``<clé>\\t<epoch>``). L'horodatage
+    0 signifie « jamais » et ne vaut jamais une preuve.
+    """
+    for ligne in sortie_handshakes.splitlines():
+        champs = ligne.split()
+        if len(champs) == 2 and champs[0] == cle:
+            horodatage = int(champs[1]) if champs[1].isdigit() else 0
+            return horodatage > 0 and horodatage >= depuis
+    return False
 
 
 def verdict_protection(evenement: dict) -> Etat:
@@ -1619,6 +1665,274 @@ def _orion_psk_slot(ctx: Contexte):
     if etat is Etat.HORS_PORTEE:
         message = f"{_regle_orion_locale(binaire)} ({message})"
     if arret:
+        if etat is Etat.OK:
+            etat, message = Etat.ECHEC, f"arrêt d'Orion : {arret}"
+        else:
+            message = f"{message} ; arrêt d'Orion : {arret}"
+    return etat, message, details
+
+
+def _derniere_ligne(sortie) -> str:
+    """Dernière ligne non vide de la sortie combinée d'un processus, bornée en longueur."""
+    lignes = f"{sortie.stderr or ''}\n{sortie.stdout or ''}".splitlines()
+    for ligne in reversed(lignes):
+        if ligne.strip():
+            return ligne.strip()[:300]
+    return "(aucune sortie)"
+
+
+def _profil_windows(config, nom: str) -> dict | None:
+    """Vue du profil ``nom`` dans la réponse ``get_config`` d'Orion, ou ``None``."""
+    profils = config.get("profiles", []) if isinstance(config, dict) else []
+    return next((p for p in profils if p.get("name") == nom), None)
+
+
+def _gateway_wg(ctx: Contexte, iface: str, option: str) -> Sortie:
+    """``wg show <iface> <option>`` sur la gateway déployée, en sudo non interactif."""
+    return ctx.cible.executer(f"sudo -n wg show {iface} {option}", dans_repo=False)
+
+
+def _echec_gateway(sortie: Sortie, iface: str, option: str) -> tuple[Etat, str]:
+    ligne = premiere_ligne(sortie.stderr)
+    if sortie.code == 124:
+        return Etat.ECHEC, f"délai dépassé sur la gateway pendant wg show {option}"
+    if refus_sudo(sortie.stderr):
+        return Etat.ECHEC, f"wg show {option} refusé par sudo sur la gateway : {ligne}"
+    return Etat.ECHEC, (
+        f"interface {iface} absente ou illisible sur la gateway ({option}) : {ligne}"
+    )
+
+
+def _empreinte_gateway(
+    ctx: Contexte, iface: str, cle_pair: str
+) -> tuple[str | None, tuple[Etat, str] | None]:
+    """Empreinte du PSK du client dans le slot de la gateway ; jamais le PSK lui-même."""
+    sortie = _gateway_wg(ctx, iface, "preshared-keys")
+    if not sortie.ok:
+        return None, _echec_gateway(sortie, iface, "preshared-keys")
+    return empreinte_psk(sortie.stdout, cle_pair), None
+
+
+def _monter_tunnel_windows(orion: OrionHeadless, profil: str, details: list[str]):
+    """``select_profile``, ``connect``, puis ``Up`` et ``protection`` dans 60 s. ``None`` = réussi."""
+    orion.call({"command": "select_profile", "name": profil})
+    orion.call({"command": "connect"})
+    borne = time.monotonic() + DELAI_MONTEE_S
+
+    def restant() -> float:
+        return max(1.0, borne - time.monotonic())
+
+    try:
+        etat_tunnel = orion.wait_event(
+            lambda e: e.get("type") == "state_changed" and e.get("state") in ("up", "failed"),
+            timeout=restant(),
+        )
+        if etat_tunnel["state"] != "up":
+            return Etat.ECHEC, f"tunnel en état {etat_tunnel['state']}, et non up"
+        protection = orion.wait_event(lambda e: e.get("type") == "protection", timeout=restant())
+    except TimeoutError as exc:
+        return Etat.ECHEC, f"tunnel non monté dans le délai : {exc}"
+    details.append("✓ tunnel Orion Windows up")
+    if verdict_protection(protection) is not Etat.OK:
+        return Etat.ECHEC, (
+            f"protection « {protection.get('psk')} » au lieu d'un PSK ML-KEM : "
+            "le PSK n'est pas négocié"
+        )
+    details.append("✓ protection ML-KEM annoncée par Orion Windows")
+    return None
+
+
+def _verifier_orion_windows(
+    ctx: Contexte, orion: OrionHeadless, profil_nom: str, iface: str, details: list[str]
+) -> tuple[Etat, str]:
+    """Qualifie le moteur Windows : tunnel, PSK ML-KEM posé et renouvelé côté gateway.
+
+    Ne démonte rien : c'est le finally de l'appelant qui le fait.
+    """
+    profil = _profil_windows(orion.call({"command": "get_config"}), profil_nom)
+    if profil is None:
+        return Etat.ECHEC, (
+            f"profil {profil_nom} absent de la configuration d'Orion Windows : "
+            "l'enrôler dans le coffre de l'Orion quotidien"
+        )
+    adresse = profil.get("address")
+    if not adresse:
+        return Etat.ECHEC, f"le profil {profil_nom} n'a pas d'adresse de tunnel"
+
+    echec = _monter_tunnel_windows(orion, profil_nom, details)
+    if echec:
+        return echec
+
+    allowed = _gateway_wg(ctx, iface, "allowed-ips")
+    if not allowed.ok:
+        return _echec_gateway(allowed, iface, "allowed-ips")
+    cle_pair = pair_par_adresse(allowed.stdout, adresse)
+    if cle_pair is None:
+        return Etat.ECHEC, (
+            f"aucun pair de {iface} ne porte l'adresse {adresse} du profil {profil_nom} : "
+            "le pair d'essai doit être déclaré sur la gateway"
+        )
+
+    emp, echec = _empreinte_gateway(ctx, iface, cle_pair)
+    if echec:
+        return echec
+    if emp is None:
+        return Etat.ECHEC, "slot PSK vide sur la gateway avant renouvellement"
+    details.append(f"✓ PSK posé côté gateway, empreinte {emp[:12]}")
+
+    horloge = ctx.cible.executer("date +%s", dans_repo=False)
+    if not horloge.ok or not horloge.stdout.strip().isdigit():
+        return Etat.ECHEC, "horloge de la gateway illisible (date +%s)"
+    depuis = int(horloge.stdout.strip())
+
+    orion.call({"command": "renew_psk"})
+    try:
+        orion.wait_event(
+            lambda e: e.get("type") == "renewal" and e.get("in_flight") is False,
+            timeout=DELAI_RENOUVELLEMENT_S,
+        )
+    except TimeoutError as exc:
+        return Etat.ECHEC, f"renouvellement du PSK non terminé : {exc}"
+
+    nouv, echec = _empreinte_gateway(ctx, iface, cle_pair)
+    if echec:
+        return echec
+    if nouv is None:
+        return Etat.ECHEC, "slot PSK vide sur la gateway après renouvellement"
+    if nouv == emp:
+        return Etat.ECHEC, "PSK inchangé sur la gateway après renouvellement : rien n'a été renouvelé"
+    details.append(f"✓ PSK renouvelé côté gateway, empreinte {nouv[:12]}")
+
+    poignees = _gateway_wg(ctx, iface, "latest-handshakes")
+    if not poignees.ok:
+        return _echec_gateway(poignees, iface, "latest-handshakes")
+    if not poignee_depuis(poignees.stdout, cle_pair, depuis):
+        return Etat.ECHEC, "aucune poignée de main du client depuis le renouvellement"
+    details.append("✓ poignée de main du client après le renouvellement")
+
+    if not probe_tunnel(URL_API_TUNNEL):
+        return Etat.ECHEC, f"API {URL_API_TUNNEL} injoignable à travers le tunnel depuis le poste Windows"
+    details.append("✓ API joignable à travers le tunnel depuis le poste Windows")
+    return Etat.OK, "moteur Orion Windows : tunnel up, PSK ML-KEM posé et renouvelé sur la gateway"
+
+
+def _attendre_orion_sortis(essais: int = DELAI_ORION_SORTIE_S * 2) -> list[int]:
+    """PID des ``orion.exe`` encore présents après ``essais`` demi-secondes."""
+    pids = orion_pids()
+    for _ in range(essais):
+        if not pids:
+            return []
+        time.sleep(0.5)
+        pids = orion_pids()
+    return pids
+
+
+def _arreter_orion_windows(orion: OrionHeadless, demarre: bool) -> tuple[int | None, list[str]]:
+    """Déconnecte, ferme la session, puis attend la fin de ``orion.exe``.
+
+    Renvoie ``(code de sortie ou None si jamais démarré, problèmes)``. Appelée
+    depuis un ``finally`` : le tunnel ne doit pas rester monté, quoi qu'il arrive.
+    """
+    problemes: list[str] = []
+    if demarre:
+        try:
+            orion.call({"command": "disconnect"}, timeout=30)
+        except (EngineError, TimeoutError) as exc:
+            problemes.append(f"Disconnect : {exc}")
+    try:
+        code = orion.close()
+    except EngineError:
+        code = None  # la session n'a jamais démarré : rien à fermer
+    try:
+        restants = _attendre_orion_sortis()
+    except QualifError as exc:
+        problemes.append(str(exc))
+    else:
+        if restants:
+            problemes.append(
+                "orion.exe encore en cours après l'arrêt (PID "
+                + ", ".join(str(pid) for pid in restants) + ")"
+            )
+    return code, problemes
+
+
+@scenario("moteur Orion Windows réel : tunnel, PSK ML-KEM posé et renouvelé", "orion-windows")
+def _orion_windows(ctx: Contexte):
+    """Qualifie le moteur Orion réel du poste Windows contre la gateway déployée.
+
+    Lancé depuis WSL : la campagne construit Orion dans le clone Windows
+    (``ORION_WINDOWS_REPO``, chemin ``/mnt/c/…``) et pilote ``orion.exe --headless``,
+    relais qui lance le moteur élevé à travers l'UAC. Le profil
+    ``ORION_WINDOWS_PROFILE`` doit être enrôlé dans le coffre de l'Orion quotidien.
+
+    Déroulé : le commit du clone Windows est celui du dépôt qui lance la campagne,
+    sans modification suivie ; aucun ``orion.exe`` ne tourne ; build
+    ``orion --features headless,wireguard`` ; session sans coffre ni ``dry_run``
+    (l'accord UAC est demandé au démarrage) ; ``get_config`` pour l'adresse du
+    profil ; ``connect`` puis ``Up`` et ``protection`` ``ml_kem`` dans 60 s. La
+    gateway (``helios0`` par défaut, ou ``ORION_HEADLESS_GATEWAY_IFACE``) doit
+    porter le pair de cette adresse, avec un PSK posé. ``renew_psk`` puis
+    ``renewal`` terminé dans 120 s : l'empreinte du PSK doit avoir changé, une
+    poignée de main du pair doit être postérieure au renouvellement, et l'API
+    doit répondre à travers le tunnel. Dans un ``finally`` : ``disconnect``,
+    ``close()`` qui doit rendre 0, puis plus aucun ``orion.exe``.
+
+    Seules les empreintes (12 hex) sortent du scénario, jamais un PSK.
+    """
+    manquantes = [nom for nom in (ENV_WINDOWS_REPO, ENV_WINDOWS_PROFILE) if not os.environ.get(nom)]
+    if manquantes:
+        return Etat.HORS_PORTEE, (
+            f"variables absentes : {', '.join(manquantes)}. Renseigner le clone Windows "
+            "(chemin /mnt/c) et le profil enrôlé dans le coffre de l'Orion quotidien"
+        )
+    repo = os.environ[ENV_WINDOWS_REPO]
+    profil_nom = os.environ[ENV_WINDOWS_PROFILE]
+    iface = os.environ.get(ENV_IFACE_PASSERELLE) or IFACE_PASSERELLE_DEFAUT
+    details: list[str] = []
+
+    attendu = _local(f"git -C {shlex.quote(RACINE_DEPOT)} rev-parse HEAD")
+    if not attendu.ok:
+        return Etat.ECHEC, (
+            f"git rev-parse HEAD a échoué sur le dépôt de campagne : "
+            f"{premiere_ligne(attendu.stderr)}"
+        )
+    try:
+        check_commit(*repo_state(repo), expected=attendu.stdout.strip())
+        pids = orion_pids()
+        if pids:
+            return Etat.ECHEC, (
+                "orion.exe déjà en cours (PID " + ", ".join(str(p) for p in pids)
+                + ") : quitter l'Orion quotidien avant la qualification"
+            )
+        build = cargo(repo, ["build", "-p", "orion", "--features", "headless,wireguard"])
+        if build.returncode != 0:
+            return Etat.ECHEC, f"build d'Orion Windows échoué : {_derniere_ligne(build)}"
+        binaire = relay_binary(repo)
+    except QualifError as exc:
+        return Etat.ECHEC, str(exc)
+    if not os.path.isfile(binaire):
+        return Etat.ECHEC, f"binaire introuvable après le build : {binaire}"
+
+    orion = OrionHeadless(binaire)
+    demarre = False
+    try:
+        orion.start()
+        demarre = True
+        etat, message = _verifier_orion_windows(ctx, orion, profil_nom, iface, details)
+    except (EngineError, TimeoutError, OSError, QualifError) as exc:
+        etat, message = Etat.ECHEC, f"session Orion : {exc}"
+    finally:
+        code, problemes = _arreter_orion_windows(orion, demarre)
+
+    if code == CODE_SORTIE_DEMARRAGE:
+        etat, message = Etat.ECHEC, (
+            f"Orion a refusé de démarrer (code {CODE_SORTIE_DEMARRAGE}) : UAC refusé, "
+            "ou un autre Orion tourne déjà"
+        )
+    elif code not in (None, 0):
+        problemes.append(f"Orion a quitté avec le code {code}")
+    if problemes:
+        arret = "; ".join(problemes)
         if etat is Etat.OK:
             etat, message = Etat.ECHEC, f"arrêt d'Orion : {arret}"
         else:

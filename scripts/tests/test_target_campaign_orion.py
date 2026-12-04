@@ -79,8 +79,9 @@ class CategoriesTests(unittest.TestCase):
     def test_default_run_leaves_orion_out(self):
         categories = campaign.categories_demandees(None)
         self.assertNotIn("orion", categories)
+        self.assertNotIn("orion-windows", categories)
         self.assertEqual(
-            categories, [c for c in campaign.CATEGORIES if c != "orion"]
+            categories, [c for c in campaign.CATEGORIES if c not in campaign.CATEGORIES_SUR_DEMANDE]
         )
 
     def test_only_orion_selects_it_alone(self):
@@ -137,6 +138,33 @@ class RegistreTests(unittest.TestCase):
     def test_the_orion_category_carries_the_psk_slot_scenario(self):
         noms = [nom for nom, categorie, _ in campaign._REGISTRE if categorie == "orion"]
         self.assertEqual(noms, ["PSK réellement posé dans le slot WireGuard, client Orion et gateway"])
+
+
+class PairParAdresseTests(unittest.TestCase):
+    ALLOWED = "AAA=\t100.68.121.241/32\nBBB=\t100.68.1.7/32 fd00::7/128\n"
+
+    def test_peer_is_found_by_its_tunnel_address(self):
+        self.assertEqual(campaign.pair_par_adresse(self.ALLOWED, "100.68.1.7/32"), "BBB=")
+        self.assertEqual(campaign.pair_par_adresse(self.ALLOWED, "100.68.1.7"), "BBB=")
+
+    def test_an_unknown_address_has_no_peer(self):
+        self.assertIsNone(campaign.pair_par_adresse(self.ALLOWED, "100.68.9.9/32"))
+
+
+class PoigneeDepuisTests(unittest.TestCase):
+    HS = "AAA=\t1700000000\nBBB=\t0\n"
+
+    def test_handshake_after_the_mark(self):
+        self.assertTrue(campaign.poignee_depuis(self.HS, "AAA=", 1700000000))
+        self.assertFalse(campaign.poignee_depuis(self.HS, "AAA=", 1700000001))
+        self.assertFalse(campaign.poignee_depuis(self.HS, "BBB=", 0))
+        self.assertFalse(campaign.poignee_depuis(self.HS, "CCC=", 0))
+
+
+class CategorieWindowsTests(unittest.TestCase):
+    def test_windows_category_is_opt_in(self):
+        self.assertIn("orion-windows", campaign.CATEGORIES_SUR_DEMANDE)
+        self.assertIn("orion-windows", campaign.CATEGORIES)
 
 
 if __name__ == "__main__":

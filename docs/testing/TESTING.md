@@ -1160,6 +1160,33 @@ debug, puis joue `scripts/tests/test_orion_headless.py` contre ce binaire réel,
 en `--dry-run`, et `scripts/tests/test_target_campaign_orion.py`. Aucun
 WireGuard ni privilège n'y est nécessaire.
 
+### Orion sous Windows : qualification du moteur
+
+La catégorie `orion-windows` qualifie le moteur Orion réel du poste Windows
+contre la gateway déployée. Elle se lance depuis WSL : la campagne compile Orion
+dans le clone Windows, pilote `orion.exe --headless` (le relais lance le moteur
+élevé à travers l'UAC) et vérifie le PSK sur la gateway.
+
+**Prérequis.**
+- `ORION_WINDOWS_REPO` : clone Windows d'Helios, chemin `/mnt/c/…`, au même
+  commit que le dépôt WSL qui lance la campagne, sans modification suivie ;
+- `ORION_WINDOWS_PROFILE` : profil enrôlé dans le coffre de l'Orion quotidien ;
+- l'Orion quotidien est fermé (la campagne refuse de jouer sinon) ;
+- l'utilisateur est présent pour accorder l'élévation UAC au démarrage.
+
+**Lancer.** Catégorie sur demande, jamais jouée sans `--only` :
+
+```sh
+python3 scripts/target_campaign.py --only orion-windows
+```
+
+Le scénario prouve que le tunnel monte, que la protection est `ml_kem`, que
+le pair du profil a un PSK posé sur la gateway, que le renouvellement change
+ce PSK, qu'une poignée de main du pair suit ce renouvellement, et que l'API
+répond à travers le tunnel. Il ne lit jamais de PSK : seules des empreintes
+(12 caractères hexadécimaux) sortent. Un code de sortie 70 signale un UAC refusé
+ou un autre Orion déjà lancé. Après l'arrêt, aucun `orion.exe` ne doit subsister.
+
 ### Survie de la session SSH
 
 Le backend Netlink réel pose une table `inet helios` en politique `drop` sur la
