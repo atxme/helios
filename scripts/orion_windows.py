@@ -5,7 +5,9 @@ sondent le tunnel côté Windows. Ce module appelle les outils Windows
 (`tasklist.exe`, `cmd.exe`, `curl.exe`) et les outils WSL (`git`, `wslpath`).
 Il ne lance rien de lui-même et n'utilise que la bibliothèque standard.
 
-Un prérequis non tenu lève `QualifError` avec un message en français.
+Contrat d'erreur : toute fonction qui lance un outil ne lève que `QualifError`
+quand l'outil échoue, est absent ou ne répond pas. Le message nomme l'outil,
+jamais une valeur d'environnement.
 """
 
 import csv
@@ -16,27 +18,56 @@ ORION_IMAGE = "orion.exe"
 # Console du poste français : la sortie de tasklist n'est pas en UTF-8.
 CONSOLE_ENCODING = "cp850"
 PROBE_TIMEOUT_S = 10
+# Marge au-delà de --max-time de curl, pour que seul curl décide en temps normal.
+PROBE_KILL_MARGIN_S = 5
+# Préfixe des messages « aucune tâche » de tasklist, quelle que soit la langue.
+TASKLIST_INFO_PREFIXES = ("info",)
 
 
 class QualifError(Exception):
     """Un prérequis du poste n'est pas tenu."""
 
 
+def _run(args: list[str], what: str, check: bool = True, timeout: float | None = None, **kwargs):
+    """subprocess.run qui ne laisse sortir que QualifError en cas d'échec."""
+    try:
+        return subprocess.run(args, check=check, timeout=timeout, **kwargs)
+    except subprocess.CalledProcessError as exc:
+        raise QualifError(f"{what} a échoué (code {exc.returncode})") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise QualifError(f"{what} n'a pas répondu dans le délai imparti") from exc
+    except OSError as exc:
+        raise QualifError(f"{what} est introuvable ou ne peut pas être lancé") from exc
+
+
 def parse_tasklist(csv_text: str) -> list[int]:
-    """Lit les PID de la sortie CSV de tasklist ; les autres lignes sont ignorées."""
+    """Lit les PID de la sortie CSV de tasklist.
+
+    Fail closed : une ligne entre guillemets qui n'est pas une ligne CSV avec
+    un PID numérique lève QualifError ; une ligne sans guillemet est acceptée
+    seulement si c'est le message « aucune tâche » (INFO: ou INFORMATION :).
+    """
     pids = []
-    for row in csv.reader(io.StringIO(csv_text)):
-        if len(row) >= 2 and row[1].isdigit():
-            pids.append(int(row[1]))
+    for line in csv_text.splitlines():
+        if not line.strip():
+            continue
+        if '"' not in line:
+            if line.strip().casefold().startswith(TASKLIST_INFO_PREFIXES):
+                continue
+            raise QualifError("sortie de tasklist non reconnue")
+        row = next(csv.reader([line]), [])
+        if len(row) < 2 or not (row[1].isascii() and row[1].isdigit()):
+            raise QualifError("sortie de tasklist non reconnue")
+        pids.append(int(row[1]))
     return pids
 
 
 def orion_pids() -> list[int]:
     """PID des `orion.exe` en cours sur le poste Windows."""
-    result = subprocess.run(
+    result = _run(
         ["tasklist.exe", "/FI", f"IMAGENAME eq {ORION_IMAGE}", "/FO", "CSV", "/NH"],
+        "tasklist.exe",
         capture_output=True,
-        check=True,
     )
     return parse_tasklist(result.stdout.decode(CONSOLE_ENCODING, errors="replace"))
 
@@ -53,21 +84,21 @@ def check_commit(head: str, dirty: bool, expected: str) -> None:
 
 def repo_state(repo: str) -> tuple[str, bool]:
     """SHA complet de HEAD du dépôt WSL, et indicateur de modifications suivies."""
-    head = subprocess.run(
-        ["git", "-C", repo, "rev-parse", "HEAD"],
-        capture_output=True, text=True, check=True,
+    head = _run(
+        ["git", "-C", repo, "rev-parse", "HEAD"], "git rev-parse",
+        capture_output=True, text=True,
     ).stdout.strip()
-    status = subprocess.run(
-        ["git", "-C", repo, "status", "--porcelain", "--untracked-files=no"],
-        capture_output=True, text=True, check=True,
+    status = _run(
+        ["git", "-C", repo, "status", "--porcelain", "--untracked-files=no"], "git status",
+        capture_output=True, text=True,
     ).stdout
     return head, bool(status.strip())
 
 
 def windows_path(path: str) -> str:
     """Chemin Windows équivalent à un chemin WSL."""
-    return subprocess.run(
-        ["wslpath", "-w", path], capture_output=True, text=True, check=True,
+    return _run(
+        ["wslpath", "-w", path], "wslpath", capture_output=True, text=True,
     ).stdout.strip()
 
 
@@ -76,16 +107,15 @@ def _quote(arg: str) -> str:
 
 
 def cargo(repo: str, args: list[str], timeout: int = 3600) -> subprocess.CompletedProcess:
-    """Lance cargo dans le dépôt Windows correspondant, via cmd.exe."""
-    command = f"cd /d {windows_path(repo)} && cargo " + " ".join(_quote(a) for a in args)
-    return subprocess.run(
-        ["cmd.exe", "/c", command],
-        cwd="/mnt/c",
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
+    """Lance cargo dans le dépôt Windows correspondant, via cmd.exe.
+
+    Le code de retour n'est pas vérifié ici : l'appelant teste `returncode`.
+    """
+    command = f'cd /d "{windows_path(repo)}" && cargo ' + " ".join(_quote(a) for a in args)
+    return _run(
+        ["cmd.exe", "/c", command], "cargo (cmd.exe)", check=False, timeout=timeout,
+        cwd="/mnt/c", capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
     )
 
 
@@ -99,14 +129,16 @@ def relay_binary(repo: str, instrumented: bool = False) -> str:
 
 def http_reached(code: str) -> bool:
     """Vrai si curl a obtenu une réponse HTTP (code à trois chiffres, sauf 000)."""
-    return len(code) == 3 and code.isdigit() and code != "000"
+    return len(code) == 3 and code.isascii() and code.isdigit() and code != "000"
 
 
 def probe_tunnel(url: str) -> bool:
     """Vrai si l'URL répond depuis le poste Windows, à travers le tunnel."""
-    result = subprocess.run(
+    result = _run(
         ["curl.exe", "-s", "-o", "NUL", "-w", "%{http_code}",
          "--max-time", str(PROBE_TIMEOUT_S), url],
+        "curl.exe", check=False,
+        timeout=PROBE_TIMEOUT_S + PROBE_KILL_MARGIN_S,
         capture_output=True, text=True,
     )
     return http_reached(result.stdout.strip())
