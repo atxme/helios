@@ -1192,7 +1192,7 @@ plus `cargo-llvm-cov` et `llvm-tools-preview` dans la chaîne Windows
 (`cargo install cargo-llvm-cov --locked`). Une session réelle, avec l'UAC :
 
 ```sh
-python3 scripts/orion_windows_coverage.py --repo /mnt/c/Users/Christophe/helios-qualif \
+python3 scripts/orion_windows_coverage.py --repo /mnt/c/Users/<vous>/helios-qualif \
   --profile poste-essai-windows --output-dir ~/tmp/cov-win
 ```
 
