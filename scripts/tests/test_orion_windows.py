@@ -105,15 +105,23 @@ class ErrorContractTest(unittest.TestCase):
             with self.assertRaises(ow.QualifError):
                 ow.cargo("/mnt/c/r", ["--version"], timeout=1)
 
-    def test_cargo_command_line_quotes_the_path(self):
+    def test_cargo_command_line_has_no_quotes(self):
+        # WSL interop turns `"` into `\"`, which cmd.exe rejects.
         done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
-        with mock.patch.object(ow, "windows_path", return_value="C:\\my r"), \
+        with mock.patch.object(ow, "windows_path", return_value="C:\\r\\q"), \
              mock.patch.object(ow.subprocess, "run", return_value=done) as run:
-            ow.cargo("/mnt/c/my r", ["build", "--features", "headless"])
+            ow.cargo("/mnt/c/r/q", ["build", "--features", "headless,wireguard"])
         argv = run.call_args.args[0]
         self.assertEqual(argv[:2], ["cmd.exe", "/c"])
-        self.assertEqual(argv[2], 'cd /d "C:\\my r" && cargo build --features headless')
+        self.assertEqual(argv[2], "cd /d C:\\r\\q && cargo build --features headless,wireguard")
         self.assertEqual(run.call_args.kwargs["cwd"], "/mnt/c")
+
+    def test_cargo_refuses_a_path_with_a_space(self):
+        with mock.patch.object(ow, "windows_path", return_value="C:\\my r"), \
+             mock.patch.object(ow.subprocess, "run") as run, \
+             self.assertRaises(ow.QualifError):
+            ow.cargo("/mnt/c/my r", ["build"])
+        run.assert_not_called()
 
     def test_probe_tunnel_000_is_not_reached_and_has_a_timeout(self):
         done = subprocess.CompletedProcess([], 28, stdout="000")

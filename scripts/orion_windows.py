@@ -132,8 +132,16 @@ def windows_path(path: str) -> str:
     ).stdout.strip()
 
 
-def _quote(arg: str) -> str:
-    return f'"{arg}"' if " " in arg else arg
+# L'interopérabilité WSL échappe les guillemets en `\"` sur la ligne de commande
+# Windows : cmd.exe ne les reconnaît plus. Aucun argument n'est donc mis entre
+# guillemets ; un espace ou un métacaractère de cmd.exe est refusé.
+_CMD_UNSAFE = set(' "&|<>^%()')
+
+
+def _cmd_arg(arg: str) -> str:
+    if not arg or _CMD_UNSAFE.intersection(arg):
+        raise QualifError(f"argument inutilisable par cmd.exe (espace ou métacaractère) : {arg!r}")
+    return arg
 
 
 def cargo(repo: str, args: list[str], timeout: int = 3600) -> subprocess.CompletedProcess:
@@ -141,7 +149,7 @@ def cargo(repo: str, args: list[str], timeout: int = 3600) -> subprocess.Complet
 
     Le code de retour n'est pas vérifié ici : l'appelant teste `returncode`.
     """
-    command = f'cd /d "{windows_path(repo)}" && cargo ' + " ".join(_quote(a) for a in args)
+    command = f"cd /d {_cmd_arg(windows_path(repo))} && cargo " + " ".join(_cmd_arg(a) for a in args)
     return _run(
         ["cmd.exe", "/c", command], "cargo (cmd.exe)", check=False, timeout=timeout,
         cwd="/mnt/c", capture_output=True, text=True,
