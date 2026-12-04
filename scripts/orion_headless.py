@@ -96,6 +96,7 @@ class OrionHeadless:
             argv += ["--log", str(self._log_file)]
         env = os.environ.copy()
         env[TOKEN_ENV] = self._token
+        env["WSLENV"] = wslenv_with(env.get("WSLENV"))
         self._proc = subprocess.Popen(
             argv,
             stdin=subprocess.PIPE,
@@ -249,6 +250,20 @@ class OrionHeadless:
                 self._cond.notify_all()
         else:
             raise EngineError("trame inconnue sur stdout")
+
+
+def wslenv_with(existing, name=TOKEN_ENV):
+    """Returns `existing` (a WSLENV value) with `name` listed, once.
+
+    WSLENV is a `:`-separated list of variable names, each optionally followed by
+    `/flags`. WSL passes a variable to a Windows process only when it is listed,
+    so `orion.exe` started through interop receives the session token only this
+    way. Outside WSL the variable is ignored.
+    """
+    entries = [entry for entry in (existing or "").split(":") if entry]
+    if not any(entry.split("/", 1)[0] == name for entry in entries):
+        entries.append(name)
+    return ":".join(entries)
 
 
 def _unwrap(result):
