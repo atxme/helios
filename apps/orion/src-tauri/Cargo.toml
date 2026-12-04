@@ -37,6 +37,11 @@ hex.workspace = true
 # elle doit être effacée au `Drop`, pas seulement libérée (ADR-006 §5).
 zeroize = { workspace = true }
 
+# `cfg(coverage)` est posé par `cargo llvm-cov` (`--cfg=coverage`) : sans cette
+# déclaration, rustc le signale comme inconnu.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # Vérification d'élévation avant tout lancement (`launch`) : jeton de l'IHM,

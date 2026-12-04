@@ -652,7 +652,46 @@ fn init_logging(path: Option<PathBuf>) -> Option<PathBuf> {
     }
 }
 
+/// Writes the coverage profiles beside the instrumented build, not where the
+/// environment says.
+///
+/// The elevated engine is started by `runas`, which does not pass
+/// `LLVM_PROFILE_FILE` on, and it changes its working directory (the WireGuard-NT
+/// DLL loads from there). The relay and the engine therefore name their
+/// profiles themselves, next to `target\llvm-cov-target\debug\orion.exe`'s
+/// `target\llvm-cov-target`, where `cargo llvm-cov report` looks for them.
+///
+/// Compiled only for `cargo llvm-cov` on Windows (`cfg(coverage)`); the
+/// `CString` is leaked because the profile runtime keeps the pointer until exit.
+#[cfg(all(windows, coverage))]
+fn direct_coverage_profiles() {
+    extern "C" {
+        fn __llvm_profile_set_filename(name: *const std::ffi::c_char);
+    }
+    let Some(directory) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent()?.parent().map(Path::to_path_buf))
+    else {
+        return;
+    };
+    let Ok(name) = std::ffi::CString::new(
+        directory
+            .join("orion-%p-%m.profraw")
+            .to_string_lossy()
+            .into_owned(),
+    ) else {
+        return;
+    };
+    let name: &'static std::ffi::CString = Box::leak(Box::new(name));
+    // SAFETY: `name` is a NUL-terminated string that lives until process exit,
+    // and the profile runtime only reads it when it writes the profile.
+    unsafe { __llvm_profile_set_filename(name.as_ptr()) };
+}
+
 fn main() {
+    #[cfg(all(windows, coverage))]
+    direct_coverage_profiles();
+
     let Some(startup_args) = std::env::args_os()
         .map(|argument| argument.into_string().ok())
         .collect::<Option<Vec<String>>>()
