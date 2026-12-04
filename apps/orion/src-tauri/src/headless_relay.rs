@@ -142,26 +142,50 @@ pub fn run(args: HeadlessArgs, token: SessionToken) -> i32 {
     code
 }
 
-/// Copies the pilot's bytes to the engine's pipe and the engine's bytes back,
-/// until one side ends. Returns the exit code of the relay.
-#[cfg(windows)]
-async fn serve_session(pipe: NamedPipeClient, process: Arc<EngineProcess>) -> i32 {
+/// Which side of the session ended first.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionEnd {
+    /// The pilot's input ended. The engine stream was dropped, so the engine
+    /// sees its client leave.
+    PilotClosed,
+    /// The engine's stream ended. Every byte it sent was written to the pilot's
+    /// output before this returns.
+    EngineClosed,
+}
+
+/// Copies the pilot's input to the engine stream and the engine's bytes to the
+/// pilot's output, until one side ends, and returns the side that ended first.
+///
+/// A named pipe cannot be half-closed, so when the pilot's input ends the engine
+/// stream is dropped whole: the engine then sees its client leave. The engine's
+/// remaining bytes are not waited for, and nothing here waits on the engine.
+/// The caller bounds its wait for the engine process.
+#[cfg(any(windows, test))]
+pub(crate) async fn relay_session<PilotIn, PilotOut, Engine>(
+    mut pilot_in: PilotIn,
+    mut pilot_out: PilotOut,
+    engine: Engine,
+) -> SessionEnd
+where
+    PilotIn: tokio::io::AsyncRead + Unpin,
+    PilotOut: tokio::io::AsyncWrite + Unpin,
+    Engine: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
     use std::pin::pin;
 
     use tokio::io::AsyncWriteExt;
 
-    let (mut from_engine, mut to_engine) = tokio::io::split(pipe);
-    let mut stdin = tokio::io::stdin();
-    let mut stdout = tokio::io::stdout();
+    // The halves drop when this function returns, after the copies below: the
+    // engine stream is then closed as a whole.
+    let (mut from_engine, mut to_engine) = tokio::io::split(engine);
     let mut pilot_to_engine = pin!(async {
-        // An error reading stdin ends the session as its end does.
-        let _ = tokio::io::copy(&mut stdin, &mut to_engine).await;
-        // The engine reads its end of the pipe to the end: no more requests.
-        let _ = to_engine.shutdown().await;
+        // An error reading the pilot's input ends the session as its end does.
+        let _ = tokio::io::copy(&mut pilot_in, &mut to_engine).await;
     });
     let mut engine_to_pilot = pin!(async {
-        let _ = tokio::io::copy(&mut from_engine, &mut stdout).await;
-        let _ = stdout.flush().await;
+        let _ = tokio::io::copy(&mut from_engine, &mut pilot_out).await;
+        let _ = pilot_out.flush().await;
     });
 
     let pilot_closed_first = tokio::select! {
@@ -169,14 +193,27 @@ async fn serve_session(pipe: NamedPipeClient, process: Arc<EngineProcess>) -> i3
         () = engine_to_pilot.as_mut() => false,
     };
     if pilot_closed_first {
-        // The engine answers what it has received: its pipe closes when it stops.
-        engine_to_pilot.await;
-        let (engine_exited, _) = wait_for_engine(process).await;
-        relay_exit_code(RelayEnd::PilotClosed { engine_exited })
+        SessionEnd::PilotClosed
     } else {
-        // The engine's end is gone: stdin is not waited for, its read may be pending.
-        let (_, engine_exit) = wait_for_engine(process).await;
-        relay_exit_code(RelayEnd::EngineClosed { engine_exit })
+        SessionEnd::EngineClosed
+    }
+}
+
+/// Runs the session of the Windows relay: the pilot's stdin and stdout against
+/// the engine's pipe, then the bounded wait for the engine process. Returns the
+/// exit code of the relay.
+#[cfg(windows)]
+async fn serve_session(pipe: NamedPipeClient, process: Arc<EngineProcess>) -> i32 {
+    let end = relay_session(tokio::io::stdin(), tokio::io::stdout(), pipe).await;
+    match end {
+        SessionEnd::PilotClosed => {
+            let (engine_exited, _) = wait_for_engine(process).await;
+            relay_exit_code(RelayEnd::PilotClosed { engine_exited })
+        }
+        SessionEnd::EngineClosed => {
+            let (_, engine_exit) = wait_for_engine(process).await;
+            relay_exit_code(RelayEnd::EngineClosed { engine_exit })
+        }
     }
 }
 
@@ -324,5 +361,99 @@ mod tests {
             other_orion(10, &[(30, "orion-essai.exe".to_string())]),
             None
         );
+    }
+
+    use std::time::Duration;
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Long enough for a session that must end at once; a hang fails here.
+    const PROMPTLY: Duration = Duration::from_secs(5);
+
+    #[tokio::test]
+    async fn a_pilot_that_closes_its_input_ends_the_session_and_the_engine_sees_it_leave() {
+        let (pilot_in_writer, pilot_in) = tokio::io::duplex(64);
+        let (pilot_out, _pilot_out_reader) = tokio::io::duplex(64);
+        let (mut engine_test, engine) = tokio::io::duplex(64);
+        drop(pilot_in_writer);
+
+        let end = tokio::time::timeout(PROMPTLY, relay_session(pilot_in, pilot_out, engine))
+            .await
+            .expect("the session ends at once");
+        assert_eq!(end, SessionEnd::PilotClosed);
+
+        let mut byte = [0u8; 1];
+        let read = tokio::time::timeout(PROMPTLY, engine_test.read(&mut byte))
+            .await
+            .expect("the engine side is not left open");
+        assert_eq!(
+            read.expect("the engine side reads"),
+            0,
+            "the engine sees EOF"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_engine_that_closes_first_ends_the_session_after_its_last_bytes_reach_the_pilot() {
+        // The pilot stays open: only the engine ends.
+        let (_pilot_in_writer, pilot_in) = tokio::io::duplex(64);
+        let (pilot_out, mut pilot_out_reader) = tokio::io::duplex(64);
+        let (mut engine_test, engine) = tokio::io::duplex(64);
+        engine_test
+            .write_all(b"last words")
+            .await
+            .expect("the engine writes");
+        drop(engine_test);
+
+        let end = tokio::time::timeout(PROMPTLY, relay_session(pilot_in, pilot_out, engine))
+            .await
+            .expect("the session ends once the engine has closed");
+        assert_eq!(end, SessionEnd::EngineClosed);
+
+        let mut received = Vec::new();
+        pilot_out_reader
+            .read_to_end(&mut received)
+            .await
+            .expect("the pilot output ends");
+        assert_eq!(received, b"last words");
+    }
+
+    #[tokio::test]
+    async fn bytes_flow_both_ways_unchanged_until_the_pilot_closes() {
+        let (mut pilot_in_writer, pilot_in) = tokio::io::duplex(64);
+        let (pilot_out, mut pilot_out_reader) = tokio::io::duplex(64);
+        let (mut engine_test, engine) = tokio::io::duplex(64);
+        let session = tokio::spawn(relay_session(pilot_in, pilot_out, engine));
+
+        let request: &[u8] = b"to the engine";
+        pilot_in_writer
+            .write_all(request)
+            .await
+            .expect("the pilot writes");
+        let mut received = vec![0u8; request.len()];
+        engine_test
+            .read_exact(&mut received)
+            .await
+            .expect("the engine reads");
+        assert_eq!(received, request);
+
+        let answer: &[u8] = b"to the pilot";
+        engine_test
+            .write_all(answer)
+            .await
+            .expect("the engine writes");
+        let mut back = vec![0u8; answer.len()];
+        pilot_out_reader
+            .read_exact(&mut back)
+            .await
+            .expect("the pilot reads");
+        assert_eq!(back, answer);
+
+        drop(pilot_in_writer);
+        let end = tokio::time::timeout(PROMPTLY, session)
+            .await
+            .expect("the session ends once the pilot has closed")
+            .expect("the session task does not panic");
+        assert_eq!(end, SessionEnd::PilotClosed);
     }
 }
