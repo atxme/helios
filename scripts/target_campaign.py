@@ -65,10 +65,13 @@ from typing import Callable
 # Client Orion headless (scripts/orion_headless.py), à côté de ce script.
 from orion_headless import EngineError, OrionHeadless
 from orion_windows import (
+    CODE_SORTIE_DEMARRAGE,
+    DELAI_FERMETURE_S,
     QualifError,
     cargo,
     check_commit,
     orion_pids,
+    premier_appel,
     probe_tunnel,
     relay_binary,
     repo_state,
@@ -1301,9 +1304,6 @@ RACINE_DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_WINDOWS_REPO = "ORION_WINDOWS_REPO"
 ENV_WINDOWS_PROFILE = "ORION_WINDOWS_PROFILE"
 URL_API_TUNNEL = "http://100.64.0.1:8080/api/status"
-# Code de sortie de `orion --headless` quand il échoue au démarrage (voir TESTING.md) :
-# UAC refusé ou moteur qui ne démarre pas, et aussi un autre Orion déjà lancé.
-CODE_SORTIE_DEMARRAGE = 70
 DELAI_ORION_SORTIE_S = 10
 # Fragments de la sortie de sudo quand il refuse une commande sans mot de passe.
 MARQUEURS_REFUS_SUDO = ("a password is required", "not allowed", "may not run")
@@ -1687,6 +1687,11 @@ def _profil_windows(config, nom: str) -> dict | None:
     return next((p for p in profils if p.get("name") == nom), None)
 
 
+def _profil_a_retablir(precedent: str | None, profil: str) -> str | None:
+    """Profil sélectionné avant la session à rétablir, ou ``None`` : rien s'il n'y en avait pas, ou si c'est le même."""
+    return precedent if precedent not in (None, profil) else None
+
+
 def _gateway_wg(ctx: Contexte, iface: str, option: str) -> Sortie:
     """``wg show <iface> <option>`` sur la gateway déployée, en sudo non interactif."""
     return ctx.cible.executer(f"sudo -n wg show {iface} {option}", dans_repo=False)
@@ -1743,13 +1748,14 @@ def _monter_tunnel_windows(orion: OrionHeadless, profil: str, details: list[str]
 
 
 def _verifier_orion_windows(
-    ctx: Contexte, orion: OrionHeadless, profil_nom: str, iface: str, details: list[str]
+    ctx: Contexte, orion: OrionHeadless, profil_nom: str, iface: str, details: list[str], config: dict
 ) -> tuple[Etat, str]:
     """Qualifie le moteur Windows : tunnel, PSK ML-KEM posé et renouvelé côté gateway.
 
-    Ne démonte rien : c'est le finally de l'appelant qui le fait.
+    ``config`` est la réponse ``get_config`` déjà lue. Ne démonte rien : c'est le
+    finally de l'appelant qui le fait.
     """
-    profil = _profil_windows(orion.call({"command": "get_config"}), profil_nom)
+    profil = _profil_windows(config, profil_nom)
     if profil is None:
         return Etat.ECHEC, (
             f"profil {profil_nom} absent de la configuration d'Orion Windows : "
@@ -1827,11 +1833,16 @@ def _attendre_orion_sortis(essais: int = DELAI_ORION_SORTIE_S * 2) -> list[int]:
     return pids
 
 
-def _arreter_orion_windows(orion: OrionHeadless, demarre: bool) -> tuple[int | None, list[str]]:
-    """Déconnecte, ferme la session, puis attend la fin de ``orion.exe``.
+def _arreter_orion_windows(
+    orion: OrionHeadless, demarre: bool, restaurer: str | None = None
+) -> tuple[int | None, list[str]]:
+    """Déconnecte, rétablit le profil sélectionné avant, ferme la session, puis attend la fin de ``orion.exe``.
 
-    Renvoie ``(code de sortie ou None si jamais démarré, problèmes)``. Appelée
-    depuis un ``finally`` : le tunnel ne doit pas rester monté, quoi qu'il arrive.
+    ``restaurer`` : le profil qui était sélectionné dans l'Orion quotidien avant la
+    session, s'il diffère de celui de la campagne. Renvoie ``(code de sortie ou None
+    si jamais démarré, problèmes)``. Appelée depuis un ``finally`` : le tunnel ne doit
+    pas rester monté, quoi qu'il arrive, et un échec de rétablissement ne saute pas
+    la fermeture : il devient un problème nommé.
     """
     problemes: list[str] = []
     if demarre:
@@ -1839,8 +1850,13 @@ def _arreter_orion_windows(orion: OrionHeadless, demarre: bool) -> tuple[int | N
             orion.call({"command": "disconnect"}, timeout=30)
         except (EngineError, TimeoutError) as exc:
             problemes.append(f"Disconnect : {exc}")
+    if restaurer is not None:
+        try:
+            orion.call({"command": "select_profile", "name": restaurer}, timeout=30)
+        except (EngineError, TimeoutError, OSError) as exc:
+            problemes.append(f"profil « {restaurer} » non rétabli dans Orion : {exc}")
     try:
-        code = orion.close()
+        code = orion.close(timeout=DELAI_FERMETURE_S)
     except EngineError:
         code = None  # la session n'a jamais démarré : rien à fermer
     try:
@@ -1874,8 +1890,10 @@ def _orion_windows(ctx: Contexte):
     porter le pair de cette adresse, avec un PSK posé. ``renew_psk`` puis
     ``renewal`` terminé dans 120 s : l'empreinte du PSK doit avoir changé, une
     poignée de main du pair doit être postérieure au renouvellement, et l'API
-    doit répondre à travers le tunnel. Dans un ``finally`` : ``disconnect``,
-    ``close()`` qui doit rendre 0, puis plus aucun ``orion.exe``.
+    doit répondre à travers le tunnel. Dans un ``finally`` : ``disconnect``, le
+    profil qui était sélectionné dans l'Orion quotidien rétabli (``select_profile``,
+    le coffre réel étant écrit), ``close()`` qui doit rendre 0, puis plus aucun
+    ``orion.exe``. Le premier appel attend l'accord UAC (``DELAI_PREMIER_APPEL_S``).
 
     Seules les empreintes (12 hex) sortent du scénario, jamais un PSK.
     """
@@ -1915,14 +1933,19 @@ def _orion_windows(ctx: Contexte):
 
     orion = OrionHeadless(binaire)
     demarre = False
+    precedent = None  # profil sélectionné dans l'Orion quotidien avant la session
     try:
         orion.start()
         demarre = True
-        etat, message = _verifier_orion_windows(ctx, orion, profil_nom, iface, details)
+        config = premier_appel(orion, {"command": "get_config"})
+        precedent = config.get("selected") if isinstance(config, dict) else None
+        etat, message = _verifier_orion_windows(ctx, orion, profil_nom, iface, details, config)
     except (EngineError, TimeoutError, OSError, QualifError) as exc:
         etat, message = Etat.ECHEC, f"session Orion : {exc}"
     finally:
-        code, problemes = _arreter_orion_windows(orion, demarre)
+        # select_profile écrit dans le coffre réel : l'Orion quotidien retrouve son profil.
+        restaurer = _profil_a_retablir(precedent, profil_nom)
+        code, problemes = _arreter_orion_windows(orion, demarre, restaurer)
 
     if code == CODE_SORTIE_DEMARRAGE:
         etat, message = Etat.ECHEC, (

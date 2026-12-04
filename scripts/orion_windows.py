@@ -14,6 +14,8 @@ import csv
 import io
 import subprocess
 
+from orion_headless import EngineError
+
 ORION_IMAGE = "orion.exe"
 # Console du poste français : la sortie de tasklist n'est pas en UTF-8.
 CONSOLE_ENCODING = "cp850"
@@ -22,10 +24,38 @@ PROBE_TIMEOUT_S = 10
 PROBE_KILL_MARGIN_S = 5
 # Préfixe des messages « aucune tâche » de tasklist, quelle que soit la langue.
 TASKLIST_INFO_PREFIXES = ("info",)
+# Sortie du relais quand l'UAC est refusé ou qu'un autre Orion tourne (engine_launch).
+CODE_SORTIE_DEMARRAGE = 70
+# Le premier appel après start() attend l'accord UAC, puis le démarrage du moteur élevé.
+DELAI_PREMIER_APPEL_S = 180
+# Le relais attend jusqu'à 60 s la sortie du moteur élevé (démontage de l'adaptateur).
+DELAI_FERMETURE_S = 75
+DELAI_SORTIE_RELAIS_S = 2
+MESSAGE_UAC = (
+    "accord UAC non donné ou moteur non démarré : vérifier l'invite UAC, "
+    "éventuellement derrière la fenêtre WSL"
+)
 
 
 class QualifError(Exception):
     """Un prérequis du poste n'est pas tenu."""
+
+
+def premier_appel(orion, commande: dict) -> dict:
+    """Premier appel après ``start()`` : il couvre l'accord UAC et le démarrage du moteur élevé.
+
+    Pas de réponse dans ``DELAI_PREMIER_APPEL_S``, ou relais sorti avec
+    ``CODE_SORTIE_DEMARRAGE`` : ``QualifError`` qui nomme l'UAC. Les autres
+    refus du moteur passent tels quels.
+    """
+    try:
+        return orion.call(commande, timeout=DELAI_PREMIER_APPEL_S)
+    except TimeoutError as exc:
+        raise QualifError(f"{MESSAGE_UAC} (pas de réponse en {DELAI_PREMIER_APPEL_S} s)") from exc
+    except EngineError:
+        if orion.exited(timeout=DELAI_SORTIE_RELAIS_S) and orion.close() == CODE_SORTIE_DEMARRAGE:
+            raise QualifError(f"{MESSAGE_UAC} (relais sorti avec le code {CODE_SORTIE_DEMARRAGE})") from None
+        raise
 
 
 def _run(args: list[str], what: str, check: bool = True, timeout: float | None = None, **kwargs):

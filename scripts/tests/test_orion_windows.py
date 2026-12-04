@@ -128,5 +128,65 @@ class ErrorContractTest(unittest.TestCase):
                 ow.probe_tunnel("https://tunnel.example/")
 
 
+class FauxPremierAppel:
+    """Un Orion qui ne répond pas, ou dont le relais est sorti avec ``code``."""
+
+    def __init__(self, leve=None, sorti=False, code=None):
+        self.leve = leve
+        self.sorti = sorti
+        self.code = code
+        self.fermes = 0
+
+    def call(self, commande, timeout=30):
+        self.timeout = timeout
+        if self.leve is not None:
+            raise self.leve
+        return {"reply": "config", "value": {"selected": None}}
+
+    def exited(self, timeout=0):
+        return self.sorti
+
+    def close(self, timeout=15):
+        self.fermes += 1
+        return self.code
+
+
+class PremierAppelTests(unittest.TestCase):
+    def test_the_first_call_waits_for_uac_and_the_elevated_engine(self):
+        orion = FauxPremierAppel()
+        ow.premier_appel(orion, {"command": "get_config"})
+        self.assertEqual(orion.timeout, ow.DELAI_PREMIER_APPEL_S)
+        self.assertEqual(ow.DELAI_PREMIER_APPEL_S, 180)
+
+    def test_no_reply_in_time_names_the_uac(self):
+        orion = FauxPremierAppel(leve=TimeoutError("pas de réponse"))
+        with self.assertRaises(ow.QualifError) as raised:
+            ow.premier_appel(orion, {"command": "get_config"})
+        self.assertIn("accord UAC non donné", str(raised.exception))
+        self.assertIn("invite UAC", str(raised.exception))
+
+    def test_relay_exit_70_at_the_first_call_names_the_uac(self):
+        orion = FauxPremierAppel(
+            leve=ow.EngineError("le moteur a fermé sa sortie avant la réponse"),
+            sorti=True,
+            code=ow.CODE_SORTIE_DEMARRAGE,
+        )
+        with self.assertRaises(ow.QualifError) as raised:
+            ow.premier_appel(orion, {"command": "get_config"})
+        self.assertIn("accord UAC non donné", str(raised.exception))
+        self.assertEqual(orion.fermes, 1)
+
+    def test_other_relay_exit_keeps_the_engine_error(self):
+        orion = FauxPremierAppel(leve=ow.EngineError("le moteur a fermé sa sortie"), sorti=True, code=1)
+        with self.assertRaises(ow.EngineError):
+            ow.premier_appel(orion, {"command": "get_config"})
+
+    def test_an_engine_refusal_with_the_relay_alive_is_not_a_uac_failure(self):
+        orion = FauxPremierAppel(leve=ow.EngineError("refus de test"), sorti=False)
+        with self.assertRaises(ow.EngineError):
+            ow.premier_appel(orion, {"command": "get_config"})
+        self.assertEqual(orion.fermes, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

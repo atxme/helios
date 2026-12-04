@@ -187,6 +187,18 @@ class OrionHeadless:
         _log.debug("session terminée, code %s", code)
         return code
 
+    def exited(self, timeout=0):
+        """True once the process has exited, waiting up to `timeout` s. It is not stopped."""
+        if self._proc is None:
+            return False
+        if self._returncode is not None:
+            return True
+        try:
+            self._proc.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
     # Internals ----------------------------------------------------------
 
     def _send(self, frame, limit=REQUEST_BYTES):

@@ -136,6 +136,16 @@ class FakeEngineTest(FakeEngines):
             self.assertEqual(reply, {"reply": "state", "value": "down"})
             self.assertEqual(orion.close(timeout=5), 0)
 
+    def test_exited_reports_the_process_without_stopping_it(self):
+        binary = self.fake_engine("normal")
+        orion = orion_headless.OrionHeadless(binary)
+        self.assertFalse(orion.exited())
+        orion.start()
+        self.assertFalse(orion.exited(timeout=0.2))
+        self.assertEqual(orion.call({"command": "get_state"}), {"reply": "state", "value": "down"})
+        self.assertEqual(orion.close(timeout=5), 0)
+        self.assertTrue(orion.exited())
+
     def test_an_err_reply_raises_engine_error(self):
         binary = self.fake_engine("normal")
         with orion_headless.OrionHeadless(binary) as orion:

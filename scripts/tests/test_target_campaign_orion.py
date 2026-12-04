@@ -10,6 +10,7 @@ from pathlib import Path
 import secrets
 import sys
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "target_campaign.py"
 # target_campaign imports its sibling orion_headless, as when run from scripts/.
@@ -165,6 +166,83 @@ class CategorieWindowsTests(unittest.TestCase):
     def test_windows_category_is_opt_in(self):
         self.assertIn("orion-windows", campaign.CATEGORIES_SUR_DEMANDE)
         self.assertIn("orion-windows", campaign.CATEGORIES)
+
+
+class FauxOrionWindows:
+    """Un Orion qui note l'ordre des appels ; ``refuse(nom, rang)`` fait échouer un appel."""
+
+    def __init__(self, refuse=lambda nom, rang: False, code=0):
+        self.appels = []
+        self.refuse = refuse
+        self.code = code
+        self.delai_fermeture = None
+        self.compte = {}
+
+    def call(self, commande, timeout=30):
+        nom = commande["command"]
+        self.compte[nom] = self.compte.get(nom, 0) + 1
+        self.appels.append(("call", nom, commande.get("name")))
+        if self.refuse(nom, self.compte[nom]):
+            raise campaign.EngineError("refus de test")
+        return {}
+
+    def close(self, timeout=15):
+        self.appels.append(("close", timeout))
+        self.delai_fermeture = timeout
+        return self.code
+
+
+class RestaurationProfilWindowsTests(unittest.TestCase):
+    def arreter(self, orion, restaurer):
+        # Pas d'orion.exe à attendre : le contrôle de sortie répond tout de suite.
+        with mock.patch.object(campaign, "orion_pids", return_value=[]):
+            return campaign._arreter_orion_windows(orion, True, restaurer)
+
+    def test_previous_profile_is_restored_after_disconnect_and_before_close(self):
+        orion = FauxOrionWindows()
+        code, problemes = self.arreter(orion, "poste-windows")
+        self.assertEqual(code, 0)
+        self.assertEqual(problemes, [])
+        self.assertEqual(
+            orion.appels,
+            [
+                ("call", "disconnect", None),
+                ("call", "select_profile", "poste-windows"),
+                ("close", campaign.DELAI_FERMETURE_S),
+            ],
+        )
+
+    def test_the_close_waits_for_the_elevated_engine_teardown(self):
+        self.assertEqual(campaign.DELAI_FERMETURE_S, 75)
+        orion = FauxOrionWindows()
+        self.arreter(orion, None)
+        self.assertEqual(orion.delai_fermeture, 75)
+
+    def test_no_restore_without_a_previous_profile(self):
+        orion = FauxOrionWindows()
+        self.arreter(orion, None)
+        self.assertNotIn(("call", "select_profile", "poste-windows"), orion.appels)
+        self.assertEqual([a[1] for a in orion.appels if a[0] == "call"], ["disconnect"])
+
+    def test_a_failed_restore_is_a_named_problem_and_close_still_runs(self):
+        orion = FauxOrionWindows(refuse=lambda nom, rang: nom == "select_profile")
+        code, problemes = self.arreter(orion, "poste-windows")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(problemes), 1)
+        self.assertIn("poste-windows", problemes[0])
+        self.assertIn("non rétabli", problemes[0])
+        self.assertEqual(orion.appels[-1][0], "close")
+
+
+class ProfilARetablirTests(unittest.TestCase):
+    def test_nothing_to_restore_without_a_previous_selection_or_when_it_is_the_same(self):
+        self.assertIsNone(campaign._profil_a_retablir(None, "poste-essai-windows"))
+        self.assertIsNone(campaign._profil_a_retablir("poste-essai-windows", "poste-essai-windows"))
+
+    def test_a_different_previous_selection_is_restored(self):
+        self.assertEqual(
+            campaign._profil_a_retablir("poste-windows", "poste-essai-windows"), "poste-windows"
+        )
 
 
 if __name__ == "__main__":
