@@ -1747,6 +1747,21 @@ def _monter_tunnel_windows(orion: OrionHeadless, profil: str, details: list[str]
     return None
 
 
+def _inventaire_config(config: dict) -> str:
+    """Noms des profils vus par le moteur, scellés compris, et erreur du coffre.
+
+    Rien de secret : des noms de profil et le message d'ouverture du coffre.
+    """
+    noms = [p.get("name", "?") for p in config.get("profiles") or []]
+    scelles = [p.get("name", "?") for p in config.get("locked") or []]
+    parties = [f"profils : {', '.join(noms) or 'aucun'}"]
+    if scelles:
+        parties.append(f"scellés : {', '.join(scelles)}")
+    if config.get("vault_error"):
+        parties.append(f"coffre : {config['vault_error']}")
+    return " ; ".join(parties)
+
+
 def _verifier_orion_windows(
     ctx: Contexte, orion: OrionHeadless, profil_nom: str, iface: str, details: list[str], config: dict
 ) -> tuple[Etat, str]:
@@ -1759,7 +1774,8 @@ def _verifier_orion_windows(
     if profil is None:
         return Etat.ECHEC, (
             f"profil {profil_nom} absent de la configuration d'Orion Windows : "
-            "l'enrôler dans le coffre de l'Orion quotidien"
+            "l'enrôler dans le coffre de l'Orion quotidien ("
+            + _inventaire_config(config) + ")"
         )
     adresse = profil.get("address")
     if not adresse:

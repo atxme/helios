@@ -245,5 +245,18 @@ class ProfilARetablirTests(unittest.TestCase):
         )
 
 
+
+class InventaireConfigTest(unittest.TestCase):
+    def test_names_sealed_profiles_and_vault_error(self):
+        texte = campaign._inventaire_config({
+            "profiles": [{"name": "poste-windows"}], "locked": [{"name": "nomade"}],
+            "vault_error": "coffre illisible",
+        })
+        self.assertEqual(texte, "profils : poste-windows ; scellés : nomade ; coffre : coffre illisible")
+
+    def test_an_empty_config_says_so(self):
+        self.assertEqual(campaign._inventaire_config({"profiles": [], "locked": []}), "profils : aucun")
+
+
 if __name__ == "__main__":
     unittest.main()
