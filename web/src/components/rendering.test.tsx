@@ -9,12 +9,23 @@ import { heliosTheme } from '../theme'
 import type { Status } from '../types'
 import { AppShell } from './AppShell'
 import { EventLog, describeEvent } from './EventLog'
-import { StateBanner } from './StateBadge'
 
 afterEach(cleanup)
 
 function mount(ui: React.ReactNode) {
   return render(<ThemeProvider theme={heliosTheme}>{ui}</ThemeProvider>)
+}
+
+/** The CSS blocks that style an element, joined: its emotion class is the key. */
+function cssOf(element: Element): string {
+  const classes = Array.from(element.classList).filter(name => name.startsWith('css-'))
+  const stylesheet = Array.from(document.querySelectorAll('style'))
+    .map(node => node.textContent)
+    .join('\n')
+  return stylesheet
+    .split('}')
+    .filter(block => classes.some(name => block.includes(name)))
+    .join('}')
 }
 
 const STATUS: Status = {
@@ -83,6 +94,45 @@ describe('custom design tokens', () => {
 })
 
 describe('AppShell', () => {
+  it('counts the warnings of a section, in the tone of its worst check', () => {
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{ pki: 2, system: 1 }}
+        worst={{ pki: 'bad', system: 'warn' }}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+
+    const pki = screen.getByLabelText('2 avertissements')
+    expect(pki.textContent).toBe('2')
+    expect(cssOf(pki)).toContain('state-failed-main')
+    const system = screen.getByLabelText('1 avertissement')
+    expect(cssOf(system)).toContain('state-captivePortal-main')
+  })
+
+  it('gives the footer its monospace voice from the theme', () => {
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+
+    expect(cssOf(screen.getByText('Version').closest('dl')!)).toContain('JetBrains Mono')
+  })
+
   it('titles the view from the navigation model rather than from the view', () => {
     mount(
       <AppShell
@@ -356,15 +406,6 @@ describe('AppShell', () => {
     const rule = stylesheet.split('}').find(block => emotionClass && block.includes(emotionClass))
 
     expect(rule).toContain('var(--mui-palette-pageWash)')
-  })
-})
-
-describe('StateBanner', () => {
-  it('states the tunnel state in words, not only in color', () => {
-    mount(<StateBanner state="captive_portal" uptime="00:04:12" />)
-
-    expect(screen.getByText('Portail captif')).toBeTruthy()
-    expect(screen.getByText('00:04:12')).toBeTruthy()
   })
 })
 

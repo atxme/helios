@@ -34,7 +34,7 @@ import '@fontsource-variable/jetbrains-mono'
 
 const DISPLAY_FONT =
   '"Space Grotesk Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
-const MONO_FONT = '"JetBrains Mono Variable", "Cascadia Code", Consolas, ui-monospace, monospace'
+export const MONO_FONT = '"JetBrains Mono Variable", "Cascadia Code", Consolas, ui-monospace, monospace'
 
 /** Emphasized easing — leaves fast, settles slowly. For meaning, not hovers. */
 export const EMPHASIZED = 'cubic-bezier(0.2, 0, 0, 1)'
@@ -107,6 +107,8 @@ declare module '@mui/material/styles' {
       high: string
       highest: string
     }
+    /** Background of an overview check row that needs attention; its detail text must stay readable on it. */
+    rowFill: { warn: string; bad: string }
     /** The card shadow, which differs per scheme: dark schemes barely cast. */
     cardShadow: string
     /** Traffic counters: received (RX) and transmitted (TX). A data pigment, not a state. */
@@ -121,6 +123,7 @@ declare module '@mui/material/styles' {
     state?: StatePalette
     tertiary?: Palette['tertiary']
     surfaceContainer?: Palette['surfaceContainer']
+    rowFill?: Palette['rowFill']
     cardShadow?: string
     traffic?: Palette['traffic']
     nav?: NavPalette
@@ -209,13 +212,13 @@ export const heliosTheme = createTheme({
         state: LIGHT_STATE,
         surfaceContainer: {
           lowest: '#FFFFFF',
-          // Must differ from the page (background.default): see the
-          // "separates the page" test.
-          low: '#F8FAFC',
+          // Cards are white on the white page: their edge is the divider.
+          low: '#FFFFFF',
           main: '#F9FAFB',
           high: '#F2F4F7',
           highest: '#EAECF0',
         },
+        rowFill: { warn: '#FFFBEB', bad: '#FEF2F2' },
         cardShadow: '0 1px 2px rgba(30, 27, 75, 0.05)',
         traffic: { rx: '#0EA5E9', tx: '#F43F5E' },
         nav: LIGHT_NAV,
@@ -248,22 +251,26 @@ export const heliosTheme = createTheme({
         info: { main: '#60A5FA', contrastText: '#1E3A8A', container: '#1E3A8A', onContainer: '#DBEAFE' },
         background: {
           default: '#0B1120',
-          paper: '#16181C',
+          paper: '#111A2E',
         },
         text: {
           primary: '#F2F4F7',
           secondary: '#98A2B3',
           disabled: '#667085',
         },
-        divider: '#2A2E35',
+        divider: '#1E293B',
         state: DARK_STATE,
+        // The navy ladder of the mockup: the page, then cards, then raised panels.
         surfaceContainer: {
-          lowest: '#0B0C0E',
-          low: '#16181C',
-          main: '#1B1E23',
-          high: '#22262C',
-          highest: '#2C3138',
+          lowest: '#0B1120',
+          low: '#111A2E',
+          main: '#15203A',
+          high: '#1A2640',
+          highest: '#22304D',
         },
+        // Translucent, so the card's own navy shows through and the state
+        // ink keeps its contrast in both schemes.
+        rowFill: { warn: 'rgba(251, 191, 36, 0.12)', bad: 'rgba(248, 113, 113, 0.14)' },
         cardShadow: 'none',
         traffic: { rx: '#38BDF8', tx: '#FB7185' },
         nav: DARK_NAV,

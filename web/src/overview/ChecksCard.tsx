@@ -8,7 +8,7 @@ import type { NavId } from '../navigation'
 import type { Check, CheckTone, Verdict } from './checks'
 
 /** The pigment of each tone. Meaning lives in `state.ts`; these are the colours the overview spends on it. */
-export const TONE_COLOR: Record<CheckTone, string> = {
+const TONE_COLOR: Record<CheckTone, string> = {
   ok: 'state.up.main',
   warn: 'state.captivePortal.main',
   bad: 'state.failed.main',
@@ -57,8 +57,9 @@ export function ChecksCard({ checks, verdict, checkedAt, onNavigate }: Props) {
                 py: 1.5,
                 textAlign: 'left',
                 justifyContent: 'stretch',
-                bgcolor: check.tone === 'warn' || check.tone === 'bad' ? `state.${check.tone === 'warn' ? 'captivePortal' : 'failed'}.container` : undefined,
+                bgcolor: check.tone === 'warn' || check.tone === 'bad' ? `rowFill.${check.tone}` : undefined,
                 '&:hover': { bgcolor: 'surfaceContainer.high' },
+                '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'nav.accent', outlineOffset: -2 },
               }}
             >
               <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: TONE_COLOR[check.tone] }} />

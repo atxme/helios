@@ -7,7 +7,7 @@ import { useGatewayFacts } from './hooks/useGatewayFacts'
 import { useHashNav } from './hooks/useHashNav'
 import { useHelios } from './hooks/useHelios'
 import { useSecondTick } from './hooks/useSecondTick'
-import { buildChecks, warningsBySection } from './overview/checks'
+import { buildChecks, warningsBySection, worstBySection } from './overview/checks'
 import { OverviewView } from './views/Overview'
 
 // Every destination but the overview is fetched when first opened: the
@@ -51,6 +51,7 @@ export default function App() {
       status={helios.status}
       wsStatus={helios.wsStatus}
       warnings={warningsBySection(checks)}
+      worst={worstBySection(checks)}
       domainId={facts.domain?.trust_domain_id ?? null}
       error={helios.error}
       headerActions={

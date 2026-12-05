@@ -17,6 +17,7 @@ import { describeIpv6 } from '../ipv6'
 import type { Ipv6Kind } from '../ipv6'
 import type { Check } from '../overview/checks'
 import type { Status, TunnelState } from '../types'
+import { MONO_FONT } from '../theme'
 
 /**
  * What the tunnel lets through, and what it does to the traffic of the clients.
@@ -86,7 +87,7 @@ function SplitTunnelCard({
           placeholder={'10.0.0.0/8\n192.168.0.0/16\nfd12:3456:789a::/48'}
           helperText="Un CIDR par ligne, IPv4 ou IPv6."
           spellCheck={false}
-          slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
+          slotProps={{ input: { sx: { fontFamily: MONO_FONT, fontSize: '0.8125rem' } } }}
         />
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <Button
@@ -179,7 +180,7 @@ export function NetworkView({ status, facts, checks, currentState, onSplitTunnel
                     sx={{
                       bgcolor: 'warning.container',
                       color: 'warning.onContainer',
-                      fontFamily: 'monospace',
+                      fontFamily: MONO_FONT,
                     }}
                   />
                 </Tooltip>

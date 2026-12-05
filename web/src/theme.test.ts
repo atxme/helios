@@ -21,6 +21,34 @@ function paletteOf(scheme: (typeof SCHEMES)[number]) {
   return palette
 }
 
+/** `#RRGGBB` as its three channels. */
+function hexChannels(hex: string): [number, number, number] {
+  const value = hex.replace('#', '')
+  return [0, 2, 4].map(at => parseInt(value.slice(at, at + 2), 16)) as [number, number, number]
+}
+
+/** A colour, `#RRGGBB` or `rgba(r, g, b, a)`, painted over an opaque `#RRGGBB` background. */
+function compositeOver(color: string, background: string): string {
+  const [br, bg, bb] = hexChannels(background)
+  const rgba = color.match(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/)
+  const [r, g, b, a] = rgba ? [+rgba[1], +rgba[2], +rgba[3], +rgba[4]] : [...hexChannels(color), 1]
+  const mix = (fg: number, bgChannel: number) => Math.round(fg * a + bgChannel * (1 - a))
+  return `#${[mix(r, br), mix(g, bg), mix(b, bb)].map(v => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** WCAG 2.x contrast ratio between two opaque `#RRGGBB` colours. */
+function contrastRatio(foreground: string, background: string): number {
+  const luminance = (hex: string) => {
+    const [r, g, b] = hexChannels(hex).map(channel => {
+      const c = channel / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+  return (light + 0.05) / (dark + 0.05)
+}
+
 describe('Helios color schemes', () => {
   it('defines both schemes as CSS variables', () => {
     expect(heliosTheme.vars).toBeTruthy()
@@ -60,14 +88,44 @@ describe('Helios color schemes', () => {
     }
   })
 
-  it('separates the page from the surfaces it carries', () => {
+  it('separates the page from its borders, in both schemes', () => {
     // The first palette failed here: page, card and tile all landed within
     // three percent of one another, so nothing had an edge and the whole
-    // console read as one beige field.
+    // console read as one beige field. A light card is white on a white page
+    // and is delimited by its border; the border must never vanish into the page.
     for (const scheme of SCHEMES) {
       const palette = paletteOf(scheme)
-      expect(palette.background.default, scheme).not.toBe(palette.surfaceContainer.low)
       expect(palette.divider, scheme).not.toBe(palette.background.default)
+    }
+  })
+
+  it('keeps the dark cards apart from the navy page', () => {
+    const palette = paletteOf('dark')
+    expect(palette.surfaceContainer.low).not.toBe(palette.background.default)
+  })
+
+  it('paints the cards white in the light scheme and in the mockup navy in the dark one', () => {
+    expect(paletteOf('light').surfaceContainer.low).toBe('#FFFFFF')
+    const dark = paletteOf('dark')
+    expect(dark.surfaceContainer.low).toBe('#111A2E')
+    expect(dark.divider).toBe('#1E293B')
+    expect(dark.background.default).toBe('#0B1120')
+  })
+
+  it('keeps the dark surfaces in the navy family rather than neutral greys', () => {
+    const { surfaceContainer } = paletteOf('dark')
+    for (const rung of ['lowest', 'low', 'main', 'high', 'highest'] as const) {
+      const [red, , blue] = hexChannels(surfaceContainer[rung])
+      expect(blue - red, `échelon ${rung}`).toBeGreaterThanOrEqual(12)
+    }
+  })
+
+  it.each(SCHEMES)('keeps the check-row detail text readable on warn and bad rows in the %s scheme', scheme => {
+    const palette = paletteOf(scheme)
+    // The rows sit on the card surface; the detail is text.secondary.
+    for (const fill of [palette.rowFill.warn, palette.rowFill.bad]) {
+      const ratio = contrastRatio(palette.text.secondary, compositeOver(fill, palette.surfaceContainer.low))
+      expect(ratio, `${fill} sur ${palette.surfaceContainer.low}`).toBeGreaterThanOrEqual(4.5)
     }
   })
 

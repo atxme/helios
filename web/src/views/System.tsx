@@ -15,6 +15,7 @@ import type { TimestampedEvent } from '../components/EventLog'
 import { KnownLimit } from '../components/KnownLimit'
 import { SectionCard } from '../components/SectionCard'
 import type { FinalizedRelease, Status, UpdateStatus } from '../types'
+import { MONO_FONT } from '../theme'
 
 /**
  * The box and the daemon: its health, its configuration, the signed update
@@ -173,7 +174,7 @@ function UpdatePanel() {
               value={confirmation}
               onChange={e => setConfirmation(e.target.value)}
               fullWidth
-              slotProps={{ input: { sx: { fontFamily: 'monospace' } } }}
+              slotProps={{ input: { sx: { fontFamily: MONO_FONT } } }}
             />
             <Button
               variant="contained"

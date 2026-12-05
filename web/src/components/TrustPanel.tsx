@@ -9,6 +9,7 @@ import { DataRow } from './DataRow'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
 import type { Trust } from '../types'
+import { MONO_FONT } from '../theme'
 
 export function TrustPanel() {
   const [trust, setTrust] = useState<Trust | null>(null)
@@ -54,7 +55,7 @@ export function TrustPanel() {
                 sx={{
                   bgcolor: 'tertiary.container',
                   color: 'tertiary.onContainer',
-                  fontFamily: 'monospace',
+                  fontFamily: MONO_FONT,
                 }}
               />
             ))}

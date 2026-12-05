@@ -4,6 +4,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { MONO_FONT } from '../theme'
 
 /**
  * One labelled fact: a name on the left, a value on the right.
@@ -52,7 +53,7 @@ export function DataRow({ label, value, icon: Icon, hint, wrap = false }: Props)
       </Typography>
       <Typography
         sx={{
-          fontFamily: 'monospace',
+          fontFamily: MONO_FONT,
           fontSize: '0.8125rem',
           color: empty ? 'text.disabled' : 'text.primary',
           minWidth: 0,

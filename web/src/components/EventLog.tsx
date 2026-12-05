@@ -3,6 +3,7 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import type { DisplayEvent } from '../types'
 import { TUNNEL_STATE } from '../state'
+import { MONO_FONT } from '../theme'
 
 /**
  * The daemon's event stream, newest first.
@@ -63,7 +64,7 @@ export function EventLog({ events, maxHeight = 280 }: { events: TimestampedEvent
   if (events.length === 0) {
     return (
       <Box sx={{ px: 3, py: 4, textAlign: 'center' }}>
-        <Typography variant="body2" sx={{ color: 'text.disabled', fontFamily: 'monospace' }}>
+        <Typography variant="body2" sx={{ color: 'text.disabled', fontFamily: MONO_FONT }}>
           En attente d’événements…
         </Typography>
       </Box>
@@ -103,7 +104,7 @@ export function EventLog({ events, maxHeight = 280 }: { events: TimestampedEvent
           >
             <Typography
               sx={{
-                fontFamily: 'monospace',
+                fontFamily: MONO_FONT,
                 fontSize: '0.75rem',
                 color: 'text.disabled',
                 flexShrink: 0,
@@ -120,7 +121,7 @@ export function EventLog({ events, maxHeight = 280 }: { events: TimestampedEvent
             </Typography>
             <Typography
               sx={{
-                fontFamily: 'monospace',
+                fontFamily: MONO_FONT,
                 fontSize: '0.75rem',
                 color: 'text.primary',
                 minWidth: 0,

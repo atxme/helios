@@ -83,6 +83,18 @@ function mount(ui: React.ReactNode) {
   return render(<ThemeProvider theme={heliosTheme}>{ui}</ThemeProvider>)
 }
 
+/** The CSS blocks that style an element, joined: its emotion class is the key. */
+function cssOf(element: Element): string {
+  const classes = Array.from(element.classList).filter(name => name.startsWith('css-'))
+  const stylesheet = Array.from(document.querySelectorAll('style'))
+    .map(node => node.textContent)
+    .join('\n')
+  return stylesheet
+    .split('}')
+    .filter(block => classes.some(name => block.includes(name)))
+    .join('}')
+}
+
 const noop = () => Promise.resolve()
 
 const NETWORK = (overrides: Partial<NetworkConfigView> = {}): NetworkConfigView => ({
@@ -214,8 +226,8 @@ describe('Overview', () => {
     )
 
     expect(screen.queryByText('0 o')).toBeNull()
-    expect(screen.getByText('— / —')).toBeTruthy()
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1)
+    // The received and sent counters are two figures, each a dash of its own.
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
   })
 
   it('opens the section of a check when its row is pressed', () => {
@@ -300,6 +312,15 @@ describe('Clients', () => {
     expect(screen.getByText('il y a 20 s')).toBeTruthy()
     expect(screen.getByText('il y a 1 h')).toBeTruthy()
     expect(screen.getByText('5.0 Mio')).toBeTruthy()
+  })
+
+  it('colours the received and transmitted counters with the traffic pigments', () => {
+    mount(
+      <ClientsView status={STATUS} refresh={noop} admitOpen={false} onAdmitOpenChange={vi.fn()} />,
+    )
+
+    expect(cssOf(screen.getByText('5.0 Mio'))).toContain('traffic-rx')
+    expect(cssOf(screen.getByText('1.0 Mio'))).toContain('traffic-tx')
   })
 
   it('shows the negotiation floor of every client', () => {
@@ -478,6 +499,22 @@ describe('Réseau et filtrage', () => {
     cleanup()
     mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="failed" onSplitTunnelChange={noop} />)
     expect(screen.getByText('Kill-switch engagé')).toBeTruthy()
+  })
+
+  it('draws the traffic curves without scaling their stroke', () => {
+    const { container } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS)}
+        checkedAt={new Date()}
+        telemetry={SAMPLES}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const curves = Array.from(container.querySelectorAll('polyline'))
+    expect(curves).toHaveLength(2)
+    for (const curve of curves) expect(curve.getAttribute('vector-effect')).toBe('non-scaling-stroke')
   })
 
   it('shows the default verdict the firewall applies, not a fixed claim', () => {

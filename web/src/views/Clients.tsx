@@ -22,6 +22,7 @@ import { formatAge, formatBytes, shortKey } from '../format'
 import { describeIpv6 } from '../ipv6'
 import { isConnected } from '../overview/checks'
 import type { PeerSummary, ProtectionMode, Status } from '../types'
+import { MONO_FONT } from '../theme'
 
 /**
  * Who is connected, and what it took to let them in.
@@ -123,7 +124,7 @@ function PeerRow({
           </Stack>
           <Tooltip title={peer.public_key}>
             <Typography
-              sx={{ fontFamily: 'monospace', fontSize: '0.6875rem', color: 'text.disabled' }}
+              sx={{ fontFamily: MONO_FONT, fontSize: '0.6875rem', color: 'text.disabled' }}
             >
               {shortKey(peer.public_key)}
             </Typography>
@@ -132,7 +133,7 @@ function PeerRow({
       </Stack>
 
       <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontFamily: 'monospace', fontSize: '0.8125rem' }} noWrap>
+        <Typography sx={{ fontFamily: MONO_FONT, fontSize: '0.8125rem' }} noWrap>
           {peer.address}
         </Typography>
         {/* An IPv6 VIP or a `[v6]:port` endpoint is wider than this column:
@@ -142,7 +143,7 @@ function PeerRow({
           <Tooltip title={ipv6Routed ? VIP_V6_ROUTED : VIP_V6_NOT_ROUTED}>
             <Typography
               sx={{
-                fontFamily: 'monospace',
+                fontFamily: MONO_FONT,
                 fontSize: '0.8125rem',
                 color: ipv6Routed ? 'text.primary' : 'text.disabled',
                 wordBreak: 'break-all',
@@ -154,7 +155,7 @@ function PeerRow({
         )}
         <Typography
           sx={{
-            fontFamily: 'monospace',
+            fontFamily: MONO_FONT,
             fontSize: '0.6875rem',
             color: 'text.disabled',
             wordBreak: 'break-all',
@@ -183,15 +184,15 @@ function PeerRow({
       </Tooltip>
 
       <Stack spacing={0.25}>
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'traffic.rx' }}>
           <ArrowDownRight size={13} strokeWidth={2.2} />
-          <Typography sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
+          <Typography sx={{ fontFamily: MONO_FONT, fontSize: '0.75rem', color: 'traffic.rx' }}>
             {formatBytes(peer.rx_bytes)}
           </Typography>
         </Stack>
-        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.secondary' }}>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'traffic.tx' }}>
           <ArrowUpRight size={13} strokeWidth={2.2} />
-          <Typography sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
+          <Typography sx={{ fontFamily: MONO_FONT, fontSize: '0.75rem', color: 'traffic.tx' }}>
             {formatBytes(peer.tx_bytes)}
           </Typography>
         </Stack>
@@ -207,7 +208,7 @@ function PeerRow({
               color: floor.fg,
               border: floor.bg === 'transparent' ? '1px solid' : 'none',
               borderColor: 'divider',
-              fontFamily: 'monospace',
+              fontFamily: MONO_FONT,
             }}
           />
         </Tooltip>
@@ -305,7 +306,7 @@ function AdmitDialog({
             onChange={event => setPublicKey(event.target.value)}
             fullWidth
             placeholder="base64, 44 caractères"
-            slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
+            slotProps={{ input: { sx: { fontFamily: MONO_FONT, fontSize: '0.8125rem' } } }}
           />
 
           {/* Both fingerprints, both required: the admission layer refuses a
@@ -318,7 +319,7 @@ function AdmitDialog({
             onChange={event => setTlsFingerprint(event.target.value)}
             fullWidth
             placeholder="SHA-256, 64 caractères hexadécimaux"
-            slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
+            slotProps={{ input: { sx: { fontFamily: MONO_FONT, fontSize: '0.8125rem' } } }}
           />
 
           <TextField
@@ -327,7 +328,7 @@ function AdmitDialog({
             onChange={event => setPqFingerprint(event.target.value)}
             fullWidth
             placeholder="SHA-256, 64 caractères hexadécimaux"
-            slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
+            slotProps={{ input: { sx: { fontFamily: MONO_FONT, fontSize: '0.8125rem' } } }}
           />
 
           <FormControlLabel

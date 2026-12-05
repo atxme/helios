@@ -15,6 +15,7 @@ import { SectionCard } from '../components/SectionCard'
 import { formatAge } from '../format'
 import { isConnected } from '../overview/checks'
 import type { KeyNegotiationView, PeerSummary, ProtectionMode, Status } from '../types'
+import { MONO_FONT } from '../theme'
 
 /**
  * The post-quantum side of the gateway: the negotiation service, and the
@@ -109,7 +110,7 @@ function PqPeerRow({ peer, staleAfter }: { peer: PeerSummary; staleAfter: number
   return (
     <TableRow>
       <TableCell sx={{ fontWeight: 600 }}>{peer.name}</TableCell>
-      <TableCell sx={{ fontFamily: 'monospace' }}>{floor ? FLOOR_LABEL[floor] : '—'}</TableCell>
+      <TableCell sx={{ fontFamily: MONO_FONT }}>{floor ? FLOOR_LABEL[floor] : '—'}</TableCell>
       <TableCell sx={{ color: online ? 'state.up.main' : 'text.secondary', fontWeight: online ? 600 : undefined }}>
         {online ? 'Connecté' : 'Hors ligne'}
       </TableCell>

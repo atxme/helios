@@ -11,6 +11,7 @@ import { formatBytes } from '../format'
 import type { Health, TpmSummary } from '../types'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
+import { MONO_FONT } from '../theme'
 
 /**
  * The health of the box carrying the gateway.
@@ -74,7 +75,7 @@ function Reading({
         <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block' }}>
           {label}
         </Typography>
-        <Typography sx={{ fontFamily: 'monospace', fontSize: '0.875rem', fontWeight: 500 }}>
+        <Typography sx={{ fontFamily: MONO_FONT, fontSize: '0.875rem', fontWeight: 500 }}>
           {value}
         </Typography>
       </Box>

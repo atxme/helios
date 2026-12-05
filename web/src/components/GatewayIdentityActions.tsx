@@ -26,6 +26,7 @@ import type {
 import { DataRow } from './DataRow'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
+import { MONO_FONT } from '../theme'
 
 /**
  * The gestures §12.2 asks of this console, and only the ones this gateway owns.
@@ -290,7 +291,7 @@ export function GatewayIdentityActions({ domain }: Props) {
             value={document}
             onChange={event => setDocument(event.target.value)}
             placeholder="Coller ici la transition ou l’avortement signé, tel quel"
-            slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.75rem' } } }}
+            slotProps={{ input: { sx: { fontFamily: MONO_FONT, fontSize: '0.75rem' } } }}
           />
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>

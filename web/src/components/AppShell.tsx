@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import type { WsStatus } from '../hooks/useHelios'
 import { NAV_ITEMS, navItem } from '../navigation'
 import type { NavId, NavItem } from '../navigation'
-import { EMPHASIZED, GUTTER, SIDEBAR_WIDTH, SUN } from '../theme'
+import { EMPHASIZED, GUTTER, MONO_FONT, SIDEBAR_WIDTH, SUN } from '../theme'
 import type { Status } from '../types'
 import { HeliosMark } from './HeliosMark'
 
@@ -52,11 +52,14 @@ function NavEntry({
   item,
   active,
   warnings,
+  worst,
   onSelect,
 }: {
   item: NavItem
   active: boolean
   warnings: number
+  /** The tone of the section's worst check: red beats amber. */
+  worst?: 'warn' | 'bad'
   onSelect: () => void
 }) {
   return (
@@ -85,7 +88,16 @@ function NavEntry({
         {item.label}
       </Typography>
       {warnings > 0 && (
-        <Typography component="span" sx={{ fontSize: '0.6875rem', fontWeight: 600, color: 'state.captivePortal.main' }}>
+        <Typography
+          component="span"
+          role="img"
+          aria-label={`${warnings} avertissement${warnings > 1 ? 's' : ''}`}
+          sx={{
+            fontSize: '0.6875rem',
+            fontWeight: 600,
+            color: worst === 'bad' ? 'state.failed.main' : 'state.captivePortal.main',
+          }}
+        >
           {warnings}
         </Typography>
       )}
@@ -153,6 +165,8 @@ interface Props {
   wsStatus: WsStatus
   /** Open warnings per section, shown as a counter beside its entry. */
   warnings: Partial<Record<NavId, number>>
+  /** The worst tone of each section, which colours its counter. */
+  worst?: Partial<Record<NavId, 'warn' | 'bad'>>
   /** The trust domain identifier, `null` when not known. */
   domainId: string | null
   /** A daemon error, shown above the view until it clears. */
@@ -168,6 +182,7 @@ export function AppShell({
   status,
   wsStatus,
   warnings,
+  worst = {},
   domainId,
   error,
   headerActions,
@@ -206,6 +221,7 @@ export function AppShell({
             item={item}
             active={item.id === nav}
             warnings={warnings[item.id] ?? 0}
+            worst={worst[item.id]}
             onSelect={() => onNav(item.id)}
           />
         ))}
@@ -221,7 +237,7 @@ export function AppShell({
             borderTop: '1px solid',
             borderColor: 'nav.divider',
             color: 'nav.footer',
-            fontFamily: 'monospace',
+            fontFamily: MONO_FONT,
             fontSize: '0.75rem',
             lineHeight: 1.9,
           }}

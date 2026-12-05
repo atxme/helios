@@ -12,6 +12,7 @@ import { memo, useMemo } from 'react'
 import { SectionCard } from '../components/SectionCard'
 import type { NavId } from '../navigation'
 import { formatAge, formatBytes } from '../format'
+import { MONO_FONT } from '../theme'
 import type { PeerSummary } from '../types'
 import { isConnected } from './checks'
 
@@ -32,7 +33,7 @@ const PeerRow = memo(function PeerRow({ peer }: { peer: PeerSummary }) {
   return (
     <TableRow>
       <TableCell sx={{ fontWeight: 600 }}>{peer.name}</TableCell>
-      <TableCell sx={{ fontFamily: 'monospace' }}>{peer.address}</TableCell>
+      <TableCell sx={{ fontFamily: MONO_FONT }}>{peer.address}</TableCell>
       <TableCell sx={{ color: pq ? 'tertiary.main' : undefined, fontWeight: pq ? 600 : undefined }}>
         {modeLabel(peer)}
       </TableCell>
@@ -43,8 +44,14 @@ const PeerRow = memo(function PeerRow({ peer }: { peer: PeerSummary }) {
           </Box>
         </Tooltip>
       </TableCell>
-      <TableCell sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-        {`${formatBytes(peer.rx_bytes)} / ${formatBytes(peer.tx_bytes)}`}
+      <TableCell sx={{ fontFamily: MONO_FONT, whiteSpace: 'nowrap' }}>
+        <Box component="span" sx={{ color: 'traffic.rx' }}>
+          {formatBytes(peer.rx_bytes)}
+        </Box>
+        {' / '}
+        <Box component="span" sx={{ color: 'traffic.tx' }}>
+          {formatBytes(peer.tx_bytes)}
+        </Box>
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
         {peer.last_handshake_age_seconds === null ? '—' : formatAge(peer.last_handshake_age_seconds)}
@@ -67,7 +74,15 @@ export function ConnectedPeersCard({ peers, staleAfterSeconds, onNavigate }: Pro
     <SectionCard
       title={`Pairs connectés · ${connected.length} / ${peers.length}`}
       action={
-        <ButtonBase onClick={() => onNavigate('peers')} sx={{ color: 'primary.main', fontWeight: 600, fontSize: '0.8125rem' }}>
+        <ButtonBase
+          onClick={() => onNavigate('peers')}
+          sx={{
+            color: 'primary.main',
+            fontWeight: 600,
+            fontSize: '0.8125rem',
+            '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'nav.accent', outlineOffset: -2 },
+          }}
+        >
           Tous les pairs
         </ButtonBase>
       }

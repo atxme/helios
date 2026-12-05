@@ -6,6 +6,7 @@ import { memo } from 'react'
 import { SectionCard } from '../components/SectionCard'
 import { formatBps } from '../format'
 import { MAX_TELEMETRY } from '../hooks/useHelios'
+import { MONO_FONT } from '../theme'
 import type { TelemetrySample } from '../types'
 
 const VIEW_WIDTH = 600
@@ -35,7 +36,7 @@ function curve(values: number[], max: number): string {
 function Figure({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <Box>
-      <Typography sx={{ fontFamily: 'monospace', fontSize: '1.125rem', fontWeight: 600, color }}>{value}</Typography>
+      <Typography sx={{ fontFamily: MONO_FONT, fontSize: '1.125rem', fontWeight: 600, color }}>{value}</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {label}
       </Typography>
@@ -90,6 +91,7 @@ export const ThroughputCard = memo(function ThroughputCard({ telemetry }: Props)
             fill="none"
             strokeWidth="2.2"
             strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
             style={{ stroke: theme.vars.palette.traffic.rx }}
           />
           <polyline
@@ -97,6 +99,7 @@ export const ThroughputCard = memo(function ThroughputCard({ telemetry }: Props)
             fill="none"
             strokeWidth="2.2"
             strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
             style={{ stroke: theme.vars.palette.traffic.tx }}
           />
         </Box>

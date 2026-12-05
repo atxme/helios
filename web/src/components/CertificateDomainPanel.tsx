@@ -13,6 +13,7 @@ import { DataRow } from './DataRow'
 import { GatewayIdentityActions } from './GatewayIdentityActions'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
+import { MONO_FONT } from '../theme'
 
 /**
  * The certificate lifecycle, as the operator of a gateway reads it (ADR-008).
@@ -298,7 +299,7 @@ function PeerRow({ peer, now }: { peer: PeerCertificateView; now: number }) {
         <Typography sx={{ fontWeight: 600, minWidth: 0 }}>{peer.name}</Typography>
         <Tooltip title={peer.wg_public_key}>
           <Typography
-            sx={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'text.secondary' }}
+            sx={{ fontFamily: MONO_FONT, fontSize: '0.75rem', color: 'text.secondary' }}
           >
             {shortKey(peer.wg_public_key)}
           </Typography>
