@@ -352,25 +352,6 @@ impl NegotiationHandler for GatewayHandler {
             baseline_static_psk.as_ref().map(SecretString::expose)
         };
 
-        // Read **before** the candidate is posed, because the commit compares
-        // against it. Reading it after would let the very handshake the
-        // attacker is trying to skip count as the proof.
-        let handshake_before_install =
-            match self.observe_handshake(&request.client_wg_public_key).await {
-                Ok(observed) => observed,
-                Err(error) => {
-                    tracing::warn!(
-                        %transaction,
-                        peer = %peer_key,
-                        "key negotiation refused: the data plane could not be read before posing \
-                         the candidate PSK, so no commit could be proven afterwards"
-                    );
-                    self.abandon(request.transaction_id, &request.client_wg_public_key)
-                        .await;
-                    return Err(error);
-                }
-            };
-
         let gateway_nonce = match random_nonce() {
             Ok(nonce) => nonce,
             Err(_) => {
@@ -413,14 +394,18 @@ impl NegotiationHandler for GatewayHandler {
             }
         };
 
-        let transaction_record = Transaction {
-            public_key: admitted_public_key.clone(),
-            address: address.clone(),
-            client_pq_public_key: authenticated.certificate.ml_dsa_87_public_key.clone(),
-            mode: request.mode,
-            server_challenge: request.server_challenge,
+        let client_pq_public_key = authenticated.certificate.ml_dsa_87_public_key.clone();
+        let (mode, server_challenge) = (request.mode, request.server_challenge);
+        let record_key = admitted_public_key.clone();
+        let record_address = address.clone();
+        let transaction_record = move |handshake_at_pose| Transaction {
+            public_key: record_key,
+            address: record_address,
+            client_pq_public_key,
+            mode,
+            server_challenge,
             generation,
-            handshake_before_install,
+            handshake_at_pose,
         };
         let learned_static_psk =
             if request.mode == ProtectionMode::StaticPsk && current_matches_static_request {
@@ -432,6 +417,7 @@ impl NegotiationHandler for GatewayHandler {
             .install_candidate(
                 request.transaction_id,
                 &admitted_public_key,
+                &address,
                 generation,
                 material.psk,
                 learned_static_psk,
@@ -496,7 +482,7 @@ impl NegotiationHandler for GatewayHandler {
                     transaction.public_key.clone(),
                     transaction.mode,
                     transaction.server_challenge,
-                    transaction.handshake_before_install,
+                    transaction.handshake_at_pose,
                     transaction.generation,
                 )
             })
@@ -525,7 +511,10 @@ impl NegotiationHandler for GatewayHandler {
         // since a slot filled on one side only fails every handshake.
         //
         // The client is told to confirm *after* it observes a handshake, so
-        // by the time this runs the data plane has the evidence. Comparing
+        // by the time this runs the data plane has the evidence. The
+        // reference was read once the candidate was posed and before the
+        // client was answered, so a strictly later value can only come from
+        // a handshake made with the candidate. Comparing
         // raw observations rather than clocks keeps the check independent of
         // system time: only the backend's own notion of "later" matters.
         let after = self.observe_handshake(&public_key).await?;

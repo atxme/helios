@@ -28,7 +28,7 @@ fn revocation_at_max_keeps_a_terminal_slot_and_clears_reservation() {
             mode: ProtectionMode::MlKem,
             server_challenge: [0; SERVER_CHALLENGE_LEN],
             generation: MAX_GENERATION,
-            handshake_before_install: None,
+            handshake_at_pose: None,
         },
     );
     state.peers.insert(CLIENT_KEY.into());

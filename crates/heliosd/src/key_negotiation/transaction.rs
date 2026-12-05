@@ -14,16 +14,22 @@ pub(super) struct Transaction {
     /// generation no longer matches is a no-op, because something newer has
     /// happened to that peer in the meantime.
     pub(super) generation: u64,
-    /// Last handshake the data plane reported **immediately before** the
-    /// candidate PSK was posed.
+    /// Last handshake the data plane reported once the candidate PSK had
+    /// taken effect, read before the client is answered.
     ///
-    /// The commit demands a strictly later value. This is the only thing in
+    /// The commit demands a strictly later value. Reading it after the pose
+    /// is what makes that value proof of the candidate: WireGuard mixes the
+    /// configured PSK into every handshake, so once the candidate is in the
+    /// slot no handshake can complete with the previous PSK, and the client
+    /// cannot handshake with the candidate before it is answered. A
+    /// reference read earlier left a window in which a routine handshake
+    /// with the previous PSK passed for that proof (ETAT-03). This is the only thing in
     /// the protocol that proves the peer holds the WireGuard private key: the
     /// QUIC and ML-DSA layers prove possession of the TLS and PQ identities,
     /// which are three separate keys. Without it, an attacker holding a
     /// stolen client identity — but not its WireGuard key — can have the
     /// gateway install a PSK of their choosing and cut the real client off.
-    pub(super) handshake_before_install: Option<std::time::SystemTime>,
+    pub(super) handshake_at_pose: Option<std::time::SystemTime>,
 }
 
 /// What the gateway currently holds in a peer's WireGuard PSK slot.
@@ -589,21 +595,27 @@ impl GatewayHandler {
 
     /// Installs a prepared candidate only while the reservation still owns it.
     ///
-    /// The ownership check, backend write, static-PSK cache learning and the
-    /// `active` insertion are one serialized operation. Connection
+    /// The ownership check, backend write, reference handshake read,
+    /// static-PSK cache learning and the `active` insertion are one
+    /// serialized operation. Connection
     /// cancellation can roll the reservation back while material is being
     /// derived; without this final check that cancelled task would resume,
     /// install its candidate, and record a transaction for a slot it no
     /// longer owned. Learning the cache here also prevents a delayed writer
     /// from restoring a baseline after admission revocation.
+    ///
+    /// The transaction record is built from the handshake read after the
+    /// pose, so it cannot exist without that reference.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn install_candidate(
         &self,
         transaction_id: [u8; 16],
         public_key: &str,
+        address: &str,
         generation: u64,
         psk: Option<SecretString>,
         learned_static_psk: Option<SecretString>,
-        transaction: Transaction,
+        record: impl FnOnce(Option<std::time::SystemTime>) -> Transaction,
     ) -> Result<(), PublicError> {
         let mut state = self.transactions.lock().await;
         self.settle_admission(&mut state, public_key).await?;
@@ -637,15 +649,33 @@ impl GatewayHandler {
         // Keep the state lock across the backend write. `release`, rollback,
         // reclamation and another preparation all use the same lock, so none
         // can observe ownership and then act on a different physical slot.
-        self.install(public_key.to_string(), transaction.address.clone(), psk)
+        self.install(public_key.to_string(), address.to_string(), psk)
             .await?;
+        // The candidate is in the slot and the client has not been answered:
+        // every handshake reported from here on was made with the candidate.
+        // A read that fails leaves nothing to compare against, so the
+        // caller's rollback undoes the pose.
+        let handshake_at_pose = match self.observe_handshake(public_key).await {
+            Ok(observed) => observed,
+            Err(error) => {
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    "key negotiation refused: the data plane could not be read after posing \
+                     the candidate PSK, so no commit could be proven"
+                );
+                return Err(error);
+            }
+        };
         if let Some(static_psk) = learned_static_psk {
             self.static_psks
                 .write()
                 .await
                 .insert(public_key.to_string(), static_psk);
         }
-        state.active.insert(transaction_id, transaction);
+        state
+            .active
+            .insert(transaction_id, record(handshake_at_pose));
         Ok(())
     }
 

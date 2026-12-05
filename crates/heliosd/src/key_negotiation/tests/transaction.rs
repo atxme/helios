@@ -260,6 +260,36 @@ async fn a_handshake_with_the_previous_psk_before_the_pose_is_not_proof() {
     );
 }
 
+/// The reference handshake is read once the candidate is posed. A backend
+/// that cannot be read then leaves nothing to prove a commit against, so the
+/// pose is undone before the client is ever answered.
+#[tokio::test]
+async fn an_unreadable_data_plane_after_the_pose_rolls_the_candidate_back() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    plane.fail_observations().await;
+
+    let refusal = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([42; 16], &fixture),
+        )
+        .await;
+
+    assert!(matches!(refusal, Err(PublicError::Internal)));
+    let writes = plane.writes().await;
+    assert_eq!(writes.len(), 2, "candidate posed, then restored");
+    assert!(writes[0]
+        .as_deref()
+        .is_some_and(|candidate| candidate != previous_psk));
+    assert_eq!(writes[1], Some(previous_psk));
+    let mut state = handler.transactions.lock().await;
+    assert!(state.active.is_empty());
+    assert!(matches!(&state.slot(CLIENT_KEY).state, SlotState::Empty));
+}
+
 #[tokio::test]
 async fn a_committed_static_psk_is_configuration_not_an_owned_slot() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
@@ -739,17 +769,18 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
         .install_candidate(
             transaction_id,
             CLIENT_KEY,
+            "100.64.1.2/32",
             generation,
             Some(SecretString::new(candidate)),
             None,
-            Transaction {
+            |handshake_at_pose| Transaction {
                 public_key: CLIENT_KEY.into(),
                 address: "100.64.1.2/32".into(),
                 client_pq_public_key: fixture.client_certificate.ml_dsa_87_public_key.clone(),
                 mode: ProtectionMode::MlKem,
                 server_challenge: TEST_CHALLENGE,
                 generation,
-                handshake_before_install: None,
+                handshake_at_pose,
             },
         )
         .await;
