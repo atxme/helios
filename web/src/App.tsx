@@ -1,10 +1,12 @@
 import LinearProgress from '@mui/material/LinearProgress'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { AppShell } from './components/AppShell'
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary'
 import { TunnelControls } from './components/TunnelControls'
 import { useGatewayFacts } from './hooks/useGatewayFacts'
 import { useHashNav } from './hooks/useHashNav'
 import { useHelios } from './hooks/useHelios'
+import { useSecondTick } from './hooks/useSecondTick'
 import { buildChecks, warningsBySection } from './overview/checks'
 import { OverviewView } from './views/Overview'
 
@@ -25,6 +27,9 @@ export default function App() {
   const helios = useHelios()
   const facts = useGatewayFacts()
 
+  // The checks are built once here and read by the overview and the network
+  // view alike; the uptime they show ticks while the tunnel is up.
+  useSecondTick(helios.tunnelUpSince !== null)
   const tunnelUpSeconds = helios.tunnelUpSince
     ? Math.floor((Date.now() - helios.tunnelUpSince.getTime()) / 1000)
     : null
@@ -36,6 +41,8 @@ export default function App() {
     health: facts.health,
     network: facts.network,
   })
+  // The time of the last change in what the checks read, not of this render.
+  const checkedAt = useMemo(() => new Date(), [helios.status, facts])
 
   return (
     <AppShell
@@ -60,33 +67,37 @@ export default function App() {
       {nav === 'overview' && (
         <OverviewView
           status={helios.status}
-          facts={facts}
+          checks={checks}
+          checkedAt={checkedAt}
           telemetry={helios.telemetry}
-          tunnelUpSince={helios.tunnelUpSince}
           onNavigate={setNav}
         />
       )}
-      <Suspense fallback={<LinearProgress />}>
-        {nav === 'peers' && (
-          <ClientsView
-            status={helios.status}
-            refresh={helios.refresh}
-            admitOpen={admitOpen}
-            onAdmitOpenChange={setAdmitOpen}
-          />
-        )}
-        {nav === 'pq' && <PqView status={helios.status} />}
-        {nav === 'pki' && <PkiView status={helios.status} />}
-        {nav === 'network' && (
-          <NetworkView
-            status={helios.status}
-            facts={facts}
-            currentState={helios.currentState}
-            onSplitTunnelChange={helios.updateSplitTunnel}
-          />
-        )}
-        {nav === 'system' && <SystemView status={helios.status} events={helios.events} />}
-      </Suspense>
+      {/* Keyed by section: a reload failure on one view does not outlive a click on another. */}
+      <ChunkErrorBoundary key={nav}>
+        <Suspense fallback={<LinearProgress />}>
+          {nav === 'peers' && (
+            <ClientsView
+              status={helios.status}
+              refresh={helios.refresh}
+              admitOpen={admitOpen}
+              onAdmitOpenChange={setAdmitOpen}
+            />
+          )}
+          {nav === 'pq' && <PqView status={helios.status} />}
+          {nav === 'pki' && <PkiView status={helios.status} />}
+          {nav === 'network' && (
+            <NetworkView
+              status={helios.status}
+              facts={facts}
+              checks={checks}
+              currentState={helios.currentState}
+              onSplitTunnelChange={helios.updateSplitTunnel}
+            />
+          )}
+          {nav === 'system' && <SystemView status={helios.status} events={helios.events} />}
+        </Suspense>
+      </ChunkErrorBoundary>
     </AppShell>
   )
 }

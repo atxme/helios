@@ -9,6 +9,7 @@
 
 import type { NavId } from '../navigation'
 import { formatDuration } from '../format'
+import { TUNNEL_STATE } from '../state'
 import type {
   CertificateDomain,
   FirewallRules,
@@ -16,6 +17,7 @@ import type {
   NetworkConfigView,
   PeerSummary,
   Status,
+  TunnelState,
 } from '../types'
 
 export type CheckTone = 'ok' | 'warn' | 'bad' | 'pq' | 'unknown'
@@ -59,6 +61,18 @@ export interface Verdict {
 
 const UNAVAILABLE = 'Indisponible'
 
+/**
+ * How each tunnel state reads on the overview. A waiting or stopped gateway is
+ * neutral, not amber or red: an idle box with no peer is the normal case.
+ */
+const TUNNEL_TONE: Record<TunnelState, CheckTone> = {
+  up: 'ok',
+  connecting: 'unknown',
+  down: 'unknown',
+  captive_portal: 'warn',
+  failed: 'bad',
+}
+
 /** The DNS4EU resolvers pushed to the pairs when none is configured. */
 const DNS4EU_DEFAULT = ['86.54.11.100', '86.54.11.200']
 
@@ -87,22 +101,10 @@ function tunnelCheck(status: Status | null, tunnelUpSeconds: number | null): Che
     status === null ? 'Interface WireGuard' : `${status.wg_iface} · UDP ${status.wg_listen_port ?? '—'}`
   const base = { id: 'tunnel' as const, label: 'Tunnel', detail, target: 'network' as const }
   if (status === null) return { ...base, value: UNAVAILABLE, tone: 'unknown' }
-  switch (status.state) {
-    case 'up':
-      return {
-        ...base,
-        value: tunnelUpSeconds ? `Up · ${formatDuration(tunnelUpSeconds)}` : 'Up',
-        tone: 'ok',
-      }
-    case 'connecting':
-      return { ...base, value: 'Connexion', tone: 'warn' }
-    case 'captive_portal':
-      return { ...base, value: 'Portail captif', tone: 'warn' }
-    case 'failed':
-      return { ...base, value: 'Échec', tone: 'bad' }
-    case 'down':
-      return { ...base, value: 'Arrêté', tone: 'bad' }
-  }
+  const { label } = TUNNEL_STATE[status.state]
+  const value =
+    status.state === 'up' && tunnelUpSeconds ? `${label} · ${formatDuration(tunnelUpSeconds)}` : label
+  return { ...base, value, tone: TUNNEL_TONE[status.state] }
 }
 
 function filteringCheck(firewall: FirewallRules | null): Check {
@@ -113,17 +115,28 @@ function filteringCheck(firewall: FirewallRules | null): Check {
   const detail = `nftables · politique ${firewall.default_verdict}`
   if (firewall.dry_run) return { ...base, detail, value: 'Dry-run', tone: 'warn' }
   const rules = countRules(firewall.rules)
-  return { ...base, detail, value: rules === 1 ? '1 règle' : `${rules} règles`, tone: 'ok' }
+  // A default that lets traffic through is a choice the operator should see, not a norm.
+  const tone = firewall.default_verdict === 'accept' ? 'warn' : 'ok'
+  return { ...base, detail, value: rules === 1 ? '1 règle' : `${rules} règles`, tone }
 }
 
 function pqCheck(status: Status | null): Check {
-  const base = { id: 'pq' as const, label: 'Négociation PQ', detail: 'PSK actifs / pairs connectés', target: 'pq' as const }
+  // Plain WireGuard peers are a supported class: they lower the count, never the tone.
+  const base = {
+    id: 'pq' as const,
+    label: 'Négociation PQ',
+    detail: 'Plancher ML-KEM / pairs connectés',
+    target: 'pq' as const,
+  }
   if (status === null) return { ...base, value: UNAVAILABLE, tone: 'unknown' }
   const connected = status.peers.filter(peer => isConnected(peer, status.handshake_stale_after_seconds))
   if (connected.length === 0) return { ...base, value: 'Aucun pair connecté', tone: 'unknown' }
-  const pq = connected.filter(peer => peer.post_quantum).length
-  const value = `${pq} / ${connected.length} ML-KEM`
-  return { ...base, value, tone: pq === connected.length ? 'pq' : 'warn' }
+  const floor = connected.filter(peer => peer.minimum_key_negotiation_mode === 'ml_kem').length
+  return {
+    ...base,
+    value: `${floor} / ${connected.length} ML-KEM`,
+    tone: floor > 0 ? 'pq' : 'unknown',
+  }
 }
 
 function certificatesCheck(domain: CertificateDomain | null): Check {
@@ -206,6 +219,16 @@ export function verdict(status: Status | null, checks: Check[]): Verdict {
   if (warnings === 1) return { label: 'Opérationnel · 1 avertissement', tone: 'warn' }
   if (warnings > 1) return { label: `Opérationnel · ${warnings} avertissements`, tone: 'warn' }
   return { label: 'Opérationnel', tone: 'ok' }
+}
+
+/** The worst tone of each section: red when a control there is red, amber otherwise. */
+export function worstBySection(checks: Check[]): Partial<Record<NavId, 'warn' | 'bad'>> {
+  const worst: Partial<Record<NavId, 'warn' | 'bad'>> = {}
+  for (const check of checks) {
+    if (check.tone === 'bad') worst[check.target] = 'bad'
+    else if (check.tone === 'warn' && worst[check.target] !== 'bad') worst[check.target] = 'warn'
+  }
+  return worst
 }
 
 /** Amber and red controls, counted per section of the navigation. */

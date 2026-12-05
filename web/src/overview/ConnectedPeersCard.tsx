@@ -55,15 +55,17 @@ const PeerRow = memo(function PeerRow({ peer }: { peer: PeerSummary }) {
 
 /** The peers that have handshaked recently, with their negotiation floor and traffic. */
 export function ConnectedPeersCard({ peers, staleAfterSeconds, onNavigate }: Props) {
-  const sorted = useMemo(
-    () => [...peers].sort((a, b) => a.name.localeCompare(b.name, 'fr')),
-    [peers],
+  const connected = useMemo(
+    () =>
+      peers
+        .filter(peer => isConnected(peer, staleAfterSeconds))
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr')),
+    [peers, staleAfterSeconds],
   )
-  const connected = peers.filter(peer => isConnected(peer, staleAfterSeconds)).length
 
   return (
     <SectionCard
-      title={`Pairs connectés · ${connected} / ${peers.length}`}
+      title={`Pairs connectés · ${connected.length} / ${peers.length}`}
       action={
         <ButtonBase onClick={() => onNavigate('peers')} sx={{ color: 'primary.main', fontWeight: 600, fontSize: '0.8125rem' }}>
           Tous les pairs
@@ -75,6 +77,12 @@ export function ConnectedPeersCard({ peers, staleAfterSeconds, onNavigate }: Pro
         <Stack sx={{ px: 2.5, pb: 2.25 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Aucun pair admis
+          </Typography>
+        </Stack>
+      ) : connected.length === 0 ? (
+        <Stack sx={{ px: 2.5, pb: 2.25 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            Aucun pair connecté
           </Typography>
         </Stack>
       ) : (
@@ -91,7 +99,7 @@ export function ConnectedPeersCard({ peers, staleAfterSeconds, onNavigate }: Pro
               </TableRow>
             </TableHead>
             <TableBody>
-              {sorted.map(peer => (
+              {connected.map(peer => (
                 <PeerRow key={peer.public_key} peer={peer} />
               ))}
             </TableBody>

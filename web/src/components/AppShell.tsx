@@ -290,7 +290,7 @@ export function AppShell({
         )}
 
         <Box component="main" sx={{ flex: 1, overflowY: 'auto', px: GUTTER, pb: 6 }}>
-          <Box sx={{ maxWidth: 1180 }}>{children}</Box>
+          {children}
         </Box>
       </Box>
     </Box>

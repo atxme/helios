@@ -6,7 +6,7 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
-import { Globe, Lock, Network as NetworkIcon, Route, Save, Server, ShieldCheck, Terminal, Wifi } from 'lucide-react'
+import { Globe, Lock, Network as NetworkIcon, Route, Save, Server, ShieldAlert, ShieldCheck, Terminal, Wifi } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { DataRow } from '../components/DataRow'
 import { KillSwitchCard } from '../components/KillSwitchCard'
@@ -15,7 +15,7 @@ import { SectionCard } from '../components/SectionCard'
 import type { GatewayFacts } from '../hooks/useGatewayFacts'
 import { describeIpv6 } from '../ipv6'
 import type { Ipv6Kind } from '../ipv6'
-import { buildChecks } from '../overview/checks'
+import type { Check } from '../overview/checks'
 import type { Status, TunnelState } from '../types'
 
 /**
@@ -39,6 +39,8 @@ const IPV6_HINT: Record<Ipv6Kind, string> = {
 interface Props {
   status: Status | null
   facts: GatewayFacts
+  /** Built once by the shell; the DNS and MTU rows are read back from it. */
+  checks: Check[]
   currentState: TunnelState
   onSplitTunnelChange: (cidrs: string[]) => Promise<void>
 }
@@ -110,19 +112,11 @@ function SplitTunnelCard({
   )
 }
 
-export function NetworkView({ status, facts, currentState, onSplitTunnelChange }: Props) {
+export function NetworkView({ status, facts, checks, currentState, onSplitTunnelChange }: Props) {
   const sshCidrs = status?.allow_ssh_from ?? []
   const ipv6 = describeIpv6(status?.ipv6)
-  // The DNS and MTU figures are the overview's own checks: the same rules,
-  // read back rather than computed a second time.
-  const checks = buildChecks({
-    status,
-    tunnelUpSeconds: null,
-    firewall: facts.firewall,
-    domain: facts.domain,
-    health: facts.health,
-    network: facts.network,
-  })
+  const defaultVerdict = facts.firewall?.default_verdict ?? null
+  const dryRun = Boolean(facts.firewall?.dry_run || status?.dry_run)
   const dns = checks.find(check => check.id === 'dns')
   const mtu = checks.find(check => check.id === 'mtu')
 
@@ -145,9 +139,24 @@ export function NetworkView({ status, facts, currentState, onSplitTunnelChange }
               <DataRow
                 icon={Lock}
                 label="Défaut"
-                value="DROP"
-                hint="Architecture fail-closed : rien ne passe sans règle explicite."
+                value={defaultVerdict === null ? 'Indisponible' : defaultVerdict.toUpperCase()}
+                hint={
+                  defaultVerdict === 'drop'
+                    ? 'Architecture fail-closed : rien ne passe sans règle explicite.'
+                    : undefined
+                }
               />
+              {dryRun && (
+                <DataRow
+                  icon={ShieldAlert}
+                  label="Mode"
+                  value={
+                    <Box component="span" sx={{ color: 'state.captivePortal.main', fontWeight: 600 }}>
+                      Dry-run (règles non appliquées)
+                    </Box>
+                  }
+                />
+              )}
             </Box>
           ) : (
             <Skeleton variant="rounded" height={160} />

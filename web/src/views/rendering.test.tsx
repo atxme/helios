@@ -13,6 +13,7 @@ import { PkiView } from './Pki'
 import { NetworkView } from './Network'
 import { PqView } from './Pq'
 import { SystemView } from './System'
+import { buildChecks } from '../overview/checks'
 
 /**
  * Mounts each destination once, against a status shaped exactly like the
@@ -93,6 +94,18 @@ const NETWORK = (overrides: Partial<NetworkConfigView> = {}): NetworkConfigView 
   ...overrides,
 })
 
+/** The checks the shell builds from the same facts, handed to the views that read them. */
+function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Date | null = null) {
+  return buildChecks({
+    status,
+    tunnelUpSeconds: tunnelUpSince ? Math.floor((Date.now() - tunnelUpSince.getTime()) / 1000) : null,
+    firewall: facts.firewall,
+    domain: facts.domain,
+    health: facts.health,
+    network: facts.network,
+  })
+}
+
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -156,9 +169,9 @@ describe('Overview', () => {
       mount(
         <OverviewView
           status={null}
-          facts={FACTS}
+          checks={checksOf(null, FACTS, null)}
+          checkedAt={new Date()}
           telemetry={[]}
-          tunnelUpSince={null}
           onNavigate={vi.fn()}
         />,
       ),
@@ -170,36 +183,39 @@ describe('Overview', () => {
     mount(
       <OverviewView
         status={STATUS}
-        facts={FACTS}
+        checks={checksOf(STATUS, FACTS, new Date(Date.now() - 65_000))}
+        checkedAt={new Date()}
         telemetry={SAMPLES}
-        tunnelUpSince={new Date(Date.now() - 65_000)}
         onNavigate={vi.fn()}
       />,
     )
 
-    expect(screen.getByText('Up · 00:01:05')).toBeTruthy()
+    expect(screen.getByText('Handshake actif · 00:01:05')).toBeTruthy()
     // One peer handshaked 20 s ago, the other 4 000 s ago — only the first is
     // within the daemon's 150 s threshold.
     expect(screen.getByText('Pairs connectés · 1 / 2')).toBeTruthy()
   })
 
-  it('shows a missing traffic counter or handshake as a dash, never as zero', () => {
+  it('shows a missing traffic counter as a dash, never as zero', () => {
     mount(
       <OverviewView
         status={{
           ...STATUS,
-          peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: null })],
+          peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: 20 })],
         }}
-        facts={FACTS}
+        checks={checksOf({
+          ...STATUS,
+          peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: 20 })],
+        }, FACTS, null)}
+        checkedAt={new Date()}
         telemetry={[]}
-        tunnelUpSince={null}
         onNavigate={vi.fn()}
       />,
     )
 
     expect(screen.queryByText('0 o')).toBeNull()
     expect(screen.getByText('— / —')).toBeTruthy()
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1)
   })
 
   it('opens the section of a check when its row is pressed', () => {
@@ -207,9 +223,9 @@ describe('Overview', () => {
     mount(
       <OverviewView
         status={STATUS}
-        facts={FACTS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
         telemetry={[]}
-        tunnelUpSince={null}
         onNavigate={onNavigate}
       />,
     )
@@ -222,9 +238,9 @@ describe('Overview', () => {
     mount(
       <OverviewView
         status={STATUS}
-        facts={FACTS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
         telemetry={[]}
-        tunnelUpSince={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -235,9 +251,9 @@ describe('Overview', () => {
     const { unmount } = mount(
       <OverviewView
         status={STATUS}
-        facts={FACTS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
         telemetry={SAMPLES.slice(0, 3)}
-        tunnelUpSince={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -247,9 +263,9 @@ describe('Overview', () => {
     mount(
       <OverviewView
         status={STATUS}
-        facts={FACTS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
         telemetry={Array.from({ length: MAX_TELEMETRY }, () => SAMPLES[0])}
-        tunnelUpSince={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -260,9 +276,9 @@ describe('Overview', () => {
     const { container } = mount(
       <OverviewView
         status={STATUS}
-        facts={FACTS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
         telemetry={SAMPLES}
-        tunnelUpSince={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -456,16 +472,61 @@ describe('Réseau et filtrage', () => {
   const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
 
   it('reports the kill-switch as a consequence of the tunnel state', () => {
-    mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.getByText('Kill-switch levé')).toBeTruthy()
 
     cleanup()
-    mount(<NetworkView status={STATUS} facts={FACTS} currentState="failed" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="failed" onSplitTunnelChange={noop} />)
     expect(screen.getByText('Kill-switch engagé')).toBeTruthy()
   })
 
+  it('shows the default verdict the firewall applies, not a fixed claim', () => {
+    const dropFacts: GatewayFacts = {
+      ...FACTS,
+      firewall: { rules: '', default_verdict: 'drop', dry_run: false },
+    }
+    mount(<NetworkView status={STATUS} facts={dropFacts} checks={checksOf(STATUS, dropFacts)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('DROP')).toBeTruthy()
+    expect(document.body.innerHTML).toContain('fail-closed')
+    expect(screen.queryByText('Mode')).toBeNull()
+  })
+
+  it('drops the fail-closed claim when the default verdict is accept', () => {
+    const acceptFacts: GatewayFacts = {
+      ...FACTS,
+      firewall: { rules: '', default_verdict: 'accept', dry_run: false },
+    }
+    mount(<NetworkView status={STATUS} facts={acceptFacts} checks={checksOf(STATUS, acceptFacts)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('ACCEPT')).toBeTruthy()
+    expect(screen.queryByText('DROP')).toBeNull()
+    expect(document.body.innerHTML).not.toContain('fail-closed')
+  })
+
+  it('says when the rules are only simulated, in the policy card', () => {
+    const dryFacts: GatewayFacts = {
+      ...FACTS,
+      firewall: { rules: '', default_verdict: 'drop', dry_run: true },
+    }
+    mount(<NetworkView status={STATUS} facts={dryFacts} checks={checksOf(STATUS, dryFacts)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('Mode')).toBeTruthy()
+    expect(screen.getByText('Dry-run (règles non appliquées)')).toBeTruthy()
+  })
+
+  it('reads the gateway dry-run flag as well as the firewall one', () => {
+    mount(
+      <NetworkView
+        status={{ ...STATUS, dry_run: true }}
+        facts={FACTS}
+        checks={checksOf({ ...STATUS, dry_run: true }, FACTS)}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+    expect(screen.getByText('Dry-run (règles non appliquées)')).toBeTruthy()
+  })
+
   it('no longer offers a firewall editor that applies nothing', () => {
-    mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.queryByText(/Transmettre/)).toBeNull()
   })
 
@@ -474,6 +535,7 @@ describe('Réseau et filtrage', () => {
       <NetworkView
         status={STATUS}
         facts={{ ...FACTS, network: NETWORK({ client_dns: null }) }}
+        checks={checksOf(STATUS, { ...FACTS, network: NETWORK({ client_dns: null }) })}
         currentState="up"
         onSplitTunnelChange={noop}
       />,
@@ -484,7 +546,7 @@ describe('Réseau et filtrage', () => {
   })
 
   it('reads the DNS and MTU card as unavailable before the facts arrive', () => {
-    mount(<NetworkView status={null} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={null} facts={FACTS} checks={checksOf(null, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
 
     expect(screen.getByText('DNS et MTU')).toBeTruthy()
     expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
@@ -492,12 +554,12 @@ describe('Réseau et filtrage', () => {
 
   it('survives a status and facts the daemon has not sent yet', () => {
     expect(() =>
-      mount(<NetworkView status={null} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />),
+      mount(<NetworkView status={null} facts={FACTS} checks={checksOf(null, FACTS)} currentState="up" onSplitTunnelChange={noop} />),
     ).not.toThrow()
   })
 
   it('says discreetly that IPv6 is not configured, and raises no warning', () => {
-    mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
 
     expect(screen.getByText('IPv6 tunnel')).toBeTruthy()
     expect(screen.getByText('non configurée')).toBeTruthy()
@@ -505,7 +567,7 @@ describe('Réseau et filtrage', () => {
   })
 
   it('reports an installed IPv6 tunnel', () => {
-    mount(<NetworkView status={{ ...STATUS, ipv6: 'installed' }} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={{ ...STATUS, ipv6: 'installed' }} facts={FACTS} checks={checksOf({ ...STATUS, ipv6: 'installed' }, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
 
     expect(screen.getByText('installée')).toBeTruthy()
     expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
@@ -519,6 +581,10 @@ describe('Réseau et filtrage', () => {
           ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
         }}
         facts={FACTS}
+        checks={checksOf({
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
+        }, FACTS)}
         currentState="up"
         onSplitTunnelChange={noop}
       />,
@@ -530,7 +596,7 @@ describe('Réseau et filtrage', () => {
   })
 
   it('offers an IPv6 example in the split-tunnel editor', () => {
-    mount(<NetworkView status={{ ...STATUS, split_tunnel_cidrs: [] }} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    mount(<NetworkView status={{ ...STATUS, split_tunnel_cidrs: [] }} facts={FACTS} checks={checksOf({ ...STATUS, split_tunnel_cidrs: [] }, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
 
     const editor = screen.getByPlaceholderText(/10\.0\.0\.0\/8/)
     expect(editor.getAttribute('placeholder')).toBe('10.0.0.0/8\n192.168.0.0/16\nfd12:3456:789a::/48')
@@ -543,7 +609,7 @@ describe('Réseau et filtrage', () => {
     )
 
     for (const cidr of ['10.0.0.0/33', 'fd12:3456:789a::/129']) {
-      mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={onSplitTunnelChange} />)
+      mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={onSplitTunnelChange} />)
       fireEvent.change(screen.getByDisplayValue('10.0.0.0/8'), { target: { value: cidr } })
       fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
       await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Échec de la mise à jour.'))
@@ -562,6 +628,10 @@ describe('Réseau et filtrage', () => {
           ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
         }}
         facts={FACTS}
+        checks={checksOf({
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
+        }, FACTS)}
         currentState="up"
         onSplitTunnelChange={noop}
       />,

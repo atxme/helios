@@ -14,6 +14,7 @@ import {
   isConnected,
   verdict,
   warningsBySection,
+  worstBySection,
   type Check,
   type CheckInput,
 } from './checks'
@@ -192,11 +193,11 @@ describe('overview checks', () => {
   it('says Arrêté when the tunnel is down', () => {
     const input = healthy({ status: status({ state: 'down' }) })
     const checks = buildChecks(input)
-    expect(find(checks, 'tunnel')).toMatchObject({ value: 'Arrêté', tone: 'bad', target: 'network' })
+    expect(find(checks, 'tunnel')).toMatchObject({ value: 'Hors ligne', tone: 'unknown', target: 'network' })
     expect(verdict(input.status, checks)).toEqual({ label: 'Arrêté', tone: 'bad' })
   })
 
-  it('counts PQ only among connected peers', () => {
+  it('counts ML-KEM floors only among connected peers', () => {
     const threshold = 180
     const input = healthy({
       status: status({
@@ -211,21 +212,35 @@ describe('overview checks', () => {
     expect(find(buildChecks(input), 'pq')).toMatchObject({
       value: '2 / 2 ML-KEM',
       tone: 'pq',
-      detail: 'PSK actifs / pairs connectés',
+      detail: 'Plancher ML-KEM / pairs connectés',
       target: 'pq',
     })
+  })
 
-    const mixed = healthy({
+  it('does not count a static PSK peer as ML-KEM, even when it is post-quantum', () => {
+    const input = healthy({
       status: status({
-        handshake_stale_after_seconds: threshold,
+        handshake_stale_after_seconds: 180,
         peers: [
-          peer({ name: 'a', post_quantum: true, last_handshake_age_seconds: 10 }),
-          peer({ name: 'b', post_quantum: false, last_handshake_age_seconds: 20 }),
-          peer({ name: 'c', post_quantum: true, last_handshake_age_seconds: 500 }),
+          peer({ name: 'a', minimum_key_negotiation_mode: 'ml_kem', last_handshake_age_seconds: 10 }),
+          peer({ name: 'b', minimum_key_negotiation_mode: 'static_psk', post_quantum: true, last_handshake_age_seconds: 20 }),
+          peer({ name: 'c', minimum_key_negotiation_mode: 'ml_kem', last_handshake_age_seconds: 500 }),
         ],
       }),
     })
-    expect(find(buildChecks(mixed), 'pq')).toMatchObject({ value: '1 / 2 ML-KEM', tone: 'warn' })
+    expect(find(buildChecks(input), 'pq')).toMatchObject({ value: '1 / 2 ML-KEM', tone: 'pq' })
+  })
+
+  it('treats plain WireGuard peers as a supported class, never as a warning', () => {
+    const input = healthy({
+      status: status({
+        handshake_stale_after_seconds: 180,
+        peers: [peer({ name: 'a', minimum_key_negotiation_mode: null, post_quantum: false, last_handshake_age_seconds: 10 })],
+      }),
+    })
+    const pq = find(buildChecks(input), 'pq')
+    expect(pq).toMatchObject({ value: '0 / 1 ML-KEM', tone: 'unknown' })
+    expect(pq.tone).not.toBe('warn')
   })
 
   it('reports no PQ peer when none is connected', () => {
@@ -266,14 +281,14 @@ describe('overview checks', () => {
   it('reads the tunnel uptime and falls back to Up when it is unknown', () => {
     const timed = buildChecks(healthy({ tunnelUpSeconds: 3723 }))
     expect(find(timed, 'tunnel')).toMatchObject({
-      value: 'Up · 01:02:03',
+      value: 'Handshake actif · 01:02:03',
       tone: 'ok',
       detail: 'wg0 · UDP 51820',
     })
 
     for (const tunnelUpSeconds of [null, 0]) {
       const checks = buildChecks(healthy({ tunnelUpSeconds }))
-      expect(find(checks, 'tunnel').value).toBe('Up')
+      expect(find(checks, 'tunnel').value).toBe('Handshake actif')
     }
   })
 
@@ -284,7 +299,7 @@ describe('overview checks', () => {
 
   it('names the tunnel states the daemon reports', () => {
     const cases: Array<[Status['state'], string, string]> = [
-      ['connecting', 'Connexion', 'warn'],
+      ['connecting', 'En attente de pair', 'unknown'],
       ['captive_portal', 'Portail captif', 'warn'],
       ['failed', 'Échec', 'bad'],
     ]
@@ -292,6 +307,29 @@ describe('overview checks', () => {
       const checks = buildChecks(healthy({ status: status({ state }) }))
       expect(find(checks, 'tunnel')).toMatchObject({ value, tone })
     }
+  })
+
+  it('reads the tunnel state with the wording of the controls, and a waiting gateway as neutral', () => {
+    const cases: Array<[Status['state'], string, string]> = [
+      ['up', 'Handshake actif', 'ok'],
+      ['connecting', 'En attente de pair', 'unknown'],
+      ['down', 'Hors ligne', 'unknown'],
+      ['captive_portal', 'Portail captif', 'warn'],
+      ['failed', 'Échec', 'bad'],
+    ]
+    for (const [state, value, tone] of cases) {
+      const checks = buildChecks(healthy({ status: status({ state }) }))
+      expect(find(checks, 'tunnel')).toMatchObject({ value: state === 'up' ? 'Handshake actif · 01:02:03' : value, tone })
+    }
+  })
+
+  it('shows an accept default as amber, whatever the rules say', () => {
+    const accept = buildChecks(healthy({ firewall: firewall({ default_verdict: 'accept' }) }))
+    expect(find(accept, 'filtering')).toMatchObject({
+      value: '2 règles',
+      tone: 'warn',
+      detail: 'nftables · politique accept',
+    })
   })
 
   it('shows dry-run filtering as amber and counts the rules otherwise', () => {
@@ -377,7 +415,7 @@ describe('overview checks', () => {
     const checks = buildChecks(healthy({ network: null, health: null }))
     expect(find(checks, 'tpm')).toMatchObject({ value: 'Indisponible', tone: 'unknown' })
     expect(find(checks, 'dns')).toMatchObject({ value: 'Indisponible', tone: 'unknown', detail: 'Résolveur poussé aux pairs' })
-    expect(find(checks, 'tunnel')).toMatchObject({ value: 'Up · 01:02:03', tone: 'ok' })
+    expect(find(checks, 'tunnel')).toMatchObject({ value: 'Handshake actif · 01:02:03', tone: 'ok' })
     expect(find(checks, 'mtu').tone).toBe('ok')
   })
 
@@ -409,5 +447,16 @@ describe('overview checks', () => {
       }),
     )
     expect(warningsBySection(checks)).toEqual({ pki: 1, system: 1 })
+  })
+
+  it('tells a failed section from a warned one', () => {
+    const checks = buildChecks(
+      healthy({
+        domain: domain({ ca_transition_pending: true }),
+        health: health({ tpm: { kind: 'resealed', preserved_vaults: false } }),
+      }),
+    )
+    expect(worstBySection(checks)).toEqual({ pki: 'warn', system: 'bad' })
+    expect(worstBySection(buildChecks(healthy()))).toEqual({})
   })
 })

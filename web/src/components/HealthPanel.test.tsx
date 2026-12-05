@@ -40,6 +40,12 @@ function renderPanel() {
   )
 }
 
+/** Simulates a tab being hidden or shown, the way the browser reports it. */
+function setVisibility(state: 'visible' | 'hidden') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
 describe('HealthPanel polling', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -49,6 +55,37 @@ describe('HealthPanel polling', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
+    setVisibility('visible')
+  })
+
+  it('does not poll while the page is hidden, and reads again at once when shown', async () => {
+    fetchHealth.mockResolvedValue(HEALTH)
+    renderPanel()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(fetchHealth).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(fetchHealth).toHaveBeenCalledTimes(1)
+
+    setVisibility('visible')
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(fetchHealth).toHaveBeenCalledTimes(2)
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(fetchHealth).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not schedule a read when a request returns while the page is hidden', async () => {
+    let answer: (health: Health) => void = () => {}
+    fetchHealth.mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+    fetchHealth.mockResolvedValue(HEALTH)
+    renderPanel()
+
+    setVisibility('hidden')
+    await act(async () => answer(HEALTH))
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(fetchHealth).toHaveBeenCalledTimes(1)
   })
 
   it('clears the error once the daemon answers again', async () => {
