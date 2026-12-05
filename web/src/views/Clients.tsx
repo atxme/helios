@@ -21,8 +21,8 @@ import { SectionCard } from '../components/SectionCard'
 import { formatAge, formatBytes, shortKey } from '../format'
 import { describeIpv6 } from '../ipv6'
 import { isConnected } from '../overview/checks'
-import type { PeerSummary, ProtectionMode, Status } from '../types'
 import { MONO_FONT } from '../theme'
+import type { PeerSummary, ProtectionMode, Status } from '../types'
 
 /**
  * Who is connected, and what it took to let them in.

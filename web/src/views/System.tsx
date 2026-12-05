@@ -14,8 +14,8 @@ import { EventLog } from '../components/EventLog'
 import type { TimestampedEvent } from '../components/EventLog'
 import { KnownLimit } from '../components/KnownLimit'
 import { SectionCard } from '../components/SectionCard'
-import type { FinalizedRelease, Status, UpdateStatus } from '../types'
 import { MONO_FONT } from '../theme'
+import type { FinalizedRelease, Status, UpdateStatus } from '../types'
 
 /**
  * The box and the daemon: its health, its configuration, the signed update

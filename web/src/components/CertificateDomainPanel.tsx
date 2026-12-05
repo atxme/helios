@@ -8,12 +8,12 @@ import { BadgeCheck, CalendarClock, Fingerprint, KeyRound, Users } from 'lucide-
 import { useEffect, useState } from 'react'
 import { fetchCertificateDomain } from '../api'
 import { shortKey } from '../format'
+import { MONO_FONT } from '../theme'
 import type { CertificateDomain, CertificatePhase, PeerCertificateView } from '../types'
 import { DataRow } from './DataRow'
 import { GatewayIdentityActions } from './GatewayIdentityActions'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
-import { MONO_FONT } from '../theme'
 
 /**
  * The certificate lifecycle, as the operator of a gateway reads it (ADR-008).

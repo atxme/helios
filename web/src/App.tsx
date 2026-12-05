@@ -6,7 +6,6 @@ import { TunnelControls } from './components/TunnelControls'
 import { useGatewayFacts } from './hooks/useGatewayFacts'
 import { useHashNav } from './hooks/useHashNav'
 import { useHelios } from './hooks/useHelios'
-import { useSecondTick } from './hooks/useSecondTick'
 import { buildChecks, warningsBySection, worstBySection } from './overview/checks'
 import { OverviewView } from './views/Overview'
 
@@ -27,20 +26,23 @@ export default function App() {
   const helios = useHelios()
   const facts = useGatewayFacts()
 
-  // The checks are built once here and read by the overview and the network
-  // view alike; the uptime they show ticks while the tunnel is up.
-  useSecondTick(helios.tunnelUpSince !== null)
-  const tunnelUpSeconds = helios.tunnelUpSince
-    ? Math.floor((Date.now() - helios.tunnelUpSince.getTime()) / 1000)
-    : null
-  const checks = buildChecks({
-    status: helios.status,
-    tunnelUpSeconds,
-    firewall: facts.firewall,
-    domain: facts.domain,
-    health: facts.health,
-    network: facts.network,
-  })
+  // Built once per change of status or facts, and read by the shell, the
+  // overview and the network view alike. The uptime is not in here: the one
+  // view that shows it draws its own tick, so nothing else re-renders each second.
+  const checks = useMemo(
+    () =>
+      buildChecks({
+        status: helios.status,
+        tunnelUpSeconds: null,
+        firewall: facts.firewall,
+        domain: facts.domain,
+        health: facts.health,
+        network: facts.network,
+      }),
+    [helios.status, facts],
+  )
+  const warnings = useMemo(() => warningsBySection(checks), [checks])
+  const worst = useMemo(() => worstBySection(checks), [checks])
   // The time of the last change in what the checks read, not of this render.
   const checkedAt = useMemo(() => new Date(), [helios.status, facts])
 
@@ -50,8 +52,8 @@ export default function App() {
       onNav={setNav}
       status={helios.status}
       wsStatus={helios.wsStatus}
-      warnings={warningsBySection(checks)}
-      worst={worstBySection(checks)}
+      warnings={warnings}
+      worst={worst}
       domainId={facts.domain?.trust_domain_id ?? null}
       error={helios.error}
       headerActions={
@@ -70,6 +72,7 @@ export default function App() {
           status={helios.status}
           checks={checks}
           checkedAt={checkedAt}
+          tunnelUpSince={helios.tunnelUpSince}
           telemetry={helios.telemetry}
           onNavigate={setNav}
         />

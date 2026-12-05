@@ -1,9 +1,9 @@
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
+import { MONO_FONT } from '../theme'
 import type { DisplayEvent } from '../types'
 import { TUNNEL_STATE } from '../state'
-import { MONO_FONT } from '../theme'
 
 /**
  * The daemon's event stream, newest first.

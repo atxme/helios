@@ -16,8 +16,8 @@ import type { GatewayFacts } from '../hooks/useGatewayFacts'
 import { describeIpv6 } from '../ipv6'
 import type { Ipv6Kind } from '../ipv6'
 import type { Check } from '../overview/checks'
-import type { Status, TunnelState } from '../types'
 import { MONO_FONT } from '../theme'
+import type { Status, TunnelState } from '../types'
 
 /**
  * What the tunnel lets through, and what it does to the traffic of the clients.

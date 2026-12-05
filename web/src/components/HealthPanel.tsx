@@ -8,10 +8,10 @@ import { Cpu, HardDrive, ShieldCheck, Thermometer, Timer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fetchHealth } from '../api'
 import { formatBytes } from '../format'
+import { MONO_FONT } from '../theme'
 import type { Health, TpmSummary } from '../types'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
-import { MONO_FONT } from '../theme'
 
 /**
  * The health of the box carrying the gateway.

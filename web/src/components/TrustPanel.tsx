@@ -5,11 +5,11 @@ import Stack from '@mui/material/Stack'
 import { Fingerprint } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fetchTrust } from '../api'
+import { MONO_FONT } from '../theme'
 import { DataRow } from './DataRow'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
 import type { Trust } from '../types'
-import { MONO_FONT } from '../theme'
 
 export function TrustPanel() {
   const [trust, setTrust] = useState<Trust | null>(null)

@@ -14,6 +14,7 @@ import {
   isConnected,
   verdict,
   warningsBySection,
+  withTunnelUptime,
   worstBySection,
   type Check,
   type CheckInput,
@@ -437,6 +438,21 @@ describe('overview checks', () => {
     expect(isConnected(peer({ last_handshake_age_seconds: null }), 180)).toBe(false)
     expect(isConnected(peer({ last_handshake_age_seconds: 179 }), 180)).toBe(true)
     expect(isConnected(peer({ last_handshake_age_seconds: 180 }), 180)).toBe(false)
+  })
+
+  it('shows the uptime on the tunnel row only, and only while the tunnel is up', () => {
+    const checks = buildChecks(healthy({ tunnelUpSeconds: null }))
+
+    const ticked = withTunnelUptime(checks, status(), 3723)
+    expect(find(ticked, 'tunnel')).toMatchObject({ value: 'Handshake actif · 01:02:03', tone: 'ok' })
+    // Every other row is the same object, so nothing downstream is asked to redraw.
+    for (const other of ticked.filter(check => check.id !== 'tunnel')) {
+      expect(other).toBe(checks.find(check => check.id === other.id))
+    }
+
+    expect(withTunnelUptime(checks, status(), null)).toBe(checks)
+    expect(withTunnelUptime(checks, status({ state: 'connecting' }), 3723)).toBe(checks)
+    expect(withTunnelUptime(checks, null, 3723)).toBe(checks)
   })
 
   it('groups warnings by section', () => {

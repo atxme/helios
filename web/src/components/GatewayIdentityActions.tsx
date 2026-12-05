@@ -16,6 +16,7 @@ import {
   installGatewayTransition,
   prepareGatewayRenewal,
 } from '../api'
+import { MONO_FONT } from '../theme'
 import type {
   AnchorDecisionView,
   CertificateDomain,
@@ -26,7 +27,6 @@ import type {
 import { DataRow } from './DataRow'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
-import { MONO_FONT } from '../theme'
 
 /**
  * The gestures §12.2 asks of this console, and only the ones this gateway owns.

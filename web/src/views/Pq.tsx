@@ -14,8 +14,8 @@ import { DataRow } from '../components/DataRow'
 import { SectionCard } from '../components/SectionCard'
 import { formatAge } from '../format'
 import { isConnected } from '../overview/checks'
-import type { KeyNegotiationView, PeerSummary, ProtectionMode, Status } from '../types'
 import { MONO_FONT } from '../theme'
+import type { KeyNegotiationView, PeerSummary, ProtectionMode, Status } from '../types'
 
 /**
  * The post-quantum side of the gateway: the negotiation service, and the

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { ThemeProvider } from '@mui/material/styles'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
 import { MAX_TELEMETRY } from '../hooks/useHelios'
@@ -183,6 +183,7 @@ describe('Overview', () => {
           status={null}
           checks={checksOf(null, FACTS, null)}
           checkedAt={new Date()}
+tunnelUpSince={null}
           telemetry={[]}
           onNavigate={vi.fn()}
         />,
@@ -197,6 +198,7 @@ describe('Overview', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS, new Date(Date.now() - 65_000))}
         checkedAt={new Date()}
+tunnelUpSince={new Date(Date.now() - 65_000)}
         telemetry={SAMPLES}
         onNavigate={vi.fn()}
       />,
@@ -206,6 +208,30 @@ describe('Overview', () => {
     // One peer handshaked 20 s ago, the other 4 000 s ago — only the first is
     // within the daemon's 150 s threshold.
     expect(screen.getByText('Pairs connectés · 1 / 2')).toBeTruthy()
+  })
+
+  it('ticks the tunnel uptime once a second while the page is visible', () => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    try {
+      const tunnelUpSince = new Date(Date.now() - 65_000)
+      mount(
+        <OverviewView
+          status={STATUS}
+          checks={checksOf(STATUS, FACTS)}
+          checkedAt={new Date()}
+          tunnelUpSince={tunnelUpSince}
+          telemetry={[]}
+          onNavigate={vi.fn()}
+        />,
+      )
+      expect(screen.getByText('Handshake actif · 00:01:05')).toBeTruthy()
+
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(screen.getByText('Handshake actif · 00:01:06')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows a missing traffic counter as a dash, never as zero', () => {
@@ -220,6 +246,7 @@ describe('Overview', () => {
           peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: 20 })],
         }, FACTS, null)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={[]}
         onNavigate={vi.fn()}
       />,
@@ -237,6 +264,7 @@ describe('Overview', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS, null)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={[]}
         onNavigate={onNavigate}
       />,
@@ -252,6 +280,7 @@ describe('Overview', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS, null)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={[]}
         onNavigate={vi.fn()}
       />,
@@ -265,6 +294,7 @@ describe('Overview', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS, null)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={SAMPLES.slice(0, 3)}
         onNavigate={vi.fn()}
       />,
@@ -277,6 +307,7 @@ describe('Overview', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS, null)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={Array.from({ length: MAX_TELEMETRY }, () => SAMPLES[0])}
         onNavigate={vi.fn()}
       />,
@@ -290,6 +321,7 @@ describe('Overview', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS, null)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={SAMPLES}
         onNavigate={vi.fn()}
       />,
@@ -507,6 +539,7 @@ describe('Réseau et filtrage', () => {
         status={STATUS}
         checks={checksOf(STATUS, FACTS)}
         checkedAt={new Date()}
+tunnelUpSince={null}
         telemetry={SAMPLES}
         onNavigate={vi.fn()}
       />,

@@ -96,15 +96,33 @@ export function countRules(text: string): number {
     }).length
 }
 
+/** The tunnel's wording, with the uptime appended once it is up and known. */
+function tunnelValue(state: TunnelState, tunnelUpSeconds: number | null): string {
+  const { label } = TUNNEL_STATE[state]
+  return state === 'up' && tunnelUpSeconds ? `${label} · ${formatDuration(tunnelUpSeconds)}` : label
+}
+
 function tunnelCheck(status: Status | null, tunnelUpSeconds: number | null): Check {
   const detail =
     status === null ? 'Interface WireGuard' : `${status.wg_iface} · UDP ${status.wg_listen_port ?? '—'}`
   const base = { id: 'tunnel' as const, label: 'Tunnel', detail, target: 'network' as const }
   if (status === null) return { ...base, value: UNAVAILABLE, tone: 'unknown' }
-  const { label } = TUNNEL_STATE[status.state]
-  const value =
-    status.state === 'up' && tunnelUpSeconds ? `${label} · ${formatDuration(tunnelUpSeconds)}` : label
-  return { ...base, value, tone: TUNNEL_TONE[status.state] }
+  return { ...base, value: tunnelValue(status.state, tunnelUpSeconds), tone: TUNNEL_TONE[status.state] }
+}
+
+/**
+ * The checks with the tunnel uptime shown. Only the tunnel row changes, and only
+ * while the tunnel is up; every other case returns `checks` itself, so a caller
+ * that memoises on the result is not woken by a tick it does not show.
+ */
+export function withTunnelUptime(
+  checks: Check[],
+  status: Status | null,
+  tunnelUpSeconds: number | null,
+): Check[] {
+  if (status?.state !== 'up' || tunnelUpSeconds === null) return checks
+  const value = tunnelValue('up', tunnelUpSeconds)
+  return checks.map(check => (check.id === 'tunnel' ? { ...check, value } : check))
 }
 
 function filteringCheck(firewall: FirewallRules | null): Check {
