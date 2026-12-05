@@ -306,6 +306,35 @@ describe('overview checks', () => {
     })
   })
 
+  it('uses the singular for one rule and says zero rules plainly', () => {
+    const one = buildChecks(healthy({ firewall: firewall({ rules: 'iif lo accept\n' }) }))
+    expect(find(one, 'filtering')).toMatchObject({ value: '1 règle', tone: 'ok' })
+
+    const none = buildChecks(healthy({ firewall: firewall({ rules: '' }) }))
+    expect(find(none, 'filtering')).toMatchObject({ value: '0 règles', tone: 'ok' })
+  })
+
+  it('reads an empty resolver list as no DNS given to the pairs', () => {
+    const checks = buildChecks(healthy({ network: network({ client_dns: [] }) }))
+    expect(find(checks, 'dns')).toMatchObject({ value: 'Aucun', tone: 'ok' })
+  })
+
+  it('names the WireGuard interface while the daemon is absent', () => {
+    const checks = buildChecks({
+      status: null,
+      tunnelUpSeconds: null,
+      firewall: null,
+      domain: null,
+      health: null,
+      network: null,
+    })
+    expect(find(checks, 'tunnel')).toMatchObject({
+      value: 'Indisponible',
+      tone: 'unknown',
+      detail: 'Interface WireGuard',
+    })
+  })
+
   it('reads the certificate epoch when nothing is pending', () => {
     const checks = buildChecks(healthy())
     expect(find(checks, 'certificates')).toMatchObject({

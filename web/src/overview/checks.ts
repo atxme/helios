@@ -83,7 +83,8 @@ export function countRules(text: string): number {
 }
 
 function tunnelCheck(status: Status | null, tunnelUpSeconds: number | null): Check {
-  const detail = `${status?.wg_iface ?? '—'} · UDP ${status?.wg_listen_port ?? '—'}`
+  const detail =
+    status === null ? 'Interface WireGuard' : `${status.wg_iface} · UDP ${status.wg_listen_port ?? '—'}`
   const base = { id: 'tunnel' as const, label: 'Tunnel', detail, target: 'network' as const }
   if (status === null) return { ...base, value: UNAVAILABLE, tone: 'unknown' }
   switch (status.state) {
@@ -111,7 +112,8 @@ function filteringCheck(firewall: FirewallRules | null): Check {
   }
   const detail = `nftables · politique ${firewall.default_verdict}`
   if (firewall.dry_run) return { ...base, detail, value: 'Dry-run', tone: 'warn' }
-  return { ...base, detail, value: `${countRules(firewall.rules)} règles`, tone: 'ok' }
+  const rules = countRules(firewall.rules)
+  return { ...base, detail, value: rules === 1 ? '1 règle' : `${rules} règles`, tone: 'ok' }
 }
 
 function pqCheck(status: Status | null): Check {
@@ -166,6 +168,7 @@ function dnsCheck(network: NetworkConfigView | null): Check {
   if (network.client_dns === null) {
     return { ...base, value: DNS4EU_DEFAULT.join(', '), detail: 'Défaut DNS4EU poussé aux pairs', tone: 'ok' }
   }
+  if (network.client_dns.length === 0) return { ...base, value: 'Aucun', tone: 'ok' }
   return { ...base, value: network.client_dns.join(', '), tone: 'ok' }
 }
 
