@@ -321,9 +321,9 @@ mod tests {
         b"0123456789abcdef0123456789abcdef",
         b"\x30\x82\x01\x00", // a DER SEQUENCE header and nothing after it
         b"fd3c:91a2:7e04::1/64",
-        b"100.64.98.223/32",
+        b"100.64.42.10/32",
         b"fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517/128",
-        b"100.64.98.223/32\nfd3c:91a2:7e04::2/128",
+        b"100.64.42.10/32\nfd3c:91a2:7e04::2/128",
     ];
 
     #[test]

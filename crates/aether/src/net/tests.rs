@@ -309,7 +309,7 @@ fn an_excluded_identifier_is_refused_as_a_peer_vip() {
 #[test]
 fn a_peer_without_ipv6_passes_with_or_without_a_prefix() {
     let vips = PeerVips {
-        v4: Ipv4Addr::new(100, 64, 98, 223),
+        v4: Ipv4Addr::new(100, 64, 42, 10),
         v6: None,
     };
     assert_eq!(vips.check_against(None), Ok(()));
@@ -318,7 +318,7 @@ fn a_peer_without_ipv6_passes_with_or_without_a_prefix() {
 
 #[test]
 fn a_peer_ipv6_without_a_gateway_prefix_is_refused() {
-    let vips = PeerVips::parse("100.64.98.223/32", Some(PEER_V6)).expect("vips");
+    let vips = PeerVips::parse("100.64.42.10/32", Some(PEER_V6)).expect("vips");
     let vip = vips.v6.expect("v6");
     assert_eq!(
         vips.check_against(None),
@@ -329,7 +329,7 @@ fn a_peer_ipv6_without_a_gateway_prefix_is_refused() {
 
 #[test]
 fn check_against_applies_the_prefix_rules() {
-    let vips = PeerVips::parse("100.64.98.223/32", Some("fd3c:91a2:7e04::1/128")).expect("vips");
+    let vips = PeerVips::parse("100.64.42.10/32", Some("fd3c:91a2:7e04::1/128")).expect("vips");
     assert_eq!(
         vips.check_against(Some(&prefix())),
         Err(AddressError::GatewayAddress(prefix().gateway()))
@@ -340,23 +340,23 @@ fn check_against_applies_the_prefix_rules() {
 
 #[test]
 fn the_persisted_peer_addresses_round_trip_byte_for_byte() {
-    let vips = PeerVips::parse("100.64.98.223/32", Some(PEER_V6)).expect("vips");
-    assert_eq!(vips.v4, Ipv4Addr::new(100, 64, 98, 223));
-    assert_eq!(vips.address(), "100.64.98.223/32");
+    let vips = PeerVips::parse("100.64.42.10/32", Some(PEER_V6)).expect("vips");
+    assert_eq!(vips.v4, Ipv4Addr::new(100, 64, 42, 10));
+    assert_eq!(vips.address(), "100.64.42.10/32");
     assert_eq!(vips.address_v6().as_deref(), Some(PEER_V6));
 }
 
 #[test]
 fn a_peer_without_address_v6_renders_none() {
-    let vips = PeerVips::parse("100.64.98.223/32", None).expect("vips");
+    let vips = PeerVips::parse("100.64.42.10/32", None).expect("vips");
     assert_eq!(vips.v6, None);
-    assert_eq!(vips.address(), "100.64.98.223/32");
+    assert_eq!(vips.address(), "100.64.42.10/32");
     assert_eq!(vips.address_v6(), None);
 }
 
 #[test]
 fn an_ipv4_vip_must_be_a_single_host() {
-    for (text, found) in [("100.64.98.223/10", 10), ("100.64.98.223/31", 31)] {
+    for (text, found) in [("100.64.42.10/10", 10), ("100.64.42.10/31", 31)] {
         assert_eq!(
             parse_vip_v4(text),
             Err(AddressError::WrongPrefixLength {
@@ -367,11 +367,11 @@ fn an_ipv4_vip_must_be_a_single_host() {
         );
     }
     assert_eq!(
-        parse_vip_v4("100.64.98.223"),
-        Err(AddressError::MissingPrefixLength("100.64.98.223".into()))
+        parse_vip_v4("100.64.42.10"),
+        Err(AddressError::MissingPrefixLength("100.64.42.10".into()))
     );
     assert_eq!(
-        parse_vip_v4("100.64.98.223/032"),
+        parse_vip_v4("100.64.42.10/032"),
         Err(AddressError::InvalidPrefixLength("032".into()))
     );
 }
@@ -381,7 +381,7 @@ fn an_ipv4_vip_is_read_only_in_its_canonical_spelling() {
     for address in [
         "100.064.98.223",
         "100.64.98",
-        "100.64.98.223.1",
+        "100.64.42.10.1",
         "0x64.64.98.223",
     ] {
         assert_eq!(
@@ -399,11 +399,11 @@ fn each_family_is_refused_where_the_other_is_required() {
         Err(AddressError::NotIpv4(v6("fd3c:91a2:7e04::2")))
     );
     assert_eq!(
-        parse_vip_v6("100.64.98.223/128"),
-        Err(AddressError::NotIpv6(Ipv4Addr::new(100, 64, 98, 223)))
+        parse_vip_v6("100.64.42.10/128"),
+        Err(AddressError::NotIpv6(Ipv4Addr::new(100, 64, 42, 10)))
     );
     assert_eq!(
-        PeerVips::parse("100.64.98.223/32", Some("100.64.98.224/32")),
+        PeerVips::parse("100.64.42.10/32", Some("100.64.98.224/32")),
         Err(AddressError::NotIpv6(Ipv4Addr::new(100, 64, 98, 224)))
     );
 }
@@ -439,7 +439,7 @@ fn an_ipv6_vip_with_a_zone_identifier_is_refused() {
 #[test]
 fn an_invalid_ipv4_address_fails_the_whole_peer() {
     assert_eq!(
-        PeerVips::parse("100.64.98.223/31", Some(PEER_V6)),
+        PeerVips::parse("100.64.42.10/31", Some(PEER_V6)),
         Err(AddressError::WrongPrefixLength {
             expected: 32,
             found: 31
@@ -452,8 +452,8 @@ fn an_invalid_ipv4_address_fails_the_whole_peer() {
 #[test]
 fn an_ipv4_mapped_source_becomes_ipv4() {
     assert_eq!(
-        canonical_source("::ffff:100.64.98.223".parse().expect("mapped")),
-        IpAddr::V4(Ipv4Addr::new(100, 64, 98, 223))
+        canonical_source("::ffff:100.64.42.10".parse().expect("mapped")),
+        IpAddr::V4(Ipv4Addr::new(100, 64, 42, 10))
     );
 }
 
@@ -461,13 +461,13 @@ fn an_ipv4_mapped_source_becomes_ipv4() {
 fn a_native_ipv6_source_is_unchanged() {
     let source: IpAddr = "fd3c:91a2:7e04::2".parse().expect("v6");
     assert_eq!(canonical_source(source), source);
-    let plain_v4 = IpAddr::V4(Ipv4Addr::new(100, 64, 98, 223));
+    let plain_v4 = IpAddr::V4(Ipv4Addr::new(100, 64, 42, 10));
     assert_eq!(canonical_source(plain_v4), plain_v4);
 }
 
 #[test]
 fn an_ipv4_compatible_source_stays_ipv6() {
-    let source: IpAddr = "::100.64.98.223".parse().expect("compatible");
+    let source: IpAddr = "::100.64.42.10".parse().expect("compatible");
     assert_eq!(canonical_source(source), source);
     assert!(canonical_source(source).is_ipv6());
 }

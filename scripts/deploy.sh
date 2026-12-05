@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # Déploiement complet d'une gateway, en une commande.
 #
-#   ./scripts/deploy.sh          # depuis la racine du dépôt
-#   ./deploy.sh                  # ou depuis scripts/, les deux marchent
-#   ./scripts/deploy.sh root@autre-machine   # ponctuellement ailleurs
-#
-# L'adresse de la gateway est en dur dans `lib-remote.sh` (`HELIOS_CIBLE`) :
-# aucun argument à retaper, et un seul endroit à changer quand elle déménage.
+#   HELIOS_CIBLE=operator@gateway.example.net ./scripts/deploy.sh
+#   ./scripts/deploy.sh operator@gateway.example.net
 #
 # Enchaîne ce que l'ADR-004 sépare volontairement en trois outils : construire,
 # signer hors ligne, archiver — puis copie et installe. La séparation garde son
@@ -36,7 +32,7 @@ helios_budget_enter "$PWD"
 # shellcheck source=scripts/lib-remote.sh
 . "$SCRIPTS/lib-remote.sh"
 
-EPOQUE="$HOME/.helios/publisher-epoch-1"
+EPOQUE="${HELIOS_PUBLISHER_EPOCH_DIR:-$HOME/.helios/publisher-epoch-1}"
 CANAL="${HELIOS_DEPLOY_CHANNEL:-production}"
 INSTALLER=1
 ASTRA=1
@@ -94,12 +90,10 @@ celui que crée Orion (Astra › Coffre et clés) à côté du coffre. Sans rela
 partie est silencieusement sautée : une gateway sans autorité reste une
 gateway qui marche.
 
-L'hôte est en dur dans scripts/lib-remote.sh (HELIOS_CIBLE) : la commande
-n'en prend aucun. L'argument reste accepté pour viser ponctuellement une
-autre machine, sans rien changer aux appels suivants.
+Indiquer la cible SSH en argument ou via HELIOS_CIBLE. L'argument est prioritaire.
 
 Variables reconnues : HELIOS_CIBLE, HELIOS_DEPLOY_CHANNEL, ASTRA_HANDOFF,
-HELIOS_GATEWAY_BOOTSTRAP_CERTIFICATE.
+HELIOS_GATEWAY_BOOTSTRAP_CERTIFICATE, HELIOS_PUBLISHER_EPOCH_DIR.
 EOF
     exit 1
 }
@@ -126,7 +120,7 @@ done
 # vers une autre machine ne doit pas détourner silencieusement les suivants.
 CIBLE="${CIBLE:-$HELIOS_CIBLE}"
 if [ -z "$CIBLE" ]; then
-    echo "Aucune gateway : renseigner HELIOS_CIBLE dans scripts/lib-remote.sh," >&2
+    echo "Aucune gateway : définir HELIOS_CIBLE dans l’environnement," >&2
     echo "ou passer l'hôte en argument : ./scripts/deploy.sh utilisateur@adresse" >&2
     exit 1
 fi

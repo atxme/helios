@@ -133,15 +133,15 @@ fabriquer une.
 archivage, copie, vérification d'empreinte et installation privilégiée :
 
 ```sh
-./scripts/deploy.sh                       # l'adresse est en dur, aucun argument
-./scripts/deploy.sh root@autre-machine    # ponctuellement ailleurs
+HELIOS_CIBLE=operator@gateway.example.net ./scripts/deploy.sh
+./scripts/deploy.sh operator@gateway.example.net
 ```
 
 Pendant une campagne de maintenance distante où la conservation de l'accès
 prime temporairement sur le kill-switch :
 
 ```sh
-./scripts/deploy.sh christophe@100.102.179.177 --sans-firewall
+./scripts/deploy.sh operator@gateway.example.net --sans-firewall
 ```
 
 Cette option saute Astra, pose un drop-in systemd persistant aux mises à jour,
@@ -149,18 +149,15 @@ et vérifie après redémarrage que `firewall_enforced=false` et que la table
 `inet helios` est absente. Le retour au comportement nominal est explicite :
 
 ```sh
-./scripts/deploy.sh christophe@100.102.179.177 --sans-astra --avec-firewall
+./scripts/deploy.sh operator@gateway.example.net --sans-astra --avec-firewall
 ```
 
-L'adresse de la gateway vit dans `scripts/lib-remote.sh`, sur la ligne
-`HELIOS_CIBLE` — son adresse **Tailscale**, pas une adresse LAN : l'opérateur
-est distant, et un défaut pointant vers un réseau qu'il ne rejoindra plus
-échoue par « No route to host », ce qui se lit comme une gateway en panne.
-C'est le seul endroit à changer quand elle déménage, et
-`key-negotiation-setup.sh` et `target-bootstrap.sh` la
-lisent au même endroit. Un argument l'emporte pour l'appel en cours sans rien
-enregistrer — les scripts ne mémorisent plus d'hôte sous `~/.helios`, où une
-copie périmée finissait par gagner contre celle qu'on venait de changer.
+La cible SSH est un paramètre local. L’argument de commande prend la priorité
+sur `HELIOS_CIBLE`, que lisent aussi `key-negotiation-setup.sh` et
+`target-bootstrap.sh`. Utiliser une adresse de gestion joignable hors tunnel
+Helios. Pour conserver le réglage, partir de
+[`config/operator.env.example`](../../config/operator.env.example) et placer la
+copie hors du dépôt.
 
 Il demande le mot de passe `sudo` de la gateway au moment de l'installation, et
 rien d'autre. La séquence de release est un horodatage Unix : l'anti-rollback
@@ -190,7 +187,7 @@ le même flux avec PowerShell :
 ```
 
 Le poste qui construit et signe dans WSL peut tout enchaîner depuis PowerShell
-avec `-BuildInWsl -WslRepo /home/utilisateur/helios`.
+avec `-BuildInWsl -WslRepo $HOME/helios`.
 
 La commande construit, signe, transfère par l'API, active et attend la
 confirmation ou le rollback. `deploy.sh` reste le chemin du premier
@@ -509,8 +506,8 @@ ne s'efface pas par omission.
 `allow_ssh_from` filtre sur l'adresse source seule, sans contrainte
 d'interface. Cela ne convient à aucun des deux overlays :
 
-* Tailscale porte une v4 **et** une v6 (`100.72.220.76` et
-  `fd7a:115c:a1e0::3934:dc4d`) — les énumérer, c'est en oublier une ;
+* Tailscale porte une v4 **et** une v6 (`192.0.2.10` et
+  `2001:db8:42::10`) — les énumérer, c'est en oublier une ;
 * l'adresse NordVPN suit le serveur choisi et change sans préavis ;
 * une entrée `allow_ssh_from` est satisfaisable par un paquet qui falsifie sa
   source depuis le WAN, alors qu'un `iifname` ne l'est pas : seul le démon de
@@ -526,18 +523,16 @@ Le script le refuse désormais. C'est ainsi que la gateway s'est verrouillée le
 pair — et a épinglé SSH dessus ; le redémarrage de `heliosd` a coupé le tunnel
 et la seule source autorisée avec lui.
 
-Attention particulière aux adresses en `100.64.0.0/10` : **l'adresse NordVPN de
-cette gateway (`100.102.179.177`) est dans cette plage**, que Helios route
-aussi. Selon l'état du tunnel, la même adresse peut être portée par `nordlynx`
-ou capturée par `helios0`. C'est pourquoi le script interroge le noyau
-(`ip route get`) plutôt que de se fier à la forme de l'adresse.
+Deux overlays peuvent utiliser la plage CGNAT. Le script interroge le noyau
+(`ip route get`) pour vérifier l’interface réellement utilisée avant le
+redémarrage.
 
 ## Si vous perdez l'accès
 
 Sur une gateway distante, « redémarrer la machine » n'est pas une étape : il n'y
 a personne devant. Tout dépend de ce qui reste debout.
 
-**Un overlay répond encore** (`ssh christophe@100.72.220.76`, ou l'adresse
+**Un overlay répond encore** (`ssh operator@gateway.example.net`, ou l'adresse
 Meshnet) — c'est le cas nominal, et la raison d'être de `admin_ifaces` :
 
 ```sh

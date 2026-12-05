@@ -26,11 +26,11 @@
 
 ## Environnement d'exécution (préparé par le contrôleur avant la tâche 1)
 
-- Clone de qualification Windows : `/mnt/c/Users/Christophe/helios-qualif` (`C:\Users\Christophe\helios-qualif`), créé par `git clone ~/helios /mnt/c/Users/Christophe/helios-qualif`. Ce n'est **pas** le dépôt de l'opérateur (`StudioProjects\helios`), qu'on ne touche pas.
+- Clone de qualification Windows : `/mnt/c/Users/operator/helios-qualif` (`C:\Users\operator\helios-qualif`), créé par `git clone ~/helios /mnt/c/Users/operator/helios-qualif`. Ce n'est **pas** le dépôt de l'opérateur (`StudioProjects\helios`), qu'on ne touche pas.
 - Synchronisation d'un état du worktree vers ce clone (commiter d'abord) :
-  `git -C /mnt/c/Users/Christophe/helios-qualif fetch -q ~/helios-wt/headless-windows HEAD && git -C /mnt/c/Users/Christophe/helios-qualif checkout -q --detach FETCH_HEAD`
+  `git -C /mnt/c/Users/operator/helios-qualif fetch -q ~/helios-wt/headless-windows HEAD && git -C /mnt/c/Users/operator/helios-qualif checkout -q --detach FETCH_HEAD`
 - Commande Windows type :
-  `cmd.exe /c "cd /d C:\Users\Christophe\helios-qualif && cargo clippy -p orion --features headless,wireguard --all-targets -- -D warnings"`
+  `cmd.exe /c "cd /d C:\Users\operator\helios-qualif && cargo clippy -p orion --features headless,wireguard --all-targets -- -D warnings"`
   (le premier build peut lancer `npm ci` via `build.rs`.)
 
 ## Review Focus
@@ -121,8 +121,8 @@ Les messages de `windows_refusal` nomment l'option et disent pourquoi (« le mot
 - [ ] **Step 2: aiguillage dans `main`.** Sous `#[cfg(all(feature = "headless", windows))]`, même forme que le bloc Linux : `HeadlessArgs::parse`, `token_from_env`, `std::process::exit(headless_relay::run(args, token))`. Le refus « mode headless absent de cette build » ne vaut plus que sans la feature.
 - [ ] **Step 3: vérifier sous Linux** — `scripts/wsl-cargo test -p orion --all-features` et clippy `-D warnings` verts (le code Windows n'y compile pas ; les tests portables passent).
 - [ ] **Step 4: vérifier sous Windows** — commit, synchroniser le clone de qualification, puis :
-  `cmd.exe /c "cd /d C:\Users\Christophe\helios-qualif && cargo clippy -p orion --features headless,wireguard --all-targets -- -D warnings && cargo test -p orion --features headless,wireguard"` → vert.
-  Puis `cmd.exe /c "cd /d C:\Users\Christophe\helios-qualif && target\debug\orion.exe --headless"` → code 2 et « ORION_HEADLESS_TOKEN absente » ; `… orion.exe --headless --dry-run` (avec `set ORION_HEADLESS_TOKEN=` d'un jeton valide de 64 hex) → code 2 et message `--dry-run`.
+  `cmd.exe /c "cd /d C:\Users\operator\helios-qualif && cargo clippy -p orion --features headless,wireguard --all-targets -- -D warnings && cargo test -p orion --features headless,wireguard"` → vert.
+  Puis `cmd.exe /c "cd /d C:\Users\operator\helios-qualif && target\debug\orion.exe --headless"` → code 2 et « ORION_HEADLESS_TOKEN absente » ; `… orion.exe --headless --dry-run` (avec `set ORION_HEADLESS_TOKEN=` d'un jeton valide de 64 hex) → code 2 et message `--dry-run`.
 - [ ] **Step 5: commit** — `feat(orion): relay the engine channel in the Windows headless test build`
 
 ### Task 3: fichiers de couverture du moteur élevé
@@ -136,7 +136,7 @@ Les messages de `windows_refusal` nomment l'option et disent pourquoi (« le mot
 - [ ] **Step 1: écrire la fonction et son appel**, avec un commentaire : l'élévation par `runas` ne transmet pas `LLVM_PROFILE_FILE`, et le moteur change de dossier de travail (DLL WireGuard-NT) ; le relais et le moteur écrivent donc là où `cargo llvm-cov report` les cherche.
 - [ ] **Step 2: vérifier sous Linux** — clippy et tests `-p orion --all-features` verts (fonction non compilée).
 - [ ] **Step 3: vérifier sous Windows (exige `cargo-llvm-cov` côté Windows ; s'il manque, s'arrêter et le signaler au contrôleur)** — synchroniser, puis :
-  `cmd.exe /c "cd /d C:\Users\Christophe\helios-qualif && cargo llvm-cov clean --profraw-only && cargo llvm-cov run --no-report -p orion --bin orion --features headless,wireguard -- --headless"` → sortie en code 2 (pas de jeton) ; puis `dir target\llvm-cov-target\orion-*.profraw` → au moins un fichier.
+  `cmd.exe /c "cd /d C:\Users\operator\helios-qualif && cargo llvm-cov clean --profraw-only && cargo llvm-cov run --no-report -p orion --bin orion --features headless,wireguard -- --headless"` → sortie en code 2 (pas de jeton) ; puis `dir target\llvm-cov-target\orion-*.profraw` → au moins un fichier.
 - [ ] **Step 4: commit** — `feat(orion): write coverage profiles next to the instrumented Windows build`
 
 ### Task 4: le jeton traverse l'interop WSL
@@ -224,7 +224,7 @@ class BinaryTest(unittest.TestCase):
         self.assertEqual(ow.relay_binary("/mnt/c/r", instrumented=True), "/mnt/c/r/target/llvm-cov-target/debug/orion.exe")
 ```
 
-- [ ] **Step 2: vérifier l'échec**, **Step 3: implémenter**, **Step 4: vérifier** — `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_orion_windows.py'` vert ; puis, sur le poste réel, `python3 -c 'import sys; sys.path.insert(0,"scripts"); import orion_windows as o; print(o.orion_pids(), o.repo_state("/mnt/c/Users/Christophe/helios-qualif"))'` s'exécute sans erreur.
+- [ ] **Step 2: vérifier l'échec**, **Step 3: implémenter**, **Step 4: vérifier** — `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_orion_windows.py'` vert ; puis, sur le poste réel, `python3 -c 'import sys; sys.path.insert(0,"scripts"); import orion_windows as o; print(o.orion_pids(), o.repo_state("/mnt/c/Users/operator/helios-qualif"))'` s'exécute sans erreur.
 - [ ] **Step 5: commit** — `feat(campaign): reach the Windows workstation from WSL`
 
 ### Task 6: catégorie `orion-windows` de la campagne
@@ -246,12 +246,12 @@ class BinaryTest(unittest.TestCase):
 - [ ] **Step 1: tests purs**
 
 ```python
-ALLOWED = "AAA=\t100.68.121.241/32\nBBB=\t100.68.1.7/32 fd00::7/128\n"
+ALLOWED = "AAA=\t100.64.42.27/32\nBBB=\t100.64.42.28/32 fd00::7/128\n"
 def test_peer_is_found_by_its_tunnel_address(self):
-    self.assertEqual(tc.pair_par_adresse(ALLOWED, "100.68.1.7/32"), "BBB=")
-    self.assertEqual(tc.pair_par_adresse(ALLOWED, "100.68.1.7"), "BBB=")
+    self.assertEqual(tc.pair_par_adresse(ALLOWED, "100.64.42.28/32"), "BBB=")
+    self.assertEqual(tc.pair_par_adresse(ALLOWED, "100.64.42.28"), "BBB=")
 def test_an_unknown_address_has_no_peer(self):
-    self.assertIsNone(tc.pair_par_adresse(ALLOWED, "100.68.9.9/32"))
+    self.assertIsNone(tc.pair_par_adresse(ALLOWED, "100.64.42.29/32"))
 HS = "AAA=\t1700000000\nBBB=\t0\n"
 def test_handshake_after_the_mark(self):
     self.assertTrue(tc.poignee_depuis(HS, "AAA=", 1700000000))
@@ -308,5 +308,5 @@ et, pour `session_reelle` sans coffre, un test avec un `OrionHeadless` factice (
 
 Hors tâches SDD : elle demande l'enrôlement FIDO2 de `poste-essai-windows`, l'accord UAC et l'Orion quotidien quitté.
 1. Enrôler `poste-essai-windows` dans le coffre réel (fenêtre Orion, « Accepter une demande » Astra).
-2. `ORION_WINDOWS_REPO=/mnt/c/Users/Christophe/helios-qualif ORION_WINDOWS_PROFILE=poste-essai-windows python3 scripts/target_campaign.py --host <gateway> --only orion-windows` → réussi.
+2. `ORION_WINDOWS_REPO=/mnt/c/Users/operator/helios-qualif ORION_WINDOWS_PROFILE=poste-essai-windows python3 scripts/target_campaign.py --host <gateway> --only orion-windows` → réussi.
 3. `python3 scripts/orion_windows_coverage.py --repo … --profile poste-essai-windows --output-dir ~/tmp/cov-win` → `summary.txt`.

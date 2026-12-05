@@ -14,7 +14,7 @@
 
 - Identifiants, commentaires, logs et noms de tests en anglais ; `docs/` en français ; messages utilisateur CLI/Tauri en français, comme le code voisin.
 - Aucun `TODO`/`FIXME`/`todo!()`/`unimplemented!()` ; pas de `unwrap`/`expect` hors tests.
-- Toute compilation passe par `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo …` depuis `/home/christophe/helios-wt/f4-classic` ; jamais de `CARGO_TARGET_DIR`. `web/dist` doit exister pour `clippy --all-features` de `helios-api` (`npm run build --prefix web`).
+- Toute compilation passe par `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo …` depuis `$HOME/helios-wt/f4-classic` ; jamais de `CARGO_TARGET_DIR`. `web/dist` doit exister pour `clippy --all-features` de `helios-api` (`npm run build --prefix web`).
 - Seule dépendance nouvelle : `serde_json_canonicalizer = "0.3.2"` dans `[workspace.dependencies]`, utilisée par `aether` seulement.
 - Tout aléa par `aether::random` ; toute signature ML-DSA-87 par `aether::ml_dsa` avec un `ctx` du registre `SUPPORTED_CONTEXTS`.
 - Domaines (`ctx` et préfixe) exacts : `helios-key-negotiation-enrollment-invitation-v5`, `helios-key-negotiation-enrollment-request-v5`, `helios-key-negotiation-orion-document-v5` ; preuve WireGuard : `helios-key-negotiation-wireguard-pop-v5` (HMAC, pas un `ctx`).

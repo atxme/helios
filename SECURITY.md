@@ -31,3 +31,6 @@ Les changements doivent rester ciblés, préserver le comportement fail-closed
 aux frontières de sécurité et inclure des tests adaptés lorsqu'un contrat
 change. Ne pas désactiver un audit, affaiblir une validation ou masquer une
 erreur pour faire passer la CI.
+
+The repository [publication policy](docs/security/PUBLICATION.md) covers
+operator data, credentials, CI artifacts and incident handling.

@@ -4,7 +4,7 @@
 [18-integration-et-lots.md](18-integration-et-lots.md). Les mesures ci-dessous
 restent attachées à leurs révisions historiques.
 
-Audit du **23 octobre 2026**, révision `7ebc020d0425de4a30d64a93af1ead048c3f0fc7`, branche d’audit initiale `audit/coverage-plan-2026-10-23`. Le développement se déroule dans `/home/christophe/helios-wt/rust-audit`, branche `feat/local-rust-audit`, créée depuis `main` ; la branche locale d’audit a été supprimée après transfert des documents.
+Audit du **23 octobre 2026**, révision `7ebc020d0425de4a30d64a93af1ead048c3f0fc7`, branche d’audit initiale `audit/coverage-plan-2026-10-23`. Le développement se déroule dans `$HOME/helios-wt/rust-audit`, branche `feat/local-rust-audit`, créée depuis `main` ; la branche locale d’audit a été supprimée après transfert des documents.
 
 **Le responsable a autorisé le démarrage du développement. COV-001/COV-002 ont livré la mesure et les scripts locaux. Le lot suivant corrige les réponses HTTP et l’atomicité du ledger, avec des tests supplémentaires sur les grants et routes Astra. Son état vérifié et ses limites figurent dans le [journal de développement](09-implementation-progress.md).** Aucun code Rust de production, manifeste Cargo ou workflow n’est modifié par ce premier lot. Le dossier s’appelle `rust-coverage` car le motif existant `**/coverage/` de `.gitignore` ignorerait l’emplacement suggéré `docs/audits/coverage/` ; aucune règle d’exclusion du dépôt n’a été changée.
 

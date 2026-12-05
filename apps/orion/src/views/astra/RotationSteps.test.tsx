@@ -734,7 +734,7 @@ describe('starting a rotation', () => {
     operation_id: EXISTING,
     scope: 'trust_authorities',
     reason: 'ancres 2027',
-    requested_by: 'christophe',
+    requested_by: 'operator',
     target_count: 2,
     required_credentials: 2,
     campaign_fingerprint: 'a'.repeat(64),

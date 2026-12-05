@@ -25,7 +25,7 @@
 
 ## Global Constraints
 
-- **Travail** : worktree `/home/christophe/helios-wt/f14-lot6c`, branche `feat/f14-lot6c-suivis-gateway`. Jamais sur `main`.
+- **Travail** : worktree `$HOME/helios-wt/f14-lot6c`, branche `feat/f14-lot6c-suivis-gateway`. Jamais sur `main`.
 - **Compilation** : `scripts/wsl-cargo` uniquement, avec `CARGO_BUILD_JOBS=2` et `RUST_TEST_THREADS=2`.
   - Jamais de `target/` dans le worktree, ni de `CARGO_TARGET_DIR`, ni de `HELIOS_WSL_BUILD_OVER_BUDGET`, ni de `scripts/clean-wsl-targets`.
   - Refus pour mémoire : attendre par une boucle `until` sur `MemAvailable`, environ 10 min et 3 fois au plus. Ne jamais tuer de processus.

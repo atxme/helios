@@ -35,19 +35,19 @@ démarrage vérifié et de ses mesures ; il n'est pas ajouté comme raccourci.
 Depuis une session interactive, localement ou par SSH :
 
 ```sh
-sudo python3 scripts/gateway-hardening.py auth --user christophe
+sudo python3 scripts/gateway-hardening.py auth --user operator
 ```
 
 Par SSH, préserver le contexte pour contrôler aussi les règles `Match` de la
 connexion actuelle : `sudo --preserve-env=SSH_CONNECTION python3
-scripts/gateway-hardening.py auth --user christophe`. Si ce contexte a été
+scripts/gateway-hardening.py auth --user operator`. Si ce contexte a été
 effacé par sudo, le script refuse avant de changer le mot de passe. Les règles
 `Match` visant d'autres adresses ou noms d'hôte restent à vérifier séparément.
 
 Sur la machine où le script est installé sous `/usr/local/sbin` :
 
 ```sh
-sudo /usr/local/sbin/helios-host-hardening auth --user christophe
+sudo /usr/local/sbin/helios-host-hardening auth --user operator
 ```
 
 Le script vérifie que le compte existe et est déjà administrateur et que le

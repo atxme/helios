@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `/home/christophe/helios-wt/f14-orion`, branche `feat/f14-lot6a-amorcage-gateway`. Ne jamais travailler dans `~/helios`.
+- Worktree `$HOME/helios-wt/f14-orion`, branche `feat/f14-lot6a-amorcage-gateway`. Ne jamais travailler dans `~/helios`.
 - Compiler et tester uniquement par `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo …` ; jamais `CARGO_TARGET_DIR`, jamais `cargo clean`, ne tuer aucun processus.
 - Un test qui attend des appuis fait `drop` de son émetteur (sinon il pend et bloque le cache partagé).
 - IHM : `cd apps/orion && node_modules/.bin/tsc --noEmit -p . && npx vitest run` (jamais `npx tsc`).

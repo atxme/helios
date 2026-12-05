@@ -1,6 +1,6 @@
 [Unit]
 Description=Prune Helios journal entries
-Documentation=https://github.com/christophe/helios
+Documentation=https://github.com/atxme/helios
 After=local-fs.target systemd-journald.service
 Requires=systemd-journald.service
 

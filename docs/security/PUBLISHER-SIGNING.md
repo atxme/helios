@@ -198,7 +198,7 @@ le daemon Linux et ses dépendances noyau/TPM. Quand le dépôt et les clés
 ```powershell
 .\scripts\deploy-app.ps1 `
   -BuildInWsl `
-  -WslRepo /home/utilisateur/helios
+  -WslRepo $HOME/helios
 ```
 
 Dans ce second mode, build, signature et transfert s'exécutent dans WSL ;

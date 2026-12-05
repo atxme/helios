@@ -39,10 +39,10 @@ fn dual_stack() -> NetworkConfig {
             peer(
                 "laptop",
                 "cle-laptop",
-                "100.64.98.223/32",
+                "100.64.42.10/32",
                 Some("fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517"),
             ),
-            peer("phone", "cle-phone", "100.73.14.6/32", None),
+            peer("phone", "cle-phone", "100.64.42.11/32", None),
         ],
         ..NetworkConfig::default()
     }
@@ -159,13 +159,13 @@ wg_address_v6 = "FD3C:91A2:7E04:0:0:0:0:1/64"
 [[peers]]
 name = "laptop"
 public_key = "cle-laptop"
-address = "100.64.98.223/32"
+address = "100.64.42.10/32"
 address_v6 = "FD3C:91A2:7E04:0000:8A1F:3B2C:9D40:E517/128"
 
 [[peers]]
 name = "phone"
 public_key = "cle-phone"
-address = "100.73.14.6/32"
+address = "100.64.42.11/32"
 "#;
 
     let first = rewrite_through_the_save_path("ipv6-first", HAND_WRITTEN, NetworkConfig::save);
@@ -177,12 +177,12 @@ address = "100.73.14.6/32"
     );
     assert!(
         first.contains(&format!(
-            "address = \"100.64.98.223/32\"\naddress_v6 = \"{PEER_V6}\"\n"
+            "address = \"100.64.42.10/32\"\naddress_v6 = \"{PEER_V6}\"\n"
         )),
         "{first}"
     );
     assert!(
-        first.contains("address = \"100.73.14.6/32\"\nadmin = false\n"),
+        first.contains("address = \"100.64.42.11/32\"\nadmin = false\n"),
         "a peer without an IPv6 VIP gets no address_v6 line: {first}"
     );
     assert_eq!(first.matches("\naddress_v6").count(), 1, "{first}");
@@ -243,12 +243,12 @@ fn a_peer_address_v6_that_is_not_a_host_fails_the_read() {
     for address_v6 in [
         "fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517/64",
         "fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517",
-        "100.64.98.223/32",
+        "100.64.42.10/32",
         "fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517%helios0/128",
     ] {
         let file = format!(
             "wg_address_v6 = \"{PREFIX}\"\n\n[[peers]]\nname = \"laptop\"\n\
-             public_key = \"cle-laptop\"\naddress = \"100.64.98.223/32\"\n\
+             public_key = \"cle-laptop\"\naddress = \"100.64.42.10/32\"\n\
              address_v6 = \"{address_v6}\"\n"
         );
         let message = config_error(NetworkConfig::from_toml(&file));
@@ -256,7 +256,7 @@ fn a_peer_address_v6_that_is_not_a_host_fails_the_read() {
     }
     let message = config_error(NetworkConfig::from_toml(&format!(
         "wg_address_v6 = \"{PREFIX}\"\n\n[[peers]]\nname = \"laptop\"\n\
-         public_key = \"cle-laptop\"\naddress = \"100.64.98.223/32\"\n\
+         public_key = \"cle-laptop\"\naddress = \"100.64.42.10/32\"\n\
          address_v6 = \"fd3c:91a2:7e04::5/64\"\n"
     )));
     assert!(message.contains("/128"), "{message}");
@@ -309,9 +309,9 @@ fn a_duplicate_peer_address_v6_is_refused_whatever_its_spelling() {
     let file = format!(
         "wg_address_v6 = \"{PREFIX}\"\n\n\
          [[peers]]\nname = \"laptop\"\npublic_key = \"cle-laptop\"\n\
-         address = \"100.64.98.223/32\"\naddress_v6 = \"{PEER_V6}\"\n\n\
+         address = \"100.64.42.10/32\"\naddress_v6 = \"{PEER_V6}\"\n\n\
          [[peers]]\nname = \"phone\"\npublic_key = \"cle-phone\"\n\
-         address = \"100.73.14.6/32\"\n\
+         address = \"100.64.42.11/32\"\n\
          address_v6 = \"FD3C:91A2:7E04:0000:8A1F:3B2C:9D40:E517/128\"\n"
     );
     let message = config_error(NetworkConfig::from_toml(&file));
@@ -429,13 +429,13 @@ fn a_peer_reads_back_the_vips_it_was_admitted_with() {
     assert_eq!(
         config.peers[0].vips(),
         Ok(crate::net::PeerVips {
-            v4: "100.64.98.223".parse().expect("IPv4"),
+            v4: "100.64.42.10".parse().expect("IPv4"),
             v6: Some(host("fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517")),
         })
     );
     assert_eq!(config.peers[1].vips().map(|vips| vips.v6), Ok(None));
 
-    for unreadable in ["", "100.64.98.223", "100.64.98.0/24", "fd3c::5/128"] {
+    for unreadable in ["", "100.64.42.10", "100.64.98.0/24", "fd3c::5/128"] {
         let peer = peer("laptop", "cle-laptop", unreadable, None);
         assert!(peer.vips().is_err(), "{unreadable:?} accepted");
     }

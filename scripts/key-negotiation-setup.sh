@@ -2,7 +2,7 @@
 # Met en place la négociation de clé PQC de bout en bout, et produit les deux
 # fichiers de configuration à charger : celui de la gateway, celui d'Orion.
 #
-#   ./scripts/key-negotiation-setup.sh christophe@100.72.220.76
+#   ./scripts/key-negotiation-setup.sh operator@gateway.example.net
 #
 # Ce que le script enchaîne, dans l'ordre où chaque étape débloque la suivante :
 #
@@ -150,7 +150,7 @@ retirer_ca_creee() {
 # c'est une de trop, et c'était la copie périmée qui gagnait.
 CIBLE="${CIBLE:-$HELIOS_CIBLE}"
 if [ -z "$CIBLE" ]; then
-    echo "Aucune gateway : renseigner HELIOS_CIBLE dans scripts/lib-remote.sh," >&2
+    echo "Aucune gateway : définir HELIOS_CIBLE dans l’environnement," >&2
     echo "ou passer l'hôte en argument :" >&2
     echo "  ./scripts/key-negotiation-setup.sh utilisateur@adresse" >&2
     exit 1

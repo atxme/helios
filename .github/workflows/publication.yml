@@ -1,0 +1,53 @@
+name: Confidentialité du dépôt
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-data:
+    name: Données publiables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Installer Gitleaks vérifié
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output helios-gitleaks.tar.gz
+          sha256sum --check <<'SUM'
+          551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  helios-gitleaks.tar.gz
+          SUM
+          tar -xzf helios-gitleaks.tar.gz gitleaks
+
+      - name: Analyser les fichiers et les nouveaux commits
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          args=()
+          case "$EVENT" in
+            pull_request) args=(--base "$(git merge-base "$PR_BASE" HEAD)") ;;
+            push)
+              if [[ "$PUSH_BASE" =~ ^[0-9a-f]{40}$ && "$PUSH_BASE" =~ [1-9a-f] ]]; then
+                args=(--base "$PUSH_BASE")
+              elif git show-ref --verify --quiet refs/remotes/origin/main; then
+                args=(--base "$(git merge-base refs/remotes/origin/main HEAD)")
+              fi
+              ;;
+          esac
+          python3 scripts/check-public-repository.py --gitleaks "$RUNNER_TEMP/gitleaks" "${args[@]}"

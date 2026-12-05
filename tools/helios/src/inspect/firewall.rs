@@ -396,12 +396,12 @@ mod tests {
             "TCP 8444 from 10.88.7.2 to 10.88.7.1 on astra0"
         );
         assert_eq!(
-            said("iifname \"nordlynx\" ip saddr 100.70.36.212/32 tcp dport { 22, 49111 }"),
-            "TCP 22, 49111 from 100.70.36.212 on nordlynx"
+            said("iifname \"nordlynx\" ip saddr 100.113.254.10/32 tcp dport { 22, 49111 }"),
+            "TCP 22, 49111 from 100.113.254.10 on nordlynx"
         );
         assert_eq!(
-            said("iifname \"nordlynx\" ip saddr 100.70.36.212/32 ip daddr 10.0.0.0/8"),
-            "traffic from 100.70.36.212 to 10.0.0.0/8 on nordlynx"
+            said("iifname \"nordlynx\" ip saddr 100.113.254.10/32 ip daddr 10.0.0.0/8"),
+            "traffic from 100.113.254.10 to 10.0.0.0/8 on nordlynx"
         );
         assert_eq!(
             said("oifname \"enp3s0\" udp sport 51820"),
@@ -430,10 +430,10 @@ mod tests {
   }
   chain forward {
     type filter hook forward priority filter; policy drop;
-    iifname \"nordlynx\" ip saddr 100.70.36.212/32 ip daddr 10.0.0.0/8 drop  # no local network
-    iifname \"nordlynx\" ip saddr 100.70.36.212/32 ip daddr 192.168.0.0/16 drop  # no local network
-    iifname \"nordlynx\" ip saddr 100.70.36.212/32 oifname \"enp3s0\" accept  # routed Meshnet peer
-    iifname \"nordlynx\" ip saddr 100.70.36.212/32 oifname \"wlo1\" accept  # routed Meshnet peer
+    iifname \"nordlynx\" ip saddr 100.113.254.10/32 ip daddr 10.0.0.0/8 drop  # no local network
+    iifname \"nordlynx\" ip saddr 100.113.254.10/32 ip daddr 192.168.0.0/16 drop  # no local network
+    iifname \"nordlynx\" ip saddr 100.113.254.10/32 oifname \"enp3s0\" accept  # routed Meshnet peer
+    iifname \"nordlynx\" ip saddr 100.113.254.10/32 oifname \"wlo1\" accept  # routed Meshnet peer
   }
   chain output {
     type filter hook output priority filter; policy drop;
@@ -467,9 +467,9 @@ mod tests {
             "    allow  UDP 51820 on enp3s0, wlo1\n           WireGuard listener\n",
             "    allow  ICMP, ICMPv6 on helios0\n           ping on the tunnel\n",
             "    allow  TCP/UDP 5202 on helios0\n           iperf3 server\n",
-            "    drop   traffic from 100.70.36.212 to 10.0.0.0/8, 192.168.0.0/16 on nordlynx\n",
+            "    drop   traffic from 100.113.254.10 to 10.0.0.0/8, 192.168.0.0/16 on nordlynx\n",
             "    allow  UDP 53 via enp3s0, wlo1\n           DNS\n",
-            "    allow  traffic from 100.70.36.212 on nordlynx via enp3s0, wlo1\n           routed Meshnet peer\n",
+            "    allow  traffic from 100.113.254.10 on nordlynx via enp3s0, wlo1\n           routed Meshnet peer\n",
             "    allow  UDP 123 via enp3s0, wlo1\n           NTP\n",
         ] {
             assert!(text.contains(expected), "missing {expected:?} in {text}");

@@ -30,28 +30,9 @@
 # éditeur et la CA opérateur ; le compromis est assumé, et rien ne l'écrit sur
 # disque.
 
-# ── La gateway visée, en dur ─────────────────────────────────────────────────
-#
-# Un seul endroit pour l'adresse : la changer ici la change pour `deploy.sh`,
-# `key-negotiation-setup.sh` et `provision-client.sh`. Elle est écrite dans le
-# dépôt plutôt que retenue d'un appel précédent, et c'est délibéré — la version
-# précédente la mémorisait sous `~/.helios/*.conf`, ce qui répondait à
-# « pourquoi ça déploie sur la mauvaise machine » par un fichier caché que
-# personne ne pense à ouvrir. Ici, `grep` la trouve.
-#
-# `HELIOS_CIBLE` dans l'environnement l'emporte, et chaque script accepte
-# toujours un hôte en argument pour un déploiement ponctuel ailleurs — sans
-# rien enregistrer : l'appel suivant repart de la valeur ci-dessous.
-# Tailscale, pas le LAN : l'opérateur n'est pas sur le réseau de la gateway et
-# n'y sera plus. Une adresse LAN par défaut envoie chaque script vers un réseau
-# injoignable, et le message d'erreur — « No route to host » — ressemble à une
-# gateway en panne plutôt qu'à un défaut de configuration.
-#
-# Cette adresse est dans `100.64.0.0/10`, que le profil Orion capture vers le
-# tunnel : tunnel monté, un déploiement lancé ainsi passerait *par Helios* et se
-# couperait au redémarrage du démon. `target-bootstrap.sh` interroge le noyau et
-# refuse ce cas — voir docs/testing/PREMIER-DEPLOIEMENT.md.
-HELIOS_CIBLE="${HELIOS_CIBLE:-christophe@100.72.220.76}"
+# Deployment target from the operator's environment. An explicit positional
+# target takes precedence in each caller.
+HELIOS_CIBLE="${HELIOS_CIBLE:-}"
 
 # Multiplexage : une seule connexion TCP réutilisée par tous les appels. Ça ne
 # change rien au ticket sudo — c'est le pseudo-terminal qui le porte — mais ça

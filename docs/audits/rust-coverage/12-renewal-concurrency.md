@@ -92,7 +92,7 @@ bash scripts/regression.sh
 
 La première commande a aussi servi aux reproductions avant correction. Logs : `/tmp/helios-round6-workflows-before.log` (première tentative, oracle HTTP incorrect), `workflows-before-confirmed.log` (25 succès/deux échecs de production), `workflows-after.log`, `astra-final.log` et `regression.log`, avec le même préfixe `/tmp/helios-round6-`. Les oracles ont été renforcés avant la mesure finale, sans affaiblissement d’assertion pour faire passer un défaut.
 
-Les quatre collectes sont lancées depuis `/tmp/helios-round6/reference`, avec `GIT_DIR=/home/christophe/helios/.git/worktrees/rust-audit` et `GIT_WORK_TREE=/tmp/helios-round6/reference` :
+Les quatre collectes sont lancées depuis `/tmp/helios-round6/reference`, avec `GIT_DIR=$HOME/helios/.git/worktrees/rust-audit` et `GIT_WORK_TREE=/tmp/helios-round6/reference` :
 
 ```sh
 bash scripts/audit-rust.sh collect --view workspace --output-dir /tmp/helios-round6-before

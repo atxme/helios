@@ -63,7 +63,7 @@ Les quatre contrôles `helios-update` réussissent sous **134 217 728 octets (12
 Commande Cargo effective pour les deux révisions, depuis la référence, sous `scripts/cargo-budget.sh` et le verrou partagé `.helios-build.lock` conservé jusqu’à la copie des quatre sorties :
 
 ```sh
-HELIOS_PUBLISHER_KEYRING_PATH="/home/christophe/helios-wt/rust-audit/.tmp/audit-20261028/test-publisher-keys/publisher-keyring.json" \
+HELIOS_PUBLISHER_KEYRING_PATH="$HOME/helios-wt/rust-audit/.tmp/audit-20261028/test-publisher-keys/publisher-keyring.json" \
 cargo build --release --frozen -p helios -p astra -p heliosd -p orion \
   --features heliosd/netlink,heliosd/wireguard,heliosd/tpm,heliosd/embed-ui,orion/wireguard
 ```

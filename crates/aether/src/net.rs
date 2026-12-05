@@ -1,6 +1,6 @@
 //! Canonical tunnel addresses: the gateway's IPv6 prefix and a peer's VIPs.
 //!
-//! `network.toml` carries addresses as text (`address = "100.64.98.223/32"`,
+//! `network.toml` carries addresses as text (`address = "100.64.42.10/32"`,
 //! `wg_address_v6 = "fd3c:91a2:7e04::1/64"`). This module is where that text
 //! becomes a typed value, and where the rules of
 //! `docs/specification/ADRESSAGE-IPV6.md` (§2.4, §3.2, §5.2) live, so that a

@@ -1337,15 +1337,15 @@ Une sortie qui affiche `ct state established` seul signifie que le binaire
 installé est antérieur au correctif — la traduction Netlink est le seul endroit
 où l'écart se voit.
 
-Vérification Meshnet sur cible, avec l'adresse du pair déclarée dans
-`network.toml` :
+Vérification Meshnet sur cible. Affecter à `MESHNET_PEER_IP` l’adresse
+du pair déclarée dans `network.toml`, sans le suffixe `/32`.
 
 ```sh
 sudo nft list chain inet helios output | grep -E 'e1f1|nordlynx'
 sudo nft list chain inet helios input | grep nordlynx
 sudo nft list chain inet helios forward | grep nordlynx
 sudo wg show nordlynx
-ping -c 3 100.70.36.212
+ping -c 3 "$MESHNET_PEER_IP"
 ```
 
 Le ruleset doit montrer la marque seulement sur le WAN, la destination du pair
@@ -1362,16 +1362,16 @@ Vérification d'un service local (`[[local_services]]`) sur cible, avec
 l'exemple de `config/network.toml` :
 
 ```sh
-sudo nft list table inet helios | grep vault0
+sudo nft list table inet helios | grep svc-demo0
 sudo nft list table inet nordvpn
-ip route get 10.88.7.18
-curl -kv --max-time 5 https://10.88.7.18:9443/
+ip route get 10.55.42.3
+curl -kv --max-time 5 https://10.55.42.3:9443/
 ```
 
 La première commande doit montrer une règle, en `output` seulement. Comparer la
 table complète avant et après : aucune autre ligne ne change. La deuxième n'est
 pas rendue par Helios, mais une chaîne de base NordVPN peut aussi jeter le
-paquet. Vérifier enfin, depuis le conteneur, que `10.88.7.17`, Astra, le LAN et
+paquet. Vérifier enfin, depuis le conteneur, que `10.55.42.2`, Astra, le LAN et
 Internet sont injoignables, puis que retirer la section referme l'ouverture sans
 redémarrage. Le rendu, la traduction Netlink et les refus sont automatisés ; la
 joignabilité réelle exige la gateway.

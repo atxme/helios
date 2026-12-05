@@ -197,7 +197,7 @@ fn only_an_ipv4_only_full_tunnel_is_flagged() {
 #[test]
 fn an_ssh_target_refuses_everything_a_shell_could_read() {
     for accepted in [
-        "christophe@100.64.0.1",
+        "operator@100.64.0.1",
         "100.64.0.1",
         "gateway.example.net",
         "root@gw-01.internal:2222",
@@ -257,13 +257,13 @@ fn a_document_with_a_hostile_ssh_target_does_not_import() {
     assert!(validate_imported_profile(hostile).is_err());
 
     let sound = ClientProfile {
-        ssh_target: Some("  christophe@100.64.0.1  ".into()),
+        ssh_target: Some("  operator@100.64.0.1  ".into()),
         ..complete_profile()
     };
     assert_eq!(inspect_profile(&sound).ssh_target, None);
     assert_eq!(
         validate_imported_profile(sound).expect("import").ssh_target,
-        Some("christophe@100.64.0.1".into()),
+        Some("operator@100.64.0.1".into()),
         "trimmed on the way in, so the launcher never sees padding"
     );
 }

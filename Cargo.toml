@@ -40,8 +40,8 @@ default-members = [
 [workspace.package]
 edition = "2021"
 license = "MIT OR Apache-2.0"
-authors = ["Christophe Benedetti <christophe.benedetti15@gmail.com>"]
-repository = "https://github.com/christophe/helios"
+authors = ["Helios contributors"]
+repository = "https://github.com/atxme/helios"
 rust-version = "1.100"
 
 [workspace.dependencies]

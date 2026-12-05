@@ -639,7 +639,7 @@ jour), et les deux ports UDP sont redirigés par la box — 51820 pour WireGuard
 Depuis le poste opérateur, une seule commande prépare la gateway :
 
 ```sh
-./scripts/key-negotiation-setup.sh christophe@100.72.220.76
+./scripts/key-negotiation-setup.sh operator@gateway.example.net
 ```
 
 Elle crée la CA opérateur si besoin, fait naître l'identité de négociation

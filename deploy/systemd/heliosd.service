@@ -1,6 +1,6 @@
 [Unit]
 Description=Helios WireGuard gateway
-Documentation=https://github.com/christophe/helios
+Documentation=https://github.com/atxme/helios
 # heliosd engage le kill-switch avant d'autoriser le moindre trafic.
 Wants=network-pre.target
 Before=network.target
