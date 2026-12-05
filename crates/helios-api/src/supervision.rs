@@ -25,6 +25,10 @@ const TRUST_REFUSAL_CAPACITY: usize = 64;
 const RECENT_LIMIT: usize = 10;
 /// The longest window any aggregate reports.
 const WINDOW_CAP_SECONDS: u64 = 86_400;
+/// Hard bound on the times kept for the window count. Past it the oldest
+/// refusal is dropped, so a flood cannot grow the gateway's memory; the count
+/// is then exact up to this many refusals in the window.
+const WINDOW_TIMES_CAPACITY: usize = 100_000;
 
 /// One refused trust update, as the console shows it.
 ///
@@ -48,13 +52,23 @@ pub struct TrustRefusalsView {
     pub recent: Vec<TrustRefusalEntry>,
 }
 
-/// Newest refusals, bounded at [`TRUST_REFUSAL_CAPACITY`].
+#[derive(Default)]
+struct Refusals {
+    /// Newest refusals, bounded at [`TRUST_REFUSAL_CAPACITY`]: what the
+    /// console lists.
+    recent: VecDeque<TrustRefusalEntry>,
+    /// Times only, for the window count. Kept apart from `recent` so a burst
+    /// longer than the ring does not make the 24 h count undercount.
+    times: VecDeque<u64>,
+}
+
+/// Newest refusals, plus the times the window count is taken from.
 ///
 /// A `Mutex` rather than an `RwLock`: a handful of writes per minute at most,
 /// and no reader holds it across an await point.
 #[derive(Default)]
 pub struct TrustRefusalLog {
-    entries: Mutex<VecDeque<TrustRefusalEntry>>,
+    inner: Mutex<Refusals>,
 }
 
 impl TrustRefusalLog {
@@ -65,34 +79,50 @@ impl TrustRefusalLog {
         class: &'static str,
         at_unix: u64,
     ) {
-        // A poisoned lock still holds a valid queue: the only operations are
-        // push and pop, so a panic elsewhere cannot leave it half-written.
-        let mut entries = self
-            .entries
+        // A poisoned lock still holds valid queues: the only operations are
+        // push and pop, so a panic elsewhere cannot leave them half-written.
+        let mut inner = self
+            .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if entries.len() == TRUST_REFUSAL_CAPACITY {
-            entries.pop_front();
+        if inner.recent.len() == TRUST_REFUSAL_CAPACITY {
+            inner.recent.pop_front();
         }
-        entries.push_back(TrustRefusalEntry {
+        inner.recent.push_back(TrustRefusalEntry {
             peer,
             public_key: public_key.to_string(),
             class,
             at_unix,
         });
+        // Only what can still fall in a window is kept. Relative to the newest
+        // refusal, so a daemon whose clock is read only on refusals still prunes.
+        let horizon = at_unix.saturating_sub(WINDOW_CAP_SECONDS);
+        while inner.times.front().is_some_and(|&t| t < horizon) {
+            inner.times.pop_front();
+        }
+        if inner.times.len() == WINDOW_TIMES_CAPACITY {
+            inner.times.pop_front();
+        }
+        inner.times.push_back(at_unix);
     }
 
     pub fn view(&self, now_unix: u64, window_seconds: u64) -> TrustRefusalsView {
-        let entries = self
-            .entries
+        let inner = self
+            .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let since = now_unix.saturating_sub(window_seconds);
-        let count = entries.iter().filter(|e| e.at_unix >= since).count();
+        let count = inner.times.iter().filter(|&&t| t >= since).count();
         TrustRefusalsView {
             window_seconds,
             count: u32::try_from(count).unwrap_or(u32::MAX),
-            recent: entries.iter().rev().take(RECENT_LIMIT).cloned().collect(),
+            recent: inner
+                .recent
+                .iter()
+                .rev()
+                .take(RECENT_LIMIT)
+                .cloned()
+                .collect(),
         }
     }
 }
@@ -159,9 +189,24 @@ mod tests {
         );
         assert_eq!(view.recent[0].public_key, "key69", "newest first");
         assert_eq!(
-            view.count, 64,
-            "the first 6 entries fell out of a ring of 64, so they are not counted"
+            view.count, 70,
+            "the ring forgets the oldest 6, the window count does not"
         );
+    }
+
+    #[test]
+    fn count_stays_exact_past_the_ring() {
+        let log = TrustRefusalLog::default();
+        for i in 0..100u64 {
+            log.record(&format!("key{i}"), None, "throttled", 1_000 + i);
+        }
+
+        let view = log.view(1_100, 86_400);
+        assert_eq!(
+            view.count, 100,
+            "a burst longer than the ring is still counted"
+        );
+        assert_eq!(view.recent.len(), 10);
     }
 
     #[test]
