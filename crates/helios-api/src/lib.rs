@@ -91,6 +91,10 @@ pub struct AppState {
     /// owns the per-peer serializer, and learns nothing back beyond a refusal
     /// class.
     pub psk_release: Option<Arc<dyn key_negotiation::PskReleaseHandler>>,
+    /// Read side of the PSK slots, `None` when the gateway runs no
+    /// key-negotiation service. Feeds the peer rows of `/api/status` and the
+    /// rotation tally of `/api/supervision`; the API reads snapshots only.
+    pub psk_telemetry: Option<Arc<dyn key_negotiation::PskTelemetry>>,
     /// The gateway's own certificate identity, driven from the console
     /// (spec §12.2). `None` on a daemon that holds no TPM unlock material:
     /// the screen then reads the domain and offers no gesture, rather than
@@ -178,6 +182,7 @@ impl AppState {
             api_ready: Arc::new(AtomicBool::new(false)),
             key_negotiation: None,
             psk_release: None,
+            psk_telemetry: None,
             gateway_identity: None,
             trust_update: None,
             client_renewal: None,
@@ -231,6 +236,15 @@ impl AppState {
         handler: Arc<dyn key_negotiation::PskReleaseHandler>,
     ) -> Self {
         self.psk_release = Some(handler);
+        self
+    }
+
+    /// Wires the PSK telemetry of the running key-negotiation service.
+    ///
+    /// A builder, like [`Self::with_psk_release`]: a gateway without the
+    /// service has no slots to report, and must not have to name one.
+    pub fn with_psk_telemetry(mut self, telemetry: Arc<dyn key_negotiation::PskTelemetry>) -> Self {
+        self.psk_telemetry = Some(telemetry);
         self
     }
 

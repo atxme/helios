@@ -43,6 +43,12 @@ pub struct StatusResponse {
 }
 
 pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
+    // Read once per request, before the configuration lock is taken: the
+    // slots are a snapshot, and each peer is matched to its own by key below.
+    let psk_slots = match &s.psk_telemetry {
+        Some(telemetry) => telemetry.slots().await,
+        None => Vec::new(),
+    };
     let state = s.tunnel_state.read().await;
     let policy = s.policy.read().await;
     let network = s.network.read().await;
@@ -50,16 +56,24 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
     // The runtime is matched to the configuration by public key, never by
     // name: a peer can be renamed in `network.toml` while the data plane keeps
     // serving the same key, and matching on the name would silently attach one
-    // client's traffic figures to another's row.
+    // client's traffic figures to another's row. The PSK slots follow the same
+    // rule, for the same reason.
     let observed = s.peer_runtime.read().await;
     let now = SystemTime::now();
     let peers: Vec<PeerSummary> = network
         .peers
         .iter()
         .map(|p| {
-            let summary = PeerSummary::from_config(p);
-            match observed.iter().find(|o| o.public_key_b64() == p.public_key) {
-                Some(status) => summary.with_runtime(status, now),
+            let runtime = observed.iter().find(|o| o.public_key_b64() == p.public_key);
+            let mut summary = PeerSummary::from_config(p);
+            if let Some(status) = runtime {
+                summary = summary.with_runtime(status, now);
+            }
+            match psk_slots
+                .iter()
+                .find(|slot| slot.public_key == p.public_key)
+            {
+                Some(slot) => summary.with_psk(slot, runtime),
                 None => summary,
             }
         })

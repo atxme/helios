@@ -1,6 +1,7 @@
 //! Peer admission and revocation.
 
 use super::*;
+use crate::key_negotiation::{PeerPskView, PskSlotView};
 
 /// An authorized WireGuard peer, as exposed to the UI.
 ///
@@ -36,6 +37,9 @@ pub struct PeerSummary {
     /// Bytes counted by the data plane, `None` when it was not observed.
     pub rx_bytes: Option<u64>,
     pub tx_bytes: Option<u64>,
+    /// The peer's PSK slot. `None` on a gateway that runs no key negotiation,
+    /// or holds no slot for this key.
+    pub psk: Option<PeerPskView>,
 }
 
 impl PeerSummary {
@@ -57,6 +61,7 @@ impl PeerSummary {
             endpoint: None,
             rx_bytes: None,
             tx_bytes: None,
+            psk: None,
         }
     }
 
@@ -71,6 +76,13 @@ impl PeerSummary {
         self.endpoint = observed.endpoint.clone();
         self.rx_bytes = Some(observed.rx_bytes);
         self.tx_bytes = Some(observed.tx_bytes);
+        self
+    }
+
+    /// Attaches the PSK slot read for this peer's key, with the data-plane
+    /// observation the carried bytes are measured from.
+    pub(super) fn with_psk(mut self, slot: &PskSlotView, runtime: Option<&PeerStatus>) -> Self {
+        self.psk = Some(PeerPskView::from_slot(slot, runtime));
         self
     }
 }

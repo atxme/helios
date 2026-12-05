@@ -15,6 +15,7 @@ use axum::{extract::State, Json};
 use serde::Serialize;
 
 use crate::certificates::TrustUpdateRefusal;
+use crate::key_negotiation::RotationSummary;
 use crate::AppState;
 
 /// Bounded so that a client retrying in a loop cannot grow the gateway's
@@ -153,6 +154,8 @@ pub(crate) fn unix_now() -> u64 {
 pub struct SupervisionResponse {
     pub since_start_seconds: u64,
     pub trust_refusals: TrustRefusalsView,
+    /// `None` on a gateway that runs no key-negotiation service.
+    pub rotations: Option<RotationSummary>,
 }
 
 /// `GET /api/supervision`, on the read-only surface beside `/api/status`.
@@ -164,9 +167,14 @@ pub async fn supervision(State(s): State<AppState>) -> Json<SupervisionResponse>
     let now = unix_now();
     let since_start_seconds = now.saturating_sub(s.started_at_unix);
     let window = since_start_seconds.min(WINDOW_CAP_SECONDS);
+    let rotations = match &s.psk_telemetry {
+        Some(telemetry) => Some(telemetry.rotations().await),
+        None => None,
+    };
     Json(SupervisionResponse {
         since_start_seconds,
         trust_refusals: s.trust_refusals.view(now, window),
+        rotations,
     })
 }
 
