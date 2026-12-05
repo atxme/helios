@@ -160,7 +160,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: '`MODEL-SEMANTICS.md`, index AUD-01, carte du code.'
-  status: planned
+  status: in_progress
 - id: B12
   title: Adversaire et hypothèses
   tasks:

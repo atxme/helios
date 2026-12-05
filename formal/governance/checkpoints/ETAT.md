@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à la clôture de B10 dans le conteneur.
+à l’ouverture de B11 dans le conteneur.
 
 ## Démarrer
 
@@ -58,7 +58,8 @@ dans les conditions de
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
 | B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
 | B10 | `AUD-09`, `AUD-GATE` | clos | [B10.md](B10.md) |
-| **B11**, **B12** | `SPEC-EVENTS`, `SPEC-STATE` ; `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | **prochains éligibles, non ouverts** | |
+| **B11** | `SPEC-EVENTS`, `SPEC-STATE` | **en cours** (ouvert le 2026-12-05) | |
+| **B12** | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | éligible, non ouvert | |
 | B13 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
