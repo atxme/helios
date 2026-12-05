@@ -62,6 +62,7 @@ def wt_lines(path):
     return _wt[path]
 
 
+CIRC_ENR = re.compile(r"consommation durable (précède|avant)|ne rouvre jamais|durable avant l.admission|avant l.émission d.un certificat")
 CIRCULAR = re.compile(r"provient d.un handshake (fait )?avec le (PSK )?candidat|a nécessairement utilisé le candidat|prouve un handshake avec le candidat|handshake (fait )?avec le PSK candidat")
 
 
@@ -172,6 +173,24 @@ def main():
         for f in ('H-ETAT03-linux-ml_kem', 'H-ETAT03-linux-static_psk', 'H-ETAT03-wgnt-ml_kem', 'H-ETAT03-wgnt-static_psk'):
             if f not in c4.get('h_etat03_fiches', []):
                 err(f'IFC-04 : fiche {f} non liée')
+        st = vs.get('IFC-04-strict', {})
+        if 'ETAT-03 se réduit à la garde de la gateway' not in st.get('etat03_expected', '') or 'sous la fiche H-ETAT03' not in st.get('etat03_expected', '') or not st.get('conjunction_note'):
+            err('IFC-04-strict : la conjonction qui contient r1 doit être dite (etat03_expected, conjunction_note)')
+        if len(c4.get('inclusion_argument', '')) < 200:
+            err('IFC-04 : argument d\'inclusion du permissif absent')
+        by_id = {x['id']: x for x in doc['clauses']}
+        for x in doc['clauses']:
+            if x['contract'] == 'IFC-04' and x['variant'] in ('strict', 'implementation') and x.get('permissive_counterpart') is None and x['id'] not in ('IFC-04.c19',):
+                err(f"{x['id']}: clause non permissive sans permissive_counterpart")
+            for pc in x.get('permissive_counterpart', []):
+                if pc not in by_id or by_id[pc]['variant'] not in ('permissive', 'all') or by_id[pc]['contract'] != 'IFC-04':
+                    err(f"{x['id']}: contrepartie permissive inconnue {pc}")
+        perm_events = {e for x in doc['clauses'] if x['contract'] == 'IFC-04' and x['variant'] == 'permissive' for e in x['events']}
+        if not {'HandshakeReadByOrion', 'OrionPoseReferenceTaken', 'WallClockStepped'} <= perm_events:
+            err('IFC-04-permissive : les deux bouts ne sont pas couverts')
+        for b in c4.get('backend_restrictions', []):
+            if b.get('id') not in ('IFC-04-linux', 'IFC-04-wgnt'):
+                err('IFC-04 : restriction par backend sans identifiant de contrat nommé')
         if len(c4.get('refused_clauses', [])) < 3:
             err('IFC-04 : les clauses refusées pour circularité doivent être listées')
         bks = {b['backend'] for b in c4.get('backend_restrictions', [])}
@@ -309,8 +328,35 @@ def main():
         # cohérence justification / source
         j = c.get('justification')
         if j == 'écrite dans le texte':
-            if not any(s['kind'] in ('contract', 'file') for s in c['source']):
-                err(f'{i}: « écrite dans le texte » sans citation de texte')
+            if not any(s['kind'] == 'contract' for s in c['source']):
+                err(f'{i}: « écrite dans le texte » exige une citation du contrat à la baseline')
+        if j == "relayée d'un audit":
+            if not c.get('audit_ref'):
+                err(f'{i}: « relayée d\'un audit » sans identifiant de l\'audit (audit_ref)')
+            if 'audit_mark' not in c:
+                err(f'{i}: « relayée d\'un audit » sans marque (audit_mark)')
+            if re.search(r'(^|[ ,;])(L|I)([ ,;]|$)', c.get('audit_mark', '')) and c['kind'] != 'non_guarantee':
+                err(f'{i}: une marque L ou I n\'est jamais une garantie')
+        elif c.get('audit_ref'):
+            err(f'{i}: audit_ref sur une clause qui n\'est pas « relayée d\'un audit »')
+        if CIRC_ENR.search(c.get('statement', '')) and c['kind'] == 'guarantee':
+            err(f"{i}: l'énoncé reprend ENR-04 (ordre ou non-réouverture)")
+        if c['contract'] == 'IFC-04':
+            asp, md_ = c.get('aspect'), c.get('mode')
+            if asp not in enums.get('aspects', []):
+                err(f'{i}: aspect absent ou hors énumération')
+            if md_ not in enums.get('ifc04_modes', []):
+                err(f'{i}: mode absent ou hors énumération')
+            if asp == 'membership' and md_ != 'ml_kem':
+                err(f"{i}: une clause d'appartenance ne vaut qu'en ml_kem")
+            if md_ in ('ml_kem', 'static_psk'):
+                other = 'static_psk' if md_ == 'ml_kem' else 'ml_kem'
+                if any(h.startswith('H-ETAT03') and h.endswith(other) for h in c.get('hypotheses', [])):
+                    err(f'{i}: fiche du mode {other} citée par une clause du mode {md_}')
+                if sorted(c.get('modes', [])) != [md_]:
+                    err(f'{i}: modes différents du champ mode')
+            if c.get('variant') == 'permissive' and any(h.startswith('H-ETAT03') for h in c.get('hypotheses', [])):
+                err(f'{i}: le contrat permissif n\'importe pas la fiche H-ETAT03')
         if j == 'lecture du code':
             if not any((s['kind'] == 'file' and '/aud-08/' in s['file']) or (s['kind'] == 'ref' and s['ref'].startswith('D-')) or
                        (s['kind'] == 'file' and 'implicit.yaml' in s['file']) for s in c['source']):
@@ -375,6 +421,15 @@ def main():
             err(f'N-A{k:02d} non listée par IFC-02')
     if len([r for r in next(c for c in doc['contracts'] if c['id'] == 'IFC-02')['refused_clauses']]) != 4:
         err('IFC-02 : les quatre énoncés C-01 à C-04 écartés doivent être listés')
+    c2_ = next(c for c in doc['contracts'] if c['id'] == 'IFC-02')
+    ndm = {x['nd']: x for x in c2_.get('nd_map', [])}
+    refused_ids = {r['id'] for c in doc['contracts'] for r in c['refused_clauses']}
+    for k in range(1, 18):
+        x = ndm.get(f'ND-{k:02d}')
+        if not x:
+            err(f'ND-{k:02d} absent de nd_map')
+        elif x['carried_by'] not in ids and x['carried_by'] not in refused_ids:
+            err(f"ND-{k:02d}: {x['carried_by']} inconnu")
     # IFC-08 : trois types de propriété
     pt = {c.get('property_type') for c in doc['clauses'] if c['contract'] == 'IFC-08'}
     for t in ('invariant', 'temporal_liveness', 'observational_equivalence'):
@@ -382,7 +437,7 @@ def main():
             err(f'IFC-08 : type de propriété absent {t}')
     # registre des garanties importées
     reg = doc.get('import_register', {})
-    need_f = {'import_id', 'clause', 'contract_variant', 'producer', 'producer_revision', 'verdict', 'transitive_hypotheses', 'backend', 'mode'}
+    need_f = {'import_id', 'clause', 'contract_variant', 'producer', 'producer_revision', 'verdict', 'transitive_hypotheses', 'backend', 'mode', 'tool', 'bounds', 'hypotheses_status'}
     if not need_f <= {f['field'] for f in reg.get('card_fields', [])}:
         err('registre des garanties importées : champs de la fiche incomplets')
     # mots interdits
@@ -407,7 +462,8 @@ def main():
     print(f"contracts: {len(doc['contracts'])} {dict(sorted(collections.Counter(c['contract'] for c in doc['clauses']).items()))}")
     print(f"clauses: {len(doc['clauses'])} by justification {dict(sorted(counts.items()))}")
     print(f"clauses by kind: {dict(sorted(kinds.items()))}")
-    print(f"refused for circularity: {sum(len(c['refused_clauses']) for c in doc['contracts'])}")
+    allr = [r for c in doc['contracts'] for r in c['refused_clauses']]
+    print(f"refused for circularity: {len(allr)} listed, {len({r['statement'] for r in allr})} distinct statements")
     print(f"IFC-04 variants: {[v['id'] for v in sorted(c4['variants'], key=lambda v: v['order'])] if c4 else []}")
     print(f"IMP directed to SPEC-INTERFACES: {len(obl_dir)}, carried by a clause: {sum(1 for m in obl_dir if imp_cov.get(m))}")
     print(f"citations: {sum(len(c['source']) for c in doc['clauses'])}")

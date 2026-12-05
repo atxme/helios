@@ -24,7 +24,7 @@ inputs:
   - path: formal/specification/reference/spec-events/events.yaml   # chargé par script (identifiants, groupes, points LIN)
     git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
   - path: formal/specification/reference/spec-state/state.yaml   # chargé par script (variables, transitions, conditions PRJ)
-    git_blob_or_sha256: 008305ed9f8d8704425437a0b76323108d55cdf8
+    git_blob_or_sha256: c44c4718ead899e3e7e22f7e77c50fbe8e9d8651
   - path: formal/specification/reference/spec-hypotheses/hypotheses.yaml   # chargé par script (HYP, HC, fiches H-ETAT03, NV, registre des imports)
     git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
   - path: formal/specification/reference/spec-adversary/adversary.yaml   # non rouvert ; seulement via SPEC-HYPOTHESES
@@ -65,6 +65,10 @@ inputs:
     git_blob_or_sha256: 91854ffeef705de6b6a128421ff473f4811edd79
   - path: formal/TASK-REGISTRY.yaml   # identifiants des lots
     git_blob_or_sha256: 50df2ed09725805dd28ff1fc65db4b8057b8e724
+  - path: formal/specification/reference/REVIEW-B13.md   # P1-1 à P1-4, P2-1 à P2-6, P2-13, P3-1 à P3-5, P3-11
+    git_blob_or_sha256: 2c36dbacfa92a849e5e886d9021bec6432ab6d3a
+  - path: formal/specification/reference/spec-state/state.yaml   # corrigé en B13 ; variables et transitions citées
+    git_blob_or_sha256: c44c4718ead899e3e7e22f7e77c50fbe8e9d8651
 tool:
   - name: python3 + PyYAML
     version: "3.12.3 / 6.0.1"
@@ -86,7 +90,7 @@ artifacts: n/a (aucun artefact hors Git)
 
 Ce lot fixe, pour chaque dépendance qu'un modèle ne modélise pas, ce que le modèle en importe : producteur, consommateurs, événements et variables de la frontière, et une liste de clauses numérotées. Il ne modélise rien et ne rend aucun verdict. `interfaces.yaml` fait foi ; ce document le résume. Le contrôle est `check_interfaces.py`.
 
-**Chiffres.** 11 contrats, 116 clauses (50 écrite dans le texte, 31 non justifiée, 16 mesure sur cible requise, 11 lecture du code, 8 source tierce à lire), 17 clauses refusées pour circularité, 3 contrats nommés pour IFC-04, 15 exigences implicites orientées vers ce lot, toutes portées.
+**Chiffres.** 11 contrats, 121 clauses (42 relayée d'un audit, 39 non justifiée, 17 mesure sur cible requise, 11 lecture du code, 8 source tierce à lire, 4 écrite dans le texte), 19 clauses refusées pour circularité (18 énoncés distincts), 3 contrats nommés pour IFC-04, 15 exigences implicites orientées vers ce lot, toutes portées.
 
 ## 1. Règles de lecture
 
@@ -95,7 +99,7 @@ Ce lot fixe, pour chaque dépendance qu'un modèle ne modélise pas, ce que le m
 | Producteur | La dépendance non modélisée. Le modèle consommateur importe la clause ; il ne la démontre pas. |
 | Clause | Un énoncé de ce que la dépendance garantit (`guarantee`) ou ne garantit pas (`non_guarantee`), ou une condition de transfert (`transfer_condition`, IFC-08 seulement). Identifiant `IFC-nn.cX` (`gX` et `nX` pour les garanties et non-garanties importées d'AUD-07). |
 | Source | Clause du contrat (lignes, SHA, citation sur une ligne physique), fichier d'audit cité à la révision de campagne, référence (IMP, AMB, D, CT), ou « aucune source : supposition à instruire ». |
-| Justification | `écrite dans le texte`, `lecture du code` (jamais une exécution), `mesure sur cible requise` (ouverte : aucune cible), `source tierce à lire`, `non justifiée`. Aucune clause n'est marquée satisfaite. |
+| Justification | `écrite dans le texte` (citation du contrat à la baseline, contrôlée), `relayée d'un audit` (identifiant AUD-07 ou autre livrable et marque G, L, I, NS ; une marque L ou I n'est jamais une garantie), `lecture du code` (jamais une exécution), `mesure sur cible requise` (ouverte : aucune cible), `source tierce à lire`, `non justifiée`. Aucune clause n'est marquée satisfaite. |
 | Circularité | Chaque clause porte son test : elle ne reprend pas l'obligation qu'elle sert. Les énoncés qui le seraient sont listés au §8 et ne sont pas des clauses. |
 | Retrait | Chaque clause dit le comportement attendu, à vérifier, d'une copie de modèle où elle est retirée. Ce n'est jamais un résultat. |
 | Variantes | Pour IFC-02, IFC-04, IFC-06 et IFC-11 : le contrat permissif d'abord (R-G2, DEC-16), puis les contrats restreints, puis la variante « implémentation » (ce que le Rust lu fait). Une clause de variante `all` vaut pour toutes. |
@@ -105,15 +109,15 @@ Ce lot fixe, pour chaque dépendance qu'un modèle ne modélise pas, ce que le m
 
 | Contrat | Titre | Producteur | Consommateurs | Variantes | Clauses |
 | --- | --- | --- | --- | --- | --- |
-| `IFC-01` | QUIC/mTLS vers le protocole | pile QUIC et TLS 1.3 (tierce, non modélisée) | TAM-00, TAM-02, TLA-11, PROP-IDE, PROP-OBS, RUST-10, EXP-07 | - | 7 |
+| `IFC-01` | QUIC/mTLS vers le protocole | pile QUIC et TLS 1.3 (tierce, non modélisée) | TAM-00, TAM-02, TLA-11, PROP-IDE, PROP-OBS, RUST-10, EXP-07 | - | 8 |
 | `IFC-02` | Astra et opérateur vers le protocole : états de confiance visibles et instants de lecture | couche Astra, opérateur, coffre et profils de confiance (non modélisés ; AUD-07) | TAM-09, TLA-08, TIM-07, PROP-IDE, PROP-ETAT | `IFC-02-permissive`, `IFC-02-implementation` | 41 |
 | `IFC-03` | Cryptographie vers Tamarin, l'état et la composition | primitives ML-DSA-87, ML-KEM-1024, HKDF-SHA-512, HMAC-SHA-512, SHA-256, X25519 (modèle symbolique du lot Tamarin) | TAM-00, TAM-03, TAM-06, TAM-08, TAM-12, CMP-02, CMP-03, CMP-04, CMP-05 | - | 8 |
-| `IFC-04` | WireGuard et backend vers le protocole : pose, handshake, publication, lecture | backends WireGuard noyau Linux et WireGuard-NT, bibliothèque de configuration (tierces, non modélisées) | TLA-03, TLA-04, TIM-06, TIM-09, CMP-05, PROP-ETAT, RUST-04, RUST-08, EXP-01, EXP-02, EXP-03, EXP-04 | `IFC-04-permissive`, `IFC-04-strict`, `IFC-04-implementation` | 19 |
-| `IFC-05` | Stockage vers l'état et la reprise | système de fichiers, appel de synchronisation, support de stockage (tiers, non modélisés) | TLA-06, TLA-07, PROP-ETAT, PROP-ENR, EXP-06 | - | 7 |
+| `IFC-04` | WireGuard et backend vers le protocole : pose, handshake, publication, lecture | backends WireGuard noyau Linux et WireGuard-NT, bibliothèque de configuration (tierces, non modélisées) | TLA-03, TLA-04, TIM-06, TIM-09, CMP-05, PROP-ETAT, RUST-04, RUST-08, EXP-01, EXP-02, EXP-03, EXP-04 | `IFC-04-permissive`, `IFC-04-strict`, `IFC-04-implementation` | 21 |
+| `IFC-05` | Stockage vers l'état et la reprise | système de fichiers, appel de synchronisation, support de stockage (tiers, non modélisés) | TLA-06, TLA-07, PROP-ETAT, PROP-ENR, EXP-06 | - | 8 |
 | `IFC-06` | Horloges, compteurs et ordonnanceur vers l'état et le temps | horloges système, monotones et compteurs ; ordonnanceur ; suspension (plateforme, non modélisés) | TIM-00, TIM-03, TIM-07, TIM-09, TLA-12, EXP-12, EXP-10 | `IFC-06-permissive`, `IFC-06-implementation` | 4 |
 | `IFC-07` | Tunnel, pare-feu et routage vers le retrait et le renouvellement | WireGuard (routage par clé), pare-feu, routes, pile réseau du système (tiers, non modélisés) | TLA-09, TAM-10, PROP-VIE, EXP-07, EXP-09 | - | 5 |
 | `IFC-08` | Modèles vers la validation du Rust : conditions de transfert par type de propriété | résultats de modèles (Tamarin, TLC, Apalache, TChecker ou temps discret) | PROP-SCHEMA, RUST-01, RUST-03, RUST-04, RUST-08, RUST-RESULTS, REV-RUST, TLA-13, TAM-RESULTS | - | 7 |
-| `IFC-09` | Opérateur et enrôlement vers l'admission | opérateur, enrôlement et canal de fichiers (humain et hors protocole) | TAM-01, PROP-ENR, TLA-06, RUST-09 | - | 6 |
+| `IFC-09` | Opérateur et enrôlement vers l'admission | opérateur, enrôlement et canal de fichiers (humain et hors protocole) | TAM-01, PROP-ENR, TLA-06, RUST-09 | - | 7 |
 | `IFC-10` | Plateforme : TPM et stockage protégé de l'OS | TPM de la gateway, DPAPI ou équivalent côté client (composants de la plateforme) | RUST-06, RUST-09, EXP-08, PROP-OBS | - | 3 |
 | `IFC-11` | Livraison des écritures backend : ordre, atomicité, démarrage | contrôleur du plan de données et backends (noyau, WireGuard-NT, bibliothèque de configuration) | TLA-03, TLA-05, TLA-07, TLA-02, RUST-04, EXP-03, EXP-05, EXP-06 | `IFC-11-permissive`, `IFC-11-strict`, `IFC-11-implementation` | 9 |
 
@@ -132,8 +136,9 @@ IFC-01 de INTERFACE-CONTRACTS.md ; IMP-34 et IMP-35 (gate.yaml, disposition ifc)
 | `IFC-01.c3` | guarantee | all | source tierce à lire | HYP-07, HC-07 | La pile valide l'adresse source par Retry avant tout travail protégé : une adresse source falsifiée n'atteint pas TLS. |
 | `IFC-01.c4` | guarantee | all | source tierce à lire | HYP-15, HC-06 | La pile borne la durée absolue d'une connexion après Retry à 90 secondes, sans la prolonger par progrès partiel, nouveau challenge ou nouvelle trame ; |
 | `IFC-01.c5` | guarantee | all | source tierce à lire | HYP-07 | La pile impose un seul flux bidirectionnel initié par Orion, aucun flux unidirectionnel, des fenêtres de réception bornées (196620 octets) ; |
-| `IFC-01.c6` | non_guarantee | all | écrite dans le texte | HYP-16, HYP-07 | QUIC ne garantit pas la livraison d'un message applicatif : un message (dont le commit) peut être perdu, retardé ou la connexion rompue ; |
-| `IFC-01.c7` | non_guarantee | all | écrite dans le texte | HYP-01, HYP-12 | La pile ne garantit pas que la paire (empreinte TLS, empreinte PQ) présentée appartient à la même génération admise, ni que l'empreinte TLS résout vers un pair admis : la résolution vers … |
+| `IFC-01.c6` | non_guarantee | all | écrite dans le texte | HYP-16, HYP-07 | La perte du commit est un comportement attendu du protocole : Orion, ne recevant rien, épuise le délai de confirmation et renégocie ; |
+| `IFC-01.c7` | non_guarantee | all | relayée d'un audit | HYP-01, HYP-12 | La pile ne garantit pas que la paire (empreinte TLS, empreinte PQ) présentée appartient à la même génération admise, ni que l'empreinte TLS résout vers un pair admis : la résolution vers … |
+| `IFC-01.c8` | non_guarantee | all | non justifiée | HYP-16, HYP-07 | La pile ne garantit pas la livraison d'un datagramme ni d'un message applicatif : l'adversaire réseau peut refuser, retarder ou rejouer des datagrammes (NetworkDeliveryFault, … |
 
 ### `IFC-02` Astra et opérateur vers le protocole : états de confiance visibles et instants de lecture
 
@@ -142,46 +147,46 @@ IFC-02 de INTERFACE-CONTRACTS.md ; AUD-07 §4 à §6 ; IMP-16 et IMP-17 (variant
 | Clause | Nature | Variante | Justification | Hypothèses | Énoncé résumé |
 | --- | --- | --- | --- | --- | --- |
 | `IFC-02.c1` | non_guarantee | permissive | non justifiée | HYP-15, HYP-05 | Variante permissive. La lecture de l'état de confiance visible par la négociation (GatewayTrustStateRead, OrionTrustStateRead) peut avoir lieu à n'importe quelle étape (ouverture, requête, … |
-| `IFC-02.c2` | non_guarantee | permissive | écrite dans le texte | HYP-15, HYP-16 | Variante permissive. Orion et la gateway peuvent détenir des états de confiance différents ; |
+| `IFC-02.c2` | non_guarantee | permissive | relayée d'un audit | HYP-15, HYP-16 | Variante permissive. Orion et la gateway peuvent détenir des états de confiance différents ; |
 | `IFC-02.c3` | guarantee | implementation | lecture du code | HYP-15 | Variante implémentation. Le Rust lit un instantané : après `verify_against`, aucune relecture du registre ni des épingles n'a lieu avant la pose ni jusqu'au commit ; |
-| `IFC-02.c4` | guarantee | all | écrite dans le texte | HYP-11 | Le producteur expose la décision, la diffusion, la réception, la persistance, l'activation et le retrait de l'état de confiance comme des étapes distinctes, avec au moins quatre sens d'« … |
-| `IFC-02.g01` | guarantee | all | écrite dans le texte | HYP-05, HYP-11 | Les transitions **ordinaires** sont strictement séquentielles (`current + 1` ; |
-| `IFC-02.g02` | guarantee | all | écrite dans le texte | HYP-05 | Une époque de décision annulée est consommée et jamais réutilisée ; |
-| `IFC-02.g03` | guarantee | all | écrite dans le texte | HYP-11 | État gateway du profil borné **par famille** : au plus deux leafs TLS et deux leafs PQ (actif + suivant), jamais davantage ; |
-| `IFC-02.g04` | guarantee | all | écrite dans le texte | HYP-12, HYP-11 | État client borné : `active` ; `pending` et `next` jamais renseignés ensemble (le texte n'exige pas que l'un soit présent) ; |
-| `IFC-02.g05` | guarantee | all | écrite dans le texte | HYP-15 | Fenêtre des transitions **ordinaires** : `not_before < activation_at < not_after`, chevauchement ≤ 2_592_000 s ; |
-| `IFC-02.g06` | guarantee | all | écrite dans le texte | HYP-05, HYP-15 | Après promotion, l'ancienne empreinte n'est pas réactivée par un recul d'horloge ; |
-| `IFC-02.g07` | guarantee | all | écrite dans le texte | HYP-05, HYP-11 | Transition gateway **ordinaire** : `published` est persisté avant le premier octet distribué ; |
-| `IFC-02.g08` | guarantee | all | écrite dans le texte | HYP-11 | L'identité gateway servie est constante entre deux démarrages ; |
-| `IFC-02.g09` | guarantee | all | écrite dans le texte | HYP-05, HYP-15 | Client : `next` n'existe qu'après le commit Helios (deux signatures, `now < stage_expires_at`, une lecture d'horloge, synchronisation) ; |
-| `IFC-02.g10` | guarantee | all | écrite dans le texte | HYP-02, HYP-12 | Révocation : à `effective_at` l'empreinte nommée est retirée même en `staged`, `overlap` ou rollback de service ; |
-| `IFC-02.g11` | guarantee | all | écrite dans le texte | HYP-05 | Révocation gateway par génération : atteint l'active, identité entière `revoked` ; |
-| `IFC-02.g12` | guarantee | all | écrite dans le texte | HYP-16 | Client compromis : `peer remove` domine tout état `next` ; |
-| `IFC-02.g13` | guarantee | all | écrite dans le texte | HYP-15 | Un statut Astra ne rend jamais acceptable une leaf hors de sa période ; |
-| `IFC-02.g14` | guarantee | all | écrite dans le texte | HYP-02 | Récupération : refusée si pair absent ou `revoked`, ou génération plus récente ; |
-| `IFC-02.g15` | guarantee | all | écrite dans le texte | HYP-02, HYP-10 | Ancres : une mise à jour ne peut apporter à la fois une CA inconnue et la signature qui la rend fiable (sauf `CaTransition`, double signature, générations consécutives) ; |
-| `IFC-02.g16` | guarantee | all | écrite dans le texte | HYP-11 | Identité gateway stable : clé WireGuard, `server_name`, `trust_domain_id` ; |
-| `IFC-02.g17` | guarantee | all | écrite dans le texte | HYP-11 | La gateway reste l'autorité d'admission ; |
-| `IFC-02.n01` | non_guarantee | all | écrite dans le texte | - | Aucune révocation instantanée pour un client isolé ; |
-| `IFC-02.n02` | non_guarantee | all | écrite dans le texte | - | Astra co-implantée n'est pas un canal de fraîcheur indépendant ; |
-| `IFC-02.n03` | non_guarantee | all | écrite dans le texte | - | Révocation à effet futur : l'objet l'autorise (`effective_at` « futur explicite ») mais Astra la refuse et le gestionnaire du canal privé l'appliquerait immédiatement |
-| `IFC-02.n04` | non_guarantee | all | écrite dans le texte | - | Aucun statut Astra, CRL ni OCSP dans la négociation ; |
-| `IFC-02.n05` | non_guarantee | all | écrite dans le texte | - | L'instant de bascule de l'identité gateway n'est pas garanti : le texte dit à la fois qu'« Astra planifie ce redémarrage » et « peut ordonner et observer » [R-SM-ASTRA-PLANS][R-LIM-ORDER] … |
+| `IFC-02.c4` | guarantee | all | relayée d'un audit | HYP-11 | Le producteur expose la décision, la diffusion, la réception, la persistance, l'activation et le retrait de l'état de confiance comme des étapes distinctes, avec au moins quatre sens d'« … |
+| `IFC-02.g01` | guarantee | all | relayée d'un audit | HYP-05, HYP-11 | Les transitions **ordinaires** sont strictement séquentielles (`current + 1` ; égal = rejeu idempotent si octets identiques, inférieur = rollback, supérieur = saut refusé) ; l'état et le compteur sont écrits atomiquement et synchronisés **avant** qu'une leaf soit acceptée ou servie ; une erreur d'écriture laisse l'état précédent Conditions (AUD-07 §5) : Stockage conforme ; pas de restauration d'instantané (N-A12) ; le texte ne dit pas ici la règle des transitions non ordinaires (`emergency_replacement`, `key_recovery` : [R-TRANS-ACTIVE]) |
+| `IFC-02.g02` | guarantee | all | relayée d'un audit | HYP-05 | Une époque de décision annulée est consommée et jamais réutilisée ; le champ filaire nomme l'époque candidate Conditions (AUD-07 §5) : Idem G-A01 |
+| `IFC-02.g03` | guarantee | all | relayée d'un audit | HYP-11 | État gateway du profil borné **par famille** : au plus deux leafs TLS et deux leafs PQ (actif + suivant), jamais davantage ; `next_*` cohérents avec un seul objet de transition Conditions (AUD-07 §5) : Profil intact ; « leaf gateway » ambigu en V (E-03) |
+| `IFC-02.g04` | guarantee | all | relayée d'un audit | HYP-12, HYP-11 | État client borné : `active` ; `pending` et `next` jamais renseignés ensemble (le texte n'exige pas que l'un soit présent) ; `next` = `next_committed` ; une génération associe exactement une empreinte TLS et une PQ ; empreintes uniques dans toute la table Conditions (AUD-07 §5) : Admission intacte ; HYP-12 pour l'unicité d'empreinte |
+| `IFC-02.g05` | guarantee | all | relayée d'un audit | HYP-15 | Fenêtre des transitions **ordinaires** : `not_before < activation_at < not_after`, chevauchement ≤ 2_592_000 s ; ancien valide jusqu'à `activation_at`, nouveau au-delà de `not_after` ; aucune prolongation de validité Conditions (AUD-07 §5) : Objet installé ; une lecture d'horloge par validation, horloge invalide = échec. **Exception** : `emergency_replacement` est « servi immédiatement », sans recouvrement ([R-EMERG], état d'implémentation [R-EMERG-I]) ; la récupération expirée fixe `activation_at` à l'instant de la cérémonie [R-REC-ACTIVATE] |
+| `IFC-02.g06` | guarantee | all | relayée d'un audit | HYP-05, HYP-15 | Après promotion, l'ancienne empreinte n'est pas réactivée par un recul d'horloge ; l'ancienne leaf et sa clé ne sont pas réintroduites ; une restauration qui les ramènerait « échoue avant toute écriture » Conditions (AUD-07 §5) : Compteur persistant intact ; hors instantané complet restauré |
+| `IFC-02.g07` | guarantee | all | relayée d'un audit | HYP-05, HYP-11 | Transition gateway **ordinaire** : `published` est persisté avant le premier octet distribué ; pas d'avortement après `published` ; selon le chapitre §11, projection opérationnelle des §§6 à 10 [R-ORD-INTRO], la gateway ne sert jamais une leaf dont la transition n'est pas publiée et Orion ne supprime pas l'ancien pin avant la fin du chevauchement Conditions (AUD-07 §5) : Astra et hôte non compromis (N-A02) ; HYP-05. **Exception** : `emergency_replacement`, servi immédiatement sans identité sortante [R-EMERG] |
+| `IFC-02.g08` | guarantee | all | relayée d'un audit | HYP-11 | L'identité gateway servie est constante entre deux démarrages ; au démarrage le slot suivant n'est choisi qu'après `activation_at` et si `published` est durable (transition ordinaire) Conditions (AUD-07 §5) : Processus non redémarré ; instant du redémarrage non garanti (N-A05) ; cas `emergency_replacement` : servi sans recouvrement [R-EMERG] |
+| `IFC-02.g09` | guarantee | all | relayée d'un audit | HYP-05, HYP-15 | Client : `next` n'existe qu'après le commit Helios (deux signatures, `now < stage_expires_at`, une lecture d'horloge, synchronisation) ; lease ≤ 24 h ; purge atomique ; `revoked` domine commit et purge Conditions (AUD-07 §5) : Canal du commit : renouvellement **ordinaire** = WireGuard, source exacte du pair exigée [R-COMMIT-SRC] ; récupération **expirée** = relais par Astra sur le veth, avec autorisation de récupération signée en plus [R-COMMIT-REC] ; horloge Helios |
+| `IFC-02.g10` | guarantee | all | relayée d'un audit | HYP-02, HYP-12 | Révocation : à `effective_at` l'empreinte nommée est retirée même en `staged`, `overlap` ou rollback de service ; compteur indépendant des générations, persisté avec les empreintes ; empreinte mémorisée jusqu'à la fin de sa validité signée ; `revoked` terminal, seule une réadmission explicite le lève ; refus sans éviction si tombstones pleins Conditions (AUD-07 §5) : `effective_at` immédiat uniquement (N-A03) ; décision parvenue au détenteur (N-A01) ; ancre intacte |
+| `IFC-02.g11` | guarantee | all | relayée d'un audit | HYP-05 | Révocation gateway par génération : atteint l'active, identité entière `revoked` ; atteint la suivante seule, candidat retiré avec tombstone ; les deux, l'active gagne ; effets atomiques avec `revocation_epoch` Conditions (AUD-07 §5) : Idem G-A10 |
+| `IFC-02.g12` | guarantee | all | relayée d'un audit | HYP-16 | Client compromis : `peer remove` domine tout état `next` ; le retrait d'admission n'attend ni Astra, ni le coffre, ni la signature Conditions (AUD-07 §5) : Canal Orion → gateway disponible (HYP-16) ; `POST /api/peers/revoke` (Orion) et `helios peer remove` ne sont pas dits identiques [V-PSK-PEERREMOVE] |
+| `IFC-02.g13` | guarantee | all | relayée d'un audit | HYP-15 | Un statut Astra ne rend jamais acceptable une leaf hors de sa période ; la validation historique de la récupération n'est jamais le validateur du chemin de négociation Conditions (AUD-07 §5) : Horloge locale |
+| `IFC-02.g14` | guarantee | all | relayée d'un audit | HYP-02 | Récupération : refusée si pair absent ou `revoked`, ou génération plus récente ; la nouvelle génération n'est utilisable qu'après le commit Helios ; `activation_at` = instant de la cérémonie Conditions (AUD-07 §5) : Ancienne clé privée + YubiKey (N-A16) |
+| `IFC-02.g15` | guarantee | all | relayée d'un audit | HYP-02, HYP-10 | Ancres : une mise à jour ne peut apporter à la fois une CA inconnue et la signature qui la rend fiable (sauf `CaTransition`, double signature, générations consécutives) ; au plus deux ancres en chevauchement Conditions (AUD-07 §5) : `CA-PQ` non compromise (N-A14) ; confirmation hors bande honnête |
+| `IFC-02.g16` | guarantee | all | relayée d'un audit | HYP-11 | Identité gateway stable : clé WireGuard, `server_name`, `trust_domain_id` ; un objet divergent est refusé avant toute écriture Conditions (AUD-07 §5) : Profil intact |
+| `IFC-02.g17` | guarantee | all | relayée d'un audit | HYP-11 | La gateway reste l'autorité d'admission ; Astra ne décide rien de l'admission Conditions (AUD-07 §5) : Co-implantation honnête (N-A02) |
+| `IFC-02.n01` | non_guarantee | all | relayée d'un audit | - | Aucune révocation instantanée pour un client isolé ; |
+| `IFC-02.n02` | non_guarantee | all | relayée d'un audit | - | Astra co-implantée n'est pas un canal de fraîcheur indépendant ; |
+| `IFC-02.n03` | non_guarantee | all | relayée d'un audit | - | Révocation à effet futur : l'objet l'autorise (`effective_at` « futur explicite ») mais Astra la refuse et le gestionnaire du canal privé l'appliquerait immédiatement |
+| `IFC-02.n04` | non_guarantee | all | relayée d'un audit | - | Aucun statut Astra, CRL ni OCSP dans la négociation ; |
+| `IFC-02.n05` | non_guarantee | all | relayée d'un audit | - | L'instant de bascule de l'identité gateway n'est pas garanti : le texte dit à la fois qu'« Astra planifie ce redémarrage » et « peut ordonner et observer » [R-SM-ASTRA-PLANS][R-LIM-ORDER] … |
 | `IFC-02.n06` | non_guarantee | all | non justifiée | - | Pas de synchronisation d'horloge entre Orion et gateway pour les bornes de certificat (le texte lu donne ±30 s pour l'horodatage de requête [V-TIMESTAMP] ; |
 | `IFC-02.n07` | non_guarantee | all | non justifiée | - | Intention du PSK commité survivant à sa génération : lecture littérale = il survit à expiration, remplacement et promotion (liste fermée [V-PSK-LIST]) ; |
 | `IFC-02.n08` | non_guarantee | all | non justifiée | - | Sort d'une transaction en vol à chaque transition : seuls le redémarrage et `peer remove` sont traités |
 | `IFC-02.n09` | non_guarantee | all | non justifiée | - | Relecture de la confiance à la confirmation et au commit (les deux bouts) ; |
 | `IFC-02.n10` | non_guarantee | all | non justifiée | - | Appariement des leafs TLS et PQ de la gateway : déterminé pour une transition mono-famille (empreintes actives des deux familles et `next_*` facultatifs [R-TRANS-FIELDS]) ; |
 | `IFC-02.n11` | non_guarantee | all | non justifiée | - | Effet d'une `EmergencyCertificateRevocation` cliente sur un slot PSK commité ; |
-| `IFC-02.n12` | non_guarantee | all | écrite dans le texte | - | Restauration d'un instantané antérieur : état et compteur sont écrits ensemble, aucun témoin extérieur n'est nommé ; |
-| `IFC-02.n13` | non_guarantee | all | écrite dans le texte | - | Perte de réponse au commit : le rejeu est en mémoire, borné par l'échéance de l'opération, perdu au redémarrage d'Orion ou d'Astra |
-| `IFC-02.n14` | non_guarantee | all | écrite dans le texte | - | `CA-PQ` compromise : pas de continuité automatique, réinitialisation hors bande, ré-enrôlement possible ; |
-| `IFC-02.n15` | non_guarantee | all | écrite dans le texte | - | Un client hors ligne peut promouvoir seul à `not_after` ; |
-| `IFC-02.n16` | non_guarantee | all | écrite dans le texte | - | Récupération : exige l'ancienne clé privée et une YubiKey ; |
-| `IFC-02.n17` | non_guarantee | all | écrite dans le texte | - | Ancres du listener : ajout ou retrait automatique d'une racine exige un redémarrage du listener |
+| `IFC-02.n12` | non_guarantee | all | relayée d'un audit | - | Restauration d'un instantané antérieur : état et compteur sont écrits ensemble, aucun témoin extérieur n'est nommé ; |
+| `IFC-02.n13` | non_guarantee | all | relayée d'un audit | - | Perte de réponse au commit : le rejeu est en mémoire, borné par l'échéance de l'opération, perdu au redémarrage d'Orion ou d'Astra |
+| `IFC-02.n14` | non_guarantee | all | relayée d'un audit | - | `CA-PQ` compromise : pas de continuité automatique, réinitialisation hors bande, ré-enrôlement possible ; |
+| `IFC-02.n15` | non_guarantee | all | relayée d'un audit | - | Un client hors ligne peut promouvoir seul à `not_after` ; |
+| `IFC-02.n16` | non_guarantee | all | relayée d'un audit | - | Récupération : exige l'ancienne clé privée et une YubiKey ; |
+| `IFC-02.n17` | non_guarantee | all | relayée d'un audit | - | Ancres du listener : ajout ou retrait automatique d'une racine exige un redémarrage du listener |
 | `IFC-02.n18` | non_guarantee | all | non justifiée | - | Autorisation d'une leaf gateway suivante par Orion avant `activation_at` |
-| `IFC-02.n19` | non_guarantee | all | écrite dans le texte | - | Révocation signée sous la clé `CA-PQ` sortante impossible à moins de 3600 s de `not_after` ; |
-| `IFC-02.n20` | non_guarantee | all | écrite dans le texte | - | De `not_after` à la re-délégation, l'émission en ligne d'Astra est refusée |
+| `IFC-02.n19` | non_guarantee | all | relayée d'un audit | - | Révocation signée sous la clé `CA-PQ` sortante impossible à moins de 3600 s de `not_after` ; |
+| `IFC-02.n20` | non_guarantee | all | relayée d'un audit | - | De `not_after` à la re-délégation, l'émission en ligne d'Astra est refusée |
 
 ### `IFC-03` Cryptographie vers Tamarin, l'état et la composition
 
@@ -194,9 +199,9 @@ IFC-03 de INTERFACE-CONTRACTS.md ; NOTIONS.md de CMP-01 (trous G1 à G13) ; HC-x
 | `IFC-03.c3` | guarantee | all | non justifiée | HYP-14, HC-12, HC-19, HC-18 | Modèle symbolique. HKDF-SHA-512 avec contexte est une fonction à sens unique du secret d'entrée et du contexte : deux contextes distincts (identité, transaction, nonces, mode) donnent des … |
 | `IFC-03.c4` | guarantee | all | non justifiée | HYP-04, HYP-12, HC-08, HC-10 | Modèle symbolique. Les valeurs fraîches honnêtes (challenge, nonces, identifiants de transaction, clés éphémères) sont distinctes pour la portée déclarée ; |
 | `IFC-03.c5` | guarantee | all | non justifiée | HYP-13, HYP-19, HYP-20, HC-15 | Mode `static_psk`. HMAC est un engagement et une preuve de possession infalsifiable pour une clé de distribution et de confidentialité suffisantes ; |
-| `IFC-03.n1` | non_guarantee | all | écrite dans le texte | HYP-02, HYP-03, HYP-14 | Le modèle symbolique ne dit rien du computationnel : parfaite cryptographie, adversaire de Dolev-Yao sans calcul quantique. |
-| `IFC-03.n2` | non_guarantee | all | écrite dans le texte | HYP-08, HYP-09, HYP-17, HC-03, HC-14, HC-17 | Le secret du PSK (non-dérivabilité symbolique, `ml_kem`) est distinct de la confidentialité des clés de transport WireGuard et du trafic capturé : aucune garantie d'interface ne couvre le … |
-| `IFC-03.n3` | non_guarantee | all | écrite dans le texte | HC-13, HC-16, HYP-17 | En `static_psk` aucune revendication post-quantique n'est portée par la négociation ; |
+| `IFC-03.n1` | non_guarantee | all | relayée d'un audit | HYP-02, HYP-03, HYP-14 | Le modèle symbolique ne dit rien du computationnel : parfaite cryptographie, adversaire de Dolev-Yao sans calcul quantique. |
+| `IFC-03.n2` | non_guarantee | all | relayée d'un audit | HYP-08, HYP-09, HYP-17, HC-03, HC-14, HC-17 | Le secret du PSK (non-dérivabilité symbolique, `ml_kem`) est distinct de la confidentialité des clés de transport WireGuard et du trafic capturé : aucune garantie d'interface ne couvre le … |
+| `IFC-03.n3` | non_guarantee | all | relayée d'un audit | HC-13, HC-16, HYP-17 | En `static_psk` aucune revendication post-quantique n'est portée par la négociation ; |
 
 ### `IFC-04` WireGuard et backend vers le protocole : pose, handshake, publication, lecture
 
@@ -205,24 +210,26 @@ IFC-04 de INTERFACE-CONTRACTS.md ; arbitrage B01 (N2, N3) et AUD-GATE §3 : troi
 | Clause | Nature | Variante | Justification | Hypothèses | Énoncé résumé |
 | --- | --- | --- | --- | --- | --- |
 | `IFC-04.c1` | non_guarantee | all | lecture du code | HYP-18, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | L'observation exposée par le backend est une valeur indexée par le pair (clé publique) : l'horodatage du dernier handshake (gateway) ou l'âge de ce handshake (Orion). |
-| `IFC-04.c2` | non_guarantee | permissive | non justifiée | HYP-18, HC-01, HYP-15, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat permissif. Toute publication par le backend d'une valeur brute non nulle différente de la précédente fait progresser l'observation, y compris une valeur plus ancienne que la … |
+| `IFC-04.c2` | non_guarantee | permissive | non justifiée | HYP-18, HC-01, HYP-15 | Contrat permissif. Toute publication par le backend d'une valeur brute non nulle différente de la précédente fait progresser l'observation, y compris une valeur plus ancienne que la … |
 | `IFC-04.c3` | guarantee | strict | mesure sur cible requise | HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat strict. L'observation ne progresse que si la valeur brute publiée est strictement supérieure à la dernière valeur brute vue ; |
-| `IFC-04.c4` | guarantee | implementation | lecture du code | HYP-18, HC-01, HYP-15 | Contrat implémentation. Le Rust ne détient aucun watcher : la gateway compare deux `Option<SystemTime>` lues à la demande (valeur mémorisée avant la pose, valeur lue ensuite) ; |
-| `IFC-04.c5` | non_guarantee | permissive | non justifiée | HYP-18, HC-01, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat permissif. Le retard de publication n'est pas borné : un handshake achevé avant la pose peut n'être publié qu'après elle, et passer le test de progression ; |
-| `IFC-04.c6` | guarantee | strict | mesure sur cible requise | HYP-18, HYP-09, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat strict. Le handshake est daté par son début d'échange : seul un handshake commencé après l'effet réel de la pose progresse l'observation ; |
+| `IFC-04.c4` | guarantee | implementation | lecture du code | HYP-18, HC-01, HYP-15, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat implémentation. Le Rust ne détient aucun watcher : la gateway compare deux `Option<SystemTime>` lues à la demande (valeur mémorisée avant la pose, valeur lue ensuite) ; |
+| `IFC-04.c5` | non_guarantee | permissive | non justifiée | HYP-18, HC-01, HYP-09 | Contrat permissif. Le retard de publication n'est pas borné : un handshake achevé avant la pose peut n'être publié qu'après elle, et passer le test de progression ; |
+| `IFC-04.c6` | guarantee | strict | mesure sur cible requise | HYP-18, HYP-09, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-wgnt-ml_kem | Contrat strict, mode `ml_kem` seulement (IMP-01 est sans objet en `static_psk` : le candidat égale l'ancien PSK). |
 | `IFC-04.c7` | guarantee | implementation | lecture du code | HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat implémentation. La gateway lit la valeur de référence avant la dérivation du PSK, la signature de la réponse, l'attente du verrou global et la file de commande, puis pose le … |
-| `IFC-04.c8` | non_guarantee | permissive | non justifiée | HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat permissif. Le retrait puis la réinscription du pair (renouvellement : réinitialisation de session, ou recréation du pair) peuvent faire publier par le backend une valeur non nulle … |
+| `IFC-04.c8` | non_guarantee | permissive | non justifiée | HYP-18, HC-01 | Contrat permissif. Le retrait puis la réinscription du pair (renouvellement : réinitialisation de session, ou recréation du pair) peuvent faire publier par le backend une valeur non nulle … |
 | `IFC-04.c9` | guarantee | strict | mesure sur cible requise | HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat strict. La remise à zéro ou à `None` de la valeur brute par retrait puis réinscription n'attribue aucune séquence ; |
-| `IFC-04.c10` | non_guarantee | permissive | non justifiée | HYP-18, HYP-06, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat permissif. L'effet réel de la pose du PSK candidat dans le plan de données a lieu à un instant libre entre l'émission de l'appel et son acquittement, y compris après l'échec ou … |
+| `IFC-04.c10` | non_guarantee | permissive | non justifiée | HYP-18, HYP-06 | Contrat permissif. L'effet réel de la pose du PSK candidat dans le plan de données a lieu à un instant libre entre l'émission de l'appel et son acquittement, y compris après l'échec ou … |
 | `IFC-04.c11` | guarantee | strict | mesure sur cible requise | HYP-18, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat strict. La pose est l'effet réel sur le plan de données (configuration en mémoire, pair du backend, slot noyau) ; |
 | `IFC-04.c12` | guarantee | implementation | lecture du code | HYP-18, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Contrat implémentation. La pose gateway est l'appel `install_peer_psk` : le PSK du pair est mis à jour en mémoire, la configuration projette tous les pairs avec leur PSK puis `sync_peers` ; |
-| `IFC-04.c13` | non_guarantee | all | écrite dans le texte | HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Aucune garantie d'interface ne dit qu'un handshake abouti avec l'ancien PSK avant la pose n'est pas publié après la référence, ni qu'une valeur publiée après la référence provient d'un … |
+| `IFC-04.c13` | non_guarantee | all | relayée d'un audit | HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-wgnt-ml_kem | Aucune garantie d'interface ne dit qu'un handshake abouti avec l'ancien PSK avant la pose n'est pas publié après la référence, ni qu'une valeur publiée après la référence provient d'un … |
 | `IFC-04.c14` | guarantee | all | mesure sur cible requise | HYP-09, HYP-08, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Un handshake WireGuard réussi mélange dans ses clés le PSK effectivement sélectionné par WireGuard pour ce handshake. |
-| `IFC-04.c15` | non_guarantee | all | mesure sur cible requise | HC-01, HC-02, HYP-15, HYP-18 | Résolution et cadence : deux handshakes distincts d'un même pair peuvent produire la même valeur publiée (égalité) ; |
+| `IFC-04.c15` | non_guarantee | all | mesure sur cible requise | HC-01, HC-02, HYP-15, HYP-18, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Résolution et cadence : deux handshakes distincts d'un même pair peuvent produire la même valeur publiée (égalité) ; |
 | `IFC-04.c16` | non_guarantee | all | lecture du code | HYP-18, HYP-19, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-static_psk | Mode `static_psk` : le candidat est égal au PSK déjà configuré ; |
 | `IFC-04.c17` | non_guarantee | all | source tierce à lire | HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk | Backend noyau Linux (`defguard_wireguard_rs` sur WireGuard noyau). |
 | `IFC-04.c18` | non_guarantee | all | non justifiée | HYP-18, HYP-09, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Backend WireGuard-NT. Sans source propre : aucun fichier lu ne décrit son horloge, sa résolution, ni son comportement face à la réinitialisation du pair ; |
-| `IFC-04.c19` | non_guarantee | implementation | lecture du code | HYP-18 | Le backend de simulation (dry-run) de production ne rapporte jamais de handshake (`(_, None) => false`) ; |
+| `IFC-04.c19` | non_guarantee | implementation | lecture du code | HYP-18, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk | Le backend de simulation (dry-run) de production ne rapporte jamais de handshake (`(_, None) => false`) ; |
+| `IFC-04.c20` | non_guarantee | permissive | non justifiée | HYP-18, HYP-15, HC-01 | Contrat permissif, côté Orion. L'observation d'Orion est un âge calculé par le backend à partir de l'horloge murale locale et comparé à une durée monotone : un recul ou un saut de l'horloge … |
+| `IFC-04.c21` | non_guarantee | permissive | non justifiée | HYP-18, HYP-16 | Contrat permissif, disponibilité de la lecture. |
 
 ### `IFC-05` Stockage vers l'état et la reprise
 
@@ -230,13 +237,14 @@ IFC-05 de INTERFACE-CONTRACTS.md ; IMP-31 ; AMB-30 ; trois classes de panne.
 
 | Clause | Nature | Variante | Justification | Hypothèses | Énoncé résumé |
 | --- | --- | --- | --- | --- | --- |
-| `IFC-05.c1` | guarantee | all | écrite dans le texte | HYP-05 | L'événement exposé au protocole par le stockage est le retour de l'appel de synchronisation (FloorSyncCallReturned pour le plancher, InvitationConsumeSyncReturned pour le registre des … |
+| `IFC-05.c1` | guarantee | all | relayée d'un audit | HYP-05 | L'événement exposé au protocole par le stockage est le retour de l'appel de synchronisation (FloorSyncCallReturned pour le plancher, InvitationConsumeSyncReturned pour le registre des … |
 | `IFC-05.c2` | guarantee | all | mesure sur cible requise | HYP-05, HC-09 | Arrêt du processus. Après un arrêt du processus (ProcessStopped), toute écriture dont l'appel de synchronisation est revenu en succès est relue au redémarrage ; |
-| `IFC-05.c3` | guarantee | all | lecture du code | HYP-05, HYP-11 | Le remplacement du fichier qui porte le plancher est atomique vis-à-vis d'une panne (après panne : l'ancien ou le nouveau contenu), et la synchronisation exigée avant la signature couvre le … |
+| `IFC-05.c3` | guarantee | all | mesure sur cible requise | HYP-05, HYP-11 | Le remplacement du fichier qui porte le plancher est atomique vis-à-vis d'une panne (après panne : l'ancien ou le nouveau contenu, jamais un fichier tronqué ni privé du plancher d'un autre … |
 | `IFC-05.c4` | non_guarantee | all | mesure sur cible requise | HYP-05 | Coupure de courant. Après PowerLost, un appel de synchronisation revenu en succès ne garantit pas la durabilité réelle : seules les écritures dont la durabilité réelle est effective sont … |
-| `IFC-05.c5` | non_guarantee | all | écrite dans le texte | HYP-05, HYP-11 | Restauration d'un instantané antérieur (SnapshotRestored). |
+| `IFC-05.c5` | non_guarantee | all | relayée d'un audit | HYP-05, HYP-11 | Restauration d'un instantané antérieur (SnapshotRestored). |
 | `IFC-05.c6` | guarantee | all | écrite dans le texte | HYP-05 | Une erreur d'écriture laisse l'état précédent : l'état et son compteur sont écrits atomiquement et synchronisés avant qu'une valeur soit acceptée ou servie. |
 | `IFC-05.c7` | non_guarantee | all | non justifiée | HC-05, HC-09, HYP-05 | Hypothèse d'exploitation : un seul écrivain pilote le plan de données et le fichier, sans écrivain concurrent non sérialisé ; |
+| `IFC-05.c9` | guarantee | all | lecture du code | HYP-05 | Lecture du code gateway : écriture du plancher par fichier temporaire, `sync_all` avant `rename`, `fsync` du répertoire sous Unix ; |
 
 ### `IFC-06` Horloges, compteurs et ordonnanceur vers l'état et le temps
 
@@ -257,7 +265,7 @@ IFC-07 de INTERFACE-CONTRACTS.md ; IMP-08, IMP-11 (et renvoi REN-26).
 | --- | --- | --- | --- | --- | --- |
 | `IFC-07.c1` | guarantee | all | mesure sur cible requise | HYP-08, HYP-11 | Sans session valide (PSK différent des deux bouts, ou montée de l'interface en échec partiel), WireGuard n'émet rien en clair vers l'interface physique : l'adaptateur et les routes qu'il … |
 | `IFC-07.c2` | guarantee | all | mesure sur cible requise | HYP-11, HYP-08 | Le socket UDP de négociation, ouvert avant la montée de l'interface WireGuard et épinglé à l'interface de négociation, ne migre pas vers une route capturée par le tunnel pendant la … |
-| `IFC-07.c3` | guarantee | all | source tierce à lire | HYP-08 | Origine WireGuard : l'adresse source d'un paquet arrivé par le tunnel est celle de la VIP du pair authentifié par WireGuard (routage par clé de cryptographie) ; |
+| `IFC-07.c3` | guarantee | all | source tierce à lire | HYP-08 | Origine WireGuard : l'adresse source d'un paquet arrivé par le tunnel est celle de la VIP du pair authentifié par WireGuard (routage par clé de cryptographie). |
 | `IFC-07.c4` | guarantee | all | mesure sur cible requise | HYP-08, HYP-11 | Le port de négociation est ouvert en entrée (et la sortie correspondante) sur chaque interface WAN et sur l'interface WireGuard, nulle part ailleurs ; |
 | `IFC-07.c5` | non_guarantee | all | non justifiée | HYP-08 | Familles d'adresses : l'applicabilité des clauses c1 à c4 aux familles IPv4 et IPv6 par plateforme n'est pas établie ; |
 
@@ -268,12 +276,12 @@ IFC-08 de INTERFACE-CONTRACTS.md ; arbitrage B01 (condition B13 : conditions de 
 | Clause | Nature | Variante | Justification | Hypothèses | Énoncé résumé |
 | --- | --- | --- | --- | --- | --- |
 | `IFC-08.c1` | transfer_condition | all | non justifiée | - | Invariant d'état. Un invariant établi dans un modèle dit quelque chose du Rust seulement si : (a) chaque variable du modèle a une correspondance versionnée à un état Rust lu, et ce que le … |
-| `IFC-08.c2` | transfer_condition | all | écrite dans le texte | - | Invariant d'état, ce que le transfert n'établit pas. |
+| `IFC-08.c2` | transfer_condition | all | non justifiée | - | Invariant d'état, ce que le transfert n'établit pas. |
 | `IFC-08.c3` | transfer_condition | all | non justifiée | HYP-06, HYP-16, HC-02, HYP-15 | Propriété temporelle ou de vivacité. En plus de c1 : (a) chaque hypothèse d'équité du modèle (HYP-06, HYP-16, HC-02) correspond à un mécanisme du Rust nommé (tâches, minuteries, boucles de … |
-| `IFC-08.c4` | transfer_condition | all | écrite dans le texte | HYP-15, HYP-16 | Propriété temporelle, ce que le transfert n'établit pas. |
+| `IFC-08.c4` | transfer_condition | all | non justifiée | HYP-15, HYP-16 | Propriété temporelle, ce que le transfert n'établit pas. |
 | `IFC-08.c5` | transfer_condition | all | non justifiée | HYP-07, HYP-15 | Équivalence observationnelle. En plus de c1 : (a) les observables du modèle (code public, forme, fermeture de connexion, instant ou durée) sont ceux du Rust, avec la même affectation des … |
-| `IFC-08.c6` | transfer_condition | all | écrite dans le texte | HYP-07 | Équivalence observationnelle, ce que le transfert n'établit pas. |
-| `IFC-08.c7` | non_guarantee | all | écrite dans le texte | - | Une correspondance de trace n'établit pas à elle seule la conformité du Rust : elle montre qu'une exécution donnée se projette dans une exécution du modèle, non que toute exécution du Rust … |
+| `IFC-08.c6` | transfer_condition | all | non justifiée | HYP-07 | Équivalence observationnelle, ce que le transfert n'établit pas. |
+| `IFC-08.c7` | non_guarantee | all | non justifiée | - | Une correspondance de trace n'établit pas à elle seule la conformité du Rust : elle montre qu'une exécution donnée se projette dans une exécution du modèle, non que toute exécution du Rust … |
 
 ### `IFC-09` Opérateur et enrôlement vers l'admission
 
@@ -284,9 +292,10 @@ IFC-09 de INTERFACE-CONTRACTS.md ; HYP-10, HYP-20, ENR-01 à ENR-08.
 | `IFC-09.c1` | guarantee | all | non justifiée | HYP-10 | L'opérateur lit et confirme hors bande l'empreinte de la clé CA-PQ avant toute demande, indépendamment du canal de fichiers ; |
 | `IFC-09.c2` | non_guarantee | all | écrite dans le texte | HYP-07, HYP-10 | Le transport des fichiers d'enrôlement (invitation, demande, document) peut être observé, retenu, rejoué ou modifié selon le scénario : aucun canal authentique n'est supposé ; |
 | `IFC-09.c3` | guarantee | all | non justifiée | HYP-13, HYP-20, HYP-11 | Les preuves de possession (HMAC, X25519, signature) sont produites par le détenteur de la clé correspondante ; |
-| `IFC-09.c4` | guarantee | all | écrite dans le texte | HYP-05 | L'événement exposé par l'opérateur est le retour de la synchronisation du registre des invitations (InvitationConsumeSyncReturned) avant l'émission d'un certificat ou la modification de … |
-| `IFC-09.c5` | non_guarantee | all | écrite dans le texte | HYP-11, HYP-10 | La gateway apprend l'admission au rechargement de `network.toml` (NetworkConfigReloaded) ; |
-| `IFC-09.c6` | non_guarantee | all | écrite dans le texte | HYP-19, HYP-10 | Mode `static_psk` : le contrat ne dit ni comment un pair `static_psk` est admis, ni comment son plancher est abaissé ; |
+| `IFC-09.c4` | guarantee | all | relayée d'un audit | HYP-05 | L'événement que l'opérateur expose est le retour de l'appel de synchronisation du registre des invitations (InvitationConsumeSyncReturned), en succès ou en erreur ; |
+| `IFC-09.c5` | non_guarantee | all | écrite dans le texte | HYP-11, HYP-10 | Toute nouvelle admission reçoit `ml_kem` comme plancher, sans exception. |
+| `IFC-09.c6` | non_guarantee | all | relayée d'un audit | HYP-19, HYP-10 | Mode `static_psk` : le contrat ne dit ni comment un pair `static_psk` est admis, ni comment son plancher est abaissé ; |
+| `IFC-09.c7` | non_guarantee | all | non justifiée | HYP-11, HYP-10 | La gateway apprend l'admission au rechargement de `network.toml` (NetworkConfigReloaded) ; |
 
 ### `IFC-10` Plateforme : TPM et stockage protégé de l'OS
 
@@ -294,9 +303,9 @@ Contrat nouveau, numéroté à la suite : IMP-27 et IMP-28 (gate.yaml, dispositi
 
 | Clause | Nature | Variante | Justification | Hypothèses | Énoncé résumé |
 | --- | --- | --- | --- | --- | --- |
-| `IFC-10.c1` | guarantee | all | mesure sur cible requise | HYP-11 | Le composant TPM descelle effectivement les clés privées de négociation de la gateway ou échoue explicitement ; |
+| `IFC-10.c1` | guarantee | all | mesure sur cible requise | HYP-11 | Le composant TPM descelle effectivement les clés privées de négociation de la gateway, ou échoue explicitement. |
 | `IFC-10.c2` | guarantee | all | mesure sur cible requise | HYP-11 | Sous Windows, le stockage protégé des trois clés privées clientes (DPAPI ou équivalent) les lie au compte de l'utilisateur avec une entropie applicative : un processus d'un autre compte, ou … |
-| `IFC-10.c3` | non_guarantee | all | écrite dans le texte | HYP-11 | Les dispositions du corps v4 de l'ADR-005 non reprises par un amendement ne fondent aucune exigence : le comportement sans TPM, et le comportement de DPAPI hors compte, ne sont pas garantis … |
+| `IFC-10.c3` | non_guarantee | all | relayée d'un audit | HYP-11 | Les dispositions du corps v4 de l'ADR-005 non reprises par un amendement ne fondent aucune exigence : le comportement sans TPM, et le comportement de DPAPI hors compte, ne sont pas garantis … |
 
 ### `IFC-11` Livraison des écritures backend : ordre, atomicité, démarrage
 
@@ -320,7 +329,7 @@ Exigé par l'arbitrage B01 (N2, N3) et AUD-GATE §3. Le plus permissif est instr
 
 | Contrat | Rang | Lectures de gate.yaml | Clauses | Ce qui est garanti | Ce qui ne l'est pas |
 | --- | --- | --- | --- | --- | --- |
-| `IFC-04-permissive` | 1 (premier) | AMB-01:L1, AMB-01:L5, AMB-02:L1, AMB-02:L5, AMB-03:L3 | `IFC-04.c1`, `IFC-04.c2`, `IFC-04.c5`, `IFC-04.c8`, `IFC-04.c10`, `IFC-04.c13`, `IFC-04.c14`, `IFC-04.c15`, `IFC-04.c16`, `IFC-04.c17`, `IFC-04.c18` | rien sur la provenance : l'observation est une valeur par pair (c1) ; un handshake réussi mélange le PSK sélectionné par WireGuard (c14, HYP-09) | progression sans handshake réel, retard de publication non borné, valeur à la réinscription, effet de la pose à un instant libre, handshake à l'ancien PSK publié après la référence (c2, c5, c8, c10, c13) |
+| `IFC-04-permissive` | 1 (premier) | AMB-01:L1, AMB-01:L5, AMB-02:L1, AMB-02:L5, AMB-03:L3 | `IFC-04.c1`, `IFC-04.c2`, `IFC-04.c5`, `IFC-04.c8`, `IFC-04.c10`, `IFC-04.c13`, `IFC-04.c14`, `IFC-04.c15`, `IFC-04.c16`, `IFC-04.c17`, `IFC-04.c18`, `IFC-04.c20`, `IFC-04.c21` | rien sur la provenance : l'observation est une valeur par pair (c1) ; un handshake réussi mélange le PSK sélectionné par WireGuard (c14, HYP-09) | progression sans handshake réel, retard de publication non borné, valeur à la réinscription, effet de la pose à un instant libre, handshake à l'ancien PSK publié après la référence (c2, c5, c8, c10, c13) ; côté Orion : âge sur horloge murale, référence sans valeur, erreur de lecture valant absence (c20, c21) |
 | `IFC-04-strict` | 2 | AMB-01:L2, AMB-01:L4, AMB-02:L2, AMB-03:L2 | `IFC-04.c1`, `IFC-04.c3`, `IFC-04.c6`, `IFC-04.c9`, `IFC-04.c11`, `IFC-04.c13`, `IFC-04.c14`, `IFC-04.c15`, `IFC-04.c16`, `IFC-04.c17`, `IFC-04.c18` | monotonie stricte, handshake daté par son début, remise à zéro sans effet, effet réel avant l'acquittement, aucun handshake à l'ancien PSK entre la référence et l'effet (c3, c6, c9, c11) : contenu de la fiche H-ETAT03 | le lien du commit au candidat, la liaison au pair et à la transaction (r1 à r4) ; mesure sur cible requise pour chaque clause |
 | `IFC-04-implementation` | 3 | AMB-01:L3, AMB-02:L1, AMB-03:L3 | `IFC-04.c1`, `IFC-04.c4`, `IFC-04.c7`, `IFC-04.c12`, `IFC-04.c13`, `IFC-04.c14`, `IFC-04.c15`, `IFC-04.c16`, `IFC-04.c17`, `IFC-04.c18`, `IFC-04.c19` | comparaison de deux valeurs lues à la demande, lecture de référence avant la dérivation, une lecture côté gateway, boucle de 250 ms côté Orion (c4, c7, c12 ; D-01, D-03, D-21, D-33, D-34) | aucune séquence ni provenance ; fenêtre de D-03 ; erreur de lecture confondue avec `None` côté Orion |
 
@@ -329,12 +338,18 @@ Exigé par l'arbitrage B01 (N2, N3) et AUD-GATE §3. Le plus permissif est instr
 | Contrat | Attendu à vérifier | Lien avec les fiches `H-ETAT03-<backend>-<mode>` |
 | --- | --- | --- |
 | `IFC-04-permissive` | Attendu à vérifier, jamais un résultat : sous ce contrat le modèle admet par construction des exécutions où une valeur publiée après la référence ne provient pas d'un handshake avec le candidat (retard de publication, réinscription, effet de la pose après l'échec de l'appel). Un contre-exemple à ETAT-03 y est attendu ; s'il est obtenu, il se rapporte « contredite dans le modèle » avec sa portée (DEC-11). | La fiche H-ETAT03-<backend>-<mode> n'est pas importée : son retrait est ce contrat. Les contre-exemples attendus sont ceux que la fiche, une fois posée, devrait exclure (IMP-01, IMP-02, HYP-09). |
-| `IFC-04-strict` | Attendu à vérifier : ce contrat exclut les contre-exemples par retard de publication, par valeur ancienne et par réinscription du contrat permissif. Il n'implique pas qu'aucun contre-exemple à ETAT-03 ne subsiste : le contrôle « l'observation a progressé » et sa liaison au pair et à la transaction restent à la charge du modèle de la gateway (non-équivalence, SPEC-HYPOTHESES). | Importer ce contrat revient à poser la fiche H-ETAT03-<backend>-<mode> : c3, c6, c9, c11 sont IMP-02 et IMP-01, c14 est HYP-09. Le résultat hérite de la fiche, jamais déchargée sans mesure sur cible ; son retrait dans une copie doit redonner le contre-exemple du contrat permissif. |
+| `IFC-04-strict` | Sous IFC-04-strict, ETAT-03 se réduit à la garde de la gateway et à la liaison pair et transaction ; un résultat établi sous ce contrat n'établit ETAT-03 que sous la fiche H-ETAT03, non déchargée. Attendu à vérifier : le contrat exclut les contre-exemples par retard de publication, par valeur ancienne et par réinscription du contrat permissif ; il ne dit pas qu'aucun contre-exemple ne subsiste, car le contrôle « l'observation a progressé » et sa liaison au pair et à la transaction restent à la charge du modèle de la gateway (non-équivalence, SPEC-HYPOTHESES). | Importer ce contrat revient à poser la fiche H-ETAT03-<backend>-<mode> : c3 et c9 sont IMP-02, c6 et c11 sont IMP-01 (ml_kem seulement), c14 est HYP-09. Par conjonction c3 + c6 + c11 + c14, le contrat strict contient en `ml_kem` l'énoncé refusé r1 (« une valeur publiée après la référence provient d'un handshake avec le candidat »), ce que la fiche approuvée pose telle quelle (`exact_claim`). Le résultat hérite de la fiche, jamais déchargée sans mesure sur cible ; son retrait dans une copie doit redonner le contre-exemple du contrat permissif. |
 | `IFC-04-implementation` | Attendu à vérifier : D-03 laisse une fenêtre entre la lecture de référence et l'effet de la pose pendant laquelle un handshake à l'ancien PSK donne after > before. Ce contrat admet donc par construction le contre-exemple du contrat permissif sur ce point ; si le modèle le trouve, il se rapporte comme variante « implémentation », sans trancher la lecture normative (DEC-16). | La fiche est non importée pour le Rust lu : AUD-08 la contredit (D-03). Son statut reste « non déchargée ». |
+
+**Chaque clause d'IFC-04 porte un `aspect` (`freshness`, `membership`, `other`) et un `mode` (`ml_kem`, `static_psk`, `both`).** Aucune clause d'appartenance ne vaut en `static_psk` (DEC-12, DEC-17) ; IMP-01 (c6) est limitée à `ml_kem` ; en `static_psk` l'énoncé de HYP-09 (c14) n'attribue aucun handshake au candidat ; c16 aligne le mode sur les fiches `H-ETAT03-<backend>-static_psk`. Le contrat permissif n'importe pas la fiche : ses clauses ne la citent pas.
+
+**Sous `IFC-04-strict`, ETAT-03 se réduit à la garde de la gateway et à la liaison pair et transaction ; un résultat établi sous ce contrat n'établit ETAT-03 que sous la fiche H-ETAT03, non déchargée.** Par conjonction c3 + c6 + c11 + c14 (mode `ml_kem`), le contrat strict contient l'énoncé refusé `IFC-04.r1`, que la fiche approuvée pose telle quelle ; `r1` n'est refusée que comme clause isolée.
+
+**Inclusion du permissif.** Tout comportement admis par IFC-04-strict ou par IFC-04-implementation est admis par IFC-04-permissive. Strict : chaque clause stricte restreint une clause permissive (c3 de c2, c6 de c5 et c10 et c14, c9 de c8, c11 de c10) ; une restriction n'ajoute aucun comportement. Implémentation : la comparaison de deux valeurs lues (c4) est un cas de c2 côté gateway et de c20 et c21 côté Orion (âge sur horloge murale, erreur valant absence, D-33, D-53) ; la référence prise avant la dérivation et la lecture unique (c7, D-03, D-21, D-34) relèvent de c5, c10 et c20 ; la pose par `sync_peers` suivie d'un acquittement (c12) est un cas de c10. Aucun comportement de l'observation sort du permissif. Hors de l'observation, le verrou global et la file de commande relèvent d'IFC-11, non d'IFC-04. Limite : l'argument est écrit, non vérifié par un modèle.
 
 **Fiches.** `H-ETAT03-linux-ml_kem`, `H-ETAT03-linux-static_psk`, `H-ETAT03-wgnt-ml_kem`, `H-ETAT03-wgnt-static_psk` : contenu candidat IMP-01, IMP-02 et HYP-09 (SPEC-HYPOTHESES). Elles ne sont jamais déchargées sans mesure sur cible ; leur retrait dans une copie du modèle doit redonner le contre-exemple du contrat permissif. Fraîcheur de l'observation et appartenance au PSK candidat sont deux énoncés par mode ; en `static_psk` l'appartenance n'est pas énoncée (`IFC-04.c16`).
 
-**Restrictions par backend.** Linux noyau : `IFC-04.c17`, fondée sur une lecture du code seulement ; la bibliothèque `defguard_wireguard_rs` n'est pas lue. WireGuard-NT : `IFC-04.c18`, sans source propre (le contrat dit lui-même que le comportement face à la réinitialisation du pair n'est pas mesuré, C-07.6-20). Aucune restriction par backend n'est fondée par une source tierce lue.
+**Restrictions par backend, contrats nommés `IFC-04-linux` et `IFC-04-wgnt`.** Linux noyau : `IFC-04.c17`, fondée sur une lecture du code seulement ; la bibliothèque `defguard_wireguard_rs` n'est pas lue. WireGuard-NT : `IFC-04.c18`, sans source propre (le contrat dit lui-même que le comportement face à la réinitialisation du pair n'est pas mesuré, C-07.6-20). Aucune restriction par backend n'est fondée par une source tierce lue.
 
 **Contenu des variantes par aspect.**
 
@@ -389,6 +404,10 @@ Format de la fiche qu'un résultat remplit quand il importe une clause (arbitrag
 | `circularity_test` | texte | Test de circularité de la clause, recopié ; le relecteur le rejoue. |
 | `removal_check` | référence à la mutation | Copie de modèle où la clause est retirée et comportement observé, ou « non rejouée ». |
 | `importing_result` | identifiant de résultat | Résultat qui importe la clause. |
+| `tool` | outil et version | Outil et version exacte du résultat producteur (TOOLS-PIN). |
+| `bounds` | bornes | Bornes d'exploration, profondeur, fils, durée, graine du résultat producteur. |
+| `configuration` | référence | Configuration et modèle du résultat producteur. |
+| `hypotheses_status` | liste de (hypothèse, état de justification) | État de chaque hypothèse transitive, copié de SPEC-HYPOTHESES ; une hypothèse « mesure sur cible requise » rend l'import ouvert. |
 
 Règles :
 
@@ -411,13 +430,15 @@ Règles :
 | `IFC-02.r4` | `IFC-02` | La leaf expirée ne franchit aucune étape de négociation. | IDE-01 | C-04 de AUD-07 §5 : refus par la négociation (IDE-01 et IDE-04). |
 | `IFC-03.r1` | `IFC-03` | L'adversaire quantique ne déchiffre pas le trafic WireGuard capturé tant que le PSK `ml_kem` reste secret. | CLE-02 | HC-13 refusée par SPEC-HYPOTHESES : part « trafic capturé » de CLE-02. |
 | `IFC-03.r2` | `IFC-03` | La composition entre l'échange de clé et le handshake WireGuard est sûre. | CLE-02 | HC-16 refusée : composition que CLE-02 et CMP-03 doivent établir. |
-| `IFC-04.r1` | `IFC-04` | Une observation postérieure à la référence provient d'un handshake fait avec le PSK candidat. | ETAT-03 | C'est ETAT-03 elle-même (conclusion « un handshake observé après la pose a utilisé le candidat »). |
+| `IFC-04.r1` | `IFC-04` | Une observation postérieure à la référence provient d'un handshake fait avec le PSK candidat. | ETAT-03 | C'est ETAT-03 elle-même (conclusion « un handshake observé après la pose a utilisé le candidat »). Refusée comme clause isolée ; sous IFC-04-strict elle résulte par conjonction de c3, c6, c11 et c14 (mode ml_kem), ce que le contrat dit en toutes lettres. |
 | `IFC-04.r2` | `IFC-04` | Un commit signé implique un handshake avec le candidat de la transaction courante. | ETAT-03 | Énoncé de l'obligation. |
 | `IFC-04.r3` | `IFC-04` | Un handshake apparu après la pose a nécessairement utilisé le candidat (phrase entière de C-11.2-18). | ETAT-03 | Seule sa raison (WireGuard mélange le PSK sélectionné) est retenue, c14 ; la phrase entière est l'obligation. |
 | `IFC-04.r4` | `IFC-04` | La confirmation valide établit que l'observation est celle du pair et de la transaction courants. | ETAT-03 | Part de l'obligation non fournie par la fiche H-ETAT03 (liaison au pair et à la transaction). |
 | `IFC-05.r1` | `IFC-05` | Le plancher est persisté avant la signature du commit, et aucun commit n'est signé sans plancher. | ETAT-04 | Énoncé de l'obligation. |
 | `IFC-05.r2` | `IFC-05` | La consommation durable de l'invitation précède l'admission. | ENR-04 | Énoncé de l'obligation (CT-21). |
+| `IFC-07.r1` | `IFC-07` | Une connexion de tunnel n'est acceptée que si le pair de cette VIP est celui que mTLS a résolu depuis l'état de confiance. | IDE-02 | Comportement de la gateway (C-07.6-08), non de WireGuard ni du pare-feu : c'est du protocole. |
 | `IFC-09.r1` | `IFC-09` | La consommation durable de l'invitation précède l'admission. | ENR-04 | Énoncé de l'obligation (voir aussi IFC-05.r2). |
+| `IFC-09.r2` | `IFC-09` | Un échec ultérieur à la consommation ne rouvre jamais l'invitation consommée. | ENR-04 | Seconde moitié d'ENR-04 (catalogue l. 240) ; ne pas la prendre pour ce que le stockage ou l'opérateur fournit. |
 | `IFC-11.r1` | `IFC-11` | Un rollback restaure le slot précédent et ne laisse pas le candidat dans le backend. | ETAT-05 | Énoncé de l'obligation (IMP-14 non-circularité). |
 | `IFC-11.r2` | `IFC-11` | Une opération devenue obsolète ne touche plus le backend. | ETAT-07 | Devoir du contrôleur (compare-and-swap, C-11.1-32), pas garantie du backend. |
 
@@ -428,7 +449,7 @@ Une clause d'interface ne reprend pas l'obligation qu'elle sert. Le cas central 
 | IMP | Disposition (gate.yaml) | Clauses |
 | --- | --- | --- |
 | IMP-01 | ifc | `IFC-04.c5`, `IFC-04.c6`, `IFC-04.c7`, `IFC-04.c10`, `IFC-04.c11`, `IFC-04.c12`, `IFC-04.c13`, `IFC-04.c14`, `IFC-04.c16` |
-| IMP-02 | ifc | `IFC-04.c1`, `IFC-04.c2`, `IFC-04.c3`, `IFC-04.c4`, `IFC-04.c8`, `IFC-04.c9`, `IFC-04.c15`, `IFC-04.c17`, `IFC-04.c18` |
+| IMP-02 | ifc | `IFC-04.c1`, `IFC-04.c2`, `IFC-04.c3`, `IFC-04.c4`, `IFC-04.c8`, `IFC-04.c9`, `IFC-04.c15`, `IFC-04.c17`, `IFC-04.c18`, `IFC-04.c20`, `IFC-04.c21` |
 | IMP-05 | propriete | `IFC-11.c1` |
 | IMP-08 | ifc | `IFC-07.c1`, `IFC-07.c5` |
 | IMP-11 | ifc | `IFC-07.c2`, `IFC-07.c4`, `IFC-07.c5` |
@@ -438,7 +459,7 @@ Une clause d'interface ne reprend pas l'obligation qu'elle sert. Le cas central 
 | IMP-17 | variante | `IFC-02.c2`, `IFC-02.c3` |
 | IMP-27 | ifc | `IFC-10.c1`, `IFC-10.c3` |
 | IMP-28 | ifc | `IFC-10.c2`, `IFC-10.c3` |
-| IMP-31 | ifc | `IFC-05.c1`, `IFC-05.c2`, `IFC-05.c3`, `IFC-05.c4`, `IFC-05.c6` |
+| IMP-31 | ifc | `IFC-05.c1`, `IFC-05.c2`, `IFC-05.c3`, `IFC-05.c4`, `IFC-05.c6`, `IFC-05.c9` |
 | IMP-32 | ifc | `IFC-11.c8`, `IFC-11.c9` |
 | IMP-34 | ifc | `IFC-01.c3`, `IFC-01.c4`, `IFC-01.c5` |
 | IMP-35 | ifc | `IFC-01.c1`, `IFC-01.c2` |
@@ -455,10 +476,11 @@ Une clause d'interface ne reprend pas l'obligation qu'elle sert. Le cas central 
 | D-21 | `IFC-04.c7` |
 | D-26 | `IFC-11.c7` |
 | D-27 | `IFC-11.c4` |
-| D-33 | `IFC-04.c1`, `IFC-04.c4`, `IFC-06.c3` |
-| D-34 | `IFC-04.c7`, `IFC-04.c12` |
+| D-33 | `IFC-04.c1`, `IFC-04.c4`, `IFC-06.c3`, `IFC-04.c20` |
+| D-34 | `IFC-04.c7`, `IFC-04.c12`, `IFC-04.c20` |
 | D-35 | `IFC-06.c3` |
 | D-42 | `IFC-02.c3` |
+| D-53 | `IFC-04.c21` |
 
 Le Rust ne tranche jamais une lecture normative (DEC-16) : chaque écart est une variante, jamais la définition du contrat. D-01, D-03, D-21, D-33, D-34 (observation) : `IFC-04.c4`, `c7`, `c12`. D-26, D-27 (restauration, génération) : `IFC-11.c4`, `c7`. D-42 (feuille gateway) : `IFC-02.c3`.
 
@@ -471,7 +493,7 @@ Le Rust ne tranche jamais une lecture normative (DEC-16) : chaque écart est une
 | Q-08 (durabilité) | Ouverte pour la coupure de courant et la restauration d'un instantané. |
 | IMP-05, IMP-16, IMP-17 | `gate.yaml` les oriente vers SPEC-INTERFACES avec les dispositions `propriete` et `variante`, non `ifc`. Lecture retenue : IMP-05 est portée comme clause d'interface (part backend), la propriété reste à PROP-ETAT ; IMP-16 et IMP-17 sont les variantes d'IFC-02. |
 | C-11.2-17 contre IFC-04-permissive | Le contrat écrit qu'une correction d'horloge ne peut pas fabriquer une preuve ; la lecture permissive (AMB-01 L1) suppose le contraire parce qu'elle est la plus défavorable au protocole (R-G2). Ce n'est pas une contestation du texte. |
-| G-A et N-A | Classés `écrite dans le texte` ou `non justifiée` d'après AUD-07 sans relire ROTATION-CERTIFICATS.md : le relecteur peut préférer `source tierce à lire`. |
+| G-A et N-A | Classés `relayée d'un audit` (AUD-07, marque G, L, I ou NS) : ROTATION-CERTIFICATS.md n'a pas été ouvert aux ancres d'`aud-07/anchors.yaml`. Choix du producteur : relayer plutôt que citer, faute de temps pour ouvrir le texte. |
 | IMP-27 et IMP-28 | Les dispositions du corps v4 de l'ADR-005 qui les fondaient sont `unclear` ; la lecture L1 d'AMB-89 (DEC-17) ne les retient pas. Les clauses d'IFC-10 reposent sur le contrat (C-15.4-03, C-17.1-28) et restent à mesurer. |
 | IFC-10 et IFC-11 | Numérotés à la suite d'IFC-09 comme le demandait la consigne ; la reprise de IMP-14, IMP-15, IMP-32 dans IFC-11 plutôt qu'IFC-04 est un choix de ce lot. |
 | Sources d'audit | Citées à la révision de campagne, pas à la baseline : les fichiers `formal/` n'existent pas à `fced071d`. |
@@ -489,6 +511,8 @@ Ces fichiers ne sont pas modifiés par ce lot.
 | INTERFACE-CONTRACTS.md | Remplacer la règle de composition par la fiche du registre des garanties importées (import_register). |
 | MODEL-SEMANTICS.md | Renvoyer à SPEC-SEMANTICS pour les correspondances par outil ; la table des événements du catalogue initial est remplacée par events.yaml (156 événements). |
 | MODEL-SEMANTICS.md | Retirer la phrase « Une transition d'un outil peut produire plusieurs événements si son atomicité normative est justifiée » au profit des points de linéarisation LIN-xx « à vérifier » : aucune atomicité n'est affirmée sans LIN-xx. |
+| INTERFACE-CONTRACTS.md | Ajouter des lignes pour IFC-02, IFC-06 et IFC-11 (variantes permissive, restreinte, implémentation) et pour IFC-08 (conditions de transfert par type de propriété). |
+| INTERFACE-CONTRACTS.md | Nommer les contrats restreints par backend : IFC-04-linux et IFC-04-wgnt. |
 
 ## 13. Ce qui n'a pas été fait
 
@@ -500,16 +524,42 @@ Ces fichiers ne sont pas modifiés par ce lot.
 
 **Mutations du script, rejouées sur des copies** (toutes détectées) : contrat permissif d'IFC-04 non premier ; deux contrats de rang 1 ; clause « mesure sur cible requise » marquée satisfaite ; ligne de citation décalée ; énoncé d'une garantie qui reprend la conclusion d'ETAT-03 ; IMP orientée vers ce lot retirée de ses clauses ; test de circularité vide.
 
-## 14. Sortie exacte du script
+## 14. Corrections après revue B13
+
+Revue : `REVIEW-B13.md`. Décomptes (avant, après) : clauses 116 -> 121 ; par état de justification : écrite dans le texte 50 -> 4, relayée d'un audit 0 -> 42, non justifiée 31 -> 39, mesure sur cible requise 16 -> 17, lecture du code 11 -> 11, source tierce à lire 8 -> 8 ; clauses refusées 17 listées (16 distincts) -> 19 listées (18 distincts) ; clauses d'IFC-04 19 -> 21 ; contrats nommés par backend 0 -> 2 (`IFC-04-linux`, `IFC-04-wgnt`).
+
+| Constat | Verdict | Action |
+| --- | --- | --- |
+| P1-1 | appliqué | Nouvel état `relayée d'un audit` (champs `audit_ref` et `audit_mark`) : les 17 G-A, les 20 N-A et les clauses d'IFC-02 fondées sur AUD-07 (c2, c4), IFC-03.n1 à n3, IFC-05.c1 et c5, IFC-10.c3, IFC-04.c13, IFC-01.c7, IFC-09.c4 et c6 (les N-A à marque L ou I sont des non-garanties, jamais des garanties). `écrite dans le texte` exige une citation du contrat à la baseline, contrôlée ; il en reste 4. IFC-08.c2, c4, c6, c7 passent à `non justifiée` (conséquences proposées par ce lot). ROTATION-CERTIFICATS.md n'a pas été ouvert aux ancres d'`aud-07/anchors.yaml` : choix assumé de relayer. |
+| P1-2 | appliqué | IFC-09.c4 réduite à la définition de l'événement (retour de synchronisation, durabilité réelle distincte) ; l'ordre et la non-réouverture sont refusés (`IFC-09.r1`, `IFC-09.r2`) ; test de circularité refait ; le contrôle refuse un énoncé de garantie qui reprend ces deux formules. |
+| P1-3 | appliqué | Champs `aspect` et `mode` sur chaque clause d'IFC-04 ; c6 (IMP-01) limitée à `ml_kem` ; c14 précisée pour `static_psk` ; fiches citées par mode ; le permissif ne cite plus la fiche (P3-2). Contrôles : appartenance seulement en `ml_kem`, fiche du bon mode, mode cohérent avec `modes`. |
+| P1-4 | appliqué | `IFC-04.c20` (âge sur horloge murale, référence sans valeur, D-33 et D-34) et `IFC-04.c21` (erreur de lecture valant absence, D-53) dans le permissif ; champ `permissive_counterpart` sur chaque clause stricte ou d'implémentation ; argument d'inclusion écrit au §4 ; aucun comportement de l'observation ne sort du permissif (l'argument n'est pas vérifié par un modèle). |
+| P2-1 | appliqué | Dit en toutes lettres au §4 et dans `etat03_expected` et `conjunction_note` de `IFC-04-strict` ; motif de `IFC-04.r1` reformulé ; règle de portée SR-10 ajoutée à SPEC-SEMANTICS ; contrôle sur la phrase. |
+| P2-2 | appliqué | `IFC-04.c13`, `IFC-01.c7`, `IFC-05.c1`, `IFC-09.c6` : relayées d'un audit. `IFC-01.c6` réduite à la perte du commit (C-11.5-11) ; la non-garantie de livraison de la pile devient `IFC-01.c8` (non justifiée). `IFC-09.c5` réduite au plancher `ml_kem` (C-14-23) ; le silence sur l'atteinte du plan de données devient `IFC-09.c7` (non justifiée). |
+| P2-3 | appliqué | `IFC-07.c3` réduite à l'origine par clé WireGuard ; la règle de la gateway (C-07.6-08) est refusée (`IFC-07.r1`). |
+| P2-4 | appliqué | `nd_map` : ND-01 à ND-17 vers une clause, un refus ou « porté ailleurs » ; contrôle de présence. |
+| P2-5 | appliqué | Les conditions d'AUD-07 §5 sont recopiées dans l'énoncé de chaque G-A ; le tableau du §3 n'abrège plus ces énoncés. |
+| P2-6 | appliqué | Condition (e) « résultat Rust nommé » ajoutée à `IFC-08.c1`, `c3`, `c5` ; TR-4 de SPEC-SEMANTICS cite c1, c3 et c5 ; fiche d'import : champs `tool`, `bounds`, `configuration`, `hypotheses_status` ajoutés. |
+| P2-13 | appliqué | `IFC-10.c1` réduite au descellement effectif ou à l'échec explicite ; le comportement sans TPM est dans `IFC-10.c3`. |
+| P3-1 | appliqué | `IFC-04-linux` et `IFC-04-wgnt` nommés ; restent fondés sur une lecture du code et sur aucune source propre. |
+| P3-2 | appliqué | Voir P1-3. |
+| P3-3 | appliqué | `readings_not_carried` (AMB-01 L6, AMB-02 L3) dans le permissif ; AMB-03 L1 n'est plus citée par c5. |
+| P3-4 | appliqué | Le script affiche listées et distinctes (19 et 18) ; `IFC-05.r2` et `IFC-09.r1` restent deux entrées au même énoncé. |
+| P3-5 | appliqué | `IFC-05.c3` (propriété du système de fichiers, mesure sur cible requise) et `IFC-05.c9` (séquence d'appels lue, lecture du code). |
+| P3-11 | appliqué | `IFC-11.c4` : l'inférence sur le compare-and-swap est étiquetée comme inférence de IMP-14. |
+| P3-12 | contesté | Les tests de circularité et d'effet du retrait ont tous plus de 30 et 20 caractères et ont été réécrits pour les clauses modifiées ; un test creux reste indétectable par script et est un travail de relecture : non appliqué comme contrôle. |
+| Mutations non détectées | appliqué | Détectées maintenant : appartenance en `static_psk` (aspect et mode), énoncé ENR-04 dans une garantie, fiche du mauvais mode, clause stricte sans contrepartie permissive, `écrite dans le texte` sans citation du contrat. |
+
+## 15. Sortie exacte du script
 
 ```text
 $ python3 formal/specification/reference/spec-interfaces/check_interfaces.py
-contracts: 11 {'IFC-01': 7, 'IFC-02': 41, 'IFC-03': 8, 'IFC-04': 19, 'IFC-05': 7, 'IFC-06': 4, 'IFC-07': 5, 'IFC-08': 7, 'IFC-09': 6, 'IFC-10': 3, 'IFC-11': 9}
-clauses: 116 by justification {'lecture du code': 11, 'mesure sur cible requise': 16, 'non justifiée': 31, 'source tierce à lire': 8, 'écrite dans le texte': 50}
-clauses by kind: {'guarantee': 58, 'non_guarantee': 52, 'transfer_condition': 6}
-refused for circularity: 17
+contracts: 11 {'IFC-01': 8, 'IFC-02': 41, 'IFC-03': 8, 'IFC-04': 21, 'IFC-05': 8, 'IFC-06': 4, 'IFC-07': 5, 'IFC-08': 7, 'IFC-09': 7, 'IFC-10': 3, 'IFC-11': 9}
+clauses: 121 by justification {'lecture du code': 11, 'mesure sur cible requise': 17, 'non justifiée': 39, "relayée d'un audit": 42, 'source tierce à lire': 8, 'écrite dans le texte': 4}
+clauses by kind: {'guarantee': 59, 'non_guarantee': 56, 'transfer_condition': 6}
+refused for circularity: 19 listed, 18 distinct statements
 IFC-04 variants: ['IFC-04-permissive', 'IFC-04-strict', 'IFC-04-implementation']
 IMP directed to SPEC-INTERFACES: 15, carried by a clause: 15
-citations: 247
+citations: 251
 errors: 0
 ```

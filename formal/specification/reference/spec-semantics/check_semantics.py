@@ -52,6 +52,8 @@ def main():
     coverage = {o['id'] for o in load(os.path.join(AUDIT, 'aud-03/coverage.yaml'))['obligations']}
     tasks = {t['id'] for t in load(os.path.join(ROOT, 'formal/TASK-REGISTRY.yaml'))['tasks']}
     proj = state['projection']
+    trig = {t['trigger'] for t in state['transitions']}
+    noeff = {x['event'] for x in state['events_without_state_effect']}
     prj = {c['id'] for c in proj['conditions']}
     ev_by = {e['id']: e for e in events}
     tools = doc['enumerations']['tools']
@@ -64,6 +66,8 @@ def main():
             err(f"{c['id']}: forme de l'identifiant")
         if c.get('tool') not in tools:
             err(f"{c['id']}: outil inconnu")
+        if not c.get('applies') and not any(r.get(t, {}).get('c') == c['id'] for r in doc['domains_table'] for t in tools):
+            err(f"{c['id']}: liste applies vide et condition absente de la table par domaine")
         for k in ('subject', 'condition', 'risk', 'lots'):
             if not c.get(k):
                 err(f"{c['id']}: champ {k} vide")
@@ -130,6 +134,8 @@ def main():
                     err(f'{e}/{t}: condition inconnue {cd}')
                 else:
                     used_cond[cd] += 1
+                    if cd in sem and e not in sem[cd].get('applies', []):
+                        err(f'{e}/{t}: condition {cd} ne vise pas cet événement (applies)')
                     if cd in sem and sem[cd]['tool'] != t:
                         err(f'{e}/{t}: condition {cd} de l\'outil {sem[cd]["tool"]}')
                     if cd in prj:
@@ -142,16 +148,23 @@ def main():
                     err(f'{e}/{t}: hors portée sans motif')
             else:
                 if c.get('c') or c.get('r'):
-                    err(f'{e}/{t}: case porté avec condition ou motif')
+                    err(f'{e}/{t}: case {v} avec condition ou motif')
             # règle de portée
             x = ev_by[e]
             fams = {l.split('-')[0] for l in x['consumer_lots']}
             if t in ('tamarin', 'tla', 'timed'):
-                rule = e in set(proj[t]['must_keep_events']) or (FAM[t] in fams and e not in set(proj[t]['may_abstract_events']))
+                if e in set(proj[t]['must_keep_events']):
+                    rule = 'porté'
+                elif FAM[t] in fams and e not in set(proj[t]['may_abstract_events']):
+                    rule = 'porté' if (e in trig or e in noeff) else 'consommé'
+                else:
+                    rule = None
             else:
-                rule = FAM[t] in fams
-            if rule != (v == 'porté'):
-                err(f'{e}/{t}: valeur {v} contraire à la règle de portée (porté attendu : {rule})')
+                rule = 'consommé' if FAM[t] in fams else None
+            if rule is not None and v != rule:
+                err(f'{e}/{t}: valeur {v} contraire à la règle de portée (attendu : {rule})')
+            if rule is None and v in ('porté', 'consommé'):
+                err(f'{e}/{t}: valeur {v} sans fondement dans la règle de portée')
     for cid in sem:
         if not used_cond.get(cid) and not any(d.get(t, {}).get('c') == cid for d in doc['domains_table'] for t in tools):
             err(f'condition {cid} jamais employée')
@@ -211,9 +224,16 @@ def main():
 
     # portée, non-vacuité, nommage, temps, transfert
     sr = {r['id'] for r in doc['scope_rules']}
-    for k in range(1, 10):
+    for k in range(1, 12):
         if f'SR-{k:02d}' not in sr:
             err(f'règle de portée absente SR-{k:02d}')
+    if values != ['porté', 'consommé', 'abstrait', 'hors portée']:
+        err(f'valeurs inattendues {values}')
+    for x in doc.get('rule_exceptions', []):
+        if ev_by.get(x['event'], {}).get('id') is None or rows[x['event']][x['tool']]['v'] != x['value']:
+            err(f"exception de règle incohérente {x}")
+    if not any('ETAT-03 se réduit à la garde de la gateway' in r['rule'] for r in doc['scope_rules']):
+        err('SR-10 : règle IFC-04-strict absente')
     nv = {r['id'] for r in doc['nonvacuity']}
     for k in ('NV-R1', 'NV-R2', 'NV-R3'):
         if k not in nv:

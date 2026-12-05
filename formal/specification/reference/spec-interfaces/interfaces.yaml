@@ -9,10 +9,19 @@ note: 'Contrats d''interface entre modèles et dépendances non modélisées. Ch
 enumerations:
   justification_states:
   - écrite dans le texte
+  - relayée d'un audit
   - lecture du code
   - mesure sur cible requise
   - source tierce à lire
   - non justifiée
+  aspects:
+  - freshness
+  - membership
+  - other
+  ifc04_modes:
+  - ml_kem
+  - static_psk
+  - both
   clause_kinds:
   - guarantee
   - non_guarantee
@@ -123,6 +132,7 @@ contracts:
   - IFC-01.c5
   - IFC-01.c6
   - IFC-01.c7
+  - IFC-01.c8
 - id: IFC-02
   title: 'Astra et opérateur vers le protocole : états de confiance visibles et instants de lecture'
   producer:
@@ -263,6 +273,58 @@ contracts:
   - IFC-02.n18
   - IFC-02.n19
   - IFC-02.n20
+  nd_map:
+  - nd: ND-01
+    carried_by: IFC-02.c2
+    note: ordre diffusion et activation
+  - nd: ND-02
+    carried_by: IFC-02.c2
+    note: états différents entre bouts
+  - nd: ND-03
+    carried_by: IFC-02.r2
+    note: 'couples mixtes : refusé, c''est IDE-03'
+  - nd: ND-04
+    carried_by: IFC-02.c2
+    note: instants de bascule indépendants
+  - nd: ND-05
+    carried_by: IFC-02.c1
+    note: 'révocation concurrente à toute étape : lecture à n''importe quelle étape'
+  - nd: ND-06
+    carried_by: IFC-02.c2
+    note: délai d'arrivée de la révocation non borné
+  - nd: ND-07
+    carried_by: IFC-02.c1
+    note: expiration entre l'ouverture et une mutation
+  - nd: ND-08
+    carried_by: IFC-02.n07
+    note: le PSK commité survit au retrait de sa génération
+  - nd: ND-09
+    carried_by: IFC-05.c5
+    note: restauration d'un ancien instantané
+  - nd: ND-10
+    carried_by: IFC-02.n13
+    note: perte du commit ou du reçu
+  - nd: ND-11
+    carried_by: IFC-02.c2
+    note: course entre commit, purge et révocation (instants indépendants)
+  - nd: ND-12
+    carried_by: IFC-11.c8
+    note: 'redémarrage de heliosd à tout instant : porté ailleurs'
+  - nd: ND-13
+    carried_by: IFC-02.c4
+    note: 'chevauchement de CA : étapes distinctes'
+  - nd: ND-14
+    carried_by: IFC-03.n2
+    note: 'ordre des divulgations : porté par SPEC-ADVERSARY et IFC-03.n2'
+  - nd: ND-15
+    carried_by: IFC-02.n10
+    note: couple TLS/PQ de la gateway en transition atomique
+  - nd: ND-16
+    carried_by: IFC-02.c2
+    note: profil Orion modifié pendant une transaction
+  - nd: ND-17
+    carried_by: IFC-02.n05
+    note: slot gateway choisi au démarrage
 - id: IFC-03
   title: Cryptographie vers Tamarin, l'état et la composition
   producer:
@@ -428,7 +490,7 @@ contracts:
     role: permissif
     order: 1
     first: true
-    summary: Toute publication d'une valeur non nulle différente fait progresser l'observation ; retard de publication non borné ; réinscription du pair comprise ; effet de la pose à un instant libre entre l'appel et l'acquittement.
+    summary: Toute publication d'une valeur non nulle différente fait progresser l'observation ; retard de publication non borné ; réinscription du pair comprise ; effet de la pose à un instant libre entre l'appel et l'acquittement. Le contrat couvre les deux bouts (clauses c20 et c21 côté Orion).
     readings:
     - AMB-01:L1
     - AMB-01:L5
@@ -437,6 +499,10 @@ contracts:
     - AMB-03:L3
     etat03_expected: 'Attendu à vérifier, jamais un résultat : sous ce contrat le modèle admet par construction des exécutions où une valeur publiée après la référence ne provient pas d''un handshake avec le candidat (retard de publication, réinscription, effet de la pose après l''échec de l''appel). Un contre-exemple à ETAT-03 y est attendu ; s''il est obtenu, il se rapporte « contredite dans le modèle » avec sa portée (DEC-11).'
     h_etat03: 'La fiche H-ETAT03-<backend>-<mode> n''est pas importée : son retrait est ce contrat. Les contre-exemples attendus sont ceux que la fiche, une fois posée, devrait exclure (IMP-01, IMP-02, HYP-09).'
+    readings_not_carried:
+    - AMB-01:L6
+    - AMB-02:L3
+    readings_not_carried_note: 'Variantes de gate.yaml non portées par un contrat nommé de ce lot (AMB-01 L6 : séquence remise à zéro avec le pair ; AMB-02 L3 : pose = acquittement) ; à instruire par TLA-04 si utiles.'
   - id: IFC-04-strict
     role: restreint
     order: 2
@@ -447,8 +513,9 @@ contracts:
     - AMB-01:L4
     - AMB-02:L2
     - AMB-03:L2
-    etat03_expected: 'Attendu à vérifier : ce contrat exclut les contre-exemples par retard de publication, par valeur ancienne et par réinscription du contrat permissif. Il n''implique pas qu''aucun contre-exemple à ETAT-03 ne subsiste : le contrôle « l''observation a progressé » et sa liaison au pair et à la transaction restent à la charge du modèle de la gateway (non-équivalence, SPEC-HYPOTHESES).'
-    h_etat03: 'Importer ce contrat revient à poser la fiche H-ETAT03-<backend>-<mode> : c3, c6, c9, c11 sont IMP-02 et IMP-01, c14 est HYP-09. Le résultat hérite de la fiche, jamais déchargée sans mesure sur cible ; son retrait dans une copie doit redonner le contre-exemple du contrat permissif.'
+    etat03_expected: 'Sous IFC-04-strict, ETAT-03 se réduit à la garde de la gateway et à la liaison pair et transaction ; un résultat établi sous ce contrat n''établit ETAT-03 que sous la fiche H-ETAT03, non déchargée. Attendu à vérifier : le contrat exclut les contre-exemples par retard de publication, par valeur ancienne et par réinscription du contrat permissif ; il ne dit pas qu''aucun contre-exemple ne subsiste, car le contrôle « l''observation a progressé » et sa liaison au pair et à la transaction restent à la charge du modèle de la gateway (non-équivalence, SPEC-HYPOTHESES).'
+    h_etat03: 'Importer ce contrat revient à poser la fiche H-ETAT03-<backend>-<mode> : c3 et c9 sont IMP-02, c6 et c11 sont IMP-01 (ml_kem seulement), c14 est HYP-09. Par conjonction c3 + c6 + c11 + c14, le contrat strict contient en `ml_kem` l''énoncé refusé r1 (« une valeur publiée après la référence provient d''un handshake avec le candidat »), ce que la fiche approuvée pose telle quelle (`exact_claim`). Le résultat hérite de la fiche, jamais déchargée sans mesure sur cible ; son retrait dans une copie doit redonner le contre-exemple du contrat permissif.'
+    conjunction_note: 'strict contient r1 par conjonction (c3 + c6 + c11 + c14, mode ml_kem) : r1 n''est refusée que comme clause isolée ; sous strict, ETAT-03 est un corollaire de la fiche, de la garde de la gateway et de la liaison pair et transaction.'
   - id: IFC-04-implementation
     role: implémentation
     order: 3
@@ -461,14 +528,16 @@ contracts:
     etat03_expected: 'Attendu à vérifier : D-03 laisse une fenêtre entre la lecture de référence et l''effet de la pose pendant laquelle un handshake à l''ancien PSK donne after > before. Ce contrat admet donc par construction le contre-exemple du contrat permissif sur ce point ; si le modèle le trouve, il se rapporte comme variante « implémentation », sans trancher la lecture normative (DEC-16).'
     h_etat03: 'La fiche est non importée pour le Rust lu : AUD-08 la contredit (D-03). Son statut reste « non déchargée ».'
   backend_restrictions:
-  - backend: linux
+  - id: IFC-04-linux
+    backend: linux
     clauses:
     - IFC-04.c17
-    note: Restriction fondée sur une lecture du code seulement ; bibliothèque tierce non lue.
-  - backend: wgnt
+    note: Contrat restreint nommé fondé sur une lecture du code seulement ; bibliothèque tierce non lue.
+  - id: IFC-04-wgnt
+    backend: wgnt
     clauses:
     - IFC-04.c18
-    note: 'Sans source propre : le contrat est celui du noyau tant qu''aucune source n''est lue.'
+    note: 'Contrat restreint nommé sans source propre : le contrat est celui du noyau tant qu''aucune source n''est lue.'
   h_etat03_fiches:
   - H-ETAT03-linux-ml_kem
   - H-ETAT03-linux-static_psk
@@ -485,6 +554,7 @@ contracts:
   - HYP-08
   - HYP-09
   - HYP-15
+  - HYP-16
   - HYP-18
   - HYP-19
   obligations:
@@ -492,6 +562,7 @@ contracts:
   - ETAT-02
   - ETAT-03
   - VIE-06
+  - VIE-07
   imp:
   - IMP-01
   - IMP-02
@@ -501,11 +572,12 @@ contracts:
   - D-21
   - D-33
   - D-34
+  - D-53
   refused_clauses:
   - id: IFC-04.r1
     statement: Une observation postérieure à la référence provient d'un handshake fait avec le PSK candidat.
     equivalent_to: ETAT-03
-    reason: C'est ETAT-03 elle-même (conclusion « un handshake observé après la pose a utilisé le candidat »).
+    reason: C'est ETAT-03 elle-même (conclusion « un handshake observé après la pose a utilisé le candidat »). Refusée comme clause isolée ; sous IFC-04-strict elle résulte par conjonction de c3, c6, c11 et c14 (mode ml_kem), ce que le contrat dit en toutes lettres.
     source: AUD-GATE §3 ; REVIEW-B11
   - id: IFC-04.r2
     statement: Un commit signé implique un handshake avec le candidat de la transaction courante.
@@ -542,6 +614,9 @@ contracts:
   - IFC-04.c17
   - IFC-04.c18
   - IFC-04.c19
+  - IFC-04.c20
+  - IFC-04.c21
+  inclusion_argument: 'Tout comportement admis par IFC-04-strict ou par IFC-04-implementation est admis par IFC-04-permissive. Strict : chaque clause stricte restreint une clause permissive (c3 de c2, c6 de c5 et c10 et c14, c9 de c8, c11 de c10) ; une restriction n''ajoute aucun comportement. Implémentation : la comparaison de deux valeurs lues (c4) est un cas de c2 côté gateway et de c20 et c21 côté Orion (âge sur horloge murale, erreur valant absence, D-33, D-53) ; la référence prise avant la dérivation et la lecture unique (c7, D-03, D-21, D-34) relèvent de c5, c10 et c20 ; la pose par `sync_peers` suivie d''un acquittement (c12) est un cas de c10. Aucun comportement de l''observation sort du permissif. Hors de l''observation, le verrou global et la file de commande relèvent d''IFC-11, non d''IFC-04. Limite : l''argument est écrit, non vérifié par un modèle.'
 - id: IFC-05
   title: Stockage vers l'état et la reprise
   producer:
@@ -616,6 +691,7 @@ contracts:
   - IFC-05.c5
   - IFC-05.c6
   - IFC-05.c7
+  - IFC-05.c9
 - id: IFC-06
   title: Horloges, compteurs et ordonnanceur vers l'état et le temps
   producer:
@@ -736,7 +812,12 @@ contracts:
   - IMP-08
   - IMP-11
   rust_divergences: []
-  refused_clauses: []
+  refused_clauses:
+  - id: IFC-07.r1
+    statement: Une connexion de tunnel n'est acceptée que si le pair de cette VIP est celui que mTLS a résolu depuis l'état de confiance.
+    equivalent_to: IDE-02
+    reason: 'Comportement de la gateway (C-07.6-08), non de WireGuard ni du pare-feu : c''est du protocole.'
+    source: C-07.6-08
   clause_ids:
   - IFC-07.c1
   - IFC-07.c2
@@ -868,6 +949,11 @@ contracts:
     equivalent_to: ENR-04
     reason: Énoncé de l'obligation (voir aussi IFC-05.r2).
     source: C-15.2-70
+  - id: IFC-09.r2
+    statement: Un échec ultérieur à la consommation ne rouvre jamais l'invitation consommée.
+    equivalent_to: ENR-04
+    reason: Seconde moitié d'ENR-04 (catalogue l. 240) ; ne pas la prendre pour ce que le stockage ou l'opérateur fournit.
+    source: C-15.2-73
   clause_ids:
   - IFC-09.c1
   - IFC-09.c2
@@ -875,6 +961,7 @@ contracts:
   - IFC-09.c4
   - IFC-09.c5
   - IFC-09.c6
+  - IFC-09.c7
 - id: IFC-10
   title: 'Plateforme : TPM et stockage protégé de l''OS'
   producer:
@@ -1306,7 +1393,7 @@ clauses:
   contract: IFC-01
   variant: all
   kind: non_guarantee
-  statement: 'QUIC ne garantit pas la livraison d''un message applicatif : un message (dont le commit) peut être perdu, retardé ou la connexion rompue ; la perte du commit est un comportement attendu du protocole. L''adversaire réseau peut refuser, retarder ou rejouer des datagrammes (NetworkDeliveryFault).'
+  statement: 'La perte du commit est un comportement attendu du protocole : Orion, ne recevant rien, épuise le délai de confirmation et renégocie ; la livraison du commit n''est donc pas supposée garantie.'
   source:
   - kind: contract
     clause: C-11.5-11
@@ -1337,7 +1424,7 @@ clauses:
   justification: écrite dans le texte
   justification_note: Le contrat traite la perte du commit (Orion, ne recevant rien, épuise le délai et renégocie). Le scénario d'adversaire réseau vient de SPEC-ADVERSARY.
   circularity_verdict: non_circulaire
-  circularity_test: Non-garantie de disponibilité ; aucune obligation de sûreté n'en découle.
+  circularity_test: Énoncé de disponibilité écrit par le contrat (perte du commit) ; aucune obligation de sûreté n'en découle, ETAT-06 et VIE-07 ne sont pas reprises.
   removal_effect: 'Copie du modèle : la livraison est garantie. Attendu à vérifier : les états de perte du commit (ND-10) disparaissent ; les propriétés de reprise (VIE-07) deviennent vides pour ce cas.'
   satisfied: false
 - id: IFC-01.c7
@@ -1376,12 +1463,14 @@ clauses:
   events:
   - TlsFingerprintResolved
   variables: []
-  justification: écrite dans le texte
-  justification_note: Le contrat place la résolution d'empreinte dans la gateway ; AUD-07 §5 écarte l'énoncé « refus des couples mixtes » comme étant IDE-03.
+  justification: relayée d'un audit
+  justification_note: Le contrat place la résolution d'empreinte dans la gateway ; AUD-07 §5 écarte l'énoncé « refus des couples mixtes » comme étant IDE-03. Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie : elle interdit précisément d''importer IDE-03 depuis la pile (écart C-02).'
   removal_effect: 'Copie du modèle : la pile garantit l''appartenance à la même génération. Attendu à vérifier : IDE-03 devient vraie par construction dans la copie (circularité) ; c''est la mutation qui révèle l''écart.'
   satisfied: false
+  audit_ref: AUD-07 §5 C-02
+  audit_mark: ''
 - id: IFC-02.c1
   contract: IFC-02
   variant: permissive
@@ -1486,12 +1575,14 @@ clauses:
   - trust.gateway_anchors
   - trust.revocation_epoch
   - trust.orion_gateway_trust_state
-  justification: écrite dans le texte
-  justification_note: Non-déterminisme que le texte autorise ou n'exclut pas, avec les clauses de ROTATION-CERTIFICATS relevées par AUD-07 §6 (non relues par ce lot).
+  justification: relayée d'un audit
+  justification_note: Relayée d'AUD-07 §4 et §6 (non-déterminisme laissé libre, silence du texte constaté par recherche) ; ROTATION-CERTIFICATS.md non ouvert par ce lot.
   circularity_verdict: non_circulaire
   circularity_test: Énoncé sur la diffusion et l'activation côté Astra et profil ; il ne dit rien de ce que la négociation fait d'un état divergent (IDE-03, ETAT-07).
   removal_effect: 'Copie du modèle : les deux bouts partagent un état unique. Attendu à vérifier : les scénarios MEN-07 et MEN-17 sous divergence disparaissent ; TLA-08 cesse de tester le chevauchement.'
   satisfied: false
+  audit_ref: AUD-07 §6 (ND)
+  audit_mark: ND
 - id: IFC-02.c3
   contract: IFC-02
   variant: implementation
@@ -1580,17 +1671,19 @@ clauses:
   - trust.act_client_admission
   - trust.act_ca_leafs
   - trust.client_cert_state
-  justification: écrite dans le texte
-  justification_note: AUD-07 §2 relève ces étapes dans ROTATION-CERTIFICATS (non relu par ce lot) ; AMB-68 liste les sens d'activation.
+  justification: relayée d'un audit
+  justification_note: Relayée d'AUD-07 §4 et §6 (non-déterminisme laissé libre, silence du texte constaté par recherche) ; ROTATION-CERTIFICATS.md non ouvert par ce lot.
   circularity_verdict: non_circulaire
   circularity_test: Énoncé de découpage du producteur, sans propriété de sûreté.
   removal_effect: 'Copie du modèle : les étapes sont fusionnées en une transition atomique. Attendu à vérifier : l''intervalle entre décision et activation disparaît ; les contre-exemples de chevauchement (ND-01, ND-13) ne sont plus atteignables.'
   satisfied: false
+  audit_ref: AUD-07 §6 (ND)
+  audit_mark: ND
 - id: IFC-02.g01
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: Les transitions **ordinaires** sont strictement séquentielles (`current + 1` ; égal = rejeu idempotent si octets identiques, inférieur = rollback, supérieur = saut refusé) ; l'état et le compteur sont écrits atomiquement et synchronisés **avant** qu'une leaf soit acceptée ou servie ; une erreur d'écriture laisse l'état précédent
+  statement: 'Les transitions **ordinaires** sont strictement séquentielles (`current + 1` ; égal = rejeu idempotent si octets identiques, inférieur = rollback, supérieur = saut refusé) ; l''état et le compteur sont écrits atomiquement et synchronisés **avant** qu''une leaf soit acceptée ou servie ; une erreur d''écriture laisse l''état précédent Conditions (AUD-07 §5) : Stockage conforme ; pas de restauration d''instantané (N-A12) ; le texte ne dit pas ici la règle des transitions non ordinaires (`emergency_replacement`, `key_recovery` : [R-TRANS-ACTIVE])'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1614,19 +1707,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A01), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-SEQ][R-SEQ-ROLLBACK][R-PERSIST][R-DEC-ANTIRB]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A01) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A01 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A01 perdent cet appui.'
   satisfied: false
   conditions: 'Stockage conforme ; pas de restauration d''instantané (N-A12) ; le texte ne dit pas ici la règle des transitions non ordinaires (`emergency_replacement`, `key_recovery` : [R-TRANS-ACTIVE])'
   aud07_id: G-A01
+  audit_ref: AUD-07 G-A01
+  audit_mark: G
 - id: IFC-02.g02
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: Une époque de décision annulée est consommée et jamais réutilisée ; le champ filaire nomme l'époque candidate
+  statement: 'Une époque de décision annulée est consommée et jamais réutilisée ; le champ filaire nomme l''époque candidate Conditions (AUD-07 §5) : Idem G-A01'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1649,19 +1744,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A02), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-CURRENT][R-GW-EPOCH][R-GW-WIRE-EPOCH]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A02) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A02 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A02 perdent cet appui.'
   satisfied: false
   conditions: Idem G-A01
   aud07_id: G-A02
+  audit_ref: AUD-07 G-A02
+  audit_mark: G
 - id: IFC-02.g03
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'État gateway du profil borné **par famille** : au plus deux leafs TLS et deux leafs PQ (actif + suivant), jamais davantage ; `next_*` cohérents avec un seul objet de transition'
+  statement: 'État gateway du profil borné **par famille** : au plus deux leafs TLS et deux leafs PQ (actif + suivant), jamais davantage ; `next_*` cohérents avec un seul objet de transition Conditions (AUD-07 §5) : Profil intact ; « leaf gateway » ambigu en V (E-03)'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1684,19 +1781,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A03), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-DEC-PROFILE][R-GW-TWO][R-NEXT-DEF]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A03) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A03 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A03 perdent cet appui.'
   satisfied: false
   conditions: Profil intact ; « leaf gateway » ambigu en V (E-03)
   aud07_id: G-A03
+  audit_ref: AUD-07 G-A03
+  audit_mark: G
 - id: IFC-02.g04
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'État client borné : `active` ; `pending` et `next` jamais renseignés ensemble (le texte n''exige pas que l''un soit présent) ; `next` = `next_committed` ; une génération associe exactement une empreinte TLS et une PQ ; empreintes uniques dans toute la table'
+  statement: 'État client borné : `active` ; `pending` et `next` jamais renseignés ensemble (le texte n''exige pas que l''un soit présent) ; `next` = `next_committed` ; une génération associe exactement une empreinte TLS et une PQ ; empreintes uniques dans toute la table Conditions (AUD-07 §5) : Admission intacte ; HYP-12 pour l''unicité d''empreinte'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1720,19 +1819,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A04), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-CL-GEN][R-CL-STRUCT][R-CL-NEXT][R-CL-PENDNEXT][R-CL-UNIQUE][V-TLS-UNIQUE]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A04) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK : forme de la table, pas refus du mélange par la négociation (cf. C-02). N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A04 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A04 perdent cet appui.'
   satisfied: false
   conditions: Admission intacte ; HYP-12 pour l'unicité d'empreinte
   aud07_id: G-A04
+  audit_ref: AUD-07 G-A04
+  audit_mark: G
 - id: IFC-02.g05
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Fenêtre des transitions **ordinaires** : `not_before < activation_at < not_after`, chevauchement ≤ 2_592_000 s ; ancien valide jusqu''à `activation_at`, nouveau au-delà de `not_after` ; aucune prolongation de validité'
+  statement: 'Fenêtre des transitions **ordinaires** : `not_before < activation_at < not_after`, chevauchement ≤ 2_592_000 s ; ancien valide jusqu''à `activation_at`, nouveau au-delà de `not_after` ; aucune prolongation de validité Conditions (AUD-07 §5) : Objet installé ; une lecture d''horloge par validation, horloge invalide = échec. **Exception** : `emergency_replacement` est « servi immédiatement », sans recouvrement ([R-EMERG], état d''implémentation [R-EMERG-I]) ; la récupération expirée fixe `activation_at` à l''instant de la cérémonie [R-REC-ACTIVATE]'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1755,19 +1856,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A05), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-WIN-ORD][R-DEC-WIN][R-WIN-LEN][R-WIN-VALID-OLD][R-WIN-NOEXT]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A05) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A05 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A05 perdent cet appui.'
   satisfied: false
   conditions: 'Objet installé ; une lecture d''horloge par validation, horloge invalide = échec. **Exception** : `emergency_replacement` est « servi immédiatement », sans recouvrement ([R-EMERG], état d''implémentation [R-EMERG-I]) ; la récupération expirée fixe `activation_at` à l''instant de la cérémonie [R-REC-ACTIVATE]'
   aud07_id: G-A05
+  audit_ref: AUD-07 G-A05
+  audit_mark: G
 - id: IFC-02.g06
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: Après promotion, l'ancienne empreinte n'est pas réactivée par un recul d'horloge ; l'ancienne leaf et sa clé ne sont pas réintroduites ; une restauration qui les ramènerait « échoue avant toute écriture »
+  statement: 'Après promotion, l''ancienne empreinte n''est pas réactivée par un recul d''horloge ; l''ancienne leaf et sa clé ne sont pas réintroduites ; une restauration qui les ramènerait « échoue avant toute écriture » Conditions (AUD-07 §5) : Compteur persistant intact ; hors instantané complet restauré'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1791,19 +1894,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A06), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-CLOCKBACK][R-RB-PROMOTED]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A06) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A06 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A06 perdent cet appui.'
   satisfied: false
   conditions: Compteur persistant intact ; hors instantané complet restauré
   aud07_id: G-A06
+  audit_ref: AUD-07 G-A06
+  audit_mark: G
 - id: IFC-02.g07
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Transition gateway **ordinaire** : `published` est persisté avant le premier octet distribué ; pas d''avortement après `published` ; selon le chapitre §11, projection opérationnelle des §§6 à 10 [R-ORD-INTRO], la gateway ne sert jamais une leaf dont la transition n''est pas publiée et Orion ne supprime pas l''ancien pin avant la fin du chevauchement'
+  statement: 'Transition gateway **ordinaire** : `published` est persisté avant le premier octet distribué ; pas d''avortement après `published` ; selon le chapitre §11, projection opérationnelle des §§6 à 10 [R-ORD-INTRO], la gateway ne sert jamais une leaf dont la transition n''est pas publiée et Orion ne supprime pas l''ancien pin avant la fin du chevauchement Conditions (AUD-07 §5) : Astra et hôte non compromis (N-A02) ; HYP-05. **Exception** : `emergency_replacement`, servi immédiatement sans identité sortante [R-EMERG]'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1827,19 +1932,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A07), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-SM-PUBLISH-FIRST][R-SM-NOABORT][R-ORD-NOINVERT][R-ORD-GW-OLDPIN]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A07) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A07 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A07 perdent cet appui.'
   satisfied: false
   conditions: 'Astra et hôte non compromis (N-A02) ; HYP-05. **Exception** : `emergency_replacement`, servi immédiatement sans identité sortante [R-EMERG]'
   aud07_id: G-A07
+  audit_ref: AUD-07 G-A07
+  audit_mark: G
 - id: IFC-02.g08
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: L'identité gateway servie est constante entre deux démarrages ; au démarrage le slot suivant n'est choisi qu'après `activation_at` et si `published` est durable (transition ordinaire)
+  statement: 'L''identité gateway servie est constante entre deux démarrages ; au démarrage le slot suivant n''est choisi qu''après `activation_at` et si `published` est durable (transition ordinaire) Conditions (AUD-07 §5) : Processus non redémarré ; instant du redémarrage non garanti (N-A05) ; cas `emergency_replacement` : servi sans recouvrement [R-EMERG]'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1862,19 +1969,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A08), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-SM-RESTART][V-LOADONCE][R-SM-STARTUP]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A08) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A08 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A08 perdent cet appui.'
   satisfied: false
   conditions: 'Processus non redémarré ; instant du redémarrage non garanti (N-A05) ; cas `emergency_replacement` : servi sans recouvrement [R-EMERG]'
   aud07_id: G-A08
+  audit_ref: AUD-07 G-A08
+  audit_mark: G
 - id: IFC-02.g09
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Client : `next` n''existe qu''après le commit Helios (deux signatures, `now < stage_expires_at`, une lecture d''horloge, synchronisation) ; lease ≤ 24 h ; purge atomique ; `revoked` domine commit et purge'
+  statement: 'Client : `next` n''existe qu''après le commit Helios (deux signatures, `now < stage_expires_at`, une lecture d''horloge, synchronisation) ; lease ≤ 24 h ; purge atomique ; `revoked` domine commit et purge Conditions (AUD-07 §5) : Canal du commit : renouvellement **ordinaire** = WireGuard, source exacte du pair exigée [R-COMMIT-SRC] ; récupération **expirée** = relais par Astra sur le veth, avec autorisation de récupération signée en plus [R-COMMIT-REC] ; horloge Helios'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1898,19 +2007,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A09), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-COMMIT-SERIAL][R-COMMIT-CLOCK][R-COMMIT-NEXT][R-PURGE][R-PURGE-REVOKED][R-DEC-STAGE]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A09) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A09 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A09 perdent cet appui.'
   satisfied: false
   conditions: 'Canal du commit : renouvellement **ordinaire** = WireGuard, source exacte du pair exigée [R-COMMIT-SRC] ; récupération **expirée** = relais par Astra sur le veth, avec autorisation de récupération signée en plus [R-COMMIT-REC] ; horloge Helios'
   aud07_id: G-A09
+  audit_ref: AUD-07 G-A09
+  audit_mark: G
 - id: IFC-02.g10
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Révocation : à `effective_at` l''empreinte nommée est retirée même en `staged`, `overlap` ou rollback de service ; compteur indépendant des générations, persisté avec les empreintes ; empreinte mémorisée jusqu''à la fin de sa validité signée ; `revoked` terminal, seule une réadmission explicite le lève ; refus sans éviction si tombstones pleins'
+  statement: 'Révocation : à `effective_at` l''empreinte nommée est retirée même en `staged`, `overlap` ou rollback de service ; compteur indépendant des générations, persisté avec les empreintes ; empreinte mémorisée jusqu''à la fin de sa validité signée ; `revoked` terminal, seule une réadmission explicite le lève ; refus sans éviction si tombstones pleins Conditions (AUD-07 §5) : `effective_at` immédiat uniquement (N-A03) ; décision parvenue au détenteur (N-A01) ; ancre intacte'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1934,19 +2045,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A10), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-REV-EFFECT][R-REV-DOMINATES][R-REV-COUNTER][R-REV-TOMB][R-REV-TERMINAL]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A10) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A10 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A10 perdent cet appui.'
   satisfied: false
   conditions: '`effective_at` immédiat uniquement (N-A03) ; décision parvenue au détenteur (N-A01) ; ancre intacte'
   aud07_id: G-A10
+  audit_ref: AUD-07 G-A10
+  audit_mark: G
 - id: IFC-02.g11
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Révocation gateway par génération : atteint l''active, identité entière `revoked` ; atteint la suivante seule, candidat retiré avec tombstone ; les deux, l''active gagne ; effets atomiques avec `revocation_epoch`'
+  statement: 'Révocation gateway par génération : atteint l''active, identité entière `revoked` ; atteint la suivante seule, candidat retiré avec tombstone ; les deux, l''active gagne ; effets atomiques avec `revocation_epoch` Conditions (AUD-07 §5) : Idem G-A10'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -1969,19 +2082,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A11), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-SM-REV-RULE][R-SM-REV-NEXT][R-SM-REV-ATOMIC]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A11) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A11 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A11 perdent cet appui.'
   satisfied: false
   conditions: Idem G-A10
   aud07_id: G-A11
+  audit_ref: AUD-07 G-A11
+  audit_mark: G
 - id: IFC-02.g12
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Client compromis : `peer remove` domine tout état `next` ; le retrait d''admission n''attend ni Astra, ni le coffre, ni la signature'
+  statement: 'Client compromis : `peer remove` domine tout état `next` ; le retrait d''admission n''attend ni Astra, ni le coffre, ni la signature Conditions (AUD-07 §5) : Canal Orion → gateway disponible (HYP-16) ; `POST /api/peers/revoke` (Orion) et `helios peer remove` ne sont pas dits identiques [V-PSK-PEERREMOVE]'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -2004,19 +2119,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A12), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-COMPROM-CL][R-011-PEERREMOVE]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A12) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK : énoncé sur le chemin opérateur, pas sur l''effet PSK (ETAT-07). N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A12 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A12 perdent cet appui.'
   satisfied: false
   conditions: Canal Orion → gateway disponible (HYP-16) ; `POST /api/peers/revoke` (Orion) et `helios peer remove` ne sont pas dits identiques [V-PSK-PEERREMOVE]
   aud07_id: G-A12
+  audit_ref: AUD-07 G-A12
+  audit_mark: G
 - id: IFC-02.g13
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: Un statut Astra ne rend jamais acceptable une leaf hors de sa période ; la validation historique de la récupération n'est jamais le validateur du chemin de négociation
+  statement: 'Un statut Astra ne rend jamais acceptable une leaf hors de sa période ; la validation historique de la récupération n''est jamais le validateur du chemin de négociation Conditions (AUD-07 §5) : Horloge locale'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -2039,19 +2156,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A13), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [A-EXPIRED][A-HIST]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A13) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK après retrait de « elle ne franchit aucune étape de négociation » (c''est le contenu d''IDE-01/IDE-04, cf. C-04). N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A13 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A13 perdent cet appui.'
   satisfied: false
   conditions: Horloge locale
   aud07_id: G-A13
+  audit_ref: AUD-07 G-A13
+  audit_mark: G
 - id: IFC-02.g14
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Récupération : refusée si pair absent ou `revoked`, ou génération plus récente ; la nouvelle génération n''est utilisable qu''après le commit Helios ; `activation_at` = instant de la cérémonie'
+  statement: 'Récupération : refusée si pair absent ou `revoked`, ou génération plus récente ; la nouvelle génération n''est utilisable qu''après le commit Helios ; `activation_at` = instant de la cérémonie Conditions (AUD-07 §5) : Ancienne clé privée + YubiKey (N-A16)'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -2074,19 +2193,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A14), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-REC-REFUSE][R-REC-ACTIVATE][R-ACTIV2][R-ORD-REC9]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A14) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A14 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A14 perdent cet appui.'
   satisfied: false
   conditions: Ancienne clé privée + YubiKey (N-A16)
   aud07_id: G-A14
+  audit_ref: AUD-07 G-A14
+  audit_mark: G
 - id: IFC-02.g15
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Ancres : une mise à jour ne peut apporter à la fois une CA inconnue et la signature qui la rend fiable (sauf `CaTransition`, double signature, générations consécutives) ; au plus deux ancres en chevauchement'
+  statement: 'Ancres : une mise à jour ne peut apporter à la fois une CA inconnue et la signature qui la rend fiable (sauf `CaTransition`, double signature, générations consécutives) ; au plus deux ancres en chevauchement Conditions (AUD-07 §5) : `CA-PQ` non compromise (N-A14) ; confirmation hors bande honnête'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -2110,19 +2231,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A15), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-ANCHOR-NOUNK][R-CA-TRANS][R-CA-OVERLAP][R-DEC-CATLS]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A15) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A15 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A15 perdent cet appui.'
   satisfied: false
   conditions: '`CA-PQ` non compromise (N-A14) ; confirmation hors bande honnête'
   aud07_id: G-A15
+  audit_ref: AUD-07 G-A15
+  audit_mark: G
 - id: IFC-02.g16
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: 'Identité gateway stable : clé WireGuard, `server_name`, `trust_domain_id` ; un objet divergent est refusé avant toute écriture'
+  statement: 'Identité gateway stable : clé WireGuard, `server_name`, `trust_domain_id` ; un objet divergent est refusé avant toute écriture Conditions (AUD-07 §5) : Profil intact'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -2145,19 +2268,21 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A16), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-GW-FIELDS][R-DEC-GWID]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A16) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A16 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A16 perdent cet appui.'
   satisfied: false
   conditions: Profil intact
   aud07_id: G-A16
+  audit_ref: AUD-07 G-A16
+  audit_mark: G
 - id: IFC-02.g17
   contract: IFC-02
   variant: all
   kind: guarantee
-  statement: La gateway reste l'autorité d'admission ; Astra ne décide rien de l'admission
+  statement: 'La gateway reste l''autorité d''admission ; Astra ne décide rien de l''admission Conditions (AUD-07 §5) : Co-implantation honnête (N-A02)'
   source:
   - kind: file
     file: formal/specification/audit/aud-07/AUD-07.md
@@ -2180,14 +2305,16 @@ clauses:
   events:
   - TrustTransitionPublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'Importable d''après AUD-07 §5 (G-A17), relayé par AUD-07 : le texte de ROTATION-CERTIFICATS.md (clauses [R-011-AUTH][A-GW-AUTH]) n''a pas été relu par ce lot.'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (G-A17) : le texte de ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''`aud-07/anchors.yaml` par ce lot ; aucune citation normative n''est contrôlée. Une garantie relayée n''est pas un fait de texte.'
   circularity_verdict: non_circulaire
   circularity_test: 'AUD-07 §5, colonne circularité : OK. N''énonce ni IDE-03 ni ETAT-07 ; les énoncés C-01 à C-04 écartés ne sont pas repris.'
   removal_effect: 'Copie du modèle : G-A17 n''est plus supposée. Attendu à vérifier : l''état de confiance correspondant devient libre ; les propriétés IDE-03 et ETAT-07 qui s''appuient sur G-A17 perdent cet appui.'
   satisfied: false
   conditions: Co-implantation honnête (N-A02)
   aud07_id: G-A17
+  audit_ref: AUD-07 G-A17
+  audit_mark: G
 - id: IFC-02.n01
   contract: IFC-02
   variant: all
@@ -2214,13 +2341,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A01, marque « L ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A01) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A01 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A01
+  audit_ref: AUD-07 N-A01
+  audit_mark: L
 - id: IFC-02.n02
   contract: IFC-02
   variant: all
@@ -2247,13 +2376,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A02, marque « L ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A02) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A02 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A02
+  audit_ref: AUD-07 N-A02
+  audit_mark: L
 - id: IFC-02.n03
   contract: IFC-02
   variant: all
@@ -2280,13 +2411,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L actuelle » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A03, marque « L actuelle ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A03) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A03 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A03
+  audit_ref: AUD-07 N-A03
+  audit_mark: L
 - id: IFC-02.n04
   contract: IFC-02
   variant: all
@@ -2313,13 +2446,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « Hors périmètre » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A04, marque « Hors périmètre ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A04) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A04 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A04
+  audit_ref: AUD-07 N-A04
+  audit_mark: Hors
 - id: IFC-02.n05
   contract: IFC-02
   variant: all
@@ -2346,13 +2481,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L, I (E-17) » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A05, marque « L, I (E-17) ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A05) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A05 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A05
+  audit_ref: AUD-07 N-A05
+  audit_mark: L
 - id: IFC-02.n06
   contract: IFC-02
   variant: all
@@ -2577,13 +2714,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « Délégué opérateur ; Q-08 » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A12, marque « Délégué opérateur ; Q-08 ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A12) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A12 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A12
+  audit_ref: AUD-07 N-A12
+  audit_mark: Délégué
 - id: IFC-02.n13
   contract: IFC-02
   variant: all
@@ -2610,13 +2749,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A13, marque « L ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A13) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A13 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A13
+  audit_ref: AUD-07 N-A13
+  audit_mark: L
 - id: IFC-02.n14
   contract: IFC-02
   variant: all
@@ -2643,13 +2784,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A14, marque « L ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A14) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A14 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A14
+  audit_ref: AUD-07 N-A14
+  audit_mark: L
 - id: IFC-02.n15
   contract: IFC-02
   variant: all
@@ -2676,13 +2819,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A15, marque « L ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A15) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A15 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A15
+  audit_ref: AUD-07 N-A15
+  audit_mark: L
 - id: IFC-02.n16
   contract: IFC-02
   variant: all
@@ -2709,13 +2854,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « L » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A16, marque « L ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A16) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A16 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A16
+  audit_ref: AUD-07 N-A16
+  audit_mark: L
 - id: IFC-02.n17
   contract: IFC-02
   variant: all
@@ -2742,13 +2889,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « I » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A17, marque « I ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A17) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A17 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A17
+  audit_ref: AUD-07 N-A17
+  audit_mark: I
 - id: IFC-02.n18
   contract: IFC-02
   variant: all
@@ -2808,13 +2957,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « Limite déclarée (§0.11) » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A19, marque « Limite déclarée (§0.11) ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A19) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A19 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A19
+  audit_ref: AUD-07 N-A19
+  audit_mark: Limite
 - id: IFC-02.n20
   contract: IFC-02
   variant: all
@@ -2841,13 +2992,15 @@ clauses:
   events:
   - TrustTransitionDecided
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5, statut « Limite connue (§0.10) » : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS (non relu par ce lot).'
+  justification: relayée d'un audit
+  justification_note: 'Relayée d''AUD-07 §5 (N-A20, marque « Limite connue (§0.10) ») : limite ou état d''implémentation déclaré dans ROTATION-CERTIFICATS.md, non relu par ce lot. Une marque L (limite) ou I (état de l''implémentation) n''est jamais une garantie : la clause est une non-garantie.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie (N-A20) : IFC-02 ne l''importe pas ; elle borne la portée des résultats qui importent G-A01 à G-A17.'
   removal_effect: 'Copie du modèle : N-A20 est traitée comme une garantie. Attendu à vérifier : un comportement que le texte laisse libre devient interdit ; des contre-exemples sous le contrat permissif disparaissent.'
   satisfied: false
   aud07_id: N-A20
+  audit_ref: AUD-07 N-A20
+  audit_mark: Limite
 - id: IFC-03.c1
   contract: IFC-03
   variant: all
@@ -3137,12 +3290,14 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: NOTIONS.md §2.1 écrit la liste des trous (lecture bibliographique de CMP-01, niveaux de consultation indiqués).
+  justification: relayée d'un audit
+  justification_note: NOTIONS.md §2.1 écrit la liste des trous (lecture bibliographique de CMP-01, niveaux de consultation indiqués). Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie qui borne la portée ; n'est l'énoncé d'aucune obligation.
   removal_effect: 'Copie du modèle : le résultat symbolique est lu comme computationnel. Attendu à vérifier : le relecteur doit refuser la formulation ; c''est un contrôle de portée, pas une mutation de modèle.'
   satisfied: false
+  audit_ref: CMP-01 NOTIONS §2.1
+  audit_mark: ''
 - id: IFC-03.n2
   contract: IFC-03
   variant: all
@@ -3182,12 +3337,14 @@ clauses:
   - LateDecryptionCapabilityGranted
   - HandshakeCompleted
   variables: []
-  justification: écrite dans le texte
-  justification_note: 'NOTIONS §3 (grille N7) : cases « source partielle » ou « aucune source » pour clés de transport et trafic capturé ; AUD-GATE §3 : la lecture L2 d''AMB-41 n''est pas instruisible faute de relecteur spécialisé, L1 est instruite.'
+  justification: relayée d'un audit
+  justification_note: 'NOTIONS §3 (grille N7) : cases « source partielle » ou « aucune source » pour clés de transport et trafic capturé ; AUD-GATE §3 : la lecture L2 d''AMB-41 n''est pas instruisible faute de relecteur spécialisé, L1 est instruite. Relayée d''un livrable d''audit ou de bibliographie, non d''une citation normative du contrat qui énonce la clause.'
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie : elle interdit d''importer HC-13 et HC-16 (circulaires, refusées par B12).'
   removal_effect: 'Copie du modèle : la confidentialité du trafic est posée par hypothèse. Attendu à vérifier : CLE-02 (part trafic capturé) et l''argument de composition de CMP-03 à CMP-05 deviennent vrais par construction (circularité) ; la mutation doit être refusée par la revue.'
   satisfied: false
+  audit_ref: CMP-01 NOTIONS §3
+  audit_mark: ''
 - id: IFC-03.n3
   contract: IFC-03
   variant: all
@@ -3221,12 +3378,14 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: Arbitrage B01 (N7) repris par AUD-GATE §3 et par SPEC-HYPOTHESES (HC-13 et HC-16 refusées).
+  justification: relayée d'un audit
+  justification_note: Arbitrage B01 (N7) repris par AUD-GATE §3 et par SPEC-HYPOTHESES (HC-13 et HC-16 refusées). Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie qui consigne deux refus pour circularité.
   removal_effect: 'Copie du modèle : HC-13 ou HC-16 admise comme hypothèse. Attendu à vérifier : la propriété correspondante est vraie par construction ; contrôle de circularité de la revue.'
   satisfied: false
+  audit_ref: AUD-GATE §3, CMP-01 NOTIONS §3
+  audit_mark: ''
 - id: IFC-04.c1
   contract: IFC-04
   variant: all
@@ -3282,6 +3441,8 @@ clauses:
   circularity_test: 'Non-garantie : elle dit que le lien observation-candidat n''est pas fourni par l''interface. Elle n''énonce pas ETAT-03 ; elle empêche au contraire de l''importer.'
   removal_effect: 'Copie du modèle : l''observation porte le PSK ou la transaction du candidat. Attendu à vérifier : ETAT-03 devient vraie par construction (circularité) ; la revue doit refuser cette copie comme preuve.'
   satisfied: false
+  aspect: other
+  mode: both
 - id: IFC-04.c2
   contract: IFC-04
   variant: permissive
@@ -3310,10 +3471,6 @@ clauses:
   - HYP-18
   - HC-01
   - HYP-15
-  - H-ETAT03-linux-ml_kem
-  - H-ETAT03-linux-static_psk
-  - H-ETAT03-wgnt-ml_kem
-  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - AUT-03
@@ -3336,6 +3493,8 @@ clauses:
   circularity_test: Énoncé sur le comportement du backend (publication). ETAT-03 énonce ce que la gateway signe ; la clause ne mentionne ni commit ni signature.
   removal_effect: 'Retrait dans une copie (le backend ne publie jamais une valeur plus ancienne ni une valeur sans handshake) : attendu à vérifier, le contre-exemple « valeur publiée sans handshake réel » disparaît de cette copie. Si le contre-exemple de ETAT-03 persiste, la cause est ailleurs (c5, c6, c10).'
   satisfied: false
+  aspect: freshness
+  mode: both
 - id: IFC-04.c3
   contract: IFC-04
   variant: strict
@@ -3405,6 +3564,10 @@ clauses:
   circularity_test: Énoncé sur la monotonie de la valeur publiée. ETAT-03 relie commit et handshake avec le candidat ; la clause est la moitié « fraîcheur » de la fiche H-ETAT03 (IMP-02), non l'obligation (DEC-12, non-équivalence argumentée par SPEC-HYPOTHESES).
   removal_effect: 'Retrait de c3 et de la fiche dans une copie : attendu à vérifier, le contre-exemple de c2 réapparaît ; c''est le test de non-circularité de DEC-12.'
   satisfied: false
+  aspect: freshness
+  mode: both
+  permissive_counterpart:
+  - IFC-04.c2
 - id: IFC-04.c4
   contract: IFC-04
   variant: implementation
@@ -3441,6 +3604,10 @@ clauses:
   - HYP-18
   - HC-01
   - HYP-15
+  - H-ETAT03-linux-ml_kem
+  - H-ETAT03-linux-static_psk
+  - H-ETAT03-wgnt-ml_kem
+  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - AUT-03
@@ -3469,6 +3636,12 @@ clauses:
   circularity_test: Description du code ; l'énoncé ne contient ni ETAT-03 ni la fiche.
   removal_effect: 'Remplacer c4 par c3 dans une copie : attendu à vérifier, les comportements propres au code (recul d''horloge admis côté Orion, erreur confondue avec `None`) disparaissent ; l''écart avec le Rust n''est plus modélisé.'
   satisfied: false
+  aspect: freshness
+  mode: both
+  permissive_counterpart:
+  - IFC-04.c2
+  - IFC-04.c20
+  - IFC-04.c21
 - id: IFC-04.c5
   contract: IFC-04
   variant: permissive
@@ -3478,17 +3651,11 @@ clauses:
   - kind: ref
     ref: AMB-03:L3
   - kind: ref
-    ref: AMB-03:L1
-  - kind: ref
     ref: IMP-01
   hypotheses:
   - HYP-18
   - HC-01
   - HYP-09
-  - H-ETAT03-linux-ml_kem
-  - H-ETAT03-linux-static_psk
-  - H-ETAT03-wgnt-ml_kem
-  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - AUT-03
@@ -3513,11 +3680,13 @@ clauses:
   circularity_test: Énoncé sur la date de publication d'un handshake. Aucun terme de commit, signature ou candidat.
   removal_effect: 'Retrait dans une copie (publication immédiate et datée par achèvement) : attendu à vérifier, le contre-exemple par retard de publication disparaît ; ETAT-03 peut encore avoir un contre-exemple par c7 ou c8.'
   satisfied: false
+  aspect: freshness
+  mode: both
 - id: IFC-04.c6
   contract: IFC-04
   variant: strict
   kind: guarantee
-  statement: 'Contrat strict. Le handshake est daté par son début d''échange : seul un handshake commencé après l''effet réel de la pose progresse l''observation ; un handshake commencé avant et achevé après est exclu (faux négatif sûr, rollback). Entre la référence et l''effet réel, aucun handshake à l''ancien PSK n''aboutit ni n''est publié (IMP-01).'
+  statement: 'Contrat strict, mode `ml_kem` seulement (IMP-01 est sans objet en `static_psk` : le candidat égale l''ancien PSK). Le handshake est daté par son début d''échange : seul un handshake commencé après l''effet réel de la pose progresse l''observation ; un handshake commencé avant et achevé après est exclu (faux négatif sûr, rollback). Entre la référence et l''effet réel, aucun handshake à l''ancien PSK n''aboutit ni n''est publié (IMP-01).'
   source:
   - kind: ref
     ref: AMB-03:L2
@@ -3536,9 +3705,7 @@ clauses:
   - HYP-09
   - HC-01
   - H-ETAT03-linux-ml_kem
-  - H-ETAT03-linux-static_psk
   - H-ETAT03-wgnt-ml_kem
-  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - AUT-03
@@ -3548,7 +3715,6 @@ clauses:
   - D-03
   modes:
   - ml_kem
-  - static_psk
   backends:
   - n/a
   events:
@@ -3566,6 +3732,12 @@ clauses:
   circularity_test: Énoncé sur le plan de données (course entre pose et handshake). La conclusion « le commit a lieu seulement si un handshake avec le candidat est observé » n'y figure pas (IMP-01 non-circularité).
   removal_effect: 'Retrait dans une copie : attendu à vérifier, un handshake à l''ancien PSK publié après la référence redevient admissible ; contre-exemple à ETAT-03 attendu à moins que c5 ne soit déjà retenue.'
   satisfied: false
+  aspect: membership
+  mode: ml_kem
+  permissive_counterpart:
+  - IFC-04.c5
+  - IFC-04.c10
+  - IFC-04.c14
 - id: IFC-04.c7
   contract: IFC-04
   variant: implementation
@@ -3637,6 +3809,12 @@ clauses:
   circularity_test: Description d'une chaîne d'appels du code ; aucun énoncé d'obligation.
   removal_effect: 'Remplacer c7 par c6 dans une copie : attendu à vérifier, la fenêtre de D-03 disparaît ; le contre-exemple propre au code (handshake à l''ancien PSK dans la fenêtre) n''est plus atteignable.'
   satisfied: false
+  aspect: other
+  mode: both
+  permissive_counterpart:
+  - IFC-04.c5
+  - IFC-04.c10
+  - IFC-04.c20
 - id: IFC-04.c8
   contract: IFC-04
   variant: permissive
@@ -3658,10 +3836,6 @@ clauses:
   hypotheses:
   - HYP-18
   - HC-01
-  - H-ETAT03-linux-ml_kem
-  - H-ETAT03-linux-static_psk
-  - H-ETAT03-wgnt-ml_kem
-  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - AUT-03
@@ -3686,6 +3860,8 @@ clauses:
   circularity_test: Énoncé sur la valeur publiée après recréation. Aucun terme du commit ni du candidat.
   removal_effect: 'Retrait dans une copie (réinscription sans effet sur la valeur) : attendu à vérifier, le contre-exemple « valeur nouvelle non nulle sans handshake » à la réinscription disparaît de la copie.'
   satisfied: false
+  aspect: freshness
+  mode: both
 - id: IFC-04.c9
   contract: IFC-04
   variant: strict
@@ -3736,6 +3912,10 @@ clauses:
   circularity_test: 'Énoncé sur la valeur observable (IMP-02 non-circularité : propriété de l''observable, non de la gateway).'
   removal_effect: 'Retrait dans une copie : attendu à vérifier, le contre-exemple de c8 réapparaît.'
   satisfied: false
+  aspect: freshness
+  mode: both
+  permissive_counterpart:
+  - IFC-04.c8
 - id: IFC-04.c10
   contract: IFC-04
   variant: permissive
@@ -3767,10 +3947,6 @@ clauses:
   hypotheses:
   - HYP-18
   - HYP-06
-  - H-ETAT03-linux-ml_kem
-  - H-ETAT03-linux-static_psk
-  - H-ETAT03-wgnt-ml_kem
-  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-02
   - ETAT-03
@@ -3797,6 +3973,8 @@ clauses:
   circularity_test: Énoncé sur l'instant de l'effet. Aucun terme de commit ni de preuve de handshake.
   removal_effect: 'Retrait dans une copie (effet atomique avec l''appel, référence juste avant) : attendu à vérifier, le contre-exemple « effet de la pose après l''échec ou l''annulation » disparaît ; MEN-16 n''est plus couvert.'
   satisfied: false
+  aspect: other
+  mode: both
 - id: IFC-04.c11
   contract: IFC-04
   variant: strict
@@ -3850,6 +4028,10 @@ clauses:
   circularity_test: Énoncé sur le plan de données. N'énonce pas ETAT-02 (état logique et état backend distincts) ; il fournit l'ordre dont ETAT-02 a besoin.
   removal_effect: 'Retrait dans une copie : attendu à vérifier, la fenêtre de c10 réapparaît.'
   satisfied: false
+  aspect: other
+  mode: both
+  permissive_counterpart:
+  - IFC-04.c10
 - id: IFC-04.c12
   contract: IFC-04
   variant: implementation
@@ -3907,6 +4089,11 @@ clauses:
   circularity_test: Description de la chaîne d'appels du code lu ; ne contient ni ETAT-02 ni ETAT-03, seulement l'ordre des appels de pose et d'acquittement.
   removal_effect: 'Remplacer c12 par c11 dans une copie : attendu à vérifier, l''acquittement ne peut plus précéder l''effet ; le comportement propre au code n''est plus modélisé.'
   satisfied: false
+  aspect: other
+  mode: both
+  permissive_counterpart:
+  - IFC-04.c10
+  - IFC-04.c20
 - id: IFC-04.c13
   contract: IFC-04
   variant: all
@@ -3930,9 +4117,7 @@ clauses:
   hypotheses:
   - HYP-09
   - H-ETAT03-linux-ml_kem
-  - H-ETAT03-linux-static_psk
   - H-ETAT03-wgnt-ml_kem
-  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - AUT-03
@@ -3941,24 +4126,27 @@ clauses:
   rust_divergences: []
   modes:
   - ml_kem
-  - static_psk
   backends:
   - n/a
   events:
   - HandshakeCompleted
   - HandshakePublished
   variables: []
-  justification: écrite dans le texte
-  justification_note: Le contrat écrit la phrase ; AUD-GATE §3 la rend à ETAT-03 comme propriété à établir et attend un contre-exemple sous le contrat permissif, à rapporter.
+  justification: relayée d'un audit
+  justification_note: Le contrat écrit la phrase ; AUD-GATE §3 la rend à ETAT-03 comme propriété à établir et attend un contre-exemple sous le contrat permissif, à rapporter. Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie qui consigne le refus : c''est le test de circularité du contrat lui-même.'
   removal_effect: 'Copie du modèle : la phrase est admise comme clause. Attendu à vérifier : ETAT-03 est vraie par construction ; la revue refuse la copie comme résultat.'
   satisfied: false
+  audit_ref: AUD-GATE §3
+  audit_mark: ''
+  aspect: membership
+  mode: ml_kem
 - id: IFC-04.c14
   contract: IFC-04
   variant: all
   kind: guarantee
-  statement: Un handshake WireGuard réussi mélange dans ses clés le PSK effectivement sélectionné par WireGuard pour ce handshake. L'énoncé ne dit rien du candidat de la transaction, de l'instant de la pose ni de la date de début du handshake.
+  statement: Un handshake WireGuard réussi mélange dans ses clés le PSK effectivement sélectionné par WireGuard pour ce handshake. L'énoncé ne dit rien du candidat de la transaction, de l'instant de la pose ni de la date de début du handshake. En `static_psk` il n'attribue aucun handshake au candidat (précision de la fiche `H-ETAT03-<backend>-static_psk`).
   source:
   - kind: contract
     clause: C-11.2-18
@@ -4004,6 +4192,8 @@ clauses:
   circularity_test: Énoncé sur le protocole WireGuard seul, sans commit ni candidat. HYP-09 n'est pas équivalente à ETAT-03 (SPEC-HYPOTHESES, non-équivalence argumentée).
   removal_effect: 'Retrait dans une copie : attendu à vérifier, un handshake peut aboutir sans le PSK sélectionné ; le contre-exemple à l''appartenance au candidat apparaît.'
   satisfied: false
+  aspect: other
+  mode: both
 - id: IFC-04.c15
   contract: IFC-04
   variant: all
@@ -4029,6 +4219,10 @@ clauses:
   - HC-02
   - HYP-15
   - HYP-18
+  - H-ETAT03-linux-ml_kem
+  - H-ETAT03-linux-static_psk
+  - H-ETAT03-wgnt-ml_kem
+  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   - VIE-06
@@ -4052,6 +4246,8 @@ clauses:
   circularity_test: 'Énoncé de granularité (HC-01 non circulaire : ne dit rien de l''appartenance au candidat).'
   removal_effect: 'Copie du modèle : résolution infinie et publication immédiate. Attendu à vérifier : les faux négatifs par égalité et le contre-exemple par retard disparaissent de la copie.'
   satisfied: false
+  aspect: freshness
+  mode: both
 - id: IFC-04.c16
   contract: IFC-04
   variant: all
@@ -4098,6 +4294,8 @@ clauses:
   circularity_test: 'Non-garantie : elle retire à la fiche `static_psk` toute revendication d''appartenance, ce qui empêche une circularité par égalité de PSK.'
   removal_effect: 'Copie du modèle : l''appartenance est énoncée en static_psk. Attendu à vérifier : un résultat d''appartenance serait vrai à vide (le candidat égale l''ancien PSK) ; la revue doit le refuser.'
   satisfied: false
+  aspect: other
+  mode: static_psk
 - id: IFC-04.c17
   contract: IFC-04
   variant: all
@@ -4136,6 +4334,8 @@ clauses:
   circularity_test: Non-garantie sur la provenance ; n'énonce pas ETAT-03.
   removal_effect: 'Copie du modèle : le noyau est supposé strict. Attendu à vérifier : c''est l''effet du contrat strict, voir c3, c6.'
   satisfied: false
+  aspect: other
+  mode: both
 - id: IFC-04.c18
   contract: IFC-04
   variant: all
@@ -4183,6 +4383,8 @@ clauses:
   circularity_test: Non-garantie ; aucun terme de commit.
   removal_effect: 'Copie du modèle : WireGuard-NT hérite de la lecture du noyau. Attendu à vérifier : la mesure EXP-02 n''est plus nécessaire dans la copie, donc le résultat serait à tort conclu pour Windows.'
   satisfied: false
+  aspect: other
+  mode: both
 - id: IFC-04.c19
   contract: IFC-04
   variant: implementation
@@ -4197,6 +4399,10 @@ clauses:
     quote: '**D-22 ambigu**'
   hypotheses:
   - HYP-18
+  - H-ETAT03-linux-ml_kem
+  - H-ETAT03-linux-static_psk
+  - H-ETAT03-wgnt-ml_kem
+  - H-ETAT03-wgnt-static_psk
   obligations:
   - ETAT-03
   imp: []
@@ -4217,6 +4423,8 @@ clauses:
   circularity_test: Limite de l'outillage du code, sans énoncé d'obligation.
   removal_effect: 'Sans objet : ce n''est pas un contrat de modèle ; une exécution dry-run ne vaut pas mesure sur cible.'
   satisfied: false
+  aspect: other
+  mode: both
 - id: IFC-05.c1
   contract: IFC-05
   variant: all
@@ -4266,12 +4474,14 @@ clauses:
   - durable.floor_persisted
   - durable.invitation_registry_visible
   - durable.invitation_registry_durable
-  justification: écrite dans le texte
-  justification_note: Le contrat écrit « persister le plancher et attendre la synchronisation disque » (C-11.2-06) et la synchronisation du registre avant émission du certificat (C-15.2-70) ; la lecture L2 d'AMB-30 (la durabilité réelle est une hypothèse de stockage) est la lecture permissive instruite d'abord.
+  justification: relayée d'un audit
+  justification_note: Le contrat écrit « persister le plancher et attendre la synchronisation disque » (C-11.2-06) et la synchronisation du registre avant émission du certificat (C-15.2-70) ; la lecture L2 d'AMB-30 (la durabilité réelle est une hypothèse de stockage) est la lecture permissive instruite d'abord. Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: Énoncé de découpage des événements. ETAT-04 énonce l'ordre persistance puis signature et l'absence de commit sans plancher ; la clause ne le contient pas.
   removal_effect: 'Copie du modèle : retour de synchronisation et durabilité réelle fusionnés. Attendu à vérifier : l''état « synchronisation revenue, valeur perdue à la coupure » disparaît ; ETAT-04 et ENR-04 n''ont plus de contre-exemple par durabilité (à vérifier).'
   satisfied: false
+  audit_ref: AUD-GATE §3 (AMB-30 L2)
+  audit_mark: ''
 - id: IFC-05.c2
   contract: IFC-05
   variant: all
@@ -4319,7 +4529,7 @@ clauses:
   contract: IFC-05
   variant: all
   kind: guarantee
-  statement: 'Le remplacement du fichier qui porte le plancher est atomique vis-à-vis d''une panne (après panne : l''ancien ou le nouveau contenu), et la synchronisation exigée avant la signature couvre le contenu du fichier et son entrée de répertoire. Lecture du code gateway : écriture par fichier temporaire, `sync_all` avant `rename`, `fsync` du répertoire sous Unix ; `sync_parent` ne fait rien hors Unix.'
+  statement: 'Le remplacement du fichier qui porte le plancher est atomique vis-à-vis d''une panne (après panne : l''ancien ou le nouveau contenu, jamais un fichier tronqué ni privé du plancher d''un autre pair) et la synchronisation exigée avant la signature couvre le contenu du fichier et son entrée de répertoire. Propriété du système de fichiers et du support, non établie par lecture.'
   source:
   - kind: file
     file: formal/specification/audit/aud-06/implicit.yaml
@@ -4327,12 +4537,6 @@ clauses:
     - 1490
     - 1490
     quote: Le remplacement du fichier qui porte le plancher est atomique
-  - kind: file
-    file: formal/specification/audit/aud-08/AUD-08-gateway.md
-    lines:
-    - 272
-    - 272
-    quote: '## 8. Persistance du plancher et redémarrage'
   - kind: ref
     ref: IMP-31
   hypotheses:
@@ -4353,8 +4557,8 @@ clauses:
   - FloorSyncCallReturned
   variables:
   - durable.floor_file_visible
-  justification: lecture du code
-  justification_note: 'AUD-08 gateway §8 lit le code (aucune exécution) : indice, non source sur le système de fichiers. La garantie du système de fichiers et du support est hors lecture (D-07 retiré).'
+  justification: mesure sur cible requise
+  justification_note: 'IMP-31 : propriété du stockage, mesure sur cible requise (EXP-06) ; la lecture d''AUD-08 (IFC-05.c9) ne couvre que la séquence d''appels, non la garantie du système de fichiers (D-07 retiré).'
   circularity_verdict: non_circulaire
   circularity_test: Énoncé sur le contrat du stockage ; ETAT-04 en dépend sans le reformuler (IMP-31 non-circularité).
   removal_effect: 'Retrait dans une copie (remplacement non atomique) : attendu à vérifier, un plancher tronqué ou absent au redémarrage apparaît ; contre-exemple à ETAT-04 attendu sous TLA-06.'
@@ -4437,12 +4641,14 @@ clauses:
   variables:
   - durable.floor_persisted
   - durable.admission_registry
-  justification: écrite dans le texte
-  justification_note: 'AUD-07 §5 N-A12 et §6 ND-09 ; Q-08 reste ouverte. Trois classes de panne distinctes : arrêt du processus, coupure de courant, restauration d''un instantané.'
+  justification: relayée d'un audit
+  justification_note: 'AUD-07 §5 N-A12 et §6 ND-09 ; Q-08 reste ouverte. Trois classes de panne distinctes : arrêt du processus, coupure de courant, restauration d''un instantané. Relayée d''un livrable d''audit ou de bibliographie, non d''une citation normative du contrat qui énonce la clause.'
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie ; ETAT-08 énonce le vidage des slots au redémarrage, non la régression d'un état durable.
   removal_effect: 'Copie du modèle : la restauration d''instantané est exclue. Attendu à vérifier : le plancher persisté et le registre ne régressent plus ; les contre-exemples par restauration (MEN-26) disparaissent.'
   satisfied: false
+  audit_ref: AUD-07 N-A12, ND-09
+  audit_mark: ''
 - id: IFC-05.c6
   contract: IFC-05
   variant: all
@@ -4842,16 +5048,8 @@ clauses:
   contract: IFC-07
   variant: all
   kind: guarantee
-  statement: 'Origine WireGuard : l''adresse source d''un paquet arrivé par le tunnel est celle de la VIP du pair authentifié par WireGuard (routage par clé de cryptographie) ; la gateway la résout vers l''unique VIP `/32` ou `/128` admise sans consulter d''en-tête de proxy ; une connexion de tunnel n''est acceptée que si le pair de cette VIP est celui que mTLS a résolu depuis l''état de confiance. La décision que l''identité résolue est autorisée à agir sur le slot reste dans la v5.'
+  statement: 'Origine WireGuard : l''adresse source d''un paquet arrivé par le tunnel est celle de la VIP du pair authentifié par WireGuard (routage par clé de cryptographie). La résolution de cette adresse vers le pair admis et l''autorisation d''agir sur le slot restent dans la v5.'
   source:
-  - kind: contract
-    clause: C-07.5-15
-    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    lines:
-    - 1105
-    - 1107
-    sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-    quote: résout l'adresse source réelle vers l'unique VIP `/32` admise, sans consulter
   - kind: contract
     clause: C-07.6-07
     file: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -4860,14 +5058,6 @@ clauses:
     - 1167
     sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
     quote: '- **Classement par la gateway.** Une connexion dont l''adresse source est la VIP'
-  - kind: contract
-    clause: C-07.6-08
-    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    lines:
-    - 1167
-    - 1169
-    sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-    quote: résolu depuis l'état de confiance (la clé WireGuard de la requête ne sert
   hypotheses:
   - HYP-08
   obligations:
@@ -4890,7 +5080,7 @@ clauses:
   justification: source tierce à lire
   justification_note: Résolution écrite dans le contrat ; le routage par clé (AllowedIPs) est un comportement de WireGuard, tiers non lu par ce lot (HYP-08).
   circularity_verdict: non_circulaire
-  circularity_test: Énoncé sur l'origine d'un paquet. VIE-04 (retrait demandé par un autre pair) et IDE-02 sont des propriétés de la v5 ; l'autorisation n'est pas fournie.
+  circularity_test: 'Énoncé sur l''origine d''un paquet. La règle de la gateway (une connexion de tunnel n''est acceptée que si le pair de la VIP est celui que mTLS a résolu, C-07.6-08) est du protocole : refusée (IFC-07.r1).'
   removal_effect: 'Retrait dans une copie (source usurpable) : attendu à vérifier, un pair peut agir sur le slot d''un autre ; contre-exemple à VIE-04 attendu sous TAM-10.'
   satisfied: false
 - id: IFC-07.c4
@@ -4982,7 +5172,7 @@ clauses:
   contract: IFC-08
   variant: all
   kind: transfer_condition
-  statement: 'Invariant d''état. Un invariant établi dans un modèle dit quelque chose du Rust seulement si : (a) chaque variable du modèle a une correspondance versionnée à un état Rust lu, et ce que le modèle abstrait est déclaré par une condition PRJ-xx de state.yaml ; (b) toute opération concrète qui écrit une variable du modèle est listée comme écrivain (y compris les points d''annulation d''AUD-08), et chacune correspond à une transition du modèle ou est déclarée hors portée ; (c) les écarts D-xx qui changent un événement ou un ordre sont des variantes « implémentation » distinctes, non fusionnées au modèle du texte ; (d) les bornes du modèle (nombre de pairs, générations, tentatives) couvrent les valeurs du Rust ou le résultat est borné d''autant.'
+  statement: 'Invariant d''état. Un invariant établi dans un modèle dit quelque chose du Rust seulement si : (a) chaque variable du modèle a une correspondance versionnée à un état Rust lu, et ce que le modèle abstrait est déclaré par une condition PRJ-xx de state.yaml ; (b) toute opération concrète qui écrit une variable du modèle est listée comme écrivain (y compris les points d''annulation d''AUD-08), et chacune correspond à une transition du modèle ou est déclarée hors portée ; (c) les écarts D-xx qui changent un événement ou un ordre sont des variantes « implémentation » distinctes, non fusionnées au modèle du texte ; (d) les bornes du modèle (nombre de pairs, générations, tentatives) couvrent les valeurs du Rust ou le résultat est borné d''autant. (e) un résultat Rust nommé (audit RUST-03 ou RUST-04, ou harnais Kani sur l''API publique avec ses bornes) couvre la correspondance et en déclare la portée.'
   source:
   - kind: file
     file: formal/specification/INTERFACE-CONTRACTS.md
@@ -5042,8 +5232,8 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: Limite de Kani écrite dans README du conteneur ; le reste est une conséquence de c1.
+  justification: non justifiée
+  justification_note: Conséquence proposée par ce lot ; la règle du dépôt (formal/AGENTS.md) ou la limite d'outil du README du conteneur sont citées sans être une source normative de la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie de portée sur le transfert d'un invariant ; n'énonce aucun des invariants ETAT-01, ETAT-05 ni ETAT-07.
   removal_effect: Sans objet (limite de portée).
@@ -5053,7 +5243,7 @@ clauses:
   contract: IFC-08
   variant: all
   kind: transfer_condition
-  statement: 'Propriété temporelle ou de vivacité. En plus de c1 : (a) chaque hypothèse d''équité du modèle (HYP-06, HYP-16, HC-02) correspond à un mécanisme du Rust nommé (tâches, minuteries, boucles de balayage de 10 s, sondeur de 250 ms) dont la progression est justifiée ou mesurée ; (b) chaque pas abstrait a une contrepartie concrète qui termine ou est annulable sans état intermédiaire non modélisé ; (c) la discrétisation du temps du modèle (pas, bornes) enveloppe les délais concrets, ou l''écart est déclaré ; (d) la suspension, les sauts d''horloge et les redémarrages du Rust sont des événements du modèle (IFC-06).'
+  statement: 'Propriété temporelle ou de vivacité. En plus de c1 : (a) chaque hypothèse d''équité du modèle (HYP-06, HYP-16, HC-02) correspond à un mécanisme du Rust nommé (tâches, minuteries, boucles de balayage de 10 s, sondeur de 250 ms) dont la progression est justifiée ou mesurée ; (b) chaque pas abstrait a une contrepartie concrète qui termine ou est annulable sans état intermédiaire non modélisé ; (c) la discrétisation du temps du modèle (pas, bornes) enveloppe les délais concrets, ou l''écart est déclaré ; (d) la suspension, les sauts d''horloge et les redémarrages du Rust sont des événements du modèle (IFC-06). (e) un résultat Rust nommé (audit des points d''annulation par RUST-04) couvre les pas abstraits et leurs contreparties.'
   source:
   - kind: none
     note: 'aucune source : supposition à instruire'
@@ -5109,8 +5299,8 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: La limite de la correspondance de trace est écrite dans formal/AGENTS.md ; la conséquence sur la vivacité est de ce lot.
+  justification: non justifiée
+  justification_note: Conséquence proposée par ce lot ; la règle du dépôt (formal/AGENTS.md) ou la limite d'outil du README du conteneur sont citées sans être une source normative de la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie de portée sur le transfert d'une vivacité ; n'énonce ni VIE-07 ni VIE-08.
   removal_effect: Sans objet (limite de portée).
@@ -5120,7 +5310,7 @@ clauses:
   contract: IFC-08
   variant: all
   kind: transfer_condition
-  statement: 'Équivalence observationnelle. En plus de c1 : (a) les observables du modèle (code public, forme, fermeture de connexion, instant ou durée) sont ceux du Rust, avec la même affectation des codes publics pour chaque lecture de gate.yaml (CT-36 : `{protocol, rejected}` ; CT-37 ; CT-56 : deux affectations) ; (b) chaque sortie d''erreur du Rust (y compris D-11 et D-29 : retour sans trame ni fermeture explicite) est classée dans les observables du modèle ; (c) les différences que le modèle ne représente pas (longueurs, encodage, temps de traitement) sont nommées hors portée ; (d) l''adversaire du modèle correspond à l''adversaire observant le Rust (profils du noyau).'
+  statement: 'Équivalence observationnelle. En plus de c1 : (a) les observables du modèle (code public, forme, fermeture de connexion, instant ou durée) sont ceux du Rust, avec la même affectation des codes publics pour chaque lecture de gate.yaml (CT-36 : `{protocol, rejected}` ; CT-37 ; CT-56 : deux affectations) ; (b) chaque sortie d''erreur du Rust (y compris D-11 et D-29 : retour sans trame ni fermeture explicite) est classée dans les observables du modèle ; (c) les différences que le modèle ne représente pas (longueurs, encodage, temps de traitement) sont nommées hors portée ; (d) l''adversaire du modèle correspond à l''adversaire observant le Rust (profils du noyau). (e) un résultat Rust nommé (audit RUST-09 et RUST-10 de toutes les sorties) couvre la correspondance des observables.'
   source:
   - kind: ref
     ref: CT-36
@@ -5181,8 +5371,8 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: La limite de la correspondance de trace est écrite dans formal/AGENTS.md ; l'application à l'équivalence est de ce lot.
+  justification: non justifiée
+  justification_note: Conséquence proposée par ce lot ; la règle du dépôt (formal/AGENTS.md) ou la limite d'outil du README du conteneur sont citées sans être une source normative de la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie de portée sur le transfert d'une équivalence ; n'énonce ni OBS-01 ni OBS-02.
   removal_effect: Sans objet (limite de portée).
@@ -5219,8 +5409,8 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: Règle du dépôt (formal/AGENTS.md) et MODEL-SEMANTICS.md ; DEC-16 pour les variantes.
+  justification: non justifiée
+  justification_note: Conséquence proposée par ce lot ; la règle du dépôt (formal/AGENTS.md) ou la limite d'outil du README du conteneur sont citées sans être une source normative de la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie de portée sur toute correspondance de trace ; n'énonce ni ETAT-03 ni VIE-08.
   removal_effect: Sans objet (limite de portée).
@@ -5381,7 +5571,7 @@ clauses:
   contract: IFC-09
   variant: all
   kind: guarantee
-  statement: 'L''événement exposé par l''opérateur est le retour de la synchronisation du registre des invitations (InvitationConsumeSyncReturned) avant l''émission d''un certificat ou la modification de l''admission ; un échec ultérieur à la consommation exige une nouvelle invitation et ne rouvre jamais l''ancienne. La durabilité réelle du registre est l''événement de stockage distinct (IFC-05.c1). L''ordre « consommation durable puis admission » n''est pas une clause d''interface : c''est ENR-04, refusée.'
+  statement: 'L''événement que l''opérateur expose est le retour de l''appel de synchronisation du registre des invitations (InvitationConsumeSyncReturned), en succès ou en erreur ; la durabilité réelle du registre est l''événement de stockage distinct (IFC-05.c1). La clause ne dit ni l''ordre entre consommation et admission, ni ce qu''un échec ultérieur fait de l''invitation : ce sont les deux moitiés d''ENR-04 (refusées, IFC-09.r1 et r2).'
   source:
   - kind: contract
     clause: C-15.2-70
@@ -5391,22 +5581,8 @@ clauses:
     - 2508
     sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
     quote: l'invitation `consumed` et synchronise ce registre **avant** d'émettre un
-  - kind: contract
-    clause: C-15.2-72
-    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    lines:
-    - 2508
-    - 2509
-    sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-    quote: certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle
-  - kind: contract
-    clause: C-15.2-73
-    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    lines:
-    - 2509
-    - 2509
-    sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-    quote: 'invitation : il ne rouvre jamais l''ancienne. Une clé retirée par `peer remove`'
+  - kind: ref
+    ref: AMB-30:L2
   hypotheses:
   - HYP-05
   obligations:
@@ -5429,26 +5605,20 @@ clauses:
   - durable.invitation_registry_visible
   - durable.invitation_registry_durable
   - durable.admission_registry
-  justification: écrite dans le texte
-  justification_note: Écrit dans §15.2 ; le statut de l'ordre durable est CT-21 (lecture C retenue).
+  justification: relayée d'un audit
+  justification_note: Le contrat écrit la synchronisation du registre avant l'émission du certificat (C-15.2-70) ; la lecture « l'événement est le retour de l'appel » est celle de AMB-30 L2 (gate), relayée.
   circularity_verdict: non_circulaire
-  circularity_test: Énoncé sur le retour de synchronisation et la non-réouverture. ENR-04 (la consommation est durable avant l'admission) n'est pas reprise.
-  removal_effect: 'Copie du modèle : la clause est remplacée par « la consommation est durable avant l''admission ». Attendu à vérifier : ENR-04 est vraie par construction ; la revue refuse la copie.'
+  circularity_test: Énoncé de découpage des événements. L'ordre « consommation durable puis admission » et la non-réouverture de l'invitation, qui sont ENR-04 (catalogue l. 240), sont exclus de la clause et refusés (r1, r2).
+  removal_effect: 'Copie du modèle : l''ordre et la non-réouverture sont ajoutés à la clause. Attendu à vérifier : ENR-04 est vraie par construction ; la revue refuse la copie.'
   satisfied: false
+  audit_ref: AUD-GATE §3 (AMB-30 L2)
+  audit_mark: ''
 - id: IFC-09.c5
   contract: IFC-09
   variant: all
   kind: non_guarantee
-  statement: La gateway apprend l'admission au rechargement de `network.toml` (NetworkConfigReloaded) ; le contrat ne décrit pas comment l'admission atteint le plan de données ni dans quel ordre par rapport à la publication ; toute nouvelle admission reçoit `ml_kem` comme plancher sans exception.
+  statement: Toute nouvelle admission reçoit `ml_kem` comme plancher, sans exception.
   source:
-  - kind: contract
-    clause: C-12.1-25
-    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    lines:
-    - 1798
-    - 1799
-    sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-    quote: 2. `helios_provisioning::admission` refuse d'écrire un pair négocié sans
   - kind: contract
     clause: C-14-23
     file: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -5478,9 +5648,9 @@ clauses:
   - wg_gw.peer_present
   - durable.network_config
   justification: écrite dans le texte
-  justification_note: Écrit pour le plancher ; silence pour l'atteinte du plan de données (SPEC-STATE, TR-W09, Q-07 ouverte).
+  justification_note: Écrit dans le contrat (C-14-23).
   circularity_verdict: non_circulaire
-  circularity_test: Non-garantie ; la politique d'admission reste dans la v5.
+  circularity_test: Énoncé sur le plancher des nouvelles admissions (précondition NV-04) ; ENR-04 et ENR-08 ne sont pas reprises.
   removal_effect: 'Copie du modèle : l''admission atteint le plan de données atomiquement. Attendu à vérifier : l''intervalle entre admission et pair présent dans le backend disparaît.'
   satisfied: false
 - id: IFC-09.c6
@@ -5517,17 +5687,19 @@ clauses:
   variables:
   - gw.static_psk_cache
   - durable.network_config
-  justification: écrite dans le texte
-  justification_note: C-14-11 écrit la baisse du plancher ; CT-19 (gate) classe la part admission comme ouverte ; NV-01 et NV-02 non établies.
+  justification: relayée d'un audit
+  justification_note: C-14-11 écrit la baisse du plancher ; CT-19 (gate) classe la part admission comme ouverte ; NV-01 et NV-02 non établies. Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: 'Non-garantie de population : elle borne la non-vacuité des résultats `static_psk` sans énoncer d''obligation.'
   removal_effect: 'Copie du modèle : un pair static_psk est admis par le protocole. Attendu à vérifier : la population de static_psk n''est plus vide à tort.'
   satisfied: false
+  audit_ref: AUD-GATE §2 (CT-19)
+  audit_mark: ''
 - id: IFC-10.c1
   contract: IFC-10
   variant: all
   kind: guarantee
-  statement: Le composant TPM descelle effectivement les clés privées de négociation de la gateway ou échoue explicitement ; `heliosd init-key-negotiation` et le démarrage ne produisent ni ne chargent aucune clé privée en clair hors mode développement lorsque le TPM est absent, illisible ou impossible à desceller.
+  statement: Le composant TPM descelle effectivement les clés privées de négociation de la gateway, ou échoue explicitement. Le comportement sans TPM (absent, illisible, impossible à desceller) n'est pas garanti par l'interface (IFC-10.c3).
   source:
   - kind: contract
     clause: C-15.4-03
@@ -5559,10 +5731,10 @@ clauses:
   variables:
   - trust.gateway_loaded_identity
   justification: mesure sur cible requise
-  justification_note: 'Le contrat écrit l''action (« scelle les deux clés privées au TPM »), pas le comportement sans TPM. Le corps v4 de l''ADR-005 l''écrivait (l. 117-120) mais il est classé `unclear` (A-V4-22) : lecture L1 d''AMB-89, aucune exigence n''en est tirée. Mesure sur cible requise (EXP-08), non cartographié par AUD-08.'
+  justification_note: 'Le contrat écrit l''action (« scelle les deux clés privées au TPM », C-15.4-03), pas le comportement sans TPM : le corps v4 de l''ADR-005 qui l''écrivait est `unclear` (A-V4-22) et ne fonde aucune exigence (AMB-89 L1, DEC-17). Effectivité du descellement à mesurer (EXP-08), non cartographiée par AUD-08.'
   circularity_verdict: non_circulaire
   circularity_test: Énoncé sur le composant tiers ; OBS-05 demande de tracer le stockage protégé aux garanties du TPM et ne la contient pas (IMP-27 non-circularité).
-  removal_effect: 'Retrait dans une copie (repli en clair possible) : attendu à vérifier, une clé en clair est atteignable par l''adversaire hôte ; contre-exemple à OBS-05 attendu sous profil d''hôte.'
+  removal_effect: 'Retrait dans une copie (descellement non effectif) : attendu à vérifier, une clé n''est plus protégée par le TPM ; contre-exemple à OBS-05 attendu sous profil d''hôte.'
   satisfied: false
 - id: IFC-10.c2
   contract: IFC-10
@@ -5635,12 +5807,14 @@ clauses:
   - n/a
   events: []
   variables: []
-  justification: écrite dans le texte
-  justification_note: R-G4 et lecture L1 d'AMB-89 (AUD-GATE §3, approuvée par DEC-17 sous L1-1 à L1-7).
+  justification: relayée d'un audit
+  justification_note: R-G4 et lecture L1 d'AMB-89 (AUD-GATE §3, approuvée par DEC-17 sous L1-1 à L1-7). Relayée d'un livrable d'audit ou de bibliographie, non d'une citation normative du contrat qui énonce la clause.
   circularity_verdict: non_circulaire
   circularity_test: Non-garantie de population sur les dispositions du corps v4 ; n'énonce ni OBS-05 ni ENR-07.
   removal_effect: 'Copie du modèle : le repli sans TPM est interdit par une exigence du corps v4. Attendu à vérifier : une exigence absente du contrat serait imposée ; la revue refuse (AMB-89 L1).'
   satisfied: false
+  audit_ref: AUD-GATE §3 (AMB-89 L1)
+  audit_mark: ''
 - id: IFC-11.c1
   contract: IFC-11
   variant: all
@@ -5778,7 +5952,7 @@ clauses:
   contract: IFC-11
   variant: implementation
   kind: guarantee
-  statement: Contrat implémentation. Les écritures backend passent par un canal `mpsc` consommé par l'orchestrateur (ordre FIFO du processus) ; une requête envoyée est exécutée même si le demandeur est détruit ; dans `abandon`, `release` et `clear`, la génération est incrémentée après l'écriture backend (D-27) ; le compare-and-swap valide la génération à l'émission, non à l'effet.
+  statement: Contrat implémentation. Les écritures backend passent par un canal `mpsc` consommé par l'orchestrateur (ordre FIFO du processus) ; une requête envoyée est exécutée même si le demandeur est détruit ; dans `abandon`, `release` et `clear`, la génération est incrémentée après l'écriture backend (D-27) ; le compare-and-swap valide la génération à l'émission, non à l'effet (inférence de IMP-14, non lue dans D-27).
   source:
   - kind: file
     file: formal/specification/audit/aud-08/AUD-08-gateway.md
@@ -6024,6 +6198,206 @@ clauses:
   circularity_test: Énoncé sur la resynchronisation du démarrage ; ETAT-08 (vidage des slots négociés) en dépend sans être reformulée.
   removal_effect: 'Retrait dans une copie : attendu à vérifier, le contre-exemple de c8 réapparaît.'
   satisfied: false
+- id: IFC-01.c8
+  contract: IFC-01
+  variant: all
+  kind: non_guarantee
+  statement: 'La pile ne garantit pas la livraison d''un datagramme ni d''un message applicatif : l''adversaire réseau peut refuser, retarder ou rejouer des datagrammes (NetworkDeliveryFault, AdversaryMessageInjected). Supposition de modélisation, non écrite dans le contrat.'
+  source:
+  - kind: none
+    note: 'aucune source : supposition à instruire'
+  hypotheses:
+  - HYP-16
+  - HYP-07
+  obligations:
+  - VIE-07
+  imp: []
+  rust_divergences: []
+  modes:
+  - ml_kem
+  - static_psk
+  backends:
+  - n/a
+  events:
+  - NetworkDeliveryFault
+  - AdversaryMessageInjected
+  variables: []
+  justification: non justifiée
+  justification_note: Capacité d'adversaire réseau issue de SPEC-ADVERSARY (profil ADV-NET) ; aucune source du contrat ne la nomme comme non-garantie de la pile.
+  circularity_verdict: non_circulaire
+  circularity_test: Non-garantie de disponibilité ; aucune obligation de sûreté n'en découle.
+  removal_effect: 'Copie du modèle : livraison garantie. Attendu à vérifier : les cas de refus et de retard disparaissent ; la vivacité sous perte (VIE-07) devient vide.'
+  satisfied: false
+- id: IFC-05.c9
+  contract: IFC-05
+  variant: all
+  kind: guarantee
+  statement: 'Lecture du code gateway : écriture du plancher par fichier temporaire, `sync_all` avant `rename`, `fsync` du répertoire sous Unix ; `sync_parent` ne fait rien hors Unix.'
+  source:
+  - kind: file
+    file: formal/specification/audit/aud-08/AUD-08-gateway.md
+    lines:
+    - 272
+    - 272
+    quote: '## 8. Persistance du plancher et redémarrage'
+  - kind: ref
+    ref: IMP-31
+  hypotheses:
+  - HYP-05
+  obligations:
+  - ETAT-04
+  imp:
+  - IMP-31
+  rust_divergences: []
+  modes:
+  - ml_kem
+  - static_psk
+  backends:
+  - n/a
+  events:
+  - FloorWriteRequested
+  - FloorSyncCallReturned
+  variables:
+  - durable.floor_file_visible
+  justification: lecture du code
+  justification_note: 'AUD-08 gateway §8, lecture seule (aucune exécution) : indice sur la séquence d''appels, non source sur le système de fichiers.'
+  circularity_verdict: non_circulaire
+  circularity_test: Description de la séquence d'appels du code lu ; n'énonce pas ETAT-04.
+  removal_effect: 'Copie du modèle : la séquence est remplacée par une écriture directe. Attendu à vérifier : un fichier tronqué au redémarrage devient atteignable ; contre-exemple à ETAT-04 attendu sous TLA-06.'
+  satisfied: false
+- id: IFC-09.c7
+  contract: IFC-09
+  variant: all
+  kind: non_guarantee
+  statement: La gateway apprend l'admission au rechargement de `network.toml` (NetworkConfigReloaded) ; le contrat ne décrit pas comment l'admission atteint le plan de données ni dans quel ordre par rapport à la publication (Q-07 ouverte).
+  source:
+  - kind: none
+    note: 'aucune source : supposition à instruire'
+  hypotheses:
+  - HYP-11
+  - HYP-10
+  obligations:
+  - ENR-04
+  - ENR-08
+  - ETAT-07
+  imp: []
+  rust_divergences: []
+  modes:
+  - ml_kem
+  - static_psk
+  backends:
+  - n/a
+  events:
+  - PeerAdmitted
+  - NetworkConfigReloaded
+  variables:
+  - wg_gw.peer_present
+  - durable.network_config
+  justification: non justifiée
+  justification_note: Silence du texte constaté par SPEC-STATE (TR-W09) ; aucune citation.
+  circularity_verdict: non_circulaire
+  circularity_test: Non-garantie ; la politique d'admission reste dans la v5.
+  removal_effect: 'Copie du modèle : l''admission atteint le plan de données atomiquement. Attendu à vérifier : l''intervalle entre admission et pair présent dans le backend disparaît.'
+  satisfied: false
+- id: IFC-04.c20
+  contract: IFC-04
+  variant: permissive
+  kind: non_guarantee
+  statement: 'Contrat permissif, côté Orion. L''observation d''Orion est un âge calculé par le backend à partir de l''horloge murale locale et comparé à une durée monotone : un recul ou un saut de l''horloge locale (WallClockStepped) peut faire passer pour récent un handshake antérieur à la référence, sans handshake réel nouveau ; la référence d''Orion est prise avant l''appel de pose sans lecture de valeur ; l''observation d''Orion peut donc progresser sans qu''aucune valeur ne soit publiée au sens de c2.'
+  source:
+  - kind: ref
+    ref: AMB-01:L1
+  - kind: ref
+    ref: AMB-01:L5
+  - kind: file
+    file: formal/specification/audit/aud-08/AUD-08-orion.md
+    lines:
+    - 186
+    - 186
+    quote: '**D-33 écart**'
+  - kind: file
+    file: formal/specification/audit/aud-08/AUD-08-orion.md
+    lines:
+    - 187
+    - 187
+    quote: '**D-34 écart / ambigu** (portée réduite)'
+  hypotheses:
+  - HYP-18
+  - HYP-15
+  - HC-01
+  obligations:
+  - ETAT-03
+  - AUT-03
+  imp:
+  - IMP-02
+  rust_divergences:
+  - D-33
+  - D-34
+  modes:
+  - ml_kem
+  - static_psk
+  backends:
+  - n/a
+  events:
+  - HandshakeReadByOrion
+  - OrionHandshakeProofEvaluated
+  - OrionPoseReferenceTaken
+  - WallClockStepped
+  variables:
+  - wg_orion.published_observation
+  - orion.pose_reference
+  justification: non justifiée
+  justification_note: Lecture permissive posée parce qu'elle est la plus défavorable au protocole (R-G2) ; que le noyau ou WireGuard-NT se comportent ainsi est inconnu. Les écarts D-33 et D-34 sont la variante implémentation de cette clause.
+  circularity_verdict: non_circulaire
+  circularity_test: Énoncé sur la valeur observée par Orion ; aucun terme de commit, de signature ni de candidat.
+  removal_effect: 'Retrait dans une copie (âge monotone et référence lue) : attendu à vérifier, le contre-exemple « progression d''Orion sans handshake réel par recul de l''horloge » disparaît.'
+  satisfied: false
+  aspect: freshness
+  mode: both
+- id: IFC-04.c21
+  contract: IFC-04
+  variant: permissive
+  kind: non_guarantee
+  statement: 'Contrat permissif, disponibilité de la lecture. Une lecture de l''observation par le backend peut échouer ou rendre une absence : côté Orion une erreur de lecture vaut `None`, donc « pas de handshake » ou « handshake vieilli » (renégociation sur simple erreur de lecture) ; côté gateway une erreur de lecture est une erreur. Aucune valeur n''est garantie lisible à l''instant voulu.'
+  source:
+  - kind: file
+    file: formal/specification/audit/aud-08/AUD-08-orion.md
+    lines:
+    - 206
+    - 206
+    quote: '**D-53 surplus**'
+  - kind: ref
+    ref: D-53
+  hypotheses:
+  - HYP-18
+  - HYP-16
+  obligations:
+  - ETAT-03
+  - VIE-07
+  imp:
+  - IMP-02
+  rust_divergences:
+  - D-53
+  modes:
+  - ml_kem
+  - static_psk
+  backends:
+  - n/a
+  events:
+  - HandshakeReadByGateway
+  - HandshakeReadByOrion
+  - StaleHandshakeDetectedByOrion
+  variables:
+  - wg_gw.published_observation
+  - wg_orion.published_observation
+  justification: non justifiée
+  justification_note: Le contrat n'écrit pas la sémantique d'une erreur de lecture ; D-53 est la lecture du Rust, ici posée comme comportement permis du backend (R-G2).
+  circularity_verdict: non_circulaire
+  circularity_test: Énoncé sur la disponibilité de la lecture ; aucune obligation n'est reprise.
+  removal_effect: 'Retrait dans une copie (lecture toujours réussie) : attendu à vérifier, la renégociation sur erreur de lecture (VIE-07) et les faux négatifs par erreur disparaissent.'
+  satisfied: false
+  aspect: other
+  mode: both
 imp_directed:
 - imp: IMP-01
   disposition: ifc
@@ -6050,6 +6424,8 @@ imp_directed:
   - IFC-04.c15
   - IFC-04.c17
   - IFC-04.c18
+  - IFC-04.c20
+  - IFC-04.c21
   reason: ''
 - imp: IMP-05
   disposition: propriete
@@ -6115,6 +6491,7 @@ imp_directed:
   - IFC-05.c3
   - IFC-05.c4
   - IFC-05.c6
+  - IFC-05.c9
   reason: ''
 - imp: IMP-32
   disposition: ifc
@@ -6180,6 +6557,18 @@ import_register:
   - field: importing_result
     type: identifiant de résultat
     meaning: Résultat qui importe la clause.
+  - field: tool
+    type: outil et version
+    meaning: Outil et version exacte du résultat producteur (TOOLS-PIN).
+  - field: bounds
+    type: bornes
+    meaning: Bornes d'exploration, profondeur, fils, durée, graine du résultat producteur.
+  - field: configuration
+    type: référence
+    meaning: Configuration et modèle du résultat producteur.
+  - field: hypotheses_status
+    type: liste de (hypothèse, état de justification)
+    meaning: État de chaque hypothèse transitive, copié de SPEC-HYPOTHESES ; une hypothèse « mesure sur cible requise » rend l'import ouvert.
   rules:
   - Tout import d'un résultat sous hypothèse hérite de l'hypothèse (DEC-12) ; aucune hypothèse n'est déchargée par un import croisé.
   - Une clause dont l'état de justification est « mesure sur cible requise » est importée avec le verdict ouverte tant qu'aucune mesure sur cible n'existe ; le résultat qui l'importe est ouvert (DEC-11).
@@ -6223,13 +6612,17 @@ proposals:
   change: Renvoyer à SPEC-SEMANTICS pour les correspondances par outil ; la table des événements du catalogue initial est remplacée par events.yaml (156 événements).
 - target: MODEL-SEMANTICS.md
   change: 'Retirer la phrase « Une transition d''un outil peut produire plusieurs événements si son atomicité normative est justifiée » au profit des points de linéarisation LIN-xx « à vérifier » : aucune atomicité n''est affirmée sans LIN-xx.'
+- target: INTERFACE-CONTRACTS.md
+  change: Ajouter des lignes pour IFC-02, IFC-06 et IFC-11 (variantes permissive, restreinte, implémentation) et pour IFC-08 (conditions de transfert par type de propriété).
+- target: INTERFACE-CONTRACTS.md
+  change: 'Nommer les contrats restreints par backend : IFC-04-linux et IFC-04-wgnt.'
 open_points:
 - Q-01 (observation du handshake) reste ouverte ; les trois lectures sont instruites, aucune ne l'est comme arbitrage.
 - Q-07 (instant de lecture de l'état de confiance) reste ouverte ; IFC-02-permissive la laisse libre, IFC-02-implementation décrit le code.
 - Q-08 (durabilité) reste ouverte pour la coupure de courant et la restauration d'un instantané.
 - Les clauses « non justifiée » (31) sont des suppositions à instruire, pas des garanties.
 - 'WireGuard-NT n''a aucune source propre : les fiches wgnt reprennent le contenu des fiches linux (DEC-17).'
-- Les 17 garanties G-A et les 20 non-garanties N-A sont relayées d'AUD-07 ; le texte de ROTATION-CERTIFICATS.md n'a pas été relu par ce lot.
+- 'Les 17 garanties G-A et les 20 non-garanties N-A d''IFC-02 sont `relayée d''un audit` : ROTATION-CERTIFICATS.md n''a pas été ouvert aux ancres d''aud-07/anchors.yaml ; aucune citation normative n''est contrôlée pour elles. Une marque L ou I n''est jamais une garantie.'
 limits:
 - Aucun outil de preuve exécuté, aucune mesure sur cible (aucune cible disponible), aucun verdict.
 - Les sources d'audit (AUD-07, AUD-08, implicit.yaml, NOTIONS.md) sont citées à la révision de campagne repo_sha, pas à la baseline fced071d ; les clauses du contrat le sont à la baseline.

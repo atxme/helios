@@ -24,9 +24,9 @@ inputs:
   - path: formal/specification/reference/spec-events/events.yaml   # chargé par script (156 événements, groupes, consumer_lots, points LIN)
     git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
   - path: formal/specification/reference/spec-state/state.yaml   # chargé par script (variables, domaines, projections, conditions PRJ-01 à PRJ-16)
-    git_blob_or_sha256: 008305ed9f8d8704425437a0b76323108d55cdf8
+    git_blob_or_sha256: c44c4718ead899e3e7e22f7e77c50fbe8e9d8651
   - path: formal/specification/reference/spec-interfaces/interfaces.yaml   # chargé par script (contrats et clauses citées)
-    git_blob_or_sha256: bc5ade0995ba042de46759bb71f3fb92162cdc51
+    git_blob_or_sha256: 9e38b2cacac666fbf82622618dcb1abe8be0eade
   - path: formal/specification/reference/spec-hypotheses/hypotheses.yaml   # chargé par script (HYP, HC, fiches, NV)
     git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
   - path: formal/specification/reference/spec-adversary/adversary.yaml   # chargé par script (noyau de 19 profils, tool_projection par famille)
@@ -58,7 +58,7 @@ limits: >-
   Règles de traduction produites par lecture ; aucun modèle, aucun verdict, aucune sortie d'outil, aucune mesure sur cible (aucune cible disponible).
   Les descriptions d'outils reposent sur TOOLS-PIN.md et le README du conteneur pour les versions, les plafonds de mémoire et les verdicts observés au smoke test ; la syntaxe et les fonctionnalités fines (mode diff de Tamarin, liveness de TChecker, propriétés temporelles d'Apalache, concurrence sous Kani) sont de la connaissance générale, marquée « à vérifier par le lot ».
   La table événement par outil est dérivée par règle d'events.yaml et de state.yaml (porté) ; le choix entre abstrait et hors portée est une proposition à relire. La carte de code d'AUD-08 n'a pas été rouverte ; le Rust, ROTATION-CERTIFICATS.md et les sources cryptographiques primaires n'ont pas été lus.
-  Les conditions SEM-C01 à SEM-C11 sont à vérifier par les lots cités.
+  Les conditions SEM-C01 à SEM-C16 sont à vérifier par les lots cités.
 reviewer: relecteur Sonnet indépendant de B13 (à désigner par le coordinateur ; non encore intervenu)
 artifacts: n/a (aucun artefact hors Git)
 ---
@@ -67,15 +67,15 @@ artifacts: n/a (aucun artefact hors Git)
 
 Ce lot fixe comment un événement, un état, une capacité adverse, une hypothèse, une clause d'interface et un point de linéarisation se traduisent dans chaque outil, et comment la portée d'un résultat doit le dire. Il ne modélise rien, n'exécute aucun outil de preuve et ne rend aucun verdict. `semantics.yaml` fait foi ; ce document le résume. Le contrôle est `check_semantics.py`.
 
-**Chiffres.** 156 événements, 5 outils, 11 conditions nouvelles ; 780 cases, 373 portées, 338 abstraites, 69 hors portée, aucune vide.
+**Chiffres.** 156 événements, 5 outils, 16 conditions nouvelles ; 780 cases, 190 portées, 183 consommées, 340 abstraites, 67 hors portée, aucune vide.
 
 ## 1. Règles de lecture
 
 | Règle | Application |
 | --- | --- |
 | Cinq outils | `tamarin` (symbolique), `tla` (TLA+ avec TLC et Apalache), `timed` (automates temporisés TChecker ou TLA+ à temps discret), `rust` (audit du Rust et Kani), `target` (mesure sur cible). |
-| Trois valeurs | `porté` (l'outil a une construction pour l'événement), `abstrait` (avec une condition PRJ-xx de state.yaml ou SEM-Cnn de ce lot), `hors portée` (avec un motif). Pas de case vide. |
-| Règle de portée | Une case est « porté » si l'événement est conservé par la projection de l'outil (state.yaml, `must_keep_events`), ou si un lot de la famille de l'outil (TAM, TLA, TIM, RUST, EXP) le consomme dans events.yaml (`consumer_lots`) sans qu'il figure dans `may_abstract_events` de l'outil ; sinon « abstrait » avec une condition PRJ-xx de state.yaml ou SEM-Cnn de ce lot, ou « hors portée » avec un motif. La règle de portée est mécanique et contrôlée ; le choix entre abstrait et hors portée est une proposition à relire. |
+| Quatre valeurs | `porté` (construction : transition, justification sans effet d'état ou projection), `consommé` (un lot le consomme, sans transition qui le déclenche : le lot l'écrit ou la justifie), `abstrait` (avec une condition PRJ-xx de state.yaml ou SEM-Cnn de ce lot), `hors portée` (avec un motif). Pas de case vide. |
+| Règle de portée | Quatre valeurs. « porté » : l'outil a une construction pour l'événement : pour tamarin, tla et timed, l'événement déclenche une transition de state.yaml, ou figure dans `events_without_state_effect` (message, observation pure, adversaire), ou est conservé par la projection (`must_keep_events`). « consommé » : un lot de la famille de l'outil (TAM, TLA, TIM, RUST, EXP) le consomme dans events.yaml (`consumer_lots`) sans qu'il figure dans `may_abstract_events` de l'outil et sans transition qui le déclenche : le lot doit écrire la transition ou la justifier ; pour rust et target, qui n'ont pas de transitions, tout événement consommé par un lot de la famille est « consommé » (la correspondance à une opération ou à une mesure reste à écrire). « abstrait » : avec une condition PRJ-xx de state.yaml ou SEM-Cnn de ce lot. « hors portée » : avec un motif. Exception explicite : un événement de `may_abstract_events` d'un outil est abstrait même si un lot de l'outil le consomme (seul cas : TlsFingerprintResolved en tla, consommé par TLA-02). La règle est mécanique et contrôlée ; le choix entre abstrait et hors portée est une proposition à relire. |
 | Aucune atomicité affirmée | Un point LIN-xx n'est une action unique que s'il est accepté « à vérifier » ; sinon des actions séparées (PRJ-16). |
 | Hypothèses | Aucune hypothèse ni clause n'impose un résultat (R-G6) ; une hypothèse refusée pour circularité n'est jamais codée. |
 
@@ -99,8 +99,8 @@ Versions : tamarin-prover 1.12.0, maude 3.5.1 (TOOLS-PIN.md) ; ProVerif 2.05 pr�
 - Temps métrique, horloges, délais, suspension : l'ordre des points de la trace seul est exprimable.
 - Vivacité et équité : un lemme porte sur des traces finies ; les propriétés de progression relèvent de TLA+ et du modèle temporel.
 - Cryptographie computationnelle, adversaire quantique, entropie réduite d'un secret (G1 à G13 de CMP-01).
-- Classes de panne (arrêt, coupure, restauration d'instantané) : non portées (PRJ-03).
-- Compteurs bornés et épuisement de génération (PRJ-04).
+- Classes de panne (arrêt, coupure, restauration d'instantané) : non portées par ce lot (choix de PRJ-03, non incapacité : une règle de panne est exprimable, à vérifier par TAM-00).
+- Compteurs bornés et épuisement de génération : non portés par ce lot (choix de PRJ-04 ; des termes successeurs ou le type `nat` les expriment peut-être, à vérifier par TAM-00).
 - Résultat sous nombre non borné de sessions : la terminaison de la preuve n'est pas garantie ; un résultat peut rester non terminé.
 
 **Portée d'un résultat.** Un résultat Tamarin se déclare : version exacte, théorie équationnelle (primitives parfaites), profils adverses du noyau (noms de adversary.yaml), lectures de gate.yaml, restrictions et leur justification, hypothèses importées (IFC-03, H-ETAT03), mode (`ml_kem` ou `static_psk`), précondition NV pour `static_psk`, lemmes de non-vacuité (`exists-trace`). Verdicts de l'outil observés au smoke test : « verified », « falsified - found trace » (TOOLS-PIN) ; une analyse interrompue reste ouverte.
@@ -239,149 +239,154 @@ Les conditions PRJ-01 à PRJ-16 de `state.yaml` sont reprises sans changement. L
 | `SEM-C09` | target | événement observé par indicateur | Un événement qu'aucun protocole EXP ne mesure directement ne s'observe que par un indicateur (valeur lue, journal, fichier relu) ; le lien entre l'indicateur et l'événement est une hypothèse de mesure (HC-01, HYP-18) que le protocole justifie ; aucune mesure n'est exécutée. | indicateur pris pour l'événement | EXP-PLAN, EXP-01, EXP-02 |
 | `SEM-C10` | tla | variables de confiance | Les variables de confiance sont réduites à l'état admis ou révoqué par pair et à des activations libres (contrat IFC-02 permissif) ; TLA-08 conclut seulement sur ces projections ; les garanties G-A01 à G-A17 sont importées avec leurs hypothèses. | rotation de confiance lue comme modélisée | TLA-08, TAM-09 |
 | `SEM-C11` | tla | horloges, suspension et échéances | Les horloges, les lectures d'horloge, les sauts, la suspension et les échéances sont portés par le modèle temporel (PRJ-11, PRJ-12) ; TLA+ non temporisé les abstrait en actions d'échéance non déterministes sous équité nommée (PRJ-10) ; aucune borne de durée n'y est prouvée. | échéance lue comme bornée dans TLA+ | TLA-12, TIM-00 |
+| `SEM-C12` | tla | codes publics, réponses d'erreur et réponse du release | Le code public d'un refus, l'erreur interne et la réponse du `release` sont une énumération `publicCode` par connexion, écrite par l'action de réponse ; la forme, la longueur, le temps et le texte sont perdus ; OBS-01 et OBS-02 ne sont conclues dans TLA+ que sur la trace d'énumérations, sous chaque affectation de CT-36, CT-37 et CT-56 ; l'équivalence relève de TAM-11. | équivalence observationnelle lue comme couverte par TLA+ | TLA-10, TAM-11, PROP-OBS |
+| `SEM-C13` | tla | effacement des secrets | L'effacement de la clé privée ML-KEM, du PSK et des secrets du §16 n'est pas représenté : TLA+ n'a pas de variable de secret en mémoire ; CLE-05 relève de RUST-06 et de TAM-06 ; la non-divulgation est portée par la connaissance de l'adversaire (SEM-C15). | CLE-05 lue comme couverte par TLA+ | TLA-13, RUST-06, TAM-06 |
+| `SEM-C14` | tla | cycle de vie du challenge | Le challenge est réduit à un état consommé ou non ; la demande, la vérification par Orion et la destruction sont fusionnées avec l'émission, l'acceptation et la fermeture ; FRA-02 relève de TAM-FRA-02 et de LIN-01 « à vérifier ». | FRA-02-P06 non formulable dans TLA+ | TLA-01, TAM-FRA-02 |
+| `SEM-C15` | tla | capacités adverses | Les divulgations, la capacité de signature, le déchiffrement différé et l'injection de message sont des booléens de connaissance et des actions d'environnement gardées par la phase (adversary.yaml, `tool_projection.by_family`) ; la cryptographie reste en Tamarin (SEM-C04). | un profil du noyau codé sans son parent Tamarin | TLA-13, TAM-07, TAM-12 |
+| `SEM-C16` | rust | événements d'horloge | Le saut de l'horloge murale et la suspension ne sont pas des opérations du Rust ; le Rust lit l'horloge murale (âge du handshake côté Orion, D-33) et l'horloge monotone (D-14, D-35) : la correspondance est la lecture d'horloge citée par AUD-08, non l'événement d'environnement. | saut d'horloge lu comme opération du code | RUST-08, TIM-09 |
 
 ## 4. Table événement par outil
 
-Les 156 événements de `events.yaml`. Décomptes par outil : `tamarin` 69 portés, 81 abstraits, 6 hors portée; `tla` 124 portés, 32 abstraits, 0 hors portée; `timed` 40 portés, 114 abstraits, 2 hors portée; `rust` 90 portés, 57 abstraits, 9 hors portée; `target` 50 portés, 54 abstraits, 52 hors portée.
+Les 156 événements de `events.yaml`. Décomptes par outil : `tamarin` 58 portés, 11 consommés, 81 abstraits, 6 hors portée; `tla` 95 portés, 29 consommés, 32 abstraits, 0 hors portée; `timed` 37 portés, 3 consommés, 114 abstraits, 2 hors portée; `rust` 0 portés, 90 consommés, 59 abstraits, 7 hors portée; `target` 0 portés, 50 consommés, 54 abstraits, 52 hors portée.
 
 | Événement | Groupe | `tamarin` | `tla` | `timed` | `rust` | `target` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `EnrollmentInvitationIssued` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `OperatorAnchorPinned` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `EnrollmentRequestCreated` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `EnrollmentRequestChecked` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `InvitationMarkedConsumed` | enrolment | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `InvitationConsumeSyncReturned` | enrolment | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | porté |
-| `InvitationConsumeDurable` | enrolment | abstrait `PRJ-15` | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | porté |
-| `CertificatesIssued` | enrolment | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `PeerAdmitted` | enrolment | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `EnrollmentDocumentIssued` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `EnrollmentDocumentImported` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `GatewayBootstrapRequestProduced` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
-| `GatewayLeafIssued` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `TrustDomainInitialized` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | porté | hors portée |
+| `EnrollmentInvitationIssued` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `OperatorAnchorPinned` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `EnrollmentRequestCreated` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `EnrollmentRequestChecked` | enrolment | consommé | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `InvitationMarkedConsumed` | enrolment | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `InvitationConsumeSyncReturned` | enrolment | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | consommé |
+| `InvitationConsumeDurable` | enrolment | abstrait `PRJ-15` | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | consommé |
+| `CertificatesIssued` | enrolment | consommé | consommé | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
+| `PeerAdmitted` | enrolment | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `EnrollmentDocumentIssued` | enrolment | consommé | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `EnrollmentDocumentImported` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `GatewayBootstrapRequestProduced` | enrolment | consommé | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
+| `GatewayLeafIssued` | enrolment | consommé | abstrait `SEM-C05` | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
+| `TrustDomainInitialized` | enrolment | porté | abstrait `SEM-C05` | abstrait `SEM-C06` | consommé | hors portée |
 | `StaticPskConfigured` | enrolment | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
 | `FloorLoweredLocally` | enrolment | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `QuicAddressValidated` | canal | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | porté |
-| `NegotiationPermitAcquired` | canal | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | porté |
-| `NegotiationPermitReleased` | canal | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | porté |
-| `ChannelAuthenticatedAtGateway` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | porté |
-| `ChannelAuthenticatedAtOrion` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `TlsFingerprintResolved` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `ChallengeRequested` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `ChallengeIssued` | canal | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `ChallengeVerifiedByOrion` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `ChallengeDestroyed` | canal | porté | abstrait `SEM-C04` | porté | porté | hors portée |
-| `RequestSent` | requete | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `RequestReceived` | requete | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `RequestChecksPassed` | requete | porté | abstrait `SEM-C04` | porté | porté | hors portée |
-| `RequestRejected` | requete | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | porté |
-| `ChallengeConsumed` | requete | porté | porté | abstrait `SEM-C06` | porté | porté |
-| `RequestAccepted` | requete | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `TransactionIdRecorded` | requete | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `SlotReserved` | preparation | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `GenerationCounterExhausted` | preparation | abstrait `PRJ-04` | porté | abstrait `SEM-C06` | porté | hors portée |
+| `QuicAddressValidated` | canal | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | consommé |
+| `NegotiationPermitAcquired` | canal | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | consommé |
+| `NegotiationPermitReleased` | canal | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | consommé |
+| `ChannelAuthenticatedAtGateway` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | consommé |
+| `ChannelAuthenticatedAtOrion` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | hors portée |
+| `TlsFingerprintResolved` | canal | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | hors portée |
+| `ChallengeRequested` | canal | porté | abstrait `SEM-C14` | abstrait `SEM-C06` | consommé | hors portée |
+| `ChallengeIssued` | canal | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `ChallengeVerifiedByOrion` | canal | porté | abstrait `SEM-C14` | abstrait `SEM-C06` | consommé | hors portée |
+| `ChallengeDestroyed` | canal | porté | abstrait `SEM-C14` | porté | consommé | hors portée |
+| `RequestSent` | requete | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | hors portée |
+| `RequestReceived` | requete | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | hors portée |
+| `RequestChecksPassed` | requete | porté | abstrait `SEM-C04` | porté | consommé | hors portée |
+| `RequestRejected` | requete | porté | abstrait `SEM-C12` | abstrait `SEM-C06` | consommé | consommé |
+| `ChallengeConsumed` | requete | porté | consommé | abstrait `SEM-C06` | consommé | consommé |
+| `RequestAccepted` | requete | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `TransactionIdRecorded` | requete | consommé | consommé | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
+| `SlotReserved` | preparation | porté | consommé | abstrait `SEM-C06` | consommé | hors portée |
+| `GenerationCounterExhausted` | preparation | abstrait `PRJ-04` | porté | abstrait `SEM-C06` | consommé | hors portée |
 | `CandidateDerivedAtGateway` | preparation | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
 | `CandidateDerivedAtOrion` | preparation | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `GatewaySecretZeroized` | preparation | porté | abstrait `SEM-C04` | hors portée | porté | porté |
-| `OrionSecretZeroized` | preparation | porté | abstrait `SEM-C04` | hors portée | porté | porté |
-| `ResponseSigned` | preparation | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `ResponseSent` | preparation | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `ResponseVerifiedByOrion` | preparation | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | hors portée |
-| `ReferenceObservationRead` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
-| `InstallCallIssued` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | porté | porté |
-| `InstallEffectApplied` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
-| `InstallAcknowledged` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | porté | porté |
-| `BackendSyncPeersFailed` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `OrionPoseReferenceTaken` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
-| `OrionInstallCallIssued` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | porté | porté |
-| `OrionProfileInstalled` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
-| `OrionInstallReturned` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `OrionPeerSessionReset` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
-| `HandshakeStarted` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | porté |
-| `HandshakeCompleted` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | porté |
-| `HandshakePublished` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | porté |
-| `HandshakeReadByGateway` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | porté |
-| `HandshakeReadByOrion` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | porté |
+| `GatewaySecretZeroized` | preparation | porté | abstrait `SEM-C13` | hors portée | consommé | consommé |
+| `OrionSecretZeroized` | preparation | porté | abstrait `SEM-C13` | hors portée | consommé | consommé |
+| `ResponseSigned` | preparation | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | hors portée |
+| `ResponseSent` | preparation | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `ResponseVerifiedByOrion` | preparation | consommé | abstrait `SEM-C04` | abstrait `SEM-C06` | consommé | hors portée |
+| `ReferenceObservationRead` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `InstallCallIssued` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `InstallEffectApplied` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `InstallAcknowledged` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `BackendSyncPeersFailed` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `OrionPoseReferenceTaken` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `OrionInstallCallIssued` | pose | abstrait `SEM-C01` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `OrionProfileInstalled` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `OrionInstallReturned` | pose | abstrait `SEM-C01` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `OrionPeerSessionReset` | pose | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `HandshakeStarted` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `HandshakeCompleted` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `HandshakePublished` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `HandshakeReadByGateway` | handshake | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | consommé |
+| `HandshakeReadByOrion` | handshake | abstrait `PRJ-01` | consommé | porté | abstrait `SEM-C08` | consommé |
 | `ConfirmationSent` | confirmation | porté | porté | abstrait `PRJ-11` | abstrait `SEM-C08` | hors portée |
-| `ConfirmationReceived` | confirmation | abstrait `PRJ-01` | porté | porté | porté | hors portée |
-| `ConfirmationAccepted` | confirmation | porté | porté | abstrait `PRJ-11` | porté | hors portée |
-| `HandshakeProofEvaluated` | confirmation | porté | porté | porté | abstrait `SEM-C08` | porté |
-| `OrionHandshakeProofEvaluated` | confirmation | abstrait `PRJ-01` | porté | porté | abstrait `SEM-C08` | porté |
-| `FloorElevatedInMemory` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `FloorWriteRequested` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | porté | porté |
-| `FloorSyncCallReturned` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | porté |
-| `FloorDurabilityEffective` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | porté |
-| `FloorPersistFailed` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `CommitSignatureFailed` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `CommitSigned` | commit | porté | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `RestorationDataDestroyed` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `SlotCommittedLogically` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `CommitSent` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `CommitStreamFinished` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `CommitReceivedByOrion` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `CommitVerifiedByOrion` | commit | porté | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
+| `ConfirmationReceived` | confirmation | abstrait `PRJ-01` | porté | porté | consommé | hors portée |
+| `ConfirmationAccepted` | confirmation | porté | consommé | abstrait `PRJ-11` | consommé | hors portée |
+| `HandshakeProofEvaluated` | confirmation | porté | porté | consommé | abstrait `SEM-C08` | consommé |
+| `OrionHandshakeProofEvaluated` | confirmation | abstrait `PRJ-01` | consommé | consommé | abstrait `SEM-C08` | consommé |
+| `FloorElevatedInMemory` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `FloorWriteRequested` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `FloorSyncCallReturned` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | consommé |
+| `FloorDurabilityEffective` | plancher | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | consommé |
+| `FloorPersistFailed` | plancher | abstrait `PRJ-03` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `CommitSignatureFailed` | commit | abstrait `SEM-C03` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `CommitSigned` | commit | porté | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `RestorationDataDestroyed` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `SlotCommittedLogically` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `CommitSent` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `CommitStreamFinished` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `CommitReceivedByOrion` | commit | abstrait `SEM-C03` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `CommitVerifiedByOrion` | commit | consommé | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
 | `OrionDeclaredUp` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `OrionReceiptStored` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
+| `OrionReceiptStored` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
 | `OrionFloorElevationDispatched` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `QuicConnectionClosed` | commit | abstrait `SEM-C03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `OrionNegotiationStarted` | orion | abstrait `SEM-C03` | porté | abstrait `PRJ-11` | porté | abstrait `SEM-C09` |
-| `OrionNegotiationEnded` | orion | abstrait `SEM-C03` | porté | abstrait `PRJ-11` | porté | abstrait `SEM-C09` |
-| `NegotiationAttemptFailed` | orion | abstrait `SEM-C03` | porté | porté | porté | abstrait `SEM-C09` |
+| `QuicConnectionClosed` | commit | abstrait `SEM-C03` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `OrionNegotiationStarted` | orion | abstrait `SEM-C03` | porté | abstrait `PRJ-11` | consommé | abstrait `SEM-C09` |
+| `OrionNegotiationEnded` | orion | abstrait `SEM-C03` | porté | abstrait `PRJ-11` | consommé | abstrait `SEM-C09` |
+| `NegotiationAttemptFailed` | orion | abstrait `SEM-C03` | porté | porté | consommé | abstrait `SEM-C09` |
 | `RetryScheduled` | orion | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
 | `AttemptBudgetExhausted` | orion | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
 | `AttemptBudgetRestored` | orion | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `RenegotiationTriggered` | orion | abstrait `SEM-C03` | porté | porté | porté | abstrait `SEM-C09` |
-| `StaleHandshakeDetectedByOrion` | orion | abstrait `SEM-C03` | porté | porté | abstrait `SEM-C08` | porté |
-| `TransactionTaskCancelled` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `RollbackTriggered` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `RollbackSkippedStale` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `RestoreCallIssued` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `RestoreEffectApplied` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `RestoreAcknowledged` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `RestoreFailed` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `SlotRestoredLogically` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `RestPeriodStarted` | rollback | abstrait `SEM-C02` | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `InternalErrorEmitted` | requete | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | porté | porté |
-| `TunnelConnectionClassified` | renouvellement | porté | porté | abstrait `SEM-C07` | porté | porté |
-| `OrionRollbackTriggered` | renouvellement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `OrionPreviousPskReinscribed` | renouvellement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `OrionRestoreFailed` | renouvellement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `OrionDisconnectRequested` | release | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `ReleaseRequestedByOrion` | release | porté | porté | abstrait `SEM-C07` | porté | porté |
-| `ReleaseReceivedByGateway` | release | porté | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `ReleaseApplied` | release | porté | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
+| `RenegotiationTriggered` | orion | abstrait `SEM-C03` | porté | porté | consommé | abstrait `SEM-C09` |
+| `StaleHandshakeDetectedByOrion` | orion | abstrait `SEM-C03` | consommé | porté | abstrait `SEM-C08` | consommé |
+| `TransactionTaskCancelled` | rollback | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | consommé | consommé |
+| `RollbackTriggered` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `RollbackSkippedStale` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `RestoreCallIssued` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `RestoreEffectApplied` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `RestoreAcknowledged` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `RestoreFailed` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `SlotRestoredLogically` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `RestPeriodStarted` | rollback | abstrait `SEM-C02` | consommé | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
+| `InternalErrorEmitted` | requete | porté | abstrait `SEM-C12` | abstrait `SEM-C06` | consommé | consommé |
+| `TunnelConnectionClassified` | renouvellement | consommé | consommé | abstrait `SEM-C07` | consommé | consommé |
+| `OrionRollbackTriggered` | renouvellement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `OrionPreviousPskReinscribed` | renouvellement | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | consommé | consommé |
+| `OrionRestoreFailed` | renouvellement | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
+| `OrionDisconnectRequested` | release | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `ReleaseRequestedByOrion` | release | consommé | consommé | abstrait `SEM-C07` | consommé | consommé |
+| `ReleaseReceivedByGateway` | release | porté | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `ReleaseApplied` | release | porté | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
 | `ReleaseNoOp` | release | porté | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `ReleaseResponded` | release | porté | abstrait `SEM-C04` | abstrait `SEM-C07` | porté | porté |
-| `OrionReleaseOutcomeUnknown` | release | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `OrionAdapterTornDown` | release | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `SlotClearCallIssued` | retrait | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `SlotClearEffectApplied` | retrait | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | porté |
-| `SlotClearedLogically` | retrait | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `LifetimeClockStarted` | retrait | abstrait `PRJ-03` | porté | porté | abstrait `SEM-C08` | porté |
-| `LifetimeDeadlineReached` | retrait | abstrait `PRJ-03` | porté | porté | abstrait `SEM-C08` | porté |
-| `AgingThresholdCrossed` | retrait | abstrait `PRJ-03` | porté | porté | abstrait `SEM-C08` | porté |
+| `ReleaseResponded` | release | consommé | abstrait `SEM-C12` | abstrait `SEM-C07` | consommé | consommé |
+| `OrionReleaseOutcomeUnknown` | release | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `OrionAdapterTornDown` | release | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `SlotClearCallIssued` | retrait | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `SlotClearEffectApplied` | retrait | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | consommé |
+| `SlotClearedLogically` | retrait | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `LifetimeClockStarted` | retrait | abstrait `PRJ-03` | consommé | porté | abstrait `SEM-C08` | consommé |
+| `LifetimeDeadlineReached` | retrait | abstrait `PRJ-03` | porté | porté | abstrait `SEM-C08` | consommé |
+| `AgingThresholdCrossed` | retrait | abstrait `PRJ-03` | porté | porté | abstrait `SEM-C08` | consommé |
 | `RemovalDeferredDuringPreparing` | retrait | abstrait `SEM-C02` | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `DeferredRemovalCancelledByCommit` | retrait | abstrait `SEM-C02` | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `DeferredRemovalAppliedAfterRollback` | retrait | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `OrionPskExpired` | retrait | abstrait `PRJ-03` | porté | porté | porté | abstrait `SEM-C09` |
-| `PeerRemoveIssued` | revocation | porté | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `NetworkConfigReloaded` | rechargement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `NetworkConfigReloadFailed` | rechargement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `RuntimeSecretsAdopted` | rechargement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `PeerRemovedFromDataPlane` | revocation | porté | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `SlotRevoked` | revocation | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `ProcessStopped` | redemarrage | porté | porté | porté | porté | porté |
-| `PowerLost` | redemarrage | hors portée | porté | abstrait `SEM-C07` | hors portée | porté |
+| `DeferredRemovalCancelledByCommit` | retrait | abstrait `SEM-C02` | consommé | consommé | abstrait `SEM-C08` | abstrait `SEM-C09` |
+| `DeferredRemovalAppliedAfterRollback` | retrait | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
+| `OrionPskExpired` | retrait | abstrait `PRJ-03` | porté | porté | consommé | abstrait `SEM-C09` |
+| `PeerRemoveIssued` | revocation | porté | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `NetworkConfigReloaded` | rechargement | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `NetworkConfigReloadFailed` | rechargement | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
+| `RuntimeSecretsAdopted` | rechargement | abstrait `SEM-C02` | consommé | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `PeerRemovedFromDataPlane` | revocation | porté | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `SlotRevoked` | revocation | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `ProcessStopped` | redemarrage | porté | porté | porté | consommé | consommé |
+| `PowerLost` | redemarrage | hors portée | porté | abstrait `SEM-C07` | hors portée | consommé |
 | `SnapshotRestored` | redemarrage | hors portée | porté | abstrait `SEM-C07` | hors portée | abstrait `SEM-C09` |
-| `ProcessStarted` | redemarrage | abstrait `PRJ-03` | porté | porté | porté | abstrait `SEM-C09` |
-| `GatewaySlotsClearedAtStartup` | redemarrage | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `StartupSyncPeersCalled` | redemarrage | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | porté |
-| `StartupSyncPeersEffectApplied` | redemarrage | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | porté |
-| `PersistedFloorLoaded` | redemarrage | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
+| `ProcessStarted` | redemarrage | abstrait `PRJ-03` | porté | porté | consommé | abstrait `SEM-C09` |
+| `GatewaySlotsClearedAtStartup` | redemarrage | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `StartupSyncPeersCalled` | redemarrage | abstrait `PRJ-03` | consommé | abstrait `SEM-C07` | abstrait `SEM-C08` | consommé |
+| `StartupSyncPeersEffectApplied` | redemarrage | abstrait `PRJ-03` | porté | abstrait `SEM-C07` | abstrait `SEM-C08` | consommé |
+| `PersistedFloorLoaded` | redemarrage | abstrait `PRJ-03` | consommé | abstrait `SEM-C07` | abstrait `SEM-C08` | abstrait `SEM-C09` |
 | `TrustTransitionDecided` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
 | `TrustTransitionPublished` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `OrionTrustStateUpdated` | confiance | porté | porté | abstrait `SEM-C06` | porté | hors portée |
+| `OrionTrustStateUpdated` | confiance | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
 | `GatewayIdentityActivated` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
 | `OrionGenerationSwitched` | confiance | porté | porté | porté | abstrait `SEM-C08` | hors portée |
 | `ClientGenerationCommitted` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
@@ -389,26 +394,26 @@ Les 156 événements de `events.yaml`. Décomptes par outil : `tamarin` 69 port�
 | `CaLeafsActivated` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
 | `TrustGenerationRetired` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
 | `TrustRevocationDecided` | confiance | porté | porté | abstrait `SEM-C06` | abstrait `SEM-C08` | hors portée |
-| `GatewayTrustStateRead` | confiance | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `OrionTrustStateRead` | confiance | porté | porté | abstrait `SEM-C06` | porté | hors portée |
-| `SecretDisclosed` | adversaire | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | hors portée | hors portée |
-| `SigningCapabilityGranted` | adversaire | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | hors portée | hors portée |
-| `LateDecryptionCapabilityGranted` | adversaire | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | hors portée | hors portée |
+| `GatewayTrustStateRead` | confiance | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `OrionTrustStateRead` | confiance | porté | porté | abstrait `SEM-C06` | consommé | hors portée |
+| `SecretDisclosed` | adversaire | porté | abstrait `SEM-C15` | abstrait `SEM-C06` | hors portée | hors portée |
+| `SigningCapabilityGranted` | adversaire | porté | abstrait `SEM-C15` | abstrait `SEM-C06` | hors portée | hors portée |
+| `LateDecryptionCapabilityGranted` | adversaire | porté | abstrait `SEM-C15` | abstrait `SEM-C06` | hors portée | hors portée |
 | `NetworkDeliveryFault` | adversaire | porté | porté | porté | hors portée | hors portée |
-| `AdversaryMessageInjected` | adversaire | porté | abstrait `SEM-C04` | abstrait `SEM-C06` | hors portée | hors portée |
+| `AdversaryMessageInjected` | adversaire | porté | abstrait `SEM-C15` | abstrait `SEM-C06` | hors portée | hors portée |
 | `ClockRead` | horloge | hors portée | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `WallClockStepped` | horloge | hors portée | porté | porté | hors portée | porté |
-| `HostSuspended` | horloge | hors portée | abstrait `SEM-C11` | porté | hors portée | porté |
+| `WallClockStepped` | horloge | hors portée | porté | porté | abstrait `SEM-C16` | consommé |
+| `HostSuspended` | horloge | hors portée | abstrait `SEM-C11` | porté | abstrait `SEM-C16` | consommé |
 | `TimerExpired` | horloge | hors portée | porté | porté | abstrait `SEM-C08` | abstrait `SEM-C09` |
-| `SlotAdmissionReconciled` | revocation | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
-| `StaleOperationRefused` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | porté | abstrait `SEM-C09` |
+| `SlotAdmissionReconciled` | revocation | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
+| `StaleOperationRefused` | rollback | abstrait `SEM-C02` | porté | abstrait `SEM-C07` | consommé | abstrait `SEM-C09` |
 
 **Motifs des cases « hors portée »** (une ligne par motif distinct ; le texte exact est dans `semantics.yaml`).
 
 | Outil | Événements | Motif |
 | --- | --- | --- |
 | `rust` | `SecretDisclosed`, `SigningCapabilityGranted`, `LateDecryptionCapabilityGranted`, `NetworkDeliveryFault`, `AdversaryMessageInjected` | Capacité adverse : l'adversaire n'est pas du code ; seules ses entrées arbitraires sont des octets quelconques dans un harnais Kani (RUST-01). |
-| `rust` | `PowerLost`, `SnapshotRestored`, `WallClockStepped`, `HostSuspended` | Événement d'environnement (alimentation, instantané, horloge, suspension) : aucune opération du Rust ne le réalise ; ses effets sont les points d'annulation et les relectures d'AUD-08. |
+| `rust` | `PowerLost`, `SnapshotRestored` | Événement d'environnement (alimentation, instantané) : aucune opération du Rust ne le réalise ; ses effets sont les points d'annulation et les relectures d'AUD-08. |
 | `tamarin` | `ClockRead`, `WallClockStepped`, `HostSuspended`, `TimerExpired` | Tamarin ne porte ni temps métrique ni horloges : seul l'ordre des points de la trace s'exprime (PRJ-03). |
 | `tamarin` | `PowerLost`, `SnapshotRestored` | Tamarin ne porte pas les classes de panne : ETAT-04 et ETAT-08 relèvent de TLA+ (PRJ-03). |
 | `target` | `SlotReserved`, `GenerationCounterExhausted`, `CandidateDerivedAtGateway`, `CandidateDerivedAtOrion`, `ResponseSigned`, `ResponseSent`, `ResponseVerifiedByOrion` | Calcul ou message interne : aucun protocole EXP ne le mesure. |
@@ -424,14 +429,14 @@ Les 156 événements de `events.yaml`. Décomptes par outil : `tamarin` 69 port�
 
 | Domaine | Variables | `tamarin` | `tla` | `timed` | `rust` | `target` |
 | --- | --- | --- | --- | --- | --- | --- |
-| gateway_app | 20 | porté | porté | porté | porté | hors portée |
+| gateway_app | 21 | porté | porté | porté | porté | hors portée |
 | orion_app | 11 | porté | porté | porté | porté | hors portée |
 | wg_gateway | 6 | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
 | wg_orion | 4 | abstrait `SEM-C01` | porté | porté | abstrait `SEM-C08` | porté |
 | durable | 7 | porté | porté | abstrait `SEM-C07` | porté | porté |
 | trust | 16 | porté | abstrait `SEM-C10` | abstrait `SEM-C06` | porté | hors portée |
 | time | 2 | hors portée | abstrait `SEM-C11` | porté | abstrait `SEM-C08` | porté |
-| adversary | 1 | porté | abstrait `SEM-C04` | hors portée | hors portée | hors portée |
+| adversary | 1 | porté | abstrait `SEM-C15` | hors portée | hors portée | hors portée |
 
 Notes par case dans `semantics.yaml` (`domains_table`). Pour les trois outils à projection, « porté » signifie qu'au moins une variable du domaine est dans `must_keep_vars`.
 
@@ -472,6 +477,8 @@ Pour OBS-01, OBS-02, CLE-03 et l'équivalence TAM-11 (Q-04 : fixer les observabl
 
 | Règle | Énoncé | Source |
 | --- | --- | --- |
+| SR-10 | IFC-04-strict. Sous IFC-04-strict, ETAT-03 se réduit à la garde de la gateway et à la liaison pair et transaction ; un résultat établi sous ce contrat n'établit ETAT-03 que sous la fiche H-ETAT03, non déchargée : il s'écrit « établie sous hypothèses » avec la fiche nommée, jamais sans elle ; strict contient par conjonction (IFC-04.c3, c6, c11, c14) l'énoncé refusé IFC-04.r1. | interfaces.yaml IFC-04, REVIEW-B13 P2-1 |
+| SR-11 | Non-vacuité déclarée. Un résultat liste dans son en-tête (`inputs` ou `limits`) les propriétés `<obligation>-Enn` qui établissent l'atteignabilité de ses antécédents, par mode, ou dit qu'elles manquent. | REVIEW-B13 P3-9, NV-R1 |
 | SR-01 | Modes. Un résultat nomme le ou les modes (`ml_kem`, `static_psk`) ; en `static_psk` il cite NV-01 et NV-02 (non établies) et n'énonce pas l'appartenance au PSK candidat (DEC-12, DEC-17). | DEC-12, DEC-17, hypotheses.yaml (nonvacuity) |
 | SR-02 | Adversaire. Un résultat nomme les profils du noyau de 19 profils qu'il emploie (adversary.yaml, `core_profiles`) ; il ne dit rien des profils du registre ; l'usage d'un profil hors noyau est déclaré dans `inputs` et `limits` avec sa ligne de catalogue. `ADV-IMP-04` : deux instances par mode (DEC-17). | adversary.yaml, DEC-17 |
 | SR-03 | Contrat d'interface. Un résultat nomme chaque contrat IFC importé et sa variante (permissive, restreinte, implémentation) ; le permissif est instruit d'abord ; un contre-exemple sous lui se rapporte « contredite dans le modèle » avec sa portée (DEC-11, DEC-16). | interfaces.yaml, DEC-11, DEC-16 |
@@ -541,8 +548,9 @@ Un résultat d'un outil n'est importé par un autre que sous la correspondance d
 
 ## 10. Désaccords et points ouverts
 
-- La colonne Rust et la colonne cible de la table événement par outil suivent les lots consommateurs d'events.yaml, pas la carte de code d'AUD-08 (non rouverte) : RUST-08 et EXP-PLAN la complètent.
-- Les conditions SEM-C01 à SEM-C11 sont nouvelles : elles sont « à vérifier » par les lots cités, aucune préservation de propriété n'est établie.
+- Les colonnes `rust` et `target` de la table événement par outil disent « consommé » : elles suivent les lots consommateurs d'events.yaml, pas la carte de code d'AUD-08 (non rouverte) ; RUST-08 et EXP-PLAN la complètent.
+- La valeur « consommé » des colonnes `tamarin`, `tla` et `timed` signale un événement qu'un lot consomme sans que state.yaml ait une transition qui le déclenche : le lot écrit la transition ou la justifie.
+- Les conditions SEM-C01 à SEM-C16 sont nouvelles : elles sont « à vérifier » par les lots cités, aucune préservation de propriété n'est établie.
 - Tension : PRJ-03 dit que Tamarin ne porte pas les classes de panne, alors que `ProcessStopped` est conservé par PRJ (identifiant de démarrage, FRA-02-P05). Lecture retenue : `ProcessStopped` est porté comme marqueur de redémarrage, jamais comme classe de panne.
 - Les descriptions des outils viennent du conteneur (TOOLS-PIN, README) pour les versions, les limites mémoire et les verdicts ; la syntaxe et les fonctionnalités fines (diff de Tamarin, liveness de TChecker, temporel d'Apalache, concurrence sous Kani) sont de la connaissance générale, marquées « à vérifier par le lot ».
 - Le temps de rejet n'est une observable que dans le formalisme temporel et sur cible ; la revendication de trace de Tamarin ne le couvre pas (Q-04 ouverte).
@@ -568,21 +576,36 @@ Ces fichiers ne sont pas modifiés par ce lot.
 - La table événement par outil est dérivée par règle de events.yaml et de state.yaml ; les choix « abstrait » ou « hors portée » hors règle de portée sont des propositions à relire.
 - Aucune mesure sur cible (aucune cible disponible).
 - Aucun point de linéarisation n'est traduit en modèle ; la correspondance LIN-xx par outil est une règle, non une table.
-- Les conditions SEM-C01 à SEM-C11 n'ont pas été éprouvées par mutation.
+- Les conditions SEM-C01 à SEM-C16 n'ont pas été éprouvées par mutation.
 
 **Mutations du script, rejouées sur des copies** (toutes détectées) : ligne d'événement supprimée ; case abstraite sans condition ; condition inconnue ; case hors portée sans motif ; case « porté » contraire à la règle de portée ; lot inconnu ; clause d'interface inconnue ; outil sans section ; domaine contraire à la projection ; événement retiré de la table du .md.
 
-## 13. Sortie exacte du script
+## 13. Corrections après revue B13
+
+Revue : `REVIEW-B13.md`. Décomptes (avant, après) : valeurs par case porté 373 -> 190, consommé 0 -> 183, abstrait 338 -> 340, hors portée 69 -> 67 ; conditions nouvelles 11 -> 16 ; règles de portée 9 -> 11 ; cases tla qui citent `SEM-C04` 22 -> 10.
+
+| Constat | Verdict | Action |
+| --- | --- | --- |
+| P2-1 | appliqué | Règle SR-10 (IFC-04-strict : ETAT-03 se réduit à la garde de la gateway et à la liaison pair et transaction ; résultat établi sous la fiche H-ETAT03, non déchargée) ; contrôle de sa présence. |
+| P2-6 (TR-4) | appliqué | TR-4 cite les conditions c1, c3 et c5 d'IFC-08 ; c2, c4 et c6 sont des non-garanties de portée. |
+| P2-7 | appliqué | Deux valeurs distinctes : `porté` (transition, justification sans effet d'état ou projection) et `consommé` (un lot le consomme sans transition) ; pour `rust` et `target`, tout événement consommé par un lot est `consommé`. Le lot TLA voit ainsi les événements pour lesquels il doit écrire la transition ou la justifier. |
+| P2-8 | appliqué | SEM-C04 est réservée aux messages, signatures et dérivations ; conditions propres : SEM-C12 (codes publics et réponses), SEM-C13 (effacement), SEM-C14 (cycle du challenge), SEM-C15 (capacités adverses) ; le champ `applies` de chaque condition SEM est contrôlé (une condition sans rapport avec l'événement est refusée). La traduction des observables de TLA+ (§6) cite SEM-C12. |
+| P2-9 | appliqué | Les deux lignes sur les classes de panne et les compteurs de Tamarin sont dites « non portés par ce lot, à vérifier par TAM-00 », non incapacités. |
+| P2-10 | appliqué | L'exception `TlsFingerprintResolved` (tla) est écrite dans la règle de portée (`rule_exceptions`). |
+| P3-9 | appliqué | Règle SR-11 (nommer les propriétés `-Enn` dans l'en-tête) ; `WallClockStepped` et `HostSuspended` côté `rust` passent à `abstrait` sous SEM-C16 (lecture d'horloge, D-33, D-14, D-35). |
+| P3-10 | appliqué | Les lignes manquantes (IFC-02, IFC-06, IFC-08, IFC-11) sont proposées dans SPEC-INTERFACES §12. |
+
+## 14. Sortie exacte du script
 
 ```text
 $ python3 formal/specification/reference/spec-semantics/check_semantics.py
 events: 156 of 156; tools: 5; cells: 780 of 780
-  tamarin: porté 69, abstrait 81, hors portée 6
-  tla: porté 124, abstrait 32, hors portée 0
-  timed: porté 40, abstrait 114, hors portée 2
-  rust: porté 90, abstrait 57, hors portée 9
-  target: porté 50, abstrait 54, hors portée 52
-domains: 8 x 5; new conditions: 11; inherited PRJ used: 5 of 16
-observable properties: 4; scope rules: 9; non-vacuity rules: 3; transfer rules: 7
+  tamarin: porté 58, consommé 11, abstrait 81, hors portée 6
+  tla: porté 95, consommé 29, abstrait 32, hors portée 0
+  timed: porté 37, consommé 3, abstrait 114, hors portée 2
+  rust: porté 0, consommé 90, abstrait 59, hors portée 7
+  target: porté 0, consommé 50, abstrait 54, hors portée 52
+domains: 8 x 5; new conditions: 16; inherited PRJ used: 5 of 16
+observable properties: 4; scope rules: 11; non-vacuity rules: 3; transfer rules: 7
 errors: 0
 ```
