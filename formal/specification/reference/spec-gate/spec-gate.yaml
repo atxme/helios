@@ -1,0 +1,121 @@
+# SPEC-GATE / B14 : statut du référentiel commun par portion, arrêté par le coordinateur.
+# Contrôle : python3 formal/specification/reference/spec-gate/check_spec_gate.py
+# Une réserve porte sur le référentiel, jamais sur une obligation : ce fichier ne rend aucun verdict.
+task: SPEC-GATE
+batch: B14
+baseline_revision: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+arbiter: Fable (coordinateur)
+date: 2026-12-05
+
+# level : aucune, non-bloquante, bloquante. Une réserve bloquante interdit d'importer la part visée
+# autrement que comme supposition nommée, avec le verdict « ouverte » pour ce qui en dépend.
+portions:
+- id: spec-events
+  task: SPEC-EVENTS
+  review: REVIEW-B11.md
+  review_verdict: accepté avec réserves
+  counts: {events: 156, defined_by_text: 77, gate_reading: 44, open: 35, linearization_points: 17}
+  level: non-bloquante
+  usable: >-
+    Les identifiants et la séparation des événements (cinq autour de la pose, quatre par handshake,
+    révocation en deux temps, synchronisation distincte de la durabilité) sont le vocabulaire commun de tous
+    les modèles.
+  reserves:
+  - "Les 35 événements ouverts gardent leur question (Q-05, Q-06, Q-07, Q-11, Q-13) ; un modèle qui en fixe l'instant nomme sa lecture."
+  - "Les 17 points de linéarisation sont des questions à vérifier ; aucun n'établit une atomicité."
+  - "Rotation, enrôlement et 81 événements hors échantillon n'ont pas été relus."
+- id: spec-state
+  task: SPEC-STATE
+  review: REVIEW-B11.md, REVIEW-B13.md
+  review_verdict: accepté avec réserves
+  counts: {variables: 68, transitions: 104, transitions_with_linearization_group: 17, initial_states: 5, candidate_invariants: 4}
+  level: non-bloquante
+  usable: >-
+    Variables, transitions à déclencheur unique et états initiaux avec leurs garanties importées. État
+    logique, effet backend et acquittement sont séparés.
+  reserves:
+  - "24 écrivains sont déclarés sans transition qui écrive (R-2 de B13) ; les lots TLA resserrent la liste."
+  - "Les quatre invariants candidats ne sont pas des acquis ; IMP-13 reste une propriété à prouver."
+  - "L'état initial `static_psk` repose sur des préconditions non établies (NV-01, NV-02)."
+  - "TR-A04d garde un ordre en prose (R-6 de B13)."
+- id: spec-adversary
+  task: SPEC-ADVERSARY
+  review: REVIEW-B12.md
+  review_verdict: accepté avec réserves
+  counts: {capabilities: 67, profiles: 55, core_profiles: 19}
+  level: non-bloquante
+  usable: >-
+    Le noyau de 19 profils et les capacités élémentaires. ADV-IMP-04 est admis sous les conditions de
+    DEC-17, en deux instances par mode.
+  reserves:
+  - "Profils d'hôte compromis, hors noyau, sous réserve bloquante locale : la part revendiquée y est mal délimitée (N-1 de B12). Aucun résultat ne les importe avant correction."
+  - "Le noyau ne porte pas la revendication d'IDE-04 ni d'OBS-05 (N-3 de B12) ; PROP-IDE et PROP-OBS sortent du noyau avec motif."
+  - "Sept scénarios MEN sont ambigus ; 181 couples obligation-profil sont ouverts faute d'énoncé par profil dans le texte."
+- id: spec-hypotheses
+  task: SPEC-HYPOTHESES
+  review: REVIEW-B12.md
+  review_verdict: accepté avec réserves
+  counts: {hypotheses: 20, candidates: 21, residual_fiches: 4, refused_for_circularity: 3}
+  level: bloquante
+  blocking_scope: >-
+    Aucune des 20 hypothèses du catalogue n'est justifiée par une preuve importée complète. Les quatre fiches
+    H-ETAT03 ne sont pas déchargées et ne peuvent pas l'être sans mesure sur cible.
+  usable: >-
+    Les énoncés, portées, dépendances et tests de circularité. Une hypothèse s'importe nommée, avec son état
+    de justification ; elle rend « établie sous hypothèses » le mieux qu'un résultat puisse dire.
+  reserves:
+  - "Les sources cryptographiques primaires n'ont été lues par aucun lot ; elles relèvent de CMP-02."
+  - "La lecture L1 d'AMB-89 est une règle de population rouverte disposition par disposition (DEC-17)."
+  - "`freshness` et `membership` ne sont définis qu'ici (N-2 de B12) ; PROP-ETAT les reprend."
+  - "Les arguments de circularité ne sont contrôlés que par relecture."
+- id: spec-interfaces
+  task: SPEC-INTERFACES
+  review: REVIEW-B13.md
+  review_verdict: accepté avec réserves
+  counts: {contracts: 11, clauses: 121, written_in_text: 4, relayed_from_audit: 42, unjustified: 39, target_measure_required: 17, code_reading: 11, third_party_source: 8}
+  level: bloquante
+  blocking_scope: >-
+    81 clauses sur 121 ne sont ni lues dans une source normative ni mesurées (39 non justifiées, 42 relayées
+    d'un audit), et 17 autres attendent une mesure sur cible. Les contrats sont des suppositions à instruire.
+  usable: >-
+    La structure des contrats, les 19 énoncés refusés pour circularité et les trois contrats nommés
+    d'IFC-04, le permissif instruit d'abord. Sous IFC-04-strict, ETAT-03 n'est établie que sous la fiche
+    H-ETAT03 (règle SR-10).
+  reserves:
+  - "ROTATION-CERTIFICATS.md n'a été rouvert par aucun lot du référentiel ; les clauses d'IFC-02 sont relayées d'AUD-07."
+  - "IFC-04-linux et IFC-04-wgnt n'ont pas de source propre ; B46 lit les sources des backends."
+  - "L'inclusion du strict et de l'implémentation dans le permissif est un argument écrit, non vérifié par un modèle."
+  - "Le contrôle de `permissive_counterpart` n'exige pas qu'il soit non vide (R-3 de B13)."
+- id: spec-semantics
+  task: SPEC-SEMANTICS
+  review: REVIEW-B13.md
+  review_verdict: accepté avec réserves
+  counts: {events: 156, tools: 5, cells: 780}
+  level: non-bloquante
+  usable: >-
+    La table événement par outil, les règles de portée SR-01 à SR-11, les règles de non-vacuité et le
+    nommage. Elles s'imposent à toute fiche de propriété et de résultat.
+  reserves:
+  - "Ce qui est dit des capacités fines de Tamarin, Apalache, TChecker et Kani est de la connaissance générale, à vérifier par le premier lot de chaque outil."
+  - "11 cases « porté » n'ont ni transition ni justification (R-4 de B13)."
+  - "Le choix entre « abstrait » et « hors portée » est une proposition ; chaque lot vérifie la condition de projection qu'il invoque."
+
+# Règles d'usage du référentiel par les lots aval.
+rules:
+- id: SG-1
+  text: "Un lot cite le référentiel par identifiant et par révision ; il ne redéfinit ni événement, ni variable, ni profil, ni hypothèse, ni clause."
+- id: SG-2
+  text: "Une part sous réserve bloquante s'importe comme supposition nommée ; le résultat qui en dépend est au mieux « établie sous hypothèses » avec cette supposition ouverte, jamais sans elle."
+- id: SG-3
+  text: "Un lot qui doit préciser ou corriger le référentiel le propose dans son livrable ; le coordinateur intègre après revue et le changement périme les résultats qui lisent la part modifiée."
+- id: SG-4
+  text: "Le premier lot de chaque outil vérifie, sur un exemple minimal exécuté, les affirmations de SPEC-SEMANTICS sur cet outil avant de s'y appuyer."
+- id: SG-5
+  text: "Aucun résultat n'est noté tant que PROP-SCHEMA n'est pas accepté."
+
+# Propositions intégrées après ce jalon (registre, proposals_integrated_after_gate).
+integrated:
+- file: formal/specification/MODEL-SEMANTICS.md
+  action: "Section d'en-tête ajoutée ; le catalogue initial d'événements est remplacé, pour tout usage, par events.yaml, state.yaml et semantics.yaml. Le texte initial est conservé."
+- file: formal/specification/INTERFACE-CONTRACTS.md
+  action: "Section d'en-tête ajoutée ; les contrats font foi dans interfaces.yaml (IFC-01 à IFC-11, IFC-04 en contrats nommés). Le texte initial est conservé."
