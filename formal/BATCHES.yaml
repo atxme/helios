@@ -175,7 +175,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Catalogue (menaces, compromissions, HYP), livrables AUD-05 et AUD-07.
-  status: in_progress
+  status: done
 - id: B13
   title: Interfaces et projections
   tasks:

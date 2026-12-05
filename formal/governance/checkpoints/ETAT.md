@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à la clôture de B11 ; B12 en cours.
+à la clôture de B12.
 
 ## Démarrer
 
@@ -67,8 +67,9 @@ dans les conditions de
 | B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
 | B10 | `AUD-09`, `AUD-GATE` | clos | [B10.md](B10.md) |
 | B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
-| **B12** | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | **en cours** (ouvert le 2026-12-05, en parallèle de B11) | |
-| B13 et suivants | | non ouverts | |
+| B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
+| **B13** | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | **prochain éligible, non ouvert** | |
+| B14 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
@@ -114,7 +115,14 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   ([SPEC-EVENTS](../../specification/reference/spec-events/SPEC-EVENTS.md),
   [SPEC-STATE](../../specification/reference/spec-state/SPEC-STATE.md)).
   Réserve N-01 à traiter avant toute projection TLA+ ([B11.md](B11.md)).
-- Règles de verdict et de lecture : `DEC-11` à `DEC-16`
+- Adversaire et hypothèses : 67 capacités, 55 profils dont un noyau de 19 ;
+  20 hypothèses du catalogue, dont aucune n’est justifiée par une preuve
+  importée complète ; 21 candidates ; quatre fiches `H-ETAT03` non
+  déchargées
+  ([SPEC-ADVERSARY](../../specification/reference/spec-adversary/SPEC-ADVERSARY.md),
+  [SPEC-HYPOTHESES](../../specification/reference/spec-hypotheses/SPEC-HYPOTHESES.md)).
+  `static_psk` reste sans chemin établi (`NV-01`, `NV-02`).
+- Règles de verdict et de lecture : `DEC-11` à `DEC-17`
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable

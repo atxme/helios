@@ -306,7 +306,7 @@ tasks:
   - AUD-07
   deliverable: Profils adverses et correspondance MEN
   write_scope: formal/specification/reference/spec-adversary/
-  status: in_progress
+  status: accepted
 - id: SPEC-HYPOTHESES
   phase: '02'
   title: Justifier les hypothèses communes
@@ -315,7 +315,7 @@ tasks:
   - AUD-05
   deliverable: Hypothèses HYP, portée, preuves importées et dépendances
   write_scope: formal/specification/reference/spec-hypotheses/
-  status: in_progress
+  status: accepted
 - id: SPEC-INTERFACES
   phase: '02'
   title: Définir les contrats entre modèles et dépendances
