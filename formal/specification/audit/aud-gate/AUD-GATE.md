@@ -60,7 +60,7 @@ Ces règles sont inscrites comme `DEC-16` au
 [journal](../../../governance/DECISIONS.md) à l'intégration du batch. R-G2
 étend `DEC-11`, qui ne vise que le contrat d'interface le plus permissif, à
 toute paire de lectures ; R-G4 fixe la population des exigences tirées de
-l'ADR-005 (voir `AMB-89`, §3).
+l'ADR-005, sous la réserve d'approbation dite pour `AMB-89` au §3.
 
 ## 2. Contradictions
 
@@ -176,8 +176,10 @@ AUD-05 adresse deux ambiguïtés structurantes à AUD-GATE.
 
 - **`AMB-89`.** R-G4 adopte L1 : les 79 dispositions `unclear` du corps v4
   de l'ADR-005 ne fondent aucune exigence dans cette campagne et la valeur
-  filaire vient du contrat. C'est un choix de **population des exigences**,
-  soumis à l'approbation du relecteur (`DEC-13`). La lecture L2 (le corps
+  filaire vient du contrat. C'est un choix de **population des exigences**
+  et la lecture la moins protectrice des trois : il vaut proposition tant
+  que le relecteur de `SPEC-HYPOTHESES` (B12) ne l'a pas approuvé
+  (`DEC-13`) ; le relecteur de B10 ne l'a pas approuvé. La lecture L2 (le corps
   reste en vigueur sauf renversement) n'est pas instruite ; ces dispositions
   sont une lacune déclarée par AUD-09. Un lot qui en rencontre une contraire
   au contrat la rapporte comme écart entre sources.
