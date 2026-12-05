@@ -731,6 +731,43 @@ async fn every_refusal_class_maps_to_one_bounded_status() {
     }
 }
 
+/// A refusal reaches the console: the route counts it, and names its class
+/// and nothing else.
+#[tokio::test]
+async fn a_refused_trust_update_is_counted_for_the_console() {
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let state = state_with(Some(spy(Err(TrustUpdateRefusal::Unavailable))));
+    let response = trust_update(
+        State(state.clone()),
+        Extension(caller(Some(CLIENT_KEY))),
+        body(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let response = crate::router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/supervision")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["trust_refusals"]["count"], 1);
+    assert_eq!(json["trust_refusals"]["recent"][0]["class"], "unavailable");
+    assert_eq!(
+        json["trust_refusals"]["recent"][0]["public_key"],
+        CLIENT_KEY
+    );
+    assert!(json["trust_refusals"]["recent"][0]["peer"].is_null());
+}
+
 #[tokio::test]
 async fn a_body_the_api_cannot_use_never_reaches_the_state_machine() {
     let handler = spy(Ok(empty_response()));

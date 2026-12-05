@@ -27,6 +27,7 @@ pub mod local;
 pub mod provision;
 mod routes;
 pub mod speedtest;
+pub mod supervision;
 pub mod update;
 pub mod ws;
 
@@ -131,6 +132,13 @@ pub struct AppState {
     /// published the same way as [`Self::peer_runtime`]: the API reports it
     /// and cannot change it (`ADRESSAGE-IPV6.md` §6.2).
     pub ipv6: Arc<RwLock<Ipv6TunnelStatus>>,
+    /// Refusals of in-tunnel trust updates, bounded and in memory. Written by
+    /// the trust-update route, read by `/api/supervision`.
+    pub trust_refusals: Arc<supervision::TrustRefusalLog>,
+    /// When this process started, in Unix seconds. The supervision window
+    /// never reaches before it: a count over time the daemon did not live
+    /// through would overstate what it observed.
+    pub started_at_unix: u64,
 }
 
 /// Public key-negotiation material, exactly as an Orion profile pins it.
@@ -180,6 +188,8 @@ impl AppState {
             // this crate's own version is not the gateway's release.
             daemon_version: "unknown",
             ipv6: Arc::new(RwLock::new(Ipv6TunnelStatus::default())),
+            trust_refusals: Arc::new(supervision::TrustRefusalLog::default()),
+            started_at_unix: supervision::unix_now(),
         }
     }
 
@@ -480,6 +490,7 @@ pub fn router(state: AppState) -> Router {
         // exactly what no client may learn about its neighbours.
         .route("/api/certificates", get(certificates::domain))
         .route("/api/firewall/rules", get(routes::firewall_rules_get))
+        .route("/api/supervision", get(supervision::supervision))
         .merge(admin)
         .merge(authenticated_peer)
         .fallback(embed::static_handler)
