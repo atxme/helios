@@ -464,6 +464,10 @@ async fn handle_connection(
                     request.request.server_challenge,
                 ) {
                     write_frame(&mut send, &ServerMessage::Error { error }).await?;
+                    // §5.3: the gateway closes after every `rejected`. Returning
+                    // here only dropped the handle: the close was implicit and
+                    // the frame could be lost with it (AUD-08 D-11).
+                    drain_then_close(&connection, &mut send, "challenge rejected").await;
                     return Ok(());
                 }
                 break *request;
@@ -572,8 +576,22 @@ async fn handle_connection(
             confirmation
         }
         // Timed out, unreadable, or not the transaction we are holding.
+        //
+        // Rolled back, then refused and closed like every other `rejected`
+        // (§5.3). Returning bare left the client with no answer and an
+        // implicit close (AUD-08 D-29). Both writes are best effort: a peer
+        // that went silent or closed its stream reads nothing, and the
+        // drain is bounded.
         _ => {
             guard.roll_back().await;
+            let _ = write_frame(
+                &mut send,
+                &ServerMessage::Error {
+                    error: PublicError::Rejected,
+                },
+            )
+            .await;
+            drain_then_close(&connection, &mut send, "confirmation rejected").await;
             return Ok(());
         }
     };

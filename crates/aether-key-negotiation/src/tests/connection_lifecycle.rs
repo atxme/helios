@@ -18,6 +18,8 @@ use crate::{
 };
 
 use super::{handle_connection, NegotiationHandler};
+use crate::error::PublicError;
+use crate::framing::{read_frame, write_frame, ClientMessage, ServerMessage};
 use crate::tests::fixtures::{
     simple_request, test_pki, Handler, TestPki, CLIENT_WG_KEY, GATEWAY_WG_KEY,
 };
@@ -322,4 +324,139 @@ async fn a_lost_commit_delivery_finishes_the_handler_without_rollback() {
         1,
         "a completed connection must not leave a rollback task retaining its handler"
     );
+}
+
+/// The reason a closed connection carries, once the gateway is done with it.
+async fn close_reason(connection: &quinn::Connection) -> Vec<u8> {
+    match tokio::time::timeout(Duration::from_secs(10), connection.closed())
+        .await
+        .expect("the gateway closes the connection")
+    {
+        quinn::ConnectionError::ApplicationClosed(close) => close.reason.to_vec(),
+        other => panic!("expected an application close, got {other:?}"),
+    }
+}
+
+/// AUD-08 D-11: a request carrying a wrong challenge was answered, then the
+/// handler returned and only dropped its handle. §5.3 closes after every
+/// `rejected`, explicitly, once the answer is delivered.
+#[tokio::test]
+async fn a_wrong_challenge_is_refused_then_the_connection_is_closed() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    let connection = direct_connection(&pki, Arc::clone(&handler));
+    let mut pending = request_challenge(
+        &connection.client,
+        connection.address,
+        "localhost",
+        GATEWAY_WG_KEY,
+    )
+    .await
+    .expect("challenge");
+    let mut request = simple_request([0x41; KEY_NEGOTIATION_NONCE_LEN]);
+    request.server_challenge = [0xEE; aether::key_negotiation::SERVER_CHALLENGE_LEN];
+    request.server_name = "localhost".into();
+    let authenticated = authenticate_request(
+        request,
+        pki.client_pq_certificate.clone(),
+        &pki.client_pq_private_key,
+    )
+    .expect("signed request");
+    write_frame(
+        &mut pending.send,
+        &ClientMessage::Request {
+            request: Box::new(authenticated),
+        },
+    )
+    .await
+    .expect("request sent");
+
+    let answer = read_frame::<ServerMessage>(&mut pending.recv).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(ServerMessage::Error {
+                error: PublicError::Rejected
+            })
+        ),
+        "{answer:?}"
+    );
+    assert_eq!(
+        close_reason(&pending.connection).await,
+        b"challenge rejected"
+    );
+    connection.client.close(0u32.into(), b"test complete");
+    connection.server.close(0u32.into(), b"test complete");
+}
+
+/// AUD-08 D-29: a confirmation for another transaction rolled back, then
+/// returned with no answer and no explicit close.
+#[tokio::test]
+async fn a_mismatched_confirmation_is_refused_then_the_connection_is_closed() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    let connection = direct_connection(&pki, Arc::clone(&handler));
+    let mut pending = request_challenge(
+        &connection.client,
+        connection.address,
+        "localhost",
+        GATEWAY_WG_KEY,
+    )
+    .await
+    .expect("challenge");
+    let server_challenge = pending.server_challenge();
+    let mut request = simple_request([0x42; KEY_NEGOTIATION_NONCE_LEN]);
+    request.server_challenge = server_challenge;
+    request.server_name = "localhost".into();
+    let authenticated = authenticate_request(
+        request,
+        pki.client_pq_certificate.clone(),
+        &pki.client_pq_private_key,
+    )
+    .expect("signed request");
+    write_frame(
+        &mut pending.send,
+        &ClientMessage::Request {
+            request: Box::new(authenticated),
+        },
+    )
+    .await
+    .expect("request sent");
+    let response = read_frame::<ServerMessage>(&mut pending.recv).await;
+    assert!(
+        matches!(response, Ok(ServerMessage::Response { .. })),
+        "{response:?}"
+    );
+
+    let other_transaction = [0x43; KEY_NEGOTIATION_NONCE_LEN];
+    let confirmation = authenticate_confirmation(
+        server_challenge,
+        other_transaction,
+        &pki.client_pq_private_key,
+    )
+    .expect("signed confirmation");
+    write_frame(
+        &mut pending.send,
+        &ClientMessage::Confirmation { confirmation },
+    )
+    .await
+    .expect("confirmation sent");
+
+    let answer = read_frame::<ServerMessage>(&mut pending.recv).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(ServerMessage::Error {
+                error: PublicError::Rejected
+            })
+        ),
+        "{answer:?}"
+    );
+    assert_eq!(
+        close_reason(&pending.connection).await,
+        b"confirmation rejected"
+    );
+    wait_for(&handler.rollback_completed).await;
+    connection.client.close(0u32.into(), b"test complete");
+    connection.server.close(0u32.into(), b"test complete");
 }
