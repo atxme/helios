@@ -1,0 +1,1585 @@
+task: AUD-09
+batch: B10
+note: 'Généré par build_balance.py à partir des registres acceptés. referentiel_reserve qualifie le référentiel
+  audité de l''obligation (énoncé et sources), pas l''obligation : ce n''est pas un verdict. Une contradiction est
+  rattachée par l''union des conséquences de toutes ses options, retenues ou non par AUD-GATE ; le classement n''est
+  pas recalculé après arbitrage.'
+rule:
+  bloquante: au moins une ambiguïté bloquante touche l'obligation
+  non-bloquante: 'sinon : verdict AUD-03 autre que fidèle, contradiction réelle ou incertaine, ambiguïté structurante,
+    ou exigence implicite nécessaire ou à confirmer'
+  aucune: sinon
+counts:
+  aucune: 1
+  bloquante: 12
+  non-bloquante: 38
+unknown_obligation_refs: []
+obligations:
+- id: AUT-01
+  natures:
+  - Accord injectif
+  - Fonctions
+  aud03_verdict: écart
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-81
+    locale:
+    - AMB-23
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-10
+    à confirmer: []
+  questions:
+  - Q-11
+  - Q-18
+  referentiel_reserve: non-bloquante
+- id: AUT-02
+  natures:
+  - Authentification
+  - Accord
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-05
+    - AMB-36
+    - AMB-81
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-05
+  - Q-18
+  referentiel_reserve: non-bloquante
+- id: AUT-03
+  natures:
+  - État
+  - Cible
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-01
+    - AMB-02
+    - AMB-03
+    structurante:
+    - AMB-05
+    locale:
+    - AMB-26
+    - AMB-84
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-01
+    - IMP-02
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-13
+  - Q-18
+  referentiel_reserve: bloquante
+- id: CLE-01
+  natures:
+  - Accord
+  - Fonctions
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-41
+    structurante:
+    - AMB-43
+    - AMB-98
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-10
+    à confirmer: []
+  questions:
+  - Q-03
+  - Q-12
+  - Q-16
+  referentiel_reserve: bloquante
+- id: CLE-02
+  natures:
+  - Secret
+  - Composition
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-41
+    structurante:
+    - AMB-06
+    - AMB-43
+    locale:
+    - AMB-75
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer:
+    - IMP-09
+  questions:
+  - Q-01
+  - Q-03
+  - Q-12
+  - Q-14
+  referentiel_reserve: bloquante
+- id: CLE-03
+  natures:
+  - Équivalence
+  - Secret
+  - Audit
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-19
+    - CT-44
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-39
+    - AMB-42
+    - AMB-43
+    - AMB-48
+    - AMB-49
+    - AMB-89
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-21
+    à confirmer: []
+  questions:
+  - Q-03
+  - Q-04
+  - Q-08
+  - Q-12
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: CLE-04
+  natures:
+  - Composition
+  - Audit
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-44
+  ambiguities:
+    bloquante: []
+    structurante: []
+    locale:
+    - AMB-75
+    - AMB-77
+    - AMB-97
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-26
+    à confirmer:
+    - IMP-33
+  questions:
+  - Q-03
+  - Q-04
+  - Q-14
+  referentiel_reserve: non-bloquante
+- id: CLE-05
+  natures:
+  - Secret
+  - Audit
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-41
+    structurante:
+    - AMB-42
+    - AMB-48
+    locale:
+    - AMB-28
+    - AMB-53
+    - AMB-54
+    - AMB-56
+    - AMB-72
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-27
+    - IMP-29
+    à confirmer: []
+  questions:
+  - Q-03
+  - Q-12
+  - Q-13
+  - Q-14
+  - Q-17
+  referentiel_reserve: bloquante
+- id: CLE-06
+  natures:
+  - Audit
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-44
+    locale:
+    - AMB-77
+    - AMB-97
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer:
+    - IMP-33
+  questions:
+  - Q-14
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: ENR-01
+  natures:
+  - Authentification
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-26
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-71
+    locale:
+    - AMB-65
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-07
+  - Q-14
+  referentiel_reserve: non-bloquante
+- id: ENR-02
+  natures:
+  - Authentification
+  - État
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-21
+    - AMB-63
+    - AMB-89
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-08
+  - Q-10
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: ENR-03
+  natures:
+  - Accord
+  - Fonctions
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-64
+    locale:
+    - AMB-76
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-26
+    à confirmer: []
+  questions:
+  - Q-14
+  referentiel_reserve: non-bloquante
+- id: ENR-04
+  natures:
+  - État
+  - Persistance
+  aud03_verdict: fidèle
+  contradictions:
+    réelle:
+    - CT-21
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-30
+    structurante:
+    - AMB-44
+    - AMB-63
+    - AMB-88
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-31
+    à confirmer: []
+  questions:
+  - Q-08
+  - Q-12
+  - Q-15
+  referentiel_reserve: bloquante
+- id: ENR-05
+  natures:
+  - État
+  - Authentification
+  aud03_verdict: fidèle
+  contradictions:
+    réelle:
+    - CT-21
+    incertaine:
+    - CT-19
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-47
+    - AMB-49
+    - AMB-63
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer:
+    - IMP-36
+  questions:
+  - Q-03
+  - Q-07
+  - Q-08
+  - Q-12
+  referentiel_reserve: non-bloquante
+- id: ENR-06
+  natures:
+  - Authentification
+  - Accord
+  - Fonctions
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-22
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-71
+    - AMB-99
+    locale:
+    - AMB-65
+    - AMB-66
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-07
+  - Q-14
+  - Q-15
+  - Q-16
+  referentiel_reserve: non-bloquante
+- id: ENR-07
+  natures:
+  - Secret
+  - Audit
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante: []
+    locale:
+    - AMB-54
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-27
+    - IMP-29
+    à confirmer: []
+  questions:
+  - Q-17
+  referentiel_reserve: aucune
+- id: ENR-08
+  natures:
+  - Authentification
+  - État
+  aud03_verdict: fidèle
+  contradictions:
+    réelle:
+    - CT-21
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante: []
+    locale:
+    - AMB-72
+    - AMB-101
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-08
+  - Q-14
+  referentiel_reserve: non-bloquante
+- id: ETAT-01
+  natures:
+  - État
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-12
+    - CT-18
+    - CT-55
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-07
+    - AMB-32
+    - AMB-33
+    - AMB-46
+    - AMB-52
+    - AMB-67
+    - AMB-90
+    - AMB-91
+    - AMB-100
+    locale:
+    - AMB-34
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-05
+    - IMP-30
+    à confirmer: []
+  questions:
+  - Q-07
+  - Q-08
+  - Q-13
+  - Q-17
+  referentiel_reserve: non-bloquante
+- id: ETAT-02
+  natures:
+  - État
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-02
+    structurante:
+    - AMB-25
+    - AMB-100
+    locale:
+    - AMB-26
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-15
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-13
+  referentiel_reserve: bloquante
+- id: ETAT-03
+  natures:
+  - Composition
+  - État
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-01
+    - AMB-02
+    - AMB-03
+    structurante:
+    - AMB-04
+    - AMB-05
+    - AMB-06
+    - AMB-07
+    - AMB-08
+    - AMB-43
+    - AMB-48
+    locale:
+    - AMB-26
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-01
+    - IMP-02
+    plausible:
+    - IMP-03
+    à confirmer:
+    - IMP-04
+  questions:
+  - Q-01
+  - Q-11
+  - Q-12
+  - Q-13
+  referentiel_reserve: bloquante
+- id: ETAT-04
+  natures:
+  - Persistance
+  - État
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-30
+    structurante:
+    - AMB-29
+    - AMB-31
+    - AMB-49
+    - AMB-74
+    - AMB-90
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-13
+    plausible:
+    - IMP-31
+    à confirmer: []
+  questions:
+  - Q-08
+  - Q-12
+  - Q-13
+  - Q-14
+  referentiel_reserve: bloquante
+- id: ETAT-05
+  natures:
+  - État
+  - Vivacité
+  - Audit
+  aud03_verdict: écart
+  contradictions:
+    réelle:
+    - CT-01
+    incertaine:
+    - CT-12
+    - CT-56
+  ambiguities:
+    bloquante:
+    - AMB-02
+    structurante:
+    - AMB-04
+    - AMB-07
+    - AMB-10
+    - AMB-12
+    - AMB-25
+    - AMB-27
+    - AMB-33
+    - AMB-52
+    - AMB-87
+    locale:
+    - AMB-28
+    - AMB-53
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-14
+    plausible:
+    - IMP-15
+    - IMP-23
+    - IMP-32
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-02
+  - Q-04
+  - Q-06
+  - Q-08
+  - Q-11
+  - Q-13
+  - Q-17
+  referentiel_reserve: bloquante
+- id: ETAT-06
+  natures:
+  - État
+  - Accord
+  aud03_verdict: écart
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-19
+    - AMB-25
+    - AMB-27
+    - AMB-35
+    - AMB-89
+    locale:
+    - AMB-28
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-19
+    à confirmer: []
+  questions:
+  - Q-11
+  - Q-13
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: ETAT-07
+  natures:
+  - État
+  - Persistance
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-18
+    - CT-27
+    - CT-55
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-22
+    - AMB-32
+    - AMB-33
+    - AMB-46
+    - AMB-47
+    - AMB-51
+    - AMB-67
+    - AMB-68
+    - AMB-69
+    - AMB-74
+    locale:
+    - AMB-53
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-14
+    plausible:
+    - IMP-05
+    - IMP-21
+    - IMP-30
+    à confirmer:
+    - IMP-16
+    - IMP-36
+  questions:
+  - Q-02
+  - Q-07
+  - Q-08
+  - Q-13
+  - Q-14
+  - Q-17
+  referentiel_reserve: non-bloquante
+- id: ETAT-08
+  natures:
+  - Persistance
+  - État
+  - Cible
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-18
+    - CT-27
+    - CT-33
+  ambiguities:
+    bloquante:
+    - AMB-30
+    structurante:
+    - AMB-29
+    - AMB-61
+    - AMB-69
+    - AMB-74
+    - AMB-93
+    - AMB-94
+    locale:
+    - AMB-34
+    - AMB-101
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-13
+    plausible:
+    - IMP-12
+    - IMP-31
+    - IMP-32
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-02
+  - Q-07
+  - Q-08
+  - Q-13
+  - Q-14
+  - Q-16
+  referentiel_reserve: bloquante
+- id: ETAT-09
+  natures:
+  - État
+  - Persistance
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-19
+  ambiguities:
+    bloquante:
+    - AMB-30
+    structurante:
+    - AMB-29
+    - AMB-31
+    - AMB-49
+    - AMB-73
+    - AMB-90
+    - AMB-93
+    locale:
+    - AMB-62
+    rédactionnelle: []
+  implicit:
+    nécessaire:
+    - IMP-13
+    plausible:
+    - IMP-20
+    à confirmer: []
+  questions:
+  - Q-03
+  - Q-08
+  - Q-12
+  - Q-13
+  - Q-14
+  - Q-16
+  referentiel_reserve: bloquante
+- id: FIL-01
+  natures:
+  - Fonctions
+  - Audit
+  aud03_verdict: fidèle
+  contradictions:
+    réelle:
+    - CT-36
+    incertaine:
+    - CT-52
+    - CT-56
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-38
+    - AMB-64
+    - AMB-73
+    locale:
+    - AMB-45
+    - AMB-62
+    - AMB-75
+    - AMB-76
+    - AMB-78
+    - AMB-79
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-04
+  - Q-06
+  - Q-13
+  - Q-14
+  - Q-16
+  referentiel_reserve: non-bloquante
+- id: FIL-02
+  natures:
+  - Fonctions
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-93
+    - AMB-98
+    locale:
+    - AMB-62
+    - AMB-66
+    - AMB-78
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-16
+  referentiel_reserve: non-bloquante
+- id: FIL-03
+  natures:
+  - Fonctions
+  - État
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-19
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-04
+    - AMB-18
+    - AMB-19
+    locale:
+    - AMB-23
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-03
+  - Q-08
+  - Q-11
+  referentiel_reserve: non-bloquante
+- id: FRA-01
+  natures:
+  - État
+  - Temps
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-18
+    - AMB-36
+    - AMB-37
+    - AMB-91
+    - AMB-92
+    - AMB-95
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-34
+    à confirmer:
+    - IMP-33
+  questions:
+  - Q-05
+  - Q-11
+  - Q-13
+  referentiel_reserve: non-bloquante
+- id: FRA-02
+  natures:
+  - Unicité
+  - Accord injectif
+  - État
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-36
+    - AMB-37
+    - AMB-92
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-30
+    à confirmer:
+    - IMP-33
+  questions:
+  - Q-05
+  referentiel_reserve: non-bloquante
+- id: FRA-03
+  natures:
+  - Accord injectif
+  - Authentification
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-37
+    - AMB-81
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer:
+    - IMP-17
+  questions:
+  - Q-05
+  - Q-18
+  referentiel_reserve: non-bloquante
+- id: FRA-04
+  natures:
+  - Fonctions
+  - Temps
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-52
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-21
+    - AMB-36
+    - AMB-38
+    - AMB-92
+    locale:
+    - AMB-45
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-04
+  - Q-05
+  - Q-06
+  - Q-10
+  - Q-13
+  referentiel_reserve: non-bloquante
+- id: IDE-01
+  natures:
+  - Authentification
+  - Audit
+  aud03_verdict: écart
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-70
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-35
+    à confirmer: []
+  questions:
+  - Q-07
+  referentiel_reserve: non-bloquante
+- id: IDE-02
+  natures:
+  - Authentification
+  - État
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-67
+    locale:
+    - AMB-76
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-35
+    à confirmer: []
+  questions:
+  - Q-07
+  - Q-14
+  referentiel_reserve: non-bloquante
+- id: IDE-03
+  natures:
+  - Authentification
+  - État
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-22
+    - CT-26
+    - CT-27
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-22
+    - AMB-67
+    - AMB-68
+    - AMB-69
+    - AMB-70
+    - AMB-71
+    locale:
+    - AMB-96
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer:
+    - IMP-16
+    - IMP-17
+  questions:
+  - Q-02
+  - Q-07
+  - Q-08
+  - Q-10
+  referentiel_reserve: non-bloquante
+- id: IDE-04
+  natures:
+  - Authentification
+  - Fonctions
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-26
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-21
+    - AMB-22
+    - AMB-68
+    - AMB-71
+    locale:
+    - AMB-62
+    - AMB-85
+    - AMB-96
+    rédactionnelle:
+    - AMB-83
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-07
+  - Q-10
+  - Q-16
+  - Q-18
+  referentiel_reserve: non-bloquante
+- id: OBS-01
+  natures:
+  - Équivalence
+  - Audit
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle:
+    - CT-36
+    incertaine:
+    - CT-37
+    - CT-56
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-38
+    - AMB-39
+    - AMB-40
+    - AMB-42
+    - AMB-82
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-03
+  - Q-04
+  - Q-16
+  referentiel_reserve: non-bloquante
+- id: OBS-02
+  natures:
+  - Équivalence
+  - État
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-37
+    - CT-56
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-39
+    - AMB-40
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-04
+  referentiel_reserve: non-bloquante
+- id: OBS-03
+  natures:
+  - État
+  - Temps
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-07
+    - AMB-18
+    - AMB-91
+    - AMB-95
+    locale:
+    - AMB-20
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-24
+    - IMP-34
+    à confirmer: []
+  questions:
+  - Q-11
+  - Q-13
+  referentiel_reserve: non-bloquante
+- id: OBS-04
+  natures:
+  - Fonctions
+  - Audit
+  - Cible
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-19
+    locale:
+    - AMB-79
+    rédactionnelle:
+    - AMB-80
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-34
+    à confirmer: []
+  questions:
+  - Q-11
+  - Q-16
+  referentiel_reserve: non-bloquante
+- id: OBS-05
+  natures:
+  - Audit
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-44
+    locale:
+    - AMB-72
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-11
+    - IMP-27
+    - IMP-28
+    à confirmer: []
+  questions:
+  - Q-14
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: VIE-01
+  natures:
+  - Authentification
+  - État
+  - Cible
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-33
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-58
+    - AMB-60
+    - AMB-82
+    - AMB-94
+    locale:
+    - AMB-59
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-11
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-02
+  - Q-06
+  - Q-13
+  - Q-15
+  - Q-16
+  referentiel_reserve: non-bloquante
+- id: VIE-02
+  natures:
+  - Accord
+  - Secret
+  - État
+  aud03_verdict: fidèle
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-02
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-06
+    - AMB-11
+    - AMB-24
+    - AMB-52
+    - AMB-60
+    - AMB-100
+    locale:
+    - AMB-59
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-03
+    - IMP-19
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-02
+  - Q-06
+  - Q-13
+  - Q-15
+  - Q-17
+  referentiel_reserve: non-bloquante
+- id: VIE-03
+  natures:
+  - Temps
+  - État
+  - Cible
+  aud03_verdict: fidèle
+  contradictions:
+    réelle:
+    - CT-04
+    - CT-42
+    incertaine:
+    - CT-02
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-09
+    - AMB-12
+    - AMB-13
+    - AMB-15
+    - AMB-21
+    - AMB-24
+    - AMB-44
+    - AMB-50
+    - AMB-60
+    - AMB-99
+    locale:
+    - AMB-16
+    - AMB-17
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-12
+    - IMP-32
+    à confirmer: []
+  questions:
+  - Q-02
+  - Q-06
+  - Q-09
+  - Q-10
+  - Q-11
+  - Q-12
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: VIE-04
+  natures:
+  - Authentification
+  - État
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine:
+    - CT-37
+    - CT-55
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-33
+    - AMB-40
+    - AMB-50
+    - AMB-51
+    - AMB-55
+    - AMB-82
+    locale:
+    - AMB-86
+    rédactionnelle:
+    - AMB-80
+  implicit:
+    nécessaire:
+    - IMP-14
+    plausible:
+    - IMP-30
+    à confirmer: []
+  questions:
+  - Q-04
+  - Q-07
+  - Q-08
+  - Q-12
+  - Q-13
+  - Q-16
+  - Q-17
+  referentiel_reserve: non-bloquante
+- id: VIE-05
+  natures:
+  - État
+  - Vivacité
+  aud03_verdict: à préciser
+  contradictions:
+    réelle:
+    - CT-42
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-13
+    - AMB-14
+    - AMB-19
+    - AMB-35
+    - AMB-51
+    - AMB-55
+    - AMB-89
+    locale:
+    - AMB-56
+    - AMB-57
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible: []
+    à confirmer: []
+  questions:
+  - Q-06
+  - Q-11
+  - Q-13
+  - Q-15
+  - Q-17
+  referentiel_reserve: non-bloquante
+- id: VIE-06
+  natures:
+  - État
+  - Temps
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle: []
+    incertaine: []
+  ambiguities:
+    bloquante:
+    - AMB-01
+    - AMB-03
+    structurante:
+    - AMB-08
+    - AMB-09
+    - AMB-12
+    - AMB-13
+    - AMB-14
+    - AMB-44
+    - AMB-58
+    locale:
+    - AMB-17
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-06
+    à confirmer: []
+  questions:
+  - Q-01
+  - Q-06
+  - Q-15
+  referentiel_reserve: bloquante
+- id: VIE-07
+  natures:
+  - Vivacité
+  - Temps
+  aud03_verdict: à préciser
+  contradictions:
+    réelle:
+    - CT-01
+    - CT-04
+    incertaine:
+    - CT-02
+    - CT-27
+    - CT-33
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-09
+    - AMB-10
+    - AMB-11
+    - AMB-44
+    - AMB-58
+    - AMB-61
+    - AMB-94
+    locale:
+    - AMB-16
+    - AMB-17
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-06
+    - IMP-19
+    - IMP-23
+    - IMP-24
+    à confirmer:
+    - IMP-25
+  questions:
+  - Q-01
+  - Q-02
+  - Q-06
+  - Q-07
+  - Q-09
+  - Q-11
+  - Q-15
+  referentiel_reserve: non-bloquante
+- id: VIE-08
+  natures:
+  - Vivacité
+  - Atteignabilité
+  aud03_verdict: à préciser
+  contradictions:
+    réelle:
+    - CT-01
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-04
+    - AMB-08
+    - AMB-10
+    - AMB-11
+    - AMB-27
+    - AMB-61
+    - AMB-88
+    locale: []
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-03
+    - IMP-23
+    à confirmer:
+    - IMP-25
+  questions:
+  - Q-01
+  - Q-02
+  - Q-06
+  - Q-11
+  - Q-12
+  - Q-13
+  referentiel_reserve: non-bloquante
+- id: VIE-09
+  natures:
+  - État
+  - Cible
+  aud03_verdict: à préciser
+  contradictions:
+    réelle:
+    - CT-04
+    incertaine: []
+  ambiguities:
+    bloquante: []
+    structurante:
+    - AMB-44
+    - AMB-60
+    - AMB-87
+    - AMB-99
+    locale:
+    - AMB-16
+    rédactionnelle: []
+  implicit:
+    nécessaire: []
+    plausible:
+    - IMP-08
+    à confirmer: []
+  questions:
+  - Q-06
+  - Q-09
+  - Q-11
+  - Q-13
+  - Q-15
+  referentiel_reserve: non-bloquante
