@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   createWebSocket,
+  fetchKeyNegotiation,
   fetchStatus,
   fetchTrust,
   fetchUpdateStatus,
@@ -93,6 +94,15 @@ describe('Helios REST client', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ manifest }),
     })
+  })
+
+  it('reads the key negotiation material, or null while the service is absent', async () => {
+    const material = { port: 4433, server_name: 'gw.test', pq_certificate_sha256: 'ab', wireguard_public_key: 'k' }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(material), { status: 200 })))
+    await expect(fetchKeyNegotiation()).resolves.toEqual(material)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('no service', { status: 404 })))
+    await expect(fetchKeyNegotiation()).resolves.toBeNull()
   })
 
   it('reads the update channel and sequence', async () => {

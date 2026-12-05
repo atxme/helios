@@ -188,6 +188,17 @@ export interface NetworkConfigView {
   client_dns: string[] | null
 }
 
+/**
+ * The public key-negotiation material an Orion profile pins
+ * (`GET /api/key-negotiation`). Nothing here is secret.
+ */
+export interface KeyNegotiationView {
+  port: number | null
+  server_name: string
+  pq_certificate_sha256: string
+  wireguard_public_key: string
+}
+
 export interface CommandResponse {
   ok: boolean
   error?: string
