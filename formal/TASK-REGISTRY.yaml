@@ -345,7 +345,7 @@ tasks:
   write_scope: formal/specification/reference/spec-gate/
   owner: Fable
   reviewer: Opus indépendants
-  status: in_progress
+  status: accepted
 - id: PROP-SCHEMA
   phase: '03'
   title: Définir le format du registre de propriétés et des résultats
