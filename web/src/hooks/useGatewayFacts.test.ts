@@ -8,6 +8,7 @@ import {
   fetchFirewallRules,
   fetchHealth,
   fetchNetwork,
+  fetchSupervision,
 } from '../api'
 
 /**
@@ -23,6 +24,7 @@ vi.mock('../api', () => ({
   fetchCertificateDomain: vi.fn(),
   fetchHealth: vi.fn(),
   fetchNetwork: vi.fn(),
+  fetchSupervision: vi.fn(),
 }))
 
 const { FACTS_REFRESH_MS, useGatewayFacts } = await import('./useGatewayFacts')
@@ -37,6 +39,12 @@ const network = {
   allow_client_internet: true,
   client_dns: null,
 }
+const supervision = {
+  since_start_seconds: 600,
+  trust_refusals: { window_seconds: 600, count: 0, recent: [] },
+  rotations: null,
+  astra_channel: { configured: false, address: null, last_success_unix: null, last_failure_unix: null, last_failure_class: null },
+}
 
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
@@ -48,6 +56,7 @@ function resolveAll() {
   vi.mocked(fetchCertificateDomain).mockResolvedValue(domain as never)
   vi.mocked(fetchHealth).mockResolvedValue(health as never)
   vi.mocked(fetchNetwork).mockResolvedValue(network)
+  vi.mocked(fetchSupervision).mockResolvedValue(supervision)
 }
 
 function callCount() {
@@ -67,7 +76,7 @@ describe('useGatewayFacts', () => {
     vi.useRealTimers()
   })
 
-  it('reads the four facts once on mount', async () => {
+  it('reads the five facts once on mount', async () => {
     const { result } = renderHook(() => useGatewayFacts())
     await act(async () => {})
 
@@ -75,7 +84,8 @@ describe('useGatewayFacts', () => {
     expect(fetchCertificateDomain).toHaveBeenCalledTimes(1)
     expect(fetchHealth).toHaveBeenCalledTimes(1)
     expect(fetchNetwork).toHaveBeenCalledTimes(1)
-    expect(result.current).toEqual({ firewall, domain, health, network })
+    expect(fetchSupervision).toHaveBeenCalledTimes(1)
+    expect(result.current).toEqual({ firewall, domain, health, network, supervision })
   })
 
   it('sets only the rejected field to null', async () => {
@@ -83,7 +93,15 @@ describe('useGatewayFacts', () => {
     const { result } = renderHook(() => useGatewayFacts())
     await act(async () => {})
 
-    expect(result.current).toEqual({ firewall, domain, health: null, network })
+    expect(result.current).toEqual({ firewall, domain, health: null, network, supervision })
+  })
+
+  it('clears only the supervision field when its read rejects', async () => {
+    vi.mocked(fetchSupervision).mockRejectedValue(new Error('HTTP 500'))
+    const { result } = renderHook(() => useGatewayFacts())
+    await act(async () => {})
+
+    expect(result.current).toEqual({ firewall, domain, health, network, supervision: null })
   })
 
   it('clears a field again when a later refresh rejects it', async () => {
@@ -96,7 +114,7 @@ describe('useGatewayFacts', () => {
       vi.advanceTimersByTime(FACTS_REFRESH_MS)
     })
 
-    expect(result.current).toEqual({ firewall, domain, health, network: null })
+    expect(result.current).toEqual({ firewall, domain, health, network: null, supervision })
   })
 
   it('re-reads after each refresh interval while the page is visible', async () => {

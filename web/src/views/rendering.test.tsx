@@ -174,7 +174,7 @@ afterEach(() => {
 })
 
 describe('Overview', () => {
-  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null, supervision: null }
 
   it('survives a status the daemon has not sent yet', () => {
     expect(() =>
@@ -522,7 +522,7 @@ describe('PKI et confiance', () => {
 })
 
 describe('Réseau et filtrage', () => {
-  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null, supervision: null }
 
   it('reports the kill-switch as a consequence of the tunnel state', () => {
     mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)

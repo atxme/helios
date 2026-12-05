@@ -38,6 +38,30 @@ export interface PeerSummary {
   endpoint: string | null
   rx_bytes: number | null
   tx_bytes: number | null
+  /**
+   * The pre-shared key slot this peer is negotiating under. Optional: a gateway
+   * older than the supervision views does not serve it.
+   */
+  psk?: PeerPskView | null
+}
+
+/** Where a peer's pre-shared key slot stands (`empty` when nothing is installed). */
+export type PskSlotKind = 'empty' | 'static' | 'committed' | 'preparing'
+
+/**
+ * A peer's PSK slot as the console shows it. The key itself is never exposed.
+ *
+ * `age_seconds`, `lifetime_seconds`, `bytes_carried` and `byte_limit` are
+ * `null` when the gateway holds no such measure for the slot: "not measured"
+ * is a different fact from zero.
+ */
+export interface PeerPskView {
+  slot: PskSlotKind
+  generation: number
+  age_seconds: number | null
+  lifetime_seconds: number | null
+  bytes_carried: number | null
+  byte_limit: number | null
 }
 
 /**
@@ -86,6 +110,19 @@ export interface Status {
   handshake_stale_after_seconds: number
   /** Observed on the data plane at the last bring-up, not read from the configuration. */
   ipv6: Ipv6TunnelStatus
+  /**
+   * The MTU the data plane observed, `null` until it has measured one. Optional:
+   * a gateway older than this field does not serve it.
+   */
+  mtu?: MtuObservation | null
+}
+
+/** MTU the tunnel settled on, and the MSS clamp derived from it. */
+export interface MtuObservation {
+  wan_iface: string
+  transport_mtu: number
+  tunnel_mtu: number
+  mss: number
 }
 
 /**
@@ -149,6 +186,74 @@ export interface Health {
   memory_available_bytes: number | null
   temperature_celsius: number | null
   tpm: TpmSummary | null
+}
+
+/** A rotation outcome counted over the supervision window. */
+export interface RotationSummary {
+  window_seconds: number
+  committed: number
+  rolled_back: number
+  expired: number
+}
+
+/** One refused trust update, by class only: the free-text reason stays in the protected journal. */
+export interface TrustRefusalEntry {
+  peer: string | null
+  public_key: string
+  class: string
+  at_unix: number
+}
+
+/**
+ * Trust update refusals over the window. `count` is exact over the window even
+ * when `recent` is bounded.
+ */
+export interface TrustRefusalsView {
+  window_seconds: number
+  count: number
+  recent: TrustRefusalEntry[]
+}
+
+/** The Astra channel as last observed. A failure is named by its class only. */
+export interface AstraChannelView {
+  configured: boolean
+  address: string | null
+  last_success_unix: number | null
+  last_failure_unix: number | null
+  last_failure_class: 'tls' | 'pin' | 'io' | null
+}
+
+/**
+ * Contract of GET /api/supervision. Everything is in memory and starts over at
+ * each daemon restart: `since_start_seconds` says how long that has been, and
+ * every window carries its real length in `window_seconds`.
+ */
+export interface Supervision {
+  since_start_seconds: number
+  trust_refusals: TrustRefusalsView
+  /** `null` when no rotation has been observed (no negotiation service). */
+  rotations: RotationSummary | null
+  astra_channel: AstraChannelView
+}
+
+/** One minute of traffic on the WireGuard interface. */
+export interface ThroughputPoint {
+  minute_unix: number
+  rx_bytes: number
+  tx_bytes: number
+}
+
+/**
+ * Contract of GET /api/throughput. Only minutes that carried a sample appear in
+ * `points`: a minute without one is absent, not zero, so a chart never joins
+ * two distant samples as if they were neighbours.
+ */
+export interface ThroughputView {
+  interval_seconds: number
+  iface: string
+  points: ThroughputPoint[]
+  rx_bytes_total: number
+  tx_bytes_total: number
 }
 
 export type HeliosEvent =

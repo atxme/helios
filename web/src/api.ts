@@ -16,6 +16,8 @@ import type {
   PeerAdmission,
   PeerSummary,
   Status,
+  Supervision,
+  ThroughputView,
   Trust,
   UpdateStatus,
 } from './types'
@@ -113,6 +115,35 @@ export async function fetchKeyNegotiation(): Promise<KeyNegotiationView | null> 
     throw new Error(`HTTP ${response.status}${detail ? ` — ${detail}` : ''}`)
   }
   return response.json() as Promise<KeyNegotiationView>
+}
+
+/**
+ * The supervision view (`GET /api/supervision`), or `null` for a gateway that
+ * does not serve it. Same contract as `fetchCertificateDomain`: `404` is a
+ * state of the gateway, not a read failure.
+ */
+export async function fetchSupervision(): Promise<Supervision | null> {
+  const response = await fetch('/api/supervision')
+  if (response.status === 404) return null
+  if (!response.ok) {
+    const detail = await response.text()
+    throw new Error(`HTTP ${response.status}${detail ? ` — ${detail}` : ''}`)
+  }
+  return response.json() as Promise<Supervision>
+}
+
+/**
+ * The per-minute traffic history (`GET /api/throughput`), or `null` for a
+ * gateway that does not serve it. Same `404` contract as `fetchSupervision`.
+ */
+export async function fetchThroughput(): Promise<ThroughputView | null> {
+  const response = await fetch('/api/throughput')
+  if (response.status === 404) return null
+  if (!response.ok) {
+    const detail = await response.text()
+    throw new Error(`HTTP ${response.status}${detail ? ` — ${detail}` : ''}`)
+  }
+  return response.json() as Promise<ThroughputView>
 }
 
 export async function stageUpdate(manifest: unknown): Promise<FinalizedRelease> {
