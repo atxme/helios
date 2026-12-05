@@ -572,15 +572,14 @@ impl NegotiationHandler for GatewayHandler {
         }
 
         self.raise_security_floor(&public_key, mode).await?;
-        let commit = authenticate_commit(
-            server_challenge,
-            transaction_id,
-            self.gateway_pq_private_key.as_slice(),
-        )
-        .map_err(|_| PublicError::Internal)?;
 
-        // Past this line the transaction is irreversible: its rollback data
-        // is dropped rather than moved to a second map.
+        // The signature is the point of no return (§11.2, step 5), so it is
+        // produced under the lock that records the transition, after the
+        // last check that may still fail and with no `await` between the
+        // two. Signed earlier, the task could be destroyed while waiting for
+        // this lock and the guard would restore the slot behind a commit
+        // that already existed (AUD-08 D-25). Every failure up to the
+        // signature itself rolls back; nothing after it can fail.
         //
         // Dropping the reservation and recording what the slot now holds are
         // one locked step. Two steps left a window between them in which the
@@ -588,7 +587,7 @@ impl NegotiationHandler for GatewayHandler {
         // candidate, only for this transaction's tail to overwrite the slot
         // record with its own — describing a PSK the data plane no longer
         // carried.
-        let (transaction, committed_generation) = {
+        let (commit, transaction, committed_generation) = {
             let mut state = self.transactions.lock().await;
             // Checked again at the point of no return: a removal between the
             // check above and this lock must not end in a signed commit.
@@ -608,10 +607,17 @@ impl NegotiationHandler for GatewayHandler {
                 );
                 return Err(PublicError::Internal);
             };
-            let transaction = state
-                .active
-                .remove(&transaction_id)
-                .ok_or(PublicError::Internal)?;
+            let commit = authenticate_commit(
+                server_challenge,
+                transaction_id,
+                self.gateway_pq_private_key.as_slice(),
+            )
+            .map_err(|_| PublicError::Internal)?;
+            // Past this line the transaction is irreversible: its rollback
+            // data is dropped rather than moved to a second map.
+            let Some(transaction) = state.active.remove(&transaction_id) else {
+                return Err(PublicError::Internal);
+            };
             state.peers.remove(&transaction.public_key);
             let slot = state.slot(&transaction.public_key);
             // Two committed states, because the two modes leave two different
@@ -631,7 +637,7 @@ impl NegotiationHandler for GatewayHandler {
                 }),
             };
             slot.generation = next_generation;
-            (transaction, next_generation)
+            (commit, transaction, next_generation)
         };
         tracing::info!(
             transaction = %hex_prefix(&transaction_id),
