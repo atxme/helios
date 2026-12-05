@@ -1051,6 +1051,49 @@ async fn nothing_is_renewed_before_the_threshold_or_without_a_tunnel() {
     );
 }
 
+/// AUD-08 D-36: at 100 % of a limit the gateway withdraws its slot. Orion
+/// kept the PSK in its receipt and went on retrying a renewal there was
+/// nothing left to renew, against §12.2 and §12.3.
+#[tokio::test]
+async fn at_one_hundred_percent_the_psk_is_erased_and_renewals_stop() {
+    let (dry, _backend, receipt) = mounted().await;
+    let ctrl = VpnController::new(dry.clone());
+    *ctrl.installed.lock().await = Some(receipt);
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    dry.set_transfer_bytes(Some(aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT));
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+    ctrl.poll_renewal(sink()).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    {
+        let installed = ctrl.installed.lock().await;
+        let receipt = installed
+            .as_ref()
+            .expect("the receipt still names the slot");
+        assert!(receipt.expired);
+        assert!(receipt.data_plane.preshared_key.is_none());
+        assert!(receipt.next_attempt.is_none());
+    }
+    assert!(!ctrl.renewing.load(Ordering::SeqCst));
+    assert!(dry.rekeyed_psks().is_empty());
+    assert_eq!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.contains("arrivé à échéance"))
+            .count(),
+        1
+    );
+    let error = ctrl
+        .renew_now(sink())
+        .await
+        .expect_err("an expired PSK has no slot left to renew");
+    assert!(error.to_string().contains("échéance"), "{error}");
+}
+
 /// A second request while a renewal waits for its handshake used to return
 /// `Ok` and do nothing: the screen said "requested" for a click that was
 /// swallowed, which reads as renewal being stuck after the first one.
