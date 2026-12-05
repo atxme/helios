@@ -38,6 +38,7 @@ export default function App() {
         domain: facts.domain,
         health: facts.health,
         network: facts.network,
+        supervision: facts.supervision,
       }),
     [helios.status, facts],
   )
@@ -88,7 +89,7 @@ export default function App() {
               onAdmitOpenChange={setAdmitOpen}
             />
           )}
-          {nav === 'pq' && <PqView status={helios.status} />}
+          {nav === 'pq' && <PqView status={helios.status} checks={checks} />}
           {nav === 'pki' && <PkiView status={helios.status} />}
           {nav === 'network' && (
             <NetworkView

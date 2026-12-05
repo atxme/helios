@@ -14,8 +14,9 @@ import { DataRow } from '../components/DataRow'
 import { SectionCard } from '../components/SectionCard'
 import { formatAge } from '../format'
 import { isConnected } from '../overview/checks'
+import type { Check } from '../overview/checks'
 import { MONO_FONT } from '../theme'
-import type { KeyNegotiationView, PeerSummary, ProtectionMode, Status } from '../types'
+import type { KeyNegotiationView, PeerPskView, PeerSummary, ProtectionMode, Status } from '../types'
 
 /**
  * The post-quantum side of the gateway: the negotiation service, and the
@@ -56,7 +57,25 @@ const FLOOR_LABEL: Record<ProtectionMode, string> = {
   ml_kem: 'ML-KEM-1024',
 }
 
-const PSK_UNAVAILABLE = 'Disponible avec la télémétrie PSK'
+/** Why a peer's PSK columns are empty: the gateway holds no negotiated PSK for it. */
+const NO_PSK = 'Aucun PSK négocié'
+
+/** The generation column: `g<n>` for a negotiated PSK, `Statique` for an operator key. */
+function pskGeneration(psk: PeerPskView | null | undefined): string | null {
+  if (psk?.slot === 'committed') return `g${psk.generation}`
+  if (psk?.slot === 'static') return 'Statique'
+  return null
+}
+
+function NoPsk() {
+  return (
+    <Tooltip title={NO_PSK}>
+      <Box component="span" sx={{ color: 'text.disabled' }}>
+        —
+      </Box>
+    </Tooltip>
+  )
+}
 
 function ServiceBody({
   negotiation,
@@ -107,6 +126,8 @@ function ServiceBody({
 function PqPeerRow({ peer, staleAfter }: { peer: PeerSummary; staleAfter: number }) {
   const online = isConnected(peer, staleAfter)
   const floor = peer.minimum_key_negotiation_mode
+  const generation = pskGeneration(peer.psk)
+  const age = peer.psk?.slot === 'committed' ? formatAge(peer.psk.age_seconds) : null
   return (
     <TableRow>
       <TableCell sx={{ fontWeight: 600 }}>{peer.name}</TableCell>
@@ -115,26 +136,16 @@ function PqPeerRow({ peer, staleAfter }: { peer: PeerSummary; staleAfter: number
         {online ? 'Connecté' : 'Hors ligne'}
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatAge(peer.last_handshake_age_seconds)}</TableCell>
-      <TableCell>
-        <Tooltip title={PSK_UNAVAILABLE}>
-          <Box component="span" sx={{ color: 'text.disabled' }}>
-            —
-          </Box>
-        </Tooltip>
-      </TableCell>
-      <TableCell>
-        <Tooltip title={PSK_UNAVAILABLE}>
-          <Box component="span" sx={{ color: 'text.disabled' }}>
-            —
-          </Box>
-        </Tooltip>
-      </TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>{generation ?? <NoPsk />}</TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>{age ?? <NoPsk />}</TableCell>
     </TableRow>
   )
 }
 
-export function PqView({ status }: { status: Status | null }) {
+export function PqView({ status, checks }: { status: Status | null; checks: Check[] }) {
   const negotiation = useKeyNegotiation()
+  // The rotation row is the control of the overview, read here rather than recomputed.
+  const rotation = checks.find(check => check.id === 'rotation')?.value ?? 'Indisponible'
   const staleAfter = status?.handshake_stale_after_seconds ?? 150
   const pqPeers = (status?.peers ?? []).filter(peer => peer.minimum_key_negotiation_mode !== null)
   const port =
@@ -146,7 +157,7 @@ export function PqView({ status }: { status: Status | null }) {
         <SectionCard title="Service" icon={Wifi} accent="tertiary.main">
           <Stack>
             <ServiceBody negotiation={negotiation} port={port} />
-            <DataRow label="Rotation PSK" value="Indisponible" />
+            <DataRow label="Rotation PSK" value={rotation} />
           </Stack>
         </SectionCard>
 

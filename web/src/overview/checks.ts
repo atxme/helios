@@ -17,6 +17,7 @@ import type {
   NetworkConfigView,
   PeerSummary,
   Status,
+  Supervision,
   TunnelState,
 } from '../types'
 
@@ -52,6 +53,8 @@ export interface CheckInput {
   domain: CertificateDomain | null
   health: Health | null
   network: NetworkConfigView | null
+  /** `null` while the supervision view is unread or the daemon does not serve it. */
+  supervision: Supervision | null
 }
 
 export interface Verdict {
@@ -203,8 +206,85 @@ function dnsCheck(network: NetworkConfigView | null): Check {
   return { ...base, value: network.client_dns.join(', '), tone: 'ok' }
 }
 
+/**
+ * The window a supervision aggregate covers, in words. Anything shorter than a
+ * day is since the daemon started: the counters are in memory and start over.
+ */
+function windowLabel(windowSeconds: number): string {
+  return windowSeconds >= 86_400 ? '24 h glissantes' : 'Depuis le démarrage'
+}
+
+/** The window a control reads over, or the nominal one while nothing has been observed. */
+function windowOf(seconds: number | null): string {
+  return seconds === null ? '24 h glissantes' : windowLabel(seconds)
+}
+
+function rotationCheck(supervision: Supervision | null): Check {
+  const base = { id: 'rotation' as const, label: 'Rotation PSK', target: 'pq' as const }
+  const rotations = supervision?.rotations ?? null
+  const detail = windowOf(rotations?.window_seconds ?? supervision?.since_start_seconds ?? null)
+  if (rotations === null) return { ...base, detail, value: UNAVAILABLE, tone: 'unknown' }
+  const failed = rotations.rolled_back + rotations.expired
+  const tone = failed === 0 ? 'ok' : 'warn'
+  const failures = failed === 1 ? 'échec' : 'échecs'
+  return {
+    ...base,
+    detail: windowLabel(rotations.window_seconds),
+    value: `${rotations.committed} OK · ${failed} ${failures}`,
+    tone,
+  }
+}
+
+/** HH:MM in local time, 24 h, as the trust detail names the moment of a refusal. */
+function clock(unixSeconds: number): string {
+  const date = new Date(unixSeconds * 1000)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function trustCheck(supervision: Supervision | null): Check {
+  const base = { id: 'trust' as const, label: 'Trust update', target: 'pki' as const }
+  const trust = supervision?.trust_refusals ?? null
+  if (trust === null) {
+    return { ...base, detail: 'Refus de mise à jour de confiance', value: UNAVAILABLE, tone: 'unknown' }
+  }
+  const tone = trust.count === 0 ? 'ok' : 'warn'
+  const value = `${trust.count} refus`
+  const latest = trust.recent[0] // newest first
+  if (trust.count === 0) {
+    return { ...base, detail: `Aucun refus · ${windowLabel(trust.window_seconds)}`, value, tone }
+  }
+  if (latest === undefined) return { ...base, detail: windowLabel(trust.window_seconds), value, tone }
+  const who = latest.peer ?? latest.public_key.slice(0, 8)
+  return { ...base, detail: `${who} · ${latest.class} · ${clock(latest.at_unix)}`, value, tone }
+}
+
+function astraCheck(supervision: Supervision | null, fallbackDetail: string): Check {
+  const base = { id: 'astra' as const, label: 'Canal Astra', target: 'pki' as const }
+  const channel = supervision?.astra_channel ?? null
+  if (channel === null) return { ...base, detail: fallbackDetail, value: UNAVAILABLE, tone: 'unknown' }
+  if (!channel.configured) return { ...base, detail: 'Autorité Astra', value: 'Non configuré', tone: 'unknown' }
+  const detail = `mTLS ${channel.address ?? '—'}`
+  const success = channel.last_success_unix
+  const failure = channel.last_failure_unix
+  if (failure !== null && (success === null || failure >= success)) {
+    return { ...base, detail, value: 'Injoignable', tone: 'bad' }
+  }
+  if (success !== null) return { ...base, detail, value: 'Joignable', tone: 'ok' }
+  return { ...base, detail, value: 'Configuré', tone: 'unknown' }
+}
+
 function mtuCheck(status: Status | null): Check {
   const base = { id: 'mtu' as const, label: 'MTU', target: 'network' as const }
+  const observed = status?.mtu ?? null
+  if (observed !== null) {
+    return {
+      ...base,
+      detail: `Dérivée du WAN ${observed.wan_iface} (${observed.transport_mtu})`,
+      value: String(observed.tunnel_mtu),
+      tone: 'ok',
+    }
+  }
   const clamp = status?.mss_clamp ?? null
   if (clamp === null) return { ...base, detail: 'MSS —', value: UNAVAILABLE, tone: 'unknown' }
   // The tunnel MTU is the clamped MSS plus the 40 bytes of IPv4 (20) and TCP (20) headers.
@@ -213,16 +293,16 @@ function mtuCheck(status: Status | null): Check {
 
 /** The ten controls, in the order of `CheckId`. */
 export function buildChecks(input: CheckInput): Check[] {
-  const { status, tunnelUpSeconds, firewall, domain, health, network } = input
+  const { status, tunnelUpSeconds, firewall, domain, health, network, supervision } = input
   const astraDetail = domain?.astra_authority_url ?? 'Autorité Astra'
   return [
     tunnelCheck(status, tunnelUpSeconds),
     filteringCheck(firewall),
     pqCheck(status),
-    { id: 'rotation', label: 'Rotation PSK', detail: '24 h glissantes', value: UNAVAILABLE, tone: 'unknown', target: 'pq' },
-    { id: 'trust', label: 'Trust update', detail: 'Refus de mise à jour de confiance', value: UNAVAILABLE, tone: 'unknown', target: 'pki' },
+    rotationCheck(supervision),
+    trustCheck(supervision),
     certificatesCheck(domain),
-    { id: 'astra', label: 'Canal Astra', detail: astraDetail, value: UNAVAILABLE, tone: 'unknown', target: 'pki' },
+    astraCheck(supervision, astraDetail),
     tpmCheck(health),
     dnsCheck(network),
     mtuCheck(status),

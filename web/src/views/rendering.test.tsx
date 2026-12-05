@@ -106,6 +106,9 @@ const NETWORK = (overrides: Partial<NetworkConfigView> = {}): NetworkConfigView 
   ...overrides,
 })
 
+/** Gateway facts with nothing read yet: every source is missing, so every control is unavailable. */
+const NO_FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null, supervision: null }
+
 /** The checks the shell builds from the same facts, handed to the views that read them. */
 function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Date | null = null) {
   return buildChecks({
@@ -115,6 +118,7 @@ function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Dat
     domain: facts.domain,
     health: facts.health,
     network: facts.network,
+    supervision: facts.supervision,
   })
 }
 
@@ -740,12 +744,71 @@ describe('Pairs', () => {
     ).toBeTruthy()
   })
 
-  it('shows the PSK column as a dash that explains the missing telemetry', () => {
+  it('shows an absent PSK as a dash that says no PSK is negotiated', () => {
     mount(
       <ClientsView status={STATUS} refresh={noop} admitOpen={false} onAdmitOpenChange={vi.fn()} />,
     )
 
-    expect(screen.getAllByLabelText('Disponible avec la télémétrie PSK').length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('Aucun PSK négocié').length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText('Disponible avec la télémétrie PSK')).toBeNull()
+  })
+
+  it('shows a negotiated PSK by its generation and age, and its ceilings on hover', () => {
+    mount(
+      <ClientsView
+        status={{
+          ...STATUS,
+          peers: [
+            peer({
+              name: 'poste-lyon',
+              psk: {
+                slot: 'committed',
+                generation: 12,
+                age_seconds: 7_200,
+                lifetime_seconds: 14_400,
+                bytes_carried: 2_500,
+                byte_limit: 10_000,
+              },
+            }),
+          ],
+        }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('g12 · il y a 2 h')).toBeTruthy()
+    expect(screen.getByLabelText('Durée de vie 50 % · volume 25 %')).toBeTruthy()
+  })
+
+  it('shows a static PSK as static, with no age to speak of', () => {
+    mount(
+      <ClientsView
+        status={{
+          ...STATUS,
+          peers: [
+            peer({
+              name: 'site-lyon',
+              minimum_key_negotiation_mode: 'static_psk',
+              psk: {
+                slot: 'static',
+                generation: 0,
+                age_seconds: null,
+                lifetime_seconds: null,
+                bytes_carried: null,
+                byte_limit: null,
+              },
+            }),
+          ],
+        }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Statique')).toBeTruthy()
   })
 
   it('counts a PQ peer that has not handshaked lately as offline', () => {
@@ -766,14 +829,14 @@ describe('Pairs', () => {
 describe('Négociation PQ', () => {
   it('reports a gateway without a negotiation service as such', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })))
-    mount(<PqView status={{ ...STATUS, key_negotiation_port: null }} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={{ ...STATUS, key_negotiation_port: null }} />)
 
     await waitFor(() => expect(screen.getByText('Service de négociation désactivé')).toBeTruthy())
     expect(screen.getByText('Désactivé')).toBeTruthy()
   })
 
   it('shows the negotiation service and its certificate fingerprint', async () => {
-    mount(<PqView status={STATUS} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={STATUS} />)
 
     await waitFor(() => expect(screen.getByText('helios.gateway.test')).toBeTruthy())
     expect(screen.getByText('UDP 51821')).toBeTruthy()
@@ -781,15 +844,63 @@ describe('Négociation PQ', () => {
   })
 
   it('says the PSK rotation is unavailable', () => {
-    mount(<PqView status={STATUS} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={STATUS} />)
 
     expect(screen.getByText('Rotation PSK')).toBeTruthy()
     expect(screen.getAllByText('Indisponible').length).toBeGreaterThan(0)
   })
 
+  it('reads the PSK rotation from the overview control, not from a placeholder', () => {
+    const facts: GatewayFacts = {
+      ...NO_FACTS,
+      supervision: {
+        since_start_seconds: 600,
+        trust_refusals: { window_seconds: 600, count: 0, recent: [] },
+        rotations: { window_seconds: 600, committed: 2, rolled_back: 1, expired: 0 },
+        astra_channel: {
+          configured: false,
+          address: null,
+          last_success_unix: null,
+          last_failure_unix: null,
+          last_failure_class: null,
+        },
+      },
+    }
+    mount(<PqView checks={checksOf(STATUS, facts)} status={STATUS} />)
+
+    expect(screen.getByText('2 OK · 1 échec')).toBeTruthy()
+  })
+
+  it('shows the PSK generation and age of a negotiated peer in their own columns', async () => {
+    mount(
+      <PqView
+        checks={checksOf(STATUS, NO_FACTS)}
+        status={{
+          ...STATUS,
+          peers: [
+            peer({
+              name: 'poste-lyon',
+              psk: {
+                slot: 'committed',
+                generation: 12,
+                age_seconds: 7_200,
+                lifetime_seconds: null,
+                bytes_carried: null,
+                byte_limit: null,
+              },
+            }),
+          ],
+        }}
+      />,
+    )
+
+    expect(screen.getByText('g12')).toBeTruthy()
+    expect(screen.getByText('il y a 2 h')).toBeTruthy()
+  })
+
   it('reports a failed fetch as unavailable, not as disabled', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response('boom', { status: 500 })))
-    mount(<PqView status={STATUS} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={STATUS} />)
 
     await waitFor(() => expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(3))
     expect(screen.queryByText('Service de négociation désactivé')).toBeNull()
@@ -798,6 +909,7 @@ describe('Négociation PQ', () => {
   it('lists the peers with a PQ identity, and marks the silent ones as offline', async () => {
     mount(
       <PqView
+        checks={checksOf(STATUS, NO_FACTS)}
         status={{
           ...STATUS,
           peers: [

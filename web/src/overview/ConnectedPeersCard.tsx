@@ -6,12 +6,12 @@ import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { memo, useMemo } from 'react'
 import { SectionCard } from '../components/SectionCard'
 import type { NavId } from '../navigation'
 import { formatAge, formatBytes } from '../format'
+import { PskCell } from '../components/PskCell'
 import { MONO_FONT } from '../theme'
 import type { PeerSummary } from '../types'
 import { isConnected } from './checks'
@@ -38,11 +38,7 @@ const PeerRow = memo(function PeerRow({ peer }: { peer: PeerSummary }) {
         {modeLabel(peer)}
       </TableCell>
       <TableCell>
-        <Tooltip title="Disponible avec la télémétrie PSK">
-          <Box component="span" sx={{ color: 'text.disabled' }}>
-            —
-          </Box>
-        </Tooltip>
+        <PskCell psk={peer.psk} />
       </TableCell>
       <TableCell sx={{ fontFamily: MONO_FONT, whiteSpace: 'nowrap' }}>
         <Box component="span" sx={{ color: 'traffic.rx' }}>

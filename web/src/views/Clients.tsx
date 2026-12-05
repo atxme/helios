@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { admitPeer, revokePeer } from '../api'
 import { KnownLimit } from '../components/KnownLimit'
 import { Metric } from '../components/Metric'
+import { PskCell } from '../components/PskCell'
 import { SectionCard } from '../components/SectionCard'
 import { formatAge, formatBytes, shortKey } from '../format'
 import { describeIpv6 } from '../ipv6'
@@ -177,11 +178,7 @@ function PeerRow({
         </Typography>
       </Box>
 
-      <Tooltip title="Disponible avec la télémétrie PSK">
-        <Box component="span" sx={{ color: 'text.disabled' }}>
-          —
-        </Box>
-      </Tooltip>
+      <PskCell psk={peer.psk} />
 
       <Stack spacing={0.25}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'traffic.rx' }}>
