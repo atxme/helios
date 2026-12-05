@@ -1,7 +1,7 @@
 ---
 task: AUD-04
 batch: B09
-repo_sha: f8510f3d72154eb753cd970284bfe91ad3f13557   # remise corrigée du producteur (second tour) ; premier tour à cc603eae8ee162644eae17e3bc04b9acdb69d215 ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: 6273c9db7175fc8ab3219c501097e4b7b887abf2   # remise corrigée du producteur (second tour) ; premier tour à d74840468b93122ef7e1047b115b2b47071bb2bf ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: AGENTS.md
     git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328
@@ -12,11 +12,11 @@ inputs:
   - path: formal/governance/tools-pin/RESULT-HEADER.md
     git_blob_or_sha256: ce48fa35ea97476d321e939d9a7e5c5d514570b5
   - path: formal/specification/audit/aud-04/AUD-04.md
-    git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3   # f8510f3d (76b123ff au premier tour)
+    git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3   # 6273c9db (76b123ff au premier tour)
   - path: formal/specification/audit/aud-04/conflicts.yaml
-    git_blob_or_sha256: 94054e002a946748de42767f1285fec05076e031   # f8510f3d (89a75e70 au premier tour)
+    git_blob_or_sha256: 94054e002a946748de42767f1285fec05076e031   # 6273c9db (89a75e70 au premier tour)
   - path: formal/specification/audit/aud-04/check_conflicts.py
-    git_blob_or_sha256: 6fbf9afb85b1e1f479299ec1ab66969f01502e1b   # f8510f3d (7f50dde0 au premier tour)
+    git_blob_or_sha256: 6fbf9afb85b1e1f479299ec1ab66969f01502e1b   # 6273c9db (7f50dde0 au premier tour)
   - path: docs/specification/NEGOCIATION-DE-CLE-V5.md
     git_blob_or_sha256: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed
   - path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
@@ -32,9 +32,9 @@ inputs:
   - path: formal/specification/audit/aud-01/README-16-22.md
     git_blob_or_sha256: a101c852117d8b979a7ee60fe3f9ac040009552d
   - path: formal/specification/audit/aud-05/AUD-05.md
-    git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a   # 9636899a, lu pour les renvois
+    git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a   # 818f9004, lu pour les renvois
   - path: formal/specification/audit/aud-06/AUD-06.md
-    git_blob_or_sha256: 8896d2845ef087f196928db78f95528f54862eac   # 876aab33, survol seulement
+    git_blob_or_sha256: 8896d2845ef087f196928db78f95528f54862eac   # 73849a05, survol seulement
   - path: formal/TASK-REGISTRY.yaml
     git_blob_or_sha256: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea
 tool:
@@ -64,9 +64,9 @@ artifacts: n/a (aucun artefact hors Git)
 
 ## 1. Reproduction et portée du script
 
-`python3 formal/specification/audit/aud-04/check_conflicts.py`, lancé depuis la racine du worktree à `cc603eae` : code de sortie 0, 0 erreur. La sortie est identique à celle reproduite au §10 de `AUD-04.md` : 54 entrées, 187 énoncés, 22 renvois, statuts `apparente` 36, `incertaine` 9, `réelle` 9, types 13/10/9/9/9/4, 5 « nouvelles », triage 138 (63 contradiction, 44 renvoi AUD-05, 15 renvoi AUD-06, 16 écartées).
+`python3 formal/specification/audit/aud-04/check_conflicts.py`, lancé depuis la racine du worktree à `d7484046` : code de sortie 0, 0 erreur. La sortie est identique à celle reproduite au §10 de `AUD-04.md` : 54 entrées, 187 énoncés, 22 renvois, statuts `apparente` 36, `incertaine` 9, `réelle` 9, types 13/10/9/9/9/4, 5 « nouvelles », triage 138 (63 contradiction, 44 renvoi AUD-05, 15 renvoi AUD-06, 16 écartées).
 
-J'ai aussi rejoué le contrôle de l'en-tête : les 28 `git_blob_or_sha256` de `AUD-04.md` sont les blobs de `f3260fa2` (0 écart), et `git diff --stat fced071d f3260fa2 -- docs` est vide.
+J'ai aussi rejoué le contrôle de l'en-tête : les 28 `git_blob_or_sha256` de `AUD-04.md` sont les blobs de `d87d03dc` (0 écart), et `git diff --stat fced071d d87d03dc -- docs` est vide.
 
 **Ce que le script garantit.** Chaque citation est une sous-chaîne d'une seule ligne dans les bornes données, à la baseline. Chaque clause du contrat existe dans l'index et recouvre les lignes citées. Chaque décision AUD-02, ancre AUD-07 et obligation citée existe. Obligations, questions et lots des options existent dans les registres. Les 138 points sont présents une fois chacun, dans l'ordre. Les décomptes de `AUD-04.md` sont ceux du YAML. Aucun marqueur interdit.
 
@@ -258,13 +258,13 @@ Les 138 points sont tous présents. La perte est « d'une demi-tension » : B03-
 
 ---
 
-# Second tour : vérification des corrections (`f8510f3d`)
+# Second tour : vérification des corrections (`6273c9db`)
 
 **Avis final : accepté avec réserves** (aucune réserve P0 ou P1 ; quatre réserves mineures listées en fin de section).
 
 ## S1. Reproduction et script
 
-`python3 formal/specification/audit/aud-04/check_conflicts.py` à `f8510f3d` (après fusion dans ce worktree) : code de sortie 0, 0 erreur, sortie identique au §12 de `AUD-04.md` : 58 entrées, 208 énoncés, 19 renvois, 38 apparentes, 14 incertaines, 6 réelles, 4 nouvelles, triage 64 / 47 / 8 / 19. Les décomptes des §0, §6 et §10 de `AUD-04.md` (entrées, statuts, types, thèmes, poids, ventilation « nouvelles ») concordent avec le YAML et le script ; les thèmes totalisent 58.
+`python3 formal/specification/audit/aud-04/check_conflicts.py` à `6273c9db` (après fusion dans ce worktree) : code de sortie 0, 0 erreur, sortie identique au §12 de `AUD-04.md` : 58 entrées, 208 énoncés, 19 renvois, 38 apparentes, 14 incertaines, 6 réelles, 4 nouvelles, triage 64 / 47 / 8 / 19. Les décomptes des §0, §6 et §10 de `AUD-04.md` (entrées, statuts, types, thèmes, poids, ventilation « nouvelles ») concordent avec le YAML et le script ; les thèmes totalisent 58.
 
 Contrôles ajoutés : `is_new` doit valoir vrai exactement quand `origin` commence par « nouvelle » ; chaque renvoi porte une origine et des points de triage existants ; chaque point « contradiction » doit partager une clause avec l'entrée qui le reçoit. Trois exemptions écrites en dur (B03-18, B03-29, B04a-31). Je les ai relues : B03-29 et B04a-31 sont celles que j'avais moi-même trouvées correctes au premier tour (rattachement par objet, pas par identifiant de clause). B03-18 cite « C-08.4-01, -03 » et « C-08.3-01 » avec des identifiants abrégés que l'expression régulière ne lit pas, et CT-54 cite C-08.4-03 : l'exemption est honnête. Réserve : le contrôle reste un recoupement d'identifiants, pas de sens ; il aurait attrapé B03-05 (aucun identifiant commun), mais pas un rattachement dont les identifiants se recoupent par hasard.
 
@@ -303,9 +303,9 @@ Le producteur a raison sur le texte : la formule d'`info` n'est pas dans la sous
 
 ## S5. Renvois reçus d'AUD-05 et d'AUD-06 (§11 de `AUD-04.md`)
 
-**AUD-05.** J'ai lu `AUD-05.md` à `9636899a` (§6 et traçabilité). Échantillon de 8 renvois sur 19, graine 20261209 : REN-06, REN-09, REN-10, REN-11, REN-12, REN-14, REN-15, REN-19. Correspondances : REN-06 → CT-19 (admission `ml_kem` sans exception contre `static_psk`) tient ; REN-09 → CT-25 (JSON jamais message signé contre JCS) tient ; REN-10 → CT-22 tient ; REN-11 → CT-10 et CT-11 (reseed 2^20 contre 4096, et prédiction par appel contre limite connue) tient, les deux demi-points vont chacun à la bonne entrée ; REN-12 → CT-05 tient ; REN-14 → CT-24 tient ; REN-15 → CT-21 tient. **REN-19 écarté comme entrée propre** : AUD-07 E-14 est de nature « silence (normatif contre I) », pas « contradiction » (contrairement à E-17, retenu en CT-27) ; l'écart de traitement est justifié par la nature qu'AUD-07 lui-même donne. Réserve (P3) : le texte dit « rattaché par mention à CT-26 et CT-27 », or ni REN-19 ni E-14 ne figurent dans `conflicts.yaml` ; la mention n'est que dans le §11 de `AUD-04.md`. Les classements incompatibles signalés (B04b-53 et B04b-56 ; B04b-21, -27, -28, -46) sont dits et renvoyés à `AUD-GATE`.
+**AUD-05.** J'ai lu `AUD-05.md` à `818f9004` (§6 et traçabilité). Échantillon de 8 renvois sur 19, graine 20261209 : REN-06, REN-09, REN-10, REN-11, REN-12, REN-14, REN-15, REN-19. Correspondances : REN-06 → CT-19 (admission `ml_kem` sans exception contre `static_psk`) tient ; REN-09 → CT-25 (JSON jamais message signé contre JCS) tient ; REN-10 → CT-22 tient ; REN-11 → CT-10 et CT-11 (reseed 2^20 contre 4096, et prédiction par appel contre limite connue) tient, les deux demi-points vont chacun à la bonne entrée ; REN-12 → CT-05 tient ; REN-14 → CT-24 tient ; REN-15 → CT-21 tient. **REN-19 écarté comme entrée propre** : AUD-07 E-14 est de nature « silence (normatif contre I) », pas « contradiction » (contrairement à E-17, retenu en CT-27) ; l'écart de traitement est justifié par la nature qu'AUD-07 lui-même donne. Réserve (P3) : le texte dit « rattaché par mention à CT-26 et CT-27 », or ni REN-19 ni E-14 ne figurent dans `conflicts.yaml` ; la mention n'est que dans le §11 de `AUD-04.md`. Les classements incompatibles signalés (B04b-53 et B04b-56 ; B04b-21, -27, -28, -46) sont dits et renvoyés à `AUD-GATE`.
 
-**AUD-06.** Retrait de RN-22 : **exact**. §4.3 l. 698 écrit « Un identifiant, nonce ou challenge entièrement nul est refusé à la réception » ; la prémisse du premier tour (exigence écrite pour le seul `transaction_id`) était fausse, B03-25 est correctement `écartée` avec le motif « écrit ». Je n'avais pas relevé cette erreur au premier tour (RN-22 faisait partie du §4 que j'avais jugé « bien renvoyé ») : c'est mon omission, corrigée par le producteur. Je n'ai pas relu `AUD-06.md` au-delà de la table des blobs (`876aab33`) : les motifs DIS-01 à DIS-10 et le retrait de RN-20, RN-24, RN-25 sont crus sur parole, avec les trois renvois de §11 qui ont des correspondants (CT-18, CT-19, CT-01). L'affirmation « RN-19 n'est pas traité par AUD-06 à ma connaissance » est honnête mais non vérifiée.
+**AUD-06.** Retrait de RN-22 : **exact**. §4.3 l. 698 écrit « Un identifiant, nonce ou challenge entièrement nul est refusé à la réception » ; la prémisse du premier tour (exigence écrite pour le seul `transaction_id`) était fausse, B03-25 est correctement `écartée` avec le motif « écrit ». Je n'avais pas relevé cette erreur au premier tour (RN-22 faisait partie du §4 que j'avais jugé « bien renvoyé ») : c'est mon omission, corrigée par le producteur. Je n'ai pas relu `AUD-06.md` au-delà de la table des blobs (`73849a05`) : les motifs DIS-01 à DIS-10 et le retrait de RN-20, RN-24, RN-25 sont crus sur parole, avec les trois renvois de §11 qui ont des correspondants (CT-18, CT-19, CT-01). L'affirmation « RN-19 n'est pas traité par AUD-06 à ma connaissance » est honnête mais non vérifiée.
 
 ## S6. Réserves restantes (aucune P0 ni P1)
 

@@ -285,9 +285,9 @@ check_referrals("aud04_referrals", src["aud04"]["rn"] + src["aud04"]["points"], 
 check_referrals("aud05_referrals", src["aud05"]["ren"] + src["aud05"]["points"] + src["aud05"]["also_dismissed_points"],
                 "AUD-05 (%s)" % src["aud05"]["rev"])
 if len(src["aud04"]["rn"]) != 5 or len(src["aud04"]["points"]) != 8:
-    err("sources.aud04: expected 5 returns and 8 index points (version f8510f3d)")
+    err("sources.aud04: expected 5 returns and 8 index points (version 6273c9db)")
 if len(src["aud05"]["ren"]) != 7 or len(src["aud05"]["points"]) != 2:
-    err("sources.aud05: expected 7 referrals and 2 index points (version 9636899a)")
+    err("sources.aud05: expected 7 referrals and 2 index points (version 818f9004)")
 
 # AUD-07 section 4: the points whose value is "non spécifié".
 ns_expected = set()

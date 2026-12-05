@@ -1,7 +1,7 @@
 ---
 task: AUD-04
 batch: B09   # phase 01
-repo_sha: cc603eae8ee162644eae17e3bc04b9acdb69d215   # remise initiale (branche formal-v5/aud-04, issue de f3260fa2) sur laquelle portent les corrections ; sources normatives lues à la baseline fced071d8946c6a9c04ce050b06a9d36b11aafc3 (blobs identiques à f3260fa2 pour tous les fichiers de docs/) ; revue lue à 605adf49, AUD-05 à 9636899a, AUD-06 à 876aab33
+repo_sha: d74840468b93122ef7e1047b115b2b47071bb2bf   # remise initiale (branche formal-v5/aud-04, issue de d87d03dc) sur laquelle portent les corrections ; sources normatives lues à la baseline fced071d8946c6a9c04ce050b06a9d36b11aafc3 (blobs identiques à d87d03dc pour tous les fichiers de docs/) ; revue lue à 1f91f7a0, AUD-05 à 818f9004, AUD-06 à 73849a05
 inputs:
   - path: CLAUDE.md
     git_blob_or_sha256: 02c5d4d294eb145474adb486b53c8e2c2fb840c9
@@ -59,17 +59,17 @@ inputs:
     git_blob_or_sha256: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7
   - path: formal/TASK-REGISTRY.yaml
     git_blob_or_sha256: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea
-  - path: formal/specification/audit/aud-04/REVIEW-B09-AUD-04.md   # revue indépendante, git rev-parse 605adf49:<chemin>
+  - path: formal/specification/audit/aud-04/REVIEW-B09-AUD-04.md   # revue indépendante, git rev-parse 1f91f7a0:<chemin>
     git_blob_or_sha256: 0270a0fe36fbbfc81e85e0def79e5dc28dd5d3de
-  - path: formal/specification/audit/aud-05/AUD-05.md   # git rev-parse 9636899a:<chemin>, sections 5 et 6
+  - path: formal/specification/audit/aud-05/AUD-05.md   # git rev-parse 818f9004:<chemin>, sections 5 et 6
     git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a
-  - path: formal/specification/audit/aud-06/AUD-06.md   # git rev-parse 876aab33:<chemin>, sections 4, 5 et 8
+  - path: formal/specification/audit/aud-06/AUD-06.md   # git rev-parse 73849a05:<chemin>, sections 4, 5 et 8
     git_blob_or_sha256: 8896d2845ef087f196928db78f95528f54862eac
-  - path: formal/specification/audit/aud-04/AUD-04.md   # remise initiale cc603eae
+  - path: formal/specification/audit/aud-04/AUD-04.md   # remise initiale d7484046
     git_blob_or_sha256: 76b123ffc2f60ce53eab193d7ce3ca852a826ef5
-  - path: formal/specification/audit/aud-04/conflicts.yaml   # remise initiale cc603eae
+  - path: formal/specification/audit/aud-04/conflicts.yaml   # remise initiale d7484046
     git_blob_or_sha256: 89a75e7076a36d5daf6dd71dacca591c88196720
-  - path: formal/specification/audit/aud-04/check_conflicts.py   # remise initiale cc603eae
+  - path: formal/specification/audit/aud-04/check_conflicts.py   # remise initiale d7484046
     git_blob_or_sha256: 7f50dde0ad8ecf3a066c046dad868d2ecc05b312
 tool:
   - name: python3 + PyYAML
@@ -80,8 +80,8 @@ bounds: >-
   n/a (lecture et rédaction ; aucun outil de preuve, aucun build). Auto-contrôle par échantillon : graine 20261205, 12 entrées « apparente » sur 36 et 3 points écartés sur 16 tirés (remise initiale), plus relecture des entrées « réelle » ; après revue, relecture des textes sources avant chaque changement de statut.
 verdict: ouverte
 limits: >-
-  Audit par lecture. Corrigé après la revue indépendante REVIEW-B09-AUD-04.md (accepté sous corrections, 0 P0, 2 P1, 5 P2, 4 P3, non rouverte par le relecteur) et après traitement des renvois d'AUD-05 (9636899a, en cours de revue) et d'AUD-06 (876aab33, non revu). Corrections non re-vérifiées par le relecteur. Contrat lu presque en entier ; ADR-005 lu aux amendements (l. 748-1111) et en extraits du corps ; ROTATION-CERTIFICATS.md lue en extraits (moins de 10 % des lignes) ; ADR-001, ADR-002, ADR-008, TESTING.md, le Rust et les modèles formels non lus. Le contrôle mécanique garantit les citations, les clauses, les bornes de lignes, les décomptes, la cohérence is_new et origine, et le recoupement des points du triage avec leurs entrées, non la justesse des statuts ni la complétude de la recherche. Aucun arbitrage, aucune correction du texte normatif, aucune conclusion sur le Rust ni sur une obligation.
-reviewer: relecteur indépendant de REVIEW-B09-AUD-04.md (605adf49, distinct du producteur) ; corrections à re-vérifier
+  Audit par lecture. Corrigé après la revue indépendante REVIEW-B09-AUD-04.md (accepté sous corrections, 0 P0, 2 P1, 5 P2, 4 P3, non rouverte par le relecteur) et après traitement des renvois d'AUD-05 (818f9004, en cours de revue) et d'AUD-06 (73849a05, non revu). Corrections non re-vérifiées par le relecteur. Contrat lu presque en entier ; ADR-005 lu aux amendements (l. 748-1111) et en extraits du corps ; ROTATION-CERTIFICATS.md lue en extraits (moins de 10 % des lignes) ; ADR-001, ADR-002, ADR-008, TESTING.md, le Rust et les modèles formels non lus. Le contrôle mécanique garantit les citations, les clauses, les bornes de lignes, les décomptes, la cohérence is_new et origine, et le recoupement des points du triage avec leurs entrées, non la justesse des statuts ni la complétude de la recherche. Aucun arbitrage, aucune correction du texte normatif, aucune conclusion sur le Rust ni sur une obligation.
+reviewer: relecteur indépendant de REVIEW-B09-AUD-04.md (1f91f7a0, distinct du producteur) ; corrections à re-vérifier
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -89,7 +89,7 @@ artifacts: n/a (aucun artefact hors Git)
 
 **Statut de revue.** Accepté sous corrections par le relecteur indépendant ([REVIEW-B09-AUD-04.md](REVIEW-B09-AUD-04.md), 0 P0, 2 P1, 5 P2, 4 P3) ; les corrections sont au §10, non re-vérifiées par le relecteur. Les renvois d'AUD-05 et d'AUD-06 sont traités au §11. Ce livrable n'arbitre rien : l'arbitrage revient au coordinateur au jalon `AUD-GATE`. Verdict `ouverte`, comme tout audit.
 
-Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage des 138 points d'AUD-01 et les renvois), `check_conflicts.py` (contrôle mécanique), ce fichier. Les sources normatives sont citées à la baseline `fced071d` (`fced071d8946c6a9c04ce050b06a9d36b11aafc3`) ; `git diff --name-only fced071d f3260fa2 -- docs` est vide, les sources lues à la tête de branche sont donc identiques.
+Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage des 138 points d'AUD-01 et les renvois), `check_conflicts.py` (contrôle mécanique), ce fichier. Les sources normatives sont citées à la baseline `fced071d` (`fced071d8946c6a9c04ce050b06a9d36b11aafc3`) ; `git diff --name-only fced071d d87d03dc -- docs` est vide, les sources lues à la tête de branche sont donc identiques.
 
 ## 0. À retenir
 
@@ -1659,7 +1659,7 @@ Entrées par statut et origine : réelles nouvelles 0, apparentes nouvelles 3, i
 
 ## 7. Auto-contrôle
 
-- **Remise initiale (`cc603eae`)** : les dix entrées d'abord classées `réelle` ont été rouvertes aux lignes citées, contexte lu. CT-12 (causes de rollback) a été rétrogradée à `incertaine` après relecture, car la liste du §11.3 peut couvrir par famille tous les échecs de §11.2 et la phrase sur `sync_peers` ne dit pas qu'elle déclenche le rollback du slot ; il restait donc neuf `réelle`, ramenées à six après revue (§10).
+- **Remise initiale (`d7484046`)** : les dix entrées d'abord classées `réelle` ont été rouvertes aux lignes citées, contexte lu. CT-12 (causes de rollback) a été rétrogradée à `incertaine` après relecture, car la liste du §11.3 peut couvrir par famille tous les échecs de §11.2 et la phrase sur `sync_peers` ne dit pas qu'elle déclenche le rollback du slot ; il restait donc neuf `réelle`, ramenées à six après revue (§10).
 - **Échantillon tiré avec la graine 20261205** (`random.seed(20261205)`, tirage sur la liste triée par identifiant) : 12 entrées « apparente » sur 36 (CT-03, CT-06, CT-08, CT-10, CT-24, CT-28, CT-29, CT-30, CT-43, CT-45, CT-48, CT-52) et 3 points écartés sur 16 (B03-26, B04b-30, B04b-66). Chacun a été revérifié sur le texte source et la lecture qui dissout la tension a été confrontée au contexte. Résultat sur la remise initiale : aucun reclassement dans l'échantillon ; le relecteur a tiré d'autres échantillons (graines 20261206 à 20261208) et trouvé les défauts du §10. CT-52 de cet échantillon a été reclassée `incertaine` après revue.
 - **Précision sur les dossiers antérieurs** : AUD-02 range V-02 (DNS), V-07 (rollback sur ACK) et V-09 (terminologie « ACK ») parmi les écarts apparents ou les dispositions v4 non confirmées ; ils sont repris ici (CT-46, CT-51) comme apparentes avec la règle R3, sans changer leur lecture. V-08 (nom d'identité dans le profil) n'est pas reprise : l'ADR abandonne le modèle (l. 868) et aucun énoncé en vigueur ne s'oppose au contrat.
 - **Contrôles ajoutés après revue** : cohérence entre `is_new` et `origin` (l'origine commence par « nouvelle » exactement quand `is_new` est vrai), existence des points de triage cités par les renvois, et recoupement de chaque point du triage « contradiction » avec les clauses de l'entrée qui le reçoit (trois exemptions écrites dans le script, relues à la main : B03-18, B03-29, B04a-31). Le contrôle ne garantit toujours pas que la citation soutient ce qu'on lui fait dire.
@@ -1726,7 +1726,7 @@ Décomptes avant et après : entrées 54 vers 58 ; réelles 9 vers 6 ; apparente
 
 ## 11. Traitement des renvois d'AUD-05 et d'AUD-06
 
-**AUD-05** (`AUD-05.md` à 9636899a, §6, 19 renvois `REN-nn` vers AUD-04, et table de traçabilité, 9 points de l'index « renvoyée-AUD-04 »).
+**AUD-05** (`AUD-05.md` à 818f9004, §6, 19 renvois `REN-nn` vers AUD-04, et table de traçabilité, 9 points de l'index « renvoyée-AUD-04 »).
 
 | Renvoi | Disposition | Entrée |
 | --- | --- | --- |
@@ -1754,7 +1754,7 @@ Points de l'index : IDX-A-08 (B03-08) vers CT-10 et CT-11 ; IDX-C-42 vers CT-04 
 
 **Classements incompatibles ou non traités.** Rapprochement mécanique des 138 points des deux triages : aucun point n'est laissé sans classement par l'un des deux lots. Incompatibilités signalées : (1) B04b-53 et B04b-56 (incohérences de datation) : AUD-05 les écarte (IDX-C-53, IDX-C-56), AUD-04 les renvoie à AUD-05 parce que les dates sont l'argument de préséance de CT-04, CT-07 et CT-22 ; à arbitrer au jalon `AUD-GATE`. (2) B04b-21, B04b-27, B04b-28 et B04b-46 : AUD-05 écartait, AUD-04 renvoyait à AUD-05 ou AUD-06 ; AUD-04 s'aligne (écartées avec motif). Divergences compatibles : B04b-47 et B04b-67 (contradictions d'AUD-04, que AUD-05 écarte faute de lecture alternative) ; B03-22, B03-26, B04b-10, B04b-24, B04b-25, B04b-66 (écartées comme contradictions par AUD-04, retenues comme ambiguïtés par AUD-05 : le lot ne se contredit pas, il porte une autre question).
 
-**AUD-06** (`AUD-06.md` à 876aab33, §5 et §8).
+**AUD-06** (`AUD-06.md` à 73849a05, §5 et §8).
 
 - **Ordre de la révocation** (§11.1 l. 1563-1565 contre le préambule l. 161-163) : retenu, nouvelle entrée CT-55 (`incertaine`) après relecture des deux textes. Les deux autres renvois du §8 d'AUD-06 (idle timeout, deux et onze secondes) sont déjà CT-39 et CT-01.
 - **Prémisse de RN-22** : exacte. Le §4.3 l. 698 écrit « Un identifiant, nonce ou challenge entièrement nul est refusé à la réception » ; la première version déduisait de §7.1 que l'exigence n'était écrite que pour `transaction_id`. RN-22 est retiré, B03-25 est écarté (écrit), le §4 est corrigé.

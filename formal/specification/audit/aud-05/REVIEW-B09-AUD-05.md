@@ -1,7 +1,7 @@
 ---
 task: AUD-05
 batch: B09
-repo_sha: be1c8fa4e43209a7be4bae9ee1668dac00594684   # second tour : remise corrigée du producteur (premier tour : 9636899a42745d5bb90d0974e0dc0f66c5935d7c) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: d7c140f01fc2078a707345f74e6149492837a2c6   # second tour : remise corrigée du producteur (premier tour : 818f90042c21252bb36aba32c2a7f4b7115ba017) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: formal/specification/audit/aud-05/AUD-05.md   # lu en grande partie (méthode, synthèse, §4 à §12, 33 entrées sur 91 en détail)
     git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a
@@ -28,14 +28,14 @@ inputs:
   - path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md   # lignes 133-134, 176-190, 281-283 (MEN-15, MEN-16, HYP-03, HYP-05, HYP-14, HYP-17, ETAT-02 à ETAT-04)
     git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
   - path: formal/specification/audit/aud-01/README.md, README-11-15.md, README-16-22.md   # §4 de chacun, lu par script ; points échantillonnés relus en texte
-    git_blob_or_sha256: n/a (lecture par script sur la révision 9636899a ; empreintes non recalculées une à une)
-  - path: formal/specification/audit/aud-04/AUD-04.md (révision cc603eae, non corrigée après revue)   # §2 et §4, §5 lus ; CT-33 et CT-34 lus
-    git_blob_or_sha256: sha256 6da4f626c6b3871be05592dab29d230a5a1c9c097aa2d41292b0d811b4f01f31 (git show cc603eae:formal/specification/audit/aud-04/AUD-04.md)
+    git_blob_or_sha256: n/a (lecture par script sur la révision 818f9004 ; empreintes non recalculées une à une)
+  - path: formal/specification/audit/aud-04/AUD-04.md (révision d7484046, non corrigée après revue)   # §2 et §4, §5 lus ; CT-33 et CT-34 lus
+    git_blob_or_sha256: sha256 6da4f626c6b3871be05592dab29d230a5a1c9c097aa2d41292b0d811b4f01f31 (git show d7484046:formal/specification/audit/aud-04/AUD-04.md)
   - path: formal/specification/audit/aud-08/AUD-08-gateway.md, AUD-08-orion.md   # entrées D-10, D-14, D-15, D-24, D-31, D-32, D-35 lues ; code Rust non lu
-    git_blob_or_sha256: n/a (lecture par grep sur la révision 9636899a)
-  - path: formal/specification/audit/aud-05/AUD-05.md, ambiguities.yaml, check_ambiguities.py   # SECOND TOUR : versions à be1c8fa4 (blobs cb5b5084a157fcba5706c523bfadc504808a621f, 5b04d5c2cf1d707c4ddf4f2e7849c88b3484fd9c, 263683f33769346803a6d1c96e97d9d615cafa1b) ; AUD-05.md §1, §2, §5, §9, §10, §11 à §14 lus, entrées AMB-01, 05, 30, 31, 36, 63, 77 et AMB-92 à AMB-101 lues en entier, 10 entrées requalifiées examinées
+    git_blob_or_sha256: n/a (lecture par grep sur la révision 818f9004)
+  - path: formal/specification/audit/aud-05/AUD-05.md, ambiguities.yaml, check_ambiguities.py   # SECOND TOUR : versions à d7c140f0 (blobs cb5b5084a157fcba5706c523bfadc504808a621f, 5b04d5c2cf1d707c4ddf4f2e7849c88b3484fd9c, 263683f33769346803a6d1c96e97d9d615cafa1b) ; AUD-05.md §1, §2, §5, §9, §10, §11 à §14 lus, entrées AMB-01, 05, 30, 31, 36, 63, 77 et AMB-92 à AMB-101 lues en entier, 10 entrées requalifiées examinées
     git_blob_or_sha256: voir blobs ci-contre
-  - path: formal/specification/audit/aud-04/conflicts.yaml (révision f8510f3d, AUD-04 corrigé)   # second tour : liens CT et triage lus par script
+  - path: formal/specification/audit/aud-04/conflicts.yaml (révision 6273c9db, AUD-04 corrigé)   # second tour : liens CT et triage lus par script
     git_blob_or_sha256: 94054e002a946748de42767f1285fec05076e031
 tool:
   - name: python3 + PyYAML
@@ -78,7 +78,7 @@ rend `ambiguities: 91 (readings: 248)`, `bloquante=6, structurante=45, locale=38
 J'ai complété par trois contrôles que le script ne fait pas, sans écart :
 - comparaison entrée par entrée de `AUD-05.md` et de `ambiguities.yaml` (gravité, nature, question, texte des 248 lectures, citations des énoncés) : 0 différence ;
 - recalcul du tableau Q × gravité de `AUD-05.md` §2 et des listes par gravité : exact ;
-- vérification des 31 empreintes d'entrée de l'en-tête de `AUD-05.md` : toutes correspondent à un blob de `f3260fa2` ou de `fced071d`.
+- vérification des 31 empreintes d'entrée de l'en-tête de `AUD-05.md` : toutes correspondent à un blob de `d87d03dc` ou de `fced071d`.
 
 **Ce que le script garantit.** Forme des champs et énumérations ; existence des clauses de l'index AUD-01, des lots et des obligations ; au moins deux lectures non vides ; chaque énoncé
 reprend la ligne et la citation de l'index et la citation est une sous-chaîne d'**une** ligne de la source à la baseline ; décompte des 138 points et couverture de la trace ;
@@ -241,7 +241,7 @@ Les clauses tirées sont majoritairement des clauses de table, de diagramme ou d
 
 **Rattachements à Q-01.** `AMB-01`, `02`, `03`, `05`, `06` : justes (provenance, ordre, appartenance). `AMB-07` : faible (P2-04). `AMB-08` : doublon d'`AMB-04` (P2-01). **Q-07** : cœur de la question non porté (P2-04). **Q-08** : `AMB-29`, `30`, `63` justes ; `AMB-31`, `AMB-90` à discuter, `AMB-69` mal placée.
 
-**Incompatibilités de classement avec AUD-04** (révision `cc603eae`, §5 de AUD-04 contre §4 de `AUD-05.md`, comparaison faite par script sur les 138 points) :
+**Incompatibilités de classement avec AUD-04** (révision `d7484046`, §5 de AUD-04 contre §4 de `AUD-05.md`, comparaison faite par script sur les 138 points) :
 
 | Cas | AUD-04 | AUD-05 | Constat |
 | --- | --- | --- | --- |
@@ -276,7 +276,7 @@ Les 9 points renvoyés à AUD-04 (`IDX-A-08`, `C-42`, `C-48`, `C-52`, `C-54`, `C
 
 ---
 
-# Second tour (remise corrigée be1c8fa4)
+# Second tour (remise corrigée d7c140f0)
 
 Le producteur a corrigé son registre (101 ambiguïtés). J'ai fusionné `formal-v5/aud-05` dans ma branche sans toucher à ses fichiers et relu les corrections contre le texte source (`fced071d`). Le premier tour ci-dessus est inchangé.
 
@@ -330,11 +330,11 @@ Citations : exactes (script et vérification de plusieurs au texte : l. 915, 225
 **Je tranche : écart accepté pour les deux. Mon objection P2-03 est levée sur ces deux points.**
 - `IDX-C-21` : `C-17.1-33` (l. 2690) dit seulement « Les lignes en gras sont celles que la v4 n'avait pas, ou n'avait qu'en partie » : citation exacte. Sans le texte de la v4 (hors périmètre ; AUD-02 compare l'ADR, non le corps du code v4), aucune lecture alternative modélisable ne peut être codée, et aucune obligation ne porte sur ce partage.
 - `IDX-C-27` : le catalogue (introduction, l. 12-13) ne fait intervenir la migration v4 que par le refus des anciens formats et l'absence de repli : vérifié. Les deux mesures de la fenêtre (C-18-28 contre C-21-43) ne sont l'observable d'aucune obligation.
-- Les deux lots sont désormais alignés : AUD-04 corrigé (`f8510f3d`, triage B04b-21 et B04b-27) les écarte aussi. Mon incompatibilité du §6 n'existe plus pour ces deux points. Réserve : la décision repose sur l'absence d'obligation du catalogue concernée ; si une obligation sur la fenêtre de migration était ajoutée, il faudrait rouvrir `IDX-C-27`.
+- Les deux lots sont désormais alignés : AUD-04 corrigé (`6273c9db`, triage B04b-21 et B04b-27) les écarte aussi. Mon incompatibilité du §6 n'existe plus pour ces deux points. Réserve : la décision repose sur l'absence d'obligation du catalogue concernée ; si une obligation sur la fenêtre de migration était ajoutée, il faudrait rouvrir `IDX-C-27`.
 
 ## S5. Frontière avec AUD-04
 
-- **Liens `ct_links`** : 12 liens tirés (graine 20261207) et confrontés au titre de la contradiction dans `conflicts.yaml` (`f8510f3d`) : `AMB-11/CT-02`, `AMB-16/CT-09`, `AMB-21/CT-50`, `AMB-23/CT-06`, `AMB-45/CT-52`, `AMB-49/CT-19`, `AMB-50/CT-30`, `AMB-51/CT-43`, `AMB-89/CT-51`, `AMB-94/CT-34`, `AMB-99/CT-04` pertinents ; `AMB-15/CT-08` : lien faible (l'unité « Gio » et le point de départ des durées sont deux objets, le lien ne tient que par l'origine `IDX-B-06`) : à vérifier, sans conséquence sur les lectures. Le script impose en outre que tout CT que le triage d'AUD-04 rattache à un point retenu ou fusionné figure dans l'entrée.
+- **Liens `ct_links`** : 12 liens tirés (graine 20261207) et confrontés au titre de la contradiction dans `conflicts.yaml` (`6273c9db`) : `AMB-11/CT-02`, `AMB-16/CT-09`, `AMB-21/CT-50`, `AMB-23/CT-06`, `AMB-45/CT-52`, `AMB-49/CT-19`, `AMB-50/CT-30`, `AMB-51/CT-43`, `AMB-89/CT-51`, `AMB-94/CT-34`, `AMB-99/CT-04` pertinents ; `AMB-15/CT-08` : lien faible (l'unité « Gio » et le point de départ des durées sont deux objets, le lien ne tient que par l'origine `IDX-B-06`) : à vérifier, sans conséquence sur les lectures. Le script impose en outre que tout CT que le triage d'AUD-04 rattache à un point retenu ou fusionné figure dans l'entrée.
 - **47 points renvoyés par AUD-04 à AUD-05** : vérifiés par script (47 sur 47 `retenue` ou `fusionnée`, aucun écarté ou renvoyé) ; 8 tirés et relus (`B03-16`, `B03-20`, `B04a-21`, `B04a-27`, `B04b-44`, `B04b-56`, `B04b-59`, `B04b-64`) : l'entrée cible porte bien le sujet. Remarque côté AUD-04 : les notes de `B04b-56`, `B04b-59` (et le passage « AUD-05 les écarte » de sa fin) restent celles de la première remise d'AUD-05 ; AUD-05 retient maintenant ces points (`AMB-99`, `AMB-93`). Texte périmé à corriger côté AUD-04, non côté AUD-05.
 - Classement des écartés et des renvois : plus de point classé de façon incompatible ou non traité.
 

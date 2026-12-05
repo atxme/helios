@@ -1,68 +1,68 @@
 ---
 task: AUD-06
 batch: B09
-repo_sha: f3260fa21a3f2dd9af59a6b76a0cd75c97a32fe9   # tête de la branche docs/verification-formelle-v5 (f3260fa2) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: d87d03dce3c9c3d829bfacaba05d2ee5f27cdfb6   # tête de la branche docs/verification-formelle-v5 (d87d03dc) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: AGENTS.md
-    git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328   # git rev-parse f3260fa2:AGENTS.md ; lu en entier
+    git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328   # git rev-parse d87d03dc:AGENTS.md ; lu en entier
   - path: formal/AGENTS.md
-    git_blob_or_sha256: 987a4eec724226bb032a4fc11082f476d1fcf3c3   # git rev-parse f3260fa2:formal/AGENTS.md ; lu en entier
+    git_blob_or_sha256: 987a4eec724226bb032a4fc11082f476d1fcf3c3   # git rev-parse d87d03dc:formal/AGENTS.md ; lu en entier
   - path: formal/ACCEPTANCE-CRITERIA.md
-    git_blob_or_sha256: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf   # git rev-parse f3260fa2:formal/ACCEPTANCE-CRITERIA.md ; lu en entier
+    git_blob_or_sha256: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf   # git rev-parse d87d03dc:formal/ACCEPTANCE-CRITERIA.md ; lu en entier
   - path: formal/governance/tools-pin/RESULT-HEADER.md
-    git_blob_or_sha256: ce48fa35ea97476d321e939d9a7e5c5d514570b5   # git rev-parse f3260fa2:formal/governance/tools-pin/RESULT-HEADER.md ; lu en entier
+    git_blob_or_sha256: ce48fa35ea97476d321e939d9a7e5c5d514570b5   # git rev-parse d87d03dc:formal/governance/tools-pin/RESULT-HEADER.md ; lu en entier
   - path: formal/governance/checkpoints/ETAT.md
-    git_blob_or_sha256: 9270ad24e3a73d78bd38746e25d300efe25ad26a   # git rev-parse f3260fa2:formal/governance/checkpoints/ETAT.md ; lu en entier
+    git_blob_or_sha256: 9270ad24e3a73d78bd38746e25d300efe25ad26a   # git rev-parse d87d03dc:formal/governance/checkpoints/ETAT.md ; lu en entier
   - path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
-    git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f   # git rev-parse f3260fa2:docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md ; catalogue, lu en entier (376 lignes)
+    git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f   # git rev-parse d87d03dc:docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md ; catalogue, lu en entier (376 lignes)
   - path: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    git_blob_or_sha256: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed   # git rev-parse f3260fa2:docs/specification/NEGOCIATION-DE-CLE-V5.md ; contrat à la baseline fced071d ; lignes 14-235, 470-535, 549-565, 631-800, 900-935, 1037-1135, 1360-1425, 1500-2460, 2477-2511, 2596-2705, 2760-2782, 2806-2812, 2864-2870 et 3003-3012 lues ; reste interrogé par recherche de termes
+    git_blob_or_sha256: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed   # git rev-parse d87d03dc:docs/specification/NEGOCIATION-DE-CLE-V5.md ; contrat à la baseline fced071d ; lignes 14-235, 470-535, 549-565, 631-800, 900-935, 1037-1135, 1360-1425, 1500-2460, 2477-2511, 2596-2705, 2760-2782, 2806-2812, 2864-2870 et 3003-3012 lues ; reste interrogé par recherche de termes
   - path: docs/specification/ROTATION-CERTIFICATS.md
-    git_blob_or_sha256: e14b521aff0cf643fcbfed761ee5e884072e2627   # git rev-parse f3260fa2:docs/specification/ROTATION-CERTIFICATS.md ; lignes 2966-2974, 3744-3760 et 4288-4296 lues après la revue ; reste non lu
+    git_blob_or_sha256: e14b521aff0cf643fcbfed761ee5e884072e2627   # git rev-parse d87d03dc:docs/specification/ROTATION-CERTIFICATS.md ; lignes 2966-2974, 3744-3760 et 4288-4296 lues après la revue ; reste non lu
   - path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
-    git_blob_or_sha256: 8d91986999003a10013a4cf45593d157c5b883a2   # git rev-parse f3260fa2:docs/adr/ADR-005-NEGOCIATION-DE-CLE.md ; lignes 114-121 et 487-491 lues après la revue ; reste non lu
+    git_blob_or_sha256: 8d91986999003a10013a4cf45593d157c5b883a2   # git rev-parse d87d03dc:docs/adr/ADR-005-NEGOCIATION-DE-CLE.md ; lignes 114-121 et 487-491 lues après la revue ; reste non lu
   - path: formal/specification/audit/aud-01/README.md
-    git_blob_or_sha256: 005867d9eef00f448f9930106291fb420f7d7bec   # git rev-parse f3260fa2:formal/specification/audit/aud-01/README.md ; lignes 1-140 lues (§0, §1, début du §4)
+    git_blob_or_sha256: 005867d9eef00f448f9930106291fb420f7d7bec   # git rev-parse d87d03dc:formal/specification/audit/aud-01/README.md ; lignes 1-140 lues (§0, §1, début du §4)
   - path: formal/specification/audit/aud-01/README-11-15.md
-    git_blob_or_sha256: 5971e0154a022081a7ae97fcbfa9895da2fdba9d   # git rev-parse f3260fa2:formal/specification/audit/aud-01/README-11-15.md ; points 5, 19, 28, 31, 35 lus ; reste non lu
+    git_blob_or_sha256: 5971e0154a022081a7ae97fcbfa9895da2fdba9d   # git rev-parse d87d03dc:formal/specification/audit/aud-01/README-11-15.md ; points 5, 19, 28, 31, 35 lus ; reste non lu
   - path: formal/specification/audit/aud-01/README-16-22.md
-    git_blob_or_sha256: a101c852117d8b979a7ee60fe3f9ac040009552d   # git rev-parse f3260fa2:formal/specification/audit/aud-01/README-16-22.md ; points 5, 19, 28, 31, 35, 45, 46 lus ; reste non lu
+    git_blob_or_sha256: a101c852117d8b979a7ee60fe3f9ac040009552d   # git rev-parse d87d03dc:formal/specification/audit/aud-01/README-16-22.md ; points 5, 19, 28, 31, 35, 45, 46 lus ; reste non lu
   - path: formal/specification/audit/aud-01/clauses-00.yaml
-    git_blob_or_sha256: 73b26661bf8297c678d7857e30501ccb662ad108   # git rev-parse f3260fa2:formal/specification/audit/aud-01/clauses-00.yaml ; interrogé par script (identifiants, lignes, citations)
+    git_blob_or_sha256: 73b26661bf8297c678d7857e30501ccb662ad108   # git rev-parse d87d03dc:formal/specification/audit/aud-01/clauses-00.yaml ; interrogé par script (identifiants, lignes, citations)
   - path: formal/specification/audit/aud-01/clauses-01-10.yaml
-    git_blob_or_sha256: 1a749d47d18747066a07e559b6f9fb68facd7a87   # git rev-parse f3260fa2:formal/specification/audit/aud-01/clauses-01-10.yaml ; interrogé par script ; clause C-09.1-03 lue
+    git_blob_or_sha256: 1a749d47d18747066a07e559b6f9fb68facd7a87   # git rev-parse d87d03dc:formal/specification/audit/aud-01/clauses-01-10.yaml ; interrogé par script ; clause C-09.1-03 lue
   - path: formal/specification/audit/aud-01/clauses-11-15.yaml
-    git_blob_or_sha256: 0911d114cdf73e7840f743efa550c9c549aafcf8   # git rev-parse f3260fa2:formal/specification/audit/aud-01/clauses-11-15.yaml ; interrogé par script ; clauses C-11-01 à C-11-03 et C-15.4-03 lues
+    git_blob_or_sha256: 0911d114cdf73e7840f743efa550c9c549aafcf8   # git rev-parse d87d03dc:formal/specification/audit/aud-01/clauses-11-15.yaml ; interrogé par script ; clauses C-11-01 à C-11-03 et C-15.4-03 lues
   - path: formal/specification/audit/aud-01/clauses-16-22.yaml
-    git_blob_or_sha256: 49c9f68efcc2879e4a5db47df6b7d95732f0a744   # git rev-parse f3260fa2:formal/specification/audit/aud-01/clauses-16-22.yaml ; interrogé par script
+    git_blob_or_sha256: 49c9f68efcc2879e4a5db47df6b7d95732f0a744   # git rev-parse d87d03dc:formal/specification/audit/aud-01/clauses-16-22.yaml ; interrogé par script
   - path: formal/specification/audit/aud-02/AUD-02.md
-    git_blob_or_sha256: 96b05e8a51a131ae4f8fecc8ea9203f24f202dde   # git rev-parse f3260fa2:formal/specification/audit/aud-02/AUD-02.md ; lignes 20-233 lues
+    git_blob_or_sha256: 96b05e8a51a131ae4f8fecc8ea9203f24f202dde   # git rev-parse d87d03dc:formal/specification/audit/aud-02/AUD-02.md ; lignes 20-233 lues
   - path: formal/specification/audit/aud-02/decisions.yaml
-    git_blob_or_sha256: 695dfac491bba7841b555e289d8819ad06ec2b3e   # git rev-parse f3260fa2:formal/specification/audit/aud-02/decisions.yaml ; 79 dispositions `unclear` extraites par script et lues par résumé
+    git_blob_or_sha256: 695dfac491bba7841b555e289d8819ad06ec2b3e   # git rev-parse d87d03dc:formal/specification/audit/aud-02/decisions.yaml ; 79 dispositions `unclear` extraites par script et lues par résumé
   - path: formal/specification/audit/aud-03/AUD-03.md
-    git_blob_or_sha256: d5ad4a290bc19fb7d9698d85a8b9f5a92e7b6f05   # git rev-parse f3260fa2:formal/specification/audit/aud-03/AUD-03.md ; lu en entier sauf l'en-tête (lignes 1-39)
+    git_blob_or_sha256: d5ad4a290bc19fb7d9698d85a8b9f5a92e7b6f05   # git rev-parse d87d03dc:formal/specification/audit/aud-03/AUD-03.md ; lu en entier sauf l'en-tête (lignes 1-39)
   - path: formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md
-    git_blob_or_sha256: 1336c9fae8637e3de17441bdc28bbd22fd4e5ca7   # git rev-parse f3260fa2:formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md ; lignes 1-70 lues
+    git_blob_or_sha256: 1336c9fae8637e3de17441bdc28bbd22fd4e5ca7   # git rev-parse d87d03dc:formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md ; lignes 1-70 lues
   - path: formal/specification/audit/aud-07/AUD-07.md
-    git_blob_or_sha256: 3d4796e51aed965359c3e7f20c363319df53df0d   # git rev-parse f3260fa2:formal/specification/audit/aud-07/AUD-07.md ; §1 à §4, §7 et §8 lus
+    git_blob_or_sha256: 3d4796e51aed965359c3e7f20c363319df53df0d   # git rev-parse d87d03dc:formal/specification/audit/aud-07/AUD-07.md ; §1 à §4, §7 et §8 lus
   - path: formal/specification/audit/aud-08/AUD-08-gateway.md
-    git_blob_or_sha256: 750b4a7c1be2d4e98abb8926a8c57afc7e8d75b2   # git rev-parse f3260fa2:formal/specification/audit/aud-08/AUD-08-gateway.md ; §2, §5 à §10 lus
+    git_blob_or_sha256: 750b4a7c1be2d4e98abb8926a8c57afc7e8d75b2   # git rev-parse d87d03dc:formal/specification/audit/aud-08/AUD-08-gateway.md ; §2, §5 à §10 lus
   - path: formal/specification/audit/aud-08/AUD-08-orion.md
-    git_blob_or_sha256: 15abcbc778a3c9b54a13a9a812e8706ee9b97871   # git rev-parse f3260fa2:formal/specification/audit/aud-08/AUD-08-orion.md ; §3, §4, §10 et §11 lus
+    git_blob_or_sha256: 15abcbc778a3c9b54a13a9a812e8706ee9b97871   # git rev-parse d87d03dc:formal/specification/audit/aud-08/AUD-08-orion.md ; §3, §4, §10 et §11 lus
   - path: formal/models/composition/cmp-01/NOTIONS.md
-    git_blob_or_sha256: b49d9cc6396d01cb10e97ae846bfe9e3228f026e   # git rev-parse f3260fa2:formal/models/composition/cmp-01/NOTIONS.md ; lu en entier (90 lignes)
+    git_blob_or_sha256: b49d9cc6396d01cb10e97ae846bfe9e3228f026e   # git rev-parse d87d03dc:formal/models/composition/cmp-01/NOTIONS.md ; lu en entier (90 lignes)
   - path: formal/governance/OPEN-QUESTIONS.md
-    git_blob_or_sha256: f6caff44bee2bbd00a6d24029a8f1e7263231baf   # git rev-parse f3260fa2:formal/governance/OPEN-QUESTIONS.md ; lu en entier
+    git_blob_or_sha256: f6caff44bee2bbd00a6d24029a8f1e7263231baf   # git rev-parse d87d03dc:formal/governance/OPEN-QUESTIONS.md ; lu en entier
   - path: formal/governance/DECISIONS.md
-    git_blob_or_sha256: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7   # git rev-parse f3260fa2:formal/governance/DECISIONS.md ; DEC-10 à DEC-15 lus ; reste interrogé par recherche
+    git_blob_or_sha256: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7   # git rev-parse d87d03dc:formal/governance/DECISIONS.md ; DEC-10 à DEC-15 lus ; reste interrogé par recherche
   - path: formal/TASK-REGISTRY.yaml
-    git_blob_or_sha256: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea   # git rev-parse f3260fa2:formal/TASK-REGISTRY.yaml ; identifiants de tâches et ligne AUD-06 lus
+    git_blob_or_sha256: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea   # git rev-parse d87d03dc:formal/TASK-REGISTRY.yaml ; identifiants de tâches et ligne AUD-06 lus
   - path: formal/specification/audit/aud-04/AUD-04.md
-    git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3   # git rev-parse f8510f3d:formal/specification/audit/aud-04/AUD-04.md ; version corrigée après sa revue (remplace cc603eae) ; §4, §5, §10, §11 et entrées CT-55, CT-56 lus
+    git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3   # git rev-parse 6273c9db:formal/specification/audit/aud-04/AUD-04.md ; version corrigée après sa revue (remplace d7484046) ; §4, §5, §10, §11 et entrées CT-55, CT-56 lus
   - path: formal/specification/audit/aud-05/AUD-05.md
-    git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a   # git rev-parse 9636899a:formal/specification/audit/aud-05/AUD-05.md ; remis, en cours de correction ; §4 (lignes 2802-2868) et §6 (renvois REN-01 à REN-26) lus
+    git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a   # git rev-parse 818f9004:formal/specification/audit/aud-05/AUD-05.md ; remis, en cours de correction ; §4 (lignes 2802-2868) et §6 (renvois REN-01 à REN-26) lus
   - path: formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md
-    git_blob_or_sha256: d669198f82ab2c66a30123860f05ad9da48b5a4f   # git rev-parse cfde001c:formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md ; revue de la première remise (876aab33), lue en entier ; non modifiée
+    git_blob_or_sha256: d669198f82ab2c66a30123860f05ad9da48b5a4f   # git rev-parse 1d477fd9:formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md ; revue de la première remise (73849a05), lue en entier ; non modifiée
 tool:
   - name: python3 + PyYAML
     version: "3.12.3 / 6.0.1"
@@ -74,10 +74,10 @@ verdict: ouverte
 limits: >-
   Registre d'exigences inférées, corrigé après la revue indépendante (accepté sous corrections) ; les corrections ne sont pas re-vérifiées par le relecteur et les objections P1 ne sont levées ni par un second relecteur ni par l'auteur seul (DEC-13).
   Le contrôle mécanique garantit identifiants, énumérations, citations littérales, bornes de lignes, rendu et décomptes, pas la nécessité d'une exigence ni l'exhaustivité du relevé.
-  Le contrat (3145 lignes) n'a pas été relu en entier ; ROTATION-CERTIFICATS.md (lignes 2966-2974, 3744-3760, 4288-4296), l'ADR-005 (lignes 114-121, 487-491), AUD-04 (f8510f3d) et AUD-05 (9636899a) ne sont lus que par sections ; ADR-006 à ADR-008, TESTING.md, le Rust et les modèles formels ne sont pas lus.
+  Le contrat (3145 lignes) n'a pas été relu en entier ; ROTATION-CERTIFICATS.md (lignes 2966-2974, 3744-3760, 4288-4296), l'ADR-005 (lignes 114-121, 487-491), AUD-04 (6273c9db) et AUD-05 (818f9004) ne sont lus que par sections ; ADR-006 à ADR-008, TESTING.md, le Rust et les modèles formels ne sont pas lus.
   Aucun comportement de WireGuard, de QUIC, de TLS, du noyau, de WireGuard-NT, du TPM ni de DPAPI n'a été observé : les entrées vérifiables par mesure sur cible restent ouvertes. AUD-04 et AUD-05 sont en cours de correction. Aucune adoption n'est arbitrée (AUD-GATE).
   Reprise possible : seconde relecture des objections P1, arbitrage de chaque entrée à AUD-GATE, mesures EXP-01 à EXP-12.
-reviewer: relecteur indépendant de B09 (Claude Sonnet 5.5), distinct du producteur ; revue REVIEW-B09-AUD-06.md à cfde001c (accepté sous corrections) ; objections P1 non levées par un second relecteur
+reviewer: relecteur indépendant de B09 (Claude Sonnet 5.5), distinct du producteur ; revue REVIEW-B09-AUD-06.md à 1d477fd9 (accepté sous corrections) ; objections P1 non levées par un second relecteur
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -85,14 +85,14 @@ artifacts: n/a (aucun artefact hors Git)
 
 Fichiers : `implicit.yaml` (les 33 entrées, lisibles par machine), `check_implicit.py` (contrôle), `render_aud06.py` (rendu de ce fichier), ce fichier. Sources lues à la baseline `fced071d` ; lignes du contrat (3145 lignes) et identifiants `C-…` de l'index AUD-01. **Ce registre ne décide rien** : le coordinateur arbitre l'adoption de chaque entrée au jalon AUD-GATE. Ce fichier est rendu depuis `implicit.yaml` par `render_aud06.py` ; `check_implicit.py` exige que le rendu soit identique octet pour octet.
 
-**Statut de revue.** Corrigé après la revue indépendante `REVIEW-B09-AUD-06.md` (`cfde001c` : accepté sous corrections, 0 P0, 3 P1, 12 P2, 8 P3, 6 exigences manquantes). Chaque constat est traité au §10 (fait, partiel ou contesté). Les corrections ne sont pas re-vérifiées par le relecteur ; les trois objections P1 sont levées par leur auteur seulement et restent soumises à `DEC-13`.
+**Statut de revue.** Corrigé après la revue indépendante `REVIEW-B09-AUD-06.md` (`1d477fd9` : accepté sous corrections, 0 P0, 3 P1, 12 P2, 8 P3, 6 exigences manquantes). Chaque constat est traité au §10 (fait, partiel ou contesté). Les corrections ne sont pas re-vérifiées par le relecteur ; les trois objections P1 sont levées par leur auteur seulement et restent soumises à `DEC-13`.
 
 ## 0. À retenir
 
 - 33 exigences implicites : 4 `nécessaire`, 22 `plausible`, 7 `à confirmer`. Les statuts mesurent la **nécessité** ; un second axe, `vérifiable par`, dit comment on la clôt (lecture, modèle, mesure sur cible, décision). Les deux axes ne sont plus confondus (revue P2-6).
 - Les 4 `nécessaire` (IMP-01, IMP-02, IMP-13, IMP-14) portent sur la preuve de handshake d'`ETAT-03`, la persistance du plancher et l'ordonnancement des écritures backend ; chacune a un scénario concret que le texte n'exclut pas. IMP-04 est repassée `à confirmer` : sa fausseté suppose un adversaire (TLS, ML-DSA et PSK statique) que le catalogue ne nomme pas.
 - Retirées du registre après la revue : IMP-07 (écrite comme critère conditionnel), IMP-18 (liste fermée écrite, bascule de gateway par redémarrage) et IMP-22 (l'erreur d'horloge est écrite comme erreur d'exploitation). Ajoutées : IMP-30 à IMP-36 (écrivain unique du plan de données, contrat de persistance du plancher, écrasement du PSK au démarrage, duplication d'état du DRBG, piles QUIC et TLS, connaissance des clés retirées).
-- Les renvois sont traités sur les versions corrigées : AUD-04 à `f8510f3d` (RN-15 à RN-19, 8 points) et AUD-05 à `9636899a` (REN-20 à REN-26, 2 points, plus IDX-C-28 et IDX-C-46) (§5).
+- Les renvois sont traités sur les versions corrigées : AUD-04 à `6273c9db` (RN-15 à RN-19, 8 points) et AUD-05 à `818f9004` (REN-20 à REN-26, 2 points, plus IDX-C-28 et IDX-C-46) (§5).
 - Les entrées dont la substance est déjà une `HYP-xx` sont écartées (§4). Les recouvrements restants sont tous partiels, sauf IMP-16 et IMP-17, qui recouvrent entièrement `Q-07` et sont présentées comme points de décision.
 
 ## 1. Méthode
@@ -801,9 +801,9 @@ Chaque citation donne l'identifiant de clause de l'index AUD-01, le fichier, les
 
 ## 5. Traitement des renvois d'AUD-04 et d'AUD-05
 
-### 5.1 AUD-04, version corrigée `f8510f3d`
+### 5.1 AUD-04, version corrigée `6273c9db`
 
-Source : `AUD-04.md` à `f8510f3d` (corrigé après sa revue ; ses renvois vers AUD-06 sont RN-15 à RN-19 et 8 points de l'index, au lieu de 8 et 15 à la première version `cc603eae`). La liste des identifiants attendus est consignée dans `implicit.yaml` (`sources.aud04`) ; `check_implicit.py` ne lit pas Git pour AUD-04, dont la version n'est pas un ancêtre de cette branche. AUD-04 a accepté les motifs d'écart de la première version et retiré RN-20, RN-22, RN-24 et RN-25 de ses renvois.
+Source : `AUD-04.md` à `6273c9db` (corrigé après sa revue ; ses renvois vers AUD-06 sont RN-15 à RN-19 et 8 points de l'index, au lieu de 8 et 15 à la première version `d7484046`). La liste des identifiants attendus est consignée dans `implicit.yaml` (`sources.aud04`) ; `check_implicit.py` ne lit pas Git pour AUD-04, dont la version n'est pas un ancêtre de cette branche. AUD-04 a accepté les motifs d'écart de la première version et retiré RN-20, RN-22, RN-24 et RN-25 de ses renvois.
 
 | Renvoi | Disposition | Cible | Motif |
 | --- | --- | --- | --- |
@@ -811,7 +811,7 @@ Source : `AUD-04.md` à `f8510f3d` (corrigé après sa revue ; ses renvois vers 
 | RN-16 | retenu | IMP-25 | Comptage d'une tentative refusée dans le repos (ancien RN-23). |
 | RN-17 | retenu | IMP-27 | Comportement sans TPM (ancien RN-26) ; reformulé en effectivité du composant. |
 | RN-18 | fusionné | IMP-06 | Keep-alive posé par la gateway : écrit, non porté (AUD-03 lacune 1) ; seul son présupposé sur WireGuard est implicite (ancien RN-27). |
-| RN-19 | écarté | DIS-27 | Code public d'un dépassement de limite du §4.5 : aucune propriété n'en dépend (nouveau renvoi, version f8510f3d). |
+| RN-19 | écarté | DIS-27 | Code public d'un dépassement de limite du §4.5 : aucune propriété n'en dépend (nouveau renvoi, version 6273c9db). |
 | B03-10 | retenu | IMP-23 | Marge idle timeout et délai de confirmation. |
 | B03-15 | fusionné | IMP-21 | Même objet que RN-15. |
 | B04a-25 | écarté | DIS-19 | Critère V1 non mesuré : écrit comme limite conditionnelle ; ancienne IMP-07 retirée après la revue (P2-11). |
@@ -823,9 +823,9 @@ Source : `AUD-04.md` à `f8510f3d` (corrigé après sa revue ; ses renvois vers 
 
 Bilan : 8 retenus, 3 fusionnés, 2 écartés. Correspondance avec la première version : RN-15 = RN-21, RN-16 = RN-23, RN-17 = RN-26, RN-18 = RN-27 ; RN-19 est nouveau (code des dépassements de limite : écarté, DIS-27). L'ordre de la révocation (§8 de la première version) est devenu CT-55 d'AUD-04.
 
-### 5.2 AUD-05, version `9636899a`
+### 5.2 AUD-05, version `818f9004`
 
-Source : `AUD-05.md` à `9636899a` (remis, en cours de correction), section « Renvois vers AUD-04 et AUD-06 » : 7 renvois (REN-20 à REN-26) et 2 points de l'index renvoyés (`renvoyée-AUD-06`), plus IDX-C-28 et IDX-C-46, qu'AUD-04 renvoyait à AUD-06 et qu'AUD-05 écarte. Identifiants consignés dans `implicit.yaml` (`sources.aud05`).
+Source : `AUD-05.md` à `818f9004` (remis, en cours de correction), section « Renvois vers AUD-04 et AUD-06 » : 7 renvois (REN-20 à REN-26) et 2 points de l'index renvoyés (`renvoyée-AUD-06`), plus IDX-C-28 et IDX-C-46, qu'AUD-04 renvoyait à AUD-06 et qu'AUD-05 écarte. Identifiants consignés dans `implicit.yaml` (`sources.aud05`).
 
 | Renvoi | Disposition | Cible | Motif |
 | --- | --- | --- | --- |
@@ -1005,7 +1005,7 @@ review findings: 29 (fait 27, partiel 2, contesté 0)
 
 ## 10. Corrections après revue
 
-Une ligne par constat de `REVIEW-B09-AUD-06.md` (`cfde001c`). `fait` : corrigé ; `partiel` : corrigé en partie, le reste contesté ; `contesté` : non suivi, avec la preuve dans le texte source. Avant toute correction, le texte source a été rouvert : contrat (l. 1620-1650, 1820, 2616, 2122-2124, 2509-2510, 2769-2773), `ROTATION-CERTIFICATS.md` (l. 2971, 3756-3757, 4293), ADR-005 (l. 118-120, 490).
+Une ligne par constat de `REVIEW-B09-AUD-06.md` (`1d477fd9`). `fait` : corrigé ; `partiel` : corrigé en partie, le reste contesté ; `contesté` : non suivi, avec la preuve dans le texte source. Avant toute correction, le texte source a été rouvert : contrat (l. 1620-1650, 1820, 2616, 2122-2124, 2509-2510, 2769-2773), `ROTATION-CERTIFICATS.md` (l. 2971, 3756-3757, 4293), ADR-005 (l. 118-120, 490).
 
 | Constat | Décision | Entrées touchées | Détail |
 | --- | --- | --- | --- |
@@ -1029,7 +1029,7 @@ Une ligne par constat de `REVIEW-B09-AUD-06.md` (`cfde001c`). `fait` : corrigé 
 | P3-3 | fait | IMP-25 | La part écrite (budget rendu par un handshake réussi, espacement de 11 s) est séparée ; le scénario ne concerne que les reprises hors boucle automatique. |
 | P3-4 | fait | IMP-05 | Énoncé réduit à l'absence d'effet de bord d'une écriture backend sur un autre pair ; invariant mémoire-backend retiré ; dépendance à IDE-02 retirée. |
 | P3-5 | fait | DIS-08 | Contrat §18 l. 2769-2773 rouvert : les deux options et l'ordre (vérifie, remplace atomiquement, synchronise le répertoire) y sont écrits ; `ROTATION-CERTIFICATS.md` ne les mentionne pas. Motif corrigé en `written`. |
-| P3-6 | fait | §5 | Renvois d'AUD-04 repris sur `f8510f3d` (RN-15 à RN-19 et 8 points) ; RN-19 traité (DIS-27). |
+| P3-6 | fait | §5 | Renvois d'AUD-04 repris sur `6273c9db` (RN-15 à RN-19 et 8 points) ; RN-19 traité (DIS-27). |
 | P3-7 | fait | §7, IMP-03 | Redondances du rendu supprimées ; IMP-03 ajoutée aux candidats de `H-ETAT03`. |
 | P3-8 | fait | render_aud06.py, check_implicit.py | Générateur versionné ; le script re-rend `AUD-06.md` et exige l'égalité octet pour octet ; lecture de Git pour AUD-04 supprimée au profit des listes consignées dans le YAML avec le SHA d'origine. |
 | M-1 | fait | IMP-30 | Écrivain unique du plan de données et de network.toml ; l. 1554-1559 et 2868-2869 rouvertes. |
@@ -1050,7 +1050,7 @@ Les 84 citations ont été vérifiées mécaniquement (citation littérale sur l
 - **Corrections non re-vérifiées.** Le relecteur n'a pas rouvert les corrections ; les objections P1 (IMP-04, IMP-15, IMP-18) sont levées par l'auteur seul, ce qui ne suffit pas à `DEC-13`.
 - **Contrat partiellement relu.** §1, §2, §5, §7.1 à §7.2, §8, §10.1, §15.2 (corps), §15.3, §17 à §22 sont interrogés par l'index et par recherche de termes ; d'autres clauses écrites peuvent rendre une entrée non implicite.
 - **Rien n'est observé.** Aucun comportement de WireGuard, de QUIC, de TLS, du TPM ni de DPAPI n'a été mesuré ; les entrées vérifiables par mesure sur cible attendent `EXP-01` à `EXP-12`. Le Rust est cité d'après AUD-08, lui-même établi par lecture.
-- **Textes lus par sections.** `ROTATION-CERTIFICATS.md`, ADR-005, AUD-04 (`f8510f3d`) et AUD-05 (`9636899a`) ; ADR-006 à ADR-008, `TESTING.md` et les modèles formels ne sont pas lus. Les présupposés propres à la rotation sont ceux d'AUD-07.
+- **Textes lus par sections.** `ROTATION-CERTIFICATS.md`, ADR-005, AUD-04 (`6273c9db`) et AUD-05 (`818f9004`) ; ADR-006 à ADR-008, `TESTING.md` et les modèles formels ne sont pas lus. Les présupposés propres à la rotation sont ceux d'AUD-07.
 - **AUD-04 et AUD-05 en évolution.** Une nouvelle correction de leurs renvois modifierait le §5.
 - **Pas d'arbitrage.** Aucune entrée n'est adoptée ni rejetée ; `AUD-GATE` décide. `nécessaire` signifie que la propriété est fausse dans le modèle sans l'exigence, pas que le contrat doit être amendé.
 
