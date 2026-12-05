@@ -134,6 +134,10 @@ if sorted(cat_hyp) != [f"HYP-{i:02d}" for i in range(1, 21)]:
 hyps = {h["id"]: h for h in doc["hypotheses"]}
 cands = {c["id"]: c for c in doc["candidates"]}
 hetat = {e["id"]: e for e in doc["h_etat03"]}
+cat_et03 = ""
+for _l in (baseline_lines(CATALOGUE) or []):
+    if _l.startswith("| ETAT-03 |"):
+        cat_et03 = [c.strip() for c in _l.strip().strip("|").split("|")][1]
 for coll, what in ((doc["hypotheses"], "hypothèses"), (doc["candidates"], "candidates"), (doc["h_etat03"], "H-ETAT03")):
     ids = [x["id"] for x in coll]
     if len(ids) != len(set(ids)):
@@ -170,16 +174,36 @@ def check_facets(facets, where):
                 err(f"{where} : source {s['cmp01']} de niveau {s['level']} sans mention « source à lire »")
 
 
-def check_circ(c, where):
+def check_circ(c, where, obls=None):
     need(c, ["verdict", "argument"], f"{where} circularité")
-    if c.get("verdict") not in CIRC:
-        err(f"{where} : verdict de circularité inconnu {c.get('verdict')}")
+    v = c.get("verdict")
+    if v not in CIRC:
+        err(f"{where} : verdict de circularité inconnu {v}")
     if len(c.get("argument", "")) < 60:
         err(f"{where} : argument de circularité trop court")
-    if c.get("verdict") == "partielle_a_borner" and "orne" not in c.get("argument", ""):
-        err(f"{where} : « partielle_a_borner » sans borne écrite")
-    if c.get("verdict") == "circulaire_refusee" and "efus" not in c.get("argument", ""):
-        err(f"{where} : « circulaire_refusee » sans mention du refus")
+    ids = set(re.findall(r"\b[A-Z]{3,4}-\d\d\b", c.get("argument", "")))
+    if v != "non_hypothese_renvoyee" and obls is not None and not (ids & set(obls)):
+        err(f"{where} : l'argument de circularité ne nomme aucune des obligations de l'entrée ({sorted(obls)[:6]}...)")
+    if v == "partielle_a_borner":
+        bd = c.get("bound", "")
+        if len(bd) < 40 or not (set(re.findall(r"\b[A-Z]{3,4}-\d\d\b", bd)) | set(re.findall(r"\b(?:CAP|HYP|HC|NV)-\d+\b|\bCAP-[A-Z]+-\d+\b", bd))):
+            err(f"{where} : « partielle_a_borner » sans borne écrite exploitable (champ bound)")
+    elif "bound" in c:
+        err(f"{where} : champ bound réservé à partielle_a_borner")
+    if v == "circulaire_refusee":
+        rf = c.get("refusal")
+        if not rf:
+            err(f"{where} : refusée sans bloc refusal (obligation équivalente)")
+        else:
+            need(rf, ["obligation", "equivalent_part", "obligation_source", "reclassification_rule"], f"{where} refusal")
+            if rf.get("obligation") not in OBLIGATIONS:
+                err(f"{where} : refusal.obligation inconnue")
+            check_src(rf.get("obligation_source"), where)
+            sq = sources.get(rf.get("obligation_source"), {}).get("quote", "")
+            if rf.get("obligation") and not sq.startswith(f"| {rf['obligation']} |"):
+                err(f"{where} : la source du refus n'est pas la ligne de {rf.get('obligation')}")
+    elif "refusal" in c and "reclassification_motif" not in c:
+        err(f"{where} : verdict {v} avec un bloc de refus et sans reclassification_motif : hypothèse refusée reclassée sans motif")
 
 
 # ---------------------------------------------------------------- HYP-01..20
@@ -221,7 +245,9 @@ for i in range(1, 21):
         weakest = min((f["state"] for f in j["facets"]), key=lambda s: ORDER.index(s) if s in ORDER else 99)
         if j["state"] != weakest:
             err(f"{hid} : état {j['state']} différent de la facette la moins justifiée ({weakest})")
-    check_circ(h["circularity"], hid)
+    check_circ(h["circularity"], hid, [o for o in h["used_by_obligations"]] if len(h["used_by_obligations"]) < 51 else None)
+    if h["circularity"]["verdict"] == "non_hypothese_renvoyee" and not h.get("dependency_kind"):
+        err(f"{hid} : renvoyée sans dependency_kind (la liste d'obligations n'est pas une dépendance)")
     for o in h["used_by_obligations"]:
         if o not in OBLIGATIONS:
             err(f"{hid} : obligation inconnue {o}")
@@ -259,7 +285,7 @@ for cid, c in cands.items():
         err(f"{cid} : état proposé inconnu {c['proposed_state']}")
     if c.get("status") != "proposition" or c.get("added_to_catalogue") is not False:
         err(f"{cid} : doit rester une proposition hors catalogue")
-    check_circ(c["circularity"], cid)
+    check_circ(c["circularity"], cid, c["obligations"])
     for o in c["obligations"]:
         if o not in OBLIGATIONS:
             err(f"{cid} : obligation inconnue {o}")
@@ -277,6 +303,14 @@ for cid, c in cands.items():
             err(f"{cid} : backend inconnu {b}")
     if c["circularity"]["verdict"] == "circulaire_refusee" and "enonce" in c:
         err(f"{cid} : refusée mais conservée comme hypothèse")
+if "HC-09" in cands:
+    st = cands["HC-09"]["statement"]
+    if "CAP-STO-03" not in st or "network.toml" not in st or "rechargement" not in st:
+        err("HC-09 : doit laisser l'édition de network.toml, le rechargement et l'abaissement local dans le modèle (CAP-STO-03)")
+    if cands["HC-09"]["circularity"]["verdict"] != "partielle_a_borner":
+        err("HC-09 : verdict de circularité attendu partielle_a_borner avec la borne CAP-STO-03")
+if "HC-03" in cands and "DEC-13" not in (cands["HC-03"]["without_it"] + cands["HC-03"]["why_needed"]):
+    err("HC-03 : la réserve de DEC-13 (revue spécialisée) manque")
 origins = " ".join(" ".join(c["origin"]) for c in cands.values())
 for g in sorted(GAPS):
     if not re.search(rf"\b{g}\b", origins):
@@ -309,7 +343,7 @@ want = {f"H-ETAT03-{b}-{m}" for b in ("linux", "wgnt") for m in ("ml_kem", "stat
 if set(hetat) != want:
     err(f"fiches H-ETAT03 attendues {sorted(want)}, trouvées {sorted(hetat)}")
 for hid, e in hetat.items():
-    need(e, ["backend", "mode", "content", "exact_claim", "established_what", "non_equivalence", "removal_test", "measure_required",
+    need(e, ["backend", "mode", "content", "exact_claim", "states_what", "non_equivalence", "removal_test", "measure_required",
              "inherited_by", "depends_on_hyp", "imports"], hid)
     if e.get("discharged") is not False:
         err(f"{hid} : une fiche H-ETAT03 ne peut jamais être déchargée sans mesure sur cible")
@@ -325,6 +359,30 @@ for hid, e in hetat.items():
     if len(ne.get("arguments", [])) < 3:
         err(f"{hid} : argument de non-équivalence insuffisant")
     need(e["removal_test"], ["expectation", "status"], f"{hid} test de retrait")
+    if len(e["removal_test"].get("expectation", "")) < 80 or "ETAT-03" not in e["removal_test"].get("expectation", ""):
+        err(f"{hid} : test de retrait vide ou sans lien avec ETAT-03")
+    ob_src = e.get("obligation_statement_source")
+    check_src(ob_src, hid)
+    ob_txt = sources.get(ob_src, {}).get("quote", "")
+    cellET = cat_et03 if "cat_et03" in globals() else ""
+    if len(ne.get("statement", "")) < 80 or ne["statement"].strip() == cellET.strip():
+        err(f"{hid} : énoncé de non-équivalence absent ou identique à l'énoncé de l'obligation")
+    if cellET and (cellET[:60] in " ".join(ne.get("arguments", [])) and len(cellET) > 60 and ne["statement"].count(cellET[:60]) > 1):
+        err(f"{hid} : l'argument de non-équivalence recopie l'obligation")
+    if not any("ETAT-03" in a_ for a_ in ne.get("arguments", [])) or not any("H-ETAT03" in a_ for a_ in ne.get("arguments", [])):
+        err(f"{hid} : les arguments de non-équivalence doivent nommer ETAT-03 et H-ETAT03")
+    for a_ in ne.get("arguments", []):
+        if len(a_) < 40:
+            err(f"{hid} : argument de non-équivalence trop court")
+    if not e.get("states_what") or "established_what" in e:
+        err(f"{hid} : champ states_what (« énonce ») requis, established_what interdit")
+    if not e.get("identical_content_note") or not e.get("imp01_nature"):
+        err(f"{hid} : notes du relecteur (contenu identique par backend, nature d'IMP-01) absentes")
+    if e["mode"] == "ml_kem" and "réfuter" not in e["imp01_nature"]:
+        err(f"{hid} : IMP-01 doit être dite propriété de course que la mesure peut réfuter mais pas établir")
+    ra = e.get("reviewer_approval", {})
+    if ra.get("decision") != "approuvé sous condition" or len(ra.get("conditions", [])) < 4:
+        err(f"{hid} : approbation du relecteur absente ou sans conditions")
     mr = e["measure_required"]
     need(mr, ["items", "protocols", "status"], f"{hid} mesure")
     if mr.get("available") is not False:
@@ -338,6 +396,10 @@ for hid, e in hetat.items():
     for t in e["inherited_by"]:
         if t not in TASKS:
             err(f"{hid} : lot inconnu {t}")
+for m_ in ("ml_kem", "static_psk"):
+    a_, b_ = hetat.get(f"H-ETAT03-linux-{m_}"), hetat.get(f"H-ETAT03-wgnt-{m_}")
+    if a_ and b_ and [c["text"] for c in a_["content"]] != [c["text"] for c in b_["content"]]:
+        err(f"H-ETAT03 {m_} : contenus linux et wgnt différents sans source propre à WireGuard-NT")
 if re.search(r"discharged:\s*true", raw, re.I):
     err("une fiche est marquée déchargée")
 if hetat.get("H-ETAT03-linux-static_psk") and "IMP-01" in {c["part"] for c in hetat["H-ETAT03-linux-static_psk"]["content"]}:
@@ -437,8 +499,31 @@ if (byc.get("exigence", 0) != cnt["carry_requirement_absent_from_contract"]
     err(f"amb_89 : décompte incohérent avec l'échantillon {byc}")
 op = a89["opinion"]
 need(op, ["recommendation", "L1", "L2", "L3", "conditions", "status"], "amb_89 avis")
-if "approbation" not in op.get("status", "") or "proposition" not in op.get("status", ""):
-    err("amb_89 : l'avis doit se présenter comme proposition soumise à approbation")
+if "approuv" not in op.get("status", ""):
+    err("amb_89 : l'avis doit inscrire l'approbation du relecteur")
+conds = {c["id"] for c in op.get("conditions", [])}
+for k in range(1, 8):
+    if f"L1-{k}" not in conds:
+        err(f"amb_89 : condition L1-{k} absente")
+l11 = next((c["text"] for c in op.get("conditions", []) if c["id"] == "L1-1"), "")
+for need_id in ("A-V4-104", "A-V4-133", "A-V4-134"):
+    if need_id not in l11:
+        err(f"amb_89 : L1-1 doit inclure {need_id}")
+if "A-AM1-49" not in a89.get("scope_excludes", []):
+    err("amb_89 : A-AM1-49 doit sortir du champ de L1 (L1-5)")
+if a89.get("what_l1_loses") is None or len(a89["what_l1_loses"]) < 4:
+    err("amb_89 : ce que L1 fait perdre n'est pas dit")
+rs = a89.get("reviewer_sample", [])
+if len(rs) != 8:
+    err("amb_89 : les 8 dispositions du relecteur doivent figurer")
+for r_ in rs:
+    d_ = DECISIONS.get(r_["id"])
+    if d_ is None or d_["status_v5"] != "unclear" or d_["relation"] != r_["relation"]:
+        err(f"amb_89 : disposition du relecteur {r_['id']} incohérente avec AUD-02")
+if "approuv" not in a89.get("status", ""):
+    err("amb_89 : l'approbation du relecteur n'est pas inscrite")
+if not doc.get("reviewer_approvals") or len(doc["reviewer_approvals"]) < 5:
+    err("reviewer_approvals : approbations de AMB-89 et des quatre fiches H-ETAT03 requises")
 unclear_all = [d for d in DECISIONS.values() if d["status_v5"] == "unclear"]
 if len(unclear_all) != 79:
     err(f"AUD-02 : {len(unclear_all)} dispositions unclear au lieu de 79")
@@ -481,6 +566,37 @@ for pat in ("TO" + "DO", "FIX" + "ME", "T" + "BD"):
     if re.search(rf"\b{pat}\b", raw):
         err(f"marqueur interdit {pat}")
 
+# ---------------------------------------------------------------- .md contre YAML
+md = (HERE / "SPEC-HYPOTHESES.md").read_text(encoding="utf-8")
+for must in ("## Approbations du relecteur (DEC-13)", "## Corrections après revue B12", "Désaccords et points ouverts", "Propositions soumises à l'approbation du relecteur"):
+    if must not in md:
+        err(f"SPEC-HYPOTHESES.md : section absente « {must} »")
+if "Ce qu'elle établit" in md:
+    err("SPEC-HYPOTHESES.md : colonne « Ce qu'elle établit » à renommer « Ce qu'elle énonce »")
+if "Ce qu'elle énonce" not in md:
+    err("SPEC-HYPOTHESES.md : colonne « Ce qu'elle énonce » absente")
+for x in list(cands) + list(hetat):
+    if x not in md:
+        err(f"SPEC-HYPOTHESES.md : {x} absent")
+mdh = {}
+for m_ in re.finditer(r"^\| (HYP-\d\d) \| .* \| ([^|]+) \| ([a-z_]+) \|$", md, re.M):
+    mdh[m_.group(1)] = (m_.group(2).strip(), m_.group(3))
+for hid, h in hyps.items():
+    if mdh.get(hid) != (h["justification"]["state"], h["circularity"]["verdict"]):
+        err(f"SPEC-HYPOTHESES.md : état ou circularité de {hid} différent du YAML ({mdh.get(hid)})")
+sc_ = doc["summary_counts"]
+calc = {}
+for x in list(hyps.values()) + list(cands.values()):
+    calc[x["circularity"]["verdict"]] = calc.get(x["circularity"]["verdict"], 0) + 1
+if sc_["circularity"] != calc:
+    err("summary_counts.circularity différent du calcul")
+calc_s = {}
+for h in hyps.values():
+    if h["circularity"]["verdict"] != "non_hypothese_renvoyee":
+        calc_s[h["justification"]["state"]] = calc_s.get(h["justification"]["state"], 0) + 1
+if sc_.get("states_excluding_renvoyees") != calc_s:
+    err("summary_counts.states_excluding_renvoyees différent du calcul")
+
 # ---------------------------------------------------------------- bilan
 circ = {}
 for x in list(hyps.values()) + list(cands.values()):
@@ -491,6 +607,7 @@ for h in hyps.values():
 print(f"hypothèses: {len(hyps)}  candidates: {len(cands)}  fiches H-ETAT03: {len(hetat)}  sources: {len(sources)}")
 print(f"états des 20 HYP: {states}")
 print(f"circularité (HYP + HC): {circ}")
+print(f"états des HYP hors renvoyées (HYP-07, HYP-17): {calc_s}")
 print(f"arêtes hypothèse vers hypothèse: {len(declared)}  échantillon AMB-89: {len(samp)}")
 print(f"IMP orientées vers SPEC-HYPOTHESES: {to_hyp}")
 print(f"ambiguïtés adressées à SPEC-HYPOTHESES: {addressed} ; traitées: {sorted(treated)}")

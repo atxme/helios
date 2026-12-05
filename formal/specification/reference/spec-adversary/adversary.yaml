@@ -17,6 +17,16 @@ vocabulary:
     export: le secret est connu de l'adversaire
     usage_only: l'adversaire peut utiliser la clé via un hôte ou une interface qui la protège de l'export (catalogue l.79-81)
   modes: [ml_kem, static_psk, both]
+  owners:
+  - client visé
+  - gateway visée
+  - pair visé
+  - second pair admis
+  - domaine ou opérateur
+  - hôte visé
+  men_status_criterion: '`ambigu` si, et seulement si, le texte du scénario laisse (a) un acteur adversaire non nommé dont les lectures donnent au moins deux profils
+    non comparables par inclusion (`acteur_non_nomme`), ou (b) un observable, une horloge ou un horizon non défini, rattaché à une ambiguïté du registre (`observable_non_defini`).
+    Une consigne de variation (« faire varier… ») n''est pas une ambiguïté. Sinon `couvert`. Un scénario dont les lectures sont comparables par inclusion est `couvert`.'
   capability_kinds:
     capacity: capacité adverse
     disclosure: divulgation de secret
@@ -28,7 +38,7 @@ vocabulary:
     precision: profil précisant une ligne ou une règle du catalogue
     lecture: profil de lecture du producteur
     contrat: profil de délimitation tiré du contrat
-    proposé: profil proposé par AUD-GATE, non admis
+    admis: profil proposé par AUD-GATE, admis sous conditions par le relecteur B12 (DEC-13)
 sources:
 - id: S-001
   file: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -338,524 +348,750 @@ sources:
   quote: Il ne renouvelle pas un PSK sans interrompre brièvement le trafic
 - id: S-052
   file: docs/specification/NEGOCIATION-DE-CLE-V5.md
-  clause: C-17.3-09
-  lines: [2723, 2723]
+  clause: C-17.3-07
+  lines: [2721, 2721]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-  quote: '- Il ne protège pas un poste compromis sous le compte de l''utilisateur.'
+  quote: Il ne révoque pas par CRL ni OCSP ; retirer un accès se fait par
 - id: S-053
   file: docs/specification/NEGOCIATION-DE-CLE-V5.md
   clause: C-17.3-09
   lines: [2723, 2723]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-  quote: Il ne protège pas un poste compromis sous le compte de l'utilisateur.
+  quote: '- Il ne protège pas un poste compromis sous le compte de l''utilisateur.'
 - id: S-054
+  file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  clause: C-17.3-09
+  lines: [2723, 2723]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Il ne protège pas un poste compromis sous le compte de l'utilisateur.
+- id: S-055
   file: docs/specification/NEGOCIATION-DE-CLE-V5.md
   clause: C-17.3-11
   lines: [2725, 2725]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: Il ne rend pas tous les chemins de rejet strictement constants en temps ; il
-- id: S-055
+- id: S-056
   file: docs/specification/NEGOCIATION-DE-CLE-V5.md
   clause: C-21-46
   lines: [3088, 3088]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '**La confiance initiale exige encore un humain.** La CA est épinglée lors de'
-- id: S-056
+- id: S-057
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [2741, 2741]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: Si la clé privée `CA-PQ` actuelle est compromise, sa signature ne prouve plus
-- id: S-057
+- id: S-058
   file: docs/specification/ROTATION-CERTIFICATS.md
   lines: [4335, 4335]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: un attaquant qui contrôle la machine peut retenir à la fois statut et objet de
-- id: S-058
+- id: S-059
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [32, 32]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: L'état visible par la v5 peut changer à des instants différents sur les deux bouts.
+- id: S-060
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [34, 34]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: Distinguer au minimum un client honnête, un second pair admis, une identité non
-- id: S-059
+- id: S-061
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [45, 45]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '- **Observateur passif.** Enregistre le WAN, les sessions WireGuard et les'
-- id: S-060
+- id: S-062
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [46, 46]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  fichiers publics auxquels il a accès. Les adresses, tailles, temps et'
-- id: S-061
+- id: S-063
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [47, 47]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  fermetures restent des observations distinctes des contenus protégés.'
-- id: S-062
+- id: S-064
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [48, 48]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  Considérer séparément un observateur disposant après coup des transcriptions'
-- id: S-063
+- id: S-065
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [49, 49]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  applicatives en clair.'
-- id: S-064
+- id: S-066
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [50, 50]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '- **Adversaire réseau actif.** Contrôle la livraison, avec suppression,'
-- id: S-065
+- id: S-067
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [51, 51]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: duplication, retard, réordonnancement, partition et redirection. Il peut
-- id: S-066
+- id: S-068
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [52, 52]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: injecter des entrées sur les surfaces accessibles, ouvrir des sessions sur
+- id: S-069
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [53, 53]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: plusieurs gateways et présenter une source UDP non validée. Avec QUIC/mTLS
-- id: S-067
+- id: S-070
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [55, 55]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: authentifiées sur un canal honnête ni l'identité admise d'un autre pair.
-- id: S-068
+- id: S-071
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [56, 56]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '- **Pair admis malveillant.** Contrôle son poste et peut signer avec ses'
-- id: S-069
+- id: S-072
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [58, 58]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  transport et ses canaux autorisés. Il peut réutiliser son nonce, ignorer les'
-- id: S-070
+- id: S-073
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [59, 59]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  délais prévus et cumuler sessions et adresses. Il a accès aux fonctions que'
-- id: S-071
+- id: S-074
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [60, 60]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: avec ou sans rôle opérateur selon le scénario
+- id: S-075
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [61, 61]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '- **Gateway adversaire ou partiellement compromise.** Distinguer une gateway'
-- id: S-072
+- id: S-076
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [62, 62]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  distincte, valide sous la même CA, la divulgation d''une ou plusieurs clés'
-- id: S-073
+- id: S-077
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [63, 63]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  de la gateway visée, et le contrôle complet de son hôte. Dans le dernier'
-- id: S-074
+- id: S-078
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [69, 69]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: propriétés de robustesse, le modèle fait aussi varier les annulations, les
+- id: S-079
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [70, 70]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  réponses tardives et les pannes du processus, du disque ou du backend.'
-- id: S-075
+- id: S-080
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [71, 71]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  La possibilité d''échecs d''E/S n''accorde pas l''écriture arbitraire dans un'
-- id: S-076
+- id: S-081
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [73, 73]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '  l''horloge par un hôte compromis se traite avec des hypothèses distinctes.'
-- id: S-077
+- id: S-082
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [78, 78]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: divulgation. Tester la divulgation avant la session, pendant la transaction et
-- id: S-078
+- id: S-083
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [90, 90]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé TLS du client uniquement, avant ou pendant la session '
-- id: S-079
+- id: S-084
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [90, 90]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé TLS du client uniquement, avant ou pendant la session |'
-- id: S-080
+- id: S-085
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [91, 91]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé ML-DSA cliente uniquement |'
-- id: S-081
+- id: S-086
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [91, 91]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé ML-DSA cliente uniquement | Une signature valide ne su'
-- id: S-082
+- id: S-087
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [92, 92]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé WireGuard cliente uniquement |'
-- id: S-083
+- id: S-088
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [92, 92]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé WireGuard cliente uniquement | La possession WireGuard'
-- id: S-084
+- id: S-089
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [93, 93]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clés TLS et ML-DSA du même client, clé WireGuard intacte |'
-- id: S-085
+- id: S-090
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [94, 94]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Autres sous-ensembles de clés du client ou mélange de géné'
-- id: S-086
+- id: S-091
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [94, 94]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Autres sous-ensembles de clés du client ou mélange de générations |'
-- id: S-087
+- id: S-092
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [95, 95]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé TLS de la gateway uniquement, ou clé ML-DSA gateway un'
-- id: S-088
+- id: S-093
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [95, 95]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé TLS de la gateway uniquement, ou clé ML-DSA gateway uniquement |'
-- id: S-089
+- id: S-094
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [96, 96]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé TLS divulguée après une session honnête |'
-- id: S-090
+- id: S-095
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [96, 96]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé TLS divulguée après une session honnête | Le PSK ML-KE'
-- id: S-091
+- id: S-096
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [97, 97]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé privée ML-KEM éphémère ou secret partagé d''une transac'
-- id: S-092
+- id: S-097
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [97, 97]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Clé privée ML-KEM éphémère ou secret partagé d''une transaction |'
-- id: S-093
+- id: S-098
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [98, 98]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| PSK négocié d''une transaction | Sa divulgation ne révèle p'
-- id: S-094
+- id: S-099
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [98, 98]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| PSK négocié d''une transaction | Sa divulgation ne révèle pas les PSK des autres transactions à'
-- id: S-095
+- id: S-100
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [99, 99]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| PSK statique | Les sessions qui emploient ce même secret p'
-- id: S-096
+- id: S-101
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [99, 99]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| PSK statique | Les sessions qui emploient ce même secret perdent la garantie fondée sur sa'
-- id: S-097
+- id: S-102
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [100, 100]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Invitation valide copiée ou clé X25519 d''invitation divulg'
-- id: S-098
+- id: S-103
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [100, 100]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Invitation valide copiée ou clé X25519 d''invitation divulguée |'
-- id: S-099
+- id: S-104
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [101, 101]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| CA TLS, émetteur PQ délégué ou `CA-PQ` compromis, ou confi'
-- id: S-100
+- id: S-105
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [101, 101]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| CA TLS, émetteur PQ délégué ou `CA-PQ` compromis, ou confirmation hors bande contrôlée |'
-- id: S-101
+- id: S-106
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [102, 102]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Pair admis malveillant sans droit de modifier un autre pai'
-- id: S-102
+- id: S-107
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [103, 103]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Hôte Orion, gateway ou opérateur entièrement contrôlé |'
-- id: S-103
+- id: S-108
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [103, 103]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| Hôte Orion, gateway ou opérateur entièrement contrôlé | L'''
-- id: S-104
+- id: S-109
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [105, 105]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: Pour « récolter maintenant, déchiffrer plus tard », modéliser une capture faite
-- id: S-105
+- id: S-110
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [107, 107]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: les mécanismes classiques de TLS et de WireGuard deviennent déchiffrables.
-- id: S-106
+- id: S-111
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [108, 108]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Vérifier quelles données restent protégées par le PSK dans chaque mode,
+- id: S-112
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [112, 112]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: revendication sur le trafic WireGuard capturé demande en plus un argument
-- id: S-107
+- id: S-113
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [119, 119]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: L'adversaire présente une invitation ou un profil sous une autre ancre, ou vers une autre gateway. Faire varier la confiance confirmée hors bande.
+- id: S-114
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [119, 119]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-01 |'
-- id: S-108
+- id: S-115
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [119, 119]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-01 | L''adversaire présente une invitation ou un profil sous une autre ancre, ou vers une autre'
-- id: S-109
+- id: S-116
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [120, 120]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Un demandeur compose une demande à partir de preuves ou de clés publiques de personnes, invitations ou demandes distinctes.
+- id: S-117
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [120, 120]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-02 |'
-- id: S-110
+- id: S-118
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [120, 120]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-02 | Un demandeur compose une demande à partir de preuves ou de clés publiques de personnes,'
-- id: S-111
+- id: S-119
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [121, 121]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Deux demandes concurrentes visent la même invitation. Faire varier révocation, expiration, panne avant ou après la persistance, et réadmission d'une clé
+    retirée.
+- id: S-120
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [121, 121]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-03 |'
-- id: S-112
+- id: S-121
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [122, 122]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Des fichiers d'enrôlement circulent sur un canal public ou sont modifiés, intervertis ou remis au mauvais poste. Inclure les documents partiels et les différences
+    d'interprétation JSON.
+- id: S-122
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [122, 122]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-04 |'
-- id: S-113
+- id: S-123
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [122, 122]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-04 | Des fichiers d''enrôlement circulent sur un canal public ou sont modifiés, intervertis ou remis au'
-- id: S-114
+- id: S-124
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [123, 123]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: L'amorçage gateway reçoit une preuve rattachée à une autre identité, une autorisation insuffisante ou une leaf sous une ancre non approuvée.
+- id: S-125
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [123, 123]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-05 |'
-- id: S-115
+- id: S-126
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [124, 124]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Client muni d'un certificat valide mais non admis, pair admis distinct ou identité retirée après établissement du canal. Faire varier l'empreinte TLS et
+    la clé WireGuard déclarée.
+- id: S-127
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [124, 124]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-06 |'
-- id: S-116
+- id: S-128
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [124, 124]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-06 | Client muni d''un certificat valide mais non admis, pair admis distinct ou identité retirée'
-- id: S-117
+- id: S-129
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [125, 125]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Une session chevauche une activation, une expiration ou une révocation. TLS et PQ peuvent provenir de générations différentes, et les deux bouts peuvent
+    avoir reçu des états de confiance différents.
+- id: S-130
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [125, 125]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-07 |'
-- id: S-118
+- id: S-131
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [125, 125]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: '| MEN-07 | Une session chevauche une activation, une expiration ou une révocation.'
+- id: S-132
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [126, 126]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Une transaction atteint une autre gateway, par changement de chemin, relais ou réutilisation de messages. Les gateways peuvent partager une CA.
+- id: S-133
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [126, 126]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-08 |'
-- id: S-119
+- id: S-134
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [127, 127]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Des messages sont transférés entre sessions, redélivrés au voisinage de l'expiration ou présentés après fermeture, redémarrage ou rotation. Varier le cache
+    secondaire indépendamment de l'état de connexion.
+- id: S-135
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [127, 127]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-09 |'
-- id: S-120
+- id: S-136
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [127, 127]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: '| MEN-09 | Des messages sont transférés entre sessions, redélivrés au voisinage'
+- id: S-137
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [128, 128]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Une entrée présente des champs inattendus, valeurs hors limites, représentations alternatives, types d'objet, versions ou domaines différents.
+- id: S-138
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [128, 128]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-10 |'
-- id: S-121
+- id: S-139
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [129, 129]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Un participant disposant de sa clé de signature propose un mode, un délai ou une durée de vie différents de ceux permis. Le réseau perturbe une tentative
+    au mode fort.
+- id: S-140
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [129, 129]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-11 |'
-- id: S-122
+- id: S-141
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [130, 130]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Une transaction réutilise un nonce client ou rencontre un aléa indisponible, une collision modélisée ou un changement de processus du fournisseur.
+- id: S-142
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [130, 130]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-12 |'
-- id: S-123
+- id: S-143
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [130, 130]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-12 | Une transaction réutilise un nonce client ou rencontre un aléa indisponible, une collision'
-- id: S-124
+- id: S-144
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [131, 131]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Capture du trafic QUIC et WireGuard, puis accès différé au clair classique ou à un secret de session selon la matrice de compromission.
+- id: S-145
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [131, 131]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-13 |'
-- id: S-125
+- id: S-146
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [132, 132]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Comparaison d'engagements statiques de sessions séparées, avec ou sans identités déjà visibles, puis divulgation éventuelle du PSK.
+- id: S-147
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [132, 132]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-14 |'
-- id: S-126
+- id: S-148
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [133, 133]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Un partenaire présente une confirmation valide sans preuve WireGuard correspondante. Faire varier le PSK statique ou négocié, la génération, un ancien handshake
+    et la livraison tardive de son observation.
+- id: S-149
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [133, 133]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-15 |'
-- id: S-127
+- id: S-150
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [134, 134]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: L'ordonnancement entre réserve, pose, confirmation et rollback change. Une opération backend peut agir avant que son retour soit reçu, ou échouer pendant
+    la restauration.
+- id: S-151
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [134, 134]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-16 |'
-- id: S-128
+- id: S-152
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [134, 134]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-16 | L''ordonnancement entre réserve, pose, confirmation et rollback change. Une opération backend'
-- id: S-129
+- id: S-153
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [135, 135]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Révocation, réadmission, échéance, rechargement ou fin du compteur de générations arrivent autour d'une mutation concurrente.
+- id: S-154
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [135, 135]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-17 |'
-- id: S-130
+- id: S-155
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [135, 135]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: '| MEN-17 | Révocation, réadmission, échéance, rechargement ou fin du compteur de générations'
+- id: S-156
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [136, 136]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Le disque ou le processus s'arrête autour de la persistance, de la signature ou de l'envoi du commit. Le réseau ne livre qu'une partie du résultat.
+- id: S-157
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [136, 136]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-18 |'
-- id: S-131
+- id: S-158
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [136, 136]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-18 | Le disque ou le processus s''arrête autour de la persistance, de la signature ou de l''envoi du'
-- id: S-132
+- id: S-159
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [137, 137]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Le réveil d'Orion, le recul de l'heure, une observation ancienne ou une remise à zéro des compteurs affectent les seuils. Inclure le remplacement en cours,
+    le retour du réseau et l'indisponibilité prolongée.
+- id: S-160
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [137, 137]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-19 |'
-- id: S-133
+- id: S-161
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [137, 137]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-19 | Le réveil d''Orion, le recul de l''heure, une observation ancienne ou une remise à zéro des'
-- id: S-134
+- id: S-162
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [138, 138]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Une commande de retrait arrive par un chemin différent, avec un pair source différent, vise un ancien propriétaire ou revient pendant une préparation. Inclure
+    perte de la réponse.
+- id: S-163
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [138, 138]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-20 |'
-- id: S-135
+- id: S-164
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [139, 139]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Un renouvellement arrive avec une identité de tunnel et une identité mTLS différentes, sur un slot non committé ou sur un chemin public. Examiner aussi une
+    défaillance pendant le renouvellement légitime.
+- id: S-165
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [139, 139]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-21 |'
-- id: S-136
+- id: S-166
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [140, 140]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: L'observateur compare erreurs, fermetures, quantités de trafic ou temps pour des états privés différents. Distinguer le WAN anonyme, le pair admis et les
+    réponses de l'API interne.
+- id: S-167
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [140, 140]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-22 |'
-- id: S-137
+- id: S-168
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [141, 141]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Sources non validées, nombreuses sources réelles ou pair admis multipliant ses sessions. Inclure les entrées lentes, tronquées et surdimensionnées ainsi
+    que l'expiration ou l'abandon.
+- id: S-169
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [141, 141]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-23 |'
-- id: S-138
+- id: S-170
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [141, 141]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-23 | Sources non validées, nombreuses sources réelles ou pair admis multipliant ses sessions. Inclure'
-- id: S-139
+- id: S-171
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [142, 142]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Accès à un fichier de profil, au stockage local, au journal ou à un processus en cours. Faire varier le compte, les droits et l'étape du cycle de vie du
+    secret.
+- id: S-172
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [142, 142]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-24 |'
-- id: S-140
+- id: S-173
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [142, 142]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-24 | Accès à un fichier de profil, au stockage local, au journal ou à un processus en cours. Faire'
-- id: S-141
+- id: S-174
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [143, 143]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Après une livraison perdue ou une interruption, Orion, Helios et l'opérateur disposent de preuves et d'observations différentes sur l'issue. Un journal peut
+    manquer ou n'être visible que localement.
+- id: S-175
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [143, 143]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-25 |'
-- id: S-142
+- id: S-176
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [144, 144]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Une sauvegarde durable antérieure est restaurée ou une configuration locale est changée. Distinguer la panne qui interrompt une écriture, la restauration
+    administrative et l'altération non autorisée du stockage.
+- id: S-177
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [144, 144]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-26 |'
-- id: S-143
+- id: S-178
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [144, 144]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-26 | Une sauvegarde durable antérieure est restaurée ou une configuration locale est changée.'
-- id: S-144
+- id: S-179
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [145, 145]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Des paquets peuvent emprunter le WAN ou le tunnel autour d'une transition d'interface ou d'un changement d'adresse. Distinguer l'identité du pair établie
+    et l'adresse source observée, avec IPv4 et IPv6 lorsque le chemin l'autorise.
+- id: S-180
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [145, 145]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-27 |'
-- id: S-145
+- id: S-181
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [146, 146]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Un acteur divulgue successivement plusieurs clés ou secrets, dont certains seulement après l'expiration, la révocation ou le remplacement du PSK. Distinguer
+    l'identité toujours admise de l'identité désormais retirée.
+- id: S-182
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [146, 146]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-28 |'
-- id: S-146
+- id: S-183
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [146, 146]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-28 | Un acteur divulgue successivement plusieurs clés ou secrets, dont certains seulement après'
-- id: S-147
+- id: S-184
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [147, 147]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Versions incompatibles, profils anciens et états d'admission différents coexistent pendant une migration. L'adversaire peut perturber la disponibilité du
+    chemin v5.
+- id: S-185
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [147, 147]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-29 |'
-- id: S-148
+- id: S-186
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [148, 148]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: Le premier tunnel fonctionne puis l'un des processus disparaît pendant la bascule vers un nouveau PSK. Les clés de transport WireGuard précédentes peuvent
+    encore avoir des effets observables.
+- id: S-187
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [148, 148]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| MEN-30 |'
-- id: S-149
+- id: S-188
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [152, 152]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: identité encore valide lors du mTLS puis révoquée avant une mutation, ainsi
+- id: S-189
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [175, 175]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| HYP-02 | Une signature ML-DSA honnête ne se forge pas sans la capacité de signature correspondante,'
-- id: S-150
+- id: S-190
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [184, 184]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| HYP-11 | Les limites de contrôle local et de lecture ou modification de l''état protégé suivent le'
-- id: S-151
+- id: S-191
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [188, 188]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| HYP-15 | Les horloges et compteurs satisfont les bornes d''erreur, de suspension et de réinitialisation'
-- id: S-152
+- id: S-192
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [191, 191]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| HYP-18 | Le backend expose les observations, les acquittements et les échecs selon le contrat'
-- id: S-153
+- id: S-193
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [192, 192]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| HYP-19 | Les secrets tirés honnêtement, notamment le PSK statique, satisfont la distribution et'
-- id: S-154
+- id: S-194
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [193, 193]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
   quote: '| HYP-20 | Le secret X25519 d''une preuve d''enrôlement honnête reste inconnu sous les conditions'
-- id: S-155
+- id: S-195
+  file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  lines: [282, 282]
+  sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+  quote: '| ETAT-03 | Un commit signé implique une confirmation valide et une observation'
+- id: S-196
   file: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   lines: [311, 311]
   sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3
@@ -863,10 +1099,9 @@ sources:
 capabilities:
 - id: CAP-NET-01
   family: network
-  label: Dolev-Yao actif sur le port public
-  definition: 'Contrôle la livraison sur le port de négociation public (QUIC/UDP) : suppression, duplication, retard, réordonnancement, partition, redirection ; injection
-    sur les surfaces accessibles ; sessions ouvertes vers plusieurs gateways ; source UDP non validée. N''accorde, avec QUIC/mTLS et WireGuard intacts, ni l''injection
-    de données authentifiées sur un canal honnête ni l''identité admise d''un autre pair.'
+  label: 'Livraison : suppression, duplication, réordonnancement, partition'
+  definition: 'Contrôle la livraison sur le port de négociation public (QUIC/UDP) : supprime, duplique, réordonne, partitionne. N''accorde, avec QUIC/mTLS et WireGuard
+    intacts, ni l''injection de données authentifiées sur un canal honnête ni l''identité admise d''un autre pair.'
   holder: adversaire réseau
   scope: toutes les connexions du port public
   instants: any
@@ -875,9 +1110,51 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-064
   - S-066
   - S-067
+  - S-070
+- id: CAP-NET-06
+  family: network
+  label: Redirection de paquets et de connexions
+  definition: Redirige des paquets ou des connexions (changement de chemin, relais vers une autre gateway ou un autre pair).
+  holder: adversaire réseau
+  scope: port public et tunnel
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-067
+- id: CAP-NET-07
+  family: network
+  label: Injection sur les surfaces accessibles
+  definition: Injecte des entrées (messages, trames, fichiers publics) sur les surfaces accessibles ; présente une source UDP non validée. N'accorde pas l'injection
+    de données authentifiées sur un canal honnête.
+  holder: adversaire réseau
+  scope: surfaces accessibles du port public
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-068
+  - S-069
+- id: CAP-NET-08
+  family: network
+  label: Sessions ouvertes vers plusieurs gateways
+  definition: Ouvre des sessions en parallèle sur plusieurs gateways, y compris pour y rejouer ou relayer des messages.
+  holder: adversaire réseau
+  scope: plusieurs gateways
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-068
+  - S-069
 - id: CAP-NET-02
   family: network
   label: Contrôle actif des paquets WireGuard sur le WAN
@@ -892,8 +1169,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-065
-  - S-061
+  - S-067
+  - S-063
   note: 'Séparation en deux capacités (port public / tunnel) : lecture du producteur, voir DEV-02.'
 - id: CAP-NET-03
   family: network
@@ -908,8 +1185,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-059
-  - S-104
+  - S-061
+  - S-109
 - id: CAP-NET-04
   family: network
   label: Observation des métadonnées
@@ -923,8 +1200,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-060
-  - S-061
+  - S-062
+  - S-063
 - id: CAP-NET-05
   family: network
   label: Transcriptions applicatives en clair après coup
@@ -938,13 +1215,13 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-062
-  - S-063
+  - S-064
+  - S-065
 - id: CAP-TIME-01
   family: time
-  label: Retard, rejeu et livraison tardive
-  definition: Retarde un message d'une durée arbitraire, le rejoue vers une autre connexion, une autre gateway ou après redémarrage, ou livre tardivement une réponse
-    (réponses tardives, observations tardives). Sous le contrôle de l'adversaire réseau ; ne modifie aucune horloge.
+  label: Retard et livraison tardive
+  definition: Retarde un message d'une durée arbitraire ou livre tardivement une réponse ou une observation. Sous le contrôle de l'adversaire réseau ; ne modifie
+    aucune horloge.
   holder: adversaire réseau
   scope: message, connexion, gateway
   instants: any
@@ -953,8 +1230,21 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-065
-  - S-074
+  - S-067
+  - S-079
+- id: CAP-TIME-05
+  family: time
+  label: Rejeu de messages enregistrés
+  definition: Re-présente un message enregistré vers une autre connexion, une autre gateway, après fermeture, redémarrage ou rotation, ou au voisinage de l'expiration.
+  holder: adversaire réseau
+  scope: message enregistré
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-136
 - id: CAP-TIME-02
   family: time
   label: Manipulation de l'horloge de l'hôte Orion
@@ -968,8 +1258,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-076
-  - S-133
+  - S-081
+  - S-161
   note: 'Le catalogue n''écrit pas qui manipule l''horloge dans MEN-19 : ambiguïté, voir LA-05.'
 - id: CAP-TIME-03
   family: time
@@ -984,7 +1274,7 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-076
+  - S-081
   - S-045
 - id: CAP-TIME-04
   family: time
@@ -999,12 +1289,12 @@ capabilities:
   kind: environment
   implies: []
   sources:
-  - S-151
+  - S-191
 - id: CAP-FLT-01
   family: fault
   label: Arrêt et redémarrage du processus à instant libre
-  definition: Arrêt, annulation ou redémarrage du processus Orion ou heliosd à tout instant, y compris entre la signature et l'envoi du commit. Un redémarrage vide
-    les slots négociés et annule les transactions (§11.1) ; l'instant n'est jamais garanti (AUD-07 N-A05).
+  definition: Arrêt ou redémarrage du processus Orion ou heliosd à tout instant, y compris entre la signature et l'envoi du commit. Un redémarrage vide les slots
+    négociés et annule les transactions (§11.1) ; l'instant n'est jamais garanti (AUD-07 N-A05).
   holder: environnement ou adversaire réseau
   scope: processus Orion, processus heliosd
   instants: any
@@ -1013,8 +1303,21 @@ capabilities:
   kind: environment
   implies: []
   sources:
-  - S-074
-  - S-131
+  - S-079
+  - S-158
+- id: CAP-FLT-05
+  family: fault
+  label: Annulation d'opération
+  definition: Une opération en cours (future, requête) est annulée avant ou après son effet backend ou disque, sans arrêt du processus.
+  holder: environnement
+  scope: opération d'un processus
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: environment
+  implies: []
+  sources:
+  - S-078
 - id: CAP-FLT-02
   family: fault
   label: Échec d'E/S disque, écriture partielle
@@ -1028,7 +1331,7 @@ capabilities:
   kind: environment
   implies: []
   sources:
-  - S-075
+  - S-080
 - id: CAP-FLT-03
   family: fault
   label: Échec, retard et remise à zéro du backend WireGuard
@@ -1042,8 +1345,8 @@ capabilities:
   kind: environment
   implies: []
   sources:
+  - S-192
   - S-152
-  - S-128
 - id: CAP-FLT-04
   family: fault
   label: Aléa indisponible ou changement de processus du fournisseur
@@ -1056,7 +1359,7 @@ capabilities:
   kind: environment
   implies: []
   sources:
-  - S-123
+  - S-143
   - S-005
 - id: CAP-RES-01
   family: resource
@@ -1070,8 +1373,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-066
-  - S-138
+  - S-069
+  - S-170
 - id: CAP-RES-02
   family: resource
   label: Source réelle unique non admise
@@ -1085,7 +1388,7 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-138
+  - S-170
   - S-027
 - id: CAP-RES-03
   family: resource
@@ -1099,7 +1402,7 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-070
+  - S-073
 - id: CAP-RES-04
   family: resource
   label: Entrées lentes, tronquées ou surdimensionnées
@@ -1112,8 +1415,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-138
-  - S-155
+  - S-170
+  - S-196
 - id: CAP-RES-05
   family: resource
   label: Botnet ou saturation de la bande passante
@@ -1142,23 +1445,62 @@ capabilities:
   kind: environment
   implies: []
   sources:
-  - S-149
+  - S-189
   note: Le catalogue n'écrit pas la borne de calcul de l'adversaire classique ; lecture du producteur.
 - id: CAP-ACT-01
   family: actor
-  label: Pair admis malveillant
-  definition: Contrôle son poste, signe avec ses propres clés admises, choisit ses messages et leur ordre dans les limites du transport, réutilise son nonce, ignore
-    les délais, a accès aux fonctions que lui ouvre son identité (avec ou sans rôle opérateur selon le scénario). Sans droit sur un autre pair.
+  label: 'Pair admis : signer avec ses propres clés'
+  definition: Un pair admis contrôle son poste et signe avec ses propres clés admises (TLS, ML-DSA, WireGuard de sa génération). Sans droit sur un autre pair.
   holder: pair admis
-  scope: son identité (TLS, ML-DSA, WireGuard) et sa génération
+  scope: son identité et sa génération
   instants: any
   access: [n/a]
   basis: catalogue
   kind: capacity
   implies: []
   sources:
-  - S-068
-  - S-069
+  - S-071
+- id: CAP-ACT-04
+  family: actor
+  label: 'Pair admis : choisir ses messages et leur ordre'
+  definition: Choisit ses messages, leur ordre dans les limites du transport et ses canaux autorisés.
+  holder: pair admis
+  scope: sa session
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-072
+- id: CAP-ACT-05
+  family: actor
+  label: 'Pair admis : réutiliser son nonce, ignorer les délais'
+  definition: Réutilise son nonce client et ignore les délais prévus.
+  holder: pair admis
+  scope: sa session
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-072
+  - S-073
+- id: CAP-ACT-06
+  family: actor
+  label: Pair admis avec rôle opérateur
+  definition: 'Le pair a accès aux fonctions que lui ouvre son identité avec un rôle opérateur (enrôler, retirer) : cas « avec rôle opérateur selon le scénario ».
+    Sans la clé CA-PQ ni la clé CA-TLS.'
+  holder: pair admis à rôle opérateur
+  scope: fonctions opérateur de son identité
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: capacity
+  implies: []
+  sources:
+  - S-074
 - id: CAP-ACT-02
   family: actor
   label: Gateway distincte valide sous la même CA
@@ -1171,8 +1513,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-071
-  - S-072
+  - S-075
+  - S-076
 - id: CAP-ACT-03
   family: actor
   label: Demandeur non admis
@@ -1186,8 +1528,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-116
-  - S-110
+  - S-128
+  - S-118
 - id: CAP-ENR-01
   family: enrolment
   label: Fichiers d'enrôlement modifiés, intervertis ou mal remis
@@ -1201,7 +1543,7 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-113
+  - S-123
 - id: CAP-ENR-02
   family: enrolment
   label: Invitation ou profil sous une autre ancre ou vers une autre gateway
@@ -1214,7 +1556,7 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-108
+  - S-115
 - id: CAP-OOB-01
   family: enrolment
   label: Confirmation hors bande contrôlée
@@ -1228,8 +1570,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-100
-  - S-055
+  - S-105
+  - S-056
 - id: CAP-DISC-01
   family: disclosure
   label: Clé privée TLS du client
@@ -1242,7 +1584,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-079
+  - S-084
   - S-012
 - id: CAP-DISC-02
   family: disclosure
@@ -1256,7 +1598,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-080
+  - S-085
 - id: CAP-DISC-03
   family: disclosure
   label: Clé privée WireGuard du client
@@ -1269,7 +1611,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-082
+  - S-087
 - id: CAP-DISC-04
   family: disclosure
   label: PSK statique
@@ -1282,7 +1624,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-096
+  - S-101
   - S-007
 - id: CAP-DISC-05
   family: disclosure
@@ -1296,7 +1638,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-094
+  - S-099
   - S-011
 - id: CAP-DISC-06
   family: disclosure
@@ -1311,8 +1653,8 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-094
-  - S-146
+  - S-099
+  - S-183
   note: Le catalogue ne sépare pas « courant » et « passé » ; séparation du producteur, voir DEV-06.
 - id: CAP-DISC-07
   family: disclosure
@@ -1321,15 +1663,16 @@ capabilities:
     qu'elle est tenue plus longtemps dans le code lu.
   holder: Orion (processus)
   scope: une transaction
-  instants: [during]
+  instants: [during, after]
   access: [export, usage_only]
   basis: catalogue
   kind: disclosure
   implies: []
   sources:
-  - S-092
+  - S-097
   - S-009
-  note: 'Instant « après » exclu : la clé est effacée ; une copie conservée (AUD-08 D-50, lecture) se traite par CAP-DISC-01..08 de l''hôte, pas par cette capacité.'
+  note: 'Instant « après » : copie résiduelle non effacée (AUD-08 D-50, lecture : la clé est tenue après la dérivation) ; le contrat l''efface avant la dérivation
+    (§16), l''instant « après » vaut donc pour une copie hors contrat.'
 - id: CAP-DISC-08
   family: disclosure
   label: Secret partagé ML-KEM d'une transaction
@@ -1342,7 +1685,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-092
+  - S-097
   - S-010
   note: Séparée de CAP-DISC-07 par le producteur (DEV-06).
 - id: CAP-DISC-09
@@ -1357,7 +1700,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-088
+  - S-093
 - id: CAP-DISC-10
   family: disclosure
   label: Clé privée ML-DSA de la gateway
@@ -1370,7 +1713,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-088
+  - S-093
 - id: CAP-DISC-11
   family: disclosure
   label: Clé privée WireGuard de la gateway
@@ -1383,8 +1726,8 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-088
-  - S-071
+  - S-093
+  - S-075
   note: 'Le catalogue ne donne pas de ligne pour la seule clé WireGuard de la gateway (« une ou plusieurs clés de la gateway visée », l.62-63) : voir DEV-03.'
 - id: CAP-DISC-12
   family: disclosure
@@ -1398,8 +1741,8 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-100
-  - S-056
+  - S-105
+  - S-057
 - id: CAP-DISC-13
   family: disclosure
   label: Clé privée CA-TLS
@@ -1412,7 +1755,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-100
+  - S-105
   - S-004
 - id: CAP-DISC-14
   family: disclosure
@@ -1426,7 +1769,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-100
+  - S-105
   note: Le contrat de négociation ne définit pas l'émetteur délégué ; lu seulement dans ROTATION-CERTIFICATS.md par AUD-07 (N-A02, R-LIM-ROOT), non relu ici.
 - id: CAP-DISC-15
   family: disclosure
@@ -1440,8 +1783,8 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-098
-  - S-154
+  - S-103
+  - S-194
   note: 'Instants : avant consommation, pendant la demande, après consommation.'
 - id: CAP-DISC-16
   family: disclosure
@@ -1456,7 +1799,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-098
+  - S-103
 - id: CAP-DISC-17
   family: disclosure
   label: État du DRBG
@@ -1469,8 +1812,8 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-123
-  - S-153
+  - S-143
+  - S-193
   note: Le catalogue n'écrit pas « état du DRBG » en tant que divulgation ; il nomme l'aléa indisponible et la collision modélisée. Lecture du producteur, voir DEV-07.
 - id: CAP-DISC-18
   family: disclosure
@@ -1484,7 +1827,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-140
+  - S-173
   - S-040
 - id: CAP-DISC-19
   family: disclosure
@@ -1498,7 +1841,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-143
+  - S-178
   note: Contenu exact du fichier non relu ici (AUD-08, contrat §14, §9.1).
 - id: CAP-DISC-20
   family: disclosure
@@ -1512,8 +1855,8 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-143
-  - S-140
+  - S-178
+  - S-173
 - id: CAP-DISC-21
   family: disclosure
   label: Journal et diagnostics
@@ -1526,7 +1869,7 @@ capabilities:
   kind: disclosure
   implies: []
   sources:
-  - S-140
+  - S-173
   - S-024
 - id: CAP-STO-01
   family: storage
@@ -1541,8 +1884,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-143
-  - S-076
+  - S-178
+  - S-081
 - id: CAP-STO-02
   family: storage
   label: Altération non autorisée du stockage
@@ -1556,8 +1899,8 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-075
-  - S-150
+  - S-080
+  - S-190
 - id: CAP-STO-03
   family: storage
   label: Abaissement local explicite du plancher
@@ -1585,11 +1928,11 @@ capabilities:
   access: [n/a]
   basis: catalogue
   kind: capacity
-  implies: [CAP-DISC-04, CAP-DISC-05, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-DISC-14, CAP-DISC-17, CAP-DISC-19, CAP-DISC-20, CAP-DISC-21, CAP-TIME-03, CAP-FLT-01,
-    CAP-STO-01, CAP-STO-02, CAP-STO-03]
+  implies: [CAP-DISC-04, CAP-DISC-05, CAP-DISC-06, CAP-DISC-08, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-DISC-14, CAP-DISC-17, CAP-DISC-19, CAP-DISC-20, CAP-DISC-21,
+    CAP-TIME-03, CAP-FLT-01, CAP-STO-01, CAP-STO-02, CAP-STO-03]
   sources:
-  - S-073
-  - S-102
+  - S-077
+  - S-107
   note: 'Liste « implique » : lecture du producteur (le catalogue écrit « contrôle complet de son hôte »). CAP-DISC-14 d''après AUD-07 N-A02 (root peut employer la
     clé d''émission), non relu dans ROTATION.'
 - id: CAP-HOST-02
@@ -1605,7 +1948,7 @@ capabilities:
   kind: capacity
   implies: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-07, CAP-DISC-08, CAP-DISC-17, CAP-DISC-18, CAP-DISC-21, CAP-TIME-02, CAP-FLT-01]
   sources:
-  - S-052
+  - S-053
   - S-003
   note: 'Hors revendication du contrat (§2.2, §17.3) ; liste « implique » : lecture du producteur.'
 - id: CAP-HOST-03
@@ -1621,8 +1964,8 @@ capabilities:
   kind: capacity
   implies: [CAP-DISC-14]
   sources:
-  - S-100
-  - S-057
+  - S-105
+  - S-058
   note: Le catalogue du lot nomme « Astra compromise » dans le cadrage (« Astra à l'interface de la v5 », l.32) sans ligne de compromission ; portée dérivée d'AUD-07
     §5 (N-A01, N-A02), non relue dans ROTATION hors §15.
 - id: CAP-HOST-04
@@ -1638,8 +1981,8 @@ capabilities:
   kind: capacity
   implies: [CAP-DISC-12, CAP-DISC-13, CAP-DISC-15, CAP-DISC-16, CAP-OOB-01, CAP-STO-03]
   sources:
-  - S-102
-  - S-058
+  - S-107
+  - S-060
   note: 'Liste « implique » : lecture du producteur.'
 - id: CAP-PQ-01
   family: quantum
@@ -1656,14 +1999,89 @@ capabilities:
   kind: capacity
   implies: []
   sources:
-  - S-104
-  - S-105
+  - S-109
+  - S-110
   - S-001
   note: 'Capacité distincte, avec horizon H en paramètre : H = infini ; H = fin de vie du PSK (24 h) ; valeur à fixer par l''approbation du relecteur (OUV-03).'
+- id: CAP-PQ-02
+  family: quantum
+  label: 'Variante large : primitives symétriques de WireGuard cassées'
+  definition: 'Lecture large de « mécanismes classiques » (DEV-09) : à l''horizon H les primitives symétriques de WireGuard (ChaCha20-Poly1305, BLAKE2s) sont aussi
+    cassées. Variante hors lecture retenue ; sans elle le trafic capturé ne tient par aucun PSK, contre l.108 (« quelles données restent protégées par le PSK »).
+    Nommée pour la case ouverte de la grille.'
+  holder: adversaire quantique, lecture large
+  scope: sessions capturées avant l'horizon
+  instants: deferred
+  access: [n/a]
+  basis: lecture
+  kind: out_of_claim
+  implies: []
+  sources:
+  - S-110
+  - S-111
+  note: Variante nommée par la revue B12 (DEV-09) ; aucune revendication.
+- id: CAP-ENV-01
+  family: trust
+  label: Activation, expiration ou remplacement à instant libre
+  definition: Activation, expiration ou remplacement d'une génération cliente, d'une leaf gateway ou d'une ancre CA, à un instant libre pour chaque bout, sans synchronisation
+    d'horloge supposée (AUD-07 ND-01, ND-04, ND-07, ND-13).
+  holder: environnement
+  scope: état de confiance d'un bout
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: environment
+  implies: []
+  sources:
+  - S-131
+- id: CAP-ENV-02
+  family: trust
+  label: Révocation à instant libre
+  definition: 'Révocation d''une identité (peer remove, révocation d''urgence) à toute étape : ouverture, requête, pose, confirmation, commit, release ; identité
+    valide au mTLS puis révoquée avant une mutation ; délai d''arrivée non borné chez Orion (AUD-07 ND-05, ND-06, ND-11).'
+  holder: environnement ou opérateur honnête
+  scope: identité d'un pair
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: environment
+  implies: []
+  sources:
+  - S-188
+  - S-155
+- id: CAP-ENV-03
+  family: trust
+  label: Réadmission et rechargement à instant libre
+  definition: Réadmission d'une clé retirée, rechargement (hot-reload) de la configuration et fin du compteur de générations autour d'une mutation concurrente.
+  holder: environnement ou opérateur honnête
+  scope: admission, configuration
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: environment
+  implies: []
+  sources:
+  - S-155
+- id: CAP-ENV-04
+  family: trust
+  label: États de confiance différents aux deux bouts
+  definition: 'L''état de confiance visible par la v5 diffère entre Orion et la gateway : transition non reçue, diffusion décalée, gateway revenue sur l''ancienne
+    leaf, profil Orion modifié pendant une transaction (AUD-07 ND-01, ND-02, ND-15, ND-16).'
+  holder: environnement
+  scope: état de confiance de chaque bout
+  instants: any
+  access: [n/a]
+  basis: catalogue
+  kind: environment
+  implies: []
+  sources:
+  - S-059
+  - S-131
 profiles:
 - id: ADV-OBS
   name: Observateur passif
   rank: 0
+  tier: registre
   status: catalogue
   extends: []
   adds:
@@ -1680,6 +2098,7 @@ profiles:
 - id: ADV-OBS-L
   name: Observateur passif avec transcriptions en clair
   rank: 1
+  tier: registre
   status: catalogue
   extends: [ADV-OBS]
   adds:
@@ -1692,6 +2111,7 @@ profiles:
 - id: ADV-NET
   name: Adversaire réseau actif
   rank: 1
+  tier: noyau
   status: catalogue
   extends: [ADV-OBS]
   adds:
@@ -1699,7 +2119,15 @@ profiles:
     instants: [any]
   - cap: CAP-NET-02
     instants: [any]
+  - cap: CAP-NET-06
+    instants: [any]
+  - cap: CAP-NET-07
+    instants: [any]
+  - cap: CAP-NET-08
+    instants: [any]
   - cap: CAP-TIME-01
+    instants: [any]
+  - cap: CAP-TIME-05
     instants: [any]
   - cap: CAP-RES-01
     instants: [any]
@@ -1714,6 +2142,7 @@ profiles:
 - id: ADV-NET-L
   name: Adversaire réseau actif avec transcriptions en clair
   rank: 2
+  tier: noyau
   status: lecture
   extends: [ADV-NET, ADV-OBS-L]
   adds: []
@@ -1725,6 +2154,7 @@ profiles:
 - id: ADV-HNDL
   name: Récolte maintenant, déchiffrement quantique plus tard
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-OBS-L]
   adds:
@@ -1737,6 +2167,7 @@ profiles:
 - id: ADV-FAULT
   name: Pannes et ordonnancement
   rank: 2
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
@@ -1748,6 +2179,8 @@ profiles:
     instants: [any]
   - cap: CAP-FLT-04
     instants: [any]
+  - cap: CAP-FLT-05
+    instants: [any]
   - cap: CAP-TIME-04
     instants: [any]
   modes: [ml_kem, static_psk]
@@ -1758,6 +2191,7 @@ profiles:
 - id: ADV-CLOCK-CLI
   name: Pannes avec horloge d'Orion manipulée
   rank: 3
+  tier: registre
   status: lecture
   extends: [ADV-FAULT]
   adds:
@@ -1770,6 +2204,7 @@ profiles:
 - id: ADV-CLOCK-GW
   name: Pannes avec horloge de la gateway manipulée
   rank: 3
+  tier: registre
   status: lecture
   extends: [ADV-FAULT]
   adds:
@@ -1782,6 +2217,7 @@ profiles:
 - id: ADV-DOS
   name: Saturation hors contrat
   rank: 3
+  tier: registre
   status: contrat
   extends: [ADV-NET]
   adds:
@@ -1794,6 +2230,7 @@ profiles:
 - id: ADV-GW-ALT
   name: Gateway distincte sous la même CA
   rank: 2
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
@@ -1806,6 +2243,7 @@ profiles:
 - id: ADV-REQ
   name: Demandeur non admis
   rank: 2
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
@@ -1818,6 +2256,7 @@ profiles:
 - id: ADV-ENR
   name: Canal de fichiers et documents hostiles
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-REQ]
   adds:
@@ -1833,10 +2272,15 @@ profiles:
 - id: ADV-PEER
   name: Pair admis malveillant
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-ACT-01
+    instants: [any]
+  - cap: CAP-ACT-04
+    instants: [any]
+  - cap: CAP-ACT-05
     instants: [any]
   - cap: CAP-RES-03
     instants: [any]
@@ -1849,24 +2293,78 @@ profiles:
 - id: ADV-PEER-X
   name: Pair admis avec la clé TLS d'un autre pair
   rank: 4
+  tier: registre
   status: lecture
   extends: [ADV-PEER]
   adds:
   - cap: CAP-DISC-01
     instants: [before, during, after]
     scope: clé TLS d'un autre pair admis
+    access: [export]
+    owner: second pair admis
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: Pair admis malveillant qui dispose en plus de la clé TLS d'un second pair (identité de tunnel et identité mTLS différentes).
   origin: catalogue MEN-21 (lecture)
+- id: ADV-PEER-OP
+  name: Pair admis avec rôle opérateur
+  rank: 4
+  tier: registre
+  status: catalogue
+  extends: [ADV-PEER]
+  adds:
+  - cap: CAP-ACT-06
+    instants: [any]
+  modes: [ml_kem, static_psk]
+  catalogue_row: null
+  description: 'Pair admis malveillant qui a en plus accès aux fonctions opérateur de son identité (l.60 : « avec ou sans rôle opérateur selon le scénario »), sans
+    les clés CA.'
+  origin: catalogue l.60
+- id: ADV-TRUST
+  name: Transitions de confiance à instant libre
+  rank: 3
+  tier: noyau
+  status: precision
+  extends: [ADV-FAULT]
+  adds:
+  - cap: CAP-ENV-01
+    instants: [any]
+  - cap: CAP-ENV-02
+    instants: [any]
+  - cap: CAP-ENV-03
+    instants: [any]
+  - cap: CAP-ENV-04
+    instants: [any]
+  modes: [ml_kem, static_psk]
+  catalogue_row: null
+  description: ADV-FAULT avec ordre libre des transitions de confiance (activation, expiration, remplacement, révocation, réadmission, rechargement) et états de confiance
+    différents aux deux bouts ; le redémarrage à instant libre vient de CAP-FLT-01 (AUD-07 ND-01 à ND-07, ND-11 à ND-16).
+  origin: catalogue l.31-32, l.125, l.135, l.150-152
+- id: ADV-HNDL-SYM
+  name: Récolte et déchiffrement quantique, lecture large
+  rank: 4
+  tier: registre
+  status: lecture
+  extends: [ADV-HNDL]
+  adds:
+  - cap: CAP-PQ-02
+    instants: [deferred]
+  modes: [ml_kem, static_psk]
+  catalogue_row: null
+  description: 'Variante large de ADV-HNDL : les primitives symétriques de WireGuard sont aussi cassées à l''horizon H. Hors lecture retenue (DEV-09) ; nommée pour
+    la case ouverte de la grille.'
+  origin: revue B12 sur DEV-09
 - id: ADV-C-TLS
   name: Clé TLS du client seule
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-01
     instants: [before, during]
+    access: [export]
+    owner: client visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 90
@@ -1876,11 +2374,14 @@ profiles:
 - id: ADV-C-MLDSA
   name: Clé ML-DSA du client seule
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-02
     instants: [before, during, after]
+    access: [export]
+    owner: client visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 91
@@ -1890,11 +2391,14 @@ profiles:
 - id: ADV-C-WG
   name: Clé WireGuard du client seule
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-03
     instants: [before, during, after]
+    access: [export]
+    owner: client visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 92
@@ -1904,6 +2408,7 @@ profiles:
 - id: ADV-C-TLS-MLDSA
   name: Clés TLS et ML-DSA du même client, WireGuard intacte
   rank: 4
+  tier: noyau
   status: catalogue
   extends: [ADV-C-TLS, ADV-C-MLDSA]
   adds: []
@@ -1916,6 +2421,7 @@ profiles:
 - id: ADV-C-TLS-WG
   name: Clés TLS et WireGuard du même client
   rank: 4
+  tier: registre
   status: precision
   extends: [ADV-C-TLS, ADV-C-WG]
   adds: []
@@ -1928,6 +2434,7 @@ profiles:
 - id: ADV-C-MLDSA-WG
   name: Clés ML-DSA et WireGuard du même client
   rank: 4
+  tier: registre
   status: precision
   extends: [ADV-C-MLDSA, ADV-C-WG]
   adds: []
@@ -1940,6 +2447,7 @@ profiles:
 - id: ADV-C-GEN-MIX
   name: Clés TLS et ML-DSA de générations différentes
   rank: 5
+  tier: registre
   status: catalogue
   extends: [ADV-C-TLS-MLDSA]
   adds:
@@ -1947,10 +2455,14 @@ profiles:
     instants: [before, during]
     scope: génération N ou N+1, indépendamment de ML-DSA
     generations: mixed
+    access: [export]
+    owner: client visé
   - cap: CAP-DISC-02
     instants: [before, during, after]
     scope: génération N ou N+1, indépendamment de TLS
     generations: mixed
+    access: [export]
+    owner: client visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 94
@@ -1960,6 +2472,7 @@ profiles:
 - id: ADV-C-ALL3
   name: Trois clés du client
   rank: 5
+  tier: registre
   status: precision
   extends: [ADV-C-TLS-WG, ADV-C-MLDSA-WG]
   adds: []
@@ -1968,13 +2481,16 @@ profiles:
   description: 'Toutes les clés privées d''un client : les garanties « changent explicitement » (l.81-82) ; le client est tenu pour contrôlé.'
   origin: catalogue l.81-82
 - id: ADV-IMP-04
-  name: Clés TLS et ML-DSA du client et PSK statique, WireGuard intacte (proposé)
+  name: Clés TLS et ML-DSA du client et PSK statique, WireGuard intacte (admis sous conditions)
   rank: 5
-  status: proposé
+  tier: noyau
+  status: admis
   extends: [ADV-C-TLS-MLDSA]
   adds:
   - cap: CAP-DISC-04
     instants: [before, during, after]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: 'Proposition d''AUD-GATE §5 (IMP-04). Deux instances de mode : ml_kem (le PSK statique est sans objet pour le slot négocié) et static_psk (l''engagement
@@ -1983,11 +2499,14 @@ profiles:
 - id: ADV-G-TLS
   name: Clé TLS de la gateway seule
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-09
     instants: [before, during, after]
+    access: [export]
+    owner: gateway visée
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 95
@@ -1997,11 +2516,14 @@ profiles:
 - id: ADV-G-MLDSA
   name: Clé ML-DSA de la gateway seule
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-10
     instants: [before, during, after]
+    access: [export]
+    owner: gateway visée
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 95
@@ -2011,11 +2533,14 @@ profiles:
 - id: ADV-G-WG
   name: Clé WireGuard de la gateway seule
   rank: 3
+  tier: registre
   status: precision
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-11
     instants: [before, during, after]
+    access: [export]
+    owner: gateway visée
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: Clé WireGuard de la gateway divulguée, couches TLS et ML-DSA intactes. Aucune ligne du catalogue.
@@ -2023,6 +2548,7 @@ profiles:
 - id: ADV-G-TLS-MLDSA
   name: Clés TLS et ML-DSA de la gateway
   rank: 4
+  tier: registre
   status: precision
   extends: [ADV-G-TLS, ADV-G-MLDSA]
   adds: []
@@ -2034,6 +2560,7 @@ profiles:
 - id: ADV-G-ALL3
   name: Trois clés de la gateway
   rank: 5
+  tier: registre
   status: precision
   extends: [ADV-G-TLS-MLDSA, ADV-G-WG]
   adds: []
@@ -2044,11 +2571,14 @@ profiles:
 - id: ADV-C-TLS-LATE
   name: Clé TLS du client divulguée après une session honnête
   rank: 3
+  tier: registre
   status: precision
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-01
     instants: [after]
+    access: [export]
+    owner: client visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 96
@@ -2058,11 +2588,14 @@ profiles:
 - id: ADV-G-TLS-LATE
   name: Clé TLS de la gateway divulguée après une session honnête
   rank: 3
+  tier: registre
   status: precision
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-09
     instants: [after]
+    access: [export]
+    owner: gateway visée
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 96
@@ -2072,11 +2605,14 @@ profiles:
 - id: ADV-KEM-SK
   name: Clé ML-KEM éphémère divulguée
   rank: 3
+  tier: registre
   status: catalogue
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-07
-    instants: [during]
+    instants: [during, after]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 97
@@ -2086,11 +2622,14 @@ profiles:
 - id: ADV-KEM-SS
   name: Secret partagé ML-KEM divulgué
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-08
     instants: [during, after]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 97
@@ -2100,11 +2639,14 @@ profiles:
 - id: ADV-PSK-NEG
   name: PSK négocié courant divulgué
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-05
     instants: [during, after]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem]
   catalogue_row:
     line: 98
@@ -2114,11 +2656,14 @@ profiles:
 - id: ADV-PSK-PAST
   name: PSK négocié passé divulgué
   rank: 3
+  tier: registre
   status: precision
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-06
     instants: [after, deferred]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem]
   catalogue_row:
     line: 98
@@ -2128,11 +2673,14 @@ profiles:
 - id: ADV-PSK-STATIC
   name: PSK statique divulgué
   rank: 3
+  tier: noyau
   status: catalogue
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-04
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   modes: [static_psk]
   catalogue_row:
     line: 99
@@ -2142,11 +2690,14 @@ profiles:
 - id: ADV-INV-COPY
   name: Invitation valide copiée
   rank: 3
+  tier: registre
   status: catalogue
   extends: [ADV-REQ]
   adds:
   - cap: CAP-DISC-16
     instants: [before, during, after]
+    access: [export]
+    owner: domaine ou opérateur
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 100
@@ -2156,11 +2707,14 @@ profiles:
 - id: ADV-INV-KEY
   name: Clé X25519 d'invitation divulguée
   rank: 4
+  tier: registre
   status: catalogue
   extends: [ADV-INV-COPY]
   adds:
   - cap: CAP-DISC-15
     instants: [before, during, after]
+    access: [export]
+    owner: domaine ou opérateur
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 100
@@ -2170,11 +2724,14 @@ profiles:
 - id: ADV-CA-TLS
   name: CA TLS compromise
   rank: 4
+  tier: registre
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-13
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: domaine ou opérateur
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 101
@@ -2184,11 +2741,14 @@ profiles:
 - id: ADV-CA-PQ
   name: CA-PQ compromise
   rank: 4
+  tier: registre
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-12
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: domaine ou opérateur
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 101
@@ -2198,11 +2758,14 @@ profiles:
 - id: ADV-ISSUER-PQ
   name: Émetteur PQ délégué compromis
   rank: 4
+  tier: registre
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-14
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: domaine ou opérateur
   modes: [ml_kem, static_psk]
   catalogue_row:
     line: 101
@@ -2212,6 +2775,7 @@ profiles:
 - id: ADV-OOB
   name: Confirmation hors bande contrôlée
   rank: 3
+  tier: registre
   status: catalogue
   extends: [ADV-NET]
   adds:
@@ -2228,23 +2792,42 @@ profiles:
 - id: ADV-SUCC-CLI
   name: Divulgations successives des secrets d'un client
   rank: 6
+  tier: registre
   status: precision
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-01
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: client visé
   - cap: CAP-DISC-02
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: client visé
   - cap: CAP-DISC-03
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: client visé
   - cap: CAP-DISC-04
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   - cap: CAP-DISC-05
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   - cap: CAP-DISC-06
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
+  - cap: CAP-DISC-07
+    instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   - cap: CAP-DISC-08
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: Un acteur (client) divulgue successivement plusieurs clés ou secrets, certains après l'expiration, la révocation ou le remplacement du PSK. L'ordre
@@ -2253,23 +2836,38 @@ profiles:
 - id: ADV-SUCC-GW
   name: Divulgations successives des secrets de la gateway
   rank: 6
+  tier: registre
   status: precision
   extends: [ADV-NET-L]
   adds:
   - cap: CAP-DISC-09
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: gateway visée
   - cap: CAP-DISC-10
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: gateway visée
   - cap: CAP-DISC-11
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: gateway visée
   - cap: CAP-DISC-04
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   - cap: CAP-DISC-05
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   - cap: CAP-DISC-06
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   - cap: CAP-DISC-08
     instants: [before, during, after, deferred]
+    access: [export]
+    owner: pair visé
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: 'Même profil pour la gateway : « un acteur » n''est pas nommé dans MEN-28.'
@@ -2277,6 +2875,7 @@ profiles:
 - id: ADV-HNDL-SUCC
   name: Capture, puis divulgations successives
   rank: 7
+  tier: registre
   status: precision
   extends: [ADV-HNDL, ADV-SUCC-CLI, ADV-SUCC-GW]
   adds: []
@@ -2287,17 +2886,26 @@ profiles:
 - id: ADV-STORE-READ
   name: Lecture du stockage, des fichiers et du journal
   rank: 3
+  tier: registre
   status: catalogue
   extends: [ADV-NET]
   adds:
   - cap: CAP-DISC-18
     instants: [before, during, after]
+    access: [export]
+    owner: hôte visé
   - cap: CAP-DISC-19
     instants: [before, during, after]
+    access: [export]
+    owner: hôte visé
   - cap: CAP-DISC-20
     instants: [before, during, after]
+    access: [export]
+    owner: hôte visé
   - cap: CAP-DISC-21
     instants: [before, during, after]
+    access: [export]
+    owner: hôte visé
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: Accès en lecture à un fichier de profil, au stockage local, au journal ; sans accès au processus.
@@ -2305,6 +2913,7 @@ profiles:
 - id: ADV-STORE-RESTORE
   name: Restauration d'un instantané antérieur
   rank: 4
+  tier: registre
   status: catalogue
   extends: [ADV-FAULT]
   adds:
@@ -2317,6 +2926,7 @@ profiles:
 - id: ADV-STORE-WRITE
   name: Altération non autorisée du stockage
   rank: 5
+  tier: registre
   status: catalogue
   extends: [ADV-STORE-RESTORE, ADV-STORE-READ]
   adds:
@@ -2329,39 +2939,65 @@ profiles:
 - id: ADV-DRBG
   name: État du DRBG divulgué ou dupliqué
   rank: 3
+  tier: registre
   status: lecture
   extends: [ADV-FAULT]
   adds:
   - cap: CAP-DISC-17
     instants: [before, during, after]
+    access: [export]
+    owner: hôte visé
   modes: [ml_kem, static_psk]
   catalogue_row: null
   description: Pannes et ordonnancement avec état du DRBG d'un processus connu ou dupliqué par instantané, clone ou reprise.
   origin: catalogue MEN-12 (lecture)
 - id: ADV-HOST-CLI
   name: Poste client compromis
-  rank: 6
+  rank: 7
+  tier: registre
   status: catalogue
-  extends: [ADV-C-ALL3, ADV-FAULT]
+  extends: [ADV-C-ALL3, ADV-FAULT, ADV-PEER, ADV-SUCC-CLI]
   adds:
-  - cap: CAP-NET-05
-    instants: [after]
   - cap: CAP-DISC-01
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: client visé
+  - cap: CAP-DISC-02
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: client visé
+  - cap: CAP-DISC-03
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: client visé
   - cap: CAP-DISC-04
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
   - cap: CAP-DISC-05
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
   - cap: CAP-DISC-07
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
   - cap: CAP-DISC-08
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
   - cap: CAP-DISC-17
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
   - cap: CAP-DISC-18
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
   - cap: CAP-DISC-21
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
   - cap: CAP-TIME-02
     instants: [any]
   - cap: CAP-HOST-02
@@ -2370,31 +3006,67 @@ profiles:
   catalogue_row:
     line: 103
     obligations: [IDE-02, AUT-01, CLE-02, ETAT-07, OBS-05]
-  description: Exécution sous le compte de l'utilisateur sur le poste Orion. Hors revendication (§2.2, §17.3) ; l'objectif résiduel est l'isolation des autres pairs.
+  description: 'Exécution sous le compte de l''utilisateur sur le poste Orion : le poste est aussi un pair admis malveillant. Hors revendication (§2.2, §17.3) ; l''objectif
+    résiduel est l''isolation des autres pairs (part revendiquée, l.103).'
   origin: contrat §17.3 ; catalogue l.103
 - id: ADV-HOST-GW
   name: Hôte gateway entièrement contrôlé (root)
-  rank: 6
+  rank: 7
+  tier: registre
   status: catalogue
-  extends: [ADV-G-ALL3, ADV-FAULT, ADV-STORE-WRITE]
+  extends: [ADV-G-ALL3, ADV-FAULT, ADV-SUCC-GW, ADV-STORE-RESTORE]
   adds:
-  - cap: CAP-NET-05
-    instants: [after]
   - cap: CAP-DISC-04
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
   - cap: CAP-DISC-05
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
+  - cap: CAP-DISC-06
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
+  - cap: CAP-DISC-08
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: pair visé
   - cap: CAP-DISC-09
     instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: gateway visée
   - cap: CAP-DISC-10
     instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: gateway visée
   - cap: CAP-DISC-11
     instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: gateway visée
   - cap: CAP-DISC-14
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: domaine ou opérateur
   - cap: CAP-DISC-17
-    instants: [before, during, after]
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
+  - cap: CAP-DISC-19
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
+  - cap: CAP-DISC-20
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
+  - cap: CAP-DISC-21
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: hôte visé
   - cap: CAP-TIME-03
+    instants: [any]
+  - cap: CAP-STO-02
     instants: [any]
   - cap: CAP-STO-03
     instants: [any]
@@ -2405,14 +3077,31 @@ profiles:
     line: 103
     obligations: [IDE-02, AUT-01, CLE-02, ETAT-07, OBS-05]
   description: Accès root à la gateway. La sémantique d'un commit signé par cette gateway dépend de son comportement ; l'objectif résiduel est l'isolation des autres
-    pairs.
+    pairs (part revendiquée, l.103). Ne porte pas les fichiers d'identité du poste Orion (CAP-DISC-18) ni le statut de pair admis.
   origin: catalogue l.61-66, l.103
 - id: ADV-HOST-OP
   name: Opérateur contrôlé
-  rank: 6
+  rank: 7
+  tier: registre
   status: catalogue
   extends: [ADV-CA-PQ, ADV-CA-TLS, ADV-INV-KEY, ADV-OOB]
   adds:
+  - cap: CAP-DISC-12
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: domaine ou opérateur
+  - cap: CAP-DISC-13
+    instants: [before, during, after, deferred]
+    access: [export, usage_only]
+    owner: domaine ou opérateur
+  - cap: CAP-DISC-15
+    instants: [before, during, after]
+    access: [export, usage_only]
+    owner: domaine ou opérateur
+  - cap: CAP-DISC-16
+    instants: [before, during, after]
+    access: [export, usage_only]
+    owner: domaine ou opérateur
   - cap: CAP-STO-03
     instants: [any]
   - cap: CAP-HOST-04
@@ -2426,6 +3115,7 @@ profiles:
 - id: ADV-ASTRA
   name: Astra compromise
   rank: 5
+  tier: registre
   status: lecture
   extends: [ADV-ISSUER-PQ]
   adds:
@@ -2438,380 +3128,580 @@ profiles:
 men_map:
 - id: MEN-01
   catalogue_line: 119
+  statement: L'adversaire présente une invitation ou un profil sous une autre ancre, ou vers une autre gateway. Faire varier la confiance confirmée hors bande.
+  statement_source: S-113
+  question: Origine de la confiance et liaison entre invitation, identité cible et profil importé. `ENR-01`, `ENR-02`, `ENR-06`
   profiles: [ADV-ENR, ADV-OOB]
-  capabilities: [CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-OOB-01, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-OOB-01, CAP-RES-01, CAP-RES-02,
+    CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [ENR-01, ENR-02, ENR-06]
   status: couvert
   note: 'Invitation ou profil sous une autre ancre (CAP-ENR-02), fichiers sur canal public (CAP-ENR-01) ; la confiance confirmée hors bande varie : ADV-OOB. Le texte
     ne dit pas qui contrôle la confirmation hors bande dans ce scénario (HYP-10 la suppose honnête).'
   ambiguities: []
-  source: S-107
+  source: S-114
 - id: MEN-02
   catalogue_line: 120
+  statement: Un demandeur compose une demande à partir de preuves ou de clés publiques de personnes, invitations ou demandes distinctes.
+  statement_source: S-116
+  question: Possession des trois clés de la même demande, liaison au contexte et autorisation opérateur indépendante. `ENR-02`, `ENR-03`, `ENR-04`
   profiles: [ADV-REQ, ADV-INV-COPY]
-  capabilities: [CAP-ACT-03, CAP-DISC-16, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-03, CAP-DISC-16, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04,
+    CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [ENR-02, ENR-03, ENR-04]
   status: couvert
   note: 'Le demandeur compose sa demande à partir d''éléments publics ou copiés d''autres demandes : ADV-REQ avec invitation copiée (CAP-DISC-16). Les « preuves »
     de tiers ne sont pas des secrets : aucune divulgation de clé privée n''est modélisée.'
   ambiguities: []
-  source: S-109
+  source: S-117
 - id: MEN-03
   catalogue_line: 121
+  statement: Deux demandes concurrentes visent la même invitation. Faire varier révocation, expiration, panne avant ou après la persistance, et réadmission d'une
+    clé retirée.
+  statement_source: S-119
+  question: Une seule consommation durable, aucun retour à l'état disponible après échec, réadmission explicite et plancher correct. `ENR-02`, `ENR-04`, `ENR-05`
   profiles: [ADV-REQ, ADV-FAULT]
-  capabilities: [CAP-ACT-03, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06,
-    CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-ACT-03, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08,
+    CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [ENR-02, ENR-04, ENR-05]
   status: couvert
   note: 'Deux demandes concurrentes sur une invitation : ADV-REQ ; révocation, expiration et pannes avant ou après persistance : ADV-FAULT ; réadmission d''une clé
     retirée : geste opérateur honnête.'
   ambiguities: []
-  source: S-111
+  source: S-120
 - id: MEN-04
   catalogue_line: 122
+  statement: Des fichiers d'enrôlement circulent sur un canal public ou sont modifiés, intervertis ou remis au mauvais poste. Inclure les documents partiels et les
+    différences d'interprétation JSON.
+  statement_source: S-121
+  question: Aucune clé privée sur le fil. L'import valide l'objet signé, le rapproche de la demande et des clés locales et refuse un profil non correspondant. `ENR-06`,
+    `ENR-07`, `FIL-01`, `FIL-02`
   profiles: [ADV-ENR, ADV-NET]
-  capabilities: [CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04,
+    CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [ENR-06, ENR-07, FIL-01, FIL-02]
   status: couvert
   note: 'Fichiers modifiés, intervertis, mal remis : CAP-ENR-01. Documents partiels et JSON ambigus : capacité de l''adversaire du canal, sans clé.'
   ambiguities: []
-  source: S-112
+  source: S-122
 - id: MEN-05
   catalogue_line: 123
+  statement: L'amorçage gateway reçoit une preuve rattachée à une autre identité, une autorisation insuffisante ou une leaf sous une ancre non approuvée.
+  statement_source: S-124
+  question: L'identité et l'émission restent liées aux preuves, autorisations et ancres prescrites. `ENR-08`, `IDE-04`
   profiles: [ADV-REQ]
-  capabilities: [CAP-ACT-03, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-03, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
+    CAP-TIME-05]
   obligations: [ENR-08, IDE-04]
-  status: ambigu
-  note: 'L''amorçage gateway reçoit une preuve d''une autre identité, une autorisation insuffisante ou une leaf sous une ancre non approuvée. L''acteur qui présente
-    ces éléments n''est pas nommé : ADV-REQ (demandeur non admis) est la lecture du producteur ; une leaf sous une ancre non approuvée suppose une CA propre de l''adversaire,
-    sans clé de l''opérateur.'
+  status: couvert
+  note: 'Le présentateur de la preuve rattachée à une autre identité, de l''autorisation insuffisante ou de la leaf sous une ancre non approuvée est le demandeur
+    : ADV-REQ. Une leaf sous une ancre non approuvée suppose une CA propre de l''adversaire, sans clé de l''opérateur. Le texte ne nomme pas l''acteur mais une seule
+    lecture est compatible avec un profil : couvert (critère §4).'
   ambiguities: []
-  source: S-114
+  source: S-125
 - id: MEN-06
   catalogue_line: 124
-  profiles: [ADV-REQ, ADV-PEER, ADV-FAULT]
-  capabilities: [CAP-ACT-01, CAP-ACT-03, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03,
-    CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  statement: Client muni d'un certificat valide mais non admis, pair admis distinct ou identité retirée après établissement du canal. Faire varier l'empreinte TLS
+    et la clé WireGuard déclarée.
+  statement_source: S-126
+  question: L'état de confiance local commande l'admission. Préciser à quels points elle est réévaluée avant une mutation. `IDE-01`, `IDE-02`, `IDE-04`, `ETAT-07`
+  profiles: [ADV-REQ, ADV-PEER, ADV-TRUST]
+  capabilities: [CAP-ACT-01, CAP-ACT-03, CAP-ACT-04, CAP-ACT-05, CAP-ENV-01, CAP-ENV-02, CAP-ENV-03, CAP-ENV-04, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05,
+    CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04,
+    CAP-TIME-05]
   obligations: [IDE-01, IDE-02, IDE-04, ETAT-07]
   status: couvert
-  note: 'Certificat valide non admis : ADV-REQ ; pair admis distinct : ADV-PEER ; identité retirée après établissement du canal : retrait concurrent (ADV-FAULT),
-    la divulgation de clé n''est pas nécessaire ; empreinte TLS et clé WireGuard déclarée variées par l''adversaire (CAP-ACT-01, CAP-ACT-03).'
+  note: 'Certificat valide non admis : ADV-REQ ; pair admis distinct : ADV-PEER ; identité retirée après établissement du canal : révocation à instant libre (CAP-ENV-02,
+    ADV-TRUST), la divulgation de clé n''est pas nécessaire ; empreinte TLS et clé WireGuard déclarée variées par l''adversaire (CAP-ACT-01, CAP-ACT-03).'
   ambiguities: []
-  source: S-115
+  source: S-127
 - id: MEN-07
   catalogue_line: 125
-  profiles: [ADV-C-GEN-MIX, ADV-FAULT, ADV-NET]
-  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02,
-    CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  statement: Une session chevauche une activation, une expiration ou une révocation. TLS et PQ peuvent provenir de générations différentes, et les deux bouts peuvent
+    avoir reçu des états de confiance différents.
+  statement_source: S-129
+  question: Seules les paires de génération prévues et les leafs autorisées valent. Préciser le sort d'une transaction en vol à chaque transition. `IDE-03`, `IDE-04`,
+    `FRA-03`, `ETAT-07`
+  profiles: [ADV-C-GEN-MIX, ADV-TRUST, ADV-NET]
+  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-ENV-01, CAP-ENV-02, CAP-ENV-03, CAP-ENV-04, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01,
+    CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [IDE-03, IDE-04, FRA-03, ETAT-07]
   status: couvert
-  note: 'Mélange de générations TLS/PQ : ADV-C-GEN-MIX ; états de confiance différents sur les deux bouts et redémarrage à instant libre : ADV-FAULT (AUD-07 ND-01
-    à ND-04, ND-12, CT-27).'
+  note: 'Mélange de générations TLS/PQ : ADV-C-GEN-MIX ; activation, expiration, révocation et états de confiance différents aux deux bouts, redémarrage à instant
+    libre : ADV-TRUST (CAP-ENV-01, CAP-ENV-04, CAP-FLT-01 ; AUD-07 ND-01 à ND-04, ND-12, CT-27).'
   ambiguities: []
-  source: S-117
+  source: S-130
 - id: MEN-08
   catalogue_line: 126
+  statement: Une transaction atteint une autre gateway, par changement de chemin, relais ou réutilisation de messages. Les gateways peuvent partager une CA.
+  statement_source: S-132
+  question: Accord sur la gateway, sa clé WireGuard, le nom et la leaf prévue. Un accord TLS seul ne fixe pas le contexte applicatif. `IDE-01`, `IDE-03`, `AUT-01`,
+    `FRA-02`
   profiles: [ADV-GW-ALT, ADV-NET]
-  capabilities: [CAP-ACT-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
+    CAP-TIME-05]
   obligations: [IDE-01, IDE-03, AUT-01, FRA-02]
   status: couvert
   note: 'Autre gateway sous la même CA, relais, réutilisation de messages : ADV-GW-ALT.'
   ambiguities: []
-  source: S-118
+  source: S-133
 - id: MEN-09
   catalogue_line: 127
+  statement: Des messages sont transférés entre sessions, redélivrés au voisinage de l'expiration ou présentés après fermeture, redémarrage ou rotation. Varier le
+    cache secondaire indépendamment de l'état de connexion.
+  statement_source: S-134
+  question: Au plus une acceptation par challenge et session. Les messages des phases suivantes restent liés à la transaction d'origine. `FRA-01`, `FRA-02`, `FRA-03`,
+    `FRA-04`, `AUT-02`
   profiles: [ADV-NET, ADV-FAULT]
-  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
-    CAP-TIME-04]
+  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01,
+    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [FRA-01, FRA-02, FRA-03, FRA-04, AUT-02]
   status: couvert
   note: 'Transfert entre sessions, redélivrance près de l''expiration, présentation après fermeture ou redémarrage : CAP-TIME-01 et CAP-FLT-01.'
   ambiguities: []
-  source: S-119
+  source: S-135
 - id: MEN-10
   catalogue_line: 128
+  statement: Une entrée présente des champs inattendus, valeurs hors limites, représentations alternatives, types d'objet, versions ou domaines différents.
+  statement_source: S-137
+  question: Une seule interprétation de l'objet authentifié, contrôles d'entrée et absence de repli vers un chemin hérité. `FIL-01`, `FIL-02`, `IDE-04`, `ETAT-09`
   profiles: [ADV-NET, ADV-ENR, ADV-PEER]
-  capabilities: [CAP-ACT-01, CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06,
-    CAP-TIME-01]
+  capabilities: [CAP-ACT-01, CAP-ACT-03, CAP-ACT-04, CAP-ACT-05, CAP-ENR-01, CAP-ENR-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08,
+    CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [FIL-01, FIL-02, IDE-04, ETAT-09]
   status: couvert
   note: 'Entrées avec champs inattendus : sur le port public (ADV-NET, avant authentification), après mTLS (ADV-PEER), dans les fichiers d''enrôlement (ADV-ENR).'
   ambiguities: []
-  source: S-120
+  source: S-138
 - id: MEN-11
   catalogue_line: 129
+  statement: Un participant disposant de sa clé de signature propose un mode, un délai ou une durée de vie différents de ceux permis. Le réseau perturbe une tentative
+    au mode fort.
+  statement_source: S-139
+  question: Validation de la politique indépendamment de la validité de signature. Le plancher demeure effectif sur les échecs, la réimportation et les changements
+    de profil. `FIL-03`, `AUT-01`, `ETAT-04`, `ETAT-08`, `ETAT-09`
   profiles: [ADV-PEER, ADV-G-MLDSA, ADV-GW-ALT]
-  capabilities: [CAP-ACT-01, CAP-ACT-02, CAP-DISC-10, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06,
-    CAP-TIME-01]
+  capabilities: [CAP-ACT-01, CAP-ACT-02, CAP-ACT-04, CAP-ACT-05, CAP-DISC-10, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08,
+    CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [FIL-03, AUT-01, ETAT-04, ETAT-08, ETAT-09]
   status: ambigu
   note: '« Un participant disposant de sa clé de signature propose un mode, un délai ou une durée différents » : le participant n''est pas nommé. Pair admis (mode,
     plancher) : ADV-PEER ; gateway signant un délai ou une durée hors borne dans une réponse correctement signée (FIL-03) : ADV-GW-ALT (clés propres) ou ADV-G-MLDSA
     (clé de la gateway visée divulguée). Le réseau perturbe la tentative au mode fort : CAP-NET-01.'
   ambiguities: []
-  source: S-121
+  source: S-140
+  ambiguity_kind: acteur_non_nomme
 - id: MEN-12
   catalogue_line: 130
+  statement: Une transaction réutilise un nonce client ou rencontre un aléa indisponible, une collision modélisée ou un changement de processus du fournisseur.
+  statement_source: S-141
+  question: Conditionner la fraîcheur à l'aléa des bonnes parties, à la consommation du challenge et à la fermeture en cas d'échec du fournisseur. `FRA-01`, `CLE-01`,
+    `CLE-02`, `CLE-04`, `CLE-06`
   profiles: [ADV-PEER, ADV-DRBG, ADV-FAULT]
-  capabilities: [CAP-ACT-01, CAP-DISC-17, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02,
-    CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-DISC-17, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03,
+    CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [FRA-01, CLE-01, CLE-02, CLE-04, CLE-06]
   status: couvert
   note: 'Réutilisation du nonce client : ADV-PEER ; aléa indisponible, collision modélisée, changement de processus : ADV-FAULT ; état du DRBG dupliqué : ADV-DRBG
     (lecture, DEV-07).'
   ambiguities: []
-  source: S-122
+  source: S-142
 - id: MEN-13
   catalogue_line: 131
+  statement: Capture du trafic QUIC et WireGuard, puis accès différé au clair classique ou à un secret de session selon la matrice de compromission.
+  statement_source: S-144
+  question: Accord et confidentialité du PSK, portée du secret divulgué et protection revendiquée des données WireGuard capturées. `CLE-01`, `CLE-02`, `CLE-05`
   profiles: [ADV-HNDL, ADV-C-TLS-LATE, ADV-G-TLS-LATE, ADV-KEM-SS, ADV-PSK-PAST, ADV-HNDL-SUCC]
-  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-06, CAP-DISC-08, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-NET-01, CAP-NET-02,
-    CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-PQ-01, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-06, CAP-DISC-07, CAP-DISC-08, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-NET-01,
+    CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-PQ-01, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [CLE-01, CLE-02, CLE-05]
   status: ambigu
   note: '« Accès différé au clair classique ou à un secret de session selon la matrice de compromission » : la matrice est la table du catalogue (l.88-103) ; chaque
     case utile est un profil de confidentialité ; l''horizon et les données protégées sont la question d''AMB-41 (Q-03).'
   ambiguities: [AMB-41]
-  source: S-124
+  source: S-145
+  ambiguity_kind: observable_non_defini
 - id: MEN-14
   catalogue_line: 132
+  statement: Comparaison d'engagements statiques de sessions séparées, avec ou sans identités déjà visibles, puis divulgation éventuelle du PSK.
+  statement_source: S-146
+  question: Isoler le signal dû à l'engagement, les hypothèses de résistance à la recherche hors ligne et la portée d'une divulgation statique. `CLE-03`, `CLE-04`,
+    `OBS-01`
   profiles: [ADV-OBS, ADV-OBS-L, ADV-PSK-STATIC]
-  capabilities: [CAP-DISC-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-DISC-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04,
+    CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [CLE-03, CLE-04, OBS-01]
   status: ambigu
   note: 'Comparaison d''engagements statiques, avec ou sans identités déjà visibles : ADV-OBS (métadonnées CAP-NET-04) et ADV-OBS-L ; divulgation éventuelle du PSK
     : ADV-PSK-STATIC. Les observables exacts de la corrélation ne sont pas définis par le contrat (AMB-42).'
   ambiguities: [AMB-42]
-  source: S-125
+  source: S-147
+  ambiguity_kind: observable_non_defini
 - id: MEN-15
   catalogue_line: 133
-  profiles: [ADV-C-TLS-MLDSA, ADV-IMP-04, ADV-FAULT]
-  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-04, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01,
-    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  statement: Un partenaire présente une confirmation valide sans preuve WireGuard correspondante. Faire varier le PSK statique ou négocié, la génération, un ancien
+    handshake et la livraison tardive de son observation.
+  statement_source: S-148
+  question: Relier le commit et le handshake réel au même candidat, au bon pair et à la bonne transaction. Préserver la distinction entre la pose et sa publication.
+    `AUT-02`, `AUT-03`, `ETAT-02`, `ETAT-03`
+  profiles: [ADV-C-TLS-MLDSA, ADV-IMP-04, ADV-PEER, ADV-FAULT]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-DISC-01, CAP-DISC-02, CAP-DISC-04, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01,
+    CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04,
+    CAP-TIME-05]
   obligations: [AUT-02, AUT-03, ETAT-02, ETAT-03]
   status: ambigu
-  note: 'Le « partenaire » qui présente une confirmation valide sans preuve WireGuard n''est pas nommé : ADV-C-TLS-MLDSA (confirmation applicative authentique, sans
-    clé WireGuard). « Faire varier le PSK statique ou négocié » : en static_psk le partenaire qui connaît le PSK statique est ADV-IMP-04. Ancien handshake et livraison
-    tardive : ADV-FAULT (CAP-FLT-03).'
+  note: 'Le « partenaire » qui présente une confirmation valide sans preuve WireGuard n''est pas nommé : soit un pair sans clé WireGuard (ADV-C-TLS-MLDSA ; en static_psk
+    avec le PSK statique, ADV-IMP-04), soit un pair admis qui détient sa clé WireGuard et choisit de ne pas s''en servir (ADV-PEER, l.133 « un partenaire »). Ancien
+    handshake et livraison tardive : ADV-FAULT (CAP-FLT-03).'
   ambiguities: [AMB-01, AMB-03]
-  source: S-126
+  source: S-149
+  ambiguity_kind: acteur_non_nomme
 - id: MEN-16
   catalogue_line: 134
+  statement: L'ordonnancement entre réserve, pose, confirmation et rollback change. Une opération backend peut agir avant que son retour soit reçu, ou échouer pendant
+    la restauration.
+  statement_source: S-150
+  question: Propriété unique du slot, publication après pose, persistance de la responsabilité du nettoyage et restauration conditionnelle. `ETAT-01`, `ETAT-02`,
+    `ETAT-05`, `VIE-08`
   profiles: [ADV-FAULT, ADV-NET]
-  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
-    CAP-TIME-04]
+  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01,
+    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [ETAT-01, ETAT-02, ETAT-05, VIE-08]
   status: couvert
   note: 'Ordonnancement entre réserve, pose, confirmation et rollback ; opération backend avant son retour ; échec pendant la restauration : CAP-FLT-01, CAP-FLT-03,
     CAP-TIME-01.'
   ambiguities: []
-  source: S-127
+  source: S-151
 - id: MEN-17
   catalogue_line: 135
-  profiles: [ADV-FAULT, ADV-PEER]
-  capabilities: [CAP-ACT-01, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04,
-    CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  statement: Révocation, réadmission, échéance, rechargement ou fin du compteur de générations arrivent autour d'une mutation concurrente.
+  statement_source: S-153
+  question: Aucun retour d'un propriétaire obsolète ou d'un secret retiré. Conserver l'autorisation courante et le plancher spécifié. `ETAT-01`, `ETAT-07`, `VIE-03`,
+    `VIE-06`
+  profiles: [ADV-TRUST, ADV-PEER]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-ENV-01, CAP-ENV-02, CAP-ENV-03, CAP-ENV-04, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01,
+    CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04,
+    CAP-TIME-05]
   obligations: [ETAT-01, ETAT-07, VIE-03, VIE-06]
   status: couvert
-  note: 'Révocation, réadmission, échéance, rechargement, fin du compteur de générations autour d''une mutation : événements honnêtes ordonnés librement (ADV-FAULT)
-    ; mutation du pair concerné : ADV-PEER.'
+  note: 'Révocation, réadmission, échéance, rechargement ou fin du compteur de générations autour d''une mutation concurrente : ordre libre des transitions de confiance
+    (CAP-ENV-01 à CAP-ENV-03, ADV-TRUST ; AUD-07 ND-05, ND-11) ; mutation du pair concerné : ADV-PEER.'
   ambiguities: []
-  source: S-129
+  source: S-154
 - id: MEN-18
   catalogue_line: 136
+  statement: Le disque ou le processus s'arrête autour de la persistance, de la signature ou de l'envoi du commit. Le réseau ne livre qu'une partie du résultat.
+  statement_source: S-156
+  question: Ordre durable avant signature, absence de rollback après signature et maîtrise de la divergence au redémarrage. `ETAT-04`, `ETAT-05`, `ETAT-06`, `ETAT-08`,
+    `VIE-07`
   profiles: [ADV-FAULT, ADV-NET]
-  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
-    CAP-TIME-04]
+  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01,
+    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [ETAT-04, ETAT-05, ETAT-06, ETAT-08, VIE-07]
   status: couvert
   note: 'Arrêt du disque ou du processus autour de la persistance, de la signature ou de l''envoi du commit ; livraison partielle : CAP-FLT-01, CAP-FLT-02, CAP-NET-01.'
   ambiguities: []
-  source: S-130
+  source: S-157
 - id: MEN-19
   catalogue_line: 137
+  statement: Le réveil d'Orion, le recul de l'heure, une observation ancienne ou une remise à zéro des compteurs affectent les seuils. Inclure le remplacement en
+    cours, le retour du réseau et l'indisponibilité prolongée.
+  statement_source: S-159
+  question: Seuils et retrait du bon slot, indépendance de QUIC pour la vivacité et reconnexion bornée avec hypothèses de progression. `FRA-04`, `VIE-02`, `VIE-03`,
+    `VIE-05`, `VIE-06`, `VIE-07`
   profiles: [ADV-FAULT, ADV-CLOCK-CLI, ADV-CLOCK-GW]
-  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
-    CAP-TIME-02, CAP-TIME-03, CAP-TIME-04]
+  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01,
+    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-02, CAP-TIME-03, CAP-TIME-04, CAP-TIME-05]
   obligations: [FRA-04, VIE-02, VIE-03, VIE-05, VIE-06, VIE-07]
   status: ambigu
   note: 'Recul de l''heure : le catalogue (l.72-73) réserve la falsification d''horloge par un hôte compromis à des hypothèses distinctes. Réveil, remise à zéro de
     compteur, observation ancienne, indisponibilité : ADV-FAULT. Recul d''horloge malveillant : ADV-CLOCK-CLI et ADV-CLOCK-GW, profils de lecture du producteur (qui
     manipule l''horloge n''est pas dit).'
   ambiguities: []
-  source: S-132
+  source: S-160
+  ambiguity_kind: acteur_non_nomme
 - id: MEN-20
   catalogue_line: 138
+  statement: Une commande de retrait arrive par un chemin différent, avec un pair source différent, vise un ancien propriétaire ou revient pendant une préparation.
+    Inclure perte de la réponse.
+  statement_source: S-162
+  question: Autorisation du canal et du propriétaire courant. Les no-op sont idempotents et la déconnexion locale reste possible. `VIE-04`, `VIE-05`, `OBS-02`
   profiles: [ADV-PEER, ADV-NET, ADV-FAULT]
-  capabilities: [CAP-ACT-01, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04,
-    CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06,
+    CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [VIE-04, VIE-05, OBS-02]
   status: couvert
   note: 'Commande de retrait par un autre chemin ou un autre pair source, vers un ancien propriétaire ; perte de la réponse : ADV-PEER, CAP-NET-02, CAP-TIME-01.'
   ambiguities: []
-  source: S-134
+  source: S-163
 - id: MEN-21
   catalogue_line: 139
+  statement: Un renouvellement arrive avec une identité de tunnel et une identité mTLS différentes, sur un slot non committé ou sur un chemin public. Examiner aussi
+    une défaillance pendant le renouvellement légitime.
+  statement_source: S-164
+  question: Pas d'amorçage ni de baisse de mode sur le chemin interne. Fraîcheur du secret de remplacement et maintien des protections de routage à l'échec. `VIE-01`,
+    `VIE-02`, `VIE-09`
   profiles: [ADV-PEER, ADV-PEER-X, ADV-FAULT]
-  capabilities: [CAP-ACT-01, CAP-DISC-01, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02,
-    CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-DISC-01, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03,
+    CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [VIE-01, VIE-02, VIE-09]
   status: couvert
   note: 'Renouvellement avec identité de tunnel et identité mTLS différentes : ADV-PEER-X (pair admis avec la clé TLS d''un second pair, lecture) ; chemin public
     : ADV-NET ; défaillance pendant le renouvellement légitime : ADV-FAULT.'
   ambiguities: []
-  source: S-135
+  source: S-165
 - id: MEN-22
   catalogue_line: 140
+  statement: L'observateur compare erreurs, fermetures, quantités de trafic ou temps pour des états privés différents. Distinguer le WAN anonyme, le pair admis et
+    les réponses de l'API interne.
+  statement_source: S-166
+  question: Préciser quelles observations sont équivalentes. Un code uniforme n'établit à lui seul ni une équivalence de traces ni un temps constant. `OBS-01`, `OBS-02`
   profiles: [ADV-OBS, ADV-PEER, ADV-NET]
-  capabilities: [CAP-ACT-01, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03,
+    CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [OBS-01, OBS-02]
   status: ambigu
   note: 'Observateurs distincts : WAN anonyme (ADV-OBS), pair admis (ADV-PEER), réponses de l''API interne (ADV-PEER dans le tunnel). Les observables retenus (code,
     forme, fermeture, quantités, temps) ne sont pas fixés (AMB-38, AMB-39, Q-04).'
   ambiguities: [AMB-38, AMB-39]
-  source: S-136
+  source: S-167
+  ambiguity_kind: observable_non_defini
 - id: MEN-23
   catalogue_line: 141
+  statement: Sources non validées, nombreuses sources réelles ou pair admis multipliant ses sessions. Inclure les entrées lentes, tronquées et surdimensionnées ainsi
+    que l'expiration ou l'abandon.
+  statement_source: S-168
+  question: Bornes par source, identité, connexion et gateway. Distinguer capacité de traitement, mémoire, équité entre pairs et saturation hors contrat. `OBS-03`,
+    `OBS-04`, `FRA-01`, `ETAT-05`
   profiles: [ADV-DOS, ADV-NET, ADV-PEER]
-  capabilities: [CAP-ACT-01, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-05, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03,
+    CAP-RES-04, CAP-RES-05, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [OBS-03, OBS-04, FRA-01, ETAT-05]
   status: couvert
   note: 'Sources non validées, une source réelle, pair admis multipliant ses sessions, entrées lentes : ADV-NET et ADV-PEER ; nombreuses sources réelles et saturation
     : ADV-DOS, hors revendication (§17.3).'
   ambiguities: []
-  source: S-137
+  source: S-169
 - id: MEN-24
   catalogue_line: 142
+  statement: Accès à un fichier de profil, au stockage local, au journal ou à un processus en cours. Faire varier le compte, les droits et l'étape du cycle de vie
+    du secret.
+  statement_source: S-171
+  question: Distinguer la confidentialité des objets du protocole, la protection au repos, la zéroïsation et les garanties perdues avec l'accès au processus. `ENR-07`,
+    `CLE-05`, `OBS-05`
   profiles: [ADV-STORE-READ, ADV-HOST-CLI, ADV-HOST-GW]
-  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-07, CAP-DISC-08, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-DISC-14, CAP-DISC-17,
-    CAP-DISC-18, CAP-DISC-19, CAP-DISC-20, CAP-DISC-21, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-HOST-01, CAP-HOST-02, CAP-NET-01, CAP-NET-02, CAP-NET-03,
-    CAP-NET-04, CAP-NET-05, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-STO-01, CAP-STO-02, CAP-STO-03, CAP-TIME-01, CAP-TIME-02, CAP-TIME-03, CAP-TIME-04]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-06, CAP-DISC-07, CAP-DISC-08, CAP-DISC-09,
+    CAP-DISC-10, CAP-DISC-11, CAP-DISC-14, CAP-DISC-17, CAP-DISC-18, CAP-DISC-19, CAP-DISC-20, CAP-DISC-21, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05,
+    CAP-HOST-01, CAP-HOST-02, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03,
+    CAP-RES-04, CAP-RES-06, CAP-STO-01, CAP-STO-02, CAP-STO-03, CAP-TIME-01, CAP-TIME-02, CAP-TIME-03, CAP-TIME-04, CAP-TIME-05]
   obligations: [ENR-07, CLE-05, OBS-05]
-  status: ambigu
-  note: 'Accès à un fichier de profil, au stockage, au journal : ADV-STORE-READ ; accès à un processus en cours : ADV-HOST-CLI ou ADV-HOST-GW. Le compte et les droits
-    (« faire varier ») ne sont pas énumérés par le catalogue.'
+  status: couvert
+  note: 'Accès à un fichier de profil, au stockage, au journal : ADV-STORE-READ ; accès à un processus en cours : ADV-HOST-CLI ou ADV-HOST-GW. « Faire varier le compte,
+    les droits et l''étape du cycle de vie » est une consigne de variation, non une ambiguïté : couvert (critère §4).'
   ambiguities: []
-  source: S-139
+  source: S-172
 - id: MEN-25
   catalogue_line: 143
+  statement: Après une livraison perdue ou une interruption, Orion, Helios et l'opérateur disposent de preuves et d'observations différentes sur l'issue. Un journal
+    peut manquer ou n'être visible que localement.
+  statement_source: S-174
+  question: Distinguer demande signée, commit signé, réception, et retrait effectif. Établir les conclusions qu'un acteur peut tirer de chaque événement. La v5 tolère
+    la divergence et ne revendique pas de non-répudiation externe. `AUT-02`, `ETAT-06`, `VIE-05`, `VIE-07`, `OBS-02`
   profiles: [ADV-NET, ADV-FAULT]
-  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
-    CAP-TIME-04]
+  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01,
+    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [AUT-02, ETAT-06, VIE-05, VIE-07, OBS-02]
   status: couvert
   note: 'Livraison perdue ou interruption ; journal manquant ou local : CAP-NET-01, CAP-FLT-01. Pas de capacité de divulgation.'
   ambiguities: []
-  source: S-141
+  source: S-175
 - id: MEN-26
   catalogue_line: 144
+  statement: Une sauvegarde durable antérieure est restaurée ou une configuration locale est changée. Distinguer la panne qui interrompt une écriture, la restauration
+    administrative et l'altération non autorisée du stockage.
+  statement_source: S-176
+  question: Préciser quels états doivent résister à un redémarrage ordinaire, quelles restaurations sont couvertes, et quelles protections externes sont nécessaires
+    pour les invitations, la confiance et le plancher. `ENR-04`, `ETAT-04`, `ETAT-07`, `ETAT-08`, `ETAT-09`
   profiles: [ADV-STORE-RESTORE, ADV-STORE-WRITE, ADV-FAULT]
-  capabilities: [CAP-DISC-18, CAP-DISC-19, CAP-DISC-20, CAP-DISC-21, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04,
-    CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-STO-01, CAP-STO-02, CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-DISC-18, CAP-DISC-19, CAP-DISC-20, CAP-DISC-21, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03,
+    CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-STO-01, CAP-STO-02, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [ENR-04, ETAT-04, ETAT-07, ETAT-08, ETAT-09]
   status: couvert
   note: 'Panne qui interrompt une écriture : ADV-FAULT ; restauration administrative : ADV-STORE-RESTORE ; altération non autorisée : ADV-STORE-WRITE (hypothèses
     distinctes, HYP-11).'
   ambiguities: []
-  source: S-142
+  source: S-177
 - id: MEN-27
   catalogue_line: 145
+  statement: Des paquets peuvent emprunter le WAN ou le tunnel autour d'une transition d'interface ou d'un changement d'adresse. Distinguer l'identité du pair établie
+    et l'adresse source observée, avec IPv4 et IPv6 lorsque le chemin l'autorise.
+  statement_source: S-179
+  question: Vérifier les hypothèses qui rendent fiables la frontière du tunnel, la classification de la connexion et la résolution VIP vers un pair. Les essais sur
+    cible établissent les garanties de routage et de pare-feu. `IDE-02`, `VIE-01`, `VIE-04`, `VIE-09`, `OBS-05`
   profiles: [ADV-NET, ADV-PEER, ADV-FAULT]
-  capabilities: [CAP-ACT-01, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04,
-    CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-ACT-01, CAP-ACT-04, CAP-ACT-05, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06,
+    CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-03, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [IDE-02, VIE-01, VIE-04, VIE-09, OBS-05]
   status: couvert
   note: 'Paquets sur le WAN ou le tunnel autour d''une transition d''interface ; identité du pair et adresse source : CAP-NET-02, CAP-ACT-01. Les garanties de routage
     et de pare-feu relèvent de mesures sur cible, hors modèle.'
   ambiguities: []
-  source: S-144
+  source: S-180
 - id: MEN-28
   catalogue_line: 146
+  statement: Un acteur divulgue successivement plusieurs clés ou secrets, dont certains seulement après l'expiration, la révocation ou le remplacement du PSK. Distinguer
+    l'identité toujours admise de l'identité désormais retirée.
+  statement_source: S-181
+  question: Rattacher chaque revendication à l'état de confiance au moment de l'événement et au moment de chaque divulgation. Examiner l'isolation entre sessions
+    et entre pairs, y compris si un secret statique a été réutilisé. `IDE-03`, `CLE-02`, `CLE-03`, `ETAT-07`, `VIE-02`
   profiles: [ADV-SUCC-CLI, ADV-SUCC-GW, ADV-PSK-STATIC, ADV-PSK-PAST]
-  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-06, CAP-DISC-08, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-NET-01, CAP-NET-02,
-    CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01]
+  capabilities: [CAP-DISC-01, CAP-DISC-02, CAP-DISC-03, CAP-DISC-04, CAP-DISC-05, CAP-DISC-06, CAP-DISC-07, CAP-DISC-08, CAP-DISC-09, CAP-DISC-10, CAP-DISC-11, CAP-NET-01,
+    CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-05, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-05]
   obligations: [IDE-03, CLE-02, CLE-03, ETAT-07, VIE-02]
   status: ambigu
   note: '« Un acteur divulgue successivement plusieurs clés » : l''acteur n''est pas nommé, deux profils (client, gateway) ; ordre des divulgations libre (AUD-07
     ND-14) ; PSK statique réutilisé : ADV-PSK-STATIC.'
   ambiguities: []
-  source: S-145
+  source: S-182
+  ambiguity_kind: acteur_non_nomme
 - id: MEN-29
   catalogue_line: 147
+  statement: Versions incompatibles, profils anciens et états d'admission différents coexistent pendant une migration. L'adversaire peut perturber la disponibilité
+    du chemin v5.
+  statement_source: S-184
+  question: Un refus de la v5 ne rend pas acceptable un objet hérité, ne requalifie pas un profil Helios et ne fait pas redescendre le plancher. `IDE-01`, `FIL-01`,
+    `FIL-02`, `ENR-06`, `ETAT-09`
   profiles: [ADV-NET, ADV-FAULT, ADV-ENR]
-  capabilities: [CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02,
-    CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04]
+  capabilities: [CAP-ACT-03, CAP-ENR-01, CAP-ENR-02, CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06,
+    CAP-NET-07, CAP-NET-08, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [IDE-01, FIL-01, FIL-02, ENR-06, ETAT-09]
   status: couvert
   note: 'Versions incompatibles, profils anciens, perturbation du chemin v5 : CAP-NET-01, CAP-FLT-01 ; objets hérités présentés : CAP-ENR-02.'
   ambiguities: []
-  source: S-147
+  source: S-185
 - id: MEN-30
   catalogue_line: 148
+  statement: Le premier tunnel fonctionne puis l'un des processus disparaît pendant la bascule vers un nouveau PSK. Les clés de transport WireGuard précédentes peuvent
+    encore avoir des effets observables.
+  statement_source: S-186
+  question: Distinguer installation du PSK, validité des clés de transport existantes et effet du prochain handshake. Vérifier les délais de retrait et de reprise
+    selon le comportement du plan de données. `ETAT-03`, `ETAT-08`, `VIE-03`, `VIE-06`, `VIE-07`, `VIE-09`
   profiles: [ADV-FAULT, ADV-NET]
-  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-RES-01, CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01,
-    CAP-TIME-04]
+  capabilities: [CAP-FLT-01, CAP-FLT-02, CAP-FLT-03, CAP-FLT-04, CAP-FLT-05, CAP-NET-01, CAP-NET-02, CAP-NET-03, CAP-NET-04, CAP-NET-06, CAP-NET-07, CAP-NET-08, CAP-RES-01,
+    CAP-RES-02, CAP-RES-04, CAP-RES-06, CAP-TIME-01, CAP-TIME-04, CAP-TIME-05]
   obligations: [ETAT-03, ETAT-08, VIE-03, VIE-06, VIE-07, VIE-09]
   status: couvert
   note: 'Le processus disparaît pendant la bascule vers un nouveau PSK ; effets observables des clés de transport précédentes : CAP-FLT-01, CAP-FLT-03.'
   ambiguities: []
-  source: S-148
+  source: S-187
+core_profiles:
+  names:
+  - ADV-NET
+  - ADV-NET-L
+  - ADV-FAULT
+  - ADV-TRUST
+  - ADV-PEER
+  - ADV-C-TLS
+  - ADV-C-MLDSA
+  - ADV-C-WG
+  - ADV-C-TLS-MLDSA
+  - ADV-IMP-04
+  - ADV-G-TLS
+  - ADV-G-MLDSA
+  - ADV-GW-ALT
+  - ADV-HNDL
+  - ADV-KEM-SS
+  - ADV-PSK-NEG
+  - ADV-PSK-STATIC
+  - ADV-REQ
+  - ADV-ENR
+  origin: '18 profils proposés par le relecteur (REVIEW-B12.md P2-10), plus ADV-TRUST (P1-2) : 19.'
+  criterion: Un profil est du noyau s'il est porté par une ligne de compromission du catalogue (l.90-103) ou par un scénario MEN de base et s'il apparaît dans la
+    table des obligations (revendiquée, hors revendication, non énoncée ou ouverte) ou s'il est le parent d'un profil du noyau qui y apparaît ; les profils d'hôte
+    contrôlé, d'Astra, de divulgations successives, de stockage et de lecture large restent au registre.
+  exit_rule: 'Un lot sort du noyau quand une de ses obligations exige un profil du registre (cité par un MEN de son périmètre) : il le déclare dans l''en-tête de
+    son résultat (`inputs`, `limits`), nomme le profil et sa ligne de catalogue, et ne l''ajoute pas au noyau. L''ajout ou le retrait d''un profil du noyau est une
+    décision du relecteur du lot (DEC-13). Un résultat qui ne cite qu''un profil du noyau ne dit rien des profils du registre.'
+  registry_rule: Les autres profils restent au registre, rangés par rang d'inclusion, sans devenir un cas d'instance par défaut.
+reviewer_approvals:
+- id: AP-01
+  object: ADV-IMP-04
+  decision: approuvé sous condition
+  ref: REVIEW-B12.md §3.1
+- id: AP-02
+  object: REN-27 et P-07 rattachés à ADV-C-TLS-MLDSA@ml_kem
+  decision: approuvé sous condition
+  ref: REVIEW-B12.md §3.2
+- id: AP-03
+  object: DEV-01 à DEV-12
+  decision: DEV-02 à 07, 10, 11 approuvés ; DEV-01, 08, 09, 12 approuvés sous condition
+  ref: REVIEW-B12.md §3.5
 out_of_claim_rules:
 - id: OUT-01
   why: 'Poste Orion compromis sous le compte de l''utilisateur : le contrat ne le protège pas.'
   clause: C-17.3-09
-  source: S-053
+  source: S-054
 - id: OUT-02
-  why: 'Hôte ou opérateur entièrement contrôlé : le catalogue restreint les conclusions au comportement et aux secrets de l''hôte contrôlé ; seul l''isolation des
-    autres pairs reste visée.'
-  source: S-103
-  decision: catalogue l.103
-- id: OUT-03
   why: 'Botnet et saturation de la bande passante : hors revendication.'
   clause: C-17.3-01
   source: S-047
   part: au-delà des bornes par source, identité et plafond global
-- id: OUT-04
+- id: OUT-03
   why: Aucune revendication post-quantique par la négociation en static_psk ; compromettre le secret compromet toutes les sessions.
   clause: C-09.1-14
   source: S-006
   decision: ARBITRAGE-B01 N7
-- id: OUT-05
+- id: OUT-04
   why: Les sessions qui emploient le PSK statique divulgué perdent la garantie fondée sur sa confidentialité.
   clause: C-09.1-14
   source: S-006
   part: garantie fondée sur la confidentialité du PSK statique
-- id: OUT-06
+- id: OUT-05
   why: 'Les chemins de rejet ne sont pas tous constants en temps : le temps n''est pas une revendication.'
   clause: C-17.3-11
-  source: S-054
+  source: S-055
   part: équivalence de temps d'exécution
-- id: OUT-07
+- id: OUT-06
   why: Non-revendication de §17.3.
   clause: C-17.3-04
   source: S-049
   part: accord des deux bouts sur le verdict
-- id: OUT-08
+- id: OUT-07
   why: Non-revendication de §17.3.
   clause: C-17.3-05
   source: S-050
   part: évitement de la perte du commit
-- id: OUT-09
+- id: OUT-08
   why: Non-revendication de §17.3.
   clause: C-17.3-02
   source: S-048
   part: détection immédiate d'un client disparu
-- id: OUT-10
+- id: OUT-09
   why: Non-revendication de §17.3.
   clause: C-17.3-06
   source: S-051
   part: renouvellement sans interruption du trafic
-- id: OUT-11
-  why: 'Pas de révocation instantanée ni de canal de fraîcheur indépendant : la v5 échoue fermement après les échéances sans prétendre avoir reçu une révocation absente.'
-  source: S-057
+- id: OUT-10
+  why: 'Le contrat ne révoque pas par CRL ni OCSP (§17.3). ROTATION-CERTIFICATS.md §15 (l.4335-4338) ajoute : pas de révocation instantanée ni de canal de fraîcheur
+    indépendant ; la v5 échoue fermement après les échéances sans prétendre avoir reçu une révocation absente.'
+  clause: C-17.3-07
+  source: S-052
   part: révocation retenue par l'hôte compromis
+- id: OUT-11
+  why: 'Poste Orion compromis : le contrat ne protège pas un poste compromis sous le compte de l''utilisateur ; l.103 restreint les conclusions au comportement et
+    aux secrets de l''hôte contrôlé.'
+  clause: C-17.3-09
+  source: S-054
+  part: comportement et secrets de l'hôte contrôlé
 - id: OUT-12
+  why: 'Hôte gateway ou opérateur contrôlé : l.103 écrit « Restreindre les conclusions sur le comportement ou les secrets de l''hôte contrôlé ».'
+  source: S-108
+  part: comportement et secrets de l'hôte contrôlé
+  decision: catalogue l.103
+- id: OUT-13
   why: Les affirmations fondées sur l'ancre compromise perdent leur justification (catalogue l.101, ROTATION §9.3 et §15) ; l'isolation des autres identités et domaines
     est revendiquée (claimed).
-  source: S-056
+  source: S-057
   part: affirmations fondées sur l'ancre compromise
   decision: catalogue l.101
 obligations:
@@ -2833,22 +3723,25 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS
     mode: both
-    basis: S-078
+    basis: S-083
   - profile: ADV-G-TLS
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-G-MLDSA
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-HOST-CLI
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-GW
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-OP
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-NET
     mode: both
     basis: S-014
@@ -2870,7 +3763,17 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-021
-  out_of_claim: []
+  not_stated: []
+  out_of_claim:
+  - profile: ADV-HOST-CLI
+    mode: both
+    rule: OUT-11
+  - profile: ADV-HOST-GW
+    mode: both
+    rule: OUT-12
+  - profile: ADV-HOST-OP
+    mode: both
+    rule: OUT-12
   open:
   - profile: ADV-PEER
     mode: both
@@ -2894,25 +3797,26 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS
     mode: both
-    basis: S-078
+    basis: S-083
   - profile: ADV-C-WG
     mode: both
-    basis: S-083
+    basis: S-088
   - profile: ADV-C-TLS-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-MLDSA-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-GEN-MIX
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-G-TLS
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-G-MLDSA
     mode: both
-    basis: S-087
+    basis: S-092
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-C-TLS-MLDSA
@@ -2931,6 +3835,10 @@ obligations:
     mode: both
     men: [MEN-09, MEN-25]
     question: 'Garantie de AUT-02 sous ADV-NET ni écrite ni exclue (MEN-09, MEN-25) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-PEER
+    mode: both
+    men: [MEN-15]
+    question: 'Garantie de AUT-02 sous ADV-PEER ni écrite ni exclue (MEN-15) : fixer la revendication ou l''exclusion.'
 - id: AUT-03
   catalogue_line: 259
   natures: [État, Cible]
@@ -2949,13 +3857,14 @@ obligations:
   claimed_under:
   - profile: ADV-G-TLS
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-G-MLDSA
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-C-TLS-MLDSA
     mode: both
     basis: S-031
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -2966,6 +3875,10 @@ obligations:
     mode: both
     men: [MEN-15]
     question: 'Garantie de AUT-03 sous ADV-IMP-04 ni écrite ni exclue (MEN-15) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-PEER
+    mode: both
+    men: [MEN-15]
+    question: 'Garantie de AUT-03 sous ADV-PEER ni écrite ni exclue (MEN-15) : fixer la revendication ou l''exclusion.'
 - id: CLE-01
   catalogue_line: 269
   natures: [Accord, Fonctions]
@@ -2984,13 +3897,14 @@ obligations:
   claimed_under:
   - profile: ADV-KEM-SK
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-KEM-SS
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-NET
     mode: both
     basis: S-016
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-C-TLS-LATE
@@ -3043,54 +3957,67 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS-LATE
     mode: ml_kem
-    basis: S-090
+    basis: S-095
   - profile: ADV-G-TLS-LATE
     mode: ml_kem
-    basis: S-090
+    basis: S-095
   - profile: ADV-KEM-SK
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-KEM-SS
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-PSK-NEG
     mode: ml_kem
-    basis: S-093
+    basis: S-098
   - profile: ADV-PSK-PAST
     mode: ml_kem
-    basis: S-093
+    basis: S-098
   - profile: ADV-PSK-STATIC
     mode: ml_kem
-    basis: S-095
+    basis: S-100
   - profile: ADV-HOST-CLI
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-GW
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-OP
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HNDL
     mode: ml_kem
     basis: S-013
     note: ligne non conditionnée au mode ; en static_psk hors revendication (voir out_of_claim)
+  not_stated: []
   out_of_claim:
   - profile: ADV-HNDL
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-C-TLS-LATE
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-G-TLS-LATE
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-HNDL-SUCC
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-PSK-STATIC
     mode: static_psk
-    rule: OUT-05
+    rule: OUT-04
+  - profile: ADV-HOST-CLI
+    mode: both
+    rule: OUT-11
+  - profile: ADV-HOST-GW
+    mode: both
+    rule: OUT-12
+  - profile: ADV-HOST-OP
+    mode: both
+    rule: OUT-12
   open:
   - profile: ADV-DRBG
     mode: both
@@ -3130,17 +4057,18 @@ obligations:
   claimed_under:
   - profile: ADV-PSK-STATIC
     mode: ml_kem
-    basis: S-095
+    basis: S-100
   - profile: ADV-OBS
     mode: static_psk
     basis: S-022
   - profile: ADV-OBS-L
     mode: static_psk
     basis: S-023
+  not_stated: []
   out_of_claim:
   - profile: ADV-PSK-STATIC
     mode: static_psk
-    rule: OUT-05
+    rule: OUT-04
   open:
   - profile: ADV-PSK-PAST
     mode: both
@@ -3172,13 +4100,14 @@ obligations:
   claimed_under:
   - profile: ADV-KEM-SK
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-KEM-SS
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-OBS-L
     mode: static_psk
     basis: S-023
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-DRBG
@@ -3219,39 +4148,42 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS-LATE
     mode: ml_kem
-    basis: S-090
+    basis: S-095
   - profile: ADV-G-TLS-LATE
     mode: ml_kem
-    basis: S-090
+    basis: S-095
   - profile: ADV-KEM-SK
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-KEM-SS
     mode: ml_kem
-    basis: S-091
+    basis: S-096
   - profile: ADV-ENR
     mode: both
     basis: S-041
+    note: 'rattachement lâche (coverage.yaml, rôle partiel de C-17.1-29) : ne pas lire comme revendication sur le PSK négocié'
+  not_stated: []
   out_of_claim:
   - profile: ADV-HOST-CLI
     mode: both
     rule: OUT-01
-  - profile: ADV-HOST-GW
-    mode: both
-    rule: OUT-02
   - profile: ADV-HNDL
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-C-TLS-LATE
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-G-TLS-LATE
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   - profile: ADV-HNDL-SUCC
     mode: static_psk
-    rule: OUT-04
+    rule: OUT-03
   open:
+  - profile: ADV-HOST-GW
+    mode: both
+    men: [MEN-24]
+    question: 'Garantie de CLE-05 sous ADV-HOST-GW ni écrite ni exclue (MEN-24) : fixer la revendication ou l''exclusion.'
   - profile: ADV-PSK-PAST
     mode: both
     men: [MEN-13]
@@ -3279,6 +4211,7 @@ obligations:
   - profile: ADV-OBS-L
     mode: static_psk
     basis: S-023
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-DRBG
@@ -3311,32 +4244,37 @@ obligations:
   claimed_under:
   - profile: ADV-CA-TLS
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-CA-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ISSUER-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-OOB
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ENR
     mode: both
     basis: S-044
+  not_stated: []
   out_of_claim:
   - profile: ADV-CA-TLS
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-CA-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-ISSUER-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-OOB
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   open: []
 - id: ENR-02
   catalogue_line: 238
@@ -3356,13 +4294,14 @@ obligations:
   claimed_under:
   - profile: ADV-INV-COPY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-INV-KEY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-REQ
     mode: both
     basis: S-042
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-ENR
@@ -3395,10 +4334,11 @@ obligations:
   claimed_under:
   - profile: ADV-INV-COPY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-REQ
     mode: both
     basis: S-043
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-INV-KEY
@@ -3424,13 +4364,14 @@ obligations:
   claimed_under:
   - profile: ADV-INV-COPY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-INV-KEY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-REQ
     mode: both
     basis: S-042
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -3463,17 +4404,18 @@ obligations:
   claimed_under:
   - profile: ADV-INV-COPY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-INV-KEY
     mode: both
-    basis: S-097
+    basis: S-102
   - profile: ADV-REQ
     mode: both
     basis: S-042
+  not_stated: []
   out_of_claim:
   - profile: ADV-ASTRA
     mode: both
-    rule: OUT-11
+    rule: OUT-10
   open:
   - profile: ADV-FAULT
     mode: both
@@ -3497,32 +4439,37 @@ obligations:
   claimed_under:
   - profile: ADV-CA-TLS
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-CA-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ISSUER-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-OOB
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ENR
     mode: both
     basis: S-044
+  not_stated: []
   out_of_claim:
   - profile: ADV-CA-TLS
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-CA-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-ISSUER-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-OOB
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   open:
   - profile: ADV-FAULT
     mode: both
@@ -3551,14 +4498,16 @@ obligations:
   - profile: ADV-ENR
     mode: both
     basis: S-041
+  not_stated: []
   out_of_claim:
   - profile: ADV-HOST-CLI
     mode: both
     rule: OUT-01
+  open:
   - profile: ADV-HOST-GW
     mode: both
-    rule: OUT-02
-  open:
+    men: [MEN-24]
+    question: 'Garantie de ENR-07 sous ADV-HOST-GW ni écrite ni exclue (MEN-24) : fixer la revendication ou l''exclusion.'
   - profile: ADV-NET
     mode: both
     men: [MEN-04]
@@ -3583,6 +4532,7 @@ obligations:
     role: fonde
   men: [MEN-05]
   claimed_under: []
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-REQ
@@ -3607,30 +4557,36 @@ obligations:
   claimed_under:
   - profile: ADV-PEER
     mode: both
-    basis: S-101
+    basis: S-106
   - profile: ADV-C-TLS-MLDSA
     mode: both
-    basis: S-084
+    basis: S-089
   - profile: ADV-IMP-04
     mode: ml_kem
-    basis: S-084
-    note: par combinaison des lignes l.93 et l.99 (DEV-12) ; à approuver
+    basis: S-089
+    status: dérivée, à confirmer
+    note: 'dérivée par combinaison des lignes l.93 et l.99 (DEV-12) ; argument à écrire : DISC-04 est sans effet sur le slot ml_kem'
   - profile: ADV-PEER
     mode: both
     basis: S-029
   - profile: ADV-PEER
     mode: ml_kem
     basis: S-037
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
     mode: both
-    men: [MEN-16, MEN-17]
-    question: 'Garantie de ETAT-01 sous ADV-FAULT ni écrite ni exclue (MEN-16, MEN-17) : fixer la revendication ou l''exclusion.'
+    men: [MEN-16]
+    question: 'Garantie de ETAT-01 sous ADV-FAULT ni écrite ni exclue (MEN-16) : fixer la revendication ou l''exclusion.'
   - profile: ADV-NET
     mode: both
     men: [MEN-16]
     question: 'Garantie de ETAT-01 sous ADV-NET ni écrite ni exclue (MEN-16) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-17]
+    question: 'Garantie de ETAT-01 sous ADV-TRUST ni écrite ni exclue (MEN-17) : fixer la revendication ou l''exclusion.'
 - id: ETAT-02
   catalogue_line: 281
   natures: [État, Cible]
@@ -3650,6 +4606,7 @@ obligations:
   - profile: ADV-FAULT
     mode: both
     basis: S-030
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-C-TLS-MLDSA
@@ -3664,6 +4621,10 @@ obligations:
     mode: both
     men: [MEN-16]
     question: 'Garantie de ETAT-02 sous ADV-NET ni écrite ni exclue (MEN-16) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-PEER
+    mode: both
+    men: [MEN-15]
+    question: 'Garantie de ETAT-02 sous ADV-PEER ni écrite ni exclue (MEN-15) : fixer la revendication ou l''exclusion.'
 - id: ETAT-03
   catalogue_line: 282
   natures: [Composition, État, Cible]
@@ -3682,20 +4643,73 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS
     mode: both
-    basis: S-078
+    basis: S-083
+    statement: freshness
+  - profile: ADV-C-TLS
+    mode: ml_kem
+    basis: S-083
+    statement: membership
   - profile: ADV-C-WG
     mode: both
-    basis: S-083
+    basis: S-088
+    statement: freshness
+  - profile: ADV-C-WG
+    mode: ml_kem
+    basis: S-088
+    statement: membership
   - profile: ADV-C-TLS-MLDSA
     mode: both
-    basis: S-084
+    basis: S-089
+    statement: freshness
+  - profile: ADV-C-TLS-MLDSA
+    mode: ml_kem
+    basis: S-089
+    statement: membership
+  - profile: ADV-IMP-04
+    mode: both
+    basis: S-089
+    statement: freshness
+    status: dérivée, à confirmer
+    note: 'dérivée par combinaison des lignes l.93 et l.99 (DEV-12) ; argument à écrire : DISC-04 est sans effet sur le slot ml_kem'
   - profile: ADV-IMP-04
     mode: ml_kem
-    basis: S-084
-    note: par combinaison des lignes l.93 et l.99 (DEV-12) ; à approuver
+    basis: S-089
+    statement: membership
+    status: dérivée, à confirmer
+    note: 'dérivée par combinaison des lignes l.93 et l.99 (DEV-12) ; argument à écrire : DISC-04 est sans effet sur le slot ml_kem'
   - profile: ADV-C-TLS-MLDSA
     mode: both
     basis: S-031
+    statement: freshness
+  - profile: ADV-C-TLS-MLDSA
+    mode: ml_kem
+    basis: S-031
+    statement: membership
+  not_stated:
+  - profile: ADV-C-TLS
+    mode: static_psk
+    statement: membership
+    reason: 'En static_psk le candidat égale le PSK déjà posé : l''appartenance du handshake au candidat n''est pas énoncée (DEC-12, ARBITRAGE-B01 N3). Ni revendiquée
+      ni ouverte.'
+    source: S-195
+  - profile: ADV-C-WG
+    mode: static_psk
+    statement: membership
+    reason: 'En static_psk le candidat égale le PSK déjà posé : l''appartenance du handshake au candidat n''est pas énoncée (DEC-12, ARBITRAGE-B01 N3). Ni revendiquée
+      ni ouverte.'
+    source: S-195
+  - profile: ADV-C-TLS-MLDSA
+    mode: static_psk
+    statement: membership
+    reason: 'En static_psk le candidat égale le PSK déjà posé : l''appartenance du handshake au candidat n''est pas énoncée (DEC-12, ARBITRAGE-B01 N3). Ni revendiquée
+      ni ouverte.'
+    source: S-195
+  - profile: ADV-IMP-04
+    mode: static_psk
+    statement: membership
+    reason: 'En static_psk le candidat égale le PSK déjà posé : l''appartenance du handshake au candidat n''est pas énoncée (DEC-12, ARBITRAGE-B01 N3). Ni revendiquée
+      ni ouverte.'
+    source: S-195
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -3705,12 +4719,18 @@ obligations:
   - profile: ADV-IMP-04
     mode: static_psk
     men: []
-    question: 'En static_psk, l''appartenance du handshake observé au candidat n''est pas établie par l''égalité du PSK (candidat = PSK déjà posé) : la phrase C-13-93
-      (« jamais la committer ni relever le plancher ») est-elle revendiquée sous ADV-IMP-04 ? Question normative (DEC-12, IMP-04).'
+    question: 'Phrase C-13-93 (« jamais la committer ni relever le plancher ») : en static_psk elle n''est pas établie pour un adversaire qui connaît le PSK statique
+      (IMP-04) ; l''appartenance au candidat n''est pas énoncée (voir not_stated) : quelle est la portée de C-13-93 sous ADV-IMP-04@static_psk ? Question normative
+      ; un contre-exemple se rapporte « contredite dans le modèle » avec profil, mode et lecture du contrat d''observation (DEC-11, DEC-16).'
+    statement: C-13-93
   - profile: ADV-NET
     mode: both
     men: [MEN-30]
     question: 'Garantie de ETAT-03 sous ADV-NET ni écrite ni exclue (MEN-30) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-PEER
+    mode: both
+    men: [MEN-15]
+    question: 'Garantie de ETAT-03 sous ADV-PEER ni écrite ni exclue (MEN-15) : fixer la revendication ou l''exclusion.'
 - id: ETAT-04
   catalogue_line: 283
   natures: [Persistance, État]
@@ -3730,6 +4750,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-039
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -3774,14 +4795,16 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS-MLDSA
     mode: both
-    basis: S-084
+    basis: S-089
   - profile: ADV-IMP-04
     mode: ml_kem
-    basis: S-084
-    note: par combinaison des lignes l.93 et l.99 (DEV-12) ; à approuver
+    basis: S-089
+    status: dérivée, à confirmer
+    note: 'dérivée par combinaison des lignes l.93 et l.99 (DEV-12) ; argument à écrire : DISC-04 est sans effet sur le slot ml_kem'
   - profile: ADV-FAULT
     mode: both
     basis: S-032
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-DOS
@@ -3819,10 +4842,12 @@ obligations:
   - profile: ADV-FAULT
     mode: both
     basis: S-032
+    part: complément de la part exclue (accord des deux bouts sur le verdict)
+  not_stated: []
   out_of_claim:
   - profile: ADV-FAULT
     mode: both
-    rule: OUT-07
+    rule: OUT-06
   open:
   - profile: ADV-NET
     mode: both
@@ -3846,37 +4871,50 @@ obligations:
   claimed_under:
   - profile: ADV-PEER
     mode: both
-    basis: S-101
+    basis: S-106
   - profile: ADV-C-TLS-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-MLDSA-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-GEN-MIX
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-HOST-CLI
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-GW
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-OP
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-PEER
     mode: both
     basis: S-029
+  not_stated: []
   out_of_claim:
   - profile: ADV-ASTRA
     mode: both
+    rule: OUT-10
+  - profile: ADV-HOST-CLI
+    mode: both
     rule: OUT-11
+  - profile: ADV-HOST-GW
+    mode: both
+    rule: OUT-12
+  - profile: ADV-HOST-OP
+    mode: both
+    rule: OUT-12
   open:
   - profile: ADV-FAULT
     mode: both
-    men: [MEN-06, MEN-07, MEN-17, MEN-26]
-    question: 'Garantie de ETAT-07 sous ADV-FAULT ni écrite ni exclue (MEN-06, MEN-07, MEN-17, MEN-26) : fixer la revendication ou l''exclusion.'
+    men: [MEN-26]
+    question: 'Garantie de ETAT-07 sous ADV-FAULT ni écrite ni exclue (MEN-26) : fixer la revendication ou l''exclusion.'
   - profile: ADV-NET
     mode: both
     men: [MEN-07]
@@ -3909,6 +4947,10 @@ obligations:
     mode: both
     men: [MEN-28]
     question: 'Garantie de ETAT-07 sous ADV-SUCC-GW ni écrite ni exclue (MEN-28) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-06, MEN-07, MEN-17]
+    question: 'Garantie de ETAT-07 sous ADV-TRUST ni écrite ni exclue (MEN-06, MEN-07, MEN-17) : fixer la revendication ou l''exclusion.'
 - id: ETAT-08
   catalogue_line: 287
   natures: [Persistance, État, Cible]
@@ -3931,6 +4973,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-039
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-G-MLDSA
@@ -3975,6 +5018,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-039
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-ENR
@@ -4021,6 +5065,7 @@ obligations:
     role: précise
   men: [MEN-04, MEN-10, MEN-29]
   claimed_under: []
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-ENR
@@ -4061,6 +5106,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-015
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-ENR
@@ -4097,6 +5143,7 @@ obligations:
   - profile: ADV-GW-ALT
     mode: both
     basis: S-025
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-G-MLDSA
@@ -4129,6 +5176,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-028
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-DOS
@@ -4169,6 +5217,7 @@ obligations:
   - profile: ADV-GW-ALT
     mode: both
     basis: S-018
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -4194,6 +5243,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-019
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-C-GEN-MIX
@@ -4202,8 +5252,12 @@ obligations:
     question: 'Garantie de FRA-03 sous ADV-C-GEN-MIX ni écrite ni exclue (MEN-07) : fixer la revendication ou l''exclusion.'
   - profile: ADV-FAULT
     mode: both
-    men: [MEN-07, MEN-09]
-    question: 'Garantie de FRA-03 sous ADV-FAULT ni écrite ni exclue (MEN-07, MEN-09) : fixer la revendication ou l''exclusion.'
+    men: [MEN-09]
+    question: 'Garantie de FRA-03 sous ADV-FAULT ni écrite ni exclue (MEN-09) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-07]
+    question: 'Garantie de FRA-03 sous ADV-TRUST ni écrite ni exclue (MEN-07) : fixer la revendication ou l''exclusion.'
 - id: FRA-04
   catalogue_line: 268
   natures: [Fonctions, Temps]
@@ -4223,6 +5277,7 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-021
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-CLOCK-CLI
@@ -4255,38 +5310,43 @@ obligations:
   claimed_under:
   - profile: ADV-C-MLDSA
     mode: both
-    basis: S-081
+    basis: S-086
   - profile: ADV-G-TLS
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-G-MLDSA
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-CA-TLS
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-CA-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ISSUER-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-OOB
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
+  not_stated: []
   out_of_claim:
   - profile: ADV-CA-TLS
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-CA-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-ISSUER-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-OOB
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   open:
   - profile: ADV-ENR
     mode: both
@@ -4294,8 +5354,8 @@ obligations:
     question: 'Garantie de IDE-01 sous ADV-ENR ni écrite ni exclue (MEN-29) : fixer la revendication ou l''exclusion.'
   - profile: ADV-FAULT
     mode: both
-    men: [MEN-06, MEN-29]
-    question: 'Garantie de IDE-01 sous ADV-FAULT ni écrite ni exclue (MEN-06, MEN-29) : fixer la revendication ou l''exclusion.'
+    men: [MEN-29]
+    question: 'Garantie de IDE-01 sous ADV-FAULT ni écrite ni exclue (MEN-29) : fixer la revendication ou l''exclusion.'
   - profile: ADV-GW-ALT
     mode: both
     men: [MEN-08]
@@ -4312,6 +5372,10 @@ obligations:
     mode: both
     men: [MEN-06]
     question: 'Garantie de IDE-01 sous ADV-REQ ni écrite ni exclue (MEN-06) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-06]
+    question: 'Garantie de IDE-01 sous ADV-TRUST ni écrite ni exclue (MEN-06) : fixer la revendication ou l''exclusion.'
 - id: IDE-02
   catalogue_line: 251
   natures: [Authentification, État]
@@ -4330,65 +5394,86 @@ obligations:
   claimed_under:
   - profile: ADV-PEER
     mode: both
-    basis: S-101
+    basis: S-106
   - profile: ADV-C-TLS
     mode: both
-    basis: S-078
+    basis: S-083
   - profile: ADV-C-MLDSA
     mode: both
-    basis: S-081
+    basis: S-086
   - profile: ADV-C-WG
     mode: both
-    basis: S-083
+    basis: S-088
   - profile: ADV-CA-TLS
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-CA-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ISSUER-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-OOB
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-HOST-CLI
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-GW
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-OP
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-NET
     mode: both
     basis: S-016
   - profile: ADV-PEER
     mode: both
     basis: S-024
+  not_stated: []
   out_of_claim:
+  - profile: ADV-HOST-CLI
+    mode: both
+    rule: OUT-11
+  - profile: ADV-HOST-GW
+    mode: both
+    rule: OUT-12
+  - profile: ADV-HOST-OP
+    mode: both
+    rule: OUT-12
   - profile: ADV-CA-TLS
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-CA-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-ISSUER-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-OOB
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   open:
   - profile: ADV-FAULT
     mode: both
-    men: [MEN-06, MEN-27]
-    question: 'Garantie de IDE-02 sous ADV-FAULT ni écrite ni exclue (MEN-06, MEN-27) : fixer la revendication ou l''exclusion.'
+    men: [MEN-27]
+    question: 'Garantie de IDE-02 sous ADV-FAULT ni écrite ni exclue (MEN-27) : fixer la revendication ou l''exclusion.'
   - profile: ADV-REQ
     mode: both
     men: [MEN-06]
     question: 'Garantie de IDE-02 sous ADV-REQ ni écrite ni exclue (MEN-06) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-06]
+    question: 'Garantie de IDE-02 sous ADV-TRUST ni écrite ni exclue (MEN-06) : fixer la revendication ou l''exclusion.'
 - id: IDE-03
   catalogue_line: 252
   natures: [Authentification, État]
@@ -4407,58 +5492,59 @@ obligations:
   claimed_under:
   - profile: ADV-C-MLDSA
     mode: both
-    basis: S-081
+    basis: S-086
   - profile: ADV-C-TLS-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-MLDSA-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-GEN-MIX
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-G-TLS
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-G-MLDSA
     mode: both
-    basis: S-087
+    basis: S-092
   - profile: ADV-CA-TLS
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-CA-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ISSUER-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-OOB
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-GW-ALT
     mode: both
     basis: S-018
+  not_stated: []
   out_of_claim:
   - profile: ADV-ASTRA
     mode: both
-    rule: OUT-11
+    rule: OUT-10
   - profile: ADV-CA-TLS
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-CA-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-ISSUER-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-OOB
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   open:
-  - profile: ADV-FAULT
-    mode: both
-    men: [MEN-07]
-    question: 'Garantie de IDE-03 sous ADV-FAULT ni écrite ni exclue (MEN-07) : fixer la revendication ou l''exclusion.'
   - profile: ADV-NET
     mode: both
     men: [MEN-07, MEN-08]
@@ -4479,6 +5565,10 @@ obligations:
     mode: both
     men: [MEN-28]
     question: 'Garantie de IDE-03 sous ADV-SUCC-GW ni écrite ni exclue (MEN-28) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-07]
+    question: 'Garantie de IDE-03 sous ADV-TRUST ni écrite ni exclue (MEN-07) : fixer la revendication ou l''exclusion.'
 - id: IDE-04
   catalogue_line: 253
   natures: [Authentification, Fonctions]
@@ -4497,29 +5587,34 @@ obligations:
   claimed_under:
   - profile: ADV-CA-TLS
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-CA-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-ISSUER-PQ
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
   - profile: ADV-OOB
     mode: both
-    basis: S-099
+    basis: S-104
+    part: complément de la part exclue (affirmations fondées sur l'ancre compromise)
+  not_stated: []
   out_of_claim:
   - profile: ADV-CA-TLS
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-CA-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-ISSUER-PQ
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   - profile: ADV-OOB
     mode: both
-    rule: OUT-12
+    rule: OUT-13
   open:
   - profile: ADV-C-GEN-MIX
     mode: both
@@ -4529,10 +5624,6 @@ obligations:
     mode: both
     men: [MEN-10]
     question: 'Garantie de IDE-04 sous ADV-ENR ni écrite ni exclue (MEN-10) : fixer la revendication ou l''exclusion.'
-  - profile: ADV-FAULT
-    mode: both
-    men: [MEN-06, MEN-07]
-    question: 'Garantie de IDE-04 sous ADV-FAULT ni écrite ni exclue (MEN-06, MEN-07) : fixer la revendication ou l''exclusion.'
   - profile: ADV-NET
     mode: both
     men: [MEN-07, MEN-10]
@@ -4545,6 +5636,10 @@ obligations:
     mode: both
     men: [MEN-05, MEN-06]
     question: 'Garantie de IDE-04 sous ADV-REQ ni écrite ni exclue (MEN-05, MEN-06) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-06, MEN-07]
+    question: 'Garantie de IDE-04 sous ADV-TRUST ni écrite ni exclue (MEN-06, MEN-07) : fixer la revendication ou l''exclusion.'
 - id: OBS-01
   catalogue_line: 308
   natures: [Équivalence, Audit, Cible]
@@ -4564,13 +5659,15 @@ obligations:
   - profile: ADV-PEER
     mode: both
     basis: S-024
+    part: complément de la part exclue (équivalence de temps d'exécution)
+  not_stated: []
   out_of_claim:
   - profile: ADV-OBS
     mode: both
-    rule: OUT-06
+    rule: OUT-05
   - profile: ADV-PEER
     mode: both
-    rule: OUT-06
+    rule: OUT-05
   open:
   - profile: ADV-NET
     mode: both
@@ -4603,6 +5700,7 @@ obligations:
   - profile: ADV-PEER
     mode: both
     basis: S-024
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -4635,14 +5733,15 @@ obligations:
   claimed_under:
   - profile: ADV-C-TLS
     mode: both
-    basis: S-078
+    basis: S-083
   - profile: ADV-C-TLS-MLDSA
     mode: both
-    basis: S-084
+    basis: S-089
   - profile: ADV-IMP-04
     mode: ml_kem
-    basis: S-084
-    note: par combinaison des lignes l.93 et l.99 (DEV-12) ; à approuver
+    basis: S-089
+    status: dérivée, à confirmer
+    note: 'dérivée par combinaison des lignes l.93 et l.99 (DEV-12) ; argument à écrire : DISC-04 est sans effet sur le slot ml_kem'
   - profile: ADV-NET
     mode: both
     basis: S-026
@@ -4652,10 +5751,11 @@ obligations:
   - profile: ADV-NET
     mode: both
     basis: S-028
+  not_stated: []
   out_of_claim:
   - profile: ADV-DOS
     mode: both
-    rule: OUT-03
+    rule: OUT-02
   open:
   - profile: ADV-PEER
     mode: both
@@ -4677,10 +5777,11 @@ obligations:
     role: précise
   men: [MEN-23]
   claimed_under: []
+  not_stated: []
   out_of_claim:
   - profile: ADV-DOS
     mode: both
-    rule: OUT-03
+    rule: OUT-02
   open:
   - profile: ADV-NET
     mode: both
@@ -4708,17 +5809,30 @@ obligations:
   claimed_under:
   - profile: ADV-HOST-CLI
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-GW
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-HOST-OP
     mode: both
-    basis: S-103
+    basis: S-108
+    part: isolation des autres pairs et gateways
   - profile: ADV-STORE-READ
     mode: both
     basis: S-040
-  out_of_claim: []
+  not_stated: []
+  out_of_claim:
+  - profile: ADV-HOST-CLI
+    mode: both
+    rule: OUT-11
+  - profile: ADV-HOST-GW
+    mode: both
+    rule: OUT-12
+  - profile: ADV-HOST-OP
+    mode: both
+    rule: OUT-12
   open:
   - profile: ADV-FAULT
     mode: both
@@ -4750,7 +5864,8 @@ obligations:
   claimed_under:
   - profile: ADV-PEER
     mode: both
-    basis: S-101
+    basis: S-106
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -4783,13 +5898,14 @@ obligations:
   claimed_under:
   - profile: ADV-PSK-NEG
     mode: ml_kem
-    basis: S-093
+    basis: S-098
   - profile: ADV-PSK-PAST
     mode: ml_kem
-    basis: S-093
+    basis: S-098
   - profile: ADV-FAULT
     mode: ml_kem
     basis: S-033
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-CLOCK-CLI
@@ -4839,10 +5955,12 @@ obligations:
   - profile: ADV-FAULT
     mode: ml_kem
     basis: S-033
+    part: complément de la part exclue (renouvellement sans interruption du trafic)
+  not_stated: []
   out_of_claim:
   - profile: ADV-FAULT
     mode: both
-    rule: OUT-10
+    rule: OUT-09
   open:
   - profile: ADV-CLOCK-CLI
     mode: both
@@ -4860,6 +5978,10 @@ obligations:
     mode: both
     men: [MEN-17]
     question: 'Garantie de VIE-03 sous ADV-PEER ni écrite ni exclue (MEN-17) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-17]
+    question: 'Garantie de VIE-03 sous ADV-TRUST ni écrite ni exclue (MEN-17) : fixer la revendication ou l''exclusion.'
 - id: VIE-04
   catalogue_line: 297
   natures: [Authentification, État, Cible]
@@ -4878,28 +6000,29 @@ obligations:
   claimed_under:
   - profile: ADV-PEER
     mode: both
-    basis: S-101
+    basis: S-106
   - profile: ADV-C-MLDSA
     mode: both
-    basis: S-081
+    basis: S-086
   - profile: ADV-C-WG
     mode: both
-    basis: S-083
+    basis: S-088
   - profile: ADV-C-TLS-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-MLDSA-WG
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-C-GEN-MIX
     mode: both
-    basis: S-085
+    basis: S-090
   - profile: ADV-PEER
     mode: ml_kem
     basis: S-036
   - profile: ADV-PEER
     mode: ml_kem
     basis: S-037
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -4932,6 +6055,7 @@ obligations:
   - profile: ADV-FAULT
     mode: ml_kem
     basis: S-034
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-CLOCK-CLI
@@ -4965,10 +6089,12 @@ obligations:
   - profile: ADV-FAULT
     mode: ml_kem
     basis: S-034
+    part: complément de la part exclue (détection immédiate d'un client disparu)
+  not_stated: []
   out_of_claim:
   - profile: ADV-FAULT
     mode: both
-    rule: OUT-09
+    rule: OUT-08
   open:
   - profile: ADV-CLOCK-CLI
     mode: both
@@ -4986,6 +6112,10 @@ obligations:
     mode: both
     men: [MEN-17]
     question: 'Garantie de VIE-06 sous ADV-PEER ni écrite ni exclue (MEN-17) : fixer la revendication ou l''exclusion.'
+  - profile: ADV-TRUST
+    mode: both
+    men: [MEN-17]
+    question: 'Garantie de VIE-06 sous ADV-TRUST ni écrite ni exclue (MEN-17) : fixer la revendication ou l''exclusion.'
 - id: VIE-07
   catalogue_line: 300
   natures: [Vivacité, Temps]
@@ -5005,10 +6135,12 @@ obligations:
   - profile: ADV-FAULT
     mode: ml_kem
     basis: S-035
+    part: complément de la part exclue (évitement de la perte du commit)
+  not_stated: []
   out_of_claim:
   - profile: ADV-FAULT
     mode: both
-    rule: OUT-08
+    rule: OUT-07
   open:
   - profile: ADV-CLOCK-CLI
     mode: both
@@ -5038,6 +6170,7 @@ obligations:
     role: précise
   men: [MEN-16]
   claimed_under: []
+  not_stated: []
   out_of_claim: []
   open:
   - profile: ADV-FAULT
@@ -5067,10 +6200,12 @@ obligations:
   - profile: ADV-FAULT
     mode: both
     basis: S-038
+    part: complément de la part exclue (renouvellement sans interruption du trafic)
+  not_stated: []
   out_of_claim:
   - profile: ADV-FAULT
     mode: both
-    rule: OUT-10
+    rule: OUT-09
   open:
   - profile: ADV-NET
     mode: both
@@ -5104,8 +6239,8 @@ adv_imp_04:
     cannot:
     - 'Terminer un handshake WireGuard avec un PSK candidat nouveau (pas de clé WireGuard) : en ml_kem le commit exige donc une observation attribuable au candidat,
       sous H-ETAT03-<backend>-ml_kem.'
-    - Relever le plancher au-delà de static_psk par ce chemin, car le plancher s'élève au mode utilisé (§14) et static_psk est le mode minimal ; la phrase « ni relever
-      le plancher » n'est donc pas contredite dans ce cas.
+    - 'Relever le plancher au-delà du mode utilisé : le plancher s''élève au mode utilisé (§14) et static_psk est le mode minimal ; la phrase « ni relever le plancher
+      » n''est donc pas contredite dans ce cas (lecture du producteur).'
     - 'Lire le trafic WireGuard sans clé WireGuard ni adversaire quantique : aucune revendication post-quantique en static_psk (ARBITRAGE-B01 N7).'
     - 'Retrouver un PSK ml_kem : un PSK ML-KEM indépendant demeure secret (catalogue l.99).'
     unknown:
@@ -5113,107 +6248,159 @@ adv_imp_04:
       ; le contrat ne dit pas si un commit statique ouvre une vie de 24 h ou un vieillissement qui retire ensuite le PSK configuré (AUD-08 gateway §9 D-20, non vérifié).
       Question pour PROP-ETAT et PROP-VIE.'
     - 'Atteignabilité du mode static_psk : voir NV-01 et NV-02 de SPEC-HYPOTHESES (CT-19, lecture).'
-  observation_on_REN27: 'AUD-GATE rattache REN-27 (disponibilité du tunnel face aux poses candidates d''une identité sans clé WireGuard) à ADV-IMP-04. Le phénomène
-    est propre à ml_kem : en static_psk la pose candidate égale le PSK posé et n''interrompt rien. ADV-IMP-04 contient ADV-C-TLS-MLDSA : une propriété prouvée ou
-    réfutée sous ADV-C-TLS-MLDSA en ml_kem vaut pour ADV-IMP-04. Proposition : attacher P-07 à ADV-C-TLS-MLDSA en ml_kem.'
+  observation_on_REN27: 'AUD-GATE (gate.yaml, ADV-REN-27) rattache REN-27 (disponibilité du tunnel face aux poses candidates d''une identité sans clé WireGuard) à
+    ADV-IMP-04 ; AUD-GATE §5 ne le dit pas en prose. Le phénomène est propre à ml_kem : en static_psk la pose candidate égale le PSK posé et n''interrompt rien, et
+    sans PSK statique l''engagement échoue avant la pose. Le plus faible profil qui le déclenche est ADV-C-TLS-MLDSA@ml_kem. Sens de l''inclusion : ADV-IMP-04 contient
+    ADV-C-TLS-MLDSA ; une propriété réfutée sous ADV-C-TLS-MLDSA l''est aussi sous ADV-IMP-04 (la réfutation se transmet à un profil plus fort) ; une propriété prouvée
+    sous le profil faible ne se transmet pas au profil fort sans l''argument d''absence d''effet de DISC-04 sur le slot ml_kem.'
   opinion: à admettre
   opinion_reasons:
   - 'Le profil ajoute une capacité (PSK statique) sans modifier un profil existant : il ne rend aucune obligation vraie en affaiblissant l''adversaire.'
   - 'Sans lui, l''énoncé d''ETAT-03 en static_psk et la phrase C-13-93 n''ont pas de population adverse définie : le contre-exemple potentiel (observation produite
     par le pair légitime) ne serait ni cherché ni nommé.'
   - Il se déduit des lignes l.93 et l.99 par la règle l.81-82 ; le coût d'admission est une instance de plus par mode.
-  - 'Conditions proposées : deux instances (ml_kem et static_psk) ; les garanties de la ligne l.93 restent sur ADV-C-TLS-MLDSA sans changement ; sous ADV-IMP-04 en
-    static_psk, ETAT-03 n''énonce que la fraîcheur (DEC-12) et l''appartenance au candidat est `ouvert` ; un contre-exemple se rapporte « contredite dans le modèle
-    » avec sa portée (DEC-11) ; IMP-04 devient nécessaire (règle d''AUD-06).'
-  status: proposition soumise à lapprobation du relecteur (DEC-13)
+  - 'Conditions du relecteur (approuvées) : deux instances par mode ; NV-01 et NV-02 cités en static_psk ; en static_psk ETAT-03 n''énonce que la fraîcheur, l''appartenance
+    est non énoncée ; revendications sous @ml_kem marquées « dérivée, à confirmer » ; IMP-04 devient nécessaire (règle d''AUD-06).'
+  status: approuvé sous condition par le relecteur (DEC-13), REVIEW-B12.md §3.1
+  reviewer_approval:
+    decision: approuvé sous condition
+    reviewer: relecteur B12 (REVIEW-B12.md §3.1)
+    conditions:
+    - 'Deux instances de mode nommées dans tout résultat : ADV-IMP-04@ml_kem et ADV-IMP-04@static_psk.'
+    - 'En static_psk, tout résultat cite NV-01 et NV-02 (non établies, CT-19) : la population peut être vide ; aucun « établie » sans elles.'
+    - En static_psk, ETAT-03 n'énonce que la fraîcheur (DEC-12, N3) ; l'appartenance au candidat n'est pas énoncée (ni revendiquée ni ouverte) ; la phrase C-13-93
+      est instruite par mode ; un contre-exemple se rapporte « contredite dans le modèle » avec profil, mode et lecture de H-ETAT03-<backend>-static_psk (DEC-11,
+      DEC-16).
+    - Les revendications sous @ml_kem (ETAT-01, ETAT-03, ETAT-05, OBS-03) sont dérivées par DEV-12 et marquées « dérivée, à confirmer » ; elles reposent sur un argument
+      à écrire (DISC-04 sans effet sur le slot ml_kem).
+    - IMP-04 devient nécessaire (AUD-06, AUD-GATE §5).
+    status_after: admis sous conditions
+  ren27_approval:
+    decision: approuvé sous condition
+    conditions:
+    - P-07 reste une proposition de propriété bornée sans valeur d'obligation (gate.yaml, C-17.3-01) ; rattachée à ADV-C-TLS-MLDSA@ml_kem, et à ADV-IMP-04@ml_kem
+      seulement par l'argument d'absence d'effet de DISC-04.
+    - 'La phrase « prouvée ou réfutée vaut pour ADV-IMP-04 » est corrigée : seule une réfutation se transmet à un profil plus fort.'
+    - 'L''écart avec gate.yaml (ADV-REN-27 : « sous le profil ADV-IMP-04 ») est consigné ; gate.yaml n''est pas édité ; tout résultat sur P-07 cite les deux.'
 deviations:
 - id: DEV-01
   subject: Profil ADV-IMP-04 ajouté
-  catalogue_cite: S-084
+  catalogue_cite: S-089
   change: Ajout d'un profil (TLS, ML-DSA et PSK statique du client divulgués, WireGuard intacte). La ligne l.93 du catalogue ne nomme pas le PSK statique ; la ligne
     l.99 donne la perte de garantie de ses sessions ; la règle l.81-82 exige que les garanties « changent explicitement » quand plusieurs secrets d'un acteur sont
     disponibles. Aucune condition d'un profil existant n'est modifiée.
   direction: renforce l'adversaire (ajout)
   needs_approval: true
+  reviewer_decision: approuvé sous condition
+  reviewer_condition: Deux instances de mode (ADV-IMP-04@ml_kem, @static_psk) nommées dans tout résultat ; en static_psk tout résultat cite NV-01 et NV-02 (non établies,
+    CT-19) ; en static_psk ETAT-03 n'énonce que la fraîcheur, l'appartenance est non énoncée ; revendications sous @ml_kem marquées « dérivée, à confirmer » ; IMP-04
+    devient nécessaire.
 - id: DEV-02
   subject: Réseau séparé en deux capacités (port public, tunnel)
-  catalogue_cite: S-064
+  catalogue_cite: S-066
   change: 'Le catalogue décrit un seul adversaire réseau actif. Le producteur sépare CAP-NET-01 (port public) et CAP-NET-02 (paquets WireGuard) pour permettre la
     projection par outil. Les deux sont accordés à ADV-NET : aucun affaiblissement.'
   direction: neutre (découpage)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: Les deux restent dans ADV-NET.
 - id: DEV-03
   subject: Clé WireGuard de la gateway seule, et deux clés de la gateway
-  catalogue_cite: S-088
+  catalogue_cite: S-093
   change: 'La ligne l.95 couvre la clé TLS seule et la clé ML-DSA seule. Le texte l.62-63 parle d''« une ou plusieurs clés de la gateway visée ». Ajout de ADV-G-WG,
     ADV-G-TLS-MLDSA et ADV-G-ALL3, sans garantie nominale du catalogue : leurs obligations sont `ouvert` ou hors revendication.'
   direction: renforce l'adversaire (ajout)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: Aucune garantie nominale du catalogue n'est ajoutée.
 - id: DEV-04
   subject: Base réseau des profils de confidentialité plus forte que la ligne
-  catalogue_cite: S-089
+  catalogue_cite: S-094
   change: Les lignes l.96 à l.99 ne nomment que la divulgation. Les profils correspondants reposent sur ADV-NET-L (réseau actif et transcriptions en clair), et non
     sur un observateur passif. Une garantie établie sous ADV-NET-L vaut a fortiori sous un observateur passif ; l'inverse est faux.
   direction: renforce l'adversaire
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: 'Un contre-exemple sous ADV-NET-L n''en est pas un pour un observateur passif : le résultat nomme le profil.'
 - id: DEV-05
   subject: Propriétaire de la clé TLS divulguée après coup
-  catalogue_cite: S-089
+  catalogue_cite: S-094
   change: 'La ligne l.96 ne dit pas si la clé TLS est celle du client ou de la gateway. Deux profils : ADV-C-TLS-LATE et ADV-G-TLS-LATE, mêmes obligations (CLE-02,
     CLE-05).'
   direction: neutre (découpage)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: Les deux lectures sont instruites.
 - id: DEV-06
   subject: Séparation du PSK courant et passé, de la clé ML-KEM et du secret partagé
-  catalogue_cite: S-092
+  catalogue_cite: S-097
   change: 'Le catalogue écrit « clé privée ML-KEM éphémère ou secret partagé » (une ligne) et « PSK négocié d''une transaction » (une ligne). Quatre capacités : CAP-DISC-05
     à CAP-DISC-08, avec des instants propres (la clé éphémère n''a pas d''instant « après » : elle est effacée, §16).'
   direction: neutre (découpage)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: Séparation élémentaire.
 - id: DEV-07
   subject: État du DRBG comme divulgation
-  catalogue_cite: S-123
+  catalogue_cite: S-143
   change: MEN-12 nomme l'aléa indisponible, la collision modélisée et le changement de processus du fournisseur ; l'état du DRBG divulgué ou dupliqué est demandé
     par le coordinateur et ajouté (CAP-DISC-17, ADV-DRBG).
   direction: renforce l'adversaire (ajout)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: Ajout d'adversaire, aucune garantie n'en est tirée.
 - id: DEV-08
   subject: Instants des divulgations
-  catalogue_cite: S-077
-  change: 'Règle générale l.77-82 : avant, pendant, après. Écarts du producteur : CAP-DISC-01 limitée à « avant ou pendant » dans ADV-C-TLS (ligne l.90) ; CAP-DISC-07
-    limitée à « pendant » (clé effacée après décapsulation, §16). Aucun instant n''est retiré à un profil du catalogue. L''instant « divulgation différée » (après
-    expiration, révocation ou remplacement) est ajouté pour les capacités qui y ont un sens.'
+  catalogue_cite: S-082
+  change: 'Règle générale l.77-82 : avant, pendant, après. Écarts du producteur : CAP-DISC-01 limitée à « avant ou pendant » dans ADV-C-TLS (ligne l.90, conforme)
+    ; CAP-DISC-07 passe à « pendant » et « après » (après la revue : « après » porte une copie résiduelle non effacée, AUD-08 D-50, car l.77-79 demande avant, pendant
+    et après l''effacement). L''instant « divulgation différée » (après expiration, révocation ou remplacement) est ajouté pour les capacités qui y ont un sens.'
   direction: neutre
   needs_approval: true
+  reviewer_decision: approuvé sous condition
+  reviewer_condition: '« Aucun instant n''est retiré » est inexact pour DISC-07 : ajouter l''instant « après » (copie résiduelle) ; fait.'
 - id: DEV-09
   subject: Portée de l'adversaire quantique
-  catalogue_cite: S-105
+  catalogue_cite: S-110
   change: 'Lecture : « mécanismes classiques » = échanges de clé et signatures classiques de TLS, échange Curve25519 de WireGuard. Les primitives symétriques (ChaCha20-Poly1305,
     BLAKE2s) ne sont pas supposées cassées, car le catalogue ne le dit pas et NOTIONS.md G7 note l''absence de théorème. Si le relecteur lit « classiques » plus largement,
-    le profil ADV-HNDL se renforce et la grille PQ change. L''horizon H est laissé en paramètre.'
+    le profil ADV-HNDL se renforce et la grille PQ change. L''horizon H est laissé en paramètre. Après la revue : la lecture étroite est la plus favorable au protocole
+    (DEC-16) ; la lecture large est nommée ADV-HNDL-SYM (CAP-PQ-02) et sa case de grille est ouverte ; l''horizon H est un paramètre ; tout résultat nomme la lecture.'
   direction: 'incertain : dépend de la lecture'
   needs_approval: true
+  reviewer_decision: approuvé sous condition
+  reviewer_condition: Nommer la variante large ADV-HNDL-SYM comme case ouverte de la grille ; fixer H en paramètre ; nommer la lecture dans tout résultat ; HC-17
+    reste non justifiée ; faits.
 - id: DEV-10
   subject: Confirmation hors bande séparée de l'ancre compromise
-  catalogue_cite: S-100
+  catalogue_cite: S-105
   change: La ligne l.101 regroupe quatre autorités. Quatre profils séparés (ADV-CA-TLS, ADV-CA-PQ, ADV-ISSUER-PQ, ADV-OOB), conformément à « examiner chaque autorité
     séparément ». Les garanties de la ligne s'appliquent à chacun.
   direction: neutre (découpage)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: 'l.101 : « examiner chaque autorité séparément ».'
 - id: DEV-11
   subject: Sous-ensembles de clés du client énumérés
-  catalogue_cite: S-086
+  catalogue_cite: S-091
   change: 'La ligne l.94 reste générique. Énumération : ADV-C-TLS-WG, ADV-C-MLDSA-WG, ADV-C-GEN-MIX et ADV-C-ALL3, avec les obligations de la ligne l.94 pour les
     trois premiers ; ADV-C-ALL3 sans garantie (le client est contrôlé).'
   direction: renforce l'adversaire (ajout)
   needs_approval: true
+  reviewer_decision: approuvé
+  reviewer_condition: ADV-C-ALL3 sans garantie, cohérent avec l.81-82.
 - id: DEV-12
   subject: Garantie de la ligne l.93 sous ADV-IMP-04 en ml_kem par combinaison
-  catalogue_cite: S-084
-  change: 'Pour ADV-IMP-04 en ml_kem, les obligations de la ligne l.93 sont portées par combinaison des lignes l.93 et l.99 (un PSK ML-KEM indépendant demeure secret).
-    Aucun texte n''écrit cette combinaison : elle est présentée à l''approbation.'
-  direction: neutre (lecture)
+  catalogue_cite: S-089
+  change: 'Pour ADV-IMP-04 en ml_kem, les obligations de la ligne l.93 (ETAT-01, ETAT-03, ETAT-05, OBS-03) sont portées par combinaison des lignes l.93 et l.99 (un
+    PSK ML-KEM indépendant demeure secret). Aucun texte n''écrit cette combinaison : ce sont des revendications nouvelles, marquées « dérivée, à confirmer ». L''inclusion
+    de ADV-C-TLS-MLDSA dans ADV-IMP-04 ne suffit pas à les transférer : une garantie vraie contre l''adversaire faible ne passe pas à l''adversaire fort. Il faut
+    un argument : DISC-04 est sans effet sur le slot ml_kem (le PSK statique ne sert ni à l''engagement ni à la dérivation).'
+  direction: renforce l'adversaire (revendication nouvelle sous un adversaire plus fort)
   needs_approval: true
+  reviewer_decision: approuvé sous condition
+  reviewer_condition: 'Direction « neutre » inexacte, corrigée : revendication nouvelle sous un adversaire plus fort ; entrées marquées « dérivée, à confirmer » ;
+    argument à écrire.'
 local_ambiguities:
 - id: LA-01
   subject: Propriétaire de la clé TLS divulguée (l.96)
@@ -5226,7 +6413,7 @@ local_ambiguities:
 - id: LA-03
   subject: Adversaire de MEN-05, MEN-11, MEN-15
   question: Qui est le « participant », le « partenaire » ou l'acteur qui présente la preuve ? Deux lectures au moins par scénario ; un profil par lecture.
-  treated_by: men_map
+  treated_by: 'men_map (critère §4 : MEN-05 couvert, MEN-11 et MEN-15 ambigus)'
 - id: LA-04
   subject: Observateur passif ou actif pour les lignes de confidentialité
   question: Les lignes l.96 à l.99 valent-elles contre un adversaire réseau actif ? Le producteur retient l'actif (plus fort).
@@ -5335,7 +6522,7 @@ pq_grid:
   argument: symbolique
   contract_claim: Le contrat ne revendique pas la confidentialité du trafic capturé ; le catalogue la demande comme argument de composition (l.112-113) et le contrat
     nomme seulement la protection du premier handshake.
-  claim_source: S-106
+  claim_source: S-112
   adversary_knows: Mêmes captures du trafic de données ; clés de transport inconnues si les deux cases précédentes tiennent. Primitives symétriques supposées non
     cassées (DEV-09).
   status: ouvert
@@ -5346,7 +6533,7 @@ pq_grid:
   argument: computationnel
   contract_claim: Le contrat ne revendique pas la confidentialité du trafic capturé ; le catalogue la demande comme argument de composition (l.112-113) et le contrat
     nomme seulement la protection du premier handshake.
-  claim_source: S-106
+  claim_source: S-112
   adversary_knows: Mêmes captures du trafic de données ; clés de transport inconnues si les deux cases précédentes tiennent. Primitives symétriques supposées non
     cassées (DEV-09).
   status: ouvert
@@ -5371,6 +6558,18 @@ pq_grid:
   status: hors_revendication
   reviewed_argument: false
   note: Hors revendication.
+- object: trafic capturé
+  mode: ml_kem
+  argument: computationnel
+  variant: ADV-HNDL-SYM
+  contract_claim: 'Aucune revendication sur le trafic capturé ; lecture large de « mécanismes classiques » (DEV-09) : les primitives symétriques de WireGuard sont
+    aussi cassées à l''horizon H.'
+  claim_source: S-111
+  adversary_knows: 'Le trafic chiffré capturé est déchiffrable sans clé de transport si l''AEAD est cassé : aucun secret du PSK ni des clés de transport ne protège
+    le trafic.'
+  status: ouvert
+  reviewed_argument: false
+  note: Case ouverte nommée par la revue (DEV-09) ; lecture non retenue ; aucun argument.
 tool_projection:
   by_family:
     network:
@@ -5438,6 +6637,15 @@ tool_projection:
         des invariants.
       timed: Horloge de l'hôte libre (CAP-TIME-02, CAP-TIME-03).
       not_expressible: Effet d'un hôte contrôlé sur le matériel, les autres processus ou le noyau ; aucune garantie sur l'hôte lui-même.
+    trust:
+      tamarin: 'Faits d''état de confiance par acteur (génération admise, ancres, révocations) et règles de transition libres : Activate, Expire, Revoke, Readmit,
+        Reload, chacune consommant et reproduisant le fait de l''acteur concerné, sans ordre entre les deux bouts ; restrictions d''ordre seulement quand le contrat
+        en impose un (priorité de peer remove).'
+      tlaplus: Variables trustState[acteur] et actions EnvActivate, EnvExpire, EnvRevoke, EnvReadmit, EnvReload, EnvRestart gardées par les seules règles du contrat
+        ; états différents aux deux bouts = variables indépendantes ; instant de lecture libre (IMP-16).
+      timed: Instant d'activation et d'expiration par horloge propre à chaque bout, dérive libre dans les bornes ; aucune synchronisation supposée (AUD-07 ND-04).
+      not_expressible: Effets réels d'Astra, ordre de diffusion et de réception entre les deux bouts (non spécifié, AUD-07 N-A08, E-17) ; seul le non-déterminisme
+        est représenté.
     quantum:
       tamarin: 'Deux phases : capture (règles Out du WAN) puis règle de déchiffrement différé qui rend publics les secrets classiques de la session (clés TLS de session,
         secrets Curve25519 du handshake WireGuard) après un instant de phase 2 ; ML-KEM, ML-DSA, HKDF et HMAC restent des fonctions parfaites. Ce n''est pas un calcul
@@ -5447,6 +6655,9 @@ tool_projection:
       not_expressible: 'Le modèle de sécurité computationnel face à un adversaire quantique (QROM, deux phases) : argument de composition par CMP, non symbolique
         ; la case est ouverte (grille PQ).'
   overrides:
+    CAP-PQ-02:
+      tamarin: 'Variante large : les fonctions symétriques de WireGuard deviennent des fonctions publiques à l''horizon H ; projection identique à CAP-PQ-01 plus
+        cette règle. Aucune revendication.'
     CAP-NET-04:
       tamarin: 'Observables d''équivalence : le système observe code, forme, fermeture, taille ; Tamarin le permet en équivalence observationnelle (diff), ProVerif
         aussi ; le temps n''est pas observable.'
