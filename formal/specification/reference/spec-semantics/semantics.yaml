@@ -1,0 +1,3689 @@
+# SPEC-SEMANTICS / B13 : règles de traduction par outil, table événement par outil, observables, portée, temps, transfert.
+# Contrôle : python3 formal/specification/reference/spec-semantics/check_semantics.py
+# Aucun verdict ; aucune sortie d'outil.
+task: SPEC-SEMANTICS
+batch: B13
+baseline_revision: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+events_file: formal/specification/reference/spec-events/events.yaml
+state_file: formal/specification/reference/spec-state/state.yaml
+interfaces_file: formal/specification/reference/spec-interfaces/interfaces.yaml
+note: Règles de traduction des événements, des observables et de la portée, par outil. Aucune hypothèse ni clause n'impose un résultat ; aucun verdict ; aucune sortie d'outil n'est inventée. Les descriptions d'outils sont fondées sur le conteneur (TOOLS-PIN, README) ou signalées comme connaissance générale à vérifier par le lot.
+enumerations:
+  tools:
+  - tamarin
+  - tla
+  - timed
+  - rust
+  - target
+  values:
+  - porté
+  - consommé
+  - abstrait
+  - hors portée
+  concepts:
+  - event
+  - state
+  - capability
+  - hypothesis
+  - clause
+  - lin
+  observable_kinds:
+  - public_code
+  - form
+  - closure
+  - timing
+derivation_rule: 'Quatre valeurs. « porté » : l''outil a une construction pour l''événement : pour tamarin, tla et timed, l''événement déclenche une transition de state.yaml, ou figure dans `events_without_state_effect` (message, observation pure, adversaire), ou est conservé par la projection (`must_keep_events`). « consommé » : un lot de la famille de l''outil (TAM, TLA, TIM, RUST, EXP) le consomme dans events.yaml (`consumer_lots`) sans qu''il figure dans `may_abstract_events` de l''outil et sans transition qui le déclenche : le lot doit écrire la transition ou la justifier ; pour rust et target, qui n''ont pas de transitions, tout événement consommé par un lot de la famille est « consommé » (la correspondance à une opération ou à une mesure reste à écrire). « abstrait » : avec une condition PRJ-xx de state.yaml ou SEM-Cnn de ce lot. « hors portée » : avec un motif. Exception explicite : un événement de `may_abstract_events` d''un outil est abstrait même si un lot de l''outil le consomme (seul cas : TlsFingerprintResolved en tla, consommé par TLA-02). La règle est mécanique et contrôlée ; le choix entre abstrait et hors portée est une proposition à relire.'
+rule_exceptions:
+- event: TlsFingerprintResolved
+  tool: tla
+  value: abstrait
+  reason: 'Dans `may_abstract_events` de la projection tla malgré la consommation par TLA-02 : la résolution d''empreinte est abstraite sous SEM-C04 ; TLA-02 la lit comme garde.'
+tools:
+- id: tamarin
+  name: Tamarin (symbolique)
+  versions: tamarin-prover 1.12.0, maude 3.5.1 (TOOLS-PIN.md) ; ProVerif 2.05 présent, hors usage prévu pour les lots TAM
+  lots:
+  - TAM-00
+  - TAM-01
+  - TAM-02
+  - TAM-03
+  - TAM-04
+  - TAM-FRA-02
+  - TAM-05
+  - TAM-06
+  - TAM-07
+  - TAM-08
+  - TAM-09
+  - TAM-10
+  - TAM-11
+  - TAM-12
+  translation:
+    event: Un fait d'action dans la partie action d'une règle de réécriture (`--[ E_<Événement>(paramètres) ]->`) ; le nom est le nom d'événement de events.yaml préfixé, les paramètres sont les termes du modèle. Un événement abstrait n'a pas de fait d'action. Connaissance générale du langage, à confirmer par TAM-00.
+    state: 'Faits linéaires `St_<variable>(…)` consommés et reproduits par les règles pour l''état volatil et durable ; faits persistants `!Pers_…` pour ce qui ne disparaît jamais (clés de longue durée, ancres épinglées). Volatile et durable sont deux familles de faits ; une règle de panne consomme le volatil (PRJ-03 : les classes de panne ne sont pas portées par Tamarin, voir conditions).'
+    capability: Le réseau de Dolev-Yao est intégré (`In`, `Out`). Les divulgations sont des règles `Reveal_<secret>` dont l'instant se contraint par restrictions d'ordre ; l'usage de clé sans export est un oracle ; les profils du noyau viennent de adversary.yaml (`tool_projection.by_family`). Une restriction n'impose jamais le résultat recherché (R-G6).
+    hypothesis: Une équation de la théorie (primitive parfaite, IFC-03), une restriction (`restriction`) portant sa justification normative, ou une prémisse de lemme. Une hypothèse HYP, HC ou fiche H-ETAT03 est nommée dans l'en-tête du résultat et dans un commentaire de la restriction. Une hypothèse refusée pour circularité n'est jamais codée.
+    clause: 'IFC-03 est la théorie équationnelle (signature, KEM par équations, hachage, HKDF comme fonction publique à sens unique) ; IFC-01 est le canal (TLS parfait, identité liée à la connexion) ; IFC-04 et IFC-05 ne sont pas représentables au-delà de l''ordre : une clause « abstrait » reste hors du modèle et la portée le dit. Une clause se traduit en équation, règle ou restriction, jamais en lemme.'
+    lin: Un point LIN-xx accepté « à vérifier » est une seule règle dont la partie action porte tous ses événements ; sinon une suite de règles reliées par un fait d'état, sans atomicité. L'atomicité d'une règle est une propriété du modèle, non de la clause.
+  cannot_express:
+  - 'Temps métrique, horloges, délais, suspension : l''ordre des points de la trace seul est exprimable.'
+  - 'Vivacité et équité : un lemme porte sur des traces finies ; les propriétés de progression relèvent de TLA+ et du modèle temporel.'
+  - Cryptographie computationnelle, adversaire quantique, entropie réduite d'un secret (G1 à G13 de CMP-01).
+  - 'Classes de panne (arrêt, coupure, restauration d''instantané) : non portées par ce lot (choix de PRJ-03, non incapacité : une règle de panne est exprimable, à vérifier par TAM-00).'
+  - 'Compteurs bornés et épuisement de génération : non portés par ce lot (choix de PRJ-04 ; des termes successeurs ou le type `nat` les expriment peut-être, à vérifier par TAM-00).'
+  - 'Résultat sous nombre non borné de sessions : la terminaison de la preuve n''est pas garantie ; un résultat peut rester non terminé.'
+  scope_statement: 'Un résultat Tamarin se déclare : version exacte, théorie équationnelle (primitives parfaites), profils adverses du noyau (noms de adversary.yaml), lectures de gate.yaml, restrictions et leur justification, hypothèses importées (IFC-03, H-ETAT03), mode (`ml_kem` ou `static_psk`), précondition NV pour `static_psk`, lemmes de non-vacuité (`exists-trace`). Verdicts de l''outil observés au smoke test : « verified », « falsified - found trace » (TOOLS-PIN) ; une analyse interrompue reste ouverte.'
+  to_verify:
+  - item: Syntaxe exacte des faits d'action et des restrictions, mode `--diff` pour l'équivalence observationnelle, limites mémoire (RSS au-delà de `-M8G`, README du conteneur)
+    lot: TAM-00
+  - item: Modélisation du KEM par équations et lien avec la bibliothèque de KEM citée par NOTIONS (S30)
+    lot: TAM-00
+  - item: Relation entre points de linéarisation et règles uniques
+    lot: TAM-FRA-02
+- id: tla
+  name: 'TLA+ : TLC et Apalache (états)'
+  versions: TLC2 2.19 (jar épinglé 936a2620…0e88), Apalache 0.62.4 (TOOLS-PIN.md)
+  lots:
+  - TLA-01
+  - TLA-02
+  - TLA-03
+  - TLA-04
+  - TLA-05
+  - TLA-06
+  - TLA-07
+  - TLA-08
+  - TLA-09
+  - TLA-10
+  - TLA-11
+  - TLA-12
+  - TLA-13
+  translation:
+    event: Une action (terme de la disjonction `Next`) nommée `Act_<Événement>`, avec une variable fantôme `lastEvent` ou un historique pour que les propriétés nomment l'événement ; un événement exogène est une action d'environnement sans garde de protocole ; un événement abstrait n'est pas une action.
+    state: Une variable par variable de state.yaml conservée (PRJ-05 à PRJ-10) ; les variables volatiles et durables sont distinctes ; `wg_gw.handshake_log` est une variable fantôme, jamais lue par une garde (PRJ-06) ; les valeurs initiales viennent de `initial_states` (IS-1 à IS-5).
+    capability: Variable de connaissance de l'adversaire et actions d'environnement `Env…` gardées par la phase de la transaction (adversary.yaml, `tool_projection.by_family`) ; l'adversaire cryptographique est abstrait en booléens d'authenticité (SEM-C04) valables seulement si Tamarin les établit sous le même profil.
+    hypothesis: Une hypothèse d'environnement est une garde sur une action d'environnement ou un `ASSUME` ; une hypothèse d'équité est `WF_vars` ou `SF_vars` déclarée dans la portée (HYP-06, HYP-16, HC-02) ; une fiche H-ETAT03 est une garde sur les actions du backend dont le retrait dans une copie doit redonner le contre-exemple.
+    clause: 'Un contrat IFC est un module d''environnement : le contrat permissif est une action non déterministe sans garde, le contrat strict ajoute la garde de la clause, la variante implémentation reproduit l''ordre du code. La mutation de retrait est le passage du contrat strict au contrat permissif dans une copie (IFC-04, IFC-11).'
+    lin: Un point LIN-xx accepté est une action unique qui écrit toutes les variables des événements du point ; sinon des actions séparées entrelacées. La mise en séquence d'actions séparées est la valeur par défaut (aucune atomicité affirmée).
+  cannot_express:
+  - Temps métrique sans discrétisation (renvoyé au modèle temporel, PRJ-11).
+  - 'Cryptographie : seule l''abstraction booléenne est possible (SEM-C04).'
+  - 'Observation par un adversaire et équivalence observationnelle : propriétés de trace seulement.'
+  - 'TLC borne l''exploration par des CONSTANTS et des contraintes d''état ; Apalache vérifie jusqu''à une longueur donnée : l''absence de contre-exemple n''est pas une preuve au-delà des bornes sauf invariant inductif.'
+  scope_statement: 'Un résultat TLA+ se déclare : outil et version, constantes et bornes (pairs, générations, tentatives, longueur), contraintes d''état, hypothèses d''équité, contrat IFC nommé et variante, mode, lectures de gate.yaml, atteignabilité de l''antécédent (formule `E` par mode), invariant inductif ou longueur explorée, nombre de fils (`-workers`), mémoire (`TLC_JAVA_OPTS`, `JVM_ARGS`). Un contre-exemple sous le contrat permissif se rapporte « contredite dans le modèle » avec sa portée (DEC-11).'
+  to_verify:
+  - item: 'Propriétés temporelles et d''équité sous Apalache 0.62.4 : fonctionnalités supportées et typage requis'
+    lot: TLA-12
+  - item: 'Écrasement `-Xmx` interdit pour `tlc` (enveloppe du conteneur) : régler par `TLC_JAVA_OPTS`'
+    lot: TLA-13
+  - item: Choix TLC ou Apalache par obligation selon la taille de l'espace
+    lot: TLA-13
+- id: timed
+  name: 'Modèle temporel : automates temporisés (TChecker) ou TLA+ à temps discret'
+  versions: TChecker 0.8 déduit du chemin d'installation (aucune option de version, TOOLS-PIN) ; TLC 2.19 et Apalache 0.62.4 pour le temps discret ; UPPAAL absent (licence)
+  lots:
+  - TIM-00
+  - TIM-01
+  - TIM-02
+  - TIM-03
+  - TIM-04
+  - TIM-05
+  - TIM-06
+  - TIM-07
+  - TIM-08
+  - TIM-09
+  - TIM-10
+  translation:
+    event: 'Automate temporisé : une arête étiquetée par le nom de l''événement, avec garde d''horloge, remise à zéro et, pour un point LIN-xx accepté, un vecteur de synchronisation entre processus ; temps discret : une action TLA+ qui lit et remet à zéro des horloges entières, et une action `Tick` qui avance toutes les horloges d''une unité.'
+    state: Localités et variables entières bornées (automates) ; variables entières bornées et horloges entières (temps discret) ; les structures de données (tables par pair) sont réduites à un pair et à un slot (PRJ-11, PRJ-12).
+    capability: Les divulgations ne sont qu'un ordre d'événements ; les pannes sont des transitions non déterministes ; le retard réseau est une borne d'horloge ; les horloges de l'adversaire horloge (ADV-CLOCK-CLI, ADV-CLOCK-GW) sont des automates ou des variables propres.
+    hypothesis: 'Borne de dérive, de suspension, de cadence (HYP-15, HC-02, HC-06) : invariant de localité ou garde d''horloge ; hypothèse d''équité : condition d''acceptation du vérificateur de vivacité ou `WF` en temps discret.'
+    clause: 'IFC-06 est le contrat de ce formalisme : horloge monotone avec ou sans suspension, sauts de l''horloge murale, retard de lecture, ordonnancement ; IFC-04 y apparaît par le retard d''observation seulement (TIM-06).'
+    lin: Un point LIN-xx accepté est une synchronisation d'arêtes (automates) ou une action unique (temps discret) ; sinon des événements entrelacés, avec un retard borné ou libre entre eux.
+  cannot_express:
+  - 'Données de grande taille : 100 Gio et 24 h exigent une mise à l''échelle des unités ; TChecker ne porte que des entiers bornés.'
+  - Tables par pair, générations non bornées, schémas de messages.
+  - Cryptographie et authentification.
+  - 'Jump arbitraire d''une horloge murale : exprimable par un choix non déterministe parmi des décalages finis, jamais continu (à vérifier par TIM-00).'
+  scope_statement: 'Un résultat temporel se déclare : représentation (TChecker ou temps discret), unité de temps et échelle, bornes des horloges, modèle d''horloge (monotone avec suspension, murale avec sauts), hypothèses d''équité, contrat IFC-06 nommé, seuils et leurs points de départ (pose ou commit, variante D-14, D-35), atteignabilité de l''antécédent. Un résultat temporel ne vaut pas mesure de temps sur cible (EXP-10, EXP-12).'
+  to_verify:
+  - item: Expression des gardes d'horloge dépendant de variables entières et lecture de l'horloge dans une variable dans TChecker 0.8
+    lot: TIM-00
+  - item: 'Vérification de vivacité par `tck-liveness` : conditions d''acceptation disponibles'
+    lot: TIM-08
+  - item: Équivalence entre automates synchronisés et temps discret pour les cas de suspension
+    lot: TIM-07
+- id: rust
+  name: Audit du Rust et Kani
+  versions: rustc 1.100.0, cargo 1.100.0 ; Kani 0.68.0 avec CBMC 6.11.0 sur toolchain nightly propre (TOOLS-PIN) ; aucun build du workspace dans ce lot
+  lots:
+  - RUST-01
+  - RUST-02
+  - RUST-03
+  - RUST-04
+  - RUST-05
+  - RUST-06
+  - RUST-07
+  - RUST-08
+  - RUST-09
+  - RUST-10
+  translation:
+    event: Un point d'instrumentation ou une opération identifiée dans la carte de code d'AUD-08 (fichier, fonction, ligne, point d'annulation) ; la correspondance (RUST-08) donne pour chaque événement l'opération qui le réalise, ou la liste des observations et hypothèses qui l'inférent. Un événement sans opération (événement de WireGuard, du noyau ou du stockage) est « inféré ».
+    state: Un champ ou une structure lue dans le code ; la correspondance variable du modèle vers état du code est versionnée ; l'état du backend n'est pas dans le Rust.
+    capability: 'Hors portée : l''adversaire n''est pas du code. Les entrées arbitraires d''un analyseur sont des octets quelconques dans un harnais Kani (RUST-01).'
+    hypothesis: Une hypothèse du modèle est soit une précondition `kani::assume` d'un harnais, soit un point de la lecture (écart D-xx) ; une hypothèse de plateforme (HYP-11, HYP-15) reste une limite documentée.
+    clause: Une clause d'interface est une précondition de l'API du harnais ou une lecture du code qui la réalise (variante « implémentation ») ; le Rust ne tranche pas la lecture normative (DEC-16).
+    lin: 'Une section critique, un `Option::take`, un verrou, une portion sans `await` ; les points d''annulation sont listés par AUD-08. Un point LIN-xx n''est jamais vérifié par Kani : concurrence et tâches asynchrones sont hors de ce que Kani modélise (à confirmer par RUST-04).'
+  cannot_express:
+  - Concurrence, annulation de tâches asynchrones et ordonnancement du runtime (RUST-04 par audit, non par Kani).
+  - 'Comportement des dépendances (pile QUIC et TLS, bibliothèque de configuration WireGuard) : non lues.'
+  - Propriétés de protocole sur plusieurs transactions.
+  - 'Fonction privée ou type sans `kani::Arbitrary` : le harnais hors workspace n''atteint que l''API publique (README du conteneur).'
+  scope_statement: 'Un résultat Rust se déclare : révision du code, carte de lecture (AUD-08, code-map) utilisée, correspondance d''événements versionnée, écarts D-xx portés en variante, harnais Kani (borne `kani::unwind`, hypothèses `assume`), ce qui est lu et ce qui est exécuté, et que la correspondance de trace n''établit pas la conformité (IFC-08.c7). Un échec Kani par `unwinding assertion` n''est pas un contre-exemple (README).'
+  to_verify:
+  - item: 'Couverture des événements par la carte AUD-08 : événements sans lot RUST dans events.yaml'
+    lot: RUST-08
+  - item: Harnais pour les fonctions publiques de la gateway et d'Orion
+    lot: RUST-03
+  - item: 'Annulations et verrous : liste des points d''annulation par transition'
+    lot: RUST-04
+- id: target
+  name: Mesure sur cible
+  versions: 'aucune cible disponible : aucun outil de mesure exécuté (README du conteneur, Limites)'
+  lots:
+  - EXP-PLAN
+  - EXP-01
+  - EXP-02
+  - EXP-03
+  - EXP-04
+  - EXP-05
+  - EXP-06
+  - EXP-07
+  - EXP-08
+  - EXP-09
+  - EXP-10
+  - EXP-11
+  - EXP-12
+  translation:
+    event: 'Un point d''observation d''un protocole de mesure : journal, valeur lue, trace réseau ou fichier relu, daté ; un événement est « porté » si un protocole EXP le mesure ; « abstrait » s''il ne s''observe que par un indicateur ; sinon hors portée. Aucune mesure n''est exécutée par ce lot.'
+    state: Une valeur relevée sur la cible (observation du backend, fichier du plancher après crash, horloges) avec sa provenance ; l'état interne du processus n'est pas observable.
+    capability: Un scénario d'injection défini par le protocole de mesure (coupure, perte, saut d'horloge) ; l'adversaire cryptographique est hors portée.
+    hypothesis: Une hypothèse « mesure sur cible requise » (HYP-05, HYP-08, HYP-09, HYP-15, HYP-18, HC-01, HC-02) est ce qu'un protocole EXP doit confirmer ou réfuter ; une mesure peut réfuter, pas établir une propriété de course (IMP-01).
+    clause: Une clause « mesure sur cible requise » d'interfaces.yaml est l'objet d'un protocole ; son retrait dans le modèle doit redonner le contre-exemple, la mesure dit si la cible le réalise.
+    lin: 'Aucun point LIN-xx n''est mesurable en soi : la mesure observe des instants, non des atomicités.'
+  cannot_express:
+  - 'Aucune exécution sur cible : tout résultat de ce formalisme est ouvert.'
+  - État interne du processus, atomicité, crypto computationnelle, exécutions non provoquées par le protocole.
+  - 'Exhaustivité : un jeu de mesures ne couvre pas les entrelacements.'
+  scope_statement: 'Un résultat de mesure se déclare : cible (backend, version, système), protocole EXP, instrumentation, ce qui a réellement été exécuté (rien pour l''instant), analyse des sources, verdict toujours ouvert tant qu''aucune trace sur cible n''existe (DEC-11, DEC-15).'
+  to_verify:
+  - item: Instrumentation de `last_handshake` sur noyau Linux et WireGuard-NT
+    lot: EXP-01
+  - item: Protocole de saut d'horloge et de suspension
+    lot: EXP-04
+  - item: Protocole de coupure de courant et de restauration d'instantané
+    lot: EXP-06
+conditions:
+  inherited: PRJ-01 à PRJ-16 de state.yaml (`projection.conditions`), reprises sans changement
+  new:
+  - id: SEM-C01
+    tool: tamarin
+    subject: pose, effet et acquittement
+    condition: 'La pose du candidat, son effet réel, son acquittement, les lectures de référence et les événements de pose côté Orion sont abstraits en au plus un fait d''action « pose » ; aucun résultat Tamarin ne conclut sur ETAT-02, ETAT-03 (part observation), IMP-14 ou IMP-15, qui relèvent de TLA+ et de IFC-04. À vérifier : aucune propriété Tamarin ne dépend de l''ordre appel, effet, acquittement.'
+    risk: ordre de la pose invisible ; ETAT-02 non couverte
+    lots:
+    - TAM-03
+    - TLA-03
+    applies:
+    - BackendSyncPeersFailed
+    - InstallAcknowledged
+    - InstallCallIssued
+    - InstallEffectApplied
+    - OrionInstallCallIssued
+    - OrionInstallReturned
+    - OrionPeerSessionReset
+    - OrionPoseReferenceTaken
+    - OrionProfileInstalled
+    - ReferenceObservationRead
+  - id: SEM-C02
+    tool: tamarin
+    subject: rollback, restauration, retrait, rechargement, révocation d'état
+    condition: 'L''état du slot et du backend après rollback, restauration, retrait, vieillissement, rechargement et révocation est abstrait ; ces comportements relèvent de TLA+ et du modèle temporel. Tamarin porte la décision de révocation (PeerRemoveIssued) seulement. À vérifier : aucune propriété Tamarin ne lit l''état du slot après ces événements.'
+    risk: ETAT-05, ETAT-07, VIE-04 non couvertes par Tamarin
+    lots:
+    - TAM-10
+    - TLA-05
+    - TLA-08
+    applies:
+    - DeferredRemovalAppliedAfterRollback
+    - DeferredRemovalCancelledByCommit
+    - NetworkConfigReloadFailed
+    - NetworkConfigReloaded
+    - OrionAdapterTornDown
+    - OrionDisconnectRequested
+    - OrionPreviousPskReinscribed
+    - OrionReleaseOutcomeUnknown
+    - OrionRestoreFailed
+    - OrionRollbackTriggered
+    - RemovalDeferredDuringPreparing
+    - RestPeriodStarted
+    - RestoreAcknowledged
+    - RestoreCallIssued
+    - RestoreEffectApplied
+    - RestoreFailed
+    - RollbackSkippedStale
+    - RollbackTriggered
+    - RuntimeSecretsAdopted
+    - SlotAdmissionReconciled
+    - SlotClearCallIssued
+    - SlotClearEffectApplied
+    - SlotClearedLogically
+    - SlotRestoredLogically
+    - SlotRevoked
+    - StaleOperationRefused
+    - TransactionTaskCancelled
+  - id: SEM-C03
+    tool: tamarin
+    subject: fin de transaction côté Orion, reprises et ressources
+    condition: L'émission, la livraison et la vérification du commit, la déclaration Up, le reçu, l'élévation du plancher, la fermeture, les tentatives, les reprises, les budgets et les permis sont abstraits en un fait « commit livré » ou en rien ; la perte du commit est une capacité réseau (NetworkDeliveryFault). TLA-04, TLA-09, TLA-11 et le modèle temporel les portent.
+    risk: VIE-07, ETAT-06 non couvertes par Tamarin
+    lots:
+    - TAM-04
+    - TLA-04
+    - TLA-11
+    applies:
+    - AttemptBudgetExhausted
+    - AttemptBudgetRestored
+    - CommitReceivedByOrion
+    - CommitSent
+    - CommitSignatureFailed
+    - CommitStreamFinished
+    - NegotiationAttemptFailed
+    - NegotiationPermitAcquired
+    - NegotiationPermitReleased
+    - OrionDeclaredUp
+    - OrionFloorElevationDispatched
+    - OrionNegotiationEnded
+    - OrionNegotiationStarted
+    - OrionReceiptStored
+    - QuicAddressValidated
+    - QuicConnectionClosed
+    - RenegotiationTriggered
+    - RestorationDataDestroyed
+    - RetryScheduled
+    - SlotCommittedLogically
+    - StaleHandshakeDetectedByOrion
+  - id: SEM-C04
+    tool: tla
+    subject: messages, signatures et dérivations
+    condition: Les messages, signatures, vérifications, dérivations de candidat et canaux sont abstraits en booléens d'authenticité (émis, reçu, valide) ; l'abstraction n'est valable que si les propriétés d'authentification et de liaison sont établies sous le même profil adverse du noyau dans Tamarin ; l'import suit IFC-03 et la règle de composition du registre des garanties importées.
+    risk: une propriété d'authentification supposée dans TLA+ sans résultat Tamarin importé
+    lots:
+    - TLA-13
+    - TAM-04
+    - CMP-05
+    applies:
+    - CandidateDerivedAtGateway
+    - CandidateDerivedAtOrion
+    - ChannelAuthenticatedAtGateway
+    - ChannelAuthenticatedAtOrion
+    - RequestChecksPassed
+    - RequestReceived
+    - RequestSent
+    - ResponseSigned
+    - ResponseVerifiedByOrion
+    - TlsFingerprintResolved
+  - id: SEM-C05
+    tool: tla
+    subject: enrôlement et bootstrap
+    condition: L'enrôlement, l'émission et l'import de documents et le bootstrap de la gateway sont abstraits en un état initial (IS-1) ou en un événement d'admission ; PROP-ENR et TAM-01 portent les propriétés ENR-xx ; TLA+ ne conclut pas sur elles.
+    risk: ENR-01 à ENR-08 lues comme couvertes par TLA+
+    lots:
+    - TLA-06
+    - TAM-01
+    - PROP-ENR
+    applies:
+    - EnrollmentDocumentImported
+    - EnrollmentDocumentIssued
+    - EnrollmentInvitationIssued
+    - EnrollmentRequestChecked
+    - EnrollmentRequestCreated
+    - GatewayBootstrapRequestProduced
+    - GatewayLeafIssued
+    - OperatorAnchorPinned
+    - TrustDomainInitialized
+  - id: SEM-C06
+    tool: timed
+    subject: messages, cryptographie, enrôlement, confiance, adversaire
+    condition: 'Les messages, la cryptographie, l''enrôlement, la rotation de confiance et la connaissance de l''adversaire sont abstraits en événements de séquence sans contenu : seuls leurs instants comptent ; le modèle temporel ne conclut sur aucune propriété d''authentification ni de confiance.'
+    risk: conclusion d'authentification tirée d'un automate
+    lots:
+    - TIM-00
+    - TIM-08
+    applies:
+    - AdversaryMessageInjected
+    - CaLeafsActivated
+    - CandidateDerivedAtGateway
+    - CandidateDerivedAtOrion
+    - CertificatesIssued
+    - ChallengeConsumed
+    - ChallengeIssued
+    - ChallengeRequested
+    - ChallengeVerifiedByOrion
+    - ChannelAuthenticatedAtGateway
+    - ChannelAuthenticatedAtOrion
+    - ClientGenerationCommitted
+    - EnrollmentDocumentImported
+    - EnrollmentDocumentIssued
+    - EnrollmentInvitationIssued
+    - EnrollmentRequestChecked
+    - EnrollmentRequestCreated
+    - FloorLoweredLocally
+    - GatewayBootstrapRequestProduced
+    - GatewayIdentityActivated
+    - GatewayLeafIssued
+    - GatewayTrustStateRead
+    - GenerationCounterExhausted
+    - InternalErrorEmitted
+    - InvitationConsumeDurable
+    - InvitationConsumeSyncReturned
+    - InvitationMarkedConsumed
+    - LateDecryptionCapabilityGranted
+    - OperatorAnchorPinned
+    - OrionTrustStateRead
+    - OrionTrustStateUpdated
+    - PeerAdmitted
+    - RequestAccepted
+    - RequestReceived
+    - RequestRejected
+    - RequestSent
+    - ResponseSent
+    - ResponseSigned
+    - ResponseVerifiedByOrion
+    - SecretDisclosed
+    - SigningCapabilityGranted
+    - SlotReserved
+    - StaticPskConfigured
+    - TlsFingerprintResolved
+    - TransactionIdRecorded
+    - TrustDomainInitialized
+    - TrustGenerationRetired
+    - TrustRevocationDecided
+    - TrustTransitionDecided
+    - TrustTransitionPublished
+  - id: SEM-C07
+    tool: timed
+    subject: pose, backend, rollback, retrait non temporel, redémarrage, plancher, commit
+    condition: Les opérations de pose, d'effet, d'acquittement, de rollback, de restauration, de retrait logique, de redémarrage, de plancher et de commit sont abstraites en un événement daté ou en rien ; leur ordre fin relève de TLA+ ; le retard d'observation WireGuard est porté séparément par les quatre événements du handshake (PRJ-06).
+    risk: ordre de la pose masqué dans le modèle temporel
+    lots:
+    - TIM-06
+    - TLA-03
+    applies:
+    - BackendSyncPeersFailed
+    - CommitReceivedByOrion
+    - CommitSent
+    - CommitSignatureFailed
+    - CommitSigned
+    - CommitStreamFinished
+    - CommitVerifiedByOrion
+    - DeferredRemovalAppliedAfterRollback
+    - FloorDurabilityEffective
+    - FloorElevatedInMemory
+    - FloorPersistFailed
+    - FloorSyncCallReturned
+    - FloorWriteRequested
+    - GatewaySlotsClearedAtStartup
+    - InstallAcknowledged
+    - InstallCallIssued
+    - NetworkConfigReloadFailed
+    - NetworkConfigReloaded
+    - OrionAdapterTornDown
+    - OrionDeclaredUp
+    - OrionDisconnectRequested
+    - OrionFloorElevationDispatched
+    - OrionInstallCallIssued
+    - OrionInstallReturned
+    - OrionPreviousPskReinscribed
+    - OrionReceiptStored
+    - OrionReleaseOutcomeUnknown
+    - OrionRestoreFailed
+    - OrionRollbackTriggered
+    - PeerRemoveIssued
+    - PeerRemovedFromDataPlane
+    - PersistedFloorLoaded
+    - PowerLost
+    - QuicConnectionClosed
+    - ReleaseApplied
+    - ReleaseNoOp
+    - ReleaseReceivedByGateway
+    - ReleaseRequestedByOrion
+    - ReleaseResponded
+    - RestorationDataDestroyed
+    - RestoreAcknowledged
+    - RestoreCallIssued
+    - RestoreEffectApplied
+    - RestoreFailed
+    - RollbackSkippedStale
+    - RollbackTriggered
+    - RuntimeSecretsAdopted
+    - SlotAdmissionReconciled
+    - SlotClearCallIssued
+    - SlotClearEffectApplied
+    - SlotClearedLogically
+    - SlotCommittedLogically
+    - SlotRestoredLogically
+    - SlotRevoked
+    - SnapshotRestored
+    - StaleOperationRefused
+    - StartupSyncPeersCalled
+    - StartupSyncPeersEffectApplied
+    - TransactionTaskCancelled
+    - TunnelConnectionClassified
+  - id: SEM-C08
+    tool: rust
+    subject: événement sans lot RUST dans events.yaml
+    condition: 'Un événement qu''aucun lot RUST ne consomme dans events.yaml est soit inféré (il a lieu dans WireGuard, le noyau, le stockage, le réseau ou chez l''opérateur : la correspondance cite les observations et hypothèses HYP-18, HYP-09, HYP-05 qui l''inférent), soit une opération concrète que la carte de code n''a pas encore reliée : RUST-08 complète la table et la signale.'
+    risk: un événement tenu pour inféré alors qu'une opération existe
+    lots:
+    - RUST-08
+    - RUST-03
+    applies:
+    - AgingThresholdCrossed
+    - AttemptBudgetExhausted
+    - AttemptBudgetRestored
+    - CaLeafsActivated
+    - CandidateDerivedAtGateway
+    - CandidateDerivedAtOrion
+    - CertificatesIssued
+    - ClientGenerationAdmissionActivated
+    - ClientGenerationCommitted
+    - ClockRead
+    - ConfirmationSent
+    - DeferredRemovalAppliedAfterRollback
+    - DeferredRemovalCancelledByCommit
+    - FloorDurabilityEffective
+    - FloorLoweredLocally
+    - FloorSyncCallReturned
+    - GatewayIdentityActivated
+    - GatewayLeafIssued
+    - HandshakeCompleted
+    - HandshakeProofEvaluated
+    - HandshakePublished
+    - HandshakeReadByGateway
+    - HandshakeReadByOrion
+    - HandshakeStarted
+    - InstallEffectApplied
+    - InvitationConsumeDurable
+    - InvitationConsumeSyncReturned
+    - LifetimeClockStarted
+    - LifetimeDeadlineReached
+    - NegotiationPermitAcquired
+    - NegotiationPermitReleased
+    - NetworkConfigReloadFailed
+    - OrionDeclaredUp
+    - OrionFloorElevationDispatched
+    - OrionGenerationSwitched
+    - OrionHandshakeProofEvaluated
+    - OrionPeerSessionReset
+    - OrionPoseReferenceTaken
+    - OrionProfileInstalled
+    - OrionRestoreFailed
+    - PersistedFloorLoaded
+    - QuicAddressValidated
+    - ReferenceObservationRead
+    - ReleaseNoOp
+    - RemovalDeferredDuringPreparing
+    - RestPeriodStarted
+    - RetryScheduled
+    - StaleHandshakeDetectedByOrion
+    - StartupSyncPeersCalled
+    - StartupSyncPeersEffectApplied
+    - StaticPskConfigured
+    - TimerExpired
+    - TransactionIdRecorded
+    - TrustGenerationRetired
+    - TrustRevocationDecided
+    - TrustTransitionDecided
+    - TrustTransitionPublished
+  - id: SEM-C09
+    tool: target
+    subject: événement observé par indicateur
+    condition: Un événement qu'aucun protocole EXP ne mesure directement ne s'observe que par un indicateur (valeur lue, journal, fichier relu) ; le lien entre l'indicateur et l'événement est une hypothèse de mesure (HC-01, HYP-18) que le protocole justifie ; aucune mesure n'est exécutée.
+    risk: indicateur pris pour l'événement
+    lots:
+    - EXP-PLAN
+    - EXP-01
+    - EXP-02
+    applies:
+    - AttemptBudgetExhausted
+    - AttemptBudgetRestored
+    - BackendSyncPeersFailed
+    - ClockRead
+    - CommitReceivedByOrion
+    - CommitSent
+    - CommitSignatureFailed
+    - CommitSigned
+    - CommitStreamFinished
+    - CommitVerifiedByOrion
+    - DeferredRemovalAppliedAfterRollback
+    - DeferredRemovalCancelledByCommit
+    - FloorElevatedInMemory
+    - FloorPersistFailed
+    - GatewaySlotsClearedAtStartup
+    - NegotiationAttemptFailed
+    - NetworkConfigReloadFailed
+    - NetworkConfigReloaded
+    - OrionAdapterTornDown
+    - OrionDeclaredUp
+    - OrionDisconnectRequested
+    - OrionFloorElevationDispatched
+    - OrionInstallReturned
+    - OrionNegotiationEnded
+    - OrionNegotiationStarted
+    - OrionPskExpired
+    - OrionReceiptStored
+    - OrionReleaseOutcomeUnknown
+    - OrionRestoreFailed
+    - PeerRemoveIssued
+    - PeerRemovedFromDataPlane
+    - PersistedFloorLoaded
+    - ProcessStarted
+    - QuicConnectionClosed
+    - ReleaseApplied
+    - ReleaseNoOp
+    - ReleaseReceivedByGateway
+    - RemovalDeferredDuringPreparing
+    - RenegotiationTriggered
+    - RestPeriodStarted
+    - RestorationDataDestroyed
+    - RestoreAcknowledged
+    - RetryScheduled
+    - RollbackSkippedStale
+    - RuntimeSecretsAdopted
+    - SlotAdmissionReconciled
+    - SlotClearCallIssued
+    - SlotClearedLogically
+    - SlotCommittedLogically
+    - SlotRestoredLogically
+    - SlotRevoked
+    - SnapshotRestored
+    - StaleOperationRefused
+    - TimerExpired
+  - id: SEM-C10
+    tool: tla
+    subject: variables de confiance
+    condition: Les variables de confiance sont réduites à l'état admis ou révoqué par pair et à des activations libres (contrat IFC-02 permissif) ; TLA-08 conclut seulement sur ces projections ; les garanties G-A01 à G-A17 sont importées avec leurs hypothèses.
+    risk: rotation de confiance lue comme modélisée
+    lots:
+    - TLA-08
+    - TAM-09
+    applies: []
+  - id: SEM-C11
+    tool: tla
+    subject: horloges, suspension et échéances
+    condition: Les horloges, les lectures d'horloge, les sauts, la suspension et les échéances sont portés par le modèle temporel (PRJ-11, PRJ-12) ; TLA+ non temporisé les abstrait en actions d'échéance non déterministes sous équité nommée (PRJ-10) ; aucune borne de durée n'y est prouvée.
+    risk: échéance lue comme bornée dans TLA+
+    lots:
+    - TLA-12
+    - TIM-00
+    applies:
+    - HostSuspended
+  - id: SEM-C12
+    tool: tla
+    subject: codes publics, réponses d'erreur et réponse du release
+    condition: Le code public d'un refus, l'erreur interne et la réponse du `release` sont une énumération `publicCode` par connexion, écrite par l'action de réponse ; la forme, la longueur, le temps et le texte sont perdus ; OBS-01 et OBS-02 ne sont conclues dans TLA+ que sur la trace d'énumérations, sous chaque affectation de CT-36, CT-37 et CT-56 ; l'équivalence relève de TAM-11.
+    risk: équivalence observationnelle lue comme couverte par TLA+
+    lots:
+    - TLA-10
+    - TAM-11
+    - PROP-OBS
+    applies:
+    - InternalErrorEmitted
+    - ReleaseResponded
+    - RequestRejected
+  - id: SEM-C13
+    tool: tla
+    subject: effacement des secrets
+    condition: 'L''effacement de la clé privée ML-KEM, du PSK et des secrets du §16 n''est pas représenté : TLA+ n''a pas de variable de secret en mémoire ; CLE-05 relève de RUST-06 et de TAM-06 ; la non-divulgation est portée par la connaissance de l''adversaire (SEM-C15).'
+    risk: CLE-05 lue comme couverte par TLA+
+    lots:
+    - TLA-13
+    - RUST-06
+    - TAM-06
+    applies:
+    - GatewaySecretZeroized
+    - OrionSecretZeroized
+  - id: SEM-C14
+    tool: tla
+    subject: cycle de vie du challenge
+    condition: Le challenge est réduit à un état consommé ou non ; la demande, la vérification par Orion et la destruction sont fusionnées avec l'émission, l'acceptation et la fermeture ; FRA-02 relève de TAM-FRA-02 et de LIN-01 « à vérifier ».
+    risk: FRA-02-P06 non formulable dans TLA+
+    lots:
+    - TLA-01
+    - TAM-FRA-02
+    applies:
+    - ChallengeDestroyed
+    - ChallengeRequested
+    - ChallengeVerifiedByOrion
+  - id: SEM-C15
+    tool: tla
+    subject: capacités adverses
+    condition: Les divulgations, la capacité de signature, le déchiffrement différé et l'injection de message sont des booléens de connaissance et des actions d'environnement gardées par la phase (adversary.yaml, `tool_projection.by_family`) ; la cryptographie reste en Tamarin (SEM-C04).
+    risk: un profil du noyau codé sans son parent Tamarin
+    lots:
+    - TLA-13
+    - TAM-07
+    - TAM-12
+    applies:
+    - AdversaryMessageInjected
+    - LateDecryptionCapabilityGranted
+    - SecretDisclosed
+    - SigningCapabilityGranted
+  - id: SEM-C16
+    tool: rust
+    subject: événements d'horloge
+    condition: 'Le saut de l''horloge murale et la suspension ne sont pas des opérations du Rust ; le Rust lit l''horloge murale (âge du handshake côté Orion, D-33) et l''horloge monotone (D-14, D-35) : la correspondance est la lecture d''horloge citée par AUD-08, non l''événement d''environnement.'
+    risk: saut d'horloge lu comme opération du code
+    lots:
+    - RUST-08
+    - TIM-09
+    applies:
+    - HostSuspended
+    - WallClockStepped
+events_table:
+- event: EnrollmentInvitationIssued
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: OperatorAnchorPinned
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: EnrollmentRequestCreated
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: EnrollmentRequestChecked
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: InvitationMarkedConsumed
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: InvitationConsumeSyncReturned
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: InvitationConsumeDurable
+  group: enrolment
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: PRJ-15
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: CertificatesIssued
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: PeerAdmitted
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: EnrollmentDocumentIssued
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: EnrollmentDocumentImported
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: GatewayBootstrapRequestProduced
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: GatewayLeafIssued
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: TrustDomainInitialized
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C05
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: StaticPskConfigured
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: FloorLoweredLocally
+  group: enrolment
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Geste d''opérateur ou événement de protocole : aucun protocole EXP ne le sépare du reste ; EXP-PLAN ne le prévoit pas.'
+- event: QuicAddressValidated
+  group: canal
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: NegotiationPermitAcquired
+  group: canal
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: NegotiationPermitReleased
+  group: canal
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: ChannelAuthenticatedAtGateway
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: ChannelAuthenticatedAtOrion
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne du canal : visible au mieux par la trace réseau, aucun protocole EXP ne la mesure seule.'
+- event: TlsFingerprintResolved
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne du canal : visible au mieux par la trace réseau, aucun protocole EXP ne la mesure seule.'
+- event: ChallengeRequested
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C14
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne du canal : visible au mieux par la trace réseau, aucun protocole EXP ne la mesure seule.'
+- event: ChallengeIssued
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne du canal : visible au mieux par la trace réseau, aucun protocole EXP ne la mesure seule.'
+- event: ChallengeVerifiedByOrion
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C14
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne du canal : visible au mieux par la trace réseau, aucun protocole EXP ne la mesure seule.'
+- event: ChallengeDestroyed
+  group: canal
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C14
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne du canal : visible au mieux par la trace réseau, aucun protocole EXP ne la mesure seule.'
+- event: RequestSent
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne de validation : aucun protocole EXP ne la mesure.'
+- event: RequestReceived
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne de validation : aucun protocole EXP ne la mesure.'
+- event: RequestChecksPassed
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne de validation : aucun protocole EXP ne la mesure.'
+- event: RequestRejected
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C12
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: ChallengeConsumed
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: RequestAccepted
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Étape interne de validation : aucun protocole EXP ne la mesure.'
+- event: TransactionIdRecorded
+  group: requete
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Étape interne de validation : aucun protocole EXP ne la mesure.'
+- event: SlotReserved
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: GenerationCounterExhausted
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-04
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: CandidateDerivedAtGateway
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: CandidateDerivedAtOrion
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: GatewaySecretZeroized
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C13
+  timed:
+    v: hors portée
+    r: L'effacement d'un secret n'a pas de dimension temporelle dans les propriétés TIM ; il relève de RUST-06 et de TAM-06.
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: OrionSecretZeroized
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C13
+  timed:
+    v: hors portée
+    r: L'effacement d'un secret n'a pas de dimension temporelle dans les propriétés TIM ; il relève de RUST-06 et de TAM-06.
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: ResponseSigned
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: ResponseSent
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: ResponseVerifiedByOrion
+  group: preparation
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: abstrait
+    c: SEM-C04
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Calcul ou message interne : aucun protocole EXP ne le mesure.'
+- event: ReferenceObservationRead
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: InstallCallIssued
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: InstallEffectApplied
+  group: pose
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: InstallAcknowledged
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: BackendSyncPeersFailed
+  group: pose
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionPoseReferenceTaken
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: OrionInstallCallIssued
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: OrionProfileInstalled
+  group: pose
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: OrionInstallReturned
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionPeerSessionReset
+  group: pose
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: HandshakeStarted
+  group: handshake
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: HandshakeCompleted
+  group: handshake
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: HandshakePublished
+  group: handshake
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: HandshakeReadByGateway
+  group: handshake
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: HandshakeReadByOrion
+  group: handshake
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: consommé
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: ConfirmationSent
+  group: confirmation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: PRJ-11
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Message interne : aucun protocole EXP ne le mesure en dehors de l''observation du handshake (EXP-01, EXP-02).'
+- event: ConfirmationReceived
+  group: confirmation
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Message interne : aucun protocole EXP ne le mesure en dehors de l''observation du handshake (EXP-01, EXP-02).'
+- event: ConfirmationAccepted
+  group: confirmation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: PRJ-11
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Message interne : aucun protocole EXP ne le mesure en dehors de l''observation du handshake (EXP-01, EXP-02).'
+- event: HandshakeProofEvaluated
+  group: confirmation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: consommé
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: OrionHandshakeProofEvaluated
+  group: confirmation
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-01
+  tla:
+    v: consommé
+  timed:
+    v: consommé
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: FloorElevatedInMemory
+  group: plancher
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: FloorWriteRequested
+  group: plancher
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: FloorSyncCallReturned
+  group: plancher
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: FloorDurabilityEffective
+  group: plancher
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: FloorPersistFailed
+  group: plancher
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: CommitSignatureFailed
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: CommitSigned
+  group: commit
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RestorationDataDestroyed
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: SlotCommittedLogically
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: CommitSent
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: CommitStreamFinished
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: CommitReceivedByOrion
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: CommitVerifiedByOrion
+  group: commit
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionDeclaredUp
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionReceiptStored
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionFloorElevationDispatched
+  group: commit
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: QuicConnectionClosed
+  group: commit
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionNegotiationStarted
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: PRJ-11
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionNegotiationEnded
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: PRJ-11
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: NegotiationAttemptFailed
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RetryScheduled
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: AttemptBudgetExhausted
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: AttemptBudgetRestored
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RenegotiationTriggered
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: StaleHandshakeDetectedByOrion
+  group: orion
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C03
+  tla:
+    v: consommé
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: TransactionTaskCancelled
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: RollbackTriggered
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: RollbackSkippedStale
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RestoreCallIssued
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: RestoreEffectApplied
+  group: rollback
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: RestoreAcknowledged
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RestoreFailed
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: SlotRestoredLogically
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RestPeriodStarted
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: InternalErrorEmitted
+  group: requete
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C12
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: TunnelConnectionClassified
+  group: renouvellement
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: OrionRollbackTriggered
+  group: renouvellement
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: OrionPreviousPskReinscribed
+  group: renouvellement
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: OrionRestoreFailed
+  group: renouvellement
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionDisconnectRequested
+  group: release
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: ReleaseRequestedByOrion
+  group: release
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: ReleaseReceivedByGateway
+  group: release
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: ReleaseApplied
+  group: release
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: ReleaseNoOp
+  group: release
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: ReleaseResponded
+  group: release
+  exogenous: false
+  tamarin:
+    v: consommé
+  tla:
+    v: abstrait
+    c: SEM-C12
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: OrionReleaseOutcomeUnknown
+  group: release
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionAdapterTornDown
+  group: release
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: SlotClearCallIssued
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: SlotClearEffectApplied
+  group: retrait
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: SlotClearedLogically
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: LifetimeClockStarted
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: consommé
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: LifetimeDeadlineReached
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: AgingThresholdCrossed
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: RemovalDeferredDuringPreparing
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: DeferredRemovalCancelledByCommit
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: consommé
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: DeferredRemovalAppliedAfterRollback
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: OrionPskExpired
+  group: retrait
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: PeerRemoveIssued
+  group: revocation
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: NetworkConfigReloaded
+  group: rechargement
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: NetworkConfigReloadFailed
+  group: rechargement
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: RuntimeSecretsAdopted
+  group: rechargement
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: PeerRemovedFromDataPlane
+  group: revocation
+  exogenous: true
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: SlotRevoked
+  group: revocation
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: ProcessStopped
+  group: redemarrage
+  exogenous: true
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: consommé
+- event: PowerLost
+  group: redemarrage
+  exogenous: true
+  tamarin:
+    v: hors portée
+    r: 'Tamarin ne porte pas les classes de panne : ETAT-04 et ETAT-08 relèvent de TLA+ (PRJ-03).'
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: hors portée
+    r: 'Événement d''environnement (alimentation, instantané) : aucune opération du Rust ne le réalise ; ses effets sont les points d''annulation et les relectures d''AUD-08.'
+  target:
+    v: consommé
+- event: SnapshotRestored
+  group: redemarrage
+  exogenous: true
+  tamarin:
+    v: hors portée
+    r: 'Tamarin ne porte pas les classes de panne : ETAT-04 et ETAT-08 relèvent de TLA+ (PRJ-03).'
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: hors portée
+    r: 'Événement d''environnement (alimentation, instantané) : aucune opération du Rust ne le réalise ; ses effets sont les points d''annulation et les relectures d''AUD-08.'
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: ProcessStarted
+  group: redemarrage
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: GatewaySlotsClearedAtStartup
+  group: redemarrage
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: StartupSyncPeersCalled
+  group: redemarrage
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: StartupSyncPeersEffectApplied
+  group: redemarrage
+  exogenous: true
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: consommé
+- event: PersistedFloorLoaded
+  group: redemarrage
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: PRJ-03
+  tla:
+    v: consommé
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: TrustTransitionDecided
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: TrustTransitionPublished
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: OrionTrustStateUpdated
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: GatewayIdentityActivated
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: OrionGenerationSwitched
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: ClientGenerationCommitted
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: ClientGenerationAdmissionActivated
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: CaLeafsActivated
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: TrustGenerationRetired
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: TrustRevocationDecided
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: GatewayTrustStateRead
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: OrionTrustStateRead
+  group: confiance
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: consommé
+  target:
+    v: hors portée
+    r: 'Rotation de confiance : aucun protocole EXP ne la porte (EXP-07 et EXP-09 visent QUIC, pare-feu et routage).'
+- event: SecretDisclosed
+  group: adversaire
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C15
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: hors portée
+    r: 'Capacité adverse : l''adversaire n''est pas du code ; seules ses entrées arbitraires sont des octets quelconques dans un harnais Kani (RUST-01).'
+  target:
+    v: hors portée
+    r: 'Capacité adverse : hors cible ; un protocole de mesure peut seulement injecter coupure, perte ou saut d''horloge.'
+- event: SigningCapabilityGranted
+  group: adversaire
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C15
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: hors portée
+    r: 'Capacité adverse : l''adversaire n''est pas du code ; seules ses entrées arbitraires sont des octets quelconques dans un harnais Kani (RUST-01).'
+  target:
+    v: hors portée
+    r: 'Capacité adverse : hors cible ; un protocole de mesure peut seulement injecter coupure, perte ou saut d''horloge.'
+- event: LateDecryptionCapabilityGranted
+  group: adversaire
+  exogenous: false
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C15
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: hors portée
+    r: 'Capacité adverse : l''adversaire n''est pas du code ; seules ses entrées arbitraires sont des octets quelconques dans un harnais Kani (RUST-01).'
+  target:
+    v: hors portée
+    r: 'Capacité adverse : hors cible ; un protocole de mesure peut seulement injecter coupure, perte ou saut d''horloge.'
+- event: NetworkDeliveryFault
+  group: adversaire
+  exogenous: true
+  tamarin:
+    v: porté
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: hors portée
+    r: 'Capacité adverse : l''adversaire n''est pas du code ; seules ses entrées arbitraires sont des octets quelconques dans un harnais Kani (RUST-01).'
+  target:
+    v: hors portée
+    r: 'Capacité adverse : hors cible ; un protocole de mesure peut seulement injecter coupure, perte ou saut d''horloge.'
+- event: AdversaryMessageInjected
+  group: adversaire
+  exogenous: true
+  tamarin:
+    v: porté
+  tla:
+    v: abstrait
+    c: SEM-C15
+  timed:
+    v: abstrait
+    c: SEM-C06
+  rust:
+    v: hors portée
+    r: 'Capacité adverse : l''adversaire n''est pas du code ; seules ses entrées arbitraires sont des octets quelconques dans un harnais Kani (RUST-01).'
+  target:
+    v: hors portée
+    r: 'Capacité adverse : hors cible ; un protocole de mesure peut seulement injecter coupure, perte ou saut d''horloge.'
+- event: ClockRead
+  group: horloge
+  exogenous: false
+  tamarin:
+    v: hors portée
+    r: 'Tamarin ne porte ni temps métrique ni horloges : seul l''ordre des points de la trace s''exprime (PRJ-03).'
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: WallClockStepped
+  group: horloge
+  exogenous: true
+  tamarin:
+    v: hors portée
+    r: 'Tamarin ne porte ni temps métrique ni horloges : seul l''ordre des points de la trace s''exprime (PRJ-03).'
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C16
+  target:
+    v: consommé
+- event: HostSuspended
+  group: horloge
+  exogenous: true
+  tamarin:
+    v: hors portée
+    r: 'Tamarin ne porte ni temps métrique ni horloges : seul l''ordre des points de la trace s''exprime (PRJ-03).'
+  tla:
+    v: abstrait
+    c: SEM-C11
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C16
+  target:
+    v: consommé
+- event: TimerExpired
+  group: horloge
+  exogenous: false
+  tamarin:
+    v: hors portée
+    r: 'Tamarin ne porte ni temps métrique ni horloges : seul l''ordre des points de la trace s''exprime (PRJ-03).'
+  tla:
+    v: porté
+  timed:
+    v: porté
+  rust:
+    v: abstrait
+    c: SEM-C08
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: SlotAdmissionReconciled
+  group: revocation
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+- event: StaleOperationRefused
+  group: rollback
+  exogenous: false
+  tamarin:
+    v: abstrait
+    c: SEM-C02
+  tla:
+    v: porté
+  timed:
+    v: abstrait
+    c: SEM-C07
+  rust:
+    v: consommé
+  target:
+    v: abstrait
+    c: SEM-C09
+domains_table:
+- domain: gateway_app
+  title: État applicatif de la gateway (Helios)
+  n_vars: 21
+  tamarin:
+    v: porté
+    note: 'Partiel : conserve la variable de challenge, l''identifiant de démarrage, l''état du slot, le propriétaire et la signature du commit ; le reste est abstrait (PRJ-02, PRJ-04).'
+    kept_vars:
+    - gw.connection_challenge
+    - gw.boot_id
+    - gw.slot_state
+    - gw.slot_owner_tx
+    - gw.commit_signed
+    abstract_vars:
+    - gw.gen_peer_runtime
+    - gw.replay_cache
+    - gw.negotiation_budgets
+    - gw.keepalive
+    - gw.lifetime_start
+    - gw.bytes_baseline
+    - gw.rest_until
+  tla:
+    v: porté
+    note: Slot, génération, propriétaire, phase, restauration, signature, nettoyage et plancher runtime conservés (PRJ-05 à PRJ-09).
+    kept_vars:
+    - gw.slot_state
+    - gw.gen_peer_runtime
+    - gw.slot_owner_tx
+    - gw.preparing_phase
+    - gw.restore_data
+    - gw.commit_signed
+    - gw.cleanup_responsibility
+    - gw.floor_runtime
+    abstract_vars:
+    - gw.keepalive
+    - gw.negotiation_budgets
+  timed:
+    v: porté
+    note: Départs de durée de vie, base d'octets, repos, retrait différé, challenge conservés (PRJ-11).
+    kept_vars:
+    - gw.lifetime_start
+    - gw.bytes_baseline
+    - gw.rest_until
+    - gw.deferred_removal
+    - gw.connection_challenge
+    abstract_vars:
+    - gw.slot_owner_tx
+    - gw.restore_data
+    - gw.static_psk_cache
+  rust:
+    v: porté
+    note: 'États lus dans le code (AUD-08 gateway §2) : correspondance versionnée par RUST-03 et RUST-08.'
+  target:
+    v: hors portée
+    note: État interne du processus non observable sur cible sans instrumentation prévue.
+- domain: orion_app
+  title: État applicatif d'Orion
+  n_vars: 11
+  tamarin:
+    v: porté
+    note: 'Partiel : conserve le candidat et le reçu ; budgets, reprises et horloge sont abstraits.'
+    kept_vars:
+    - orion.candidate_psk
+    - orion.receipt
+    abstract_vars:
+    - orion.retry_state
+    - orion.attempt_budget
+    - orion.lifetime_clock
+  tla:
+    v: porté
+    note: État de négociation, reçu et garde de restauration conservés.
+    kept_vars:
+    - orion.negotiation_state
+    - orion.receipt
+    - orion.restore_guard
+    abstract_vars:
+    - orion.candidate_psk
+  timed:
+    v: porté
+    note: Budget, reprise et horloge de durée conservés.
+    kept_vars:
+    - orion.attempt_budget
+    - orion.retry_state
+    - orion.lifetime_clock
+    abstract_vars:
+    - orion.candidate_psk
+  rust:
+    v: porté
+    note: 'États lus dans le code (AUD-08 orion) : correspondance versionnée.'
+  target:
+    v: hors portée
+    note: État interne du processus non observable sur cible.
+- domain: wg_gateway
+  title: Plan de données WireGuard côté gateway
+  n_vars: 6
+  tamarin:
+    v: abstrait
+    note: Aucune variable du plan de données n'est conservée ; ETAT-02 et ETAT-03 relèvent de TLA+ et d'IFC-04.
+    c: SEM-C01
+    abstract_vars:
+    - wg_gw.transfer_counters
+  tla:
+    v: porté
+    note: PSK effectif, présence du pair, observation publiée et journal fantôme conservés (PRJ-05, PRJ-06).
+    kept_vars:
+    - wg_gw.effective_psk
+    - wg_gw.peer_present
+    - wg_gw.published_observation
+    - wg_gw.handshake_log
+  timed:
+    v: porté
+    note: Observation publiée et journal de handshake conservés pour le retard d'observation (PRJ-06).
+    kept_vars:
+    - wg_gw.published_observation
+    - wg_gw.handshake_log
+  rust:
+    v: abstrait
+    note: 'L''état du plan de données n''est pas dans le Rust : inféré de l''acquittement et de la lecture, sous HYP-18.'
+    c: SEM-C08
+  target:
+    v: porté
+    note: Observation publiée (dernier handshake) et PSK effectif relevés par EXP-01, EXP-02, EXP-03, EXP-04 ; aucune mesure exécutée.
+- domain: wg_orion
+  title: Plan de données WireGuard côté Orion
+  n_vars: 4
+  tamarin:
+    v: abstrait
+    note: Aucune variable du plan de données Orion n'est conservée.
+    c: SEM-C01
+  tla:
+    v: porté
+    note: PSK effectif et observation publiée d'Orion conservés.
+    kept_vars:
+    - wg_orion.effective_psk
+    - wg_orion.published_observation
+  timed:
+    v: porté
+    note: Observation publiée d'Orion conservée.
+    kept_vars:
+    - wg_orion.published_observation
+  rust:
+    v: abstrait
+    note: 'Idem côté Orion (adaptateur, PSK effectif) : inféré.'
+    c: SEM-C08
+  target:
+    v: porté
+    note: Idem côté Orion (EXP-02).
+- domain: durable
+  title: État durable (plancher, invitations, admissions, network.toml)
+  n_vars: 7
+  tamarin:
+    v: porté
+    note: 'Partiel : registre d''admission et durabilité de l''invitation ; plancher abstrait (PRJ-03).'
+    kept_vars:
+    - durable.invitation_registry_durable
+    - durable.admission_registry
+  tla:
+    v: porté
+    note: Plancher visible et persisté séparés (PRJ-08) ; registre d'invitations durable porté par TLA-06.
+    kept_vars:
+    - durable.floor_file_visible
+    - durable.floor_persisted
+  timed:
+    v: abstrait
+    note: Registre d'admission et clés retirées abstraits ; plancher réduit à un événement daté.
+    c: SEM-C07
+    abstract_vars:
+    - durable.admission_registry
+    - durable.retired_keys
+  rust:
+    v: porté
+    note: Fichier du plancher et registres lus (AUD-08 gateway §8) ; durabilité réelle hors lecture (HYP-05).
+  target:
+    v: porté
+    note: Fichier relu après crash (EXP-06) ; aucune mesure exécutée.
+- domain: trust
+  title: État de confiance visible de la négociation (AUD-07 §1)
+  n_vars: 16
+  tamarin:
+    v: porté
+    note: 'Partiel : ancre épinglée d''Orion et état de confiance de la gateway ; la rotation est portée par TAM-09.'
+    kept_vars:
+    - trust.orion_anchor
+    - trust.orion_gateway_trust_state
+  tla:
+    v: abstrait
+    note: Réduit à l'état admis ou révoqué par pair et à des activations libres.
+    c: SEM-C10
+    abstract_vars:
+    - trust.gateway_anchors
+    - trust.revocation_epoch
+    - trust.negotiation_snapshot
+  timed:
+    v: abstrait
+    note: Rotation abstraite en événements de séquence.
+    c: SEM-C06
+    abstract_vars:
+    - trust.client_cert_state
+    - trust.gateway_anchors
+  rust:
+    v: porté
+    note: États de confiance lus à des instants précis (AUD-08 gateway §7, orion §8 ; D-12, D-42).
+  target:
+    v: hors portée
+    note: Aucun protocole EXP ne porte la rotation de confiance.
+- domain: time
+  title: Horloges et suspension
+  n_vars: 2
+  tamarin:
+    v: hors portée
+    note: Tamarin ne porte ni temps ni horloges (PRJ-03).
+    abstract_vars:
+    - time.clocks
+    - time.host_suspension
+  tla:
+    v: abstrait
+    note: Horloges et suspension portées par le modèle temporel.
+    c: SEM-C11
+  timed:
+    v: porté
+    note: Horloges et suspension propres à chaque acteur (PRJ-12).
+    kept_vars:
+    - time.clocks
+    - time.host_suspension
+  rust:
+    v: abstrait
+    note: 'Horloges de la plateforme (`Instant`, `SystemTime`) : sémantique de suspension non déterminée par lecture (D-14).'
+    c: SEM-C08
+  target:
+    v: porté
+    note: Seuils et horloges (EXP-12, HYP-15) ; aucune mesure exécutée.
+- domain: adversary
+  title: Connaissance de l'adversaire
+  n_vars: 1
+  tamarin:
+    v: porté
+    note: La connaissance de l'adversaire est le réseau de Dolev-Yao et les règles de divulgation.
+    kept_vars:
+    - adv.knowledge
+  tla:
+    v: abstrait
+    note: Connaissance de l'adversaire abstraite en booléens d'authenticité.
+    c: SEM-C15
+    abstract_vars:
+    - adv.knowledge
+  timed:
+    v: hors portée
+    note: La connaissance de l'adversaire n'a pas de dimension temporelle ; l'ordre des divulgations (ND-14) est porté par TAM-12 et par un événement d'époque.
+  rust:
+    v: hors portée
+    note: L'adversaire n'est pas du code.
+  target:
+    v: hors portée
+    note: Capacité adverse hors cible.
+observables:
+  kinds:
+    public_code: 'code public : le code ou statut rendu à un pair non fiable (`protocol`, `rejected`, `internal`, statuts HTTP du `release`)'
+    form: 'forme : structure et longueur de la réponse'
+    closure: 'fermeture : fermeture de connexion avec ou sans code, immédiate ou différée'
+    timing: 'temps : durée de traitement ou de rejet'
+  by_tool:
+    tamarin:
+      public_code: Terme public envoyé sur le réseau (`Out`) ; deux codes sont deux constantes distinctes ; l'adversaire les lit.
+      form: Seule la structure du terme est visible ; la longueur n'est pas un observable sauf fonction publique explicite ajoutée.
+      closure: Fait d'action de fermeture ou terme public de fermeture ; la fermeture sans code est un observable distinct d'une réponse.
+      timing: 'Hors portée : le temps n''est pas observable (adversary.yaml, CAP-NET-04) ; la revendication de trace est distincte de la mesure temporelle (Q-04).'
+      equivalence: Équivalence observationnelle (mode `diff`) entre deux exécutions ; une revendication de trace ne la remplace pas. Syntaxe et limites à vérifier par TAM-11.
+    tla:
+      public_code: Variable `publicCode` par connexion, énumération finie, écrite par l'action de réponse.
+      form: Énumération abstraite de formes ; pas d'octets.
+      closure: Variable booléenne ou énumérée `closed` par connexion.
+      timing: 'Hors portée : modèle sans temps.'
+      equivalence: Propriété hyper-trace par deux copies du système et comparaison des séquences d'observables ; non requise par un lot TLA ; à instruire par TAM-11 si utile.
+    timed:
+      public_code: Étiquette de l'arête de réponse.
+      form: 'Hors portée : pas de structure de données.'
+      closure: Étiquette de fermeture.
+      timing: Durée entre la requête et la réponse ou la fermeture, comme borne d'horloge ; compare deux automates par atteignabilité de délais, non par équivalence.
+      equivalence: Non exprimable comme équivalence ; seules des bornes de délai sont comparées.
+    rust:
+      public_code: Valeur renvoyée par le code (énumération de code, statut HTTP) ; relevée par RUST-10 pour CT-36, CT-37, CT-56.
+      form: Octets sérialisés (RUST-01).
+      closure: '`drain_then_close`, `close`, ou retour sans trame ni fermeture explicite (D-11, D-29).'
+      timing: 'Hors portée : non mesuré par audit ni par Kani.'
+      equivalence: Comparaison de toutes les sorties du code pour les entrées du modèle (IFC-08.c5, c6) ; correspondance de trace insuffisante.
+    target:
+      public_code: Statut ou code observé sur le fil.
+      form: Taille et structure observées sur le fil.
+      closure: Fermeture QUIC observée.
+      timing: Temps de rejet mesuré (EXP-10) ; seule mesure du temps.
+      equivalence: Comparaison statistique de mesures pour des paires d'exécutions fixées par PROP-OBS ; aucune mesure exécutée.
+  properties:
+  - id: OBS-01
+    decisions:
+    - CT-36
+    - CT-56
+    sets:
+      rank1: '{protocol, rejected} (CT-36, option C retenue : OBS-01 instruite sous les deux affectations A et B)'
+      after_install: '{rejected, internal, fermeture sans code} (CT-56, option C retenue ; affectations A et B instruites)'
+    assignments:
+      CT_36:
+        A: '`protocol` seulement avant l''achèvement de mTLS et pour les trames ; tout contenu invalide au rang 1 est `rejected`'
+        B: '`protocol` pour toute invalidité de forme avant la vérification de signature, rang 1 compris'
+      CT_56:
+        A: '`rejected` pour tout refus d''un message authentifié, `internal` seulement pour l''erreur de pose ou d''écriture'
+        B: '`internal` pour tout refus postérieur à l''installation'
+    note: L'exigence « exactement `rejected` » du §20.1 n'est tenue que sous l'affectation A de CT-36 (gate.yaml).
+  - id: OBS-02
+    decisions:
+    - CT-37
+    sets:
+      release: '{204, 400, 401, 403, 413, 415, 500} (CT-37)'
+    assignments:
+      CT_37:
+        B: '`500` atteignable seulement sur le chemin de retrait effectif : instruite d''abord (R-G2) ; prémisse de lecture, pas un fait'
+        A: '`500` échec spontané du backend indépendant de l''état : contrat restreint nommé'
+    note: Sous la lecture B, si le modèle la confirme, OBS-02 est rapportée contredite sur cette observable avec sa portée (gate.yaml).
+  - id: CLE-03
+    decisions:
+    - CT-36
+    sets:
+      static_psk: 'Engagement observé par un adversaire passif ou actif : corrélation de deux transactions par la valeur de l''engagement (mode `static_psk` seulement)'
+    assignments: {}
+    note: La corrélation par l'engagement lui-même est l'objet de la propriété ; la mesure du temps n'est pas une revendication de trace (Q-04).
+  - id: TAM-11
+    decisions:
+    - CT-36
+    - CT-37
+    - CT-56
+    sets:
+      pairs: 'Paires d''exécutions à comparer : à fixer par PROP-OBS (Q-04). Candidates à instruire : requête invalide au rang 1 contre requête invalide après installation ; `release` avec retrait effectif contre `release` sans effet ; énumération de pairs par les erreurs.'
+    assignments: {}
+    note: Chaque équivalence est rapportée sous chaque affectation de code retenue ; une équivalence qui ne tient que sous une affectation le dit.
+  question: Q-04
+scope_rules:
+- id: SR-10
+  rule: 'IFC-04-strict. Sous IFC-04-strict, ETAT-03 se réduit à la garde de la gateway et à la liaison pair et transaction ; un résultat établi sous ce contrat n''établit ETAT-03 que sous la fiche H-ETAT03, non déchargée : il s''écrit « établie sous hypothèses » avec la fiche nommée, jamais sans elle ; strict contient par conjonction (IFC-04.c3, c6, c11, c14) l''énoncé refusé IFC-04.r1.'
+  source: interfaces.yaml IFC-04, REVIEW-B13 P2-1
+- id: SR-11
+  rule: Non-vacuité déclarée. Un résultat liste dans son en-tête (`inputs` ou `limits`) les propriétés `<obligation>-Enn` qui établissent l'atteignabilité de ses antécédents, par mode, ou dit qu'elles manquent.
+  source: REVIEW-B13 P3-9, NV-R1
+- id: SR-01
+  rule: Modes. Un résultat nomme le ou les modes (`ml_kem`, `static_psk`) ; en `static_psk` il cite NV-01 et NV-02 (non établies) et n'énonce pas l'appartenance au PSK candidat (DEC-12, DEC-17).
+  source: DEC-12, DEC-17, hypotheses.yaml (nonvacuity)
+- id: SR-02
+  rule: 'Adversaire. Un résultat nomme les profils du noyau de 19 profils qu''il emploie (adversary.yaml, `core_profiles`) ; il ne dit rien des profils du registre ; l''usage d''un profil hors noyau est déclaré dans `inputs` et `limits` avec sa ligne de catalogue. `ADV-IMP-04` : deux instances par mode (DEC-17).'
+  source: adversary.yaml, DEC-17
+- id: SR-03
+  rule: Contrat d'interface. Un résultat nomme chaque contrat IFC importé et sa variante (permissive, restreinte, implémentation) ; le permissif est instruit d'abord ; un contre-exemple sous lui se rapporte « contredite dans le modèle » avec sa portée (DEC-11, DEC-16).
+  source: interfaces.yaml, DEC-11, DEC-16
+- id: SR-04
+  rule: Lectures de gate.yaml. Un résultat nomme chaque décision (CT-xx, AMB-xx) et la lecture retenue ; la lecture de travail ne corrige pas le texte (R-G1) ; la lecture la plus défavorable au protocole passe d'abord (R-G2) ; un choix réductible à un paramètre ou à un ordre reste libre (R-G3).
+  source: AUD-GATE §1
+- id: SR-05
+  rule: Bornes. Un résultat indique les paramètres (nombre de pairs, générations, tentatives, sessions), la profondeur ou longueur, la taille de l'espace, les fils, la mémoire, la durée, la graine ; une recherche interrompue reste ouverte ; l'absence de contre-exemple dans les bornes n'est pas une preuve au-delà (sauf invariant inductif).
+  source: RESULT-HEADER.md, AGENTS.md
+- id: SR-06
+  rule: Équité. Un résultat nomme les hypothèses d'équité (HYP-06, HYP-16, HC-02) ; VIE-08 est lue sous trois énoncés distincts (VIE-08-A, VIE-08-S, VIE-08-I, PRJ-10).
+  source: state.yaml PRJ-10
+- id: SR-07
+  rule: Variantes « implémentation ». Un résultat sous un écart D-xx le cite ; le Rust ne tranche pas la lecture normative (DEC-16).
+  source: DEC-16, PRJ-13
+- id: SR-08
+  rule: Garanties importées. Un résultat qui importe une clause remplit la fiche du registre de interfaces.yaml (producteur, révision, verdict, hypothèses transitives, backend, mode) et hérite des hypothèses (DEC-12).
+  source: ARBITRAGE-B01 N6
+- id: SR-09
+  rule: 'Verdict. Trois valeurs seulement : établie sous hypothèses, contredite dans le modèle, ouverte ; un composant de nature cible sans trace sur cible rend l''agrégat ouvert (DEC-11).'
+  source: ACCEPTANCE-CRITERIA.md, DEC-11
+nonvacuity:
+- id: NV-R1
+  rule: Atteignabilité de l'antécédent. Pour chaque propriété `<obligation>-Pnn` dont la forme est « si A alors B », une propriété `<obligation>-Enn` établit que A est atteignable dans le modèle, pour chaque mode (formule `exists-trace` en Tamarin, négation d'invariant en TLA+, atteignabilité `tck-reach` en temporel).
+  tools:
+    tamarin: lemme `exists-trace` nommé `<obl>_Enn`
+    tla: 'invariant `~<obl>_Enn_Reach` dont la violation est le témoin ; Apalache : `--inv` sur la négation'
+    timed: '`tck-reach -l <étiquette>` sur l''étiquette `<obl>_Enn`'
+    rust: harnais Kani `kani::cover!` ou test d'atteinte, à vérifier par RUST-03
+    target: 'non applicable : une mesure n''a pas d''antécédent à atteindre'
+- id: NV-R2
+  rule: '`static_psk`. L''atteignabilité est conditionnée par NV-01 (abaissement local du plancher côté gateway) et NV-02 (profil Orion `static_psk`) : tant qu''elles ne sont pas établies, un résultat `static_psk` est ouvert ou conditionnel à la précondition nommée, et la population peut être vide.'
+  tools: {}
+- id: NV-R3
+  rule: 'Mutations de sensibilité. Sur des copies de modèles de vérification seulement : retrait de chaque clause d''interface importée, retrait de la fiche H-ETAT03, passage du contrat strict au permissif, retrait d''une restriction Tamarin, ajout d''un entrelacement. Le comportement attendu de chaque mutation est écrit avant l''exécution ; un résultat qui n''a aucune mutation détectée sur une clause importée est signalé.'
+  tools: {}
+naming:
+  rule: 'Règle DEC-02 : une propriété élémentaire se nomme `<obligation>-Pnn`, une atteignabilité `<obligation>-Enn`, les symboles propres aux outils ont une correspondance explicite au registre de PROP-SCHEMA.'
+  map:
+    registre: '`ETAT-03-P01`, `ETAT-03-E01`'
+    tamarin: '`ETAT_03_P01` (le tiret devient un souligné) ; lemme `exists-trace` pour `-Enn`'
+    tla: '`ETAT_03_P01` (opérateur ou invariant nommé)'
+    timed: '`ETAT_03_P01` (étiquette d''arête ou de localité)'
+    rust: '`etat_03_p01` (fonction de harnais Kani, minuscules)'
+    target: '`ETAT-03-P01` conservé dans le protocole EXP'
+  existing: 'Symboles existants conservés avec correspondance : `FRA_02_unique_acceptance` pour `FRA-02-P02`, `FRA_02_connection_binding` pour `FRA-02-P03` (MODEL-SEMANTICS.md).'
+time:
+  rows:
+  - concept: Horloge monotone d'un acteur (temps écoulé incluant la suspension)
+    events:
+    - ClockRead
+    - LifetimeClockStarted
+    - TimerExpired
+    discrete: Variable entière `mono[acteur]` avancée par l'action `Tick` ; la suspension ne l'arrête pas.
+    timed_automata: Horloge d'automate `mono_<acteur>` qui progresse pendant toute localité, suspension comprise.
+    lots:
+    - TIM-00
+    - TIM-03
+    - TIM-07
+  - concept: Horloge murale d'un acteur, avec sauts
+    events:
+    - WallClockStepped
+    - ClockRead
+    discrete: Variable `wall[acteur]` avancée par `Tick` et modifiée par une action `Step(delta)` avec delta dans un ensemble fini de décalages positifs et négatifs.
+    timed_automata: 'Horloge `wall_<acteur>` avec arêtes de saut : remise à zéro puis valeur de décalage choisie parmi un ensemble fini (jump arbitraire non exprimable ; à vérifier par TIM-00).'
+    lots:
+    - TIM-00
+    - TIM-09
+  - concept: Lecture d'horloge avec retard de lecture
+    events:
+    - ClockRead
+    discrete: Action `Read` qui copie la variable à un instant libre dans une fenêtre bornée après l'événement daté.
+    timed_automata: Horloge `lag` remise à zéro à l'événement ; l'arête de lecture a pour garde `lag <= L` ; un retard non borné est le cas sans garde.
+    lots:
+    - TIM-06
+    - TIM-09
+  - concept: Suspension de l'hôte et reprise
+    events:
+    - HostSuspended
+    - TimerExpired
+    discrete: Variable `suspended[acteur]` qui bloque les actions du protocole ; `Tick` avance toujours `mono` et peut faire sauter `wall` à la reprise.
+    timed_automata: Localité `Suspended` sans arête de protocole ; invariant absent pour que le temps s'écoule ; saut de l'horloge murale à la sortie.
+    lots:
+    - TIM-07
+  - concept: Minuterie et échéance (délais de 10, 45, 90, 150, 300 s ; 24 h)
+    events:
+    - TimerExpired
+    - LifetimeDeadlineReached
+    - AgingThresholdCrossed
+    discrete: Action `Expire` gardée par `clock >= seuil` ; les seuils sont des constantes mises à l'échelle.
+    timed_automata: Invariant de localité `x <= seuil` et garde `x >= seuil` ; points de départ (pose ou commit) par remises à zéro distinctes (PRJ-11, D-14, D-35).
+    lots:
+    - TIM-01
+    - TIM-02
+    - TIM-03
+    - TIM-05
+  - concept: Volume (100 Gio) et base d'octets
+    events:
+    - LifetimeDeadlineReached
+    discrete: Compteur entier mis à l'échelle (unité de volume) avec incrément non déterministe borné.
+    timed_automata: Variable entière bornée mise à l'échelle ; la taille réelle n'est pas représentable (TChecker).
+    lots:
+    - TIM-03
+    - TIM-10
+  properties:
+  - property: Ordre d'événements sans durée (ETAT-02, ETAT-05, ETAT-07)
+    formalism: TLA+ non temporisé (TLC, Apalache)
+    lots:
+    - TLA-03
+    - TLA-05
+  - property: 'Échéance et délai borné : challenge 45 s, confirmation 45 s, repos 10 s, permis 90 s'
+    formalism: Automates temporisés (TChecker) ou TLA+ à temps discret
+    lots:
+    - TIM-01
+    - TIM-02
+    - TIM-08
+  - property: Durée de vie 24 h, seuils de 80 %, 150 s, 300 s ; point de départ pose ou commit
+    formalism: Automates temporisés ; temps discret si le volume entre en jeu
+    lots:
+    - TIM-03
+    - TIM-04
+    - TIM-05
+  - property: Retard d'observation WireGuard (publication, lecture)
+    formalism: Temps discret ou automates, avec les quatre événements du handshake (PRJ-06)
+    lots:
+    - TIM-06
+  - property: Recul de l'horloge murale, suspension
+    formalism: Temps discret (sauts finis) ou automates à décalages finis
+    lots:
+    - TIM-07
+    - TIM-09
+  - property: Vivacité sous équité (VIE-08) et reprise
+    formalism: TLA+ non temporisé avec équité ; automates avec condition d'acceptation si le temps est déterminant
+    lots:
+    - TLA-12
+    - TIM-08
+  - property: Épuisement de génération, compteurs non bornés
+    formalism: TLA+ (états) ; hors portée des automates (entiers bornés)
+    lots:
+    - TLA-01
+    - TLA-11
+  - property: Bornes de ressources (permis, budgets)
+    formalism: TLA+ pour les compteurs, automates pour les fenêtres
+    lots:
+    - TLA-11
+    - TIM-10
+transfer:
+- id: TR-1
+  frm: tamarin
+  to: tla
+  what: Authenticité, liaison et secret d'une valeur au sens booléen (SEM-C04)
+  condition: Même profil adverse du noyau, mêmes modes, mêmes lectures de gate.yaml, correspondance d'événements de cette table ; la fiche du registre est remplie ; les restrictions Tamarin sont nommées.
+  forbidden: Aucune propriété de progression, de durabilité ni de backend ne passe de Tamarin vers TLA+.
+- id: TR-2
+  frm: tla
+  to: timed
+  what: Ordre admis des événements d'une transaction et des opérations de pose, de rollback et de retrait (séquence)
+  condition: Mêmes lectures, mêmes variantes, événements du handshake conservés (PRJ-06) ; les atomicités acceptées (LIN-xx) sont les mêmes dans les deux modèles.
+  forbidden: Une atomicité de TLA+ n'est pas supposée dans le modèle temporel.
+- id: TR-3
+  frm: timed
+  to: tla
+  what: Bornes d'attente et de reprise qui permettent d'énoncer une équité ou une borne dans TLA+
+  condition: La borne est celle du modèle temporel avec ses hypothèses d'horloge (IFC-06) ; l'équité de TLA+ devient une hypothèse nommée, jamais une conséquence.
+  forbidden: Une borne temporelle n'est pas une équité sans être déclarée.
+- id: TR-4
+  frm: tamarin, tla, timed
+  to: rust
+  what: 'Invariant, propriété temporelle ou équivalence : conditions de IFC-08 par type'
+  condition: Conditions c1 à c6 de IFC-08 remplies ; correspondance d'événements de RUST-08 ; écarts D-xx en variantes.
+  forbidden: Une correspondance de trace ne vaut pas conformité (IFC-08.c7).
+- id: TR-5
+  frm: target
+  to: tamarin, tla, timed
+  what: Valeur d'une hypothèse « mesure sur cible requise » (HC-01, HC-02, HYP-05, HYP-09, HYP-15, HYP-18) et la fiche H-ETAT03 correspondante
+  condition: 'Trace datée sur cible, protocole EXP, provenance de l''observation ; une mesure peut réfuter une propriété de course, non l''établir (IMP-01) ; aucune cible disponible : aucun transfert possible.'
+  forbidden: Aucune décharge de H-ETAT03 sans mesure sur cible (DEC-12).
+- id: TR-6
+  frm: rust
+  to: tamarin, tla, timed
+  what: Écarts D-xx et ordres lus dans le code, comme variantes « implémentation » ; liste des points d'annulation
+  condition: Lecture citée (AUD-08), aucune exécution présentée comme telle.
+  forbidden: Le Rust ne tranche pas la lecture normative (DEC-16).
+- id: TR-7
+  frm: tamarin, tla, timed, rust, target
+  to: composition (CMP-05)
+  what: Résultats partiels par backend et par mode pour l'argument ETAT-03
+  condition: 'Règle de composition : tout import identifie l''interface, les scénarios, les hypothèses, la révision du résultat producteur et la correspondance de ses événements ; un import ouvert rend le résultat conditionnel.'
+  forbidden: Aucune décharge croisée d'hypothèse (REV-COMP).
+proposals:
+- target: MODEL-SEMANTICS.md
+  change: Remplacer le tableau « Correspondances par outil » par les sections par outil de semantics.yaml (cinq outils, six concepts).
+- target: MODEL-SEMANTICS.md
+  change: Remplacer le catalogue initial de vingt événements par events.yaml et la table événement par outil (156 lignes).
+- target: MODEL-SEMANTICS.md
+  change: Ajouter la règle de portée SR-01 à SR-09 et les règles de non-vacuité NV-R1 à NV-R3.
+- target: MODEL-SEMANTICS.md
+  change: Ajouter la règle de nommage `<obligation>-Pnn` et `-Enn` avec la correspondance des symboles par outil.
+- target: INTERFACE-CONTRACTS.md
+  change: Renvoyer la règle de composition aux règles de transfert TR-1 à TR-7 et au registre des garanties importées.
+- target: MODEL-SEMANTICS.md
+  change: 'Retirer la phrase « Une transition d''un outil peut produire plusieurs événements si son atomicité normative est justifiée » : seuls les points LIN-xx « à vérifier » autorisent une action unique.'
+open_points:
+- 'Les colonnes `rust` et `target` de la table événement par outil disent « consommé » : elles suivent les lots consommateurs d''events.yaml, pas la carte de code d''AUD-08 (non rouverte) ; RUST-08 et EXP-PLAN la complètent.'
+- 'La valeur « consommé » des colonnes `tamarin`, `tla` et `timed` signale un événement qu''un lot consomme sans que state.yaml ait une transition qui le déclenche : le lot écrit la transition ou la justifie.'
+- 'Les conditions SEM-C01 à SEM-C16 sont nouvelles : elles sont « à vérifier » par les lots cités, aucune préservation de propriété n''est établie.'
+- 'Tension : PRJ-03 dit que Tamarin ne porte pas les classes de panne, alors que `ProcessStopped` est conservé par PRJ (identifiant de démarrage, FRA-02-P05). Lecture retenue : `ProcessStopped` est porté comme marqueur de redémarrage, jamais comme classe de panne.'
+- Les descriptions des outils viennent du conteneur (TOOLS-PIN, README) pour les versions, les limites mémoire et les verdicts ; la syntaxe et les fonctionnalités fines (diff de Tamarin, liveness de TChecker, temporel d'Apalache, concurrence sous Kani) sont de la connaissance générale, marquées « à vérifier par le lot ».
+- Le temps de rejet n'est une observable que dans le formalisme temporel et sur cible ; la revendication de trace de Tamarin ne le couvre pas (Q-04 ouverte).
+- 'Q-04 reste ouverte : les ensembles d''observables sont ceux de CT-36, CT-37, CT-56 avec deux affectations instruites ; les paires d''exécutions sont à fixer par PROP-OBS.'
+limits:
+- Aucun outil de preuve exécuté ; aucune sortie d'outil n'est inventée ; les descriptions d'outils viennent du conteneur ou sont de la connaissance générale marquée.
+- Le Rust, ROTATION-CERTIFICATS.md et les sources cryptographiques primaires n'ont pas été lus.
+- La table événement par outil est dérivée par règle de events.yaml et de state.yaml ; les choix « abstrait » ou « hors portée » hors règle de portée sont des propositions à relire.
+- Aucune mesure sur cible (aucune cible disponible).

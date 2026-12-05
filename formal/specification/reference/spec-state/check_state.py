@@ -498,10 +498,108 @@ def main():
     # garde de l'admission : jamais la durabilité réelle (ENR-04, CT-21)
     for t in doc['transitions']:
         if t['id'] == 'TR-D08':
-            if 'InvitationConsumeDurable' in t.get('related_events', []):
-                err(f"{t['id']}: la durabilité réelle ne peut pas être un événement lié de l'admission")
             if 'InvitationConsumeSyncReturned' not in t.get('related_events', []):
                 err(f"{t['id']}: la garde doit porter sur InvitationConsumeSyncReturned")
+    # N-01 (B11, seconde passe) : une transition sans groupe de linéarisation n'écrit que ce que son
+    # déclencheur écrit ; les événements liés d'une telle transition ne portent aucune écriture dans le pas
+    var_writers = {v['id']: set(v['writers']) for v in doc['variables']}
+    for t in doc['transitions']:
+        if t['related_events'] and not t.get('linearization_group'):
+            for v in t['variables_written']:
+                if v not in var_writers:
+                    continue
+                if t['trigger'] not in var_writers[v]:
+                    err(f"{t['id']}: écrit {v} dont le déclencheur {t['trigger']} n'est pas écrivain (effet de plusieurs événements sans groupe LIN : scinder, restreindre ou rattacher à un LIN-xx)")
+    # P1-6 (B13) : une variable n'est écrite, au nom d'un événement lié, que par la transition de cet événement
+    for t in doc['transitions']:
+        if not t.get('linearization_group'):
+            for v in t['variables_written']:
+                both = var_writers.get(v, set()) & set(t.get('related_events', []))
+                if both:
+                    err(f"{t['id']}: écrit {v} dont l'événement lié {sorted(both)} est aussi écrivain (sa propre transition doit l'écrire)")
+    # chaque écrivain déclaré d'une variable est déclencheur d'une transition qui l'écrit, ou dans un LIN, ou listé avec motif
+    cov = set()
+    for t in doc['transitions']:
+        for v in t['variables_written']:
+            if t['trigger'] in var_writers.get(v, ()):
+                cov.add((v, t['trigger']))
+            if t.get('linearization_group'):
+                for e in t.get('related_events', []):
+                    if e in var_writers.get(v, ()):
+                        cov.add((v, e))
+    exc = {}
+    for x in doc.get('writer_exceptions', []):
+        k = (x.get('variable'), x.get('event'))
+        if k in exc:
+            err(f'exception d\'écrivain dupliquée {k}')
+        exc[k] = x
+        if len(x.get('reason', '')) < 20:
+            err(f'{k}: exception d\'écrivain sans motif')
+        if k in cov:
+            err(f'{k}: exception inutile, l\'écrivain est couvert par une transition')
+        if x.get('variable') not in var_writers or x.get('event') not in var_writers.get(x.get('variable'), ()):
+            err(f'{k}: exception sur un couple variable-écrivain inexistant')
+    for v, ws in var_writers.items():
+        for e in sorted(ws):
+            if (v, e) not in cov and (v, e) not in exc:
+                err(f"écrivain sans transition ni motif : {e} pour {v}")
+    # une transition qui n'écrit rien porte un motif
+    for t in doc['transitions']:
+        if not t['variables_written'] and len(t.get('no_write_reason', '')) < 20:
+            err(f"{t['id']}: n'écrit aucune variable sans no_write_reason")
+    # deux transitions de même déclencheur se distinguent par une garde sur des variables d'état
+    by_trig = {}
+    for t in doc['transitions']:
+        by_trig.setdefault(t['trigger'], []).append(t)
+    for trg, ts in by_trig.items():
+        if len(ts) > 1:
+            sets = []
+            for t in ts:
+                toks = frozenset(re.findall(r'`([^`]+)`', t['guard']))
+                ids_ = toks
+                if not any(x in var_writers for x in toks):
+                    err(f"{t['id']}: déclencheur {trg} partagé, garde sans variable d'état")
+                sets.append(ids_)
+            if len(set(sets)) != len(sets):
+                err(f"déclencheur {trg} partagé par {[t['id'] for t in ts]} : gardes sur les mêmes variables d'état")
+    # un LIN rattaché contient le déclencheur ou un événement lié
+    lin_events = {l['id']: set(l['events']) for l in events['linearization_points']}
+    for t in doc['transitions']:
+        for g in t.get('linearization_group', []):
+            if g in lin_events and not ({t['trigger']} | set(t.get('related_events', []))) & lin_events[g]:
+                err(f"{t['id']}: {g} ne contient ni le déclencheur ni un événement lié")
+    # effets quasi identiques
+    import difflib
+    ts_ = doc['transitions']
+    for i_ in range(len(ts_)):
+        for j_ in range(i_ + 1, len(ts_)):
+            a_, b_ = ts_[i_]['effect'], ts_[j_]['effect']
+            if len(a_) > 60 and len(b_) > 60 and difflib.SequenceMatcher(None, a_, b_).ratio() >= 0.9:
+                err(f"{ts_[i_]['id']} et {ts_[j_]['id']}: effets quasi identiques")
+    # N-02 : deux transitions ne partagent pas le même texte d'effet
+    seen_eff = {}
+    for t in doc['transitions']:
+        k = t['effect'].strip()
+        if k in seen_eff:
+            err(f"{t['id']}: effet identique à celui de {seen_eff[k]}")
+        seen_eff[k] = t['id']
+    # N-03 : la garde et le déclencheur de l'admission ne portent aucun événement de durabilité réelle
+    real_durable = {e for e in ev_ids if re.search(r'Durab|Persisted|Persist', e)}
+    for t in doc['transitions']:
+        if t['id'] == 'TR-D08':
+            if t['trigger'] in real_durable:
+                err(f"{t['id']}: déclencheur de durabilité réelle {t['trigger']}")
+            allowed = re.search(r"L'ordre « consommation durable.*?ENR-04 à vérifier\.", t['guard'], re.S)
+            gprobe = t['guard'].replace(allowed.group(0), '') if allowed else t['guard']
+            for e in sorted(real_durable):
+                if e in gprobe:
+                    err(f"{t['id']}: la garde nomme l'événement de durabilité réelle {e}")
+            if not allowed:
+                err(f"{t['id']}: la phrase qui dit que l'ordre durable n'est pas une garde est absente")
+            if re.search(r'(?i)durab|persist|sur disque|relu |écrit sur|synchronis', re.sub(r'`[^`]*`', '', gprobe)):
+                err(f"{t['id']}: la garde mentionne durabilité, écriture ou relecture hors de la phrase admise")
+            if set(t.get('related_events', [])) & real_durable:
+                err(f"{t['id']}: événement lié de durabilité réelle")
     # concordance avec le .md
     md = open(os.path.join(HERE, 'SPEC-STATE.md'), encoding='utf-8').read()
     m = re.search(r'\*\*Chiffres\.\*\* (\d+) variables d.état dans (\d+) domaines, (\d+) transitions', md)
