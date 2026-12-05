@@ -58,7 +58,11 @@ pub(super) async fn observe_peer_handshake(
         Ok(peers) => Ok(peers
             .iter()
             .find(|peer| peer.public_key_b64() == public_key)
-            .and_then(|peer| peer.last_handshake)),
+            .map(|peer| aether::PeerObservation {
+                last_handshake: peer.last_handshake,
+                transfer_bytes: Some(peer.rx_bytes.saturating_add(peer.tx_bytes)),
+            })
+            .unwrap_or_default()),
         Err(error) => Err(error.to_string()),
     };
     let _ = reply.send(answer);

@@ -45,7 +45,9 @@ pub use config::{
     DEFAULT_WG_API_URL, LOCAL_ADMIN_SOCKET, SPEEDTEST_BIND_LOOPBACK,
 };
 pub use error::{HeliosError, Result};
-pub use events::{HeliosEvent, InstallPskRequest, ObserveHandshakeRequest, OrchestratorCmd};
+pub use events::{
+    HeliosEvent, InstallPskRequest, ObserveHandshakeRequest, OrchestratorCmd, PeerObservation,
+};
 pub use policy::{FirewallPolicy, LocalService, NordvpnMeshnetPolicy, PolicyMode};
 pub use pq::{Kem, MlKem1024Kem, PqError, SharedSecret};
 pub use secret::SecretString;

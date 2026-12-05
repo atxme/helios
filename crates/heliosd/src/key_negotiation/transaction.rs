@@ -30,6 +30,11 @@ pub(super) struct Transaction {
     /// stolen client identity — but not its WireGuard key — can have the
     /// gateway install a PSK of their choosing and cut the real client off.
     pub(super) handshake_at_pose: Option<std::time::SystemTime>,
+    /// When the candidate was posed, on both clocks. The lifetime counts from
+    /// the pose (§12.3), not from the commit that may follow it by up to the
+    /// confirmation delay (AUD-08 D-14).
+    pub(super) posed_at: std::time::Instant,
+    pub(super) posed_wall: std::time::SystemTime,
 }
 
 /// What the gateway currently holds in a peer's WireGuard PSK slot.
@@ -142,14 +147,37 @@ pub struct InstalledPsk {
     pub transaction_id: [u8; 16],
     pub public_key: String,
     pub address: String,
+    /// When the candidate was posed, on the monotonic clock.
     pub installed_at: std::time::Instant,
-    /// `rx + tx` of the peer at the first snapshot after the commit.
+    /// The same instant on the wall clock.
+    ///
+    /// `Instant` does not advance while Linux is suspended, so the monotonic
+    /// age alone would let a suspended gateway keep a PSK past 24 hours. §12.3
+    /// then asks for both clocks and the earliest deadline: the wall clock
+    /// covers the suspension, the monotonic one a clock moved back.
+    pub installed_wall: std::time::SystemTime,
+    /// `rx + tx` of the peer when the commit was decided.
     ///
     /// The gateway never re-registers a peer for a new PSK, so its counters
-    /// run on across PSKs: what this one carried is the difference. Set by the
-    /// reclaimer, whose snapshot is at most ten seconds old — negligible next
-    /// to the ceiling.
+    /// run on across PSKs: what this one carried is the difference. Read at
+    /// the commit (§12.3, AUD-08 D-15); `None` only when the backend did not
+    /// list the peer then, and the reclaimer's first snapshot sets it.
     pub bytes_baseline: Option<u64>,
+}
+
+impl InstalledPsk {
+    /// How long this PSK has been posed: the larger of the two clocks, so the
+    /// deadline is the earliest either one allows. A wall clock behind the
+    /// pose reads as no time at all, never as a later deadline.
+    pub(super) fn age(
+        &self,
+        now: std::time::Instant,
+        wall: std::time::SystemTime,
+    ) -> std::time::Duration {
+        let monotonic = now.saturating_duration_since(self.installed_at);
+        let walled = wall.duration_since(self.installed_wall).unwrap_or_default();
+        monotonic.max(walled)
+    }
 }
 
 impl InstalledPsk {
@@ -540,6 +568,15 @@ impl GatewayHandler {
         &self,
         public_key: &str,
     ) -> Result<Option<std::time::SystemTime>, PublicError> {
+        Ok(self.observe_peer(public_key).await?.last_handshake)
+    }
+
+    /// The peer's handshake and transfer counters, read **now**, in one
+    /// backend read. Same error contract as [`Self::observe_handshake`].
+    pub(super) async fn observe_peer(
+        &self,
+        public_key: &str,
+    ) -> Result<aether::PeerObservation, PublicError> {
         let (reply, response) = oneshot::channel();
         self.handshake_tx
             .send(aether::ObserveHandshakeRequest {
@@ -920,6 +957,7 @@ impl GatewayHandler {
         observed: &[helios_wireguard::PeerStatus],
     ) -> Vec<(String, u64, String)> {
         let now = std::time::Instant::now();
+        let wall = std::time::SystemTime::now();
         let mut state = self.transactions.lock().await;
         state
             .slots
@@ -929,7 +967,7 @@ impl GatewayHandler {
                     return None;
                 };
                 let generation = slot.generation;
-                let age = now.saturating_duration_since(installed.installed_at);
+                let age = installed.age(now, wall);
                 if age >= MAX_PSK_LIFETIME {
                     return Some((
                         installed.public_key.clone(),

@@ -784,6 +784,8 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
                 server_challenge: TEST_CHALLENGE,
                 generation,
                 handshake_at_pose,
+                posed_at: std::time::Instant::now(),
+                posed_wall: std::time::SystemTime::now(),
             },
         )
         .await;

@@ -411,6 +411,9 @@ impl NegotiationHandler for GatewayHandler {
         let (mode, server_challenge) = (request.mode, request.server_challenge);
         let record_key = admitted_public_key.clone();
         let record_address = address.clone();
+        // Called by `install_candidate` right after the pose and its
+        // handshake read, under the same lock: the instants taken here are
+        // the pose's.
         let transaction_record = move |handshake_at_pose| Transaction {
             public_key: record_key,
             address: record_address,
@@ -419,6 +422,8 @@ impl NegotiationHandler for GatewayHandler {
             server_challenge,
             generation,
             handshake_at_pose,
+            posed_at: std::time::Instant::now(),
+            posed_wall: std::time::SystemTime::now(),
         };
         let learned_static_psk =
             if request.mode == ProtectionMode::StaticPsk && current_matches_static_request {
@@ -553,7 +558,10 @@ impl NegotiationHandler for GatewayHandler {
         // a handshake made with the candidate. Comparing
         // raw observations rather than clocks keeps the check independent of
         // system time: only the backend's own notion of "later" matters.
-        let after = self.observe_handshake(&public_key).await?;
+        // One read gives both the proof and the byte baseline §12.3 sets at
+        // the commit.
+        let observed = self.observe_peer(&public_key).await?;
+        let after = observed.last_handshake;
         let handshake_proven = match (before, after) {
             (_, None) => false,
             (None, Some(_)) => true,
@@ -668,8 +676,9 @@ impl NegotiationHandler for GatewayHandler {
                     transaction_id,
                     public_key: transaction.public_key.clone(),
                     address: transaction.address.clone(),
-                    installed_at: std::time::Instant::now(),
-                    bytes_baseline: None,
+                    installed_at: transaction.posed_at,
+                    installed_wall: transaction.posed_wall,
+                    bytes_baseline: observed.transfer_bytes,
                 }),
             };
             slot.generation = next_generation;

@@ -98,6 +98,7 @@ fn installed() -> InstalledPsk {
         public_key: CLIENT_KEY.into(),
         address: "100.64.1.2/32".into(),
         installed_at: std::time::Instant::now(),
+        installed_wall: std::time::SystemTime::now(),
         bytes_baseline: None,
     }
 }
@@ -158,4 +159,66 @@ async fn a_committed_psk_is_reclaimed_at_its_byte_ceiling() {
         reclaimed[0].2.contains("ceiling"),
         "the journal names the cause: {reclaimed:?}"
     );
+}
+
+/// AUD-08 D-15: §12.3 records `rx + tx` at the commit. The baseline used to
+/// be the reclaimer's first snapshot, up to ten seconds later, so the
+/// traffic of those seconds was never counted against the ceiling.
+#[tokio::test]
+async fn the_byte_baseline_is_read_at_the_commit() {
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &psk(), ProtectionMode::MlKem);
+    plane.report_transfer(40 * GIB).await;
+    commit(&handler, &plane, &fixture, [43; 16], PUBLIC_SOURCE).await;
+
+    assert!(
+        handler.reclaimable(&[status(139 * GIB)]).await.is_empty(),
+        "99 GiB since the commit"
+    );
+    let reclaimed = handler.reclaimable(&[status(140 * GIB)]).await;
+    assert_eq!(reclaimed.len(), 1, "100 GiB since the commit");
+}
+
+/// AUD-08 D-14: the lifetime counts from the pose, and on both clocks.
+/// `Instant` stops while Linux is suspended; a deadline read on it alone
+/// let a suspended gateway keep a PSK past 24 hours.
+#[tokio::test]
+async fn the_lifetime_counts_from_the_pose_and_through_a_suspension() {
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &psk(), ProtectionMode::MlKem);
+    let transaction_id = [44; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .expect("prepare");
+    let posed_by = std::time::Instant::now();
+    plane.handshake_happens().await;
+    handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await
+        .expect("commit");
+
+    {
+        let mut state = handler.transactions.lock().await;
+        let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+            panic!("committed slot");
+        };
+        assert!(
+            installed.installed_at <= posed_by,
+            "the clock starts at the pose, not at the commit"
+        );
+        // What a day of suspension looks like from inside: the wall clock
+        // moved on, the monotonic one did not.
+        installed.installed_wall -= std::time::Duration::from_secs(24 * 3600);
+    }
+    let reclaimed = handler.reclaimable(&[status(0)]).await;
+    assert_eq!(reclaimed.len(), 1);
+    assert!(reclaimed[0].2.contains("lifetime"), "{reclaimed:?}");
 }

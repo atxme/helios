@@ -31,6 +31,8 @@ fn revocation_at_max_keeps_a_terminal_slot_and_clears_reservation() {
             server_challenge: [0; SERVER_CHALLENGE_LEN],
             generation: MAX_GENERATION,
             handshake_at_pose: None,
+            posed_at: std::time::Instant::now(),
+            posed_wall: std::time::SystemTime::now(),
         },
     );
     state.peers.insert(CLIENT_KEY.into());
