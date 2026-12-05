@@ -37,17 +37,17 @@ du dossier.
 ## Branche de la campagne
 
 Tout le travail de la campagne vit sur la branche dédiée
-`docs/verification-formelle-v5`. Aucun commit de la campagne ne va sur
-`main` ni sur une autre branche du dépôt, et aucune pull request n’est
-ouverte vers `main`.
+`docs/verification-formelle-v5`. Aucun livrable de la campagne ne va sur
+`main`. Seules les corrections (`DEC-19`) partent de `main` sur une branche
+`fix/formal-<lot>`, que le responsable fusionne ; aucune pull request.
 
 - Chaque agent d’écriture part de la tête de la branche dédiée, sur une
   branche `formal-v5/<lot>` dans un worktree isolé.
 - Fable intègre les contributions revues dans la branche dédiée, puis
   supprime les branches `formal-v5/<lot>` intégrées.
-- La campagne n’applique pas elle-même ses propositions de correction du
-  code ou des sources : depuis `DEC-18`, le responsable les fait corriger sur
-  `main` (voir *Corrections hors campagne*, en fin de fichier).
+- Depuis `DEC-19`, la campagne corrige elle-même chaque écart, contrat ou
+  code, selon [`corrections/METHODE.md`](governance/corrections/METHODE.md)
+  (voir *Corrections*, en fin de fichier).
 
 ## Batches
 
@@ -124,17 +124,46 @@ compris.
   prochaines opérations reproductibles. Garder les secrets et artefacts
   volumineux hors Git.
 
-## Corrections hors campagne
+## Corrections
 
-Depuis `DEC-18` (2026-12-05), le responsable humain fait corriger sur
-`main`, hors campagne, les écarts relevés par les audits : le contrat s’il
-est mal formulé, sinon le code. Ces corrections arrivent sur la branche
-dédiée par fusion de `main` (jamais par rebase) et sont recensées dans
-[`CORRECTIONS.md`](governance/CORRECTIONS.md).
+Règle du responsable (`DEC-18`, `DEC-19`, 2026-12-05) : chaque écart relevé
+se résout. **Si le contrat est mal formulé, on corrige le contrat ; sinon on
+corrige le code.** Aucun écart ne reste un simple constat. Méthode complète :
+[`corrections/METHODE.md`](governance/corrections/METHODE.md).
 
-- Lire `CORRECTIONS.md` juste après `ETAT.md`, avant tout batch.
-- Un écart d’`AUD-08` qui y figure est corrigé : la carte du code et les
-  variantes « implémentation » (`AUD-GATE` R-G5) qui le portent décrivent
-  un code qui n’existe plus. Les réexaminer avant de les modéliser.
+- **Lire au démarrage**, juste après `ETAT.md` :
+  [`CORRECTIONS.md`](governance/CORRECTIONS.md) (corrections déjà fusionnées
+  et entrées qu’elles touchent) et le registre
+  [`corrections/fixes.yaml`](governance/corrections/fixes.yaml) (une fiche
+  par écart, avec son état).
+- **Écart corrigé** (`fusionne` dans le registre) : la carte du code
+  d’`AUD-08` et les variantes « implémentation » (`AUD-GATE` R-G5) qui le
+  portent décrivent un code qui n’existe plus. Les réexaminer avant de les
+  modéliser (`DEC-16`, « À réexaminer »).
+- **Trois rôles séparés** : Fable classe (fiche), un implémenteur corrige
+  (Haiku pour le code, Sonnet pour le contrat), un relecteur Sonnet distinct
+  valide le classement **avant** la correction, puis la correction.
+- **Règle de classement** : `contrat` si le texte se contredit, est périmé,
+  exige l’inobservable ou est ambigu et l’ADR tranche ; `code` si le contrat
+  est clair et le code s’en écarte ; **`escalade`** au responsable si la
+  correction affaiblit une garantie, touche un invariant de l’ADR-005 ou de
+  l’`AGENTS.md` racine, change le format sur le fil ou la compatibilité. Une
+  correction de contrat n’affaiblit jamais une propriété sans le responsable.
+  Une décision du responsable (`decided_by: responsable`) ne se rediscute pas.
+- **Branche** `fix/formal-<lot>` partie de **`main`**, jamais de la branche
+  dédiée. Code : test qui reproduit l’écart d’abord, puis correctif, `fmt`,
+  `clippy -D warnings`, régression complète ; règles de l’`AGENTS.md` racine
+  (anglais dans le code, pas de `TODO`, aucune version modifiée à la main).
+- **La campagne ne fusionne jamais vers `main`.** Elle remet la branche et
+  inscrit la fusion dans « Actions en attente côté responsable » d’`ETAT.md`.
+  Le responsable fusionne par `python3 scripts/version.py merge <branche>`.
+- **Au retour** (session suivant la fusion) : fusionner `main` dans la
+  branche dédiée (**fusion, jamais rebase**), passer les fiches en
+  `fusionne`, compléter `CORRECTIONS.md` (§2 et §4 ;
+  `check_corrections.py --impacts D-xx`), réexaminer les entrées touchées ou
+  nommer le batch qui le fera.
+- **Écart découvert plus tard** (contre-exemple, revue, mesure) : une fiche
+  `a_classer` dans le registre, puis un batch `FIX` créé par Fable.
 - Chaque point de reprise cite les corrections qui touchent les entrées du
-  batch. Chaque nouveau lot de corrections complète `CORRECTIONS.md`.
+  batch. `check_corrections.py` passe avec les autres validateurs avant
+  chaque commit de la branche dédiée.

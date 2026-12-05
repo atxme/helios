@@ -282,6 +282,30 @@ tasks:
   write_scope: formal/specification/audit/aud-gate/
   owner: Fable
   status: accepted
+- id: FIX-01
+  phase: '01'
+  title: Corriger le code des écarts d’AUD-08 restants
+  depends_on:
+  - AUD-08
+  - AUD-GATE
+  deliverable: Fiches classées et relues dans fixes.yaml, branche fix/formal-<lot> partie de main, corrections
+    testées et régressées, remise au responsable pour fusion (DEC-19, corrections/METHODE.md)
+  write_scope: formal/governance/corrections/ ; formal/governance/CORRECTIONS.md ; hors campagne, branche fix/formal-<lot>
+    depuis main (code produit et docs/specification)
+  owner: Fable
+  reviewer: Relecteur Sonnet distinct
+- id: FIX-02
+  phase: '01'
+  title: Corriger le contrat là où il est mal formulé
+  depends_on:
+  - AUD-08
+  - AUD-GATE
+  deliverable: Fiches classées et relues dans fixes.yaml, diff de NEGOCIATION-DE-CLE-V5.md sur une branche
+    fix/formal-<lot> partie de main, remise au responsable pour fusion (DEC-19, corrections/METHODE.md)
+  write_scope: formal/governance/corrections/ ; formal/governance/CORRECTIONS.md ; hors campagne, branche fix/formal-<lot>
+    depuis main (docs/specification)
+  owner: Fable
+  reviewer: Relecteur Sonnet distinct
 - id: SPEC-EVENTS
   phase: '02'
   title: Définir les événements partagés

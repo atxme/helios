@@ -1,6 +1,6 @@
 # Corrections appliquées après les audits
 
-Ce document recense les corrections du code et du contrat faites **hors de la campagne**, sur `main`, à partir des écarts relevés par les audits (`AUD-08`, `ETAT-03`), et leurs impacts sur les livrables déjà produits. Il est le point d'entrée de [`DEC-18`](DECISIONS.md). Il ne rend aucun verdict sur une obligation.
+Ce document recense les corrections du code et du contrat fusionnées sur `main` à partir des écarts relevés par les audits (`AUD-08`, `ETAT-03`), et leurs impacts sur les livrables déjà produits. Les premières ont été faites **hors de la campagne** ([`DEC-18`](DECISIONS.md)) ; les suivantes sont faites par ses batches `FIX` ([`DEC-19`](DECISIONS.md), [méthode](corrections/METHODE.md)). L'état de chaque écart est tenu dans le registre [`corrections/fixes.yaml`](corrections/fixes.yaml). Ce document ne rend aucun verdict sur une obligation.
 
 Règle suivie, fixée par le responsable le 2026-12-05 : un écart se résout. Si le contrat est mal formulé, on corrige le contrat ; sinon on corrige le code. Aucun écart ne reste un simple constat.
 
@@ -187,15 +187,13 @@ Les entrées ci-dessous citent un écart corrigé. Elles décrivent le comportem
 - `AUD-08-gateway.md`, `AUD-08-orion.md`, `code-map-*.yaml` : constats à `fced071d`, conservés tels quels.
 - `B46` (`EXP-01`, `EXP-02`, en cours) conçoit les protocoles de mesure du handshake : il part de la nouvelle base (référence prise après la pose côté gateway, valeurs brutes côté Orion, relecture dans le délai).
 
-## 5. Restant à traiter (lot 3)
+## 5. Restant à traiter
 
-Code :
+L'état à jour est dans [`corrections/fixes.yaml`](corrections/fixes.yaml) (`check_corrections.py` en donne le décompte). Au 2026-12-05 :
 
-- D-37 : renégocier à l'activation d'une identité cliente renouvelée ; retirer du contrat le changement de réseau et l'incident opérateur, couverts par le vieillissement du handshake.
-- D-41 : changer de profil passe par le `release` borné à 2 s, comme une déconnexion.
-- D-42 : la négociation accepte la feuille gateway active ou suivante de l'état de confiance.
-- D-45, D-47, D-52 : contrôle de la feuille sur tout son intervalle, constante partagée de 5 s, borne de 2 s sur toute la tentative de `release`.
+- **B60** (`FIX-01`, code) : D-37, D-41, D-42, décidés par le responsable (fiches `classe`) ; D-45, D-47, D-52, à classer.
+- **B61** (`FIX-02`, contrat) : D-01 résiduel, D-05, D-08, D-10, D-12, D-16 à D-20, D-22, D-24, D-26, D-30, D-31, D-40, D-43, D-51, et les suites de contrat de D-32 (§13) et D-39 (§12.3), à classer.
 
-Contrat (mal formulé, à corriger) : D-01 (comparaison de valeurs brutes au lieu de la séquence monotone), D-05, D-08, D-10, D-12, D-16 à D-20, D-22, D-24, D-26, D-30, D-31, D-32 (place de `Up` au §13), D-40, D-43, D-51 ; renouvellement : application du §11.5 après preuve (D-39).
+Les propositions notées depuis l'hôte dans le registre (« Proposition (hôte, non relue) ») ne valent pas classement.
 
-Chaque lot suivant complète ce document et ajoute ses entrées au §2 et au §4.
+Chaque lot fusionné ajoute ses lignes au §2 et ses entrées au §4 (`python3 -I formal/governance/corrections/check_corrections.py --impacts D-xx`).

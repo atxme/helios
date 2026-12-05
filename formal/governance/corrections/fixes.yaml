@@ -1,0 +1,627 @@
+# Registre des corrections (DEC-19). Une fiche par écart ; méthode et champs :
+# formal/governance/corrections/METHODE.md. Contrôle : check_corrections.py.
+# Les « Proposition (hôte, non relue) » sont des pistes notées depuis l’hôte : elles ne
+# valent pas classement, Fable classe et le relecteur valide.
+schema_version: 1
+fixes:
+- id: D-01
+  source: AUD-08-gateway.md
+  nature: écart
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : partie code faite par ETAT-03 (voir D-03) ; reste à remplacer
+    au §11.2 la séquence monotone attribuée par un *watcher*, inobservable, par la comparaison de valeurs
+    brutes lues après la pose, au moins aussi forte.'
+  batch: B61
+  commits: &id001
+  - dc997386
+  - 2e005336
+  - d083b544
+  merged_in: 79d06016
+- id: D-02
+  source: AUD-08-gateway.md
+  nature: null
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: 'Retiré par la revue B07 : fusionné dans D-01.'
+  weakens_guarantee: false
+  classification_review: REVIEW-B07.md
+- id: D-03
+  source: AUD-08-gateway.md
+  nature: écart
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: *id001
+  tests:
+  - a_handshake_with_the_previous_psk_before_the_pose_is_not_proof
+  - an_unreadable_data_plane_after_the_pose_rolls_the_candidate_back
+  version: Helios 6.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-04
+  source: AUD-08-gateway.md
+  nature: écart (resserré)
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits:
+  - efb8ef02
+  tests:
+  - a_confirmation_for_a_moved_slot_is_refused_before_reading_the_data_plane
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-05
+  source: AUD-08-gateway.md
+  nature: écart + ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : le commit incrémente la génération ; aligner le §11.2
+    étape 6 (tension l. 1521 / l. 1596).'
+  batch: B61
+- id: D-06
+  source: AUD-08-gateway.md
+  nature: ambigu (effet corrigé)
+  status: clos
+  disposition: sans_objet
+  decided_by: responsable
+  rationale: Le rollback après signature ne peut plus survenir depuis la correction de D-25.
+  weakens_guarantee: false
+  commits: &id004
+  - 9b34e6eb
+  merged_in: 79d06016
+- id: D-07
+  source: AUD-08-gateway.md
+  nature: null
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: 'Retiré par la revue B07 : la synchronisation disque est faite.'
+  weakens_guarantee: false
+  classification_review: REVIEW-B07.md
+- id: D-08
+  source: AUD-08-gateway.md
+  nature: écart (resserré)
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-09
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits:
+  - b99ad5cc
+  - 328ebb95
+  tests:
+  - a_refused_replay_cannot_roll_back_the_reservation_it_replayed
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-10
+  source: AUD-08-gateway.md
+  nature: écart (resserré)
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-11
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits: &id005
+  - 41f68272
+  tests: &id006
+  - a_wrong_challenge_is_refused_then_the_connection_is_closed
+  - a_mismatched_confirmation_is_refused_then_the_connection_is_closed
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-12
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-13
+  source: AUD-08-gateway.md
+  nature: null
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: 'Retiré par la revue B07 : fusionné dans D-12.'
+  weakens_guarantee: false
+  classification_review: REVIEW-B07.md
+- id: D-14
+  source: AUD-08-gateway.md
+  nature: écart / ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits: &id002
+  - acee4a81
+  tests: &id003
+  - the_lifetime_counts_from_the_pose_and_through_a_suspension
+  - the_byte_baseline_is_read_at_the_commit
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-15
+  source: AUD-08-gateway.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits: *id002
+  tests: *id003
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-16
+  source: AUD-08-gateway.md
+  nature: absence
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-17
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-18
+  source: AUD-08-gateway.md
+  nature: surplus (requalifié)
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-19
+  source: AUD-08-gateway.md
+  nature: surplus
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-20
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-21
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits:
+  - 82d20b4e
+  tests:
+  - a_handshake_the_gateway_records_after_the_confirmation_still_proves
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-22
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : écrire que le mode dry-run ne rapporte jamais de handshake
+    et ne commit donc jamais.'
+  batch: B61
+- id: D-24
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-25
+  source: AUD-08-gateway.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: *id004
+  tests:
+  - tests `transaction.rs` existants, régression complète
+  version: Helios 6.4.3
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-26
+  source: AUD-08-gateway.md
+  nature: surplus / ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-27
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits:
+  - d4bb5b74
+  tests:
+  - a_cancelled_rollback_still_completes_once_the_backend_acknowledges
+  - a_cancelled_release_still_records_the_released_slot
+  - cancellation_after_backend_clear_still_records_the_empty_slot
+  version: Helios 6.4.3
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-28
+  source: AUD-08-gateway.md
+  nature: porteur identifié, pas un écart
+  status: clos
+  disposition: pas_un_ecart
+  decided_by: Fable
+  rationale: Porteur identifié par lecture (requalifié, REVIEW-B07 N-2).
+  weakens_guarantee: false
+  classification_review: REVIEW-B07.md
+- id: D-29
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits: *id005
+  tests: *id006
+  version: Helios 6.4.4
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-30
+  source: AUD-08-gateway.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-31
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : le §11.4 (deux secondes) est périmé par le §12.5 (onze
+    secondes) ; corriger le §11.4.'
+  batch: B61
+- id: D-32
+  source: AUD-08-orion.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits:
+  - 3768f5d9
+  tests:
+  - a_commit_that_does_not_verify_is_refused_before_the_hang_up
+  version: Orion 7.4.3
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-33
+  source: AUD-08-orion.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: &id007
+  - 4c649dda
+  tests: &id008
+  - only_a_handshake_later_than_the_reference_confirms_negotiation
+  - a_recent_handshake_from_before_the_pose_does_not_confirm
+  - an_unreadable_data_plane_neither_renegotiates_nor_drops_the_tunnel
+  version: Orion 7.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-34
+  source: AUD-08-orion.md
+  nature: écart / ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: *id007
+  tests: *id008
+  version: Orion 7.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-35
+  source: AUD-08-orion.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits:
+  - 8a33d3f5
+  tests:
+  - a_receipt_counts_its_lifetime_from_the_pose
+  version: Orion 7.4.3
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-36
+  source: AUD-08-orion.md
+  nature: absence
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits:
+  - 65d07f8b
+  tests:
+  - at_one_hundred_percent_the_psk_is_erased_and_renewals_stop
+  version: Orion 7.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-37
+  source: AUD-08-orion.md
+  nature: absence
+  status: classe
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: 'Décision du responsable (2026-12-05) : renégocier dans le tunnel à l’activation (`activation_at`)
+    d’une identité cliente renouvelée, nouveau déclencheur de renouvellement ; retirer du §12.3 le changement
+    de réseau et l’incident opérateur comme déclencheurs, couverts par le vieillissement du handshake
+    (§12.4).'
+  proposition: null
+  weakens_guarantee: false
+  batch: B60
+- id: D-38
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits:
+  - 582bc7f5
+  tests:
+  - only_a_failure_before_the_confirmation_claims_the_gateway_kept_its_slot
+  version: Orion 7.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-39
+  source: AUD-08-orion.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-findings-lot2
+  commits:
+  - 95823c30
+  tests:
+  - a_failed_confirmation_after_the_proof_keeps_the_renewed_psk
+  - a_renewal_without_a_handshake_puts_the_previous_psk_back
+  - a_renewal_cancelled_while_confirming_keeps_the_proven_psk
+  version: Orion 7.4.3
+  merged_in: de8aa32c
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-40
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-41
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: classe
+  disposition: code
+  decided_by: responsable
+  rationale: 'Décision du responsable (2026-12-05) : `Connect` d’un autre profil passe d’abord par le
+    `release` borné de l’ancien reçu (§12.2), comme une déconnexion, avant de reconfigurer l’adaptateur.'
+  proposition: null
+  weakens_guarantee: false
+  batch: B60
+- id: D-42
+  source: AUD-08-orion.md
+  nature: écart
+  status: classe
+  disposition: code
+  decided_by: responsable
+  rationale: 'Décision du responsable (2026-12-05) : la négociation accepte la feuille gateway active
+    ou suivante de l’état de confiance du profil (§13:2300-2302), pas la seule feuille du profil.'
+  proposition: null
+  weakens_guarantee: false
+  batch: B60
+- id: D-43
+  source: AUD-08-orion.md
+  nature: surplus
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-44
+  source: AUD-08-orion.md
+  nature: absence
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: &id009
+  - 8e559d2e
+  tests: &id010
+  - a_certificate_already_admitted_for_another_key_is_refused
+  - identities_require_unique_negotiation_certificates
+  version: Helios 6.4.3
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-45
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: a_classer
+  disposition: null
+  decided_by: null
+  rationale: null
+  proposition: 'Proposition (hôte, non relue) : `assert_client_leaf` contrôle tout l’intervalle `not_before..not_after`,
+    pas le seul instant de début.'
+  weakens_guarantee: null
+  batch: B60
+- id: D-46
+  source: AUD-08-orion.md
+  nature: retiré après revue B08
+  status: clos
+  disposition: retire
+  decided_by: Fable
+  rationale: Retiré par la revue B08.
+  weakens_guarantee: false
+  classification_review: REVIEW-B08.md
+- id: D-47
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: a_classer
+  disposition: null
+  decided_by: null
+  rationale: null
+  proposition: 'Proposition (hôte, non relue) : une constante partagée pour les 5 s de remise du commit
+    côté Orion et gateway, et une ligne au tableau du §4.5.'
+  weakens_guarantee: null
+  batch: B60
+- id: D-48
+  source: AUD-08-orion.md
+  nature: surplus
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: &id011
+  - d1d6a3c5
+  tests: &id012
+  - a_peer_negotiating_with_v5_is_refused_and_nothing_is_installed
+  version: Helios 6.4.3
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-49
+  source: AUD-08-orion.md
+  nature: absence
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: *id009
+  tests: *id010
+  version: Helios 6.4.3
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-50
+  source: AUD-08-orion.md
+  nature: écart
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits:
+  - 5e6a0dfb
+  tests:
+  - régression complète
+  version: Orion 7.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-51
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: a_classer
+  proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  batch: B61
+- id: D-52
+  source: AUD-08-orion.md
+  nature: ambigu
+  status: a_classer
+  disposition: null
+  decided_by: null
+  rationale: null
+  proposition: 'Proposition (hôte, non relue) : la borne de deux secondes du §12.2 couvre toute la tentative
+    de `release`, chargement de l’identité compris.'
+  weakens_guarantee: null
+  batch: B60
+- id: D-53
+  source: AUD-08-orion.md
+  nature: surplus
+  status: fusionne
+  disposition: code
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: *id007
+  tests: *id008
+  version: Orion 7.4.2
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-54
+  source: AUD-08-gateway.md
+  nature: surplus
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
+  weakens_guarantee: false
+  branch: fix/formal-gateway-findings
+  commits: *id011
+  tests: *id012
+  version: Helios 6.4.3
+  merged_in: 79d06016
+  reexamen: 'à désigner par Fable : entrées listées dans CORRECTIONS.md §4'
+- id: D-32-contrat
+  source: CORRECTIONS.md
+  nature: suite de contrat
+  status: a_classer
+  proposition: 'Suite de D-32 (code corrigé : vérification avant fermeture). Proposition (hôte, non relue)
+    : au §13, l’annonce de `Up` vient après la vérification du commit et la fermeture de la connexion.'
+  batch: B61
+- id: D-39-contrat
+  source: CORRECTIONS.md
+  nature: suite de contrat
+  status: a_classer
+  proposition: 'Suite de D-39 (code corrigé). Proposition (hôte, non relue) : au §12.3, une confirmation
+    en échec pendant un renouvellement, après preuve du handshake, suit le §11.5 (le nouveau PSK reste).'
+  batch: B61

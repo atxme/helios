@@ -10,8 +10,15 @@ de `main` (corrections hors campagne, `DEC-18`).
 ```sh
 git status -sb && git log --oneline -3
 python3 formal/governance/tools-pin/validate_registry.py   # prochain batch éligible
-git worktree list && git branch --list 'formal-v5/*'       # travaux en vol
+git worktree list && git branch --list 'formal-v5/*' 'fix/formal-*'   # travaux en vol
+python3 formal/governance/corrections/check_corrections.py   # état des fiches d'écart
+git log --oneline --first-parent docs/verification-formelle-v5..main | head   # main à fusionner ?
 ```
+
+Si `main` contient des commits absents de la branche dédiée (fusion d’une
+branche `fix/formal-<lot>` par le responsable), **commencer par fusionner
+`main` dans la branche dédiée** (fusion, jamais rebase), puis appliquer
+l’étape « Au retour » de [corrections/METHODE.md](../corrections/METHODE.md).
 
 Lire ensuite ce fichier, **[CORRECTIONS.md](../CORRECTIONS.md)** (section
 suivante), le point de reprise du batch en cours ou du dernier
@@ -19,12 +26,28 @@ batch clos, puis les `reads` du batch dans `formal/BATCHES.yaml` et sa ligne
 dans les conditions de
 [l’arbitrage B01](../gov-review/ARBITRAGE-B01.md).
 
-## Corrections hors campagne : à lire avant de reprendre (2026-12-05)
+## Corrections : à lire avant de reprendre (2026-12-05)
+
+**Nouvelle consigne du responsable (`DEC-19`) : la campagne corrige
+désormais elle-même chaque écart**, le contrat s’il est mal formulé, sinon
+le code, selon [corrections/METHODE.md](../corrections/METHODE.md) : Fable
+classe, un implémenteur corrige, un relecteur distinct valide le classement
+puis la correction, sur une branche `fix/formal-<lot>` partie de `main` ;
+le responsable fusionne vers `main`. Registre :
+[corrections/fixes.yaml](../corrections/fixes.yaml) (55 fiches : 23
+fusionnées, 6 closes, 3 classées par le responsable, 23 à classer). Premiers
+batches : **B60** (code : D-37, D-41, D-42 décidés par le responsable ;
+D-45, D-47, D-52 à classer) et **B61** (contrat : 20 fiches à classer). Ils
+sont éligibles dès maintenant, en parallèle de B14 et B46 dans la limite de
+4 agents, et précèdent B15 et B16.
+
+### Ce qui a été fait avant, hors campagne
 
 Pendant B10 à B13, le responsable a fait corriger sur `main`, depuis l’hôte,
 une grande partie des écarts relevés par `AUD-08` et la fenêtre `ETAT-03`.
 Ces corrections sont fusionnées dans la branche dédiée (`de8aa32c`, Helios
-6.4.4 / Orion 7.4.3). La campagne n’a rien modifié elle-même.
+6.4.4 / Orion 7.4.3). La campagne n’a rien modifié elle-même. Elles sont
+reprises au registre en `fusionne`.
 
 - **Règle du responsable** (`DEC-18`) : un écart se résout. Contrat mal
   formulé → on corrige le contrat ; sinon → on corrige le code.
@@ -32,9 +55,8 @@ Ces corrections sont fusionnées dans la branche dédiée (`de8aa32c`, Helios
   (D-01, D-03, D-04, D-09, D-11, D-14, D-15, D-21, D-25, D-27, D-29, D-32,
   D-33, D-35, D-36, D-38, D-39, D-44, D-48 à D-50, D-53, D-54 ; D-06 et D-34
   sans objet). §4 : entrées de `gate.yaml` et des YAML de `SPEC-*` qui les
-  citent. §5 : ce qui reste (code : D-37, D-41, D-42, D-45, D-47, D-52 ;
-  contrat : D-01 résiduel, D-05, D-08, D-10, D-12, D-16 à D-20, D-22, D-24,
-  D-26, D-30, D-31, D-40, D-43, D-51).
+  citent. Ce qui reste est au registre (`a_classer`, `classe`) et confié
+  à B60 et B61.
 - **Conséquence pour les lots** : une variante « implémentation »
   (`AUD-GATE` R-G5) qui ne porte qu’un écart corrigé ne décrit plus le Rust.
   Ne pas la modéliser comme comportement du code sans l’avoir réexaminée
@@ -52,8 +74,8 @@ Ces corrections sont fusionnées dans la branche dédiée (`de8aa32c`, Helios
   qui touchent ses entrées. Chaque nouveau lot de corrections arrive par une
   nouvelle fusion de `main` et complète `CORRECTIONS.md`.
 - **Réserve** : les corrections Helios 6.4.4 / Orion 7.4.3 ont été fusionnées
-  sans régression complète (tests ciblés seulement) ; aucune n’est validée sur
-  cible.
+  sans régression complète (tests ciblés seulement) ; la régression complète
+  de B60, partie de `main`, les couvre. Aucune n’est validée sur cible.
 
 ## Consignes du responsable de l’environnement (2026-11-28)
 
@@ -111,7 +133,9 @@ Ces corrections sont fusionnées dans la branche dédiée (`de8aa32c`, Helios
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
 | **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **en cours** (ouvert le 2026-12-05) | |
 | **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **en cours** (ouvert le 2026-12-05, en parallèle de B14) | |
-| B15 et suivants | | non ouverts | |
+| B60 | `FIX-01` (corrections de code) | éligible, non ouvert | |
+| B61 | `FIX-02` (corrections du contrat) | éligible, non ouvert | |
+| B15 et suivants | | non ouverts ; B15 et B16 attendent B60 et B61 | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
@@ -175,15 +199,16 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   `H-ETAT03`, non déchargée
   ([SPEC-INTERFACES](../../specification/reference/spec-interfaces/SPEC-INTERFACES.md),
   [SPEC-SEMANTICS](../../specification/reference/spec-semantics/SPEC-SEMANTICS.md)).
-- Règles de verdict et de lecture : `DEC-11` à `DEC-18`
+- Règles de verdict et de lecture : `DEC-11` à `DEC-19`
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable
 
-1. Repasser la régression complète du dépôt sur `main` (corrections Helios
-   6.4.4 / Orion 7.4.3 fusionnées sans elle), et pousser `main` puis la
-   branche dédiée (fusions `de8aa32c` et précédente faites depuis l’hôte,
-   non poussées).
+1. Pousser `main` puis la branche dédiée (fusions `de8aa32c` et précédente
+   faites depuis l’hôte, non poussées). Fusionner vers `main`, par
+   `python3 scripts/version.py merge <branche>`, chaque branche
+   `fix/formal-<lot>` remise par B60 ou B61 (la campagne inscrit ici la
+   branche et son point de reprise).
 2. `git push origin docs/verification-formelle-v5` (annoncé depuis l’hôte
    le 2026-12-05 après réécriture ; les commits de B10 sont locaux). L’hôte a les droits d’écriture depuis le 2026-11-28 ; le
    conteneur n’a toujours pas d’accès au remote.

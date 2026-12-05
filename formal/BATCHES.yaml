@@ -209,6 +209,41 @@ batches:
   runs: Validateur du registre et des batches (graphe, couverture des natures, DEC-09).
   note: PROP-SCHEMA fixe le format machine des résultats avant toute exécution notée.
   status: in_progress
+- id: B60
+  title: Corrections de code (D-37, D-41, D-42, D-45, D-47, D-52)
+  tasks:
+  - FIX-01
+  after:
+  - B08
+  - B10
+  agents:
+  - Fable classe (fiches de fixes.yaml)
+  - Implémenteur Haiku par écart ; Sonnet si le relecteur refuse deux fois
+  - Relecteur Sonnet distinct (classement, puis correction)
+  reads: '`corrections/METHODE.md`, `corrections/fixes.yaml` (batch B60), `CORRECTIONS.md`, fiches D-xx d’`AUD-08-orion.md`
+    et `AUD-08-gateway.md`, `AGENTS.md` racine (règles de code), sections citées du contrat.'
+  runs: Tests ciblés, fmt, clippy -D warnings, puis régression complète du dépôt (CARGO_BUILD_JOBS=2).
+  note: Branche fix/formal-lot3 depuis main, jamais depuis la branche dédiée. D-37, D-41, D-42 sont décidés par le responsable,
+    à appliquer sans les rediscuter. Fusion vers main par le responsable ; au retour, fusion de main dans la branche dédiée
+    et mise à jour de CORRECTIONS.md.
+  status: planned
+- id: B61
+  title: Corrections du contrat
+  tasks:
+  - FIX-02
+  after:
+  - B08
+  - B10
+  agents:
+  - Fable classe (fiches de fixes.yaml)
+  - Producteur Sonnet (diff du contrat)
+  - Relecteur Sonnet distinct (classement, puis diff)
+  reads: '`corrections/METHODE.md`, `corrections/fixes.yaml` (batch B61), `CORRECTIONS.md`, registres d’`AUD-04` et d’`AUD-05`
+    pour les écarts concernés, `NEGOCIATION-DE-CLE-V5.md` aux clauses citées, ADR-005 et ses amendements.'
+  runs: check_corrections.py et les validateurs de la campagne.
+  note: Une correction de contrat n’affaiblit jamais une propriété sans le responsable (escalade). Peut tourner en parallèle de
+    B60. Peut se scinder si la fenêtre ne suffit pas.
+  status: planned
 - id: B15
   title: Propriétés fraîcheur et identité
   tasks:
@@ -216,6 +251,8 @@ batches:
   - PROP-IDE
   after:
   - B14
+  - B60
+  - B61
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
@@ -228,6 +265,8 @@ batches:
   - PROP-ENR
   after:
   - B14
+  - B60
+  - B61
   agents:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
