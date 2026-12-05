@@ -1,7 +1,7 @@
 ---
 task: AUD-05
 batch: B09
-repo_sha: f3260fa21a3f2dd9af59a6b76a0cd75c97a32fe9   # tête de la branche docs/verification-formelle-v5 ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3 (docs/ identique aux deux révisions) ; version corrigée après revue indépendante (remise initiale : 9636899a)
+repo_sha: d87d03dce3c9c3d829bfacaba05d2ee5f27cdfb6   # tête de la branche docs/verification-formelle-v5 ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3 (docs/ identique aux deux révisions) ; version corrigée après revue indépendante (remise initiale : 818f9004)
 inputs:
   - path: AGENTS.md   # lu
     git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328
@@ -65,13 +65,13 @@ inputs:
     git_blob_or_sha256: e14b521aff0cf643fcbfed761ee5e884072e2627
   - path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md   # lignes 1-30 et 948-962 lues ; le reste par AUD-02
     git_blob_or_sha256: 8d91986999003a10013a4cf45593d157c5b883a2
-  - path: formal/specification/audit/aud-05/REVIEW-B09-AUD-05.md   # f0084c4f (hors de la branche) : lu en entier ; fichier de revue non modifié
+  - path: formal/specification/audit/aud-05/REVIEW-B09-AUD-05.md   # cb40efc6 (hors de la branche) : lu en entier ; fichier de revue non modifié
     git_blob_or_sha256: 3454d05cddce248855be5ec129d7f92e6040f198
-  - path: formal/specification/audit/aud-04/AUD-04.md   # f8510f3d (hors de la branche) : §4, §5 (triage des 138 points), §10, §11 lus
+  - path: formal/specification/audit/aud-04/AUD-04.md   # 6273c9db (hors de la branche) : §4, §5 (triage des 138 points), §10, §11 lus
     git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3
-  - path: formal/specification/audit/aud-04/conflicts.yaml   # f8510f3d (hors de la branche) : liste des CT, triage et renvois lus par script ; liste des CT valides copiée dans ambiguities.yaml
+  - path: formal/specification/audit/aud-04/conflicts.yaml   # 6273c9db (hors de la branche) : liste des CT, triage et renvois lus par script ; liste des CT valides copiée dans ambiguities.yaml
     git_blob_or_sha256: 94054e002a946748de42767f1285fec05076e031
-  - path: formal/specification/audit/aud-06/AUD-06.md   # 876aab33 (hors de la branche) : §8 (renvois vers AUD-05) lu
+  - path: formal/specification/audit/aud-06/AUD-06.md   # 73849a05 (hors de la branche) : §8 (renvois vers AUD-05) lu
     git_blob_or_sha256: 8896d2845ef087f196928db78f95528f54862eac
 tool:
   - name: python3 + PyYAML
@@ -85,7 +85,7 @@ limits: >-
   les sections rouvertes à la main sont listées au §12. Code Rust non relu (indices tirés d'AUD-08). ROTATION-CERTIFICATS.md lu aux ancres d'AUD-07, à la plage 1218-1236 et
   aux plages du §12 ; ADR-001, ADR-002, ADR-008 et TESTING.md non lus. Les corrections consécutives à la revue ne sont pas re-vérifiées par le relecteur ; la qualification des
   gravités et des critères « fail-closed » reste un jugement du producteur. Reprise possible : arbitrage des lectures à AUD-GATE, re-vérification indépendante des corrections.
-reviewer: relecteur indépendant du lot (REVIEW-B09-AUD-05.md, f0084c4f ; avis « accepté sous corrections », corrections appliquées dans cette version et non re-vérifiées par lui) ; aucune objection P1 levée par le seul producteur
+reviewer: relecteur indépendant du lot (REVIEW-B09-AUD-05.md, cb40efc6 ; avis « accepté sous corrections », corrections appliquées dans cette version et non re-vérifiées par lui) ; aucune objection P1 levée par le seul producteur
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -109,7 +109,7 @@ Sources à la baseline `fced071d` : contrat `docs/specification/NEGOCIATION-DE-C
 2. **Critère de rétention.** Un énoncé retenu admet au moins deux lectures **admissibles** (que le texte n'exclut pas) conduisant à des modèles ou à des verdicts différents. Une lecture
    que le texte exclut, mais qu'un modélisateur rencontrera (parce que le Rust la suit), est conservée avec la mention de ce qui l'exclut et ne compte pas parmi les deux.
 3. **Frontière avec AUD-04 (règle du coordinateur).** Deux énoncés qui s'opposent vont à AUD-04 ; un terme qui admet plusieurs lectures reste ici. Un même point peut être les deux : il n'est
-   alors pas renvoyé, et l'entrée `AMB` porte la liste des contradictions `CT-nn` liées (champ `ct_links`, d'après `conflicts.yaml` à `f8510f3d`). Cette règle est appliquée mécaniquement : le
+   alors pas renvoyé, et l'entrée `AMB` porte la liste des contradictions `CT-nn` liées (champ `ct_links`, d'après `conflicts.yaml` à `6273c9db`). Cette règle est appliquée mécaniquement : le
    contrôle exige que chaque `CT` que le triage d'AUD-04 rattache à un point retenu ou fusionné figure dans une entrée de ce point. Une exigence nécessaire écrite nulle part va à AUD-06 ; un
    écart avec le Rust relève d'AUD-08.
 4. **Retour au texte.** Chaque entrée cite ses énoncés par identifiant de clause AUD-01 (fichier, lignes, SHA `fced071d`, citation exacte), contrôlés par le script contre la source
@@ -487,7 +487,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : L1 : AUD-08 D-33 (âge murale comparé à une durée monotone côté Orion) et D-53 (une erreur de lecture vaut « aucun handshake »).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-32, CT-33.
+Contradictions liées (AUD-04, `6273c9db`) : CT-32, CT-33.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-02.2-03, C-04.5-26, C-12.1-10, C-12.1-20, C-12.2-15, C-12.3-11, C-12.3-56, C-12.4-04, C-12.4-05, C-12.4-10, C-12.4-13, C-12.4-19, C-12.5-13, C-13-86.
 
@@ -523,7 +523,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : AUD-08 D-31 : le code est conforme au §12.5 (onze secondes) ; D-31 la qualifie d'incohérence rédactionnelle du contrat.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-01.
+Contradictions liées (AUD-04, `6273c9db`) : CT-01.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.5-37.
 
@@ -561,7 +561,7 @@ Obligations : `VIE-07`, `VIE-08`, `VIE-02`. Lots : `TIM-08`, `TLA-12`, `TLA-09`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-02, CT-03.
+Contradictions liées (AUD-04, `6273c9db`) : CT-02, CT-03.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-12.3-81, C-12.5-22, C-20.1-71.
 
@@ -598,7 +598,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : AUD-08 D-14, D-15 (côté gateway l'origine est prise au commit pour la durée et au premier instantané du récupérateur pour les octets), D-35 (côté Orion au retour du commit).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-08.
+Contradictions liées (AUD-04, `6273c9db`) : CT-08.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-12.3-05, C-12.3-41, C-12.3-42.
 
@@ -638,7 +638,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : AUD-08 D-16, D-17 (cadence de 10 s ; « événement différé » absent de l'état `preparing`, ré-évaluation au sondage suivant).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-32, CT-33.
+Contradictions liées (AUD-04, `6273c9db`) : CT-32, CT-33.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.5-25, C-12.1-10, C-12.1-20, C-12.2-15, C-12.3-11, C-12.3-33, C-12.3-56, C-12.4-04, C-12.4-09, C-12.4-13, C-12.4-14, C-12.4-15, C-12.4-19, C-12.4-20, C-12.4-29, C-12.5-13, C-12.5-27, C-13-86.
 
@@ -699,7 +699,7 @@ Obligations : `VIE-03`. Lots : `TIM-04`, `TIM-05`, `TIM-03`, `EXP-12`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-05, CT-07, CT-08, CT-09.
+Contradictions liées (AUD-04, `6273c9db`) : CT-05, CT-07, CT-08, CT-09.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.5-12, C-04.5-16, C-04.5-18, C-07.2-11, C-11.1-22, C-11.1-42, C-11.5-11, C-11.5-13, C-12.3-16, C-12.3-17, C-12.3-22, C-12.3-23, C-12.3-26, C-12.3-41, C-12.3-42, C-12.3-69, C-12.3-88, C-12.3-94, C-12.5-15.
 
@@ -732,7 +732,7 @@ Obligations : `VIE-07`, `VIE-03`, `VIE-09`. Lots : `TIM-08`, `TIM-04`, `EXP-12`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-05, CT-09.
+Contradictions liées (AUD-04, `6273c9db`) : CT-05, CT-09.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.5-12, C-11.5-11.
 
@@ -764,7 +764,7 @@ Obligations : `VIE-06`, `VIE-07`, `VIE-03`. Lots : `TIM-05`, `TIM-08`, `TLA-12`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-32, CT-33.
+Contradictions liées (AUD-04, `6273c9db`) : CT-32, CT-33.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-02.2-03, C-04.5-26, C-12.2-15, C-12.3-11, C-12.3-33, C-12.4-04, C-12.4-05, C-12.4-10, C-12.4-19, C-12.5-13, C-12.5-27, C-13-86.
 
@@ -799,7 +799,7 @@ Obligations : `OBS-03`, `FRA-01`, `FIL-03`. Lots : `TIM-00`, `TIM-01`, `TIM-02`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-13.
+Contradictions liées (AUD-04, `6273c9db`) : CT-13.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-01-22, C-04.5-02, C-06.1-05, C-06.1-12, C-13-02, C-13-37, C-13-43, C-13-47.
 
@@ -833,7 +833,7 @@ Obligations : `ETAT-06`, `VIE-05`, `FIL-03`, `OBS-04`. Lots : `TIM-00`, `TIM-02`
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-39.
+Contradictions liées (AUD-04, `6273c9db`) : CT-39.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.5-09.
 
@@ -892,7 +892,7 @@ Obligations : `FRA-04`, `IDE-04`, `ENR-02`, `VIE-03`. Lots : `TIM-00`, `TIM-01`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-50.
+Contradictions liées (AUD-04, `6273c9db`) : CT-50.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-03.4-31, C-10.2-06, C-15.2-15, C-15.2-23, C-15.2-45, C-15.3-01, C-15.3-02, C-15.3-11, C-19-01, C-P-86.
 
@@ -953,7 +953,7 @@ Obligations : `FIL-03`, `AUT-01`. Lots : `TIM-02`, `TLA-04`, `TAM-04`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-06.
+Contradictions liées (AUD-04, `6273c9db`) : CT-06.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-08.3-01, C-17.1-13.
 
@@ -1084,7 +1084,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : AUD-08 D-24 : le code déclenche le rollback pour des causes hors de la liste, toutes avant la signature ; indice d'une lecture non exclusive (L1 ou L2), non du sens du texte.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-12, CT-15.
+Contradictions liées (AUD-04, `6273c9db`) : CT-12, CT-15.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-11.1-49, C-11.2-04, C-11.2-08, C-11.2-24, C-11.3-11, C-12.2-32.
 
@@ -1116,7 +1116,7 @@ Obligations : `ETAT-05`, `ETAT-06`, `CLE-05`. Lots : `TLA-04`, `TLA-05`, `RUST-0
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-12, CT-15.
+Contradictions liées (AUD-04, `6273c9db`) : CT-12, CT-15.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-11.1-47, C-11.2-04, C-11.2-22, C-11.2-23, C-11.2-24, C-11.3-01, C-11.3-04, C-11.3-11, C-11.3-13, C-12.1-07, C-12.2-32, C-13-67.
 
@@ -1150,7 +1150,7 @@ Obligations : `ETAT-04`, `ETAT-09`, `ETAT-08`. Lots : `PROP-ETAT`, `TLA-04`, `TL
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-14.
+Contradictions liées (AUD-04, `6273c9db`) : CT-14.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-11.5-21, C-11.5-24, C-14-04, C-14-11, C-14-12.
 
@@ -1187,7 +1187,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : AUD-08 D-07 (entrée retirée après revue B07 : la synchronisation disque est faite dans `private_file.rs`, voir AUD-08 §8) ; la garantie du système de fichiers reste hors lecture.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-14.
+Contradictions liées (AUD-04, `6273c9db`) : CT-14.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-11.2-05, C-11.5-05, C-11.5-21, C-11.5-24, C-14-04, C-14-07, C-14-11.
 
@@ -1218,7 +1218,7 @@ Obligations : `ETAT-09`, `ETAT-04`. Lots : `PROP-ETAT`, `TLA-06`, `TLA-07`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-14.
+Contradictions liées (AUD-04, `6273c9db`) : CT-14.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-11.2-05, C-11.2-06, C-11.5-05, C-11.5-24, C-14-07, C-14-12.
 
@@ -1252,7 +1252,7 @@ Obligations : `ETAT-01`, `ETAT-07`. Lots : `TLA-01`, `TLA-08`, `RUST-03`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-18.
+Contradictions liées (AUD-04, `6273c9db`) : CT-18.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-11.1-02.
 
@@ -1377,7 +1377,7 @@ Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans
 
 Indice Rust (jamais fixe le sens du texte) : AUD-08 D-10 : la consommation `Option::take` précède la validation et la décision d'acceptation ; l'atomicité est tenue par construction. Indice du comportement du code, exclu comme lecture du texte.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-13.
+Contradictions liées (AUD-04, `6273c9db`) : CT-13.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.5-13, C-04.5-35, C-13-22, C-13-43.
 
@@ -1445,7 +1445,7 @@ Obligations : `OBS-01`, `FIL-01`, `FRA-04`. Lots : `SPEC-ADVERSARY`, `TAM-11`, `
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-36, CT-56.
+Contradictions liées (AUD-04, `6273c9db`) : CT-36, CT-56.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.1-26, C-04.5-05, C-13-34, C-13-67, C-20.1-39.
 
@@ -1480,7 +1480,7 @@ Obligations : `OBS-01`, `OBS-02`, `CLE-03`. Lots : `SPEC-ADVERSARY`, `TAM-11`, `
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-37, CT-38.
+Contradictions liées (AUD-04, `6273c9db`) : CT-37, CT-38.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-07.5-33, C-07.5-34, C-07.6-07, C-21-57.
 
@@ -1513,7 +1513,7 @@ Obligations : `OBS-02`, `OBS-01`, `VIE-04`. Lots : `TAM-11`, `TLA-10`, `RUST-10`
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-37, CT-38.
+Contradictions liées (AUD-04, `6273c9db`) : CT-37, CT-38.
 
 Références : Q-04, AUD-03 K-11, REN-05.
 
@@ -1604,7 +1604,7 @@ Obligations : `CLE-01`, `CLE-02`, `CLE-03`, `ETAT-03`. Lots : `PROP-CLE`, `TAM-0
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-20, CT-31.
+Contradictions liées (AUD-04, `6273c9db`) : CT-20, CT-31.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-09.1-13.
 
@@ -1654,7 +1654,7 @@ Obligations : `VIE-03`, `VIE-06`, `VIE-07`, `CLE-06`, `ENR-04`, `OBS-05`, `VIE-0
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-47.
+Contradictions liées (AUD-04, `6273c9db`) : CT-47.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-04.3-01, C-07.5-31, C-09.1-04, C-09.1-05, C-09.1-06, C-12.2-19, C-12.5-15, C-12.5-17, C-15.1-08, C-15.1-09, C-15.2-69, C-17.3-02, C-17.3-03, C-17.3-09, C-19-20, C-20.2-35, C-21-08, C-21-29, C-21-35.
 
@@ -1684,7 +1684,7 @@ Obligations : `FRA-04`, `FIL-01`. Lots : `TAM-05`, `TIM-01`, `TLA-11`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-52.
+Contradictions liées (AUD-04, `6273c9db`) : CT-52.
 
 Références : AUD-03 K-18.
 
@@ -1801,7 +1801,7 @@ Obligations : `ETAT-09`, `ENR-05`, `ETAT-04`, `CLE-03`. Lots : `PROP-ETAT`, `TLA
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-19.
+Contradictions liées (AUD-04, `6273c9db`) : CT-19.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-01-19, C-01-31, C-14-15, C-14-19, C-14-25.
 
@@ -1834,7 +1834,7 @@ Obligations : `VIE-03`, `VIE-04`. Lots : `TIM-03`, `TIM-05`, `TLA-09`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-30.
+Contradictions liées (AUD-04, `6273c9db`) : CT-30.
 
 Références : Q-06.
 
@@ -1868,7 +1868,7 @@ Obligations : `VIE-05`, `VIE-04`, `ETAT-07`. Lots : `PROP-VIE`, `TLA-10`, `TLA-0
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-42, CT-43.
+Contradictions liées (AUD-04, `6273c9db`) : CT-42, CT-43.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-12.2-23, C-12.5-08.
 
@@ -1899,7 +1899,7 @@ Obligations : `VIE-02`, `ETAT-05`, `ETAT-01`. Lots : `TLA-01`, `TLA-04`, `TLA-09
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-09, CT-17.
+Contradictions liées (AUD-04, `6273c9db`) : CT-09, CT-17.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-21-35, C-21-38.
 
@@ -2028,7 +2028,7 @@ Lecture fail-closed : sans objet (les lectures ne diffèrent pas par ce que l'en
 
 Indice Rust (jamais fixe le sens du texte) : L1 : AUD-08 D-40 (ordre envoi, zéroïsation, démontage).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-16.
+Contradictions liées (AUD-04, `6273c9db`) : CT-16.
 
 ### AMB-57 · Attente « d'au plus deux secondes » du `release` : ce qui est borné (requête HTTP ou séquence complète) et absence du tableau 4.5
 
@@ -2087,7 +2087,7 @@ Obligations : `VIE-06`, `VIE-07`, `VIE-01`. Lots : `TLA-10`, `TLA-12`, `TIM-05`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L3.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-47, CT-48.
+Contradictions liées (AUD-04, `6273c9db`) : CT-47, CT-48.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-09.1-03, C-12.1-20, C-12.1-29, C-12.4-18.
 
@@ -2117,7 +2117,7 @@ Obligations : `VIE-01`, `VIE-02`. Lots : `TLA-09`, `TAM-10`.
 
 Lecture fail-closed : sans objet (les lectures ne diffèrent pas par ce que l'environnement garantit ni par l'ensemble d'exécutions refusées).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-35.
+Contradictions liées (AUD-04, `6273c9db`) : CT-35.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-07.6-02.
 
@@ -2155,7 +2155,7 @@ Obligations : `VIE-03`, `VIE-09`, `VIE-01`, `VIE-02`. Lots : `TLA-09`, `TIM-03`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-03, CT-53.
+Contradictions liées (AUD-04, `6273c9db`) : CT-03, CT-53.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-12.3-07, C-12.3-40, C-12.3-57, C-20.0-05, C-20.0-07, C-P-01.
 
@@ -2190,7 +2190,7 @@ Obligations : `VIE-07`, `ETAT-08`, `VIE-08`. Lots : `TLA-07`, `TLA-12`, `TIM-08`
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-02, CT-32.
+Contradictions liées (AUD-04, `6273c9db`) : CT-02, CT-32.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-12.2-33, C-12.5-16.
 
@@ -2310,7 +2310,7 @@ Obligations : `ENR-06`, `ENR-01`. Lots : `TAM-01`, `RUST-09`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-23.
+Contradictions liées (AUD-04, `6273c9db`) : CT-23.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-15.2-57, C-15.2-58, C-15.2-68, C-15.2-74, C-15.2-78, C-15.3-11.
 
@@ -2342,7 +2342,7 @@ Obligations : `FIL-02`, `ENR-06`. Lots : `PROP-IDE`, `TAM-01`, `RUST-01`, `RUST-
 
 Lecture fail-closed : sans objet (les lectures ne diffèrent pas par ce que l'environnement garantit ni par l'ensemble d'exécutions refusées).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-25.
+Contradictions liées (AUD-04, `6273c9db`) : CT-25.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-08-18, C-08-27, C-15.2-55, C-15.3-01, C-15.3-03.
 
@@ -2404,7 +2404,7 @@ Obligations : `IDE-03`, `ETAT-07`, `IDE-04`. Lots : `SPEC-EVENTS`, `TAM-09`, `TL
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-27.
+Contradictions liées (AUD-04, `6273c9db`) : CT-27.
 
 Références : AUD-07 E-09, AUD-07 E-12, AUD-07 ND-01, REN-18.
 
@@ -2457,7 +2457,7 @@ Obligations : `IDE-03`, `IDE-01`. Lots : `TAM-02`, `TAM-09`, `TLA-08`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-26.
+Contradictions liées (AUD-04, `6273c9db`) : CT-26.
 
 Références : AUD-07 E-03, Q-07.
 
@@ -2491,7 +2491,7 @@ Obligations : `ENR-06`, `IDE-03`, `IDE-04`, `ENR-01`. Lots : `TAM-01`, `TAM-09`,
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-22, CT-26.
+Contradictions liées (AUD-04, `6273c9db`) : CT-22, CT-26.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-15.2-26, C-15.3-14, C-15.4-11.
 
@@ -2657,7 +2657,7 @@ Obligations : `CLE-06`, `CLE-04`. Lots : `RUST-07`, `TAM-00`.
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-10.
+Contradictions liées (AUD-04, `6273c9db`) : CT-10.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-00-25, C-12.3-05, C-20.1-29, C-P-47.
 
@@ -2760,7 +2760,7 @@ Obligations : `AUT-01`, `AUT-02`, `FRA-03`. Lots : `PROP-IDE`, `TAM-04`, `RUST-0
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-54.
+Contradictions liées (AUD-04, `6273c9db`) : CT-54.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-08.2-01, C-08.4-03.
 
@@ -2841,7 +2841,7 @@ Obligations : `AUT-03`. Lots : `RUST-08`, `RUST-RESULTS`.
 
 Lecture fail-closed : sans objet (les lectures ne diffèrent pas par ce que l'environnement garantit ni par l'ensemble d'exécutions refusées).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-29.
+Contradictions liées (AUD-04, `6273c9db`) : CT-29.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-P-01, C-P-151.
 
@@ -2868,7 +2868,7 @@ Obligations : `IDE-04`. Lots : `PROP-IDE`, `TAM-00`.
 
 Lecture fail-closed : sans objet (les lectures ne diffèrent pas par ce que l'environnement garantit ni par l'ensemble d'exécutions refusées).
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-49.
+Contradictions liées (AUD-04, `6273c9db`) : CT-49.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-22-05.
 
@@ -2979,7 +2979,7 @@ Obligations : `CLE-03`, `VIE-05`, `ETAT-06`, `ENR-02`. Lots : `AUD-GATE`, `SPEC-
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-40, CT-44, CT-45, CT-46, CT-51, CT-53.
+Contradictions liées (AUD-04, `6273c9db`) : CT-40, CT-44, CT-45, CT-46, CT-51, CT-53.
 
 Références : AUD-02, REN-17.
 
@@ -3121,7 +3121,7 @@ Obligations : `VIE-01`, `VIE-07`, `ETAT-08`. Lots : `TLA-07`, `TLA-09`, `TLA-12`
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L1.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-32, CT-33, CT-34.
+Contradictions liées (AUD-04, `6273c9db`) : CT-32, CT-33, CT-34.
 
 Références : AUD-04 CT-33, AUD-04 CT-34, AUD-04 CT-32.
 
@@ -3257,7 +3257,7 @@ Obligations : `ENR-06`, `VIE-03`, `VIE-09`. Lots : `AUD-GATE`, `SPEC-HYPOTHESES`
 
 Lecture fail-closed (critère du §1, hypothèse prudente de modélisation, sans arbitrage) : L2.
 
-Contradictions liées (AUD-04, `f8510f3d`) : CT-04, CT-07, CT-22.
+Contradictions liées (AUD-04, `6273c9db`) : CT-04, CT-07, CT-22.
 
 Autres clauses citées par les points d'origine, non reprises comme énoncé : C-22-02.
 
@@ -3324,7 +3324,7 @@ Références : Q-08, AUD-04 B04b-28.
 ## 4. Traçabilité des 138 entrées d'origine
 
 Chaque ligne reprend un point des §4 des README de l'index. `retenue` : première origine d'une ambiguïté ; `fusionnée` : l'une des origines d'une ambiguïté (cible indiquée) ; `renvoyée` : renvoi
-`REN-nn` (§6) ; `écartée` : motif donné. La dernière colonne donne le classement du même point par AUD-04 corrigé (`f8510f3d`). Aucune entrée ne disparaît sans trace.
+`REN-nn` (§6) ; `écartée` : motif donné. La dernière colonne donne le classement du même point par AUD-04 corrigé (`6273c9db`). Aucune entrée ne disparaît sans trace.
 
 | Entrée | Libellé | Disposition | Cible ou motif | AUD-04 |
 | --- | --- | --- | --- | --- |
@@ -3581,7 +3581,7 @@ elles restent soumises à la levée par le relecteur (`DEC-13`), les corrections
 | P1-05 | fait | Critère unique écrit au §1 (point 5) ; un seul champ `fail_closed_reading` par entrée, étiquette dérivée de ce champ (une incohérence est une erreur du script) ; `AMB-30` L2 (durabilité non supposée), `AMB-31` L2, `AMB-36` L3 ; 12 entrées sans lecture fail-closed (« sans objet ») et dites telles (§1). |
 | P2-01 | fait | `AMB-04` ne garde que début et fin de la fenêtre (trois lectures nouvelles) ; la cadence et le nombre de lectures restent dans `AMB-08` ; renvois croisés ajoutés. Le décompte reste de 101 entrées parce que les deux sont conservées. |
 | P2-02 | fait | Nouvelle entrée `AMB-92` (origine `IDX-A-26`, C-06.1-11 ajoutée : échéance évaluée au rang 3 seulement ou réévaluée à la consommation ; origine des 45 s) ; `IDX-A-26` devient `retenue` dans cette entrée ; `AMB-36` ne garde que `IDX-B-16`. M-07 est la même entrée. |
-| P2-03 | fait et contesté | `IDX-C-28` : retenu (`AMB-101`, atomicité multi-fichier et synchronisation du répertoire) ; `IDX-C-46` : la part pare-feu de C-20.2-25 est renvoyée à AUD-06 (`REN-26`, « renvoi aussi »). `IDX-C-21` et `IDX-C-27` : **contestés**, preuve dans le texte (motifs en §4) ; AUD-04 corrigé s'aligne (« écartée ») depuis sa version `f8510f3d`, de sorte que l'incompatibilité signalée par le relecteur n'existe plus pour ces deux points. |
+| P2-03 | fait et contesté | `IDX-C-28` : retenu (`AMB-101`, atomicité multi-fichier et synchronisation du répertoire) ; `IDX-C-46` : la part pare-feu de C-20.2-25 est renvoyée à AUD-06 (`REN-26`, « renvoi aussi »). `IDX-C-21` et `IDX-C-27` : **contestés**, preuve dans le texte (motifs en §4) ; AUD-04 corrigé s'aligne (« écartée ») depuis sa version `6273c9db`, de sorte que l'incompatibilité signalée par le relecteur n'existe plus pour ces deux points. |
 | P2-04 | fait | `Q-13` scindée (`Q-13` événements et ordre de la transaction ; `Q-17` retrait, effacement et vocabulaire) ; `Q-16` scindée (`Q-16` encodages ; `Q-18` liaisons signées et références du texte) ; `AMB-16` en Q-11 ; `AMB-69` en Q-08 ; `AMB-81`, `AMB-85`, `AMB-84` en Q-18 ; `AMB-19` en Q-11 (Q-06 garde les seuils de vivacité et de retrait) ; `AMB-22` en Q-07 (cœur de la question, avec `REN-23`) ; `AMB-07` et `AMB-90` en Q-13 (événements et relectures sous sérialiseur, non provenance ni durabilité) ; Q-10 réduite aux horloges et conventions d'extrémité. Nouvelle répartition : §2. |
 | P2-05 | fait | §4.3, §10, §16, §20.1 et §22 réellement rouverts pour cette version (§12) ; la phrase fausse de la première remise est supprimée ; `AMB-41`, `42`, `43`, `48` et `74` reposent désormais sur un texte relu. |
 | P2-06 | fait | `AMB-39` requalifiée `structurante` : un modèle sur code et forme (C-05.3-07) s'écrit à partir du texte, le temps étant exclu par C-05.3-11 et C-17.3-11 ; ce qui reste ouvert (fermeture, nombre de trames, observateur) change le verdict de TAM-11. Il reste 5 entrées `bloquantes`. |
@@ -3607,7 +3607,7 @@ elles restent soumises à la levée par le relecteur (`DEC-13`), les corrections
 
 ## 10. Traitement des renvois reçus d'AUD-04 et d'AUD-06
 
-**AUD-04 (version corrigée `f8510f3d`).** Le triage renvoie 47 points de l'index à AUD-05. Le contrôle rapproche les 138 points : les 47 sont `retenue` (31) ou `fusionnée` (16) chez AUD-05, aucun n'est écarté ou renvoyé.
+**AUD-04 (version corrigée `6273c9db`).** Le triage renvoie 47 points de l'index à AUD-05. Le contrôle rapproche les 138 points : les 47 sont `retenue` (31) ou `fusionnée` (16) chez AUD-05, aucun n'est écarté ou renvoyé.
 Le tableau suivant donne chaque point renvoyé et l'entrée qui le porte.
 
 | Point AUD-04 | Entrée AUD-05 | Disposition | Entrées |
@@ -3671,7 +3671,7 @@ Points signalés par la coordination :
 - **Contradictions liées** : 75 liens `CT` sont portés par 46 entrées (champ `ct_links`), dont les entrées citées par le relecteur (`AMB-19`, `AMB-23`, `AMB-43`, `AMB-44`, `AMB-50`,
   `AMB-59`, `AMB-60`, `AMB-81`, `AMB-85`). La règle est la même pour toutes les entrées et vérifiée par le script ; les renvois `REN-nn` restent pour les points qui ne sont qu'une opposition.
 
-**AUD-06 (`876aab33`, §8).** Cinq points transmis à AUD-05 :
+**AUD-06 (`73849a05`, §8).** Cinq points transmis à AUD-05 :
 1. « Pose » : envoi, acquittement ou effet dans le noyau : `AMB-02` (déjà L1 à L4).
 2. « Immédiatement avant la pose » et « avant la mutation » : instant de lecture avant ou après dérivation, signature et prise de verrou : lecture L5 ajoutée à `AMB-02`.
 3. « Le candidat » en `static_psk` : `AMB-06` (renvoi ajouté).
@@ -3713,7 +3713,7 @@ contre la source par le script. Aucune entrée `bloquante` ou `structurante` ne 
 - **Index comme point de départ.** Identifiants, lignes et citations viennent de l'index AUD-01, accepté avec réserves ; le contrôle ne vérifie pas qu'un énoncé soutient la lecture proposée.
 - **Code Rust non relu.** Les indices reprennent les entrées `D-xx` d'AUD-08 (existence contrôlée), non le code.
 - **Sources non lues** : ADR-001, ADR-002, ADR-008, `TESTING.md`, `ROTATION-CERTIFICATS.md` hors plages citées.
-- **Liste des CT** : copiée de `conflicts.yaml` à `f8510f3d` dans `ambiguities.yaml` (`aud04_source`), le fichier n'étant pas dans cette branche ; si AUD-04 change, régénérer les liens.
+- **Liste des CT** : copiée de `conflicts.yaml` à `6273c9db` dans `ambiguities.yaml` (`aud04_source`), le fichier n'étant pas dans cette branche ; si AUD-04 change, régénérer les liens.
 - **À faire** : arbitrage des lectures à `AUD-GATE` ; décision sur l'ouverture de `Q-10` à `Q-18` ; re-vérification indépendante des corrections ; reprise des définitions d'événements arbitrées dans `SPEC-EVENTS` et `SPEC-INTERFACES`.
 
 ## 14. Sortie de `check_ambiguities.py`
@@ -3729,7 +3729,7 @@ origin entries parsed from the READMEs: A=32 B=38 C=68 total=138
 trace dispositions: retenue=75, fusionnée=44, renvoyée-AUD-04=9, renvoyée-AUD-06=2, écartée=8
 new relative to the index: 17
 statements checked: clause=571 anchor=18 direct=9
-AUD-04 links: 75 CT references on 46 entries (valid list: 58 CT at f8510f3d)
+AUD-04 links: 75 CT references on 46 entries (valid list: 58 CT at 6273c9db)
 AUD-08 entries known: 53
 renvois: AUD-04=19 AUD-06=8
 proposed questions: 9

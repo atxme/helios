@@ -3,7 +3,7 @@
 lot: AUD-06
 batch: B09
 baseline_revision: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-repo_sha: f3260fa21a3f2dd9af59a6b76a0cd75c97a32fe9
+repo_sha: d87d03dce3c9c3d829bfacaba05d2ee5f27cdfb6
 contract: docs/specification/NEGOCIATION-DE-CLE-V5.md
 catalogue: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
 entries:
@@ -2110,7 +2110,7 @@ aud04_referrals:
 - {id: RN-18, kind: rn, disposition: fusionné, target: IMP-06, reason: 'Keep-alive posé par la gateway : écrit,
     non porté (AUD-03 lacune 1) ; seul son présupposé sur WireGuard est implicite (ancien RN-27).'}
 - {id: RN-19, kind: rn, disposition: écarté, target: DIS-27, reason: 'Code public d''un dépassement de limite du
-    §4.5 : aucune propriété n''en dépend (nouveau renvoi, version f8510f3d).'}
+    §4.5 : aucune propriété n''en dépend (nouveau renvoi, version 6273c9db).'}
 - {id: B03-10, kind: point, disposition: retenu, target: IMP-23, reason: Marge idle timeout et délai de confirmation.}
 - {id: B03-15, kind: point, disposition: fusionné, target: IMP-21, reason: Même objet que RN-15.}
 - {id: B04a-25, kind: point, disposition: écarté, target: DIS-19, reason: 'Critère V1 non mesuré : écrit comme limite
@@ -2277,76 +2277,76 @@ aud05_referrals:
     et AUD-04 l''écartent).'}
 sources:
   aud04:
-    rev: f8510f3d
+    rev: 6273c9db
     rn: [RN-15, RN-16, RN-17, RN-18, RN-19]
     points: [B03-10, B03-15, B04a-25, B04a-32, B04a-35, B04b-05, B04b-19, B04b-31]
   aud05:
-    rev: 9636899a
+    rev: 818f9004
     ren: [REN-20, REN-21, REN-22, REN-23, REN-24, REN-25, REN-26]
     points: [IDX-B-35, IDX-C-45]
     also_dismissed_points: [IDX-C-28, IDX-C-46]
-  earlier_aud04: {rev: cc603eae, note: première version lue à la remise (23 renvois) ; remplacée par f8510f3d}
+  earlier_aud04: {rev: d7484046, note: première version lue à la remise (23 renvois) ; remplacée par 6273c9db}
 inputs:
-- {path: AGENTS.md, rev: f3260fa2, blob: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328, note: lu en entier}
-- {path: formal/AGENTS.md, rev: f3260fa2, blob: 987a4eec724226bb032a4fc11082f476d1fcf3c3, note: lu en entier}
-- {path: formal/ACCEPTANCE-CRITERIA.md, rev: f3260fa2, blob: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf, note: lu
+- {path: AGENTS.md, rev: d87d03dc, blob: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328, note: lu en entier}
+- {path: formal/AGENTS.md, rev: d87d03dc, blob: 987a4eec724226bb032a4fc11082f476d1fcf3c3, note: lu en entier}
+- {path: formal/ACCEPTANCE-CRITERIA.md, rev: d87d03dc, blob: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf, note: lu
     en entier}
-- {path: formal/governance/tools-pin/RESULT-HEADER.md, rev: f3260fa2, blob: ce48fa35ea97476d321e939d9a7e5c5d514570b5,
+- {path: formal/governance/tools-pin/RESULT-HEADER.md, rev: d87d03dc, blob: ce48fa35ea97476d321e939d9a7e5c5d514570b5,
   note: lu en entier}
-- {path: formal/governance/checkpoints/ETAT.md, rev: f3260fa2, blob: 9270ad24e3a73d78bd38746e25d300efe25ad26a, note: lu
+- {path: formal/governance/checkpoints/ETAT.md, rev: d87d03dc, blob: 9270ad24e3a73d78bd38746e25d300efe25ad26a, note: lu
     en entier}
-- {path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, rev: f3260fa2, blob: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f,
+- {path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, rev: d87d03dc, blob: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f,
   note: 'catalogue, lu en entier (376 lignes)'}
-- {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, rev: f3260fa2, blob: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed,
+- {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, rev: d87d03dc, blob: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed,
   note: 'contrat à la baseline fced071d ; lignes 14-235, 470-535, 549-565, 631-800, 900-935, 1037-1135, 1360-1425,
     1500-2460, 2477-2511, 2596-2705, 2760-2782, 2806-2812, 2864-2870 et 3003-3012 lues ; reste interrogé par recherche
     de termes'}
-- {path: docs/specification/ROTATION-CERTIFICATS.md, rev: f3260fa2, blob: e14b521aff0cf643fcbfed761ee5e884072e2627,
+- {path: docs/specification/ROTATION-CERTIFICATS.md, rev: d87d03dc, blob: e14b521aff0cf643fcbfed761ee5e884072e2627,
   note: 'lignes 2966-2974, 3744-3760 et 4288-4296 lues après la revue ; reste non lu'}
-- {path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md, rev: f3260fa2, blob: 8d91986999003a10013a4cf45593d157c5b883a2,
+- {path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md, rev: d87d03dc, blob: 8d91986999003a10013a4cf45593d157c5b883a2,
   note: lignes 114-121 et 487-491 lues après la revue ; reste non lu}
-- {path: formal/specification/audit/aud-01/README.md, rev: f3260fa2, blob: 005867d9eef00f448f9930106291fb420f7d7bec,
+- {path: formal/specification/audit/aud-01/README.md, rev: d87d03dc, blob: 005867d9eef00f448f9930106291fb420f7d7bec,
   note: 'lignes 1-140 lues (§0, §1, début du §4)'}
-- {path: formal/specification/audit/aud-01/README-11-15.md, rev: f3260fa2, blob: 5971e0154a022081a7ae97fcbfa9895da2fdba9d,
+- {path: formal/specification/audit/aud-01/README-11-15.md, rev: d87d03dc, blob: 5971e0154a022081a7ae97fcbfa9895da2fdba9d,
   note: 'points 5, 19, 28, 31, 35 lus ; reste non lu'}
-- {path: formal/specification/audit/aud-01/README-16-22.md, rev: f3260fa2, blob: a101c852117d8b979a7ee60fe3f9ac040009552d,
+- {path: formal/specification/audit/aud-01/README-16-22.md, rev: d87d03dc, blob: a101c852117d8b979a7ee60fe3f9ac040009552d,
   note: 'points 5, 19, 28, 31, 35, 45, 46 lus ; reste non lu'}
-- {path: formal/specification/audit/aud-01/clauses-00.yaml, rev: f3260fa2, blob: 73b26661bf8297c678d7857e30501ccb662ad108,
+- {path: formal/specification/audit/aud-01/clauses-00.yaml, rev: d87d03dc, blob: 73b26661bf8297c678d7857e30501ccb662ad108,
   note: 'interrogé par script (identifiants, lignes, citations)'}
-- {path: formal/specification/audit/aud-01/clauses-01-10.yaml, rev: f3260fa2, blob: 1a749d47d18747066a07e559b6f9fb68facd7a87,
+- {path: formal/specification/audit/aud-01/clauses-01-10.yaml, rev: d87d03dc, blob: 1a749d47d18747066a07e559b6f9fb68facd7a87,
   note: interrogé par script ; clause C-09.1-03 lue}
-- {path: formal/specification/audit/aud-01/clauses-11-15.yaml, rev: f3260fa2, blob: 0911d114cdf73e7840f743efa550c9c549aafcf8,
+- {path: formal/specification/audit/aud-01/clauses-11-15.yaml, rev: d87d03dc, blob: 0911d114cdf73e7840f743efa550c9c549aafcf8,
   note: interrogé par script ; clauses C-11-01 à C-11-03 et C-15.4-03 lues}
-- {path: formal/specification/audit/aud-01/clauses-16-22.yaml, rev: f3260fa2, blob: 49c9f68efcc2879e4a5db47df6b7d95732f0a744,
+- {path: formal/specification/audit/aud-01/clauses-16-22.yaml, rev: d87d03dc, blob: 49c9f68efcc2879e4a5db47df6b7d95732f0a744,
   note: interrogé par script}
-- {path: formal/specification/audit/aud-02/AUD-02.md, rev: f3260fa2, blob: 96b05e8a51a131ae4f8fecc8ea9203f24f202dde,
+- {path: formal/specification/audit/aud-02/AUD-02.md, rev: d87d03dc, blob: 96b05e8a51a131ae4f8fecc8ea9203f24f202dde,
   note: lignes 20-233 lues}
-- {path: formal/specification/audit/aud-02/decisions.yaml, rev: f3260fa2, blob: 695dfac491bba7841b555e289d8819ad06ec2b3e,
+- {path: formal/specification/audit/aud-02/decisions.yaml, rev: d87d03dc, blob: 695dfac491bba7841b555e289d8819ad06ec2b3e,
   note: 79 dispositions `unclear` extraites par script et lues par résumé}
-- {path: formal/specification/audit/aud-03/AUD-03.md, rev: f3260fa2, blob: d5ad4a290bc19fb7d9698d85a8b9f5a92e7b6f05,
+- {path: formal/specification/audit/aud-03/AUD-03.md, rev: d87d03dc, blob: d5ad4a290bc19fb7d9698d85a8b9f5a92e7b6f05,
   note: lu en entier sauf l'en-tête (lignes 1-39)}
-- {path: formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md, rev: f3260fa2, blob: 1336c9fae8637e3de17441bdc28bbd22fd4e5ca7,
+- {path: formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md, rev: d87d03dc, blob: 1336c9fae8637e3de17441bdc28bbd22fd4e5ca7,
   note: lignes 1-70 lues}
-- {path: formal/specification/audit/aud-07/AUD-07.md, rev: f3260fa2, blob: 3d4796e51aed965359c3e7f20c363319df53df0d,
+- {path: formal/specification/audit/aud-07/AUD-07.md, rev: d87d03dc, blob: 3d4796e51aed965359c3e7f20c363319df53df0d,
   note: '§1 à §4, §7 et §8 lus'}
-- {path: formal/specification/audit/aud-08/AUD-08-gateway.md, rev: f3260fa2, blob: 750b4a7c1be2d4e98abb8926a8c57afc7e8d75b2,
+- {path: formal/specification/audit/aud-08/AUD-08-gateway.md, rev: d87d03dc, blob: 750b4a7c1be2d4e98abb8926a8c57afc7e8d75b2,
   note: '§2, §5 à §10 lus'}
-- {path: formal/specification/audit/aud-08/AUD-08-orion.md, rev: f3260fa2, blob: 15abcbc778a3c9b54a13a9a812e8706ee9b97871,
+- {path: formal/specification/audit/aud-08/AUD-08-orion.md, rev: d87d03dc, blob: 15abcbc778a3c9b54a13a9a812e8706ee9b97871,
   note: '§3, §4, §10 et §11 lus'}
-- {path: formal/models/composition/cmp-01/NOTIONS.md, rev: f3260fa2, blob: b49d9cc6396d01cb10e97ae846bfe9e3228f026e,
+- {path: formal/models/composition/cmp-01/NOTIONS.md, rev: d87d03dc, blob: b49d9cc6396d01cb10e97ae846bfe9e3228f026e,
   note: lu en entier (90 lignes)}
-- {path: formal/governance/OPEN-QUESTIONS.md, rev: f3260fa2, blob: f6caff44bee2bbd00a6d24029a8f1e7263231baf, note: lu
+- {path: formal/governance/OPEN-QUESTIONS.md, rev: d87d03dc, blob: f6caff44bee2bbd00a6d24029a8f1e7263231baf, note: lu
     en entier}
-- {path: formal/governance/DECISIONS.md, rev: f3260fa2, blob: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7, note: DEC-10
+- {path: formal/governance/DECISIONS.md, rev: d87d03dc, blob: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7, note: DEC-10
     à DEC-15 lus ; reste interrogé par recherche}
-- {path: formal/TASK-REGISTRY.yaml, rev: f3260fa2, blob: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea, note: identifiants
+- {path: formal/TASK-REGISTRY.yaml, rev: d87d03dc, blob: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea, note: identifiants
     de tâches et ligne AUD-06 lus}
-- {path: formal/specification/audit/aud-04/AUD-04.md, rev: f8510f3d, blob: 91d2b99998f6afeca9a01843331f01dae3be70b3,
-  note: 'version corrigée après sa revue (remplace cc603eae) ; §4, §5, §10, §11 et entrées CT-55, CT-56 lus'}
-- {path: formal/specification/audit/aud-05/AUD-05.md, rev: 9636899a, blob: 9e4002daa957439309cd4e858a8b971a3e4cb95a,
+- {path: formal/specification/audit/aud-04/AUD-04.md, rev: 6273c9db, blob: 91d2b99998f6afeca9a01843331f01dae3be70b3,
+  note: 'version corrigée après sa revue (remplace d7484046) ; §4, §5, §10, §11 et entrées CT-55, CT-56 lus'}
+- {path: formal/specification/audit/aud-05/AUD-05.md, rev: 818f9004, blob: 9e4002daa957439309cd4e858a8b971a3e4cb95a,
   note: 'remis, en cours de correction ; §4 (lignes 2802-2868) et §6 (renvois REN-01 à REN-26) lus'}
-- {path: formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md, rev: cfde001c, blob: d669198f82ab2c66a30123860f05ad9da48b5a4f,
-  note: 'revue de la première remise (876aab33), lue en entier ; non modifiée'}
+- {path: formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md, rev: 1d477fd9, blob: d669198f82ab2c66a30123860f05ad9da48b5a4f,
+  note: 'revue de la première remise (73849a05), lue en entier ; non modifiée'}
 review_corrections:
 - {id: P1-1, decision: fait, entries: 'IMP-15, DIS-26', note: 'Énoncé restreint à l''atomicité de la synchronisation
     et à l''observabilité de l''échec de restauration ; la « responsabilité de nettoyage » (ETAT-05, MEN-16) est
@@ -2407,7 +2407,7 @@ review_corrections:
 - {id: P3-5, decision: fait, entries: DIS-08, note: 'Contrat §18 l. 2769-2773 rouvert : les deux options et l''ordre
     (vérifie, remplace atomiquement, synchronise le répertoire) y sont écrits ; `ROTATION-CERTIFICATS.md` ne les
     mentionne pas. Motif corrigé en `written`.'}
-- {id: P3-6, decision: fait, entries: §5, note: Renvois d'AUD-04 repris sur `f8510f3d` (RN-15 à RN-19 et 8 points)
+- {id: P3-6, decision: fait, entries: §5, note: Renvois d'AUD-04 repris sur `6273c9db` (RN-15 à RN-19 et 8 points)
     ; RN-19 traité (DIS-27).}
 - {id: P3-7, decision: fait, entries: '§7, IMP-03', note: Redondances du rendu supprimées ; IMP-03 ajoutée aux candidats
     de `H-ETAT03`.}

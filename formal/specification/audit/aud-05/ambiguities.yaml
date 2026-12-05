@@ -1,17 +1,17 @@
 # AUD-05 : registre des ambiguïtés du contrat v5 (lisible par machine). Généré à partir des mêmes entrées que AUD-05.md.
-# Lignes et SHA : sources à la baseline fced071d (docs/ inchangé entre fced071d et f3260fa2).
+# Lignes et SHA : sources à la baseline fced071d (docs/ inchangé entre fced071d et d87d03dc).
 # Contrôle : python3 formal/specification/audit/aud-05/check_ambiguities.py (depuis la racine du dépôt).
 task: AUD-05
 batch: B09
 baseline_revision: fced071d8946c6a9c04ce050b06a9d36b11aafc3
-repo_sha: f3260fa21a3f2dd9af59a6b76a0cd75c97a32fe9
+repo_sha: d87d03dce3c9c3d829bfacaba05d2ee5f27cdfb6
 sources:
   contract: docs/specification/NEGOCIATION-DE-CLE-V5.md
   catalogue: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
   rotation: docs/specification/ROTATION-CERTIFICATS.md
   adr: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
 aud04_source:
-  commit: f8510f3d72154eb753cd970284bfe91ad3f13557
+  commit: 6273c9db7175fc8ab3219c501097e4b7b887abf2
   file: formal/specification/audit/aud-04/conflicts.yaml
   blob: 94054e002a946748de42767f1285fec05076e031
   valid_ct:

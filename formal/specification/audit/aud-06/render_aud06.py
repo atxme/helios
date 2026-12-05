@@ -82,7 +82,7 @@ def stats_lines(doc):
 
 def header(doc):
     h = ["---", "task: AUD-06", "batch: B09",
-         "repo_sha: %s   # tête de la branche docs/verification-formelle-v5 (f3260fa2) ; sources normatives lues à %s" % (doc["repo_sha"], doc["baseline_revision"]),
+         "repo_sha: %s   # tête de la branche docs/verification-formelle-v5 (d87d03dc) ; sources normatives lues à %s" % (doc["repo_sha"], doc["baseline_revision"]),
          "inputs:"]
     for i in doc["inputs"]:
         h += ["  - path: " + i["path"], "    git_blob_or_sha256: %s   # git rev-parse %s:%s ; %s" % (i["blob"], i["rev"], i["path"], i["note"])]
@@ -94,10 +94,10 @@ def header(doc):
           "limits: >-",
           "  Registre d'exigences inférées, corrigé après la revue indépendante (accepté sous corrections) ; les corrections ne sont pas re-vérifiées par le relecteur et les objections P1 ne sont levées ni par un second relecteur ni par l'auteur seul (DEC-13).",
           "  Le contrôle mécanique garantit identifiants, énumérations, citations littérales, bornes de lignes, rendu et décomptes, pas la nécessité d'une exigence ni l'exhaustivité du relevé.",
-          "  Le contrat (3145 lignes) n'a pas été relu en entier ; ROTATION-CERTIFICATS.md (lignes 2966-2974, 3744-3760, 4288-4296), l'ADR-005 (lignes 114-121, 487-491), AUD-04 (f8510f3d) et AUD-05 (9636899a) ne sont lus que par sections ; ADR-006 à ADR-008, TESTING.md, le Rust et les modèles formels ne sont pas lus.",
+          "  Le contrat (3145 lignes) n'a pas été relu en entier ; ROTATION-CERTIFICATS.md (lignes 2966-2974, 3744-3760, 4288-4296), l'ADR-005 (lignes 114-121, 487-491), AUD-04 (6273c9db) et AUD-05 (818f9004) ne sont lus que par sections ; ADR-006 à ADR-008, TESTING.md, le Rust et les modèles formels ne sont pas lus.",
           "  Aucun comportement de WireGuard, de QUIC, de TLS, du noyau, de WireGuard-NT, du TPM ni de DPAPI n'a été observé : les entrées vérifiables par mesure sur cible restent ouvertes. AUD-04 et AUD-05 sont en cours de correction. Aucune adoption n'est arbitrée (AUD-GATE).",
           "  Reprise possible : seconde relecture des objections P1, arbitrage de chaque entrée à AUD-GATE, mesures EXP-01 à EXP-12.",
-          "reviewer: relecteur indépendant de B09 (Claude Sonnet 5.5), distinct du producteur ; revue REVIEW-B09-AUD-06.md à cfde001c (accepté sous corrections) ; objections P1 non levées par un second relecteur",
+          "reviewer: relecteur indépendant de B09 (Claude Sonnet 5.5), distinct du producteur ; revue REVIEW-B09-AUD-06.md à 1d477fd9 (accepté sous corrections) ; objections P1 non levées par un second relecteur",
           "artifacts: n/a (aucun artefact hors Git)", "---", ""]
     return h
 
@@ -118,7 +118,7 @@ def render(doc, check_output=None):
       "**Ce registre ne décide rien** : le coordinateur arbitre l'adoption de chaque entrée au jalon AUD-GATE. Ce fichier est rendu depuis `implicit.yaml` par "
       "`render_aud06.py` ; `check_implicit.py` exige que le rendu soit identique octet pour octet." % n)
     a("")
-    a("**Statut de revue.** Corrigé après la revue indépendante `REVIEW-B09-AUD-06.md` (`cfde001c` : accepté sous corrections, 0 P0, 3 P1, 12 P2, 8 P3, 6 exigences "
+    a("**Statut de revue.** Corrigé après la revue indépendante `REVIEW-B09-AUD-06.md` (`1d477fd9` : accepté sous corrections, 0 P0, 3 P1, 12 P2, 8 P3, 6 exigences "
       "manquantes). Chaque constat est traité au §10 (fait, partiel ou contesté). Les corrections ne sont pas re-vérifiées par le relecteur ; les trois objections P1 "
       "sont levées par leur auteur seulement et restent soumises à `DEC-13`.")
     a("")
@@ -132,7 +132,7 @@ def render(doc, check_output=None):
     a("- Retirées du registre après la revue : IMP-07 (écrite comme critère conditionnel), IMP-18 (liste fermée écrite, bascule de gateway par redémarrage) et IMP-22 "
       "(l'erreur d'horloge est écrite comme erreur d'exploitation). Ajoutées : IMP-30 à IMP-36 (écrivain unique du plan de données, contrat de persistance du plancher, "
       "écrasement du PSK au démarrage, duplication d'état du DRBG, piles QUIC et TLS, connaissance des clés retirées).")
-    a("- Les renvois sont traités sur les versions corrigées : AUD-04 à `f8510f3d` (RN-15 à RN-19, 8 points) et AUD-05 à `9636899a` (REN-20 à REN-26, 2 points, plus IDX-C-28 et IDX-C-46) (§5).")
+    a("- Les renvois sont traités sur les versions corrigées : AUD-04 à `6273c9db` (RN-15 à RN-19, 8 points) et AUD-05 à `818f9004` (REN-20 à REN-26, 2 points, plus IDX-C-28 et IDX-C-46) (§5).")
     a("- Les entrées dont la substance est déjà une `HYP-xx` sont écartées (§4). Les recouvrements restants sont tous partiels, sauf IMP-16 et IMP-17, qui recouvrent entièrement `Q-07` "
       "et sont présentées comme points de décision.")
     a("")
@@ -260,7 +260,7 @@ def render(doc, check_output=None):
     s4, s5 = doc["sources"]["aud04"], doc["sources"]["aud05"]
     a("### 5.1 AUD-04, version corrigée `%s`" % s4["rev"])
     a("")
-    a("Source : `AUD-04.md` à `%s` (corrigé après sa revue ; ses renvois vers AUD-06 sont RN-15 à RN-19 et 8 points de l'index, au lieu de 8 et 15 à la première version `cc603eae`). "
+    a("Source : `AUD-04.md` à `%s` (corrigé après sa revue ; ses renvois vers AUD-06 sont RN-15 à RN-19 et 8 points de l'index, au lieu de 8 et 15 à la première version `d7484046`). "
       "La liste des identifiants attendus est consignée dans `implicit.yaml` (`sources.aud04`) ; `check_implicit.py` ne lit pas Git pour AUD-04, dont la version n'est pas un ancêtre de cette branche. "
       "AUD-04 a accepté les motifs d'écart de la première version et retiré RN-20, RN-22, RN-24 et RN-25 de ses renvois." % s4["rev"])
     a("")
@@ -378,7 +378,7 @@ def render(doc, check_output=None):
     a("")
     a("## 10. Corrections après revue")
     a("")
-    a("Une ligne par constat de `REVIEW-B09-AUD-06.md` (`cfde001c`). `fait` : corrigé ; `partiel` : corrigé en partie, le reste contesté ; `contesté` : non suivi, avec la preuve dans le texte source. "
+    a("Une ligne par constat de `REVIEW-B09-AUD-06.md` (`1d477fd9`). `fait` : corrigé ; `partiel` : corrigé en partie, le reste contesté ; `contesté` : non suivi, avec la preuve dans le texte source. "
       "Avant toute correction, le texte source a été rouvert : contrat (l. 1620-1650, 1820, 2616, 2122-2124, 2509-2510, 2769-2773), `ROTATION-CERTIFICATS.md` (l. 2971, 3756-3757, 4293), ADR-005 (l. 118-120, 490).")
     a("")
     a("| Constat | Décision | Entrées touchées | Détail |")
@@ -398,7 +398,7 @@ def render(doc, check_output=None):
     a("- **Corrections non re-vérifiées.** Le relecteur n'a pas rouvert les corrections ; les objections P1 (IMP-04, IMP-15, IMP-18) sont levées par l'auteur seul, ce qui ne suffit pas à `DEC-13`.")
     a("- **Contrat partiellement relu.** §1, §2, §5, §7.1 à §7.2, §8, §10.1, §15.2 (corps), §15.3, §17 à §22 sont interrogés par l'index et par recherche de termes ; d'autres clauses écrites peuvent rendre une entrée non implicite.")
     a("- **Rien n'est observé.** Aucun comportement de WireGuard, de QUIC, de TLS, du TPM ni de DPAPI n'a été mesuré ; les entrées vérifiables par mesure sur cible attendent `EXP-01` à `EXP-12`. Le Rust est cité d'après AUD-08, lui-même établi par lecture.")
-    a("- **Textes lus par sections.** `ROTATION-CERTIFICATS.md`, ADR-005, AUD-04 (`f8510f3d`) et AUD-05 (`9636899a`) ; ADR-006 à ADR-008, `TESTING.md` et les modèles formels ne sont pas lus. Les présupposés propres à la rotation sont ceux d'AUD-07.")
+    a("- **Textes lus par sections.** `ROTATION-CERTIFICATS.md`, ADR-005, AUD-04 (`6273c9db`) et AUD-05 (`818f9004`) ; ADR-006 à ADR-008, `TESTING.md` et les modèles formels ne sont pas lus. Les présupposés propres à la rotation sont ceux d'AUD-07.")
     a("- **AUD-04 et AUD-05 en évolution.** Une nouvelle correction de leurs renvois modifierait le §5.")
     a("- **Pas d'arbitrage.** Aucune entrée n'est adoptée ni rejetée ; `AUD-GATE` décide. `nécessaire` signifie que la propriété est fausse dans le modèle sans l'exigence, pas que le contrat doit être amendé.")
     a("")
