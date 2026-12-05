@@ -1087,3 +1087,40 @@ async fn a_refused_replay_cannot_roll_back_the_reservation_it_replayed() {
         .await
         .expect("the reserving connection still commits");
 }
+
+/// AUD-08 D-04: §11.2 puts the generation check first. The gateway used to
+/// read the data plane before noticing that the slot had moved on; the
+/// refusal must now come before any handshake read.
+#[tokio::test]
+async fn a_confirmation_for_a_moved_slot_is_refused_before_reading_the_data_plane() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [42; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .expect("prepare");
+    handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation += 1;
+    plane.handshake_happens().await;
+    // A read would now fail with `Internal`; only the early check answers
+    // `Rejected`.
+    plane.fail_observations().await;
+
+    let refused = handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await;
+    assert!(matches!(refused, Err(PublicError::Rejected)), "{refused:?}");
+}

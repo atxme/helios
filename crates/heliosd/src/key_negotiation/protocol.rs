@@ -487,13 +487,14 @@ impl NegotiationHandler for GatewayHandler {
         confirmation: AuthenticatedKeyNegotiationConfirmation,
     ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
         let transaction_id = confirmation.confirmation.transaction_id;
-        let (client_pq_public_key, public_key, mode, server_challenge, before, generation) = self
-            .transactions
-            .lock()
-            .await
-            .active
-            .get(&transaction_id)
-            .map(|transaction| {
+        // §11.2, step 1: the `preparing` transaction and its generation come
+        // first. Presence in `active` alone stood in for ownership, and the
+        // generation was compared only after the handshake read (AUD-08
+        // D-04). The check is repeated under the lock that signs, because
+        // the slot can still move during the awaits in between.
+        let (client_pq_public_key, public_key, mode, server_challenge, before, generation) = {
+            let mut state = self.transactions.lock().await;
+            let found = state.active.get(&transaction_id).map(|transaction| {
                 (
                     transaction.client_pq_public_key.clone(),
                     transaction.public_key.clone(),
@@ -502,8 +503,26 @@ impl NegotiationHandler for GatewayHandler {
                     transaction.handshake_at_pose,
                     transaction.generation,
                 )
-            })
-            .ok_or(PublicError::Rejected)?;
+            });
+            let found = found.ok_or(PublicError::Rejected)?;
+            let slot = state.slot(&found.1);
+            let owned = slot.generation == found.5
+                && matches!(
+                    &slot.state,
+                    SlotState::Preparing { transaction_id: owner, .. } if *owner == transaction_id
+                );
+            if !owned {
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %found.1,
+                    reserved = found.5,
+                    current = slot.generation,
+                    "confirmation refused: this peer's slot moved on since the candidate was posed"
+                );
+                return Err(PublicError::Rejected);
+            }
+            found
+        };
         if confirmation.confirmation.server_challenge != server_challenge {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),
