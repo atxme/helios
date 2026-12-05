@@ -27,12 +27,6 @@ export function formatBps(bps: number): string {
   return `${bps} b/s`
 }
 
-/** Packet rate. */
-export function formatPps(pps: number): string {
-  if (pps >= 1_000) return `${(pps / 1_000).toFixed(1)}k p/s`
-  return `${pps} p/s`
-}
-
 /**
  * An age, spoken the way someone would say it out loud.
  *

@@ -8,6 +8,7 @@ import { BadgeCheck, CalendarClock, Fingerprint, KeyRound, Users } from 'lucide-
 import { useEffect, useState } from 'react'
 import { fetchCertificateDomain } from '../api'
 import { shortKey } from '../format'
+import { MONO_FONT } from '../theme'
 import type { CertificateDomain, CertificatePhase, PeerCertificateView } from '../types'
 import { DataRow } from './DataRow'
 import { GatewayIdentityActions } from './GatewayIdentityActions'
@@ -298,7 +299,7 @@ function PeerRow({ peer, now }: { peer: PeerCertificateView; now: number }) {
         <Typography sx={{ fontWeight: 600, minWidth: 0 }}>{peer.name}</Typography>
         <Tooltip title={peer.wg_public_key}>
           <Typography
-            sx={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'text.secondary' }}
+            sx={{ fontFamily: MONO_FONT, fontSize: '0.75rem', color: 'text.secondary' }}
           >
             {shortKey(peer.wg_public_key)}
           </Typography>

@@ -53,12 +53,36 @@ __pycache__/
 # qui émettent des identités clientes valides. Elles se créent par défaut dans
 # ~/.helios/orion-client-ca, hors du dépôt ; ce motif rattrape le cas où
 # `--client-ca-dir` a pointé ici.
-/orion-client-ca
+orion-client-ca/
 **/orion-client-ca-key.der
-**/orion-client-pq-ca-private.bin
 
 # Profils clients. Un profil complet porte la clé privée WireGuard du poste :
 # `.orionprofile` est le suffixe distribué jusqu'en août 2026, `.orion` celui
 # que l'outillage écrit depuis.
 *.orionprofile
 *.orion
+
+# Local agent permissions, MCP settings and operator configuration
+/.claude/settings.local.json
+/.claude/settings.local.*.json
+/.mcp.json
+/.mcp.local.json
+/.envrc
+/.envrc.local
+/config/operator.env
+/config/network.local.toml
+/.privacy-audit/
+
+# Private key, signing and recovery output
+*.key
+*.pk8
+*.pfx
+*.p12
+*.ppk
+*.recovery
+*.escrow
+**/*-private.der
+**/*-private.bin
+**/id_ed25519
+**/id_ecdsa
+**/id_rsa

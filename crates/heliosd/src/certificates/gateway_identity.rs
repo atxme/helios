@@ -195,10 +195,21 @@ impl helios_api::certificates::GatewayIdentityHandler for CertificateService {
                 tracing::warn!(%error, "CA-PQ rotation refused");
                 GatewayActionRefusal::new(format!("{error:#}"))
             })?;
-        tracing::warn!(
-            next_ca_epoch = transition.next_ca_epoch,
-            "CA-PQ rotation staged from the console; both anchors verify from activation_at"
-        );
+        if crate::gateway_rotation::is_late_install(&outcome, now, transition.window.activation_at)
+        {
+            tracing::warn!(
+                next_ca_epoch = transition.next_ca_epoch,
+                not_after = transition.window.not_after,
+                "CA-PQ rotation installed late from the console: activation_at has passed, so \
+                 clients refuse it from there and only a client that already holds it is \
+                 unaffected; the outgoing anchor retires at not_after"
+            );
+        } else {
+            tracing::warn!(
+                next_ca_epoch = transition.next_ca_epoch,
+                "CA-PQ rotation staged from the console; both anchors verify from activation_at"
+            );
+        }
         Ok(helios_api::certificates::AnchorDecisionView {
             ca_epoch: transition.current_ca_epoch,
             next_ca_epoch: transition.next_ca_epoch,
@@ -230,10 +241,22 @@ impl helios_api::certificates::GatewayIdentityHandler for CertificateService {
                 tracing::warn!(%error, "client TLS CA rotation refused");
                 GatewayActionRefusal::new(format!("{error:#}"))
             })?;
-        tracing::warn!(
-            next_ca_tls_epoch = transition.next_ca_tls_epoch,
-            "client TLS CA rotation staged from the console; both chains are accepted from activation_at"
-        );
+        if crate::gateway_rotation::is_late_install(&outcome, now, transition.window.activation_at)
+        {
+            tracing::warn!(
+                next_ca_tls_epoch = transition.next_ca_tls_epoch,
+                not_after = transition.window.not_after,
+                "client TLS CA rotation installed late from the console: activation_at has \
+                 passed, so clients refuse it from there and only a client that already holds it \
+                 is unaffected; the outgoing anchor retires at not_after; heliosd must restart to \
+                 offer the next root, as the QUIC root set is read once at startup"
+            );
+        } else {
+            tracing::warn!(
+                next_ca_tls_epoch = transition.next_ca_tls_epoch,
+                "client TLS CA rotation staged from the console; both chains are accepted from activation_at"
+            );
+        }
         Ok(helios_api::certificates::ClientTlsCaDecisionView {
             ca_tls_epoch: transition.current_ca_tls_epoch,
             next_ca_tls_epoch: transition.next_ca_tls_epoch,

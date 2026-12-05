@@ -10,7 +10,8 @@ import {
 import type { DisplayEvent, HeliosEvent, Status, TelemetrySample, TunnelState } from '../types'
 
 const MAX_EVENTS = 100
-const MAX_TELEMETRY = 60
+// One hour of samples at the gateway's one-per-second telemetry rate.
+export const MAX_TELEMETRY = 3600
 
 export type WsStatus = 'connecting' | 'connected' | 'disconnected'
 
@@ -27,6 +28,49 @@ export function useHelios() {
   // Set on unmount so that a socket closing afterwards cannot schedule a
   // reconnection behind the hook's back.
   const stoppedRef = useRef(false)
+  // Telemetry arrives faster than the screen needs: samples are buffered and
+  // merged into the state at most once per animation frame.
+  const telemetryBufferRef = useRef<TelemetrySample[]>([])
+  const telemetryFrameRef = useRef<number | null>(null)
+
+  const flushTelemetry = useCallback(() => {
+    telemetryFrameRef.current = null
+    const batch = telemetryBufferRef.current
+    if (batch.length === 0) return
+    telemetryBufferRef.current = []
+    setTelemetry(previous => [...previous, ...batch].slice(-MAX_TELEMETRY))
+  }, [])
+
+  const scheduleTelemetryFlush = useCallback(() => {
+    // Hidden tabs get no animation frames: samples wait for visibilitychange.
+    if (telemetryFrameRef.current !== null) return
+    if (document.visibilityState === 'hidden') return
+    telemetryFrameRef.current = requestAnimationFrame(flushTelemetry)
+  }, [flushTelemetry])
+
+  const pushTelemetry = useCallback((sample: TelemetrySample) => {
+    const buffer = telemetryBufferRef.current
+    buffer.push(sample)
+    if (buffer.length > MAX_TELEMETRY) buffer.splice(0, buffer.length - MAX_TELEMETRY)
+    scheduleTelemetryFlush()
+  }, [scheduleTelemetryFlush])
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && telemetryBufferRef.current.length > 0) {
+        scheduleTelemetryFlush()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      if (telemetryFrameRef.current !== null) {
+        cancelAnimationFrame(telemetryFrameRef.current)
+        telemetryFrameRef.current = null
+      }
+      telemetryBufferRef.current = []
+    }
+  }, [scheduleTelemetryFlush])
 
   const pushEvent = useCallback((event: DisplayEvent) => {
     const ts = new Date().toLocaleTimeString('fr-FR', {
@@ -73,12 +117,12 @@ export function useHelios() {
         if (event.state === 'up') setTunnelUpSince(current => current ?? new Date())
         else setTunnelUpSince(null)
       } else if (event.type === 'telemetry') {
-        setTelemetry(previous => [...previous.slice(-(MAX_TELEMETRY - 1)), {
+        pushTelemetry({
           rx_bps: event.rx_bps,
           tx_bps: event.tx_bps,
           rx_pps: event.rx_pps,
           tx_pps: event.tx_pps,
-        }])
+        })
         return
       } else if (event.type === 'split_tunnel_changed') {
         setStatus(current => current ? { ...current, split_tunnel_cidrs: event.cidrs } : current)
@@ -102,7 +146,7 @@ export function useHelios() {
       }, delay)
     }
     ws.onerror = () => ws.close()
-  }, [pushEvent])
+  }, [pushEvent, pushTelemetry])
 
   useEffect(() => {
     refresh().catch(() => setError('Impossible de joindre heliosd sur son adresse d’administration'))

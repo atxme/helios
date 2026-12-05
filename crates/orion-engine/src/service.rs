@@ -30,6 +30,18 @@ mod profiles;
 pub use app::PROFILE_EXTENSION;
 pub use lock::LockEvent;
 
+/// The vault an [`EngineService`] is assembled on.
+enum VaultChoice {
+    /// The window's vault: the platform's root, the waivers of the local
+    /// settings, and a legacy vault relocated before anything reads it.
+    /// `relocation_failure` is the message of a migration that failed.
+    Platform { relocation_failure: Option<String> },
+    /// The headless test vault: its own root, and both waivers, which it
+    /// always holds (see [`EngineService::open_headless`]).
+    #[cfg(all(feature = "headless", not(windows)))]
+    Test(Box<dyn orion_core::vault::RootKeyProvider>),
+}
+
 /// The tunnel-side state of the engine, held for the life of the process.
 ///
 /// Fields are private: the shell reaches the engine only through its client.
@@ -186,6 +198,44 @@ impl EngineService {
         )
     }
 
+    /// Builds the engine on a headless test vault (`orion --headless`).
+    ///
+    /// # Precondition
+    ///
+    /// The caller has already installed the process-wide test sealing with
+    /// `identity_store::install_test_sealing(root.identity_key())` and the
+    /// protected root with `protected_root::install(EnginePaths::under_test_vault(root.dir()))`.
+    /// This function installs neither: several test vaults can then be opened
+    /// in one process. Without the sealing, identities refuse to seal, which
+    /// is the intended outcome on an uninstalled process.
+    ///
+    /// Unlike [`Self::open`], nothing is read from the user's configuration or
+    /// per-user folder: every path lies under the test vault, no legacy vault is
+    /// relocated, no local setting is read, and both waivers are fixed here.
+    /// The posture reports no hardware backing.
+    #[cfg(all(feature = "headless", not(windows)))]
+    pub fn open_headless(
+        root: &orion_core::vault::test_root::TestRoot,
+        backend: Arc<dyn VpnBackend>,
+        log_path: Option<PathBuf>,
+        app_version: &'static str,
+    ) -> Result<Arc<Self>, String> {
+        let warning = "COFFRE DE TEST : aucune protection des secrets ; machine d'essai seulement";
+        if root.is_ephemeral() {
+            tracing::warn!("{warning}");
+        } else {
+            tracing::warn!("{warning} (coffre persistant : {})", root.dir().display());
+        }
+        Self::assemble_with(
+            EnginePaths::under_test_vault(root.dir()),
+            backend,
+            log_path,
+            app_version,
+            Arc::new(orion_core::vault::UnavailablePassphraseSource),
+            VaultChoice::Test(root.provider()),
+        )
+    }
+
     /// Builds the service once the legacy vault has been dealt with.
     ///
     /// `relocation_failure` is the message of a migration that failed: the
@@ -198,7 +248,28 @@ impl EngineService {
         relocation_failure: Option<String>,
         passphrases: Arc<dyn PassphraseSource>,
     ) -> Result<Arc<Self>, String> {
-        let relocation_refused = relocation_failure.is_some();
+        Self::assemble_with(
+            paths,
+            backend,
+            log_path,
+            app_version,
+            passphrases,
+            VaultChoice::Platform { relocation_failure },
+        )
+    }
+
+    /// Builds the service on the vault `choice` describes.
+    fn assemble_with(
+        paths: EnginePaths,
+        backend: Arc<dyn VpnBackend>,
+        log_path: Option<PathBuf>,
+        app_version: &'static str,
+        passphrases: Arc<dyn PassphraseSource>,
+        choice: VaultChoice,
+    ) -> Result<Arc<Self>, String> {
+        // Only the platform's vault reads the local settings: a test vault
+        // fixes its waivers itself, and says so in its own warning.
+        let from_settings = matches!(choice, VaultChoice::Platform { .. });
         let controller = VpnController::new(backend);
         // The identities live under the protected root the shell established
         // (the engine's `paths`), never under a per-user directory of its own.
@@ -214,17 +285,6 @@ impl EngineService {
         // protection que l'écran promettrait sans la rendre.
         let store_dir = paths.vault;
 
-        // Le contournement matériel est un choix local, lu à chaque démarrage. Un
-        // fichier illisible ne l'active jamais : appliquer la valeur permissive
-        // parce qu'une lecture a échoué est la façon dont une dégradation arrive
-        // sans que personne l'ait décidée.
-        let (settings, complaint) = orion_core::vault::LocalSettings::load(&store_dir);
-        if let Some(complaint) = complaint {
-            tracing::warn!(%complaint, "réglages locaux du coffre");
-        }
-        let waived = settings.danger_allow_software_keystore;
-        let bare_volume = settings.danger_allow_unencrypted_volume;
-
         // The interactive user's TPM key is a machine key, usable by
         // administrators and SYSTEM only. Without a SID (tests outside the
         // engine), the user scope is the only one available.
@@ -233,17 +293,39 @@ impl EngineService {
         // the bootstrap is still informational, nothing reads it to pick a key.
         let key_slot = key_scope.key_name();
 
-        // After a failed migration the store refuses every root: creating one
-        // here would orphan the legacy profiles, which are still the only copy.
-        let root_provider: Box<dyn orion_core::vault::RootKeyProvider> = match relocation_failure {
-            Some(message) => Box::new(orion_core::vault::relocation::RefusedRoot::new(message)),
-            None => Box::new(
-                orion_core::vault::windows::PlatformRootKeyProvider::new(
-                    store_dir.join("device-root"),
-                )
-                .with_scope(key_scope)
-                .allowing_software_keystore(waived),
-            ),
+        let (root_provider, waived, bare_volume, relocation_refused) = match choice {
+            VaultChoice::Platform { relocation_failure } => {
+                // Le contournement matériel est un choix local, lu à chaque démarrage. Un
+                // fichier illisible ne l'active jamais : appliquer la valeur permissive
+                // parce qu'une lecture a échoué est la façon dont une dégradation arrive
+                // sans que personne l'ait décidée.
+                let (settings, complaint) = orion_core::vault::LocalSettings::load(&store_dir);
+                if let Some(complaint) = complaint {
+                    tracing::warn!(%complaint, "réglages locaux du coffre");
+                }
+                let waived = settings.danger_allow_software_keystore;
+                let bare_volume = settings.danger_allow_unencrypted_volume;
+
+                // After a failed migration the store refuses every root: creating one
+                // here would orphan the legacy profiles, which are still the only copy.
+                let refused = relocation_failure.is_some();
+                let root_provider: Box<dyn orion_core::vault::RootKeyProvider> =
+                    match relocation_failure {
+                        Some(message) => {
+                            Box::new(orion_core::vault::relocation::RefusedRoot::new(message))
+                        }
+                        None => Box::new(
+                            orion_core::vault::windows::PlatformRootKeyProvider::new(
+                                store_dir.join("device-root"),
+                            )
+                            .with_scope(key_scope)
+                            .allowing_software_keystore(waived),
+                        ),
+                    };
+                (root_provider, waived, bare_volume, refused)
+            }
+            #[cfg(all(feature = "headless", not(windows)))]
+            VaultChoice::Test(root_provider) => (root_provider, true, true, false),
         };
         let store = Arc::new(
             orion_core::vault::ProfileStore::new(store_dir.clone(), root_provider)
@@ -254,8 +336,9 @@ impl EngineService {
 
         // Deux situations opposées, deux messages. Les confondre créditerait
         // l'opérateur d'une décision qu'il n'a pas prise, ou masquerait celle
-        // qu'il a prise (ADR-006 §3).
-        if waived {
+        // qu'il a prise (ADR-006 §3). A test vault's waivers are its own, named
+        // by its warning, not by the settings file.
+        if waived && from_settings {
             // À **chaque** démarrage, pas seulement à l'activation : une
             // dégradation qui ne se rappelle plus finit par être oubliée.
             tracing::warn!(
@@ -263,7 +346,7 @@ impl EngineService {
                  la résistance à la copie inter-machine, au rollback matériel et à un \
                  administrateur de domaine détenant les clés DPAPI n'est plus assurée"
             );
-        } else if !relocation_refused && !store.probe_hardware_root() {
+        } else if !waived && !relocation_refused && !store.probe_hardware_root() {
             tracing::error!(
                 "aucune racine matérielle sur ce poste et aucun contournement déclaré — \
                  Orion refuse de conserver des secrets. Poser \
@@ -283,7 +366,7 @@ impl EngineService {
         // cela le recopie sans retirer l'ancien. Mieux vaut laisser le fichier
         // hérité en place, visible dans la posture, que produire une seconde copie
         // en croyant l'avoir protégée.
-        if bare_volume {
+        if bare_volume && from_settings {
             // À chaque démarrage, comme pour le coffre logiciel : une dégradation
             // qui cesse de se rappeler finit par être oubliée.
             tracing::warn!(
@@ -792,5 +875,7 @@ impl TelemetryManager {
     }
 }
 
+#[cfg(all(test, feature = "headless", not(windows)))]
+mod headless_tests;
 #[cfg(test)]
 mod tests;

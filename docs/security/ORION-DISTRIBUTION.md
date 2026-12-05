@@ -113,25 +113,32 @@ sans jeton temporel n'est pas une release : après expiration du certificat,
 Windows ne pourrait plus établir que le binaire avait été signé pendant sa
 période de validité.
 
-## Fabrication et signature sur le runner interne
+## Fabrication et signature sur la station privée
 
-Personne n'installe de chaîne de compilation pour utiliser Orion : le runner
-Windows interne fabrique et signe le MSI, puis l'utilisateur reçoit ce MSI. Le
-bundling WiX et l'édition de liens MSVC n'ont pas d'équivalent croisé depuis
-Linux ou WSL2.
+Le dépôt public ne sélectionne que des runners GitHub hébergés. Pour automatiser
+le MSI, installer [le workflow fourni](../../.github/orion-signing.yml.example)
+sous `.github/workflows/orion-signing.yml` dans un miroir privé de livraison
+destiné aux seules révisions approuvées. Le workflow vérifie la visibilité privée,
+et accepte les tags de release ou un déclenchement manuel sur `main`.
 
-Le runner porte les labels `self-hosted`, `windows`, `x64` et
-`orion-signing`. Il utilise un compte Windows dédié, dans lequel le PFX est
-importé sans être exportable. Rust stable, Node 24, le SDK Windows et
-`signtool.exe` sont préinstallés. Les variables de dépôt
-`ORION_SIGNING_CERT_SHA1` et `ORION_TIMESTAMP_URL` ne sont pas secrètes ; le
-PFX et son mot de passe ne sont jamais placés dans GitHub.
+Avant d’enregistrer la station, limiter l’accès au miroir aux opérateurs,
+désactiver les forks, protéger `main` et les tags `v*`, et configurer
+l’environnement `orion-signing` avec des références éligibles explicites, une
+approbation indépendante et l’interdiction d’auto-approbation. Ne pas rattacher la
+station au dépôt public. Utiliser un groupe réservé au miroir et à ce workflow
+si l’offre GitHub le permet. Sans protections équivalentes, jouer le build
+depuis une console sur une station privée, sur la révision vérifiée.
 
-L'environnement GitHub `orion-signing` doit exiger une approbation. Le job
-refuse les lancements manuels hors de `main`; les tags de release doivent être
-protégés. Il ne tourne jamais pour une pull request. Après le build, il exige
-que chaque MSI ait une signature `Valid`, le certificat attendu et un jeton
-d'horodatage, puis calcule les empreintes avant publication.
+La station Windows utilise un compte dédié et la clé Authenticode non exportable.
+Ne pas charger de contributions externes ou de caches partagés dans cet
+environnement. Installer les outils à partir de sources vérifiées et restreindre
+les sorties réseau au nécessaire. Fournir l’empreinte du certificat,
+l’horodateur et le trousseau public d’éditeur en dehors du code. Pour un build
+manuel, renseigner `ORION_SIGNING_CERT_SHA1`, `ORION_TIMESTAMP_URL` et
+`HELIOS_PUBLISHER_KEYRING_PATH`, puis appeler `cargo xtask orion-msi`. Après
+le build, exiger une signature `Valid`, le certificat attendu et un
+horodatage, puis calculer les empreintes des MSI avant transfert. Le workflow
+privé reprend ces contrôles pour les MSI qu’il produit.
 
 Le chemin `cargo xtask orion-msi --unsigned` reste disponible uniquement pour
 les essais locaux. Aucun artefact empruntant ce chemin n'est publié par la

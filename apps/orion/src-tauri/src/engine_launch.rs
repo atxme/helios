@@ -231,6 +231,24 @@ fn assert_send_and_sync<T: Send + Sync>() {}
 #[cfg(windows)]
 pub(crate) async fn start(
 ) -> Result<(EngineClient, mpsc::Receiver<ClientEvent>, EngineProcess), String> {
+    let token = SessionToken::generate()?;
+    let (stream, process) = launch_engine(&token).await?;
+    let (client, events) = connect(stream, &token).await?;
+    // The engine answers nothing to the hello itself: this call is what
+    // proves it was accepted.
+    client.call(EngineCommand::GetState).await?;
+    Ok((client, events, process))
+}
+
+/// Starts the elevated engine with `token` as its session token, and opens
+/// its pipe. The caller sends the hello with the same token.
+///
+/// Shared by the window ([`start`]) and the headless relay, which passes the
+/// token of its pilot so that the pilot's hello reaches the engine unchanged.
+#[cfg(windows)]
+pub(crate) async fn launch_engine(
+    token: &SessionToken,
+) -> Result<(NamedPipeClient, EngineProcess), String> {
     if !cfg!(debug_assertions) {
         refuse_writable_install()?;
     }
@@ -238,7 +256,6 @@ pub(crate) async fn start(
     let nonce = aether::random::secret_bytes::<16>()
         .map_err(|error| format!("tirage du nom du tube : {error}"))?;
     let name = Zeroizing::new(pipe_name(ui_pid, &nonce));
-    let token = SessionToken::generate()?;
     let ui_created_at = observe_process(ui_pid)?.created_at;
     // The arguments hold the token: erased as soon as they are joined.
     let args = Zeroizing::new(
@@ -257,18 +274,13 @@ pub(crate) async fn start(
     // account must be able to observe this process and read its token's user.
     crate::ui_access::let_administrators_observe_the_ui();
     let process = launch(&parameters)?;
-    // The token stays in `token`, which the hello needs; the joined command
-    // line, which carries it too, is erased now.
+    // The joined command line, which carries the token too, is erased now.
     drop(parameters);
     let stream = wait_for_pipe(&name, &process).await?;
     if server_process_id(&stream)? != process.pid() {
         return Err("le canal n'est pas servi par le moteur lancé par Orion".into());
     }
-    let (client, events) = connect(stream, &token).await?;
-    // The engine answers nothing to the hello itself: this call is what
-    // proves it was accepted.
-    client.call(EngineCommand::GetState).await?;
-    Ok((client, events, process))
+    Ok((stream, process))
 }
 
 /// Refuses to elevate from a folder a non-administrator can change: the engine

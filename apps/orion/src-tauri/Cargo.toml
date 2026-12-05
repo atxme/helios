@@ -1,6 +1,6 @@
 [package]
 name = "orion"
-version = "7.1.2"
+version = "7.4.2"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -19,7 +19,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "=2.5.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
+# `io-std` : stdin/stdout of `orion --headless` (no new dependency).
+tokio = { workspace = true, features = ["io-std"] }
 anyhow = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
@@ -36,6 +37,11 @@ hex.workspace = true
 # elle doit être effacée au `Drop`, pas seulement libérée (ADR-006 §5).
 zeroize = { workspace = true }
 
+# `cfg(coverage)` est posé par `cargo llvm-cov` (`--cfg=coverage`) : sans cette
+# déclaration, rustc le signale comme inconnu.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # Vérification d'élévation avant tout lancement (`launch`) : jeton de l'IHM,
@@ -50,6 +56,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Com",
   "Win32_System_LibraryLoader",
   "Win32_System_Threading",
+  # Liste des processus `orion.exe` avant un relais headless (`headless_relay`) : Toolhelp.
+  "Win32_System_Diagnostics_ToolHelp",
   # Lancement élevé du moteur (`engine_launch`) : ShellExecuteExW est gardé par
   # `Win32_System_Registry` dans windows-sys 0.61.
   "Win32_System_Registry",
@@ -76,3 +84,6 @@ astra-operator = { workspace = true, features = ["test-fixtures"] }
 default = []
 # Relais de la feature du backend WireGuard réel vers orion-core (target-only).
 wireguard = ["orion-core/wireguard"]
+# Mode `orion --headless` : moteur sur stdin/stdout pour les campagnes d'essai.
+# Linux seulement : main.rs refuse la feature sous Windows (compile_error!).
+headless = ["orion-engine/headless"]

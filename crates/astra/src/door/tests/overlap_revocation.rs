@@ -20,7 +20,7 @@ use aether::certificates::encoding::{
 use aether::certificates::revocation::{
     EmergencyCertificateRevocation, RevocationReason, RevocationScope,
 };
-use aether::certificates::state::{GatewayCertificateState, TrustLedger};
+use aether::certificates::state::{GatewayCertificateState, InstallLimit, TrustLedger};
 use aether::certificates::status::{AstraSignerResult, CampaignApproval};
 use aether::certificates::transport::TrustUpdateObject;
 use aether::certificates::window::TransitionWindow;
@@ -203,7 +203,12 @@ async fn a_revocation_during_a_ca_pq_overlap_is_accepted_by_astra_and_the_gatewa
         awaited_replacement: None,
     };
     gateway
-        .apply_ca_transition(&transition, &TrustLedger::default(), NOW - 200)
+        .apply_ca_transition(
+            &transition,
+            &TrustLedger::default(),
+            InstallLimit::Activation,
+            NOW - 200,
+        )
         .expect("the overlap installs");
     assert!(
         !gateway.promote_ca_if_due(NOW),

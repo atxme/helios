@@ -281,3 +281,19 @@ fn an_unknown_ace_type_in_an_install_is_refused() {
 fn the_writable_install_error_reads_as_its_message() {
     assert_eq!(RootError::WritableInstall.to_string(), WRITABLE_INSTALL);
 }
+
+#[cfg(all(feature = "headless", not(windows)))]
+#[test]
+fn the_test_vault_layout_sits_under_its_directory() {
+    let dir = std::path::Path::new("/run/user/1000/orion-test-vault");
+
+    let paths = EnginePaths::under_test_vault(dir);
+
+    assert_eq!(paths.root, dir);
+    assert_eq!(paths.vault, dir.join("vault"));
+    assert_eq!(paths.config, dir.join("profiles.toml"));
+    assert_eq!(paths.identities, dir.join("identities"));
+    assert_eq!(paths.log, dir.join(LOG_FILE));
+    assert_eq!(paths.user_sid, None);
+    assert_eq!(paths.user_process, None);
+}

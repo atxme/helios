@@ -301,20 +301,67 @@ fn a_second_ca_rotation_is_refused_while_one_is_in_flight() {
     ));
 }
 
-/// A rotation whose activation has already passed installs nothing: it
-/// would take effect the instant it landed, on a fleet that never saw it.
+/// The gateway installs a rotation until its retirement, not only until its
+/// activation: a rotation landing at `activation_at + 1` is acceptable at once
+/// and is still persisted, so a restart finds the successor in place.
 #[test]
-fn a_ca_rotation_activating_in_the_past_is_refused() {
+fn a_late_ca_transition_is_persisted() {
     let mut fixture = fixture();
     let next = keys();
+    let transition = ca_transition(&fixture, &next, window());
+    assert!(matches!(
+        fixture
+            .registry
+            .install_ca_transition(&transition, 2_500)
+            .expect("late install"),
+        InstallOutcome::Installed
+    ));
+    assert_eq!(
+        fixture.registry.state().client_leaf_issuers(2_500).len(),
+        2,
+        "both anchors verify from the activation that already passed"
+    );
+
+    let reopened = CertificateRegistry::load(&fixture.registry.path)
+        .expect("load")
+        .expect("registry on disk");
+    assert!(reopened.state().gateway.next_ca_public_key.is_some());
+    assert_eq!(
+        reopened
+            .state()
+            .gateway
+            .next_ca_public_key
+            .as_ref()
+            .expect("successor")
+            .authority_fingerprint()
+            .to_hex(),
+        next.public.authority_fingerprint().to_hex()
+    );
+}
+
+/// At `not_after` the rotation has already retired: nothing is installed and
+/// the file on disk keeps its exact bytes.
+#[test]
+fn a_ca_transition_past_not_after_writes_nothing() {
+    let mut fixture = fixture();
+    let next = keys();
+    let transition = ca_transition(&fixture, &next, window());
+    let before = std::fs::read(&fixture.registry.path).expect("registry bytes");
+
     let refusal = fixture
         .registry
-        .install_ca_transition(&ca_transition(&fixture, &next, window()), 2_500)
-        .expect_err("late");
+        .install_ca_transition(&transition, 3_000)
+        .expect_err("retired");
     assert!(matches!(
         refusal,
-        RegistryError::Certificate(CertificateError::IllegalStateTransition(_))
+        RegistryError::Certificate(CertificateError::IllegalStateTransition(
+            "CA rotation retires in the past"
+        ))
     ));
+    assert_eq!(
+        std::fs::read(&fixture.registry.path).expect("registry bytes"),
+        before
+    );
     assert!(fixture
         .registry
         .state()

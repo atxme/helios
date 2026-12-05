@@ -437,8 +437,8 @@ fn local_credentials_epoch(vault_path: &Path) -> Option<u64> {
 /// A rotation signed and not yet at its end, as the page may be told of it.
 ///
 /// Raised whether or not a session is live: an operator who leaves a failure screen
-/// and never returns before `activation_at` has no other prompt, and the gateway
-/// refuses the installation after it.
+/// and never returns before `not_after` has no other prompt, and the gateway refuses
+/// the installation after it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JournalView {
@@ -446,8 +446,10 @@ pub struct JournalView {
     pub kind: &'static str,
     /// `signed`, `accepted`, `applied` or `installed`.
     pub stage: &'static str,
-    /// The install deadline: the gateway refuses the transition after it.
+    /// The activation: clients refuse a transition from it on. A late installation is
+    /// still taken by the gateway until `not_after`.
     pub activation_at: u64,
+    /// The install deadline: the gateway refuses the transition from it on.
     pub not_after: u64,
     /// The incoming anchor, hexadecimal.
     pub next_fingerprint: String,

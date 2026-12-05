@@ -34,23 +34,23 @@ fn status(peers: Vec<serde_json::Value>) -> Status {
 fn gateway_peers() -> Vec<serde_json::Value> {
     vec![
         peer(
-            "poste-windows",
-            "100.89.226.187/32",
-            "cm1DqUEUmH+XvzwAWOtOl/fPJpWpAVDKCmc7Fcmk6io=",
+            "poste-exemple",
+            "100.64.42.220/32",
+            "CMnM2TXK7jDN10dUB+Cv6ih9o+2FLsM8qOSP0f8hw7o=",
             true,
             None,
         ),
         peer(
-            "PC_fixe",
-            "100.107.188.1/32",
-            "cDKSBeCalPSZlBLT5/0WSl0jQB0mGV/L9x3cbHHKhjA=",
+            "node-01",
+            "100.64.42.21/32",
+            "us1sFbbolS4WPPRYR50jo0LeXg2pyxiTWlhTCMfg42s=",
             false,
             None,
         ),
         peer(
-            "PC_FIXE",
-            "100.113.230.223/32",
-            "JYujqyV5xe61wq/ohMFtJCIMCvBc9aCGLTar1WG+gVM=",
+            "NODE-01",
+            "100.64.42.23/32",
+            "rKpX/H+TsOX4rhBGGzbjQRypoFkfUV6nyWgSO3qR+/w=",
             true,
             None,
         ),
@@ -81,7 +81,7 @@ fn status_leads_with_the_state_and_points_to_the_peer_list() {
         "{text}"
     );
     assert!(
-        !text.contains("poste-windows"),
+        !text.contains("poste-exemple"),
         "peers belong to /peer list: {text}"
     );
 }
@@ -98,16 +98,16 @@ fn status_lists_only_the_peers_that_are_online() {
     let text = render_status(&ui(), &online);
     assert!(text.contains("● up  1 of 3 peers online"), "{text}");
     assert!(
-        text.contains("NAME     ADDRESS        HANDSHAKE  TRAFFIC"),
+        text.contains("NAME     ADDRESS       HANDSHAKE  TRAFFIC"),
         "{text}"
     );
     assert!(
         text.contains(
-            "PC_fixe  100.107.188.1  12 s ago   ↓ 2.0 MiB  ↑ 340.0 KiB  –    203.0.113.7:51820"
+            "node-01  100.64.42.21  12 s ago   ↓ 2.0 MiB  ↑ 340.0 KiB  –    203.0.113.7:51820"
         ),
         "{text}"
     );
-    assert!(!text.contains("poste-windows"), "{text}");
+    assert!(!text.contains("poste-exemple"), "{text}");
 }
 
 #[test]
@@ -123,11 +123,11 @@ fn peer_list_is_a_table_with_roles_handshakes_and_short_keys() {
         ["NAME", "ADDRESS", "ROLE", "HANDSHAKE", "TRAFFIC", "KEY"]
     );
     assert!(
-        text.contains("poste-windows  100.89.226.187   admin  never      –        cm1DqUEU"),
+        text.contains("poste-exemple  100.64.42.220  admin  never      –        CMnM2TXK"),
         "{text}"
     );
     assert!(
-        text.contains("PC_fixe        100.107.188.1    –      never"),
+        text.contains("node-01        100.64.42.21   –      never"),
         "{text}"
     );
     assert!(
@@ -240,31 +240,31 @@ fn certificates() -> DomainView {
         revoked: false,
     };
     DomainView {
-        trust_domain_id: "2b2c6cf0d361ca34f4b7fd17adb899d0".into(),
-        server_name: "christophe-msi.tail1fc2ee.ts.net".into(),
+        trust_domain_id: "12121212121212121212121212121212".into(),
+        server_name: "gateway.example.net".into(),
         now_unix: now,
         ca_epoch: 1,
-        ca_pq_fingerprint: "b09755924c6d9d10aa".into(),
+        ca_pq_fingerprint: "010203040506070809".into(),
         ca_transition_pending: false,
         gateway_identity_epoch: 1,
-        gateway_tls_fingerprint: "203008d9ec8d1ee5".into(),
-        gateway_pq_fingerprint: "e7a5faf2e538d1e5".into(),
+        gateway_tls_fingerprint: "0123456789abcdef".into(),
+        gateway_pq_fingerprint: "fedcba9876543210".into(),
         gateway_transition_pending: false,
-        astra_authority_url: "https://christophe-msi.tail1fc2ee.ts.net".into(),
+        astra_authority_url: "https://gateway.example.net".into(),
         issuer: Some(IssuerView {
             issuer_epoch: 1,
             not_after: now - (22 * 3_600 + 35 * 60),
             usable: false,
         }),
         peers: vec![
-            cert("PC_FIXE", "JYujqyV5xe61", ValidityPhase::Valid, 807),
+            cert("NODE-01", "rKpX/H+Txe61", ValidityPhase::Valid, 807),
             cert(
                 "recuperation-1",
-                "Y8fR741ZQERM",
+                "KEYBRAVO0002",
                 ValidityPhase::Expired,
                 -30,
             ),
-            cert("PC_FIXE", "cDKSBeCalPSZ", ValidityPhase::Valid, 795),
+            cert("NODE-01", "us1sFbbolPSZ", ValidityPhase::Valid, 795),
             cert("phone\x1b[2J", "abcdefgh1234", ValidityPhase::RenewalDue, 5),
         ],
     }
@@ -295,12 +295,12 @@ fn certificates_put_problems_first_and_tell_duplicates_apart() {
     );
     assert!(
         rows.iter()
-            .any(|row| row.contains("PC_FIXE") && row.contains("JYujqyV5")),
+            .any(|row| row.contains("NODE-01") && row.contains("rKpX/H+T")),
         "{raw}"
     );
     assert!(
         rows.iter()
-            .any(|row| row.contains("PC_FIXE") && row.contains("cDKSBeCa")),
+            .any(|row| row.contains("NODE-01") && row.contains("us1sFbbo")),
         "{raw}"
     );
 }
@@ -368,7 +368,7 @@ fn release_says_which_staged_releases_can_still_be_activated() {
     );
 }
 
-const JOURNAL: &str = "2026-10-07T20:20:45+02:00 christophe-MSI heliosd[53978]: 2026-10-07T18:20:45.012968Z  INFO helios_api::auth: admin command authenticated pair=local:uid=1000";
+const JOURNAL: &str = "2026-10-07T20:20:45+02:00 gateway-example heliosd[53978]: 2026-10-07T18:20:45.012968Z  INFO helios_api::auth: admin command authenticated pair=local:uid=1000";
 
 #[test]
 fn log_lines_keep_time_level_and_message_only() {
@@ -1024,7 +1024,7 @@ fn status_reports_tunnel_policy_and_negotiated_peer() {
     }
     assert!(
         text.lines()
-            .any(|line| line.contains("poste-windows") && line.contains("ML-KEM")),
+            .any(|line| line.contains("poste-exemple") && line.contains("ML-KEM")),
         "{text}"
     );
 }

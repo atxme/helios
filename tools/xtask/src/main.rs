@@ -1646,16 +1646,19 @@ fi"#,
     /// Keeping a single source for the flags is what stops that from
     /// happening again.
     #[test]
-    fn the_release_workflow_builds_orion_through_xtask() {
-        let workflow = std::fs::read_to_string(
-            workspace_root()
-                .unwrap()
-                .join(".github/workflows/release.yml"),
-        )
-        .expect("the release workflow must exist");
+    fn the_private_release_workflow_builds_orion_through_xtask() {
+        let root = workspace_root().unwrap();
+        let public_release = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
+            .expect("the public release workflow must exist");
+        let workflow = std::fs::read_to_string(root.join(".github/orion-signing.yml.example"))
+            .expect("the private signing workflow template must exist");
 
         assert!(
-            workflow.contains("cargo xtask orion-msi"),
+            !public_release.contains("self-hosted"),
+            "the public release must not select the signing station"
+        );
+        assert!(
+            workflow.contains("run: cargo +stable xtask orion-msi"),
             "the release job must build the installer through `xtask orion-msi`"
         );
         assert!(
@@ -1663,10 +1666,11 @@ fi"#,
             "the signing key must remain on the dedicated internal runner"
         );
         assert!(
-            !workflow.contains("cargo xtask orion-msi --unsigned"),
+            !workflow.contains("orion-msi --unsigned"),
             "the release must not publish an unsigned Orion installer"
         );
         for required in [
+            "github.event.repository.private",
             "Get-AuthenticodeSignature",
             "TimeStamperCertificate",
             "ORION_SIGNING_CERT_SHA1",

@@ -216,9 +216,14 @@ pub(super) struct TestDataPlane {
     /// When set, every write is acknowledged as a failure.
     pub(super) failing: Arc<Mutex<bool>>,
     pub(super) handshake: Arc<Mutex<Option<std::time::SystemTime>>>,
+    /// When set, every handshake observation is answered as a backend failure.
+    observation_failing: Arc<Mutex<bool>>,
     /// Optional deterministic pause after a numbered backend write has taken
     /// effect but before the handler receives its acknowledgement.
     write_gate: Arc<Mutex<Option<Arc<BackendWriteGate>>>>,
+    /// Optional deterministic pause before a numbered backend write takes
+    /// effect: the data plane still holds the previous PSK while it waits.
+    before_write_gate: Arc<Mutex<Option<Arc<BackendWriteGate>>>>,
     /// Fed from a counter rather than the wall clock: two calls to
     /// `SystemTime::now()` can return the same instant on a coarse clock,
     /// and "strictly newer" would then be false for a handshake that did
@@ -241,7 +246,7 @@ impl BackendWriteGate {
         })
     }
 
-    async fn pause_after_side_effect(&self) {
+    async fn hold(&self) {
         self.entered.add_permits(1);
         self.release
             .acquire()
@@ -297,6 +302,8 @@ impl TestDataPlane {
         let refuse = Arc::clone(&failing);
         let write_gate = Arc::new(Mutex::new(None::<Arc<BackendWriteGate>>));
         let paused_write_gate = Arc::clone(&write_gate);
+        let before_write_gate = Arc::new(Mutex::new(None::<Arc<BackendWriteGate>>));
+        let paused_before_write_gate = Arc::clone(&before_write_gate);
         tokio::spawn(async move {
             while let Some(request) = psk_rx.recv().await {
                 let aether::InstallPskRequest {
@@ -305,6 +312,11 @@ impl TestDataPlane {
                     psk,
                     reply,
                 } = request;
+                let upcoming_write = writes.lock().await.len() + 1;
+                let gate = paused_before_write_gate.lock().await.clone();
+                if let Some(gate) = gate.filter(|gate| gate.write_number == upcoming_write) {
+                    gate.hold().await;
+                }
                 let previous = if let Some(network) = &shared_network {
                     let mut network = network.write().await;
                     match network
@@ -332,7 +344,7 @@ impl TestDataPlane {
                 };
                 let gate = paused_write_gate.lock().await.clone();
                 if let Some(gate) = gate.filter(|gate| gate.write_number == write_number) {
-                    gate.pause_after_side_effect().await;
+                    gate.hold().await;
                 }
                 let answer = if *refuse.lock().await {
                     if let Some(network) = &shared_network {
@@ -355,10 +367,16 @@ impl TestDataPlane {
         });
         let (handshake_tx, mut handshake_rx) = mpsc::channel::<aether::ObserveHandshakeRequest>(8);
         let reported = Arc::clone(&handshake);
+        let observation_failing = Arc::new(Mutex::new(false));
+        let unreadable = Arc::clone(&observation_failing);
         tokio::spawn(async move {
             while let Some(request) = handshake_rx.recv().await {
-                let answer = *reported.lock().await;
-                let _ = request.reply.send(Ok(answer));
+                let answer = if *unreadable.lock().await {
+                    Err("data plane unreadable".to_string())
+                } else {
+                    Ok(*reported.lock().await)
+                };
+                let _ = request.reply.send(answer);
             }
         });
         (
@@ -366,7 +384,9 @@ impl TestDataPlane {
                 applied,
                 failing,
                 handshake,
+                observation_failing,
                 write_gate,
+                before_write_gate,
                 tick: Arc::new(Mutex::new(0)),
             },
             psk_tx,
@@ -382,6 +402,10 @@ impl TestDataPlane {
         *self.failing.lock().await = false;
     }
 
+    pub(super) async fn fail_observations(&self) {
+        *self.observation_failing.lock().await = true;
+    }
+
     /// Reports a handshake strictly newer than any reported before.
     pub(super) async fn handshake_happens(&self) {
         let mut tick = self.tick.lock().await;
@@ -392,6 +416,14 @@ impl TestDataPlane {
 
     pub(super) async fn writes(&self) -> Vec<Option<String>> {
         self.applied.lock().await.clone()
+    }
+
+    /// Pauses the data plane just before the numbered write takes effect,
+    /// so the test can act while the previous PSK is still installed.
+    pub(super) async fn pause_before_write(&self, write_number: usize) -> Arc<BackendWriteGate> {
+        let gate = BackendWriteGate::new(write_number);
+        *self.before_write_gate.lock().await = Some(gate.clone());
+        gate
     }
 
     pub(super) async fn pause_after_write(&self, write_number: usize) -> Arc<BackendWriteGate> {
@@ -447,7 +479,7 @@ pub(super) fn gateway_with(
             CLIENT_KEY.into(),
             SecretString::new(previous_psk),
         )])),
-        transactions: Mutex::new(TransactionState::default()),
+        transactions: Arc::new(Mutex::new(TransactionState::default())),
     };
     (handler, plane)
 }

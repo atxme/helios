@@ -150,6 +150,10 @@ impl VpnBackend for RefusingDownBackend {
         None
     }
 
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        Ok(None)
+    }
+
     fn adapter_is_up(&self) -> bool {
         true
     }
@@ -721,6 +725,10 @@ impl VpnBackend for EndpointRecorder {
         None
     }
 
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        Ok(None)
+    }
+
     fn adapter_is_up(&self) -> bool {
         false
     }
@@ -1043,6 +1051,49 @@ async fn nothing_is_renewed_before_the_threshold_or_without_a_tunnel() {
     );
 }
 
+/// AUD-08 D-36: at 100 % of a limit the gateway withdraws its slot. Orion
+/// kept the PSK in its receipt and went on retrying a renewal there was
+/// nothing left to renew, against §12.2 and §12.3.
+#[tokio::test]
+async fn at_one_hundred_percent_the_psk_is_erased_and_renewals_stop() {
+    let (dry, _backend, receipt) = mounted().await;
+    let ctrl = VpnController::new(dry.clone());
+    *ctrl.installed.lock().await = Some(receipt);
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    dry.set_transfer_bytes(Some(aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT));
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+    ctrl.poll_renewal(sink()).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    {
+        let installed = ctrl.installed.lock().await;
+        let receipt = installed
+            .as_ref()
+            .expect("the receipt still names the slot");
+        assert!(receipt.expired);
+        assert!(receipt.data_plane.preshared_key.is_none());
+        assert!(receipt.next_attempt.is_none());
+    }
+    assert!(!ctrl.renewing.load(Ordering::SeqCst));
+    assert!(dry.rekeyed_psks().is_empty());
+    assert_eq!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.contains("arrivé à échéance"))
+            .count(),
+        1
+    );
+    let error = ctrl
+        .renew_now(sink())
+        .await
+        .expect_err("an expired PSK has no slot left to renew");
+    assert!(error.to_string().contains("échéance"), "{error}");
+}
+
 /// A second request while a renewal waits for its handshake used to return
 /// `Ok` and do nothing: the screen said "requested" for a click that was
 /// swallowed, which reads as renewal being stuck after the first one.
@@ -1298,17 +1349,81 @@ async fn transient_identity_failures_use_the_bounded_negotiation_retries() {
 }
 
 #[tokio::test(start_paused = true, flavor = "current_thread")]
-async fn only_a_fresh_wireguard_handshake_confirms_negotiation() {
+async fn only_a_handshake_later_than_the_reference_confirms_negotiation() {
     let backend = Arc::new(DryRunBackend::default());
     let backend_trait: Arc<dyn VpnBackend> = backend.clone();
-    let prepared_at = tokio::time::Instant::now() - Duration::from_secs(2);
-
-    backend.set_handshake_age(Some(Duration::ZERO));
-    assert!(wait_for_new_handshake(&backend_trait, prepared_at, Duration::from_secs(2),).await);
 
     backend.set_handshake_age(Some(Duration::from_secs(10)));
-    assert!(!wait_for_new_handshake(&backend_trait, prepared_at, Duration::from_secs(2),).await);
+    let reference = backend_trait.last_handshake().await.unwrap();
+    assert!(
+        !wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await,
+        "the handshake the reference already holds proves nothing"
+    );
+
+    backend.set_handshake_age(Some(Duration::ZERO));
+    assert!(wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
 
     backend.set_handshake_age(None);
-    assert!(!wait_for_new_handshake(&backend_trait, prepared_at, Duration::from_secs(2),).await);
+    assert!(!wait_for_new_handshake(&backend_trait, None, Duration::from_secs(2)).await);
+}
+
+/// AUD-08 D-33: the proof compared the handshake age, read on the wall
+/// clock, with the time elapsed since the negotiation, read on a monotonic
+/// one. A handshake completed just before the pose then passed for the
+/// awaited one. Raw values make it the reference instead.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_recent_handshake_from_before_the_pose_does_not_confirm() {
+    let backend = Arc::new(DryRunBackend::default());
+    let backend_trait: Arc<dyn VpnBackend> = backend.clone();
+    backend.set_handshake_age(Some(Duration::ZERO));
+    let reference = backend_trait.last_handshake().await.unwrap();
+
+    assert!(!wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
+}
+
+/// A data plane that cannot be read proves nothing either way.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn an_unreadable_data_plane_never_confirms() {
+    let backend = Arc::new(DryRunBackend::default());
+    let backend_trait: Arc<dyn VpnBackend> = backend.clone();
+    backend.set_handshake_age(Some(Duration::ZERO));
+    backend.fail_handshake_reads();
+
+    assert!(!wait_for_new_handshake(&backend_trait, None, Duration::from_secs(2)).await);
+}
+
+/// AUD-08 D-53: a read error used to read as "no handshake", announcing a
+/// dead tunnel and spending the renegotiation budget of §12.5.
+#[tokio::test]
+async fn an_unreadable_data_plane_neither_renegotiates_nor_drops_the_tunnel() {
+    let backend = Arc::new(DryRunBackend::default());
+    let ctrl = VpnController::new(backend.clone());
+    stalled_with_receipt(&ctrl, &backend).await;
+    backend.fail_handshake_reads();
+    let (sink, lines) = logging_sink();
+
+    ctrl.poll_handshake(sink).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Up);
+    assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), 0);
+    assert!(lines
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|line| line.contains("lecture du handshake WireGuard impossible")));
+}
+
+/// AUD-08 D-38: every failed attempt was logged as "the gateway restored its
+/// previous slot". Once the confirmation has left, the gateway may have
+/// committed instead (§11.5), and the log must not say otherwise.
+#[test]
+fn only_a_failure_before_the_confirmation_claims_the_gateway_kept_its_slot() {
+    let before = anyhow::anyhow!("no WireGuard handshake");
+    assert!(gateway_slot_after(&before).contains("garde son slot précédent"));
+
+    let after = anyhow::anyhow!("commit lost").context(ConfirmationSent);
+    let said = gateway_slot_after(&after);
+    assert!(!said.contains("garde son slot précédent"), "{said}");
+    assert!(said.contains("a pu valider"), "{said}");
+    assert!(format!("{after:#}").contains("commit lost"));
 }

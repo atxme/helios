@@ -28,6 +28,7 @@ ASTRA_RUST = re.compile(r"^FROM rust:(\d+\.\d+(?:\.\d+)?)-", re.MULTILINE)
 CARGO_RUST = re.compile(r'^rust-version\s*=\s*"([^"]+)"', re.MULTILINE)
 SETUP_RUST = re.compile(r'^RUST_MIN="([^"]+)"', re.MULTILINE)
 WORKFLOW_RUST = re.compile(r"dtolnay/rust-toolchain@(\d+\.\d+\.\d+)\b")
+WORKFLOW_RUST_INPUT = re.compile(r"^\s*toolchain:\s*[\x27\x22]?(\d+\.\d+\.\d+)\b", re.MULTILINE)
 WORKFLOW_NODE = re.compile(r"^\s*node-version:\s*['\"]?([0-9][^'\"\s]*)", re.MULTILINE)
 
 
@@ -71,7 +72,7 @@ def collect_pins(root):
     for workflow in workflows:
         name = workflow.relative_to(root).as_posix()
         text = _read(workflow)
-        for version in WORKFLOW_RUST.findall(text):
+        for version in WORKFLOW_RUST.findall(text) + WORKFLOW_RUST_INPUT.findall(text):
             pins[RUST].append((name, version))
         for version in WORKFLOW_NODE.findall(text):
             pins[NODE].append((name, version))

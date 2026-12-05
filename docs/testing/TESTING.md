@@ -111,6 +111,41 @@ Les rapports navigables sont écrits dans
 `target/coverage/workspace.json`, ce qui permet de comparer deux campagnes sans
 dépendre d’un répertoire temporaire.
 
+### Couverture de bout en bout d’Orion
+
+```sh
+bash scripts/coverage.sh --e2e
+```
+
+Les tests unitaires ne montent jamais de vrai tunnel. Cette mesure compile
+`orion --headless` instrumenté et joue avec lui :
+
+- **une session simulée** (`--dry-run`), sans privilège ni réseau ;
+- **une session réelle** contre la passerelle, si `ORION_HEADLESS_VAULT_DIR`,
+  `ORION_HEADLESS_VAULT_KEY` et `ORION_HEADLESS_PROFILE` sont posées : mêmes
+  prérequis que la catégorie `orion` de `target_campaign.py` (coffre enrôlé
+  par `scripts/orion_headless_enroll.py`, règle sudoers `setcap`). Elle
+  connecte le tunnel, renouvelle le PSK puis déconnecte.
+
+Il suffit de poser une ou deux de ces trois variables pour que la mesure
+s’arrête : la session réelle était voulue, elle n’est pas sautée en silence.
+
+Les tests unitaires de `orion-core`, `orion-engine` et `orion` passent ensuite
+sous la même instrumentation. Le résultat est écrit dans
+`target/coverage/e2e/` :
+
+- `unit.json`, `e2e.json`, `merged.json` : chaque source seule, puis les deux ;
+- `html/html/index.html` : le rapport fusionné ;
+- `summary.txt` : la couverture par crate, puis les fichiers que seules les
+  sessions atteignent.
+
+Les crates `aether*` y figurent par ce qu’Orion en exerce : leurs propres
+tests ne sont pas joués. Sous WSL, la MTU d’`eth0` démarre à 1280. Il faut la
+porter à 1500 (`sudo ip link set eth0 mtu 1500`) avant la session réelle,
+sinon le renouvellement reste sans réponse (QUIC ne passe pas dans le tunnel).
+Le binaire muni de la capacité est une copie posée au seul chemin que la
+règle sudoers autorise ; elle est retirée en fin de mesure.
+
 ### Audit Rust local et comparaison
 
 Les contrôles complémentaires sont locaux : aucun job ni temps de campagne
@@ -939,12 +974,19 @@ python3 scripts/target_campaign.py --pare-feu --json rapport.json
 ```
 
 Les catégories sont `preflight`, `synchro`, `unite`, `build`, `campagne`,
-`mise-a-jour`, `tpm`, `tunnel` et `pare-feu`. Pour rejouer la mise à jour depuis
-la branche distante courante :
+`mise-a-jour`, `tpm`, `tunnel`, `pare-feu` et `orion` (sur demande, voir plus bas). Pour rejouer la
+mise à jour depuis la branche distante courante :
 
 ```sh
 python3 scripts/target_campaign.py --only synchro --only mise-a-jour
 ```
+
+La feature doit donc avoir été commitée et poussée avant cette commande ; la
+campagne refuse une révision cible dont `helios-publisher` ne connaît pas
+`binary-release`. La catégorie exerce le refus d’un manifeste altéré, le
+transfert JSON borné, le SHA-256 et l’autorisation d’activation sur un daemon
+cible isolé. Un scénario que l'environnement ne permet pas de trancher est
+rapporté « hors portée », jamais « réussi ».
 
 ### Ce que la cible a permis d'établir
 
@@ -973,24 +1015,196 @@ Deux pièges de terrain méritent d'être connus, car leurs symptômes égarent 
   avec les seules capacités réseau, il s'arrête sur `EPERM` *après* avoir monté
   l'interface. La campagne passe `HELIOS_READY_PATH`, prévu pour ce cas.
 
-### Limite connue : le slot PSK côté client
+### Orion headless : le slot PSK côté client
 
-La campagne vérifie le slot PSK de la gateway, pas celui du client. `helios`
-emprunte le **protocole** d'Orion (`orion_core::provision`), pas son
-**adaptateur** : seul ce dernier écrit le PSK dans l'interface cliente. Le
-client monté par la campagne l'est par `wg set`, et rien ne l'y renseigne.
+La campagne vérifie le slot PSK de la gateway **et** celui du client. Le client
+est un Orion réel, lancé en local sur la machine de dev avec `orion --headless` :
+il sert le canal du moteur sur stdin et stdout, sans fenêtre. Le binaire est une
+build de test (feature `headless`, Linux seulement) ; il n'est jamais livré
+(ADR-006, amendement du 1er décembre 2026).
 
-Ce qui débloquerait la vérification : un mode headless d'Orion, ou une
-sous-commande `helios` qui applique le profil reçu au lieu de se limiter à
-l'inspecter. En attendant, le scénario le déclare hors de portée plutôt que de
-le compter comme réussi.
+Statut : fusionné dans `main` (Orion 7.3.0). **Validation sur
+cible à faire** : rien de ce qui suit n'a encore été joué contre la gateway
+réelle.
 
-La feature doit donc avoir été commitée et poussée avant cette commande ; la
-campagne refuse une révision cible dont `helios-publisher` ne connaît pas
-`binary-release`. La catégorie exerce le refus d’un manifeste altéré, le
-transfert JSON borné, le SHA-256 et l’autorisation d’activation sur un daemon
-cible isolé. Un scénario que l'environnement ne permet pas de trancher est
-rapporté « hors portée », jamais « réussi ».
+**Préparation unique**, faite une fois : le coffre persiste d'une campagne à
+l'autre, pour que l'identité enrôlée ne soit demandée qu'une fois.
+
+1. Un pair d'essai dédié dans le `network.toml` de la gateway déployée, avec sa
+   propre clé WireGuard. Aucune fenêtre Orion ne l'utilise, donc deux clients
+   ne se disputent pas le même slot. *(à confirmer sur cible)*
+2. Enrôler le poste de test :
+
+   ```sh
+   python3 scripts/orion_headless_enroll.py \
+     --orion <binaire orion compilé avec --features headless> \
+     --vault-dir ~/.local/share/helios-orion-essai \
+     --vault-key ~/.local/share/helios-orion-essai.key \
+     --invitation-fichier invitation.txt \
+     --ca-fingerprint <empreinte CA confirmée> --name poste-essai
+   ```
+
+   Le script crée le dossier du coffre (0700) et le fichier de clé (32 octets
+   bruts, 0600) s'ils manquent ; il ne remplace jamais une clé existante, et
+   Orion, lui, ne crée jamais de clé. Il lance Orion avec
+   `--dry-run` : pas de WireGuard, pas de `setcap`, pas de sudo. Il écrit la
+   demande `demande.helios-request` dans le dossier du coffre et attend le
+   document signé. L'invitation vient de l'onglet Astra de l'Orion Windows
+   (« Inviter un poste »). L'opérateur signe la demande dans l'Orion Windows,
+   avec sa clé FIDO2 : c'est le **seul toucher**, une fois. Le script importe
+   alors le document (`--signed`, ou une invite) et affiche le nom du profil à
+   exporter dans `ORION_HEADLESS_PROFILE`.
+
+**Variables de la catégorie `orion`**
+
+| Variable | Rôle |
+| --- | --- |
+| `ORION_HEADLESS_VAULT_DIR` | dossier du coffre persistant (requise) |
+| `ORION_HEADLESS_VAULT_KEY` | fichier de clé de 32 octets, mode 0600 (requise) |
+| `ORION_HEADLESS_PROFILE` | nom du profil importé à l'enrôlement (requise) |
+| `ORION_HEADLESS_GATEWAY_IFACE` | interface WireGuard de la gateway déployée ; `helios0` par défaut |
+
+Sans l'une des trois variables requises, le scénario est « hors portée » et
+nomme celle qui manque.
+
+**Règle sudo locale.** La règle de `--bootstrap` vise la cible, pas ce poste :
+elle ne couvre ni Orion ni le `wg` local. La catégorie `orion` pose
+`setcap cap_net_admin+ep` sur le binaire d'essai avant chaque exécution (une
+recompilation retire la capacité) et lit le slot client par `wg show orion0`.
+Ces deux commandes exigent une règle NOPASSWD locale, à poser une fois depuis un
+terminal :
+
+```sh
+echo "$(id -un) ALL=(root) NOPASSWD: $(command -v setcap) cap_net_admin+ep <binaire>, $(command -v wg)" \
+  | sudo tee /etc/sudoers.d/helios-orion-tests && sudo chmod 0440 /etc/sudoers.d/helios-orion-tests
+```
+
+`<binaire>` est le chemin de `orion` dans le dossier cible de cargo, à écrire
+mot pour mot comme la campagne le passe à `setcap`. Quand sudo refuse, le
+scénario affiche la ligne exacte à poser, avec ce chemin, et se déclare hors
+portée.
+
+`NOPASSWD` sur `wg`, combiné à `setcap` sur un binaire placé dans un dossier cible
+accessible en écriture par l'utilisateur, donne à cet utilisateur `CAP_NET_ADMIN`
+pour du code arbitraire : machine d'essai seulement.
+
+**Lancer.** La catégorie `orion` n'est pas jouée sans `--only` :
+
+```sh
+python3 scripts/target_campaign.py --only orion
+```
+
+Le scénario « PSK réellement posé dans le slot WireGuard, client Orion et
+gateway » :
+
+1. build `orion --features headless,wireguard` en debug (une build release exige le trousseau éditeur de production), puis `setcap` ;
+2. Orion headless avec le coffre persistant et le backend réel : `select_profile`,
+   `connect`, attente de l'état `up` puis de l'événement `protection` dans 60 s.
+   Un PSK autre que `ml_kem` (`static`, `none`) est un **échec** ;
+3. empreintes SHA-256 des PSK des deux slots : côté client (`wg show orion0
+   preshared-keys`), côté gateway (en SSH, `wg show <interface>
+   preshared-keys`). Elles doivent être renseignées et égales. Aucun PSK n'est
+   affiché ni journalisé ;
+4. `renew_psk`, puis attente de `renewal` avec `in_flight: false` dans 120 s ;
+   les deux empreintes doivent avoir changé et rester égales ;
+5. `disconnect`, puis vérification que `orion0` a disparu, et fermeture de la
+   session : code de sortie 0.
+
+Verdicts : « hors portée » quand une variable ou la règle sudo manque ; « échec »
+si le tunnel ne monte pas dans le délai, si la protection n'est pas `ml_kem`, si
+un slot est vide ou diffère, si le renouvellement ne se termine pas, ou si
+l'arrêt échoue.
+
+**Journal et coffre.** Le journal est `<dossier du coffre>/orion.log`, ou le
+fichier donné par `--log` ; stdout ne porte que des trames. Un coffre éphémère
+(sans `--vault-dir`) s'efface à la sortie avec son journal : sans `--log`, le
+journal disparaît avec lui. À chaque démarrage,
+un `WARN` écrit dans ce journal : « COFFRE DE TEST : aucune protection des
+secrets ; machine d'essai seulement », suivi du chemin du coffre persistant. La
+clé du coffre persistant est sur le même disque que lui.
+
+**Codes de sortie de `orion --headless`.** `0` : fin normale (fin de stdin,
+`Disconnect`, `SIGTERM` ou `SIGINT`). `2` : arguments illisibles, jeton
+`ORION_HEADLESS_TOKEN` absent ou mal formé, ou mode absent de la build. `70` :
+échec au démarrage, avant la session (coffre, journal, backend). `71` : session
+rompue (premier message refusé, trame illisible ou trop grande, client qui ne lit
+plus les événements critiques). L'identité de test est
+une vraie identité du domaine : elle se révoque comme une autre (spec §6).
+
+**DNS, à confirmer sur cible.** Reste à savoir si l'application des DNS par
+l'adaptateur Linux (`WGApi`, `DnsCheck`) suffit avec `CAP_NET_ADMIN` seul. Le
+scénario du slot PSK ne l'évalue pas ; un échec de l'événement `dns` le dira
+(spec `docs/superpowers/specs/2026-12-01-orion-headless-design.md`, §5.1).
+
+**Client Python pour une campagne ad hoc.** `scripts/orion_headless.py` n'a que
+la bibliothèque standard :
+
+```python
+import sys
+sys.path.insert(0, "scripts")
+from orion_headless import OrionHeadless
+
+with OrionHeadless("<binaire orion>", dry_run=True) as orion:
+    orion.call({"command": "get_state"})
+    orion.wait_event(lambda e: e.get("type") == "state_changed")
+```
+
+`dry_run=True` passe `--dry-run` : backend simulé, sans WireGuard, sans
+capacité ni sudo. Une session `dry_run` ne prouve rien du plan de données. Sans
+ce drapeau, le binaire doit avoir la feature `wireguard`. `vault_dir` et
+`vault_key` ouvrent le coffre persistant. Une erreur du moteur lève
+`EngineError` ; une réponse ou un événement absent lève `TimeoutError`.
+
+**Régression.** `scripts/regression.sh` construit `orion --features headless` en
+debug, puis joue `scripts/tests/test_orion_headless.py` contre ce binaire réel,
+en `--dry-run`, et `scripts/tests/test_target_campaign_orion.py`. Aucun
+WireGuard ni privilège n'y est nécessaire.
+
+### Orion sous Windows : qualification du moteur
+
+La catégorie `orion-windows` qualifie le moteur Orion réel du poste Windows
+contre la gateway déployée. Elle se lance depuis WSL : la campagne compile Orion
+dans le clone Windows, pilote `orion.exe --headless` (le relais lance le moteur
+élevé à travers l'UAC) et vérifie le PSK sur la gateway.
+
+**Prérequis.**
+- `ORION_WINDOWS_REPO` : clone Windows d'Helios, chemin `/mnt/c/…`, au même
+  commit que le dépôt WSL qui lance la campagne, sans modification suivie ;
+- `ORION_WINDOWS_PROFILE` : profil enrôlé dans le coffre de l'Orion quotidien ;
+  ses routes autorisées se limitent à `100.64.0.1/32` (plus les résolveurs DNS
+  du profil, en `/32`) : un tunnel complet capte aussi le chemin SSH de la
+  campagne vers la gateway (Tailscale, par exemple) et la campagne perd la
+  gateway en cours de route ;
+- sur la gateway, la règle sudo d'essai autorise `wg show <iface>
+  preshared-keys`, `allowed-ips` et `latest-handshakes`, en lecture seule ;
+- l'Orion quotidien est fermé (la campagne refuse de jouer sinon) ;
+- l'utilisateur est présent pour accorder l'élévation UAC au démarrage.
+
+**Lancer.** Catégorie sur demande, jamais jouée sans `--only` :
+
+```sh
+python3 scripts/target_campaign.py --only orion-windows
+```
+
+Le scénario prouve que le tunnel monte, que la protection est `ml_kem`, que
+le pair du profil a un PSK posé sur la gateway, que le renouvellement change
+ce PSK, qu'une poignée de main du pair suit ce renouvellement, et que l'API
+répond à travers le tunnel. Il ne lit jamais de PSK : seules des empreintes
+(12 caractères hexadécimaux) sortent. Un code de sortie 70 signale un UAC refusé
+ou un autre Orion déjà lancé. Après l'arrêt, aucun `orion.exe` ne doit subsister.
+
+**Couverture de bout en bout du moteur Windows.** Même poste, mêmes prérequis,
+plus `cargo-llvm-cov` et `llvm-tools-preview` dans la chaîne Windows
+(`cargo install cargo-llvm-cov --locked`). Une session réelle, avec l'UAC :
+
+```sh
+python3 scripts/orion_windows_coverage.py --repo /mnt/c/Users/<vous>/helios-qualif \
+  --profile poste-essai-windows --output-dir ~/tmp/cov-win
+```
+
+Produit `e2e.json`, `unit.json`, `merged.json`, `html/` et `summary.txt` dans
+le dossier de sortie. Le dépôt Windows doit être au commit du dépôt WSL, sans
+modification suivie. Aucun jeton n'est affiché.
 
 ### Survie de la session SSH
 
@@ -1024,10 +1238,12 @@ autre que celle du tunnel, loopback compris — « en tête de chaîne, avant m�
 le loopback » (`ruleset.rs`). La gateway ne peut donc pas se provisionner
 elle-même, et c'est l'invariant recherché, pas une gêne à contourner.
 
-Le scénario est déclaré « hors portée » plutôt que mis en échec : un échec
-laisserait croire à une régression du PSK alors que rien n'aurait été éprouvé.
-Ce qui le débloquerait : un second hôte monté en client WireGuard, d'où jouer
-la recette en deux machines décrite plus haut.
+Dans la catégorie `tunnel`, le scénario ne vérifie que le slot de la gateway : il
+renvoie OK avec la note « slot client non renseigné », sans déclarer le slot
+client établi, pour ne pas laisser croire à une régression du PSK alors que rien
+n'aurait été éprouvé de ce côté. La catégorie `orion` joue ce client : le poste de dev
+monte un Orion headless sur la gateway déployée (voir « Orion headless »), à
+confirmer sur cible.
 
 Ce que la campagne établit malgré tout sur le plan de données réel : interface
 WireGuard adressée par le noyau, pair déclaré et visible dans `wg show`, table
@@ -1121,15 +1337,15 @@ Une sortie qui affiche `ct state established` seul signifie que le binaire
 installé est antérieur au correctif — la traduction Netlink est le seul endroit
 où l'écart se voit.
 
-Vérification Meshnet sur cible, avec l'adresse du pair déclarée dans
-`network.toml` :
+Vérification Meshnet sur cible. Affecter à `MESHNET_PEER_IP` l’adresse
+du pair déclarée dans `network.toml`, sans le suffixe `/32`.
 
 ```sh
 sudo nft list chain inet helios output | grep -E 'e1f1|nordlynx'
 sudo nft list chain inet helios input | grep nordlynx
 sudo nft list chain inet helios forward | grep nordlynx
 sudo wg show nordlynx
-ping -c 3 100.70.36.212
+ping -c 3 "$MESHNET_PEER_IP"
 ```
 
 Le ruleset doit montrer la marque seulement sur le WAN, la destination du pair
@@ -1146,16 +1362,16 @@ Vérification d'un service local (`[[local_services]]`) sur cible, avec
 l'exemple de `config/network.toml` :
 
 ```sh
-sudo nft list table inet helios | grep vault0
+sudo nft list table inet helios | grep svc-demo0
 sudo nft list table inet nordvpn
-ip route get 10.88.7.18
-curl -kv --max-time 5 https://10.88.7.18:9443/
+ip route get 10.55.42.3
+curl -kv --max-time 5 https://10.55.42.3:9443/
 ```
 
 La première commande doit montrer une règle, en `output` seulement. Comparer la
 table complète avant et après : aucune autre ligne ne change. La deuxième n'est
 pas rendue par Helios, mais une chaîne de base NordVPN peut aussi jeter le
-paquet. Vérifier enfin, depuis le conteneur, que `10.88.7.17`, Astra, le LAN et
+paquet. Vérifier enfin, depuis le conteneur, que `10.55.42.2`, Astra, le LAN et
 Internet sont injoignables, puis que retirer la section referme l'ouverture sans
 redémarrage. Le rendu, la traduction Netlink et les refus sont automatisés ; la
 joignabilité réelle exige la gateway.

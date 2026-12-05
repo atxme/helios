@@ -22,7 +22,7 @@ const created: VaultOverview = {
   max_slots: 8,
   domain: {
     trust_domain_id: 'td',
-    rp_id: 'gw.tail.ts.net',
+    rp_id: 'gateway.example.net',
     ca_pq_fingerprint: 'abcd 1234 ef56',
     ca_epoch: 1,
     ca_tls_epoch: null,
@@ -31,7 +31,7 @@ const created: VaultOverview = {
     gateway_wg_public_key: null,
     astra_service_public_key: null,
     astra_service_key_epoch: null,
-    astra_authority_url: 'https://gw.tail.ts.net',
+    astra_authority_url: 'https://gateway.example.net',
   },
 }
 

@@ -175,6 +175,30 @@ export interface FirewallRules {
   dry_run: boolean
 }
 
+/**
+ * The network configuration as the console reads it back (`GET /api/network`):
+ * the interfaces, the listen port, and what the pairs are given.
+ */
+export interface NetworkConfigView {
+  wan_ifaces: string[]
+  wg_iface: string
+  wg_listen_port: number
+  allow_client_internet: boolean
+  /** `null`: the gateway pushes the DNS4EU default. */
+  client_dns: string[] | null
+}
+
+/**
+ * The public key-negotiation material an Orion profile pins
+ * (`GET /api/key-negotiation`). Nothing here is secret.
+ */
+export interface KeyNegotiationView {
+  port: number | null
+  server_name: string
+  pq_certificate_sha256: string
+  wireguard_public_key: string
+}
+
 export interface CommandResponse {
   ok: boolean
   error?: string

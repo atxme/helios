@@ -41,12 +41,12 @@ const overview: VaultOverview = {
 
 const readyDomain = {
   trust_domain_id: 'td',
-  rp_id: 'gw.tail.ts.net',
+  rp_id: 'gateway.example.net',
   ca_pq_fingerprint: 'ff',
   ca_epoch: 1,
   ca_tls_epoch: 1,
   ca_tls_present: true,
-  server_name: 'gw.tail.ts.net',
+  server_name: 'gateway.example.net',
   gateway_wg_public_key: 'KEY',
 }
 
@@ -67,7 +67,7 @@ beforeEach(() => {
     picker_available: true,
     error: null,
   })
-  api.operatorDomainDefaults.mockResolvedValue({ rp_id: 'gw.tail.ts.net' })
+  api.operatorDomainDefaults.mockResolvedValue({ rp_id: 'gateway.example.net' })
   api.onEvent.mockResolvedValue(() => {})
 })
 afterEach(cleanup)
@@ -179,7 +179,7 @@ describe('VaultPanel', () => {
     const onCeremony = vi.fn()
     render(<VaultPanel onCeremony={onCeremony} />)
     const rp = (await screen.findByLabelText('Nom du domaine (RP ID)')) as HTMLInputElement
-    await waitFor(() => expect(rp.value).toBe('gw.tail.ts.net'))
+    await waitFor(() => expect(rp.value).toBe('gateway.example.net'))
     expect(screen.getByText(/Ce nom ne se change plus\. Prenez le nom Tailscale/)).toBeTruthy()
     expect((screen.getByLabelText('Clé principale') as HTMLInputElement).value).toBe('Clé principale')
     expect((screen.getByLabelText('Clé de récupération') as HTMLInputElement).value).toBe(
@@ -190,8 +190,8 @@ describe('VaultPanel', () => {
     await waitFor(() => expect(onCeremony).toHaveBeenCalledWith(status))
     expect(api.beginVaultCeremony).toHaveBeenCalledWith({
       gesture: 'create_domain',
-      rp_id: 'gw.tail.ts.net',
-      authority_url: 'https://gw.tail.ts.net',
+      rp_id: 'gateway.example.net',
+      authority_url: 'https://gateway.example.net',
       first_label: 'Clé principale',
       second_label: 'Clé de récupération',
     })

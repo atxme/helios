@@ -455,6 +455,73 @@ fn a_client_tls_ca_rotation_is_accepted_from_its_activation() {
     assert_eq!(fixture.registry.state().client_tls_anchors(2_000).len(), 2);
 }
 
+/// Installed at `activation_at + 1` the successor is acceptable at once and is
+/// persisted; a restart finds it in place, and the promotion still waits for
+/// `not_after`.
+#[test]
+fn a_late_client_tls_ca_transition_is_persisted() {
+    let mut fixture = fixture();
+    let active = fixture
+        .registry
+        .state()
+        .client_tls_ca
+        .active_client_tls_ca_certificate
+        .fingerprint();
+    let transition = client_tls_ca_transition(&fixture, 1, active, window());
+
+    fixture
+        .registry
+        .install_client_tls_ca_transition(&transition, 2_500)
+        .expect("late install");
+    assert_eq!(fixture.registry.state().client_tls_anchors(2_500).len(), 2);
+
+    let reopened = CertificateRegistry::load(&fixture.registry.path)
+        .expect("load")
+        .expect("registry on disk");
+    assert!(reopened
+        .state()
+        .client_tls_ca
+        .next_client_tls_ca_certificate
+        .is_some());
+    assert_eq!(reopened.state().client_tls_anchors(2_999).len(), 2);
+}
+
+/// At `not_after` a client TLS rotation has retired: nothing is installed and
+/// the registry file keeps its exact bytes.
+#[test]
+fn a_client_tls_ca_transition_past_not_after_writes_nothing() {
+    let mut fixture = fixture();
+    let active = fixture
+        .registry
+        .state()
+        .client_tls_ca
+        .active_client_tls_ca_certificate
+        .fingerprint();
+    let transition = client_tls_ca_transition(&fixture, 1, active, window());
+    let before = std::fs::read(&fixture.registry.path).expect("registry bytes");
+
+    let error = fixture
+        .registry
+        .install_client_tls_ca_transition(&transition, 3_000)
+        .expect_err("a retired rotation is refused");
+    assert!(matches!(
+        error,
+        RegistryError::Certificate(CertificateError::IllegalStateTransition(
+            "TLS CA rotation retires in the past"
+        ))
+    ));
+    assert_eq!(
+        std::fs::read(&fixture.registry.path).expect("registry bytes"),
+        before
+    );
+    assert!(fixture
+        .registry
+        .state()
+        .client_tls_ca
+        .next_client_tls_ca_certificate
+        .is_none());
+}
+
 /// At `not_after` the outgoing anchor is gone, on the same write that
 /// promotes the peers: a sweep that moved one without the other would keep
 /// accepting a chain the domain retired.

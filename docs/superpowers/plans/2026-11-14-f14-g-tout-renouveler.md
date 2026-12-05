@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `/home/christophe/helios-wt/f14-g`, branche `feat/f14-g-tout-renouveler` ; jamais `~/helios`.
+- Worktree `$HOME/helios-wt/f14-g`, branche `feat/f14-g-tout-renouveler` ; jamais `~/helios`.
 - Construire uniquement par `scripts/wsl-cargo`, avec `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2` ; jamais `CARGO_TARGET_DIR`, `HELIOS_WSL_BUILD_OVER_BUDGET`, `clean-wsl-targets`. Erreur « champ inexistant » contredite par la source : `touch` les sources du crate (cache partagé).
 - Vitest : `cd apps/orion && npx vitest run <fichier>` ; types : `npx tsc --noEmit`.
 - Code, commentaires, journaux en anglais ; phrases de l'écran et `docs/` en français, courtes, qui nomment la cause.

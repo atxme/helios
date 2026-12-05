@@ -71,12 +71,13 @@ qui peut invalider une conception, ensuite ce qui valide du code existant.
 | V6 | Certificats §14.2 : TPM, FIDO2 réel, cérémonie `GetAssertion` unique | ROTATION-CERTIFICATS §12.5, §14.2 | **Non** : matériel requis (TPM, clé FIDO2) |
 | V7 | Fenêtre de mise à jour TPM réelle, billets de rescellement | ADR-007, TESTING.md | **Non** : matériel requis (TPM) |
 
-Outillage qui débloque plusieurs lignes (TESTING.md, « Limite connue : le slot
+Outillage qui débloque plusieurs lignes (TESTING.md, « Orion headless : le slot
 PSK côté client ») :
 
 - **mode headless d'Orion**, ou sous-commande `helios` qui *applique* un profil
   reçu au lieu de l'inspecter : **Oui**, c'est du code. Permet de vérifier le
-  slot PSK client en campagne automatisée ;
+  slot PSK client en campagne automatisée. **Fusionné dans `main` le 3 décembre 2026
+  (Helios 6.3.0, Orion 7.3.0)** ; validation sur cible à faire ;
 - **second hôte client WireGuard** : **Non**, matériel requis ;
 - **cible à console série pilotable** : **Non**, matériel requis.
 
@@ -148,7 +149,7 @@ dans `RENOUVELLEMENT-CERTIFICATS.md`, « Limites connues des rotations dans Orio
 
 | # | Suivi | Source | Faisable ici ? |
 | --- | --- | --- | --- |
-| F14-a | **Réparer un délai d'installation dépassé** : après `activation_at`, la gateway refuse la transition et le coffre ne peut plus en signer une autre (la clé sortante n'y est plus). Orion affiche « Délai dépassé » et « Intervention manuelle requise », sans réparation | spec 5b §5.4 | Code : **oui** (conception à faire) ; validation : **non** (cible) |
+| F14-a | **Installer une rotation en retard** : la gateway installe une transition déjà signée jusqu'à `not_after` exclu, sans clé ; Orion reprend seul à la montée du tunnel. Passé `not_after`, « Délai dépassé le … » et « Intervention manuelle requise » restent, sans réparation (promotion sans recouvrement non étudiée). Une CA TLS installée en retard demande un redémarrage de `heliosd`. **Fusionné dans `main` le 1er décembre 2026 (Helios 6.2.0, Orion 7.2.0)** ; conception `docs/superpowers/specs/2026-11-24-f14-a-installation-tardive-design.md` | spec 5b §5.4 | Code : **oui** ; validation : **non** (cible, recette « R. F14-a ») |
 | F14-b | **Révocation d'urgence entre `Applied` et `not_after`** (37 jours au plus par défaut) : la clé sortante a quitté le coffre alors qu'Astra vérifie encore sous elle. **Levé au lot 5c** (conception du 8 novembre 2026, §5.4) : le coffre garde la clé `CA-PQ` sortante jusqu'à « Terminer la rotation CA-PQ », la révocation se signe sous le document sortant servi par Astra, test de bout en bout `crates/astra/src/door/tests/overlap_revocation.rs`. Restent : une rotation antérieure au lot ne garde pas sa clé, et la dernière heure avant `not_after` ne permet pas de signer ; dans les deux cas, « Révocation possible après le … » (RENOUVELLEMENT-CERTIFICATS, « Limites connues ») ; une rotation dont l'ancre n'est pas détenue par le coffre donne « Astra vérifie sous une ancre que ce coffre ne détient pas » | spec 5b, amendement du 7 novembre 2026 ; spec 5c §5.4 | Code : **oui** ; validation : **non** (cible) |
 | F14-c | **Campagnes de parc sans signature de CA** : garder l'ancien document de credentials pour les approbations pendant un recouvrement CA-PQ rétablirait « Renouveler les postes ». **Décision prise le 8 novembre 2026** : « Renouveler les postes » reste bloqué pendant un recouvrement CA-PQ ; « Remplacer la CA-PQ » avertit des postes qui expirent pendant le changement (spec 5c §2, §5.5, §5.6) | spec 5b, amendement du 7 novembre 2026 | Décision prise ; rien à faire ici |
 | F14-d | **Dialogue de clé de la plateforme qui ne revient jamais** : aucune borne sur les ouvertures gardées en mémoire, seul un redémarrage d'Orion y met fin (`pCancellationId` nul dans `webauthn.rs`, lectures HID sans délai). Un GUID d'annulation fermerait le cas sous Windows | spec 5b, amendement du 7 novembre 2026 | Code : **oui** ; validation : **non** (Windows) |
@@ -206,7 +207,7 @@ de générations ou de délégation :
 
 ```text
 Faisable maintenant (sans matériel)
-  outillage headless Orion · T2 · T4 compilation · T5 · T6 mesure
+  outillage headless Orion (fusionné, Orion 7.3.0 ; validation sur cible à faire) · T2 · T4 compilation · T5 · T6 mesure
   D1, D6 à D8 arbitrages (D5 tranché le 21 novembre 2026)
   F14 Orion seul binaire client (enrôlement v5 d'abord), après F11
   F15 reproductible : fusionné le 24 novembre 2026, `reproducible.yml` vert

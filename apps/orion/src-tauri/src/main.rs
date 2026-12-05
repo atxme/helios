@@ -13,7 +13,10 @@
 //!
 //! Start-up, in order:
 //! 1. `--engine` is the elevated engine's mode: dispatched before anything
-//!    else, and it never returns to the window path.
+//!    else, and it never returns to the window path. `--headless` (the
+//!    `headless` feature, Linux or Windows debug builds) is dispatched the same
+//!    way, before the logger and the development server: it serves the engine
+//!    on stdin and stdout, no window.
 //! 2. The single-instance plugin is registered first, so a second launch hands
 //!    its profile over and leaves, without a UAC prompt.
 //! 3. Off Windows the engine opens in this process. On Windows the UI runs at
@@ -22,6 +25,19 @@
 //! 4. `setup` manages the [`AppState`] and only then builds the window. The
 //!    configuration does not create it (`"create": false`), so it does not
 //!    exist before `setup`, and it appears once the engine has answered.
+
+/// The headless test mode never ships: it is refused for Windows release builds.
+///
+/// Debug builds are not refused: the Windows CI job runs clippy and tests with
+/// `--all-features`, and that must compile. A Windows debug build with the
+/// feature carries the relay (`headless_relay`): `--headless` starts the
+/// elevated engine as the window does and copies its channel over stdin and
+/// stdout. The release guard keeps the MSI (`ORION_FEATURES = "wireguard"`)
+/// out of reach.
+#[cfg(all(target_os = "windows", feature = "headless", not(debug_assertions)))]
+compile_error!(
+    "The headless test mode (feature `headless`) is Linux only and must not be built for Windows."
+);
 
 /// Windows is the target platform: nothing is simulated there.
 ///
@@ -68,6 +84,18 @@ use orion_engine::EngineCommand;
 #[cfg(target_os = "windows")]
 use tauri::WindowEvent;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+/// Headless mode: the engine channel on stdin and stdout, for test campaigns.
+#[cfg(all(feature = "headless", not(windows)))]
+mod headless;
+
+/// The command line of `orion --headless`, shared by the Linux and Windows relays.
+#[cfg(feature = "headless")]
+mod headless_cli;
+
+/// Windows relay of `orion --headless`: refusals, exit codes and the engine child.
+#[cfg(all(feature = "headless", any(windows, test)))]
+mod headless_relay;
 
 /// Engine mode: the elevated process the UI launches, with no window.
 mod engine_host;
@@ -139,6 +167,26 @@ impl Drop for FrontendDevServer {
         }
         let _ = self.child.wait();
     }
+}
+
+/// Runs `--headless` on this platform, and returns its exit code: the engine
+/// channel on stdin and stdout (Linux), or the relay of the elevated engine
+/// (Windows debug builds).
+#[cfg(all(feature = "headless", not(windows)))]
+fn run_headless(
+    args: headless_cli::HeadlessArgs,
+    token: orion_engine::session::SessionToken,
+) -> i32 {
+    headless::run(args, token)
+}
+
+/// See the Linux variant above.
+#[cfg(all(feature = "headless", windows))]
+fn run_headless(
+    args: headless_cli::HeadlessArgs,
+    token: orion_engine::session::SessionToken,
+) -> i32 {
+    headless_relay::run(args, token)
 }
 
 #[cfg(debug_assertions)]
@@ -604,21 +652,111 @@ fn init_logging(path: Option<PathBuf>) -> Option<PathBuf> {
     }
 }
 
+/// Writes the coverage profiles beside the instrumented build, not where the
+/// environment says.
+///
+/// The elevated engine is started by `runas`, which does not pass
+/// `LLVM_PROFILE_FILE` on, and it changes its working directory (the WireGuard-NT
+/// DLL loads from there). The relay and the engine therefore name their
+/// profiles themselves, next to `target\llvm-cov-target\debug\orion.exe`'s
+/// `target\llvm-cov-target`, where `cargo llvm-cov report` looks for them.
+///
+/// Compiled only for `cargo llvm-cov` on Windows (`cfg(coverage)`); the
+/// `CString` is leaked because the profile runtime keeps the pointer until exit.
+#[cfg(all(windows, coverage))]
+fn direct_coverage_profiles() {
+    extern "C" {
+        fn __llvm_profile_set_filename(name: *const std::ffi::c_char);
+    }
+    let Some(directory) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent()?.parent().map(Path::to_path_buf))
+    else {
+        return;
+    };
+    let Ok(name) = std::ffi::CString::new(
+        directory
+            .join("orion-%p-%m.profraw")
+            .to_string_lossy()
+            .into_owned(),
+    ) else {
+        return;
+    };
+    let name: &'static std::ffi::CString = Box::leak(Box::new(name));
+    // SAFETY: `name` is a NUL-terminated string that lives until process exit,
+    // and the profile runtime only reads it when it writes the profile.
+    unsafe { __llvm_profile_set_filename(name.as_ptr()) };
+}
+
+/// Exits the process, after writing the coverage profile when it is measured.
+///
+/// The profile runtime dumps at exit only when `LLVM_PROFILE_FILE` was set at
+/// start-up. The name set by [`direct_coverage_profiles`] comes too late for
+/// that, and `runas` strips the environment of the elevated engine: the
+/// profile is therefore written explicitly here, before the exit.
+#[cfg(all(windows, coverage))]
+fn exit_process(code: i32) -> ! {
+    extern "C" {
+        fn __llvm_profile_write_file() -> std::ffi::c_int;
+    }
+    // SAFETY: the profile runtime is linked in this build, and the call only
+    // writes the file named by `direct_coverage_profiles`.
+    unsafe {
+        __llvm_profile_write_file();
+    }
+    std::process::exit(code)
+}
+
+/// Outside the coverage build this is `std::process::exit`.
+#[cfg(not(all(windows, coverage)))]
+fn exit_process(code: i32) -> ! {
+    std::process::exit(code)
+}
+
 fn main() {
+    #[cfg(all(windows, coverage))]
+    direct_coverage_profiles();
+
     let Some(startup_args) = std::env::args_os()
         .map(|argument| argument.into_string().ok())
         .collect::<Option<Vec<String>>>()
     else {
         eprintln!("argument non lisible");
-        std::process::exit(BAD_ARGUMENTS);
+        exit_process(BAD_ARGUMENTS);
     };
     match EngineArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
         Err(message) => {
             eprintln!("{message}");
-            std::process::exit(BAD_ARGUMENTS);
+            exit_process(BAD_ARGUMENTS);
         }
-        Ok(Some(engine)) => std::process::exit(engine_host::run(engine)),
+        Ok(Some(engine)) => exit_process(engine_host::run(engine)),
         Ok(None) => {}
+    }
+
+    // Headless mode, before the window's logger (which also writes stdout) and
+    // before the development server. The token is read here, before any thread.
+    #[cfg(feature = "headless")]
+    match headless_cli::HeadlessArgs::parse(startup_args.get(1..).unwrap_or(&[])) {
+        Err(message) => {
+            eprintln!("{message}");
+            exit_process(BAD_ARGUMENTS);
+        }
+        Ok(Some(headless_args)) => {
+            let token = match headless_cli::token_from_env() {
+                Ok(token) => token,
+                Err(message) => {
+                    eprintln!("{message}");
+                    exit_process(BAD_ARGUMENTS);
+                }
+            };
+            exit_process(run_headless(headless_args, token));
+        }
+        Ok(None) => {}
+    }
+    #[cfg(not(feature = "headless"))]
+    if startup_args.iter().skip(1).any(|word| word == "--headless") {
+        eprintln!("mode headless absent de cette build");
+        exit_process(BAD_ARGUMENTS);
     }
 
     let log_path = init_logging(ui_log_path());

@@ -309,7 +309,10 @@ fn admission_status(error: helios_provisioning::AdmissionError) -> (StatusCode, 
         // what v5 requires — a PQ identity, and the `ml_kem` floor.
         | E::MissingNegotiationIdentity
         | E::FloorBelowMlKem(_) => StatusCode::BAD_REQUEST,
-        E::NameTaken(_) | E::KeyTaken(_) | E::ReadmissionDiffers(_) => StatusCode::CONFLICT,
+        E::NameTaken(_)
+        | E::KeyTaken(_)
+        | E::IdentityTaken { .. }
+        | E::ReadmissionDiffers(_) => StatusCode::CONFLICT,
         E::Unknown(_) => StatusCode::NOT_FOUND,
         E::Ipam(_) => StatusCode::INSUFFICIENT_STORAGE,
         // The peer table holds an address the gateway cannot read: its

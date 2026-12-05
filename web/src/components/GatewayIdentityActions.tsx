@@ -16,6 +16,7 @@ import {
   installGatewayTransition,
   prepareGatewayRenewal,
 } from '../api'
+import { MONO_FONT } from '../theme'
 import type {
   AnchorDecisionView,
   CertificateDomain,
@@ -290,7 +291,7 @@ export function GatewayIdentityActions({ domain }: Props) {
             value={document}
             onChange={event => setDocument(event.target.value)}
             placeholder="Coller ici la transition ou l’avortement signé, tel quel"
-            slotProps={{ input: { sx: { fontFamily: 'monospace', fontSize: '0.75rem' } } }}
+            slotProps={{ input: { sx: { fontFamily: MONO_FONT, fontSize: '0.75rem' } } }}
           />
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>

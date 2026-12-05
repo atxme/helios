@@ -2101,13 +2101,36 @@ fn a_transition_past_its_deadline_is_a_dead_end() {
     let journal = bench.journal().expect("kept");
     assert_eq!(journal.stage, JournalStage::Applied);
     *bench.remote.install_refused.lock().expect("lock") = None;
-    bench.set_clock(journal.activation_at);
+    bench.set_clock(journal.not_after);
 
     let ran = bench.drive(RotationGesture::Resume, Bench::all_the_way);
 
     ran.refused(Refusal::InstallDeadlinePassed);
     assert!(ran.asked_no_key());
     assert!(bench.journal().is_some());
+}
+
+/// Inside the install window the gateway refuses with a 409 (its clock is behind, or
+/// it is old): the refusal is the gateway's own, and the journal and the vault stay as
+/// they were. The next tunnel-up retries it.
+#[test]
+fn a_late_install_refused_by_the_gateway_keeps_the_journal() {
+    let bench = bench();
+    *bench.remote.install_refused.lock().expect("lock") = Some(409);
+    bench
+        .drive(RotationGesture::ReplaceCaPq, Bench::all_the_way)
+        .refused(Refusal::GatewayRefused { status: 409 });
+    let journal = bench.journal().expect("kept");
+    bench.set_clock(journal.activation_at);
+    let (vault, touches) = (bench.vault_bytes(), bench.touches());
+
+    let ran = bench.drive(RotationGesture::Resume, Bench::all_the_way);
+
+    ran.refused(Refusal::GatewayRefused { status: 409 });
+    assert!(ran.asked_no_key());
+    assert_eq!(bench.journal().as_ref(), Some(&journal));
+    assert_eq!(bench.vault_bytes(), vault);
+    assert_eq!(bench.touches(), touches);
 }
 
 /// Not a failure: the rotation is on the gateway, and the same copy passes later.
@@ -3398,7 +3421,7 @@ async fn finishing_is_refused_towards_another_domains_gateway() {
     assert_eq!(bench.touches(), touches);
 }
 
-/// A real dead end, retried at each tunnel-up: past `activation_at` the transition is
+/// A real dead end, retried at each tunnel-up: past `not_after` the transition is
 /// not on the gateway, and every resumption stops the same way with the journal and
 /// the vault as they were, no key asked.
 #[test]
@@ -3410,7 +3433,7 @@ fn a_rotation_past_its_install_deadline_is_retried_and_stops_the_same_way() {
         .refused(Refusal::GatewayRefused { status: 503 });
     let journal = bench.journal().expect("kept");
     *bench.remote.install_refused.lock().expect("lock") = None;
-    bench.set_clock(journal.activation_at);
+    bench.set_clock(journal.not_after);
     let (vault, touches) = (bench.vault_bytes(), bench.touches());
 
     for _ in 0..2 {

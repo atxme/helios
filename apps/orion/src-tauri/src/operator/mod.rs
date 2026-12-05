@@ -2124,8 +2124,8 @@ mod tests {
     #[test]
     fn the_rp_id_is_suggested_only_from_a_name() {
         assert_eq!(
-            suggested_rp_id("gw.tail1234.ts.net:51820"),
-            Some("gw.tail1234.ts.net".to_string())
+            suggested_rp_id("gateway.example.net:51820"),
+            Some("gateway.example.net".to_string())
         );
         assert_eq!(
             suggested_rp_id("GW.Example.NET:51820"),

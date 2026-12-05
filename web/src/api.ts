@@ -11,6 +11,8 @@ import type {
   FinalizedRelease,
   FirewallRules,
   Health,
+  KeyNegotiationView,
+  NetworkConfigView,
   PeerAdmission,
   PeerSummary,
   Status,
@@ -39,6 +41,7 @@ async function command(url: string, body?: unknown): Promise<void> {
 export const fetchStatus = () => json<Status>('/api/status')
 export const fetchTrust = () => json<Trust>('/api/trust')
 export const fetchHealth = () => json<Health>('/api/health')
+export const fetchNetwork = () => json<NetworkConfigView>('/api/network')
 export const tunnelStart = () => command('/api/tunnel/start')
 export const tunnelStop = () => command('/api/tunnel/stop')
 export const releaseCaptivePortal = () => command('/api/captive-portal/release')
@@ -93,6 +96,23 @@ export async function fetchCertificateDomain(): Promise<CertificateDomain | null
     throw new Error(`HTTP ${response.status}${detail ? ` — ${detail}` : ''}`)
   }
   return response.json() as Promise<CertificateDomain>
+}
+
+/**
+ * The key-negotiation material, or `null` when this gateway runs no
+ * negotiation service.
+ *
+ * Same contract as `fetchCertificateDomain`: `404` is a state of the gateway,
+ * not a read failure, and is not reported as one.
+ */
+export async function fetchKeyNegotiation(): Promise<KeyNegotiationView | null> {
+  const response = await fetch('/api/key-negotiation')
+  if (response.status === 404) return null
+  if (!response.ok) {
+    const detail = await response.text()
+    throw new Error(`HTTP ${response.status}${detail ? ` — ${detail}` : ''}`)
+  }
+  return response.json() as Promise<KeyNegotiationView>
 }
 
 export async function stageUpdate(manifest: unknown): Promise<FinalizedRelease> {

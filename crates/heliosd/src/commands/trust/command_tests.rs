@@ -111,7 +111,22 @@ impl<'a> Fixture<'a> {
             .expect("valid transition window")
     }
 
+    /// A window whose activation has passed and whose retirement has not.
+    fn late_window(&self) -> TransitionWindow {
+        TransitionWindow::new(self.now - 1_200, self.now - 60, self.now + 900).expect("late window")
+    }
+
+    /// A window whose retirement has already passed.
+    fn retired_window(&self) -> TransitionWindow {
+        TransitionWindow::new(self.now - 7_200, self.now - 3_600, self.now - 60)
+            .expect("retired window")
+    }
+
     fn pq_rotation(&self) -> CaTransition {
+        self.pq_rotation_within(self.window())
+    }
+
+    fn pq_rotation_within(&self, window: TransitionWindow) -> CaTransition {
         let (next_private, next_public) = generate_ml_dsa_87_keypair().expect("successor key");
         CaTransition {
             format_version: CERTIFICATE_FORMAT_VERSION,
@@ -125,7 +140,7 @@ impl<'a> Fixture<'a> {
                 .authority_fingerprint(),
             next_ca_fingerprint: next_public.authority_fingerprint(),
             next_ca_public_key: next_public,
-            window: self.window(),
+            window,
             current_ca_signature: MlDsa87Signature::placeholder(),
             next_ca_signature: MlDsa87Signature::placeholder(),
         }
@@ -327,6 +342,55 @@ fn pq_rotation_requires_both_signatures_then_stages_once() {
 
             install_ca_transition(&document).expect("repeat the same signed decision");
             assert_eq!(registry_bytes(), staged);
+        },
+    );
+}
+
+/// The fixture's window opens before the clock: a rotation signed now is
+/// installed late, offline as it is through the console, and a replay is
+/// still a replay.
+#[test]
+fn a_late_rotation_installs_offline() {
+    isolated("a_late_rotation_installs_offline", |root| {
+        let fixture = Fixture::new(root);
+        fixture.persist();
+        let transition = fixture.pq_rotation_within(fixture.late_window());
+        assert!(transition.window.activation_at <= fixture.now);
+        let document = fixture.input(&transition);
+
+        install_ca_transition(&document).expect("a late rotation is still installed");
+        let staged = registry_bytes();
+        let registry = fixture.reload();
+        assert_eq!(
+            registry.state().gateway.next_ca_public_key.as_ref(),
+            Some(&transition.next_ca_public_key)
+        );
+        assert_eq!(
+            registry.state().gateway.ca_retire_active_at,
+            Some(transition.window.not_after)
+        );
+
+        install_ca_transition(&document).expect("repeat the same signed decision");
+        assert_eq!(registry_bytes(), staged);
+    });
+}
+
+/// Past its retirement no rotation lands, offline or otherwise, and the
+/// registry keeps its bytes.
+#[test]
+fn a_rotation_past_its_retirement_is_refused_offline() {
+    isolated(
+        "a_rotation_past_its_retirement_is_refused_offline",
+        |root| {
+            let fixture = Fixture::new(root);
+            fixture.persist();
+            let transition = fixture.pq_rotation_within(fixture.retired_window());
+            let initial = registry_bytes();
+
+            let error = install_ca_transition(&fixture.input(&transition))
+                .expect_err("a retired rotation is refused");
+            assert!(format!("{error:#}").contains("CA rotation retires in the past"));
+            assert_eq!(registry_bytes(), initial);
         },
     );
 }

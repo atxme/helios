@@ -645,6 +645,51 @@ DPAPI et le TPM pour les ouvrir. Orion se compose désormais de deux processus
   le moteur élevé peut ouvrir le jeton de l'IHM pour le nettoyage de l'ancien
   emplacement (sinon l'ancien coffre est conservé).
 
+## Amendement du 1er décembre 2026 : coffre de test headless
+
+Spec : [mode headless d'Orion](../superpowers/specs/2026-12-01-orion-headless-design.md),
+§5.3 et §6. Le mode `orion --headless` sert le canal du moteur sur stdin et
+stdout, sans fenêtre, pour les campagnes d'essai. Il ouvre un **coffre de test**
+qui remplace la racine DPAPI et le scellement de l'identité, dans ce mode
+seulement :
+
+* **Éphémère par défaut.** La racine de 32 octets est tirée au démarrage, gardée
+  en mémoire, et jamais écrite. Le coffre vit dans un dossier 0700 créé sous
+  `$XDG_RUNTIME_DIR` (à défaut, le dossier temporaire du système), effacé à la
+  sortie. Un arrêt brutal laisse des fichiers scellés sous une clé morte, donc
+  illisibles.
+* **Persistant sur option** : `--vault-dir` et `--vault-key`, toujours ensemble.
+  La clé est un fichier de 32 octets bruts, au propriétaire de l'utilisateur
+  courant, en mode 0600 exact, sans lien symbolique ; Orion ne la crée jamais.
+  Le dossier appartient à l'utilisateur courant et est en 0700. La clé est sur le
+  même disque que le coffre : ce coffre ne protège rien.
+* **Avertissement à chaque démarrage**, au niveau `WARN` dans le journal :
+  « COFFRE DE TEST : aucune protection des secrets ; machine d'essai seulement »,
+  suivi du chemin du coffre persistant s'il y en a un.
+
+**Portée.** La feature Cargo `headless` est absente par défaut. Elle se relaie
+`orion` → `orion-engine` → `orion-core`, et le code est compilé sous
+`not(windows)`. `apps/orion/src-tauri/src/main.rs` refuse `headless` pour les
+builds Windows **de release** (`not(debug_assertions)`). Le job Windows de
+`.github/workflows/regression.yml` compile et teste Orion en debug avec
+`--all-features` : `headless` y est donc activé, et la compilation y passe parce
+que le code headless est `not(windows)` (`--headless` y est refusé comme absent).
+Les jobs `--all-features` de `scripts/check.sh` l'activent aussi, sur Linux, où
+il est actif. **Elle n'est pas livrée** : l'Orion Windows livré est compilé par
+`cargo xtask orion-msi` avec `ORION_FEATURES = "wireguard"`
+(`tools/xtask/src/main.rs`), appelé par le job `orion-windows` de
+`.github/workflows/release.yml`. Le job `bundle` de ce même workflow ne compile
+aucun Orion ; `release.yml` ne compile aucun Orion Linux. `scripts/regression.sh`
+et la campagne d'essai compilent `headless` sur une machine de test.
+
+**Pourquoi cela ne contredit pas la section 3.** La section 3 refuse de garder des
+secrets sans racine matérielle. Son unique échappatoire est le mode dégradé
+explicite et signalé `danger_allow_software_keystore = true`, réservé à Windows ;
+Orion Linux n'a pas ce mode et refuse, comme prévu. Le coffre de test est un
+second build, réservé à une machine d'essai et jamais livré. L'Orion livré n'a pas
+la feature et continue de refuser ; le code du coffre de test est sous la feature
+et ne change ni la fenêtre Linux ni Windows.
+
 ## Modèle de menace
 
 Le modèle distingue l'accès **hors ligne**, un utilisateur local non privilégié,
@@ -796,7 +841,7 @@ remplace pas.
   n'est écrit que dans le journal du moteur.
 * **Orion Linux reste sans stockage protégé.** Câbler Secret Service
   (`libsecret`) relève d'un lot distinct ; le refus explicite actuel reste le bon
-  comportement en attendant. macOS est hors périmètre : Orion ne le cible pas.
+  comportement en attendant (hors build `headless` de test). macOS est hors périmètre : Orion ne le cible pas.
 * **Le DNS d'un poste passe par le tunnel depuis F7 (décision D5, 21 novembre
   2026).** La passerelle propose un résolveur (`/api/client/dns`), et Orion
   l'applique en tunnel complet. Ce qui reste ouvert : DoH/DoT, un résolveur sur

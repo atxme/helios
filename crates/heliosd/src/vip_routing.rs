@@ -17,7 +17,7 @@
 //! with table 205 holding `100.64.0.0/10 dev nordlynx`. From that moment every
 //! packet the gateway sends to one of **its own** clients leaves through the
 //! other VPN, and the main table — where `helios0` lives — is never reached.
-//! `ip route get 100.64.98.223` answers `dev nordlynx`, and the Helios data
+//! `ip route get 100.64.42.10` answers `dev nordlynx`, and the Helios data
 //! plane is silently dead: nothing is dropped, nothing is logged, the packets
 //! simply go somewhere else.
 //!
@@ -471,12 +471,12 @@ mod tests {
         let plan = plan(
             "helios0",
             "100.64.0.1/10",
-            &[peer("100.64.98.223/32"), peer("100.65.3.7/32")],
+            &[peer("100.64.42.10/32"), peer("100.65.3.7/32")],
         )
         .unwrap();
         let commands = plan.commands();
         assert!(commands.iter().any(|c| {
-            c.join(" ") == "route replace 100.64.98.223/32 dev helios0 src 100.64.0.1 table 51820"
+            c.join(" ") == "route replace 100.64.42.10/32 dev helios0 src 100.64.0.1 table 51820"
         }));
         assert!(commands.iter().any(|c| {
             c.join(" ") == "route replace 100.65.3.7/32 dev helios0 src 100.64.0.1 table 51820"
@@ -485,7 +485,7 @@ mod tests {
 
     #[test]
     fn the_rule_comes_after_the_routes_it_points_at() {
-        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.98.223/32")]).unwrap();
+        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.42.10/32")]).unwrap();
         let commands = plan.commands();
         let rule = commands
             .iter()
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn the_table_is_cleared_before_it_is_refilled() {
-        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.98.223/32")]).unwrap();
+        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.42.10/32")]).unwrap();
         let commands = plan.commands();
         assert_eq!(
             commands.first().map(|c| c.join(" ")),
@@ -535,13 +535,13 @@ mod tests {
             "helios0",
             "100.64.0.1/10",
             &[
-                peer("100.64.98.223/32"),
+                peer("100.64.42.10/32"),
                 peer("10.0.0.0/8"),
                 peer("fd00::1/128"),
             ],
         )
         .unwrap();
-        assert_eq!(plan.vips, vec!["100.64.98.223/32".to_string()]);
+        assert_eq!(plan.vips, vec!["100.64.42.10/32".to_string()]);
     }
 
     #[test]
@@ -578,7 +578,7 @@ mod tests {
 
         let calls = Rc::new(RefCell::new(Vec::<Vec<String>>::new()));
         let recorded = Rc::clone(&calls);
-        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.98.223/32")]).unwrap();
+        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.42.10/32")]).unwrap();
         install_with(Family::V4, &plan.commands(), move |args| {
             recorded.borrow_mut().push(args.clone());
             async move {
@@ -599,7 +599,7 @@ mod tests {
             [
                 "rule del priority 32000",
                 "route flush table 51820",
-                "route replace 100.64.98.223/32 dev helios0 src 100.64.0.1 table 51820",
+                "route replace 100.64.42.10/32 dev helios0 src 100.64.0.1 table 51820",
                 "rule add to 100.64.0.0/10 lookup 51820 priority 32000",
             ]
         );
@@ -611,7 +611,7 @@ mod tests {
 
         let calls = Rc::new(RefCell::new(Vec::<Vec<String>>::new()));
         let recorded = Rc::clone(&calls);
-        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.98.223/32")]).unwrap();
+        let plan = plan("helios0", "100.64.0.1/10", &[peer("100.64.42.10/32")]).unwrap();
         let result = install_with(Family::V4, &plan.commands(), move |args| {
             recorded.borrow_mut().push(args.clone());
             async move {
@@ -632,7 +632,7 @@ mod tests {
         assert_eq!(
             result,
             Err(RoutingError::CommandFailed(
-                "route replace 100.64.98.223/32 dev helios0 src 100.64.0.1 table 51820".into(),
+                "route replace 100.64.42.10/32 dev helios0 src 100.64.0.1 table 51820".into(),
                 "mock failure".into(),
             ))
         );
@@ -641,7 +641,7 @@ mod tests {
             [
                 "rule del priority 32000",
                 "route flush table 51820",
-                "route replace 100.64.98.223/32 dev helios0 src 100.64.0.1 table 51820",
+                "route replace 100.64.42.10/32 dev helios0 src 100.64.0.1 table 51820",
             ]
         );
     }
@@ -692,21 +692,21 @@ mod tests {
     fn the_ipv4_sequence_is_unchanged_by_ipv6_allowed_ips() {
         let expected = [
             "route flush table 51820",
-            "route replace 100.64.98.223/32 dev helios0 src 100.64.0.1 table 51820",
+            "route replace 100.64.42.10/32 dev helios0 src 100.64.0.1 table 51820",
             "route replace 100.65.3.7/32 dev helios0 src 100.64.0.1 table 51820",
             "rule add to 100.64.0.0/10 lookup 51820 priority 32000",
         ];
         let v4_only = plan(
             "helios0",
             "100.64.0.1/10",
-            &[peer("100.64.98.223/32"), peer("100.65.3.7/32")],
+            &[peer("100.64.42.10/32"), peer("100.65.3.7/32")],
         )
         .unwrap();
         let dual = plan(
             "helios0",
             "100.64.0.1/10",
             &[
-                dual_stack_peer("100.64.98.223/32", "fd3c:91a2:7e04::2/128"),
+                dual_stack_peer("100.64.42.10/32", "fd3c:91a2:7e04::2/128"),
                 peer("100.65.3.7/32"),
             ],
         )
@@ -732,7 +732,7 @@ mod tests {
             prefix(),
             &[
                 dual_stack_peer(
-                    "100.64.98.223/32",
+                    "100.64.42.10/32",
                     "fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517/128",
                 ),
                 peer("100.65.3.7/32"),
@@ -770,7 +770,7 @@ mod tests {
 
     #[test]
     fn no_ipv6_peer_means_no_ipv6_rule() {
-        let plan = plan_v6("helios0", prefix(), &[peer("100.64.98.223/32")]);
+        let plan = plan_v6("helios0", prefix(), &[peer("100.64.42.10/32")]);
         assert_eq!(
             rendered(&plan.commands()),
             ["-6 route flush table 51820"],
@@ -784,7 +784,7 @@ mod tests {
             "helios0",
             prefix(),
             &[
-                dual_stack_peer("100.64.98.223/32", "fd3c:91a2:7e04::2/128"),
+                dual_stack_peer("100.64.42.10/32", "fd3c:91a2:7e04::2/128"),
                 dual_stack_peer("100.64.98.224/32", "fd00:1:2::5/128"),
                 dual_stack_peer("100.64.98.225/32", "fd3c:91a2:7e04::/64"),
             ],

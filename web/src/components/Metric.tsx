@@ -3,6 +3,7 @@ import Paper from '@mui/material/Paper'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import type { LucideIcon } from 'lucide-react'
+import { MONO_FONT } from '../theme'
 
 /**
  * A single reading, sized to be caught at a glance.
@@ -70,7 +71,7 @@ export function Metric({ label, value, icon: Icon, accent, hint }: Props) {
         </Typography>
         <Typography
           sx={{
-            fontFamily: 'monospace',
+            fontFamily: MONO_FONT,
             fontSize: '1.0625rem',
             fontWeight: 500,
             lineHeight: 1.25,

@@ -55,7 +55,7 @@ const pendingOp = (scope: CampaignScope, operation_id = OP): OperatorPendingOper
   operation_id,
   scope,
   reason: 'motif',
-  requested_by: 'christophe',
+  requested_by: 'operator',
   target_count: 2,
   required_credentials: 1,
   campaign_fingerprint: 'a'.repeat(64),

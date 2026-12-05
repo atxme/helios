@@ -8,15 +8,17 @@
 
 use super::{
     BootstrapRepairOutcome, CertificateRegistry, ClientTlsCaTransition, DerCertificate,
-    InstallOutcome, RegistryError,
+    InstallLimit, InstallOutcome, RegistryError,
 };
 
 impl CertificateRegistry {
     /// Installs a rotation of the client `CA-TLS` (spec §9.4).
     ///
     /// Verified by the state machine against the anchor this registry already
-    /// serves. Persisted only when the state moved: an operator carrying the
-    /// same document twice must not consume a second epoch.
+    /// serves, and accepted until its retirement: a gateway that was offline
+    /// across `activation_at` still takes the rotation in time. Persisted only
+    /// when the state moved: an operator carrying the same document twice must
+    /// not consume a second epoch.
     pub fn install_client_tls_ca_transition(
         &mut self,
         transition: &ClientTlsCaTransition,
@@ -33,6 +35,7 @@ impl CertificateRegistry {
             &trust_domain_id,
             ca_epoch,
             &ledger,
+            InstallLimit::Retirement,
             now_unix,
         )?;
         if matches!(outcome, InstallOutcome::Installed) {

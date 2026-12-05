@@ -1,57 +1,107 @@
-import { useState } from 'react'
+import LinearProgress from '@mui/material/LinearProgress'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { AppShell } from './components/AppShell'
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary'
+import { TunnelControls } from './components/TunnelControls'
+import { useGatewayFacts } from './hooks/useGatewayFacts'
+import { useHashNav } from './hooks/useHashNav'
 import { useHelios } from './hooks/useHelios'
-import type { NavId } from './navigation'
-import { ClientsView } from './views/Clients'
+import { buildChecks, warningsBySection, worstBySection } from './overview/checks'
 import { OverviewView } from './views/Overview'
-import { SecurityView } from './views/Security'
-import { SystemView } from './views/System'
+
+// Every destination but the overview is fetched when first opened: the
+// overview is what the console shows on arrival, and it should not wait for
+// the other five.
+const ClientsView = lazy(() => import('./views/Clients').then(m => ({ default: m.ClientsView })))
+const PqView = lazy(() => import('./views/Pq').then(m => ({ default: m.PqView })))
+const PkiView = lazy(() => import('./views/Pki').then(m => ({ default: m.PkiView })))
+const NetworkView = lazy(() => import('./views/Network').then(m => ({ default: m.NetworkView })))
+const SystemView = lazy(() => import('./views/System').then(m => ({ default: m.SystemView })))
 
 export default function App() {
-  const [nav, setNav] = useState<NavId>('overview')
+  const [nav, setNav] = useHashNav()
   // Owned here rather than by the Clients view: the button that opens it lives
   // in the shell's header, above the view.
   const [admitOpen, setAdmitOpen] = useState(false)
   const helios = useHelios()
+  const facts = useGatewayFacts()
+
+  // Built once per change of status or facts, and read by the shell, the
+  // overview and the network view alike. The uptime is not in here: the one
+  // view that shows it draws its own tick, so nothing else re-renders each second.
+  const checks = useMemo(
+    () =>
+      buildChecks({
+        status: helios.status,
+        tunnelUpSeconds: null,
+        firewall: facts.firewall,
+        domain: facts.domain,
+        health: facts.health,
+        network: facts.network,
+      }),
+    [helios.status, facts],
+  )
+  const warnings = useMemo(() => warningsBySection(checks), [checks])
+  const worst = useMemo(() => worstBySection(checks), [checks])
+  // The time of the last change in what the checks read, not of this render.
+  const checkedAt = useMemo(() => new Date(), [helios.status, facts])
 
   return (
     <AppShell
       nav={nav}
       onNav={setNav}
       status={helios.status}
-      currentState={helios.currentState}
-      error={helios.error}
       wsStatus={helios.wsStatus}
+      warnings={warnings}
+      worst={worst}
+      domainId={facts.domain?.trust_domain_id ?? null}
+      error={helios.error}
+      headerActions={
+        <TunnelControls
+          state={helios.currentState}
+          daemonError={Boolean(helios.error)}
+          captiveGateway={helios.status?.captive_portal_gateway ?? null}
+          onConnect={helios.connect}
+          onDisconnect={helios.disconnect}
+          onReleaseCaptivePortal={helios.releaseCaptivePortal}
+        />
+      }
     >
       {nav === 'overview' && (
         <OverviewView
           status={helios.status}
-          currentState={helios.currentState}
-          error={helios.error}
-          events={helios.events}
-          telemetry={helios.telemetry}
+          checks={checks}
+          checkedAt={checkedAt}
           tunnelUpSince={helios.tunnelUpSince}
-          connect={helios.connect}
-          disconnect={helios.disconnect}
-          releaseCaptivePortal={helios.releaseCaptivePortal}
+          telemetry={helios.telemetry}
+          onNavigate={setNav}
         />
       )}
-      {nav === 'clients' && (
-        <ClientsView
-          status={helios.status}
-          refresh={helios.refresh}
-          admitOpen={admitOpen}
-          onAdmitOpenChange={setAdmitOpen}
-        />
-      )}
-      {nav === 'security' && <SecurityView status={helios.status} state={helios.currentState} />}
-      {nav === 'system' && (
-        <SystemView
-          status={helios.status}
-          events={helios.events}
-          onSplitTunnelChange={helios.updateSplitTunnel}
-        />
-      )}
+      {/* Keyed by section: a reload failure on one view does not outlive a click on another. */}
+      <ChunkErrorBoundary key={nav}>
+        <Suspense fallback={<LinearProgress />}>
+          {nav === 'peers' && (
+            <ClientsView
+              status={helios.status}
+              refresh={helios.refresh}
+              admitOpen={admitOpen}
+              onAdmitOpenChange={setAdmitOpen}
+            />
+          )}
+          {nav === 'pq' && <PqView status={helios.status} />}
+          {nav === 'pki' && <PkiView status={helios.status} />}
+          {nav === 'network' && (
+            <NetworkView
+              status={helios.status}
+              facts={facts}
+              checks={checks}
+              currentState={helios.currentState}
+              onSplitTunnelChange={helios.updateSplitTunnel}
+            />
+          )}
+          {nav === 'system' && <SystemView status={helios.status} events={helios.events} />}
+        </Suspense>
+      </ChunkErrorBoundary>
     </AppShell>
   )
 }

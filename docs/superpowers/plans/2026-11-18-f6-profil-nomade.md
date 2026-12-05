@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Work only in the worktree `/home/christophe/helios-wt/f6-nomade`, branch `feat/f6-profil-nomade`.
+- Work only in the worktree `$HOME/helios-wt/f6-nomade`, branch `feat/f6-profil-nomade`.
 - Build and test only through `scripts/wsl-cargo` with `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2`; never set `CARGO_TARGET_DIR`, never run `clean-wsl-targets`.
 - Documentation in French; code, comments, identifiers and log messages in English; user-facing strings (errors shown on screen, UI copy, dialog text) in French.
 - No `TODO`/`FIXME` markers. Never edit crate/package versions by hand. Never touch `docs/audits`.

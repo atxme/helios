@@ -1588,8 +1588,8 @@ L'ordre est normatif :
 1. retrouver la transaction `preparing` et vérifier sa génération ;
 2. vérifier la signature de la confirmation, le challenge et la transaction ;
 3. interroger le backend gateway et exiger une observation de handshake
-   WireGuard postérieure à celle mémorisée immédiatement avant la pose du
-   candidat ;
+   WireGuard postérieure à la référence relevée dès la prise d'effet de la
+   pose du candidat, avant la réponse au client ;
 4. élever le plancher si le mode est plus fort, puis **persister le plancher et
    attendre la synchronisation disque** ;
 5. signer le commit — point de non-retour ;
@@ -1599,7 +1599,15 @@ L'ordre est normatif :
 8. fermer la connexion QUIC après la fin d'écriture du flux.
 
 L'observation WireGuard n'est pas comparée à l'horloge système. Le contrôleur
-mémorise la valeur brute du dernier handshake avant la pose et le watcher lui
+mémorise la valeur brute du dernier handshake une fois la pose acquittée par le
+plan de données, sous le verrou du slot et avant de répondre au client. Une
+référence relevée avant la pose laissait une fenêtre — dérivation, signature,
+attente du plan de données — où un handshake de routine fait avec l'**ancien**
+PSK passait pour la preuve du candidat (constat `ETAT-03` de la vérification
+formelle, 5 décembre 2026). Relevée après la pose, la référence ne peut plus
+être dépassée que par un handshake fait avec le candidat : l'ancien PSK n'est
+plus dans le slot, et le client ne connaît pas le candidat avant la réponse.
+Si cette lecture échoue, la pose est défaite. Le watcher lui
 attribue une séquence monotone chaque fois que le backend publie une nouvelle
 valeur non nulle. Le commit exige une séquence strictement supérieure. Une
 correction d'horloge peut provoquer un faux négatif et donc un rollback sûr ;
@@ -2793,6 +2801,7 @@ d'Orion, qui demeure un chemin produit distinct.
 | profil connu comme Helios dont le bloc `key_negotiation` a disparu | refus comme downgrade ; jamais reclassé automatiquement en `classic` |
 | certificat PQ v1 / ML-DSA-65 présenté au chemin Helios v5 | refus avant admission |
 | document `.orion` Helios v5 sans invitation et demande liées | brouillon non connectable, jamais importé comme confiance |
+| `POST /api/provision` (PSK ML-KEM posé depuis le tunnel) pour un pair qui porte une identité ou un plancher v5 | refus `409` sans dérivation ni écriture : le PSK de ce pair appartient à la machine d'état du §11, que ce chemin contournait |
 
 Un ancien profil est « connu comme Helios » dès qu'il porte ou a porté, sous le
 même identifiant stable, une ancre de négociation : certificat gateway, identité

@@ -21,6 +21,7 @@ import type {
 } from '../../types'
 import { RotationCeremony, RotationSteps, isRotationStatus } from './RotationSteps'
 import { NOW, overview } from './rotationFixtures'
+import { INSTALL_DEADLINE_TO_CHECK, formatDateTime } from './rotationRows'
 
 const EXISTING = 'c'.repeat(32)
 
@@ -507,7 +508,8 @@ describe('the follow-up', () => {
     expect(screen.getByText('Le plan de renouvellement a refusé cette étape.')).toBeTruthy()
   })
 
-  it('Délai dépassé shows the cut date', () => {
+  it('Délai dépassé shows the date of not_after', () => {
+    const notAfter = NOW + 37 * 86_400
     shown(
       status({
         gesture: 'failed',
@@ -516,11 +518,11 @@ describe('the follow-up', () => {
         refusal: { refusal: 'install_deadline_passed' },
         manifest: manifest(),
       }),
-      { journal: journal({ stage: 'applied' }) },
+      { journal: journal({ stage: 'applied', notAfter }) },
     )
     const text = screen.getByText(/^Délai dépassé/).textContent ?? ''
-    expect(text).toMatch(/Coupure le /)
-    expect(text).toMatch(/Intervention manuelle requise/)
+    expect(text).toBe(`Délai dépassé le ${formatDateTime(notAfter)}. Intervention manuelle requise.`)
+    expect(text).not.toMatch(/Coupure/)
   })
 
   // Read from the journal and this clock alone, it may resume harmlessly: only the
@@ -529,8 +531,72 @@ describe('the follow-up', () => {
     shown(finished({ gesture: 'idle', remote: 'deposited' }), {
       journal: journal({ stage: 'applied', activationAt: NOW - 60 * 86_400, notAfter: NOW - 30 * 86_400 }),
     })
-    expect(screen.getByText('Délai d’installation passé : à vérifier à la connexion')).toBeTruthy()
+    expect(screen.getByText(INSTALL_DEADLINE_TO_CHECK)).toBeTruthy()
     expect(screen.queryByText(/Intervention manuelle requise/)).toBeNull()
+  })
+
+  it('a_late_install_warns_without_blocking_and_drops_the_install_before_line', () => {
+    const notAfter = NOW + 5 * 86_400
+    shown(finished({ gesture: 'idle', remote: 'deposited' }), {
+      journal: journal({ stage: 'applied', activationAt: NOW - 86_400, notAfter }),
+    })
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.queryByText(/^À installer avant le /)).toBeNull()
+    expect(screen.queryByText(/Intervention manuelle requise/)).toBeNull()
+  })
+
+  it('a_late_signed_journal_only_asks_to_be_checked', () => {
+    shown(finished({ gesture: 'idle', remote: 'prepared' }), {
+      journal: journal({ stage: 'signed', activationAt: NOW - 86_400, notAfter: NOW + 5 * 86_400 }),
+    })
+    expect(screen.getByText(INSTALL_DEADLINE_TO_CHECK)).toBeTruthy()
+    expect(screen.queryByText(/Installation en retard/)).toBeNull()
+  })
+
+  it('without_a_journal_a_deposited_late_rotation_reads_as_applied', () => {
+    const notAfter = NOW + 5 * 86_400
+    shown(
+      finished({
+        gesture: 'idle',
+        remote: 'deposited',
+        manifest: manifest({ activation_at: NOW - 86_400, not_after: notAfter, campaign: { campaign: { targets: [] } as never, fingerprint: 'ee'.repeat(32) } }),
+      }),
+      { journal: null },
+    )
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+  })
+
+  it('without_a_journal_nor_a_deposit_a_late_rotation_is_only_to_check', () => {
+    shown(
+      finished({
+        gesture: 'idle',
+        remote: 'prepared',
+        manifest: manifest({
+          activation_at: NOW - 86_400,
+          not_after: NOW + 5 * 86_400,
+          campaign: { campaign: { targets: [] } as never, fingerprint: 'ee'.repeat(32) },
+        }),
+      }),
+      { journal: null },
+    )
+    expect(screen.getByText(INSTALL_DEADLINE_TO_CHECK)).toBeTruthy()
+    expect(screen.queryByText(/Installation en retard/)).toBeNull()
+  })
+
+  it('without_a_campaign_and_no_journal_a_late_rotation_reads_as_applied', () => {
+    const notAfter = NOW + 5 * 86_400
+    shown(
+      status({
+        operation: 'rotate_anchor',
+        gesture: 'idle',
+        remote: 'prepared',
+        allowed: [],
+        manifest: manifest({ activation_at: NOW - 86_400, not_after: notAfter }),
+      }),
+      { journal: null },
+    )
+    expect(screen.getByText(`Installation en retard : possible jusqu’au ${formatDateTime(notAfter)}`)).toBeTruthy()
+    expect(screen.queryByText('Déposée')).toBeNull()
   })
 
   it('a gateway that cannot be reached says nothing of admission.txt', () => {
@@ -668,7 +734,7 @@ describe('starting a rotation', () => {
     operation_id: EXISTING,
     scope: 'trust_authorities',
     reason: 'ancres 2027',
-    requested_by: 'christophe',
+    requested_by: 'operator',
     target_count: 2,
     required_credentials: 2,
     campaign_fingerprint: 'a'.repeat(64),

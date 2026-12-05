@@ -418,6 +418,136 @@ fn linux_expected_routes(requested: &[IpAddrMask]) -> Vec<IpAddrMask> {
         .collect()
 }
 
+/// Deletes the adapter through netlink when `defguard` stopped before doing it.
+///
+/// `defguard_wireguard_rs` 0.12 clears the interface's DNS **before** deleting
+/// the link, and on Linux that clearing runs an external command
+/// (`resolvconf -d`, `resolvectl revert`). A process that holds `CAP_NET_ADMIN`
+/// as a file capability — the headless test build — does not pass it to that
+/// command, which fails; `remove_interface` returns early and the link stays
+/// up with its routes. The tunnel must come down whatever its DNS cleanup
+/// did, so the link is deleted here, by the same netlink request `defguard`
+/// would have sent.
+#[cfg(target_os = "linux")]
+mod linux_link {
+    use netlink_packet_core::{NetlinkMessage, NetlinkPayload, NLM_F_ACK, NLM_F_REQUEST};
+    use netlink_packet_route::link::{LinkAttribute, LinkMessage};
+    use netlink_packet_route::RouteNetlinkMessage;
+    use netlink_sys::{constants::NETLINK_ROUTE, Socket, SocketAddr};
+
+    use super::{ClientEvent, EventSink};
+
+    /// Whether a network link named `ifname` exists.
+    pub(super) fn exists(ifname: &str) -> bool {
+        std::path::Path::new("/sys/class/net").join(ifname).exists()
+    }
+
+    /// Completes a failed `remove_interface`: deletes the link if it is still
+    /// there and says what was left behind.
+    ///
+    /// `Ok` once the link is gone. An error whose link is already gone is not
+    /// one for the tunnel, but its DNS may not have been reverted: that is
+    /// said on the event stream, not hidden.
+    pub(super) fn finish_removal(
+        ifname: &str,
+        result: Result<(), String>,
+        dns_was_set: bool,
+        sink: &EventSink,
+    ) -> Result<(), String> {
+        let Err(error) = result else {
+            return Ok(());
+        };
+        if exists(ifname) {
+            delete(ifname).map_err(|fallback| format!("{error} ; puis netlink : {fallback}"))?;
+        }
+        let dns = if dns_was_set {
+            " ; le DNS posé par le tunnel n'a peut-être pas été retiré"
+        } else {
+            ""
+        };
+        sink(ClientEvent::log(
+            "warn",
+            format!("interface {ifname} supprimée par netlink : defguard s'est arrêté avant ({error}){dns}"),
+        ));
+        Ok(())
+    }
+
+    /// Sends `RTM_DELLINK` for `ifname` and waits for the kernel's answer.
+    pub(super) fn delete(ifname: &str) -> Result<(), String> {
+        let mut link = LinkMessage::default();
+        link.attributes.push(LinkAttribute::IfName(ifname.into()));
+        let mut request = NetlinkMessage::from(RouteNetlinkMessage::DelLink(link));
+        request.header.flags = NLM_F_REQUEST | NLM_F_ACK;
+        request.finalize();
+        let mut buffer = vec![0u8; request.buffer_len()];
+        request.serialize(&mut buffer);
+
+        let socket = Socket::new(NETLINK_ROUTE).map_err(|e| format!("socket netlink : {e}"))?;
+        socket
+            .connect(&SocketAddr::new(0, 0))
+            .map_err(|e| format!("connexion netlink : {e}"))?;
+        let sent = socket
+            .send(&buffer, 0)
+            .map_err(|e| format!("envoi netlink : {e}"))?;
+        if sent != buffer.len() {
+            return Err("envoi netlink incomplet".to_string());
+        }
+        let mut answer = vec![0u8; 8192];
+        let received = socket
+            .recv(&mut &mut answer[..], 0)
+            .map_err(|e| format!("réponse netlink : {e}"))?;
+        let message = NetlinkMessage::<RouteNetlinkMessage>::deserialize(&answer[..received])
+            .map_err(|e| format!("réponse netlink illisible : {e}"))?;
+        match message.payload {
+            NetlinkPayload::Error(error) if error.code.is_none() => Ok(()),
+            NetlinkPayload::Error(error) => Err(format!("refus du noyau : {}", error.to_io())),
+            _ => Err("réponse netlink inattendue".to_string()),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn loopback_exists_and_an_unknown_link_does_not() {
+            assert!(exists("lo"));
+            assert!(!exists("orion-absent0"));
+        }
+
+        #[test]
+        fn deleting_an_unknown_link_is_an_error() {
+            // Refused either way: `EPERM` without `CAP_NET_ADMIN`, `ENODEV`
+            // with it. Never a silent success.
+            assert!(delete("orion-absent0").is_err());
+        }
+
+        #[test]
+        fn a_successful_removal_needs_nothing_more() {
+            let events = std::sync::Mutex::new(Vec::new());
+            let sink: EventSink =
+                std::sync::Arc::new(move |event| events.lock().unwrap().push(event));
+            assert_eq!(finish_removal("orion-absent0", Ok(()), true, &sink), Ok(()));
+        }
+
+        #[test]
+        fn an_error_whose_link_is_gone_is_reported_and_not_returned() {
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let collected = seen.clone();
+            let sink: EventSink = std::sync::Arc::new(move |event| {
+                collected.lock().unwrap().push(format!("{event:?}"))
+            });
+            let result =
+                finish_removal("orion-absent0", Err("resolvconf".to_string()), true, &sink);
+            assert_eq!(result, Ok(()));
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            assert!(seen[0].contains("resolvconf"));
+            assert!(seen[0].contains("DNS"));
+        }
+    }
+}
+
 /// The prefixes the Linux kernel routes through the adapter named `ifname`.
 #[cfg(target_os = "linux")]
 fn kernel_routed_prefixes(ifname: &str) -> Result<Vec<IpAddrMask>, String> {
@@ -948,7 +1078,11 @@ impl VpnBackend for WireGuardBackend {
         // targets where it's superfluous.
         #[allow(unused_mut)]
         let mut api = self.api()?;
-        let result = api.remove_interface();
+        #[cfg(target_os = "linux")]
+        let dns_was_set = matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }));
+        let result = api.remove_interface().map_err(|e| e.to_string());
+        #[cfg(target_os = "linux")]
+        let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
         self.adapter_up.store(false, Ordering::SeqCst);
         *self.peer_key() = None;
         *self.gateway_dns() = None;
@@ -1069,6 +1203,23 @@ impl VpnBackend for WireGuardBackend {
             return None;
         }
         SystemTime::now().duration_since(last).ok()
+    }
+
+    async fn last_handshake(&self) -> anyhow::Result<Option<SystemTime>> {
+        let Some(peer_key) = self.peer_key().clone() else {
+            return Ok(None);
+        };
+        let host = self
+            .api()?
+            .read_interface_data()
+            .map_err(|error| anyhow::anyhow!("reading the WireGuard interface: {error}"))?;
+        // A peer absent from the interface has no handshake; WireGuard
+        // reports the epoch as long as none has happened.
+        Ok(host
+            .peers
+            .get(&peer_key)
+            .and_then(|peer| peer.last_handshake)
+            .filter(|last| *last != UNIX_EPOCH))
     }
 
     fn adapter_is_up(&self) -> bool {

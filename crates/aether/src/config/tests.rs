@@ -187,7 +187,7 @@ fn deserializes_gateway_config() {
             wg_private_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
             [[peers]]
-            name = "poste-christophe"
+            name = "workstation-peer"
             public_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
             address = "100.64.1.2/32"
             admin = true
@@ -367,8 +367,8 @@ fn meshnet_config_projects_explicit_peer_and_service_limits() {
             allow_gateway_egress = true
 
             [nordvpn_meshnet]
-            peer_cidrs = ["100.70.36.212/32"]
-            traffic_routing_peer_cidrs = ["100.70.36.212/32"]
+            peer_cidrs = ["100.113.254.10/32"]
+            traffic_routing_peer_cidrs = ["100.113.254.10/32"]
             inbound_tcp_ports = [22, 9100]
         "#;
     let cfg: NetworkConfig = toml::from_str(toml).unwrap();
@@ -377,8 +377,8 @@ fn meshnet_config_projects_explicit_peer_and_service_limits() {
     let meshnet = cfg.firewall_policy().nordvpn_meshnet.unwrap();
     assert_eq!(meshnet.iface, "nordlynx");
     assert_eq!(meshnet.fwmark, 0xe1f1);
-    assert_eq!(meshnet.peer_cidrs, ["100.70.36.212/32"]);
-    assert_eq!(meshnet.traffic_routing_peer_cidrs, ["100.70.36.212/32"]);
+    assert_eq!(meshnet.peer_cidrs, ["100.113.254.10/32"]);
+    assert_eq!(meshnet.traffic_routing_peer_cidrs, ["100.113.254.10/32"]);
     assert!(meshnet.local_network_peer_cidrs.is_empty());
     assert_eq!(meshnet.inbound_tcp_ports, [22, 9100]);
     assert!(meshnet.inbound_udp_ports.is_empty());
@@ -388,7 +388,7 @@ fn meshnet_config_projects_explicit_peer_and_service_limits() {
 #[test]
 fn meshnet_rejects_ambiguous_or_unbounded_configuration() {
     let valid = NordvpnMeshnetConfig {
-        peer_cidrs: vec!["100.70.36.212/32".into()],
+        peer_cidrs: vec!["100.113.254.10/32".into()],
         ..NordvpnMeshnetConfig::default()
     };
     let mut cfg = NetworkConfig {
@@ -404,9 +404,9 @@ fn meshnet_rejects_ambiguous_or_unbounded_configuration() {
     cfg.nordvpn_meshnet.as_mut().unwrap().iface = "eth0".into();
     assert!(cfg.validate().is_err(), "the overlay cannot also be a WAN");
     cfg.nordvpn_meshnet.as_mut().unwrap().iface = "nordlynx".into();
-    cfg.nordvpn_meshnet.as_mut().unwrap().peer_cidrs = vec!["100.70.36.212/99".into()];
+    cfg.nordvpn_meshnet.as_mut().unwrap().peer_cidrs = vec!["100.113.254.10/99".into()];
     assert!(cfg.validate().is_err(), "invalid CIDRs must fail closed");
-    cfg.nordvpn_meshnet.as_mut().unwrap().peer_cidrs = vec!["100.70.36.212/32".into()];
+    cfg.nordvpn_meshnet.as_mut().unwrap().peer_cidrs = vec!["100.113.254.10/32".into()];
     cfg.nordvpn_meshnet.as_mut().unwrap().inbound_tcp_ports = vec![22, 22];
     assert!(
         cfg.validate().is_err(),
@@ -433,7 +433,7 @@ fn meshnet_rejects_ambiguous_or_unbounded_configuration() {
     cfg.nordvpn_meshnet
         .as_mut()
         .unwrap()
-        .traffic_routing_peer_cidrs = vec!["100.70.36.212/32".into()];
+        .traffic_routing_peer_cidrs = vec!["100.113.254.10/32".into()];
     cfg.nordvpn_meshnet
         .as_mut()
         .unwrap()
@@ -453,7 +453,7 @@ fn meshnet_refuses_ipv6_peer_cidrs() {
         wan_ifaces: vec!["eth0".into()],
         allow_gateway_egress: true,
         nordvpn_meshnet: Some(NordvpnMeshnetConfig {
-            peer_cidrs: vec!["100.70.36.212/32".into()],
+            peer_cidrs: vec!["100.113.254.10/32".into()],
             ..NordvpnMeshnetConfig::default()
         }),
         ..NetworkConfig::default()
@@ -461,7 +461,7 @@ fn meshnet_refuses_ipv6_peer_cidrs() {
     assert!(cfg.validate().is_ok());
 
     let meshnet = cfg.nordvpn_meshnet.as_mut().unwrap();
-    meshnet.peer_cidrs = vec!["100.70.36.212/32".into(), "2001:db8::5/128".into()];
+    meshnet.peer_cidrs = vec!["100.113.254.10/32".into(), "2001:db8::5/128".into()];
     meshnet.traffic_routing_peer_cidrs = vec!["2001:db8::5/128".into()];
     assert!(cfg.validate().is_err(), "an IPv6 peer CIDR is refused");
 
@@ -519,6 +519,45 @@ fn identities_require_unique_host_vips() {
 
     cfg.peers[1].address = "100.64.1.3/32".into();
     assert!(cfg.validate_peer_identities().is_ok());
+}
+
+/// §3.3: a client TLS or PQ fingerprint belongs to one peer only. Loading
+/// and hot reload refuse a table that shares one, naming both keys.
+#[test]
+fn identities_require_unique_negotiation_certificates() {
+    let peer = |name: &str, key: &str, address: &str, tls: char, pq: char| WgPeer {
+        name: name.into(),
+        public_key: key.into(),
+        address: address.into(),
+        address_v6: None,
+        admin: false,
+        preshared_key: None,
+        key_negotiation_certificate_sha256: Some(tls.to_string().repeat(64)),
+        key_negotiation_pq_certificate_sha256: Some(pq.to_string().repeat(64)),
+        minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+        persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+    };
+    let mut cfg = NetworkConfig {
+        peers: vec![
+            peer("a", "cle-a", "100.64.1.2/32", 'a', 'b'),
+            peer("b", "cle-b", "100.64.1.3/32", 'c', 'd'),
+        ],
+        ..NetworkConfig::default()
+    };
+    cfg.validate_peer_identities()
+        .expect("distinct certificates are accepted");
+
+    for (tls, pq, kind) in [('a', 'd', "TLS"), ('c', 'b', "PQ")] {
+        cfg.peers[1] = peer("b", "cle-b", "100.64.1.3/32", tls, pq);
+        let refusal = cfg
+            .validate_peer_identities()
+            .expect_err("a shared certificate is refused")
+            .to_string();
+        assert!(
+            refusal.contains(kind) && refusal.contains("cle-a") && refusal.contains("cle-b"),
+            "{refusal}"
+        );
+    }
 }
 
 #[test]
@@ -909,8 +948,8 @@ persistent_keepalive_secs = 0
 name = "negocie"
 public_key = "CLE-NEGOCIE"
 address = "100.64.1.3/32"
-key_negotiation_certificate_sha256 = "0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d"
-key_negotiation_pq_certificate_sha256 = "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f"
+key_negotiation_certificate_sha256 = "f1130fef349e6cc814e7cb3bb7805efe8a2939442c1f0dee6770e3843a20c7e0"
+key_negotiation_pq_certificate_sha256 = "90177e19c0082f497f3b2b388630d45c1241639b212f4da2a9ad97e94e36bbee"
 minimum_key_negotiation_mode = "classic"
 persistent_keepalive_secs = 25
 "#;
@@ -977,7 +1016,7 @@ fn a_legacy_classic_floor_is_migrated_per_peer_identity() {
 #[cfg(unix)]
 #[test]
 fn a_pq_peer_without_a_floor_is_migrated_like_a_legacy_classic_one() {
-    let file = "wg_address = \"100.64.0.1/10\"\n\n[[peers]]\nname = \"negocie\"\npublic_key = \"CLE-NEGOCIE\"\naddress = \"100.64.1.3/32\"\nkey_negotiation_certificate_sha256 = \"0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d\"\nkey_negotiation_pq_certificate_sha256 = \"f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f\"\npersistent_keepalive_secs = 25\n";
+    let file = "wg_address = \"100.64.0.1/10\"\n\n[[peers]]\nname = \"negocie\"\npublic_key = \"CLE-NEGOCIE\"\naddress = \"100.64.1.3/32\"\nkey_negotiation_certificate_sha256 = \"f1130fef349e6cc814e7cb3bb7805efe8a2939442c1f0dee6770e3843a20c7e0\"\nkey_negotiation_pq_certificate_sha256 = \"90177e19c0082f497f3b2b388630d45c1241639b212f4da2a9ad97e94e36bbee\"\npersistent_keepalive_secs = 25\n";
     with_network_file("floorless", Some(file), |_| {
         let migrated = NetworkConfig::migrate_legacy_classic_floor().expect("migration");
         assert_eq!(

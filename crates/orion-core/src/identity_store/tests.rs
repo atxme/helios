@@ -584,3 +584,52 @@ fn an_unreadable_named_record_is_not_reported_absent() {
         Some(IdentityStoreError::NotFound(_))
     ));
 }
+
+/// Without an installed test key, sealing keeps refusing exactly as before.
+/// The decision is tested on its own, so no test order can change the answer.
+#[cfg(all(feature = "headless", not(windows)))]
+#[test]
+fn test_sealing_refuses_when_no_test_key_is_installed() {
+    let error = seal_via(None, b"secret").expect_err("no key installed");
+    assert!(
+        error
+            .downcast_ref::<IdentityStoreError>()
+            .is_some_and(|e| matches!(e, IdentityStoreError::UnsupportedPlatform)),
+        "unexpected error: {error}"
+    );
+    assert!(unseal_via(None, b"secret").is_err());
+}
+
+#[cfg(all(feature = "headless", not(windows)))]
+#[test]
+fn test_sealing_round_trips_through_its_key() {
+    let key = [9u8; 32];
+    let sealed = seal_with(&key, b"x").expect("seal");
+    assert_eq!(unseal_with(&key, &sealed).expect("unseal").as_slice(), b"x");
+}
+
+#[cfg(all(feature = "headless", not(windows)))]
+#[test]
+fn test_sealed_blob_is_not_plaintext_and_is_domain_bound() {
+    let key = [9u8; 32];
+    let plaintext = b"private-key-material-for-the-test";
+    let sealed = seal_with(&key, plaintext).expect("seal");
+
+    assert!(
+        !sealed
+            .windows(plaintext.len())
+            .any(|window| window == plaintext),
+        "the plaintext is readable in the sealed blob"
+    );
+    let other_domain = aether_vault::open(
+        "orion-other-domain-v1",
+        &aether_vault::Context::new(),
+        &aether_vault::Unlock::Key(&key),
+        &sealed,
+    );
+    assert!(other_domain.is_err(), "a blob opened under another domain");
+    assert!(
+        unseal_with(&[8u8; 32], &sealed).is_err(),
+        "a blob opened under another key"
+    );
+}

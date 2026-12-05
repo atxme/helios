@@ -803,15 +803,13 @@ describe('AstraView', () => {
       expect(screen.getByRole('tab', { name: /Rotations/ }).textContent).toMatch(/1$/)
     })
 
-    it('a_deadline_passed_on_local_data_alone_is_to_check_and_not_a_dead_end', async () => {
+    it('a_late_install_on_local_data_alone_is_late_and_not_a_dead_end', async () => {
       const past = { activationAt: Math.floor(Date.now() / 1000) - DAY }
       api.operatorRotationsOverview.mockResolvedValue(
         fullOverview({ resumable: true, journal: journal(past) }),
       )
       render(<AstraView />)
-      const line = await screen.findByText(
-        'Rotation CA-PQ · Délai d’installation passé : à vérifier à la connexion',
-      )
+      const line = await screen.findByText(/^Rotation CA-PQ · Installation en retard : possible jusqu’au /)
       expect(line.closest('.MuiAlert-colorWarning')).toBeTruthy()
       expect(screen.queryByText(/Intervention manuelle requise/)).toBeNull()
     })

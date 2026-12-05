@@ -1076,6 +1076,613 @@ mod gateway_machine {
             InstallOutcome::Installed
         );
     }
+
+    /// The gateway may install a CA-PQ rotation until its retirement, not
+    /// only until its activation: a client that was offline across
+    /// `activation_at` still gets the signed transition in time.
+    mod ca_rotation_install {
+        use super::*;
+        use crate::certificates::authority::CaTransition;
+
+        struct Case {
+            ca: Keys,
+            next: Keys,
+            gateway: GatewayCertificateState,
+            transition: CaTransition,
+        }
+
+        fn window() -> TransitionWindow {
+            TransitionWindow::new(1_000, 2_000, 3_000).expect("window")
+        }
+
+        fn rotation(
+            ca: &Keys,
+            next: &Keys,
+            gateway: &GatewayCertificateState,
+            next_epoch: u64,
+        ) -> CaTransition {
+            CaTransition {
+                format_version: CERTIFICATE_FORMAT_VERSION,
+                trust_domain_id: gateway.trust_domain_id,
+                current_ca_epoch: gateway.ca_epoch,
+                next_ca_epoch: next_epoch,
+                current_ca_fingerprint: ca.public.authority_fingerprint(),
+                next_ca_public_key: next.public.clone(),
+                next_ca_fingerprint: next.public.authority_fingerprint(),
+                window: window(),
+                current_ca_signature: MlDsa87Signature::placeholder(),
+                next_ca_signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(&ca.private, &next.private)
+            .expect("signed CA-PQ rotation")
+        }
+
+        fn fresh_case() -> Case {
+            let ca = keys();
+            let next = keys();
+            let gateway = state(&ca, leaf(&ca, &keys(), 1));
+            let transition = rotation(&ca, &next, &gateway, 2);
+            Case {
+                ca,
+                next,
+                gateway,
+                transition,
+            }
+        }
+
+        #[test]
+        fn retirement_accepts_from_activation_until_not_after() {
+            for now in [2_000, 2_999] {
+                let case = fresh_case();
+                let mut gateway = case.gateway.clone();
+                assert_eq!(
+                    gateway.apply_ca_transition(
+                        &case.transition,
+                        &TrustLedger::default(),
+                        InstallLimit::Retirement,
+                        now,
+                    ),
+                    Ok(InstallOutcome::Installed),
+                    "accepted at {now}"
+                );
+            }
+
+            let case = fresh_case();
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            assert_eq!(
+                gateway.apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    3_000,
+                ),
+                Err(CertificateError::IllegalStateTransition(
+                    "CA rotation retires in the past"
+                ))
+            );
+            assert_eq!(gateway, before);
+        }
+
+        #[test]
+        fn activation_refuses_from_activation() {
+            let case = fresh_case();
+            let mut gateway = case.gateway.clone();
+            assert_eq!(
+                gateway.apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Activation,
+                    1_999,
+                ),
+                Ok(InstallOutcome::Installed)
+            );
+
+            let case = fresh_case();
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            assert_eq!(
+                gateway.apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Activation,
+                    2_000,
+                ),
+                Err(CertificateError::IllegalStateTransition(
+                    "CA rotation activates in the past"
+                ))
+            );
+            assert_eq!(gateway, before);
+        }
+
+        #[test]
+        fn a_late_install_is_acceptable_at_once_and_promoted_at_not_after() {
+            let case = fresh_case();
+            let mut gateway = case.gateway.clone();
+            assert_eq!(
+                gateway.apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Ok(InstallOutcome::Installed)
+            );
+            assert_eq!(gateway.acceptable_anchors(2_001).len(), 2);
+            assert!(!gateway.promote_ca_if_due(2_999));
+            assert_eq!(gateway.ca_epoch, 1);
+            assert!(gateway.promote_ca_if_due(3_000));
+            assert_eq!(gateway.ca_epoch, 2);
+        }
+
+        #[test]
+        fn a_late_install_still_verifies_everything() {
+            // Tampered signature: the transcript is intact, the proof is not.
+            let case = fresh_case();
+            let mut tampered = case.transition.clone();
+            tampered.next_ca_signature = MlDsa87Signature::placeholder();
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            assert!(gateway
+                .apply_ca_transition(
+                    &tampered,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                )
+                .is_err());
+            assert_eq!(gateway, before);
+
+            // Epoch skipped by two, re-signed so only the counter is wrong.
+            let case = fresh_case();
+            let skipped = rotation(&case.ca, &case.next, &case.gateway, 3);
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            assert!(gateway
+                .apply_ca_transition(
+                    &skipped,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                )
+                .is_err());
+            assert_eq!(gateway, before);
+
+            // The incoming anchor was revoked on the ledger.
+            let case = fresh_case();
+            let mut ledger = TrustLedger::default();
+            ledger
+                .remember(
+                    RevocationTombstone {
+                        scope: RevocationScope::Gateway,
+                        family: RevokedFamily::Pq,
+                        fingerprint: case.next.public.authority_fingerprint(),
+                        revocation_epoch: 2,
+                        expires_at: 10_000,
+                        revocation_fingerprint: None,
+                    },
+                    1_000,
+                )
+                .expect("revocation");
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            assert_eq!(
+                gateway.apply_ca_transition(
+                    &case.transition,
+                    &ledger,
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Err(CertificateError::Revoked)
+            );
+            assert_eq!(gateway, before);
+
+            // A second rotation while the first is in flight.
+            let case = fresh_case();
+            let mut gateway = case.gateway.clone();
+            gateway
+                .apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                )
+                .expect("first late install");
+            let second = rotation(&case.ca, &keys(), &case.gateway, 2);
+            let before = gateway.clone();
+            assert!(matches!(
+                gateway.apply_ca_transition(
+                    &second,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Err(CertificateError::IllegalStateTransition(_))
+            ));
+            assert_eq!(gateway, before);
+        }
+
+        /// The limit is checked after `verify`: a forged document at
+        /// `not_after` reports the forgery, not the retirement.
+        #[test]
+        fn a_forged_rotation_at_retirement_fails_verification_not_the_limit() {
+            let case = fresh_case();
+            let mut forged = case.transition.clone();
+            forged.next_ca_signature = MlDsa87Signature::placeholder();
+            let mut gateway = case.gateway.clone();
+            let before = gateway.clone();
+            let at_activation = gateway.apply_ca_transition(
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            );
+            let at_retirement = gateway.apply_ca_transition(
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                3_000,
+            );
+
+            assert!(at_retirement.is_err());
+            assert_ne!(
+                at_retirement,
+                Err(CertificateError::IllegalStateTransition(
+                    "CA rotation retires in the past"
+                ))
+            );
+            assert_eq!(at_retirement, at_activation);
+            assert_eq!(gateway, before);
+        }
+
+        #[test]
+        fn a_late_replay_is_already_present() {
+            let case = fresh_case();
+            let mut gateway = case.gateway.clone();
+            gateway
+                .apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                )
+                .expect("late install");
+            let before = gateway.clone();
+            assert_eq!(
+                gateway.apply_ca_transition(
+                    &case.transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Ok(InstallOutcome::AlreadyPresent)
+            );
+            assert_eq!(gateway, before);
+        }
+    }
+
+    /// The same rule for the client TLS anchor, authorized by `CA-PQ`. The
+    /// successor is a real CA certificate, since the verifier checks it.
+    ///
+    /// Each test takes one base state and clones it: the active anchor is a
+    /// freshly generated certificate, so two calls would name two anchors.
+    mod client_tls_ca_install {
+        use super::*;
+        use crate::certificates::authority::ClientTlsCaTransition;
+        use crate::certificates::test_x509;
+
+        fn window() -> TransitionWindow {
+            TransitionWindow::new(1_000, 2_000, 3_000).expect("window")
+        }
+
+        fn base() -> ClientTlsCaState {
+            ClientTlsCaState {
+                ca_tls_epoch: 1,
+                active_client_tls_ca_certificate: test_x509::certificate_authority("CA-TLS old"),
+                next_client_tls_ca_certificate: None,
+                next_transition_fingerprint: None,
+                activation_at: None,
+                retire_active_at: None,
+            }
+        }
+
+        fn rotation(
+            ca_pq: &Keys,
+            state: &ClientTlsCaState,
+            next_epoch: u64,
+        ) -> ClientTlsCaTransition {
+            ClientTlsCaTransition {
+                format_version: CERTIFICATE_FORMAT_VERSION,
+                trust_domain_id: TrustDomainId::new([4; 16]).expect("domain"),
+                ca_epoch: 1,
+                current_ca_tls_epoch: state.ca_tls_epoch,
+                next_ca_tls_epoch: next_epoch,
+                active_client_tls_ca_fingerprint: state
+                    .active_client_tls_ca_certificate
+                    .fingerprint(),
+                next_client_tls_ca_certificate: test_x509::certificate_authority("CA-TLS new"),
+                window: window(),
+                ca_pq_signature: MlDsa87Signature::placeholder(),
+            }
+            .sign(&ca_pq.private)
+            .expect("signed client TLS CA rotation")
+        }
+
+        fn apply(
+            state: &mut ClientTlsCaState,
+            ca_pq: &Keys,
+            transition: &ClientTlsCaTransition,
+            ledger: &TrustLedger,
+            limit: InstallLimit,
+            now: u64,
+        ) -> Result<InstallOutcome, CertificateError> {
+            state.apply_transition(
+                transition,
+                &ca_pq.public,
+                &TrustDomainId::new([4; 16]).expect("domain"),
+                1,
+                ledger,
+                limit,
+                now,
+            )
+        }
+
+        #[test]
+        fn retirement_accepts_from_activation_until_not_after() {
+            let ca_pq = keys();
+            let base = base();
+            let transition = rotation(&ca_pq, &base, 2);
+            for now in [2_000, 2_999] {
+                let mut state = base.clone();
+                assert_eq!(
+                    apply(
+                        &mut state,
+                        &ca_pq,
+                        &transition,
+                        &TrustLedger::default(),
+                        InstallLimit::Retirement,
+                        now,
+                    ),
+                    Ok(InstallOutcome::Installed),
+                    "accepted at {now}"
+                );
+            }
+
+            let mut state = base.clone();
+            assert_eq!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    3_000,
+                ),
+                Err(CertificateError::IllegalStateTransition(
+                    "TLS CA rotation retires in the past"
+                ))
+            );
+            assert_eq!(state, base);
+        }
+
+        #[test]
+        fn activation_refuses_from_activation() {
+            let ca_pq = keys();
+            let base = base();
+            let transition = rotation(&ca_pq, &base, 2);
+
+            let mut state = base.clone();
+            assert_eq!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Activation,
+                    1_999,
+                ),
+                Ok(InstallOutcome::Installed)
+            );
+
+            let mut state = base.clone();
+            assert_eq!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Activation,
+                    2_000,
+                ),
+                Err(CertificateError::IllegalStateTransition(
+                    "TLS CA rotation activates in the past"
+                ))
+            );
+            assert_eq!(state, base);
+        }
+
+        #[test]
+        fn a_late_install_is_acceptable_at_once_and_promoted_at_not_after() {
+            let ca_pq = keys();
+            let base = base();
+            let transition = rotation(&ca_pq, &base, 2);
+            let mut state = base.clone();
+            assert_eq!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Ok(InstallOutcome::Installed)
+            );
+            assert_eq!(state.acceptable_anchors(2_001).len(), 2);
+            assert!(!state.promote_if_due(2_999));
+            assert_eq!(state.ca_tls_epoch, 1);
+            assert!(state.promote_if_due(3_000));
+            assert_eq!(state.ca_tls_epoch, 2);
+        }
+
+        #[test]
+        fn a_late_install_still_verifies_everything() {
+            let ca_pq = keys();
+            let base = base();
+
+            // Tampered CA-PQ signature.
+            let mut tampered = rotation(&ca_pq, &base, 2);
+            tampered.ca_pq_signature = MlDsa87Signature::placeholder();
+            let mut state = base.clone();
+            assert!(apply(
+                &mut state,
+                &ca_pq,
+                &tampered,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            )
+            .is_err());
+            assert_eq!(state, base);
+
+            // Epoch skipped by two, re-signed so only the counter is wrong.
+            let skipped = rotation(&ca_pq, &base, 3);
+            let mut state = base.clone();
+            assert!(apply(
+                &mut state,
+                &ca_pq,
+                &skipped,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            )
+            .is_err());
+            assert_eq!(state, base);
+
+            // The incoming CA was revoked on the ledger.
+            let transition = rotation(&ca_pq, &base, 2);
+            let mut ledger = TrustLedger::default();
+            ledger
+                .remember(
+                    RevocationTombstone {
+                        scope: RevocationScope::Gateway,
+                        family: RevokedFamily::Pq,
+                        fingerprint: transition.next_client_tls_ca_certificate.fingerprint(),
+                        revocation_epoch: 2,
+                        expires_at: 10_000,
+                        revocation_fingerprint: None,
+                    },
+                    1_000,
+                )
+                .expect("revocation");
+            let mut state = base.clone();
+            assert_eq!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &transition,
+                    &ledger,
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Err(CertificateError::Revoked)
+            );
+            assert_eq!(state, base);
+
+            // A second rotation while the first is in flight.
+            let mut state = base.clone();
+            apply(
+                &mut state,
+                &ca_pq,
+                &transition,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            )
+            .expect("first late install");
+            let before = state.clone();
+            let second = rotation(&ca_pq, &base, 2);
+            assert!(matches!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &second,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Err(CertificateError::IllegalStateTransition(_))
+            ));
+            assert_eq!(state, before);
+        }
+
+        /// The limit is checked after `verify`: a forged document at
+        /// `not_after` reports the forgery, not the retirement.
+        #[test]
+        fn a_forged_rotation_at_retirement_fails_verification_not_the_limit() {
+            let ca_pq = keys();
+            let base = base();
+            let mut forged = rotation(&ca_pq, &base, 2);
+            forged.ca_pq_signature = MlDsa87Signature::placeholder();
+            let mut state = base.clone();
+            let at_activation = apply(
+                &mut state,
+                &ca_pq,
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            );
+            let at_retirement = apply(
+                &mut state,
+                &ca_pq,
+                &forged,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                3_000,
+            );
+
+            assert!(at_retirement.is_err());
+            assert_ne!(
+                at_retirement,
+                Err(CertificateError::IllegalStateTransition(
+                    "TLS CA rotation retires in the past"
+                ))
+            );
+            assert_eq!(at_retirement, at_activation);
+            assert_eq!(state, base);
+        }
+
+        #[test]
+        fn a_late_replay_is_already_present() {
+            let ca_pq = keys();
+            let base = base();
+            let transition = rotation(&ca_pq, &base, 2);
+            let mut state = base.clone();
+            apply(
+                &mut state,
+                &ca_pq,
+                &transition,
+                &TrustLedger::default(),
+                InstallLimit::Retirement,
+                2_001,
+            )
+            .expect("late install");
+            let before = state.clone();
+            assert_eq!(
+                apply(
+                    &mut state,
+                    &ca_pq,
+                    &transition,
+                    &TrustLedger::default(),
+                    InstallLimit::Retirement,
+                    2_001,
+                ),
+                Ok(InstallOutcome::AlreadyPresent)
+            );
+            assert_eq!(state, before);
+        }
+    }
 }
 
 /// A live tombstone is never traded away to make room for another.

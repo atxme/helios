@@ -234,6 +234,71 @@ Un artefact signé pour une autre valeur, ou déjà consommé, est refusé sans
 modifier le compteur. La procédure opérateur est dans
 [MAINTENANCE.md](../MAINTENANCE.md).
 
+## R. F14-a : installer une rotation en retard
+
+Recette sur cible, pas depuis WSL2 : une gateway Linux réelle, Astra du domaine
+et Orion sur un domaine jetable. La gateway doit rester joignable par la console
+pendant toute la recette, car le tunnel est coupé aux étapes 2 et 3. « Modifier »
+règle « Préparation (jours) » et « Recouvrement (jours) » à 1, le minimum : moins
+est refusé (« Préparation : 1 jour au moins »). Ainsi `activation_at` tombe
+24 heures après la signature, et `not_after` 48 heures après. Chaque étape
+indique le résultat attendu.
+
+1. **Signer, sans installer.** Onglet *Rotations*, « Remplacer la CA-PQ ».
+   « Modifier » : préparation et recouvrement à 1. « Clé 1 » et « Clé 2 »
+   validées, puis « Approuver ». Attendu : la rotation est signée, la ligne
+   affiche « Signée » et « À installer avant le … ». Noter l'heure de signature.
+2. **Faire échouer l'installation sur la gateway.** Orion installe sur la
+   gateway dans la même boucle, aussitôt après l'acceptation d'Astra : le tunnel
+   ne peut pas être coupé entre les deux, et le couper avant « Approuver »
+   empêche le dépôt d'atteindre Astra (le journal reste « Signée » et finit
+   effacé). Il faut donc qu'Astra accepte et que la gateway n'enregistre pas.
+   Depuis la console de la gateway, avant « Approuver », rendre le registre de
+   certificats non modifiable :
+   `sudo chattr +i /var/lib/helios/certificates.json` (chemin par défaut de
+   `CertificateRegistry::path()`, ou la valeur de `HELIOS_CERTIFICATE_REGISTRY`
+   si elle est posée). Puis « Approuver ».
+   Attendu : Astra accepte, l'installation échoue à l'écriture, rien n'est
+   « Installée ». La ligne « Reprendre une rotation » affiche « CA-PQ ·
+   Appliquée » et « installation avant le … ». À confirmer sur cible. Une
+   tentative ratée coûte une fenêtre entière (environ 48 heures à 1 et 1) : tant
+   que la rotation est sur la gateway, aucune nouvelle rotation CA-PQ ne s'ouvre
+   avant `not_after` et « Terminer la rotation CA-PQ ».
+3. **Dépasser `activation_at`.** Registre toujours verrouillé, attendre plus de
+   24 heures et moins de 48 heures après la signature. Attendu : la ligne
+   affiche « CA-PQ · Appliquée · Installation en retard : possible jusqu’au … »,
+   avertissement, rien de bloquant. Aucune clé n'est demandée.
+4. **Lever l'obstacle avant `not_after`.** Sur la gateway,
+   `sudo chattr -i /var/lib/helios/certificates.json`, puis reconnecter le
+   profil, sans autre geste. Attendu : la reprise est automatique et sans clé ;
+   la ligne « Reprendre une rotation » disparaît, et « Remplacer la CA-PQ »
+   affiche « Recouvrement CA-PQ en cours ». La rotation ne se termine qu'à
+   `not_after`, par « Terminer la rotation CA-PQ » ; d'ici là, rien de plus à
+   faire. Le journal de `heliosd` sur la gateway porte un avertissement
+   « installed late », avec `not_after`.
+5. **CA TLS et redémarrage de `heliosd`.** Refaire les étapes 1 à 4 avec
+   « Remplacer la CA TLS » (« Validité CA TLS (jours) » derrière « Modifier »).
+   Après « Installée », la racine suivante n'est offerte qu'après un redémarrage
+   de `heliosd` : `sudo systemctl restart heliosd` sur la gateway. Rien ne le
+   redémarre seul. Attendu : le journal de `heliosd` porte l'avertissement
+   « installed late » de la CA TLS, qui rappelle ce redémarrage ; l'effet sur un
+   poste dont la feuille est sous la nouvelle CA est à constater après
+   redémarrage (à confirmer sur cible). Comme pour la CA-PQ, « Terminer la
+   rotation CA TLS » n'est offert qu'à `not_after` (étape 48 de la recette du
+   lot 5b).
+6. **Après `not_after`.** Une nouvelle rotation CA-PQ ne s'ouvre qu'une fois
+   celle de l'étape 4 finie (`not_after`, puis « Terminer la rotation
+   CA-PQ »). La refaire à 1 et 1 (étape 1) avec la même condition qu'à
+   l'étape 2 (registre verrouillé avant « Approuver »), attendre plus de
+   48 heures. Attendu, tunnel coupé : « Délai d’installation passé : à vérifier
+   à la connexion ». Tunnel monté : état bloquant « Délai dépassé le
+   `not_after`. Intervention manuelle requise. », aucune réparation proposée,
+   rien effacé. C'est la limite connue, voir étape 55 de la recette du lot 5b.
+   Lever ensuite le verrou (`chattr -i`).
+
+La gateway doit être à jour avant Orion : une gateway plus ancienne répond `409`,
+et le journal reprend après la mise à jour (étape 56 de la recette du lot 5b).
+
 ## Orion et son IHM Tauri
 
 Un navigateur lancé avec `npm run dev` ne suffit pas pour Orion : les actions
@@ -574,7 +639,7 @@ jour), et les deux ports UDP sont redirigés par la box — 51820 pour WireGuard
 Depuis le poste opérateur, une seule commande prépare la gateway :
 
 ```sh
-./scripts/key-negotiation-setup.sh christophe@100.72.220.76
+./scripts/key-negotiation-setup.sh operator@gateway.example.net
 ```
 
 Elle crée la CA opérateur si besoin, fait naître l'identité de négociation
@@ -1162,13 +1227,13 @@ Chaque étape : action, puis état attendu. Onglet *Astra* › *Rotations*.
     le tunnel : l'écran se termine en échec. Remonter le tunnel. Attendu : la
     reprise attend la fermeture de cet écran ; un clic pour fermer cet écran, sans clé,
     la lance une fois.
-55. **Délai dépassé (limite connue).** Rotation signée avec 1 jour de
-    préparation, ne pas installer, attendre `activation_at` (horloge d'essai).
-    Attendu, tunnel coupé : avertissement « Délai d'installation passé : à
-    vérifier à la connexion », rien de bloquant. Tunnel monté, la reprise lit la
-    gateway : état bloquant « Délai dépassé », date de coupure (`not_after`) et
-    « Intervention manuelle requise » ; aucune réparation proposée, rien effacé.
-    `ROADMAP.md`, F14-a.
+55. **Délai dépassé (limite connue, après `not_after`).** Rotation signée avec
+    1 jour de préparation et 1 jour de recouvrement, ne pas installer, attendre
+    `not_after`. Attendu, tunnel coupé : avertissement « Délai d’installation
+    passé : à vérifier à la connexion », rien de bloquant. Tunnel monté, la reprise
+    lit la gateway : état bloquant « Délai dépassé le `not_after`. Intervention
+    manuelle requise. » ; aucune réparation proposée, rien effacé. Une installation
+    avant `not_after` passe : voir « R. F14-a ». `ROADMAP.md`, F14-a.
 56. **Gateway plus ancienne.** Contre une gateway sans les nouveaux champs :
     attendu un message qui demande la mise à jour de la gateway (et, pour la CA TLS,
     rappelle le cas d'une gateway sans CA TLS), journal conservé, jamais « Délai
@@ -1180,7 +1245,8 @@ Chaque étape : action, puis état attendu. Onglet *Astra* › *Rotations*.
     après l'acceptation (coffre suivant scellé dans le journal, non appliqué). Dans
     *Coffre*, marquer perdue, retirer ou renommer une clé. Attendu : refus tant que
     le coffre scellé attend d'écraser celui en place ; hors cet état (journal
-    appliqué), le geste passe. Une clé volée reste révocable au « Délai dépassé ».
+    appliqué), le geste passe. Une clé volée reste révocable au « Délai dépassé »
+    (étape 55, après `not_after`).
 59. **Copie du coffre pendant une opération ouverte (409).** Ouvrir une rotation de
     CA et laisser la campagne attendre l'opérateur (elle nomme le coffre). Depuis
     un autre poste administrateur, `curl --request POST … /api/certificates/operator/vault-copy`

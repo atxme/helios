@@ -8,6 +8,7 @@ import { Cpu, HardDrive, ShieldCheck, Thermometer, Timer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fetchHealth } from '../api'
 import { formatBytes } from '../format'
+import { MONO_FONT } from '../theme'
 import type { Health, TpmSummary } from '../types'
 import { KnownLimit } from './KnownLimit'
 import { SectionCard } from './SectionCard'
@@ -74,7 +75,7 @@ function Reading({
         <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block' }}>
           {label}
         </Typography>
-        <Typography sx={{ fontFamily: 'monospace', fontSize: '0.875rem', fontWeight: 500 }}>
+        <Typography sx={{ fontFamily: MONO_FONT, fontSize: '0.875rem', fontWeight: 500 }}>
           {value}
         </Typography>
       </Box>
@@ -97,9 +98,15 @@ export function HealthPanel() {
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    const isVisible = () => document.visibilityState === 'visible'
+    const stop = () => {
+      clearTimeout(timer)
+      timer = undefined
+    }
     // The machine's load is only meaningful if it keeps moving. The next read
     // is scheduled once the previous one has settled, not on a fixed clock: a
-    // daemon slower than the period would otherwise pile up requests.
+    // daemon slower than the period would otherwise pile up requests. Nothing
+    // is scheduled while the page is hidden; a return to view reads at once.
     const read = () =>
       fetchHealth()
         .then(next => {
@@ -111,12 +118,19 @@ export function HealthPanel() {
           if (alive) setError(true)
         })
         .finally(() => {
-          if (alive) timer = setTimeout(read, 5_000)
+          stop()
+          if (alive && isVisible()) timer = setTimeout(read, 5_000)
         })
+    const onVisibilityChange = () => {
+      stop()
+      if (isVisible()) void read()
+    }
     void read()
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       alive = false
-      clearTimeout(timer)
+      stop()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [])
 

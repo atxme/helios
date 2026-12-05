@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `/home/christophe/helios-wt/f14-lot7`, branch `feat/f14-lot7-retrait-astra-signer`; never work in `~/helios`.
+- Worktree `$HOME/helios-wt/f14-lot7`, branch `feat/f14-lot7-retrait-astra-signer`; never work in `~/helios`.
 - Build/test only through `scripts/wsl-cargo` with `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2`; never set `CARGO_TARGET_DIR`, `HELIOS_WSL_BUILD_OVER_BUDGET`, never run `clean-wsl-targets`.
 - No TODO markers. Code, comments, logs in English; docs and Orion UI text in French; `heliosd` messages in English.
 - No secret (PIN, `Opened`, private key, vault bytes) in the WebView or logs. The export file is public.

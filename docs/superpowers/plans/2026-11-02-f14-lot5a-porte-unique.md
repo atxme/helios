@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `/home/christophe/helios-wt/f14-lot5a`, branche `feat/f14-lot5a-porte-unique`. Ne jamais travailler dans `~/helios`.
+- Worktree `$HOME/helios-wt/f14-lot5a`, branche `feat/f14-lot5a-porte-unique`. Ne jamais travailler dans `~/helios`.
 - Compiler et tester uniquement par `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo …` ; jamais `CARGO_TARGET_DIR`, jamais `cargo clean`, ne tuer aucun processus. Si un test pend, le signaler.
 - Avant chaque commit : `scripts/wsl-cargo fmt` sur les crates touchés et `scripts/wsl-cargo clippy -p <crate> --all-targets --all-features -- -D warnings`.
 - Aucune nouvelle dépendance externe. `hyper` et `hyper-util` s'ajoutent à `crates/astra/Cargo.toml` en `workspace = true` (déjà déclarés à la racine).

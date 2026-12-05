@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "aether"
-version = "5.1.0"
+version = "5.2.2"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys 0.45.0",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "astra"
-version = "1.8.5"
+version = "1.9.0"
 dependencies = [
  "aether",
  "anyhow",
@@ -285,7 +285,7 @@ dependencies = [
 
 [[package]]
 name = "astra-operator"
-version = "3.5.2"
+version = "3.6.0"
 dependencies = [
  "aether",
  "aether-fido",
@@ -1335,9 +1335,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -2311,7 +2311,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "helios"
-version = "6.1.2"
+version = "6.4.3"
 dependencies = [
  "aether",
  "aether-key-negotiation",
@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "helios-api"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "aether",
  "anyhow",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "helios-firewall"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "aether",
  "async-trait",
@@ -2414,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "helios-provisioning"
-version = "1.10.1"
+version = "1.11.1"
 dependencies = [
  "aether",
  "base64 0.23.1",
@@ -2489,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "heliosd"
-version = "6.1.2"
+version = "6.4.3"
 dependencies = [
  "aether",
  "aether-key-negotiation",
@@ -3996,7 +3996,7 @@ dependencies = [
 
 [[package]]
 name = "orion"
-version = "7.1.2"
+version = "7.4.2"
 dependencies = [
  "aether",
  "aether-fido",
@@ -4024,7 +4024,7 @@ dependencies = [
 
 [[package]]
 name = "orion-core"
-version = "4.1.2"
+version = "4.3.3"
 dependencies = [
  "aether",
  "aether-fido",
@@ -4039,6 +4039,10 @@ dependencies = [
  "directories",
  "futures-util",
  "ipnet",
+ "libc",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "netlink-sys",
  "rcgen",
  "reqwest",
  "serde",
@@ -4061,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "orion-engine"
-version = "1.15.1"
+version = "1.16.0"
 dependencies = [
  "aether",
  "async-trait",
@@ -7541,7 +7545,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "aether",
  "anyhow",

@@ -40,6 +40,22 @@ cargo run --quiet -p helios-publisher -- keygen \
 HELIOS_PUBLISHER_KEYRING_PATH="$publisher_test_dir/keys/publisher-keyring.json" \
   cargo check --release -p aether
 
+echo '==> Orion headless : bibliothèque Python contre le binaire réel'
+cargo build -p orion --features headless
+# La cible partagée est celle que helios_budget_enter exporte ; cargo metadata la rend.
+headless_target_dir="$(cargo metadata --format-version 1 --no-deps \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+ORION_HEADLESS_BIN="$headless_target_dir/debug/orion" PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_orion_headless.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_target_campaign_orion.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_orion_coverage_e2e.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_orion_headless_wslenv.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_orion_windows.py'
+
 echo '==> Audit des dépendances Rust'
 if ! command -v cargo-audit >/dev/null 2>&1; then
   echo 'cargo-audit absent : cargo install cargo-audit --locked' >&2

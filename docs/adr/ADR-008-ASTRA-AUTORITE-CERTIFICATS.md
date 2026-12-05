@@ -776,8 +776,10 @@ construction le 7 :
   `ca_epoch`, l'époque du registre et la signature `CA-PQ`, et Astra garde
   l'ancien document jusqu'à `not_after`. Orion désactive ces gestes avec la
   raison.
-- **Limites acceptées.** Un délai d'installation dépassé n'a pas de réparation ;
-  de `Applied` à `not_after` la révocation d'urgence est impossible (levé le 9 novembre 2026, voir l'amendement ci-dessous) ; un
+- **Limites acceptées.** Un délai d'installation dépassé n'a pas de réparation
+  (amendé le 24 novembre 2026, voir l'amendement ci-dessous) ; de `Applied` à
+  `not_after` la révocation d'urgence est impossible (levé le 9 novembre 2026,
+  voir l'amendement ci-dessous) ; un
   administrateur du tunnel peut remplacer la copie du coffre (une génération
   gardée, sauvegarde hors gateway non couverte). Le détail est dans la
   spécification (§0.10) et la conception du lot 5b (§ 10).
@@ -847,6 +849,18 @@ Renvoi à la spécification du lot g (§6.1, `2026-11-14-f14-g-tout-renouveler-d
   tunnel comme par la route administrateur. `ChainStepApproved` distingue la
   campagne déjà approuvée, qui reste ouverte jusqu'à son échéance, de celle qui
   attend encore l'opérateur (`ChainStepStillOpen`).
+
+#### Amendement du 24 novembre 2026 : installation tardive d'une rotation (F14-a)
+
+Décidé par l'utilisateur le 24 novembre 2026 ; détail dans la spécification
+(§0.10, §9.2 et §9.4) et la conception F14-a.
+
+- **La gateway installe une transition signée jusqu'à `not_after` exclu**, par
+  les routes du tunnel et les commandes hors ligne. Les vérifications sont
+  inchangées. Les postes refusent toujours à partir de `activation_at`.
+- **Après `not_after`, l'impasse reste** : « Intervention manuelle requise ». La
+  promotion sans recouvrement n'est pas construite (limite connue).
+- **Pas de re-signature.** Une même époque avec d'autres octets reste un conflit.
 
 ### 8. Avortement, leases et atomicité logique
 

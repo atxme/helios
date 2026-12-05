@@ -55,11 +55,26 @@ const ROTATION_PENDING = 'Rotation à reprendre'
 const PQ_KEPT = "Terminer d'abord la rotation CA-PQ précédente."
 const VAULT_AHEAD = 'Le coffre a une époque d’avance'
 /**
- * Past `activation_at` on the journal and this machine's clock alone. Not the dead end: a
- * Signed journal Astra never heard of is discarded, and an Applied one the gateway already
- * holds only sends its copy. The resumption's own answer says which.
+ * To check, not a dead end, on the journal and this machine's clock alone: a Signed journal
+ * past `activation_at` (Astra may never have received it), or any journal from `not_after`
+ * on. A Signed journal Astra never heard of is discarded, and an Applied one the gateway
+ * already holds only sends its copy. The resumption's own answer says which.
  */
 export const INSTALL_DEADLINE_TO_CHECK = 'Délai d’installation passé : à vérifier à la connexion'
+
+/**
+ * The install wording once `activation_at` has passed on this clock (`now >= activationAt`;
+ * callers keep their own « avant le » wording before it). Until `not_after` (exclusive) an
+ * Accepted or Applied install is late, not refused, and may still go through. A Signed
+ * journal only asks to be checked, and from `not_after` on the gateway refuses the install.
+ */
+export function installLine(
+  journal: Pick<RotationJournalView, 'stage' | 'activationAt' | 'notAfter'>,
+  now: number,
+): string {
+  if (journal.stage === 'signed' || now >= journal.notAfter) return INSTALL_DEADLINE_TO_CHECK
+  return `Installation en retard : possible jusqu’au ${formatDateTime(journal.notAfter)}`
+}
 
 const TITLES: Record<RotationAction, string> = {
   finish_ca_tls: 'Terminer la rotation CA TLS',
@@ -253,7 +268,7 @@ function resumeRow(o: RotationsOverview, now: number): RotationRow | null {
     if (journal.stage !== 'installed') {
       parts.push(
         now >= journal.activationAt
-          ? INSTALL_DEADLINE_TO_CHECK
+          ? installLine(journal, now)
           : `installation avant le ${formatDateTime(journal.activationAt)}`,
       )
     }
@@ -722,10 +737,9 @@ export function stopSentence(
   journal: RotationJournalView | null,
 ): string {
   if (refusal === 'install_deadline_passed') {
-    // The cut date is where Astra moves alone and the gateway stays on the old anchor.
+    // The gateway refuses the install from `not_after` on: that is the date that passed.
     return journal
-      ? `Délai dépassé le ${formatDateTime(journal.activationAt)}. ` +
-          `Coupure le ${formatDateTime(journal.notAfter)}. Intervention manuelle requise.`
+      ? `Délai dépassé le ${formatDateTime(journal.notAfter)}. Intervention manuelle requise.`
       : 'Délai dépassé. Intervention manuelle requise.'
   }
   if (refusal === 'gateway_names_no_anchor') {
@@ -760,7 +774,7 @@ export function journalLine(
     return { text: stopSentence('install_deadline_passed', journal), blocking: true }
   }
   if (now >= journal.activationAt) {
-    return { text: `Rotation ${kind} · ${INSTALL_DEADLINE_TO_CHECK}`, blocking: false }
+    return { text: `Rotation ${kind} · ${installLine(journal, now)}`, blocking: false }
   }
   return {
     text: `Rotation ${kind} · à installer avant le ${formatDateTime(journal.activationAt)}`,

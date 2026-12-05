@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
 
 import { ThemeProvider } from '@mui/material/styles'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
-import type { PeerSummary, Status, TelemetrySample } from '../types'
+import { MAX_TELEMETRY } from '../hooks/useHelios'
+import type { GatewayFacts } from '../hooks/useGatewayFacts'
+import type { NetworkConfigView, PeerSummary, Status, TelemetrySample } from '../types'
 import { ClientsView } from './Clients'
 import { OverviewView } from './Overview'
-import { SecurityView } from './Security'
+import { PkiView } from './Pki'
+import { NetworkView } from './Network'
+import { PqView } from './Pq'
 import { SystemView } from './System'
+import { buildChecks } from '../overview/checks'
 
 /**
  * Mounts each destination once, against a status shaped exactly like the
@@ -78,7 +83,40 @@ function mount(ui: React.ReactNode) {
   return render(<ThemeProvider theme={heliosTheme}>{ui}</ThemeProvider>)
 }
 
+/** The CSS blocks that style an element, joined: its emotion class is the key. */
+function cssOf(element: Element): string {
+  const classes = Array.from(element.classList).filter(name => name.startsWith('css-'))
+  const stylesheet = Array.from(document.querySelectorAll('style'))
+    .map(node => node.textContent)
+    .join('\n')
+  return stylesheet
+    .split('}')
+    .filter(block => classes.some(name => block.includes(name)))
+    .join('}')
+}
+
 const noop = () => Promise.resolve()
+
+const NETWORK = (overrides: Partial<NetworkConfigView> = {}): NetworkConfigView => ({
+  wan_ifaces: ['eth0'],
+  wg_iface: 'helios0',
+  wg_listen_port: 51820,
+  allow_client_internet: true,
+  client_dns: null,
+  ...overrides,
+})
+
+/** The checks the shell builds from the same facts, handed to the views that read them. */
+function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Date | null = null) {
+  return buildChecks({
+    status,
+    tunnelUpSeconds: tunnelUpSince ? Math.floor((Date.now() - tunnelUpSince.getTime()) / 1000) : null,
+    firewall: facts.firewall,
+    domain: facts.domain,
+    health: facts.health,
+    network: facts.network,
+  })
+}
 
 let fetchMock: ReturnType<typeof vi.fn>
 
@@ -90,7 +128,14 @@ beforeEach(() => {
     if (input.includes('/api/certificates')) {
       return Promise.resolve(new Response('{}', { status: 404 }))
     }
-    const body = input.includes('/trust')
+    const body = input.includes('/key-negotiation')
+      ? {
+          port: 51821,
+          server_name: 'helios.gateway.test',
+          pq_certificate_sha256: 'cc'.repeat(32),
+          wireguard_public_key: 'ZmFrZS1wdWJsaWMta2V5LWZvci10ZXN0cz0=',
+        }
+      : input.includes('/trust')
       ? {
           required_algs: ['ed25519', 'ml-dsa-65'],
           publisher_keys: [{ key_epoch: 3, fingerprint: 'ab'.repeat(16) }],
@@ -129,44 +174,163 @@ afterEach(() => {
 })
 
 describe('Overview', () => {
-  it('leads with the tunnel state and counts who is actually online', () => {
-    mount(
-      <OverviewView
-        status={STATUS}
-        currentState="up"
-        error={null}
-        events={[{ type: 'log', level: 'info', message: 'démarrage', ts: '09:00:00' }]}
-        telemetry={SAMPLES}
-        tunnelUpSince={new Date(Date.now() - 65_000)}
-        connect={noop}
-        disconnect={noop}
-        releaseCaptivePortal={noop}
-      />,
-    )
-
-    expect(screen.getByText('Handshake actif')).toBeTruthy()
-    expect(screen.getByText('00:01:05')).toBeTruthy()
-    // One peer handshaked 20 s ago, the other 4 000 s ago — only the first is
-    // within the daemon's 150 s threshold.
-    expect(screen.getByText('1 / 2')).toBeTruthy()
-  })
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
 
   it('survives a status the daemon has not sent yet', () => {
     expect(() =>
       mount(
         <OverviewView
           status={null}
-          currentState="down"
-          error={null}
-          events={[]}
+          checks={checksOf(null, FACTS, null)}
+          checkedAt={new Date()}
+tunnelUpSince={null}
           telemetry={[]}
-          tunnelUpSince={null}
-          connect={noop}
-          disconnect={noop}
-          releaseCaptivePortal={noop}
+          onNavigate={vi.fn()}
         />,
       ),
     ).not.toThrow()
+    expect(screen.getByText('En attente du démon')).toBeTruthy()
+  })
+
+  it('counts only the peers that handshook within the daemon threshold', () => {
+    mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, new Date(Date.now() - 65_000))}
+        checkedAt={new Date()}
+tunnelUpSince={new Date(Date.now() - 65_000)}
+        telemetry={SAMPLES}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Handshake actif · 00:01:05')).toBeTruthy()
+    // One peer handshaked 20 s ago, the other 4 000 s ago — only the first is
+    // within the daemon's 150 s threshold.
+    expect(screen.getByText('Pairs connectés · 1 / 2')).toBeTruthy()
+  })
+
+  it('ticks the tunnel uptime once a second while the page is visible', () => {
+    vi.useFakeTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    try {
+      const tunnelUpSince = new Date(Date.now() - 65_000)
+      mount(
+        <OverviewView
+          status={STATUS}
+          checks={checksOf(STATUS, FACTS)}
+          checkedAt={new Date()}
+          tunnelUpSince={tunnelUpSince}
+          telemetry={[]}
+          onNavigate={vi.fn()}
+        />,
+      )
+      expect(screen.getByText('Handshake actif · 00:01:05')).toBeTruthy()
+
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(screen.getByText('Handshake actif · 00:01:06')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows a missing traffic counter as a dash, never as zero', () => {
+    mount(
+      <OverviewView
+        status={{
+          ...STATUS,
+          peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: 20 })],
+        }}
+        checks={checksOf({
+          ...STATUS,
+          peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: 20 })],
+        }, FACTS, null)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={[]}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText('0 o')).toBeNull()
+    // The received and sent counters are two figures, each a dash of its own.
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('opens the section of a check when its row is pressed', () => {
+    const onNavigate = vi.fn()
+    mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={[]}
+        onNavigate={onNavigate}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Certificats/ }))
+    expect(onNavigate).toHaveBeenCalledWith('pki')
+  })
+
+  it('says it is waiting for telemetry until the first sample arrives', () => {
+    mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={[]}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('En attente de télémétrie')).toBeTruthy()
+  })
+
+  it('titles the throughput window by how much history it holds', () => {
+    const { unmount } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={SAMPLES.slice(0, 3)}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · depuis l’ouverture')).toBeTruthy()
+    unmount()
+
+    mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={Array.from({ length: MAX_TELEMETRY }, () => SAMPLES[0])}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · dernière heure')).toBeTruthy()
+  })
+
+  it('draws the RX and TX curves in the traffic pigments of the theme', () => {
+    const { container } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={SAMPLES}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const lines = Array.from(container.querySelectorAll('svg polyline'))
+    expect(lines).toHaveLength(2)
+    expect((lines[0] as SVGElement).style.stroke).toContain('var(--mui-palette-traffic-rx')
+    expect((lines[1] as SVGElement).style.stroke).toContain('var(--mui-palette-traffic-tx')
   })
 })
 
@@ -180,6 +344,15 @@ describe('Clients', () => {
     expect(screen.getByText('il y a 20 s')).toBeTruthy()
     expect(screen.getByText('il y a 1 h')).toBeTruthy()
     expect(screen.getByText('5.0 Mio')).toBeTruthy()
+  })
+
+  it('colours the received and transmitted counters with the traffic pigments', () => {
+    mount(
+      <ClientsView status={STATUS} refresh={noop} admitOpen={false} onAdmitOpenChange={vi.fn()} />,
+    )
+
+    expect(cssOf(screen.getByText('5.0 Mio'))).toContain('traffic-rx')
+    expect(cssOf(screen.getByText('1.0 Mio'))).toContain('traffic-tx')
   })
 
   it('shows the negotiation floor of every client', () => {
@@ -318,41 +491,347 @@ describe('Clients', () => {
   })
 })
 
-describe('Security', () => {
-  it('reports the kill-switch as a consequence of the tunnel state', () => {
-    mount(<SecurityView status={STATUS} state="up" />)
-    expect(screen.getByText('Kill-switch levé')).toBeTruthy()
-
-    cleanup()
-    mount(<SecurityView status={STATUS} state="failed" />)
-    expect(screen.getByText('Kill-switch engagé')).toBeTruthy()
-  })
-
+describe('PKI et confiance', () => {
   it('warns that a development keyring is compiled into this binary', async () => {
-    mount(<SecurityView status={STATUS} state="up" />)
+    mount(<PkiView status={STATUS} />)
 
     await waitFor(() =>
       expect(screen.getByText(/Trousseau de développement compilé/)).toBeTruthy(),
     )
   })
 
+  it('keeps the supervision lines whose source is not yet read as unavailable', async () => {
+    mount(<PkiView status={STATUS} />)
+
+    await waitFor(() => expect(screen.getByText('Refus de trust update')).toBeTruthy())
+    expect(screen.getByText('Canal Astra')).toBeTruthy()
+    expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('still shows the Astra channel when no certificate domain is registered', async () => {
+    // The default harness answers 404 on /api/certificates: no trust domain.
+    mount(<PkiView status={null} />)
+
+    await waitFor(() => expect(screen.getByText('Aucun domaine de confiance sur cette gateway')).toBeTruthy())
+    expect(screen.getByText('Canal Astra')).toBeTruthy()
+  })
+
+  it('survives a status the daemon has not sent yet', () => {
+    expect(() => mount(<PkiView status={null} />)).not.toThrow()
+  })
+})
+
+describe('Réseau et filtrage', () => {
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
+
+  it('reports the kill-switch as a consequence of the tunnel state', () => {
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('Kill-switch levé')).toBeTruthy()
+
+    cleanup()
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="failed" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('Kill-switch engagé')).toBeTruthy()
+  })
+
+  it('draws the traffic curves without scaling their stroke', () => {
+    const { container } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS)}
+        checkedAt={new Date()}
+tunnelUpSince={null}
+        telemetry={SAMPLES}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const curves = Array.from(container.querySelectorAll('polyline'))
+    expect(curves).toHaveLength(2)
+    for (const curve of curves) expect(curve.getAttribute('vector-effect')).toBe('non-scaling-stroke')
+  })
+
+  it('shows the default verdict the firewall applies, not a fixed claim', () => {
+    const dropFacts: GatewayFacts = {
+      ...FACTS,
+      firewall: { rules: '', default_verdict: 'drop', dry_run: false },
+    }
+    mount(<NetworkView status={STATUS} facts={dropFacts} checks={checksOf(STATUS, dropFacts)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('DROP')).toBeTruthy()
+    expect(document.body.innerHTML).toContain('fail-closed')
+    expect(screen.queryByText('Mode')).toBeNull()
+  })
+
+  it('drops the fail-closed claim when the default verdict is accept', () => {
+    const acceptFacts: GatewayFacts = {
+      ...FACTS,
+      firewall: { rules: '', default_verdict: 'accept', dry_run: false },
+    }
+    mount(<NetworkView status={STATUS} facts={acceptFacts} checks={checksOf(STATUS, acceptFacts)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('ACCEPT')).toBeTruthy()
+    expect(screen.queryByText('DROP')).toBeNull()
+    expect(document.body.innerHTML).not.toContain('fail-closed')
+  })
+
+  it('says when the rules are only simulated, in the policy card', () => {
+    const dryFacts: GatewayFacts = {
+      ...FACTS,
+      firewall: { rules: '', default_verdict: 'drop', dry_run: true },
+    }
+    mount(<NetworkView status={STATUS} facts={dryFacts} checks={checksOf(STATUS, dryFacts)} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('Mode')).toBeTruthy()
+    expect(screen.getByText('Dry-run (règles non appliquées)')).toBeTruthy()
+  })
+
+  it('reads the gateway dry-run flag as well as the firewall one', () => {
+    mount(
+      <NetworkView
+        status={{ ...STATUS, dry_run: true }}
+        facts={FACTS}
+        checks={checksOf({ ...STATUS, dry_run: true }, FACTS)}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+    expect(screen.getByText('Dry-run (règles non appliquées)')).toBeTruthy()
+  })
+
   it('no longer offers a firewall editor that applies nothing', () => {
-    mount(<SecurityView status={STATUS} state="up" />)
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.queryByText(/Transmettre/)).toBeNull()
+  })
+
+  it('shows the DNS pushed to the clients by default, from the DNS and MTU checks', () => {
+    mount(
+      <NetworkView
+        status={STATUS}
+        facts={{ ...FACTS, network: NETWORK({ client_dns: null }) }}
+        checks={checksOf(STATUS, { ...FACTS, network: NETWORK({ client_dns: null }) })}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+
+    expect(screen.getByText('86.54.11.100, 86.54.11.200')).toBeTruthy()
+    expect(screen.getByText('1420')).toBeTruthy()
+  })
+
+  it('reads the DNS and MTU card as unavailable before the facts arrive', () => {
+    mount(<NetworkView status={null} facts={FACTS} checks={checksOf(null, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
+
+    expect(screen.getByText('DNS et MTU')).toBeTruthy()
+    expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('survives a status and facts the daemon has not sent yet', () => {
+    expect(() =>
+      mount(<NetworkView status={null} facts={FACTS} checks={checksOf(null, FACTS)} currentState="up" onSplitTunnelChange={noop} />),
+    ).not.toThrow()
+  })
+
+  it('says discreetly that IPv6 is not configured, and raises no warning', () => {
+    mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
+
+    expect(screen.getByText('IPv6 tunnel')).toBeTruthy()
+    expect(screen.getByText('non configurée')).toBeTruthy()
+    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
+  })
+
+  it('reports an installed IPv6 tunnel', () => {
+    mount(<NetworkView status={{ ...STATUS, ipv6: 'installed' }} facts={FACTS} checks={checksOf({ ...STATUS, ipv6: 'installed' }, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
+
+    expect(screen.getByText('installée')).toBeTruthy()
+    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
+  })
+
+  it('makes the degraded IPv4-only start visible, with the reason in French', () => {
+    mount(
+      <NetworkView
+        status={{
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
+        }}
+        facts={FACTS}
+        checks={checksOf({
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
+        }, FACTS)}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+
+    expect(screen.getByText('indisponible')).toBeTruthy()
+    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
+    expect(screen.getByText(/Le MTU du tunnel \(1200 octets\) est inférieur aux 1280 octets/)).toBeTruthy()
+  })
+
+  it('offers an IPv6 example in the split-tunnel editor', () => {
+    mount(<NetworkView status={{ ...STATUS, split_tunnel_cidrs: [] }} facts={FACTS} checks={checksOf({ ...STATUS, split_tunnel_cidrs: [] }, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
+
+    const editor = screen.getByPlaceholderText(/10\.0\.0\.0\/8/)
+    expect(editor.getAttribute('placeholder')).toBe('10.0.0.0/8\n192.168.0.0/16\nfd12:3456:789a::/48')
+    expect(screen.getByText('Un CIDR par ligne, IPv4 ou IPv6.')).toBeTruthy()
+  })
+
+  it('sends IPv6 CIDRs as typed and reports their refusal like an IPv4 one', async () => {
+    const onSplitTunnelChange = vi.fn((cidrs: string[]) =>
+      Promise.reject(new Error(`invalid IP network \`${cidrs[0]}\``)),
+    )
+
+    for (const cidr of ['10.0.0.0/33', 'fd12:3456:789a::/129']) {
+      mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={onSplitTunnelChange} />)
+      fireEvent.change(screen.getByDisplayValue('10.0.0.0/8'), { target: { value: cidr } })
+      fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Échec de la mise à jour.'))
+      cleanup()
+    }
+
+    // Validation stays on the gateway: the console forwards both untouched.
+    expect(onSplitTunnelChange.mock.calls).toEqual([[['10.0.0.0/33']], [['fd12:3456:789a::/129']]])
+  })
+
+  it('keeps the warning for a reason this console does not know', () => {
+    mount(
+      <NetworkView
+        status={{
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
+        }}
+        facts={FACTS}
+        checks={checksOf({
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
+        }, FACTS)}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+
+    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
+    expect(screen.getByText(/Raison non reconnue par cette interface/)).toBeTruthy()
+  })
+})
+
+describe('Pairs', () => {
+  it('no longer speaks of a classic negotiation or a PSK that never rotates', () => {
+    mount(
+      <ClientsView
+        status={{
+          ...STATUS,
+          peers: [...STATUS.peers, peer({ name: 'site-lyon', minimum_key_negotiation_mode: 'static_psk' })],
+        }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText(/classique|ne tourne jamais/)).toBeNull()
+    expect(screen.queryByLabelText(/classique|ne tourne jamais/)).toBeNull()
+    expect(
+      screen.getByLabelText(
+        'Ce pair utilise un PSK statique : il ne tourne pas. Seule une édition locale de network.toml change ce plancher.',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByLabelText(
+        'Seule une négociation ML-KEM est acceptée. Seule une édition locale de network.toml peut redescendre ce plancher.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('shows the PSK column as a dash that explains the missing telemetry', () => {
+    mount(
+      <ClientsView status={STATUS} refresh={noop} admitOpen={false} onAdmitOpenChange={vi.fn()} />,
+    )
+
+    expect(screen.getAllByLabelText('Disponible avec la télémétrie PSK').length).toBeGreaterThan(0)
+  })
+
+  it('counts a PQ peer that has not handshaked lately as offline', () => {
+    mount(
+      <ClientsView
+        status={{ ...STATUS, peers: [peer({ last_handshake_age_seconds: 4_000 })] }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Clients admis (1)')).toBeTruthy()
+    expect(screen.getByText('dernier handshake')).toBeTruthy()
+  })
+})
+
+describe('Négociation PQ', () => {
+  it('reports a gateway without a negotiation service as such', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })))
+    mount(<PqView status={{ ...STATUS, key_negotiation_port: null }} />)
+
+    await waitFor(() => expect(screen.getByText('Service de négociation désactivé')).toBeTruthy())
+    expect(screen.getByText('Désactivé')).toBeTruthy()
+  })
+
+  it('shows the negotiation service and its certificate fingerprint', async () => {
+    mount(<PqView status={STATUS} />)
+
+    await waitFor(() => expect(screen.getByText('helios.gateway.test')).toBeTruthy())
+    expect(screen.getByText('UDP 51821')).toBeTruthy()
+    expect(screen.getByText('cc'.repeat(32))).toBeTruthy()
+  })
+
+  it('says the PSK rotation is unavailable', () => {
+    mount(<PqView status={STATUS} />)
+
+    expect(screen.getByText('Rotation PSK')).toBeTruthy()
+    expect(screen.getAllByText('Indisponible').length).toBeGreaterThan(0)
+  })
+
+  it('reports a failed fetch as unavailable, not as disabled', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('boom', { status: 500 })))
+    mount(<PqView status={STATUS} />)
+
+    await waitFor(() => expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(3))
+    expect(screen.queryByText('Service de négociation désactivé')).toBeNull()
+  })
+
+  it('lists the peers with a PQ identity, and marks the silent ones as offline', async () => {
+    mount(
+      <PqView
+        status={{
+          ...STATUS,
+          peers: [
+            peer({ name: 'poste-lyon', last_handshake_age_seconds: 4_000 }),
+            peer({ name: 'orion-portable', last_handshake_age_seconds: 20 }),
+            peer({ name: 'orion-mobile', post_quantum: false, minimum_key_negotiation_mode: null }),
+          ],
+        }}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByText('Hors ligne')).toBeTruthy())
+    expect(screen.getByText('Connecté')).toBeTruthy()
+    expect(screen.queryByText('orion-mobile')).toBeNull()
+  })
+
+  it('no longer has a Security view: its cards moved to PKI, Network and System', async () => {
+    // A variable path keeps the module out of static resolution, so tsc does
+    // not need the file and the import fails only at run time.
+    const removed = './Security'
+    await expect(import(/* @vite-ignore */ removed)).rejects.toThrow()
   })
 })
 
 describe('System', () => {
   it('renders the configuration, the update panel and the log', async () => {
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
+    mount(<SystemView status={STATUS} events={[]} />)
 
-    expect(screen.getByDisplayValue('10.0.0.0/8')).toBeTruthy()
     expect(screen.getByText('Mise à jour')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('stable')).toBeTruthy())
   })
 
   it('reports the health of the machine and its sealing posture', async () => {
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
+    mount(<SystemView status={STATUS} events={[]} />)
 
     await waitFor(() => expect(screen.getByText('1 j 1 h')).toBeTruthy())
     expect(screen.getByText('47.5 °C')).toBeTruthy()
@@ -383,7 +862,7 @@ describe('System', () => {
       ),
     )
 
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
+    mount(<SystemView status={STATUS} events={[]} />)
 
     await waitFor(() =>
       expect(screen.getByText(/coffres scellés ne s’ouvrent plus/)).toBeTruthy(),
@@ -394,80 +873,7 @@ describe('System', () => {
 
   it('survives a status the daemon has not sent yet', () => {
     expect(() =>
-      mount(<SystemView status={null} events={[]} onSplitTunnelChange={noop} />),
+      mount(<SystemView status={null} events={[]} />),
     ).not.toThrow()
-  })
-
-  it('says discreetly that IPv6 is not configured, and raises no warning', () => {
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
-
-    expect(screen.getByText('IPv6 tunnel')).toBeTruthy()
-    expect(screen.getByText('non configurée')).toBeTruthy()
-    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
-  })
-
-  it('reports an installed IPv6 tunnel', () => {
-    mount(<SystemView status={{ ...STATUS, ipv6: 'installed' }} events={[]} onSplitTunnelChange={noop} />)
-
-    expect(screen.getByText('installée')).toBeTruthy()
-    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
-  })
-
-  it('makes the degraded IPv4-only start visible, with the reason in French', () => {
-    mount(
-      <SystemView
-        status={{
-          ...STATUS,
-          ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
-        }}
-        events={[]}
-        onSplitTunnelChange={noop}
-      />,
-    )
-
-    expect(screen.getByText('indisponible')).toBeTruthy()
-    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
-    expect(screen.getByText(/Le MTU du tunnel \(1200 octets\) est inférieur aux 1280 octets/)).toBeTruthy()
-  })
-
-  it('offers an IPv6 example in the split-tunnel editor', () => {
-    mount(<SystemView status={{ ...STATUS, split_tunnel_cidrs: [] }} events={[]} onSplitTunnelChange={noop} />)
-
-    const editor = screen.getByPlaceholderText(/10\.0\.0\.0\/8/)
-    expect(editor.getAttribute('placeholder')).toBe('10.0.0.0/8\n192.168.0.0/16\nfd12:3456:789a::/48')
-    expect(screen.getByText('Un CIDR par ligne, IPv4 ou IPv6.')).toBeTruthy()
-  })
-
-  it('sends IPv6 CIDRs as typed and reports their refusal like an IPv4 one', async () => {
-    const onSplitTunnelChange = vi.fn((cidrs: string[]) =>
-      Promise.reject(new Error(`invalid IP network \`${cidrs[0]}\``)),
-    )
-
-    for (const cidr of ['10.0.0.0/33', 'fd12:3456:789a::/129']) {
-      mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={onSplitTunnelChange} />)
-      fireEvent.change(screen.getByDisplayValue('10.0.0.0/8'), { target: { value: cidr } })
-      fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
-      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Échec de la mise à jour.'))
-      cleanup()
-    }
-
-    // Validation stays on the gateway: the console forwards both untouched.
-    expect(onSplitTunnelChange.mock.calls).toEqual([[['10.0.0.0/33']], [['fd12:3456:789a::/129']]])
-  })
-
-  it('keeps the warning for a reason this console does not know', () => {
-    mount(
-      <SystemView
-        status={{
-          ...STATUS,
-          ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
-        }}
-        events={[]}
-        onSplitTunnelChange={noop}
-      />,
-    )
-
-    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
-    expect(screen.getByText(/Raison non reconnue par cette interface/)).toBeTruthy()
   })
 })

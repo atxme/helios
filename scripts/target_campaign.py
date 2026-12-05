@@ -39,7 +39,7 @@ possède sa propre catégorie.
 
 Usage
 -----
-    python3 scripts/target_campaign.py --host christophe@100.72.220.76
+    python3 scripts/target_campaign.py --host operator@gateway.example.net
     python3 scripts/target_campaign.py --only unite
     python3 scripts/target_campaign.py --pare-feu --json rapport.json
 """
@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import hashlib
 import json
 import os
 import re
@@ -56,9 +57,26 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Callable
+
+# Client Orion headless (scripts/orion_headless.py), à côté de ce script.
+from orion_headless import EngineError, OrionHeadless
+from orion_windows import (
+    CODE_SORTIE_DEMARRAGE,
+    DELAI_FERMETURE_S,
+    QualifError,
+    cargo,
+    check_commit,
+    orion_pids,
+    premier_appel,
+    valeur,
+    probe_tunnel,
+    relay_binary,
+    repo_state,
+)
 
 # ── Présentation ────────────────────────────────────────────────────────────
 
@@ -264,7 +282,8 @@ class Cible:
             return Sortie(124, "", f"délai dépassé après {timeout}s")
         sortie = Sortie(proc.returncode, proc.stdout, proc.stderr)
         if self.verbeux and not sortie.ok:
-            detail(_c("2", (sortie.stderr or sortie.stdout).strip()[:2000]))
+            # stderr seul : stdout peut porter un PSK (`wg show ... preshared-keys`).
+            detail(_c("2", sortie.stderr.strip()[:2000] or "(sortie masquée)"))
         return sortie
 
     def deposer(self, contenu: str, chemin_distant: str) -> None:
@@ -307,7 +326,22 @@ CATEGORIES = (
     "tpm",
     "tunnel",
     "pare-feu",
+    "orion",
+    "orion-windows",
 )
+
+# Catégories qu'une exécution sans ``--only`` ne joue pas : elles exigent une
+# préparation hors campagne (enrôlement d'Orion headless, voir
+# scripts/orion_headless_enroll.py).
+CATEGORIES_SUR_DEMANDE = ("orion", "orion-windows")
+
+
+def categories_demandees(only: list[str] | None) -> list[str]:
+    """Catégories à jouer : ``--only`` tel quel, sinon toutes sauf celles sur demande."""
+    if only:
+        return list(only)
+    return [c for c in CATEGORIES if c not in CATEGORIES_SUR_DEMANDE]
+
 
 _REGISTRE: list[tuple[str, str, Callable]] = []
 
@@ -976,28 +1010,6 @@ def _campagne_daemon_reel(ctx: Contexte):
         _tuer_daemons(ctx)
 
 
-@scenario("PSK réellement posé dans le slot WireGuard", "campagne")
-def _campagne_psk_plan_de_donnees(ctx: Contexte):
-    """Limite connue : ce scénario exige un **second poste**.
-
-    Le PSK n'arrive dans le slot qu'au terme d'un provisioning mené *par un
-    client, à travers le tunnel* — c'est la recette en deux machines de
-    docs/testing/TESTING.md. Or le ruleset refuse le port d'administration
-    depuis toute interface autre que celle du tunnel, loopback compris : la
-    gateway ne peut pas se provisionner elle-même, et c'est voulu.
-
-    Le déclarer « hors portée » plutôt que de le faire échouer est délibéré :
-    l'échec laisserait croire à une régression du PSK, alors que rien n'a été
-    éprouvé. Ce qui débloquerait : un second hôte joignable, monté en client
-    WireGuard, d'où jouer `helios --url http://100.64.0.1:8080 campaign`
-    avant d'inspecter le slot depuis la gateway.
-    """
-    return Etat.HORS_PORTEE, (
-        "exige un second poste client : la gateway ne joint pas sa propre API "
-        "(port d'administration refusé hors interface de tunnel)"
-    )
-
-
 @scenario("scellement et liaison PCR sur TPM réel", "tpm")
 def _tpm_materiel(ctx: Contexte):
     """Exécute les essais matériels de `helios-tpm` sur `/dev/tpmrm0`.
@@ -1207,9 +1219,9 @@ def _tunnel_bout_en_bout(ctx: Contexte):
         # cliente (`orion-core/src/backend/mod.rs`). Le client monté ici l'est
         # par `wg set`, et rien ne l'y renseigne.
         #
-        # Ce qui débloquerait la vérification : un mode headless d'Orion, ou une
-        # sous-commande `helios` qui applique le profil reçu au lieu de se
-        # limiter à l'inspecter.
+        # Ce qui débloquerait la vérification : un client Orion qui applique le
+        # profil reçu. C'est le rôle de la catégorie `orion`, qui pilote
+        # `orion --headless` ; ici, `helios` se limite à inspecter le profil.
         psk_cli = _psk_du_dump(_local(f"sudo -n wg show {IFACE_CLIENT} dump").stdout)
         if psk_cli:
             details.append("✓ PSK également présent côté client")
@@ -1270,6 +1282,702 @@ def _psk_du_dump(dump: str) -> bool:
         if len(champs) >= 2 and champs[1] not in ("", "(none)"):
             return True
     return False
+
+
+# ── Scénarios : Orion headless ──────────────────────────────────────────────
+#
+# Orion (`orion --headless`, features `headless,wireguard`) tient le rôle du
+# client, en local ; la passerelle est pilotée par SSH. Le scénario prouve que
+# le PSK ML-KEM est dans le slot WireGuard des deux bouts, et qu'il est renouvelé
+# dans les deux. Préparation : scripts/orion_headless_enroll.py.
+
+IFACE_ORION = "orion0"  # `TUNNEL_IFNAME` d'orion-core (net_pin.rs)
+# Interface de la passerelle **déployée** (`wg_iface` de config/network.toml),
+# et non le daemon jetable des autres scénarios. Surchargeable par l'environnement.
+IFACE_PASSERELLE_DEFAUT = "helios0"
+ENV_IFACE_PASSERELLE = "ORION_HEADLESS_GATEWAY_IFACE"
+ENV_COFFRE_DOSSIER = "ORION_HEADLESS_VAULT_DIR"
+ENV_COFFRE_CLE = "ORION_HEADLESS_VAULT_KEY"
+ENV_PROFIL = "ORION_HEADLESS_PROFILE"
+DELAI_MONTEE_S = 60
+DELAI_RENOUVELLEMENT_S = 120
+RACINE_DEPOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV_WINDOWS_REPO = "ORION_WINDOWS_REPO"
+ENV_WINDOWS_PROFILE = "ORION_WINDOWS_PROFILE"
+URL_API_TUNNEL = "http://100.64.0.1:8080/api/status"
+DELAI_ORION_SORTIE_S = 10
+# Fragments de la sortie de sudo quand il refuse une commande sans mot de passe.
+MARQUEURS_REFUS_SUDO = ("a password is required", "not allowed", "may not run")
+
+
+def empreinte_psk(sortie_wg: str, cle_pair: str) -> str | None:
+    """SHA-256 hexadécimal du PSK du pair ``cle_pair`` dans ``wg show … preshared-keys``.
+
+    Chaque ligne porte ``<clé publique>\\t<PSK>``, ou ``(none)`` quand le slot est
+    vide. Renvoie ``None`` pour un slot vide ou un pair absent. Le PSK lui-même
+    n'est jamais renvoyé : seule son empreinte sort de cette fonction.
+    """
+    for ligne in sortie_wg.splitlines():
+        champs = ligne.split()
+        if len(champs) == 2 and champs[0] == cle_pair:
+            if champs[1] == "(none)":
+                return None
+            return hashlib.sha256(champs[1].encode()).hexdigest()
+    return None
+
+
+def pair_par_adresse(sortie_allowed_ips: str, adresse: str) -> str | None:
+    """Clé publique du pair dont une allowed-ip égale ``adresse``.
+
+    Lit la sortie de ``wg show <iface> allowed-ips`` : une ligne par pair,
+    ``<clé>\\t<ip> <ip>…``. Une adresse sans préfixe vaut ``/32``. Renvoie
+    ``None`` quand aucun pair ne porte cette adresse.
+    """
+    cible = adresse if "/" in adresse else f"{adresse}/32"
+    for ligne in sortie_allowed_ips.splitlines():
+        champs = ligne.split()
+        if len(champs) >= 2 and cible in champs[1:]:
+            return champs[0]
+    return None
+
+
+def poignee_depuis(sortie_handshakes: str, cle: str, depuis: int) -> bool:
+    """Vrai si ``cle`` a une poignée de main horodatée ``>= depuis``.
+
+    Lit ``wg show <iface> latest-handshakes`` (``<clé>\\t<epoch>``). L'horodatage
+    0 signifie « jamais » et ne vaut jamais une preuve.
+    """
+    for ligne in sortie_handshakes.splitlines():
+        champs = ligne.split()
+        if len(champs) == 2 and champs[0] == cle:
+            horodatage = int(champs[1]) if champs[1].isdigit() else 0
+            return horodatage > 0 and horodatage >= depuis
+    return False
+
+
+def verdict_protection(evenement: dict) -> Etat:
+    """Un événement ``protection`` d'Orion : seul ``ml_kem`` est un succès.
+
+    ``static`` (PSK saisi à la main) et ``none`` (slot vide) sont des échecs,
+    comme toute valeur inconnue : le scénario échoue fermé.
+    """
+    return Etat.OK if evenement.get("psk") == "ml_kem" else Etat.ECHEC
+
+
+def variables_manquantes(env: Mapping[str, str]) -> list[str]:
+    """Noms des variables d'environnement requises absentes ou vides.
+
+    Décision « hors portée » du scénario : une liste vide permet de jouer.
+    """
+    return [nom for nom in (ENV_COFFRE_DOSSIER, ENV_COFFRE_CLE, ENV_PROFIL) if not env.get(nom)]
+
+
+def refus_sudo(stderr: str) -> bool:
+    """Vrai si la sortie d'erreur de sudo signale un refus sans mot de passe."""
+    bas = stderr.lower()
+    return any(marqueur in bas for marqueur in MARQUEURS_REFUS_SUDO)
+
+
+def premiere_ligne(stderr: str) -> str:
+    """Première ligne non vide d'une sortie d'erreur, bornée en longueur."""
+    for ligne in stderr.splitlines():
+        if ligne.strip():
+            return ligne.strip()[:300]
+    return "(aucune sortie d'erreur)"
+
+
+def _construire_orion_headless() -> str:
+    """Compile Orion headless en debug et renvoie le chemin de son binaire.
+
+    Debug et non release : une build release d'``aether`` exige le trousseau
+    éditeur de production (``HELIOS_PUBLISHER_KEYRING_PATH``), sans objet pour un
+    binaire d'essai qui n'est jamais livré.
+
+    Le binaire est celui de la ``target_directory`` que cargo rapporte, jamais
+    un ``target/`` local. Lève ``RuntimeError`` si la compilation échoue.
+    """
+    # Le wrapper du dépôt applique le budget du cache Cargo WSL ; hors WSL, il
+    # exécute cargo tel quel. Son message de budget part sur stderr, jamais sur
+    # stdout, qui porte le JSON de `cargo metadata`.
+    env = {**os.environ, "CARGO_BUILD_JOBS": os.environ.get("CARGO_BUILD_JOBS", "2")}
+    wrapper = os.path.join(RACINE_DEPOT, "scripts", "wsl-cargo")
+    build = subprocess.run(
+        [wrapper, "build", "-p", "orion", "--features", "headless,wireguard"],
+        cwd=RACINE_DEPOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=3600,
+    )
+    if build.returncode != 0:
+        raise RuntimeError((build.stderr or build.stdout).strip()[-800:])
+    meta = subprocess.run(
+        [wrapper, "metadata", "--format-version", "1", "--no-deps"],
+        cwd=RACINE_DEPOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if meta.returncode != 0:
+        raise RuntimeError("cargo metadata a échoué")
+    cible = json.loads(meta.stdout)["target_directory"]
+    return os.path.join(cible, "debug", "orion")
+
+
+def _regle_orion_locale(binaire: str) -> str:
+    """Message pour une règle sudo locale manquante, avec la commande exacte à poser.
+
+    La campagne ne modifie pas ``--bootstrap`` : sa règle vaut pour la cible,
+    pas pour le poste de dev où tourne Orion.
+    """
+    utilisateur = _local("id -un").stdout.strip()
+    chemin_setcap = _local("command -v setcap").stdout.strip() or "/usr/sbin/setcap"
+    chemin_wg = _local("command -v wg").stdout.strip() or "/usr/bin/wg"
+    regle = f"{utilisateur} ALL=(root) NOPASSWD: {chemin_setcap} cap_net_admin+ep {binaire}, {chemin_wg}"
+    return (
+        "sudo -n refuse `setcap cap_net_admin+ep` ou `wg show` sur ce poste. "
+        "Poser la règle locale, en une fois, depuis un terminal :\n"
+        f"  echo {shlex.quote(regle)} | sudo tee /etc/sudoers.d/helios-orion-tests "
+        "&& sudo chmod 0440 /etc/sudoers.d/helios-orion-tests"
+    )
+
+
+def _echec_wg_local(sortie: Sortie) -> tuple[Etat, str]:
+    """Qualifie un ``wg`` local raté : refus de sudo (hors portée) ou erreur réelle."""
+    ligne = premiere_ligne(sortie.stderr)
+    if refus_sudo(sortie.stderr):
+        return Etat.HORS_PORTEE, f"sudo -n refuse wg sur ce poste : {ligne}"
+    return Etat.ECHEC, f"wg a échoué sur ce poste : {ligne}"
+
+
+def _empreintes_slots(
+    ctx: Contexte, iface_passerelle: str, cle_passerelle: str, cle_client: str
+) -> tuple[str | None, str | None, tuple[Etat, str] | None]:
+    """Empreintes des slots PSK du client (local) et de la passerelle (SSH).
+
+    Renvoie ``(client, passerelle, echec)`` ; ``echec`` vaut ``None`` ou
+    ``(Etat, message)``. Aucune sortie brute de ``wg`` n'est renvoyée : elle
+    contient le PSK.
+    """
+    cote_client = _local(f"sudo -n wg show {IFACE_ORION} preshared-keys")
+    if not cote_client.ok:
+        return None, None, _echec_wg_local(cote_client)
+    cote_passerelle = ctx.cible.executer(
+        f"sudo -n wg show {iface_passerelle} preshared-keys", dans_repo=False
+    )
+    if not cote_passerelle.ok:
+        ligne = premiere_ligne(cote_passerelle.stderr)
+        if cote_passerelle.code == 124:
+            return None, None, (Etat.ECHEC, "délai dépassé sur la gateway pendant wg show")
+        if refus_sudo(cote_passerelle.stderr):
+            return None, None, (Etat.ECHEC, f"wg show refusé par sudo sur la gateway : {ligne}")
+        return None, None, (
+            Etat.ECHEC,
+            f"interface {iface_passerelle} absente sur la gateway : {ligne}. La passerelle "
+            "déployée doit monter cette interface, avec un pair d'essai dédié dans network.toml",
+        )
+    return (
+        empreinte_psk(cote_client.stdout, cle_passerelle),
+        empreinte_psk(cote_passerelle.stdout, cle_client),
+        None,
+    )
+
+
+def _attendre_disparition(iface: str, essais: int = 20) -> bool:
+    for _ in range(essais):
+        if not _local(f"ip link show {iface} >/dev/null 2>&1").ok:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _verifier_psk_orion(
+    ctx: Contexte,
+    orion: OrionHeadless,
+    profil: str,
+    iface_passerelle: str,
+    details: list[str],
+) -> tuple[Etat, str]:
+    """Monte le tunnel, vérifie le PSK, le renouvelle et le revérifie.
+
+    Ne démonte rien : c'est le finally de l'appelant qui le fait.
+    """
+    orion.call({"command": "select_profile", "name": profil})
+    orion.call({"command": "connect"})
+
+    borne = time.monotonic() + DELAI_MONTEE_S
+
+    def restant() -> float:
+        return max(1.0, borne - time.monotonic())
+
+    try:
+        etat_tunnel = orion.wait_event(
+            lambda e: e.get("type") == "state_changed" and e.get("state") in ("up", "failed"),
+            timeout=restant(),
+        )
+        if etat_tunnel["state"] != "up":
+            return Etat.ECHEC, f"tunnel en état {etat_tunnel['state']}, et non up"
+        protection = orion.wait_event(lambda e: e.get("type") == "protection", timeout=restant())
+    except TimeoutError as exc:
+        return Etat.ECHEC, f"tunnel non monté dans le délai : {exc}"
+    details.append("✓ tunnel Orion up")
+
+    if verdict_protection(protection) is not Etat.OK:
+        return Etat.ECHEC, (
+            f"protection « {protection.get('psk')} » au lieu d'un PSK ML-KEM : "
+            "le PSK n'est pas négocié"
+        )
+    details.append("✓ protection ML-KEM annoncée par Orion")
+
+    pairs = _local(f"sudo -n wg show {IFACE_ORION} peers")
+    if not pairs.ok:
+        return _echec_wg_local(pairs)
+    cle_client_sortie = _local(f"sudo -n wg show {IFACE_ORION} public-key")
+    if not cle_client_sortie.ok:
+        return _echec_wg_local(cle_client_sortie)
+    cle_passerelle = pairs.stdout.split()
+    cle_client = cle_client_sortie.stdout.strip()
+    if not cle_passerelle or not cle_client:
+        return Etat.ECHEC, "clés publiques des pairs illisibles via wg"
+    cle_passerelle = cle_passerelle[0]
+
+    emp_client, emp_gw, echec = _empreintes_slots(ctx, iface_passerelle, cle_passerelle, cle_client)
+    if echec:
+        return echec
+    if emp_client is None or emp_gw is None:
+        return Etat.ECHEC, (
+            f"slot PSK vide : client {'renseigné' if emp_client else 'vide'}, "
+            f"passerelle {'renseignée' if emp_gw else 'vide'}"
+        )
+    if emp_client != emp_gw:
+        return Etat.ECHEC, "PSK différents dans le slot du client et dans celui de la passerelle"
+    details.append(f"✓ PSK posé des deux côtés, empreinte {emp_client[:12]}")
+
+    orion.call({"command": "renew_psk"})
+    try:
+        orion.wait_event(
+            lambda e: e.get("type") == "renewal" and e.get("in_flight") is False,
+            timeout=DELAI_RENOUVELLEMENT_S,
+        )
+    except TimeoutError as exc:
+        return Etat.ECHEC, f"renouvellement du PSK non terminé : {exc}"
+
+    nouv_client, nouv_gw, echec = _empreintes_slots(ctx, iface_passerelle, cle_passerelle, cle_client)
+    if echec:
+        return echec
+    if nouv_client is None or nouv_gw is None:
+        return Etat.ECHEC, "slot PSK vide après renouvellement"
+    if nouv_client != nouv_gw:
+        return Etat.ECHEC, "PSK différents après renouvellement"
+    if nouv_client == emp_client:
+        return Etat.ECHEC, "PSK inchangé après renouvellement : rien n'a été renouvelé"
+    details.append(f"✓ PSK renouvelé des deux côtés, empreinte {nouv_client[:12]}")
+    return Etat.OK, "PSK ML-KEM posé et renouvelé dans les slots client et passerelle"
+
+
+def _arreter_orion(orion: OrionHeadless, demarre: bool) -> str:
+    """Démonte le tunnel puis ferme la session. Renvoie le problème rencontré, ou ``""``.
+
+    Appelée depuis un ``finally`` : aucun tunnel ne doit rester monté, quoi
+    qu'il se soit passé.
+    """
+    problemes: list[str] = []
+    if demarre:
+        try:
+            orion.call({"command": "disconnect"}, timeout=30)
+        except (EngineError, TimeoutError) as exc:
+            problemes.append(f"Disconnect : {exc}")
+        else:
+            if not _attendre_disparition(IFACE_ORION):
+                problemes.append(f"interface {IFACE_ORION} encore présente après Disconnect")
+    try:
+        code = orion.close()
+    except EngineError:
+        return "; ".join(problemes)  # la session n'a jamais démarré : rien à fermer
+    if code != 0:
+        problemes.append(f"Orion a quitté avec le code {code}")
+    return "; ".join(problemes)
+
+
+@scenario("PSK réellement posé dans le slot WireGuard, client Orion et gateway", "orion")
+def _orion_psk_slot(ctx: Contexte):
+    """Vérifie que le PSK ML-KEM est dans le slot WireGuard des deux bouts.
+
+    Cible : la passerelle **déployée** (interface ``helios0`` par défaut, ou
+    ``ORION_HEADLESS_GATEWAY_IFACE``) et un pair d'essai dédié déclaré dans
+    network.toml. Le scénario ne démarre aucun daemon.
+
+    Déroulé : Orion headless (coffre persistant, backend réel) ; ``SelectProfile``,
+    ``Connect`` ; attente de ``Up`` puis de ``Protection`` dans 60 s, un PSK autre
+    que ``ml_kem`` étant un échec. Empreintes SHA-256 des slots, lues côté client
+    (``wg show orion0 preshared-keys``, pair = la passerelle, clé lue par
+    ``wg show orion0 peers``) et côté passerelle (SSH, ``wg show <iface>
+    preshared-keys``, pair = le client, clé lue par ``wg show orion0 public-key``).
+    Elles doivent être renseignées et égales. ``RenewPsk``, attente de
+    ``Renewal{in_flight: false}`` dans 120 s, puis les deux empreintes doivent avoir
+    changé et rester égales. ``Disconnect`` et ``close()`` sont tentés dans un
+    ``finally`` : le code de sortie doit être 0 et ``orion0`` doit avoir disparu.
+
+    Prérequis, sans lesquels le scénario est hors portée ou échoue :
+    * ``ORION_HEADLESS_VAULT_DIR``, ``ORION_HEADLESS_VAULT_KEY`` et
+      ``ORION_HEADLESS_PROFILE`` (coffre créé par scripts/orion_headless_enroll.py) ;
+    * ``sudo -n setcap cap_net_admin+ep`` sur le binaire et ``sudo -n wg`` en local,
+      par une règle NOPASSWD locale : la règle de ``--bootstrap`` vise la cible,
+      pas ce poste ;
+    * la passerelle déployée monte l'interface et connaît le pair d'essai.
+    """
+    manquantes = variables_manquantes(os.environ)
+    if manquantes:
+        return Etat.HORS_PORTEE, (
+            f"variables absentes : {', '.join(manquantes)}. Créer le coffre et importer le "
+            "profil avec python3 scripts/orion_headless_enroll.py, puis les renseigner"
+        )
+    coffre_dossier = os.environ[ENV_COFFRE_DOSSIER]
+    coffre_cle = os.environ[ENV_COFFRE_CLE]
+    profil = os.environ[ENV_PROFIL]
+    iface_passerelle = os.environ.get(ENV_IFACE_PASSERELLE) or IFACE_PASSERELLE_DEFAUT
+
+    try:
+        binaire = _construire_orion_headless()
+    except (RuntimeError, OSError, ValueError) as exc:
+        return Etat.ECHEC, f"build d'Orion headless impossible : {exc}"
+    if not os.path.isfile(binaire):
+        return Etat.ECHEC, f"binaire introuvable après le build : {binaire}"
+
+    pose = _local(f"sudo -n setcap cap_net_admin+ep {shlex.quote(binaire)}")
+    if not pose.ok:
+        if refus_sudo(pose.stderr):
+            return Etat.HORS_PORTEE, _regle_orion_locale(binaire)
+        return Etat.ECHEC, f"setcap a échoué : {premiere_ligne(pose.stderr)}"
+
+    details: list[str] = []
+    orion = OrionHeadless(binaire, vault_dir=coffre_dossier, vault_key=coffre_cle)
+    demarre = False
+    try:
+        orion.start()
+        demarre = True
+        etat, message = _verifier_psk_orion(ctx, orion, profil, iface_passerelle, details)
+    except (EngineError, TimeoutError, OSError) as exc:
+        etat, message = Etat.ECHEC, f"session Orion : {exc}"
+    finally:
+        arret = _arreter_orion(orion, demarre)
+
+    if etat is Etat.HORS_PORTEE:
+        message = f"{_regle_orion_locale(binaire)} ({message})"
+    if arret:
+        if etat is Etat.OK:
+            etat, message = Etat.ECHEC, f"arrêt d'Orion : {arret}"
+        else:
+            message = f"{message} ; arrêt d'Orion : {arret}"
+    return etat, message, details
+
+
+def _derniere_ligne(sortie) -> str:
+    """Dernière ligne non vide de la sortie combinée d'un processus, bornée en longueur."""
+    lignes = f"{sortie.stderr or ''}\n{sortie.stdout or ''}".splitlines()
+    for ligne in reversed(lignes):
+        if ligne.strip():
+            return ligne.strip()[:300]
+    return "(aucune sortie)"
+
+
+def _profil_windows(config, nom: str) -> dict | None:
+    """Vue du profil ``nom`` dans la réponse ``get_config`` d'Orion, ou ``None``."""
+    profils = config.get("profiles", []) if isinstance(config, dict) else []
+    return next((p for p in profils if p.get("name") == nom), None)
+
+
+def _profil_a_retablir(precedent: str | None, profil: str) -> str | None:
+    """Profil sélectionné avant la session à rétablir, ou ``None`` : rien s'il n'y en avait pas, ou si c'est le même."""
+    return precedent if precedent not in (None, profil) else None
+
+
+def _gateway_wg(ctx: Contexte, iface: str, option: str) -> Sortie:
+    """``wg show <iface> <option>`` sur la gateway déployée, en sudo non interactif."""
+    return ctx.cible.executer(f"sudo -n wg show {iface} {option}", dans_repo=False)
+
+
+def _echec_gateway(sortie: Sortie, iface: str, option: str) -> tuple[Etat, str]:
+    ligne = premiere_ligne(sortie.stderr)
+    if sortie.code == 124:
+        return Etat.ECHEC, f"délai dépassé sur la gateway pendant wg show {option}"
+    if refus_sudo(sortie.stderr):
+        return Etat.ECHEC, f"wg show {option} refusé par sudo sur la gateway : {ligne}"
+    return Etat.ECHEC, (
+        f"interface {iface} absente ou illisible sur la gateway ({option}) : {ligne}"
+    )
+
+
+def _empreinte_gateway(
+    ctx: Contexte, iface: str, cle_pair: str
+) -> tuple[str | None, tuple[Etat, str] | None]:
+    """Empreinte du PSK du client dans le slot de la gateway ; jamais le PSK lui-même."""
+    sortie = _gateway_wg(ctx, iface, "preshared-keys")
+    if not sortie.ok:
+        return None, _echec_gateway(sortie, iface, "preshared-keys")
+    return empreinte_psk(sortie.stdout, cle_pair), None
+
+
+def _monter_tunnel_windows(orion: OrionHeadless, profil: str, details: list[str]):
+    """``select_profile``, ``connect``, puis ``Up`` et ``protection`` dans 60 s. ``None`` = réussi."""
+    orion.call({"command": "select_profile", "name": profil})
+    orion.call({"command": "connect"})
+    borne = time.monotonic() + DELAI_MONTEE_S
+
+    def restant() -> float:
+        return max(1.0, borne - time.monotonic())
+
+    try:
+        etat_tunnel = orion.wait_event(
+            lambda e: e.get("type") == "state_changed" and e.get("state") in ("up", "failed"),
+            timeout=restant(),
+        )
+        if etat_tunnel["state"] != "up":
+            return Etat.ECHEC, f"tunnel en état {etat_tunnel['state']}, et non up"
+        protection = orion.wait_event(lambda e: e.get("type") == "protection", timeout=restant())
+    except TimeoutError as exc:
+        return Etat.ECHEC, f"tunnel non monté dans le délai : {exc}"
+    details.append("✓ tunnel Orion Windows up")
+    if verdict_protection(protection) is not Etat.OK:
+        return Etat.ECHEC, (
+            f"protection « {protection.get('psk')} » au lieu d'un PSK ML-KEM : "
+            "le PSK n'est pas négocié"
+        )
+    details.append("✓ protection ML-KEM annoncée par Orion Windows")
+    return None
+
+
+def _inventaire_config(config: dict) -> str:
+    """Noms des profils vus par le moteur, scellés compris, et erreur du coffre.
+
+    Rien de secret : des noms de profil et le message d'ouverture du coffre.
+    """
+    noms = [p.get("name", "?") for p in config.get("profiles") or []]
+    scelles = [p.get("name", "?") for p in config.get("locked") or []]
+    parties = [f"profils : {', '.join(noms) or 'aucun'}"]
+    if scelles:
+        parties.append(f"scellés : {', '.join(scelles)}")
+    if config.get("vault_error"):
+        parties.append(f"coffre : {config['vault_error']}")
+    return " ; ".join(parties)
+
+
+def _verifier_orion_windows(
+    ctx: Contexte, orion: OrionHeadless, profil_nom: str, iface: str, details: list[str], config: dict
+) -> tuple[Etat, str]:
+    """Qualifie le moteur Windows : tunnel, PSK ML-KEM posé et renouvelé côté gateway.
+
+    ``config`` est la réponse ``get_config`` déjà lue. Ne démonte rien : c'est le
+    finally de l'appelant qui le fait.
+    """
+    profil = _profil_windows(config, profil_nom)
+    if profil is None:
+        return Etat.ECHEC, (
+            f"profil {profil_nom} absent de la configuration d'Orion Windows : "
+            "l'enrôler dans le coffre de l'Orion quotidien ("
+            + _inventaire_config(config) + ")"
+        )
+    adresse = profil.get("address")
+    if not adresse:
+        return Etat.ECHEC, f"le profil {profil_nom} n'a pas d'adresse de tunnel"
+
+    echec = _monter_tunnel_windows(orion, profil_nom, details)
+    if echec:
+        return echec
+
+    allowed = _gateway_wg(ctx, iface, "allowed-ips")
+    if not allowed.ok:
+        return _echec_gateway(allowed, iface, "allowed-ips")
+    cle_pair = pair_par_adresse(allowed.stdout, adresse)
+    if cle_pair is None:
+        return Etat.ECHEC, (
+            f"aucun pair de {iface} ne porte l'adresse {adresse} du profil {profil_nom} : "
+            "le pair d'essai doit être déclaré sur la gateway"
+        )
+
+    emp, echec = _empreinte_gateway(ctx, iface, cle_pair)
+    if echec:
+        return echec
+    if emp is None:
+        return Etat.ECHEC, "slot PSK vide sur la gateway avant renouvellement"
+    details.append(f"✓ PSK posé côté gateway, empreinte {emp[:12]}")
+
+    horloge = ctx.cible.executer("date +%s", dans_repo=False)
+    if not horloge.ok or not horloge.stdout.strip().isdigit():
+        return Etat.ECHEC, "horloge de la gateway illisible (date +%s)"
+    depuis = int(horloge.stdout.strip())
+
+    orion.call({"command": "renew_psk"})
+    try:
+        orion.wait_event(
+            lambda e: e.get("type") == "renewal" and e.get("in_flight") is False,
+            timeout=DELAI_RENOUVELLEMENT_S,
+        )
+    except TimeoutError as exc:
+        return Etat.ECHEC, f"renouvellement du PSK non terminé : {exc}"
+
+    nouv, echec = _empreinte_gateway(ctx, iface, cle_pair)
+    if echec:
+        return echec
+    if nouv is None:
+        return Etat.ECHEC, "slot PSK vide sur la gateway après renouvellement"
+    if nouv == emp:
+        return Etat.ECHEC, "PSK inchangé sur la gateway après renouvellement : rien n'a été renouvelé"
+    details.append(f"✓ PSK renouvelé côté gateway, empreinte {nouv[:12]}")
+
+    poignees = _gateway_wg(ctx, iface, "latest-handshakes")
+    if not poignees.ok:
+        return _echec_gateway(poignees, iface, "latest-handshakes")
+    if not poignee_depuis(poignees.stdout, cle_pair, depuis):
+        return Etat.ECHEC, "aucune poignée de main du client depuis le renouvellement"
+    details.append("✓ poignée de main du client après le renouvellement")
+
+    if not probe_tunnel(URL_API_TUNNEL):
+        return Etat.ECHEC, f"API {URL_API_TUNNEL} injoignable à travers le tunnel depuis le poste Windows"
+    details.append("✓ API joignable à travers le tunnel depuis le poste Windows")
+    return Etat.OK, "moteur Orion Windows : tunnel up, PSK ML-KEM posé et renouvelé sur la gateway"
+
+
+def _attendre_orion_sortis(essais: int = DELAI_ORION_SORTIE_S * 2) -> list[int]:
+    """PID des ``orion.exe`` encore présents après ``essais`` demi-secondes."""
+    pids = orion_pids()
+    for _ in range(essais):
+        if not pids:
+            return []
+        time.sleep(0.5)
+        pids = orion_pids()
+    return pids
+
+
+def _arreter_orion_windows(
+    orion: OrionHeadless, demarre: bool, restaurer: str | None = None
+) -> tuple[int | None, list[str]]:
+    """Déconnecte, rétablit le profil sélectionné avant, ferme la session, puis attend la fin de ``orion.exe``.
+
+    ``restaurer`` : le profil qui était sélectionné dans l'Orion quotidien avant la
+    session, s'il diffère de celui de la campagne. Renvoie ``(code de sortie ou None
+    si jamais démarré, problèmes)``. Appelée depuis un ``finally`` : le tunnel ne doit
+    pas rester monté, quoi qu'il arrive, et un échec de rétablissement ne saute pas
+    la fermeture : il devient un problème nommé.
+    """
+    problemes: list[str] = []
+    if demarre:
+        try:
+            orion.call({"command": "disconnect"}, timeout=30)
+        except (EngineError, TimeoutError) as exc:
+            problemes.append(f"Disconnect : {exc}")
+    if restaurer is not None:
+        try:
+            orion.call({"command": "select_profile", "name": restaurer}, timeout=30)
+        except (EngineError, TimeoutError, OSError) as exc:
+            problemes.append(f"profil « {restaurer} » non rétabli dans Orion : {exc}")
+    try:
+        code = orion.close(timeout=DELAI_FERMETURE_S)
+    except EngineError:
+        code = None  # la session n'a jamais démarré : rien à fermer
+    try:
+        restants = _attendre_orion_sortis()
+    except QualifError as exc:
+        problemes.append(str(exc))
+    else:
+        if restants:
+            problemes.append(
+                "orion.exe encore en cours après l'arrêt (PID "
+                + ", ".join(str(pid) for pid in restants) + ")"
+            )
+    return code, problemes
+
+
+@scenario("moteur Orion Windows réel : tunnel, PSK ML-KEM posé et renouvelé", "orion-windows")
+def _orion_windows(ctx: Contexte):
+    """Qualifie le moteur Orion réel du poste Windows contre la gateway déployée.
+
+    Lancé depuis WSL : la campagne construit Orion dans le clone Windows
+    (``ORION_WINDOWS_REPO``, chemin ``/mnt/c/…``) et pilote ``orion.exe --headless``,
+    relais qui lance le moteur élevé à travers l'UAC. Le profil
+    ``ORION_WINDOWS_PROFILE`` doit être enrôlé dans le coffre de l'Orion quotidien.
+
+    Déroulé : le commit du clone Windows est celui du dépôt qui lance la campagne,
+    sans modification suivie ; aucun ``orion.exe`` ne tourne ; build
+    ``orion --features headless,wireguard`` ; session sans coffre ni ``dry_run``
+    (l'accord UAC est demandé au démarrage) ; ``get_config`` pour l'adresse du
+    profil ; ``connect`` puis ``Up`` et ``protection`` ``ml_kem`` dans 60 s. La
+    gateway (``helios0`` par défaut, ou ``ORION_HEADLESS_GATEWAY_IFACE``) doit
+    porter le pair de cette adresse, avec un PSK posé. ``renew_psk`` puis
+    ``renewal`` terminé dans 120 s : l'empreinte du PSK doit avoir changé, une
+    poignée de main du pair doit être postérieure au renouvellement, et l'API
+    doit répondre à travers le tunnel. Dans un ``finally`` : ``disconnect``, le
+    profil qui était sélectionné dans l'Orion quotidien rétabli (``select_profile``,
+    le coffre réel étant écrit), ``close()`` qui doit rendre 0, puis plus aucun
+    ``orion.exe``. Le premier appel attend l'accord UAC (``DELAI_PREMIER_APPEL_S``).
+
+    Seules les empreintes (12 hex) sortent du scénario, jamais un PSK.
+    """
+    manquantes = [nom for nom in (ENV_WINDOWS_REPO, ENV_WINDOWS_PROFILE) if not os.environ.get(nom)]
+    if manquantes:
+        return Etat.HORS_PORTEE, (
+            f"variables absentes : {', '.join(manquantes)}. Renseigner le clone Windows "
+            "(chemin /mnt/c) et le profil enrôlé dans le coffre de l'Orion quotidien"
+        )
+    repo = os.environ[ENV_WINDOWS_REPO]
+    profil_nom = os.environ[ENV_WINDOWS_PROFILE]
+    iface = os.environ.get(ENV_IFACE_PASSERELLE) or IFACE_PASSERELLE_DEFAUT
+    details: list[str] = []
+
+    attendu = _local(f"git -C {shlex.quote(RACINE_DEPOT)} rev-parse HEAD")
+    if not attendu.ok:
+        return Etat.ECHEC, (
+            f"git rev-parse HEAD a échoué sur le dépôt de campagne : "
+            f"{premiere_ligne(attendu.stderr)}"
+        )
+    try:
+        check_commit(*repo_state(repo), expected=attendu.stdout.strip())
+        pids = orion_pids()
+        if pids:
+            return Etat.ECHEC, (
+                "orion.exe déjà en cours (PID " + ", ".join(str(p) for p in pids)
+                + ") : quitter l'Orion quotidien avant la qualification"
+            )
+        build = cargo(repo, ["build", "-p", "orion", "--features", "headless,wireguard"])
+        if build.returncode != 0:
+            return Etat.ECHEC, f"build d'Orion Windows échoué : {_derniere_ligne(build)}"
+        binaire = relay_binary(repo)
+    except QualifError as exc:
+        return Etat.ECHEC, str(exc)
+    if not os.path.isfile(binaire):
+        return Etat.ECHEC, f"binaire introuvable après le build : {binaire}"
+
+    orion = OrionHeadless(binaire)
+    demarre = False
+    precedent = None  # profil sélectionné dans l'Orion quotidien avant la session
+    try:
+        orion.start()
+        demarre = True
+        config = valeur(premier_appel(orion, {"command": "get_config"}), "config")
+        precedent = config.get("selected") if isinstance(config, dict) else None
+        etat, message = _verifier_orion_windows(ctx, orion, profil_nom, iface, details, config)
+    except (EngineError, TimeoutError, OSError, QualifError) as exc:
+        etat, message = Etat.ECHEC, f"session Orion : {exc}"
+    finally:
+        # select_profile écrit dans le coffre réel : l'Orion quotidien retrouve son profil.
+        restaurer = _profil_a_retablir(precedent, profil_nom)
+        code, problemes = _arreter_orion_windows(orion, demarre, restaurer)
+
+    if code == CODE_SORTIE_DEMARRAGE:
+        etat, message = Etat.ECHEC, (
+            f"Orion a refusé de démarrer (code {CODE_SORTIE_DEMARRAGE}) : UAC refusé, "
+            "ou un autre Orion tourne déjà"
+        )
+    elif code not in (None, 0):
+        problemes.append(f"Orion a quitté avec le code {code}")
+    if problemes:
+        arret = "; ".join(problemes)
+        if etat is Etat.OK:
+            etat, message = Etat.ECHEC, f"arrêt d'Orion : {arret}"
+        else:
+            message = f"{message} ; arrêt d'Orion : {arret}"
+    return etat, message, details
 
 
 # ── Scénarios : pare-feu réel ───────────────────────────────────────────────
@@ -1603,7 +2311,7 @@ ajoute l'utilisateur au groupe tss. Un seul mot de passe sudo est demandé.
 
 Seules les dépendances système restent à poser une fois, sur la cible :
 
-    ssh -t christophe@100.72.220.76 'cd ~/helios && bash scripts/setup-dev.sh --target'
+    ssh -t operator@gateway.example.net 'cd ~/helios && bash scripts/setup-dev.sh --target'
 
 Règle générée pour cette cible, donnée à titre de contrôle :
 
@@ -1793,7 +2501,7 @@ def main() -> int:
         info(f"provisionnement de {args.host}")
         return bootstrap(args.host, args.repo, args.verbose)
 
-    categories = args.only or list(CATEGORIES)
+    categories = categories_demandees(args.only)
     if args.pare_feu:
         print(
             _c(
@@ -1828,7 +2536,11 @@ def main() -> int:
             # pas : une interruption (Ctrl-C, fin de session, exception) le
             # saute et laisse la table en place — donc une cible sans trafic
             # sortant, la chaîne `output` étant en `drop`. Constaté.
-            _remettre_en_etat(ctx)
+            # Sauf quand seules les catégories sur demande sont jouées : `orion`
+            # vise la gateway *déployée*, dont la table `inet helios` est le
+            # kill-switch et le heliosd le service. Les retirer la couperait.
+            if not set(categories) <= set(CATEGORIES_SUR_DEMANDE):
+                _remettre_en_etat(ctx)
             # Les clés jetables et la config ne survivent pas à la campagne.
             cible.executer(f"rm -rf {shlex.quote(tmp)}", dans_repo=False)
 

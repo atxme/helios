@@ -414,8 +414,9 @@ export function AstraView({
     </>
   )
 
-  // A rotation signed and not finished has a deadline whether or not a session shows it.
-  // Blocking only on the resumption's own answer: the journal and this clock cannot tell.
+  // A rotation signed and not finished has an install deadline whether or not a session shows
+  // it: late from `activation_at`, refused from `not_after`. Blocking only on the resumption's
+  // own answer: the journal and this clock cannot tell.
   const deadlineStop = automaticStop?.refusal?.refusal === 'install_deadline_passed'
   const inFlight = journal
     ? journalLine(journal, Math.floor(Date.now() / 1000), deadlineStop)

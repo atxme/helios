@@ -40,7 +40,8 @@ use aether::certificates::{
     revocation::RevocationScope,
     state::{
         base_state_fingerprint, AstraProfile, ClientCertificateState, ClientTlsCaState,
-        GatewayCertificateState, InstallOutcome, PendingStageState, TrustLedger, TrustSnapshot,
+        GatewayCertificateState, InstallLimit, InstallOutcome, PendingStageState, TrustLedger,
+        TrustSnapshot,
     },
     status::{AstraCertificateStatus, CertificateKind},
     transport::{
@@ -337,6 +338,7 @@ impl TrustStore {
                     if candidate.gateway.apply_ca_transition(
                         transition,
                         &candidate.ledger,
+                        InstallLimit::Activation,
                         now_unix,
                     )? == InstallOutcome::Installed
                     {
@@ -350,6 +352,7 @@ impl TrustStore {
                         &candidate.trust_domain_id,
                         candidate.gateway.ca_epoch,
                         &candidate.ledger,
+                        InstallLimit::Activation,
                         now_unix,
                     )? == InstallOutcome::Installed
                     {

@@ -1226,3 +1226,82 @@ fn a_transaction_that_fails_leaves_the_live_state_untouched() {
         "and it must not have written anything at all"
     );
 }
+
+/// A client refuses both CA rotations from their activation, as it always
+/// has. The gateway's later install window (F14-a) must not reach a client:
+/// a workstation that installed a successor past `activation_at` would trust
+/// it on a fleet that may never have seen it.
+#[cfg(feature = "certificate-signing")]
+#[test]
+fn a_client_still_refuses_a_ca_rotation_from_activation() {
+    use aether::certificates::authority::{CaTransition, ClientTlsCaTransition};
+    use aether::certificates::encoding::{generate_ml_dsa_87_keypair, MlDsa87Signature};
+    use aether::certificates::test_x509;
+    use aether::certificates::window::TransitionWindow;
+    use aether::certificates::CERTIFICATE_FORMAT_VERSION;
+
+    let directory = tempfile::tempdir().expect("temp");
+    let (anchor_private, anchor_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (next_private, next_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let (_, service_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut store = store(
+        directory.path().join("trust.json"),
+        anchor_public.clone(),
+        service_public,
+    );
+    let window = TransitionWindow::new(1_000, 2_000, 3_000).expect("window");
+
+    let ca = CaTransition {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
+        current_ca_epoch: 1,
+        next_ca_epoch: 2,
+        current_ca_fingerprint: anchor_public.authority_fingerprint(),
+        next_ca_public_key: next_public.clone(),
+        next_ca_fingerprint: next_public.authority_fingerprint(),
+        window,
+        current_ca_signature: MlDsa87Signature::placeholder(),
+        next_ca_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&anchor_private, &next_private)
+    .expect("signed CA-PQ rotation");
+    assert!(matches!(
+        store.apply(&[TrustUpdateObject::CaTransition(Box::new(ca))], 2_000),
+        Err(TrustError::Certificate(
+            CertificateError::IllegalStateTransition("CA rotation activates in the past")
+        ))
+    ));
+    assert!(store.state().gateway.next_ca_public_key.is_none());
+
+    let tls = ClientTlsCaTransition {
+        format_version: CERTIFICATE_FORMAT_VERSION,
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
+        ca_epoch: 1,
+        current_ca_tls_epoch: 1,
+        next_ca_tls_epoch: 2,
+        active_client_tls_ca_fingerprint: store
+            .state()
+            .client_tls_ca
+            .active_client_tls_ca_certificate
+            .fingerprint(),
+        next_client_tls_ca_certificate: test_x509::certificate_authority("CA-TLS new"),
+        window,
+        ca_pq_signature: MlDsa87Signature::placeholder(),
+    }
+    .sign(&anchor_private)
+    .expect("signed client TLS CA rotation");
+    assert!(matches!(
+        store.apply(
+            &[TrustUpdateObject::ClientTlsCaTransition(Box::new(tls))],
+            2_000
+        ),
+        Err(TrustError::Certificate(
+            CertificateError::IllegalStateTransition("TLS CA rotation activates in the past")
+        ))
+    ));
+    assert!(store
+        .state()
+        .client_tls_ca
+        .next_client_tls_ca_certificate
+        .is_none());
+}

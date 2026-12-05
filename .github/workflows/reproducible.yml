@@ -26,9 +26,13 @@ jobs:
     env:
       CARGO_BUILD_JOBS: 2
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100.0
+        with:
+          toolchain: 1.100.0
 
       # Le trousseau **public** de l'éditeur, comme dans `release.yml` : c'est
       # l'ancre de confiance compilée dans le bundle, et il n'est pas secret.
@@ -101,7 +105,7 @@ jobs:
 
       - name: Listes d'empreintes en artefact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: empreintes-reproductibilite
           path: ${{ runner.temp }}/repro/

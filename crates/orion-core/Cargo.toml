@@ -1,6 +1,6 @@
 [package]
 name = "orion-core"
-version = "4.1.2"
+version = "4.3.3"
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -54,6 +54,20 @@ aether-fido = { workspace = true }
 # Normalisation NFC de la passphrase `nomade` : sans elle, la même phrase
 # saisie sur deux systèmes dérive deux clés différentes (ADR-006 §3).
 unicode-normalization = "0.1"
+
+# Identifiant effectif du processus et ouverture sans suivre les liens, pour le
+# coffre de test headless. Optionnelle : seule la feature `headless` la tire.
+# Déjà au verrou du workspace : aucun nouveau paquet.
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+
+# Suppression de l'interface par netlink quand `defguard` échoue avant (voir
+# `backend::wireguard::linux_link`). Mêmes versions que celles que `defguard`
+# tire déjà : aucun nouveau paquet au verrou.
+[target.'cfg(target_os = "linux")'.dependencies]
+netlink-packet-core = { version = "0.9", optional = true }
+netlink-packet-route = { version = "0.34", optional = true }
+netlink-sys = { version = "0.9", optional = true }
 
 # Épinglage de la socket de négociation hors tunnel (`net_pin`). Pas plus
 # optionnel que le reste de la négociation : sans lui, la session QUIC change
@@ -110,10 +124,20 @@ default = []
 # userspace BoringTun). Compile partout, mais ne peut être *exercé* que sur une
 # machine disposant du plan de données WireGuard — comme la feature `netlink`
 # côté heliosd. Les anciens backends IKEv2 ont été supprimés avec la bascule.
-wireguard = ["dep:defguard_wireguard_rs", "dep:wireguard-nt", "dep:ipnet"]
+wireguard = [
+  "dep:defguard_wireguard_rs",
+  "dep:wireguard-nt",
+  "dep:ipnet",
+  "dep:netlink-packet-core",
+  "dep:netlink-packet-route",
+  "dep:netlink-sys",
+]
 # Signature ML-DSA-87 des objets de cycle de vie, pour les tests du magasin de
 # confiance. Un Orion livré ne signe aucun objet d'autorité : il en vérifie.
 certificate-signing = ["aether/key-negotiation-signing"]
+# Coffre et scellement de test pour `orion --headless` : Linux seulement, jamais
+# dans une build livrée. Sans la feature, rien de ce mode n'est compilé.
+headless = ["dep:libc"]
 
 [dev-dependencies]
 tempfile = "3"
