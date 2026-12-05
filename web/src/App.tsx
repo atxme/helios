@@ -53,10 +53,10 @@ export default function App() {
       {nav === 'overview' && (
         <OverviewView
           status={helios.status}
-          currentState={helios.currentState}
-          events={helios.events}
+          facts={facts}
           telemetry={helios.telemetry}
           tunnelUpSince={helios.tunnelUpSince}
+          onNavigate={setNav}
         />
       )}
       {nav === 'peers' && (

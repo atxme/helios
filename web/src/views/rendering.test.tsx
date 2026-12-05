@@ -4,6 +4,8 @@ import { ThemeProvider } from '@mui/material/styles'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
+import { MAX_TELEMETRY } from '../hooks/useHelios'
+import type { GatewayFacts } from '../hooks/useGatewayFacts'
 import type { PeerSummary, Status, TelemetrySample } from '../types'
 import { ClientsView } from './Clients'
 import { OverviewView } from './Overview'
@@ -129,36 +131,128 @@ afterEach(() => {
 })
 
 describe('Overview', () => {
-  it('leads with the tunnel state and counts who is actually online', () => {
-    mount(
-      <OverviewView
-        status={STATUS}
-        currentState="up"
-        events={[{ type: 'log', level: 'info', message: 'démarrage', ts: '09:00:00' }]}
-        telemetry={SAMPLES}
-        tunnelUpSince={new Date(Date.now() - 65_000)}
-      />,
-    )
-
-    expect(screen.getByText('Handshake actif')).toBeTruthy()
-    expect(screen.getByText('00:01:05')).toBeTruthy()
-    // One peer handshaked 20 s ago, the other 4 000 s ago — only the first is
-    // within the daemon's 150 s threshold.
-    expect(screen.getByText('1 / 2')).toBeTruthy()
-  })
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
 
   it('survives a status the daemon has not sent yet', () => {
     expect(() =>
       mount(
         <OverviewView
           status={null}
-          currentState="down"
-          events={[]}
+          facts={FACTS}
           telemetry={[]}
           tunnelUpSince={null}
+          onNavigate={vi.fn()}
         />,
       ),
     ).not.toThrow()
+    expect(screen.getByText('En attente du démon')).toBeTruthy()
+  })
+
+  it('counts only the peers that handshook within the daemon threshold', () => {
+    mount(
+      <OverviewView
+        status={STATUS}
+        facts={FACTS}
+        telemetry={SAMPLES}
+        tunnelUpSince={new Date(Date.now() - 65_000)}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Up · 00:01:05')).toBeTruthy()
+    // One peer handshaked 20 s ago, the other 4 000 s ago — only the first is
+    // within the daemon's 150 s threshold.
+    expect(screen.getByText('Pairs connectés · 1 / 2')).toBeTruthy()
+  })
+
+  it('shows a missing traffic counter or handshake as a dash, never as zero', () => {
+    mount(
+      <OverviewView
+        status={{
+          ...STATUS,
+          peers: [peer({ rx_bytes: null, tx_bytes: null, last_handshake_age_seconds: null })],
+        }}
+        facts={FACTS}
+        telemetry={[]}
+        tunnelUpSince={null}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText('0 o')).toBeNull()
+    expect(screen.getByText('— / —')).toBeTruthy()
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('opens the section of a check when its row is pressed', () => {
+    const onNavigate = vi.fn()
+    mount(
+      <OverviewView
+        status={STATUS}
+        facts={FACTS}
+        telemetry={[]}
+        tunnelUpSince={null}
+        onNavigate={onNavigate}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Certificats/ }))
+    expect(onNavigate).toHaveBeenCalledWith('pki')
+  })
+
+  it('says it is waiting for telemetry until the first sample arrives', () => {
+    mount(
+      <OverviewView
+        status={STATUS}
+        facts={FACTS}
+        telemetry={[]}
+        tunnelUpSince={null}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('En attente de télémétrie')).toBeTruthy()
+  })
+
+  it('titles the throughput window by how much history it holds', () => {
+    const { unmount } = mount(
+      <OverviewView
+        status={STATUS}
+        facts={FACTS}
+        telemetry={SAMPLES.slice(0, 3)}
+        tunnelUpSince={null}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · depuis l’ouverture')).toBeTruthy()
+    unmount()
+
+    mount(
+      <OverviewView
+        status={STATUS}
+        facts={FACTS}
+        telemetry={Array.from({ length: MAX_TELEMETRY }, () => SAMPLES[0])}
+        tunnelUpSince={null}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · dernière heure')).toBeTruthy()
+  })
+
+  it('draws the RX and TX curves in the traffic pigments of the theme', () => {
+    const { container } = mount(
+      <OverviewView
+        status={STATUS}
+        facts={FACTS}
+        telemetry={SAMPLES}
+        tunnelUpSince={null}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const lines = Array.from(container.querySelectorAll('svg polyline'))
+    expect(lines).toHaveLength(2)
+    expect((lines[0] as SVGElement).style.stroke).toContain('var(--mui-palette-traffic-rx')
+    expect((lines[1] as SVGElement).style.stroke).toContain('var(--mui-palette-traffic-tx')
   })
 })
 
