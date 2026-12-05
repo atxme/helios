@@ -11,17 +11,9 @@ describe('console navigation', () => {
     }
   })
 
-  it('stays within what a navigation rail can hold', () => {
-    // MD3 caps a rail at seven destinations; an eighth is a signal to group,
-    // not to shrink the labels until they fit.
+  it('stays short enough to scan at a glance', () => {
+    // An eighth entry is a signal to group sections, not to shrink the labels.
     expect(NAV_ITEMS.length).toBeLessThanOrEqual(7)
-  })
-
-  it('gives every destination a heading and a brief', () => {
-    for (const item of NAV_ITEMS) {
-      expect(item.title.length, item.id).toBeGreaterThan(0)
-      expect(item.description.length, item.id).toBeGreaterThan(0)
-    }
   })
 
   it('fails loudly on a destination it does not know', () => {

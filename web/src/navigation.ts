@@ -1,6 +1,3 @@
-import { Gauge, KeyRound, Network, Server, ShieldCheck, Users } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-
 /**
  * The console's six sections.
  *
@@ -13,65 +10,42 @@ export type NavId = 'overview' | 'peers' | 'pq' | 'pki' | 'network' | 'system'
 
 export interface NavItem {
   id: NavId
-  /** The sidebar entry. */
+  /** The sidebar entry, and the heading of the view. */
   label: string
-  /** The heading of the view. */
-  title: string
-  /** One short line: what this screen is for. */
-  description: string
   /** URL fragment that addresses this section. */
   hash: string
-  icon: LucideIcon
 }
 
 export const NAV_ITEMS: NavItem[] = [
   {
     id: 'overview',
     label: 'Vue d’ensemble',
-    title: 'Vue d’ensemble',
-    description: 'État de la passerelle, trafic en direct et derniers événements.',
     hash: '#/',
-    icon: Gauge,
   },
   {
     id: 'peers',
     label: 'Pairs',
-    title: 'Pairs',
-    description: 'Qui est connecté, depuis quand, et par quelle protection.',
     hash: '#/pairs',
-    icon: Users,
   },
   {
     id: 'pq',
     label: 'Négociation PQ',
-    title: 'Négociation PQ',
-    description: 'Algorithmes post-quantiques négociés avec chaque pair.',
     hash: '#/pq',
-    icon: KeyRound,
   },
   {
     id: 'pki',
     label: 'PKI & confiance',
-    title: 'PKI & confiance',
-    description: 'Ancre de confiance, certificats et politique appliquée.',
     hash: '#/pki',
-    icon: ShieldCheck,
   },
   {
     id: 'network',
     label: 'Réseau & filtrage',
-    title: 'Réseau & filtrage',
-    description: 'Interfaces, routes, pare-feu et filtrage du trafic.',
     hash: '#/reseau',
-    icon: Network,
   },
   {
     id: 'system',
     label: 'Système',
-    title: 'Système',
-    description: 'Santé de la machine, configuration, mise à jour et journal.',
     hash: '#/systeme',
-    icon: Server,
   },
 ]
 

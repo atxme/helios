@@ -189,6 +189,7 @@ function mtuCheck(status: Status | null): Check {
   const base = { id: 'mtu' as const, label: 'MTU', target: 'network' as const }
   const clamp = status?.mss_clamp ?? null
   if (clamp === null) return { ...base, detail: 'MSS —', value: UNAVAILABLE, tone: 'unknown' }
+  // The tunnel MTU is the clamped MSS plus the 40 bytes of IPv4 (20) and TCP (20) headers.
   return { ...base, detail: `MSS ${clamp}`, value: String(clamp + 40), tone: 'ok' }
 }
 
