@@ -133,7 +133,13 @@ impl NegotiationHandler for MockGateway {
         Err(PublicError::Internal)
     }
 
-    async fn rollback(&self, _: [u8; 16], _: &str) {}
+    async fn rollback(
+        &self,
+        _: [u8; 16],
+        _: [u8; aether::key_negotiation::SERVER_CHALLENGE_LEN],
+        _: &str,
+    ) {
+    }
 }
 
 #[tokio::test]
