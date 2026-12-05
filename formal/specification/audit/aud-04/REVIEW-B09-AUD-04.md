@@ -1,7 +1,7 @@
 ---
 task: AUD-04
 batch: B09
-repo_sha: cc603eae8ee162644eae17e3bc04b9acdb69d215   # remise du producteur (branche formal-v5/aud-04, issue de f3260fa2) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: f8510f3d72154eb753cd970284bfe91ad3f13557   # remise corrigée du producteur (second tour) ; premier tour à cc603eae8ee162644eae17e3bc04b9acdb69d215 ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: AGENTS.md
     git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328
@@ -12,11 +12,11 @@ inputs:
   - path: formal/governance/tools-pin/RESULT-HEADER.md
     git_blob_or_sha256: ce48fa35ea97476d321e939d9a7e5c5d514570b5
   - path: formal/specification/audit/aud-04/AUD-04.md
-    git_blob_or_sha256: 76b123ffc2f60ce53eab193d7ce3ca852a826ef5
+    git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3   # f8510f3d (76b123ff au premier tour)
   - path: formal/specification/audit/aud-04/conflicts.yaml
-    git_blob_or_sha256: 89a75e7076a36d5daf6dd71dacca591c88196720
+    git_blob_or_sha256: 94054e002a946748de42767f1285fec05076e031   # f8510f3d (89a75e70 au premier tour)
   - path: formal/specification/audit/aud-04/check_conflicts.py
-    git_blob_or_sha256: 7f50dde0ad8ecf3a066c046dad868d2ecc05b312
+    git_blob_or_sha256: 6fbf9afb85b1e1f479299ec1ab66969f01502e1b   # f8510f3d (7f50dde0 au premier tour)
   - path: docs/specification/NEGOCIATION-DE-CLE-V5.md
     git_blob_or_sha256: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed
   - path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
@@ -31,6 +31,10 @@ inputs:
     git_blob_or_sha256: 5971e0154a022081a7ae97fcbfa9895da2fdba9d
   - path: formal/specification/audit/aud-01/README-16-22.md
     git_blob_or_sha256: a101c852117d8b979a7ee60fe3f9ac040009552d
+  - path: formal/specification/audit/aud-05/AUD-05.md
+    git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a   # 9636899a, lu pour les renvois
+  - path: formal/specification/audit/aud-06/AUD-06.md
+    git_blob_or_sha256: 8896d2845ef087f196928db78f95528f54862eac   # 876aab33, survol seulement
   - path: formal/TASK-REGISTRY.yaml
     git_blob_or_sha256: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea
 tool:
@@ -251,3 +255,65 @@ Les 138 points sont tous présents. La perte est « d'une demi-tension » : B03-
 - Le catalogue : `MEN` et `HYP` survolés ; les obligations rapprochées du contrat par lecture, pas clause par clause.
 - Le Rust, `TESTING.md`, les autres ADR, `OPEN-QUESTIONS.md` au-delà des identifiants `Q-xx`, `DECISIONS.md` : non lus. Aucune assertion sur un écart d'implémentation.
 - Le poids « pour la modélisation » : estimation du producteur, que je n'ai pas contestée faute de modèle.
+
+---
+
+# Second tour : vérification des corrections (`f8510f3d`)
+
+**Avis final : accepté avec réserves** (aucune réserve P0 ou P1 ; quatre réserves mineures listées en fin de section).
+
+## S1. Reproduction et script
+
+`python3 formal/specification/audit/aud-04/check_conflicts.py` à `f8510f3d` (après fusion dans ce worktree) : code de sortie 0, 0 erreur, sortie identique au §12 de `AUD-04.md` : 58 entrées, 208 énoncés, 19 renvois, 38 apparentes, 14 incertaines, 6 réelles, 4 nouvelles, triage 64 / 47 / 8 / 19. Les décomptes des §0, §6 et §10 de `AUD-04.md` (entrées, statuts, types, thèmes, poids, ventilation « nouvelles ») concordent avec le YAML et le script ; les thèmes totalisent 58.
+
+Contrôles ajoutés : `is_new` doit valoir vrai exactement quand `origin` commence par « nouvelle » ; chaque renvoi porte une origine et des points de triage existants ; chaque point « contradiction » doit partager une clause avec l'entrée qui le reçoit. Trois exemptions écrites en dur (B03-18, B03-29, B04a-31). Je les ai relues : B03-29 et B04a-31 sont celles que j'avais moi-même trouvées correctes au premier tour (rattachement par objet, pas par identifiant de clause). B03-18 cite « C-08.4-01, -03 » et « C-08.3-01 » avec des identifiants abrégés que l'expression régulière ne lit pas, et CT-54 cite C-08.4-03 : l'exemption est honnête. Réserve : le contrôle reste un recoupement d'identifiants, pas de sens ; il aurait attrapé B03-05 (aucun identifiant commun), mais pas un rattachement dont les identifiants se recoupent par hasard.
+
+## S2. Constats du premier tour
+
+| Constat | Résultat | Preuve |
+| --- | --- | --- |
+| P1-1 (B03-05, `rejected` / `internal`) | **levé** | CT-56 (`incertaine`) cite §5.3 l. 857-858, §11.3 l. 1642, §13 l. 2295-2296, §20.1 l. 2892-2893 ; je les ai rouverts, les citations sont exactes. B03-05 est rattaché à CT-56 et à RN-19 (code des dépassements de limite, AUD-06). Trois options distinctes (A, B, C), obligations OBS-01/OBS-02. Aucune arbitrage |
+| P1-2 (décompte des « nouvelles ») | **levé** | `is_new` faux pour CT-26, CT-27, CT-28 (origines AUD-01, AUD-07, AUD-03) ; nouvelles = CT-33, CT-34, CT-57, CT-58 = 4 ; la qualification « contradiction » d'AUD-07 E-17 est dite dans l'origine de CT-27 ; le script contrôle |
+| P2-1 (CT-44 / CT-45) | **levé**, avec note, voir S3 | |
+| P2-2, CT-05 | **levé** | `apparente`, lecture écrite et dite contestable ; §12.3 l. 2004-2006 relu |
+| P2-2, CT-22, CT-40 | **levés** | `incertaine` ; la justification explique la lecture (« est appliquée » contre « doit être appliquée » ; « renversent » contre « renversent ou restreignent », l. 868) |
+| P2-2, CT-21 | **levé** | maintenue `réelle` avec lecture par branche consignée ; §15.2 l. 2512-2513 relu : le corps reprend « Accepter une demande… » dans Orion tout en gardant la ligne `heliosd peer add` imprimée, ce qui n'est pas un état de branche. L'argument est soutenu |
+| P2-3 (six points) | **levé** | B04a-09, B04b-30, B04b-53, B04b-56, B04b-59 sont `renvoi AUD-05`, B03-18 est `contradiction` rattaché à CT-54 ; motifs lus |
+| P2-4 (incohérences internes) | **levé en partie** | §7 reformulé (dix réelles avant CT-12), thème unique, RN-01 à RN-19 sans trou. Reste : §7 renvoie encore « voir §10 » pour la sortie du script, qui est au §12 (P3, voir S6) |
+| P2-5 (options identiques) | **levé en partie** | CT-10, CT-27, CT-37 distingués. CT-40 garde des options à conséquences identiques mais écrit dans l'option que rien ne change (« aucune propriété ne dépend du nombre ») ; acceptable pour un constat de poids faible |
+| P3-1 (CT-36) | **levé** | contradiction restreinte à la version et aux formes ; l. 842 citée ; `réelle` conservée. Reste (P3) : l'origine de CT-36 cite encore « README §4 pt 3, 4, 5 » alors que le point 5 est désormais porté par CT-56 |
+| P3-2 (CT-52) | **levé** | `incertaine` |
+| P3-3 (CT-28) | **levé** | ROTATION l. 473 citée (vérifié : statement de lignes 473-473) |
+| P3-4 (CT-01) | **levé** | mention ajoutée |
+| M-1 | **levé** | CT-56 |
+| M-2 | **levé** | CT-57 (`apparente`) : citations contrat l. 511-512, 2611-2612, ROTATION l. 54 et 4017, catalogue ENR-08 rouvertes, exactes ; deux options distinctes et conséquences sur ENR-08 |
+| M-3 | **levé** | CT-58 (`apparente`, poids faible) : citations l. 2352, 182, ADR l. 466-467 exactes ; lecture soutenue par « chaque pair Helios » (ADR) et l. 183 |
+
+## S3. Objection P2-1 (CT-44 contre CT-45) : tranchée, levée
+
+Relu : ADR l. 131-136 (§1 « Trois modes, choisis par le client, jamais substitués », table dont la cellule `static_psk` est « retrouvé par comparaison d'empreinte »), l. 200-222 (§3 « Dérivation liée à toute la transaction », bloc de formule avec `len(clé WG client)` et `len(clé WG gateway)`, puis la phrase « sont préfixées de leur longueur »), l. 224 (sous-section « Choix des paramètres », qui commence au niveau suivant), l. 953-956 (« les deux modes v5 choisis par le client et jamais substitués […] ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres »).
+
+Le producteur a raison sur le texte : la formule d'`info` n'est pas dans la sous-section « Choix des paramètres » que l. 955-956 désigne par « leur justification de paramètres », et la section 3 n'est nommée nulle part par l'amendement. À l'inverse, l. 953-954 reprend l'intitulé du §1, dont la table porte la cellule `static_psk`. La distinction de statut repose donc sur une différence de texte, désormais écrite dans les deux entrées (j'ai rouvert les deux justifications). Je l'avais présentée comme une incohérence faute de cette lecture. Je note seulement, sans maintenir l'objection, que cette distinction suit la granularité des intitulés, ce qui est elle-même une interprétation (l'amendement dit « deux modes » là où l'intitulé du §1 dit « Trois modes ») : les deux entrées la déclarent, et CT-44 reste `incertaine`, ce qui donne le bon signal. **Objection levée.**
+
+## S4. Entrées nouvelles et modifiées : relecture des sources
+
+- **CT-55** (ordre de la révocation, `incertaine`, moyenne). §11.1 l. 1563-1565 : « `peer remove` incrémente la génération, passe en `revoked`, détruit candidat et précédent, puis retire le pair » ; préambule l. 161-163 : « l'orchestrateur retire le pair du plan de données et refuse dès lors toute pose de PSK pour lui. Le slot l'apprend sous le verrou… ». Citations exactes. Les deux textes ordonnent différemment retrait du plan de données et passage en `revoked`. La justification propose elle-même la lecture qui les concilie sans la présenter comme acquise ; trois options distinctes (deux niveaux, événement unique, ordre non contraint) ; origine AUD-06 §8 et AUD-08 D-17, `is_new: false`. **Acceptée.** Il est cohérent de la ranger `incertaine` et pas `réelle` : l'amendement décrit un mécanisme d'arrivée (nouveau `network.toml`), la priorité 1 une séquence du slot.
+- **CT-05, CT-22, CT-40, CT-52, CT-21** : voir S2.
+- **CT-56, CT-57, CT-58** : voir S2.
+
+## S5. Renvois reçus d'AUD-05 et d'AUD-06 (§11 de `AUD-04.md`)
+
+**AUD-05.** J'ai lu `AUD-05.md` à `9636899a` (§6 et traçabilité). Échantillon de 8 renvois sur 19, graine 20261209 : REN-06, REN-09, REN-10, REN-11, REN-12, REN-14, REN-15, REN-19. Correspondances : REN-06 → CT-19 (admission `ml_kem` sans exception contre `static_psk`) tient ; REN-09 → CT-25 (JSON jamais message signé contre JCS) tient ; REN-10 → CT-22 tient ; REN-11 → CT-10 et CT-11 (reseed 2^20 contre 4096, et prédiction par appel contre limite connue) tient, les deux demi-points vont chacun à la bonne entrée ; REN-12 → CT-05 tient ; REN-14 → CT-24 tient ; REN-15 → CT-21 tient. **REN-19 écarté comme entrée propre** : AUD-07 E-14 est de nature « silence (normatif contre I) », pas « contradiction » (contrairement à E-17, retenu en CT-27) ; l'écart de traitement est justifié par la nature qu'AUD-07 lui-même donne. Réserve (P3) : le texte dit « rattaché par mention à CT-26 et CT-27 », or ni REN-19 ni E-14 ne figurent dans `conflicts.yaml` ; la mention n'est que dans le §11 de `AUD-04.md`. Les classements incompatibles signalés (B04b-53 et B04b-56 ; B04b-21, -27, -28, -46) sont dits et renvoyés à `AUD-GATE`.
+
+**AUD-06.** Retrait de RN-22 : **exact**. §4.3 l. 698 écrit « Un identifiant, nonce ou challenge entièrement nul est refusé à la réception » ; la prémisse du premier tour (exigence écrite pour le seul `transaction_id`) était fausse, B03-25 est correctement `écartée` avec le motif « écrit ». Je n'avais pas relevé cette erreur au premier tour (RN-22 faisait partie du §4 que j'avais jugé « bien renvoyé ») : c'est mon omission, corrigée par le producteur. Je n'ai pas relu `AUD-06.md` au-delà de la table des blobs (`876aab33`) : les motifs DIS-01 à DIS-10 et le retrait de RN-20, RN-24, RN-25 sont crus sur parole, avec les trois renvois de §11 qui ont des correspondants (CT-18, CT-19, CT-01). L'affirmation « RN-19 n'est pas traité par AUD-06 à ma connaissance » est honnête mais non vérifiée.
+
+## S6. Réserves restantes (aucune P0 ni P1)
+
+1. **P3.** `AUD-04.md` §7 dit « voir §10 » pour le contrôle mécanique ; la sortie est au §12.
+2. **P3.** L'origine de CT-36 cite encore le point 5 de B03, désormais porté par CT-56.
+3. **P3.** REN-19 « rattaché par mention » à CT-26 et CT-27 : la mention est absente du YAML.
+4. **P3.** Le contrôle de rattachement des points du triage (identifiants de clause partagés) reste un recoupement mécanique ; trois exemptions écrites à la main.
+
+## S7. Non revérifié au second tour
+
+Les 11 renvois d'AUD-05 hors échantillon (REN-01 à REN-05, REN-07, REN-08, REN-13, REN-16 à REN-18) et les 9 points de l'index AUD-05 « renvoyée-AUD-04 » au-delà de ce que ces renvois recouvrent ; les motifs DIS-01 à DIS-10 d'AUD-06 ; les 19 points désormais écartés (seuls B03-25 et B04b-30/-59 relus) ; les 38 entrées `apparente` et les 14 `incertaine` non citées ci-dessus (inchangées depuis le premier tour sauf CT-05, CT-22, CT-40, CT-52) ; ROTATION et le corps de l'ADR hors lignes citées ; les limites du premier tour (§6) restent valables.
