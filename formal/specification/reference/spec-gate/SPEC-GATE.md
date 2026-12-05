@@ -210,7 +210,8 @@ errors: 0
 
 Seconde passe : « accepté avec réserves », aucun P0 ni P1. Ses réserves N-1
 (définition de « dépend » étendue aux parts inutilisables) et N-2 (règle de
-verdict alignée sur SR-10) sont appliquées ; N-3 et N-4 sont dites au §1.
+verdict alignée sur SR-10) sont appliquées par le coordinateur après cette
+passe et n'ont pas été relues ; N-3 et N-4 sont dites au §1.
 Restent ouvertes : la liste des questions des événements ouverts se lit dans
 `status_ref` d'`events.yaml` et non ici ; le contrôle ne détecte ni une
 réserve retirée du registre, ni la prose libre, ni une modification du texte
