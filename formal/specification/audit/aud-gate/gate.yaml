@@ -1,0 +1,470 @@
+# AUD-GATE / B10 : arbitrages du coordinateur sur le référentiel audité.
+# Contrôle : python3 formal/specification/audit/aud-gate/check_gate.py
+# Une lecture de travail ne modifie aucune source normative et ne rend aucun verdict sur une obligation.
+task: AUD-GATE
+batch: B10
+baseline_revision: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+arbiter: Fable (coordinateur)
+date: 2026-12-05
+
+principles:
+- id: R-G1
+  text: >-
+    Une lecture de travail sert à modéliser. Elle ne corrige pas le texte, ne vaut pas interprétation
+    authentique et reste nommée dans tout résultat qui en dépend. La lecture écartée reste visible ici.
+- id: R-G2
+  text: >-
+    Quand deux lectures diffèrent par ce qu'elles accordent à l'adversaire ou au backend, la plus permissive
+    est instruite d'abord. Un contre-exemple obtenu sous elle est rapporté « contredite dans le modèle » avec
+    sa portée (DEC-11). Les lectures restreintes sont ensuite instruites comme contrats nommés.
+- id: R-G3
+  text: >-
+    Quand un choix se réduit à un paramètre ou à un ordre, le modèle le laisse libre (paramètre borné,
+    non-déterminisme) plutôt que de le fixer. Le résultat cite le domaine exploré.
+- id: R-G4
+  text: >-
+    Récence : entre amendements de l'ADR-005, le plus récent fait foi (règle R1 d'AUD-02). Une disposition du
+    corps v4 de l'ADR n'est en vigueur que si un amendement la nomme. Entre un amendement daté du préambule
+    du contrat et son corps, aucune règle n'est écrite : le gate ne tranche pas par la date seule.
+- id: R-G5
+  text: >-
+    Le Rust renseigne, il ne tranche pas une lecture normative. Tout écart code-texte reste un écart visible,
+    porté par une variante « implémentation » quand il change un événement ou un ordre.
+- id: R-G6
+  text: >-
+    Une hypothèse ne peut pas imposer le résultat recherché. Une exigence implicite n'est adoptée que comme
+    candidat de clause d'interface, d'hypothèse nommée, de propriété à prouver ou de limite ; aucune n'est
+    déchargée par ce jalon.
+
+# mode : retenue (une lecture de travail), variantes (plusieurs lectures instruites et nommées),
+# sans-effet (aucune propriété n'en dépend).
+contradictions:
+- id: CT-01
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    Le §12.5 dit lui-même que les deux secondes sont la valeur d'origine et qu'une reprise dans le repos de
+    dix secondes est refusée par construction. Onze secondes est la seule valeur compatible avec le §4.5.
+    La valeur de deux secondes est gardée comme cas négatif de sensibilité (reprise tombée dans le repos),
+    pas comme lecture. Le comptage d'un tel refus reste libre (IMP-25).
+  keeps_open: [Q-02]
+  lots: [TIM-08, TLA-12, PROP-VIE]
+- id: CT-02
+  mode: variantes
+  choice: [A, B]
+  first: A
+  rationale: >-
+    Aucune phrase ne répartit le §11.4 et le §12.3. La partition par événement (A) est la lecture qui donne
+    un sens aux deux textes ; la politique unique à trois tentatives (B) est instruite comme variante de la
+    borne de VIE-07. Tout résultat sur « tentatives bornées » nomme la partition.
+  keeps_open: [Q-02]
+  lots: [TIM-08, TLA-12, PROP-VIE]
+- id: CT-04
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    La décision du 24 octobre 2026 (§20.2) est datée, postérieure au préambule et porte précisément sur le
+    chemin dégradé. La recette V1 est lue comme limitée au chemin sain. L'échec de renouvellement sur chemin
+    dégradé reste un scénario de modèle, sans valeur de critère ; aucune cible n'est disponible.
+  keeps_open: [Q-06, Q-09]
+  lots: [TIM-03, PROP-VIE, EXP-PLAN]
+- id: CT-12
+  mode: variantes
+  choice: [A, B]
+  first: A
+  rationale: >-
+    Les deux sens du « si, et seulement si » sont séparés en deux propriétés élémentaires. Suffisance (A) :
+    tout échec avant la signature restaure le slot ou est sans effet. Nécessité (B) : un rollback n'a lieu que
+    pour une cause de la liste du §11.3 ; toute cause hors liste (interrogation du backend, `sync_peers`,
+    AUD-08 D-24) est rapportée comme divergence et non absorbée dans une famille.
+  keeps_open: [Q-08, Q-13]
+  lots: [PROP-ETAT, TLA-05, RUST-04]
+- id: CT-18
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    « Sans retour à zéro » (§11.1) exclut la lecture B. À l'épuisement, le pair est un état puits jusqu'au
+    redémarrage du processus. L'exploration borne l'espace des générations (technique de l'option C) et
+    rapporte le cas comme limite d'exploration si la borne ne l'atteint pas.
+  keeps_open: [Q-08]
+  lots: [TLA-01, TLA-07, TLA-08]
+- id: CT-19
+  mode: variantes
+  choice: [C, A]
+  first: C
+  rationale: >-
+    Le plancher par pair est un paramètre du modèle (C). Le seul chemin écrit vers `static_psk` pour un pair
+    v5 est l'abaissement local explicite du plancher (A), hors protocole : il est porté comme précondition
+    nommée des exécutions `static_psk` et la part admission de ce mode reste ouverte. La lecture B (mode
+    inatteignable) n'est pas retenue : la non-vacuité par mode est une condition de B15 et B16.
+  keeps_open: [Q-03, Q-08, Q-12]
+  lots: [SPEC-STATE, PROP-CLE, PROP-ETAT, TLA-06]
+- id: CT-21
+  mode: retenue
+  choice: [C]
+  first: C
+  rationale: >-
+    Les deux amendements décrivent deux gestes non fusionnés et le corps n'est pas daté (R-G4). L'admission
+    est un événement abstrait `PeerAdmitted` postérieur à la consommation durable de l'invitation. ENR-04
+    ne dépend que de cet ordre. L'acteur et le canal réels sont rapprochés par RUST-09.
+  keeps_open: [Q-08]
+  lots: [SPEC-EVENTS, PROP-ENR, TAM-01, RUST-09]
+- id: CT-22
+  mode: variantes
+  choice: [C]
+  first: C
+  rationale: >-
+    Corps et préambule donnent deux conditions opposées sans règle de préséance. Les deux comportements sont
+    deux profils d'une constante (acceptation d'une transition consécutive signée, ou refus strict) et ENR-06
+    est rapportée sous chacun.
+  keeps_open: [Q-07, Q-15]
+  lots: [PROP-ENR, TAM-01, TAM-09, RUST-09]
+- id: CT-26
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    Le §18 traite la migration v4 vers v5, ROTATION-CERTIFICATS.md la rotation ordinaire. Une CA épinglée
+    hors chevauchement, deux ancres au plus pendant un chevauchement de rotation (AUD-07 G-A15). La phase
+    visée par l'étape 7 du §18 reste une lecture, à confirmer si le texte de migration est modélisé.
+  keeps_open: [Q-07]
+  lots: [SPEC-STATE, TLA-08, TAM-09]
+- id: CT-27
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    Le redémarrage exogène à instant libre contient les exécutions de la lecture B comme cas particuliers
+    (R-G2, R-G3). Aucune propriété ne peut s'appuyer sur un redémarrage ordonné par Astra (AUD-07 N-A05).
+  keeps_open: [Q-07]
+  lots: [TLA-07, TLA-08, TIM-07]
+- id: CT-33
+  mode: variantes
+  choice: [A, B]
+  first: A
+  rationale: >-
+    Sous A, la réparation après redémarrage est une reconnexion par le port public et le modèle porte deux
+    chemins. Sous B, la réparation du §12.5 est non satisfaisable après un redémarrage : ce résultat est à
+    rapporter s'il est obtenu, avec la portée « lecture du contrat ». Le chemin réel d'Orion relève de
+    RUST-10 et ne tranche pas (R-G5).
+  keeps_open: [Q-02]
+  lots: [TLA-09, TLA-12, TLA-07, RUST-10]
+- id: CT-36
+  mode: variantes
+  choice: [C]
+  first: C
+  rationale: >-
+    Pour un message applicatif invalide au rang 1, le code public est l'ensemble `{protocol, rejected}`.
+    OBS-01 est instruite sous les deux affectations (A et B) ; l'exigence « exactement `rejected` » du §20.1
+    n'est tenue que sous A. Le code émis par le Rust est relevé par RUST-10.
+  keeps_open: [Q-04]
+  lots: [PROP-OBS, TAM-11, RUST-10]
+- id: CT-37
+  mode: variantes
+  choice: [B, A]
+  first: B
+  rationale: >-
+    Lecture permissive d'abord (R-G2) : `500` n'est atteignable que sur le chemin de retrait effectif et
+    distingue donc ce cas d'un no-op pour l'appelant authentifié. Si le modèle le confirme, OBS-02 est
+    rapportée contredite sur cette observable, avec sa portée. La lecture A (échec indépendant de l'état)
+    est ensuite un contrat restreint nommé.
+  keeps_open: [Q-04]
+  lots: [PROP-OBS, TAM-11, EXP-10, RUST-10]
+- id: CT-40
+  mode: sans-effet
+  choice: [B]
+  first: B
+  rationale: Aucun comptage n'est repris ; chaque décision de l'ADR est citée par son sujet.
+  keeps_open: []
+  lots: []
+- id: CT-41
+  mode: sans-effet
+  choice: [A]
+  first: A
+  rationale: >-
+    La phrase d'ouverture du §21 est lue comme une intention. Les limites sont reprises une à une ; celles
+    qui ne disent pas ce qui les lèverait sont listées par AUD-09.
+  keeps_open: [Q-09]
+  lots: []
+- id: CT-42
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: Le tableau du §12.2 fait foi pour l'ensemble des causes de retrait ; la phrase du §12.3 est un commentaire.
+  keeps_open: [Q-17]
+  lots: [PROP-VIE, TLA-10]
+- id: CT-44
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    Règles R3 et R4 d'AUD-02 : l'amendement confirme le sujet « modes », il ne nomme pas le mécanisme
+    d'empreinte du corps v4. L'engagement HMAC lié à la transaction du contrat s'applique seul.
+  keeps_open: [Q-03, Q-15]
+  lots: [PROP-CLE, TAM-03, TAM-04]
+- id: CT-52
+  mode: retenue
+  choice: [A]
+  first: A
+  rationale: >-
+    Les contrôles d'entrée FIPS 203 et 204 du rang 1 sont des contrôles de forme. FRA-04 s'énonce « avant
+    toute vérification de signature, de certificat ou de MAC » ; la réserve de vocabulaire est notée.
+  keeps_open: [Q-06]
+  lots: [PROP-FRA, TIM-01, RUST-08]
+- id: CT-55
+  mode: variantes
+  choice: [A, B]
+  first: A
+  rationale: >-
+    Deux niveaux d'abord (R-G2) : le modèle porte l'intervalle où le pair est retiré du plan de données sans
+    que son slot soit `revoked`, ce qui est aussi ce que lit AUD-08 (D-17). L'événement atomique (B) est le
+    contrat restreint. La propriété finale (aucun retour du pair, aucun PSK orphelin) est vérifiée sous les
+    deux.
+  keeps_open: [Q-07, Q-08]
+  lots: [SPEC-EVENTS, TLA-08, TLA-02, RUST-04]
+- id: CT-56
+  mode: variantes
+  choice: [C]
+  first: C
+  rationale: >-
+    Les observables d'un refus après installation sont l'ensemble `{rejected, internal, fermeture sans code}`.
+    OBS-01 est instruite sous A et sous B. Le Rust ferme sans trame sur plusieurs chemins (AUD-08 D-11, D-29).
+  keeps_open: [Q-04]
+  lots: [PROP-OBS, TAM-11, RUST-10]
+
+# Lectures retenues pour les cinq ambiguïtés bloquantes. permissive : instruite d'abord.
+# target : référent des énoncés de propriété. implementation : ce que le Rust lu fait, d'après AUD-08.
+blocking_ambiguities:
+- id: AMB-01
+  permissive: [L1, L5]
+  target: L2
+  implementation: L3
+  variants: [L4, L6]
+  rationale: >-
+    Trois contrats d'observation nommés pour IFC-04. Permissif : toute publication d'une valeur non nulle
+    différente fait progresser la séquence, réinscription du pair comprise. Strict : seule une valeur brute
+    strictement supérieure compte. Implémentation : comparaison de deux valeurs lues à la demande, lecture
+    que le texte exclut (C-11.2-14) mais que le Rust réalise (D-01, D-33). ETAT-03 est instruite sous chacun.
+    Le contenu candidat de `H-ETAT03-<backend>-<mode>` vient d'IMP-01, IMP-02 et HYP-09 ; il n'est jamais
+    déchargé sans mesure sur cible (DEC-12).
+  question: Q-01
+- id: AMB-02
+  permissive: [L1, L5]
+  target: L2
+  implementation: L1
+  variants: [L3, L4]
+  rationale: >-
+    « La pose » n'est pas un événement mais quatre : appel de pose, effet réel sur le plan de données,
+    acquittement, et pose côté Orion, sans ordre supposé entre les deux bouts. SPEC-EVENTS les définit
+    séparément, avec la lecture de référence comme cinquième événement. Les énoncés disent « après l'effet
+    réel » (L2). La lecture de référence est placée au plus tôt (avant dérivation et signature) dans le
+    contrat permissif.
+  question: Q-01
+- id: AMB-03
+  permissive: [L3]
+  target: L2
+  implementation: L3
+  variants: [L1]
+  rationale: >-
+    Début, achèvement, publication et lecture d'un handshake sont quatre événements. L'énoncé de fraîcheur
+    vise un handshake commencé après l'effet réel de la pose (L2). Le contrat permissif ne borne pas le
+    retard de publication (L3) : c'est sous lui qu'un contre-exemple à ETAT-03 est attendu et doit être
+    rapporté. L1 est le contrat intermédiaire.
+  question: Q-01
+- id: AMB-30
+  permissive: [L2]
+  target: L2
+  implementation: L1
+  variants: [L3]
+  rationale: >-
+    L'événement du protocole est l'appel de synchronisation ; la durabilité réelle est une hypothèse de
+    stockage (HYP-05) et non une propriété. Trois classes de panne sont distinguées : arrêt du processus,
+    coupure de courant, restauration d'un instantané (cette dernière hors garantie, Q-08). Plancher persisté
+    et plancher runtime sont deux variables d'état (L3).
+  question: Q-08
+- id: AMB-41
+  permissive: [L2]
+  target: L1
+  implementation: null
+  variants: [L3, L4]
+  rationale: >-
+    Grille par objet et par mode (arbitrage B01, N7). Secret du PSK `ml_kem` : énoncé symbolique (L1),
+    instruit pour la première connexion et pour chaque renouvellement séparément. Clés de transport et trafic
+    capturé (L2) : argument de composition, case ouverte sans relecteur spécialisé (DEC-13). Horizon :
+    isolation entre transactions, durée de vie de 24 h. Aucune revendication post-quantique en `static_psk`.
+  question: Q-03
+
+questions:
+  opened: [Q-10, Q-11, Q-12, Q-13, Q-14, Q-15, Q-16, Q-17, Q-18, Q-19]
+  q13_parts:
+    a_rollback_commit: [AMB-07, AMB-25, AMB-27, AMB-28, AMB-100]
+    b_serialisation_ordre: [AMB-32, AMB-33, AMB-34, AMB-35, AMB-90, AMB-91]
+    c_numerotation_vocabulaire: [AMB-26, AMB-45, AMB-59, AMB-86, AMB-87]
+  new:
+  - id: Q-19
+    title: Lieu de la liste des clés retirées consultée à la réadmission
+    source: IMP-36
+    concerns: [ENR-05, ETAT-07, TLA-08, PROP-ENR]
+    note: >-
+      Décision d'architecture du produit, hors délégation du coordinateur. ENR-05 est instruite sous
+      l'hypothèse nommée que le composant d'admission connaît les clés retirées, et rapportée sans elle.
+
+adversary:
+- id: ADV-IMP-04
+  decision: admis
+  text: >-
+    Le profil « clés TLS et ML-DSA du client et PSK statique divulgués, clé privée WireGuard non divulguée »
+    est admis dans SPEC-ADVERSARY : les divulgations sont indépendantes. En `static_psk`, ETAT-03 n'énonce
+    que la fraîcheur de l'observation, pas l'appartenance (DEC-12). La phrase du §13 « ni la committer ni
+    relever le plancher » (C-13-93) est instruite par mode ; un contre-exemple en `static_psk` est attendu et
+    se rapporte comme limite de portée de la revendication.
+  source: IMP-04
+- id: ADV-REN-27
+  decision: proposition
+  text: >-
+    La disponibilité du tunnel existant face aux poses candidates d'une identité sans clé WireGuard n'est pas
+    une revendication du contrat (C-17.3-01). Elle devient une propriété bornée proposée (AUD-09 P-07) sous
+    le profil ADV-IMP-04, sans valeur d'obligation.
+  source: REN-27
+
+# disposition : ifc (candidat de clause SPEC-INTERFACES), hypothese (candidat SPEC-HYPOTHESES),
+# propriete (candidat PROP-*), limite (limite documentée), variante (laissé libre dans les modèles),
+# question (question ouverte).
+implicit:
+- {id: IMP-01, disposition: ifc, to: [SPEC-INTERFACES, PROP-ETAT], note: "Contenu candidat de H-ETAT03, clause IFC-04. Jamais déchargée sans cible ; son retrait doit donner le contre-exemple."}
+- {id: IMP-02, disposition: ifc, to: [SPEC-INTERFACES, PROP-ETAT], note: "Même traitement qu'IMP-01 : provenance et monotonie de l'observation."}
+- {id: IMP-03, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Hypothèse de non-vacuité par backend ; mesure requise sur cible."}
+- {id: IMP-04, disposition: limite, to: [SPEC-ADVERSARY, PROP-ETAT], note: "Voir ADV-IMP-04."}
+- {id: IMP-05, disposition: propriete, to: [PROP-ETAT, SPEC-INTERFACES], note: "Non-interférence entre pairs prouvée dans le modèle ; la part backend est une clause d'interface."}
+- {id: IMP-06, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Cadence de rekey par backend ; marge peut-être nulle (réserve de revue)."}
+- {id: IMP-08, disposition: ifc, to: [SPEC-INTERFACES], note: "Plan de données et routage en échec partiel."}
+- {id: IMP-09, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Portée par CMP-03 ; revue spécialisée requise (DEC-13)."}
+- {id: IMP-10, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Liaison ML-KEM précisée par CMP-02."}
+- {id: IMP-11, disposition: ifc, to: [SPEC-INTERFACES], note: "Épinglage du socket par plateforme ; reçoit aussi le renvoi REN-26 (règle de pare-feu)."}
+- {id: IMP-12, disposition: variante, to: [SPEC-STATE], note: "Le PSK du noyau survit ou non à l'arrêt du processus : les deux cas dans TLA-07."}
+- {id: IMP-13, disposition: propriete, to: [PROP-ETAT], note: "À prouver avec plusieurs écrivains ; ne devient pas une hypothèse, elle imposerait ETAT-09."}
+- {id: IMP-14, disposition: ifc, to: [SPEC-INTERFACES], note: "Ordre de livraison des écritures backend ; son retrait doit donner le contre-exemple (AUD-08 D-27)."}
+- {id: IMP-15, disposition: ifc, to: [SPEC-INTERFACES], note: "Atomicité de sync_peers et signalement de l'échec de restauration (AUD-08 D-26)."}
+- {id: IMP-16, disposition: variante, to: [SPEC-INTERFACES], note: "Instant de lecture libre sous l'IFC-02 permissif (AUD-07 ND-07) ; Q-07 reste ouverte."}
+- {id: IMP-17, disposition: variante, to: [SPEC-INTERFACES], note: "État du profil lu par Orion laissé libre (AUD-07 ND-16) ; le Rust lit un instantané (D-12, D-42)."}
+- {id: IMP-19, disposition: propriete, to: [SPEC-STATE, PROP-VIE], note: "Invariant d'état d'Orion."}
+- {id: IMP-20, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Durabilité du magasin de profils d'Orion."}
+- {id: IMP-21, disposition: propriete, to: [PROP-CLE], note: "Non-dégradation au rechargement."}
+- {id: IMP-23, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Contrainte de paramètres vérifiable par TIM-02."}
+- {id: IMP-24, disposition: limite, to: [SPEC-HYPOTHESES], note: "Limite d'exploitation documentée."}
+- {id: IMP-25, disposition: variante, to: [PROP-VIE], note: "Comptage ou non d'un refus tombé dans le repos : paramètre de TIM-08."}
+- {id: IMP-26, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "HYP-19 précisée par clé ; audit RUST-09."}
+- {id: IMP-27, disposition: ifc, to: [SPEC-INTERFACES], note: "Interface TPM."}
+- {id: IMP-28, disposition: ifc, to: [SPEC-INTERFACES], note: "Interface de stockage protégé de l'OS."}
+- {id: IMP-29, disposition: propriete, to: [PROP-CLE], note: "Propriété d'audit sur les secrets non listés au §16."}
+- {id: IMP-30, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "Écrivain unique : hypothèse d'exploitation nommée ; TLA-02 avec et sans."}
+- {id: IMP-31, disposition: ifc, to: [SPEC-INTERFACES], note: "Clause IFC-05 de durabilité du plancher."}
+- {id: IMP-32, disposition: ifc, to: [SPEC-INTERFACES], note: "Sémantique de remplacement de sync_peers au démarrage."}
+- {id: IMP-33, disposition: hypothese, to: [SPEC-HYPOTHESES], note: "HYP-04 étendue aux duplications d'état, ou limite."}
+- {id: IMP-34, disposition: ifc, to: [SPEC-INTERFACES], note: "Effectivité de Retry et des limites QUIC."}
+- {id: IMP-35, disposition: ifc, to: [SPEC-INTERFACES], note: "Paramètres effectifs de la pile TLS."}
+- {id: IMP-36, disposition: question, to: [PROP-ENR], note: "Question Q-19."}
+
+# Renvois d'AUD-05 vers AUD-06 dont la table d'AUD-06 suit une révision antérieure (point de reprise B09).
+referral_residue:
+- id: REN-26
+  subject: Règle de pare-feu du port de négociation sur `wg_iface` (C-15.4-03, C-20.2-25)
+  aud06_trace: DIS-10
+  decision: >-
+    Essai sur cible, hors modèle. Rattaché à IMP-11 pour la clause d'interface et à EXP-09 pour le protocole
+    de mesure.
+  to: [SPEC-INTERFACES, EXP-09]
+- id: REN-27
+  subject: Disponibilité du tunnel existant face à une pose candidate d'une identité sans clé WireGuard
+  aud06_trace: DIS-25
+  decision: Voir ADV-REN-27. L'étiquette REN-26 portée par DIS-25 dans AUD-06 désigne ce renvoi.
+  to: [SPEC-ADVERSARY, PROP-VIE]
+
+# Écarts code-texte d'AUD-08 qui changent un événement ou un ordre : variante « implémentation » à porter.
+rust_divergences:
+- {ids: [D-01, D-03, D-21, D-33, D-34], carried_by: [SPEC-INTERFACES, RUST-03, EXP-01, EXP-02, EXP-04], note: "Contrat d'observation « implémentation » d'IFC-04 (AMB-01 L3, AMB-02 L1)."}
+- {ids: [D-05], carried_by: [SPEC-STATE, TLA-01, RUST-04], note: "Génération incrémentée au commit ; le contrat est lui-même en tension (l. 1521 contre l. 1596)."}
+- {ids: [D-10], carried_by: [SPEC-EVENTS, TAM-FRA-02, RUST-08], note: "ChallengeConsumed précède RequestAccepted : deux événements distincts (Q-05)."}
+- {ids: [D-06, D-25], carried_by: [PROP-ETAT, TLA-05, RUST-04], note: "Annulation ou échec après la signature : candidat de contre-exemple à ETAT-06, portée implémentation."}
+- {ids: [D-26, D-27], carried_by: [SPEC-INTERFACES, TLA-05, RUST-04], note: "Restauration échouée sans reprise ; génération incrémentée après l'écriture backend (IMP-14, IMP-15)."}
+- {ids: [D-17], carried_by: [SPEC-EVENTS, TLA-08], note: "Révocation apprise paresseusement (CT-55, lecture A)."}
+- {ids: [D-32, D-39], carried_by: [SPEC-EVENTS, TLA-09, RUST-04], note: "Orion ferme avant de vérifier le commit et réinscrit l'ancien PSK sur commit perdu."}
+- {ids: [D-36, D-37], carried_by: [PROP-VIE, TLA-10, RUST-03], note: "Absences : zéroïsation à l'échéance côté Orion, trois déclencheurs de renégociation."}
+- {ids: [D-42], carried_by: [SPEC-INTERFACES, TLA-08, RUST-09], note: "Orion compare à la seule feuille du profil, pas à l'état actif et suivant."}
+- {ids: [D-44, D-49], carried_by: [SPEC-HYPOTHESES, PROP-IDE, RUST-09], note: "Unicité des empreintes non contrôlée à l'admission, au chargement et au hot-reload : IDE-02 ne peut pas la supposer."}
+- {ids: [D-48, D-54], carried_by: [RUST-10], note: "Chemin hérité POST /api/provision, hors protocole v5 : surface à relever, hors modèle."}
+- {ids: [D-50], carried_by: [PROP-CLE, RUST-06], note: "Clé ML-KEM privée tenue au-delà de la dérivation."}
+
+# Statut du référentiel audité par bloc. counts vient de aud-09/balance.yaml (contrôlé par check_gate.py).
+blocks:
+- id: AUT
+  counts: {conditionnelle: 2, ouverte: 1}
+  usable: Liaisons signées de la requête et de la réponse, sous réserve de l'écart K-02 (AUT-01 omet `client_nonce` et `timestamp_unix`).
+  conditional: AUT-02, selon la lecture de « relier aux messages précédents » (K-09).
+  open: AUT-03, pour la part qui dépend de la preuve de handshake (Q-01).
+- id: CLE
+  counts: {conditionnelle: 3, ouverte: 3}
+  usable: Dérivation et séparation des domaines (CLE-01, CLE-04, CLE-06) pour le secret symbolique.
+  conditional: CLE-03 selon la portée de `static_psk` (CT-19, CT-44, Q-12).
+  open: Objet protégé par la revendication post-quantique (AMB-41, Q-03) ; composition, sans relecteur spécialisé.
+- id: ENR
+  counts: {conditionnelle: 6, ouverte: 1, utilisable: 1}
+  usable: ENR-07 ; liaisons de l'invitation et du document.
+  conditional: Geste d'admission abstrait (CT-21) ; transition de rotation entre invitation et document, deux profils (CT-22).
+  open: ENR-04, pour le modèle de panne de la consommation durable (AMB-30, Q-08).
+- id: ETAT
+  counts: {conditionnelle: 3, ouverte: 6}
+  usable: Concurrence par pair et priorités de `peer remove`, dans la lecture à deux niveaux de CT-55.
+  conditional: Rollback et point de non-retour (CT-12, K-03, K-04) ; épuisement de génération (CT-18).
+  open: ETAT-02, ETAT-03 (événements de pose et d'observation, Q-01) ; ETAT-04, ETAT-08, ETAT-09 (durabilité, Q-08).
+- id: FIL
+  counts: {conditionnelle: 3}
+  usable: Formats, contrôles d'entrée et délais signés.
+  conditional: Code public des refus de forme (CT-36, CT-56) ; ordre de l'horodatage (CT-52).
+  open: Rien.
+- id: FRA
+  counts: {conditionnelle: 4}
+  usable: Challenge, anti-rejeu et liaison à la transaction.
+  conditional: Points de trace du challenge consommé (Q-05, D-10) ; horloges de référence (Q-10).
+  open: Rien.
+- id: IDE
+  counts: {conditionnelle: 4}
+  usable: Résolution de l'identité par mTLS et refus de la reprise TLS, sous réserve de l'écart K-01.
+  conditional: >-
+    Points de réévaluation de la confiance (neuf non spécifiés, Q-07) ; unicité des empreintes (D-44, D-49) ;
+    ROTATION-CERTIFICATS.md lu en partie seulement.
+  open: Rien au sens des ambiguïtés bloquantes ; la frontière Astra reste conditionnelle à la lecture complète.
+- id: OBS
+  counts: {conditionnelle: 5}
+  usable: Bornes d'admission (OBS-03, OBS-04) pour leur part de modèle.
+  conditional: Observables des rejets et du `release` (CT-36, CT-37, CT-56, Q-04).
+  open: Composantes de nature Cible (DEC-11).
+- id: VIE
+  counts: {conditionnelle: 8, ouverte: 1}
+  usable: Causes de retrait du PSK selon le tableau du §12.2 (CT-42).
+  conditional: Reprises et budgets (CT-01, CT-02, CT-33, Q-02) ; seuils et retrait effectif (Q-06) ; délais de phase (Q-11).
+  open: VIE-06, pour la part qui dépend de l'observation de handshake (Q-01).
+
+# Suites données aux réserves et propositions des lots audités.
+followups:
+- id: F-01
+  subject: Corrections du champ `obligations` de l'index AUD-01 proposées par AUD-03 §8
+  decision: >-
+    Non appliquées à l'index, qui reste tel que remis. `aud-03/coverage.yaml` fait foi pour le rattachement
+    clause-obligation ; NORMATIVE-COVERAGE.md reçoit les rattachements retenus du §17.1.
+- id: F-02
+  subject: Réserves ouvertes des revues B05 à B09
+  decision: >-
+    Reprises telles quelles par AUD-09 §2. Aucune n'est levée par ce jalon ; les lots aval les lisent avec
+    les registres.
+- id: F-03
+  subject: Liens `ct_links` d'AUD-05
+  decision: Valables tant que `conflicts.yaml` ne change pas ; à régénérer sinon.
+- id: F-04
+  subject: Lecture partielle de ROTATION-CERTIFICATS.md et de l'ADR-005
+  decision: >-
+    Limite du référentiel. SPEC-ADVERSARY et SPEC-HYPOTHESES (B12) et les lots de rotation lisent les
+    sections non lues qu'ils consomment et le déclarent.
