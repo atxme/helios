@@ -1,14 +1,5 @@
 # Contrats d’interface pour les modèles
 
-> **Statut après `SPEC-GATE` (B14).** Ce document est la proposition
-> initiale. Les contrats font foi dans
-> [`interfaces.yaml`](reference/spec-interfaces/interfaces.yaml) : `IFC-01` à
-> `IFC-11`, 121 clauses avec leur état de justification, et `IFC-04` en trois
-> contrats nommés (permissif d'abord, strict, implémentation). 81 clauses
-> sont des suppositions à instruire. Statut de chaque portion :
-> [SPEC-GATE](reference/spec-gate/SPEC-GATE.md). Le texte qui suit est
-> conservé pour l'historique.
-
 Proposition pour `SPEC-GATE`. Une hypothèse de frontière indique le
 producteur de la garantie, ses conditions de validité et les travaux qui
 doivent la justifier. Le statut initial de ces contrats est **à instruire**.
@@ -51,3 +42,15 @@ ouverte, les résultats qui en dépendent restent conditionnels. Le
 [registre des tâches](../TASK-REGISTRY.yaml) et le
 [journal des arbitrages](../governance/OPEN-QUESTIONS.md) permettent de
 suivre ces dépendances.
+
+## Statut après `SPEC-GATE` (B14)
+
+Ce document est la proposition initiale. En cas d'écart, les contrats font
+foi dans [`interfaces.yaml`](reference/spec-interfaces/interfaces.yaml) :
+`IFC-01` à `IFC-11`, 121 clauses avec leur état de justification, et `IFC-04`
+en contrats nommés (permissif d'abord, strict, implémentation). Le texte
+ci-dessus n'est pas réécrit : les lots du référentiel le citent encore comme
+source, par numéro de ligne. Restent donc dans leurs livrables, sans suite
+ici, les propositions sur « Frontière de ETAT-03 » et « Règle de
+composition ». Statut de chaque portion :
+[SPEC-GATE](reference/spec-gate/SPEC-GATE.md).

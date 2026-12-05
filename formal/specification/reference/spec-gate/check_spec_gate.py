@@ -3,11 +3,14 @@
 
 Recomputes every count from the registers and checks that each portion is
 covered, that its review file exists and carries the stated verdict, and
-that a blocking level comes with a stated scope. It checks counts and
-references only, never the soundness of the status given to a portion.
+that a blocking level comes with a stated scope, that the tables of
+SPEC-GATE.md match the register and that the six portion checks still pass.
+It never checks the soundness of the status given to a portion, nor the
+prose of SPEC-GATE.md outside the generated rows.
 """
 import collections
 import pathlib
+import subprocess
 import sys
 
 import yaml
@@ -68,6 +71,11 @@ def expected_counts():
             "target_measure_required": just["mesure sur cible requise"],
             "code_reading": just["lecture du code"],
             "third_party_source": just["source tierce à lire"],
+            "guarantees": sum(1 for x in ifc["clauses"] if x["kind"] == "guarantee"),
+            "guarantees_written_in_text": sum(
+                1 for x in ifc["clauses"] if x["kind"] == "guarantee" and x["justification"] == "écrite dans le texte"
+            ),
+            "refused_clauses": sum(len(k.get("refused_clauses") or []) for k in ifc["contracts"]),
         },
         "spec-semantics": {
             "events": len(sem["events_table"]),
@@ -75,6 +83,21 @@ def expected_counts():
             "cells": cells,
         },
     }
+
+
+def table_rows(gate):
+    """Markdown rows that SPEC-GATE.md must carry verbatim."""
+    rows = []
+    for p in gate["portions"]:
+        parts = "; ".join(x["part"] for x in p.get("blocking_parts") or []) or "aucune"
+        rows.append(f"| `{p['task']}` | {p['review_verdict']} | {p['level']} | {parts} |")
+        for r in p["reserves"]:
+            rows.append(f"- {r}")
+    for r in gate["rules"]:
+        rows.append(f"| {r['id']} | {r['text']} |")
+    for case in gate["verdict_rule"]["cases"]:
+        rows.append(f"- {case}")
+    return rows
 
 
 def main():
@@ -91,8 +114,13 @@ def main():
         if p["level"] == "bloquante" and not p.get("blocking_scope", "").strip():
             errors.append(f"{pid}: blocking level without blocking_scope")
         if p["level"] != "bloquante" and p.get("blocking_scope"):
-            errors.append(f"{pid}: blocking_scope on a non-blocking portion")
-        if not p["reserves"]:
+            errors.append(f"{pid}: blocking_scope on a non-blocking portion (use blocking_parts)")
+        if p["level"] == "aucune" and (p.get("blocking_parts") or p["reserves"]):
+            errors.append(f"{pid}: level aucune with reserves or blocking parts")
+        for part in p.get("blocking_parts") or []:
+            if not all(str(part.get(k, "")).strip() for k in ("part", "reason", "lifted_by")):
+                errors.append(f"{pid}: incomplete blocking part")
+        if p["level"] != "aucune" and not p["reserves"]:
             errors.append(f"{pid}: no reserve listed")
         if pid in expected and p["counts"] != expected[pid]:
             errors.append(f"{pid}: counts {p['counts']} differ from registers {expected[pid]}")
@@ -101,8 +129,8 @@ def main():
             if not path.exists():
                 errors.append(f"{pid}: review file {name} missing")
                 continue
-            head = path.read_text(encoding="utf-8").split("---")[1]
-            if f"verdict: {p['review_verdict']}" not in head:
+            head = yaml.safe_load(path.read_text(encoding="utf-8").split("---")[1])
+            if head.get("verdict") != p["review_verdict"]:
                 errors.append(f"{pid}: {name} does not carry verdict '{p['review_verdict']}'")
     ids = [r["id"] for r in gate["rules"]]
     if len(ids) != len(set(ids)):
@@ -111,11 +139,21 @@ def main():
     for item in gate["integrated"]:
         if not (root / item["file"]).exists():
             errors.append(f"integrated: {item['file']} missing")
+        text = (root / item["file"]).read_text(encoding="utf-8")
+        if "## Statut après `SPEC-GATE` (B14)" not in text:
+            errors.append(f"integrated: {item['file']} lacks its status section")
+    if gate["baseline_revision"] != load("spec-events/events.yaml")["baseline_revision"]:
+        errors.append("baseline_revision differs from the reference registers")
     md = (HERE / "SPEC-GATE.md").read_text(encoding="utf-8")
-    for p in gate["portions"]:
-        row = f"| `{p['task']}` | {p['review_verdict']} | {p['level']} |"
+    for row in table_rows(gate):
         if row not in md:
-            errors.append(f"SPEC-GATE.md: missing or stale row for {p['task']}")
+            errors.append(f"SPEC-GATE.md: missing or stale row {row[:70]}")
+    # The portion checks must still pass: an integration edit can shift cited lines.
+    for pid in PORTIONS:
+        script = next((REF / pid).glob("check_*.py"))
+        run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, cwd=root)
+        if run.returncode != 0:
+            errors.append(f"{pid}: {script.name} fails")
     levels = collections.Counter(p["level"] for p in gate["portions"])
     print(f"portions: {len(gate['portions'])} {dict(sorted(levels.items()))}")
     print(f"rules: {len(gate['rules'])}; integrated proposals: {len(gate['integrated'])}")

@@ -1,17 +1,5 @@
 # Sémantique commune des modèles
 
-> **Statut après `SPEC-GATE` (B14).** Ce document est la proposition
-> initiale. Il est remplacé, pour tout usage par un lot, par le référentiel
-> accepté, qui fait foi : événements dans
-> [`events.yaml`](reference/spec-events/events.yaml) (156 événements ; la
-> table de correspondance des 20 événements ci-dessous est dans
-> [SPEC-EVENTS §4](reference/spec-events/SPEC-EVENTS.md)), états dans
-> [`state.yaml`](reference/spec-state/state.yaml), projections par outil et
-> règles de portée dans
-> [`semantics.yaml`](reference/spec-semantics/semantics.yaml). Statut de
-> chaque portion : [SPEC-GATE](reference/spec-gate/SPEC-GATE.md). Le texte qui
-> suit est conservé pour l'historique.
-
 Proposition pour `SPEC-GATE`. Les champs indiquent la provenance minimale
 à conserver dans une correspondance de trace. Deux modèles peuvent projeter
 des champs différents si la projection préserve les propriétés qui en
@@ -100,3 +88,19 @@ La propriété locale de consommation et la propriété de liaison entre
 connexions n’emploient pas nécessairement les mêmes hypothèses. La revue
 doit comparer la portée des énoncés, les traces nominales et les résultats
 attendus des mutations avant exécution.
+
+## Statut après `SPEC-GATE` (B14)
+
+Ce document est la proposition initiale. En cas d'écart, le référentiel
+accepté fait foi : événements dans
+[`events.yaml`](reference/spec-events/events.yaml) (156 événements ; table de
+correspondance des 20 événements ci-dessus dans
+[SPEC-EVENTS §4](reference/spec-events/SPEC-EVENTS.md)), états dans
+[`state.yaml`](reference/spec-state/state.yaml), projections par outil et
+règles de portée dans
+[`semantics.yaml`](reference/spec-semantics/semantics.yaml). Le texte
+ci-dessus n'est pas réécrit : les lots du référentiel le citent encore comme
+source, par numéro de ligne. Restent donc dans leurs livrables, sans suite
+ici, les propositions de retirer la phrase sur l'atomicité d'une transition
+et de reprendre l'exemple `FRA-02`. Statut de chaque portion :
+[SPEC-GATE](reference/spec-gate/SPEC-GATE.md).
