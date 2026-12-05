@@ -81,25 +81,27 @@ def build():
             or r["implicit"]["nécessaire"]
             or r["implicit"]["à confirmer"]
         )
-        r["reference_status"] = "ouverte" if opened else ("conditionnelle" if conditional else "utilisable")
+        r["referentiel_reserve"] = "bloquante" if opened else ("non-bloquante" if conditional else "aucune")
 
     counts = {}
     for r in rows.values():
-        counts[r["reference_status"]] = counts.get(r["reference_status"], 0) + 1
+        counts[r["referentiel_reserve"]] = counts.get(r["referentiel_reserve"], 0) + 1
     return {
         "task": "AUD-09",
         "batch": "B10",
         "note": (
-            "Généré par build_balance.py à partir des registres acceptés. reference_status qualifie le "
-            "référentiel audité de l'obligation (énoncé et sources), pas l'obligation : aucun verdict."
+            "Généré par build_balance.py à partir des registres acceptés. referentiel_reserve qualifie le "
+            "référentiel audité de l'obligation (énoncé et sources), pas l'obligation : ce n'est pas un verdict. "
+            "Une contradiction est rattachée par l'union des conséquences de toutes ses options, retenues ou "
+            "non par AUD-GATE ; le classement n'est pas recalculé après arbitrage."
         ),
         "rule": {
-            "ouverte": "au moins une ambiguïté bloquante touche l'obligation",
-            "conditionnelle": (
+            "bloquante": "au moins une ambiguïté bloquante touche l'obligation",
+            "non-bloquante": (
                 "sinon : verdict AUD-03 autre que fidèle, contradiction réelle ou incertaine, ambiguïté "
                 "structurante, ou exigence implicite nécessaire ou à confirmer"
             ),
-            "utilisable": "sinon",
+            "aucune": "sinon",
         },
         "counts": dict(sorted(counts.items())),
         "unknown_obligation_refs": sorted(unknown),
