@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à l’ouverture de B12 en parallèle de B11.
+à la clôture de B11 ; B12 en cours.
 
 ## Démarrer
 
@@ -66,7 +66,7 @@ dans les conditions de
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
 | B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
 | B10 | `AUD-09`, `AUD-GATE` | clos | [B10.md](B10.md) |
-| **B11** | `SPEC-EVENTS`, `SPEC-STATE` | **en cours** : seconde passe de revue reprise | [B11.md](B11.md) |
+| B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
 | **B12** | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | **en cours** (ouvert le 2026-12-05, en parallèle de B11) | |
 | B13 et suivants | | non ouverts | |
 
@@ -109,6 +109,11 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   `gate.yaml` avant tout énoncé. Réserve bloquante sur le référentiel de 12
   obligations ([AUD-09](../../specification/audit/aud-09/AUD-09.md)).
   Questions `Q-10` à `Q-19` ouvertes.
+- Vocabulaire commun : 156 événements et 82 transitions à déclencheur
+  unique, sans atomicité affirmée
+  ([SPEC-EVENTS](../../specification/reference/spec-events/SPEC-EVENTS.md),
+  [SPEC-STATE](../../specification/reference/spec-state/SPEC-STATE.md)).
+  Réserve N-01 à traiter avant toute projection TLA+ ([B11.md](B11.md)).
 - Règles de verdict et de lecture : `DEC-11` à `DEC-16`
   ([journal](../DECISIONS.md)).
 

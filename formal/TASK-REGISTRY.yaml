@@ -289,7 +289,7 @@ tasks:
   - AUD-01
   deliverable: Catalogue des événements et points de linéarisation à vérifier
   write_scope: formal/specification/reference/spec-events/
-  status: delivered
+  status: accepted
 - id: SPEC-STATE
   phase: '02'
   title: Définir les domaines d’état
@@ -297,7 +297,7 @@ tasks:
   - SPEC-EVENTS
   deliverable: États initiaux, transitions et conditions de projection
   write_scope: formal/specification/reference/spec-state/
-  status: delivered
+  status: accepted
 - id: SPEC-ADVERSARY
   phase: '02'
   title: Définir les capacités et divulgations
