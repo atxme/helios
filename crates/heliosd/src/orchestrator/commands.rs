@@ -17,6 +17,7 @@ pub(super) async fn handle_external_cmd(
     boot: &helios_tpm::BootDecision,
     tpm: &helios_tpm::TpmSettings,
     shared_ipv6: &Arc<RwLock<Ipv6TunnelStatus>>,
+    feeds: &ConsoleFeeds,
 ) -> anyhow::Result<()> {
     match cmd {
         OrchestratorCmd::Connect => {
@@ -40,7 +41,7 @@ pub(super) async fn handle_external_cmd(
             .await?;
             let wan = network.primary_wan_iface().unwrap_or_default().to_string();
             drop(network);
-            spawn_mtu_probe_if_up(&wan, dry_run, shared_state, event_tx, internal_tx).await;
+            spawn_mtu_probe_if_up(&wan, dry_run, shared_state, feeds, event_tx, internal_tx).await;
             sync_policy(shared_policy, policy).await;
         }
 
@@ -192,7 +193,8 @@ pub(super) async fn handle_external_cmd(
                 .await?;
                 let wan = network.primary_wan_iface().unwrap_or_default().to_string();
                 drop(network);
-                spawn_mtu_probe_if_up(&wan, dry_run, shared_state, event_tx, internal_tx).await;
+                spawn_mtu_probe_if_up(&wan, dry_run, shared_state, feeds, event_tx, internal_tx)
+                    .await;
                 sync_policy(shared_policy, policy).await;
             }
         }

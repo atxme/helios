@@ -55,6 +55,7 @@ impl Running {
             Arc::clone(&policy),
             Arc::clone(&peers),
             Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+            ConsoleFeeds::default(),
             helios_tpm::BootDecision::Disabled,
             helios_tpm::TpmSettings::default(),
             Arc::new(AtomicBool::new(ready)),

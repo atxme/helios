@@ -55,12 +55,14 @@ pub(super) async fn spawn_mtu_probe_if_up(
     wan_iface: &str,
     dry_run: bool,
     shared_state: &Arc<RwLock<TunnelState>>,
+    feeds: &ConsoleFeeds,
     event_tx: &broadcast::Sender<HeliosEvent>,
     internal_tx: &mpsc::Sender<OrchestratorCmd>,
 ) {
     if *shared_state.read().await == TunnelState::Up {
         spawn_mtu_probe(
             wan_iface.to_string(),
+            feeds.clone(),
             event_tx.clone(),
             internal_tx.clone(),
             dry_run,
@@ -70,6 +72,7 @@ pub(super) async fn spawn_mtu_probe_if_up(
 
 fn spawn_mtu_probe(
     wan_iface: String,
+    feeds: ConsoleFeeds,
     event_tx: broadcast::Sender<HeliosEvent>,
     internal_tx: mpsc::Sender<OrchestratorCmd>,
     dry_run: bool,
@@ -94,6 +97,14 @@ fn spawn_mtu_probe(
                 aether::mtu::MTU_MIN_IPV6
             ),
         }
+        // Written before the event, so a reader woken by it finds the value
+        // already in place. The console reads this feed, not the event.
+        *feeds.mtu.write().await = Some(MtuObservation {
+            wan_iface,
+            transport_mtu: u16::try_from(transport).unwrap_or(u16::MAX),
+            tunnel_mtu: mtu,
+            mss,
+        });
         // The firewall derives the IPv6 clamp as IPv4 MSS - 20 and omits it
         // when the measured tunnel MTU is below IPv6's 1280-byte minimum.
         let _ = event_tx.send(HeliosEvent::MtuDiscovered { mtu, mss });

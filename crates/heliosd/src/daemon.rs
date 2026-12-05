@@ -488,6 +488,7 @@ pub(crate) async fn run(
         shared_policy,
         peer_runtime,
         ipv6,
+        state.feeds.clone(),
         boot,
         tpm,
         api_ready,

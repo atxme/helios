@@ -26,6 +26,7 @@ use aether::{
     OrchestratorCmd, TunnelEvent, TunnelState,
 };
 use anyhow::Context;
+use helios_api::{ConsoleFeeds, MtuObservation};
 use helios_firewall::{DryRunBackend, FirewallBackend};
 use helios_wireguard::{
     InterfaceConfig, PeerConfig, PeerStatus, WgError, WireguardBackend, WG_LISTEN_PORT,
@@ -142,6 +143,8 @@ pub async fn run(
     // PSK installation or a reload never puts back an IPv6 `/128` the
     // interface does not carry.
     shared_ipv6: Arc<RwLock<Ipv6TunnelStatus>>,
+    // Console measurements (MTU), written by the probes and read by the API.
+    feeds: ConsoleFeeds,
     // Held here and nowhere else: the TPM sealing secret must not transit
     // through the API crate. Only the orchestrator can seal.
     boot: helios_tpm::BootDecision,
@@ -194,7 +197,15 @@ pub async fn run(
         .await?;
         let wan = network.primary_wan_iface().unwrap_or_default().to_string();
         drop(network);
-        spawn_mtu_probe_if_up(&wan, dry_run, &shared_state, &event_tx, &internal_tx).await;
+        spawn_mtu_probe_if_up(
+            &wan,
+            dry_run,
+            &shared_state,
+            &feeds,
+            &event_tx,
+            &internal_tx,
+        )
+        .await;
     }
     sync_policy(&shared_policy, &policy).await;
 
@@ -267,7 +278,7 @@ pub async fn run(
                         handle_external_cmd(
                             c, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6,
+                            &shared_ipv6, &feeds,
                         ).await?;
                     }
                 }
@@ -351,7 +362,7 @@ pub async fn run(
                         handle_external_cmd(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6,
+                            &shared_ipv6, &feeds,
                         ).await?;
                     }
                     // The kernel's uplinks moved under `wan_iface = "auto"`.

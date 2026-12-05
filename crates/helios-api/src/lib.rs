@@ -52,6 +52,29 @@ use axum::{
 use helios_wireguard::PeerStatus;
 use tokio::sync::{broadcast, mpsc, RwLock};
 
+/// Last tunnel MTU the orchestrator measured, as `/api/status` reports it.
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct MtuObservation {
+    /// Uplink the transport MTU was read from.
+    pub wan_iface: String,
+    /// MTU of the link the tunnel travels over.
+    pub transport_mtu: u16,
+    /// MTU of the tunnel interface, derived from the transport.
+    pub tunnel_mtu: u16,
+    /// TCP MSS over IPv4 inside the tunnel.
+    pub mss: u16,
+}
+
+/// Console-facing measurements, written by the orchestrator and read by the
+/// API. Kept apart from [`AppState`] so each feed is one snapshot a daemon
+/// task publishes; the API never computes them.
+#[derive(Clone, Default)]
+pub struct ConsoleFeeds {
+    /// `None` until the first bring-up has probed the MTU. The last
+    /// measurement stays until another one replaces it.
+    pub mtu: Arc<RwLock<Option<MtuObservation>>>,
+}
+
 /// State shared across all Axum handlers.
 #[derive(Clone)]
 pub struct AppState {
@@ -146,6 +169,8 @@ pub struct AppState {
     /// never reaches before it: a count over time the daemon did not live
     /// through would overstate what it observed.
     pub started_at_unix: u64,
+    /// Measurements the console displays, published by the orchestrator.
+    pub feeds: ConsoleFeeds,
 }
 
 /// Public key-negotiation material, exactly as an Orion profile pins it.
@@ -199,6 +224,7 @@ impl AppState {
             ipv6: Arc::new(RwLock::new(Ipv6TunnelStatus::default())),
             trust_refusals: Arc::new(supervision::TrustRefusalLog::default()),
             started_at_unix: supervision::unix_now(),
+            feeds: ConsoleFeeds::default(),
         }
     }
 

@@ -7,6 +7,7 @@ use tokio::sync::{broadcast, mpsc, RwLock};
 
 use super::*;
 use crate::key_negotiation::{PskSlotKind, PskSlotView, PskTelemetry, RotationSummary};
+use crate::MtuObservation;
 
 const PRIVATE_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const PEER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
@@ -192,6 +193,33 @@ async fn status_carries_each_peer_ipv6_vip() {
         response["peers"][0]["address_v6"],
         serde_json::json!("fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517/128")
     );
+}
+
+#[tokio::test]
+async fn status_reports_the_last_mtu_observation() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    *app.feeds.mtu.write().await = Some(MtuObservation {
+        wan_iface: "eth0".into(),
+        transport_mtu: 1500,
+        tunnel_mtu: 1420,
+        mss: 1380,
+    });
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert_eq!(response["mtu"]["wan_iface"], "eth0");
+    assert_eq!(response["mtu"]["transport_mtu"], 1500);
+    assert_eq!(response["mtu"]["tunnel_mtu"], 1420);
+    assert_eq!(response["mtu"]["mss"], 1380);
+}
+
+#[tokio::test]
+async fn status_mtu_is_null_before_any_probe() {
+    let (app, _cmd_rx) = app_state(TunnelState::Down);
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(response["mtu"].is_null());
 }
 
 #[tokio::test]

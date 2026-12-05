@@ -803,7 +803,15 @@ async fn mtu_probe_stays_silent_until_the_tunnel_is_up() {
         TunnelState::CaptivePortal,
     ] {
         *state.write().await = inactive;
-        spawn_mtu_probe_if_up("unused", true, &state, &event_tx, &internal_tx).await;
+        spawn_mtu_probe_if_up(
+            "unused",
+            true,
+            &state,
+            &ConsoleFeeds::default(),
+            &event_tx,
+            &internal_tx,
+        )
+        .await;
     }
     drop(event_tx);
     drop(internal_tx);
@@ -819,7 +827,15 @@ async fn assert_probe_reports_fallback_mtu(iface: &str, dry_run: bool) {
     let (internal_tx, mut commands) = mpsc::channel(2);
     let state = Arc::new(RwLock::new(TunnelState::Up));
 
-    spawn_mtu_probe_if_up(iface, dry_run, &state, &event_tx, &internal_tx).await;
+    spawn_mtu_probe_if_up(
+        iface,
+        dry_run,
+        &state,
+        &ConsoleFeeds::default(),
+        &event_tx,
+        &internal_tx,
+    )
+    .await;
     drop(event_tx);
     drop(internal_tx);
     time::timeout(Duration::from_secs(2), async {
@@ -904,7 +920,15 @@ async fn dry_run_mtu_probe_publishes_matching_event_and_command() {
     let (event_tx, mut events) = broadcast::channel(4);
     let (command_tx, mut commands) = mpsc::channel(4);
 
-    spawn_mtu_probe_if_up("missing", true, &state, &event_tx, &command_tx).await;
+    spawn_mtu_probe_if_up(
+        "missing",
+        true,
+        &state,
+        &ConsoleFeeds::default(),
+        &event_tx,
+        &command_tx,
+    )
+    .await;
 
     let event = time::timeout(Duration::from_secs(1), events.recv())
         .await
@@ -923,10 +947,55 @@ async fn dry_run_mtu_probe_publishes_matching_event_and_command() {
     ));
 
     *state.write().await = TunnelState::Down;
-    spawn_mtu_probe_if_up("missing", true, &state, &event_tx, &command_tx).await;
+    spawn_mtu_probe_if_up(
+        "missing",
+        true,
+        &state,
+        &ConsoleFeeds::default(),
+        &event_tx,
+        &command_tx,
+    )
+    .await;
     tokio::task::yield_now().await;
     assert!(events.try_recv().is_err());
     assert!(commands.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn dry_run_mtu_probe_publishes_the_measurement_to_the_console_feed() {
+    let state = Arc::new(RwLock::new(TunnelState::Up));
+    let feeds = ConsoleFeeds::default();
+    let (event_tx, mut events) = broadcast::channel(4);
+    let (command_tx, _commands) = mpsc::channel(4);
+    assert!(feeds.mtu.read().await.is_none());
+
+    spawn_mtu_probe_if_up("missing", true, &state, &feeds, &event_tx, &command_tx).await;
+
+    // The feed is written before the event, so it is in place once it arrives.
+    time::timeout(Duration::from_secs(1), events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let observed = feeds
+        .mtu
+        .read()
+        .await
+        .clone()
+        .expect("the probe published its measurement");
+    assert_eq!(observed.wan_iface, "missing");
+    assert_eq!(
+        u32::from(observed.transport_mtu),
+        aether::mtu::MTU_TRANSPORT_DEFAUT
+    );
+    assert_eq!(observed.tunnel_mtu, 1420);
+    assert_eq!(observed.mss, 1380);
+
+    // A later simulated bring-up that finds the tunnel down leaves the last
+    // measurement in place.
+    *state.write().await = TunnelState::Down;
+    spawn_mtu_probe_if_up("missing", true, &state, &feeds, &event_tx, &command_tx).await;
+    tokio::task::yield_now().await;
+    assert_eq!(feeds.mtu.read().await.clone(), Some(observed));
 }
 
 #[tokio::test]
@@ -1251,6 +1320,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .unwrap();
@@ -1293,6 +1363,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
 
@@ -1345,6 +1416,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .expect_err("a failed interface teardown must be reported");
@@ -1384,6 +1456,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .expect_err("both cleanup failures must be reported");
@@ -1424,6 +1497,7 @@ async fn reload(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .unwrap();
@@ -1471,6 +1545,7 @@ async fn reload_on_live_tunnel(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -1909,6 +1984,7 @@ async fn run_command_with_mode(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -1949,6 +2025,7 @@ async fn run_observed_command(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -3016,6 +3093,7 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .expect("an untrusted internal command is ignored");

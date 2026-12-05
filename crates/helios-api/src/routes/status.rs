@@ -1,6 +1,7 @@
 //! What the gateway is and holds: status, served negotiation material, trust.
 
 use super::*;
+use crate::MtuObservation;
 
 #[derive(Serialize)]
 pub struct StatusResponse {
@@ -40,6 +41,10 @@ pub struct StatusResponse {
     /// `ADRESSAGE-IPV6.md` §6.2. Observed on the data plane, like the peers'
     /// runtime, not read from the configuration.
     pub ipv6: Ipv6TunnelStatus,
+    /// Last tunnel MTU measured by the bring-up probe, `null` until one has
+    /// run. Kept after a disconnection: it describes the path, which a
+    /// reconnection will probe again anyway.
+    pub mtu: Option<MtuObservation>,
 }
 
 pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
@@ -98,6 +103,7 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         captive_portal_gateway: policy.captive_portal_gateway.clone(),
         handshake_stale_after_seconds: helios_wireguard::HANDSHAKE_STALE_AFTER_SECS,
         ipv6: s.ipv6.read().await.clone(),
+        mtu: s.feeds.mtu.read().await.clone(),
     })
 }
 
