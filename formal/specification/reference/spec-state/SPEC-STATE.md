@@ -82,7 +82,7 @@ artifacts: n/a (aucun artefact hors Git)
 
 Ce lot fixe les variables, les états initiaux et les transitions que les modèles projetteront ; il consomme les événements de [`events.yaml`](../spec-events/events.yaml). Il ne modélise rien et ne rend aucun verdict. `state.yaml` fait foi ; ce document le résume. Le contrôle est `check_state.py`.
 
-**Chiffres.** 67 variables d'état dans 8 domaines, 82 transitions (39 logique, 4 acquittement, 15 effet_backend, 11 confiance, 8 stockage, 5 exogene), 5 états de slot, 5 états initiaux, 8 garanties importées à déclarer, 4 invariants candidats, 16 conditions de projection.
+**Chiffres.** 67 variables d'état dans 8 domaines, 94 transitions (50 logique, 4 acquittement, 16 effet_backend, 11 confiance, 8 stockage, 5 exogene), 5 états de slot, 5 états initiaux, 8 garanties importées à déclarer, 4 invariants candidats, 16 conditions de projection.
 
 ## 1. Règles de lecture
 
@@ -91,7 +91,7 @@ Ce lot fixe les variables, les états initiaux et les transitions que les modèl
 | État logique, effet backend, acquittement | Trois familles de transitions (colonne couche) : `logique`, `effet_backend`, `acquittement`. Une transition d'effet backend n'écrit aucune variable `gateway_app` ; une transition logique n'écrit aucune variable du plan de données gateway ; le contrôle le vérifie. Le plan de données est un état propre (`wg_gw.*`, `wg_orion.*`). |
 | Trois variables de plancher | `gw.floor_runtime`, `durable.floor_file_visible`, `durable.floor_persisted`. Le plancher persisté n'est pas le plancher runtime (AMB-30 L3). |
 | Observation et appartenance | `wg_gw.published_observation` (ce que le backend expose) et `wg_gw.handshake_log` (variable fantôme du modèle) sont séparées. Le lien entre elles est l'hypothèse H-ETAT03, non posée par définition (ETAT-03, DEC-12). |
-| Un déclencheur par transition | `trigger` est l'unique événement qui déclenche la transition. `related_events` sont des événements associés (gardes évaluées, effets accompagnants) : aucun ordre ni atomicité n'est affirmé. Quand le contrat veut une atomicité, `linearization_group` renvoie à un point LIN-xx de `events.yaml` « à vérifier » ; le contrôle refuse une transition à plusieurs déclencheurs. |
+| Un déclencheur par transition | `trigger` est l'unique événement qui déclenche la transition. `related_events` sont des événements de contexte (gardes évaluées, événements voisins) : aucun ordre ni atomicité n'est affirmé. Une transition sans groupe LIN n'écrit que des variables dont son déclencheur est écrivain ; l'effet d'un événement lié est porté par sa propre transition (contrôle, réserve N-01 de B11). Quand le contrat veut une atomicité, `linearization_group` renvoie à un point LIN-xx de `events.yaml` « à vérifier » ; le contrôle refuse une transition à plusieurs déclencheurs. |
 | Variante « implémentation » | Une variante D-xx est portée sur la variable ou la transition ; le texte reste la définition normative (R-G5). |
 | Statut | `défini par le texte`, `lecture de travail (gate)` avec la décision citée, ou `ouvert` avec Q-xx. |
 
@@ -228,7 +228,7 @@ Le tableau du contrat ne liste aucune transition (AMB-33) ; elles sont portées 
 
 | État | Données minimales (contrat) | Rust lu (AUD-08) | Initial | Transitions entrantes |
 | --- | --- | --- | --- | --- |
-| `empty` | `generation` ; slot vide | `SlotState::Empty` ; aussi l'état d'un pair jamais touché (T-00) | oui | TR-S00, TR-S05, TR-S08, TR-S10, TR-S11, TR-S14, TR-S15 |
+| `empty` | `generation` ; slot vide | `SlotState::Empty` ; aussi l'état d'un pair jamais touché (T-00) | oui | TR-S00, TR-S05, TR-S08, TR-S10b, TR-S11b, TR-S14, TR-S15 |
 | `configured_static` | `generation` ; PSK statique de configuration, sans propriétaire transactionnel | `ConfiguredStatic`, atteint seulement par commit `static_psk` (D-20) | oui | TR-S00b, TR-S04, TR-S05, TR-S15 |
 | `committed` | `generation`, `transaction_id`, instant de pose ; PSK `ml_kem` propriétaire et définitif | `Committed(InstalledPsk)`, `installed_at` posé au commit (D-14) | non | TR-S04, TR-S05 |
 | `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale, délai, événement différé éventuel ; candidat posé, précédent conservé pour rollback | `Preparing{transaction_id, previous, address, previous_psk, install_attempted}` dès la réservation (D-19) | non | TR-S01 |
@@ -242,6 +242,7 @@ Colonnes : couche, de, vers, événement déclencheur et événements liés (ide
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | TR-S00 | état initial d'un pair non admis ou jamais touché | logique | (aucun) | empty, génération 0 | `GatewaySlotsClearedAtStartup` | `ProcessStarted` | - | - |
 | TR-S00b | état initial d'un pair à PSK statique configuré | logique | (aucun) | configured_static, génération 0 | `GatewaySlotsClearedAtStartup` | `StaticPskConfigured` | - | D-20 |
+| TR-S00c | reconstruction du cache des PSK statiques | logique | (aucun) | cache `static_psks` reconstruit | `StaticPskConfigured` | - | - | - |
 | TR-S01 | réservation | logique | empty | configured_static | committed | preparing (réservé), génération + 1 | `RequestAccepted` | `SlotReserved`, `TransactionIdRecorded`, `ChallengeConsumed` | LIN-01, LIN-02 | D-19, D-08 |
 | TR-S01x | réservation refusée (génération épuisée) | logique | tout état non `revoked` à génération maximale | inchangé, erreur ferme | `GenerationCounterExhausted` | `RequestRejected` | - | - |
 | TR-S02a | lecture de référence | logique | preparing (réservé) | preparing (appel émis) | `ReferenceObservationRead` | - | - | D-03, D-30 |
@@ -257,8 +258,10 @@ Colonnes : couche, de, vers, événement déclencheur et événements liés (ide
 | TR-S07 | restauration échouée ou interrompue | logique | preparing (non signé), restauration demandée | preparing, responsabilité de nettoyage conservée | `RestoreFailed` | `BackendSyncPeersFailed`, `TransactionTaskCancelled` | - | D-26, D-27 |
 | TR-S08 | retrait par `release` | logique | committed (propriétaire nommé) | empty, génération + 1 | `ReleaseApplied` | `SlotClearCallIssued`, `SlotClearedLogically` | LIN-13 | D-18, D-27 |
 | TR-S09 | `release` sans effet | logique | empty | configured_static | preparing | revoked | committed (autre propriétaire) | inchangé | `ReleaseNoOp` | `ReleaseResponded` | - | - |
-| TR-S10 | récupération par vieillissement | logique | committed | empty, génération + 1 | `AgingThresholdCrossed` | `SlotClearCallIssued`, `SlotClearedLogically` | - | D-16, D-27 |
-| TR-S11 | retrait par échéance de durée ou de volume | logique | committed | empty, génération + 1 | `LifetimeDeadlineReached` | `SlotClearCallIssued`, `SlotClearedLogically` | - | D-14, D-15, D-16 |
+| TR-S10 | récupération par vieillissement | logique | committed | décision de vider le slot (le slot passe à `empty` par TR-S10b) | `AgingThresholdCrossed` | `SlotClearCallIssued` | - | D-16, D-27 |
+| TR-S10b | récupération par vieillissement : effacement logique | logique | committed | empty, génération + 1 | `SlotClearedLogically` | - | - | D-16, D-27 |
+| TR-S11 | retrait par échéance de durée ou de volume | logique | committed | décision de vider le slot (le slot passe à `empty` par TR-S11b) | `LifetimeDeadlineReached` | `SlotClearCallIssued` | - | D-14, D-15, D-16 |
+| TR-S11b | retrait par échéance de durée ou de volume : effacement logique | logique | committed | empty, génération + 1 | `SlotClearedLogically` | - | - | D-14, D-15, D-16 |
 | TR-S12 | échéance ou récupération mémorisée pendant `preparing` | logique | preparing | preparing, deferred_removal posé | `RemovalDeferredDuringPreparing` | - | - | D-16 |
 | TR-S13 | révocation | logique | tout état | revoked, génération + 1 (sauf débordement) | `SlotRevoked` | `PeerRemoveIssued`, `NetworkConfigReloaded`, `GenerationCounterExhausted`, `SlotAdmissionReconciled` | LIN-03 | D-17, D-28 |
 | TR-S14 | réadmission | logique | revoked | empty, génération + 1 | `PeerAdmitted` | - | - | - |
@@ -282,11 +285,18 @@ Colonnes : couche, de, vers, événement déclencheur et événements liés (ide
 | TR-OW01 | effet de la pose sur le plan de données Orion | effet_backend | wg_orion.effective_psk = ancien PSK | none | wg_orion.effective_psk = candidat | `OrionProfileInstalled` | `OrionInstallCallIssued`, `OrionInstallReturned` | - | D-34 |
 | TR-OW04 | réinitialisation de session au renouvellement | effet_backend | wg_orion.effective_psk = ancien PSK | none | wg_orion.effective_psk = candidat | `OrionPeerSessionReset` | - | - | D-34 |
 | TR-A03 | confirmation après observation | logique | orion.pose_reference posée | confirmation envoyée | `ConfirmationSent` | `HandshakeReadByOrion`, `OrionHandshakeProofEvaluated` | - | D-33 |
-| TR-A04 | commit vérifié, tunnel monté | logique | négociation en cours | orion.tunnel_state = Up, reçu stocké (ml_kem) | `OrionDeclaredUp` | `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `OrionReceiptStored`, `AttemptBudgetRestored`, `QuicConnectionClosed`, `OrionNegotiationEnded`, `OrionFloorElevationDispatched` | - | D-32, D-35 |
+| TR-A04 | commit vérifié, tunnel déclaré monté | logique | négociation en cours | orion.tunnel_state = Up | `OrionDeclaredUp` | `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `OrionReceiptStored`, `AttemptBudgetRestored`, `QuicConnectionClosed`, `OrionNegotiationEnded`, `OrionFloorElevationDispatched` | - | D-32 |
+| TR-A04b | reçu de commit stocké | logique | tunnel déclaré monté (ml_kem) | orion.receipt renseigné, horloge de durée créée | `OrionReceiptStored` | - | - | D-35 |
+| TR-A04c | budget de tentatives rendu | logique | budget partiellement consommé | budget restauré | `AttemptBudgetRestored` | - | - | - |
+| TR-A04d | élévation du plancher dispatchée | logique | plancher du profil | plancher du profil élevé (instant ouvert) | `OrionFloorElevationDispatched` | - | - | - |
 | TR-A05 | tentative échouée côté Orion | logique | négociation en cours | échec ; PSK local indéterminé ou posé | `NegotiationAttemptFailed` | `RetryScheduled`, `OrionNegotiationEnded` | - | D-31, D-38 |
+| TR-A05b | reprise programmée | logique | tentative échouée | reprise programmée (paramètre libre) | `RetryScheduled` | - | - | D-31 |
 | TR-A06 | budget épuisé | logique | négociation en cours ou reprise | orion.tunnel_state = Failed | `AttemptBudgetExhausted` | - | - | - |
 | TR-A07 | renégociation déclenchée | logique | tunnel monté, reçu `ml_kem` | négociation à démarrer (TR-A01) | `RenegotiationTriggered` | `StaleHandshakeDetectedByOrion`, `TunnelConnectionClassified` | - | D-37, D-53 |
+| TR-A12 | fin de négociation, toute cause | logique | négociation en cours | aucune négociation en cours | `OrionNegotiationEnded` | - | - | - |
+| TR-A13 | zéroïsation d'un secret côté Orion | logique | PSK ou clé privée présente | secret effacé | `OrionSecretZeroized` | - | - | D-50, D-36 |
 | TR-A08 | déconnexion | logique | tunnel monté ou négociation en cours | adaptateur démonté, PSK local zéroïsé | `OrionDisconnectRequested` | `ReleaseRequestedByOrion`, `OrionReleaseOutcomeUnknown`, `OrionAdapterTornDown`, `OrionSecretZeroized` | - | D-40, D-41, D-51, D-52 |
+| TR-A08b | adaptateur WireGuard d'Orion démonté | effet_backend | adaptateur monté | adaptateur démonté, PSK effectif retiré | `OrionAdapterTornDown` | - | - | D-40 |
 | TR-A09 | restauration de l'ancien PSK au renouvellement | logique | renouvellement en cours | orion.candidate_psk = ancien PSK | `OrionRollbackTriggered` | `OrionPreviousPskReinscribed`, `OrionRestoreFailed` | LIN-16 | D-39 |
 | TR-A10 | échéance côté Orion | logique | tunnel monté, reçu `ml_kem` | PSK zéroïsé (texte) | `OrionPskExpired` | `OrionSecretZeroized` | - | D-35, D-36 |
 | TR-A11 | mise à jour de confiance du profil Orion | confiance | orion.gateway_trust_state = S | S' (une écriture atomique) | `OrionTrustStateUpdated` | `OrionGenerationSwitched`, `EnrollmentDocumentImported` | - | D-42 |
@@ -314,6 +324,8 @@ Colonnes : couche, de, vers, événement déclencheur et événements liés (ide
 | TR-T04a | lecture de l'état de confiance par la gateway | confiance | trust.negotiation_snapshot = s | s' (instantané lu à un point de réévaluation) | `GatewayTrustStateRead` | - | - | D-12 |
 | TR-T04b | lecture de l'état de confiance par Orion | confiance | trust.negotiation_snapshot = s | s' (instantané lu à un point de réévaluation) | `OrionTrustStateRead` | - | - | D-12 |
 | TR-E01 | création et vérification de la demande d'enrôlement | logique | invitation importée | demande en attente scellée côté Orion | `EnrollmentRequestCreated` | `OperatorAnchorPinned`, `EnrollmentInvitationIssued` | - | - |
+| TR-E01b | ancre CA-PQ épinglée | logique | empreinte confirmée hors bande | ancre épinglée localement | `OperatorAnchorPinned` | - | - | - |
+| TR-E01c | invitation émise | logique | aucune invitation | invitation `issued` visible dans le registre | `EnrollmentInvitationIssued` | - | - | - |
 | TR-E02 | bootstrap de la gateway | logique | gateway sans domaine de confiance | domaine initialisé, registre d'époque 1 | `TrustDomainInitialized` | `GatewayBootstrapRequestProduced`, `GatewayLeafIssued` | - | - |
 | TR-E03 | import du document d'enrôlement | logique | demande en attente | profil connectable, identité scellée | `EnrollmentDocumentImported` | `EnrollmentDocumentIssued` | - | - |
 | TR-X01 | horloge murale corrigée | exogene | horloges cohérentes | recul de l'horloge murale, suspension, saut | `WallClockStepped` | `ClockRead`, `TimerExpired` | - | D-33, D-14 |
@@ -341,9 +353,9 @@ L'effet peut précéder l'acquittement ou le suivre après annulation : aucune g
 | --- | --- | --- |
 | D-05 | Génération incrémentée au commit ; le contrat est en tension avec lui-même (§11.1 contre §11.2 étape 6). | `gw.gen_peer_runtime`, `TR-S04` |
 | D-19 | `Preparing` dès la réservation, restauration backend écrite même sans pose commencée. | `gw.preparing_phase`, `gw.restore_data`, `TR-S01`, `TR-S05`, `TR-S05a` |
-| D-20 | Un pair à PSK statique configuré est `Empty` jusqu'au premier commit statique. | `gw.slot_state`, `gw.static_psk_cache`, `TR-S00b`, `TR-S15` |
+| D-20 | Un pair à PSK statique configuré est `Empty` jusqu'au premier commit statique. | `gw.slot_state`, `gw.static_psk_cache`, `TR-S00b`, `TR-S00c`, `TR-S15` |
 | D-26 | Restauration échouée : slot `Preparing`, garde désarmée, aucune reprise. | `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S05b`, `TR-S07`, `TR-W02`, `TR-W03` |
-| D-27 | Génération incrémentée après l'écriture backend dans `abandon`, `release`, `clear`. | `gw.gen_peer_runtime`, `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S05`, `TR-S05a`, `TR-S07`, `TR-S08`, `TR-S10`, `TR-W03`, `TR-W04` |
+| D-27 | Génération incrémentée après l'écriture backend dans `abandon`, `release`, `clear`. | `gw.gen_peer_runtime`, `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S05`, `TR-S05a`, `TR-S07`, `TR-S08`, `TR-S10b`, `TR-W03`, `TR-W04` |
 
 Autres écarts cités : D-01, D-03, D-04, D-06, D-08, D-09, D-10, D-12, D-14, D-15, D-16, D-17, D-18, D-22, D-24, D-25, D-28, D-30, D-31, D-32, D-33, D-34, D-35, D-36, D-37, D-38, D-39, D-40, D-41, D-42, D-44, D-49, D-50, D-51, D-52, D-53.
 
@@ -621,17 +633,48 @@ Décomptes (avant, après) : variables 67 -> 67 ; transitions 60 -> 82 ; transit
 | C-23 (P3) | appliqué | Voir SPEC-EVENTS. |
 | §8 de la revue (IS-3) | appliqué | IS-3 formule la configuration Orion `static_psk` comme précondition nommée non établie : aucune source lue ne montre comment Orion obtient ce mode. |
 
-## 13. Sortie exacte du script
+## 13. Corrections après la seconde passe B11
+
+Réserves N-01 (P2), N-02 (P3) et N-03 (P3) de `REVIEW-B11.md` (« Seconde passe »). Décomptes (avant, après) : transitions 82 -> 94 ; transitions avec événements liés et sans groupe LIN 24 -> 24, dont 0 qui écrivent au nom d'un événement lié (avant : 15 ; la revue en comptait 16, l'écart n'est pas identifié) ; transitions sans effet propre 5 (TR-T02a à e) + 7 autres identiques deux à deux -> 0 ; contrôles ajoutés 3.
+
+**N-01.** Choix : pour les 15 transitions détectées, restreindre l'effet à celui du déclencheur et donner aux événements liés qui écrivent une variable leur propre transition (douze transitions nouvelles). Aucune n'est rattachée à un LIN-xx : le contrat ne veut pas d'atomicité pour ces effets, ou n'en dit rien.
+
+| Transition | Décision | Détail |
+| --- | --- | --- |
+| TR-S00 | restreinte | Effet du seul `GatewaySlotsClearedAtStartup` ; `ProcessStarted` est du contexte (TR-S15, LIN-17). |
+| TR-S00b | scindée | Slot seul ; reconstruction du cache `static_psks` : TR-S00c (`StaticPskConfigured`). |
+| TR-S07 | restreinte | `gw.preparing_phase` écrite au nom de `RestoreFailed`. |
+| TR-S10, TR-S11 | scindées | Constat du seuil (aucune écriture) ; passage logique à `empty` : TR-S10b, TR-S11b (`SlotClearedLogically`). Q-06 reste ouverte ; aucun ordre avec l'appel d'effacement. |
+| TR-OW01 | restreinte | `wg_orion.adapter_mounted` écrite au nom de `OrionProfileInstalled`. |
+| TR-A04 | scindée | `Up` seul (`orion.tunnel_state`). Reçu et horloge : TR-A04b ; budget : TR-A04c ; plancher : TR-A04d ; fin de négociation : TR-A12. La fermeture de la connexion (`QuicConnectionClosed`) reste du contexte sans écriture. Tension avec D-32 levée : la garde cite C-07.4-02 (vérification avant déclaration) et C-13-95 (fermeture après), la variante D-32 dit que le Rust ferme avant de vérifier, et aucun pas n'impose l'ordre. |
+| TR-A05 | scindée | Budget seul ; reprise : TR-A05b ; fin de négociation : TR-A12 ; `orion.candidate_psk` n'est plus écrite (le candidat peut rester posé). |
+| TR-A07 | restreinte | `orion.negotiation_state` écrite au nom de `RenegotiationTriggered`. |
+| TR-A08 | scindée | Reçu, copie du PSK, tunnel ; démontage : TR-A08b (effet backend) ; fin de négociation : TR-A12 ; zéroïsation : TR-A13. |
+| TR-A10 | restreinte | Reçu et horloge ; zéroïsation : TR-A13. |
+| TR-A11 | restreinte | Confiance du profil et époque de décision ; la bascule de génération est TR-T02b, le plancher TR-E03. |
+| TR-E01 | scindée | Demande en attente ; ancre : TR-E01b ; invitation : TR-E01c. |
+| TR-E02 | restreinte | Variables de confiance écrites au nom de `TrustDomainInitialized`. |
+| TR-W09 | restreinte | `wg_gw.effective_psk` écrite au nom de `NetworkConfigReloaded`. |
+
+Les 9 autres transitions à événements liés sans LIN (TR-S01x, TR-C01, TR-S09, TR-W08, TR-A02a, TR-A03, TR-D09, TR-E03, TR-X01) n'écrivent rien au nom d'un événement lié et gardent ces événements comme gardes ou contexte. Contrôle ajouté : `check_state.py` refuse une transition qui a des événements liés, aucun groupe LIN, et une variable écrite dont le déclencheur n'est pas écrivain. Mutations rejouées sur des copies : `orion.receipt` remis dans `TR-A04` (1 erreur, détectée) ; garde de `TR-D08` nommant `InvitationConsumeDurable` (détectée) ; déclencheur de `TR-D08` durable (détecté) ; effet de `TR-T02a` recopié dans `TR-T02b` (détecté).
+
+**N-02.** `TR-T02a` à `TR-T02e` ont chacune un effet propre (identité chargée au démarrage, bascule locale d'Orion, création de `next_committed`, repère d'admission, feuilles sous la nouvelle CA). Sept autres transitions partageaient aussi un effet recopié (TR-S10 et TR-S11, TR-T04a et b, TR-X02a à c) ; elles ont chacune le leur. Contrôle ajouté : deux transitions n'ont jamais le même texte d'effet.
+
+**N-03.** Le contrôle de la garde de `TR-D08` refuse maintenant : un déclencheur ou un événement lié de durabilité réelle (tout événement dont l'identifiant contient `Durab` ou `Persist`), le nom d'un tel événement dans la garde hors de la phrase qui dit qu'il est distinct, et toute mention de durabilité sans la phrase « n'est pas une garde ». Limite : le contrôle reste lexical ; une durabilité réelle décrite avec d'autres mots n'est pas détectée.
+
+**Non fait.** La rotation, l'enrôlement et les événements hors échantillon de B11 ne sont pas relus. Les transitions à déclencheur unique sans événements liés dont le déclencheur n'est pas écrivain d'une variable écrite (TR-S06, TR-S14, TR-D05a, TR-D05b, TR-T01a, TR-T01b) ne sont pas touchées : aucune atomicité n'y est en jeu, mais la liste `writers` des variables est incomplète pour elles.
+
+## 14. Sortie exacte du script
 
 ```text
 $ python3 formal/specification/reference/spec-state/check_state.py
 variables: 67 {'adversary': 1, 'durable': 7, 'gateway_app': 20, 'orion_app': 11, 'time': 2, 'trust': 16, 'wg_gateway': 6, 'wg_orion': 4}
-transitions with a linearization group: 13; related events: 73
-transitions: 82 by layer {'acquittement': 4, 'confiance': 11, 'effet_backend': 15, 'exogene': 5, 'logique': 39, 'stockage': 8}
+transitions with a linearization group: 13; related events: 71
+transitions: 94 by layer {'acquittement': 4, 'confiance': 11, 'effet_backend': 16, 'exogene': 5, 'logique': 50, 'stockage': 8}
 slot states: 5 (contract 5); initial states: 5; imported guarantees: 8
 events used by state: 135 of 156; without state effect (justified): 21
 candidate invariants: 4; projection conditions: 16
 ambiguities addressed to SPEC-STATE: 3, cited: 3, unhandled: 0
-citations: 535
+citations: 580
 errors: 0
 ```

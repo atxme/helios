@@ -498,10 +498,38 @@ def main():
     # garde de l'admission : jamais la durabilité réelle (ENR-04, CT-21)
     for t in doc['transitions']:
         if t['id'] == 'TR-D08':
-            if 'InvitationConsumeDurable' in t.get('related_events', []):
-                err(f"{t['id']}: la durabilité réelle ne peut pas être un événement lié de l'admission")
             if 'InvitationConsumeSyncReturned' not in t.get('related_events', []):
                 err(f"{t['id']}: la garde doit porter sur InvitationConsumeSyncReturned")
+    # N-01 (B11, seconde passe) : une transition sans groupe de linéarisation n'écrit que ce que son
+    # déclencheur écrit ; les événements liés d'une telle transition ne portent aucune écriture dans le pas
+    var_writers = {v['id']: set(v['writers']) for v in doc['variables']}
+    for t in doc['transitions']:
+        if t['related_events'] and not t.get('linearization_group'):
+            for v in t['variables_written']:
+                if t['trigger'] not in var_writers[v]:
+                    err(f"{t['id']}: écrit {v} dont le déclencheur {t['trigger']} n'est pas écrivain (effet de plusieurs événements sans groupe LIN : scinder, restreindre ou rattacher à un LIN-xx)")
+    # N-02 : deux transitions ne partagent pas le même texte d'effet
+    seen_eff = {}
+    for t in doc['transitions']:
+        k = t['effect'].strip()
+        if k in seen_eff:
+            err(f"{t['id']}: effet identique à celui de {seen_eff[k]}")
+        seen_eff[k] = t['id']
+    # N-03 : la garde et le déclencheur de l'admission ne portent aucun événement de durabilité réelle
+    real_durable = {e for e in ev_ids if re.search(r'Durab|Persisted|Persist', e)}
+    for t in doc['transitions']:
+        if t['id'] == 'TR-D08':
+            if t['trigger'] in real_durable:
+                err(f"{t['id']}: déclencheur de durabilité réelle {t['trigger']}")
+            gprobe = t['guard'].replace('la durabilité réelle (InvitationConsumeDurable) est un événement de stockage distinct', '')
+            for e in sorted(real_durable):
+                if e in gprobe:
+                    err(f"{t['id']}: la garde nomme l'événement de durabilité réelle {e}")
+            probe = gprobe
+            if re.search(r'(?i)durab', probe) and not re.search(r"n'est pas une garde", probe):
+                err(f"{t['id']}: la garde mentionne la durabilité sans dire qu'elle n'est pas une garde")
+            if set(t.get('related_events', [])) & real_durable:
+                err(f"{t['id']}: événement lié de durabilité réelle")
     # concordance avec le .md
     md = open(os.path.join(HERE, 'SPEC-STATE.md'), encoding='utf-8').read()
     m = re.search(r'\*\*Chiffres\.\*\* (\d+) variables d.état dans (\d+) domaines, (\d+) transitions', md)
