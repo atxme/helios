@@ -12,8 +12,11 @@ d’auteur, nouveau SHA ancêtre de la tête. Les empreintes de blobs citées pa
 les livrables restent valides.
 
 Les livrables et points de reprise de B09 (`B09.md`, en-têtes `repo_sha` et
-sections de revue d’`AUD-04`, `AUD-05`, `AUD-06`) citent les **anciens** SHA
-et ne sont pas modifiés. Lire leurs SHA avec cette table. Ne jamais repartir
+sections de revue d’`AUD-04`, `AUD-05`, `AUD-06`) ont été recalés sur les
+**nouveaux** SHA le même jour, depuis l’hôte (commit `35eedf85`, section
+« Réécriture de l’historique » de `B09.md`), parce que `check_implicit.py`
+échouait sur un ancien SHA. Les deux tables concordent. Cette table reste la
+référence pour lire un ancien SHA rencontré ailleurs. Ne jamais repartir
 d’un ancien SHA dans une commande Git : créer les branches de lot depuis le
 nom de la branche dédiée.
 

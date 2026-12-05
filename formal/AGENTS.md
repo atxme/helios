@@ -45,9 +45,9 @@ ouverte vers `main`.
   branche `formal-v5/<lot>` dans un worktree isolé.
 - Fable intègre les contributions revues dans la branche dédiée, puis
   supprime les branches `formal-v5/<lot>` intégrées.
-- Les propositions de correction du code produit ou des sources normatives
-  restent des documents de la branche dédiée. Le responsable humain décide
-  de leur suite après `IND-04`, comme de toute fusion vers `main`.
+- La campagne n’applique pas elle-même ses propositions de correction du
+  code ou des sources : depuis `DEC-18`, le responsable les fait corriger sur
+  `main` (voir *Corrections hors campagne*, en fin de fichier).
 
 ## Batches
 
@@ -123,3 +123,18 @@ compris.
   versions, décisions, paramètres, résultats partiels, lots affectés et
   prochaines opérations reproductibles. Garder les secrets et artefacts
   volumineux hors Git.
+
+## Corrections hors campagne
+
+Depuis `DEC-18` (2026-12-05), le responsable humain fait corriger sur
+`main`, hors campagne, les écarts relevés par les audits : le contrat s’il
+est mal formulé, sinon le code. Ces corrections arrivent sur la branche
+dédiée par fusion de `main` (jamais par rebase) et sont recensées dans
+[`CORRECTIONS.md`](governance/CORRECTIONS.md).
+
+- Lire `CORRECTIONS.md` juste après `ETAT.md`, avant tout batch.
+- Un écart d’`AUD-08` qui y figure est corrigé : la carte du code et les
+  variantes « implémentation » (`AUD-GATE` R-G5) qui le portent décrivent
+  un code qui n’existe plus. Les réexaminer avant de les modéliser.
+- Chaque point de reprise cite les corrections qui touchent les entrées du
+  batch. Chaque nouveau lot de corrections complète `CORRECTIONS.md`.

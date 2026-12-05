@@ -2,7 +2,8 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à l’ouverture de B14 et B46 en parallèle.
+à l’ouverture de B14 et B46 en parallèle, puis depuis l’hôte après la fusion
+de `main` (corrections hors campagne, `DEC-18`).
 
 ## Démarrer
 
@@ -12,10 +13,47 @@ python3 formal/governance/tools-pin/validate_registry.py   # prochain batch éli
 git worktree list && git branch --list 'formal-v5/*'       # travaux en vol
 ```
 
-Lire ensuite ce fichier, le point de reprise du batch en cours ou du dernier
+Lire ensuite ce fichier, **[CORRECTIONS.md](../CORRECTIONS.md)** (section
+suivante), le point de reprise du batch en cours ou du dernier
 batch clos, puis les `reads` du batch dans `formal/BATCHES.yaml` et sa ligne
 dans les conditions de
 [l’arbitrage B01](../gov-review/ARBITRAGE-B01.md).
+
+## Corrections hors campagne : à lire avant de reprendre (2026-12-05)
+
+Pendant B10 à B13, le responsable a fait corriger sur `main`, depuis l’hôte,
+une grande partie des écarts relevés par `AUD-08` et la fenêtre `ETAT-03`.
+Ces corrections sont fusionnées dans la branche dédiée (`de8aa32c`, Helios
+6.4.4 / Orion 7.4.3). La campagne n’a rien modifié elle-même.
+
+- **Règle du responsable** (`DEC-18`) : un écart se résout. Contrat mal
+  formulé → on corrige le contrat ; sinon → on corrige le code.
+- **Inventaire** : [CORRECTIONS.md](../CORRECTIONS.md). §2 : écarts corrigés
+  (D-01, D-03, D-04, D-09, D-11, D-14, D-15, D-21, D-25, D-27, D-29, D-32,
+  D-33, D-35, D-36, D-38, D-39, D-44, D-48 à D-50, D-53, D-54 ; D-06 et D-34
+  sans objet). §4 : entrées de `gate.yaml` et des YAML de `SPEC-*` qui les
+  citent. §5 : ce qui reste (code : D-37, D-41, D-42, D-45, D-47, D-52 ;
+  contrat : D-01 résiduel, D-05, D-08, D-10, D-12, D-16 à D-20, D-22, D-24,
+  D-26, D-30, D-31, D-40, D-43, D-51).
+- **Conséquence pour les lots** : une variante « implémentation »
+  (`AUD-GATE` R-G5) qui ne porte qu’un écart corrigé ne décrit plus le Rust.
+  Ne pas la modéliser comme comportement du code sans l’avoir réexaminée
+  (`DEC-16`, « À réexaminer »). En particulier `AMB-01` L3, `CT-56`,
+  `IMP-14` et la liste `rust_divergences` de `gate.yaml`.
+- **À arbitrer par Fable à la reprise** (`DEC-18` (3), proposée) : passage
+  des livrables à venir à la nouvelle base. Les livrables clos restent des
+  constats à `fced071d` et ne sont pas réécrits ; leurs ancres restent
+  épinglées.
+- **B14 et B46 en cours** : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
+  du handshake, la zone la plus changée (référence prise après la pose côté
+  gateway, relecture jusqu’à la fin du délai, valeurs brutes côté Orion).
+  Reprendre ces lots à la lumière de `CORRECTIONS.md` §2 et §4.
+- **Point de reprise** : chaque batch ouvert désormais cite les corrections
+  qui touchent ses entrées. Chaque nouveau lot de corrections arrive par une
+  nouvelle fusion de `main` et complète `CORRECTIONS.md`.
+- **Réserve** : les corrections Helios 6.4.4 / Orion 7.4.3 ont été fusionnées
+  sans régression complète (tests ciblés seulement) ; aucune n’est validée sur
+  cible.
 
 ## Consignes du responsable de l’environnement (2026-11-28)
 
@@ -35,8 +73,10 @@ dans les conditions de
   `/workspaces/helios-worktrees/<lot>`.
 - **Historique réécrit le 2026-12-05** depuis l’hôte (adresse d’auteur des
   commits de B09) : les 21 derniers SHA ont changé. Table de correspondance :
-  [REECRITURE-2026-12-05.md](REECRITURE-2026-12-05.md). Les SHA cités par
-  `B09.md` et par les livrables de B09 sont les anciens.
+  [REECRITURE-2026-12-05.md](REECRITURE-2026-12-05.md). `B09.md` et les
+  livrables `AUD-04`, `AUD-05`, `AUD-06` ont depuis été recalés sur les
+  nouveaux SHA (commit `35eedf85`, section « Réécriture de l’historique » de
+  `B09.md`) ; seule la table cite encore les anciens.
 - **Usage réinitialisé le 2026-12-05** par le responsable de l’environnement,
   après une interruption de B11 par la limite hebdomadaire Sonnet. B11 a
   repris à sa seconde passe de revue.
@@ -82,10 +122,14 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
 
 - Index du contrat : 1787 clauses, règles de lecture au
   [README de l’index](../../specification/audit/aud-01/README.md), §0.
-- Preuve de handshake (`ETAT-03`) : le code compare deux horodatages, pas la
-  séquence monotone du §11.2 ; la référence est lue avant la pose du candidat
-  (écarts `D-01`, `D-03`, `D-33`, `D-34`).
-- Commit et rollback : écarts `D-05`, `D-24`, `D-25`, `D-32`, `D-39`.
+- Preuve de handshake (`ETAT-03`) : à `fced071d`, le code comparait deux
+  horodatages et lisait la référence avant la pose (`D-01`, `D-03`, `D-33`,
+  `D-34`). **Corrigé** depuis (`CORRECTIONS.md`) : référence relevée après
+  la prise d’effet de la pose, relecture jusqu’à la fin du délai, valeurs
+  brutes côté Orion. Reste ouvert : aucune séquence monotone de *watcher*
+  (`D-01` résiduel, correction de contrat prévue).
+- Commit et rollback : écarts `D-05`, `D-24` encore ouverts (contrat) ;
+  `D-25`, `D-32`, `D-39` corrigés.
 - Frontière Astra : 9 points de réévaluation de la confiance non spécifiés
   par les textes ([AUD-07](../../specification/audit/aud-07/AUD-07.md), §4).
 - Composition : 13 trous dans la chaîne ML-KEM → HKDF → PSK → WireGuard
@@ -131,16 +175,20 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   `H-ETAT03`, non déchargée
   ([SPEC-INTERFACES](../../specification/reference/spec-interfaces/SPEC-INTERFACES.md),
   [SPEC-SEMANTICS](../../specification/reference/spec-semantics/SPEC-SEMANTICS.md)).
-- Règles de verdict et de lecture : `DEC-11` à `DEC-17`
+- Règles de verdict et de lecture : `DEC-11` à `DEC-18`
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable
 
-1. `git push origin docs/verification-formelle-v5` (annoncé depuis l’hôte
+1. Repasser la régression complète du dépôt sur `main` (corrections Helios
+   6.4.4 / Orion 7.4.3 fusionnées sans elle), et pousser `main` puis la
+   branche dédiée (fusions `de8aa32c` et précédente faites depuis l’hôte,
+   non poussées).
+2. `git push origin docs/verification-formelle-v5` (annoncé depuis l’hôte
    le 2026-12-05 après réécriture ; les commits de B10 sont locaux). L’hôte a les droits d’écriture depuis le 2026-11-28 ; le
    conteneur n’a toujours pas d’accès au remote.
-2. Empreinte de l’image du conteneur : relevée sur l’hôte le 2026-12-05
+3. Empreinte de l’image du conteneur : relevée sur l’hôte le 2026-12-05
    ([B09.md](B09.md), *Relevé sur l’hôte*), à reporter dans `TOOLS-PIN.md`.
-3. PDF des sources ePrint et extracteur de texte PDF pour `CMP-02`
+4. PDF des sources ePrint et extracteur de texte PDF pour `CMP-02`
    ([B50.md](B50.md)).
-4. Confirmer ou réécrire l’identité d’auteur des commits avant publication.
+5. Confirmer ou réécrire l’identité d’auteur des commits avant publication.
