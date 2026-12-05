@@ -66,6 +66,29 @@ pub async fn provision(
     }
     let network = s.network.read().await;
 
+    // A peer with a v5 negotiation identity owns its PSK slot through the
+    // key-negotiation state machine (generations, ownership, rollback).
+    // Writing its PSK from here bypassed all of it: the data plane changed
+    // while the slot record still described the negotiated PSK (AUD-08
+    // D-48, D-54). This legacy path stays for peers without that identity
+    // only, which no admission produces any more.
+    if network
+        .peers
+        .iter()
+        .find(|peer| peer.public_key == request.client_wg_public_key)
+        .is_some_and(negotiates_v5)
+    {
+        tracing::warn!(
+            peer = %request.client_wg_public_key,
+            "provisioning refused: this peer negotiates its PSK with protocol v5"
+        );
+        return Err((
+            StatusCode::CONFLICT,
+            "this peer negotiates its PSK with protocol v5; in-tunnel provisioning is refused"
+                .into(),
+        ));
+    }
+
     // Without a private key, the gateway has no identity to announce: refuse
     // explicitly rather than deriving a PSK against an empty identity.
     if !network.wireguard_ready() {
@@ -108,6 +131,13 @@ pub async fn provision(
     );
 
     Ok(Json(provisioned.response))
+}
+
+/// Whether the peer carries a v5 key-negotiation identity or floor.
+fn negotiates_v5(peer: &aether::WgPeer) -> bool {
+    peer.key_negotiation_certificate_sha256.is_some()
+        || peer.key_negotiation_pq_certificate_sha256.is_some()
+        || peer.minimum_key_negotiation_mode.is_some()
 }
 
 /// Wait time for the orchestrator's acknowledgement.
@@ -334,6 +364,30 @@ mod tests {
             installed_psk,
             "the PSK installed on the gateway must be the one the client derives, \
              otherwise every subsequent handshake would fail"
+        );
+    }
+
+    /// A v5 peer's PSK belongs to the negotiation state machine: the legacy
+    /// path must neither derive nor install anything for it.
+    #[tokio::test]
+    async fn a_peer_negotiating_with_v5_is_refused_and_nothing_is_installed() {
+        let (state, mut psk_rx) = provisionable_state();
+        {
+            let mut network = state.network.write().await;
+            let peer = &mut network.peers[0];
+            peer.key_negotiation_certificate_sha256 = Some("a".repeat(64));
+            peer.key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+            peer.minimum_key_negotiation_mode =
+                Some(aether::key_negotiation::ProtectionMode::MlKem);
+        }
+        let (_dk, _nonce, request) = client_request();
+
+        let refusal = provision(State(state), None, Json(request)).await;
+
+        assert!(matches!(refusal, Err((StatusCode::CONFLICT, _))));
+        assert!(
+            psk_rx.try_recv().is_err(),
+            "no PSK may reach the data plane for a v5 peer"
         );
     }
 

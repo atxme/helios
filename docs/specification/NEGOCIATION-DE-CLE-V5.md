@@ -2801,6 +2801,7 @@ d'Orion, qui demeure un chemin produit distinct.
 | profil connu comme Helios dont le bloc `key_negotiation` a disparu | refus comme downgrade ; jamais reclassé automatiquement en `classic` |
 | certificat PQ v1 / ML-DSA-65 présenté au chemin Helios v5 | refus avant admission |
 | document `.orion` Helios v5 sans invitation et demande liées | brouillon non connectable, jamais importé comme confiance |
+| `POST /api/provision` (PSK ML-KEM posé depuis le tunnel) pour un pair qui porte une identité ou un plancher v5 | refus `409` sans dérivation ni écriture : le PSK de ce pair appartient à la machine d'état du §11, que ce chemin contournait |
 
 Un ancien profil est « connu comme Helios » dès qu'il porte ou a porté, sous le
 même identifiant stable, une ancre de négociation : certificat gateway, identité
