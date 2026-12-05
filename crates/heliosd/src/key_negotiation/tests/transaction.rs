@@ -195,6 +195,71 @@ async fn a_confirmation_without_a_fresh_handshake_is_refused() {
     );
 }
 
+/// Reproduces ETAT-03 (formal campaign, AUD-08 D-01/D-03): the contract
+/// (§11.2) takes the reference observation "immediately before the pose"
+/// and holds that a handshake after the pose "has necessarily used the
+/// candidate". The gateway reads the reference before deriving, signing and
+/// awaiting the data plane, so a handshake the genuine client completes with
+/// the *previous* PSK in that window is taken for proof of the candidate.
+#[tokio::test]
+async fn a_handshake_with_the_previous_psk_before_the_pose_is_not_proof() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = std::sync::Arc::new(handler);
+    let transaction_id = [41; 16];
+    let gate = plane.pause_before_write(1).await;
+
+    let confirmation =
+        authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+            .unwrap();
+
+    let prepare_handler = std::sync::Arc::clone(&handler);
+    let prepare = tokio::spawn(async move {
+        prepare_handler
+            .prepare(
+                CERTIFICATE_FINGERPRINT.into(),
+                PUBLIC_SOURCE,
+                request(transaction_id, &fixture),
+            )
+            .await
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        gate.wait_until_entered(),
+    )
+    .await
+    .expect("the reference was read and the candidate write is pending");
+    assert!(
+        plane.writes().await.is_empty(),
+        "the data plane still holds the previous PSK"
+    );
+    // The genuine client's routine handshake, made with the previous PSK.
+    plane.handshake_happens().await;
+    gate.open();
+    prepare
+        .await
+        .expect("prepare task")
+        .expect("prepare succeeds");
+    assert!(plane
+        .writes()
+        .await
+        .first()
+        .and_then(Option::as_deref)
+        .is_some_and(|candidate| candidate != previous_psk));
+
+    // No handshake with the candidate ever happens: only a party holding the
+    // stolen TLS + ML-DSA identity confirms.
+    let refusal = handler.confirm(confirmation).await;
+
+    assert!(
+        matches!(refusal, Err(PublicError::Rejected)),
+        "a handshake made with the previous PSK before the pose must not prove the candidate, \
+         got {:?}",
+        refusal.as_ref().map(|_| "a signed commit")
+    );
+}
+
 #[tokio::test]
 async fn a_committed_static_psk_is_configuration_not_an_owned_slot() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
