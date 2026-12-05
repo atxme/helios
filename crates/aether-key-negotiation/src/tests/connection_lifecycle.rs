@@ -211,7 +211,9 @@ async fn aborting_inside_confirm_keeps_the_rollback_guard_armed() {
     let confirmation =
         authenticate_confirmation(challenge, transaction_id, &pki.client_pq_private_key)
             .expect("signed confirmation");
-    let client_confirmation = tokio::spawn(async move { session.confirm(confirmation).await });
+    let gateway_key = pki.gateway_pq_certificate.ml_dsa_87_public_key.clone();
+    let client_confirmation =
+        tokio::spawn(async move { session.confirm(confirmation, &gateway_key).await });
 
     wait_for(&handler.confirm_started).await;
     connection.handler_task.abort();
@@ -278,7 +280,9 @@ async fn a_lost_commit_delivery_finishes_the_handler_without_rollback() {
     let confirmation =
         authenticate_confirmation(challenge, transaction_id, &pki.client_pq_private_key)
             .expect("signed confirmation");
-    let client_confirmation = tokio::spawn(async move { session.confirm(confirmation).await });
+    let gateway_key = pki.gateway_pq_certificate.ml_dsa_87_public_key.clone();
+    let client_confirmation =
+        tokio::spawn(async move { session.confirm(confirmation, &gateway_key).await });
 
     wait_for(&handler.confirm_started).await;
     assert!(handler
