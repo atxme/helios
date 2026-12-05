@@ -46,7 +46,7 @@ généré) et [`build_balance.py`](build_balance.py).
 | Lot | Objet | Revue | Réserves encore ouvertes |
 | --- | --- | --- | --- |
 | `AUD-01` | Index du contrat, 1787 clauses | acceptée (B03, B04a, B04b) | Le champ `obligations` de l'index est une proposition ; AUD-03 §8 en propose des corrections, non appliquées. |
-| `AUD-02` | Amendements de l'ADR-005 | acceptée (B05) | 14 dispositions du corps v4 classées `unclear`. |
+| `AUD-02` | Amendements de l'ADR-005 | acceptée (B05) | 79 dispositions classées `unclear` (78 dans le corps v4), sans statut arbitré avant ce batch (`AMB-89`). |
 | `AUD-03` | Matrice clause-obligation du §17 | acceptée avec réserves | Quatre points non corrigés : note L-01 absente de l'`issue` d'`ETAT-04`, quatre rattachements de complaisance, cinq clauses ni rattachées ni listées, champ `group` non validé par le script. |
 | `AUD-04` | 58 contradictions | acceptée avec réserves | Cinq réserves P3 (renvoi interne, origine de `CT-36`, `REN-19`, exemptions écrites à la main, notes périmées de deux points). |
 | `AUD-05` | 101 ambiguïtés | acceptée avec réserves | Étiquette « fail-closed » douteuse sur `AMB-95`, `AMB-98`, `AMB-01` ; `AMB-101` peut-être sous-classée ; `AMB-97` L1 sans appui ; environ 80 entrées relues par script seulement. |
@@ -60,26 +60,30 @@ Les réserves sont reprises telles quelles. Aucune n'est levée ici.
 
 `balance.yaml` croise, pour chacune des 51 obligations, le verdict d'AUD-03,
 les contradictions réelles ou incertaines, les ambiguïtés par gravité, les
-exigences implicites et les questions. Le champ `reference_status` qualifie
-le **référentiel audité** de l'obligation, c'est-à-dire son énoncé et ses
-sources, et non l'obligation.
+exigences implicites et les questions. Le champ `referentiel_reserve`
+qualifie le **référentiel audité** de l'obligation, c'est-à-dire son énoncé
+et ses sources. **Ce n'est pas un verdict** : il ne dit rien de ce que
+l'instruction de l'obligation établira.
 
-| Statut du référentiel | Règle | Obligations |
+| Réserve sur le référentiel | Règle | Obligations |
 | --- | --- | --- |
-| ouverte | au moins une ambiguïté bloquante la touche | 12 |
-| conditionnelle | sinon : verdict AUD-03 autre que « fidèle », contradiction réelle ou incertaine, ambiguïté structurante, exigence implicite nécessaire ou à confirmer | 38 |
-| utilisable | sinon | 1 (`ENR-07`) |
+| bloquante | au moins une ambiguïté bloquante la touche | 12 |
+| non bloquante | sinon : verdict AUD-03 autre que « fidèle », contradiction réelle ou incertaine, ambiguïté structurante, exigence implicite nécessaire ou à confirmer | 38 |
+| aucune | sinon | 1 (`ENR-07`) |
 
-Les 12 obligations au référentiel ouvert : `AUT-03`, `ETAT-02`, `ETAT-03`,
+Les 12 obligations sous réserve bloquante : `AUT-03`, `ETAT-02`, `ETAT-03`,
 `ETAT-05`, `VIE-06` (preuve de handshake, `Q-01`) ; `ETAT-04`, `ETAT-08`,
 `ETAT-09`, `ENR-04` (durabilité, `Q-08`) ; `CLE-01`, `CLE-02`, `CLE-05`
 (objet protégé, `Q-03`).
 
-Ce classement est mécanique et sévère : une seule ambiguïté structurante
-suffit à rendre une obligation « conditionnelle ». Il ne dit pas quelle part
-de l'énoncé est touchée. AUD-GATE donne la part utilisable par bloc.
+Ce classement est mécanique et sévère. Une seule ambiguïté structurante
+suffit à poser une réserve, et il ne dit pas quelle part de l'énoncé est
+touchée. Une contradiction est rattachée à une obligation par l'union des
+conséquences de toutes ses options, retenues ou non par AUD-GATE, et le
+classement n'est pas recalculé après arbitrage : une contradiction réelle
+pèse autant qu'un verdict AUD-03 « à préciser ».
 
-| Bloc | Obligations | ouverte | conditionnelle | utilisable |
+| Bloc | Obligations | réserve bloquante | réserve non bloquante | aucune |
 | --- | --- | --- | --- | --- |
 | `AUT` | 3 | 1 | 2 | 0 |
 | `CLE` | 6 | 3 | 3 | 0 |
@@ -115,7 +119,11 @@ une liste : `IDE-01` (K-01), `AUT-01` (K-02), `ETAT-06` (K-03), `ETAT-05`
 
 - ROTATION-CERTIFICATS.md : un quart à un tiers lu par les lots de B09,
   fenêtres listées par AUD-07. Non lus : §1, §5, §8 hors fenêtres, §16, §17.
-- ADR-005 : amendements lus par AUD-02, corps lu en partie.
+- ADR-005 : amendements lus par AUD-02, corps lu en partie. 79 dispositions
+  sont classées `unclear` par AUD-02 : AUD-GATE retient qu'elles ne fondent
+  aucune exigence (`AMB-89`, lecture L1). Elles ne sont donc rapprochées du
+  contrat par aucun lot ; c'est une lacune assumée, que la lecture L2
+  comblerait.
 - ADR-001, ADR-002, ADR-004, ADR-006 à ADR-008 (hors trois fenêtres),
   `docs/testing/TESTING.md` : non lus.
 - Catalogue : scénarios `MEN` et hypothèses `HYP` non rapprochés du contrat
@@ -155,8 +163,9 @@ constats de lecture, pas des vulnérabilités établies.
 ### 3.7 Limites connues du contrat
 
 Le §21 annonce que chaque limite dit ce qui la lèverait ; 6 limites sur 13
-le font (`CT-41`). Les limites du redémarrage de `heliosd`, du `release` et
-de la divergence de verdict n'en donnent pas.
+le font (`CT-41`). Sept ne le font pas. AUD-04 en nomme trois (redémarrage
+de `heliosd`, `release`, divergence de verdict) ; les quatre autres ne sont
+pas listées ici et se lisent dans l'index AUD-01 du §21.
 
 ### 3.8 Profondeur de revue
 
@@ -203,7 +212,7 @@ propriété élémentaire, de les porter comme propriété hors catalogue ou de 
 | P-05 | Le PSK `ml_kem` n'est retiré que pour une cause du §12.2 ; aucun `release` sans commit vérifié ni tunnel ; `release` avant démontage. | C-12.2-11, -19, -33, -36, C-07.5-04 | état | `PROP-VIE`, `TLA-10` |
 | P-06 | Un PSK statique n'est jamais traité comme un PSK négocié (`preshared_key_is_negotiated`). | C-13-82, -84 | état | `PROP-ETAT`, `TLA-01` |
 | P-07 | Une identité sans clé WireGuard n'interrompt le tunnel existant que dans une borne nommée (repos de 10 s, budget d'admission). Non-revendication du contrat. | `REN-27`, `AMB-07` | vivacité bornée | `PROP-VIE`, `TLA-12` |
-| P-08 | Le `release` compare la clé gateway du corps à l'identité locale, dans l'ordre écrit, depuis l'adresse du pair. | C-07.5-07 à -10, -14, -17, -44 ; K-17 | accord | `PROP-VIE`, `TAM-10` |
+| P-08 | La gateway compare la clé gateway du corps du `release` à son identité locale et applique les vérifications dans l'ordre écrit. Les clauses côté Orion (C-07.5-07 à -10, C-07.6-06, -24) restent à instruire à part. | C-07.5-14, -17, -44 ; K-17 | accord | `PROP-VIE`, `TAM-10` |
 | P-09 | Chaque déclencheur de renégociation d'Orion mène à une négociation ; cycle de vie du PSK statique. | C-12.3-29 à -33, C-12.2-03, -04 ; `D-37` | vivacité | `PROP-VIE`, `TLA-09` |
 | P-10 | Aucun chemin `classic` ne pose de PSK par le protocole v5 et aucun pair v5 ne retombe en `classic`. | C-01-13, -14, C-19-06 à -09 ; `D-48`, `D-54` | état, audit | `PROP-ETAT`, `RUST-10` |
 | P-11 | Le brouillon `.orion` n'est exploité qu'après vérification de sa signature. | C-15.2-76, -77 ; K-14 | accord | `PROP-ENR`, `TAM-01` |
@@ -252,7 +261,7 @@ n'est pas modifié : AUD-GATE consigne la correspondance et la suite donnée
 
 ```text
 $ python3 formal/specification/audit/aud-09/build_balance.py
-obligations=51 counts={'conditionnelle': 38, 'ouverte': 12, 'utilisable': 1} unknown=[]
+obligations=51 counts={'aucune': 1, 'bloquante': 12, 'non-bloquante': 38} unknown=[]
 $ python3 formal/specification/audit/aud-09/build_balance.py --check
 balance.yaml up to date
 ```
