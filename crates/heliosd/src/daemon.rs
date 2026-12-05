@@ -404,7 +404,8 @@ pub(crate) async fn run(
         // The in-tunnel `release` (spec §7.5) reaches the same state machine
         // as the public negotiation, through the same per-peer serializer.
         // A second instance here would give one slot two writers.
-        state = state.with_psk_release(handler);
+        state = state.with_psk_release(handler.clone());
+        state = state.with_psk_telemetry(handler);
     }
     // Published for the operator tooling: `helios` builds a complete
     // Orion profile from the gateway rather than making the operator copy

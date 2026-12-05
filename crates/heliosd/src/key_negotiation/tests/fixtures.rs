@@ -448,6 +448,8 @@ pub(super) fn gateway_with(
             SecretString::new(previous_psk),
         )])),
         transactions: Mutex::new(TransactionState::default()),
+        rotations: RotationLog::default(),
+        started: std::time::Instant::now(),
     };
     (handler, plane)
 }

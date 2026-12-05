@@ -87,6 +87,7 @@ mod identity;
 mod origin;
 mod protocol;
 mod server;
+mod telemetry;
 mod transaction;
 
 // The paths the rest of the daemon already names, unchanged by the split.
@@ -105,7 +106,7 @@ pub use server::start;
 pub use transaction::{GatewayHandler, InstalledPsk};
 
 // What the sibling modules name of each other, through `use super::*`.
-use self::{candidate::*, identity::*, transaction::*};
+use self::{candidate::*, identity::*, telemetry::*, transaction::*};
 
 /// First bytes of a transaction identifier.
 ///

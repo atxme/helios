@@ -139,13 +139,53 @@ pub struct InstalledPsk {
     pub bytes_baseline: Option<u64>,
 }
 
+/// Why a committed PSK is reclaimed.
+///
+/// The journal line is this type's `Display`, so the text an operator reads
+/// is unchanged. The typed form is what lets the rotation tally tell a PSK
+/// that aged out or hit its ceiling (a renewal that did not happen) from one
+/// whose peer simply went away, which is not a rotation at all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum ReclaimReason {
+    /// The PSK reached [`MAX_PSK_LIFETIME`] without a renewal.
+    Lifetime,
+    /// The PSK carried the byte ceiling without a renewal.
+    Bytes { carried_gib: u64 },
+    /// No handshake since the commit for this many seconds: the peer left.
+    Stale { silent_seconds: u64 },
+}
+
+impl std::fmt::Display for ReclaimReason {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Lifetime => write!(
+                formatter,
+                "PSK reached its {} h lifetime without a renewal",
+                MAX_PSK_LIFETIME.as_secs() / 3600
+            ),
+            Self::Bytes { carried_gib } => write!(
+                formatter,
+                "PSK carried {} GiB, its {} GiB ceiling, without a renewal",
+                carried_gib,
+                aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT >> 30
+            ),
+            Self::Stale { silent_seconds } => write!(
+                formatter,
+                "no WireGuard handshake for {} s, past the {} s reclamation threshold",
+                silent_seconds,
+                helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS
+            ),
+        }
+    }
+}
+
 impl InstalledPsk {
     /// Counts what this PSK has carried and names the ceiling once reached.
     ///
     /// A counter below the baseline means the peer was re-created (hot
     /// reload): counting restarts from it rather than reading a wrap-around
     /// as a huge transfer. The lifetime still bounds the slot meanwhile.
-    pub(super) fn charge_transfer(&mut self, total: u64) -> Option<String> {
+    pub(super) fn charge_transfer(&mut self, total: u64) -> Option<ReclaimReason> {
         let baseline = match self.bytes_baseline {
             Some(baseline) if total >= baseline => baseline,
             _ => {
@@ -154,13 +194,11 @@ impl InstalledPsk {
             }
         };
         let carried = total - baseline;
-        (carried >= aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT).then(|| {
-            format!(
-                "PSK carried {} GiB, its {} GiB ceiling, without a renewal",
-                carried >> 30,
-                aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT >> 30
-            )
-        })
+        (carried >= aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT).then_some(
+            ReclaimReason::Bytes {
+                carried_gib: carried >> 30,
+            },
+        )
     }
 }
 
@@ -210,6 +248,13 @@ pub(super) struct TransactionState {
 impl TransactionState {
     pub(super) fn slot(&mut self, public_key: &str) -> &mut PeerSlot {
         self.slots.entry(public_key.to_string()).or_default()
+    }
+
+    /// Every slot the table holds, read-only, for the console's projection.
+    pub(super) fn peer_slots(&self) -> impl Iterator<Item = (&str, &PeerSlot)> {
+        self.slots
+            .iter()
+            .map(|(public_key, slot)| (public_key.as_str(), slot))
     }
 
     /// Aligns a peer's slot with whether admission still holds its key.
@@ -300,6 +345,10 @@ pub struct GatewayHandler {
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
     pub(super) transactions: Mutex<TransactionState>,
+    /// Rotation outcomes of the last 24 hours, for the console's tally.
+    pub(super) rotations: RotationLog,
+    /// When this handler was built: the tally's window cannot be longer.
+    pub(super) started: std::time::Instant,
 }
 
 pub(super) fn elevate_security_floor(
@@ -815,7 +864,7 @@ impl GatewayHandler {
     pub(super) async fn reclaimable(
         &self,
         observed: &[helios_wireguard::PeerStatus],
-    ) -> Vec<(String, u64, String)> {
+    ) -> Vec<(String, u64, ReclaimReason)> {
         let now = std::time::Instant::now();
         let mut state = self.transactions.lock().await;
         state
@@ -831,10 +880,7 @@ impl GatewayHandler {
                     return Some((
                         installed.public_key.clone(),
                         generation,
-                        format!(
-                            "PSK reached its {} h lifetime without a renewal",
-                            MAX_PSK_LIFETIME.as_secs() / 3600
-                        ),
+                        ReclaimReason::Lifetime,
                     ));
                 }
                 // A peer the data plane has never reported is not stale — it
@@ -862,12 +908,9 @@ impl GatewayHandler {
                         (
                             installed.public_key.clone(),
                             generation,
-                            format!(
-                                "no WireGuard handshake for {} s, past the {} s reclamation \
-                                 threshold",
-                                handshake_age.as_secs(),
-                                helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS
-                            ),
+                            ReclaimReason::Stale {
+                                silent_seconds: handshake_age.as_secs(),
+                            },
                         )
                     },
                 )

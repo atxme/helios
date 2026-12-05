@@ -644,6 +644,9 @@ impl NegotiationHandler for GatewayHandler {
             slot.generation = next_generation;
             (transaction, next_generation)
         };
+        // Both modes: a static PSK's commit is a completed negotiation too.
+        self.rotations
+            .record(RotationEvent::Committed, std::time::Instant::now());
         tracing::info!(
             transaction = %hex_prefix(&transaction_id),
             peer = %transaction.public_key,
@@ -664,6 +667,8 @@ impl NegotiationHandler for GatewayHandler {
         // the transaction reserved it, the restore is a no-op rather than a
         // write that would undo a newer negotiation.
         self.abandon(transaction_id, client_wg_public_key).await;
+        self.rotations
+            .record(RotationEvent::RolledBack, std::time::Instant::now());
     }
 }
 

@@ -465,7 +465,7 @@ async fn a_slot_without_a_handshake_since_its_commit_is_reclaimed() {
         "silent since its commit: the peer is gone"
     );
     assert!(
-        reclaimed[0].2.contains("no WireGuard handshake"),
+        matches!(reclaimed[0].2, ReclaimReason::Stale { .. }),
         "the journal names the cause: {reclaimed:?}"
     );
 }
@@ -928,4 +928,54 @@ async fn a_readmitted_peer_negotiates_from_an_empty_slot() {
         &slot.state,
         SlotState::Preparing { previous, .. } if matches!(**previous, SlotState::Empty)
     ));
+}
+
+#[tokio::test]
+async fn reclaim_reasons_are_typed() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [24; 16], PUBLIC_SOURCE).await;
+    {
+        let mut state = handler.transactions.lock().await;
+        let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+            panic!("the commit must leave an owned slot");
+        };
+        installed.installed_at -= std::time::Duration::from_secs(24 * 3600);
+    }
+
+    let reclaimed = handler.reclaimable(&[]).await;
+    assert_eq!(reclaimed.len(), 1);
+    assert_eq!(reclaimed[0].2, ReclaimReason::Lifetime);
+    assert_eq!(
+        reclaimed[0].2.to_string(),
+        "PSK reached its 24 h lifetime without a renewal",
+        "the journal line is unchanged"
+    );
+
+    let threshold = std::time::Duration::from_secs(helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS);
+    let (stale_handler, stale_plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(
+        &stale_handler,
+        &stale_plane,
+        &fixture,
+        [25; 16],
+        PUBLIC_SOURCE,
+    )
+    .await;
+    {
+        let mut state = stale_handler.transactions.lock().await;
+        let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+            panic!("the commit must leave an owned slot");
+        };
+        installed.installed_at -= threshold;
+    }
+    let reclaimed = stale_handler
+        .reclaimable(&[handshake_aged(threshold.as_secs() * 16)])
+        .await;
+    assert_eq!(reclaimed.len(), 1);
+    assert!(
+        matches!(reclaimed[0].2, ReclaimReason::Stale { .. }),
+        "a silent peer is not a rotation that failed: {reclaimed:?}"
+    );
 }

@@ -155,7 +155,7 @@ async fn a_committed_psk_is_reclaimed_at_its_byte_ceiling() {
     let reclaimed = handler.reclaimable(&[status(110 * GIB)]).await;
     assert_eq!(reclaimed.len(), 1);
     assert!(
-        reclaimed[0].2.contains("ceiling"),
+        matches!(reclaimed[0].2, ReclaimReason::Bytes { .. }),
         "the journal names the cause: {reclaimed:?}"
     );
 }
