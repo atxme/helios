@@ -142,7 +142,7 @@ events:
   actor: Astra/opérateur
   exogenous: false
   params: [peer_wg_key, tls_fp, pq_fp, cert_generation, floor_mode, keepalive_secs, readmission]
-  instant: 'Événement abstrait : le registre effectif de la gateway autorise le pair, avec sa génération TLS/PQ, son plancher `ml_kem` et son keep-alive. Postérieur à la consommation durable de l''invitation (CT-21). Le geste réel (ligne `heliosd peer add` ou API d''administration) et le canal ne sont pas fixés ici.'
+  instant: 'Événement abstrait : le registre effectif de la gateway autorise le pair, avec sa génération TLS/PQ, son plancher `ml_kem` et son keep-alive. Le gate (CT-21) le veut postérieur à la consommation durable de l''invitation ; ce lot ne pose pas cet ordre comme définition ni comme garde observable : l''acteur ne connaît que le retour de l''appel de synchronisation (InvitationConsumeSyncReturned), la durabilité réelle (InvitationConsumeDurable) est un événement de stockage distinct. « Consommation durable puis admission » est la propriété ENR-04 à vérifier. Le geste réel (`heliosd peer add` ou API d''administration) et le canal ne sont pas fixés ici.'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-21 C'
   clauses:
@@ -243,8 +243,8 @@ events:
   exogenous: false
   params: [peer_wg_key, psk_ref]
   instant: 'Le PSK statique est présent dans la configuration des deux pairs (donnée de configuration, jamais produite par une transaction). Le contrat ne dit pas comment un pair `static_psk` est admis : l''événement existe comme précondition nommée des exécutions `static_psk`.'
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : CT-19 C'
+  status: ouvert
+  open_question: Q-12
   clauses:
   - {clause: C-12.2-02, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1812, 1814], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'reste une donnée de configuration des deux pairs : il n''expire pas, n''est pas'}
   - {clause: C-19-20, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2805, 2806], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Le mode `static_psk` reste un mode v5 explicite pour les}
@@ -518,7 +518,7 @@ events:
     conflicts: [CT-13]
     rust_divergences: [D-10]
     questions: [Q-05]
-  implementation_variant: 'D-10 : le Rust consomme (Option::take) à la réception de la requête, avant validation et avant la décision d''acceptation ; la consommation n''est pas sous le sérialiseur du pair. Variante « implémentation » : ChallengeConsumed précède RequestChecksPassed.'
+  implementation_variant: 'D-10 : le Rust consomme (Option::take) à la réception de la requête, avant validation et avant la décision d''acceptation ; la consommation n''est pas sous le sérialiseur du pair (AUD-08 gateway D-10 : l''atomicité locale est tenue par construction, l''absence de verrou par pair n''est pas un manque). Variante « implémentation » : ChallengeConsumed précède RequestChecksPassed.'
   legacy_names: [ChallengeConsumed]
 - id: RequestAccepted
   group: requete
@@ -565,8 +565,9 @@ events:
   actor: gateway
   exogenous: false
   params: [peer, transaction_id, generation_before, generation_after, previous_state, mode]
-  instant: 'La génération du pair est incrémentée et la transaction candidate est réservée sous le sérialiseur du pair, avant toute pose ; le mode minimal et les PSK courants sont relus à cet instant. Le contrat nomme `preparing` « dès l''installation » : l''entrée dans cet état est une transition à part (voir SPEC-STATE).'
-  status: défini par le texte
+  instant: 'La génération du pair est incrémentée et la transaction candidate est réservée sous le sérialiseur du pair, avant toute pose ; le mode minimal et les PSK courants sont relus à cet instant. Le contrat nomme `preparing` « dès l''installation » : l''entrée dans cet état est une transition à part (voir SPEC-STATE). Le texte joint, au rang 12 de l''étape 4, la consommation atomique du challenge et la réservation de la génération sous le même sérialiseur que la décision (§13 l. 2265-2266) ; les séparer en trois événements (ChallengeConsumed, RequestAccepted, SlotReserved) étend la séparation du gate (Q-05, qui ne sépare que deux événements) : extension du producteur, statut ouvert.'
+  status: ouvert
+  open_question: Q-05
   clauses:
   - {clause: C-11.1-02, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1521, 1522], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Chaque pair possède une génération runtime `u64`, incrémentée avant toute'}
   - {clause: C-11.1-17, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1538, 1539], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: les PSK courants sont relus sous le sérialiseur du slot ; les attentes de}
@@ -730,7 +731,7 @@ events:
   refines: HandshakeReadByGateway
   exogenous: false
   params: [peer, transaction_id, raw_value, read_instant]
-  instant: 'Lecture de référence : Helios lit l''observation de handshake du backend pour le pair et la mémorise dans l''état `preparing`. Lecture de travail : placée au plus tôt, avant la dérivation et la signature (contrat permissif) ; le texte dit « immédiatement avant la pose ». Elle ne porte ni PSK, ni génération, ni transaction.'
+  instant: 'Lecture de référence : Helios lit l''observation de handshake du backend pour le pair et la mémorise dans l''état `preparing`. Lecture de travail : placée au plus tôt, avant la dérivation et la signature (contrat permissif) ; le texte dit « immédiatement avant la pose ». La lecture elle-même ne porte ni PSK, ni génération, ni transaction ; la transaction n''est que l''étiquette sous laquelle la valeur est mémorisée.'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-02 L5'
   clauses:
@@ -808,7 +809,7 @@ events:
 - id: BackendSyncPeersFailed
   group: pose
   actor: backend WireGuard gateway
-  exogenous: false
+  exogenous: true
   params: [peer, operation, applied_partially]
   instant: Une écriture `sync_peers` du backend gateway a échoué, pour une pose ou une restauration ; le backend restaure son état en mémoire. Le caractère tout-ou-rien pour le pair visé est une clause d'interface candidate, pas un acquis.
   status: lecture de travail (gate)
@@ -825,8 +826,8 @@ events:
   group: pose
   actor: Orion
   exogenous: false
-  params: [transaction_id, reference_instant]
-  instant: 'Orion a pris son instant de référence de la preuve (« depuis la pose »). Aucune valeur de handshake n''est lue à cet instant : c''est un repère de temps pris avant l''appel de pose locale, sans ordre supposé avec l''un des événements de pose de la gateway.'
+  params: [transaction_id, reference_kind, reference_value_or_instant]
+  instant: 'Orion a pris sa référence de la preuve (« depuis la pose », §13 étape 8 ; « plus récentes que la pose du slot », §12.3). `reference_kind` vaut `instant` ou `valeur brute` (AMB-05 L3 et L4) : le texte ne dit pas si une valeur de handshake est lue à cet instant, ni si la valeur brute et la séquence côté Orion sont remises à zéro par la réinscription du pair. Aucun ordre n''est supposé avec les événements de pose de la gateway.'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-02 L4'
   clauses:
@@ -839,7 +840,7 @@ events:
     ambiguities: [AMB-02, AMB-05, AMB-26]
     rust_divergences: [D-34]
     questions: [Q-01]
-  implementation_variant: 'D-34 : `prepared_at` est pris après la vérification de la réponse et la dérivation, avant `backend.up` ; aucune valeur de handshake n''est lue à cet instant.'
+  implementation_variant: 'D-34 : le Rust prend `prepared_at`, un instant (`reference_kind = instant`), après la vérification de la réponse et la dérivation, avant `backend.up` ; aucune valeur de handshake n''est lue à cet instant.'
 - id: OrionInstallCallIssued
   group: pose
   actor: Orion
@@ -916,7 +917,7 @@ events:
   actor: backend WireGuard gateway
   exogenous: true
   params: [vantage, peer, initiator, instant]
-  instant: Début de l'échange d'un handshake WireGuard réel pour le pair, vu du plan de données indiqué (gateway ou Orion). Aucune propriété sur le PSK utilisé n'est attachée à cet événement.
+  instant: Début de l'échange d'un handshake WireGuard réel pour le pair, vu du plan de données indiqué (gateway ou Orion). Aucune propriété sur le PSK utilisé n'est attachée à cet événement. Les clauses citées (C-11.2-18, C-11.2-21) tracent ETAT-03 ; elles ne fondent pas l'instant du début ni de l'achèvement. Avec `vantage = orion`, l'événement est celui du plan de données d'Orion (acteur backend WireGuard Orion).
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-03 L2'
   clauses:
@@ -934,7 +935,7 @@ events:
   actor: backend WireGuard gateway
   exogenous: true
   params: [vantage, peer, instant]
-  instant: 'Achèvement de l''échange : le handshake réussit pour le pair et les sessions de transport sont dérivées. Peut survenir après un début antérieur à la pose du candidat. Le PSK mélangé est ce que WireGuard a sélectionné au début de cet échange (HYP-09), sans lien établi avec le candidat de la transaction.'
+  instant: 'Achèvement de l''échange : le handshake réussit pour le pair et les sessions de transport sont dérivées. Peut survenir après un début antérieur à la pose du candidat. Le PSK mélangé est ce que WireGuard a sélectionné au début de cet échange (HYP-09), sans lien établi avec le candidat de la transaction. Les clauses citées (C-11.2-18, C-11.2-21) tracent ETAT-03 ; elles ne fondent pas l''instant du début ni de l''achèvement.'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-03 L1'
   clauses:
@@ -996,9 +997,9 @@ events:
   actor: Orion
   exogenous: false
   params: [transaction_id, value_read, read_instant]
-  instant: 'Orion a interrogé son backend (toutes les 250 ms) et lu l''âge ou l''horodatage du dernier handshake. Observation indépendante de celle de la gateway : le contrat n''impose aucun identifiant commun du handshake.'
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-05 L1'
+  instant: 'Orion a interrogé son backend (toutes les 250 ms) et lu l''âge ou l''horodatage du dernier handshake. Observation indépendante de celle de la gateway : le contrat n''impose aucun identifiant commun du handshake. AMB-05 n''est pas arbitrée par gate.yaml : lecture d''Orion ouverte.'
+  status: ouvert
+  open_question: Q-01
   clauses:
   - {clause: C-13-85, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2324], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Orion installe le profil temporaire sans démonter l'adaptateur et interroge le}
   - {clause: C-13-86, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2325], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence}
@@ -1017,7 +1018,7 @@ events:
   actor: Orion
   exogenous: false
   params: [transaction_id, challenge_id]
-  instant: Orion a envoyé la confirmation signée, après sa propre observation. Le texte l'autorise seulement si la séquence d'Orion a progressé depuis la pose ; cette précondition n'est pas une propriété du candidat.
+  instant: 'Orion a envoyé la confirmation signée. Le texte dit qu''elle n''est envoyée qu''après un handshake WireGuard réussi avec le slot nouvellement posé (§7.3 l. 1050-1051) ; la garde vérifiable d''Orion est la progression de sa séquence d''observation depuis sa référence (§13 étape 8). Ce mécanisme n''établit pas à lui seul le lien entre handshake et slot posé : ce lien est ETAT-03, à établir.'
   status: défini par le texte
   clauses:
   - {clause: C-07.3-02, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1050, 1051], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La confirmation est envoyée seulement après un handshake WireGuard réussi avec}
@@ -1041,6 +1042,7 @@ events:
   - {clause: C-11.3-03, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1636, 1640], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- la lecture de la confirmation échoue ou la connexion se ferme ;'}
   - {clause: C-11.3-04, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1636, 1640], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- la lecture de la confirmation échoue ou la connexion se ferme ;'}
   - {clause: C-11.3-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1636, 1641], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- le délai de confirmation expire ;'}
+  - {clause: C-04.5-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [748, 748], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '| délai de confirmation WireGuard | 45 secondes, refusé hors borne par Orion |'}
   obligations: [ETAT-05, AUT-02]
   consumer_lots: [TLA-04, TLA-05, TIM-02, RUST-04]
   links:
@@ -1097,9 +1099,9 @@ events:
   actor: Orion
   exogenous: false
   params: [transaction_id, outcome]
-  instant: Orion a conclu, sur sa propre lecture, que l'observation a progressé depuis sa référence ; le résultat autorise l'envoi de la confirmation sans lier le handshake au candidat.
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-05 L1'
+  instant: 'Orion a conclu, sur sa propre lecture, que l''observation a progressé depuis sa référence ; le résultat autorise l''envoi de la confirmation sans lier le handshake au candidat. AMB-05 n''est pas arbitrée par gate.yaml : lecture d''Orion ouverte.'
+  status: ouvert
+  open_question: Q-01
   clauses:
   - {clause: C-13-87, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2325, 2326], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: d'observation WireGuard a progressé depuis la pose.}
   - {clause: C-13-85, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2324], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Orion installe le profil temporaire sans démonter l'adaptateur et interroge le}
@@ -1543,7 +1545,7 @@ events:
   actor: Orion
   exogenous: false
   params: [profile, age_secs]
-  instant: Orion constate que le backend ne rapporte plus de handshake réussi depuis 150 s alors que le tunnel est censé être monté, avec un reçu `ml_kem` ; une erreur de lecture du backend peut produire ce constat.
+  instant: Orion constate que le backend ne rapporte plus de handshake réussi depuis 150 s alors que le tunnel est censé être monté, avec un reçu `ml_kem`.
   status: défini par le texte
   clauses:
   - {clause: C-12.3-33, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1916, 1918], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: rapporte plus de handshake réussi depuis 150 secondes alors que le tunnel est}
@@ -1556,7 +1558,7 @@ events:
     ambiguities: [AMB-09, AMB-94]
     rust_divergences: [D-53]
     questions: [Q-06]
-  implementation_variant: 'D-53 : une erreur de lecture du backend vaut `None`, donc « handshake vieilli » : journal « aucun handshake depuis 150 s » et renégociation comptée au budget de 3.'
+  implementation_variant: 'D-53 : une erreur de lecture du backend vaut `None`, donc « handshake vieilli » : journal « aucun handshake depuis 150 s » et renégociation comptée au budget de 3. Une erreur de lecture du backend peut produire ce constat (D-53).'
 - id: TransactionTaskCancelled
   group: rollback
   actor: gateway
@@ -1636,9 +1638,9 @@ events:
   actor: backend WireGuard gateway
   exogenous: true
   params: [peer, restored_psk_model, partial]
-  instant: Effet réel de la restauration sur le plan de données ; peut survenir après l'annulation du demandeur et avant ou après l'acquittement.
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-02 L2'
+  instant: Effet réel de la restauration sur le plan de données ; peut survenir après l'annulation du demandeur et avant ou après l'acquittement. Découpage appel, effet, acquittement étendu à la restauration par le producteur ; le gate (AMB-02) ne le décide que pour la pose.
+  status: ouvert
+  open_question: Q-13
   clauses:
   - {clause: C-11.3-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1648, 1648], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure}
   - {clause: C-11.3-13, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1648, 1649], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: aussi son état en cas d'échec de `sync_peers`. Après un rollback survenu après}
@@ -1654,9 +1656,9 @@ events:
   actor: gateway
   exogenous: false
   params: [peer, transaction_id, outcome]
-  instant: La gateway a reçu le résultat de l'écriture de restauration (succès ou erreur).
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-02 L3'
+  instant: La gateway a reçu le résultat de l'écriture de restauration (succès ou erreur). Découpage appel, effet, acquittement étendu à la restauration par le producteur ; le gate (AMB-02) ne le décide que pour la pose.
+  status: ouvert
+  open_question: Q-13
   clauses:
   - {clause: C-11.3-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1648, 1648], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure}
   - {clause: C-11.3-13, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1648, 1649], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: aussi son état en cas d'échec de `sync_peers`. Après un rollback survenu après}
@@ -1962,8 +1964,9 @@ events:
   actor: gateway
   exogenous: false
   params: [peer, cause, generation]
-  instant: La gateway a envoyé au backend l'écriture qui retire le PSK `ml_kem` du slot, pour la cause indiquée (`release`, vieillissement, échéance de durée ou de volume). Le plan de données est touché avant l'état logique.
-  status: défini par le texte
+  instant: 'La gateway a envoyé au backend l''écriture qui retire le PSK `ml_kem` du slot, pour la cause indiquée. Pour `release`, le texte écrit « plan de données d''abord, état ensuite » (§7.5 l. 1124) ; pour le vieillissement et l''échéance aucun ordre n''est écrit : l''ordre entre cet appel, l''effet réel et la mise à jour logique est ouvert (Q-13).'
+  status: ouvert
+  open_question: Q-13
   clauses:
   - {clause: C-07.5-26, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1124, 1125], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'respecte l''ordre « plan de données d''abord, état ensuite ». La réponse HTTP est'}
   - {clause: C-11.1-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1558, 1559], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'verrou, mais toute écriture backend est validée par un compare-and-swap sur la'}
@@ -1982,9 +1985,9 @@ events:
   actor: backend WireGuard gateway
   exogenous: true
   params: [peer, cause]
-  instant: Effet réel du retrait sur le plan de données ; peut précéder l'acquittement ou la mise à jour de l'état logique.
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-02 L2'
+  instant: Effet réel du retrait sur le plan de données ; peut précéder ou suivre l'acquittement ou la mise à jour de l'état logique, sauf pour `release` où le texte écrit « plan de données d'abord » (§7.5). Découpage appel, effet, acquittement étendu au retrait par le producteur.
+  status: ouvert
+  open_question: Q-13
   clauses:
   - {clause: C-07.5-26, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1124, 1125], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'respecte l''ordre « plan de données d''abord, état ensuite ». La réponse HTTP est'}
   - {clause: C-12.2-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1824, 1824], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '| `release` signé reçu dans WireGuard ([§7.5](#75-libération-signée-dans-le-tunnel)) |'}
@@ -2224,13 +2227,15 @@ events:
   actor: backend WireGuard gateway
   exogenous: true
   params: [peer, observed_by]
-  instant: Le pair n'est plus dans le plan de données de la gateway (retrait effectif, après la décision d'admission). Peut précéder ou suivre le passage du slot en `revoked`; l'intervalle entre les deux est porté par le modèle.
+  instant: Le pair n'est plus dans le plan de données de la gateway (retrait effectif, après la décision d'admission). Peut précéder ou suivre le passage du slot en `revoked`; l'intervalle entre les deux est porté par le modèle. Le préambule (C-P-101 à C-P-103) place le retrait du plan de données avant la découverte par le slot ; statut du préambule non tranché (AMB-99).
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-55 A deux niveaux'
   clauses:
   - {clause: C-11.1-34, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1563, 1564], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '1. `peer remove` incrémente la génération, passe en `revoked`, détruit candidat'}
   - {clause: C-P-101, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [162, 163], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'nouveau `network.toml` : l''orchestrateur retire le pair du plan de données et'}
   - {clause: C-11.1-35, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1563, 1565], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'et précédent, puis retire le pair. Aucun rollback antérieur ne peut le'}
+  - {clause: C-P-102, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [164, 166], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'que tiennent toutes ses transitions : chaque section qui agit sur un slot —'}
+  - {clause: C-P-103, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [166, 168], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'récupération — confronte d''abord ce slot à l''admission courante, et le'}
   external_sources: [gate.yaml contradictions CT-55 (deux niveaux d'abord)]
   obligations: [ETAT-07, VIE-04]
   consumer_lots: [TLA-08, TLA-02, RUST-04, TAM-09]
@@ -2245,7 +2250,7 @@ events:
   actor: gateway
   exogenous: false
   params: [peer, generation_before, generation_after, discarded]
-  instant: 'Le slot logique du pair passe à `revoked` : génération incrémentée (sauf débordement), candidat, précédent et réservations détruits, PSK statique retenu oublié, effacement du cache PSK dans la même étape sans point d''annulation. Terminal jusqu''à une nouvelle admission.'
+  instant: 'Le slot logique du pair passe à `revoked` : génération incrémentée (sauf débordement), candidat, précédent et réservations détruits, PSK statique retenu oublié, effacement du cache PSK dans la même étape sans point d''annulation. Terminal jusqu''à une nouvelle admission. Le préambule (amendement du 2026-10-19, C-P-102, C-P-103) écrit que le slot apprend le retrait à la section suivante ou au balayage de 10 s ; ce préambule a un statut non tranché (AMB-99, gate.yaml : aucune préséance ; CT-55, deux niveaux d''abord). D-17 ne porte que l''ordre non démontrable dans le Rust.'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-55 A deux niveaux'
   clauses:
@@ -2257,6 +2262,8 @@ events:
   - {clause: C-11.1-09, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1528, 1529], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'le précédent, les réservations et le PSK statique retenu en mémoire sont détruits,'}
   - {clause: C-P-104, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [168, 170], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'rien ne touche. Un pair qui n''est plus admis passe en `revoked` : génération'}
   - {clause: C-P-106, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [168, 174], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'jusqu''à une nouvelle admission de la clé, qui repart d''un slot vide sous une'}
+  - {clause: C-P-102, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [164, 166], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'que tiennent toutes ses transitions : chaque section qui agit sur un slot —'}
+  - {clause: C-P-103, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [166, 168], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'récupération — confronte d''abord ce slot à l''admission courante, et le'}
   obligations: [ETAT-07, ETAT-01, VIE-04]
   consumer_lots: [TLA-08, TLA-01, TLA-02, RUST-03, RUST-04]
   links:
@@ -2270,7 +2277,7 @@ events:
   actor: environnement
   exogenous: true
   params: [process, kind, instant]
-  instant: 'Un processus s''arrête : arrêt ordonné ou arrêt brutal (kill, crash). Les effets déjà accomplis (écriture backend, écriture de fichier) subsistent ; l''état volatil est perdu. Instant libre : aucune propriété ne peut s''appuyer sur un ordre imposé par Astra (CT-27).'
+  instant: 'Un processus s''arrête : arrêt ordonné ou arrêt brutal (kill, crash). Les effets déjà accomplis sur le plan de données subsistent, une écriture de fichier non synchronisée est conservée ou perdue (non déterministe) ; l''état volatil est perdu. Instant libre : aucune propriété ne peut s''appuyer sur un ordre imposé par Astra (CT-27).'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-27 A'
   clauses:
@@ -2323,9 +2330,9 @@ events:
 - id: ProcessStarted
   group: redemarrage
   actor: environnement
-  exogenous: false
+  exogenous: true
   params: [process, boot_id]
-  instant: 'Un processus démarre avec un nouveau `boot_id` : la gateway relit `network.toml`, resynchronise la table des pairs, charge son identité une fois ; Orion recharge son profil. Les challenges, slots, générations, transactions et caches anti-rejeu n''existent plus.'
+  instant: 'Un processus démarre avec un nouveau `boot_id` : la gateway relit `network.toml`, resynchronise la table des pairs, charge son identité une fois . Les challenges, slots, générations, transactions et caches anti-rejeu n''existent plus.'
   status: défini par le texte
   clauses:
   - {clause: C-12.5-02, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2122, 2123], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Un PSK négocié n'est jamais persisté. Un redémarrage de `heliosd` relit}
@@ -2778,6 +2785,42 @@ events:
   links:
     ambiguities: [AMB-04, AMB-18, AMB-19, AMB-92]
     questions: [Q-11]
+- id: SlotAdmissionReconciled
+  group: revocation
+  actor: gateway
+  exogenous: false
+  params: [peer, trigger_kind, admitted_now]
+  instant: Le slot est confronté à l'admission courante, soit par la section suivante qui agit sur lui (préparation, pose, confirmation, commit, rollback, `release`, récupération), soit par le balayage de récupération de 10 s ; un pair qui n'est plus admis passe alors en `revoked`. Texte du préambule (amendement du 2026-10-19), au statut non tranché (AMB-99, gate.yaml ; CT-55).
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : CT-55 A deux niveaux'
+  clauses:
+  - {clause: C-P-102, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [164, 166], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'que tiennent toutes ses transitions : chaque section qui agit sur un slot —'}
+  - {clause: C-P-103, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [166, 168], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'récupération — confronte d''abord ce slot à l''admission courante, et le'}
+  - {clause: C-P-104, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [168, 170], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'rien ne touche. Un pair qui n''est plus admis passe en `revoked` : génération'}
+  obligations: [ETAT-07, VIE-04]
+  consumer_lots: [TLA-08, TLA-02, TLA-10, RUST-04]
+  links:
+    ambiguities: [AMB-46, AMB-99]
+    conflicts: [CT-55]
+    rust_divergences: [D-17]
+    questions: [Q-07]
+  implementation_variant: 'D-17 : la gateway apprend le retrait à la section suivante ou au balayage de 10 s au plus (`settle_admission`) ; l''ordre « incrémente, `revoked`, puis retire » n''est pas démontrable par lecture.'
+- id: StaleOperationRefused
+  group: rollback
+  actor: gateway
+  exogenous: false
+  params: [peer, operation, generation_held, generation_current]
+  instant: Une opération backend devenue obsolète (génération ou propriétaire qui ne sont plus courants) est refusée par le compare-and-swap sur la génération réservée et ne touche plus le backend. Concerne aussi une pose ou une restauration périmée, pas seulement le rollback ou le `release`.
+  status: défini par le texte
+  clauses:
+  - {clause: C-11.1-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1558, 1559], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'verrou, mais toute écriture backend est validée par un compare-and-swap sur la'}
+  - {clause: C-11.1-32, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1559, 1559], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: génération réservée. Une opération devenue obsolète ne touche plus le backend.}
+  - {clause: C-11.1-46, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1577, 1578], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même}
+  obligations: [ETAT-01, ETAT-07]
+  consumer_lots: [TLA-01, TLA-02, TLA-08, RUST-04]
+  links:
+    rust_divergences: [D-08]
+  implementation_variant: 'D-08 : le Rust retrouve le propriétaire par l''identifiant dans le slot sans comparer la génération (AUD-08 gateway §9).'
 model_semantics_map:
 - old: PeerAdmitted
   action: conservé
@@ -2895,7 +2938,7 @@ linearization_points:
   atomicity_asserted: false
 - id: LIN-03
   subject: 'Révocation : transition en `revoked` et effacement du cache PSK « une seule étape sans point d''annulation intermédiaire », puis retrait du pair'
-  events: [PeerRemoveIssued, NetworkConfigReloaded, PeerRemovedFromDataPlane, SlotRevoked]
+  events: [PeerRemoveIssued, NetworkConfigReloaded, PeerRemovedFromDataPlane, SlotRevoked, SlotAdmissionReconciled]
   clauses:
   - {clause: C-11.1-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1535, 1536], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La transition de révocation et l'effacement du cache PSK runtime sont une seule}
   - {clause: C-11.1-15, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1536, 1537], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'étape sans point d''annulation intermédiaire : les verrous nécessaires sont'}
@@ -2904,6 +2947,8 @@ linearization_points:
   - {clause: C-P-100, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [160, 162], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'd''un pair — `peer remove`, API ou fichier — arrive à la gateway comme un'}
   - {clause: C-P-101, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [162, 163], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'nouveau `network.toml` : l''orchestrateur retire le pair du plan de données et'}
   - {clause: C-P-104, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [168, 170], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'rien ne touche. Un pair qui n''est plus admis passe en `revoked` : génération'}
+  - {clause: C-P-102, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [164, 166], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'que tiennent toutes ses transitions : chaque section qui agit sur un slot —'}
+  - {clause: C-P-103, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [166, 168], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'récupération — confronte d''abord ce slot à l''admission courante, et le'}
   rust_reading: 'AUD-08 gateway §2 T-10 et D-17 : `settle_admission` sous le verrou global et `static_psks.write` ; le retrait arrive comme `network.toml`, le slot l''apprend à la section suivante ou au balayage de 10 s ; l''ordre « incrémente, `revoked`, retire » n''est pas démontrable par lecture ; `install_peer_psk` refuse un pair absent (D-28).'
   rust_divergences: [D-17, D-28]
   conflicts: [CT-55]
@@ -2913,7 +2958,7 @@ linearization_points:
   atomicity_asserted: false
 - id: LIN-04
   subject: « Le même sérialiseur par clé WireGuard » pour toutes les opérations qui modifient le pair, avec compare-and-swap sur la génération réservée
-  events: [SlotReserved, ConfirmationAccepted, RollbackTriggered, ReleaseApplied, LifetimeDeadlineReached, AgingThresholdCrossed, NetworkConfigReloaded, SlotRevoked, ProcessStarted]
+  events: [SlotReserved, ConfirmationAccepted, RollbackTriggered, ReleaseApplied, LifetimeDeadlineReached, AgingThresholdCrossed, NetworkConfigReloaded, SlotRevoked, ProcessStarted, StaleOperationRefused]
   clauses:
   - {clause: C-11.1-29, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1554, 1557], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Toutes les opérations qui peuvent modifier le pair passent par **le même}
   - {clause: C-11.1-30, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1557, 1558], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: hot-reload et révocation. Une implémentation peut employer un acteur ou un}
@@ -3152,25 +3197,32 @@ vie08:
   - id: VIE-08-I
     name: rétablissement après intervention
     candidate: Après un échec de restauration, un geste d'exploitation (retrait du pair puis réadmission, ou redémarrage de la gateway) rend le pair de nouveau négociable, sous une nouvelle génération et sans propriétaire obsolète.
-    events: [PeerRemoveIssued, NetworkConfigReloaded, PeerRemovedFromDataPlane, SlotRevoked, PeerAdmitted, ProcessStopped, ProcessStarted, GatewaySlotsClearedAtStartup]
+    events: [PeerRemoveIssued, NetworkConfigReloaded, PeerRemovedFromDataPlane, SlotRevoked, PeerAdmitted, ProcessStopped, ProcessStarted, GatewaySlotsClearedAtStartup, SlotAdmissionReconciled]
     nature: atteignabilité sous intervention
     implementation_variant: 'D-26 : seuls un retrait du pair ou un redémarrage libèrent le pair ; le préambule le dit (C-P-107).'
   nominal_paths:
   - id: NP-1
-    name: première connexion `ml_kem`, de l'admission au commit
-    events: [EnrollmentInvitationIssued, OperatorAnchorPinned, EnrollmentRequestCreated, EnrollmentRequestChecked, InvitationMarkedConsumed, InvitationConsumeSyncReturned, CertificatesIssued, PeerAdmitted, EnrollmentDocumentIssued, EnrollmentDocumentImported, ChannelAuthenticatedAtGateway, TlsFingerprintResolved, ChallengeIssued, RequestSent, RequestChecksPassed, ChallengeConsumed, RequestAccepted, SlotReserved, CandidateDerivedAtGateway, ReferenceObservationRead, InstallCallIssued, InstallEffectApplied, InstallAcknowledged, ResponseSent, ResponseVerifiedByOrion, CandidateDerivedAtOrion, OrionInstallCallIssued, OrionProfileInstalled, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByOrion, ConfirmationSent, ConfirmationAccepted, HandshakeReadByGateway, HandshakeProofEvaluated, FloorSyncCallReturned, CommitSigned, SlotCommittedLogically, CommitSent, CommitVerifiedByOrion, OrionDeclaredUp]
+    name: première connexion `ml_kem`, de l'admission au commit (ensemble d'événements ; la lecture de référence n'est pas ordonnée par rapport à la dérivation)
+    events: [EnrollmentInvitationIssued, OperatorAnchorPinned, EnrollmentRequestCreated, EnrollmentRequestChecked, InvitationMarkedConsumed, InvitationConsumeSyncReturned, CertificatesIssued, PeerAdmitted, EnrollmentDocumentIssued, EnrollmentDocumentImported, ChannelAuthenticatedAtGateway, TlsFingerprintResolved, ChallengeIssued, RequestSent, RequestChecksPassed, ChallengeConsumed, ReferenceObservationRead, RequestAccepted, SlotReserved, CandidateDerivedAtGateway, InstallCallIssued, InstallEffectApplied, InstallAcknowledged, ResponseSent, ResponseVerifiedByOrion, CandidateDerivedAtOrion, OrionInstallCallIssued, OrionProfileInstalled, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByOrion, ConfirmationSent, ConfirmationAccepted, HandshakeReadByGateway, HandshakeProofEvaluated, FloorSyncCallReturned, CommitSigned, SlotCommittedLogically, CommitSent, CommitVerifiedByOrion, OrionDeclaredUp]
   - id: NP-2
     name: première connexion `static_psk` à plancher compatible (précondition nommée CT-19)
-    events: [StaticPskConfigured, FloorLoweredLocally, PeerAdmitted, ChallengeIssued, RequestAccepted, SlotReserved, CandidateDerivedAtGateway, InstallEffectApplied, CommitSigned, SlotCommittedLogically]
+    events: [StaticPskConfigured, FloorLoweredLocally, PeerAdmitted, ChallengeIssued, RequestAccepted, SlotReserved, CandidateDerivedAtGateway, ReferenceObservationRead, InstallCallIssued, InstallEffectApplied, InstallAcknowledged, CandidateDerivedAtOrion, OrionProfileInstalled, HandshakeCompleted, HandshakePublished, HandshakeReadByGateway, ConfirmationAccepted, HandshakeProofEvaluated, FloorSyncCallReturned, CommitSigned, SlotCommittedLogically]
   - id: NP-3
     name: renouvellement dans le tunnel, du déclencheur au commit
     events: [RenegotiationTriggered, TunnelConnectionClassified, SlotReserved, OrionPeerSessionReset, HandshakeCompleted, CommitSigned, SlotCommittedLogically, OrionPskExpired]
   - id: NP-4
     name: retrait par `release`
     events: [OrionDisconnectRequested, ReleaseRequestedByOrion, ReleaseReceivedByGateway, ReleaseApplied, SlotClearCallIssued, SlotClearEffectApplied, SlotClearedLogically]
-  - id: NP-5
-    name: retrait par vieillissement ou par échéance
-    events: [AgingThresholdCrossed, LifetimeDeadlineReached, SlotClearCallIssued, SlotClearedLogically, StaleHandshakeDetectedByOrion, RenegotiationTriggered]
   - id: NP-6
     name: révocation puis réadmission
     events: [PeerRemoveIssued, PeerRemovedFromDataPlane, SlotRevoked, PeerAdmitted]
+  - id: NP-5a
+    name: retrait par vieillissement du handshake (gateway), ensemble
+    events: [AgingThresholdCrossed, SlotClearCallIssued, SlotClearEffectApplied, SlotClearedLogically]
+  - id: NP-5b
+    name: retrait par échéance de durée ou de volume (gateway), ensemble
+    events: [LifetimeDeadlineReached, SlotClearCallIssued, SlotClearEffectApplied, SlotClearedLogically]
+  - id: NP-5c
+    name: réparation côté Orion par handshake vieilli, ensemble
+    events: [StaleHandshakeDetectedByOrion, RenegotiationTriggered]
+  nominal_paths_note: Les chemins sont des ensembles d'événements attendus pour la non-vacuité (atteignabilité), partiellement ordonnés par le contrat ; aucun ordre total n'est supposé. La liste est donnée dans l'ordre d'apparition indicatif, sauf ordre écrit et cité au contrat (§11.2, §13).

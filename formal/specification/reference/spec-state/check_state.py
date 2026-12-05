@@ -49,6 +49,47 @@ def git_lines(sha, path):
     return _git_cache[key]
 
 
+def gate_ids(gate):
+    """Identifiants de décisions présents dans gate.yaml, avec les lectures nommées."""
+    ids = {}
+    for c in gate['contradictions']:
+        ids[c['id']] = set(c.get('choice', []))
+    for a in gate['blocking_ambiguities']:
+        letters = set(a.get('permissive', [])) | set(a.get('variants', [])) | {a.get('target'), a.get('implementation')}
+        ids[a['id']] = {x for x in letters if x}
+    for a in gate['gate_ambiguities']:
+        ids[a['id']] = {a['retained']} | set(a.get('set_aside', []))
+    for m in gate['implicit']:
+        ids[m['id']] = set()
+    for g in gate['rust_divergences']:
+        for d in g['ids']:
+            ids[d] = set()
+    return ids
+
+
+def check_status_ref(owner, e, gids):
+    """Une lecture de travail (gate) exige une décision présente dans gate.yaml."""
+    ref = e.get('status_ref', '')
+    toks = re.findall(r'\b(?:CT|AMB|IMP|D)-\d{2}\b', ref)
+    valid = [t for t in toks if t in gids]
+    if not valid:
+        err(f"{owner}: status_ref sans décision présente dans gate.yaml ({ref!r})")
+        return
+    rest = re.sub(r'\b(?:CT|AMB|IMP|D|Q)-\d{2}\b', '', ref)
+    for t in valid:
+        letters = gids[t]
+        if not letters:
+            continue
+        if t.startswith('AMB'):
+            for n in re.findall(r'\bL(\d)\b', rest):
+                if 'L' + n not in letters:
+                    err(f"{owner}: lecture L{n} absente de la décision {t} de gate.yaml")
+        elif t.startswith('CT'):
+            for n in re.findall(r"\b([A-C])\b", rest):
+                if n not in letters:
+                    err(f"{owner}: option {n} absente de la décision {t} de gate.yaml")
+
+
 def check_citation(owner, c, index):
     for k in ('clause', 'file', 'lines', 'sha', 'quote'):
         if k not in c:
@@ -79,6 +120,7 @@ def main():
     doc = load(os.path.join(HERE, 'state.yaml'))
     events = load(os.path.join(ROOT, doc['events_file']))
     ev_ids = {e['id'] for e in events['events']}
+    lin_ids = {l['id'] for l in events['linearization_points']}
     index = {}
     for f in sorted(glob.glob(os.path.join(AUDIT, 'aud-01/clauses-*.yaml'))):
         for c in load(f)['clauses']:
@@ -97,6 +139,7 @@ def main():
     with open(os.path.join(ROOT, 'formal/governance/OPEN-QUESTIONS.md'), encoding='utf-8') as f:
         qs = set(re.findall(r'\|\s*(Q-\d{2})\s*\|', f.read()))
 
+    gids = gate_ids(gate)
     domains = {d['id'] for d in doc['domains']}
     persist = set(doc['persistence_values'])
     survive = set(doc['survival_values'])
@@ -109,6 +152,8 @@ def main():
             err(f'{i}: statut hors énumération {st}')
         if st == 'lecture de travail (gate)' and not e.get('status_ref'):
             err(f'{i}: lecture de travail sans référence de décision')
+        if st == 'lecture de travail (gate)':
+            check_status_ref(i, e, gids)
         if st == 'ouvert' and e.get('open_question') not in qs:
             err(f"{i}: statut ouvert sans question Q-xx valide ({e.get('open_question')})")
         if st == 'défini par le texte' and not e.get('clauses'):
@@ -181,17 +226,27 @@ def main():
         if i in tr_ids:
             err(f'transition dupliquée {i}')
         tr_ids.add(i)
-        for k in ('id', 'name', 'layer', 'from', 'to', 'triggers', 'guard', 'effect',
+        for k in ('id', 'name', 'layer', 'from', 'to', 'trigger', 'related_events', 'guard', 'effect',
                   'variables_written', 'status', 'clauses', 'obligations', 'consumer_lots', 'links'):
             if k not in t:
                 err(f'{i}: champ obligatoire absent {k}')
         if t.get('layer') not in layers:
             err(f"{i}: couche hors énumération {t.get('layer')}")
-        if not t.get('triggers'):
-            err(f'{i}: aucun événement déclencheur')
-        for e in t.get('triggers', []):
+        if 'triggers' in t:
+            err(f'{i}: champ triggers remplacé par trigger (un seul événement déclencheur)')
+        trg = t.get('trigger')
+        if not isinstance(trg, str) or trg not in ev_ids:
+            err(f'{i}: événement déclencheur absent ou inconnu {trg}')
+        for e in t.get('related_events', []):
             if e not in ev_ids:
-                err(f'{i}: événement déclencheur inconnu {e}')
+                err(f'{i}: événement lié inconnu {e}')
+            if e == trg:
+                err(f'{i}: événement lié identique au déclencheur')
+        for g in t.get('linearization_group', []):
+            if g not in lin_ids:
+                err(f'{i}: point de linéarisation inconnu {g}')
+        if t.get('related_events') and any(re.search(r'atomique', t.get(k, '')) and 'pas atomique' not in t.get(k, '') and 'non atomique' not in t.get(k, '') and "n'affirme" not in t.get(k, '') for k in ('guard', 'effect')) and not t.get('linearization_group'):
+            err(f"{i}: atomicité évoquée sans point de linéarisation LIN-xx")
         for v in t.get('variables_written', []):
             if v not in var_ids:
                 err(f'{i}: variable inconnue {v}')
@@ -393,16 +448,85 @@ def main():
         if d not in d_cited:
             err(f'écart {d} attendu sur une transition ou une variable')
 
+    # événements sans effet d'état : exactement ceux listés, avec motif
+    noeff = {x['event']: x for x in doc.get('events_without_state_effect', [])}
+    used_ev = set()
+    for v in doc['variables']:
+        used_ev |= set(v['writers'])
+    for t in doc['transitions']:
+        used_ev |= {t.get('trigger')} | set(t.get('related_events', []))
+    for e in sorted(ev_ids - used_ev):
+        if e not in noeff:
+            err(f'événement sans effet d\'état ni motif : {e}')
+    for e, x in noeff.items():
+        if e in used_ev:
+            err(f'événement listé sans effet d\'état mais utilisé : {e}')
+        if e not in ev_ids:
+            err(f'événement sans effet inconnu : {e}')
+        if not x.get('reason') or not x.get('category'):
+            err(f'{e}: motif ou catégorie absent')
+    # chaque variable est écrite par une transition ou citée
+    cited_vars = set()
+    for t in doc['transitions']:
+        cited_vars |= set(t['variables_written'])
+    for s_ in isd:
+        cited_vars |= set(s_.get('values', {}))
+    for c_ in ci:
+        cited_vars |= set(c_['variables'])
+    for tool in ('tamarin', 'tla', 'timed'):
+        cited_vars |= set(pj[tool]['may_abstract_vars']) | set(pj[tool]['must_keep_vars'])
+    for v in doc['variables']:
+        if v['id'] not in cited_vars:
+            err(f"variable sans transition ni usage : {v['id']}")
+        if not any(v['id'] in t['variables_written'] for t in doc['transitions']):
+            err(f"variable écrite par aucune transition : {v['id']}")
+    # transitions entrantes recalculées depuis « to »
+    for st, s_ in ss.items():
+        derived = sorted(t['id'] for t in doc['transitions']
+                         if 'gw.slot_state' in t['variables_written'] and re.search(r'(?<![\w])' + st + r'(?![\w])', t['to']))
+        if derived != sorted(s_.get('incoming_transitions', [])):
+            err(f"état {st}: transitions entrantes déclarées {sorted(s_.get('incoming_transitions', []))} différentes de celles dérivées de « to » {derived}")
+    # circularité : aucune garde ni description ne lie un handshake au candidat
+    pat = re.compile(r"prouve que|a nécessairement utilisé|fait avec le PSK candidat|utilise le candidat")
+    for e in doc['variables'] + doc['transitions']:
+        for k in ('description', 'guard', 'effect', 'survival_note'):
+            if k in e and pat.search(e[k]) and 'handshake' in (e['id'] + e.get('name', '') + e.get(k, '')).lower():
+                err(f"{e['id']}: {k} lie un handshake au candidat")
+    for v in doc['variables']:
+        if v['id'].endswith('handshake_log') and re.search(r'porte le PSK candidat|PSK du candidat', v['description']):
+            err(f"{v['id']}: le journal fantôme est décrit comme portant le PSK candidat")
+    # garde de l'admission : jamais la durabilité réelle (ENR-04, CT-21)
+    for t in doc['transitions']:
+        if t['id'] == 'TR-D08':
+            if 'InvitationConsumeDurable' in t.get('related_events', []):
+                err(f"{t['id']}: la durabilité réelle ne peut pas être un événement lié de l'admission")
+            if 'InvitationConsumeSyncReturned' not in t.get('related_events', []):
+                err(f"{t['id']}: la garde doit porter sur InvitationConsumeSyncReturned")
+    # concordance avec le .md
+    md = open(os.path.join(HERE, 'SPEC-STATE.md'), encoding='utf-8').read()
+    m = re.search(r'\*\*Chiffres\.\*\* (\d+) variables d.état dans (\d+) domaines, (\d+) transitions', md)
+    if not m:
+        err('SPEC-STATE.md : ligne « Chiffres » introuvable')
+    elif tuple(int(x) for x in m.groups()) != (len(doc['variables']), len(domains), len(doc['transitions'])):
+        err(f"SPEC-STATE.md : chiffres {m.groups()} différents du YAML")
+    for v in doc['variables']:
+        if f"`{v['id']}`" not in md:
+            err(f"SPEC-STATE.md : variable {v['id']} absente du document")
+    for t in doc['transitions']:
+        if f"| {t['id']} |" not in md:
+            err(f"SPEC-STATE.md : transition {t['id']} absente du document")
+
     # couverture des événements
     used = set()
     for e in doc['variables']:
         used |= set(e['writers'])
     for t in doc['transitions']:
-        used |= set(t['triggers'])
+        used |= {t.get('trigger')} | set(t.get('related_events', []))
     print(f"variables: {len(doc['variables'])} {dict(sorted({d: sum(1 for v in doc['variables'] if v['domain'] == d) for d in domains}.items()))}")
+    print(f"transitions with a linearization group: {sum(1 for t in doc['transitions'] if t.get('linearization_group'))}; related events: {sum(len(t['related_events']) for t in doc['transitions'])}")
     print(f"transitions: {len(doc['transitions'])} by layer {dict(sorted({l: sum(1 for t in doc['transitions'] if t['layer'] == l) for l in layers}.items()))}")
     print(f"slot states: {len(ss)} (contract {len(contract_states)}); initial states: {len(isd)}; imported guarantees: {len(ig)}")
-    print(f"events used by state: {len(used)} of {len(ev_ids)}")
+    print(f"events used by state: {len(used)} of {len(ev_ids)}; without state effect (justified): {len(noeff)}")
     print(f"candidate invariants: {len(ci)}; projection conditions: {len(pj.get('conditions', []))}")
     print(f"ambiguities addressed to SPEC-STATE: {len(addressed)}, cited: {sum(1 for a in addressed if a['id'] in cited)}, unhandled: {len(unhandled)}")
     print(f"citations: {sum(len(e['clauses']) for e in allitems)}")

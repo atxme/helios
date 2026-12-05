@@ -51,7 +51,7 @@ variables:
   persistence: volatile
   writers: [SlotReserved, SlotCommittedLogically, SlotRestoredLogically, SlotClearedLogically, SlotRevoked, GenerationCounterExhausted, ProcessStarted]
   survives: {restart: non, crash: non, hot_reload: oui}
-  survival_note: Remise à zéro par le redémarrage (la génération n'a pas besoin de survivre). Distincte de gen_client_cert, epoch_gateway_decision et epoch_ca.
+  survival_note: Remise à zéro par le redémarrage (la génération n'a pas besoin de survivre). Distincte de trust.gen_client_cert, trust.epoch_gateway_decision et trust.epoch_ca.
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-18 A'
   clauses:
@@ -90,10 +90,10 @@ variables:
   implementation_variant: 'D-08 : le rollback retrouve le propriétaire par l''identifiant dans le slot, sans comparer la génération.'
 - id: gw.preparing_phase
   domain: gateway_app
-  type: map peer -> {none, reserved, install_called, install_acked}
-  description: 'Sous-phase de `preparing` : réservation, appel de pose émis, pose acquittée. Le contrat dit « dès l''installation » ; le Rust entre en `preparing` à la réservation et distingue par `install_attempted`.'
+  type: map peer -> {none, reserved, install_called, install_acked, restore_called, restore_acked}
+  description: 'Sous-phase de `preparing` : réservation, appel de pose émis, pose acquittée, appel de restauration émis, restauration acquittée. Le contrat dit « dès l''installation » ; le Rust entre en `preparing` à la réservation et distingue par `install_attempted`.'
   persistence: volatile
-  writers: [SlotReserved, InstallCallIssued, InstallAcknowledged, SlotRestoredLogically, SlotCommittedLogically, SlotRevoked]
+  writers: [SlotReserved, InstallCallIssued, InstallAcknowledged, RestoreCallIssued, RestoreAcknowledged, SlotRestoredLogically, SlotCommittedLogically, SlotRevoked]
   survives: {restart: non, crash: non, hot_reload: oui}
   survival_note: Perdu au redémarrage.
   status: ouvert
@@ -258,7 +258,7 @@ variables:
     rust_divergences: [D-15]
     questions: [Q-06]
   implementation_variant: 'D-15 : base posée au premier instantané du récupérateur (cadence 10 s), pas au commit.'
-- id: gw.active_transactions
+- id: gw.preparing_transactions
   domain: gateway_app
   type: map transaction_id -> record
   description: 'Transactions actives de la gateway : enregistrement de la transaction en cours par pair (au plus une `preparing` par pair).'
@@ -366,7 +366,7 @@ variables:
   persistence: volatile
   writers: [FloorElevatedInMemory, FloorPersistFailed, RuntimeSecretsAdopted, PersistedFloorLoaded, PeerAdmitted]
   survives: {restart: conditionnel, crash: non, hot_reload: oui}
-  survival_note: Au redémarrage il redevient le plancher durable ; une baisse exige une édition locale puis un redémarrage.
+  survival_note: 'Variable volatile : la valeur est perdue au redémarrage puis relue du plancher durable (d''où « conditionnel » : la valeur retrouvée vient du durable, pas de la mémoire) ; une baisse exige une édition locale puis un redémarrage.'
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : AMB-30 L3'
   clauses:
@@ -496,7 +496,7 @@ variables:
 - id: orion.pose_reference
   domain: orion_app
   type: monotonic instant | none
-  description: Instant de référence de la preuve côté Orion (« depuis la pose »), pris sans lecture de valeur de handshake.
+  description: 'Référence de la preuve côté Orion (« depuis la pose ») : instant ou valeur brute (`reference_kind`, AMB-05 L3 et L4) ; le Rust prend un instant sans lire de valeur (D-34).'
   persistence: volatile
   writers: [OrionPoseReferenceTaken, ProcessStopped]
   survives: {restart: non, crash: non, hot_reload: sans objet}
@@ -752,8 +752,8 @@ variables:
   writers: [HandshakeStarted, HandshakeCompleted, HandshakePublished]
   survives: {restart: conditionnel, crash: conditionnel, hot_reload: oui}
   survival_note: 'Fantôme : n''existe pas dans le Rust ; sert à énoncer les contre-exemples.'
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-03 L1'
+  status: ouvert
+  open_question: Q-01
   clauses:
   - {clause: C-11.2-18, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1608, 1609], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Un handshake apparu après la pose a nécessairement utilisé le candidat :'}
   - {clause: C-11.2-21, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1611, 1612], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: signée autorise la transition ; l'observation locale prouve que le pair détient}
@@ -848,8 +848,8 @@ variables:
   writers: [HandshakePublished, OrionPeerSessionReset]
   survives: {restart: conditionnel, crash: conditionnel, hot_reload: sans objet}
   survival_note: Le dry-run met l'âge à 0 à `up` et `rekey_peer`.
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-05 L1'
+  status: ouvert
+  open_question: Q-01
   clauses:
   - {clause: C-13-86, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2325], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence}
   - {clause: C-13-87, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2325, 2326], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: d'observation WireGuard a progressé depuis la pose.}
@@ -869,8 +869,8 @@ variables:
   writers: [HandshakeStarted, HandshakeCompleted, HandshakePublished]
   survives: {restart: conditionnel, crash: conditionnel, hot_reload: sans objet}
   survival_note: Fantôme.
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-05 L1'
+  status: ouvert
+  open_question: Q-01
   clauses:
   - {clause: C-11.2-18, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1608, 1609], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Un handshake apparu après la pose a nécessairement utilisé le candidat :'}
   - {clause: C-13-04, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2199, 2201], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'D-->>H: nouvelle observation du même handshake'}
@@ -1189,7 +1189,7 @@ variables:
   links:
     ambiguities: [AMB-67, AMB-68]
     questions: [Q-07]
-- id: gen_client_cert
+- id: trust.gen_client_cert
   domain: trust
   type: map peer -> u64 (client_identity_generation)
   description: 'Sens 2 de « génération » (AUD-07 E-08) : génération cliente TLS/PQ admise, compteur persisté. Distinct de `gw.gen_peer_runtime`.'
@@ -1207,7 +1207,7 @@ variables:
   links:
     ambiguities: [AMB-67]
     questions: [Q-07]
-- id: epoch_gateway_decision
+- id: trust.epoch_gateway_decision
   domain: trust
   type: u64 (gateway_decision_epoch)
   description: 'Sens 3 de « génération » : époque de décision de la gateway (champ filaire = époque candidate) ; des trous sont possibles.'
@@ -1225,7 +1225,7 @@ variables:
   links:
     ambiguities: [AMB-67]
     questions: [Q-07]
-- id: epoch_ca
+- id: trust.epoch_ca
   domain: trust
   type: '{ca_pq_epoch, ca_tls_epoch}'
   description: 'Sens 4 de « génération » : époque de CA ; la génération cliente stockée porte `ca_tls_epoch` mais aucune époque CA-PQ (AUD-07 E-13).'
@@ -1244,7 +1244,7 @@ variables:
   links:
     ambiguities: [AMB-67, AMB-71]
     questions: [Q-07]
-- id: act_gateway_restart
+- id: trust.act_gateway_restart
   domain: trust
   type: bool per transition
   description: 'Sens 1 d''« activation » (AUD-07 E-09) : activation côté gateway par redémarrage de `heliosd` après `activation_at`, à instant libre.'
@@ -1264,7 +1264,7 @@ variables:
     ambiguities: [AMB-68]
     conflicts: [CT-27]
     questions: [Q-07]
-- id: act_orion_switch
+- id: trust.act_orion_switch
   domain: trust
   type: bool per transition
   description: 'Sens 2 d''« activation » : bascule locale d''Orion à `activation_at` sur son horloge.'
@@ -1282,7 +1282,7 @@ variables:
   links:
     ambiguities: [AMB-68]
     questions: [Q-07]
-- id: act_client_admission
+- id: trust.act_client_admission
   domain: trust
   type: bool per generation
   description: 'Sens 3 d''« activation » : la gateway admet la génération `next_committed` à partir de `activation_at` ; sans événement propre dans le texte (AMB-68 L1).'
@@ -1300,7 +1300,7 @@ variables:
   links:
     ambiguities: [AMB-68]
     questions: [Q-07]
-- id: act_ca_leafs
+- id: trust.act_ca_leafs
   domain: trust
   type: phase in {prepared, active, retired}
   description: 'Sens 4 d''« activation » : activation des feuilles sous la nouvelle CA par transition propre ; le commit qui rend la génération utilisable est un cinquième repère (`ClientGenerationCommitted`).'
@@ -1405,14 +1405,14 @@ variables:
     questions: [Q-03]
 generation_senses:
 - {sense: 1, name: compteur runtime du pair, variable: gw.gen_peer_runtime, aud07: E-08}
-- {sense: 2, name: génération cliente TLS/PQ admise, variable: gen_client_cert, aud07: E-08}
-- {sense: 3, name: époque de décision de la gateway, variable: epoch_gateway_decision, aud07: E-08}
-- {sense: 4, name: époque de CA, variable: epoch_ca, aud07: E-08}
+- {sense: 2, name: génération cliente TLS/PQ admise, variable: trust.gen_client_cert, aud07: E-08}
+- {sense: 3, name: époque de décision de la gateway, variable: trust.epoch_gateway_decision, aud07: E-08}
+- {sense: 4, name: époque de CA, variable: trust.epoch_ca, aud07: E-08}
 activation_senses:
-- {sense: 1, name: redémarrage de la gateway après activation_at, variable: act_gateway_restart, event: GatewayIdentityActivated}
-- {sense: 2, name: bascule locale d'Orion, variable: act_orion_switch, event: OrionGenerationSwitched}
-- {sense: 3, name: admission de la génération `next_committed` par la gateway, variable: act_client_admission, event: ClientGenerationAdmissionActivated}
-- {sense: 4, name: activation des feuilles sous la nouvelle CA, variable: act_ca_leafs, event: CaLeafsActivated}
+- {sense: 1, name: redémarrage de la gateway après activation_at, variable: trust.act_gateway_restart, event: GatewayIdentityActivated}
+- {sense: 2, name: bascule locale d'Orion, variable: trust.act_orion_switch, event: OrionGenerationSwitched}
+- {sense: 3, name: admission de la génération `next_committed` par la gateway, variable: trust.act_client_admission, event: ClientGenerationAdmissionActivated}
+- {sense: 4, name: activation des feuilles sous la nouvelle CA, variable: trust.act_ca_leafs, event: CaLeafsActivated}
 - {sense: 5, name: 'commit rendant la génération utilisable (repère, AMB-68)', variable: trust.client_cert_state, event: ClientGenerationCommitted}
 slot_states:
 - state: empty
@@ -1459,7 +1459,7 @@ slot_states:
 initial_states:
 - id: IS-1
   name: bootstrap et enrôlement
-  description: 'Aucun pair admis, aucune invitation, domaine de confiance de la gateway non initialisé. Une propriété d''enrôlement part de cet état (MODEL-SEMANTICS : « compatible avec le bootstrap »).'
+  description: 'Aucun pair admis, aucune invitation, domaine de confiance de la gateway non initialisé. Une propriété d''enrôlement part de cet état (MODEL-SEMANTICS : « compatible avec le bootstrap »). HYP-10 est une précondition nommée sans garantie importée : elle n''est produite par aucun lot et reste une hypothèse (SPEC-HYPOTHESES).'
   values: {gw.slot_state: aucun pair, durable.network_config: aucun pair admis, durable.invitation_registry_visible: vide, durable.invitation_registry_durable: vide, durable.admission_registry: vide, durable.retired_keys: 'vide (lieu inconnu, Q-19)', trust.gateway_served_identity: absente avant `init-trust-domain`, trust.orion_anchor: aucune (aucune CA n'est fiable avant la confirmation hors bande), orion.pending_enrollment: aucune, adv.knowledge: 'selon le scénario ; profil ADV-IMP-04 proposé, non admis'}
   imported_guarantees: []
   named_preconditions: ['HYP-10 : la confirmation hors bande honnête identifie l''ancre attendue (le protocole doit encore l''exiger au bon moment : ENR-01)']
@@ -1499,7 +1499,7 @@ initial_states:
 - id: IS-3
   name: pair `static_psk` à plancher abaissé
   description: 'Précondition nommée : le plancher du pair a été abaissé localement hors protocole (FloorLoweredLocally suivi d''un redémarrage) et un PSK statique est configuré des deux côtés. Le contrat ne dit pas comment un pair `static_psk` est admis (CT-19 option A, Q-12).'
-  values: {durable.floor_persisted: static_psk (abaissé localement), gw.floor_runtime: static_psk, gw.slot_state: 'configured_static (texte) ou empty (Rust, D-20)', gw.static_psk_cache: PSK statique du pair, wg_gw.effective_psk: PSK statique, wg_orion.effective_psk: PSK statique, orion.profile_floor: 'static_psk : configuration Orion posée hors de l''import signé v5, qui refuse tout mode autre que `ml_kem` (AUD-08 orion §6)', orion.receipt: none (jamais stocké en static_psk), orion.tunnel_state: Down}
+  values: {durable.floor_persisted: static_psk (abaissé localement), gw.floor_runtime: static_psk, gw.slot_state: 'configured_static (texte) ou empty (Rust, D-20)', gw.static_psk_cache: PSK statique du pair, wg_gw.effective_psk: PSK statique, wg_orion.effective_psk: PSK statique, orion.profile_floor: 'static_psk : précondition nommée non établie. Aucune source lue ne montre comment Orion obtient ce mode : le seul import de profil Helios lu (document signé v5) refuse tout mode autre que `ml_kem` (AUD-08 orion §6) ; le contrat dit seulement que `static_psk` reste un mode v5 explicite (§19)', orion.receipt: none (jamais stocké en static_psk), orion.tunnel_state: Down}
   imported_guarantees:
   - id: IG-04
     statement: 'Précondition CT-19 option A : l''abaissement local du plancher est un geste d''exploitation hors protocole ; la part admission du mode `static_psk` reste ouverte'
@@ -1511,7 +1511,7 @@ initial_states:
     producer: [TAM-08, TLA-06]
     obligations: [CLE-03, ETAT-09]
     status: à instruire
-  named_preconditions: [FloorLoweredLocally puis ProcessStarted avant le début, StaticPskConfigured des deux côtés]
+  named_preconditions: [FloorLoweredLocally puis ProcessStarted avant le début, StaticPskConfigured des deux côtés, 'Côté Orion : configuration `static_psk` du profil, précondition nommée NON établie (aucune source lue ne la rend atteignable ; Q-12, non-vacuité B01)']
   clauses:
   - {clause: C-19-20, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2805, 2806], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Le mode `static_psk` reste un mode v5 explicite pour les}
   - {clause: C-19-21, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2805, 2807], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'déploiements qui possèdent déjà ce secret hors bande, mais aucune admission'}
@@ -1521,7 +1521,7 @@ initial_states:
 - id: IS-4
   name: après redémarrage de la gateway
   description: Slots vidés, générations à zéro, transactions et caches perdus, plancher runtime relu du plancher durable ; Orion n'a pas redémarré et conserve son PSK et son reçu ; le tunnel porte encore ses clés de transport.
-  values: {gw.slot_state: empty ou configured_static, gw.gen_peer_runtime: '0', gw.active_transactions: vide, gw.replay_cache: vide, gw.connection_challenge: 'vide, nouveau boot_id', gw.floor_runtime: = durable.floor_persisted (valeur d'avant la panne selon la durabilité), wg_gw.effective_psk: 'deux cas : PSK du noyau écrasé par la configuration, ou conservé (IMP-12, IMP-32)', wg_gw.transport_session: survit jusqu'au rekey suivant, orion.receipt: conservé (Orion non redémarré), orion.candidate_psk: conservé jusqu'à renégociation, orion.tunnel_state: Up (affiché) jusqu'au handshake vieilli de 150 s}
+  values: {gw.slot_state: empty ou configured_static, gw.gen_peer_runtime: '0', gw.preparing_transactions: vide, gw.replay_cache: vide, gw.connection_challenge: 'vide, nouveau boot_id', gw.floor_runtime: = durable.floor_persisted (valeur d'avant la panne selon la durabilité), wg_gw.effective_psk: 'deux cas : PSK du noyau écrasé par la configuration, ou conservé (IMP-12, IMP-32)', wg_gw.transport_session: survit jusqu'au rekey suivant, orion.receipt: conservé (Orion non redémarré), orion.candidate_psk: conservé jusqu'à renégociation, orion.tunnel_state: Up (affiché) jusqu'au handshake vieilli de 150 s}
   imported_guarantees:
   - id: IG-06
     statement: Le plancher durable relu est celui écrit avant la signature du dernier commit (ETAT-04) sous HYP-05 ; une restauration d'instantané est hors garantie
@@ -1542,7 +1542,7 @@ initial_states:
   scenarios: ['MEN-18, MEN-30', MEN-26]
 - id: IS-5
   name: pair `committed` avant renouvellement
-  description: Slot `committed` pour la transaction T0, reçu côté Orion, plan de données des deux côtés portant le PSK de T0, handshake récent. Un modèle de renouvellement part d'ici.
+  description: 'Slot `committed` pour la transaction T0, reçu côté Orion, plan de données des deux côtés portant le PSK de T0, handshake récent. Un modèle de renouvellement part d''ici. Un modèle qui vérifie ETAT-03, ETAT-04 ou ETAT-06 ne part pas d''IS-5 : ces obligations sont importées ici (IG-08), pas vérifiées.'
   values: {gw.slot_state: committed, gw.slot_owner_tx: T0, wg_gw.effective_psk: PSK(T0), wg_orion.effective_psk: PSK(T0), orion.receipt: T0, orion.tunnel_state: Up, durable.floor_persisted: ml_kem, gw.lifetime_start: instant de pose ou de commit selon la lecture (Q-06)}
   imported_guarantees:
   - id: IG-08
@@ -1563,7 +1563,8 @@ transitions:
   layer: logique
   from: (aucun)
   to: empty, génération 0
-  triggers: [GatewaySlotsClearedAtStartup, ProcessStarted]
+  trigger: GatewaySlotsClearedAtStartup
+  related_events: [ProcessStarted]
   guard: Premier accès au pair ou démarrage du processus ; aucun PSK statique configuré pour ce pair (sinon TR-S00b).
   effect: Slot `empty`, génération 0, aucun propriétaire, aucune donnée de restauration, aucune transaction, repos vide.
   variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.rest_until]
@@ -1581,7 +1582,8 @@ transitions:
   layer: logique
   from: (aucun)
   to: configured_static, génération 0
-  triggers: [GatewaySlotsClearedAtStartup, StaticPskConfigured]
+  trigger: GatewaySlotsClearedAtStartup
+  related_events: [StaticPskConfigured]
   guard: Un PSK statique est configuré pour le pair dans `network.toml`.
   effect: Slot `configured_static` sans propriétaire transactionnel ; cache `static_psks` reconstruit. Le texte lit un état de configuration ; le Rust donne `empty` jusqu'au premier commit statique.
   variables_written: [gw.slot_state, gw.static_psk_cache, gw.gen_peer_runtime]
@@ -1605,11 +1607,14 @@ transitions:
   layer: logique
   from: empty | configured_static | committed
   to: preparing (réservé), génération + 1
-  triggers: [RequestAccepted, SlotReserved, TransactionIdRecorded]
+  trigger: RequestAccepted
+  related_events: [SlotReserved, TransactionIdRecorded, ChallengeConsumed]
   guard: Aucune transaction `preparing` pour le pair, repos écoulé, mode et PSK courants relus sous le sérialiseur, mode demandé au moins égal au plancher, identifiant absent du cache, génération non épuisée, slot non `revoked`.
   effect: Génération incrémentée avant toute mutation, transaction candidate réservée, état précédent et PSK précédent conservés (`restore_data`), enregistrement anti-rejeu, observation de référence à lire ensuite. Les attentes de verrous précèdent la prise de propriété.
-  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.active_transactions, gw.replay_cache]
-  status: défini par le texte
+  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.preparing_transactions, gw.replay_cache]
+  status: ouvert
+  open_question: Q-05
+  linearization_group: [LIN-01, LIN-02]
   aud08_transition: T-01
   clauses:
   - {clause: C-11.1-02, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1521, 1522], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Chaque pair possède une génération runtime `u64`, incrémentée avant toute'}
@@ -1631,7 +1636,8 @@ transitions:
   layer: logique
   from: tout état non `revoked` à génération maximale
   to: inchangé, erreur ferme
-  triggers: [GenerationCounterExhausted, RequestRejected]
+  trigger: GenerationCounterExhausted
+  related_events: [RequestRejected]
   guard: Le compteur est à sa valeur maximale.
   effect: Aucune réservation ; le pair devient un état puits jusqu'au redémarrage (lecture A de CT-18) ; la révocation reste possible (TR-S13).
   variables_written: [gw.gen_peer_runtime]
@@ -1646,20 +1652,44 @@ transitions:
   links:
     ambiguities: [AMB-32]
     conflicts: [CT-18]
-- id: TR-S02
-  name: appel de pose
+- id: TR-S02a
+  name: lecture de référence
   layer: logique
   from: preparing (réservé)
   to: preparing (appel émis)
-  triggers: [ReferenceObservationRead, InstallCallIssued]
-  guard: 'Slot encore `preparing` avec la même génération et la même transaction ; observation de référence lue (lecture de travail : au plus tôt).'
-  effect: '`install_attempted` vrai : le repos de 10 s sera dû si un rollback suit, même si l''effet n''a pas atteint le plan de données (D-30). Aucun effet backend n''est supposé ici.'
-  variables_written: [gw.preparing_phase, gw.reference_observation]
+  trigger: ReferenceObservationRead
+  related_events: []
+  guard: 'Slot encore `preparing` (même génération et même transaction) ; lecture de la valeur de handshake du backend (lecture de travail : au plus tôt, avant dérivation et signature).'
+  effect: '`gw.reference_observation` mémorise la valeur brute lue. Aucun effet backend ; aucun ordre avec l''appel de pose n''est supposé (intervalle D-03).'
+  variables_written: [gw.reference_observation]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-02 L1'
   aud08_transition: T-02
   clauses:
   - {clause: C-13-63, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2288, 2289], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Immédiatement avant la mutation, Helios mémorise l''observation de handshake du'}
+  - {clause: C-11.2-13, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1601, 1602], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: mémorise la valeur brute du dernier handshake avant la pose et le watcher lui}
+  - {clause: C-11.1-23, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1547, 1547], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '| `preparing` | `generation`, transaction candidate, état précédent, observation'}
+  obligations: [ETAT-02, ETAT-03, ETAT-05]
+  consumer_lots: [TLA-03, TLA-05, CMP-05]
+  links:
+    ambiguities: [AMB-02]
+    rust_divergences: [D-03, D-30]
+    questions: [Q-01]
+  implementation_variant: 'D-03 : la référence est lue avant la dérivation ; le backend porte l''ancien PSK entre la lecture et l''effet réel.'
+- id: TR-S02b
+  name: appel de pose
+  layer: logique
+  from: preparing (réservé)
+  to: preparing (appel émis)
+  trigger: InstallCallIssued
+  related_events: []
+  guard: Slot encore `preparing` avec la même génération et la même transaction.
+  effect: '`install_attempted` vrai : le repos de 10 s sera dû si un rollback suit, même si l''effet n''a pas atteint le plan de données (D-30). Aucun effet backend n''est supposé ici.'
+  variables_written: [gw.preparing_phase]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : gate AMB-02 L1'
+  aud08_transition: T-02
+  clauses:
   - {clause: C-13-64, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2289, 2290], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: backend dans l'état `preparing`. Il envoie ensuite une `InstallPskRequest` au}
   - {clause: C-11.1-26, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1550, 1551], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '`preparing` remplace l''ancien nom `active`. Dès l''installation, le candidat est'}
   - {clause: C-11.1-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1558, 1559], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'verrou, mais toute écriture backend est validée par un compare-and-swap sur la'}
@@ -1675,10 +1705,11 @@ transitions:
   layer: acquittement
   from: preparing (appel émis)
   to: preparing (pose acquittée)
-  triggers: [InstallAcknowledged]
+  trigger: InstallAcknowledged
+  related_events: []
   guard: Le résultat de l'opération est `succès` ; une erreur mène à un refus `internal` et à un rollback (TR-S05).
-  effect: Enregistrement de la transaction dans `active`. L'acquittement ne prouve pas l'effet réel (TR-W01), qui peut le précéder ou, après annulation, le suivre.
-  variables_written: [gw.preparing_phase, gw.active_transactions]
+  effect: Enregistrement de la transaction dans `gw.preparing_transactions` (`active` dans le Rust ; le contrat renomme `active` en `preparing`). L'acquittement ne prouve pas l'effet réel (TR-W01), qui peut le précéder ou, après annulation, le suivre.
+  variables_written: [gw.preparing_phase, gw.preparing_transactions]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-02 L3'
   aud08_transition: T-03
@@ -1697,7 +1728,8 @@ transitions:
   layer: logique
   from: preparing (pose acquittée)
   to: preparing, commit signé
-  triggers: [ConfirmationAccepted, HandshakeProofEvaluated, FloorSyncCallReturned, CommitSigned]
+  trigger: CommitSigned
+  related_events: [ConfirmationAccepted, HandshakeProofEvaluated, FloorSyncCallReturned]
   guard: Même génération et même transaction ; confirmation valide (challenge, transaction, signature) ; preuve de handshake évaluée comme progressée (contrat d'observation retenu) ; plancher élevé puis écriture synchronisée avec succès (appel de synchronisation rendu en succès).
   effect: '`gw.commit_signed` reçoit la transaction : point de non-retour. Aucun rollback après cet instant (ETAT-06). L''événement ne dit rien de la livraison. Une garde de sûreté candidate : aucune signature sans plancher durable (ETAT-04) et sans preuve évaluée, à vérifier, pas à poser.'
   variables_written: [gw.commit_signed]
@@ -1722,7 +1754,8 @@ transitions:
   layer: logique
   from: preparing, commit signé
   to: preparing, restore_data détruite
-  triggers: [RestorationDataDestroyed]
+  trigger: RestorationDataDestroyed
+  related_events: []
   guard: '`gw.commit_signed` contient la transaction.'
   effect: 'Slot précédent et PSK précédent effacés. Le texte dit aussi « au moment où le commit est signé » : les deux lectures (AMB-28) sont deux instants d''un même ordre.'
   variables_written: [gw.restore_data]
@@ -1741,12 +1774,14 @@ transitions:
   layer: logique
   from: preparing, commit signé
   to: committed (ml_kem) | configured_static (static_psk)
-  triggers: [SlotCommittedLogically, LifetimeClockStarted, DeferredRemovalCancelledByCommit]
+  trigger: SlotCommittedLogically
+  related_events: [LifetimeClockStarted, DeferredRemovalCancelledByCommit]
   guard: Slot encore `preparing` avec la même génération et la même transaction ; commit signé.
   effect: 'Propriétaire définitif et instant de pose enregistrés (`committed`) ; en `static_psk`, retour à `configured_static` sans propriétaire ; plancher runtime élevé ; échéance et récupération mémorisées annulées ; mesure des 24 h et base d''octets démarrées. Génération : inchangée (texte, étape 6) ou incrémentée (Rust).'
-  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.active_transactions, gw.lifetime_start, gw.bytes_baseline, gw.deferred_removal]
+  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.preparing_transactions, gw.lifetime_start, gw.bytes_baseline, gw.deferred_removal]
   status: ouvert
   open_question: Q-13
+  linearization_group: [LIN-09]
   aud08_transition: T-04
   clauses:
   - {clause: C-11.2-09, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1596, 1597], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: en `committed` pour `ml_kem` ou `configured_static` pour `static_psk` ;}
@@ -1766,12 +1801,14 @@ transitions:
   layer: logique
   from: preparing (non signé)
   to: état précédent (empty | configured_static | committed), génération + 1
-  triggers: [RollbackTriggered, RestoreAcknowledged, SlotRestoredLogically, RestPeriodStarted, DeferredRemovalAppliedAfterRollback]
-  guard: 'Slot encore `preparing` avec la même génération et la même transaction, `commit_signed` absent, cause avant la signature (liste du §11.3 ; causes hors liste : divergence rapportée) ; restauration backend acquittée en succès.'
-  effect: Slot restauré (réinstalle le PSK précédent ou vide), candidat détruit, repos de 10 s armé si la pose avait commencé, échéance différée appliquée à l'état restauré, génération incrémentée.
-  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.active_transactions, gw.rest_until, gw.deferred_removal, gw.cleanup_responsibility]
+  trigger: SlotRestoredLogically
+  related_events: [RollbackTriggered, RestPeriodStarted, DeferredRemovalAppliedAfterRollback, CommitSignatureFailed]
+  guard: 'Slot encore `preparing` avec la même génération et la même transaction, `commit_signed` absent, cause avant la signature (liste du §11.3 ; causes hors liste : divergence rapportée).'
+  effect: Slot restauré (réinstalle le PSK précédent ou vide), candidat détruit, repos de 10 s armé si la pose avait commencé, échéance différée appliquée à l'état restauré, génération incrémentée. L'ordre entre l'acquittement de la restauration backend et cette mise à jour logique n'est pas écrit (Q-13).
+  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.preparing_transactions, gw.rest_until, gw.deferred_removal, gw.cleanup_responsibility]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-12 deux propriétés'
+  linearization_group: [LIN-10]
   aud08_transition: T-05
   clauses:
   - {clause: C-11.3-01, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1636, 1637], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Helios restaure le slot précédent si, et seulement si, l''un de ces événements'}
@@ -1787,16 +1824,63 @@ transitions:
     conflicts: [CT-12]
     rust_divergences: [D-19, D-24, D-27, D-30]
     questions: [Q-13]
-  implementation_variant: 'D-19 : la restauration est écrite même sans pose commencée ; D-24 : causes hors liste ; D-27 : génération incrémentée après l''écriture backend ; D-30 : repos dû dès `install_attempted`.'
+  implementation_variant: 'D-19 : la restauration est écrite même sans pose commencée ; D-24 : causes hors liste ; D-27 : génération incrémentée après l''écriture backend ; D-30 : repos dû dès `install_attempted`. Le Rust acquitte la restauration backend avant de mettre à jour l''état logique (D-26, D-27) ; ordre en variante « implémentation », non normatif.'
+- id: TR-S05a
+  name: appel de restauration
+  layer: logique
+  from: preparing (non signé), rollback déclenché
+  to: preparing (restauration appelée)
+  trigger: RestoreCallIssued
+  related_events: []
+  guard: Rollback déclenché pour une cause avant la signature ; slot encore `preparing` avec la même génération et la même transaction.
+  effect: '`gw.preparing_phase` passe à `restore_called` ; l''écriture de restauration est envoyée au backend. Aucun ordre avec l''effet réel ni l''acquittement n''est supposé.'
+  variables_written: [gw.preparing_phase]
+  status: ouvert
+  open_question: Q-13
+  clauses:
+  - {clause: C-11.3-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1648, 1648], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure}
+  - {clause: C-11.1-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1558, 1559], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'verrou, mais toute écriture backend est validée par un compare-and-swap sur la'}
+  obligations: [ETAT-05, ETAT-01, VIE-08]
+  consumer_lots: [TLA-05, TLA-01, RUST-04]
+  links:
+    ambiguities: [AMB-27, AMB-07]
+    conflicts: [CT-12]
+    rust_divergences: [D-19, D-27]
+    questions: [Q-13]
+  implementation_variant: 'D-19 : la restauration est écrite même si la pose n''a pas commencé ; D-27 : le Rust acquitte puis incrémente la génération.'
+- id: TR-S05b
+  name: acquittement de la restauration
+  layer: acquittement
+  from: preparing (restauration appelée)
+  to: preparing (restauration acquittée)
+  trigger: RestoreAcknowledged
+  related_events: []
+  guard: Résultat de l'écriture de restauration reçu en succès ; un échec ou une interruption mène à TR-S07.
+  effect: '`gw.preparing_phase` passe à `restore_acked`. L''acquittement ne prouve pas l''effet réel (TR-W03) ; son ordre avec la mise à jour logique de TR-S05 n''est pas écrit (Q-13).'
+  variables_written: [gw.preparing_phase]
+  status: ouvert
+  open_question: Q-13
+  clauses:
+  - {clause: C-11.3-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1648, 1648], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure}
+  - {clause: C-11.1-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1558, 1559], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'verrou, mais toute écriture backend est validée par un compare-and-swap sur la'}
+  obligations: [ETAT-05, ETAT-01, VIE-08]
+  consumer_lots: [TLA-05, TLA-01, RUST-04]
+  links:
+    ambiguities: [AMB-27, AMB-07]
+    conflicts: [CT-12]
+    rust_divergences: [D-26]
+    questions: [Q-13]
+  implementation_variant: 'D-26 : après un échec de restauration, `roll_back` désarme quand même la garde et rien ne reprend.'
 - id: TR-S06
   name: rollback périmé (no-op)
   layer: logique
   from: tout état autre que (preparing, même génération, même transaction)
   to: inchangé
-  triggers: [RollbackSkippedStale]
+  trigger: RollbackSkippedStale
+  related_events: []
   guard: Le slot n'est plus `preparing` pour cette transaction à cette génération.
-  effect: Aucune écriture backend ; seul l'enregistrement `active` de la transaction peut être retiré.
-  variables_written: [gw.active_transactions]
+  effect: Aucune écriture backend ; seul l'enregistrement de la transaction (`active` dans le Rust) peut être retiré.
+  variables_written: [gw.preparing_transactions]
   status: défini par le texte
   aud08_transition: T-06
   clauses:
@@ -1813,7 +1897,8 @@ transitions:
   layer: logique
   from: preparing (non signé), restauration demandée
   to: preparing, responsabilité de nettoyage conservée
-  triggers: [RestoreFailed, BackendSyncPeersFailed, TransactionTaskCancelled]
+  trigger: RestoreFailed
+  related_events: [BackendSyncPeersFailed, TransactionTaskCancelled]
   guard: L'écriture de restauration échoue, est interrompue, ou la génération est épuisée.
   effect: Le slot reste `preparing`, le pair réservé (fail-closed) ; aucun commit, aucune pose ; aucune reprise automatique dans le Rust ; seuls un retrait du pair (TR-S13) ou un redémarrage (TR-S15) libèrent. Le contrat est muet.
   variables_written: [gw.cleanup_responsibility, gw.preparing_phase]
@@ -1838,11 +1923,13 @@ transitions:
   layer: logique
   from: committed (propriétaire nommé)
   to: empty, génération + 1
-  triggers: [ReleaseApplied, SlotClearCallIssued, SlotClearedLogically]
+  trigger: ReleaseApplied
+  related_events: [SlotClearCallIssued, SlotClearedLogically]
   guard: Le `release` nomme exactement le propriétaire `committed` courant ; signature et pair source vérifiés dans l'ordre ; sérialiseur pris.
   effect: Plan de données d'abord (TR-W04), état logique ensuite ; PSK effacé ; génération incrémentée.
   variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.lifetime_start, gw.bytes_baseline]
   status: défini par le texte
+  linearization_group: [LIN-13]
   aud08_transition: T-08
   clauses:
   - {clause: C-07.5-22, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1116, 1117], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'identifiant est le propriétaire `committed` courant. Un identifiant ancien, un'}
@@ -1862,7 +1949,8 @@ transitions:
   layer: logique
   from: empty | configured_static | preparing | revoked | committed (autre propriétaire)
   to: inchangé
-  triggers: [ReleaseNoOp, ReleaseResponded]
+  trigger: ReleaseNoOp
+  related_events: [ReleaseResponded]
   guard: Identifiant ancien ou autre, slot vide, `configured_static`, `revoked` ou `preparing`.
   effect: Aucune écriture backend ; réponse publique uniforme.
   variables_written: []
@@ -1882,7 +1970,8 @@ transitions:
   layer: logique
   from: committed
   to: empty, génération + 1
-  triggers: [AgingThresholdCrossed, SlotClearCallIssued, SlotClearedLogically]
+  trigger: AgingThresholdCrossed
+  related_events: [SlotClearCallIssued, SlotClearedLogically]
   guard: Aucun handshake réussi depuis 300 s au plus tôt depuis le commit, à l'instantané du balayage de 10 s ; slot non `preparing`.
   effect: Slot vidé et PSK zéroïsé ; pair, âge constaté et cause journalisés.
   variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.lifetime_start, gw.bytes_baseline]
@@ -1906,7 +1995,8 @@ transitions:
   layer: logique
   from: committed
   to: empty, génération + 1
-  triggers: [LifetimeDeadlineReached, SlotClearCallIssued, SlotClearedLogically]
+  trigger: LifetimeDeadlineReached
+  related_events: [SlotClearCallIssued, SlotClearedLogically]
   guard: 100 % de la durée de vie (24 h) ou du plafond (100 Gio) ; jamais pour un candidat `preparing`.
   effect: Slot vidé et PSK effacé ; cause (durée ou volume) journalisée. Côté Orion le PSK devrait être zéroïsé (TR-A10).
   variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.lifetime_start, gw.bytes_baseline]
@@ -1931,7 +2021,8 @@ transitions:
   layer: logique
   from: preparing
   to: preparing, deferred_removal posé
-  triggers: [RemovalDeferredDuringPreparing]
+  trigger: RemovalDeferredDuringPreparing
+  related_events: []
   guard: Seuil constaté pendant `preparing`.
   effect: L'événement est mémorisé ; il est annulé par un commit (TR-S04) ou appliqué après un rollback (TR-S05).
   variables_written: [gw.deferred_removal]
@@ -1952,12 +2043,14 @@ transitions:
   layer: logique
   from: tout état
   to: revoked, génération + 1 (sauf débordement)
-  triggers: [PeerRemoveIssued, NetworkConfigReloaded, SlotRevoked, GenerationCounterExhausted]
+  trigger: SlotRevoked
+  related_events: [PeerRemoveIssued, NetworkConfigReloaded, GenerationCounterExhausted, SlotAdmissionReconciled]
   guard: Le pair n'est plus admis ; sérialiseur pris ; verrous acquis avant la mutation.
   effect: 'Génération incrémentée, candidat, précédent, réservations et PSK statique retenu détruits, effacement du cache PSK dans la même étape sans point d''annulation. Aucun rollback, confirmation ou `release` antérieur ne peut recréer le pair. À l''épuisement du compteur : `revoked` terminal, valeur maximale conservée, erreur ferme rapportée.'
-  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.active_transactions, gw.static_psk_cache, gw.deferred_removal, gw.cleanup_responsibility, gw.reference_observation]
+  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.preparing_transactions, gw.static_psk_cache, gw.deferred_removal, gw.cleanup_responsibility, gw.reference_observation]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-55 A deux niveaux'
+  linearization_group: [LIN-03]
   aud08_transition: T-10
   clauses:
   - {clause: C-11.1-34, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1563, 1564], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '1. `peer remove` incrémente la génération, passe en `revoked`, détruit candidat'}
@@ -1982,7 +2075,8 @@ transitions:
   layer: logique
   from: revoked
   to: empty, génération + 1
-  triggers: [PeerAdmitted]
+  trigger: PeerAdmitted
+  related_events: []
   guard: Nouvelle admission locale de la clé ; invitation avec `allow_readmission = true` pour une clé retirée ; baseline de l'ancienne admission jamais réutilisée.
   effect: Slot vide sous une nouvelle génération ; un compteur épuisé n'est jamais réutilisé.
   variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx]
@@ -2005,12 +2099,14 @@ transitions:
   layer: logique
   from: tout état
   to: empty | configured_static, génération 0
-  triggers: [ProcessStopped, PowerLost, ProcessStarted, GatewaySlotsClearedAtStartup, PersistedFloorLoaded]
+  trigger: ProcessStarted
+  related_events: [GatewaySlotsClearedAtStartup, PersistedFloorLoaded, ProcessStopped, PowerLost]
   guard: Instant libre (CT-27) ; aucune propriété ne peut s'appuyer sur un ordre imposé par Astra.
   effect: Tous les slots négociés vidés, transactions annulées, caches anti-rejeu, challenges, repos, échéances et budgets perdus ; plancher runtime = plancher durable ; PSK statiques relus. Le PSK du noyau survit ou non (TR-W08).
-  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.reference_observation, gw.commit_signed, gw.deferred_removal, gw.rest_until, gw.lifetime_start, gw.bytes_baseline, gw.active_transactions, gw.replay_cache, gw.connection_challenge, gw.boot_id, gw.floor_runtime, gw.static_psk_cache, gw.cleanup_responsibility, gw.negotiation_budgets, trust.gateway_loaded_identity, trust.negotiation_snapshot]
+  variables_written: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.reference_observation, gw.commit_signed, gw.deferred_removal, gw.rest_until, gw.lifetime_start, gw.bytes_baseline, gw.preparing_transactions, gw.replay_cache, gw.connection_challenge, gw.boot_id, gw.floor_runtime, gw.static_psk_cache, gw.cleanup_responsibility, gw.negotiation_budgets, trust.gateway_loaded_identity, trust.negotiation_snapshot]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-27 A'
+  linearization_group: [LIN-17]
   aud08_transition: aucune (état mémoire seulement, AUD-08 gateway §8)
   clauses:
   - {clause: C-11.1-06, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1523, 1525], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'redémarrage : celui-ci vide tous les slots négociés et annule toutes les'}
@@ -2032,11 +2128,13 @@ transitions:
   layer: logique
   from: tout état
   to: slot inchangé ; plancher runtime = max(runtime, fichier)
-  triggers: [NetworkConfigReloaded, RuntimeSecretsAdopted, NetworkConfigReloadFailed]
+  trigger: NetworkConfigReloaded
+  related_events: [RuntimeSecretsAdopted, NetworkConfigReloadFailed]
   guard: Fichier valide (keep-alive non nul, empreintes uniques).
   effect: 'Secrets et plancher runtime adoptés ; aucun slot remplacé par la vue expurgée ; le plancher ne redescend jamais. Un rechargement invalide : comportement non défini (Q-14). Le retrait d''un pair déclenche TR-S13.'
   variables_written: [gw.floor_runtime, gw.static_psk_cache, gw.keepalive]
   status: défini par le texte
+  linearization_group: [LIN-14]
   clauses:
   - {clause: C-11.1-44, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1574, 1575], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige}
   - {clause: C-11.1-45, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1575, 1576], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '`NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot'}
@@ -2056,7 +2154,8 @@ transitions:
   layer: effet_backend
   from: wg_gw.effective_psk = ancien PSK
   to: wg_gw.effective_psk = candidat
-  triggers: [InstallEffectApplied]
+  trigger: InstallEffectApplied
+  related_events: []
   guard: Une requête de pose a été envoyée (même si le demandeur est ensuite annulé ou si la réponse se perd) ; le backend accepte l'écriture (pair présent).
   effect: Configuration runtime, pair backend et slot noyau portent le candidat. L'ancien PSK n'existe plus que dans les données de restauration.
   variables_written: [wg_gw.effective_psk]
@@ -2079,7 +2178,8 @@ transitions:
   layer: effet_backend
   from: wg_gw.effective_psk = X
   to: wg_gw.effective_psk = X (ou état partiel, à déclarer)
-  triggers: [BackendSyncPeersFailed]
+  trigger: BackendSyncPeersFailed
+  related_events: []
   guard: '`sync_peers` échoue pour une pose ou une restauration.'
   effect: Le backend restaure son état en mémoire ; l'atomicité pour le pair visé et l'absence d'effet sur les autres pairs sont des clauses d'interface candidates (IMP-15, IMP-05), jamais acquises par construction.
   variables_written: [wg_gw.effective_psk]
@@ -2098,7 +2198,8 @@ transitions:
   layer: effet_backend
   from: wg_gw.effective_psk = candidat
   to: wg_gw.effective_psk = PSK précédent | none
-  triggers: [RestoreEffectApplied]
+  trigger: RestoreEffectApplied
+  related_events: []
   guard: Une écriture de restauration a été envoyée.
   effect: Le backend porte le PSK précédent ou aucun PSK. Peut survenir après l'annulation du demandeur et avant ou après l'acquittement.
   variables_written: [wg_gw.effective_psk]
@@ -2118,7 +2219,8 @@ transitions:
   layer: effet_backend
   from: wg_gw.effective_psk = PSK committé
   to: wg_gw.effective_psk = none (pair présent)
-  triggers: [SlotClearEffectApplied]
+  trigger: SlotClearEffectApplied
+  related_events: []
   guard: Retrait demandé pour une cause du tableau de §12.2 (release, vieillissement, échéance).
   effect: Le plan de données ne porte plus le PSK ; l'état logique suit (TR-S08, TR-S10, TR-S11).
   variables_written: [wg_gw.effective_psk]
@@ -2139,7 +2241,8 @@ transitions:
   layer: effet_backend
   from: wg_gw.peer_present = vrai
   to: wg_gw.peer_present = faux, PSK et session effacés
-  triggers: [PeerRemovedFromDataPlane]
+  trigger: PeerRemovedFromDataPlane
+  related_events: []
   guard: Autorisation d'admission retirée (PeerRemoveIssued).
   effect: 'Le pair disparaît de la configuration et du backend ; toute pose de PSK pour lui est refusée. Intervalle possible avec TR-S13 (CT-55 : deux niveaux d''abord).'
   variables_written: [wg_gw.peer_present, wg_gw.effective_psk, wg_gw.transport_session, wg_gw.published_observation, wg_gw.transfer_counters]
@@ -2156,15 +2259,85 @@ transitions:
     rust_divergences: [D-17, D-28]
     questions: [Q-07, Q-08]
   implementation_variant: 'D-17 : le retrait est appris paresseusement par le slot ; D-28 : le backend refuse d''écrire un PSK pour un pair retiré.'
-- id: TR-W06
-  name: handshake réel
+- id: TR-W06a
+  name: début d'un handshake (plan de données gateway)
   layer: effet_backend
   from: wg_gw.handshake_log
   to: wg_gw.handshake_log + {début, achèvement}
-  triggers: [HandshakeStarted, HandshakeCompleted]
-  guard: Le pair est présent ; le PSK sélectionné par WireGuard au début de l'échange est celui du plan de données à cet instant (HYP-09, hypothèse, non établie pour le candidat).
-  effect: Une session de transport est dérivée ; le journal fantôme enregistre le PSK sélectionné. Rien n'est publié encore.
-  variables_written: [wg_gw.handshake_log, wg_gw.transport_session, wg_orion.handshake_log]
+  trigger: HandshakeStarted
+  related_events: []
+  guard: Le pair est présent ; `vantage = gateway`. Le PSK que WireGuard sélectionne au début de l'échange est le PSK effectif du plan de données à cet instant (HYP-09, hypothèse non établie pour le candidat).
+  effect: Le journal fantôme enregistre un début et le PSK sélectionné. Aucune session n'est dérivée ; rien n'est publié.
+  variables_written: [wg_gw.handshake_log]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : gate AMB-03 L2'
+  clauses:
+  - {clause: C-11.2-18, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1608, 1609], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Un handshake apparu après la pose a nécessairement utilisé le candidat :'}
+  - {clause: C-11.2-21, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1611, 1612], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: signée autorise la transition ; l'observation locale prouve que le pair détient}
+  - {clause: C-12.3-48, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1941, 1943], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'dans **chaque** handshake, pas seulement le premier. Les clés de transport déjà'}
+  external_sources: [catalogue HYP-09]
+  obligations: [ETAT-03]
+  consumer_lots: [TLA-03, CMP-05, EXP-01, EXP-02, EXP-04]
+  links:
+    ambiguities: [AMB-03, AMB-06]
+    implicit: [IMP-01, IMP-02]
+    questions: [Q-01]
+- id: TR-W06b
+  name: achèvement d'un handshake (plan de données gateway)
+  layer: effet_backend
+  from: wg_gw.handshake_log
+  to: wg_gw.handshake_log + {début, achèvement}
+  trigger: HandshakeCompleted
+  related_events: []
+  guard: Un début de handshake existe pour le pair ; l'achèvement peut suivre un début antérieur à l'effet réel de la pose (AMB-03 L1).
+  effect: La session de transport est dérivée avec le PSK sélectionné au début ; le journal fantôme enregistre l'achèvement. Rien n'est publié encore.
+  variables_written: [wg_gw.handshake_log, wg_gw.transport_session]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : gate AMB-03 L2'
+  clauses:
+  - {clause: C-11.2-18, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1608, 1609], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Un handshake apparu après la pose a nécessairement utilisé le candidat :'}
+  - {clause: C-11.2-21, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1611, 1612], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: signée autorise la transition ; l'observation locale prouve que le pair détient}
+  - {clause: C-12.3-48, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1941, 1943], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'dans **chaque** handshake, pas seulement le premier. Les clés de transport déjà'}
+  external_sources: [catalogue HYP-09]
+  obligations: [ETAT-03]
+  consumer_lots: [TLA-03, CMP-05, EXP-01, EXP-02, EXP-04]
+  links:
+    ambiguities: [AMB-03, AMB-06]
+    implicit: [IMP-01, IMP-02]
+    questions: [Q-01]
+- id: TR-OW02a
+  name: début d'un handshake (plan de données Orion)
+  layer: effet_backend
+  from: wg_gw.handshake_log
+  to: wg_gw.handshake_log + {début, achèvement}
+  trigger: HandshakeStarted
+  related_events: []
+  guard: '`vantage = orion` ; adaptateur monté ; PSK sélectionné = PSK effectif du plan de données d''Orion à cet instant (HYP-09).'
+  effect: Le journal fantôme d'Orion enregistre un début ; aucun identifiant commun avec le journal de la gateway.
+  variables_written: [wg_orion.handshake_log]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : gate AMB-03 L2'
+  clauses:
+  - {clause: C-11.2-18, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1608, 1609], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'Un handshake apparu après la pose a nécessairement utilisé le candidat :'}
+  - {clause: C-11.2-21, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1611, 1612], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: signée autorise la transition ; l'observation locale prouve que le pair détient}
+  - {clause: C-12.3-48, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1941, 1943], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'dans **chaque** handshake, pas seulement le premier. Les clés de transport déjà'}
+  external_sources: [catalogue HYP-09]
+  obligations: [ETAT-03]
+  consumer_lots: [TLA-03, CMP-05, EXP-01, EXP-02, EXP-04]
+  links:
+    ambiguities: [AMB-03, AMB-06]
+    implicit: [IMP-01, IMP-02]
+    questions: [Q-01]
+- id: TR-OW02b
+  name: achèvement d'un handshake (plan de données Orion)
+  layer: effet_backend
+  from: wg_gw.handshake_log
+  to: wg_gw.handshake_log + {début, achèvement}
+  trigger: HandshakeCompleted
+  related_events: []
+  guard: '`vantage = orion` ; un début existe.'
+  effect: Le journal fantôme d'Orion enregistre l'achèvement ; la session de transport d'Orion n'est pas modélisée par une variable propre.
+  variables_written: [wg_orion.handshake_log]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-03 L2'
   clauses:
@@ -2179,14 +2352,15 @@ transitions:
     implicit: [IMP-01, IMP-02]
     questions: [Q-01]
 - id: TR-W07
-  name: publication de l'observation
+  name: publication de l'observation (plan de données gateway)
   layer: effet_backend
   from: wg_gw.published_observation = v
   to: wg_gw.published_observation = v' (valeur brute, séquence éventuelle)
-  triggers: [HandshakePublished]
-  guard: 'Selon le contrat d''observation : permissif (toute valeur non nulle différente fait progresser la séquence, retard non borné), strict (valeur brute strictement supérieure, handshake commencé après l''effet réel) ou implémentation (valeur lue à la demande).'
+  trigger: HandshakePublished
+  related_events: []
+  guard: '`vantage = gateway`. Selon le contrat d''observation : permissif (toute valeur non nulle différente fait progresser la séquence, retard non borné), strict (valeur brute strictement supérieure, handshake commencé après l''effet réel) ou implémentation (valeur lue à la demande).'
   effect: La valeur exposée est celle que le backend publie ; son lien avec le journal des handshakes est le contenu de l'hypothèse H-ETAT03, non posé ici.
-  variables_written: [wg_gw.published_observation, wg_orion.published_observation, wg_gw.handshake_log]
+  variables_written: [wg_gw.published_observation, wg_gw.handshake_log]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-01 trois contrats'
   clauses:
@@ -2201,12 +2375,37 @@ transitions:
     rust_divergences: [D-01, D-22]
     questions: [Q-01]
   implementation_variant: 'D-01 : valeur brute, pas de séquence ; D-22 : la simulation de production ne publie jamais de handshake.'
+- id: TR-OW03
+  name: publication de l'observation (plan de données Orion)
+  layer: effet_backend
+  from: wg_gw.published_observation = v
+  to: wg_gw.published_observation = v' (valeur brute, séquence éventuelle)
+  trigger: HandshakePublished
+  related_events: []
+  guard: '`vantage = orion` : âge du dernier handshake ou valeur brute exposés par le backend Orion ; une erreur de lecture vaut `None`.'
+  effect: La valeur exposée est celle que le backend Orion publie ; son lien avec le journal fantôme d'Orion est le contenu de H-ETAT03, non posé ici.
+  variables_written: [wg_orion.published_observation, wg_orion.handshake_log]
+  status: ouvert
+  open_question: Q-01
+  clauses:
+  - {clause: C-11.2-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1602, 1604], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: attribue une séquence monotone chaque fois que le backend publie une nouvelle}
+  - {clause: C-11.2-12, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1601, 1602], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'observation WireGuard n'est pas comparée à l'horloge système. Le contrôleur}
+  - {clause: C-11.2-13, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1601, 1602], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: mémorise la valeur brute du dernier handshake avant la pose et le watcher lui}
+  obligations: [ETAT-03, ETAT-02]
+  consumer_lots: [TLA-03, TLA-04, CMP-05, SPEC-INTERFACES, EXP-04]
+  links:
+    ambiguities: [AMB-05, AMB-01]
+    implicit: [IMP-01, IMP-02, IMP-03]
+    rust_divergences: [D-33, D-53]
+    questions: [Q-01]
+  implementation_variant: 'D-33 : âge dérivé de l''horloge murale ; D-53 : une erreur de lecture vaut `None`.'
 - id: TR-W08
   name: resynchronisation de démarrage
   layer: effet_backend
   from: wg_gw.effective_psk = X (peut survivre à l'arrêt)
   to: wg_gw.effective_psk = configuration statique | none | X
-  triggers: [StartupSyncPeersCalled, StartupSyncPeersEffectApplied]
+  trigger: StartupSyncPeersEffectApplied
+  related_events: [StartupSyncPeersCalled]
   guard: Démarrage de `heliosd`.
   effect: 'Deux cas à explorer (IMP-12) : le PSK négocié du noyau est écrasé par la configuration, ou il survit à l''arrêt. L''interface de remplacement de `sync_peers` est la clause IMP-32.'
   variables_written: [wg_gw.peer_present, wg_gw.effective_psk, wg_gw.transfer_counters]
@@ -2226,7 +2425,8 @@ transitions:
   layer: logique
   from: orion.negotiation_state = idle
   to: in_progress
-  triggers: [OrionNegotiationStarted]
+  trigger: OrionNegotiationStarted
+  related_events: []
   guard: 'Au plus une négociation par profil (candidat IMP-19, à prouver avec les deux autres chemins : reconnexion, renouvellement) ; manuel désactivé pendant un renouvellement.'
   effect: '`tunnel_state = Connecting` pour une première connexion ; reçu précédent conservé jusqu''au commit du remplaçant.'
   variables_written: [orion.negotiation_state, orion.tunnel_state]
@@ -2243,15 +2443,16 @@ transitions:
     rust_divergences: [D-41]
     questions: [Q-13]
   implementation_variant: 'D-41 : un `Connect` vers un autre profil n''appelle ni `stop_connection`, ni `down()`, ni `release` ; la tâche précédente est annulée par `abort_task`.'
-- id: TR-A02
-  name: dérivation et pose locale du candidat
+- id: TR-A02a
+  name: dérivation du candidat côté Orion
   layer: logique
   from: orion.candidate_psk = none
   to: orion.candidate_psk = candidat ; référence de preuve prise
-  triggers: [ResponseVerifiedByOrion, CandidateDerivedAtOrion, OrionPoseReferenceTaken, OrionInstallCallIssued]
+  trigger: CandidateDerivedAtOrion
+  related_events: [ResponseVerifiedByOrion]
   guard: Réponse valide (version, transaction, challenge, mode, clé gateway, chaîne PQ, empreinte autorisée, signature, délai dans [1, 45], durée de PSK du mode).
-  effect: Candidat dérivé ; clé ML-KEM privée zéroïsée ; instant de référence pris sans lecture ; appel de pose local émis. L'effet réel est TR-OW01.
-  variables_written: [orion.candidate_psk, orion.pose_reference]
+  effect: Candidat dérivé ; clé ML-KEM privée zéroïsée.
+  variables_written: [orion.candidate_psk]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-02 L4'
   aud08_transition: client_sequence 5-9
@@ -2260,8 +2461,6 @@ transitions:
   - {clause: C-13-73, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2303, 2304], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: signature ML-DSA-87 gateway. Il exige ensuite}
   - {clause: C-13-77, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2308, 2309], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'En `ml_kem`, Orion décapsule le ciphertext, zéroïse la clé privée éphémère et'}
   - {clause: C-13-79, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2308, 2309], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'En `ml_kem`, Orion décapsule le ciphertext, zéroïse la clé privée éphémère et'}
-  - {clause: C-13-85, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2324], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Orion installe le profil temporaire sans démonter l'adaptateur et interroge le}
-  - {clause: C-13-87, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2325, 2326], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: d'observation WireGuard a progressé depuis la pose.}
   obligations: [AUT-03, CLE-01, FIL-03]
   consumer_lots: [TLA-03, TLA-04, TAM-04, CMP-05]
   links:
@@ -2269,15 +2468,40 @@ transitions:
     rust_divergences: [D-34, D-42, D-50]
     questions: [Q-01]
   implementation_variant: 'D-34 : `prepared_at` pris avant `backend.up` ; D-42 : compare à la seule feuille du profil ; D-50 : clé ML-KEM tenue jusqu''après la dérivation.'
+- id: TR-A02b
+  name: référence de preuve d'Orion
+  layer: logique
+  from: orion.candidate_psk = none
+  to: orion.candidate_psk = candidat ; référence de preuve prise
+  trigger: OrionPoseReferenceTaken
+  related_events: []
+  guard: Négociation en cours côté Orion.
+  effect: La référence d'Orion est prise (`reference_kind` instant ou valeur brute) ; aucun ordre n'est supposé avec la pose côté gateway.
+  variables_written: [orion.pose_reference]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : gate AMB-02 L4'
+  aud08_transition: client_sequence 5-9
+  clauses:
+  - {clause: C-13-85, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2324], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: Orion installe le profil temporaire sans démonter l'adaptateur et interroge le}
+  - {clause: C-13-87, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2325, 2326], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: d'observation WireGuard a progressé depuis la pose.}
+  - {clause: C-12.3-57, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1959, 1961], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: exigées à l'étape 8 sont des observations **plus récentes que la pose du slot**}
+  obligations: [AUT-03, CLE-01, FIL-03]
+  consumer_lots: [TLA-03, TLA-04, TAM-04, CMP-05]
+  links:
+    ambiguities: [AMB-02, AMB-05]
+    rust_divergences: [D-34]
+    questions: [Q-01]
+  implementation_variant: 'D-34 : `prepared_at` est un instant pris avant `backend.up`.'
 - id: TR-OW01
   name: effet de la pose sur le plan de données Orion
   layer: effet_backend
   from: wg_orion.effective_psk = ancien PSK | none
   to: wg_orion.effective_psk = candidat
-  triggers: [OrionProfileInstalled, OrionInstallReturned, OrionPeerSessionReset]
-  guard: Appel de pose local émis ; au renouvellement, retrait puis réinscription du pair avec le nouveau slot (session réinitialisée).
-  effect: Le backend Orion porte le candidat, sans ordre supposé avec TR-W01. Un échec laisse l'état indéterminé (interface créée, configuration échouée) ; au renouvellement les clés de transport en cours sont détruites.
-  variables_written: [wg_orion.effective_psk, wg_orion.adapter_mounted, wg_orion.published_observation]
+  trigger: OrionProfileInstalled
+  related_events: [OrionInstallCallIssued, OrionInstallReturned]
+  guard: Appel de pose local émis (adaptateur monté ou à monter).
+  effect: Le backend Orion porte le candidat, sans ordre supposé avec TR-W01. Un échec laisse l'état indéterminé (interface créée, configuration échouée).
+  variables_written: [wg_orion.effective_psk, wg_orion.adapter_mounted]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : gate AMB-02 L4'
   clauses:
@@ -2292,17 +2516,40 @@ transitions:
     ambiguities: [AMB-02, AMB-05]
     rust_divergences: [D-34]
   implementation_variant: 'D-34 : l''effet supposé est le retour de `configure_interface`, le PSK n''est jamais relu ; un `backend.up` en échec laisse l''état indéterminé.'
+- id: TR-OW04
+  name: réinitialisation de session au renouvellement
+  layer: effet_backend
+  from: wg_orion.effective_psk = ancien PSK | none
+  to: wg_orion.effective_psk = candidat
+  trigger: OrionPeerSessionReset
+  related_events: []
+  guard: 'Renouvellement : retrait puis réinscription du pair avec le nouveau slot.'
+  effect: Les clés de transport en cours sont détruites ; la valeur publiée par le backend Orion peut être remise à zéro ; le nouveau PSK est porté.
+  variables_written: [wg_orion.effective_psk, wg_orion.published_observation]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : gate AMB-02 L4'
+  clauses:
+  - {clause: C-12.3-61, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1970, 1972], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'La règle est donc explicite : **lors d''un renouvellement, Orion force un'}
+  - {clause: C-12.3-62, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1971, 1973], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: session WireGuard du pair — retrait puis réinscription du pair avec le nouveau}
+  - {clause: C-12.3-68, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1978, 1981], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'session détruit les clés de transport en cours : le trafic nouveau est'}
+  obligations: [AUT-03, ETAT-02, VIE-02]
+  consumer_lots: [TLA-03, TLA-09, EXP-01, EXP-02, EXP-03]
+  links:
+    ambiguities: [AMB-02, AMB-05]
+    rust_divergences: [D-34]
+  implementation_variant: 'D-34 : l''effet supposé est le retour de `configure_interface`, le PSK n''est jamais relu ; un `backend.up` en échec laisse l''état indéterminé.'
 - id: TR-A03
   name: confirmation après observation
   layer: logique
   from: orion.pose_reference posée
   to: confirmation envoyée
-  triggers: [HandshakeReadByOrion, OrionHandshakeProofEvaluated, ConfirmationSent]
+  trigger: ConfirmationSent
+  related_events: [HandshakeReadByOrion, OrionHandshakeProofEvaluated]
   guard: La séquence d'observation d'Orion a progressé depuis la référence (sondage toutes les 250 ms jusqu'au délai de confirmation). La garde ne lie pas le handshake au candidat.
   effect: Confirmation signée envoyée ; aucun effet sur l'état gateway avant sa réception.
   variables_written: []
-  status: lecture de travail (gate)
-  status_ref: 'gate.yaml : gate AMB-05 L1'
+  status: ouvert
+  open_question: Q-01
   clauses:
   - {clause: C-13-86, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2324, 2325], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence}
   - {clause: C-13-87, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2325, 2326], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: d'observation WireGuard a progressé depuis la pose.}
@@ -2320,7 +2567,8 @@ transitions:
   layer: logique
   from: négociation en cours
   to: orion.tunnel_state = Up, reçu stocké (ml_kem)
-  triggers: [CommitReceivedByOrion, CommitVerifiedByOrion, OrionReceiptStored, OrionDeclaredUp, AttemptBudgetRestored, QuicConnectionClosed, OrionNegotiationEnded]
+  trigger: OrionDeclaredUp
+  related_events: [CommitReceivedByOrion, CommitVerifiedByOrion, OrionReceiptStored, AttemptBudgetRestored, QuicConnectionClosed, OrionNegotiationEnded, OrionFloorElevationDispatched]
   guard: Commit appairé à la transaction courante, signature vérifiée avec la feuille épinglée ; en `static_psk` aucun reçu.
   effect: Négociation déclarée terminée, `Up`, fermeture de la connexion, reçu précédent remplacé, ancien PSK effacé au renouvellement ; horloge de durée démarrée ; élévation du plancher dispatchée (OrionFloorElevationDispatched).
   variables_written: [orion.receipt, orion.tunnel_state, orion.negotiation_state, orion.attempt_budget, orion.lifetime_clock, orion.profile_floor]
@@ -2344,7 +2592,8 @@ transitions:
   layer: logique
   from: négociation en cours
   to: échec ; PSK local indéterminé ou posé
-  triggers: [NegotiationAttemptFailed, RetryScheduled, OrionNegotiationEnded]
+  trigger: NegotiationAttemptFailed
+  related_events: [RetryScheduled, OrionNegotiationEnded]
   guard: Rejet, absence de handshake dans le délai, commit perdu ou invalide, échec de pose.
   effect: Le candidat peut rester posé côté Orion pendant que la gateway a restauré ou committé ; budget consommé ; reprise programmée (paramètre libre, CT-01, CT-02).
   variables_written: [orion.attempt_budget, orion.retry_state, orion.negotiation_state, orion.candidate_psk]
@@ -2369,7 +2618,8 @@ transitions:
   layer: logique
   from: négociation en cours ou reprise
   to: orion.tunnel_state = Failed
-  triggers: [AttemptBudgetExhausted]
+  trigger: AttemptBudgetExhausted
+  related_events: []
   guard: Trois tentatives épuisées (ou trois réparations par handshake vieilli) sans handshake réussi.
   effect: Le tunnel reste en erreur, l'adaptateur monté ; l'utilisateur doit se reconnecter.
   variables_written: [orion.tunnel_state, orion.attempt_budget]
@@ -2390,7 +2640,8 @@ transitions:
   layer: logique
   from: tunnel monté, reçu `ml_kem`
   to: négociation à démarrer (TR-A01)
-  triggers: [RenegotiationTriggered, StaleHandshakeDetectedByOrion, TunnelConnectionClassified]
+  trigger: RenegotiationTriggered
+  related_events: [StaleHandshakeDetectedByOrion, TunnelConnectionClassified]
   guard: 'Déclencheur parmi : 80 % de la durée ou du volume, reconnexion utilisateur, changement de réseau, rotation de l''identité cliente, incident opérateur, action manuelle, handshake vieilli à 150 s (reçu `ml_kem` exigé pour ce dernier).'
   effect: Nouvelle transaction complète (nouveau challenge, nonces, identifiant, matériel ML-KEM), dans le tunnel au renouvellement ; connexion de tunnel acceptée par la gateway seulement si le slot est `committed` en `ml_kem`.
   variables_written: [orion.negotiation_state]
@@ -2417,7 +2668,8 @@ transitions:
   layer: logique
   from: tunnel monté ou négociation en cours
   to: adaptateur démonté, PSK local zéroïsé
-  triggers: [OrionDisconnectRequested, ReleaseRequestedByOrion, OrionReleaseOutcomeUnknown, OrionAdapterTornDown, OrionSecretZeroized]
+  trigger: OrionDisconnectRequested
+  related_events: [ReleaseRequestedByOrion, OrionReleaseOutcomeUnknown, OrionAdapterTornDown, OrionSecretZeroized]
   guard: 'En `ml_kem` avec reçu et tunnel monté : `release` avant le démontage ; pendant `preparing` : annulation sans `release` ; en `static_psk` : aucun `release`.'
   effect: Reçu détruit, copie du PSK zéroïsée, adaptateur démonté ; la réponse au `release` ne fonde aucune décision.
   variables_written: [orion.receipt, orion.candidate_psk, orion.tunnel_state, orion.negotiation_state, wg_orion.adapter_mounted, wg_orion.effective_psk]
@@ -2442,11 +2694,13 @@ transitions:
   layer: logique
   from: renouvellement en cours
   to: orion.candidate_psk = ancien PSK
-  triggers: [OrionRollbackTriggered, OrionPreviousPskReinscribed, OrionRestoreFailed]
+  trigger: OrionRollbackTriggered
+  related_events: [OrionPreviousPskReinscribed, OrionRestoreFailed]
   guard: Pas de handshake dans le délai sur l'un ou l'autre backend, ou réinscription en échec ; garde armée avant `rekey_peer`.
   effect: L'ancien PSK est réinscrit ; si la restauration échoue, l'erreur est affichée et la reconnexion s'applique. Après un commit, l'ancien PSK est effacé.
   variables_written: [orion.restore_guard, orion.candidate_psk, wg_orion.effective_psk]
   status: défini par le texte
+  linearization_group: [LIN-16]
   aud08_transition: renewal_and_release
   clauses:
   - {clause: C-12.3-74, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1988, 1991], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'rollback de [§11.3](#113-causes-de-rollback) restaure le PSK précédent côté'}
@@ -2465,7 +2719,8 @@ transitions:
   layer: logique
   from: tunnel monté, reçu `ml_kem`
   to: PSK zéroïsé (texte)
-  triggers: [OrionPskExpired, OrionSecretZeroized]
+  trigger: OrionPskExpired
+  related_events: [OrionSecretZeroized]
   guard: 100 % de la durée de vie ou du plafond atteint côté Orion.
   effect: Zéroïsation du PSK local ; la gateway vide son slot au même titre (TR-S11). Aucun porteur trouvé dans le Rust lu.
   variables_written: [orion.candidate_psk, orion.receipt, orion.lifetime_clock]
@@ -2487,10 +2742,11 @@ transitions:
   layer: confiance
   from: orion.gateway_trust_state = S
   to: S' (une écriture atomique)
-  triggers: [OrionTrustStateUpdated, OrionGenerationSwitched, EnrollmentDocumentImported]
+  trigger: OrionTrustStateUpdated
+  related_events: [OrionGenerationSwitched, EnrollmentDocumentImported]
   guard: Transition signée par la CA déjà épinglée et de génération consécutive, sans nouvelle confirmation ; sinon nouvelle confirmation hors bande et nouveau profil.
   effect: Slots de confiance actif et suivant publiés ; une négociation en cours a pu lire l'état antérieur (IMP-17).
-  variables_written: [trust.orion_gateway_trust_state, trust.orion_client_generation, epoch_gateway_decision, act_orion_switch, orion.profile_floor]
+  variables_written: [trust.orion_gateway_trust_state, trust.orion_client_generation, trust.epoch_gateway_decision, trust.act_orion_switch, orion.profile_floor]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-22 deux profils'
   clauses:
@@ -2512,7 +2768,8 @@ transitions:
   layer: logique
   from: gw.floor_runtime = f
   to: gw.floor_runtime = max(f, mode)
-  triggers: [FloorElevatedInMemory]
+  trigger: FloorElevatedInMemory
+  related_events: []
   guard: 'Étape 4a de §11.2 : preuve évaluée et mode plus fort que le plancher.'
   effect: Le plancher runtime monte ; il ne descend pas par ce chemin.
   variables_written: [gw.floor_runtime]
@@ -2533,7 +2790,8 @@ transitions:
   layer: stockage
   from: durable.floor_file_visible = f
   to: durable.floor_file_visible = f'
-  triggers: [FloorWriteRequested]
+  trigger: FloorWriteRequested
+  related_events: []
   guard: Après TR-D01 ; verrou d'écriture de `network` pris.
   effect: 'Fichier temporaire, écriture, renommage : contenu visible, non encore durable.'
   variables_written: [durable.floor_file_visible]
@@ -2554,12 +2812,14 @@ transitions:
   layer: acquittement
   from: synchronisation non demandée
   to: synchronisation rendue (succès | erreur)
-  triggers: [FloorSyncCallReturned, FloorPersistFailed]
+  trigger: FloorSyncCallReturned
+  related_events: [FloorPersistFailed]
   guard: Écriture du plancher demandée (FloorWriteRequested) et fichier renommé.
   effect: Un succès autorise la signature ; une erreur est une cause de rollback et restaure le plancher mémoire. La durabilité réelle n'est pas acquise par cet événement.
   variables_written: [gw.floor_runtime]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : AMB-30 L2'
+  linearization_group: [LIN-08]
   aud08_transition: T-13
   clauses:
   - {clause: C-11.2-06, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1593, 1594], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '4. élever le plancher si le mode est plus fort, puis **persister le plancher et'}
@@ -2576,7 +2836,8 @@ transitions:
   layer: stockage
   from: durable.floor_persisted = f
   to: durable.floor_persisted = f'
-  triggers: [FloorDurabilityEffective]
+  trigger: FloorDurabilityEffective
+  related_events: []
   guard: 'Hypothèse de stockage HYP-05 : écriture reconnue durable pour la classe de panne ; instant exogène.'
   effect: La valeur survit à l'arrêt du processus et à la coupure de courant ; pas à la restauration d'un instantané.
   variables_written: [durable.floor_persisted]
@@ -2591,14 +2852,59 @@ transitions:
   links:
     ambiguities: [AMB-30]
     questions: [Q-08]
-- id: TR-D05
-  name: panne de stockage
+- id: TR-D05a
+  name: arrêt du processus
   layer: stockage
   from: contenu visible et durable
   to: contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané)
-  triggers: [ProcessStopped, PowerLost, SnapshotRestored]
-  guard: Trois classes (AMB-30) ; instant libre.
-  effect: 'Arrêt du processus : écriture non synchronisée conservée ou perdue (non-déterminisme). Coupure : seul le durable subsiste. Instantané restauré : valeurs antérieures, hors garantie ; aucun code lu ne détecte cette restauration.'
+  trigger: ProcessStopped
+  related_events: []
+  guard: Instant libre ; classe 1 d'AMB-30.
+  effect: Une écriture demandée mais non synchronisée est conservée ou perdue (non-déterminisme laissé libre, R-G2) ; le durable subsiste.
+  variables_written: [durable.floor_file_visible, durable.floor_persisted, durable.invitation_registry_visible, durable.invitation_registry_durable]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : AMB-30 trois classes'
+  clauses:
+  - {clause: C-11.2-32, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1625, 1627], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: plancher qui ne monte pas parce qu'un crash est survenu entre la signature et}
+  - {clause: C-11.5-24, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1722, 1723], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: n'obéir à aucun message réseau et pour n'être desserré que par une édition}
+  external_sources: [gate.yaml blocking_ambiguities AMB-30]
+  obligations: [ETAT-04, ETAT-08, ENR-04]
+  consumer_lots: [TLA-06, TLA-07, EXP-06, SPEC-HYPOTHESES]
+  links:
+    ambiguities: [AMB-30]
+    implicit: [IMP-33]
+    questions: [Q-08]
+- id: TR-D05b
+  name: coupure de courant
+  layer: stockage
+  from: contenu visible et durable
+  to: contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané)
+  trigger: PowerLost
+  related_events: []
+  guard: Instant libre ; classe 2 d'AMB-30.
+  effect: 'Seul le contenu effectivement durable subsiste : le contenu visible redevient le contenu durable.'
+  variables_written: [durable.floor_file_visible, durable.floor_persisted, durable.invitation_registry_visible, durable.invitation_registry_durable]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : AMB-30 trois classes'
+  clauses:
+  - {clause: C-11.2-32, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1625, 1627], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: plancher qui ne monte pas parce qu'un crash est survenu entre la signature et}
+  - {clause: C-11.5-24, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1722, 1723], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: n'obéir à aucun message réseau et pour n'être desserré que par une édition}
+  external_sources: [gate.yaml blocking_ambiguities AMB-30]
+  obligations: [ETAT-04, ETAT-08, ENR-04]
+  consumer_lots: [TLA-06, TLA-07, EXP-06, SPEC-HYPOTHESES]
+  links:
+    ambiguities: [AMB-30]
+    implicit: [IMP-33]
+    questions: [Q-08]
+- id: TR-D05c
+  name: restauration d'un instantané
+  layer: stockage
+  from: contenu visible et durable
+  to: contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané)
+  trigger: SnapshotRestored
+  related_events: []
+  guard: Instant libre ; classe 3 d'AMB-30, hors garantie (Q-08).
+  effect: Les valeurs antérieures reviennent (plancher, consommation d'invitation) ; aucun code lu ne détecte cette restauration.
   variables_written: [durable.floor_file_visible, durable.floor_persisted, durable.invitation_registry_visible, durable.invitation_registry_durable]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : AMB-30 trois classes'
@@ -2617,7 +2923,8 @@ transitions:
   layer: stockage
   from: durable.network_config.floor = f
   to: f' < f (effet après redémarrage)
-  triggers: [FloorLoweredLocally]
+  trigger: FloorLoweredLocally
+  related_events: []
   guard: Édition locale explicite de `network.toml` ; hors protocole ; jamais par un message réseau.
   effect: Le plancher durable est abaissé ; le plancher runtime ne l'est qu'après un redémarrage (TR-S15, PersistedFloorLoaded). Précondition nommée des exécutions `static_psk` à plancher abaissé.
   variables_written: [durable.network_config, durable.floor_file_visible, durable.floor_persisted]
@@ -2633,17 +2940,71 @@ transitions:
     conflicts: [CT-19]
     implicit: [IMP-13]
     questions: [Q-08, Q-12]
-- id: TR-D07
-  name: consommation d'invitation
+- id: TR-D07a
+  name: consommation d'invitation écrite
   layer: stockage
   from: invitation `issued`
   to: '`consumed`, clé X25519 détruite'
-  triggers: [EnrollmentRequestChecked, InvitationMarkedConsumed, InvitationConsumeSyncReturned, InvitationConsumeDurable]
+  trigger: InvitationMarkedConsumed
+  related_events: [EnrollmentRequestChecked]
   guard: Contrôles de rang 1 à 5 réussis ; fiche sous son verrou de consommation.
-  effect: '`consumed` écrit puis synchronisé avant toute émission de certificat et toute modification de l''admission ; un échec ultérieur ne rouvre pas l''invitation. L''événement du protocole est l''appel de synchronisation ; la durabilité réelle est un autre instant (AMB-30).'
-  variables_written: [durable.invitation_registry_visible, durable.invitation_registry_durable]
+  effect: '`consumed` écrit, clé X25519 détruite ; contenu visible, non encore garanti durable.'
+  variables_written: [durable.invitation_registry_visible]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : AMB-30 L2'
+  linearization_group: [LIN-07]
+  clauses:
+  - {clause: C-15.2-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2417, 2417], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'E["Opérateur — vérifier puis consommer<br/>l''invitation atomiquement"]'}
+  - {clause: C-15.2-69, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2506, 2507], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: WireGuard ; politique et absence de réadmission interdite. Il marque ensuite}
+  - {clause: C-15.2-70, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2507, 2508], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: l'invitation `consumed` et synchronise ce registre **avant** d'émettre un}
+  - {clause: C-15.2-71, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2507, 2508], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle}
+  - {clause: C-15.2-72, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2508, 2509], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle}
+  - {clause: C-15.2-73, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2509, 2509], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'invitation : il ne rouvre jamais l''ancienne. Une clé retirée par `peer remove`'}
+  obligations: [ENR-04, ENR-07]
+  consumer_lots: [TLA-06, TAM-01, RUST-09, EXP-06]
+  links:
+    ambiguities: [AMB-30, AMB-63]
+    conflicts: [CT-21]
+    questions: [Q-08]
+- id: TR-D07b
+  name: appel de synchronisation du registre des invitations
+  layer: acquittement
+  from: invitation `issued`
+  to: '`consumed`, clé X25519 détruite'
+  trigger: InvitationConsumeSyncReturned
+  related_events: []
+  guard: Écriture de `consumed` demandée.
+  effect: 'L''appel rend en succès ou en erreur ; c''est l''événement du protocole (AMB-30 L2). Aucune variable durable n''est écrite : la durabilité réelle est TR-D07c. Un échec ne rouvre pas l''invitation.'
+  variables_written: []
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : AMB-30 L2'
+  linearization_group: [LIN-07]
+  clauses:
+  - {clause: C-15.2-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2417, 2417], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'E["Opérateur — vérifier puis consommer<br/>l''invitation atomiquement"]'}
+  - {clause: C-15.2-69, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2506, 2507], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: WireGuard ; politique et absence de réadmission interdite. Il marque ensuite}
+  - {clause: C-15.2-70, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2507, 2508], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: l'invitation `consumed` et synchronise ce registre **avant** d'émettre un}
+  - {clause: C-15.2-71, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2507, 2508], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle}
+  - {clause: C-15.2-72, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2508, 2509], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: certificat ou de modifier l'admission. Un échec ultérieur exige une nouvelle}
+  - {clause: C-15.2-73, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2509, 2509], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'invitation : il ne rouvre jamais l''ancienne. Une clé retirée par `peer remove`'}
+  obligations: [ENR-04, ENR-07]
+  consumer_lots: [TLA-06, TAM-01, RUST-09, EXP-06]
+  links:
+    ambiguities: [AMB-30, AMB-63]
+    conflicts: [CT-21]
+    questions: [Q-08]
+- id: TR-D07c
+  name: durabilité réelle de la consommation
+  layer: stockage
+  from: invitation `issued`
+  to: '`consumed`, clé X25519 détruite'
+  trigger: InvitationConsumeDurable
+  related_events: []
+  guard: Hypothèse de stockage HYP-05, instant exogène ; non déduite de TR-D07b.
+  effect: '`consumed` est acquis dans le stockage pour la classe de panne indiquée.'
+  variables_written: [durable.invitation_registry_durable]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : AMB-30 L2'
+  linearization_group: [LIN-07]
   clauses:
   - {clause: C-15.2-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2417, 2417], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'E["Opérateur — vérifier puis consommer<br/>l''invitation atomiquement"]'}
   - {clause: C-15.2-69, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2506, 2507], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: WireGuard ; politique et absence de réadmission interdite. Il marque ensuite}
@@ -2662,12 +3023,14 @@ transitions:
   layer: logique
   from: pair non admis
   to: pair admis (plancher `ml_kem`, keep-alive 25 s, génération TLS/PQ)
-  triggers: [CertificatesIssued, PeerAdmitted]
-  guard: Invitation consommée de façon durable (CT-21) ; certificat PQ présent ; empreintes uniques (non contrôlées dans le Rust) ; réadmission d'une clé retirée seulement si `allow_readmission`.
+  trigger: PeerAdmitted
+  related_events: [CertificatesIssued, InvitationConsumeSyncReturned]
+  guard: 'Certificat PQ présent ; empreintes uniques (non contrôlées dans le Rust) ; réadmission d''une clé retirée seulement si `allow_readmission`. L''ordre « consommation durable de l''invitation puis admission » (CT-21) n''est pas une garde : l''acteur n''observe que le retour de l''appel de synchronisation (InvitationConsumeSyncReturned) ; la durabilité réelle (InvitationConsumeDurable) est un événement de stockage distinct et l''ordre est la propriété ENR-04 à vérifier.'
   effect: 'Registre d''admission et `network.toml` mis à jour ; la gateway apprend l''admission au rechargement ; tout nouveau pair reçoit `ml_kem` comme plancher sans exception (CT-19 : le contrat ne dit pas comment un pair `static_psk` est admis).'
   variables_written: [durable.admission_registry, durable.network_config, durable.floor_persisted, gw.floor_runtime, gw.keepalive]
   status: lecture de travail (gate)
   status_ref: 'gate.yaml : CT-21 C'
+  linearization_group: [LIN-07]
   clauses:
   - {clause: C-15.2-07, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2419, 2419], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'G["Admet le pair<br/>heliosd peer add"]'}
   - {clause: C-15.2-75, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2512, 2513], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '« Accepter une demande… » dans Orion (« Astra › Enrôlement ») traite la demande, écrit'}
@@ -2689,7 +3052,8 @@ transitions:
   layer: logique
   from: pair admis
   to: pair non admis, clé retirée
-  triggers: [PeerRemoveIssued, TrustRevocationDecided]
+  trigger: PeerRemoveIssued
+  related_events: [TrustRevocationDecided]
   guard: '`helios peer remove`, API ou fichier ; le compteur de révocation de l''identité est incrémenté pour une révocation signée.'
   effect: Registre et `network.toml` mis à jour ; la clé entre dans `retired_keys` ; le retrait du plan de données et la révocation du slot suivent (TR-W05, TR-S13).
   variables_written: [durable.admission_registry, durable.network_config, durable.retired_keys, trust.revocation_epoch]
@@ -2707,15 +3071,16 @@ transitions:
     conflicts: [CT-55]
     implicit: [IMP-36]
     questions: [Q-07, Q-19]
-- id: TR-T01
-  name: décision et publication d'une transition de confiance
+- id: TR-T01a
+  name: décision d'une transition de confiance
   layer: confiance
   from: état de confiance courant
   to: transition décidée puis publiée (`published`)
-  triggers: [TrustTransitionDecided, TrustTransitionPublished]
-  guard: Décision signée ; `published` persisté avant le premier octet vers Orion ou un document hors ligne.
-  effect: Rien n'est visible de la négociation avant la diffusion ; l'abandon ordinaire n'est plus permis après `published`.
-  variables_written: [trust.gateway_served_identity, epoch_gateway_decision, epoch_ca]
+  trigger: TrustTransitionDecided
+  related_events: []
+  guard: Décision signée côté Astra ou opérateur.
+  effect: Rien n'est visible de la négociation.
+  variables_written: [trust.gateway_served_identity, trust.epoch_gateway_decision, trust.epoch_ca]
   status: ouvert
   open_question: Q-07
   clauses:
@@ -2727,15 +3092,133 @@ transitions:
   links:
     ambiguities: [AMB-67, AMB-68, AMB-71]
     questions: [Q-07]
-- id: TR-T02
-  name: activations
+- id: TR-T01b
+  name: publication d'une transition de confiance
+  layer: confiance
+  from: état de confiance courant
+  to: transition décidée puis publiée (`published`)
+  trigger: TrustTransitionPublished
+  related_events: []
+  guard: '`published` persisté avant le premier octet vers Orion ou un document hors ligne.'
+  effect: L'abandon ordinaire n'est plus permis ; diffusion distincte de l'activation.
+  variables_written: [trust.gateway_served_identity, trust.epoch_gateway_decision, trust.epoch_ca]
+  status: ouvert
+  open_question: Q-07
+  clauses:
+  - {clause: C-15.4-17, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2619], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: date d'écriture du fichier. La transition est distribuée et synchronisée avant}
+  - {clause: C-12.3-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1909, 1913], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- rotation de l''identité cliente ;'}
+  external_sources: [AUD-07 §2 étapes 1 et 3]
+  obligations: [IDE-03]
+  consumer_lots: [TAM-09, TLA-08]
+  links:
+    ambiguities: [AMB-67, AMB-68, AMB-71]
+    questions: [Q-07]
+- id: TR-T02a
+  name: 'activation : GatewayIdentityActivated'
   layer: confiance
   from: génération ou identité `next`
   to: active
-  triggers: [GatewayIdentityActivated, OrionGenerationSwitched, ClientGenerationCommitted, ClientGenerationAdmissionActivated, CaLeafsActivated]
-  guard: 'Quatre sens d''activation, non ordonnés par une horloge commune : redémarrage de la gateway après `activation_at`, bascule d''Orion, commit rendant la génération utilisable, activation des feuilles sous la nouvelle CA ; plus l''admission gateway sans événement propre.'
-  effect: Chaque activation met à jour sa propre variable (`act_*`, `gen_client_cert`, `trust.client_cert_state`). Un redémarrage vide les slots.
-  variables_written: [act_gateway_restart, act_orion_switch, act_client_admission, act_ca_leafs, trust.gateway_loaded_identity, trust.client_cert_state, gen_client_cert]
+  trigger: GatewayIdentityActivated
+  related_events: []
+  guard: Sens d'activation propre à `GatewayIdentityActivated` ; non ordonné par une horloge commune avec les autres (AMB-68).
+  effect: Met à jour sa propre variable ; un redémarrage de la gateway vide les slots.
+  variables_written: [trust.act_gateway_restart, trust.gateway_loaded_identity]
+  status: ouvert
+  open_question: Q-07
+  clauses:
+  - {clause: C-15.4-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2616], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-15.4-15, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2617], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-12.3-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1909, 1913], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- rotation de l''identité cliente ;'}
+  - {clause: C-03.3-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [479, 480], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise}
+  external_sources: ['AUD-07 §2, §7 E-09, ND-01 à ND-04']
+  obligations: [IDE-03, ETAT-08]
+  consumer_lots: [TAM-09, TLA-08, TIM-07]
+  links:
+    ambiguities: [AMB-68, AMB-67, AMB-69]
+    conflicts: [CT-27, CT-26]
+    questions: [Q-07, Q-08]
+- id: TR-T02b
+  name: 'activation : OrionGenerationSwitched'
+  layer: confiance
+  from: génération ou identité `next`
+  to: active
+  trigger: OrionGenerationSwitched
+  related_events: []
+  guard: Sens d'activation propre à `OrionGenerationSwitched` ; non ordonné par une horloge commune avec les autres (AMB-68).
+  effect: Met à jour sa propre variable ; un redémarrage de la gateway vide les slots.
+  variables_written: [trust.act_orion_switch, trust.orion_client_generation]
+  status: ouvert
+  open_question: Q-07
+  clauses:
+  - {clause: C-15.4-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2616], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-15.4-15, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2617], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-12.3-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1909, 1913], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- rotation de l''identité cliente ;'}
+  - {clause: C-03.3-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [479, 480], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise}
+  external_sources: ['AUD-07 §2, §7 E-09, ND-01 à ND-04']
+  obligations: [IDE-03, ETAT-08]
+  consumer_lots: [TAM-09, TLA-08, TIM-07]
+  links:
+    ambiguities: [AMB-68, AMB-67, AMB-69]
+    conflicts: [CT-27, CT-26]
+    questions: [Q-07, Q-08]
+- id: TR-T02c
+  name: 'activation : ClientGenerationCommitted'
+  layer: confiance
+  from: génération ou identité `next`
+  to: active
+  trigger: ClientGenerationCommitted
+  related_events: []
+  guard: Sens d'activation propre à `ClientGenerationCommitted` ; non ordonné par une horloge commune avec les autres (AMB-68).
+  effect: Met à jour sa propre variable ; un redémarrage de la gateway vide les slots.
+  variables_written: [trust.gen_client_cert, trust.client_cert_state]
+  status: ouvert
+  open_question: Q-07
+  clauses:
+  - {clause: C-15.4-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2616], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-15.4-15, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2617], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-12.3-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1909, 1913], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- rotation de l''identité cliente ;'}
+  - {clause: C-03.3-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [479, 480], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise}
+  external_sources: ['AUD-07 §2, §7 E-09, ND-01 à ND-04']
+  obligations: [IDE-03, ETAT-08]
+  consumer_lots: [TAM-09, TLA-08, TIM-07]
+  links:
+    ambiguities: [AMB-68, AMB-67, AMB-69]
+    conflicts: [CT-27, CT-26]
+    questions: [Q-07, Q-08]
+- id: TR-T02d
+  name: 'activation : ClientGenerationAdmissionActivated'
+  layer: confiance
+  from: génération ou identité `next`
+  to: active
+  trigger: ClientGenerationAdmissionActivated
+  related_events: []
+  guard: Sens d'activation propre à `ClientGenerationAdmissionActivated` ; non ordonné par une horloge commune avec les autres (AMB-68).
+  effect: Met à jour sa propre variable ; un redémarrage de la gateway vide les slots.
+  variables_written: [trust.act_client_admission]
+  status: ouvert
+  open_question: Q-07
+  clauses:
+  - {clause: C-15.4-14, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2616], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-15.4-15, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2616, 2617], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: L'identité est chargée une fois au démarrage. Une rotation exige}
+  - {clause: C-12.3-31, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1909, 1913], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '- rotation de l''identité cliente ;'}
+  - {clause: C-03.3-05, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [479, 480], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: calcule son empreinte SHA-256 DER et la compare à la génération TLS/PQ admise}
+  external_sources: ['AUD-07 §2, §7 E-09, ND-01 à ND-04']
+  obligations: [IDE-03, ETAT-08]
+  consumer_lots: [TAM-09, TLA-08, TIM-07]
+  links:
+    ambiguities: [AMB-68, AMB-67, AMB-69]
+    conflicts: [CT-27, CT-26]
+    questions: [Q-07, Q-08]
+- id: TR-T02e
+  name: 'activation : CaLeafsActivated'
+  layer: confiance
+  from: génération ou identité `next`
+  to: active
+  trigger: CaLeafsActivated
+  related_events: []
+  guard: Sens d'activation propre à `CaLeafsActivated` ; non ordonné par une horloge commune avec les autres (AMB-68).
+  effect: Met à jour sa propre variable ; un redémarrage de la gateway vide les slots.
+  variables_written: [trust.act_ca_leafs]
   status: ouvert
   open_question: Q-07
   clauses:
@@ -2755,10 +3238,11 @@ transitions:
   layer: confiance
   from: génération ancienne active ou admise
   to: retirée à `not_after`
-  triggers: [TrustGenerationRetired]
+  trigger: TrustGenerationRetired
+  related_events: []
   guard: '`not_after` atteint ; le sort d''un PSK committé sous la génération retirée n''est pas dit (E-05, ND-08).'
   effect: 'Ancienne génération supprimée côté gateway et Orion ; deux lectures libres pour le slot : survie ou retrait (AUD-09 P-19).'
-  variables_written: [trust.client_cert_state, trust.gateway_served_identity, act_ca_leafs]
+  variables_written: [trust.client_cert_state, trust.gateway_served_identity, trust.act_ca_leafs]
   status: ouvert
   open_question: Q-07
   clauses:
@@ -2770,12 +3254,37 @@ transitions:
   links:
     ambiguities: [AMB-71]
     questions: [Q-07, Q-17]
-- id: TR-T04
-  name: lecture de l'état de confiance par la négociation
+- id: TR-T04a
+  name: lecture de l'état de confiance par la gateway
   layer: confiance
   from: trust.negotiation_snapshot = s
   to: s' (instantané lu à un point de réévaluation)
-  triggers: [GatewayTrustStateRead, OrionTrustStateRead]
+  trigger: GatewayTrustStateRead
+  related_events: []
+  guard: Point de réévaluation (ouverture, requête, pose, confirmation, commit, `release`) ; instant libre sous IFC-02 permissif.
+  effect: L'instantané lu peut différer de l'état courant ; le Rust relit peu (D-12).
+  variables_written: [trust.negotiation_snapshot]
+  status: lecture de travail (gate)
+  status_ref: 'gate.yaml : IMP-16 variante libre'
+  clauses:
+  - {clause: C-13-34, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2251, 2252], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '1. version, représentations canoniques, formes, matériaux de mode, exclusivité'}
+  - {clause: C-13-71, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2302, 2303], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: l'autorisation de son empreinte dans l'état actif/suivant du profil et la}
+  - {clause: C-11.1-17, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1538, 1539], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: les PSK courants sont relus sous le sérialiseur du slot ; les attentes de}
+  obligations: [IDE-03, ETAT-07]
+  consumer_lots: [TAM-09, TLA-08, SPEC-INTERFACES]
+  links:
+    ambiguities: [AMB-22]
+    implicit: [IMP-16, IMP-17]
+    rust_divergences: [D-12]
+    questions: [Q-07]
+  implementation_variant: 'D-12 : après `verify_against`, seules l''appartenance à `network.peers` et la génération sont relues ; instantané du profil Orion pris à la connexion.'
+- id: TR-T04b
+  name: lecture de l'état de confiance par Orion
+  layer: confiance
+  from: trust.negotiation_snapshot = s
+  to: s' (instantané lu à un point de réévaluation)
+  trigger: OrionTrustStateRead
+  related_events: []
   guard: Point de réévaluation (ouverture, requête, pose, confirmation, commit, `release`) ; instant libre sous IFC-02 permissif.
   effect: L'instantané lu peut différer de l'état courant ; le Rust relit peu (D-12).
   variables_written: [trust.negotiation_snapshot]
@@ -2798,7 +3307,8 @@ transitions:
   layer: logique
   from: invitation importée
   to: demande en attente scellée côté Orion
-  triggers: [OperatorAnchorPinned, EnrollmentRequestCreated, EnrollmentInvitationIssued]
+  trigger: EnrollmentRequestCreated
+  related_events: [OperatorAnchorPinned, EnrollmentInvitationIssued]
   guard: Empreinte CA-PQ confirmée hors bande avant toute demande ; clés générées localement.
   effect: '`orion.pending_enrollment` écrit avant le retour du fichier ; ancre épinglée.'
   variables_written: [orion.pending_enrollment, trust.orion_anchor, durable.invitation_registry_visible]
@@ -2817,10 +3327,11 @@ transitions:
   layer: logique
   from: gateway sans domaine de confiance
   to: domaine initialisé, registre d'époque 1
-  triggers: [GatewayBootstrapRequestProduced, GatewayLeafIssued, TrustDomainInitialized]
+  trigger: TrustDomainInitialized
+  related_events: [GatewayBootstrapRequestProduced, GatewayLeafIssued]
   guard: Preuve de possession vérifiée, credentials `GatewayBootstrap`, feuille PQ sous l'ancre, refus d'une feuille auto-signée avant la création du registre.
   effect: Domaine et registre d'époque 1 créés ; aucune clé privée ne revient vers la gateway.
-  variables_written: [trust.gateway_served_identity, trust.gateway_anchors, epoch_gateway_decision]
+  variables_written: [trust.gateway_served_identity, trust.gateway_anchors, trust.epoch_gateway_decision]
   status: défini par le texte
   clauses:
   - {clause: C-15.4-04, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [2604, 2607], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: 'produit `GatewayBootstrapRequest`, demande publique signée par la nouvelle clé'}
@@ -2837,7 +3348,8 @@ transitions:
   layer: logique
   from: demande en attente
   to: profil connectable, identité scellée
-  triggers: [EnrollmentDocumentIssued, EnrollmentDocumentImported]
+  trigger: EnrollmentDocumentImported
+  related_events: [EnrollmentDocumentIssued]
   guard: Signature vérifiée sous l'ancre épinglée, demande locale en attente appairée, clés privées retrouvées, correspondance sur les clés et non sur le nom.
   effect: 'Profil connectable ; plancher `ml_kem` ; enregistrement en attente gardé jusqu''à `settle_enrollment`. Sans correspondance : brouillon non connectable.'
   variables_written: [orion.pending_enrollment, orion.profile_floor, trust.orion_gateway_trust_state]
@@ -2856,14 +3368,15 @@ transitions:
     conflicts: [CT-22]
     questions: [Q-07, Q-15]
 - id: TR-X01
-  name: horloge et suspension
+  name: horloge murale corrigée
   layer: exogene
   from: horloges cohérentes
   to: recul de l'horloge murale, suspension, saut
-  triggers: [ClockRead, WallClockStepped, HostSuspended, TimerExpired]
+  trigger: WallClockStepped
+  related_events: [ClockRead, TimerExpired]
   guard: Exogène ; instant libre.
   effect: Une correction d'horloge ne fabrique aucune preuve de handshake (faux négatif admis) et ne prolonge jamais un slot ; la mesure de 24 h inclut la suspension pour la source prescrite.
-  variables_written: [time.clocks, time.host_suspension]
+  variables_written: [time.clocks]
   status: ouvert
   open_question: Q-10
   clauses:
@@ -2880,12 +3393,79 @@ transitions:
     rust_divergences: [D-33, D-14]
     questions: [Q-10]
   implementation_variant: 'D-33 : un recul de l''horloge murale côté Orion peut admettre un handshake antérieur à la référence ; D-14 : sémantique de suspension de `Instant` non déterminable.'
-- id: TR-X02
-  name: divulgation de secret
+- id: TR-X03
+  name: suspension de l'hôte
+  layer: exogene
+  from: horloges cohérentes
+  to: recul de l'horloge murale, suspension, saut
+  trigger: HostSuspended
+  related_events: []
+  guard: Exogène ; instant libre.
+  effect: La mesure de 24 h inclut la suspension pour la source prescrite ; sinon l'échéance la plus précoce des deux horloges est retenue.
+  variables_written: [time.host_suspension]
+  status: ouvert
+  open_question: Q-10
+  clauses:
+  - {clause: C-11.2-16, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1604, 1605], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: correction d'horloge peut provoquer un faux négatif et donc un rollback sûr ;}
+  - {clause: C-11.2-17, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1605, 1606], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: elle ne peut pas fabriquer une preuve.}
+  - {clause: C-12.3-23, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1901, 1902], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: La gateway mesure les 24 heures depuis la pose du candidat avec une source de}
+  - {clause: C-12.3-25, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1903, 1904], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: sa propre pose selon la même sémantique. Un recul de l'horloge murale ne}
+  - {clause: C-12.3-26, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [1904, 1906], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: code combine temps monotone et temps mural et retient l'échéance la plus}
+  - {clause: C-04.5-01, file: docs/specification/NEGOCIATION-DE-CLE-V5.md, lines: [737, 737], sha: fced071d8946c6a9c04ce050b06a9d36b11aafc3, quote: '| dérive maximale de l''horloge | ±30 secondes |'}
+  obligations: [ETAT-03, VIE-03, FRA-04]
+  consumer_lots: [TIM-00, TIM-07, TIM-09, TLA-13]
+  links:
+    ambiguities: [AMB-21]
+    rust_divergences: [D-33, D-14]
+    questions: [Q-10]
+  implementation_variant: 'D-33 : un recul de l''horloge murale côté Orion peut admettre un handshake antérieur à la référence ; D-14 : sémantique de suspension de `Instant` non déterminable.'
+- id: TR-X02a
+  name: divulgation de valeur
   layer: exogene
   from: connaissance adverse K
   to: K plus la valeur ou la capacité
-  triggers: [SecretDisclosed, SigningCapabilityGranted, LateDecryptionCapabilityGranted]
+  trigger: SecretDisclosed
+  related_events: []
+  guard: Exogène ; ordre libre (ND-14) ; profil ADV-IMP-04 proposé, non admis.
+  effect: La connaissance de l'adversaire croît ; les garanties changent explicitement pour l'acteur, la clé et la période concernés.
+  variables_written: [adv.knowledge]
+  status: ouvert
+  open_question: Q-03
+  clauses: []
+  external_sources: [catalogue VERIFICATION-FORMELLE « Compromissions à distinguer »]
+  obligations: [CLE-02, CLE-05, ETAT-03, IDE-02]
+  consumer_lots: [SPEC-ADVERSARY, TAM-06, TAM-07, TAM-12]
+  links:
+    ambiguities: [AMB-41]
+    implicit: [IMP-04]
+    questions: [Q-03]
+- id: TR-X02b
+  name: capacité de signature sans export
+  layer: exogene
+  from: connaissance adverse K
+  to: K plus la valeur ou la capacité
+  trigger: SigningCapabilityGranted
+  related_events: []
+  guard: Exogène ; ordre libre (ND-14) ; profil ADV-IMP-04 proposé, non admis.
+  effect: La connaissance de l'adversaire croît ; les garanties changent explicitement pour l'acteur, la clé et la période concernés.
+  variables_written: [adv.knowledge]
+  status: ouvert
+  open_question: Q-03
+  clauses: []
+  external_sources: [catalogue VERIFICATION-FORMELLE « Compromissions à distinguer »]
+  obligations: [CLE-02, CLE-05, ETAT-03, IDE-02]
+  consumer_lots: [SPEC-ADVERSARY, TAM-06, TAM-07, TAM-12]
+  links:
+    ambiguities: [AMB-41]
+    implicit: [IMP-04]
+    questions: [Q-03]
+- id: TR-X02c
+  name: déchiffrement classique différé
+  layer: exogene
+  from: connaissance adverse K
+  to: K plus la valeur ou la capacité
+  trigger: LateDecryptionCapabilityGranted
+  related_events: []
   guard: Exogène ; ordre libre (ND-14) ; profil ADV-IMP-04 proposé, non admis.
   effect: La connaissance de l'adversaire croît ; les garanties changent explicitement pour l'acteur, la clé et la période concernés.
   variables_written: [adv.knowledge]
@@ -2904,7 +3484,8 @@ transitions:
   layer: effet_backend
   from: wg_gw.peer_present = faux
   to: wg_gw.peer_present = vrai, aucun PSK
-  triggers: [NetworkConfigReloaded, PeerAdmitted]
+  trigger: NetworkConfigReloaded
+  related_events: [PeerAdmitted]
   guard: Le pair est admis et la configuration est appliquée par l'orchestrateur ; keep-alive posé par la gateway.
   effect: Le pair est présent dans la configuration runtime et le backend, sans PSK négocié ; la gateway apprend l'admission au rechargement. Le contrat ne décrit pas comment l'admission atteint le plan de données.
   variables_written: [wg_gw.peer_present, wg_gw.effective_psk]
@@ -2962,7 +3543,7 @@ projection:
     may_abstract_vars: [orion.candidate_psk, trust.gateway_anchors, trust.revocation_epoch, trust.negotiation_snapshot, gw.keepalive, gw.negotiation_budgets, adv.knowledge]
     may_abstract_events: [ResponseSigned, RequestChecksPassed, CandidateDerivedAtGateway, CandidateDerivedAtOrion, ChannelAuthenticatedAtGateway, ChannelAuthenticatedAtOrion, TlsFingerprintResolved, SecretDisclosed, SigningCapabilityGranted, LateDecryptionCapabilityGranted]
     must_keep_vars: [gw.slot_state, gw.gen_peer_runtime, gw.slot_owner_tx, gw.preparing_phase, gw.restore_data, gw.commit_signed, gw.cleanup_responsibility, gw.floor_runtime, durable.floor_file_visible, durable.floor_persisted, wg_gw.effective_psk, wg_gw.peer_present, wg_gw.published_observation, wg_gw.handshake_log, wg_orion.effective_psk, wg_orion.published_observation, orion.negotiation_state, orion.receipt, orion.restore_guard]
-    must_keep_events: [InstallCallIssued, InstallEffectApplied, InstallAcknowledged, ReferenceObservationRead, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByGateway, HandshakeProofEvaluated, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreAcknowledged, RestoreFailed, CommitSigned, FloorSyncCallReturned, FloorDurabilityEffective, PeerRemoveIssued, PeerRemovedFromDataPlane, SlotRevoked, ProcessStopped, PowerLost, SnapshotRestored, ProcessStarted]
+    must_keep_events: [InstallCallIssued, InstallEffectApplied, InstallAcknowledged, ReferenceObservationRead, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByGateway, HandshakeProofEvaluated, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreAcknowledged, RestoreFailed, CommitSigned, FloorSyncCallReturned, FloorDurabilityEffective, PeerRemoveIssued, PeerRemovedFromDataPlane, SlotRevoked, ProcessStopped, PowerLost, SnapshotRestored, ProcessStarted, RestoreCallIssued, StaleOperationRefused, SlotAdmissionReconciled]
   timed:
     may_abstract_vars: [gw.slot_owner_tx, gw.restore_data, gw.static_psk_cache, orion.candidate_psk, trust.client_cert_state, trust.gateway_anchors, durable.admission_registry, durable.retired_keys]
     may_abstract_events: [CandidateDerivedAtGateway, CandidateDerivedAtOrion, ResponseSigned, EnrollmentRequestCreated, EnrollmentDocumentImported, SecretDisclosed, TrustTransitionDecided]
@@ -2991,7 +3572,7 @@ projection:
     tool: tamarin
     subject: génération et débordement
     condition: Une valeur fraîche préserve l'unicité du jeton (ETAT-01) mais pas l'épuisement du compteur (CT-18) ni l'ordre ; ces points restent à TLA+. Les quatre sens de « génération » sont quatre faits distincts.
-    risk: confusion entre gen_peer_runtime, gen_client_cert, epoch_gateway_decision, epoch_ca
+    risk: confusion entre gen_peer_runtime, trust.gen_client_cert, trust.epoch_gateway_decision, trust.epoch_ca
     lots: [TAM-09, TLA-01]
   - id: PRJ-05
     tool: tla
@@ -3053,4 +3634,38 @@ projection:
     condition: L'hypothèse résiduelle H-ETAT03-<backend>-<mode> (IMP-01, IMP-02, HYP-09) n'est jamais déchargée sans mesure sur cible ; tout résultat qui l'importe en hérite (DEC-12).
     risk: hypothèse présentée comme acquise
     lots: [TLA-04, TIM-06, CMP-05]
+  - id: PRJ-15
+    tool: all
+    subject: 'ENR-04 : consommation durable puis admission'
+    condition: La garde de l'admission porte sur le retour de l'appel de synchronisation de la consommation (InvitationConsumeSyncReturned), jamais sur la durabilité réelle (InvitationConsumeDurable, exogène, HYP-05). L'ordre « consommation durable puis admission » est la propriété ENR-04 ; une copie du modèle où l'admission précède la durabilité réelle (coupure ou restauration entre les deux) doit donner le contre-exemple.
+    risk: ENR-04 vraie par construction (R-G6, CT-21)
+    lots: [TLA-06, TAM-01, RUST-09]
+  - id: PRJ-16
+    tool: all
+    subject: transitions à un seul événement déclencheur
+    condition: Chaque transition a un événement déclencheur ; les événements liés (`related_events`) n'affirment ni atomicité ni ordre. Une projection qui fusionne deux événements en un pas déclare le point LIN-xx de `linearization_group` qu'elle suppose, sans l'affirmer.
+    risk: atomicité implicite (début et achèvement de handshake, lecture de référence et appel de pose)
+    lots: [TLA-03, TLA-05, TAM-03]
+events_without_state_effect:
+- {event: ChannelAuthenticatedAtGateway, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ChannelAuthenticatedAtOrion, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ChallengeRequested, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ChallengeVerifiedByOrion, category: observation_pure, reason: 'observation ou décision pure : lit l''état sans l''écrire ; l''effet est porté par la garde d''une autre transition'}
+- {event: RequestSent, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: RequestReceived, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ResponseSigned, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ResponseSent, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: CommitSent, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: CommitStreamFinished, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ConfirmationReceived, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: InternalErrorEmitted, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: ReleaseReceivedByGateway, category: message, reason: 'message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d''état n''est écrite'}
+- {event: TlsFingerprintResolved, category: observation_pure, reason: 'observation ou décision pure : lit l''état sans l''écrire ; l''effet est porté par la garde d''une autre transition'}
+- {event: RequestChecksPassed, category: observation_pure, reason: 'observation ou décision pure : lit l''état sans l''écrire ; l''effet est porté par la garde d''une autre transition'}
+- {event: HandshakeReadByGateway, category: observation_pure, reason: 'observation ou décision pure : lit l''état sans l''écrire ; l''effet est porté par la garde d''une autre transition'}
+- {event: CandidateDerivedAtGateway, category: calcul_sans_etat, reason: 'calcul sans variable d''état propre : le candidat est un identifiant de modèle porté par la transaction'}
+- {event: GatewaySecretZeroized, category: hors_modele_etat, reason: 'effet matériel hors du modèle d''état (effectivité de l''effacement : RUST-06, EXP-08)'}
+- {event: StaleOperationRefused, category: refus_sans_ecriture, reason: 'refus : par définition aucune écriture d''état'}
+- {event: NetworkDeliveryFault, category: adversaire, reason: 'événement d''adversaire : agit sur les messages ou sur `adv.knowledge`, pas sur l''état du protocole'}
+- {event: AdversaryMessageInjected, category: adversaire, reason: 'événement d''adversaire : agit sur les messages ou sur `adv.knowledge`, pas sur l''état du protocole'}
 unhandled_ambiguities: []

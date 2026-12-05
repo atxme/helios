@@ -47,6 +47,47 @@ def git_lines(sha, path):
     return _git_cache[key]
 
 
+def gate_ids(gate):
+    """Identifiants de décisions présents dans gate.yaml, avec les lectures nommées."""
+    ids = {}
+    for c in gate['contradictions']:
+        ids[c['id']] = set(c.get('choice', []))
+    for a in gate['blocking_ambiguities']:
+        letters = set(a.get('permissive', [])) | set(a.get('variants', [])) | {a.get('target'), a.get('implementation')}
+        ids[a['id']] = {x for x in letters if x}
+    for a in gate['gate_ambiguities']:
+        ids[a['id']] = {a['retained']} | set(a.get('set_aside', []))
+    for m in gate['implicit']:
+        ids[m['id']] = set()
+    for g in gate['rust_divergences']:
+        for d in g['ids']:
+            ids[d] = set()
+    return ids
+
+
+def check_status_ref(owner, e, gids):
+    """Une lecture de travail (gate) exige une décision présente dans gate.yaml."""
+    ref = e.get('status_ref', '')
+    toks = re.findall(r'\b(?:CT|AMB|IMP|D)-\d{2}\b', ref)
+    valid = [t for t in toks if t in gids]
+    if not valid:
+        err(f"{owner}: status_ref sans décision présente dans gate.yaml ({ref!r})")
+        return
+    rest = re.sub(r'\b(?:CT|AMB|IMP|D|Q)-\d{2}\b', '', ref)
+    for t in valid:
+        letters = gids[t]
+        if not letters:
+            continue
+        if t.startswith('AMB'):
+            for n in re.findall(r'\bL(\d)\b', rest):
+                if 'L' + n not in letters:
+                    err(f"{owner}: lecture L{n} absente de la décision {t} de gate.yaml")
+        elif t.startswith('CT'):
+            for n in re.findall(r"\b([A-C])\b", rest):
+                if n not in letters:
+                    err(f"{owner}: option {n} absente de la décision {t} de gate.yaml")
+
+
 def check_citation(owner, c, index):
     """Une citation : clause d'index, fichier, lignes, SHA, citation sur une ligne physique."""
     for k in ('clause', 'file', 'lines', 'sha', 'quote'):
@@ -97,6 +138,7 @@ def main():
     with open(os.path.join(ROOT, 'formal/governance/OPEN-QUESTIONS.md'), encoding='utf-8') as f:
         qs = set(re.findall(r'\|\s*(Q-\d{2})\s*\|', f.read()))
 
+    gids = gate_ids(gate)
     actors = doc['actors']
     statuses = doc['statuses']
     groups = set(doc['groups'])
@@ -125,6 +167,8 @@ def main():
             err(f'{i}: statut hors énumération {st}')
         if st == 'lecture de travail (gate)' and not e.get('status_ref'):
             err(f'{i}: lecture de travail sans référence de décision')
+        if st == 'lecture de travail (gate)':
+            check_status_ref(i, e, gids)
         if st == 'ouvert' and not (e.get('open_question') in qs):
             err(f"{i}: statut ouvert sans question Q-xx valide ({e.get('open_question')})")
         if st == 'défini par le texte' and not e.get('clauses'):
@@ -173,7 +217,7 @@ def main():
             for p in e.get('params', []):
                 if 'candidate' in p or 'psk' in p.lower():
                     err(f'{i}: paramètre {p} lie le handshake au candidat (ETAT-03 à établir)')
-            if re.search(r'prouve que|établit que le handshake|a nécessairement utilisé', e.get('instant', '')):
+            if re.search(r'prouve que|établit que le handshake|a nécessairement utilisé|fait avec le PSK candidat|utilise le candidat', e.get('instant', '')):
                 err(f"{i}: l'instant affirme l'appartenance au candidat")
         if e.get('refines') and e['refines'] not in {x['id'] for x in events}:
             err(f"{i}: refines vers un événement inconnu {e['refines']}")
@@ -302,6 +346,32 @@ def main():
         for n in p.get('events', []):
             if n not in ids:
                 err(f"{p['id']}: événement inconnu {n}")
+
+    # événements exogènes imposés par le gate (CT-27, AMB-30, AMB-02)
+    exo = {e['id']: e['exogenous'] for e in events}
+    for need in ('ProcessStopped', 'ProcessStarted', 'PowerLost', 'SnapshotRestored', 'InstallEffectApplied',
+                 'FloorDurabilityEffective', 'InvitationConsumeDurable', 'PeerRemovedFromDataPlane',
+                 'OrionProfileInstalled', 'BackendSyncPeersFailed', 'NetworkDeliveryFault'):
+        if exo.get(need) is not True:
+            err(f'{need}: doit être exogène')
+    # chemins nominaux : ensembles, non ordonnés
+    if not v.get('nominal_paths_note') or 'aucun ordre total' not in v['nominal_paths_note']:
+        err("nominal_paths_note absent ou n'exclut pas un ordre total")
+    # concordance avec le .md
+    md = open(os.path.join(HERE, 'SPEC-EVENTS.md'), encoding='utf-8').read()
+    m = re.search(r'\*\*Chiffres\.\*\* (\d+) événements \((\d+) définis par le texte, (\d+) en lecture de travail du gate, (\d+) ouverts', md)
+    if not m:
+        err('SPEC-EVENTS.md : ligne « Chiffres » introuvable')
+    else:
+        got = tuple(int(x) for x in m.groups())
+        want = (len(events), sum(1 for e in events if e['status'] == 'défini par le texte'),
+                sum(1 for e in events if e['status'] == 'lecture de travail (gate)'),
+                sum(1 for e in events if e['status'] == 'ouvert'))
+        if got != want:
+            err(f'SPEC-EVENTS.md : chiffres {got} différents du YAML {want}')
+    for e in events:
+        if f"`{e['id']}`" not in md:
+            err(f"SPEC-EVENTS.md : événement {e['id']} absent du document")
 
     # récapitulatif
     by_status = {}

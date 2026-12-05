@@ -66,7 +66,7 @@ bounds: n/a (lecture, définition et contrôle mécanique ; aucun outil de preuv
 verdict: ouverte
 limits: >-
   Catalogue produit par lecture des clauses citées, d'AUD-08, d'AUD-07 et des registres ; aucun modèle, aucun verdict.
-  Les citations (560 sur 405 clauses) sont contrôlées mécaniquement à la baseline fced071d, mais le choix de la clause qui fonde chaque événement et la fidélité du résumé d'instant restent à relire par échantillon.
+  Les citations sont contrôlées mécaniquement à la baseline fced071d ; les `status_ref` sont contrôlés contre gate.yaml (identifiant et lecture nommée), mais ni l'adéquation d'une citation à l'instant qu'elle fonde, ni le contenu libre des instants, gardes et effets ne le sont ; le choix de la clause qui fonde chaque événement et la fidélité du résumé d'instant restent à relire par échantillon.
   Seuls les passages listés dans inputs ont été lus dans le contrat ; les autres clauses viennent de l'index AUD-01, dont les résumés ne sont pas relus.
   Le Rust n'est connu que par AUD-08 (carte de lecture, aucune exécution) ; code-map-*.yaml n'a pas été ouvert.
   Les événements de confiance (rotation) reposent sur AUD-07 ; ROTATION-CERTIFICATS.md n'a pas été relu.
@@ -79,7 +79,7 @@ artifacts: n/a (aucun artefact hors Git)
 
 Ce lot fixe le vocabulaire d'événements que Tamarin, TLA+ et le modèle temporel projetteront. Il ne modélise rien et ne rend aucun verdict. `events.yaml` (lisible par machine) fait foi ; ce document le résume. Le contrôle est `check_events.py`.
 
-**Chiffres.** 154 événements (78 définis par le texte, 49 en lecture de travail du gate, 27 ouverts ; 20 exogènes), 20 correspondances avec `MODEL-SEMANTICS.md`, 17 points de linéarisation à vérifier, 3 énoncés `VIE-08` préparés, 6 chemins nominaux.
+**Chiffres.** 156 événements (77 définis par le texte, 44 en lecture de travail du gate, 35 ouverts ; 22 exogènes), 20 correspondances avec `MODEL-SEMANTICS.md`, 17 points de linéarisation à vérifier, 3 énoncés `VIE-08` préparés, 8 chemins nominaux.
 
 ## 1. Règles de lecture
 
@@ -98,23 +98,23 @@ Marques : T défini par le texte, G lecture de travail du gate, O ouvert, `*` ex
 
 | Groupe | Événements |
 | --- | --- |
-| Enrôlement et admission | `EnrollmentInvitationIssued` T, `OperatorAnchorPinned` T, `EnrollmentRequestCreated` T, `EnrollmentRequestChecked` T, `InvitationMarkedConsumed` T, `InvitationConsumeSyncReturned` G, `InvitationConsumeDurable` G*, `CertificatesIssued` T, `PeerAdmitted` G, `EnrollmentDocumentIssued` T, `EnrollmentDocumentImported` G, `GatewayBootstrapRequestProduced` T, `GatewayLeafIssued` T, `TrustDomainInitialized` T, `StaticPskConfigured` G, `FloorLoweredLocally` G |
+| Enrôlement et admission | `EnrollmentInvitationIssued` T, `OperatorAnchorPinned` T, `EnrollmentRequestCreated` T, `EnrollmentRequestChecked` T, `InvitationMarkedConsumed` T, `InvitationConsumeSyncReturned` G, `InvitationConsumeDurable` G*, `CertificatesIssued` T, `PeerAdmitted` G, `EnrollmentDocumentIssued` T, `EnrollmentDocumentImported` G, `GatewayBootstrapRequestProduced` T, `GatewayLeafIssued` T, `TrustDomainInitialized` T, `StaticPskConfigured` O, `FloorLoweredLocally` G |
 | Canal, permis et challenge | `QuicAddressValidated` T, `NegotiationPermitAcquired` T, `NegotiationPermitReleased` O, `ChannelAuthenticatedAtGateway` T, `ChannelAuthenticatedAtOrion` T, `TlsFingerprintResolved` T, `ChallengeRequested` T, `ChallengeIssued` T, `ChallengeVerifiedByOrion` T, `ChallengeDestroyed` T |
 | Requête, acceptation et refus | `RequestSent` T, `RequestReceived` T, `RequestChecksPassed` T, `RequestRejected` G, `ChallengeConsumed` G, `RequestAccepted` G, `TransactionIdRecorded` T, `InternalErrorEmitted` G |
-| Réservation, dérivation, réponse | `SlotReserved` T, `GenerationCounterExhausted` G, `CandidateDerivedAtGateway` T, `CandidateDerivedAtOrion` T, `GatewaySecretZeroized` O, `OrionSecretZeroized` O, `ResponseSigned` T, `ResponseSent` T, `ResponseVerifiedByOrion` T |
-| Pose (gateway et Orion) | `ReferenceObservationRead` G, `InstallCallIssued` G, `InstallEffectApplied` G*, `InstallAcknowledged` G, `BackendSyncPeersFailed` G, `OrionPoseReferenceTaken` G, `OrionInstallCallIssued` G, `OrionProfileInstalled` G*, `OrionInstallReturned` G, `OrionPeerSessionReset` T |
-| Handshake WireGuard | `HandshakeStarted` G*, `HandshakeCompleted` G*, `HandshakePublished` G, `HandshakeReadByGateway` G, `HandshakeReadByOrion` G |
-| Confirmation et preuve | `ConfirmationSent` T, `ConfirmationReceived` T, `ConfirmationAccepted` T, `HandshakeProofEvaluated` G, `OrionHandshakeProofEvaluated` G |
+| Réservation, dérivation, réponse | `SlotReserved` O, `GenerationCounterExhausted` G, `CandidateDerivedAtGateway` T, `CandidateDerivedAtOrion` T, `GatewaySecretZeroized` O, `OrionSecretZeroized` O, `ResponseSigned` T, `ResponseSent` T, `ResponseVerifiedByOrion` T |
+| Pose (gateway et Orion) | `ReferenceObservationRead` G, `InstallCallIssued` G, `InstallEffectApplied` G*, `InstallAcknowledged` G, `BackendSyncPeersFailed` G*, `OrionPoseReferenceTaken` G, `OrionInstallCallIssued` G, `OrionProfileInstalled` G*, `OrionInstallReturned` G, `OrionPeerSessionReset` T |
+| Handshake WireGuard | `HandshakeStarted` G*, `HandshakeCompleted` G*, `HandshakePublished` G, `HandshakeReadByGateway` G, `HandshakeReadByOrion` O |
+| Confirmation et preuve | `ConfirmationSent` T, `ConfirmationReceived` T, `ConfirmationAccepted` T, `HandshakeProofEvaluated` G, `OrionHandshakeProofEvaluated` O |
 | Plancher et durabilité | `FloorElevatedInMemory` G, `FloorWriteRequested` G, `FloorSyncCallReturned` G, `FloorDurabilityEffective` G*, `FloorPersistFailed` T |
 | Commit, réception, fermeture | `CommitSignatureFailed` T, `CommitSigned` T, `RestorationDataDestroyed` T, `SlotCommittedLogically` O, `CommitSent` T, `CommitStreamFinished` T, `CommitReceivedByOrion` T, `CommitVerifiedByOrion` T, `OrionDeclaredUp` T, `OrionReceiptStored` T, `OrionFloorElevationDispatched` O, `QuicConnectionClosed` O* |
 | Négociation côté Orion, reprise | `OrionNegotiationStarted` T, `OrionNegotiationEnded` T, `NegotiationAttemptFailed` T, `RetryScheduled` G, `AttemptBudgetExhausted` G, `AttemptBudgetRestored` T, `RenegotiationTriggered` G, `StaleHandshakeDetectedByOrion` T |
-| Rollback et restauration | `TransactionTaskCancelled` T, `RollbackTriggered` G, `RollbackSkippedStale` T, `RestoreCallIssued` T, `RestoreEffectApplied` G*, `RestoreAcknowledged` G, `RestoreFailed` O, `SlotRestoredLogically` T, `RestPeriodStarted` T |
+| Rollback et restauration | `TransactionTaskCancelled` T, `RollbackTriggered` G, `RollbackSkippedStale` T, `RestoreCallIssued` T, `RestoreEffectApplied` O*, `RestoreAcknowledged` O, `RestoreFailed` O, `SlotRestoredLogically` T, `RestPeriodStarted` T, `StaleOperationRefused` T |
 | Renouvellement et restauration côté Orion | `TunnelConnectionClassified` T, `OrionRollbackTriggered` T, `OrionPreviousPskReinscribed` T*, `OrionRestoreFailed` T |
 | `release` et déconnexion | `OrionDisconnectRequested` T, `ReleaseRequestedByOrion` T, `ReleaseReceivedByGateway` T, `ReleaseApplied` T, `ReleaseNoOp` T, `ReleaseResponded` G, `OrionReleaseOutcomeUnknown` T, `OrionAdapterTornDown` O* |
-| Vieillissement, échéance et retrait | `SlotClearCallIssued` T, `SlotClearEffectApplied` G*, `SlotClearedLogically` T, `LifetimeClockStarted` O, `LifetimeDeadlineReached` O, `AgingThresholdCrossed` O, `RemovalDeferredDuringPreparing` T, `DeferredRemovalCancelledByCommit` T, `DeferredRemovalAppliedAfterRollback` T, `OrionPskExpired` O |
-| Révocation | `PeerRemoveIssued` T, `PeerRemovedFromDataPlane` G*, `SlotRevoked` G |
+| Vieillissement, échéance et retrait | `SlotClearCallIssued` O, `SlotClearEffectApplied` O*, `SlotClearedLogically` T, `LifetimeClockStarted` O, `LifetimeDeadlineReached` O, `AgingThresholdCrossed` O, `RemovalDeferredDuringPreparing` T, `DeferredRemovalCancelledByCommit` T, `DeferredRemovalAppliedAfterRollback` T, `OrionPskExpired` O |
+| Révocation | `PeerRemoveIssued` T, `PeerRemovedFromDataPlane` G*, `SlotRevoked` G, `SlotAdmissionReconciled` G |
 | Hot-reload | `NetworkConfigReloaded` T, `NetworkConfigReloadFailed` O, `RuntimeSecretsAdopted` T |
-| Redémarrage, panne et restauration d'instantané | `ProcessStopped` G*, `PowerLost` G*, `SnapshotRestored` G*, `ProcessStarted` T, `GatewaySlotsClearedAtStartup` T, `StartupSyncPeersCalled` O, `StartupSyncPeersEffectApplied` O*, `PersistedFloorLoaded` T |
+| Redémarrage, panne et restauration d'instantané | `ProcessStopped` G*, `PowerLost` G*, `SnapshotRestored` G*, `ProcessStarted` T*, `GatewaySlotsClearedAtStartup` T, `StartupSyncPeersCalled` O, `StartupSyncPeersEffectApplied` O*, `PersistedFloorLoaded` T |
 | Rotation des identités (vue de la négociation) | `TrustTransitionDecided` O, `TrustTransitionPublished` O, `OrionTrustStateUpdated` G, `GatewayIdentityActivated` G, `OrionGenerationSwitched` O, `ClientGenerationCommitted` O, `ClientGenerationAdmissionActivated` O, `CaLeafsActivated` G, `TrustGenerationRetired` O, `TrustRevocationDecided` O, `GatewayTrustStateRead` G, `OrionTrustStateRead` G |
 | Adversaire et divulgations | `SecretDisclosed` O, `SigningCapabilityGranted` O, `LateDecryptionCapabilityGranted` O, `NetworkDeliveryFault` T*, `AdversaryMessageInjected` T* |
 | Horloge, suspension, échéances | `ClockRead` O, `WallClockStepped` T*, `HostSuspended` T*, `TimerExpired` O |
@@ -190,7 +190,7 @@ Pour chaque groupe que le contrat veut « atomique », « sous le même sériali
 | --- | --- | --- | --- | --- | --- | --- |
 | LIN-01 | Consommation du challenge et décision d'acceptation (« la même opération, sous le même verrou ») | 06.1-12, 06.1-13, 06.1-14, 13-47, 13-48 | AUD-08 gateway §6 : `Option::take` local à la tâche, avant `request.validate()`, sans verrou par pair ; aucune trace `ChallengeConsumed` ou `RequestAccepted` émise. L'atomicité locale est tenue par construction (aucun second consommateur), l'ordre n'est pas celui du texte (D-10). | D-10, D-11 | Quelle opération unique, ou quelle paire ordonnée, le modèle doit-il porter pour FRA-02-P06 ; que devient la fin refusée ; que fait une expiration entre le contrôle 3 et le rang 12 (AMB-92). (questions Q-05) | TAM-FRA-02, TLA-02, RUST-08 |
 | LIN-02 | Réservation de la génération, entrée en `preparing`, relecture du mode et des PSK, inscription anti-rejeu (attentes de verrous avant la prise de propriété) | 11.1-02, 11.1-17, 11.1-18, 11.1-19, 11.1-28, 13-48 | AUD-08 gateway §2 T-01 : `prepare` sous le verrou global des transactions, « sans await entre 297 et 326 » ; le candidat est `Preparing` dès la réservation (D-19) ; l'identifiant est enregistré par `replay_set`. | D-19, D-08 | Aucun point d'annulation entre l'incrément de génération et l'entrée en `preparing` ; ETAT-01 (jeton unique, débordement). (questions Q-13) | TLA-01, RUST-04, RUST-03 |
-| LIN-03 | Révocation : transition en `revoked` et effacement du cache PSK « une seule étape sans point d'annulation intermédiaire », puis retrait du pair | 11.1-14, 11.1-15, 11.1-34, 11.1-35, P-100, P-101, P-104 | AUD-08 gateway §2 T-10 et D-17 : `settle_admission` sous le verrou global et `static_psks.write` ; le retrait arrive comme `network.toml`, le slot l'apprend à la section suivante ou au balayage de 10 s ; l'ordre « incrémente, `revoked`, retire » n'est pas démontrable par lecture ; `install_peer_psk` refuse un pair absent (D-28). | D-17, D-28 | Sous deux niveaux (retrait puis découverte) et sous l'événement unique : aucun retour du pair, aucun PSK orphelin (ETAT-07) ; tolérance à la paresse de la découverte. (questions Q-07, Q-08) | TLA-08, RUST-03, TLA-02 |
+| LIN-03 | Révocation : transition en `revoked` et effacement du cache PSK « une seule étape sans point d'annulation intermédiaire », puis retrait du pair | 11.1-14, 11.1-15, 11.1-34, 11.1-35, P-100, P-101, P-104, P-102, P-103 | AUD-08 gateway §2 T-10 et D-17 : `settle_admission` sous le verrou global et `static_psks.write` ; le retrait arrive comme `network.toml`, le slot l'apprend à la section suivante ou au balayage de 10 s ; l'ordre « incrémente, `revoked`, retire » n'est pas démontrable par lecture ; `install_peer_psk` refuse un pair absent (D-28). | D-17, D-28 | Sous deux niveaux (retrait puis découverte) et sous l'événement unique : aucun retour du pair, aucun PSK orphelin (ETAT-07) ; tolérance à la paresse de la découverte. (questions Q-07, Q-08) | TLA-08, RUST-03, TLA-02 |
 | LIN-04 | « Le même sérialiseur par clé WireGuard » pour toutes les opérations qui modifient le pair, avec compare-and-swap sur la génération réservée | 11.1-29, 11.1-30, 11.1-31, 11.1-32, 12.2-45, 12.2-46, 13-49 | AUD-08 gateway §1 et D-18 : un seul `Mutex<TransactionState>` pour tous les pairs, tenu pendant les écritures backend ; écritures backend envoyées par `mpsc` (capacité 8) à une seule tâche d'orchestration. Comparaison de génération tardive à la confirmation (D-04) et absente au rollback (D-08). Redémarrage et commit côté Orion ne sont pas dans la liste du texte (AMB-34). | D-04, D-08, D-18 | Quelles transitions le modèle sérialise-t-il ; le compare-and-swap protège-t-il chaque écriture backend ; effet d'un sérialiseur plus grossier (blocage inter-pairs) sur la vivacité ; IMP-13 : écrivains du plancher. (questions Q-13) | TLA-01, TLA-02, TLA-13, RUST-04 |
 | LIN-05 | Remplacement atomique du PSK (« jamais deux PSK valides simultanément pour un même pair ») | 12.2-42, 12.2-43, 12.2-44, 12.2-46, 12.3-52 | AUD-08 gateway §2 : la configuration de tous les pairs est projetée puis `sync_peers` ; AUD-08 orion §5 : `rekey_peer` retire puis réinscrit le pair avec le nouveau PSK, « jamais deux PSK dans la configuration du pair ». « Atomique » vis-à-vis de l'état logique, du backend ou du noyau n'est pas tranché (AMB-100). | D-03 | Sens de « valide » face à la fenêtre de désaccord (AMB-52) ; tout handshake tombé dans la fenêtre ; effet sur la session de transport. (questions Q-13, Q-17) | TLA-03, TLA-09, EXP-03, EXP-05 |
 | LIN-06 | Installation et enregistrement du candidat atomiques vis-à-vis d'un `release` | 07.5-23, 07.5-24, 11.1-36, 11.1-37, 11.1-38, P-135 | AUD-08 gateway §2 T-03 : l'acquittement est enregistré dans `active` sous le verrou global, tenu pendant l'attente backend ; une requête déjà envoyée est exécutée même si le demandeur est détruit. | D-18 | Un `release` concurrent à `preparing` est un no-op idempotent dans toutes les entrelacements, y compris pose réussie avant annulation. (questions Q-13) | TLA-02, TLA-10, RUST-04 |
@@ -214,18 +214,20 @@ Pour chaque groupe que le contrat veut « atomique », « sous le même sériali
 | --- | --- | --- | --- | --- |
 | `VIE-08-S` sûreté de l'état fermé | sûreté | Tant que la restauration d'un candidat a échoué ou est interrompue et que le slot reste `preparing`, aucune pose ni aucun commit n'est accepté pour ce pair et aucun PSK candidat n'est promu ; l'état reste fermé sans condition de progression. | `RollbackTriggered`, `RestoreCallIssued`, `RestoreEffectApplied`, `RestoreFailed`, `TransactionTaskCancelled`, `SlotReserved`, `RequestRejected`, `CommitSigned`, `ReleaseNoOp`, `SlotRevoked` | D-26 : après un échec de restauration le slot reste `Preparing` et le pair réservé ; `prepare` refuse, le récupérateur ignore `Preparing`. |
 | `VIE-08-A` reprise automatique | vivacité sous équité | Si le backend répond et que le nettoyage reste exécutable (HYP-06, HYP-16), une négociation annulée finit par quitter `preparing` sans intervention : restauration, repos de 10 s écoulé, pair de nouveau accessible à une nouvelle pose. | `TransactionTaskCancelled`, `RollbackTriggered`, `RestoreCallIssued`, `RestoreAcknowledged`, `SlotRestoredLogically`, `RestPeriodStarted`, `TimerExpired`, `RemovalDeferredDuringPreparing`, `DeferredRemovalAppliedAfterRollback` | D-26 et D-27 : la reprise automatique n'existe pas après un échec de restauration ; une destruction de la future pendant l'attente backend laisse la table à l'ancien état alors que l'écriture est exécutée. |
-| `VIE-08-I` rétablissement après intervention | atteignabilité sous intervention | Après un échec de restauration, un geste d'exploitation (retrait du pair puis réadmission, ou redémarrage de la gateway) rend le pair de nouveau négociable, sous une nouvelle génération et sans propriétaire obsolète. | `PeerRemoveIssued`, `NetworkConfigReloaded`, `PeerRemovedFromDataPlane`, `SlotRevoked`, `PeerAdmitted`, `ProcessStopped`, `ProcessStarted`, `GatewaySlotsClearedAtStartup` | D-26 : seuls un retrait du pair ou un redémarrage libèrent le pair ; le préambule le dit (C-P-107). |
+| `VIE-08-I` rétablissement après intervention | atteignabilité sous intervention | Après un échec de restauration, un geste d'exploitation (retrait du pair puis réadmission, ou redémarrage de la gateway) rend le pair de nouveau négociable, sous une nouvelle génération et sans propriétaire obsolète. | `PeerRemoveIssued`, `NetworkConfigReloaded`, `PeerRemovedFromDataPlane`, `SlotRevoked`, `PeerAdmitted`, `ProcessStopped`, `ProcessStarted`, `GatewaySlotsClearedAtStartup`, `SlotAdmissionReconciled` | D-26 : seuls un retrait du pair ou un redémarrage libèrent le pair ; le préambule le dit (C-P-107). |
 
-Chemins nominaux (population de « chaque chemin applicable », AMB-88, Q-12). Chaque chemin est une suite d'événements à atteindre, pas une trace établie.
+Chemins nominaux (population de « chaque chemin applicable », AMB-88, Q-12). Les chemins sont des ensembles d'événements attendus pour la non-vacuité (atteignabilité), partiellement ordonnés par le contrat ; aucun ordre total n'est supposé. La liste est donnée dans l'ordre d'apparition indicatif, sauf ordre écrit et cité au contrat (§11.2, §13).
 
-| Chemin | Description | Événements (ordre indicatif) |
+| Chemin | Description | Événements attendus (ensemble) |
 | --- | --- | --- |
-| NP-1 | première connexion `ml_kem`, de l'admission au commit | `EnrollmentInvitationIssued` → `OperatorAnchorPinned` → `EnrollmentRequestCreated` → `EnrollmentRequestChecked` → `InvitationMarkedConsumed` → `InvitationConsumeSyncReturned` → `CertificatesIssued` → `PeerAdmitted` → `EnrollmentDocumentIssued` → `EnrollmentDocumentImported` → `ChannelAuthenticatedAtGateway` → `TlsFingerprintResolved` → `ChallengeIssued` → `RequestSent` → `RequestChecksPassed` → `ChallengeConsumed` → `RequestAccepted` → `SlotReserved` → `CandidateDerivedAtGateway` → `ReferenceObservationRead` → `InstallCallIssued` → `InstallEffectApplied` → `InstallAcknowledged` → `ResponseSent` → `ResponseVerifiedByOrion` → `CandidateDerivedAtOrion` → `OrionInstallCallIssued` → `OrionProfileInstalled` → `HandshakeStarted` → `HandshakeCompleted` → `HandshakePublished` → `HandshakeReadByOrion` → `ConfirmationSent` → `ConfirmationAccepted` → `HandshakeReadByGateway` → `HandshakeProofEvaluated` → `FloorSyncCallReturned` → `CommitSigned` → `SlotCommittedLogically` → `CommitSent` → `CommitVerifiedByOrion` → `OrionDeclaredUp` |
-| NP-2 | première connexion `static_psk` à plancher compatible (précondition nommée CT-19) | `StaticPskConfigured` → `FloorLoweredLocally` → `PeerAdmitted` → `ChallengeIssued` → `RequestAccepted` → `SlotReserved` → `CandidateDerivedAtGateway` → `InstallEffectApplied` → `CommitSigned` → `SlotCommittedLogically` |
-| NP-3 | renouvellement dans le tunnel, du déclencheur au commit | `RenegotiationTriggered` → `TunnelConnectionClassified` → `SlotReserved` → `OrionPeerSessionReset` → `HandshakeCompleted` → `CommitSigned` → `SlotCommittedLogically` → `OrionPskExpired` |
-| NP-4 | retrait par `release` | `OrionDisconnectRequested` → `ReleaseRequestedByOrion` → `ReleaseReceivedByGateway` → `ReleaseApplied` → `SlotClearCallIssued` → `SlotClearEffectApplied` → `SlotClearedLogically` |
-| NP-5 | retrait par vieillissement ou par échéance | `AgingThresholdCrossed` → `LifetimeDeadlineReached` → `SlotClearCallIssued` → `SlotClearedLogically` → `StaleHandshakeDetectedByOrion` → `RenegotiationTriggered` |
-| NP-6 | révocation puis réadmission | `PeerRemoveIssued` → `PeerRemovedFromDataPlane` → `SlotRevoked` → `PeerAdmitted` |
+| NP-1 | première connexion `ml_kem`, de l'admission au commit (ensemble d'événements ; la lecture de référence n'est pas ordonnée par rapport à la dérivation) | `EnrollmentInvitationIssued`, `OperatorAnchorPinned`, `EnrollmentRequestCreated`, `EnrollmentRequestChecked`, `InvitationMarkedConsumed`, `InvitationConsumeSyncReturned`, `CertificatesIssued`, `PeerAdmitted`, `EnrollmentDocumentIssued`, `EnrollmentDocumentImported`, `ChannelAuthenticatedAtGateway`, `TlsFingerprintResolved`, `ChallengeIssued`, `RequestSent`, `RequestChecksPassed`, `ChallengeConsumed`, `ReferenceObservationRead`, `RequestAccepted`, `SlotReserved`, `CandidateDerivedAtGateway`, `InstallCallIssued`, `InstallEffectApplied`, `InstallAcknowledged`, `ResponseSent`, `ResponseVerifiedByOrion`, `CandidateDerivedAtOrion`, `OrionInstallCallIssued`, `OrionProfileInstalled`, `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished`, `HandshakeReadByOrion`, `ConfirmationSent`, `ConfirmationAccepted`, `HandshakeReadByGateway`, `HandshakeProofEvaluated`, `FloorSyncCallReturned`, `CommitSigned`, `SlotCommittedLogically`, `CommitSent`, `CommitVerifiedByOrion`, `OrionDeclaredUp` |
+| NP-2 | première connexion `static_psk` à plancher compatible (précondition nommée CT-19) | `StaticPskConfigured`, `FloorLoweredLocally`, `PeerAdmitted`, `ChallengeIssued`, `RequestAccepted`, `SlotReserved`, `CandidateDerivedAtGateway`, `ReferenceObservationRead`, `InstallCallIssued`, `InstallEffectApplied`, `InstallAcknowledged`, `CandidateDerivedAtOrion`, `OrionProfileInstalled`, `HandshakeCompleted`, `HandshakePublished`, `HandshakeReadByGateway`, `ConfirmationAccepted`, `HandshakeProofEvaluated`, `FloorSyncCallReturned`, `CommitSigned`, `SlotCommittedLogically` |
+| NP-3 | renouvellement dans le tunnel, du déclencheur au commit | `RenegotiationTriggered`, `TunnelConnectionClassified`, `SlotReserved`, `OrionPeerSessionReset`, `HandshakeCompleted`, `CommitSigned`, `SlotCommittedLogically`, `OrionPskExpired` |
+| NP-4 | retrait par `release` | `OrionDisconnectRequested`, `ReleaseRequestedByOrion`, `ReleaseReceivedByGateway`, `ReleaseApplied`, `SlotClearCallIssued`, `SlotClearEffectApplied`, `SlotClearedLogically` |
+| NP-6 | révocation puis réadmission | `PeerRemoveIssued`, `PeerRemovedFromDataPlane`, `SlotRevoked`, `PeerAdmitted` |
+| NP-5a | retrait par vieillissement du handshake (gateway), ensemble | `AgingThresholdCrossed`, `SlotClearCallIssued`, `SlotClearEffectApplied`, `SlotClearedLogically` |
+| NP-5b | retrait par échéance de durée ou de volume (gateway), ensemble | `LifetimeDeadlineReached`, `SlotClearCallIssued`, `SlotClearEffectApplied`, `SlotClearedLogically` |
+| NP-5c | réparation côté Orion par handshake vieilli, ensemble | `StaleHandshakeDetectedByOrion`, `RenegotiationTriggered` |
 
 ## 7. Variantes « implémentation » (écarts du code qui changent un événement ou un ordre)
 
@@ -236,7 +238,7 @@ Chemins nominaux (population de « chaque chemin applicable », AMB-88, Q-12). C
 | D-10 | SPEC-EVENTS, TAM-FRA-02, RUST-08 | `ChallengeConsumed`, `RequestAccepted`, `RequestChecksPassed` |
 | D-06, D-25 | PROP-ETAT, TLA-05, RUST-04 | `CommitSigned`, `RollbackTriggered`, `TransactionTaskCancelled` |
 | D-26, D-27 | SPEC-INTERFACES, TLA-05, RUST-04 | `BackendSyncPeersFailed`, `InstallEffectApplied`, `RestoreAcknowledged`, `RestoreCallIssued`, `RestoreEffectApplied`, `RestoreFailed`, `SlotClearCallIssued`, `SlotClearEffectApplied`, `SlotClearedLogically`, `SlotRestoredLogically`, `TransactionTaskCancelled` |
-| D-17 | SPEC-EVENTS, TLA-08 | `PeerRemovedFromDataPlane`, `SlotRevoked` |
+| D-17 | SPEC-EVENTS, TLA-08 | `PeerRemovedFromDataPlane`, `SlotAdmissionReconciled`, `SlotRevoked` |
 | D-32, D-39 | SPEC-EVENTS, TLA-09, RUST-04 | `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `NegotiationAttemptFailed`, `OrionDeclaredUp`, `OrionPreviousPskReinscribed`, `OrionRollbackTriggered`, `QuicConnectionClosed` |
 | D-36, D-37 | PROP-VIE, TLA-10, RUST-03 | `OrionPskExpired`, `OrionSecretZeroized`, `RenegotiationTriggered` |
 | D-42 | SPEC-INTERFACES, TLA-08, RUST-09 | `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` |
@@ -257,7 +259,7 @@ Le Rust ne définit aucun événement : le texte de `instant` reste la définiti
 | `AMB-26` Trois numérotations d'étapes coexistantes (§1, §13/§12.3/§11.5, §11.2)… | Les événements portent des noms, jamais des numéros d'étape ; les lignes citées portent le numéro d'origine. | `ReferenceObservationRead`, `InstallCallIssued`, `OrionPoseReferenceTaken`, `OrionProfileInstalled`, `ConfirmationAccepted`, `CommitSent` |
 | `AMB-68` « Activation » : redémarrage gateway, bascule d'Orion, activation des … | Quatre sens d'« activation » : quatre événements distincts, plus l'admission côté gateway (sans événement propre dans le texte). | `TrustTransitionPublished`, `GatewayIdentityActivated`, `OrionGenerationSwitched`, `ClientGenerationCommitted`, `ClientGenerationAdmissionActivated`, `CaLeafsActivated` |
 
-Autres ambiguïtés citées par au moins un événement : AMB-01, AMB-04, AMB-06, AMB-07, AMB-08, AMB-09, AMB-10, AMB-100, AMB-11, AMB-12, AMB-13, AMB-14, AMB-15, AMB-18, AMB-19, AMB-21, AMB-22, AMB-24, AMB-27, AMB-28, AMB-29, AMB-30, AMB-32, AMB-33, AMB-35, AMB-36, AMB-40, AMB-41, AMB-42, AMB-45, AMB-46, AMB-47, AMB-48, AMB-49, AMB-51, AMB-53, AMB-54, AMB-55, AMB-56, AMB-57, AMB-59, AMB-61, AMB-63, AMB-64, AMB-67, AMB-69, AMB-71, AMB-74, AMB-82, AMB-86, AMB-87, AMB-90, AMB-91, AMB-92, AMB-94, AMB-95.
+Autres ambiguïtés citées par au moins un événement : AMB-01, AMB-04, AMB-06, AMB-07, AMB-08, AMB-09, AMB-10, AMB-100, AMB-11, AMB-12, AMB-13, AMB-14, AMB-15, AMB-18, AMB-19, AMB-21, AMB-22, AMB-24, AMB-27, AMB-28, AMB-29, AMB-30, AMB-32, AMB-33, AMB-35, AMB-36, AMB-40, AMB-41, AMB-42, AMB-45, AMB-46, AMB-47, AMB-48, AMB-49, AMB-51, AMB-53, AMB-54, AMB-55, AMB-56, AMB-57, AMB-59, AMB-61, AMB-63, AMB-64, AMB-67, AMB-69, AMB-71, AMB-74, AMB-82, AMB-86, AMB-87, AMB-90, AMB-91, AMB-92, AMB-94, AMB-95, AMB-99.
 
 Conflits adressés à `SPEC-EVENTS` : `CT-21` (admission abstraite) et `CT-55` (deux niveaux). Ordre d'instruction : lecture la plus défavorable d'abord (R-G2).
 
@@ -265,13 +267,16 @@ Conflits adressés à `SPEC-EVENTS` : `CT-21` (admission abstraite) et `CT-55` (
 
 | Question | Événements |
 | --- | --- |
+| Q-01 | `HandshakeReadByOrion`, `OrionHandshakeProofEvaluated` |
 | Q-03 | `SecretDisclosed`, `SigningCapabilityGranted`, `LateDecryptionCapabilityGranted` |
+| Q-05 | `SlotReserved` |
 | Q-06 | `LifetimeClockStarted`, `LifetimeDeadlineReached`, `AgingThresholdCrossed`, `OrionPskExpired` |
 | Q-07 | `TrustTransitionDecided`, `TrustTransitionPublished`, `OrionGenerationSwitched`, `ClientGenerationCommitted`, `ClientGenerationAdmissionActivated`, `TrustGenerationRetired`, `TrustRevocationDecided` |
 | Q-08 | `OrionFloorElevationDispatched`, `StartupSyncPeersCalled`, `StartupSyncPeersEffectApplied` |
 | Q-10 | `ClockRead` |
 | Q-11 | `NegotiationPermitReleased`, `TimerExpired` |
-| Q-13 | `SlotCommittedLogically`, `QuicConnectionClosed`, `RestoreFailed` |
+| Q-12 | `StaticPskConfigured` |
+| Q-13 | `SlotCommittedLogically`, `QuicConnectionClosed`, `RestoreEffectApplied`, `RestoreAcknowledged`, `RestoreFailed`, `SlotClearCallIssued`, `SlotClearEffectApplied` |
 | Q-14 | `NetworkConfigReloadFailed` |
 | Q-17 | `GatewaySecretZeroized`, `OrionSecretZeroized`, `OrionAdapterTornDown` |
 
@@ -301,14 +306,46 @@ Conflits adressés à `SPEC-EVENTS` : `CT-21` (admission abstraite) et `CT-55` (
 - Les contrats d'observation (permissif, strict, implémentation) et les clauses d'interface (IMP-01, IMP-02, IMP-14, IMP-15) sont laissés à `SPEC-INTERFACES`.
 - Pas de modification de `MODEL-SEMANTICS.md` ni d'`INTERFACE-CONTRACTS.md` : leurs changements sont proposés par la table du §4.
 
-## 11. Sortie exacte du script
+## 11. Corrections après revue B11
+
+Le relecteur a rendu « accepté sous corrections listées » (`REVIEW-B11.md`, 0 P0, 2 P1, 10 P2, 11 P3). Chaque constat a été vérifié contre le contrat aux lignes citées avant correction.
+
+Décomptes (avant, après) : événements 154 -> 156 ; définis par le texte 78 -> 77 ; lecture de travail du gate 49 -> 44 ; ouverts 27 -> 35 ; citations 560 -> 571 ; chemins nominaux 6 -> 8 ; points de linéarisation 17 -> 17 ; correspondances 20 -> 20.
+
+| Constat | Verdict | Action |
+| --- | --- | --- |
+| C-01 (P1) | appliqué | Une transition de SPEC-STATE a un seul événement déclencheur ; les autres événements sont `related_events` sans ordre ni atomicité ; l'atomicité voulue par le contrat renvoie à un `linearization_group` LIN-xx « à vérifier ». Ici : nouvel événement `SlotAdmissionReconciled` ajouté aux points LIN-03. |
+| C-02 (P1) | appliqué | `PeerAdmitted` : l'instant ne pose plus la durabilité réelle ; l'acteur n'observe que `InvitationConsumeSyncReturned` ; l'ordre est la propriété ENR-04 à vérifier. |
+| C-03 (P2) | appliqué en partie | `RestoreEffectApplied`, `RestoreAcknowledged`, `SlotClearEffectApplied`, `StaticPskConfigured`, `HandshakeReadByOrion`, `OrionHandshakeProofEvaluated` passent à `ouvert` (aucune décision du gate : AMB-05 et la restauration ne sont pas arbitrées). Contesté pour `EnrollmentDocumentImported` (CT-22), `RequestRejected` (CT-36), `RollbackTriggered` (CT-12) : `gate.yaml` contient ces décisions et elles portent sur l'objet de l'événement (transition consécutive signée à l'import, deux affectations du code public, scission du « si, et seulement si »). `check_events.py` vérifie `status_ref` contre `gate.yaml`. |
+| C-04 (P2) | appliqué | `SlotReserved` passe à `ouvert` (Q-05) ; l'instant dit que le texte joint consommation, décision et réservation au rang 12 (§13 l. 2265-2266) et que la séparation en trois est une extension du producteur. |
+| C-05 (P2) | appliqué | `ConfirmationSent` rapporte §7.3 (l. 1050-1051), puis dit que la garde vérifiable est la progression de la séquence d'Orion et que le lien est ETAT-03. |
+| C-06 (P2) | appliqué | `OrionPoseReferenceTaken` : paramètre `reference_kind` (instant ou valeur brute) ; le comportement du Rust (D-34) passe en variante. |
+| C-07 (P2) | appliqué | L'ordre « plan de données d'abord » est restreint à `release` (§7.5 l. 1124) ; `SlotClearCallIssued` et `SlotClearEffectApplied` passent à `ouvert` (Q-13) pour le vieillissement et l'échéance. |
+| C-08 (P2) | appliqué | Voir SPEC-STATE : la garde de TR-S05 n'exige plus l'acquittement de la restauration ; l'ordre est ouvert (Q-13), le Rust en variante. |
+| C-09 (P2) | appliqué | `C-P-102` et `C-P-103` cités ; nouvel événement `SlotAdmissionReconciled` (section suivante ou balayage de 10 s) ; le préambule a un statut non tranché (AMB-99, gate.yaml ; CT-55) ; D-17 ne porte que l'ordre non démontrable. |
+| C-10 (P2) | appliqué | Les chemins nominaux sont des ensembles d'événements ; NP-1 réordonné, NP-2 complété (lecture de référence, appel de pose, acquittement, preuve, plancher), NP-5 scindé en NP-5a, NP-5b, NP-5c ; contrôle de `nominal_paths_note`. |
+| C-11 (P2) | appliqué | Voir SPEC-STATE §5.3 : table des événements sans effet d'état avec motif, `RestoreCallIssued` et `RestoreAcknowledged` reçoivent des transitions ; contrôlé par script. |
+| C-12 (P2) | appliqué en partie | Ajoutés : `status_ref` contre `gate.yaml`, exogénéité des événements du gate, concordance `.md` / `.yaml` (chiffres et identifiants), formules d'appartenance au candidat élargies. Restent non contrôlés (dits dans `limits`) : adéquation d'une citation à l'instant, cohérence instant et `params`, justesse du statut, contenu libre. |
+| C-13 (P3) | appliqué | `ReferenceObservationRead` : la transaction est dite étiquette de mémorisation. |
+| C-14 (P3) | appliqué | `ProcessStarted` exogène ; `ProcessStopped` dit qu'une écriture non synchronisée est conservée ou perdue. |
+| C-15 (P3) | appliqué | `BackendSyncPeersFailed` exogène. |
+| C-16 (P3) | appliqué | Phrase sur Orion retirée de `ProcessStarted` ; clause C-04.5-12 ajoutée à `ConfirmationReceived` ; lecture en erreur de `StaleHandshakeDetectedByOrion` déplacée en variante. |
+| C-17 (P3) | appliqué | `ChallengeConsumed` : l'absence de verrou par pair est dite sans la présenter comme un défaut (AUD-08 D-10). |
+| C-18 (P3) | appliqué en partie | Variables renommées (voir SPEC-STATE). Aucune modification dans events.yaml. |
+| C-19 (P3) | appliqué | Voir SPEC-STATE ; `HandshakeStarted` précise l'acteur par `vantage`. |
+| C-20 (P3) | appliqué | Voir SPEC-STATE. |
+| C-21 (P3) | appliqué en partie | `events.yaml` figure dans les `inputs` de SPEC-STATE ; `limits` complétée. Les YAML n'ont pas d'en-tête RESULT-HEADER : contesté, `RESULT-HEADER.md` vise les livrables `.md` ; les YAML portent `task`, `batch`, `baseline_revision`. |
+| C-22 (P3) | appliqué | Nouvel événement `StaleOperationRefused` (compare-and-swap) ; balayage : voir C-09. |
+| C-23 (P3) | appliqué | Les instants de `HandshakeStarted` et `HandshakeCompleted` disent que les clauses citées tracent ETAT-03 sans fonder l'instant. |
+
+## 12. Sortie exacte du script
 
 ```text
 $ python3 formal/specification/reference/spec-events/check_events.py
-events: 154 {'défini par le texte': 78, 'lecture de travail (gate)': 49, 'ouvert': 27}
-clauses cited: 560 citations on 405 distinct clauses
+events: 156 {'défini par le texte': 77, 'lecture de travail (gate)': 44, 'ouvert': 35}
+clauses cited: 571 citations on 407 distinct clauses
 model-semantics mapped: 20 of 20
 ambiguities addressed to SPEC-EVENTS: 6, cited: 6, unhandled: 0
-linearization points: 17; VIE-08 statements: 3; nominal paths: 6
+linearization points: 17; VIE-08 statements: 3; nominal paths: 8
 errors: 0
 ```

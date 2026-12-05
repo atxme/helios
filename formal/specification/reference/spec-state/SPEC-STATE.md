@@ -57,6 +57,8 @@ inputs:
     git_blob_or_sha256: caafd2d5f45e514384c805cd91214f2996c5b162
   - path: formal/BATCHES.yaml   # entrée B11
     git_blob_or_sha256: 2ecfef2c2fd1d6c17e33b1fbe8d20ee9f60f362e
+  - path: formal/specification/reference/spec-events/events.yaml   # entier (chargé par check_state.py)
+    git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
 tool:
   - name: python3 + PyYAML
     version: "3.12.3 / 6.0.1"
@@ -66,7 +68,7 @@ bounds: n/a (lecture, définition et contrôle mécanique ; aucun outil de preuv
 verdict: ouverte
 limits: >-
   Domaines, transitions et projections produits par lecture des clauses citées, d'AUD-08, d'AUD-07 et des registres ; aucun modèle, aucun verdict.
-  Les citations (470) sont contrôlées mécaniquement à la baseline fced071d ; le choix des clauses et la fidélité des gardes et effets restent à relire par échantillon.
+  Les citations sont contrôlées mécaniquement à la baseline fced071d ; les `status_ref` sont contrôlés contre gate.yaml ; ni l'adéquation d'une citation à une garde ou à un effet, ni le contenu libre des gardes et effets ne le sont ; le choix des clauses et la fidélité des gardes et effets restent à relire par échantillon.
   Seuls les passages listés dans inputs ont été lus dans le contrat ; les autres clauses viennent de l'index AUD-01.
   Le Rust n'est connu que par AUD-08 (carte de lecture, aucune exécution) ; code-map-*.yaml n'a pas été ouvert ; les transitions T-xx citées sont celles d'AUD-08.
   L'état de confiance (rotation) repose sur AUD-07 ; ROTATION-CERTIFICATS.md n'a pas été relu.
@@ -80,7 +82,7 @@ artifacts: n/a (aucun artefact hors Git)
 
 Ce lot fixe les variables, les états initiaux et les transitions que les modèles projetteront ; il consomme les événements de [`events.yaml`](../spec-events/events.yaml). Il ne modélise rien et ne rend aucun verdict. `state.yaml` fait foi ; ce document le résume. Le contrôle est `check_state.py`.
 
-**Chiffres.** 67 variables d'état dans 8 domaines, 60 transitions (36 logique, 2 acquittement, 10 effet_backend, 5 confiance, 5 stockage, 2 exogene), 5 états de slot, 5 états initiaux, 8 garanties importées à déclarer, 4 invariants candidats, 14 conditions de projection.
+**Chiffres.** 67 variables d'état dans 8 domaines, 82 transitions (39 logique, 4 acquittement, 15 effet_backend, 11 confiance, 8 stockage, 5 exogene), 5 états de slot, 5 états initiaux, 8 garanties importées à déclarer, 4 invariants candidats, 16 conditions de projection.
 
 ## 1. Règles de lecture
 
@@ -89,6 +91,7 @@ Ce lot fixe les variables, les états initiaux et les transitions que les modèl
 | État logique, effet backend, acquittement | Trois familles de transitions (colonne couche) : `logique`, `effet_backend`, `acquittement`. Une transition d'effet backend n'écrit aucune variable `gateway_app` ; une transition logique n'écrit aucune variable du plan de données gateway ; le contrôle le vérifie. Le plan de données est un état propre (`wg_gw.*`, `wg_orion.*`). |
 | Trois variables de plancher | `gw.floor_runtime`, `durable.floor_file_visible`, `durable.floor_persisted`. Le plancher persisté n'est pas le plancher runtime (AMB-30 L3). |
 | Observation et appartenance | `wg_gw.published_observation` (ce que le backend expose) et `wg_gw.handshake_log` (variable fantôme du modèle) sont séparées. Le lien entre elles est l'hypothèse H-ETAT03, non posée par définition (ETAT-03, DEC-12). |
+| Un déclencheur par transition | `trigger` est l'unique événement qui déclenche la transition. `related_events` sont des événements associés (gardes évaluées, effets accompagnants) : aucun ordre ni atomicité n'est affirmé. Quand le contrat veut une atomicité, `linearization_group` renvoie à un point LIN-xx de `events.yaml` « à vérifier » ; le contrôle refuse une transition à plusieurs déclencheurs. |
 | Variante « implémentation » | Une variante D-xx est portée sur la variable ou la transition ; le texte reste la définition normative (R-G5). |
 | Statut | `défini par le texte`, `lecture de travail (gate)` avec la décision citée, ou `ouvert` avec Q-xx. |
 
@@ -103,7 +106,7 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | `gw.slot_state` État du slot PSK par pair | volatile | non, non, oui | `SlotReserved`, `SlotCommittedLogically`, `SlotRestoredLogically`, `SlotClearedLogically` … (gateway) | texte |
 | `gw.gen_peer_runtime` Génération runtime du pair (sens 1 de « génération », AUD-07 E-08) : jeton de propriété du slot, incrémenté avant toute … | volatile | non, non, oui | `SlotReserved`, `SlotCommittedLogically`, `SlotRestoredLogically`, `SlotClearedLogically` … (environnement, gateway) | gate |
 | `gw.slot_owner_tx` Propriétaire logique du slot : transaction candidate en `preparing`, propriétaire définitif en `committed` | volatile | non, non, oui | `SlotReserved`, `SlotCommittedLogically`, `SlotRestoredLogically`, `SlotClearedLogically` … (gateway) | texte |
-| `gw.preparing_phase` Sous-phase de `preparing` : réservation, appel de pose émis, pose acquittée | volatile | non, non, oui | `SlotReserved`, `InstallCallIssued`, `InstallAcknowledged`, `SlotRestoredLogically` … (gateway) | ouvert Q-13 |
+| `gw.preparing_phase` Sous-phase de `preparing` : réservation, appel de pose émis, pose acquittée, appel de restauration émis, restauration … | volatile | non, non, oui | `SlotReserved`, `InstallCallIssued`, `InstallAcknowledged`, `RestoreCallIssued` … (gateway) | ouvert Q-13 |
 | `gw.restore_data` Données de restauration : état précédent et PSK précédent conservés en mémoire de transaction jusqu'à la signature du … | volatile | non, non, oui | `SlotReserved`, `RestorationDataDestroyed`, `SlotRestoredLogically`, `SlotRevoked` … (gateway) | texte |
 | `gw.reference_observation` Observation initiale mémorisée dans `preparing` (lecture de référence) | volatile | non, non, oui | `ReferenceObservationRead`, `SlotRestoredLogically`, `SlotCommittedLogically`, `SlotRevoked` (gateway) | gate |
 | `gw.commit_signed` Transactions dont la signature du commit a réussi : point de non-retour (aucun rollback ensuite) | volatile | non, non, oui | `CommitSigned`, `ProcessStarted` (environnement, gateway) | texte |
@@ -111,7 +114,7 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | `gw.rest_until` Repos de 10 s par pair après un rollback survenu après l'installation du candidat ; une nouvelle pose est refusée … | volatile | non, non, oui | `RestPeriodStarted`, `TimerExpired`, `ProcessStarted` (environnement, gateway) | texte |
 | `gw.lifetime_start` Début de la mesure des 24 h : instant de pose du candidat selon le texte (« depuis la pose du candidat »), instant de … | volatile | non, non, oui | `LifetimeClockStarted`, `SlotCommittedLogically`, `ProcessStarted` (environnement, gateway) | ouvert Q-06 |
 | `gw.bytes_baseline` Point de départ du compteur d'octets du slot committé ; pris à la valeur courante si le compteur est inférieur (pair … | volatile | non, non, oui | `LifetimeClockStarted`, `SlotCommittedLogically`, `ProcessStarted` (environnement, gateway) | ouvert Q-06 |
-| `gw.active_transactions` Transactions actives de la gateway : enregistrement de la transaction en cours par pair (au plus une `preparing` par … | volatile | non, non, oui | `SlotReserved`, `InstallAcknowledged`, `SlotCommittedLogically`, `SlotRestoredLogically` … (environnement, gateway) | texte |
+| `gw.preparing_transactions` Transactions actives de la gateway : enregistrement de la transaction en cours par pair (au plus une `preparing` par … | volatile | non, non, oui | `SlotReserved`, `InstallAcknowledged`, `SlotCommittedLogically`, `SlotRestoredLogically` … (environnement, gateway) | texte |
 | `gw.replay_cache` Cache anti-rejeu de défense en profondeur ; plus une propriété de sécurité ; sa perte au redémarrage n'ouvre aucune … | volatile | non, non, oui | `TransactionIdRecorded`, `ProcessStarted` (environnement, gateway) | texte |
 | `gw.connection_challenge` Challenge attaché à l'état de la connexion QUIC : un seul vivant, usage unique, 45 s, jamais dans une table globale | volatile | non, non, oui | `ChallengeIssued`, `ChallengeConsumed`, `ChallengeDestroyed`, `RequestRejected` … (environnement, gateway) | gate |
 | `gw.boot_id` Identité du démarrage courant du processus, liée à l'émission du challenge (MODEL-SEMANTICS : « démarrage du processus … | volatile | non, non, sans objet | `ProcessStarted` (environnement) | texte |
@@ -127,7 +130,7 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | --- | --- | --- | --- | --- |
 | `orion.profile_floor` Plancher d'un profil Helios côté Orion : porté par `HeliosKeyNegotiation`, conservé le plus fort connu ; refus de … | durable | oui, oui, sans objet | `EnrollmentDocumentImported`, `OrionFloorElevationDispatched` (Orion) | ouvert Q-08 |
 | `orion.candidate_psk` Candidat local d'Orion (profil temporaire avec `preshared_key_is_negotiated = true`) ; peut rester posé après un échec … | volatile | non, non, sans objet | `CandidateDerivedAtOrion`, `OrionSecretZeroized`, `OrionRollbackTriggered`, `OrionDisconnectRequested` … (Orion, environnement) | texte |
-| `orion.pose_reference` Instant de référence de la preuve côté Orion (« depuis la pose »), pris sans lecture de valeur de handshake | volatile | non, non, sans objet | `OrionPoseReferenceTaken`, `ProcessStopped` (Orion, environnement) | gate |
+| `orion.pose_reference` Référence de la preuve côté Orion (« depuis la pose ») : instant ou valeur brute (`reference_kind`, AMB-05 L3 et L4) ; … | volatile | non, non, sans objet | `OrionPoseReferenceTaken`, `ProcessStopped` (Orion, environnement) | gate |
 | `orion.receipt` Reçu de commit `ml_kem` : nomme le propriétaire pour un `release` et conditionne le déclencheur de 150 s ; jamais … | volatile | non, non, sans objet | `OrionReceiptStored`, `OrionDisconnectRequested`, `ProcessStopped` (Orion, environnement) | texte |
 | `orion.negotiation_state` Variable candidate (IMP-19) : une négociation à la fois par profil | volatile | non, non, sans objet | `OrionNegotiationStarted`, `OrionNegotiationEnded`, `ProcessStopped` (Orion, environnement) | ouvert Q-13 |
 | `orion.attempt_budget` Budget de tentatives : trois négociations complètes, trois réparations par handshake vieilli ; rendu par un handshake … | volatile | non, non, sans objet | `NegotiationAttemptFailed`, `AttemptBudgetExhausted`, `AttemptBudgetRestored` (Orion) | gate |
@@ -144,7 +147,7 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | `wg_gw.peer_present` Le pair est présent dans le plan de données de la gateway (configuration runtime et backend) | externe | conditionnel, conditionnel, oui | `PeerAdmitted`, `PeerRemovedFromDataPlane`, `NetworkConfigReloaded`, `StartupSyncPeersEffectApplied` (Astra/opérateur, backend WireGuard gateway, gateway) | gate |
 | `wg_gw.effective_psk` PSK effectivement porté par le plan de données gateway (configuration runtime, pair backend, slot noyau) | externe | conditionnel, conditionnel, oui | `InstallEffectApplied`, `BackendSyncPeersFailed`, `RestoreEffectApplied`, `SlotClearEffectApplied` … (backend WireGuard gateway) | gate |
 | `wg_gw.published_observation` Observation que le backend gateway expose pour le pair : valeur brute du dernier handshake, séquence éventuelle | externe | conditionnel, conditionnel, oui | `HandshakePublished`, `PeerRemovedFromDataPlane` (backend WireGuard gateway) | gate |
-| `wg_gw.handshake_log` Variable fantôme du modèle : handshakes réels du pair avec leur début, leur achèvement, leur publication et le PSK que … | externe | conditionnel, conditionnel, oui | `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished` (backend WireGuard gateway) | gate |
+| `wg_gw.handshake_log` Variable fantôme du modèle : handshakes réels du pair avec leur début, leur achèvement, leur publication et le PSK que … | externe | conditionnel, conditionnel, oui | `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished` (backend WireGuard gateway) | ouvert Q-01 |
 | `wg_gw.transfer_counters` Compteurs d'octets du pair lus pour le plafond de 100 Gio ; un compteur inférieur à la base indique un pair recréé | externe | conditionnel, conditionnel, oui | `PeerRemovedFromDataPlane`, `StartupSyncPeersEffectApplied` (backend WireGuard gateway) | ouvert Q-06 |
 | `wg_gw.transport_session` Session de transport WireGuard du pair : les clés déjà dérivées ne dépendent plus du PSK ; une ancienne clé peut … | externe | conditionnel, conditionnel, oui | `HandshakeCompleted`, `PeerRemovedFromDataPlane` (backend WireGuard gateway) | ouvert Q-01 |
 
@@ -154,8 +157,8 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | --- | --- | --- | --- | --- |
 | `wg_orion.adapter_mounted` Adaptateur WireGuard monté côté Orion ; conservé lors d'un échec (aucune fuite vers l'interface physique) | externe | conditionnel, conditionnel, sans objet | `OrionInstallCallIssued`, `OrionAdapterTornDown`, `ProcessStopped` (Orion, backend WireGuard Orion, environnement) | ouvert Q-17 |
 | `wg_orion.effective_psk` PSK effectivement porté par le backend Orion pour le pair gateway, sans ordre supposé avec `wg_gw.effective_psk` | externe | conditionnel, conditionnel, sans objet | `OrionProfileInstalled`, `OrionPeerSessionReset`, `OrionPreviousPskReinscribed`, `OrionAdapterTornDown` (backend WireGuard Orion) | gate |
-| `wg_orion.published_observation` Observation du backend Orion (âge du dernier handshake, `None` pour l'époque Unix ou toute erreur de lecture) | externe | conditionnel, conditionnel, sans objet | `HandshakePublished`, `OrionPeerSessionReset` (backend WireGuard Orion, backend WireGuard gateway) | gate |
-| `wg_orion.handshake_log` Variable fantôme du modèle côté Orion : même statut que `wg_gw.handshake_log` | externe | conditionnel, conditionnel, sans objet | `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished` (backend WireGuard gateway) | gate |
+| `wg_orion.published_observation` Observation du backend Orion (âge du dernier handshake, `None` pour l'époque Unix ou toute erreur de lecture) | externe | conditionnel, conditionnel, sans objet | `HandshakePublished`, `OrionPeerSessionReset` (backend WireGuard Orion, backend WireGuard gateway) | ouvert Q-01 |
+| `wg_orion.handshake_log` Variable fantôme du modèle côté Orion : même statut que `wg_gw.handshake_log` | externe | conditionnel, conditionnel, sans objet | `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished` (backend WireGuard gateway) | ouvert Q-01 |
 
 ### État durable (plancher, invitations, admissions, network.toml)
 
@@ -181,13 +184,13 @@ Survie : restart = redémarrage ordinaire du processus propriétaire ; crash = a
 | `trust.orion_gateway_trust_state` État de confiance gateway du profil Orion (`GatewayCertificateState`) : écrit en une seule écriture atomique par import … | durable | oui, oui, sans objet | `OrionTrustStateUpdated`, `EnrollmentDocumentImported`, `OrionGenerationSwitched` (Orion) | gate |
 | `trust.orion_anchor` Ancre CA-PQ et identifiant du domaine, confirmés hors bande par l'opérateur et épinglés ; une CA fournie par le seul … | durable | oui, oui, sans objet | `OperatorAnchorPinned` (Orion) | texte |
 | `trust.orion_client_generation` Génération cliente d'Orion : candidat `pending_commit`, `next` activable après le succès du commit côté Helios ; … | durable | oui, oui, sans objet | `OrionGenerationSwitched`, `ClientGenerationCommitted` (Orion, gateway) | ouvert Q-07 |
-| `gen_client_cert` Sens 2 de « génération » (AUD-07 E-08) : génération cliente TLS/PQ admise, compteur persisté | durable | oui, oui, oui | `ClientGenerationCommitted`, `ClientGenerationAdmissionActivated` (gateway) | ouvert Q-07 |
-| `epoch_gateway_decision` Sens 3 de « génération » : époque de décision de la gateway (champ filaire = époque candidate) ; des trous sont … | durable | oui, oui, sans objet | `TrustTransitionDecided`, `OrionTrustStateUpdated` (Astra/opérateur, Orion) | ouvert Q-07 |
-| `epoch_ca` Sens 4 de « génération » : époque de CA ; la génération cliente stockée porte `ca_tls_epoch` mais aucune époque CA-PQ … | durable | oui, oui, sans objet | `TrustTransitionDecided`, `CaLeafsActivated` (Astra/opérateur) | ouvert Q-07 |
-| `act_gateway_restart` Sens 1 d'« activation » (AUD-07 E-09) : activation côté gateway par redémarrage de `heliosd` après `activation_at`, à … | volatile | non, non, sans objet | `GatewayIdentityActivated` (gateway) | gate |
-| `act_orion_switch` Sens 2 d'« activation » : bascule locale d'Orion à `activation_at` sur son horloge | durable | oui, oui, sans objet | `OrionGenerationSwitched` (Orion) | ouvert Q-07 |
-| `act_client_admission` Sens 3 d'« activation » : la gateway admet la génération `next_committed` à partir de `activation_at` ; sans événement … | durable | oui, oui, oui | `ClientGenerationAdmissionActivated` (gateway) | ouvert Q-07 |
-| `act_ca_leafs` Sens 4 d'« activation » : activation des feuilles sous la nouvelle CA par transition propre ; le commit qui rend la … | durable | oui, oui, oui | `CaLeafsActivated`, `TrustGenerationRetired` (Astra/opérateur) | gate |
+| `trust.gen_client_cert` Sens 2 de « génération » (AUD-07 E-08) : génération cliente TLS/PQ admise, compteur persisté | durable | oui, oui, oui | `ClientGenerationCommitted`, `ClientGenerationAdmissionActivated` (gateway) | ouvert Q-07 |
+| `trust.epoch_gateway_decision` Sens 3 de « génération » : époque de décision de la gateway (champ filaire = époque candidate) ; des trous sont … | durable | oui, oui, sans objet | `TrustTransitionDecided`, `OrionTrustStateUpdated` (Astra/opérateur, Orion) | ouvert Q-07 |
+| `trust.epoch_ca` Sens 4 de « génération » : époque de CA ; la génération cliente stockée porte `ca_tls_epoch` mais aucune époque CA-PQ … | durable | oui, oui, sans objet | `TrustTransitionDecided`, `CaLeafsActivated` (Astra/opérateur) | ouvert Q-07 |
+| `trust.act_gateway_restart` Sens 1 d'« activation » (AUD-07 E-09) : activation côté gateway par redémarrage de `heliosd` après `activation_at`, à … | volatile | non, non, sans objet | `GatewayIdentityActivated` (gateway) | gate |
+| `trust.act_orion_switch` Sens 2 d'« activation » : bascule locale d'Orion à `activation_at` sur son horloge | durable | oui, oui, sans objet | `OrionGenerationSwitched` (Orion) | ouvert Q-07 |
+| `trust.act_client_admission` Sens 3 d'« activation » : la gateway admet la génération `next_committed` à partir de `activation_at` ; sans événement … | durable | oui, oui, oui | `ClientGenerationAdmissionActivated` (gateway) | ouvert Q-07 |
+| `trust.act_ca_leafs` Sens 4 d'« activation » : activation des feuilles sous la nouvelle CA par transition propre ; le commit qui rend la … | durable | oui, oui, oui | `CaLeafsActivated`, `TrustGenerationRetired` (Astra/opérateur) | gate |
 | `trust.negotiation_snapshot` Dernier état de confiance lu par la négociation à un point de réévaluation (IMP-16, IMP-17) | volatile | non, non, sans objet | `GatewayTrustStateRead`, `OrionTrustStateRead`, `ProcessStarted` (Orion, environnement, gateway) | gate |
 
 ### Horloges et suspension
@@ -210,13 +213,13 @@ AUD-07 E-08 relève quatre sens de « génération » ; E-09 quatre sens d'« ac
 | Sens | Variable | Événement associé |
 | --- | --- | --- |
 | génération 1 : compteur runtime du pair | `gw.gen_peer_runtime` | n/a |
-| génération 2 : génération cliente TLS/PQ admise | `gen_client_cert` | n/a |
-| génération 3 : époque de décision de la gateway | `epoch_gateway_decision` | n/a |
-| génération 4 : époque de CA | `epoch_ca` | n/a |
-| activation 1 : redémarrage de la gateway après activation_at | `act_gateway_restart` | `GatewayIdentityActivated` |
-| activation 2 : bascule locale d'Orion | `act_orion_switch` | `OrionGenerationSwitched` |
-| activation 3 : admission de la génération `next_committed` par la gateway | `act_client_admission` | `ClientGenerationAdmissionActivated` |
-| activation 4 : activation des feuilles sous la nouvelle CA | `act_ca_leafs` | `CaLeafsActivated` |
+| génération 2 : génération cliente TLS/PQ admise | `trust.gen_client_cert` | n/a |
+| génération 3 : époque de décision de la gateway | `trust.epoch_gateway_decision` | n/a |
+| génération 4 : époque de CA | `trust.epoch_ca` | n/a |
+| activation 1 : redémarrage de la gateway après activation_at | `trust.act_gateway_restart` | `GatewayIdentityActivated` |
+| activation 2 : bascule locale d'Orion | `trust.act_orion_switch` | `OrionGenerationSwitched` |
+| activation 3 : admission de la génération `next_committed` par la gateway | `trust.act_client_admission` | `ClientGenerationAdmissionActivated` |
+| activation 4 : activation des feuilles sous la nouvelle CA | `trust.act_ca_leafs` | `CaLeafsActivated` |
 | activation 5 : commit rendant la génération utilisable (repère, AMB-68) | `trust.client_cert_state` | `ClientGenerationCommitted` |
 
 ## 4. États du slot du contrat (§11.1)
@@ -233,70 +236,92 @@ Le tableau du contrat ne liste aucune transition (AMB-33) ; elles sont portées 
 
 ## 5. Transitions
 
-Colonnes : couche, de, vers, événements déclencheurs (identifiants de `events.yaml`), écarts D-xx portés en variante « implémentation ». Gardes et effets complets dans `state.yaml`.
+Colonnes : couche, de, vers, événement déclencheur et événements liés (identifiants de `events.yaml`), groupe de linéarisation à vérifier, écarts D-xx portés en variante « implémentation ». Gardes et effets complets dans `state.yaml`.
 
-| Id | Nom | Couche | De | Vers | Déclencheurs | Écarts |
-| --- | --- | --- | --- | --- | --- | --- |
-| TR-S00 | état initial d'un pair non admis ou jamais touché | logique | (aucun) | empty, génération 0 | `GatewaySlotsClearedAtStartup`, `ProcessStarted` | - |
-| TR-S00b | état initial d'un pair à PSK statique configuré | logique | (aucun) | configured_static, génération 0 | `GatewaySlotsClearedAtStartup`, `StaticPskConfigured` | D-20 |
-| TR-S01 | réservation | logique | empty | configured_static | committed | preparing (réservé), génération + 1 | `RequestAccepted`, `SlotReserved`, `TransactionIdRecorded` | D-19, D-08 |
-| TR-S01x | réservation refusée (génération épuisée) | logique | tout état non `revoked` à génération maximale | inchangé, erreur ferme | `GenerationCounterExhausted`, `RequestRejected` | - |
-| TR-S02 | appel de pose | logique | preparing (réservé) | preparing (appel émis) | `ReferenceObservationRead`, `InstallCallIssued` | D-03, D-30 |
-| TR-S03 | acquittement de la pose | acquittement | preparing (appel émis) | preparing (pose acquittée) | `InstallAcknowledged` | D-03 |
-| TR-C01 | signature du commit | logique | preparing (pose acquittée) | preparing, commit signé | `ConfirmationAccepted`, `HandshakeProofEvaluated`, `FloorSyncCallReturned`, `CommitSigned` | D-04, D-06, D-25 |
-| TR-C02 | destruction des données de restauration | logique | preparing, commit signé | preparing, restore_data détruite | `RestorationDataDestroyed` | - |
-| TR-S04 | commit logique | logique | preparing, commit signé | committed (ml_kem) | configured_static (static_psk) | `SlotCommittedLogically`, `LifetimeClockStarted`, `DeferredRemovalCancelledByCommit` | D-05, D-14, D-15 |
-| TR-S05 | rollback conditionnel | logique | preparing (non signé) | état précédent (empty | configured_static | committed), génération + 1 | `RollbackTriggered`, `RestoreAcknowledged`, `SlotRestoredLogically`, `RestPeriodStarted`, `DeferredRemovalAppliedAfterRollback` | D-19, D-24, D-27, D-30 |
-| TR-S06 | rollback périmé (no-op) | logique | tout état autre que (preparing, même génération, même transaction) | inchangé | `RollbackSkippedStale` | D-08, D-09 |
-| TR-S07 | restauration échouée ou interrompue | logique | preparing (non signé), restauration demandée | preparing, responsabilité de nettoyage conservée | `RestoreFailed`, `BackendSyncPeersFailed`, `TransactionTaskCancelled` | D-26, D-27 |
-| TR-S08 | retrait par `release` | logique | committed (propriétaire nommé) | empty, génération + 1 | `ReleaseApplied`, `SlotClearCallIssued`, `SlotClearedLogically` | D-18, D-27 |
-| TR-S09 | `release` sans effet | logique | empty | configured_static | preparing | revoked | committed (autre propriétaire) | inchangé | `ReleaseNoOp`, `ReleaseResponded` | - |
-| TR-S10 | récupération par vieillissement | logique | committed | empty, génération + 1 | `AgingThresholdCrossed`, `SlotClearCallIssued`, `SlotClearedLogically` | D-16, D-27 |
-| TR-S11 | retrait par échéance de durée ou de volume | logique | committed | empty, génération + 1 | `LifetimeDeadlineReached`, `SlotClearCallIssued`, `SlotClearedLogically` | D-14, D-15, D-16 |
-| TR-S12 | échéance ou récupération mémorisée pendant `preparing` | logique | preparing | preparing, deferred_removal posé | `RemovalDeferredDuringPreparing` | D-16 |
-| TR-S13 | révocation | logique | tout état | revoked, génération + 1 (sauf débordement) | `PeerRemoveIssued`, `NetworkConfigReloaded`, `SlotRevoked`, `GenerationCounterExhausted` | D-17, D-28 |
-| TR-S14 | réadmission | logique | revoked | empty, génération + 1 | `PeerAdmitted` | - |
-| TR-S15 | redémarrage de la gateway | logique | tout état | empty | configured_static, génération 0 | `ProcessStopped`, `PowerLost`, `ProcessStarted`, `GatewaySlotsClearedAtStartup`, `PersistedFloorLoaded` | D-20 |
-| TR-S16 | hot-reload | logique | tout état | slot inchangé ; plancher runtime = max(runtime, fichier) | `NetworkConfigReloaded`, `RuntimeSecretsAdopted`, `NetworkConfigReloadFailed` | D-44, D-49 |
-| TR-W01 | effet de la pose sur le plan de données gateway | effet_backend | wg_gw.effective_psk = ancien PSK | wg_gw.effective_psk = candidat | `InstallEffectApplied` | D-03, D-28 |
-| TR-W02 | échec d'écriture backend | effet_backend | wg_gw.effective_psk = X | wg_gw.effective_psk = X (ou état partiel, à déclarer) | `BackendSyncPeersFailed` | D-26 |
-| TR-W03 | effet de la restauration sur le plan de données gateway | effet_backend | wg_gw.effective_psk = candidat | wg_gw.effective_psk = PSK précédent | none | `RestoreEffectApplied` | D-26, D-27 |
-| TR-W04 | effet du retrait du PSK sur le plan de données gateway | effet_backend | wg_gw.effective_psk = PSK committé | wg_gw.effective_psk = none (pair présent) | `SlotClearEffectApplied` | D-27 |
-| TR-W05 | retrait du pair du plan de données | effet_backend | wg_gw.peer_present = vrai | wg_gw.peer_present = faux, PSK et session effacés | `PeerRemovedFromDataPlane` | D-17, D-28 |
-| TR-W06 | handshake réel | effet_backend | wg_gw.handshake_log | wg_gw.handshake_log + {début, achèvement} | `HandshakeStarted`, `HandshakeCompleted` | - |
-| TR-W07 | publication de l'observation | effet_backend | wg_gw.published_observation = v | wg_gw.published_observation = v' (valeur brute, séquence éventuelle) | `HandshakePublished` | D-01, D-22 |
-| TR-W08 | resynchronisation de démarrage | effet_backend | wg_gw.effective_psk = X (peut survivre à l'arrêt) | wg_gw.effective_psk = configuration statique | none | X | `StartupSyncPeersCalled`, `StartupSyncPeersEffectApplied` | - |
-| TR-A01 | démarrage d'une négociation côté Orion | logique | orion.negotiation_state = idle | in_progress | `OrionNegotiationStarted` | D-41 |
-| TR-A02 | dérivation et pose locale du candidat | logique | orion.candidate_psk = none | orion.candidate_psk = candidat ; référence de preuve prise | `ResponseVerifiedByOrion`, `CandidateDerivedAtOrion`, `OrionPoseReferenceTaken`, `OrionInstallCallIssued` | D-34, D-42, D-50 |
-| TR-OW01 | effet de la pose sur le plan de données Orion | effet_backend | wg_orion.effective_psk = ancien PSK | none | wg_orion.effective_psk = candidat | `OrionProfileInstalled`, `OrionInstallReturned`, `OrionPeerSessionReset` | D-34 |
-| TR-A03 | confirmation après observation | logique | orion.pose_reference posée | confirmation envoyée | `HandshakeReadByOrion`, `OrionHandshakeProofEvaluated`, `ConfirmationSent` | D-33 |
-| TR-A04 | commit vérifié, tunnel monté | logique | négociation en cours | orion.tunnel_state = Up, reçu stocké (ml_kem) | `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `OrionReceiptStored`, `OrionDeclaredUp`, `AttemptBudgetRestored`, `QuicConnectionClosed`, `OrionNegotiationEnded` | D-32, D-35 |
-| TR-A05 | tentative échouée côté Orion | logique | négociation en cours | échec ; PSK local indéterminé ou posé | `NegotiationAttemptFailed`, `RetryScheduled`, `OrionNegotiationEnded` | D-31, D-38 |
-| TR-A06 | budget épuisé | logique | négociation en cours ou reprise | orion.tunnel_state = Failed | `AttemptBudgetExhausted` | - |
-| TR-A07 | renégociation déclenchée | logique | tunnel monté, reçu `ml_kem` | négociation à démarrer (TR-A01) | `RenegotiationTriggered`, `StaleHandshakeDetectedByOrion`, `TunnelConnectionClassified` | D-37, D-53 |
-| TR-A08 | déconnexion | logique | tunnel monté ou négociation en cours | adaptateur démonté, PSK local zéroïsé | `OrionDisconnectRequested`, `ReleaseRequestedByOrion`, `OrionReleaseOutcomeUnknown`, `OrionAdapterTornDown`, `OrionSecretZeroized` | D-40, D-41, D-51, D-52 |
-| TR-A09 | restauration de l'ancien PSK au renouvellement | logique | renouvellement en cours | orion.candidate_psk = ancien PSK | `OrionRollbackTriggered`, `OrionPreviousPskReinscribed`, `OrionRestoreFailed` | D-39 |
-| TR-A10 | échéance côté Orion | logique | tunnel monté, reçu `ml_kem` | PSK zéroïsé (texte) | `OrionPskExpired`, `OrionSecretZeroized` | D-35, D-36 |
-| TR-A11 | mise à jour de confiance du profil Orion | confiance | orion.gateway_trust_state = S | S' (une écriture atomique) | `OrionTrustStateUpdated`, `OrionGenerationSwitched`, `EnrollmentDocumentImported` | D-42 |
-| TR-D01 | élévation du plancher en mémoire | logique | gw.floor_runtime = f | gw.floor_runtime = max(f, mode) | `FloorElevatedInMemory` | - |
-| TR-D02 | écriture du plancher demandée | stockage | durable.floor_file_visible = f | durable.floor_file_visible = f' | `FloorWriteRequested` | - |
-| TR-D03 | appel de synchronisation du plancher | acquittement | synchronisation non demandée | synchronisation rendue (succès | erreur) | `FloorSyncCallReturned`, `FloorPersistFailed` | - |
-| TR-D04 | durabilité réelle du plancher | stockage | durable.floor_persisted = f | durable.floor_persisted = f' | `FloorDurabilityEffective` | - |
-| TR-D05 | panne de stockage | stockage | contenu visible et durable | contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané) | `ProcessStopped`, `PowerLost`, `SnapshotRestored` | - |
-| TR-D06 | abaissement local du plancher | stockage | durable.network_config.floor = f | f' < f (effet après redémarrage) | `FloorLoweredLocally` | - |
-| TR-D07 | consommation d'invitation | stockage | invitation `issued` | `consumed`, clé X25519 détruite | `EnrollmentRequestChecked`, `InvitationMarkedConsumed`, `InvitationConsumeSyncReturned`, `InvitationConsumeDurable` | - |
-| TR-D08 | admission du pair | logique | pair non admis | pair admis (plancher `ml_kem`, keep-alive 25 s, génération TLS/PQ) | `CertificatesIssued`, `PeerAdmitted` | D-44, D-49 |
-| TR-D09 | retrait de l'admission | logique | pair admis | pair non admis, clé retirée | `PeerRemoveIssued`, `TrustRevocationDecided` | - |
-| TR-T01 | décision et publication d'une transition de confiance | confiance | état de confiance courant | transition décidée puis publiée (`published`) | `TrustTransitionDecided`, `TrustTransitionPublished` | - |
-| TR-T02 | activations | confiance | génération ou identité `next` | active | `GatewayIdentityActivated`, `OrionGenerationSwitched`, `ClientGenerationCommitted`, `ClientGenerationAdmissionActivated`, `CaLeafsActivated` | - |
-| TR-T03 | retrait d'une génération ou d'une ancre | confiance | génération ancienne active ou admise | retirée à `not_after` | `TrustGenerationRetired` | - |
-| TR-T04 | lecture de l'état de confiance par la négociation | confiance | trust.negotiation_snapshot = s | s' (instantané lu à un point de réévaluation) | `GatewayTrustStateRead`, `OrionTrustStateRead` | D-12 |
-| TR-E01 | création et vérification de la demande d'enrôlement | logique | invitation importée | demande en attente scellée côté Orion | `OperatorAnchorPinned`, `EnrollmentRequestCreated`, `EnrollmentInvitationIssued` | - |
-| TR-E02 | bootstrap de la gateway | logique | gateway sans domaine de confiance | domaine initialisé, registre d'époque 1 | `GatewayBootstrapRequestProduced`, `GatewayLeafIssued`, `TrustDomainInitialized` | - |
-| TR-E03 | import du document d'enrôlement | logique | demande en attente | profil connectable, identité scellée | `EnrollmentDocumentIssued`, `EnrollmentDocumentImported` | - |
-| TR-X01 | horloge et suspension | exogene | horloges cohérentes | recul de l'horloge murale, suspension, saut | `ClockRead`, `WallClockStepped`, `HostSuspended`, `TimerExpired` | D-33, D-14 |
-| TR-X02 | divulgation de secret | exogene | connaissance adverse K | K plus la valeur ou la capacité | `SecretDisclosed`, `SigningCapabilityGranted`, `LateDecryptionCapabilityGranted` | - |
-| TR-W09 | application de l'admission sur le plan de données gateway | effet_backend | wg_gw.peer_present = faux | wg_gw.peer_present = vrai, aucun PSK | `NetworkConfigReloaded`, `PeerAdmitted` | - |
+| Id | Nom | Couche | De | Vers | Déclencheur | Événements liés | Groupe LIN | Écarts |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TR-S00 | état initial d'un pair non admis ou jamais touché | logique | (aucun) | empty, génération 0 | `GatewaySlotsClearedAtStartup` | `ProcessStarted` | - | - |
+| TR-S00b | état initial d'un pair à PSK statique configuré | logique | (aucun) | configured_static, génération 0 | `GatewaySlotsClearedAtStartup` | `StaticPskConfigured` | - | D-20 |
+| TR-S01 | réservation | logique | empty | configured_static | committed | preparing (réservé), génération + 1 | `RequestAccepted` | `SlotReserved`, `TransactionIdRecorded`, `ChallengeConsumed` | LIN-01, LIN-02 | D-19, D-08 |
+| TR-S01x | réservation refusée (génération épuisée) | logique | tout état non `revoked` à génération maximale | inchangé, erreur ferme | `GenerationCounterExhausted` | `RequestRejected` | - | - |
+| TR-S02a | lecture de référence | logique | preparing (réservé) | preparing (appel émis) | `ReferenceObservationRead` | - | - | D-03, D-30 |
+| TR-S02b | appel de pose | logique | preparing (réservé) | preparing (appel émis) | `InstallCallIssued` | - | - | D-03, D-30 |
+| TR-S03 | acquittement de la pose | acquittement | preparing (appel émis) | preparing (pose acquittée) | `InstallAcknowledged` | - | - | D-03 |
+| TR-C01 | signature du commit | logique | preparing (pose acquittée) | preparing, commit signé | `CommitSigned` | `ConfirmationAccepted`, `HandshakeProofEvaluated`, `FloorSyncCallReturned` | - | D-04, D-06, D-25 |
+| TR-C02 | destruction des données de restauration | logique | preparing, commit signé | preparing, restore_data détruite | `RestorationDataDestroyed` | - | - | - |
+| TR-S04 | commit logique | logique | preparing, commit signé | committed (ml_kem) | configured_static (static_psk) | `SlotCommittedLogically` | `LifetimeClockStarted`, `DeferredRemovalCancelledByCommit` | LIN-09 | D-05, D-14, D-15 |
+| TR-S05 | rollback conditionnel | logique | preparing (non signé) | état précédent (empty | configured_static | committed), génération + 1 | `SlotRestoredLogically` | `RollbackTriggered`, `RestPeriodStarted`, `DeferredRemovalAppliedAfterRollback`, `CommitSignatureFailed` | LIN-10 | D-19, D-24, D-27, D-30 |
+| TR-S05a | appel de restauration | logique | preparing (non signé), rollback déclenché | preparing (restauration appelée) | `RestoreCallIssued` | - | - | D-19, D-27 |
+| TR-S05b | acquittement de la restauration | acquittement | preparing (restauration appelée) | preparing (restauration acquittée) | `RestoreAcknowledged` | - | - | D-26 |
+| TR-S06 | rollback périmé (no-op) | logique | tout état autre que (preparing, même génération, même transaction) | inchangé | `RollbackSkippedStale` | - | - | D-08, D-09 |
+| TR-S07 | restauration échouée ou interrompue | logique | preparing (non signé), restauration demandée | preparing, responsabilité de nettoyage conservée | `RestoreFailed` | `BackendSyncPeersFailed`, `TransactionTaskCancelled` | - | D-26, D-27 |
+| TR-S08 | retrait par `release` | logique | committed (propriétaire nommé) | empty, génération + 1 | `ReleaseApplied` | `SlotClearCallIssued`, `SlotClearedLogically` | LIN-13 | D-18, D-27 |
+| TR-S09 | `release` sans effet | logique | empty | configured_static | preparing | revoked | committed (autre propriétaire) | inchangé | `ReleaseNoOp` | `ReleaseResponded` | - | - |
+| TR-S10 | récupération par vieillissement | logique | committed | empty, génération + 1 | `AgingThresholdCrossed` | `SlotClearCallIssued`, `SlotClearedLogically` | - | D-16, D-27 |
+| TR-S11 | retrait par échéance de durée ou de volume | logique | committed | empty, génération + 1 | `LifetimeDeadlineReached` | `SlotClearCallIssued`, `SlotClearedLogically` | - | D-14, D-15, D-16 |
+| TR-S12 | échéance ou récupération mémorisée pendant `preparing` | logique | preparing | preparing, deferred_removal posé | `RemovalDeferredDuringPreparing` | - | - | D-16 |
+| TR-S13 | révocation | logique | tout état | revoked, génération + 1 (sauf débordement) | `SlotRevoked` | `PeerRemoveIssued`, `NetworkConfigReloaded`, `GenerationCounterExhausted`, `SlotAdmissionReconciled` | LIN-03 | D-17, D-28 |
+| TR-S14 | réadmission | logique | revoked | empty, génération + 1 | `PeerAdmitted` | - | - | - |
+| TR-S15 | redémarrage de la gateway | logique | tout état | empty | configured_static, génération 0 | `ProcessStarted` | `GatewaySlotsClearedAtStartup`, `PersistedFloorLoaded`, `ProcessStopped`, `PowerLost` | LIN-17 | D-20 |
+| TR-S16 | hot-reload | logique | tout état | slot inchangé ; plancher runtime = max(runtime, fichier) | `NetworkConfigReloaded` | `RuntimeSecretsAdopted`, `NetworkConfigReloadFailed` | LIN-14 | D-44, D-49 |
+| TR-W01 | effet de la pose sur le plan de données gateway | effet_backend | wg_gw.effective_psk = ancien PSK | wg_gw.effective_psk = candidat | `InstallEffectApplied` | - | - | D-03, D-28 |
+| TR-W02 | échec d'écriture backend | effet_backend | wg_gw.effective_psk = X | wg_gw.effective_psk = X (ou état partiel, à déclarer) | `BackendSyncPeersFailed` | - | - | D-26 |
+| TR-W03 | effet de la restauration sur le plan de données gateway | effet_backend | wg_gw.effective_psk = candidat | wg_gw.effective_psk = PSK précédent | none | `RestoreEffectApplied` | - | - | D-26, D-27 |
+| TR-W04 | effet du retrait du PSK sur le plan de données gateway | effet_backend | wg_gw.effective_psk = PSK committé | wg_gw.effective_psk = none (pair présent) | `SlotClearEffectApplied` | - | - | D-27 |
+| TR-W05 | retrait du pair du plan de données | effet_backend | wg_gw.peer_present = vrai | wg_gw.peer_present = faux, PSK et session effacés | `PeerRemovedFromDataPlane` | - | - | D-17, D-28 |
+| TR-W06a | début d'un handshake (plan de données gateway) | effet_backend | wg_gw.handshake_log | wg_gw.handshake_log + {début, achèvement} | `HandshakeStarted` | - | - | - |
+| TR-W06b | achèvement d'un handshake (plan de données gateway) | effet_backend | wg_gw.handshake_log | wg_gw.handshake_log + {début, achèvement} | `HandshakeCompleted` | - | - | - |
+| TR-OW02a | début d'un handshake (plan de données Orion) | effet_backend | wg_gw.handshake_log | wg_gw.handshake_log + {début, achèvement} | `HandshakeStarted` | - | - | - |
+| TR-OW02b | achèvement d'un handshake (plan de données Orion) | effet_backend | wg_gw.handshake_log | wg_gw.handshake_log + {début, achèvement} | `HandshakeCompleted` | - | - | - |
+| TR-W07 | publication de l'observation (plan de données gateway) | effet_backend | wg_gw.published_observation = v | wg_gw.published_observation = v' (valeur brute, séquence éventuelle) | `HandshakePublished` | - | - | D-01, D-22 |
+| TR-OW03 | publication de l'observation (plan de données Orion) | effet_backend | wg_gw.published_observation = v | wg_gw.published_observation = v' (valeur brute, séquence éventuelle) | `HandshakePublished` | - | - | D-33, D-53 |
+| TR-W08 | resynchronisation de démarrage | effet_backend | wg_gw.effective_psk = X (peut survivre à l'arrêt) | wg_gw.effective_psk = configuration statique | none | X | `StartupSyncPeersEffectApplied` | `StartupSyncPeersCalled` | - | - |
+| TR-A01 | démarrage d'une négociation côté Orion | logique | orion.negotiation_state = idle | in_progress | `OrionNegotiationStarted` | - | - | D-41 |
+| TR-A02a | dérivation du candidat côté Orion | logique | orion.candidate_psk = none | orion.candidate_psk = candidat ; référence de preuve prise | `CandidateDerivedAtOrion` | `ResponseVerifiedByOrion` | - | D-34, D-42, D-50 |
+| TR-A02b | référence de preuve d'Orion | logique | orion.candidate_psk = none | orion.candidate_psk = candidat ; référence de preuve prise | `OrionPoseReferenceTaken` | - | - | D-34 |
+| TR-OW01 | effet de la pose sur le plan de données Orion | effet_backend | wg_orion.effective_psk = ancien PSK | none | wg_orion.effective_psk = candidat | `OrionProfileInstalled` | `OrionInstallCallIssued`, `OrionInstallReturned` | - | D-34 |
+| TR-OW04 | réinitialisation de session au renouvellement | effet_backend | wg_orion.effective_psk = ancien PSK | none | wg_orion.effective_psk = candidat | `OrionPeerSessionReset` | - | - | D-34 |
+| TR-A03 | confirmation après observation | logique | orion.pose_reference posée | confirmation envoyée | `ConfirmationSent` | `HandshakeReadByOrion`, `OrionHandshakeProofEvaluated` | - | D-33 |
+| TR-A04 | commit vérifié, tunnel monté | logique | négociation en cours | orion.tunnel_state = Up, reçu stocké (ml_kem) | `OrionDeclaredUp` | `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `OrionReceiptStored`, `AttemptBudgetRestored`, `QuicConnectionClosed`, `OrionNegotiationEnded`, `OrionFloorElevationDispatched` | - | D-32, D-35 |
+| TR-A05 | tentative échouée côté Orion | logique | négociation en cours | échec ; PSK local indéterminé ou posé | `NegotiationAttemptFailed` | `RetryScheduled`, `OrionNegotiationEnded` | - | D-31, D-38 |
+| TR-A06 | budget épuisé | logique | négociation en cours ou reprise | orion.tunnel_state = Failed | `AttemptBudgetExhausted` | - | - | - |
+| TR-A07 | renégociation déclenchée | logique | tunnel monté, reçu `ml_kem` | négociation à démarrer (TR-A01) | `RenegotiationTriggered` | `StaleHandshakeDetectedByOrion`, `TunnelConnectionClassified` | - | D-37, D-53 |
+| TR-A08 | déconnexion | logique | tunnel monté ou négociation en cours | adaptateur démonté, PSK local zéroïsé | `OrionDisconnectRequested` | `ReleaseRequestedByOrion`, `OrionReleaseOutcomeUnknown`, `OrionAdapterTornDown`, `OrionSecretZeroized` | - | D-40, D-41, D-51, D-52 |
+| TR-A09 | restauration de l'ancien PSK au renouvellement | logique | renouvellement en cours | orion.candidate_psk = ancien PSK | `OrionRollbackTriggered` | `OrionPreviousPskReinscribed`, `OrionRestoreFailed` | LIN-16 | D-39 |
+| TR-A10 | échéance côté Orion | logique | tunnel monté, reçu `ml_kem` | PSK zéroïsé (texte) | `OrionPskExpired` | `OrionSecretZeroized` | - | D-35, D-36 |
+| TR-A11 | mise à jour de confiance du profil Orion | confiance | orion.gateway_trust_state = S | S' (une écriture atomique) | `OrionTrustStateUpdated` | `OrionGenerationSwitched`, `EnrollmentDocumentImported` | - | D-42 |
+| TR-D01 | élévation du plancher en mémoire | logique | gw.floor_runtime = f | gw.floor_runtime = max(f, mode) | `FloorElevatedInMemory` | - | - | - |
+| TR-D02 | écriture du plancher demandée | stockage | durable.floor_file_visible = f | durable.floor_file_visible = f' | `FloorWriteRequested` | - | - | - |
+| TR-D03 | appel de synchronisation du plancher | acquittement | synchronisation non demandée | synchronisation rendue (succès | erreur) | `FloorSyncCallReturned` | `FloorPersistFailed` | LIN-08 | - |
+| TR-D04 | durabilité réelle du plancher | stockage | durable.floor_persisted = f | durable.floor_persisted = f' | `FloorDurabilityEffective` | - | - | - |
+| TR-D05a | arrêt du processus | stockage | contenu visible et durable | contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané) | `ProcessStopped` | - | - | - |
+| TR-D05b | coupure de courant | stockage | contenu visible et durable | contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané) | `PowerLost` | - | - | - |
+| TR-D05c | restauration d'un instantané | stockage | contenu visible et durable | contenu visible = durable (coupure) | visible conservé ou perdu (arrêt) | durable ancien (instantané) | `SnapshotRestored` | - | - | - |
+| TR-D06 | abaissement local du plancher | stockage | durable.network_config.floor = f | f' < f (effet après redémarrage) | `FloorLoweredLocally` | - | - | - |
+| TR-D07a | consommation d'invitation écrite | stockage | invitation `issued` | `consumed`, clé X25519 détruite | `InvitationMarkedConsumed` | `EnrollmentRequestChecked` | LIN-07 | - |
+| TR-D07b | appel de synchronisation du registre des invitations | acquittement | invitation `issued` | `consumed`, clé X25519 détruite | `InvitationConsumeSyncReturned` | - | LIN-07 | - |
+| TR-D07c | durabilité réelle de la consommation | stockage | invitation `issued` | `consumed`, clé X25519 détruite | `InvitationConsumeDurable` | - | LIN-07 | - |
+| TR-D08 | admission du pair | logique | pair non admis | pair admis (plancher `ml_kem`, keep-alive 25 s, génération TLS/PQ) | `PeerAdmitted` | `CertificatesIssued`, `InvitationConsumeSyncReturned` | LIN-07 | D-44, D-49 |
+| TR-D09 | retrait de l'admission | logique | pair admis | pair non admis, clé retirée | `PeerRemoveIssued` | `TrustRevocationDecided` | - | - |
+| TR-T01a | décision d'une transition de confiance | confiance | état de confiance courant | transition décidée puis publiée (`published`) | `TrustTransitionDecided` | - | - | - |
+| TR-T01b | publication d'une transition de confiance | confiance | état de confiance courant | transition décidée puis publiée (`published`) | `TrustTransitionPublished` | - | - | - |
+| TR-T02a | activation : GatewayIdentityActivated | confiance | génération ou identité `next` | active | `GatewayIdentityActivated` | - | - | - |
+| TR-T02b | activation : OrionGenerationSwitched | confiance | génération ou identité `next` | active | `OrionGenerationSwitched` | - | - | - |
+| TR-T02c | activation : ClientGenerationCommitted | confiance | génération ou identité `next` | active | `ClientGenerationCommitted` | - | - | - |
+| TR-T02d | activation : ClientGenerationAdmissionActivated | confiance | génération ou identité `next` | active | `ClientGenerationAdmissionActivated` | - | - | - |
+| TR-T02e | activation : CaLeafsActivated | confiance | génération ou identité `next` | active | `CaLeafsActivated` | - | - | - |
+| TR-T03 | retrait d'une génération ou d'une ancre | confiance | génération ancienne active ou admise | retirée à `not_after` | `TrustGenerationRetired` | - | - | - |
+| TR-T04a | lecture de l'état de confiance par la gateway | confiance | trust.negotiation_snapshot = s | s' (instantané lu à un point de réévaluation) | `GatewayTrustStateRead` | - | - | D-12 |
+| TR-T04b | lecture de l'état de confiance par Orion | confiance | trust.negotiation_snapshot = s | s' (instantané lu à un point de réévaluation) | `OrionTrustStateRead` | - | - | D-12 |
+| TR-E01 | création et vérification de la demande d'enrôlement | logique | invitation importée | demande en attente scellée côté Orion | `EnrollmentRequestCreated` | `OperatorAnchorPinned`, `EnrollmentInvitationIssued` | - | - |
+| TR-E02 | bootstrap de la gateway | logique | gateway sans domaine de confiance | domaine initialisé, registre d'époque 1 | `TrustDomainInitialized` | `GatewayBootstrapRequestProduced`, `GatewayLeafIssued` | - | - |
+| TR-E03 | import du document d'enrôlement | logique | demande en attente | profil connectable, identité scellée | `EnrollmentDocumentImported` | `EnrollmentDocumentIssued` | - | - |
+| TR-X01 | horloge murale corrigée | exogene | horloges cohérentes | recul de l'horloge murale, suspension, saut | `WallClockStepped` | `ClockRead`, `TimerExpired` | - | D-33, D-14 |
+| TR-X03 | suspension de l'hôte | exogene | horloges cohérentes | recul de l'horloge murale, suspension, saut | `HostSuspended` | - | - | D-33, D-14 |
+| TR-X02a | divulgation de valeur | exogene | connaissance adverse K | K plus la valeur ou la capacité | `SecretDisclosed` | - | - | - |
+| TR-X02b | capacité de signature sans export | exogene | connaissance adverse K | K plus la valeur ou la capacité | `SigningCapabilityGranted` | - | - | - |
+| TR-X02c | déchiffrement classique différé | exogene | connaissance adverse K | K plus la valeur ou la capacité | `LateDecryptionCapabilityGranted` | - | - | - |
+| TR-W09 | application de l'admission sur le plan de données gateway | effet_backend | wg_gw.peer_present = faux | wg_gw.peer_present = vrai, aucun PSK | `NetworkConfigReloaded` | `PeerAdmitted` | - | - |
 
 ### 5.1 La pose en trois couches
 
@@ -304,7 +329,7 @@ Colonnes : couche, de, vers, événements déclencheurs (identifiants de `events
 | --- | --- | --- | --- |
 | logique | TR-S02 | `gw.preparing_phase` (appel émis) | `InstallCallIssued` |
 | effet_backend | TR-W01 | `wg_gw.effective_psk` | `InstallEffectApplied` |
-| acquittement | TR-S03 | `gw.preparing_phase`, `gw.active_transactions` | `InstallAcknowledged` |
+| acquittement | TR-S03 | `gw.preparing_phase`, `gw.preparing_transactions` | `InstallAcknowledged` |
 | logique (Orion) | TR-A02 | `orion.candidate_psk`, `orion.pose_reference` | `OrionPoseReferenceTaken`, `OrionInstallCallIssued` |
 | effet_backend (Orion) | TR-OW01 | `wg_orion.effective_psk` | `OrionProfileInstalled` |
 
@@ -315,18 +340,46 @@ L'effet peut précéder l'acquittement ou le suivre après annulation : aucune g
 | Écart | Variante | Porté par |
 | --- | --- | --- |
 | D-05 | Génération incrémentée au commit ; le contrat est en tension avec lui-même (§11.1 contre §11.2 étape 6). | `gw.gen_peer_runtime`, `TR-S04` |
-| D-19 | `Preparing` dès la réservation, restauration backend écrite même sans pose commencée. | `gw.preparing_phase`, `gw.restore_data`, `TR-S01`, `TR-S05` |
+| D-19 | `Preparing` dès la réservation, restauration backend écrite même sans pose commencée. | `gw.preparing_phase`, `gw.restore_data`, `TR-S01`, `TR-S05`, `TR-S05a` |
 | D-20 | Un pair à PSK statique configuré est `Empty` jusqu'au premier commit statique. | `gw.slot_state`, `gw.static_psk_cache`, `TR-S00b`, `TR-S15` |
-| D-26 | Restauration échouée : slot `Preparing`, garde désarmée, aucune reprise. | `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S07`, `TR-W02`, `TR-W03` |
-| D-27 | Génération incrémentée après l'écriture backend dans `abandon`, `release`, `clear`. | `gw.gen_peer_runtime`, `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S05`, `TR-S07`, `TR-S08`, `TR-S10`, `TR-W03`, `TR-W04` |
+| D-26 | Restauration échouée : slot `Preparing`, garde désarmée, aucune reprise. | `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S05b`, `TR-S07`, `TR-W02`, `TR-W03` |
+| D-27 | Génération incrémentée après l'écriture backend dans `abandon`, `release`, `clear`. | `gw.gen_peer_runtime`, `gw.cleanup_responsibility`, `wg_gw.effective_psk`, `TR-S05`, `TR-S05a`, `TR-S07`, `TR-S08`, `TR-S10`, `TR-W03`, `TR-W04` |
 
 Autres écarts cités : D-01, D-03, D-04, D-06, D-08, D-09, D-10, D-12, D-14, D-15, D-16, D-17, D-18, D-22, D-24, D-25, D-28, D-30, D-31, D-32, D-33, D-34, D-35, D-36, D-37, D-38, D-39, D-40, D-41, D-42, D-44, D-49, D-50, D-51, D-52, D-53.
+
+### 5.3 Événements sans effet d'état
+
+Événements de `events.yaml` qui ne déclenchent aucune transition, ne sont liés à aucune et n'écrivent aucune variable. Le contrôle exige que cette liste soit exacte.
+
+| Événement | Catégorie | Motif |
+| --- | --- | --- |
+| `ChannelAuthenticatedAtGateway` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ChannelAuthenticatedAtOrion` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ChallengeRequested` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ChallengeVerifiedByOrion` | observation_pure | observation ou décision pure : lit l'état sans l'écrire ; l'effet est porté par la garde d'une autre transition |
+| `RequestSent` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `RequestReceived` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ResponseSigned` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ResponseSent` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `CommitSent` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `CommitStreamFinished` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ConfirmationReceived` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `InternalErrorEmitted` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `ReleaseReceivedByGateway` | message | message du protocole : porté par les règles de messages (Tamarin) ; aucune variable d'état n'est écrite |
+| `TlsFingerprintResolved` | observation_pure | observation ou décision pure : lit l'état sans l'écrire ; l'effet est porté par la garde d'une autre transition |
+| `RequestChecksPassed` | observation_pure | observation ou décision pure : lit l'état sans l'écrire ; l'effet est porté par la garde d'une autre transition |
+| `HandshakeReadByGateway` | observation_pure | observation ou décision pure : lit l'état sans l'écrire ; l'effet est porté par la garde d'une autre transition |
+| `CandidateDerivedAtGateway` | calcul_sans_etat | calcul sans variable d'état propre : le candidat est un identifiant de modèle porté par la transaction |
+| `GatewaySecretZeroized` | hors_modele_etat | effet matériel hors du modèle d'état (effectivité de l'effacement : RUST-06, EXP-08) |
+| `StaleOperationRefused` | refus_sans_ecriture | refus : par définition aucune écriture d'état |
+| `NetworkDeliveryFault` | adversaire | événement d'adversaire : agit sur les messages ou sur `adv.knowledge`, pas sur l'état du protocole |
+| `AdversaryMessageInjected` | adversaire | événement d'adversaire : agit sur les messages ou sur `adv.knowledge`, pas sur l'état du protocole |
 
 ## 6. États initiaux par scénario
 
 ### IS-1 bootstrap et enrôlement
 
-Aucun pair admis, aucune invitation, domaine de confiance de la gateway non initialisé. Une propriété d'enrôlement part de cet état (MODEL-SEMANTICS : « compatible avec le bootstrap »).
+Aucun pair admis, aucune invitation, domaine de confiance de la gateway non initialisé. Une propriété d'enrôlement part de cet état (MODEL-SEMANTICS : « compatible avec le bootstrap »). HYP-10 est une précondition nommée sans garantie importée : elle n'est produite par aucun lot et reste une hypothèse (SPEC-HYPOTHESES).
 
 | Variable | Valeur initiale |
 | --- | --- |
@@ -386,11 +439,11 @@ Précondition nommée : le plancher du pair a été abaissé localement hors pro
 | `gw.static_psk_cache` | PSK statique du pair |
 | `wg_gw.effective_psk` | PSK statique |
 | `wg_orion.effective_psk` | PSK statique |
-| `orion.profile_floor` | static_psk : configuration Orion posée hors de l'import signé v5, qui refuse tout mode autre que `ml_kem` (AUD-08 orion §6) |
+| `orion.profile_floor` | static_psk : précondition nommée non établie. Aucune source lue ne montre comment Orion obtient ce mode : le seul import de profil Helios lu (document signé v5) refuse tout mode autre que `ml_kem` (AUD-08 orion §6) ; le contrat dit seulement que `static_psk` reste un mode v5 explicite (§19) |
 | `orion.receipt` | none (jamais stocké en static_psk) |
 | `orion.tunnel_state` | Down |
 
-Préconditions nommées : FloorLoweredLocally puis ProcessStarted avant le début ; StaticPskConfigured des deux côtés.
+Préconditions nommées : FloorLoweredLocally puis ProcessStarted avant le début ; StaticPskConfigured des deux côtés ; Côté Orion : configuration `static_psk` du profil, précondition nommée NON établie (aucune source lue ne la rend atteignable ; Q-12, non-vacuité B01).
 
 Garanties importées à déclarer (statut « à instruire » : aucune n'est acquise) :
 
@@ -407,7 +460,7 @@ Slots vidés, générations à zéro, transactions et caches perdus, plancher ru
 | --- | --- |
 | `gw.slot_state` | empty ou configured_static |
 | `gw.gen_peer_runtime` | 0 |
-| `gw.active_transactions` | vide |
+| `gw.preparing_transactions` | vide |
 | `gw.replay_cache` | vide |
 | `gw.connection_challenge` | vide, nouveau boot_id |
 | `gw.floor_runtime` | = durable.floor_persisted (valeur d'avant la panne selon la durabilité) |
@@ -426,7 +479,7 @@ Garanties importées à déclarer (statut « à instruire » : aucune n'est acqu
 
 ### IS-5 pair `committed` avant renouvellement
 
-Slot `committed` pour la transaction T0, reçu côté Orion, plan de données des deux côtés portant le PSK de T0, handshake récent. Un modèle de renouvellement part d'ici.
+Slot `committed` pour la transaction T0, reçu côté Orion, plan de données des deux côtés portant le PSK de T0, handshake récent. Un modèle de renouvellement part d'ici. Un modèle qui vérifie ETAT-03, ETAT-04 ou ETAT-06 ne part pas d'IS-5 : ces obligations sont importées ici (IG-08), pas vérifiées.
 
 | Variable | Valeur initiale |
 | --- | --- |
@@ -472,7 +525,7 @@ Pour chaque outil : ce qui peut être abstrait, ce qui doit être gardé, puis l
 | | Variables | Événements |
 | --- | --- | --- |
 | Peut abstraire | `orion.candidate_psk`, `trust.gateway_anchors`, `trust.revocation_epoch`, `trust.negotiation_snapshot`, `gw.keepalive`, `gw.negotiation_budgets`, `adv.knowledge` | `ResponseSigned`, `RequestChecksPassed`, `CandidateDerivedAtGateway`, `CandidateDerivedAtOrion`, `ChannelAuthenticatedAtGateway`, `ChannelAuthenticatedAtOrion`, `TlsFingerprintResolved`, `SecretDisclosed`, `SigningCapabilityGranted`, `LateDecryptionCapabilityGranted` |
-| Doit garder | `gw.slot_state`, `gw.gen_peer_runtime`, `gw.slot_owner_tx`, `gw.preparing_phase`, `gw.restore_data`, `gw.commit_signed`, `gw.cleanup_responsibility`, `gw.floor_runtime`, `durable.floor_file_visible`, `durable.floor_persisted`, `wg_gw.effective_psk`, `wg_gw.peer_present`, `wg_gw.published_observation`, `wg_gw.handshake_log`, `wg_orion.effective_psk`, `wg_orion.published_observation`, `orion.negotiation_state`, `orion.receipt`, `orion.restore_guard` | `InstallCallIssued`, `InstallEffectApplied`, `InstallAcknowledged`, `ReferenceObservationRead`, `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished`, `HandshakeReadByGateway`, `HandshakeProofEvaluated`, `RollbackTriggered`, `RestoreCallIssued`, `RestoreEffectApplied`, `RestoreAcknowledged`, `RestoreFailed`, `CommitSigned`, `FloorSyncCallReturned`, `FloorDurabilityEffective`, `PeerRemoveIssued`, `PeerRemovedFromDataPlane`, `SlotRevoked`, `ProcessStopped`, `PowerLost`, `SnapshotRestored`, `ProcessStarted` |
+| Doit garder | `gw.slot_state`, `gw.gen_peer_runtime`, `gw.slot_owner_tx`, `gw.preparing_phase`, `gw.restore_data`, `gw.commit_signed`, `gw.cleanup_responsibility`, `gw.floor_runtime`, `durable.floor_file_visible`, `durable.floor_persisted`, `wg_gw.effective_psk`, `wg_gw.peer_present`, `wg_gw.published_observation`, `wg_gw.handshake_log`, `wg_orion.effective_psk`, `wg_orion.published_observation`, `orion.negotiation_state`, `orion.receipt`, `orion.restore_guard` | `InstallCallIssued`, `InstallEffectApplied`, `InstallAcknowledged`, `ReferenceObservationRead`, `HandshakeStarted`, `HandshakeCompleted`, `HandshakePublished`, `HandshakeReadByGateway`, `HandshakeProofEvaluated`, `RollbackTriggered`, `RestoreCallIssued`, `RestoreEffectApplied`, `RestoreAcknowledged`, `RestoreFailed`, `CommitSigned`, `FloorSyncCallReturned`, `FloorDurabilityEffective`, `PeerRemoveIssued`, `PeerRemovedFromDataPlane`, `SlotRevoked`, `ProcessStopped`, `PowerLost`, `SnapshotRestored`, `ProcessStarted`, `RestoreCallIssued`, `StaleOperationRefused`, `SlotAdmissionReconciled` |
 
 ### Modèle temporel
 
@@ -486,7 +539,7 @@ Pour chaque outil : ce qui peut être abstrait, ce qui doit être gardé, puis l
 | PRJ-01 | tamarin | ETAT-03 et handshake | Une règle ou une restriction ne lie jamais un HandshakeProofEvaluated progressé à un HandshakeCompleted du candidat. L'observation et l'appartenance restent deux énoncés (DEC-12). À vérifier : retirer l'hypothèse H-ETAT03 dans une copie doit donner le contre-exemple. | circularité : la propriété est garantie par construction | TAM-03, TAM-04, CMP-05 |
 | PRJ-02 | tamarin | FRA-02 et consommation du challenge | ChallengeConsumed, RequestAccepted et SlotReserved restent trois actions distinctes ; l'ordre et l'atomicité de leur transition sont ceux de LIN-01. Le boot_id est conservé pour FRA-02-P05. | FRA-02-P06 non formulable, D-10 invisible | TAM-FRA-02, TAM-05 |
 | PRJ-03 | tamarin | durabilité, redémarrage, horloge | Tamarin ne porte ni les trois classes de panne ni les horloges : ETAT-04, ETAT-08 et les délais restent à TLA+ et au modèle temporel. Une règle de perte d'état volatil peut représenter ProcessStopped si les faits volatils sont nommés (gw.connection_challenge, gw.replay_cache). Aucun verdict Tamarin ne couvre ENR-04 sous panne. | propriété énoncée hors de la portée de l'outil | TAM-01, TAM-05, TLA-06, TLA-07 |
-| PRJ-04 | tamarin | génération et débordement | Une valeur fraîche préserve l'unicité du jeton (ETAT-01) mais pas l'épuisement du compteur (CT-18) ni l'ordre ; ces points restent à TLA+. Les quatre sens de « génération » sont quatre faits distincts. | confusion entre gen_peer_runtime, gen_client_cert, epoch_gateway_decision, epoch_ca | TAM-09, TLA-01 |
+| PRJ-04 | tamarin | génération et débordement | Une valeur fraîche préserve l'unicité du jeton (ETAT-01) mais pas l'épuisement du compteur (CT-18) ni l'ordre ; ces points restent à TLA+. Les quatre sens de « génération » sont quatre faits distincts. | confusion entre gen_peer_runtime, trust.gen_client_cert, trust.epoch_gateway_decision, trust.epoch_ca | TAM-09, TLA-01 |
 | PRJ-05 | tla | pose en trois événements backend | Appel, effet réel et acquittement restent distincts, avec un effet possible après l'annulation du demandeur ; sans cela les contre-exemples « effet avant annulation » (ETAT-02, ETAT-05, MEN-16) disparaissent. | masquage d'un comportement de D-03, D-26, D-27 | TLA-03, TLA-05, EXP-05 |
 | PRJ-06 | tla | preuve de handshake | HandshakeStarted, HandshakeCompleted, HandshakePublished et la lecture ne se fondent en un événement unique « observation fraîche » que si CMP-05 établit l'équivalence par backend et par mode ; sinon ETAT-03 est trivialisé. Le journal fantôme et l'observation publiée restent séparés. | perte du contre-exemple permissif (publication retardée) | TLA-03, TLA-04, CMP-05 |
 | PRJ-07 | tla | sérialiseur et compare-and-swap | Un sérialiseur par pair peut remplacer le verrou global du Rust si la différence est documentée (D-18) et si le compare-and-swap sur la génération reste exprimé pour chaque écriture backend (D-04, D-08) ; sinon ETAT-07 et ETAT-01 sont vides. Aucune atomicité hors LIN-xx n'est supposée. | sérialisation par construction | TLA-01, TLA-02, TLA-13 |
@@ -497,16 +550,18 @@ Pour chaque outil : ce qui peut être abstrait, ce qui doit être gardé, puis l
 | PRJ-12 | timed | horloges indépendantes | Chaque acteur a ses horloges monotone et murale ; aucune horloge globale ; le recul de l'horloge murale et la suspension sont des événements. Le retard de publication de l'observation est borné ou non selon le contrat (TIM-06). | synchronisation implicite des deux bouts | TIM-00, TIM-06, TIM-07, TIM-09 |
 | PRJ-13 | all | variante « implémentation » | Une variante D-xx est un second paramétrage du modèle, pas une projection : un résultat sous variante cite l'écart. La projection ne doit pas supprimer un événement porteur d'un écart (D-03, D-05, D-10, D-17, D-26, D-27, D-39) sans le déclarer. | écart du code invisible dans le résultat | TLA-01, TLA-05, RUST-03, RUST-04 |
 | PRJ-14 | all | hypothèse H-ETAT03 | L'hypothèse résiduelle H-ETAT03-<backend>-<mode> (IMP-01, IMP-02, HYP-09) n'est jamais déchargée sans mesure sur cible ; tout résultat qui l'importe en hérite (DEC-12). | hypothèse présentée comme acquise | TLA-04, TIM-06, CMP-05 |
+| PRJ-15 | all | ENR-04 : consommation durable puis admission | La garde de l'admission porte sur le retour de l'appel de synchronisation de la consommation (InvitationConsumeSyncReturned), jamais sur la durabilité réelle (InvitationConsumeDurable, exogène, HYP-05). L'ordre « consommation durable puis admission » est la propriété ENR-04 ; une copie du modèle où l'admission précède la durabilité réelle (coupure ou restauration entre les deux) doit donner le contre-exemple. | ENR-04 vraie par construction (R-G6, CT-21) | TLA-06, TAM-01, RUST-09 |
+| PRJ-16 | all | transitions à un seul événement déclencheur | Chaque transition a un événement déclencheur ; les événements liés (`related_events`) n'affirment ni atomicité ni ordre. Une projection qui fusionne deux événements en un pas déclare le point LIN-xx de `linearization_group` qu'elle suppose, sans l'affirmer. | atomicité implicite (début et achèvement de handshake, lecture de référence et appel de pose) | TLA-03, TLA-05, TAM-03 |
 
 ## 9. Ambiguïtés, conflits et exigences adressés à ce lot
 
 | Registre | Entrée | Traitement | Porteurs |
 | --- | --- | --- | --- |
 | ambiguïté | `AMB-33` « Priorités » de §11.1 : rang d'arbitrage ou numérotation ; … | Les priorités sont lues comme des règles par opération portées par des transitions explicites ; `preparing` est découpé en trois sous-phases (`gw.preparing_phase`), sans trancher entre rang d'arbitrage et confluence. | `gw.slot_state`, `gw.preparing_phase`, `gw.deferred_removal`, `TR-S01`, `TR-S09`, `TR-S12` … |
-| ambiguïté | `AMB-67` « Génération » : compteur runtime du pair, génération client… | Quatre variables de génération distinctes (§3). Q-07 ouverte. | `gw.gen_peer_runtime`, `durable.admission_registry`, `trust.client_cert_state`, `trust.revocation_epoch`, `trust.orion_client_generation`, `gen_client_cert` … |
-| ambiguïté | `AMB-69` « Persister la génération avant que le client ne la reçoive … | `durable.admission_registry` et `trust.client_cert_state` portent la génération candidate et `next` séparément ; la question « candidate ou `next` » reste ouverte (Q-08). | `durable.admission_registry`, `trust.client_cert_state`, `TR-T02` |
+| ambiguïté | `AMB-67` « Génération » : compteur runtime du pair, génération client… | Quatre variables de génération distinctes (§3). Q-07 ouverte. | `gw.gen_peer_runtime`, `durable.admission_registry`, `trust.client_cert_state`, `trust.revocation_epoch`, `trust.orion_client_generation`, `trust.gen_client_cert` … |
+| ambiguïté | `AMB-69` « Persister la génération avant que le client ne la reçoive … | `durable.admission_registry` et `trust.client_cert_state` portent la génération candidate et `next` séparément ; la question « candidate ou `next` » reste ouverte (Q-08). | `durable.admission_registry`, `trust.client_cert_state`, `TR-T02a`, `TR-T02b`, `TR-T02c`, `TR-T02d` … |
 | conflit | `CT-19` | Plancher `static_psk` : précondition nommée (IS-3) ; TR-D06, `FloorLoweredLocally`. | TR-D06, TR-D08, IS-3 |
-| conflit | `CT-26` | Deux ancres au plus pendant un chevauchement de rotation ; `trust.gateway_anchors`. | `trust.gateway_anchors`, `act_ca_leafs`, TR-T02 |
+| conflit | `CT-26` | Deux ancres au plus pendant un chevauchement de rotation ; `trust.gateway_anchors`. | `trust.gateway_anchors`, `trust.act_ca_leafs`, TR-T02 |
 | exigence | `IMP-12`, `IMP-13`, `IMP-19` | Invariants candidats INV-C2, INV-C3, INV-C4. | §7 |
 | exigence | `IMP-05` | INV-C1 (hors destinataires de gate.yaml). | §7 |
 | écart | `D-05` | `gw.gen_peer_runtime`, TR-S04 : génération au commit, deux lectures du contrat. | TR-S04, TR-C01 |
@@ -525,7 +580,7 @@ Pour chaque outil : ce qui peut être abstrait, ce qui doit être gardé, puis l
 | Orion `static_psk` sous IS-3 | Le seul import de profil Helios lu refuse tout mode autre que `ml_kem` (AUD-08 orion §6). | Le scénario `static_psk` exige donc une configuration Orion hors import : à lever par la non-vacuité exigée par B01 ; sinon les propriétés `static_psk` sont vides. |
 | Durabilité en trois variables | MODEL-SEMANTICS parle d'« une valeur en mémoire » et d'une valeur durable. | AMB-30 L2 et L3 : contenu visible, durable réel et runtime sont trois états ; la survie d'une écriture non synchronisée à un arrêt du processus est laissée non déterministe (R-G2). |
 | Admission atteignant le plan de données (TR-W09) | Le contrat ne décrit pas ce chemin (API ou `network.toml`). | CT-21 : acteur et canal réels sont rapprochés par RUST-09 ; statut `ouvert` (Q-07). |
-| Variables de confiance en grande partie ouvertes (Q-07) | Basées sur AUD-07 seulement. | ROTATION-CERTIFICATS.md non relu ; seules `trust.gateway_loaded_identity`, `act_gateway_restart` (CT-27) et `trust.gateway_anchors`, `act_ca_leafs` (CT-26) ont une lecture du gate. |
+| Variables de confiance en grande partie ouvertes (Q-07) | Basées sur AUD-07 seulement. | ROTATION-CERTIFICATS.md non relu ; seules `trust.gateway_loaded_identity`, `trust.act_gateway_restart` (CT-27) et `trust.gateway_anchors`, `trust.act_ca_leafs` (CT-26) ont une lecture du gate. |
 
 ## 11. Ce qui n'a pas été fait
 
@@ -537,16 +592,46 @@ Pour chaque outil : ce qui peut être abstrait, ce qui doit être gardé, puis l
 - Les invariants candidats ne sont ni prouvés ni mutés ; les contrats d'observation sont laissés à `SPEC-INTERFACES`.
 - `MODEL-SEMANTICS.md` et `INTERFACE-CONTRACTS.md` ne sont pas modifiés : leurs changements sont proposés par les tables de SPEC-EVENTS §4 et par ce document.
 
-## 12. Sortie exacte du script
+## 12. Corrections après revue B11
+
+Le relecteur a rendu « accepté sous corrections listées » (`REVIEW-B11.md`, 0 P0, 2 P1, 10 P2, 11 P3). Chaque constat a été vérifié contre le contrat aux lignes citées avant correction.
+
+Décomptes (avant, après) : variables 67 -> 67 ; transitions 60 -> 82 ; transitions à plusieurs déclencheurs 42 -> 0 (avec groupe LIN : 13) ; événements sans effet d'état justifiés 0 -> 21 ; citations 470 -> 535 ; conditions de projection 14 -> 16.
+
+| Constat | Verdict | Action |
+| --- | --- | --- |
+| C-01 (P1) | appliqué | Un seul `trigger` par transition. Scindées : TR-S02 (a, b), TR-W06 (a, b, plus TR-OW02 a, b pour Orion), TR-W07 (gateway, TR-OW03 Orion), TR-A02 (a, b), TR-OW01 (TR-OW04 pour la réinitialisation), TR-D05 (a, b, c), TR-D07 (a, b, c), TR-T01, TR-T02 (a à e), TR-T04, TR-X02, TR-X03. TR-C01 : déclencheur `CommitSigned`, gardes en événements liés. Les autres transitions gardent leurs événements en `related_events` ; groupes LIN-01, 02, 03, 07, 08, 09, 10, 13, 14, 16, 17 déclarés « à vérifier ». Contrôle ajouté (champ `triggers` refusé, déclencheur unique, LIN connu). |
+| C-02 (P1) | appliqué | TR-D08 : déclencheur `PeerAdmitted`, événement lié `InvitationConsumeSyncReturned`, aucune durabilité réelle en garde ; PRJ-15 ajoutée ; contrôle ajouté. |
+| C-03 (P2) | appliqué en partie | `wg_gw.handshake_log`, `wg_orion.handshake_log`, `wg_orion.published_observation`, TR-A03, TR-OW03 passent à `ouvert` (Q-01). Contesté pour CT-12, CT-22, CT-36 (décisions présentes dans gate.yaml et applicables). Contrôle de `status_ref` ajouté. |
+| C-04 (P2) | appliqué | TR-S01 passe à `ouvert` (Q-05) comme `SlotReserved`. |
+| C-05 (P2) | appliqué | TR-A03 : garde réécrite (progression de séquence d'Orion ; lien à ETAT-03 non posé) et statut ouvert Q-01. |
+| C-06 (P2) | appliqué | `orion.pose_reference` et TR-A02b portent `reference_kind` ; D-34 en variante. |
+| C-07 (P2) | appliqué | TR-S10 et TR-S11 restent ouvertes ; l'ordre « plan de données d'abord » ne vaut que pour TR-S08 (`release`). |
+| C-08 (P2) | appliqué | Garde de TR-S05 : sans acquittement de la restauration ; TR-S05a (appel de restauration, phase `restore_called`) et TR-S05b (acquittement, phase `restore_acked`) ; l'ordre est ouvert (Q-13), le Rust en variante. |
+| C-09 (P2) | appliqué | TR-S13 : déclencheur `SlotRevoked`, `SlotAdmissionReconciled` lié ; clauses du préambule citées par les événements ; statut non tranché du préambule dit (AMB-99, CT-55). |
+| C-10 (P2) | appliqué | Voir SPEC-EVENTS §11 : chemins nominaux en ensembles. |
+| C-11 (P2) | appliqué | §5.3 : 21 événements justifiés par catégorie ; transitions ajoutées pour `RestoreCallIssued` et `RestoreAcknowledged` ; contrôle d'exactitude de la liste. |
+| C-12 (P2) | appliqué en partie | Ajoutés : `status_ref` contre gate.yaml, déclencheur unique, événements sans transition, transitions entrantes dérivées de « to », variable sans usage, formules d'appartenance au candidat dans state.yaml, journal fantôme, concordance `.md` / `.yaml`. Restent non contrôlés : adéquation d'une citation à une garde, contenu libre. |
+| C-13 à C-17 (P3) | appliqué | Portent sur events.yaml (voir SPEC-EVENTS §11). |
+| C-18 (P3) | appliqué | `gw.active_transactions` renommée `gw.preparing_transactions` (le contrat renomme `active` en `preparing`) ; variables de confiance préfixées `trust.` ; TR-S03 et TR-S06 disent `active` dans le Rust. |
+| C-19 (P3) | appliqué | Transitions par `vantage` : gateway (TR-W06, TR-W07), Orion (TR-OW02, TR-OW03). |
+| C-20 (P3) | appliqué | IS-5 dit qu'un modèle qui vérifie ETAT-03, ETAT-04 ou ETAT-06 n'en part pas ; IS-1 dit que HYP-10 reste une hypothèse sans garantie importée ; `gw.floor_runtime` : note de survie précisée. |
+| C-21 (P3) | appliqué en partie | `events.yaml` ajouté aux `inputs` ; `limits` complétée. Contesté : pas d'en-tête RESULT-HEADER dans les YAML (exigé pour les `.md`). |
+| C-22 (P3) | appliqué | `StaleOperationRefused` ajouté (SPEC-EVENTS) et sans effet d'état justifié ; `SlotAdmissionReconciled` lié à TR-S13. |
+| C-23 (P3) | appliqué | Voir SPEC-EVENTS. |
+| §8 de la revue (IS-3) | appliqué | IS-3 formule la configuration Orion `static_psk` comme précondition nommée non établie : aucune source lue ne montre comment Orion obtient ce mode. |
+
+## 13. Sortie exacte du script
 
 ```text
 $ python3 formal/specification/reference/spec-state/check_state.py
 variables: 67 {'adversary': 1, 'durable': 7, 'gateway_app': 20, 'orion_app': 11, 'time': 2, 'trust': 16, 'wg_gateway': 6, 'wg_orion': 4}
-transitions: 60 by layer {'acquittement': 2, 'confiance': 5, 'effet_backend': 10, 'exogene': 2, 'logique': 36, 'stockage': 5}
+transitions with a linearization group: 13; related events: 73
+transitions: 82 by layer {'acquittement': 4, 'confiance': 11, 'effet_backend': 15, 'exogene': 5, 'logique': 39, 'stockage': 8}
 slot states: 5 (contract 5); initial states: 5; imported guarantees: 8
-events used by state: 132 of 154
-candidate invariants: 4; projection conditions: 14
+events used by state: 135 of 156; without state effect (justified): 21
+candidate invariants: 4; projection conditions: 16
 ambiguities addressed to SPEC-STATE: 3, cited: 3, unhandled: 0
-citations: 470
+citations: 535
 errors: 0
 ```
