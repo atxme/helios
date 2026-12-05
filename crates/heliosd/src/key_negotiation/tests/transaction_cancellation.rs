@@ -414,7 +414,7 @@ async fn rolling_back_renewal_restores_the_committed_ml_kem_psk_and_owner() {
     assert!(!state.peers.contains(CLIENT_KEY));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn same_or_older_handshake_cannot_confirm_but_a_newer_one_can() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
     let fixture = pq_fixture();

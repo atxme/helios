@@ -165,7 +165,7 @@ fn a_peer_without_a_floor_is_not_given_one_by_a_negotiation() {
     assert_eq!(configured.peers[0].minimum_key_negotiation_mode, None);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_confirmation_without_a_fresh_handshake_is_refused() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
     let fixture = pq_fixture();
@@ -201,7 +201,7 @@ async fn a_confirmation_without_a_fresh_handshake_is_refused() {
 /// candidate". The gateway reads the reference before deriving, signing and
 /// awaiting the data plane, so a handshake the genuine client completes with
 /// the *previous* PSK in that window is taken for proof of the candidate.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_handshake_with_the_previous_psk_before_the_pose_is_not_proof() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
     let fixture = pq_fixture();
@@ -1125,4 +1125,39 @@ async fn a_confirmation_for_a_moved_slot_is_refused_before_reading_the_data_plan
         )
         .await;
     assert!(matches!(refused, Err(PublicError::Rejected)), "{refused:?}");
+}
+
+/// AUD-08 D-21: the gateway read the data plane once. As WireGuard
+/// responder it may record the handshake a moment after the client, which
+/// confirms as soon as it sees it; that race rolled back a valid candidate.
+/// The read is now repeated within the confirmation delay.
+#[tokio::test(start_paused = true)]
+async fn a_handshake_the_gateway_records_after_the_confirmation_still_proves() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = std::sync::Arc::new(handler);
+    let transaction_id = [45; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .expect("prepare");
+    let confirmation =
+        authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+            .expect("confirmation");
+    let confirming = std::sync::Arc::clone(&handler);
+    let confirm = tokio::spawn(async move { confirming.confirm(confirmation).await });
+
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(!confirm.is_finished(), "the gateway is still waiting");
+    plane.handshake_happens().await;
+
+    confirm
+        .await
+        .expect("confirm task")
+        .expect("the late record still proves the handshake");
 }

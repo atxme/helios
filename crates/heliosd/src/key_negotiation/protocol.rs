@@ -497,7 +497,15 @@ impl NegotiationHandler for GatewayHandler {
         // generation was compared only after the handshake read (AUD-08
         // D-04). The check is repeated under the lock that signs, because
         // the slot can still move during the awaits in between.
-        let (client_pq_public_key, public_key, mode, server_challenge, before, generation) = {
+        let (
+            client_pq_public_key,
+            public_key,
+            mode,
+            server_challenge,
+            before,
+            generation,
+            posed_at,
+        ) = {
             let mut state = self.transactions.lock().await;
             let found = state.active.get(&transaction_id).map(|transaction| {
                 (
@@ -507,6 +515,7 @@ impl NegotiationHandler for GatewayHandler {
                     transaction.server_challenge,
                     transaction.handshake_at_pose,
                     transaction.generation,
+                    transaction.posed_at,
                 )
             });
             let found = found.ok_or(PublicError::Rejected)?;
@@ -560,12 +569,26 @@ impl NegotiationHandler for GatewayHandler {
         // system time: only the backend's own notion of "later" matters.
         // One read gives both the proof and the byte baseline §12.3 sets at
         // the commit.
-        let observed = self.observe_peer(&public_key).await?;
-        let after = observed.last_handshake;
-        let handshake_proven = match (before, after) {
-            (_, None) => false,
-            (None, Some(_)) => true,
-            (Some(before), Some(after)) => after > before,
+        //
+        // Read again until the confirmation delay runs out (§11.3, §13 « dans
+        // le délai »). The client confirms once *it* sees the handshake, and
+        // the gateway, as responder, may record it a moment later — when the
+        // client's first packet on the new session arrives. A single read
+        // turned that race into a rollback of a valid candidate (AUD-08
+        // D-21). The deadline is the pose's, on the runtime clock.
+        let remaining = DEFAULT_CONFIRMATION_TIMEOUT.saturating_sub(posed_at.elapsed());
+        let deadline = tokio::time::Instant::now() + remaining;
+        let (observed, handshake_proven) = loop {
+            let observed = self.observe_peer(&public_key).await?;
+            let proven = match (before, observed.last_handshake) {
+                (_, None) => false,
+                (None, Some(_)) => true,
+                (Some(before), Some(after)) => after > before,
+            };
+            if proven || tokio::time::Instant::now() >= deadline {
+                break (observed, proven);
+            }
+            tokio::time::sleep(HANDSHAKE_PROOF_POLL.min(remaining)).await;
         };
         if !handshake_proven {
             tracing::warn!(
