@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à l’ouverture de B13.
+à la clôture de B13.
 
 ## Démarrer
 
@@ -68,8 +68,9 @@ dans les conditions de
 | B10 | `AUD-09`, `AUD-GATE` | clos | [B10.md](B10.md) |
 | B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
 | B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
-| **B13** | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | **en cours** (ouvert le 2026-12-05) | |
-| B14 et suivants | | non ouverts | |
+| B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
+| **B14**, **B46** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` ; `EXP-PLAN`, `EXP-01`, `EXP-02` | **prochains éligibles, non ouverts** | |
+| B15 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
@@ -114,7 +115,7 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   unique, sans atomicité affirmée
   ([SPEC-EVENTS](../../specification/reference/spec-events/SPEC-EVENTS.md),
   [SPEC-STATE](../../specification/reference/spec-state/SPEC-STATE.md)).
-  Réserve N-01 à traiter avant toute projection TLA+ ([B11.md](B11.md)).
+  La réserve N-01 de B11 est levée par B13 (104 transitions).
 - Adversaire et hypothèses : 67 capacités, 55 profils dont un noyau de 19 ;
   20 hypothèses du catalogue, dont aucune n’est justifiée par une preuve
   importée complète ; 21 candidates ; quatre fiches `H-ETAT03` non
@@ -122,6 +123,13 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   ([SPEC-ADVERSARY](../../specification/reference/spec-adversary/SPEC-ADVERSARY.md),
   [SPEC-HYPOTHESES](../../specification/reference/spec-hypotheses/SPEC-HYPOTHESES.md)).
   `static_psk` reste sans chemin établi (`NV-01`, `NV-02`).
+- Contrats d’interface : 11 contrats, 121 clauses, dont 81 sont des
+  suppositions (39 non justifiées, 42 relayées d’un audit) et 4 seulement
+  citent le contrat. `IFC-04` existe en trois versions nommées, la permissive
+  d’abord ; sous la stricte, `ETAT-03` n’est établie que sous la fiche
+  `H-ETAT03`, non déchargée
+  ([SPEC-INTERFACES](../../specification/reference/spec-interfaces/SPEC-INTERFACES.md),
+  [SPEC-SEMANTICS](../../specification/reference/spec-semantics/SPEC-SEMANTICS.md)).
 - Règles de verdict et de lecture : `DEC-11` à `DEC-17`
   ([journal](../DECISIONS.md)).
 

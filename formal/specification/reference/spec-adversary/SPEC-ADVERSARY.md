@@ -56,7 +56,7 @@ bounds: "n/a : aucun modèle exécuté, aucun outil de preuve. Baseline normativ
 verdict: ouverte
 limits: >-
   Aucun verdict sur une obligation : « revendiquée », « hors revendication » et « ouvert » décrivent le texte. Les profils de statut lecture, precision et proposé sont des choix du producteur soumis à l'approbation du relecteur (DEC-13). ROTATION-CERTIFICATS.md lu seulement aux §7.4, §9.3, §10.1 et §15 : l'émetteur PQ délégué et les effets d'Astra reposent sur AUD-07. ADR-005, AUD-09 et AUD-05.md non relus en entier. Aucun code Rust ouvert ; les constats D-nn d'AUD-08 sont des constats de lecture. Les sources de CMP-01 (S01 à S47) sont citées d'après NOTIONS.md et CORPUS.md, non relues. Le script contrôle la forme et les citations, pas la justesse des lectures.
-reviewer: "à désigner : relecteur distinct du producteur (Claude Sonnet 5.5, producteur)"
+reviewer: "relecteur Sonnet indépendant de B12, deux passes, accepté avec réserves (REVIEW-B12.md)"
 artifacts: "n/a : aucun artefact hors Git"
 ---
 

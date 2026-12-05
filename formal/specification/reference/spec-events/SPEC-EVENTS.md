@@ -71,7 +71,7 @@ limits: >-
   Le Rust n'est connu que par AUD-08 (carte de lecture, aucune exécution) ; code-map-*.yaml n'a pas été ouvert.
   Les événements de confiance (rotation) reposent sur AUD-07 ; ROTATION-CERTIFICATS.md n'a pas été relu.
   Aucune atomicité n'est affirmée ; la liste du §5 est une liste de questions à vérifier.
-reviewer: relecteur Sonnet indépendant de B11 (à désigner par le coordinateur ; non encore intervenu)
+reviewer: "relecteur Sonnet indépendant de B11, deux passes, accepté avec réserves (REVIEW-B11.md)"
 artifacts: n/a (aucun artefact hors Git)
 ---
 

@@ -326,7 +326,7 @@ tasks:
   - AUD-08
   deliverable: Contrats IFC, producteur, consommateur et limites
   write_scope: formal/specification/reference/spec-interfaces/
-  status: in_progress
+  status: accepted
 - id: SPEC-SEMANTICS
   phase: '02'
   title: Fixer les projections par outil
@@ -334,7 +334,7 @@ tasks:
   - SPEC-INTERFACES
   deliverable: Règles de traduction des événements, des observables et de la portée
   write_scope: formal/specification/reference/spec-semantics/
-  status: in_progress
+  status: accepted
 - id: SPEC-GATE
   phase: '02'
   title: Valider scientifiquement les portions du référentiel commun

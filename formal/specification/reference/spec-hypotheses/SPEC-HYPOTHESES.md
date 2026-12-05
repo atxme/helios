@@ -60,7 +60,7 @@ bounds: "n/a : aucun modèle exécuté. Baseline normative fced071d8946c6a9c04ce
 verdict: ouverte
 limits: >-
   Aucun verdict sur une obligation. Aucune source primaire cryptographique n'a été relue : les facettes « preuve importée » relaient les fiches de CMP-01 (niveau consultée, repères de CMP-01) ; les autres sont « source à lire » (renvoi CMP-02). Aucune cible disponible : toute facette « mesure sur cible requise » reste ouverte, les quatre fiches H-ETAT03 ne sont jamais déchargées. Les arguments de circularité et de non-équivalence portent sur les énoncés ; aucun modèle ne les a mis à l'épreuve. Les listes « obligations qui dépendent de l'hypothèse » et « lots importateurs » sont des lectures du producteur. L'échantillon AMB-89 compte 19 dispositions sur 79, choisies et non tirées au hasard. ADR-005 lu aux seules lignes de l'échantillon ; ROTATION-CERTIFICATS.md non lu par ce livrable ; code Rust jamais ouvert (écarts D-nn d'AUD-08 cités comme constats de lecture).
-reviewer: "à désigner : relecteur distinct du producteur (Claude Sonnet 5.5, producteur) ; il approuve ou refuse aussi la lecture L1 d'AMB-89 (DEC-13, DEC-16)"
+reviewer: "relecteur Sonnet indépendant de B12, deux passes, accepté avec réserves (REVIEW-B12.md)"
 artifacts: "n/a : aucun artefact hors Git"
 ---
 

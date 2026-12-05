@@ -79,7 +79,7 @@ limits: >-
   Les conditions de projection sont des conditions à vérifier : aucune préservation de propriété n'est établie ici.
   Les invariants (IMP-05, IMP-12, IMP-13, IMP-19) sont des candidats à prouver, jamais des acquis.
   Les contrôles sur les écrivains, la garde de TR-D08 et la similarité des effets sont lexicaux ou statistiques : une durabilité réécrite avec d'autres mots, ou un effet qui dit autre chose avec les mêmes mots, n'est pas détecté ; 24 couples écrivain-variable sont listés en exception avec motif et restent à resserrer.
-reviewer: relecteur Sonnet indépendant de B11 (à désigner par le coordinateur ; non encore intervenu)
+reviewer: "relecteur Sonnet indépendant de B11 puis B13, deux passes, accepté avec réserves (REVIEW-B11.md, REVIEW-B13.md)"
 artifacts: n/a (aucun artefact hors Git)
 ---
 

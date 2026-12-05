@@ -77,12 +77,13 @@ command: >-
 bounds: n/a (lecture, définition et contrôle mécanique ; aucun outil de preuve, aucun build, aucun accès réseau)
 verdict: ouverte
 limits: >-
+  LIMITE PRINCIPALE POUR LES LOTS AVAL : sur 121 clauses, 81 ne sont ni lues dans une source normative ni mesurées (39 « non justifiée », 42 « relayée d'un audit ») ; 4 seulement sont « écrite dans le texte ». Un résultat qui importe une de ces 81 clauses l'importe comme supposition, avec le verdict « ouverte » pour la part qui en dépend. Les tests de circularité ne sont contrôlés que par relecture, pas par script.
   Contrats produits par lecture ; aucun modèle, aucun verdict, aucune mesure sur cible (aucune cible disponible).
   Les citations du contrat sont contrôlées mécaniquement à la baseline fced071d ; les citations des fichiers d'audit le sont à la révision de campagne ; ni l'adéquation d'une citation à une clause, ni le contenu libre des tests de circularité ne le sont.
   Le Rust n'est connu que par AUD-08 ; les bibliothèques tierces (defguard_wireguard_rs, piles QUIC et TLS), ROTATION-CERTIFICATS.md, les sources cryptographiques primaires et le comportement du noyau Linux et de WireGuard-NT n'ont pas été lus.
   Les 17 garanties G-A et les 20 non-garanties N-A d'IFC-02 sont relayées d'AUD-07. Les clauses « non justifiée » sont des suppositions à instruire, non des garanties.
   Seuls les passages listés dans inputs ont été lus dans le contrat ; les autres clauses viennent de l'index AUD-01.
-reviewer: relecteur Sonnet indépendant de B13 (à désigner par le coordinateur ; non encore intervenu)
+reviewer: "relecteur Sonnet indépendant de B13, deux passes, accepté avec réserves (REVIEW-B13.md)"
 artifacts: n/a (aucun artefact hors Git)
 ---
 

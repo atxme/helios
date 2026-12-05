@@ -189,7 +189,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: '`INTERFACE-CONTRACTS.md`, livrables B11 et B12, carte du code.'
-  status: in_progress
+  status: done
 - id: B14
   title: Jalon du référentiel, schéma et suivi
   tasks:

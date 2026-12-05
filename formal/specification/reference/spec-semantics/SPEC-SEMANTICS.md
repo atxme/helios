@@ -59,7 +59,7 @@ limits: >-
   Les descriptions d'outils reposent sur TOOLS-PIN.md et le README du conteneur pour les versions, les plafonds de mémoire et les verdicts observés au smoke test ; la syntaxe et les fonctionnalités fines (mode diff de Tamarin, liveness de TChecker, propriétés temporelles d'Apalache, concurrence sous Kani) sont de la connaissance générale, marquée « à vérifier par le lot ».
   La table événement par outil est dérivée par règle d'events.yaml et de state.yaml (porté) ; le choix entre abstrait et hors portée est une proposition à relire. La carte de code d'AUD-08 n'a pas été rouverte ; le Rust, ROTATION-CERTIFICATS.md et les sources cryptographiques primaires n'ont pas été lus.
   Les conditions SEM-C01 à SEM-C16 sont à vérifier par les lots cités.
-reviewer: relecteur Sonnet indépendant de B13 (à désigner par le coordinateur ; non encore intervenu)
+reviewer: "relecteur Sonnet indépendant de B13, deux passes, accepté avec réserves (REVIEW-B13.md)"
 artifacts: n/a (aucun artefact hors Git)
 ---
 
