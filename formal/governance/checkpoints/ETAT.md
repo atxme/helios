@@ -33,6 +33,10 @@ dans les conditions de
   dans le conteneur pour B10 et les batches suivants. Les worktrees de
   l’hôte sont supprimés ; ceux des agents se créent sous
   `/workspaces/helios-worktrees/<lot>`.
+- **Historique réécrit le 2026-12-05** depuis l’hôte (adresse d’auteur des
+  commits de B09) : les 21 derniers SHA ont changé. Table de correspondance :
+  [REECRITURE-2026-12-05.md](REECRITURE-2026-12-05.md). Les SHA cités par
+  `B09.md` et par les livrables de B09 sont les anciens.
 - Identité Git absente du conteneur : les commits portent
   `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
   `Claude Sonnet 5.5`), posée par variables d’environnement
