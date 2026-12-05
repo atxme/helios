@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heliosTheme } from './theme'
+import { CARD_RADIUS, SIDEBAR_WIDTH, heliosTheme } from './theme'
 import { TUNNEL_STATE } from './state'
 import type { TunnelState } from './types'
 
@@ -69,6 +69,22 @@ describe('Helios color schemes', () => {
       expect(palette.background.default, scheme).not.toBe(palette.surfaceContainer.low)
       expect(palette.divider, scheme).not.toBe(palette.background.default)
     }
+  })
+
+  it('carries the D3 page, the dark menu and the two traffic colours', () => {
+    const light = heliosTheme.colorSchemes.light!.palette
+    const dark = heliosTheme.colorSchemes.dark!.palette
+    expect(light.traffic).toEqual({ rx: '#0EA5E9', tx: '#F43F5E' })
+    expect(dark.traffic).toEqual({ rx: '#38BDF8', tx: '#FB7185' })
+    expect(light.nav.background).toBe('#0F172A')
+    expect(dark.nav.background).toBe('#060A14')
+    expect(light.nav.accent).toBe('#818CF8')
+    expect(light.background.default).toBe('#FFFFFF')
+    expect(dark.background.default).toBe('#0B1120')
+    expect(light.pageWash).toBe('linear-gradient(180deg, #EEF2FF 0, #F5F7FF 120px, #FFFFFF 260px)')
+    expect(dark.pageWash).toBe('linear-gradient(180deg, #1E1B4B 0, #0B1120 260px)')
+    expect(SIDEBAR_WIDTH).toBe(220)
+    expect(CARD_RADIUS).toBe(12)
   })
 
   it('keeps the state family out of the brand family', () => {
