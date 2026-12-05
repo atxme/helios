@@ -345,6 +345,7 @@ tasks:
   write_scope: formal/specification/reference/spec-gate/
   owner: Fable
   reviewer: Opus indépendants
+  status: in_progress
 - id: PROP-SCHEMA
   phase: '03'
   title: Définir le format du registre de propriétés et des résultats
@@ -353,6 +354,7 @@ tasks:
   - SPEC-HYPOTHESES
   deliverable: Schéma, identifiants, exemples et critères de non-vacuité
   write_scope: formal/properties/prop-schema/
+  status: in_progress
 - id: PROP-ENR
   phase: '03'
   title: Décomposer enrôlement et confiance
@@ -1182,6 +1184,7 @@ tasks:
   - TOOLS-PIN
   deliverable: Plateformes, instrumentation, hypothèses, accès et conditions de validation
   write_scope: formal/validation/exp-plan/
+  status: in_progress
 - id: EXP-01
   phase: '09'
   title: Handshake WireGuard Linux
@@ -1192,6 +1195,7 @@ tasks:
   - AUT-03
   - ETAT-03
   write_scope: formal/validation/exp-01/
+  status: in_progress
 - id: EXP-02
   phase: '09'
   title: Handshake WireGuard-NT
@@ -1202,6 +1206,7 @@ tasks:
   - AUT-03
   - ETAT-03
   write_scope: formal/validation/exp-02/
+  status: in_progress
 - id: EXP-03
   phase: '09'
   title: Effet du changement de PSK
@@ -1396,6 +1401,7 @@ tasks:
   - TOOLS-PIN
   deliverable: Import et suivi des résultats au format versionné de PROP-SCHEMA
   write_scope: formal/results/ind-01/
+  status: in_progress
 - id: IND-02
   phase: '11'
   title: Intégrer les vérifications continues

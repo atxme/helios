@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à la clôture de B13.
+à l’ouverture de B14 et B46 en parallèle.
 
 ## Démarrer
 
@@ -69,7 +69,8 @@ dans les conditions de
 | B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
 | B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
-| **B14**, **B46** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` ; `EXP-PLAN`, `EXP-01`, `EXP-02` | **prochains éligibles, non ouverts** | |
+| **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **en cours** (ouvert le 2026-12-05) | |
+| **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **en cours** (ouvert le 2026-12-05, en parallèle de B14) | |
 | B15 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).

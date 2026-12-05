@@ -208,7 +208,7 @@ batches:
   reads: Livrables B11 à B13.
   runs: Validateur du registre et des batches (graphe, couverture des natures, DEC-09).
   note: PROP-SCHEMA fixe le format machine des résultats avant toute exécution notée.
-  status: planned
+  status: in_progress
 - id: B15
   title: Propriétés fraîcheur et identité
   tasks:
@@ -703,7 +703,7 @@ batches:
   reads: IFC-04, `TESTING.md`, sources du backend WireGuard Linux et WireGuard-NT utiles à l’observation
     du handshake.
   note: 'Sans cible : protocoles, analyse des sources et limites documentées.'
-  status: planned
+  status: in_progress
 - id: B47
   title: Changement de PSK, observations et annulation
   tasks:
