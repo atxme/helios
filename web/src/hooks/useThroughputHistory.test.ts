@@ -60,12 +60,26 @@ describe('useThroughputHistory', () => {
     expect(result.current).toEqual(throughput)
   })
 
-  it('exposes null when the read fails', async () => {
+  it('exposes null when the first read fails', async () => {
     vi.mocked(fetchThroughput).mockRejectedValue(new Error('HTTP 500'))
     const { result } = renderHook(() => useThroughputHistory())
     await act(async () => {})
 
     expect(result.current).toBeNull()
+  })
+
+  it('a failed refresh keeps the previous history', async () => {
+    const { result } = renderHook(() => useThroughputHistory())
+    await act(async () => {})
+    expect(result.current).toEqual(throughput)
+
+    vi.mocked(fetchThroughput).mockRejectedValue(new Error('HTTP 500'))
+    await act(async () => {
+      vi.advanceTimersByTime(THROUGHPUT_REFRESH_MS)
+    })
+
+    expect(callCount()).toBe(2)
+    expect(result.current).toEqual(throughput)
   })
 
   it('re-reads after each interval while the page is visible', async () => {

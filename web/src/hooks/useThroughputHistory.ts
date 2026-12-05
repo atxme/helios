@@ -17,7 +17,8 @@ const isVisible = () => document.visibilityState === 'visible'
  *
  * Same schedule as `useGatewayFacts`: one read on mount, a single interval that
  * stops while the page is hidden, and an immediate re-read on return. A failed
- * read leaves `null`, the same as an absent view.
+ * refresh keeps the last good history on screen: a daemon that blinks for one
+ * read should not erase a day of curve. `null` only until the first success.
  */
 export function useThroughputHistory(): ThroughputView | null {
   const [history, setHistory] = useState<ThroughputView | null>(null)
@@ -31,7 +32,7 @@ export function useThroughputHistory(): ThroughputView | null {
         const view = await fetchThroughput()
         if (mounted) setHistory(view)
       } catch {
-        if (mounted) setHistory(null)
+        // Keep the previous history: the next tick re-reads it.
       }
     }
 

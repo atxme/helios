@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
 import { MAX_TELEMETRY } from '../hooks/useHelios'
 import type { GatewayFacts } from '../hooks/useGatewayFacts'
-import type { NetworkConfigView, PeerSummary, Status, TelemetrySample } from '../types'
+import type {
+  NetworkConfigView,
+  PeerSummary,
+  Status,
+  Supervision,
+  TelemetrySample,
+  ThroughputView,
+} from '../types'
 import { ClientsView } from './Clients'
 import { OverviewView } from './Overview'
 import { PkiView } from './Pki'
@@ -122,6 +129,25 @@ function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Dat
   })
 }
 
+/** A history with one sample per listed minute, as the gateway serves it. */
+function history(minutes: number[]): ThroughputView {
+  return {
+    interval_seconds: 60,
+    iface: 'helios0',
+    points: minutes.map(minute => ({
+      minute_unix: 1_764_900_000 + minute * 60,
+      rx_bytes: 1_000_000,
+      tx_bytes: 500_000,
+    })),
+    rx_bytes_total: 5_368_709_120,
+    tx_bytes_total: 2_097_152,
+  }
+}
+
+function minuteRange(first: number, last: number): number[] {
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index)
+}
+
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -189,6 +215,7 @@ describe('Overview', () => {
           checkedAt={new Date()}
 tunnelUpSince={null}
           telemetry={[]}
+          throughput={null}
           onNavigate={vi.fn()}
         />,
       ),
@@ -204,6 +231,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={new Date(Date.now() - 65_000)}
         telemetry={SAMPLES}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -226,6 +254,7 @@ tunnelUpSince={new Date(Date.now() - 65_000)}
           checkedAt={new Date()}
           tunnelUpSince={tunnelUpSince}
           telemetry={[]}
+          throughput={null}
           onNavigate={vi.fn()}
         />,
       )
@@ -252,6 +281,7 @@ tunnelUpSince={new Date(Date.now() - 65_000)}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={[]}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -270,6 +300,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={[]}
+        throughput={null}
         onNavigate={onNavigate}
       />,
     )
@@ -286,6 +317,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={[]}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -300,6 +332,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={SAMPLES.slice(0, 3)}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -313,10 +346,60 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={Array.from({ length: MAX_TELEMETRY }, () => SAMPLES[0])}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
     expect(screen.getByText('Débit · dernière heure')).toBeTruthy()
+  })
+
+  it('titles the 24-hour window only once the history covers a full day', () => {
+    const { unmount } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+        tunnelUpSince={null}
+        telemetry={SAMPLES}
+        throughput={history(minuteRange(0, 29))}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · depuis le démarrage')).toBeTruthy()
+    expect(screen.getByText('Cumul')).toBeTruthy()
+    unmount()
+
+    mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+        tunnelUpSince={null}
+        telemetry={SAMPLES}
+        throughput={history(minuteRange(0, 1_439))}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · 24 h')).toBeTruthy()
+  })
+
+  it('cuts the history curve where more than two minutes have no sample', () => {
+    const { container } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+        tunnelUpSince={null}
+        telemetry={[]}
+        throughput={history([...minuteRange(0, 2), ...minuteRange(10, 12)])}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const rx = Array.from(container.querySelectorAll('polyline')).filter(line =>
+      (line as SVGElement).style.stroke.includes('traffic-rx'),
+    )
+    expect(rx).toHaveLength(2)
   })
 
   it('draws the RX and TX curves in the traffic pigments of the theme', () => {
@@ -327,6 +410,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={SAMPLES}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -497,7 +581,7 @@ describe('Clients', () => {
 
 describe('PKI et confiance', () => {
   it('warns that a development keyring is compiled into this binary', async () => {
-    mount(<PkiView status={STATUS} />)
+    mount(<PkiView status={STATUS} checks={checksOf(STATUS, NO_FACTS)} supervision={null} />)
 
     await waitFor(() =>
       expect(screen.getByText(/Trousseau de développement compilé/)).toBeTruthy(),
@@ -505,23 +589,53 @@ describe('PKI et confiance', () => {
   })
 
   it('keeps the supervision lines whose source is not yet read as unavailable', async () => {
-    mount(<PkiView status={STATUS} />)
+    mount(<PkiView status={STATUS} checks={checksOf(STATUS, NO_FACTS)} supervision={null} />)
 
     await waitFor(() => expect(screen.getByText('Refus de trust update')).toBeTruthy())
     expect(screen.getByText('Canal Astra')).toBeTruthy()
     expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
   })
 
+  it('lists the two latest trust refusals with their class and local time', () => {
+    const supervision: Supervision = {
+      since_start_seconds: 3_600,
+      trust_refusals: {
+        window_seconds: 3_600,
+        count: 2,
+        recent: [
+          { peer: 'site-lyon', public_key: 'kZ8vQ2nR4tLm', class: 'tls', at_unix: 1_764_900_000 },
+          { peer: null, public_key: 'aQ7wS2eD5rF8', class: 'io', at_unix: 1_764_899_000 },
+        ],
+      },
+      rotations: null,
+      astra_channel: {
+        configured: true,
+        address: 'astra.example:443',
+        last_success_unix: 1_764_900_000,
+        last_failure_unix: null,
+        last_failure_class: null,
+      },
+    }
+    const facts: GatewayFacts = { ...NO_FACTS, supervision }
+    mount(<PkiView status={STATUS} checks={checksOf(STATUS, facts)} supervision={supervision} />)
+
+    expect(screen.getByText('site-lyon')).toBeTruthy()
+    expect(screen.getByText('aQ7wS2eD')).toBeTruthy()
+    expect(screen.getByText(/tls · \d{2}:\d{2}/)).toBeTruthy()
+    expect(screen.getByText(/io · \d{2}:\d{2}/)).toBeTruthy()
+    expect(screen.getByText('2 refus')).toBeTruthy()
+  })
+
   it('still shows the Astra channel when no certificate domain is registered', async () => {
     // The default harness answers 404 on /api/certificates: no trust domain.
-    mount(<PkiView status={null} />)
+    mount(<PkiView status={null} checks={checksOf(null, NO_FACTS)} supervision={null} />)
 
     await waitFor(() => expect(screen.getByText('Aucun domaine de confiance sur cette gateway')).toBeTruthy())
     expect(screen.getByText('Canal Astra')).toBeTruthy()
   })
 
   it('survives a status the daemon has not sent yet', () => {
-    expect(() => mount(<PkiView status={null} />)).not.toThrow()
+    expect(() => mount(<PkiView status={null} checks={checksOf(null, NO_FACTS)} supervision={null} />)).not.toThrow()
   })
 })
 
@@ -545,6 +659,7 @@ describe('Réseau et filtrage', () => {
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={SAMPLES}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )

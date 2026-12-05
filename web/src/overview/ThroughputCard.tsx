@@ -2,19 +2,35 @@ import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { SectionCard } from '../components/SectionCard'
-import { formatBps } from '../format'
+import { formatBps, formatBytes } from '../format'
 import { MAX_TELEMETRY } from '../hooks/useHelios'
 import { MONO_FONT } from '../theme'
-import type { TelemetrySample } from '../types'
+import type { ThroughputView, TelemetrySample } from '../types'
 
 const VIEW_WIDTH = 600
 const VIEW_HEIGHT = 130
 const PADDING = 3
 
+/** A day of per-minute samples: the window is titled « 24 h » from this many minutes on. */
+const DAY_MINUTES = 1_440
+
+/**
+ * A gap longer than this between two samples cuts the curve: the minutes in
+ * between had no traffic sample, and a line across them would invent one.
+ */
+const MAX_GAP_SECONDS = 120
+
 interface Props {
   telemetry: TelemetrySample[]
+  /** The gateway's per-minute history, `null` until it has been read. */
+  throughput: ThroughputView | null
+}
+
+interface Curves {
+  rx: string[]
+  tx: string[]
 }
 
 /**
@@ -33,6 +49,49 @@ function curve(values: number[], max: number): string {
     .join(' ')
 }
 
+function telemetryCurves(telemetry: TelemetrySample[]): Curves {
+  if (telemetry.length === 0) return { rx: [], tx: [] }
+  const rx = telemetry.map(sample => sample.rx_bps)
+  const tx = telemetry.map(sample => sample.tx_bps)
+  const max = Math.max(1, ...rx, ...tx)
+  return { rx: [curve(rx, max)], tx: [curve(tx, max)] }
+}
+
+/**
+ * The history as one polyline per continuous run of minutes, in bit/s. A
+ * minute of `bytes` carried is `bytes * 8 / 60` bit/s on average. Points are
+ * expected in ascending `minute_unix`, as the gateway serves them.
+ */
+function historyCurves(view: ThroughputView): Curves {
+  const { points } = view
+  if (points.length === 0) return { rx: [], tx: [] }
+
+  const first = points[0].minute_unix
+  const last = points[points.length - 1].minute_unix
+  const span = Math.max(last - first, 1)
+  const x = (minute: number) => PADDING + ((minute - first) / span) * (VIEW_WIDTH - PADDING * 2)
+  const bps = (bytes: number) => (bytes * 8) / 60
+  const max = Math.max(1, ...points.map(p => bps(p.rx_bytes)), ...points.map(p => bps(p.tx_bytes)))
+  const y = (value: number) => VIEW_HEIGHT - PADDING - (value / max) * (VIEW_HEIGHT - PADDING * 2)
+
+  const runs: { minute: number; rx: number; tx: number }[][] = []
+  let run: { minute: number; rx: number; tx: number }[] = []
+  let previous: number | null = null
+  for (const point of points) {
+    if (previous !== null && point.minute_unix - previous > MAX_GAP_SECONDS) {
+      runs.push(run)
+      run = []
+    }
+    run.push({ minute: point.minute_unix, rx: bps(point.rx_bytes), tx: bps(point.tx_bytes) })
+    previous = point.minute_unix
+  }
+  runs.push(run)
+
+  const line = (run: typeof runs[number], pick: 'rx' | 'tx') =>
+    run.map(p => `${x(p.minute).toFixed(1)},${y(p[pick]).toFixed(1)}`).join(' ')
+  return { rx: runs.map(r => line(r, 'rx')), tx: runs.map(r => line(r, 'tx')) }
+}
+
 function Figure({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <Box>
@@ -44,15 +103,35 @@ function Figure({ label, value, color }: { label: string; value: string; color: 
   )
 }
 
-export const ThroughputCard = memo(function ThroughputCard({ telemetry }: Props) {
+/** The span the history covers, in minutes, counting the first and the last minute. */
+function spanMinutes(view: ThroughputView): number {
+  if (view.points.length === 0) return 0
+  const first = view.points[0].minute_unix
+  const last = view.points[view.points.length - 1].minute_unix
+  return Math.floor((last - first) / 60) + 1
+}
+
+/**
+ * Curves of RX and TX, the figures beside them, and the cumulated counters once
+ * the gateway's history is read. Without it the card keeps the window of the
+ * telemetry the page has received since it opened.
+ */
+export const ThroughputCard = memo(function ThroughputCard({ telemetry, throughput }: Props) {
   const theme = useTheme()
   const latest = telemetry.at(-1) ?? null
-  const title =
-    telemetry.length < MAX_TELEMETRY ? 'Débit · depuis l’ouverture' : 'Débit · dernière heure'
 
-  const rx = telemetry.map(sample => sample.rx_bps)
-  const tx = telemetry.map(sample => sample.tx_bps)
-  const max = Math.max(1, ...rx, ...tx)
+  // Memoised on the history object: the curves are built once per read, not
+  // on every tick of the page.
+  const fromHistory = useMemo(() => (throughput ? historyCurves(throughput) : null), [throughput])
+  const curves = fromHistory ?? telemetryCurves(telemetry)
+
+  const title = throughput
+    ? spanMinutes(throughput) >= DAY_MINUTES
+      ? 'Débit · 24 h'
+      : 'Débit · depuis le démarrage'
+    : telemetry.length < MAX_TELEMETRY
+      ? 'Débit · depuis l’ouverture'
+      : 'Débit · dernière heure'
 
   return (
     <SectionCard
@@ -73,7 +152,21 @@ export const ThroughputCard = memo(function ThroughputCard({ telemetry }: Props)
         <Figure label="TX instantané" value={latest ? formatBps(latest.tx_bps) : '—'} color="traffic.tx" />
       </Stack>
 
-      {telemetry.length === 0 ? (
+      {throughput && (
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'baseline', mb: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            Cumul
+          </Typography>
+          <Box component="span" sx={{ fontFamily: MONO_FONT, color: 'traffic.rx', fontWeight: 600 }}>
+            RX {formatBytes(throughput.rx_bytes_total)}
+          </Box>
+          <Box component="span" sx={{ fontFamily: MONO_FONT, color: 'traffic.tx', fontWeight: 600 }}>
+            TX {formatBytes(throughput.tx_bytes_total)}
+          </Box>
+        </Stack>
+      )}
+
+      {curves.rx.length === 0 ? (
         <Typography variant="body2" sx={{ color: 'text.secondary', py: 6, textAlign: 'center' }}>
           En attente de télémétrie
         </Typography>
@@ -86,22 +179,28 @@ export const ThroughputCard = memo(function ThroughputCard({ telemetry }: Props)
           aria-label="Débit RX et TX sur la fenêtre de télémétrie"
           sx={{ width: '100%', height: 170, display: 'block' }}
         >
-          <polyline
-            points={curve(rx, max)}
-            fill="none"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            style={{ stroke: theme.vars.palette.traffic.rx }}
-          />
-          <polyline
-            points={curve(tx, max)}
-            fill="none"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-            style={{ stroke: theme.vars.palette.traffic.tx }}
-          />
+          {curves.rx.map((points, index) => (
+            <polyline
+              key={`rx-${index}`}
+              points={points}
+              fill="none"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              style={{ stroke: theme.vars.palette.traffic.rx }}
+            />
+          ))}
+          {curves.tx.map((points, index) => (
+            <polyline
+              key={`tx-${index}`}
+              points={points}
+              fill="none"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              style={{ stroke: theme.vars.palette.traffic.tx }}
+            />
+          ))}
         </Box>
       )}
     </SectionCard>

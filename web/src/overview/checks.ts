@@ -236,7 +236,7 @@ function rotationCheck(supervision: Supervision | null): Check {
 }
 
 /** HH:MM in local time, 24 h, as the trust detail names the moment of a refusal. */
-function clock(unixSeconds: number): string {
+export function clock(unixSeconds: number): string {
   const date = new Date(unixSeconds * 1000)
   const pad = (value: number) => String(value).padStart(2, '0')
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`
