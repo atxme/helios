@@ -263,7 +263,8 @@ pub(super) async fn connect_with_key_negotiation(
                     "warn",
                     format!(
                         "négociation {attempt}/{KEY_NEGOTIATION_ATTEMPTS} : non confirmée — \
-                         {error:#}. La gateway a restauré son slot précédent."
+                         {error:#}. {}",
+                        gateway_slot_after(&error)
                     ),
                 ));
                 last_error = Some(error);
@@ -283,9 +284,10 @@ pub(super) async fn connect_with_key_negotiation(
         "error",
         format!(
             "négociation abandonnée après {KEY_NEGOTIATION_ATTEMPTS} tentatives : {error:#}. \
-             Le slot PSK reste posé côté client alors que la gateway a restauré le sien : \
-             aucun handshake n'aboutira tant qu'une négociation n'a pas abouti. Se déconnecter \
-             puis se reconnecter en repart proprement."
+             Le PSK du dernier essai reste posé côté client. {} Tant que les deux bouts ne \
+             tiennent pas le même PSK, aucun handshake n'aboutira. Se déconnecter puis se \
+             reconnecter en repart proprement.",
+            gateway_slot_after(&error)
         ),
     ));
     Err(error)
@@ -479,8 +481,34 @@ async fn commit_negotiated_slot(
         ),
     ));
     let transaction_id = negotiated.transaction_id();
-    negotiated.confirm().await?;
+    negotiated.confirm().await.context(ConfirmationSent)?;
     Ok(transaction_id)
+}
+
+/// Marks a failure that happened once the confirmation was on its way.
+///
+/// Up to then the gateway still holds an unconfirmed candidate and rolls it
+/// back. From then on it may have committed and signed (§11.5): a lost or
+/// unverifiable answer leaves Orion unable to say which, and the log must not
+/// claim the gateway restored its previous slot (AUD-08 D-38).
+#[derive(Debug)]
+pub(super) struct ConfirmationSent;
+
+impl std::fmt::Display for ConfirmationSent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("confirming the key-negotiation transaction")
+    }
+}
+
+/// What the gateway's slot became after a failed attempt, as far as Orion
+/// can know it.
+pub(super) fn gateway_slot_after(error: &anyhow::Error) -> &'static str {
+    if error.downcast_ref::<ConfirmationSent>().is_some() {
+        "La confirmation est partie sans réponse vérifiée : la gateway a pu valider le PSK \
+         négocié comme l'annuler, Orion ne peut pas le savoir."
+    } else {
+        "La gateway annule le candidat non confirmé et garde son slot précédent."
+    }
 }
 
 /// Waits for a handshake strictly later than `reference`.

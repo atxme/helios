@@ -1412,3 +1412,18 @@ async fn an_unreadable_data_plane_neither_renegotiates_nor_drops_the_tunnel() {
         .iter()
         .any(|line| line.contains("lecture du handshake WireGuard impossible")));
 }
+
+/// AUD-08 D-38: every failed attempt was logged as "the gateway restored its
+/// previous slot". Once the confirmation has left, the gateway may have
+/// committed instead (§11.5), and the log must not say otherwise.
+#[test]
+fn only_a_failure_before_the_confirmation_claims_the_gateway_kept_its_slot() {
+    let before = anyhow::anyhow!("no WireGuard handshake");
+    assert!(gateway_slot_after(&before).contains("garde son slot précédent"));
+
+    let after = anyhow::anyhow!("commit lost").context(ConfirmationSent);
+    let said = gateway_slot_after(&after);
+    assert!(!said.contains("garde son slot précédent"), "{said}");
+    assert!(said.contains("a pu valider"), "{said}");
+    assert!(format!("{after:#}").contains("commit lost"));
+}
