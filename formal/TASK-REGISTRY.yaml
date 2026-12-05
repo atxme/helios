@@ -205,7 +205,11 @@ tasks:
   - AUD-02
   deliverable: Registre des clauses en conflit et options d’arbitrage
   write_scope: formal/specification/audit/aud-04/
-  status: in_progress
+  status: accepted
+  accepted_scope: >-
+    Registre des contradictions normatives accepté avec réserves en B09 (REVIEW-B09-AUD-04.md) : 58
+    entrées, 6 réelles, 38 apparentes, 14 incertaines ; tri des 138 points de l'index. Quatre réserves
+    P3 ouvertes. N'arbitre pas : arbitrage à AUD-GATE.
 - id: AUD-05
   phase: '01'
   title: Relever les ambiguïtés
@@ -213,7 +217,11 @@ tasks:
   - AUD-01
   deliverable: Questions ouvertes et portées concernées
   write_scope: formal/specification/audit/aud-05/
-  status: in_progress
+  status: accepted
+  accepted_scope: >-
+    Registre des ambiguïtés accepté avec réserves en B09 (REVIEW-B09-AUD-05.md) : 101 entrées, 5
+    bloquantes, 66 structurantes ; liens croisés vers AUD-04 ; questions Q-10 à Q-18 proposées, non
+    ouvertes. Environ 80 entrées relues par script seulement. N'arbitre pas entre les lectures.
 - id: AUD-06
   phase: '01'
   title: Relever les exigences implicites
@@ -222,7 +230,11 @@ tasks:
   - AUD-02
   deliverable: Exigences inférées, avec statut et justification
   write_scope: formal/specification/audit/aud-06/
-  status: in_progress
+  status: accepted
+  accepted_scope: >-
+    Registre des exigences implicites accepté avec réserves en B09 (REVIEW-B09-AUD-06.md) : 33
+    entrées, 4 nécessaires, 22 plausibles, 7 à confirmer. Table des renvois d'AUD-05 à mettre à jour
+    (REN-26, REN-27). IMP-01 et IMP-02 sont des candidats de contenu pour H-ETAT03, pas une décharge.
 - id: AUD-07
   phase: '01'
   title: Auditer la frontière Astra

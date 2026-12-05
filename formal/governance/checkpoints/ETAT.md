@@ -1,8 +1,8 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-11-28,
-à la clôture de B05. Session arrêtée sur consigne.
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
+à la clôture de B09. Session arrêtée après ce batch.
 
 ## Démarrer
 
@@ -25,11 +25,14 @@ dans les conditions de
 - **Plusieurs batches par session autorisés** (« commit en local et
   continue »), en dérogation à la règle « une session, un batch ».
 - **Reprise le 2026-12-05** : le responsable de l’environnement a demandé de
-  continuer. B09 est ouvert par une session lancée sur l’hôte WSL2, hors du
-  conteneur (arrêté depuis le 2026-11-29). B09 n’emploie que `python3` 3.12.3
-  et PyYAML 6.0.1, identiques à ceux du conteneur ; aucun outil de preuve.
-  Worktrees des agents sous `../helios-worktrees/<lot>` sur l’hôte. Les
-  commits de cette session portent l’identité Git de l’hôte.
+  continuer. B09 a été exécuté par une session lancée sur l’hôte WSL2, hors
+  du conteneur (arrêté depuis le 2026-11-29), avec `python3` 3.12.3 et
+  PyYAML 6.0.1 identiques à ceux du conteneur. Ses commits portent l’identité
+  Git de l’hôte.
+- **Suite dans le conteneur** : le responsable relance une session `claude`
+  dans le conteneur pour B10 et les batches suivants. Les worktrees de
+  l’hôte sont supprimés ; ceux des agents se créent sous
+  `/workspaces/helios-worktrees/<lot>`.
 - Identité Git absente du conteneur : les commits portent
   `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
   `Claude Sonnet 5.5`), posée par variables d’environnement
@@ -49,8 +52,9 @@ dans les conditions de
 | B08 | `AUD-08` Orion et enrôlement | clos | [B08.md](B08.md) |
 | B50 | `CMP-01` | clos, revue spécialisée en attente | [B50.md](B50.md) |
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
-| **B09** | `AUD-04`, `AUD-05`, `AUD-06` | **en cours** (ouvert le 2026-12-05) | |
-| B10 et suivants | | non ouverts | |
+| B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
+| **B10**, **B11** | `AUD-09`, `AUD-GATE` ; `SPEC-EVENTS`, `SPEC-STATE` | **prochains éligibles, non ouverts** | |
+| B12 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
@@ -75,15 +79,26 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
 - Couverture du §17 : 15 propriétés sur 32 portées en entier par une
   obligation, 23 exigences du contrat sans obligation
   ([AUD-03](../../specification/audit/aud-03/AUD-03.md)).
+- Contradictions normatives : 58 relevées, dont 6 réelles et 14 incertaines,
+  sans arbitrage
+  ([AUD-04](../../specification/audit/aud-04/AUD-04.md)).
+- Ambiguïtés : 101, dont 5 bloquantes (séquence d’observation, « la pose »,
+  « handshake apparu après la pose », « persisté », données protégées au
+  premier handshake) ; questions `Q-10` à `Q-18` proposées, non ouvertes
+  ([AUD-05](../../specification/audit/aud-05/AUD-05.md)).
+- Exigences implicites : 33, dont 4 nécessaires ; `IMP-01` et `IMP-02` sont
+  des candidats de contenu pour `H-ETAT03`, pas une décharge
+  ([AUD-06](../../specification/audit/aud-06/AUD-06.md)).
 - Règles de verdict : `DEC-11` à `DEC-15`
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable
 
-1. `git push origin docs/verification-formelle-v5` (plus de 60 commits
-   locaux).
-2. Empreinte de l’image du conteneur, à relever sur l’hôte
-   ([B02.md](B02.md), limite 1).
+1. `git push origin docs/verification-formelle-v5` (plus de 80 commits
+   locaux). L’hôte a les droits d’écriture depuis le 2026-11-28 ; le
+   conteneur n’a toujours pas d’accès au remote.
+2. Empreinte de l’image du conteneur : relevée sur l’hôte le 2026-12-05
+   ([B09.md](B09.md), *Relevé sur l’hôte*), à reporter dans `TOOLS-PIN.md`.
 3. PDF des sources ePrint et extracteur de texte PDF pour `CMP-02`
    ([B50.md](B50.md)).
 4. Confirmer ou réécrire l’identité d’auteur des commits avant publication.
