@@ -447,11 +447,18 @@ async fn commit_negotiated_slot(
     prepared_at: tokio::time::Instant,
     confirmation_timeout: Duration,
 ) -> anyhow::Result<[u8; 16]> {
+    // The reference is read just before the pose. The gateway posed the
+    // candidate before answering, so from here no handshake can complete with
+    // the previous PSK: a strictly later value was made with the candidate.
+    let reference = backend
+        .last_handshake()
+        .await
+        .context("reading the WireGuard handshake before posing the negotiated PSK")?;
     backend
         .up(negotiated_profile, sink)
         .await
         .context("installing the negotiated PSK on the data plane")?;
-    if !wait_for_new_handshake(backend, prepared_at, confirmation_timeout).await {
+    if !wait_for_new_handshake(backend, reference, confirmation_timeout).await {
         anyhow::bail!(
             "no WireGuard handshake succeeded with the negotiated PSK within {} s: the gateway \
              either did not receive the client's handshakes, or answered with a PSK that does \
@@ -476,18 +483,23 @@ async fn commit_negotiated_slot(
     Ok(transaction_id)
 }
 
+/// Waits for a handshake strictly later than `reference`.
+///
+/// Raw values are compared, never an age against elapsed time (§11.2, §13):
+/// the age is read on the wall clock and the wait on a monotonic one, so a
+/// clock step back made an earlier handshake look like the awaited one
+/// (AUD-08 D-33). A read that fails proves nothing and the wait goes on.
 pub(super) async fn wait_for_new_handshake(
     backend: &Arc<dyn VpnBackend>,
-    prepared_at: tokio::time::Instant,
+    reference: Option<std::time::SystemTime>,
     confirmation_timeout: Duration,
 ) -> bool {
     let deadline = tokio::time::Instant::now() + confirmation_timeout;
     while tokio::time::Instant::now() < deadline {
-        if matches!(
-            backend.last_handshake_age().await,
-            Some(age) if age <= prepared_at.elapsed()
-        ) {
-            return true;
+        if let Ok(Some(observed)) = backend.last_handshake().await {
+            if reference.is_none_or(|reference| observed > reference) {
+                return true;
+            }
         }
         tokio::time::sleep(NEGOTIATION_POLL_INTERVAL).await;
     }

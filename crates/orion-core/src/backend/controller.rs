@@ -621,11 +621,34 @@ impl VpnController {
     /// adapter; that stays the privilege of an explicit disconnection.
     pub async fn poll_handshake(&self, user_sink: EventSink) {
         let link_lost = self.link_lost.load(Ordering::SeqCst);
+        // An unreadable data plane says nothing about the tunnel. Reading it
+        // as "no handshake" announced a dead tunnel and spent the §12.5
+        // renegotiation budget on a read error (AUD-08 D-53).
+        let last_handshake = match self.backend.last_handshake().await {
+            Ok(last_handshake) => last_handshake,
+            Err(error) => {
+                if !link_lost {
+                    self.wrap_sink(user_sink)(ClientEvent::log(
+                        "warn",
+                        format!(
+                            "lecture du handshake WireGuard impossible ({error:#}) : état du \
+                             tunnel inchangé jusqu'à la prochaine lecture"
+                        ),
+                    ));
+                    return;
+                }
+                None
+            }
+        };
+        // A handshake dated after now means the clock stepped back since: it
+        // is recent, not stale.
         let fresh = !link_lost
-            && matches!(
-                self.backend.last_handshake_age().await,
-                Some(age) if age < HANDSHAKE_STALE_AFTER
-            );
+            && last_handshake.is_some_and(|last| {
+                std::time::SystemTime::now()
+                    .duration_since(last)
+                    .unwrap_or_default()
+                    < HANDSHAKE_STALE_AFTER
+            });
         if fresh {
             // The repair worked — or none was ever needed. Either way the
             // budget of §12.5 is restored by the handshake itself, never by

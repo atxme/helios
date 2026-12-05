@@ -1205,6 +1205,23 @@ impl VpnBackend for WireGuardBackend {
         SystemTime::now().duration_since(last).ok()
     }
 
+    async fn last_handshake(&self) -> anyhow::Result<Option<SystemTime>> {
+        let Some(peer_key) = self.peer_key().clone() else {
+            return Ok(None);
+        };
+        let host = self
+            .api()?
+            .read_interface_data()
+            .map_err(|error| anyhow::anyhow!("reading the WireGuard interface: {error}"))?;
+        // A peer absent from the interface has no handshake; WireGuard
+        // reports the epoch as long as none has happened.
+        Ok(host
+            .peers
+            .get(&peer_key)
+            .and_then(|peer| peer.last_handshake)
+            .filter(|last| *last != UNIX_EPOCH))
+    }
+
     fn adapter_is_up(&self) -> bool {
         self.adapter_up.load(Ordering::SeqCst)
     }

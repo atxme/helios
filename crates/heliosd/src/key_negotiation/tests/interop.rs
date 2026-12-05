@@ -120,6 +120,19 @@ impl VpnBackend for ClientDataPlane {
         Some(Duration::from_secs(60))
     }
 
+    async fn last_handshake(&self) -> Result<Option<std::time::SystemTime>> {
+        let stale = std::time::UNIX_EPOCH + Duration::from_secs(1_000);
+        if self.fresh_handshake.load(Ordering::SeqCst) {
+            return Ok(Some(stale + Duration::from_secs(60)));
+        }
+        // Only a mounted tunnel is waiting for its handshake; the read that
+        // takes the reference before the pose is not the signal.
+        if self.adapter_is_up() {
+            self.polled_stale_handshake.notify_one();
+        }
+        Ok(Some(stale))
+    }
+
     fn adapter_is_up(&self) -> bool {
         self.mounted.lock().unwrap().is_some()
     }

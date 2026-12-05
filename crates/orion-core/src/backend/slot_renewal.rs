@@ -120,7 +120,12 @@ pub(super) async fn renew_slot(
     };
     let timeout = pending.confirmation_timeout();
     let transaction_id = pending.transaction_id();
-    let prepared_at = tokio::time::Instant::now();
+    // Read before the peer is re-registered: the gateway already holds the
+    // renewed PSK, so a strictly later handshake was made with it.
+    let reference = backend
+        .last_handshake()
+        .await
+        .context("reading the WireGuard handshake before the renewal")?;
     let restore = RestorePrevious {
         backend: Arc::clone(backend),
         previous: Some(current.data_plane.duplicate()),
@@ -131,7 +136,7 @@ pub(super) async fn renew_slot(
         .rekey_peer(&renewed, sink)
         .await
         .context("re-registering the peer with the renewed PSK")?;
-    if !wait_for_new_handshake(backend, prepared_at, timeout).await {
+    if !wait_for_new_handshake(backend, reference, timeout).await {
         anyhow::bail!(
             "no WireGuard handshake with the renewed PSK within {} s",
             timeout.as_secs()

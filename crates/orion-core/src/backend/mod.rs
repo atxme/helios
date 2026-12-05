@@ -123,6 +123,15 @@ pub trait VpnBackend: Send + Sync {
     /// Source of state inference (WireGuard is connectionless).
     async fn last_handshake_age(&self) -> Option<Duration>;
 
+    /// The last successful handshake exactly as the data plane reports it.
+    ///
+    /// Proof of a new handshake compares two of these values, never one of
+    /// them against the system clock (spec §11.2, §13): a clock step can
+    /// then delay a confirmation, not fabricate one. `Ok(None)` means no
+    /// handshake; `Err` means the data plane could not be read, which is
+    /// not the same answer.
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>>;
+
     /// Is the adapter currently mounted? Used to check the invariant.
     fn adapter_is_up(&self) -> bool;
 

@@ -150,6 +150,10 @@ impl VpnBackend for RefusingDownBackend {
         None
     }
 
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        Ok(None)
+    }
+
     fn adapter_is_up(&self) -> bool {
         true
     }
@@ -719,6 +723,10 @@ impl VpnBackend for EndpointRecorder {
 
     async fn last_handshake_age(&self) -> Option<Duration> {
         None
+    }
+
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        Ok(None)
     }
 
     fn adapter_is_up(&self) -> bool {
@@ -1298,17 +1306,66 @@ async fn transient_identity_failures_use_the_bounded_negotiation_retries() {
 }
 
 #[tokio::test(start_paused = true, flavor = "current_thread")]
-async fn only_a_fresh_wireguard_handshake_confirms_negotiation() {
+async fn only_a_handshake_later_than_the_reference_confirms_negotiation() {
     let backend = Arc::new(DryRunBackend::default());
     let backend_trait: Arc<dyn VpnBackend> = backend.clone();
-    let prepared_at = tokio::time::Instant::now() - Duration::from_secs(2);
-
-    backend.set_handshake_age(Some(Duration::ZERO));
-    assert!(wait_for_new_handshake(&backend_trait, prepared_at, Duration::from_secs(2),).await);
 
     backend.set_handshake_age(Some(Duration::from_secs(10)));
-    assert!(!wait_for_new_handshake(&backend_trait, prepared_at, Duration::from_secs(2),).await);
+    let reference = backend_trait.last_handshake().await.unwrap();
+    assert!(
+        !wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await,
+        "the handshake the reference already holds proves nothing"
+    );
+
+    backend.set_handshake_age(Some(Duration::ZERO));
+    assert!(wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
 
     backend.set_handshake_age(None);
-    assert!(!wait_for_new_handshake(&backend_trait, prepared_at, Duration::from_secs(2),).await);
+    assert!(!wait_for_new_handshake(&backend_trait, None, Duration::from_secs(2)).await);
+}
+
+/// AUD-08 D-33: the proof compared the handshake age, read on the wall
+/// clock, with the time elapsed since the negotiation, read on a monotonic
+/// one. A handshake completed just before the pose then passed for the
+/// awaited one. Raw values make it the reference instead.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_recent_handshake_from_before_the_pose_does_not_confirm() {
+    let backend = Arc::new(DryRunBackend::default());
+    let backend_trait: Arc<dyn VpnBackend> = backend.clone();
+    backend.set_handshake_age(Some(Duration::ZERO));
+    let reference = backend_trait.last_handshake().await.unwrap();
+
+    assert!(!wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
+}
+
+/// A data plane that cannot be read proves nothing either way.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn an_unreadable_data_plane_never_confirms() {
+    let backend = Arc::new(DryRunBackend::default());
+    let backend_trait: Arc<dyn VpnBackend> = backend.clone();
+    backend.set_handshake_age(Some(Duration::ZERO));
+    backend.fail_handshake_reads();
+
+    assert!(!wait_for_new_handshake(&backend_trait, None, Duration::from_secs(2)).await);
+}
+
+/// AUD-08 D-53: a read error used to read as "no handshake", announcing a
+/// dead tunnel and spending the renegotiation budget of §12.5.
+#[tokio::test]
+async fn an_unreadable_data_plane_neither_renegotiates_nor_drops_the_tunnel() {
+    let backend = Arc::new(DryRunBackend::default());
+    let ctrl = VpnController::new(backend.clone());
+    stalled_with_receipt(&ctrl, &backend).await;
+    backend.fail_handshake_reads();
+    let (sink, lines) = logging_sink();
+
+    ctrl.poll_handshake(sink).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Up);
+    assert_eq!(ctrl.stale_renegotiations.load(Ordering::SeqCst), 0);
+    assert!(lines
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|line| line.contains("lecture du handshake WireGuard impossible")));
 }
