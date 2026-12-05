@@ -1,15 +1,21 @@
-import { useState } from 'react'
+import LinearProgress from '@mui/material/LinearProgress'
+import { lazy, Suspense, useState } from 'react'
 import { AppShell } from './components/AppShell'
 import { TunnelControls } from './components/TunnelControls'
 import { useGatewayFacts } from './hooks/useGatewayFacts'
 import { useHashNav } from './hooks/useHashNav'
 import { useHelios } from './hooks/useHelios'
 import { buildChecks, warningsBySection } from './overview/checks'
-import { ClientsView } from './views/Clients'
 import { OverviewView } from './views/Overview'
-import { PqView } from './views/Pq'
-import { SecurityView } from './views/Security'
-import { SystemView } from './views/System'
+
+// Every destination but the overview is fetched when first opened: the
+// overview is what the console shows on arrival, and it should not wait for
+// the other five.
+const ClientsView = lazy(() => import('./views/Clients').then(m => ({ default: m.ClientsView })))
+const PqView = lazy(() => import('./views/Pq').then(m => ({ default: m.PqView })))
+const PkiView = lazy(() => import('./views/Pki').then(m => ({ default: m.PkiView })))
+const NetworkView = lazy(() => import('./views/Network').then(m => ({ default: m.NetworkView })))
+const SystemView = lazy(() => import('./views/System').then(m => ({ default: m.SystemView })))
 
 export default function App() {
   const [nav, setNav] = useHashNav()
@@ -60,23 +66,27 @@ export default function App() {
           onNavigate={setNav}
         />
       )}
-      {nav === 'peers' && (
-        <ClientsView
-          status={helios.status}
-          refresh={helios.refresh}
-          admitOpen={admitOpen}
-          onAdmitOpenChange={setAdmitOpen}
-        />
-      )}
-      {nav === 'pq' && <PqView status={helios.status} />}
-      {nav === 'pki' && <SecurityView status={helios.status} state={helios.currentState} />}
-      {(nav === 'network' || nav === 'system') && (
-        <SystemView
-          status={helios.status}
-          events={helios.events}
-          onSplitTunnelChange={helios.updateSplitTunnel}
-        />
-      )}
+      <Suspense fallback={<LinearProgress />}>
+        {nav === 'peers' && (
+          <ClientsView
+            status={helios.status}
+            refresh={helios.refresh}
+            admitOpen={admitOpen}
+            onAdmitOpenChange={setAdmitOpen}
+          />
+        )}
+        {nav === 'pq' && <PqView status={helios.status} />}
+        {nav === 'pki' && <PkiView status={helios.status} />}
+        {nav === 'network' && (
+          <NetworkView
+            status={helios.status}
+            facts={facts}
+            currentState={helios.currentState}
+            onSplitTunnelChange={helios.updateSplitTunnel}
+          />
+        )}
+        {nav === 'system' && <SystemView status={helios.status} events={helios.events} />}
+      </Suspense>
     </AppShell>
   )
 }

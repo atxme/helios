@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
 import { MAX_TELEMETRY } from '../hooks/useHelios'
 import type { GatewayFacts } from '../hooks/useGatewayFacts'
-import type { PeerSummary, Status, TelemetrySample } from '../types'
+import type { NetworkConfigView, PeerSummary, Status, TelemetrySample } from '../types'
 import { ClientsView } from './Clients'
 import { OverviewView } from './Overview'
+import { PkiView } from './Pki'
+import { NetworkView } from './Network'
 import { PqView } from './Pq'
-import { SecurityView } from './Security'
 import { SystemView } from './System'
 
 /**
@@ -82,6 +83,15 @@ function mount(ui: React.ReactNode) {
 }
 
 const noop = () => Promise.resolve()
+
+const NETWORK = (overrides: Partial<NetworkConfigView> = {}): NetworkConfigView => ({
+  wan_ifaces: ['eth0'],
+  wg_iface: 'helios0',
+  wg_listen_port: 51820,
+  allow_client_internet: true,
+  client_dns: null,
+  ...overrides,
+})
 
 let fetchMock: ReturnType<typeof vi.fn>
 
@@ -412,27 +422,153 @@ describe('Clients', () => {
   })
 })
 
-describe('Security', () => {
-  it('reports the kill-switch as a consequence of the tunnel state', () => {
-    mount(<SecurityView status={STATUS} state="up" />)
-    expect(screen.getByText('Kill-switch levé')).toBeTruthy()
-
-    cleanup()
-    mount(<SecurityView status={STATUS} state="failed" />)
-    expect(screen.getByText('Kill-switch engagé')).toBeTruthy()
-  })
-
+describe('PKI et confiance', () => {
   it('warns that a development keyring is compiled into this binary', async () => {
-    mount(<SecurityView status={STATUS} state="up" />)
+    mount(<PkiView status={STATUS} />)
 
     await waitFor(() =>
       expect(screen.getByText(/Trousseau de développement compilé/)).toBeTruthy(),
     )
   })
 
+  it('keeps the supervision lines whose source is not yet read as unavailable', async () => {
+    mount(<PkiView status={STATUS} />)
+
+    await waitFor(() => expect(screen.getByText('Refus de trust update')).toBeTruthy())
+    expect(screen.getByText('Canal Astra')).toBeTruthy()
+    expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('still shows the Astra channel when no certificate domain is registered', async () => {
+    // The default harness answers 404 on /api/certificates: no trust domain.
+    mount(<PkiView status={null} />)
+
+    await waitFor(() => expect(screen.getByText('Aucun domaine de confiance sur cette gateway')).toBeTruthy())
+    expect(screen.getByText('Canal Astra')).toBeTruthy()
+  })
+
+  it('survives a status the daemon has not sent yet', () => {
+    expect(() => mount(<PkiView status={null} />)).not.toThrow()
+  })
+})
+
+describe('Réseau et filtrage', () => {
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
+
+  it('reports the kill-switch as a consequence of the tunnel state', () => {
+    mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('Kill-switch levé')).toBeTruthy()
+
+    cleanup()
+    mount(<NetworkView status={STATUS} facts={FACTS} currentState="failed" onSplitTunnelChange={noop} />)
+    expect(screen.getByText('Kill-switch engagé')).toBeTruthy()
+  })
+
   it('no longer offers a firewall editor that applies nothing', () => {
-    mount(<SecurityView status={STATUS} state="up" />)
+    mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
     expect(screen.queryByText(/Transmettre/)).toBeNull()
+  })
+
+  it('shows the DNS pushed to the clients by default, from the DNS and MTU checks', () => {
+    mount(
+      <NetworkView
+        status={STATUS}
+        facts={{ ...FACTS, network: NETWORK({ client_dns: null }) }}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+
+    expect(screen.getByText('86.54.11.100, 86.54.11.200')).toBeTruthy()
+    expect(screen.getByText('1420')).toBeTruthy()
+  })
+
+  it('reads the DNS and MTU card as unavailable before the facts arrive', () => {
+    mount(<NetworkView status={null} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+
+    expect(screen.getByText('DNS et MTU')).toBeTruthy()
+    expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('survives a status and facts the daemon has not sent yet', () => {
+    expect(() =>
+      mount(<NetworkView status={null} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />),
+    ).not.toThrow()
+  })
+
+  it('says discreetly that IPv6 is not configured, and raises no warning', () => {
+    mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+
+    expect(screen.getByText('IPv6 tunnel')).toBeTruthy()
+    expect(screen.getByText('non configurée')).toBeTruthy()
+    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
+  })
+
+  it('reports an installed IPv6 tunnel', () => {
+    mount(<NetworkView status={{ ...STATUS, ipv6: 'installed' }} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+
+    expect(screen.getByText('installée')).toBeTruthy()
+    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
+  })
+
+  it('makes the degraded IPv4-only start visible, with the reason in French', () => {
+    mount(
+      <NetworkView
+        status={{
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
+        }}
+        facts={FACTS}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+
+    expect(screen.getByText('indisponible')).toBeTruthy()
+    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
+    expect(screen.getByText(/Le MTU du tunnel \(1200 octets\) est inférieur aux 1280 octets/)).toBeTruthy()
+  })
+
+  it('offers an IPv6 example in the split-tunnel editor', () => {
+    mount(<NetworkView status={{ ...STATUS, split_tunnel_cidrs: [] }} facts={FACTS} currentState="up" onSplitTunnelChange={noop} />)
+
+    const editor = screen.getByPlaceholderText(/10\.0\.0\.0\/8/)
+    expect(editor.getAttribute('placeholder')).toBe('10.0.0.0/8\n192.168.0.0/16\nfd12:3456:789a::/48')
+    expect(screen.getByText('Un CIDR par ligne, IPv4 ou IPv6.')).toBeTruthy()
+  })
+
+  it('sends IPv6 CIDRs as typed and reports their refusal like an IPv4 one', async () => {
+    const onSplitTunnelChange = vi.fn((cidrs: string[]) =>
+      Promise.reject(new Error(`invalid IP network \`${cidrs[0]}\``)),
+    )
+
+    for (const cidr of ['10.0.0.0/33', 'fd12:3456:789a::/129']) {
+      mount(<NetworkView status={STATUS} facts={FACTS} currentState="up" onSplitTunnelChange={onSplitTunnelChange} />)
+      fireEvent.change(screen.getByDisplayValue('10.0.0.0/8'), { target: { value: cidr } })
+      fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Échec de la mise à jour.'))
+      cleanup()
+    }
+
+    // Validation stays on the gateway: the console forwards both untouched.
+    expect(onSplitTunnelChange.mock.calls).toEqual([[['10.0.0.0/33']], [['fd12:3456:789a::/129']]])
+  })
+
+  it('keeps the warning for a reason this console does not know', () => {
+    mount(
+      <NetworkView
+        status={{
+          ...STATUS,
+          ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
+        }}
+        facts={FACTS}
+        currentState="up"
+        onSplitTunnelChange={noop}
+      />,
+    )
+
+    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
+    expect(screen.getByText(/Raison non reconnue par cette interface/)).toBeTruthy()
   })
 })
 
@@ -538,24 +674,24 @@ describe('Négociation PQ', () => {
     expect(screen.queryByText('orion-mobile')).toBeNull()
   })
 
-  it('leaves the negotiation section out of the security view', () => {
-    mount(<SecurityView status={STATUS} state="up" />)
-
-    expect(screen.queryByText('Négociation post-quantique')).toBeNull()
+  it('no longer has a Security view: its cards moved to PKI, Network and System', async () => {
+    // A variable path keeps the module out of static resolution, so tsc does
+    // not need the file and the import fails only at run time.
+    const removed = './Security'
+    await expect(import(/* @vite-ignore */ removed)).rejects.toThrow()
   })
 })
 
 describe('System', () => {
   it('renders the configuration, the update panel and the log', async () => {
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
+    mount(<SystemView status={STATUS} events={[]} />)
 
-    expect(screen.getByDisplayValue('10.0.0.0/8')).toBeTruthy()
     expect(screen.getByText('Mise à jour')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('stable')).toBeTruthy())
   })
 
   it('reports the health of the machine and its sealing posture', async () => {
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
+    mount(<SystemView status={STATUS} events={[]} />)
 
     await waitFor(() => expect(screen.getByText('1 j 1 h')).toBeTruthy())
     expect(screen.getByText('47.5 °C')).toBeTruthy()
@@ -586,7 +722,7 @@ describe('System', () => {
       ),
     )
 
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
+    mount(<SystemView status={STATUS} events={[]} />)
 
     await waitFor(() =>
       expect(screen.getByText(/coffres scellés ne s’ouvrent plus/)).toBeTruthy(),
@@ -597,80 +733,7 @@ describe('System', () => {
 
   it('survives a status the daemon has not sent yet', () => {
     expect(() =>
-      mount(<SystemView status={null} events={[]} onSplitTunnelChange={noop} />),
+      mount(<SystemView status={null} events={[]} />),
     ).not.toThrow()
-  })
-
-  it('says discreetly that IPv6 is not configured, and raises no warning', () => {
-    mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={noop} />)
-
-    expect(screen.getByText('IPv6 tunnel')).toBeTruthy()
-    expect(screen.getByText('non configurée')).toBeTruthy()
-    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
-  })
-
-  it('reports an installed IPv6 tunnel', () => {
-    mount(<SystemView status={{ ...STATUS, ipv6: 'installed' }} events={[]} onSplitTunnelChange={noop} />)
-
-    expect(screen.getByText('installée')).toBeTruthy()
-    expect(screen.queryByText(/IPv6 indisponible/)).toBeNull()
-  })
-
-  it('makes the degraded IPv4-only start visible, with the reason in French', () => {
-    mount(
-      <SystemView
-        status={{
-          ...STATUS,
-          ipv6: { unavailable: { reason: 'tunnel_mtu_too_small', tunnel_mtu: 1200, minimum: 1280 } },
-        }}
-        events={[]}
-        onSplitTunnelChange={noop}
-      />,
-    )
-
-    expect(screen.getByText('indisponible')).toBeTruthy()
-    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
-    expect(screen.getByText(/Le MTU du tunnel \(1200 octets\) est inférieur aux 1280 octets/)).toBeTruthy()
-  })
-
-  it('offers an IPv6 example in the split-tunnel editor', () => {
-    mount(<SystemView status={{ ...STATUS, split_tunnel_cidrs: [] }} events={[]} onSplitTunnelChange={noop} />)
-
-    const editor = screen.getByPlaceholderText(/10\.0\.0\.0\/8/)
-    expect(editor.getAttribute('placeholder')).toBe('10.0.0.0/8\n192.168.0.0/16\nfd12:3456:789a::/48')
-    expect(screen.getByText('Un CIDR par ligne, IPv4 ou IPv6.')).toBeTruthy()
-  })
-
-  it('sends IPv6 CIDRs as typed and reports their refusal like an IPv4 one', async () => {
-    const onSplitTunnelChange = vi.fn((cidrs: string[]) =>
-      Promise.reject(new Error(`invalid IP network \`${cidrs[0]}\``)),
-    )
-
-    for (const cidr of ['10.0.0.0/33', 'fd12:3456:789a::/129']) {
-      mount(<SystemView status={STATUS} events={[]} onSplitTunnelChange={onSplitTunnelChange} />)
-      fireEvent.change(screen.getByDisplayValue('10.0.0.0/8'), { target: { value: cidr } })
-      fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
-      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Échec de la mise à jour.'))
-      cleanup()
-    }
-
-    // Validation stays on the gateway: the console forwards both untouched.
-    expect(onSplitTunnelChange.mock.calls).toEqual([[['10.0.0.0/33']], [['fd12:3456:789a::/129']]])
-  })
-
-  it('keeps the warning for a reason this console does not know', () => {
-    mount(
-      <SystemView
-        status={{
-          ...STATUS,
-          ipv6: { unavailable: { reason: 'firmware_said_no' } } as unknown as Status['ipv6'],
-        }}
-        events={[]}
-        onSplitTunnelChange={noop}
-      />,
-    )
-
-    expect(screen.getByText('IPv6 indisponible — passerelle en IPv4 seule')).toBeTruthy()
-    expect(screen.getByText(/Raison non reconnue par cette interface/)).toBeTruthy()
   })
 })
