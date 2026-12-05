@@ -10,7 +10,9 @@ method: >-
   gate.yaml avec les options de conflicts.yaml ; relecture du contrat, de l'ADR-005 et des registres aux lignes
   citées pour CT-01, 04, 12, 18, 19, 21, 22, 26, 27, 33, 36, 37, 42, 44, 52, 55, pour AMB-01, 02, 03, 30, 41 et pour
   IMP-01, 03, 04, 05, 06, 09, 12, 13, 14, 15, 19, 21, 25, 30, 36 ; échantillon de 17 propositions P-xx sur 24.
-verdict: accepté sous corrections listées
+verdict: accepté avec réserves   # seconde passe ; première passe : accepté sous corrections listées
+verdict_premiere_passe: accepté sous corrections listées
+reviewed_commit_seconde_passe: 3416cccf   # fusion de formal-v5/b10 ; corrections c6ccb517
 ---
 
 # Revue B10 : AUD-09 et AUD-GATE
@@ -276,3 +278,76 @@ les entrées IMP non citées plus haut ; les revues B05 à B09 en entier (grep c
 d'AUD-09 §1 pour AUD-03, AUD-04, AUD-05, AUD-07, AUD-08 (non revérifiées) ; ROTATION-CERTIFICATS.md ; le Rust ; les propositions
 P-14, P-15, P-16, P-21, P-23 ; les textes de AUD-07 et AUD-08 au-delà des entrées D-xx, G-A15, N-A05, ND-07, ND-16 et E-04 à E-06
 consultées. Aucun outil de preuve, aucun build, aucun accès réseau. Aucun blocage rencontré.
+
+## Seconde passe
+
+Fusion de `formal-v5/b10` dans la branche de revue (commit de fusion 3416cccf, corrections c6ccb517). Les sorties ci-dessous
+sont celles du rejeu.
+
+```text
+$ python3 formal/specification/audit/aud-09/build_balance.py --check
+balance.yaml up to date                                  (code 0)
+$ python3 formal/specification/audit/aud-gate/check_gate.py   (code 0)
+contradictions decided: 20 {'retenue': 7, 'sans-effet': 2, 'variantes': 11}
+blocking ambiguities decided: 5; addressed to the gate: 2
+questions opened: 10
+implicit dispositions: 33 {'hypothese': 9, 'ifc': 12, 'limite': 2, 'propriete': 5, 'question': 1, 'variante': 4}
+rust divergence groups: 12; blocks: 9
+errors: 0
+```
+
+Mutations rejouées sur une copie hors dépôt : lots vidés (détecté, « no lot named » et lots du registre perdus) ; lot du registre
+retiré (CT-19 sans TAM-08, détecté) ; REN-27 supprimé (détecté) ; obligation déplacée d'un niveau de réserve dans un bloc
+(CLE-01, détecté, y compris la ligne du tableau Markdown) ; disposition d'IMP-13 changée (détecté par la comparaison avec
+AUD-GATE.md) ; ligne de tableau de CT-19 modifiée dans le Markdown (détecté) ; AMB-89 avec une lecture non placée (détecté).
+Non rejoué : suppression d'un groupe entier de `rust_divergences`. Toujours non détecté : mode `variantes` avec une seule
+lecture (CT-22, 36, 56 ; la valeur C y désigne « explorer les deux comportements », ce qui est admissible mais non contrôlé).
+
+| # | État | Motif |
+| --- | --- | --- |
+| 1 | levé | AMB-89 (L1, L2 et L3 visibles) et AMB-99 (L3) décidées dans `gate_ambiguities`, `check_gate.py` contrôle la liste et la partition des lectures ; lacune des 79 dispositions déclarée en AUD-09 §3.2 ; « 94 autres » exact. Réserve en N1. |
+| 2 | levé | blocs par identifiants (`reserve_bloquante`, `reserve`, `sans_reserve`), égalité contrôlée avec `balance.yaml` ; CLE-01 et ETAT-05 corrigées. |
+| 3 | levé | CT-01 en `variantes [A, B]`, auto-référence du §12.5 corrigée, Q-02 dite non réduite ; la formule « seule valeur compatible » est retirée. |
+| 4 | levé | DEC-16 et Q-10 à Q-19 formulées « à l'intégration du batch » ; l'extension de DEC-11 par R-G2 et la fonction de R-G4 sont écrites. À tenir : l'intégration doit effectivement avoir lieu. |
+| 5 | levé | AUD-09 §1 : 79 dont 78 dans le corps. |
+| 6 | levé | CT-19 : « le contrat ne dit ni comment un pair `static_psk` est admis ni comment son plancher est abaissé ». |
+| 7 | levé | lots du registre conservés, contrôlé par script (mutation sur TAM-08 détectée) ; TAM-08, CMP-02, TLA-10, TLA-01 présents. |
+| 8 | levé | ADV-IMP-04 « proposé », IMP-04 `limite` tant que non admis et `nécessaire` s'il l'est, libellé DEC-11, approbation DEC-13 mentionnée. L'affirmation « les divulgations sont indépendantes » est retirée. |
+| 9 | levé | `referentiel_reserve` : bloquante, non-bloquante, aucune ; « ce n'est pas un verdict » écrit en AUD-09 §2. |
+| 10 | levé | CT-33 `[B, A]`, B d'abord, motif R-G2. |
+| 11 | levé | CT-41 et AUD-09 §3.7 : sept limites, trois nommées, les quatre autres renvoyées à l'index AUD-01. L'engagement de les lister est retiré. |
+| 12 | levé | notes d'IMP-05 (clause d'interface, retrait donnant un contre-exemple) et d'IMP-09 (ne décharge pas CLE-02). |
+| 13 | levé en partie | lots non vides, lots du registre, REN-26 et REN-27, blocs et tableaux du Markdown sont contrôlés ; restent non contrôlés les modes `variantes` à une lecture et la suppression d'un groupe de divergences (non rejoué). |
+| 14 | levé | CT-52 en `variantes [A, B]` ; motif de CT-04 par la spécificité, plus par la date. |
+| 15 | levé | « compatible avec AUD-08 D-17 (ordre non démontrable par lecture) ». |
+| 16 | levé | CT-37 : « supposé atteignable seulement », prémisse de lecture dite. |
+| 17 | levé | IMP-13 vers SPEC-STATE et TLA-06 ; héritage de H-ETAT03 par TLA-04, TIM-06, CMP-05 dans la note d'IMP-01. |
+| 18 | levé | P-08 reformulée côté gateway, clauses Orion renvoyées à part. |
+| 19 | levé | AMB-41 : L2 dite non instruisible, L1 instruite d'abord. |
+| 20 | levé | les deux réserves (union des options, pas de recalcul après arbitrage) sont écrites en AUD-09 §2 et dans `balance.yaml`. |
+
+### Constats nouveaux
+
+**N1 (P2). AMB-89 : le choix de L1 est la lecture la moins protectrice et son approbation n'a pas de titulaire.**
+`gate.yaml` (`gate_ambiguities`, AMB-89), `AUD-GATE.md` §3 (sous-section « Ambiguïtés adressées au jalon »), `ambiguities.yaml` AMB-89
+(`fail_closed_reading`: L2). La décision est maintenant visible et motivée, mais elle est « soumise à l'approbation du relecteur
+(DEC-13) » sans dire lequel. Ce n'est pas moi : je relis B10 et je ne lève pas cette objection d'adoption, qui change la
+population des exigences. Correction attendue : nommer le lot dont le relecteur approuve (SPEC-HYPOTHESES, B12, ou PROP-GATE) et
+inscrire cette condition au point de reprise B10. Confiance : élevée.
+
+**N2 (P3). Contrôle des modes.** Trois CT restent en `variantes` avec une seule lecture (CT-22, 36, 56) et rien ne l'impose :
+soit imposer au moins deux lectures ou la valeur C seule, soit écrire dans `gate.yaml` que C vaut « deux affectations ».
+
+**N3 (P3). Obligation d'intégration.** DEC-16, Q-10 à Q-19 et la condition de N1 sont formulées au futur ; aucun contrôle ne
+vérifie leur inscription. À reprendre à la clôture du batch.
+
+Régressions cherchées et non trouvées : cohérence entre `gate.yaml`, AUD-GATE.md et AUD-09.md (tableaux comparés par le script,
+décomptes de réserve, « 94 autres », sept limites) ; aucun résidu de « conditionnelle », « utilisable » ou « admis » comme statut
+d'obligation dans AUD-GATE.md ; aucune formulation de verdict ajoutée.
+
+### Verdict final
+
+**Accepté avec réserves.** Aucun P0 ni P1 ouvert. Réserves : N1 (approbation de L1 pour AMB-89, à porter par un relecteur
+nommé), N2 et N3, constat 13 partiel. Ce que je n'ai pas relu reste celui du premier passage ; les corrections ont été lues par
+`git diff` complet de `gate.yaml`, `check_gate.py` (contrôles), `build_balance.py` et des passages modifiés d'AUD-09.md et AUD-GATE.md,
+non du tableau de blocs d'AUD-GATE.md ligne à ligne (contrôlé par le script).
