@@ -164,13 +164,24 @@ pub(super) fn request_in_mode(
     mode: ProtectionMode,
     static_psk: Option<&str>,
 ) -> AuthenticatedKeyNegotiationRequest {
+    request_on_connection(transaction_id, fixture, mode, static_psk, TEST_CHALLENGE)
+}
+
+/// The same request, as sent on a connection that drew `server_challenge`.
+pub(super) fn request_on_connection(
+    transaction_id: [u8; 16],
+    fixture: &PqFixture,
+    mode: ProtectionMode,
+    static_psk: Option<&str>,
+    server_challenge: [u8; SERVER_CHALLENGE_LEN],
+) -> AuthenticatedKeyNegotiationRequest {
     let client_nonce = [2; 16];
     let static_psk_commitment = static_psk.map(|psk| {
         aether::key_negotiation::static_psk_commitment(
             psk,
             &transaction_id,
             &client_nonce,
-            &TEST_CHALLENGE,
+            &server_challenge,
             CLIENT_KEY,
             GATEWAY_KEY,
         )
@@ -182,7 +193,7 @@ pub(super) fn request_in_mode(
     });
     let request = KeyNegotiationRequest {
         protocol_version: KEY_NEGOTIATION_VERSION,
-        server_challenge: TEST_CHALLENGE,
+        server_challenge,
         transaction_id,
         mode,
         client_wg_public_key: CLIENT_KEY.to_string(),

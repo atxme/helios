@@ -188,7 +188,19 @@ pub trait NegotiationHandler: Send + Sync + 'static {
     /// through** and therefore never recorded its transaction. The
     /// implementation matches on the identifier the slot itself carries, so
     /// a call naming a transaction that no longer owns the slot is a no-op.
-    async fn rollback(&self, transaction_id: [u8; 16], client_wg_public_key: &str);
+    ///
+    /// The identifier is chosen by the client, so it alone does not say which
+    /// connection reserved the slot: a second connection replaying it was
+    /// refused, then its guard undid the first connection's candidate
+    /// (AUD-08 D-09). `server_challenge` is the one this gateway drew for the
+    /// calling connection; the slot is undone only if that connection is the
+    /// one that reserved it.
+    async fn rollback(
+        &self,
+        transaction_id: [u8; 16],
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        client_wg_public_key: &str,
+    );
 }
 /// Serves connections until the endpoint is closed.
 /// Serves the public negotiation port.
@@ -513,6 +525,7 @@ async fn handle_connection(
     let mut guard = RollbackGuard::arm(
         Arc::clone(&handler),
         transaction_id,
+        server_challenge,
         request.request.client_wg_public_key.clone(),
     );
     let prepared = match handler.prepare(fingerprint, remote.ip(), request).await {

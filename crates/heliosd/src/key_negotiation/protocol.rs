@@ -318,6 +318,7 @@ impl NegotiationHandler for GatewayHandler {
             let previous_state = std::mem::replace(&mut slot.state, SlotState::Empty);
             slot.state = SlotState::Preparing {
                 transaction_id: request.transaction_id,
+                server_challenge: request.server_challenge,
                 previous: Box::new(previous_state),
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
@@ -355,8 +356,12 @@ impl NegotiationHandler for GatewayHandler {
         let gateway_nonce = match random_nonce() {
             Ok(nonce) => nonce,
             Err(_) => {
-                self.abandon(request.transaction_id, &request.client_wg_public_key)
-                    .await;
+                self.abandon(
+                    request.transaction_id,
+                    request.server_challenge,
+                    &request.client_wg_public_key,
+                )
+                .await;
                 return Err(PublicError::Protocol);
             }
         };
@@ -375,8 +380,12 @@ impl NegotiationHandler for GatewayHandler {
                     ?error,
                     "key negotiation refused: preparing the key material failed"
                 );
-                self.abandon(request.transaction_id, &request.client_wg_public_key)
-                    .await;
+                self.abandon(
+                    request.transaction_id,
+                    request.server_challenge,
+                    &request.client_wg_public_key,
+                )
+                .await;
                 return Err(error);
             }
         };
@@ -388,8 +397,12 @@ impl NegotiationHandler for GatewayHandler {
         ) {
             Ok(response) => response,
             Err(_) => {
-                self.abandon(request.transaction_id, &request.client_wg_public_key)
-                    .await;
+                self.abandon(
+                    request.transaction_id,
+                    request.server_challenge,
+                    &request.client_wg_public_key,
+                )
+                .await;
                 return Err(PublicError::Protocol);
             }
         };
@@ -433,8 +446,12 @@ impl NegotiationHandler for GatewayHandler {
                 ?error,
                 "key negotiation refused: installing the PSK on the data plane failed"
             );
-            self.abandon(request.transaction_id, &request.client_wg_public_key)
-                .await;
+            self.abandon(
+                request.transaction_id,
+                request.server_challenge,
+                &request.client_wg_public_key,
+            )
+            .await;
             return Err(error);
         }
         tracing::info!(
@@ -649,7 +666,12 @@ impl NegotiationHandler for GatewayHandler {
         Ok(commit)
     }
 
-    async fn rollback(&self, transaction_id: [u8; 16], client_wg_public_key: &str) {
+    async fn rollback(
+        &self,
+        transaction_id: [u8; 16],
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        client_wg_public_key: &str,
+    ) {
         tracing::info!(
             transaction = %hex_prefix(&transaction_id),
             peer = %client_wg_public_key,
@@ -658,7 +680,8 @@ impl NegotiationHandler for GatewayHandler {
         // Ownership-guarded: if anything has touched this peer's slot since
         // the transaction reserved it, the restore is a no-op rather than a
         // write that would undo a newer negotiation.
-        self.abandon(transaction_id, client_wg_public_key).await;
+        self.abandon(transaction_id, server_challenge, client_wg_public_key)
+            .await;
     }
 }
 

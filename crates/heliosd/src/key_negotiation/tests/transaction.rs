@@ -17,7 +17,7 @@ async fn unconfirmed_transaction_restores_the_previous_slot() {
         )
         .await
         .unwrap();
-    handler.rollback([1; 16], CLIENT_KEY).await;
+    handler.rollback([1; 16], TEST_CHALLENGE, CLIENT_KEY).await;
 
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "one candidate posed, one restore");
@@ -62,7 +62,7 @@ async fn undelivered_commit_restores_the_previous_slot() {
     // holding a valid, verifiable commit against a gateway that had undone
     // everything. Choosing one semantics is the whole point of v5's point
     // of no return.
-    handler.rollback([2; 16], CLIENT_KEY).await;
+    handler.rollback([2; 16], TEST_CHALLENGE, CLIENT_KEY).await;
 
     assert_eq!(
         plane.writes().await.len(),
@@ -657,7 +657,7 @@ async fn a_transaction_that_was_never_recorded_is_still_undone() {
     // behind: a posed candidate and no record of it.
     handler.transactions.lock().await.active.remove(&[23; 16]);
 
-    handler.rollback([23; 16], CLIENT_KEY).await;
+    handler.rollback([23; 16], TEST_CHALLENGE, CLIENT_KEY).await;
 
     assert_eq!(
         plane.writes().await.last().cloned().flatten(),
@@ -753,6 +753,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
         slot.generation += 1;
         slot.state = SlotState::Preparing {
             transaction_id,
+            server_challenge: TEST_CHALLENGE,
             previous: Box::new(SlotState::Empty),
             address: "100.64.1.2/32".into(),
             previous_psk: Some(SecretString::new(&previous_psk)),
@@ -762,7 +763,9 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
     };
 
     // The rollback wins while the original preparation is suspended.
-    handler.abandon(transaction_id, CLIENT_KEY).await;
+    handler
+        .abandon(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .await;
     let writes_after_rollback = plane.writes().await.len();
 
     let result = handler
@@ -862,7 +865,7 @@ async fn a_rolled_back_candidate_rests_the_peer() {
         )
         .await
         .unwrap();
-    handler.rollback([24; 16], CLIENT_KEY).await;
+    handler.rollback([24; 16], TEST_CHALLENGE, CLIENT_KEY).await;
 
     let refusal = handler
         .prepare(
@@ -919,7 +922,7 @@ async fn a_rollback_after_removal_restores_nothing() {
         .slot(CLIENT_KEY)
         .generation;
     remove_from_admission(&handler).await;
-    handler.rollback([40; 16], CLIENT_KEY).await;
+    handler.rollback([40; 16], TEST_CHALLENGE, CLIENT_KEY).await;
 
     assert_eq!(
         plane.writes().await.len(),
@@ -1024,4 +1027,63 @@ async fn a_readmitted_peer_negotiates_from_an_empty_slot() {
         &slot.state,
         SlotState::Preparing { previous, .. } if matches!(**previous, SlotState::Empty)
     ));
+}
+
+/// AUD-08 D-09: the QUIC layer arms its rollback guard before `prepare`,
+/// keyed on the client-chosen transaction identifier. A second connection of
+/// the same peer replaying an identifier still in flight was refused, then
+/// its guard undid the first connection's candidate. The slot now names the
+/// connection that reserved it.
+#[tokio::test]
+async fn a_refused_replay_cannot_roll_back_the_reservation_it_replayed() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [41; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .expect("the first connection reserves the slot");
+    let replay_challenge = [6; SERVER_CHALLENGE_LEN];
+    assert!(handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request_on_connection(
+                transaction_id,
+                &fixture,
+                ProtectionMode::MlKem,
+                None,
+                replay_challenge,
+            ),
+        )
+        .await
+        .is_err());
+
+    // What the refused connection's guard does next.
+    handler
+        .rollback(transaction_id, replay_challenge, CLIENT_KEY)
+        .await;
+
+    assert_eq!(plane.writes().await.len(), 1, "the candidate stays posed");
+    {
+        let mut state = handler.transactions.lock().await;
+        assert!(state.active.contains_key(&transaction_id));
+        assert!(matches!(
+            &state.slot(CLIENT_KEY).state,
+            SlotState::Preparing { transaction_id: owner, .. } if *owner == transaction_id
+        ));
+    }
+    plane.handshake_happens().await;
+    handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await
+        .expect("the reserving connection still commits");
 }

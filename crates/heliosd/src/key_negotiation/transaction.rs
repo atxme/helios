@@ -71,6 +71,11 @@ pub(super) enum SlotState {
     /// back.
     Preparing {
         transaction_id: [u8; 16],
+        /// The challenge this gateway drew for the reserving connection. The
+        /// identifier is the client's choice and a replay carries it too; the
+        /// challenge is what tells the reservation's own rollback from the
+        /// guard of a refused replay (AUD-08 D-09).
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
         previous: Box<SlotState>,
         address: String,
         previous_psk: Option<SecretString>,
@@ -110,12 +115,14 @@ impl SlotState {
             Self::Committed(installed) => Self::Committed(installed.clone()),
             Self::Preparing {
                 transaction_id,
+                server_challenge,
                 previous,
                 address,
                 previous_psk,
                 install_attempted,
             } => Self::Preparing {
                 transaction_id: *transaction_id,
+                server_challenge: *server_challenge,
                 previous: Box::new(previous.duplicate()),
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
@@ -568,7 +575,12 @@ impl GatewayHandler {
     /// refuses to let anything else pose on top of a data plane it no longer
     /// describes. That peer is fail-closed until an operator acts, which is
     /// the honest outcome — the alternative is a slot nothing points at.
-    pub(super) async fn abandon(&self, transaction_id: [u8; 16], public_key: &str) {
+    pub(super) async fn abandon(
+        &self,
+        transaction_id: [u8; 16],
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        public_key: &str,
+    ) {
         let mut state = Arc::clone(&self.transactions).lock_owned().await;
         // A revoked peer has nothing to put back: its rollback data died with
         // the revocation, and the data plane no longer holds the peer.
@@ -585,11 +597,12 @@ impl GatewayHandler {
             match &state.slot(public_key).state {
                 SlotState::Preparing {
                     transaction_id: owner,
+                    server_challenge: reserved_by,
                     previous,
                     address,
                     previous_psk,
                     install_attempted,
-                } if *owner == transaction_id => (
+                } if *owner == transaction_id && *reserved_by == server_challenge => (
                     (**previous).duplicate(),
                     address.clone(),
                     previous_psk.as_ref().map(SecretString::duplicate),
@@ -600,8 +613,17 @@ impl GatewayHandler {
                 // only this stale record: the peer reservation may already
                 // belong to the newer transaction and must not be removed by
                 // an actor that cannot prove it owns the slot.
+                // The record goes only if this connection made it: a refused
+                // replay carries the same identifier and must not erase the
+                // reserving connection's record (AUD-08 D-09).
                 _ => {
-                    state.active.remove(&transaction_id);
+                    if state
+                        .active
+                        .get(&transaction_id)
+                        .is_some_and(|record| record.server_challenge == server_challenge)
+                    {
+                        state.active.remove(&transaction_id);
+                    }
                     return;
                 }
             };
