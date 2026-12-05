@@ -41,8 +41,9 @@ dans les conditions de
   après une interruption de B11 par la limite hebdomadaire Sonnet. B11 a
   repris à sa seconde passe de revue.
 - **Batches en parallèle autorisés** (2026-12-05) : des batches sans
-  dépendance entre eux peuvent tourner en même temps, dans le plafond
-  d’`APPROVAL.md` (6 agents actifs, dont 2 exécutions lourdes). Chaque batch
+  dépendance entre eux peuvent tourner en même temps, avec **4 agents actifs au plus**
+  (consigne du responsable, plus stricte que les 6 d’`APPROVAL.md`), dont 2
+  exécutions lourdes. Chaque batch
   garde son producteur, son relecteur distinct et son worktree.
 - Identité Git absente du conteneur : les commits portent
   `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
