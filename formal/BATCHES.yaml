@@ -131,7 +131,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Livrables AUD-01 et AUD-02, `OPEN-QUESTIONS.md`.
-  status: planned
+  status: in_progress
 - id: B10
   title: Bilan d’audit et jalon
   tasks:

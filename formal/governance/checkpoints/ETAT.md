@@ -24,8 +24,12 @@ dans les conditions de
   campagne. Ne pas retenter le push.
 - **Plusieurs batches par session autorisés** (« commit en local et
   continue »), en dérogation à la règle « une session, un batch ».
-- **Arrêt demandé avant B09** : B05 est clos, la session s’est arrêtée là.
-  Ne pas ouvrir B09 ni B10 sans nouvelle instruction du responsable.
+- **Reprise le 2026-12-05** : le responsable de l’environnement a demandé de
+  continuer. B09 est ouvert par une session lancée sur l’hôte WSL2, hors du
+  conteneur (arrêté depuis le 2026-11-29). B09 n’emploie que `python3` 3.12.3
+  et PyYAML 6.0.1, identiques à ceux du conteneur ; aucun outil de preuve.
+  Worktrees des agents sous `../helios-worktrees/<lot>` sur l’hôte. Les
+  commits de cette session portent l’identité Git de l’hôte.
 - Identité Git absente du conteneur : les commits portent
   `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
   `Claude Sonnet 5.5`), posée par variables d’environnement
@@ -45,7 +49,7 @@ dans les conditions de
 | B08 | `AUD-08` Orion et enrôlement | clos | [B08.md](B08.md) |
 | B50 | `CMP-01` | clos, revue spécialisée en attente | [B50.md](B50.md) |
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
-| **B09** | `AUD-04`, `AUD-05`, `AUD-06` | **prochain éligible, non ouvert** | |
+| **B09** | `AUD-04`, `AUD-05`, `AUD-06` | **en cours** (ouvert le 2026-12-05) | |
 | B10 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).

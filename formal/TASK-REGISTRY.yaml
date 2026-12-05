@@ -205,6 +205,7 @@ tasks:
   - AUD-02
   deliverable: Registre des clauses en conflit et options d’arbitrage
   write_scope: formal/specification/audit/aud-04/
+  status: in_progress
 - id: AUD-05
   phase: '01'
   title: Relever les ambiguïtés
@@ -212,6 +213,7 @@ tasks:
   - AUD-01
   deliverable: Questions ouvertes et portées concernées
   write_scope: formal/specification/audit/aud-05/
+  status: in_progress
 - id: AUD-06
   phase: '01'
   title: Relever les exigences implicites
@@ -220,6 +222,7 @@ tasks:
   - AUD-02
   deliverable: Exigences inférées, avec statut et justification
   write_scope: formal/specification/audit/aud-06/
+  status: in_progress
 - id: AUD-07
   phase: '01'
   title: Auditer la frontière Astra
