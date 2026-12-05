@@ -8,7 +8,8 @@ method: >-
   trois clauses de chaque autre contrat contre le contrat v5 à fced071d (§7.4, §11.2, §11.3, §12.1 à 12.5, §13 lus),
   contre AUD-08, AUD-07 §4 à §6, implicit.yaml, gate.yaml et hypotheses.yaml ; recalculs par script (transitions,
   écrivains, cases de la table). Aucun build, aucun outil de preuve, aucun réseau.
-verdict: accepté sous corrections listées
+verdict: accepté avec réserves
+verdict_premiere_passe: accepté sous corrections listées
 ---
 
 # REVIEW-B13
@@ -222,3 +223,83 @@ c1 (garantie) : « ne produisent ni ne chargent aucune clé privée en clair hor
 ## 8. Ce que je n'ai pas relu
 
 ROTATION-CERTIFICATS.md, le Rust et ses bibliothèques tierces, les sources cryptographiques primaires, `code-map-*.yaml`, `aud-01` en dehors des lignes citées ; les 116 tests de circularité et effets du retrait hors IFC-04 en entier (échantillon) ; les 94 transitions hors échantillon ; `events.yaml`, `adversary.yaml`, `hypotheses.yaml` hors passages utilisés ; l'adéquation des profils adverses du noyau (19) citée par SR-02. Aucun outil de preuve, aucune mesure : les constats sont des constats de lecture. Degré de confiance : élevé sur P1-1, P1-2, P1-3, P1-6, P2-7, P2-8, P2-13 ; moyen sur P1-4, P1-5, P2-1, P2-3, P2-4, P2-9, P2-11.
+
+
+---
+
+# Seconde passe
+
+Version relue : `d317a916` (fusion de `formal-v5/spec-b13` dans cette branche, sans commit de fusion). Je n'ai pas rouvert ROTATION-CERTIFICATS.md ni le Rust. J'ai rouvert le contrat v5 (§7.4, §11.2, §12.1, §12.2, §12.4, §13) pour P1-2 à P1-6 et TR-A04.
+
+## S1. Sorties
+
+Les six scripts rendent `errors: 0`. Décomptes relevés : SPEC-STATE 68 variables, 104 transitions (17 avec LIN), 623 citations ; SPEC-INTERFACES 121 clauses (écrite dans le texte 4, relayée d'un audit 42, non justifiée 39, mesure sur cible requise 17, lecture du code 11, source tierce à lire 8), 19 refus listés pour 18 énoncés distincts ; SPEC-SEMANTICS 780 cases (tla : porté 95, consommé 29, abstrait 32 ; rust et target : porté 0), 16 conditions SEM, 11 règles SR. Ces chiffres concordent avec ceux du producteur.
+
+## S2. Mutations rejouées (clone mis à jour)
+
+| Mutation (première passe) | Maintenant |
+| --- | --- |
+| effet copié de TR-A12, un mot changé | détectée (« effets quasi identiques ») |
+| writers truqués pour cacher l'effet de `OrionReceiptStored` dans TR-A04 | détectée (écrivain lié aussi écrivain) |
+| TR-A04 rattachée à LIN-01 | détectée (LIN doit contenir le déclencheur ou un lié) |
+| TR-D08 + « durable avant l'admission » | détectée ; la réécriture « écrit sur disque et relu » est refusée aussi (écriture, relecture) |
+| écriture au nom d'un événement lié via `writer_exceptions` | détectée ; exception sans motif refusée |
+| retrait de TR-C03 (écrivain sans transition) | détecté |
+| TR-S10b sans variable de cause | détecté |
+| `IFC-02.g01` relabelée « écrite » ; marque I passée en garantie ; ENR-04 remis dans IFC-09.c4 | détectées |
+| appartenance en `static_psk` : mot « appartenance », reformulée, `aspect` freshness avec modes both, `aspect` vide | détectées (champs `aspect`, `mode` cohérents avec `modes`) |
+| condition SEM sans rapport sur une case `abstrait` | détectée (`applies`) |
+| énoncé circulaire reformulé (« atteste que le pair a négocié avec la clé de la transaction courante ») | **non détectée** |
+| test de circularité creux | **non détecté** (contesté, voir S4) |
+| clause stricte avec `permissive_counterpart: []` | **non détectée**, alors que §14 écrit « clause stricte sans contrepartie permissive » détectée |
+| `SEM-C01` reformulée en résultat | **non détectée** |
+
+## S3. Constats un à un
+
+| Constat | État | Motif |
+| --- | --- | --- |
+| P1-1 | levé | 4 « écrite dans le texte », chacune avec citation du contrat (IFC-01.c6, IFC-05.c6, IFC-09.c2, c5). 42 « relayée d'un audit » avec `audit_ref` et `audit_mark` ; les notes disent « marque L ou I n'est jamais une garantie », n05 et n17 sont des non-garanties ; le contrôle refuse une garantie à marque L ou I. ROTATION-CERTIFICATS non ouvert : dit. Reste une réserve (R-1). |
+| P1-2 | levé | IFC-09.c4 réduite à l'événement (retour de synchronisation, durabilité réelle distincte). Ordre et non-réouverture refusés (IFC-09.r1, r2), en accord avec catalogue l. 240 et C-15.2-70, 72 relus. Réintroduction détectée. |
+| P1-3 | levé | `aspect` sur chaque clause d'IFC-04 ; c6 (IMP-01) et c13 en `ml_kem` seulement ; c14 porte la précision de la fiche `static_psk` ; aucune clause d'appartenance en `static_psk`. Relu contre la fiche (IMP-02 et HYP-09 en `static_psk`). |
+| P1-4 | levé | c20 (âge sur horloge murale, référence sans valeur) et c21 (erreur de lecture ≡ absence) ajoutées ; relues contre AUD-08 orion §3 (D-33, D-34, D-53) et §13 étape 8 du contrat (poll à 250 ms) : fidèles. L'argument d'inclusion est écrit et dit « non vérifié par un modèle ». J'ai cherché de nouveau un comportement du strict ou de l'implémentation hors du permissif : lecture unique côté gateway, `(None, Some)`, comparaison monotone côté Orion, `sync_peers` puis acquittement, tous rattachés à c2, c5, c10, c20, c21. Rien trouvé. Réserve mineure R-3. |
+| P1-5 | levé | `gw.pending_removal_cause` écrite par TR-S10 et TR-S11 (`aging`, `lifetime`), lue par la garde de S10b et S11b, remise à `none`. La cause est fondée sur §12.2 (tableau des causes) et §12.3 (« le journal nomme la cause : durée ou volume ») ; la variable est un artefact de modélisation, statut `ouvert`, dit tel. Les quatre transitions sont rattachées à LIN-04, qui cite C-11.1-29 à 32 et C-12.2-45, 46 (sérialiseur), « à vérifier », `atomicity_asserted: false`. |
+| P1-6 | levé | TR-A04 : l'effet a l'ordre du contrat (§7.4 « vérifie avant de déclarer », §13 étape 9 « déclare `Up`, puis ferme », §12.1) ; le contrôle refuse une écriture dont un lié est aussi écrivain. 10 transitions nouvelles (TR-C03 à C05, R01 à R03, OW05, T05, X04, X05) : chacune cite des clauses du contrat (C-13-26, C-06.1-11, C-04.5-34, C-11.1-34, C-04.5-02, etc.), statuts `défini par le texte` ou `ouvert`, aucune n'ajoute un comportement absent du texte. TR-A08 n'écrit plus la zéroïsation. Les 24 `writer_exceptions` listent des couples où l'événement est déclaré écrivain mais où aucune transition n'écrit : ce n'est pas une écriture masquée (le contrôle refuse l'inverse). Elles restent des écrivains déclarés à tort (R-2). |
+| TR-A04 (ordre) | levé | Effet : vérifier, déclarer `Up`, fermer, comme le contrat ; `CommitVerifiedByOrion` en garde ; la fermeture est du contexte. Les pas TR-A04b à d et A12 disent que l'ordre avec `Up` « n'est pas écrit ». |
+| N-01 | levé | Contrôles étendus (déclencheur non écrivain, lié écrivain, couverture des écrivains, LIN contenant l'événement) ; les 7 résidus de la première passe sont traités ou excepts motivés. |
+| N-02 | levé | Inchangé et correct ; le contrôle d'égalité couvre aussi les effets quasi identiques. |
+| N-03 | levé en partie | Le contrôle refuse maintenant toute mention de durabilité, persistance, écriture ou relecture hors de la phrase admise ; il reste lexical (une autre tournure passe). Dit dans `limits`. |
+| P2-1 | levé | Écrit au §4, dans `etat03_expected`, `conjunction_note`, motif de r1, SR-10 : strict contient r1 par conjonction ; ETAT-03 se réduit à garde et liaison ; résultat « établie sous hypothèses » avec la fiche. |
+| P2-2, 3, 5, 13 | levés | c13, IFC-01.c7, IFC-05.c1, IFC-09.c6 relayées ; IFC-01.c6 et IFC-09.c5 réduites, silences en c8 et c7 ; IFC-07.c3 réduite, IFC-07.r1 ; conditions G-A recopiées ; IFC-10.c1 sans la moitié « sans TPM ». |
+| P2-4 | levé | `nd_map` ND-01 à ND-17 contrôlé. |
+| P2-6 | levé | Condition (e) « résultat Rust nommé » ; TR-4 cite c1, c3, c5 ; champs `tool`, `bounds`, `configuration`, `hypotheses_status`. |
+| P2-7 | levé en partie | Valeurs `porté` et `consommé` distinctes ; `porté` = déclenche une transition ou est justifié. Reste 3 événements `porté` en `tla` (`HandshakeProofEvaluated`, `RollbackTriggered`, `SlotAdmissionReconciled`), 4 en `timed`, 4 en `tamarin` sans transition déclenchée ni justification (R-4). |
+| P2-8, 9, 10 | levés | SEM-C12 à C16 propres aux observables, à l'effacement, à `ChallengeDestroyed`, aux capacités adverses ; lignes Tamarin reformulées « non portés par ce lot, à vérifier par TAM-00 » ; exception `TlsFingerprintResolved` écrite. |
+| P2-11, 12 | levés | Voir TR-A04 ; en-tête de SPEC-STATE mis à jour (REVIEW-B11 en entrée, blobs recalculés). |
+| P3-1 à P3-11 | levés ou levés en partie | `IFC-04-linux` et `IFC-04-wgnt` nommés ; fiche non citée par le permissif ; `readings_not_carried` ; IFC-05.c3 scindée (c9) ; SR-11 non-vacuité ; plantage de `check_state.py` corrigé. P3-7 en partie (quatre clauses toujours partagées entre TR-T02a à e), dit. |
+| P3-12 | contesté, contestation retenue | Voir S4. |
+
+## S4. Contestation de P3-12
+
+Retenue pour le fond. Un script ne juge pas si un test de circularité a un contenu. J'ai moi-même relu les tests et n'en ai trouvé aucun creux ; deux circularités réelles (IFC-09.c4, IFC-04 par conjonction) ont été vues à la lecture, pas par script. Je demande seulement que cette limite soit écrite dans `limits` pour les lots aval (« la qualité d'un test de circularité n'est vérifiée que par relecture ») : elle l'est pour le contenu libre, mais l'énoncé circulaire reformulé reste non détecté (S2).
+
+## S5. Régressions cherchées
+
+- Nouvelles transitions et variable : fondées sur le texte (clauses citées relues), statuts `ouvert` quand le contrat est muet. Pas d'invention de comportement. `gw.pending_removal_cause` est un artefact déclaré.
+- `writer_exceptions` : ne masquent aucune écriture au nom d'un événement lié (mutation détectée).
+- `relayée d'un audit` : appliquée sans qu'une marque I ou L devienne une garantie ; les G-A restent des garanties relayées, notées « pas un fait de texte ».
+- Appartenance en `static_psk` : aucune.
+- Formulations de verdict : aucune trouvée ; SR-10 écrit « établie sous hypothèses » avec la fiche nommée, jamais sans.
+- IFC-04.c14 est une garantie « all », donc aussi dans le permissif : le permissif n'est pas plus permissif que la fiche HYP-09, ce qui est voulu (non constat).
+
+## S6. Réserves restantes
+
+- R-1 (P2) Limite pour les lots aval non écrite en tête. 81 clauses sur 121 (39 non justifiée, 42 relayée d'un audit) ne sont ni lues dans le contrat ni mesurées ; seules 4 sont « écrite dans le texte ». Le `.md` donne les décomptes (Chiffres) mais les `limits` de l'en-tête de SPEC-INTERFACES ne disent pas que ces clauses ne sont pas des faits de texte ni que 32 des 42 sont des G-A et N-A d'IFC-02 sans relecture de ROTATION-CERTIFICATS.md ; l'en-tête garde « reviewer : non encore intervenu ». Correction : une phrase dans `limits` avec les décomptes et la consigne « importer ces clauses avec le verdict `ouverte` ».
+- R-2 (P3) 24 écrivains déclarés dans `writers` sans transition qui écrive : dette de données, dite « à resserrer ».
+- R-3 (P3) `permissive_counterpart` : présence contrôlée, non-vacuité non contrôlée (§14 dit l'inverse) ; corriger le contrôle ou la phrase de §14.
+- R-4 (P3) Onze cases `porté` sans transition (voir P2-7).
+- R-5 (P3) Circularité par reformulation, test creux, `SEM-C01` en résultat : non détectés par script, relecture requise.
+- R-6 (P3) TR-A04d : « après le reçu » reste une garde en prose.
+
+## S7. Verdict final
+
+**Accepté avec réserves.** Aucun P0, aucun P1 ouvert. Les six P1 sont levés ; N-01 et N-02 levés, N-03 levé en partie. Réserves : R-1 à corriger avant tout import par un lot aval ; R-2 à R-6 sans bloquer. Aucun verdict de modèle n'est rendu.
