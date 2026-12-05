@@ -146,16 +146,19 @@ portions:
     qu'il invoque.
   - Une condition de projection réécrite en résultat n'est pas détectée par script (R-5 de B13).
 verdict_rule:
-  depends: Une propriété dépend d'une part du référentiel quand sa fiche cite, directement ou par une garantie importée,
-    une hypothèse, une fiche résiduelle ou une clause d'interface de cette part.
+  depends: 'Une propriété dépend d''une part du référentiel quand sa fiche cite, directement ou par une garantie
+    importée, une hypothèse, une fiche résiduelle ou une clause d''interface de cette part, ou quand elle emploie
+    un élément listé en blocking_parts : un profil d''hôte ADV-HOST-*, ou une variable, une transition ou un état
+    initial du mode static_psk.'
   cases:
   - Un contre-exemple se rapporte « contredite dans le modèle » avec sa portée, quelle que soit la réserve ; sous
     IFC-04-permissive il est attendu et doit être rapporté s'il est obtenu (DEC-11, DEC-16).
   - « Établie sous hypothèses » reste possible si chaque hypothèse ou clause importée est nommée avec son état de
     justification ; elle ne vaut jamais sans elles.
-  - La composante reste « ouverte » quand elle est de nature Cible sans trace sur cible, quand elle repose sur une
-    fiche H-ETAT03 (ETAT-03 reste ouverte, DEC-17) ou sur une clause dont l'état est « mesure sur cible requise
-    ».
+  - Une propriété qui importe une fiche H-ETAT03 ou une clause dont l'état est « mesure sur cible requise » peut
+    être « établie sous hypothèses » avec cet import nommé et son état (SR-10, que ce jalon précise sans la durcir)
+    ; l'agrégat d'une obligation de nature Cible reste « ouvert » tant qu'aucune trace sur cible n'existe, et ETAT-03
+    reste ouverte (DEC-11, DEC-17).
   - Une propriété qui ne dépend d'aucune part sous réserve bloquante n'est pas limitée par ce jalon.
 rules:
 - id: SG-1

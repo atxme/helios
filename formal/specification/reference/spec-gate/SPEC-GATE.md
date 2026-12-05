@@ -29,7 +29,7 @@ limits: >-
   Rust. Le statut donné à chaque portion est un jugement du coordinateur, que le contrôle mécanique ne vérifie
   pas ; il ne contrôle pas non plus la prose de ce document hors des lignes générées, et compare le verdict de
   revue au seul champ d'en-tête des rapports. Aucune obligation n'est instruite.
-reviewer: relecteur Sonnet indépendant de B14
+reviewer: "relecteur Sonnet indépendant de B14, deux passes, accepté avec réserves (REVIEW-B14-SPEC-GATE.md)"
 artifacts: n/a (aucun artefact hors Git)
 ---
 
@@ -56,7 +56,13 @@ Fichiers : ce document, [`spec-gate.yaml`](spec-gate.yaml) (fait foi) et
 Le plan et le registre parlent de portions « utilisable, conditionnelle ou
 ouverte » : `aucune` correspond à utilisable, `non-bloquante` à
 conditionnelle, `bloquante` à ouverte. Ces mots qualifient une portion du
-référentiel, jamais une obligation.
+référentiel, jamais une obligation : « ouverte » n'est pas ici le verdict du
+même nom.
+
+Les points ouverts de `SPEC-EVENTS` et les affirmations d'outil de
+`SPEC-SEMANTICS` ne sont pas déclarés en parts inutilisables : ils sont
+couverts par des règles (`DEC-16` pour une lecture nommée, SG-4 pour les
+outils).
 
 | Portion | Revue | Réserve | Parts inutilisables en l'état |
 | --- | --- | --- | --- |
@@ -76,11 +82,11 @@ cible, et aucune cible n'est disponible.
 
 ## 2. Effet sur les verdicts
 
-Une propriété dépend d'une part du référentiel quand sa fiche cite, directement ou par une garantie importée, une hypothèse, une fiche résiduelle ou une clause d'interface de cette part.
+Une propriété dépend d'une part du référentiel quand sa fiche cite, directement ou par une garantie importée, une hypothèse, une fiche résiduelle ou une clause d'interface de cette part, ou quand elle emploie un élément listé en blocking_parts : un profil d'hôte ADV-HOST-*, ou une variable, une transition ou un état initial du mode static_psk.
 
 - Un contre-exemple se rapporte « contredite dans le modèle » avec sa portée, quelle que soit la réserve ; sous IFC-04-permissive il est attendu et doit être rapporté s'il est obtenu (DEC-11, DEC-16).
 - « Établie sous hypothèses » reste possible si chaque hypothèse ou clause importée est nommée avec son état de justification ; elle ne vaut jamais sans elles.
-- La composante reste « ouverte » quand elle est de nature Cible sans trace sur cible, quand elle repose sur une fiche H-ETAT03 (ETAT-03 reste ouverte, DEC-17) ou sur une clause dont l'état est « mesure sur cible requise ».
+- Une propriété qui importe une fiche H-ETAT03 ou une clause dont l'état est « mesure sur cible requise » peut être « établie sous hypothèses » avec cet import nommé et son état (SR-10, que ce jalon précise sans la durcir) ; l'agrégat d'une obligation de nature Cible reste « ouvert » tant qu'aucune trace sur cible n'existe, et ETAT-03 reste ouverte (DEC-11, DEC-17).
 - Une propriété qui ne dépend d'aucune part sous réserve bloquante n'est pas limitée par ce jalon.
 
 ## 3. Ce qui est utilisable
@@ -201,6 +207,14 @@ errors: 0
 ```
 
 ## 9. Corrections après revue
+
+Seconde passe : « accepté avec réserves », aucun P0 ni P1. Ses réserves N-1
+(définition de « dépend » étendue aux parts inutilisables) et N-2 (règle de
+verdict alignée sur SR-10) sont appliquées ; N-3 et N-4 sont dites au §1.
+Restent ouvertes : la liste des questions des événements ouverts se lit dans
+`status_ref` d'`events.yaml` et non ici ; le contrôle ne détecte ni une
+réserve retirée du registre, ni la prose libre, ni une modification du texte
+initial des deux fichiers intégrés.
 
 Première passe de `REVIEW-B14-SPEC-GATE.md` : « accepté sous corrections
 listées », 3 P1. P1-1 : les sections de statut sont déplacées en fin des
