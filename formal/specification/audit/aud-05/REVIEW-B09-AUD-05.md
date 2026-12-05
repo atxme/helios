@@ -1,7 +1,7 @@
 ---
 task: AUD-05
 batch: B09
-repo_sha: 9636899a42745d5bb90d0974e0dc0f66c5935d7c   # remise du producteur (branche formal-v5/aud-05, issue de f3260fa2) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: be1c8fa4e43209a7be4bae9ee1668dac00594684   # second tour : remise corrigée du producteur (premier tour : 9636899a42745d5bb90d0974e0dc0f66c5935d7c) ; sources normatives lues à fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: formal/specification/audit/aud-05/AUD-05.md   # lu en grande partie (méthode, synthèse, §4 à §12, 33 entrées sur 91 en détail)
     git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a
@@ -33,15 +33,20 @@ inputs:
     git_blob_or_sha256: sha256 6da4f626c6b3871be05592dab29d230a5a1c9c097aa2d41292b0d811b4f01f31 (git show cc603eae:formal/specification/audit/aud-04/AUD-04.md)
   - path: formal/specification/audit/aud-08/AUD-08-gateway.md, AUD-08-orion.md   # entrées D-10, D-14, D-15, D-24, D-31, D-32, D-35 lues ; code Rust non lu
     git_blob_or_sha256: n/a (lecture par grep sur la révision 9636899a)
+  - path: formal/specification/audit/aud-05/AUD-05.md, ambiguities.yaml, check_ambiguities.py   # SECOND TOUR : versions à be1c8fa4 (blobs cb5b5084a157fcba5706c523bfadc504808a621f, 5b04d5c2cf1d707c4ddf4f2e7849c88b3484fd9c, 263683f33769346803a6d1c96e97d9d615cafa1b) ; AUD-05.md §1, §2, §5, §9, §10, §11 à §14 lus, entrées AMB-01, 05, 30, 31, 36, 63, 77 et AMB-92 à AMB-101 lues en entier, 10 entrées requalifiées examinées
+    git_blob_or_sha256: voir blobs ci-contre
+  - path: formal/specification/audit/aud-04/conflicts.yaml (révision f8510f3d, AUD-04 corrigé)   # second tour : liens CT et triage lus par script
+    git_blob_or_sha256: 94054e002a946748de42767f1285fec05076e031
 tool:
   - name: python3 + PyYAML
     version: "3.12.3 / 6.0.1"
 command: >-
   cd /home/dbenech/tmp/helios-worktrees/aud-05-review && python3 formal/specification/audit/aud-05/check_ambiguities.py
-  (plus des scripts de comparaison ad hoc décrits au §7 ; tirages : random.Random(20260605))
+  (plus des scripts de comparaison ad hoc décrits au §7 ; tirages : random.Random(20260605) ; second tour : random.Random(20261207), commande rejouée aussi depuis /tmp)
 bounds: "lecture seule ; aucun build, aucun outil de preuve ; graine unique 20260605 pour tous les tirages (16 structurantes, 11 locales, 13 fusions, 26 clauses)"
 verdict: ouverte
 limits: >-
+  SECOND TOUR : voir la section « Second tour » ; avis final « accepté avec réserves ». Limites du premier tour :
   Relecture par échantillon : les 6 entrées bloquantes, 16 structurantes sur 45, 11 locales sur 38, 13 fusions sur 45 et les 11 écartés ont été relus contre le texte ;
   les autres entrées (environ 50 sur 91) ne l'ont pas été. ROTATION-CERTIFICATS.md lu sur 130 lignes de 4440, ADR-005 sur 67 lignes, code Rust non lu, AUD-08 lu sur
   7 entrées. Aucun arbitrage fait par le relecteur. Le verdict « ouverte » signifie qu'aucune conclusion de lot n'est « établie » tant que les constats P1 ne sont pas levés.
@@ -267,3 +272,90 @@ Les 9 points renvoyés à AUD-04 (`IDX-A-08`, `C-42`, `C-48`, `C-52`, `C-54`, `C
 - Les obligations et lots attachés à chaque entrée (champs `obligations`, `lots`) : seule leur existence est contrôlée (par le script) ; leur pertinence n'a été regardée que pour les entrées échantillonnées.
 - La complétude de la recherche indépendante : 26 clauses sur 1626 et six sections lues ne couvrent pas le contrat ; l'absence d'autres ambiguïtés non relevées n'est pas établie.
 - Aucun outil de preuve, aucun build n'a été exécuté (hors du script du producteur et de scripts de lecture).
+
+
+---
+
+# Second tour (remise corrigée be1c8fa4)
+
+Le producteur a corrigé son registre (101 ambiguïtés). J'ai fusionné `formal-v5/aud-05` dans ma branche sans toucher à ses fichiers et relu les corrections contre le texte source (`fced071d`). Le premier tour ci-dessus est inchangé.
+
+## S1. Reproduction et contrôles ajoutés
+
+`python3 formal/specification/audit/aud-05/check_ambiguities.py` rejoué depuis la racine et depuis `/tmp` : sortie identique (`errors: 0`, code 0) et identique à `AUD-05.md` §14 : 101 ambiguïtés, 283 lectures admissibles et 4 exclues, 5 bloquantes, 66 structurantes, 28 locales, 2 rédactionnelles, trace 75 / 44 / 9 / 2 / 8, 9 questions proposées, renvois AUD-04 19 et AUD-06 8, 75 liens CT sur 46 entrées.
+Les décomptes sont cohérents entre `AUD-05.md` (§2, §4, §14), `ambiguities.yaml` (bloc `counts`) et le script ; j'ai recomparé à la main le tableau Q × gravité et les listes par gravité.
+Contrôles ajoutés au script (lus) : étiquette de lecture contre `fail_closed_reading`, existence des `D-xx` dans AUD-08, plage de lignes d'au plus 15, clause source obligatoire pour « suivie par le Rust », au moins deux lectures admissibles, clauses d'un point d'origine perdues, liens CT valides et couvrant le triage d'AUD-04, exécution depuis tout répertoire. Je n'ai **pas** rejoué le contrôle négatif du producteur (§11, 17 erreurs) : sa description est plausible, non reproduite.
+
+## S2. Décision par constat
+
+| Constat | Décision | Preuve |
+| --- | --- | --- |
+| P1-01 | **levé** | `AMB-01` L3, `AMB-36` L2 et `AMB-63` L2 sont maintenant des « lectures exclues par le texte » avec la clause (C-11.2-14, C-06.1-12/13, C-15.2-70) et ne comptent plus parmi les lectures admissibles ; j'ai relu les trois clauses : l'exclusion est exacte. `AMB-36` L1 et L3 sont reformulées sur « décision d'acceptation » (règle 5). L'étiquette « suivie par le Rust » est retirée d'`AMB-03` L3 et portée par quatre lectures seulement (`AMB-08` L1, `AMB-13` L2, `AMB-56` L1, `AMB-57` L1), chacune avec un champ `supported_by` (clauses) ; contrôlé dans le YAML. Réserve : je n'ai pas relu le texte de ces quatre clauses de soutien. |
+| P1-02 | **levé** | `AMB-77` réécrite sur « une seule doit être annoncée » et la portée de « refusés » ; l'ancienne lecture est L4, exclue par C-04.3-06 (§4.3, l. 644-649), plus étiquetée fail-closed. Texte du §4.3 relu : exact. |
+| P1-03 | **levé** | `AMB-01` L4 (valeur brute à zéro, séquence conservée), L5 (cas défavorable : la réinscription publie une valeur non nulle, séquence strictement supérieure sans handshake réel) et L6 (séquence remise à zéro) ; `AMB-05` L4 (côté Orion). Lectures distinctes, codables, L5 est bien le cas défavorable pour la sûreté et est rapproché de C-11.2-17 ; sources C-12.3-61/62 (l. 1968-1973) conformes à ce que j'avais lu. |
+| P1-04 | **levé** (réserve P2-N2) | 14 entrées requalifiées `structurante`, chacune avec une phrase « Gravité : … » qui dit pourquoi. J'en ai examiné 10 : `AMB-24`, `35`, `47`, `55`, `64`, `69`, `70`, `82`, `88`, `91` ; la justification est conforme à la définition du §1 (verdict ou ensemble d'exécutions) pour 9 ; `AMB-88` (liste de scénarios à atteindre) est à la limite et `AMB-69` garde « effet local » dans son texte à côté de « structurante » (incohérence de rédaction). Pas de sur-classement net. `AMB-93` (valeur `0` du mode) est séparée et `structurante`. |
+| P1-05 | **levé** (réserve P2-N1) | Critère unique écrit au §1 point 5 ; un seul champ `fail_closed_reading`, étiquette dérivée, divergence = erreur du script ; `AMB-30` : L2 (durabilité non supposée), `AMB-31` : L2, `AMB-36` : L3 : conforme au critère « moins de garanties, puis plus de refus ». 12 entrées « sans objet » nommées au §1 (AMB-34, 35, 56, 59, 66, 69, 79, 80, 83, 84, 85, 86). |
+| P2-01 | levé | `AMB-04` ne garde que début et fin du délai (trois lectures nouvelles) ; cadence dans `AMB-08` ; renvois croisés. |
+| P2-02 | levé | `AMB-92` (origine `IDX-A-26`, C-06.1-11 citée) : trois lectures distinctes (échéance au rang 3 seulement, réévaluée à la consommation, origine des 45 s). Citations vérifiées par le script ; texte conforme. |
+| P2-03 | **levé** | `IDX-C-28` retenu (`AMB-101`) ; part pare-feu d'`IDX-C-46` renvoyée à AUD-06 (`REN-26`). `IDX-C-21` et `IDX-C-27` : voir S4. |
+| P2-04 | levé avec réserve | Scission Q-13 / Q-17 et Q-16 / Q-18 faite et mieux délimitée ; `AMB-22` en Q-07 (cœur de la question, avec `REN-23`), `AMB-69` en Q-08, `AMB-16` et `AMB-19` en Q-11, `AMB-81`, `84`, `85` en Q-18, `AMB-07` et `AMB-90` en Q-13. Q-13 reste large (16 entrées dont `AMB-45`, `AMB-59`, `AMB-86`) : P3-N4. |
+| P2-05 | levé sous réserve | Phrase fausse supprimée, §4.3, §10, §16, §20.1, §22 déclarés rouverts (§12) ; `AMB-41`, `42`, `43`, `48`, `74` ne sont plus dans le cas ; non revérifié que ces lectures ont été refaites (sauf `AMB-77`, correcte). |
+| P2-06 | levé | `AMB-39` requalifiée `structurante` avec la justification (code et forme s'écrivent à partir du texte). 5 bloquantes restent (`AMB-01`, `02`, `03`, `30`, `41`). |
+| P2-07 | levé | `AMB-12`, `46`, `31`, `41` (scindée en L3 et L4), `77` reformulées ; `AMB-31` L2 lue : cohérente. |
+| P2-08 | levé | `AMB-89` : étiquette dérivée du champ (L2) ; le script rejette toute divergence ; 12 entrées sans objet dites. |
+| P2-09 | levé | Contrôles listés en S1 ; lus dans le script. |
+| P2-10 | levé | `AMB-44` : tableau « ligne, condition, obligation » pour sept lignes. |
+| P2-11 | levé | `AMB-93` distincte ; relue (S3). |
+| P3-01 à P3-06 | levés | `AMB-30` (D-07 retiré dit tel), `AMB-84` (nature, C-21-64/65), `AMB-69` (ADR-008 non lu, dit), `AMB-72` L2 (source AGENTS.md l. 142), `AMB-41` (nature, Q-03 mentionnée), `AMB-63` (doublon C-15.2-71/72 signalé). |
+| M-01 | levé | voir P1-03. |
+| M-02 | levé | `AMB-94` (Q-02, structurante, liens CT-32/33/34) : trois lectures distinctes sur le chemin de la renégociation à 150 s ; la lecture fail-closed L1 (tunnel, réparation inopérante après redémarrage) est bien le cas défavorable. |
+| M-03 | levé | `AMB-95`. |
+| M-04 | levé | `AMB-96` (locale). |
+| M-05 | levé | `AMB-97` (locale). |
+| M-06 | levé | `AMB-98` (structurante). |
+| M-07, M-08 | levés | `AMB-92`, `AMB-93`. |
+
+## S3. Entrées nouvelles `AMB-92` à `AMB-101` (relues en entier)
+
+Citations : exactes (script et vérification de plusieurs au texte : l. 915, 2255, 1860, 779-784, 659, 683-685, 1234, 2770-2772). Lectures distinctes et codables pour les dix entrées ; `AMB-92`, `93`, `94`, `98`, `100` sans réserve. Réserves :
+- `AMB-95` : la lecture fail-closed est L3 (permis libéré à l'issue de la transaction, la connexion restant ouverte), alors que le permis ne protège le plus que si on le garde jusqu'à la fermeture (L1) : l'étiquette ne suit pas le critère (P2-N1).
+- `AMB-98` : L1 (big-endian partout) est étiquetée fail-closed alors que L2 (ordre non fixé) suppose moins de garanties (P2-N1).
+- `AMB-101` est `locale` alors que son effet est l'ensemble des états d'identité atteignables après un crash pendant la promotion, de même famille qu'`AMB-30` et `AMB-63` (structurantes) : à requalifier ou justifier (P2-N2).
+- `AMB-97` L1 (« profil de configuration par défaut de la bibliothèque ») n'a pas d'appui dans le texte ; lecture à justifier ou retirer (P3-N3).
+- `AMB-96` L2 (« bornes fermées des deux côtés ») ne se distingue de L1 que par l'absence de priorité ; codable mais faible.
+- `AMB-99` (datation, préséance) : nature « autre », recouvre en partie `CT-04`, `CT-07`, `CT-22` d'AUD-04 ; la référence croisée est explicite, ce qui satisfait la règle du coordinateur.
+
+## S4. Points contestés : `IDX-C-21` et `IDX-C-27` (décision)
+
+**Je tranche : écart accepté pour les deux. Mon objection P2-03 est levée sur ces deux points.**
+- `IDX-C-21` : `C-17.1-33` (l. 2690) dit seulement « Les lignes en gras sont celles que la v4 n'avait pas, ou n'avait qu'en partie » : citation exacte. Sans le texte de la v4 (hors périmètre ; AUD-02 compare l'ADR, non le corps du code v4), aucune lecture alternative modélisable ne peut être codée, et aucune obligation ne porte sur ce partage.
+- `IDX-C-27` : le catalogue (introduction, l. 12-13) ne fait intervenir la migration v4 que par le refus des anciens formats et l'absence de repli : vérifié. Les deux mesures de la fenêtre (C-18-28 contre C-21-43) ne sont l'observable d'aucune obligation.
+- Les deux lots sont désormais alignés : AUD-04 corrigé (`f8510f3d`, triage B04b-21 et B04b-27) les écarte aussi. Mon incompatibilité du §6 n'existe plus pour ces deux points. Réserve : la décision repose sur l'absence d'obligation du catalogue concernée ; si une obligation sur la fenêtre de migration était ajoutée, il faudrait rouvrir `IDX-C-27`.
+
+## S5. Frontière avec AUD-04
+
+- **Liens `ct_links`** : 12 liens tirés (graine 20261207) et confrontés au titre de la contradiction dans `conflicts.yaml` (`f8510f3d`) : `AMB-11/CT-02`, `AMB-16/CT-09`, `AMB-21/CT-50`, `AMB-23/CT-06`, `AMB-45/CT-52`, `AMB-49/CT-19`, `AMB-50/CT-30`, `AMB-51/CT-43`, `AMB-89/CT-51`, `AMB-94/CT-34`, `AMB-99/CT-04` pertinents ; `AMB-15/CT-08` : lien faible (l'unité « Gio » et le point de départ des durées sont deux objets, le lien ne tient que par l'origine `IDX-B-06`) : à vérifier, sans conséquence sur les lectures. Le script impose en outre que tout CT que le triage d'AUD-04 rattache à un point retenu ou fusionné figure dans l'entrée.
+- **47 points renvoyés par AUD-04 à AUD-05** : vérifiés par script (47 sur 47 `retenue` ou `fusionnée`, aucun écarté ou renvoyé) ; 8 tirés et relus (`B03-16`, `B03-20`, `B04a-21`, `B04a-27`, `B04b-44`, `B04b-56`, `B04b-59`, `B04b-64`) : l'entrée cible porte bien le sujet. Remarque côté AUD-04 : les notes de `B04b-56`, `B04b-59` (et le passage « AUD-05 les écarte » de sa fin) restent celles de la première remise d'AUD-05 ; AUD-05 retient maintenant ces points (`AMB-99`, `AMB-93`). Texte périmé à corriger côté AUD-04, non côté AUD-05.
+- Classement des écartés et des renvois : plus de point classé de façon incompatible ou non traité.
+
+## S6. Constats nouveaux
+
+- **P2-N1 · Le critère unique de fail-closed se contredit lui-même et s'applique mal à `AMB-95`, `AMB-98` et à `AMB-01`.** Le critère (§1 point 5) enchaîne « suppose le moins de garanties » puis « impose le plus de refus à garanties égales » ; ces deux clauses pointent des lectures différentes. Conséquence : `AMB-95` (L3 alors que L1 protège le plus), `AMB-98` (L1 alors que L2 suppose moins), `AMB-01` (L2 suppose que la valeur brute du backend est monotone, alors que L1 et L5 n'ont pas cette hypothèse). Les entrées visées par P1-05 sont, elles, conformes. *Correction* : préciser l'ordre d'application des deux clauses et revoir ces trois entrées, ou ne plus désigner de lecture quand elles divergent. Non bloquant : l'étiquette est dite non décisive.
+- **P2-N2 · Gravité résiduelle** : `AMB-101` (`locale`, mais effet d'ensemble d'états après crash) à requalifier ; `AMB-69` garde « effet local » dans ses effets alors qu'elle est `structurante` ; `AMB-88` à la limite.
+- **P3-N3** : `AMB-97` L1 sans appui textuel.
+- **P3-N4** : Q-13 (16 entrées) reste hétérogène.
+
+## S7. Avis final
+
+**Accepté avec réserves.** Toutes mes objections P1 (P1-01 à P1-05) sont **levées** par moi (`DEC-13`) : les lectures exclues sont identifiées comme telles avec la clause, `AMB-77` est corrigée, les lectures de réinscription sont ajoutées, 14 gravités sont requalifiées avec justification et le critère fail-closed est unique et contrôlé. Il ne reste aucun P0 ni P1. Les entrées citées (`AMB-01`, `30`, `31`, `35`, `36`, `46`, `63`, `77`) peuvent être utilisées par la suite comme énoncés sous réserve que les lectures marquées « exclues » ne soient pas arbitrées comme lectures du texte.
+
+Réserves (à traiter à l'occasion d'une prochaine passe, sans bloquer l'avis) : P2-N1, P2-N2, P3-N3, P3-N4, la lecture faible `AMB-96` L2, le lien `AMB-15/CT-08`, et les textes périmés d'AUD-04 signalés en S5.
+
+## S8. Ce que je n'ai pas revérifié au second tour
+
+- Les entrées corrigées autres que celles listées en S2 et S3 (environ 80 sur 101) ne sont relues que par le script, la comparaison `AUD-05.md` / YAML (les décomptes) et les extraits ci-dessus ; en particulier les 4 clauses `supported_by` des lectures « suivie par le Rust » et les 27 `locale` restantes.
+- Les corrections de P2-05 (réouverture du §4.3, §10, §16, §20.1, §22 pour les entrées structurantes) : seul `AMB-77` a été confronté au texte.
+- Le contrôle négatif du producteur (17 erreurs) n'a pas été rejoué ; les nouveaux contrôles du script ont été lus mais non mis en défaut.
+- Les 12 « sans objet » : liste lue, entrées non relues une à une.
+- Les liens CT : 12 sur 75 contrôlés ; le triage d'AUD-04 est lu par script et par ses notes, non par re-lecture des 58 contradictions.
+- Toujours non vérifiés : le code Rust, ROTATION-CERTIFICATS.md hors §4, ADR hors §6 et §7 d'ADR-005, ADR-001, ADR-002, ADR-008.
