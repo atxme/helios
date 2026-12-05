@@ -84,6 +84,8 @@ for n, c in enumerate(conflicts, 1):
         err("%s: is_new must be a boolean" % cid)
     if not c.get("origin"):
         err("%s: empty origin" % cid)
+    if isinstance(c.get("is_new"), bool) and c["is_new"] != str(c.get("origin", "")).startswith("nouvelle"):
+        err("%s: is_new must be true exactly when origin starts with 'nouvelle'" % cid)
     stat[c.get("status")] += 1
     ntype[c.get("type")] += 1
     nnew += 1 if c.get("is_new") else 0
@@ -175,6 +177,10 @@ for r in refs:
         err("%s: clause %r not in the AUD-01 index" % (r["id"], r["clause"]))
     if not r.get("note"):
         err("%s: empty note" % r["id"])
+    if r.get("origin") not in ("triage", "recherche", "AUD-03", "AUD-07"):
+        err("%s: bad origin %r" % (r["id"], r.get("origin")))
+    if r.get("origin") == "triage" and not r.get("points"):
+        err("%s: a triage referral must list its triage points" % r["id"])
 
 # triage of the 138 points of the three AUD-01 READMEs
 tri = doc["triage"]
@@ -197,6 +203,41 @@ for x in tri:
         err("%s: a discarded point needs its reason" % x["point"])
     if x["disposition"] == "renvoi AUD-05" and not x["note"]:
         err("%s: a referral point needs a note" % x["point"])
+
+for r in refs:
+    for pt in r.get("points", []):
+        if pt not in got:
+            err("%s: unknown triage point %s" % (r["id"], pt))
+
+# a point attached to an entry must share a clause with it, or be listed as exempt
+README = {"B03": D + "aud-01/README.md", "B04a": D + "aud-01/README-11-15.md", "B04b": D + "aud-01/README-16-22.md"}
+CLAUSE = re.compile(r"C-(?:P|00|\d\d(?:\.\d)?)-\d+")
+ptext = {}
+for key, path in README.items():
+    body = open(path, encoding="utf-8").read()
+    sec = re.search(r"^## 4\..*?(?=^## 5\.)", body, re.M | re.S).group(0)
+    cur = None
+    for line in sec.split("\n"):
+        m = re.match(r"(\d+)\. ", line)
+        if m:
+            cur = "%s-%02d" % (key, int(m.group(1)))
+            ptext[cur] = ""
+        if cur:
+            ptext[cur] += line + "\n"
+cl_of = {c["id"]: {s["clause"] for s in c["statements"] if s["clause"] != "n/a"} for c in conflicts}
+EXEMPT = {  # attached by object, not by clause identifier (reviewed by hand against the source lines)
+    "B03-18": "CT-54 cites the summary rows and the release; the point cites the signed-field clauses of section 8",
+    "B03-29": "CT-26 compares the contract anchor rule with the rotation specification, not the clauses C-03.4-19 and -20",
+    "B04a-31": "CT-22 and CT-26 cite the preamble and section 18, the point cites the rotation clauses",
+}
+for x in tri:
+    if x["disposition"] != "contradiction":
+        continue
+    cts = [r for r in x["refs"] if r.startswith("CT-")]
+    pc = set(CLAUSE.findall(ptext.get(x["point"], "")))
+    cc = set().union(*[cl_of.get(r, set()) for r in cts]) if cts else set()
+    if not (pc & cc) and x["point"] not in EXEMPT:
+        err("%s: shares no clause with %s (point cites %s)" % (x["point"], ",".join(cts), sorted(pc)[:6]))
 
 # consistency with AUD-04.md
 actual = {"entries": len(conflicts), "réelle": stat["réelle"], "apparente": stat["apparente"],

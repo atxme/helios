@@ -1,7 +1,7 @@
 ---
 task: AUD-04
 batch: B09   # phase 01
-repo_sha: f3260fa21a3f2dd9af59a6b76a0cd75c97a32fe9   # tête de la branche docs/verification-formelle-v5 ; sources normatives lues à la baseline fced071d8946c6a9c04ce050b06a9d36b11aafc3 (blobs identiques à la tête pour tous les fichiers de docs/)
+repo_sha: cc603eae8ee162644eae17e3bc04b9acdb69d215   # remise initiale (branche formal-v5/aud-04, issue de f3260fa2) sur laquelle portent les corrections ; sources normatives lues à la baseline fced071d8946c6a9c04ce050b06a9d36b11aafc3 (blobs identiques à f3260fa2 pour tous les fichiers de docs/) ; revue lue à 605adf49, AUD-05 à 9636899a, AUD-06 à 876aab33
 inputs:
   - path: CLAUDE.md
     git_blob_or_sha256: 02c5d4d294eb145474adb486b53c8e2c2fb840c9
@@ -59,33 +59,46 @@ inputs:
     git_blob_or_sha256: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7
   - path: formal/TASK-REGISTRY.yaml
     git_blob_or_sha256: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea
+  - path: formal/specification/audit/aud-04/REVIEW-B09-AUD-04.md   # revue indépendante, git rev-parse 605adf49:<chemin>
+    git_blob_or_sha256: 0270a0fe36fbbfc81e85e0def79e5dc28dd5d3de
+  - path: formal/specification/audit/aud-05/AUD-05.md   # git rev-parse 9636899a:<chemin>, sections 5 et 6
+    git_blob_or_sha256: 9e4002daa957439309cd4e858a8b971a3e4cb95a
+  - path: formal/specification/audit/aud-06/AUD-06.md   # git rev-parse 876aab33:<chemin>, sections 4, 5 et 8
+    git_blob_or_sha256: 8896d2845ef087f196928db78f95528f54862eac
+  - path: formal/specification/audit/aud-04/AUD-04.md   # remise initiale cc603eae
+    git_blob_or_sha256: 76b123ffc2f60ce53eab193d7ce3ca852a826ef5
+  - path: formal/specification/audit/aud-04/conflicts.yaml   # remise initiale cc603eae
+    git_blob_or_sha256: 89a75e7076a36d5daf6dd71dacca591c88196720
+  - path: formal/specification/audit/aud-04/check_conflicts.py   # remise initiale cc603eae
+    git_blob_or_sha256: 7f50dde0ad8ecf3a066c046dad868d2ecc05b312
 tool:
   - name: python3 + PyYAML
     version: "3.12.3 / 6.0.1"
 command: >-
   python3 formal/specification/audit/aud-04/check_conflicts.py
 bounds: >-
-  n/a (lecture et rédaction ; aucun outil de preuve, aucun build). Auto-contrôle par échantillon : graine 20261205, 12 entrées « apparente » sur 36 et 3 points écartés sur 16 tirés, plus relecture des 9 entrées « réelle ».
+  n/a (lecture et rédaction ; aucun outil de preuve, aucun build). Auto-contrôle par échantillon : graine 20261205, 12 entrées « apparente » sur 36 et 3 points écartés sur 16 tirés (remise initiale), plus relecture des entrées « réelle » ; après revue, relecture des textes sources avant chaque changement de statut.
 verdict: ouverte
 limits: >-
-  Audit par lecture, non revu : le relecteur distinct est lancé après la remise. Contrat lu presque en entier ; ADR-005 lu aux amendements (l. 748-1111) et en extraits du corps ; ROTATION-CERTIFICATS.md lue en extraits (moins de 10 % des lignes) ; ADR-001, ADR-002, ADR-008, TESTING.md, le Rust et les modèles formels non lus. Le contrôle mécanique garantit les citations, les clauses, les bornes de lignes et les décomptes, non la justesse des statuts ni la complétude de la recherche. Aucun arbitrage, aucune correction du texte normatif, aucune conclusion sur le Rust ni sur une obligation.
-reviewer: n/a (relecteur distinct à désigner par le coordinateur, lancé après la remise)
+  Audit par lecture. Corrigé après la revue indépendante REVIEW-B09-AUD-04.md (accepté sous corrections, 0 P0, 2 P1, 5 P2, 4 P3, non rouverte par le relecteur) et après traitement des renvois d'AUD-05 (9636899a, en cours de revue) et d'AUD-06 (876aab33, non revu). Corrections non re-vérifiées par le relecteur. Contrat lu presque en entier ; ADR-005 lu aux amendements (l. 748-1111) et en extraits du corps ; ROTATION-CERTIFICATS.md lue en extraits (moins de 10 % des lignes) ; ADR-001, ADR-002, ADR-008, TESTING.md, le Rust et les modèles formels non lus. Le contrôle mécanique garantit les citations, les clauses, les bornes de lignes, les décomptes, la cohérence is_new et origine, et le recoupement des points du triage avec leurs entrées, non la justesse des statuts ni la complétude de la recherche. Aucun arbitrage, aucune correction du texte normatif, aucune conclusion sur le Rust ni sur une obligation.
+reviewer: relecteur indépendant de REVIEW-B09-AUD-04.md (605adf49, distinct du producteur) ; corrections à re-vérifier
 artifacts: n/a (aucun artefact hors Git)
 ---
 
 # AUD-04 / B09 : contradictions normatives du contrat v5, de l'ADR-005 et de la rotation des certificats
 
-**Statut de revue.** Non revu. Ce livrable est remis au relecteur distinct sans le raisonnement du producteur. Il n'arbitre rien : l'arbitrage revient au coordinateur au jalon `AUD-GATE`. Verdict `ouverte`, comme tout audit.
+**Statut de revue.** Accepté sous corrections par le relecteur indépendant ([REVIEW-B09-AUD-04.md](REVIEW-B09-AUD-04.md), 0 P0, 2 P1, 5 P2, 4 P3) ; les corrections sont au §10, non re-vérifiées par le relecteur. Les renvois d'AUD-05 et d'AUD-06 sont traités au §11. Ce livrable n'arbitre rien : l'arbitrage revient au coordinateur au jalon `AUD-GATE`. Verdict `ouverte`, comme tout audit.
 
 Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage des 138 points d'AUD-01 et les renvois), `check_conflicts.py` (contrôle mécanique), ce fichier. Les sources normatives sont citées à la baseline `fced071d` (`fced071d8946c6a9c04ce050b06a9d36b11aafc3`) ; `git diff --name-only fced071d f3260fa2 -- docs` est vide, les sources lues à la tête de branche sont donc identiques.
 
 ## 0. À retenir
 
-- **54 entrées** : 9 réelles, 36 apparentes, 9 incertaines. 5 sont nouvelles par rapport aux lots antérieurs (AUD-01, AUD-02, AUD-03, AUD-07, `OPEN-QUESTIONS.md`) ; les autres reprennent un point déjà signalé, vérifié aux lignes citées.
-- Les 138 points d'ambiguïté, de valeur divergente ou de tension des trois README d'AUD-01 sont triés au §5 : 63 relèvent d'une contradiction (entrée `CT-nn`, dont beaucoup sont « apparentes »), 44 sont renvoyés à AUD-05, 15 à AUD-06, 16 sont écartés avec leur motif.
+- **58 entrées** : 6 réelles, 38 apparentes, 14 incertaines. 4 sont nouvelles par rapport aux lots antérieurs (AUD-01, AUD-02, AUD-03, AUD-07, `OPEN-QUESTIONS.md`) : CT-33, CT-34 (recherche active) et CT-57, CT-58 (relevées par la revue) ; les autres reprennent un point déjà signalé, vérifié aux lignes citées.
+- Les 138 points d'ambiguïté, de valeur divergente ou de tension des trois README d'AUD-01 sont triés au §5 : 64 relèvent d'une contradiction (entrée `CT-nn`, dont beaucoup sont « apparentes »), 47 sont renvoyés à AUD-05, 8 à AUD-06, 19 sont écartés avec leur motif.
 - Les entrées « apparentes » ne sont pas supprimées : elles gardent la lecture qui dissout la tension, pour que le relecteur ou le coordinateur puisse la contester.
 - Les entrées dont le poids pour la modélisation est « haute » sont : CT-01, CT-02, CT-12, CT-13, CT-14, CT-19, CT-33, CT-36.
-- Neuf entrées sont `incertaines` : le §8 dit ce qui permettrait de trancher chacune.
+- 14 entrées sont `incertaines` : le §8 dit ce qui permettrait de trancher chacune.
+- Les renvois d'AUD-05 (19, plus 9 points de l'index) et d'AUD-06 (1 renvoi, 1 prémisse contestée) sont traités au §11 : tous sont couverts par une entrée, retenus comme nouvelle entrée (CT-55), ou écartés avec motif.
 
 ## 1. Méthode
 
@@ -96,7 +109,7 @@ Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage 
 1. Lecture des règles de l'index AUD-01 (README §0, §1, §4), d'AUD-02 (hiérarchie, règles R1 à R4, tensions V-xx, points C-1 à C-3), d'AUD-03 (écarts K et L, obligations « en écart », §17.3), d'AUD-07 (§7, écarts E-01 à E-17), de `OPEN-QUESTIONS.md` (Q-01 à Q-09) et de `DECISIONS.md` (DEC-11 à DEC-15).
 2. Tri des 138 points des trois README d'AUD-01 (§5) : chacun est classé contradiction, renvoi AUD-05, renvoi AUD-06 ou écarté, avec son motif.
 3. Retour au texte source, aux lignes citées, pour chaque entrée : les citations sont des sous-chaînes exactes d'une ligne, vérifiées par `check_conflicts.py` à la baseline. Les résumés de l'index n'ont pas servi à conclure.
-4. Recherche active, par lecture du contrat (hors index) puis de l'ADR-005 (amendements) et de passages de `ROTATION-CERTIFICATS.md`, sur les thèmes demandés : délais et seuils (confirmation, retrait, renégociation, durées de vie), ordre des opérations autour de la pose, du commit et du rollback, plancher et persistance, admission et révocation, modes `ml_kem` et `static_psk`, comportement sur erreur et codes de rejet. Elle a produit cinq entrées nouvelles (CT-26, CT-27, CT-28, CT-33, CT-34).
+4. Recherche active, par lecture du contrat (hors index) puis de l'ADR-005 (amendements) et de passages de `ROTATION-CERTIFICATS.md`, sur les thèmes demandés : délais et seuils (confirmation, retrait, renégociation, durées de vie), ordre des opérations autour de la pose, du commit et du rollback, plancher et persistance, admission et révocation, modes `ml_kem` et `static_psk`, comportement sur erreur et codes de rejet. Elle a produit deux entrées nouvelles (CT-33, CT-34) et mis en regard du contrat trois points déjà signalés par d'autres lots (CT-26, CT-27, CT-28) ; la revue et les renvois ont ajouté CT-55 à CT-58.
 5. Pour chaque entrée : statut, règle de préséance si les textes en donnent une, au moins deux options d'arbitrage avec leurs conséquences sur les obligations, les `Q-xx` et les lots du registre.
 
 **Statuts.** `réelle` : aucune lecture raisonnable ne permet de satisfaire ensemble les énoncés cités. `apparente` : une lecture raisonnable les concilie ; elle est écrite dans le champ `reading` et reste contestable. `incertaine` : la conciliation dépend d'une information que les textes lus ne donnent pas ; le champ `decides` dit laquelle. Un statut n'est pas un arbitrage.
@@ -113,7 +126,7 @@ Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage 
 | CT-02 | Politique de reprise : trois tentatives, ou calendrier 1-2-4-8-15 minutes | condition | incertaine | haute | non | antérieure |
 | CT-03 | Échec d'un renouvellement : reprogrammer l'essai, ou reconnexion complète | condition | apparente | moyenne | sans objet | antérieure |
 | CT-04 | Recette V1 : « chemin sain puis dégradé » ou chemin dégradé écarté | conflit entre sources | réelle | moyenne | non | antérieure |
-| CT-05 | « Aucun chiffre d'interruption ne doit être cité » face aux chiffres cités | contradiction logique | réelle | faible | non | antérieure |
+| CT-05 | « Aucun chiffre d'interruption ne doit être cité » face aux chiffres cités | contradiction logique | apparente | faible | non | antérieure |
 | CT-06 | `confirmation_timeout_secs` : « strictement positif » ou borné à [1, 45] | valeur divergente | apparente | faible | sans objet | antérieure |
 | CT-07 | Seuil de renouvellement : 21 h 36 (ADR, 6 août) ou 80 % (ADR, 9 octobre ; contrat) | valeur divergente | apparente | faible | oui | antérieure |
 | CT-08 | Point de départ des durées : pose du candidat, commit, ou « nouvel instant de pose » | condition | apparente | moyenne | sans objet | antérieure |
@@ -130,13 +143,13 @@ Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage 
 | CT-19 | `static_psk` : mode v5 « explicite » face à un plancher `ml_kem` sans exception | population | incertaine | haute | oui | antérieure |
 | CT-20 | Tableau §17.1 et test §20.1 : mécanismes ML-KEM, HKDF, dérivation « sur les deux modes » | population | apparente | moyenne | oui | antérieure |
 | CT-21 | Admission du pair à l'enrôlement : API d'administration dans le tunnel ou ligne `heliosd peer add` | conflit entre sources | réelle | moyenne | non | antérieure |
-| CT-22 | Transition de rotation entre invitation et document : acceptée sans confirmation, ou refusée | conflit entre sources | réelle | moyenne | non | antérieure |
+| CT-22 | Transition de rotation entre invitation et document : acceptée sans confirmation, ou refusée | conflit entre sources | incertaine | moyenne | non | antérieure |
 | CT-23 | Document `.orion` : signature vérifiée avant affichage, ou brouillon affiché non vérifié | condition | apparente | faible | oui | antérieure |
 | CT-24 | Gestes `list` et `revoke` : sous credential matériel (préambule) ou sans credential (§22) | valeur divergente | apparente | faible | sans objet | antérieure |
 | CT-25 | « Le JSON ne sert jamais de message signé » face à la signature du document `.orion` sur sa forme JCS | contradiction logique | apparente | faible | sans objet | antérieure |
-| CT-26 | Ancres de confiance : « la gateway n'en épingle qu'une » face à deux ancres en chevauchement | population | incertaine | moyenne | non | nouvelle |
-| CT-27 | Redémarrage de `heliosd` après une bascule : Astra le planifie ou l'ordonne, ou rien ne le déclenche | contradiction logique | incertaine | moyenne | non | nouvelle |
-| CT-28 | Révocation : « retirer un accès se fait par `helios peer remove` » face aux objets de révocation signés d'Astra | conflit entre sources | apparente | moyenne | sans objet | nouvelle |
+| CT-26 | Ancres de confiance : « la gateway n'en épingle qu'une » face à deux ancres en chevauchement | population | incertaine | moyenne | non | antérieure |
+| CT-27 | Redémarrage de `heliosd` après une bascule : Astra le planifie ou l'ordonne, ou rien ne le déclenche | contradiction logique | incertaine | moyenne | non | antérieure |
+| CT-28 | Révocation : « retirer un accès se fait par `helios peer remove` » face aux objets de révocation signés d'Astra | conflit entre sources | apparente | moyenne | sans objet | antérieure |
 | CT-29 | État d'avancement du cycle des certificats : « partiellement implémenté », « implémenté », « ne doit pas être présenté comme implémenté » | conflit entre sources | apparente | faible | oui | antérieure |
 | CT-30 | PSK statique : « n'expire pas » face au retrait ferme à 24 h et 100 Gio non limité au mode | population | apparente | faible | sans objet | antérieure |
 | CT-31 | « N'obtiendrait jamais deux fois le même PSK » face au PSK statique installé à l'identique | population | apparente | faible | sans objet | antérieure |
@@ -148,7 +161,7 @@ Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage 
 | CT-37 | Statuts HTTP du `release` : « ne révèlent jamais l'état du slot » face à `204` et `500` | contradiction logique | incertaine | moyenne | non | antérieure |
 | CT-38 | « Trois codes seulement » face aux statuts HTTP du `release` | population | apparente | faible | sans objet | antérieure |
 | CT-39 | « Le timeout QUIC n'existe plus » face à l'idle timeout de 50 s et aux délais de phase | contradiction logique | apparente | moyenne | sans objet | antérieure |
-| CT-40 | Nombre de décisions de l'ADR renversées : « trois » (contrat) ou quatre (ADR) | valeur divergente | réelle | faible | oui | antérieure |
+| CT-40 | Nombre de décisions de l'ADR renversées : « trois » (contrat) ou quatre (ADR) | valeur divergente | incertaine | faible | oui | antérieure |
 | CT-41 | « Chacune dit ... ce qui la débloquerait » face aux limites connues qui ne le disent pas | contradiction logique | réelle | faible | non | antérieure |
 | CT-42 | « Le seul retrait de PSK que le client ne demande pas » face au tableau des causes de retrait | contradiction logique | réelle | faible | non | antérieure |
 | CT-43 | Causes de retrait du PSK « et seulement ceux-là » face au récit de §1, au rollback et à l'effacement local d'Orion | population | apparente | moyenne | sans objet | antérieure |
@@ -160,9 +173,13 @@ Fichiers : `conflicts.yaml` (les entrées, lisibles par machine, avec le triage 
 | CT-49 | « Tout le protocole passe en catégorie 5 » face au maintien de ML-DSA-65 pour les artefacts éditeur | population | apparente | faible | sans objet | antérieure |
 | CT-50 | « Aucun calendrier de sécurité dépendant de l'horloge » face aux contrôles d'horloge du corps | contradiction logique | apparente | faible | sans objet | antérieure |
 | CT-51 | Rollback sur ACK non livré : sémantique du corps v4 de l'ADR et point de non-retour du contrat | conflit entre sources | apparente | moyenne | oui | antérieure |
-| CT-52 | Horodatage « avant toute cryptographie » face aux contrôles d'entrée FIPS du rang 1 | ordre | apparente | faible | sans objet | antérieure |
+| CT-52 | Horodatage « avant toute cryptographie » face aux contrôles d'entrée FIPS du rang 1 | ordre | incertaine | faible | sans objet | antérieure |
 | CT-53 | Essai V1 : « seul essai bloquant » précédant l'écriture (ADR 6 août) ou levé (ADR 9 octobre, contrat) ; « tous obligatoires » | conflit entre sources | apparente | faible | oui | antérieure |
 | CT-54 | « Challenge, gateway et identités dans toutes les signatures » face au `release`, à la confirmation et au commit | population | apparente | moyenne | sans objet | antérieure |
+| CT-55 | Ordre de la révocation d'un pair : état `revoked` puis retrait (§11.1) ou retrait du plan de données puis découverte par le slot (préambule) | ordre | incertaine | moyenne | non | antérieure |
+| CT-56 | Code public d'un refus après installation du slot : `rejected` (§20.1), `internal` (§5.3) ou aucun code nommé | valeur divergente | incertaine | moyenne | non | antérieure |
+| CT-57 | Leaf gateway auto-signée : « la v5 refuse » (§3.4) face à l'auto-signature admise jusqu'à la bascule (ROTATION) | conflit entre sources | apparente | moyenne | non | nouvelle |
+| CT-58 | « Chaque pair porte un plancher » (§14) face à « un pair WireGuard ordinaire n'a aucun plancher » (amendement du 18 octobre) | population | apparente | faible | sans objet | nouvelle |
 
 ## 3. Entrées
 
@@ -172,7 +189,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Type** : valeur divergente · **Statut** : réelle · **Thème** : délais et seuils · **Poids pour la modélisation** : haute · **Origine** : AUD-01 README-11-15 §4 pt 1 ; Q-02 ; AUD-03 K-08 (VIE-07) (déjà signalée)
 
-**Justification du statut.** Le §11.4 prescrit trois négociations espacées de deux secondes après un échec suivant la pose locale, cas où la gateway a restauré son slot après installation et arme donc le repos de dix secondes (§4.5, §11.3). Une reprise à deux secondes tombe dans le repos et est « refusée par construction » (§12.5). Le §12.5 reconnaît lui-même que la valeur de deux secondes est celle que « cette section nommait à l'origine », mais elle subsiste en §11.4 et §11.5 renvoie à §11.4. Le contrat porte donc deux valeurs pour l'espacement des tentatives d'un même cas, et la première est incompatible avec une règle du contrat.
+**Justification du statut.** Le §11.4 prescrit trois négociations espacées de deux secondes après un échec suivant la pose locale, cas où la gateway a restauré son slot après installation et arme donc le repos de dix secondes (§4.5, §11.3). Une reprise à deux secondes tombe dans le repos et est « refusée par construction » (§12.5). Le §12.5 reconnaît lui-même que la valeur de deux secondes est celle que « cette section nommait à l'origine », mais elle subsiste en §11.4 et §11.5 renvoie à §11.4. Le contrat porte donc deux valeurs pour l'espacement des tentatives d'un même cas, et la première est incompatible avec une règle du contrat. Le §11.4 n'a pas été aligné sur le §12.5 : « cette section nommait à l'origine » (§12.5 l. 2158-2159) désigne le §12.5 lui-même, alors que les deux secondes figurent au §11.4 (l. 1660-1661).
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
@@ -258,7 +275,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-05 · « Aucun chiffre d'interruption ne doit être cité » face aux chiffres cités
 
-**Type** : contradiction logique · **Statut** : réelle · **Thème** : délais et seuils · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README-16-22 §4 pt 48 et pt 67 (déjà signalée)
+**Type** : contradiction logique · **Statut** : apparente · **Thème** : délais et seuils · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README-16-22 §4 pt 48 et pt 67 (déjà signalée)
 
 **Justification du statut.** Le §21 interdit de citer un chiffre d'interruption tant que V1 n'a pas été exécutée ; le §0 annonce une micro-coupure « nommée et bornée » ; le §12.3 cite « typiquement moins d'une seconde » et « environ une toutes les 11 minutes ». Les seuils d'acceptation (< 1 s) sont des critères, non des mesures, mais les deux citations précédentes sont des chiffres d'interruption énoncés par le contrat.
 
@@ -270,6 +287,8 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 | contrat v5 | C-00-31 | `NEGOCIATION-DE-CLE-V5.md` : 289-289 | « micro-coupure nommée et bornée » |
 
 **Préséance.** Aucune règle écrite.
+
+**Lecture qui dissout la tension.** Le §12.3 écrit lui-même (l. 2004-2006) que le raisonnement sur le renouvellement « n'est pas une mesure » et « reste conditionnel » : « typiquement moins d'une seconde » et « environ une toutes les 11 minutes » sont des attentes de conception présentées sous condition, alors que l'interdit du §21 vise la citation d'un chiffre comme résultat de mesure. La lecture est contestable, car l'interdit est écrit sans cette restriction.
 
 **Options d'arbitrage (non arbitrées).**
 
@@ -363,7 +382,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-10 · Reseed « toutes les 4096 générations » face à un intervalle d'au plus 2^20
 
-**Type** : valeur divergente · **Statut** : apparente · **Thème** : comportement sur erreur · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README §4 pt 8 ; README-16-22 §4 pt 54 (déjà signalée)
+**Type** : valeur divergente · **Statut** : apparente · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README §4 pt 8 ; README-16-22 §4 pt 54 (déjà signalée)
 
 **Justification du statut.** Le préambule décrit une implémentation qui reseed toutes les 4096 générations ; le §4.3 exige un intervalle configuré d'au plus 2^20 appels.
 
@@ -378,12 +397,12 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Options d'arbitrage (non arbitrées).**
 
-- **A.** 4096 satisfait « au plus 2^20 » : l'état d'implémentation est conforme à la borne ; aucun conflit à porter dans le modèle. Conséquences : obligations CLE-06 ; questions aucune ; lots RUST-07.
-- **B.** Retenir 2^20 comme paramètre normatif du modèle et 4096 comme observation d'implémentation à rapprocher par AUD-08. Conséquences : obligations CLE-06 ; questions aucune ; lots RUST-07.
+- **A.** 4096 satisfait « au plus 2^20 » : l'état d'implémentation est conforme à la borne ; aucun conflit à porter dans le modèle ; aucun lot n'a de travail supplémentaire. Conséquences : obligations CLE-06 ; questions aucune ; lots aucun.
+- **B.** Retenir 2^20 comme paramètre normatif du modèle et 4096 comme observation d'implémentation à rapprocher par AUD-08 : le contrat d'interface de l'aléa (IFC) porte alors 2^20 comme paramètre et la composition ML-KEM, HKDF, PSK une hypothèse de reseed. Conséquences : obligations CLE-06, CLE-04 ; questions aucune ; lots RUST-07, CMP-02.
 
 ### CT-11 · « Limite connue » de l'implémentation face aux exigences `must` du §4.3
 
-**Type** : contradiction logique · **Statut** : apparente · **Thème** : comportement sur erreur · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README §4 pt 8 ; README-16-22 §4 pt 55 (déjà signalée)
+**Type** : contradiction logique · **Statut** : apparente · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README §4 pt 8 ; README-16-22 §4 pt 55 (déjà signalée)
 
 **Justification du statut.** Le préambule déclare que la résistance à la prédiction par appel et le reseed avant chaque clé privée « restent une limite connue » ; le §4.3 les exige.
 
@@ -607,7 +626,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Type** : conflit entre sources · **Statut** : réelle · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-01 README-16-22 §4 pt 57 (déjà signalée)
 
-**Justification du statut.** L'amendement du 2026-10-27 écrit que « accepter » comprend l'admission du pair par l'API d'administration dans le tunnel (`admin: false`, plancher ML-KEM) ; l'amendement du 2026-10-23, le §15.2 et le diagramme décrivent l'admission par la ligne `heliosd peer add` imprimée par « Accepter une demande… ». Les deux mécanismes diffèrent par l'acteur (Orion par l'API, opérateur par la ligne imprimée), le canal et le moment, pour le même geste, et le §15.2 reprend le nom Orion « Accepter une demande… » de l'amendement du 27 octobre en gardant la ligne imprimée. `admin: false` n'existe que dans le préambule.
+**Justification du statut.** L'amendement du 2026-10-27 écrit que « accepter » comprend l'admission du pair par l'API d'administration dans le tunnel (`admin: false`, plancher ML-KEM) ; l'amendement du 2026-10-23, le §15.2 et le diagramme décrivent l'admission par la ligne `heliosd peer add` imprimée par « Accepter une demande… ». Les deux mécanismes diffèrent par l'acteur (Orion par l'API, opérateur par la ligne imprimée), le canal et le moment, pour le même geste, et le §15.2 reprend le nom Orion « Accepter une demande… » de l'amendement du 27 octobre en gardant la ligne imprimée. `admin: false` n'existe que dans le préambule. Lecture par branche examinée après revue (les deux amendements décrivent deux branches non fusionnées, `feat/f14-orion-seul-client` et `feat/v5-enrolement`, la seconde plus ancienne) : elle ne dissout pas la tension, car le corps §15.2 (l. 2512-2513), qui n'est pas un état de branche, reprend le vocabulaire de l'amendement du 27 octobre (« Accepter une demande… » dans Orion, « Astra › Enrôlement ») tout en gardant la ligne `heliosd peer add` imprimée, et le diagramme (l. 2419) place `heliosd peer add` ; la première lecture reste donc `réelle`, la lecture par branche est consignée.
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
@@ -626,9 +645,9 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-22 · Transition de rotation entre invitation et document : acceptée sans confirmation, ou refusée
 
-**Type** : conflit entre sources · **Statut** : réelle · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-01 README-16-22 §4 pt 58 ; AUD-03 K-14 (ENR-06) (déjà signalée)
+**Type** : conflit entre sources · **Statut** : incertaine · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-01 README-16-22 §4 pt 58 ; AUD-03 K-14 (ENR-06) (déjà signalée)
 
-**Justification du statut.** Le préambule dit que le point 4 du §15.3 est appliqué « strictement » : toute transition de rotation survenue entre l'invitation et le document est refusée et exige une nouvelle invitation. Le point 4 du §15.3 dit qu'une transition signée par la CA déjà épinglée et de génération consécutive est appliquée sans nouvelle confirmation. Les deux énoncés donnent des conditions d'acceptation opposées pour le même objet. Le préambule présente son contenu comme un choix d'implémentation « que ce texte ne fixait pas », alors que le corps le fixe.
+**Justification du statut.** Le préambule dit que le point 4 du §15.3 est appliqué « strictement » : toute transition de rotation survenue entre l'invitation et le document est refusée et exige une nouvelle invitation. Le point 4 du §15.3 dit qu'une transition signée par la CA déjà épinglée et de génération consécutive est appliquée sans nouvelle confirmation. Les deux énoncés donnent des conditions d'acceptation opposées pour le même objet. Le préambule présente son contenu comme un choix d'implémentation « que ce texte ne fixait pas » (l. 131), alors que le corps le fixe ; l'amendement peut se lire comme une implémentation plus stricte que la norme, qui admet sans confirmation une transition valide mais n'est pas tenue de le faire (le §15.3 dit « est appliquée », non « doit être appliquée »). Reclassée après revue : cette lecture existe, le texte ne la tranche pas.
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
@@ -638,6 +657,8 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 | catalogue | ENR-06 | `VERIFICATION-FORMELLE-NEGOCIATION-V5.md` : 242-242 | « Les changements de confiance suivent les transitions autorisées ou la confirmation hors bande prévue. » |
 
 **Préséance.** Aucune règle écrite.
+
+**Ce qui permettrait de trancher.** Le statut normatif d'un amendement d'implémentation du préambule face au corps (norme plus stricte permise ou conflit), dit par le contrat ou par le coordinateur ; le Rust (AUD-08) dit seulement ce que fait la branche.
 
 **Options d'arbitrage (non arbitrées).**
 
@@ -689,7 +710,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-25 · « Le JSON ne sert jamais de message signé » face à la signature du document `.orion` sur sa forme JCS
 
-**Type** : contradiction logique · **Statut** : apparente · **Thème** : comportement sur erreur · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README-11-15 §4 pt 30 (déjà signalée)
+**Type** : contradiction logique · **Statut** : apparente · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README-11-15 §4 pt 30 (déjà signalée)
 
 **Justification du statut.** Le §8 pose que les signatures ML-DSA utilisent une sérialisation binaire dédiée et que le JSON ne sert jamais de message signé ; le §15.3 signe le document `.orion` sur la forme JCS (RFC 8785) de l'objet JSON, précédée d'un domaine et d'une longueur binaires. La table des `ctx` du §8 inclut ce document.
 
@@ -710,7 +731,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-26 · Ancres de confiance : « la gateway n'en épingle qu'une » face à deux ancres en chevauchement
 
-**Type** : population · **Statut** : incertaine · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-01 README-16-22 §4 pt 26 ; AUD-07 (G-A15, N-A) pour la règle de rotation ; contraste avec le contrat : nouveau (nouvelle)
+**Type** : population · **Statut** : incertaine · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-01 README-16-22 §4 pt 26 ; AUD-07 (G-A15, N-A) pour la règle de rotation ; mise en regard du contrat et de ROTATION-CERTIFICATS.md (déjà signalée)
 
 **Justification du statut.** Le §18 écrit que la gateway n'épingle qu'une CA opérateur, mais prescrit à l'étape 7 de « retirer l'acceptation de l'ancienne CA », ce qui suppose deux CA acceptées entre les étapes 5 et 7. La spécification de rotation admet, pendant le chevauchement d'une rotation de `CA-PQ`, `current_ca` et `next_ca` comme seules ancres admises, et jusqu'à deux ancres `CA-TLS` clientes. Le nombre de CA acceptées par la gateway n'est pas le même d'un texte à l'autre, et la phase visée n'est pas nommée (migration v4 vers v5, ou rotation ordinaire).
 
@@ -732,7 +753,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-27 · Redémarrage de `heliosd` après une bascule : Astra le planifie ou l'ordonne, ou rien ne le déclenche
 
-**Type** : contradiction logique · **Statut** : incertaine · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-07 §7 E-17 (nature « contradiction ») ; liaison au contrat : nouvelle (nouvelle)
+**Type** : contradiction logique · **Statut** : incertaine · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-07 §7 E-17 (AUD-07 qualifie la tension de « contradiction » ; elle est rangée incertaine ici parce que la phrase « rien ne redémarre le démon » est une limite d'état d'implémentation, marque L, et « par décision » un arbitrage du §12.5) ; AUD-05 REN-18 (déjà signalée)
 
 **Justification du statut.** La spécification de rotation écrit qu'Astra planifie ce redémarrage et qu'elle peut l'ordonner et l'observer ; elle écrit aussi que rien ne redémarre le démon à la place de l'opérateur et que le redémarrage reste un geste opérateur par décision. Le contrat dit que la rotation exige `systemctl restart heliosd` sans nommer l'acteur et renvoie à ROTATION pour l'ordre. Les textes qualifiés d'« état de l'implémentation » (marque I d'AUD-07) et de décision (§12.5) s'opposent au texte normatif du §6.3 et au §15, sans règle de préséance.
 
@@ -750,12 +771,12 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Options d'arbitrage (non arbitrées).**
 
-- **A.** Le redémarrage est un événement exogène choisi par l'opérateur (non déterministe) ; Astra n'agit qu'en le notifiant ; les modèles de rotation laissent l'instant de redémarrage libre. Conséquences : obligations IDE-03, ETAT-07 ; questions Q-07 ; lots TAM-09, TLA-08, SPEC-INTERFACES.
-- **B.** Astra déclenche le redémarrage dans le cycle normal ; les modèles de rotation fixent l'instant d'activation et le redémarrage comme une action d'Astra. Conséquences : obligations IDE-03, ETAT-07 ; questions Q-07 ; lots TAM-09, TLA-08, SPEC-INTERFACES.
+- **A.** Le redémarrage est un événement exogène choisi par l'opérateur (non déterministe) ; Astra n'agit qu'en le notifiant ; les modèles de rotation laissent l'instant de redémarrage libre ; le redémarrage reste un événement exogène de TLA-07. Conséquences : obligations IDE-03, ETAT-07 ; questions Q-07 ; lots TAM-09, SPEC-INTERFACES.
+- **B.** Astra déclenche le redémarrage dans le cycle normal ; les modèles de rotation fixent l'instant d'activation et le redémarrage comme une action d'Astra : il vide alors tous les slots négociés (ETAT-08) à un instant que la rotation choisit, ce qui lie le calendrier de rotation à VIE-07 (renégociation après redémarrage). Conséquences : obligations IDE-03, ETAT-07, ETAT-08, VIE-07 ; questions Q-07, Q-02 ; lots TAM-09, TLA-07, TLA-08, SPEC-INTERFACES.
 
 ### CT-28 · Révocation : « retirer un accès se fait par `helios peer remove` » face aux objets de révocation signés d'Astra
 
-**Type** : conflit entre sources · **Statut** : apparente · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-03 L-07 et §3 (risque moyen de sur-revendication de C-17.3-07) ; AUD-07 E-06 ; mise en regard : nouvelle (nouvelle)
+**Type** : conflit entre sources · **Statut** : apparente · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-03 L-07 et §3 (risque moyen de sur-revendication de C-17.3-07) ; AUD-07 E-06 ; mise en regard du contrat, de l'ADR et de ROTATION-CERTIFICATS.md (déjà signalée)
 
 **Justification du statut.** Le contrat (§17.3) dit que le protocole ne révoque pas par CRL ni OCSP et que retirer un accès se fait par `helios peer remove` ; la spécification de rotation définit une révocation urgente par objet signé distribué (compteur, tombstones), et l'ADR note que la révocation de certificat n'est pas instantanée sans canal de fraîcheur.
 
@@ -763,11 +784,12 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 | --- | --- | --- | --- |
 | contrat v5 | C-17.3-07 | `NEGOCIATION-DE-CLE-V5.md` : 2721-2721 | « - Il ne révoque pas par CRL ni OCSP ; retirer un accès se fait par » |
 | ROTATION | R-REV-CLIENT2 | `ROTATION-CERTIFICATS.md` : 2971-2973 | « Pour un client, `peer remove` reste la révocation immédiate de référence. Le » |
+| ROTATION | n/a | `ROTATION-CERTIFICATS.md` : 473-473 | « la gateway, par `POST /api/peers/revoke`, après avoir vérifié que le nom » |
 | ADR-005 | A-AM1-70 | `ADR-005-NEGOCIATION-DE-CLE.md` : 1012-1012 | « - **La révocation de certificat n'est pas instantanée sans canal de fraîcheur » |
 
 **Préséance.** Sans objet.
 
-**Lecture qui dissout la tension.** La spécification de rotation dit elle-même que `peer remove` est la révocation immédiate de référence pour un client et que l'objet signé sert « surtout à distribuer et auditer » et ne doit jamais retarder le retrait de l'admission (l. 2971-2973). Le contrat écarte les listes de révocation, pas les objets signés d'identité ; les deux textes n'affirment pas le même objet.
+**Lecture qui dissout la tension.** La spécification de rotation dit elle-même que `peer remove` est la révocation immédiate de référence pour un client et que l'objet signé sert « surtout à distribuer et auditer » et ne doit jamais retarder le retrait de l'admission (l. 2971-2973). Le contrat écarte les listes de révocation, pas les objets signés d'identité ; les deux textes n'affirment pas le même objet. Le point de comparaison pertinent est le canal : ROTATION §0.11 (l. 473) retire l'admission par `POST /api/peers/revoke` depuis Orion, le contrat nomme `helios peer remove` (l. 2721-2722 ; préambule l. 161 : « API ou fichier »), et la table du §12.2 (l. 1826) ne nomme que la commande ; les deux désignent le même retrait d'admission, ce que ROTATION écrit pour l'API (« reste la révocation immédiate »).
 
 **Options d'arbitrage (non arbitrées).**
 
@@ -925,11 +947,12 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Type** : valeur divergente · **Statut** : réelle · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : haute · **Origine** : AUD-01 README §4 pt 3, 4, 5 ; README-11-15 §4 pt 17 ; README-16-22 §4 pt 36 (déjà signalée)
 
-**Justification du statut.** Le §5.3 réserve `protocol` à « trame, encodage ou version invalides », « avant toute authentification ». Le rang 1 de l'Étape 4 vérifie version, représentations canoniques et formes, avant la vérification de la signature (rang 9), et « tout échec » de l'Étape 4 produit un unique `rejected`. Le §4.2 dit qu'une entrée cryptographique non canonique est un refus `rejected`. Le §20.1 exige « exactement `rejected` » pour chaque cause de refus. Un message dont la version est invalide, reçu après mTLS et avant l'authentification applicative, est à la fois `protocol` (§5.3) et `rejected` (Étape 4, §20.1). L'expression « avant toute authentification » n'écarte pas le conflit : si elle vise l'authentification applicative, le rang 1 en relève ; si elle vise mTLS, la version (portée par des messages postérieurs à mTLS) ne peut jamais produire `protocol`.
+**Justification du statut.** Le §5.3 réserve `protocol` à « trame, encodage ou version invalides », « avant toute authentification ». Le rang 1 de l'Étape 4 vérifie version, représentations canoniques et formes, avant la vérification de la signature (rang 9), et « tout échec » de l'Étape 4 produit un unique `rejected`. Le §4.2 dit qu'une entrée cryptographique non canonique est un refus `rejected`. Le §20.1 exige « exactement `rejected` » pour chaque cause de refus. La contradiction est restreinte à la version et aux formes d'un message applicatif de la requête ; le §5.2 (l. 842-843) montre que `protocol` s'applique après mTLS (type de message historique), ce qui écarte la lecture « avant mTLS » pour ces cas. RN-07 (AUD-05) dit que la portée de « avant toute authentification » commande la lecture de cette entrée : l'argument en deux branches ci-dessous montre que la tension survit à chacune des deux lectures, donc la dépendance n'est pas décisive. Un message dont la version est invalide, reçu après mTLS et avant l'authentification applicative, est à la fois `protocol` (§5.3) et `rejected` (Étape 4, §20.1). L'expression « avant toute authentification » n'écarte pas le conflit : si elle vise l'authentification applicative, le rang 1 en relève ; si elle vise mTLS, la version (portée par des messages postérieurs à mTLS) ne peut jamais produire `protocol`.
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
 | contrat v5 | C-05.3-03 | `NEGOCIATION-DE-CLE-V5.md` : 856-856 | « \| `protocol` \| trame, encodage ou version invalides \| avant toute authentification \| » |
+| contrat v5 | C-05.2-07 | `NEGOCIATION-DE-CLE-V5.md` : 842-843 | « le §7.5. Le type QUIC historique `release` est une erreur `protocol`. » |
 | contrat v5 | C-13-34 | `NEGOCIATION-DE-CLE-V5.md` : 2251-2252 | « 1. version, représentations canoniques, formes, matériaux de mode, exclusivité » |
 | contrat v5 | C-13-51 | `NEGOCIATION-DE-CLE-V5.md` : 2271-2271 | « Tout échec produit un unique `rejected`, puis ferme la connexion et détruit le » |
 | contrat v5 | C-04.2-16 | `NEGOCIATION-DE-CLE-V5.md` : 627-627 | « entrée de la bonne longueur mais non canonique est un refus `rejected`, jamais » |
@@ -962,8 +985,8 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Options d'arbitrage (non arbitrées).**
 
-- **A.** L'observable `release` de l'appelant authentifié est l'ensemble {204, 400, 401, 403, 413, 415, 500} ; `500` est modélisé comme échec spontané du backend indépendant de l'état : l'uniformité 204 tient pour les cas atteignables sans panne. Conséquences : obligations OBS-02, VIE-04 ; questions Q-04 ; lots TAM-11, TLA-10, RUST-10.
-- **B.** `500` n'est atteignable que sur le chemin « retrait effectif » : OBS-02 est rapportée comme contredite dans le modèle sur cette observable, avec sa portée. Conséquences : obligations OBS-02, VIE-04 ; questions Q-04 ; lots TAM-11, TLA-10, RUST-10.
+- **A.** L'observable `release` de l'appelant authentifié est l'ensemble {204, 400, 401, 403, 413, 415, 500} ; `500` est modélisé comme échec spontané du backend indépendant de l'état : l'uniformité 204 tient pour les cas atteignables sans panne ; OBS-02 reste candidate à « établie sous hypothèses » (panne exclue). Conséquences : obligations OBS-02, VIE-04 ; questions Q-04 ; lots TLA-10, RUST-10.
+- **B.** `500` n'est atteignable que sur le chemin « retrait effectif » : OBS-02 est rapportée comme contredite dans le modèle sur cette observable, avec sa portée ; l'équivalence de traces du modèle d'observation (TAM-11) et la mesure de temps de rejet (EXP-10) doivent porter cette observable. Conséquences : obligations OBS-02, OBS-01, VIE-04 ; questions Q-04 ; lots TAM-11, TLA-10, EXP-10.
 
 ### CT-38 · « Trois codes seulement » face aux statuts HTTP du `release`
 
@@ -1008,9 +1031,9 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-40 · Nombre de décisions de l'ADR renversées : « trois » (contrat) ou quatre (ADR)
 
-**Type** : valeur divergente · **Statut** : réelle · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : faible · **Origine** : AUD-02 V-10 (déjà signalée)
+**Type** : valeur divergente · **Statut** : incertaine · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : faible · **Origine** : AUD-02 V-10 (déjà signalée)
 
-**Justification du statut.** Le contrat dit que trois changements renversent une décision de l'ADR-005 et en cite trois (fermeture de QUIC, niveau de signature, cache anti-rejeu). L'ADR dit que quatre décisions initiales renversent ou restreignent des choix acceptés, dont l'enrôlement (« Ce modèle est abandonné »), que la ligne 14 du tableau du contrat traite sans le compter. Sans effet sur un modèle.
+**Justification du statut.** Le contrat dit que trois changements renversent une décision de l'ADR-005 et en cite trois (fermeture de QUIC, niveau de signature, cache anti-rejeu). L'ADR dit que quatre décisions initiales renversent ou restreignent des choix acceptés, dont l'enrôlement (« Ce modèle est abandonné »), que la ligne 14 du tableau du contrat traite sans le compter. Sans effet sur un modèle. Reclassée après revue : l'ADR compte les décisions qui « renversent ou restreignent » et le contrat celles qui « renversent » ; ADR l. 868 dit pourtant que le modèle d'enrôlement est « abandonné », donc renversé, ce qui laisse le comptage du contrat court d'une unité sous cette lecture.
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
@@ -1020,10 +1043,12 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Préséance.** ADR l. 9-13 : le plus récent fait foi pour les décisions de l'ADR ; le comptage du contrat n'est pas une décision.
 
+**Ce qui permettrait de trancher.** Savoir si le « trois » du contrat compte les renversements de l'ADR ou les lignes de son propre tableau qui se disent renversantes ; sans effet sur une obligation.
+
 **Options d'arbitrage (non arbitrées).**
 
 - **A.** Retenir le comptage de l'ADR (quatre) ; le « trois » du contrat omet l'enrôlement ; aucune propriété ne dépend du nombre. Conséquences : obligations aucune ; questions aucune ; lots AUD-GATE.
-- **B.** Ne retenir aucun comptage : le modèle cite chaque décision par son sujet. Conséquences : obligations aucune ; questions aucune ; lots AUD-GATE.
+- **B.** Ne retenir aucun comptage : le modèle cite chaque décision par son sujet. Les deux options sont sans effet sur les obligations, les questions et les lots de modélisation ; elles ne diffèrent que par ce que le dossier final affirme. Conséquences : obligations aucune ; questions aucune ; lots AUD-GATE.
 
 ### CT-41 · « Chacune dit ... ce qui la débloquerait » face aux limites connues qui ne le disent pas
 
@@ -1089,7 +1114,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Type** : conflit entre sources · **Statut** : incertaine · **Thème** : modes ml_kem / static_psk · **Poids pour la modélisation** : moyenne · **Origine** : AUD-02 V-01 (déjà signalée)
 
-**Justification du statut.** Le corps v4 de l'ADR identifie le PSK statique par comparaison d'empreinte ; le contrat v5 remplace l'empreinte par un engagement HMAC lié à la transaction. L'amendement de l'ADR (6 août) confirme « les deux modes v5 choisis par le client » tels que décrits dans le corps, ce qui peut se lire comme confirmant le sujet « modes » seulement (règle R4 : pas de promotion d'un détail) ou le mécanisme. AUD-02 a laissé la question ouverte, avec ses deux lectures.
+**Justification du statut.** Le corps v4 de l'ADR identifie le PSK statique par comparaison d'empreinte ; le contrat v5 remplace l'empreinte par un engagement HMAC lié à la transaction. L'amendement de l'ADR (6 août) confirme « les deux modes v5 choisis par le client » tels que décrits dans le corps, ce qui peut se lire comme confirmant le sujet « modes » seulement (règle R4 : pas de promotion d'un détail) ou le mécanisme. AUD-02 a laissé la question ouverte, avec ses deux lectures. Ce statut diffère de celui de CT-45 pour une raison de texte : la phrase de l'ADR l. 953-954 (« les deux modes v5 choisis par le client et jamais substitués ») reprend l'intitulé du §1 du corps (l. 131, « Trois modes, choisis par le client, jamais substitués »), sous lequel se trouve la cellule `static_psk` (l. 136), donc le mécanisme « empreinte » est dans la section nommée ; la formule d'info de CT-45 est dans la section 3 (l. 200-222), avant la sous-section « Choix des paramètres » (l. 224) que l. 955-956 vise par « leur justification de paramètres ».
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
@@ -1110,7 +1135,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Type** : valeur divergente · **Statut** : apparente · **Thème** : modes ml_kem / static_psk · **Poids pour la modélisation** : moyenne · **Origine** : AUD-02 V-11 (point C-1 de la revue : à ranger comme écart v4 contre contrat) (déjà signalée)
 
-**Justification du statut.** Le corps v4 de l'ADR préfixe les deux clés WireGuard de leur longueur dans `info` ; le contrat les concatène sans préfixe (32 octets chacune) et préfixe les champs de longueur variable. La sortie HKDF diffère octet pour octet.
+**Justification du statut.** Le corps v4 de l'ADR préfixe les deux clés WireGuard de leur longueur dans `info` ; le contrat les concatène sans préfixe (32 octets chacune) et préfixe les champs de longueur variable. La sortie HKDF diffère octet pour octet. Ce statut diffère de celui de CT-44 pour une raison de texte : la formule d'`info` est dans la section 3 de l'ADR (l. 200-222), alors que l'amendement (l. 955-956) ne nomme que « ML-KEM-1024 et HKDF-SHA-512 avec leur justification de paramètres », c'est-à-dire la sous-section « Choix des paramètres » (l. 224 et suivantes), qui ne contient pas la formule ; contrairement à CT-44, aucun intitulé nommé par l. 953-954 ne couvre la formule.
 
 | Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
 | --- | --- | --- | --- |
@@ -1144,8 +1169,8 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 **Options d'arbitrage (non arbitrées).**
 
-- **A.** Le contrat décrit le protocole de négociation ; le DNS est une fonction du tunnel (ADR-001) : aucune propriété DNS n'est modélisée. Conséquences : obligations aucune ; questions aucune ; lots AUD-GATE.
-- **B.** Hors périmètre : le DNS n'est reliée à aucune obligation (AUD-03 17.3-10 : aucune obligation). Conséquences : obligations aucune ; questions aucune ; lots AUD-GATE.
+- **A.** Le contrat décrit le protocole de négociation ; le DNS est une fonction du tunnel (ADR-001) : aucune propriété DNS n'est modélisée. Option sans effet sur les obligations, les questions et les lots. Conséquences : obligations aucune ; questions aucune ; lots AUD-GATE.
+- **B.** Hors périmètre : le DNS n'est reliée à aucune obligation (AUD-03 17.3-10 : aucune obligation) ; seule la mention du dossier final change, sans effet sur les obligations ni les lots. Conséquences : obligations aucune ; questions aucune ; lots AUD-09.
 
 ### CT-47 · Détection d'un client disparu : « récupération à 300 s » (tableau 17.1) face à « rien du tout » sans keep-alive (§17.3, §21)
 
@@ -1253,7 +1278,7 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 
 ### CT-52 · Horodatage « avant toute cryptographie » face aux contrôles d'entrée FIPS du rang 1
 
-**Type** : ordre · **Statut** : apparente · **Thème** : ordre des opérations (pose, commit, rollback) · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README-16-22 §4 pt 22 ; AUD-03 K-18 (FRA-04) (déjà signalée)
+**Type** : ordre · **Statut** : incertaine · **Thème** : ordre des opérations (pose, commit, rollback) · **Poids pour la modélisation** : faible · **Origine** : AUD-01 README-16-22 §4 pt 22 ; AUD-03 K-18 (FRA-04) (déjà signalée)
 
 **Justification du statut.** Le §17.2 et l'ADR disent que l'horodatage écarte une requête retardée avant toute vérification cryptographique ; l'Étape 4 place les contrôles d'entrée FIPS 203 et FIPS 204 au rang 1, avant la fraîcheur de l'horodatage (rang 2).
 
@@ -1267,6 +1292,8 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 **Préséance.** Sans objet.
 
 **Lecture qui dissout la tension.** Le rang 1 vérifie des formes et des représentations canoniques (la validation d'entrée de FIPS 203/204 est un contrôle de forme sur des octets reçus, avant tout calcul de vérification) ; le « avant toute cryptographie » du rang 2 vise les opérations de vérification (signature, certificat, HKDF). Le §4.2 dit que « la longueur n'est jamais le seul contrôle d'une entrée cryptographique », donc ces contrôles appartiennent aux entrées et non aux opérations.
+
+**Ce qui permettrait de trancher.** Le contrat ou le coordinateur disant si les contrôles d'entrée FIPS 203/204 sont des « vérifications cryptographiques » au sens du §17.2 et de l'ADR (la lecture « contrôle de forme » proposée ici est elle-même la question) ; renvoi AUD-05 pour le vocabulaire.
 
 **Options d'arbitrage (non arbitrées).**
 
@@ -1317,6 +1344,99 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 - **A.** Lire la ligne du §0 comme un résumé : la liaison de la confirmation et du commit à la gateway et aux identités passe par le `transaction_id` et le challenge signés dans la requête et la réponse ; le `release` lie les deux clés WireGuard. Conséquences : obligations AUT-01, AUT-02, FRA-03 ; questions aucune ; lots TAM-04, RUST-01.
 - **B.** Modéliser exactement les champs de chaque message signé (§8) et ne rien déduire de la ligne du §0. Conséquences : obligations AUT-01, AUT-02, FRA-03, FIL-02 ; questions aucune ; lots TAM-04, RUST-01.
 
+### CT-55 · Ordre de la révocation d'un pair : état `revoked` puis retrait (§11.1) ou retrait du plan de données puis découverte par le slot (préambule)
+
+**Type** : ordre · **Statut** : incertaine · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : AUD-06 §8 (renvoi vers AUD-04) ; AUD-08 D-17 (ordre non démontrable, cité par AUD-06) (déjà signalée)
+
+**Justification du statut.** La priorité 1 du §11.1 écrit que `peer remove` incrémente la génération, passe en `revoked`, détruit candidat et précédent, puis retire le pair. L'amendement du 2026-10-19 écrit que le retrait arrive comme un nouveau `network.toml` : l'orchestrateur retire d'abord le pair du plan de données et refuse toute pose de PSK, puis le slot l'apprend sous son verrou à la prochaine section qui agit sur lui ou au balayage de 10 s. Les deux ordres entre retrait du plan de données et passage en `revoked` diffèrent. Elles peuvent se concilier si la priorité 1 décrit la séquence interne du slot une fois qu'il a connaissance du retrait, et si « retire le pair » désigne la suppression de l'entrée du pair après coup ; le texte ne le dit pas, et ETAT-07 demande de vérifier le retrait effectif du plan de données.
+
+| Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
+| --- | --- | --- | --- |
+| contrat v5 | C-11.1-34 | `NEGOCIATION-DE-CLE-V5.md` : 1563-1564 | « 1. `peer remove` incrémente la génération, passe en `revoked`, détruit candidat » |
+| contrat v5 | C-11.1-34 | `NEGOCIATION-DE-CLE-V5.md` : 1564-1564 | « et précédent, puis retire le pair. Aucun rollback antérieur ne peut le » |
+| contrat v5 | C-P-100 | `NEGOCIATION-DE-CLE-V5.md` : 162-162 | « > nouveau `network.toml` : l'orchestrateur retire le pair du plan de données et » |
+| contrat v5 | C-P-101 | `NEGOCIATION-DE-CLE-V5.md` : 163-163 | « > refuse dès lors toute pose de PSK pour lui. Le slot l'apprend sous le verrou » |
+| catalogue | ETAT-07 | `VERIFICATION-FORMELLE-NEGOCIATION-V5.md` : 286-286 | « Vérifier le retrait effectif du plan de données lorsque la révocation aboutit. » |
+
+**Préséance.** Aucune règle écrite entre le préambule et le corps du contrat.
+
+**Ce qui permettrait de trancher.** Une phrase du contrat disant quel composant exécute la priorité 1 et à quel moment le plan de données est vidé, ou la lecture de l'orchestrateur et du sérialiseur (AUD-08, D-17).
+
+**Options d'arbitrage (non arbitrées).**
+
+- **A.** Deux niveaux : le retrait du plan de données par l'orchestrateur précède, le passage en `revoked` du slot suit à la prochaine transition ; la séquence de la priorité 1 est interne au slot. Le modèle porte un intervalle où le pair est retiré du plan de données et le slot pas encore `revoked`. Conséquences : obligations ETAT-07, ETAT-01, VIE-04 ; questions Q-07, Q-08 ; lots TLA-08, TLA-01, RUST-03.
+- **B.** Un seul événement atomique de révocation pour le slot et le plan de données dans l'ordre de la priorité 1 (état puis retrait) : l'intervalle du préambule est un état d'implémentation (AUD-08 D-17). Conséquences : obligations ETAT-07, ETAT-01 ; questions Q-07 ; lots TLA-08, RUST-03, TAM-09.
+- **C.** Ordre non contraint dans le modèle : seule la propriété finale (aucun retour du pair, aucun PSK orphelin) est vérifiée, avec l'ordre laissé en exploration. Conséquences : obligations ETAT-07 ; questions Q-07 ; lots TLA-08.
+
+### CT-56 · Code public d'un refus après installation du slot : `rejected` (§20.1), `internal` (§5.3) ou aucun code nommé
+
+**Type** : valeur divergente · **Statut** : incertaine · **Thème** : comportement sur erreur et codes de rejet · **Poids pour la modélisation** : moyenne · **Origine** : AUD-01 README §4 pt 5 ; AUD-05 REN-04 ; revue B09 P1-1 (déjà signalée)
+
+**Justification du statut.** Le §5.3 donne `rejected` pour « tout refus avant installation du slot » et `internal` pour un échec « à l'installation du slot ou après ». Le §11.3 liste des causes de refus qui surviennent après la pose du candidat (étape 6) : transaction ou challenge invalide, signature de confirmation, absence de nouveau handshake. Le §20.1 exige que « chaque cause de refus » produise exactement `rejected`. Pour un refus de la confirmation après installation, le §5.3 dit `internal` ou ne dit rien (le refus n'est pas une « erreur de pose ») et le §20.1 dit `rejected`. Les dépassements de limite du §4.5 n'ont aucun code nommé. Le conflit disparaît si « refus » du §20.1 vise les refus de la requête avant installation ; le texte ne le dit pas. Entrée ajoutée après la revue (le point B03-05 était rattaché à tort à CT-36).
+
+| Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
+| --- | --- | --- | --- |
+| contrat v5 | C-05.3-04 | `NEGOCIATION-DE-CLE-V5.md` : 857-857 | « \| `rejected` \| demande refusée \| tout refus **avant** installation du slot \| » |
+| contrat v5 | C-05.3-05 | `NEGOCIATION-DE-CLE-V5.md` : 858-858 | « \| `internal` \| échec après authentification \| à l'installation du slot ou après \| » |
+| contrat v5 | C-11.3-07 | `NEGOCIATION-DE-CLE-V5.md` : 1642-1642 | « - la transaction ou le challenge est invalide ; » |
+| contrat v5 | C-13-67 | `NEGOCIATION-DE-CLE-V5.md` : 2295-2296 | « Une erreur de pose refuse la négociation avec `internal` et ne produit aucune » |
+| contrat v5 | C-20.1-39 | `NEGOCIATION-DE-CLE-V5.md` : 2892-2893 | « - uniformité des codes d'erreur : chaque cause de refus produit exactement » |
+
+**Préséance.** Aucune règle écrite.
+
+**Ce qui permettrait de trancher.** Une phrase du contrat donnant le code d'un refus de la confirmation après installation, ou la définition de « refus » en §20.1 ; la liste des codes des dépassements de limite relève d'AUD-06 (RN-19).
+
+**Options d'arbitrage (non arbitrées).**
+
+- **A.** `rejected` couvre tout refus d'un message authentifié, quel que soit le moment, et `internal` seulement l'erreur de pose ou d'écriture du plan de données ; la colonne « quand » du §5.3 est lue comme une indication non exclusive. Conséquences : obligations OBS-01, OBS-02, ETAT-05 ; questions Q-04 ; lots TAM-11, RUST-10, TLA-05.
+- **B.** `internal` pour tout refus postérieur à l'installation, le test du §20.1 ne visant que les refus avant installation ; `internal` devient alors observable par un pair admis qui échoue sa confirmation, donc par un client à confirmation fausse (OBS-01 à reformuler pour ce cas). Conséquences : obligations OBS-01, ETAT-05, FIL-01 ; questions Q-04 ; lots TAM-11, TAM-07, EXP-10.
+- **C.** Laisser la frontière ouverte : les observables de refus après installation sont l'ensemble {rejected, internal, fermeture sans code} et OBS-01 est rapportée conditionnelle à ce choix. Conséquences : obligations OBS-01, OBS-02 ; questions Q-04 ; lots TAM-11, EXP-10.
+
+### CT-57 · Leaf gateway auto-signée : « la v5 refuse » (§3.4) face à l'auto-signature admise jusqu'à la bascule (ROTATION)
+
+**Type** : conflit entre sources · **Statut** : apparente · **Thème** : admission et révocation · **Poids pour la modélisation** : moyenne · **Origine** : nouvelle (relevée par la revue B09, contradiction manquante M-2) (nouvelle)
+
+**Justification du statut.** Le contrat §3.4 écrit sans condition que la v5 refuse une leaf gateway auto-signée. ROTATION §0.2 écrit que l'auto-signature actuelle n'est admise que jusqu'à la bascule de §13, et §13.1 que le lecteur historique exige encore une leaf auto-signée sans registre. Le §15.4 du contrat place le refus à la création du registre d'époque 1.
+
+| Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
+| --- | --- | --- | --- |
+| contrat v5 | C-03.4-18 | `NEGOCIATION-DE-CLE-V5.md` : 511-512 | « signée ; elle ne reçoit jamais la clé privée de CA. La v5 refuse une leaf » |
+| contrat v5 | C-15.4-11 | `NEGOCIATION-DE-CLE-V5.md` : 2611-2612 | « auto-signée avant de créer le registre d'époque 1. Aucune clé privée ne revient » |
+| ROTATION | n/a | `ROTATION-CERTIFICATS.md` : 54-54 | « \| certificat PQ gateway \| émis par `CA-PQ` dans l'état cible ; l'auto-signature actuelle n'est admise que jusqu'à la bascule de §13 \| » |
+| ROTATION | n/a | `ROTATION-CERTIFICATS.md` : 4017-4017 | « lecteur historique exige encore une leaf auto-signée ; une leaf `CA-PQ` » |
+| catalogue | ENR-08 | `VERIFICATION-FORMELLE-NEGOCIATION-V5.md` : 244-244 | « L'initialisation du domaine vérifie la leaf sous l'ancre et refuse une leaf auto-signée. » |
+
+**Préséance.** Aucune règle écrite entre le contrat et ROTATION ; ROTATION se déclare spécification du cycle de vie auquel le contrat renvoie (§3.4).
+
+**Lecture qui dissout la tension.** La phrase du §3.4 décrit l'état cible de la v5 (leaf émise par `CA-PQ`) ; le contrat place lui-même le refus au moment de créer le registre d'époque 1 (§15.4) et ROTATION §0.2 qualifie l'auto-signature d'état « actuel » admis seulement jusqu'à la bascule de §13. Les deux textes concordent sur l'état cible et sur la transition.
+
+**Options d'arbitrage (non arbitrées).**
+
+- **A.** Lire §3.4 comme l'état cible et ROTATION §13 comme la transition : le modèle ne porte que la création d'un domaine neuf, où la leaf auto-signée est refusée (ENR-08 établie sur ce périmètre). Conséquences : obligations ENR-08, IDE-01, IDE-04 ; questions Q-07 ; lots TAM-01, TAM-02, TLA-06.
+- **B.** Modéliser aussi la migration d'un parc existant où une leaf auto-signée reste admise avant la bascule ; ENR-08 est alors conditionnelle à l'état « registre créé ». Conséquences : obligations ENR-08, IDE-04 ; questions Q-07 ; lots TAM-01, TAM-02, RUST-09.
+
+### CT-58 · « Chaque pair porte un plancher » (§14) face à « un pair WireGuard ordinaire n'a aucun plancher » (amendement du 18 octobre)
+
+**Type** : population · **Statut** : apparente · **Thème** : modes ml_kem / static_psk · **Poids pour la modélisation** : faible · **Origine** : nouvelle (relevée par la revue B09, contradiction manquante M-3) (nouvelle)
+
+**Justification du statut.** Le §14 et l'ADR attribuent un plancher à chaque pair (Helios) ; l'amendement du 18 octobre dit qu'un pair WireGuard ordinaire n'a aucun plancher et qu'un pair qui négocie doit en avoir un.
+
+| Source | Clause ou réf. | Fichier : lignes (SHA fced071d) | Citation |
+| --- | --- | --- | --- |
+| contrat v5 | C-14-03 | `NEGOCIATION-DE-CLE-V5.md` : 2352-2352 | « Chaque pair porte `minimum_key_negotiation_mode`. La gateway refuse une requête » |
+| contrat v5 | C-P-111 | `NEGOCIATION-DE-CLE-V5.md` : 182-182 | « > plancher (`minimum_key_negotiation_mode` absent de `network.toml`) et ne » |
+| ADR-005 | A-V4-83 | `ADR-005-NEGOCIATION-DE-CLE.md` : 466-467 | « Helios et chaque profil Orion portent un `minimum_key_negotiation_mode`. » |
+| catalogue | ETAT-09 | `VERIFICATION-FORMELLE-NEGOCIATION-V5.md` : 288-288 | « Les deux côtés refusent la baisse réseau du mode. » |
+
+**Préséance.** Sans objet : la lecture ci-dessous suffit ; l'ADR écrit « chaque pair Helios ».
+
+**Lecture qui dissout la tension.** L'ADR l. 466-467 dit « chaque pair Helios » et le §14 est la section « Plancher anti-downgrade » du protocole de négociation ; l'amendement du 18 octobre précise que le pair qui négocie doit avoir un plancher (l. 183) : la population de « chaque pair » est celle des pairs qui négocient.
+
+**Options d'arbitrage (non arbitrées).**
+
+- **A.** « Chaque pair » = chaque pair qui négocie (pair Helios) ; un pair sans plancher n'entre dans aucun modèle de négociation (hors ETAT-09). Conséquences : obligations ETAT-09, ETAT-04 ; questions aucune ; lots TLA-06, TAM-02.
+- **B.** Modéliser un pair sans plancher (absent) comme population distincte exclue de la négociation, et vérifier qu'aucune négociation ne s'y adresse. Conséquences : obligations ETAT-09, FIL-01 ; questions Q-08 ; lots TLA-06, TAM-02.
+
 ## 4. Renvois vers AUD-05 et AUD-06
 
 Éléments rencontrés qui relèvent d'une ambiguïté (AUD-05) ou d'une exigence implicite (AUD-06), non traités ici. Chaque renvoi cite la clause d'index la plus proche ; le §5 renvoie en outre, point par point, ceux des 138 points qui n'ont pas de ligne ici.
@@ -1324,12 +1444,12 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 | Id | Cible | Clause | Élément |
 | --- | --- | --- | --- |
 | RN-01 | AUD-05 | C-12.2-19 | Ordre démontage de l'adaptateur et zéroïsation locale non établi par un « puis » univoque (voir CT-16). |
-| RN-02 | AUD-05 | C-11-03 | « Après son émission » : signature, envoi ou fin d'écriture du flux ? Une seule phrase, plusieurs lectures (README-11-15 §4 pt 37). |
+| RN-02 | AUD-05 | C-11-03 | « Après son émission » : signature, envoi ou fin d'écriture du flux ? Une seule phrase, plusieurs lectures (README-11-15 §4 pt 37 ; AUD-05 AMB-25). |
 | RN-03 | AUD-05 | C-12.2-44 | « Valide » (deux PSK valides) non défini (voir CT-17). |
 | RN-04 | AUD-05 | C-11.5-11 | « Épuise le délai » et « quelques secondes » : le délai attendu n'est pas nommé (README-11-15 §4 pt 3). |
-| RN-05 | AUD-05 | C-11.2-15 | « Séquence monotone » : valeur brute mémorisée contre séquence strictement supérieure ; « nouvelle valeur » = différente ou supérieure (README-11-15 §4 pt 7 ; AUD-03 K-05, L-03). |
-| RN-06 | AUD-05 | C-12.3-33 | « Tunnel censé être monté » et « chemin sain » non définis. |
-| RN-07 | AUD-05 | C-05.3-03 | Portée de « avant toute authentification » (mTLS ou authentification applicative) : commande la lecture de CT-36. |
+| RN-05 | AUD-05 | C-11.2-15 | « Séquence monotone » : valeur brute mémorisée contre séquence strictement supérieure ; « nouvelle valeur » = différente ou supérieure (README-11-15 §4 pt 7 ; AUD-03 K-05, L-03 ; AUD-05 AMB-01). |
+| RN-06 | AUD-05 | C-12.3-33 | « Tunnel censé être monté » et « chemin sain » non définis (AUD-05 AMB-09). |
+| RN-07 | AUD-05 | C-05.3-03 | Portée de « avant toute authentification » (mTLS ou authentification applicative) : voir CT-36, dont la tension survit aux deux lectures. |
 | RN-08 | AUD-05 | C-03.4-20 | « Leaf gateway » (TLS, PQ ou paire) et « génération » (quatre sens) : AUD-07 E-03, E-08, E-09. |
 | RN-09 | AUD-05 | C-04.5-05 | Fenêtre de 60 s glissante ou fixe ; clé de comptage IPv6 /64 (README §4 pt 11). |
 | RN-10 | AUD-05 | C-07.5-15 | « VIP /32 » (§7.5) et « /32 IPv4 ou /128 IPv6 » (§7.6, C-07.6-07) : même population ou non (README §4 pt 20). |
@@ -1337,14 +1457,11 @@ Chaque énoncé est donné avec sa clause d'index AUD-01 (contrat), ou sa décis
 | RN-12 | AUD-05 | C-19-01 | « Calendrier de sécurité » (voir CT-50). |
 | RN-13 | AUD-05 | C-21-64 | « Le §12.5 » désigne ROTATION-CERTIFICATS.md et non le §12.5 de ce contrat (README-16-22 §4 pt 50). |
 | RN-14 | AUD-05 | C-07.5-05 | Port `:8080` du `release` et adresse issue de `heliosd_url` ; référence de l'horloge de la dérive de ±30 s (README §4 pt 31, 32). |
-| RN-20 | AUD-06 | C-04.1-18 | Code public (ou absence) d'un second flux et d'un second `challenge_request` : fermeture sans code nommé (README §4 pt 4). |
-| RN-21 | AUD-06 | C-09.1-03 | Comportement d'un PSK statique mal formé à la relecture à chaud : non dit (README §4 pt 15). |
-| RN-22 | AUD-06 | C-04.3-30 | Rejet des valeurs nulles écrit pour `transaction_id` seulement (C-07.1-04), pas pour `client_nonce` ni `gateway_nonce` (README §4 pt 25). |
-| RN-23 | AUD-06 | C-12.5-24 | Code de refus, comptage de la tentative refusée et effet sur le budget d'une reprise tombée dans le repos : non dits (voir CT-01). |
-| RN-24 | AUD-06 | C-11.1-03 | Code d'erreur et effet d'une génération épuisée : « erreur ferme » sans code (README-11-15 §4 pt 12 ; voir CT-18). |
-| RN-25 | AUD-06 | C-14-23 | Plancher d'un pair `static_psk` : non dit (README-16-22 §4 pt 33 ; voir CT-19). |
-| RN-26 | AUD-06 | C-15.4-03 | Comportement sans TPM de `init-key-negotiation` : non dit (README-11-15 §4 pt 32). |
-| RN-27 | AUD-06 | C-12.1-19 | Keep-alive posé par la gateway : aucune obligation ne le porte (AUD-03 §6, lacune 1). |
+| RN-15 | AUD-06 | C-09.1-03 | Comportement d'un PSK statique mal formé à la relecture à chaud : non dit (README §4 pt 15 ; AUD-06 IMP-21, retenu). |
+| RN-16 | AUD-06 | C-12.5-24 | Comptage de la tentative refusée dans le repos et effet sur le budget : non dits (voir CT-01 ; AUD-06 IMP-25, retenu). |
+| RN-17 | AUD-06 | C-15.4-03 | Comportement sans TPM de `init-key-negotiation` : non dit (README-11-15 §4 pt 32 ; AUD-06 IMP-27, retenu). |
+| RN-18 | AUD-06 | C-12.1-19 | Keep-alive posé par la gateway : aucune obligation ne le porte (AUD-03 §6, lacune 1 ; AUD-06 IMP-06, fusionné). |
+| RN-19 | AUD-06 | C-04.5-05 | Code public d'un dépassement de limite du §4.5 (budget par adresse, par identité, plafond global) : non nommé (README §4 pt 5 ; ajouté après la revue B09). |
 
 ## 5. Triage des 138 points des README d'AUD-01
 
@@ -1355,8 +1472,8 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B03-01 | contradiction | CT-06 | - |
 | B03-02 | renvoi AUD-05 | - | Canonicité des tableaux d'entiers JSON non énoncée : lacune de précision, pas deux énoncés opposés. |
 | B03-03 | contradiction | CT-36 | - |
-| B03-04 | contradiction | CT-36, RN-20 | - |
-| B03-05 | contradiction | CT-36 | - |
+| B03-04 | contradiction | CT-36 | Code d'un second flux ou d'un second `challenge_request` : AUD-06 le juge non nécessaire (DIS-01). |
+| B03-05 | contradiction | CT-56, RN-19 | Périmètre de `rejected` face à `internal` (CT-56) ; code des dépassements de limite : RN-19. |
 | B03-06 | renvoi AUD-05 | - | Portée de « indistinguable par le code ou la forme » non définie (le contrat nie lui-même le temps constant). |
 | B03-07 | contradiction | CT-37, CT-38 | - |
 | B03-08 | contradiction | CT-10, CT-11 | - |
@@ -1366,19 +1483,19 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B03-12 | renvoi AUD-05 | - | Taille de trame : en-tête de 4 octets inclus ou non selon l'endroit ; les chiffres (65536, 196620 = 3 x (4 + 65536)) concordent si « trame » = charge utile. |
 | B03-13 | contradiction | CT-31 | - |
 | B03-14 | renvoi AUD-05 | - | PSK statiques multiples (« pour chacun ») : pluriel de §9.1 contre singulier ailleurs, sans énoncé opposé. |
-| B03-15 | renvoi AUD-06 | RN-21 | Relecture à chaud d'un PSK statique mal formé : non dite. |
+| B03-15 | renvoi AUD-06 | RN-15 | Relecture à chaud d'un PSK statique mal formé : non dite. |
 | B03-16 | renvoi AUD-05 | - | Unité de `not_before_unix`/`not_after_unix` et dérive appliquée à la validité du certificat : non dites. |
 | B03-17 | renvoi AUD-05 | - | Valeurs de `role:u8` et `mode:u8` non reliées explicitement. |
-| B03-18 | écartée | CT-54 | Faits relevés par l'index (liaisons des signatures), non commentés par le contrat ; aucune tension entre deux énoncés. |
+| B03-18 | contradiction | CT-54 | Faits relevés par l'index sur les liaisons des signatures ; ils fondent CT-54 ; AUD-05 les retient (AMB-81). |
 | B03-19 | renvoi AUD-05 | - | « Clé WireGuard valide » non défini en §7.1. |
 | B03-20 | renvoi AUD-05 | RN-10 | « VIP /32 » (§7.5) et « /32 IPv4 ou /128 IPv6 » (§7.6) : même population ou non. |
 | B03-21 | contradiction | CT-02 | - |
 | B03-22 | écartée | - | Seuils 150, 300, 180, 120 s cohérents entre eux (voir README-11-15 §4 pt 34) ; les valeurs 120 et 180 s sont celles de WireGuard. |
-| B03-23 | renvoi AUD-06 | - | Attente d'Orion sur le `release` de deux secondes absente du tableau 4.5 ; même valeur répétée sans écart. |
+| B03-23 | écartée | - | Valeur de deux secondes répétée sans écart ; AUD-06 écarte (DIS-05, écrit au §7.5 et au §12.2). |
 | B03-24 | contradiction | CT-07 | « Gio » non défini : voir RN-11 ; 24 h répété sans écart. |
-| B03-25 | renvoi AUD-06 | RN-22 | Rejet des valeurs nulles : écrit pour `transaction_id` seulement. |
+| B03-25 | écartée | - | Écrit : le §4.3 (l. 698) refuse tout identifiant, nonce ou challenge entièrement nul à la réception ; la prémisse de la première version (écrit pour `transaction_id` seulement) était inexacte ; AUD-06 DIS-02. |
 | B03-26 | écartée | - | Règles du challenge cohérentes entre §4.5, §5.3 et §6.1 (relevé de l'index lui-même). |
-| B03-27 | renvoi AUD-06 | - | Profil `classic` ambigu : ni le moment ni le code du refus ne sont donnés. |
+| B03-27 | écartée | - | Couvert par FIL-01 (rejet des modes incompatibles avant mutation) ; le code relève de CT-36 et d'AUD-05 ; AUD-06 écarte (DIS-06). |
 | B03-28 | écartée | - | Résolu par README-11-15 §4 pt 30 : les `ctx` d'enrôlement sont ceux de §8. |
 | B03-29 | contradiction | CT-26 | Renvoi à ROTATION-CERTIFICATS.md, lu pour CT-26. |
 | B03-30 | renvoi AUD-05 | - | Portée de « élimination du rejeu authentifié » non définie (§2.1 contre §6.2) ; aucun énoncé n'en nie un autre. |
@@ -1392,7 +1509,7 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B04a-06 | contradiction | CT-08 | - |
 | B04a-07 | renvoi AUD-05 | RN-05 | Séquence monotone, valeur brute mémorisée contre séquence stricte (AUD-03 K-05). |
 | B04a-08 | contradiction | CT-12, CT-15 | - |
-| B04a-09 | écartée | - | Acteur de la fermeture QUIC : la gateway ferme après la fin d'écriture (§11.2 étape 8), Orion ferme explicitement (§12.1) ; aucune phrase n'exclut l'un des deux. |
+| B04a-09 | renvoi AUD-05 | - | L'acteur de l'étape 8 du §11.2 n'est pas nommé (l. 1599) alors que le §12.1 nomme Orion (l. 1745) ; AUD-05 la retient (AMB-35). |
 | B04a-10 | contradiction | CT-39 | - |
 | B04a-11 | contradiction | CT-14 | - |
 | B04a-12 | contradiction | CT-18 | - |
@@ -1415,7 +1532,7 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B04a-29 | contradiction | CT-23 | Acteur du refus d'un secret X25519 nul : AUD-05. |
 | B04a-30 | contradiction | CT-25 | - |
 | B04a-31 | contradiction | CT-22, CT-26 | - |
-| B04a-32 | renvoi AUD-06 | RN-26 | Comportement sans TPM de `init-key-negotiation` non dit. |
+| B04a-32 | renvoi AUD-06 | RN-17 | Comportement sans TPM de `init-key-negotiation` non dit. |
 | B04a-33 | contradiction | CT-19 | - |
 | B04a-34 | écartée | - | Reprise de points de B03, résolus aux points renvoyés. |
 | B04a-35 | renvoi AUD-06 | - | L'enrôlement génère des clés sans énoncer d'exigence d'aléa : exigence non écrite. |
@@ -1430,7 +1547,7 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B04b-06 | renvoi AUD-05 | - | « Matériel de mode » non défini ; engagement ou matériel de mode est-il un secret. |
 | B04b-07 | contradiction | CT-37, CT-38 | - |
 | B04b-08 | contradiction | CT-06 | - |
-| B04b-09 | renvoi AUD-06 | - | La propriété 17.1-11 repose sur une condition de génération que le code ne vérifie pas. |
+| B04b-09 | écartée | - | Condition de génération du PSK statique portée par HYP-19 ; le contrat dit que l'exigence est portée par l'outillage (§9.1) ; AUD-06 écarte (DIS-07). |
 | B04b-10 | écartée | - | Seule la corrélation est revendiquée ; la compromission du secret est dite ailleurs (C-09.1-14) sans énoncé opposé. |
 | B04b-11 | contradiction | CT-20 | - |
 | B04b-12 | renvoi AUD-05 | - | Portée du « rejeu authentifié » (redémarrage, autre gateway) non définie. |
@@ -1442,16 +1559,16 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B04b-18 | renvoi AUD-05 | CT-14 | Ligne 17.1-27 : « persistants » nuancé par C-14-12 et C-14-11 ; voir CT-14. |
 | B04b-19 | renvoi AUD-06 | - | DPAPI non décrit comme mécanisme v5 dans §1 à §15. |
 | B04b-20 | renvoi AUD-05 | - | 17.1-30 : « atomique » sans le mot dans le corps. |
-| B04b-21 | renvoi AUD-05 | - | Seize lignes en gras de §17.1 : lesquelles absentes, lesquelles partielles en v4. |
+| B04b-21 | écartée | - | Limite de lecture (la v4 n'est pas dans le périmètre) ; sans lecture alternative modélisable ; AUD-05 écarte (IDX-C-21). |
 | B04b-22 | contradiction | CT-52 | - |
 | B04b-23 | renvoi AUD-05 | RN-14 | Message interne qui nomme l'horloge : horloge du poste ou de la gateway. |
 | B04b-24 | écartée | - | « Cinq minutes » approximatif pour 300 s plus une période d'observation ; aucun énoncé opposé. |
 | B04b-25 | écartée | - | Le préambule cite `peer remove` « API ou fichier » comme chemins d'arrivée ; aucune tension avec §17.3. |
 | B04b-26 | contradiction | CT-26 | - |
-| B04b-27 | renvoi AUD-05 | - | Fenêtre d'indisponibilité : « chaque poste » et « dernier profil » ne mesurent pas la même durée. |
-| B04b-28 | renvoi AUD-06 | - | Options `--staging-dir`, `promote-key-negotiation` absentes de §15.4 ; ordre de la promotion non écrit. |
+| B04b-27 | écartée | - | La durée d'indisponibilité de la migration n'est un observable d'aucun modèle ; AUD-05 écarte (IDX-C-27). |
+| B04b-28 | écartée | - | Procédure d'exploitation relevant de la spécification de rotation ; AUD-05 et AUD-06 écartent (DIS-08). |
 | B04b-29 | contradiction | CT-50 | « Calendrier » : RN-12. |
-| B04b-30 | écartée | - | Même valeur `0` dans des conteneurs différents (message filaire refusé, manifeste de coffre lu comme `ml_kem`) ; renvoi AUD-05. |
+| B04b-30 | renvoi AUD-05 | - | Même valeur `0` dans deux conteneurs (message filaire refusé, `mode_id` de coffre lu comme `ml_kem`) ; AUD-05 AMB-62. |
 | B04b-31 | renvoi AUD-06 | - | Historique d'un profil « porte ou a porté » : lieu, moment et code d'erreur non dits. |
 | B04b-32 | renvoi AUD-05 | - | « Empreintes v2 » non défini ; `helios peer list` face au registre de l'opérateur. |
 | B04b-33 | contradiction | CT-19 | - |
@@ -1466,21 +1583,21 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 | B04b-42 | contradiction | CT-04 | - |
 | B04b-43 | contradiction | CT-03 | - |
 | B04b-44 | renvoi AUD-05 | - | « Sur les deux backends » dit pour certains critères seulement. |
-| B04b-45 | renvoi AUD-06 | - | Journal de la gateway pour le vieillissement du handshake non prescrit. |
-| B04b-46 | renvoi AUD-06 | - | Taille de clé 4032 non citée dans les clauses ; règle de pare-feu sur `wg_iface` partielle. |
+| B04b-45 | écartée | - | Journal de la récupération écrit au §12.4 ; exigence d'exploitation ; AUD-06 écarte (DIS-09). |
+| B04b-46 | écartée | - | 4032 est l'ancienne taille de clé privée ; seule 4896 est normative ; AUD-05 et AUD-06 écartent (DIS-10). |
 | B04b-47 | contradiction | CT-41 | - |
 | B04b-48 | contradiction | CT-05 | - |
 | B04b-49 | contradiction | CT-47 | - |
 | B04b-50 | contradiction | CT-29 | « Le §12.5 » désigne ROTATION : RN-13. |
 | B04b-51 | contradiction | CT-17, CT-09 | - |
 | B04b-52 | contradiction | CT-24 | - |
-| B04b-53 | écartée | - | Dates : amendement du 2026-10-27 citant un retrait daté du 15 novembre 2026 ; incohérence de datation sans effet normatif (voir CT-24). |
+| B04b-53 | renvoi AUD-05 | - | Datation de l'amendement du 27 octobre citant un retrait du 15 novembre : les dates sont l'argument de préséance de CT-04, CT-07 et CT-22, et le contrat n'a pas de règle de récence. AUD-05 écarte ce point (IDX-C-53) ; classement incompatible signalé à AUD-GATE. |
 | B04b-54 | contradiction | CT-10 | - |
 | B04b-55 | contradiction | CT-11 | - |
-| B04b-56 | écartée | - | Date de la note (2026-08-09) face à des événements postérieurs : incohérence de datation, sans effet normatif. |
+| B04b-56 | renvoi AUD-05 | - | Date de la note (2026-08-09) face à des événements postérieurs : même motif que B04b-53 (préséance). AUD-05 écarte ce point (IDX-C-56) ; classement incompatible signalé à AUD-GATE. |
 | B04b-57 | contradiction | CT-21 | - |
 | B04b-58 | contradiction | CT-22 | - |
-| B04b-59 | écartée | - | Même valeur `0` dans deux conteneurs ; voir B04b-30. |
+| B04b-59 | renvoi AUD-05 | - | Même valeur `0` dans deux conteneurs ; voir B04b-30 ; AUD-05 AMB-62. |
 | B04b-60 | contradiction | CT-29 | - |
 | B04b-61 | renvoi AUD-05 | - | « Les noms ... sont ceux qu'attend le code Rust » : rend le code partie du contrat ; portée non dite. |
 | B04b-62 | contradiction | CT-54 | - |
@@ -1496,56 +1613,56 @@ Clé : `B03-nn` = `README.md` §4 (32 points) ; `B04a-nn` = `README-11-15.md` §
 Décomptes vérifiés par `check_conflicts.py` (une ligne `clé: valeur` par décompte) :
 
 ```text
-entries: 54
-réelle: 9
-apparente: 36
-incertaine: 9
-new: 5
-referrals: 22
-statements: 187
+entries: 58
+réelle: 6
+apparente: 38
+incertaine: 14
+new: 4
+referrals: 19
+statements: 208
 triage points: 138
 ```
 
 | Statut | Entrées |
 | --- | ---: |
-| réelle | 9 |
-| apparente | 36 |
-| incertaine | 9 |
+| réelle | 6 |
+| apparente | 38 |
+| incertaine | 14 |
 
 | Type | Entrées |
 | --- | ---: |
 | contradiction logique | 13 |
-| population | 10 |
-| valeur divergente | 9 |
+| population | 11 |
+| valeur divergente | 10 |
+| conflit entre sources | 10 |
 | condition | 9 |
-| conflit entre sources | 9 |
-| ordre | 4 |
+| ordre | 5 |
 
 | Thème | Entrées |
 | --- | ---: |
 | délais et seuils | 14 |
-| modes ml_kem / static_psk | 11 |
-| admission et révocation | 9 |
+| comportement sur erreur et codes de rejet | 12 |
+| modes ml_kem / static_psk | 12 |
+| admission et révocation | 11 |
 | ordre des opérations (pose, commit, rollback) | 8 |
-| comportement sur erreur et codes de rejet | 8 |
-| comportement sur erreur | 3 |
 | plancher et persistance | 1 |
 
 | Poids pour la modélisation | Entrées |
 | --- | ---: |
 | haute | 8 |
-| moyenne | 23 |
-| faible | 23 |
+| moyenne | 26 |
+| faible | 24 |
 
-Énoncés cités par source : contrat v5 152, ADR-005 16, catalogue 11, ROTATION 8. Entrées qui opposent des sources différentes : 24 (contrat seul : 30).
+Énoncés cités par source : contrat v5 166, ADR-005 17, catalogue 14, ROTATION 11. Entrées qui opposent des sources différentes : 27 (contrat seul : 31).
 
-Entrées par statut et origine : réelles nouvelles 0, apparentes nouvelles 2, incertaines nouvelles 3.
+Entrées par statut et origine : réelles nouvelles 0, apparentes nouvelles 3, incertaines nouvelles 1.
 
 ## 7. Auto-contrôle
 
-- **Entrées « réelle »** : les neuf ont été rouvertes aux lignes citées, contexte lu. Résultat : CT-12 (causes de rollback) a été rétrogradée de `réelle` à `incertaine` après relecture, car la liste du §11.3 peut couvrir par famille tous les échecs de §11.2 et la phrase sur `sync_peers` ne dit pas qu'elle déclenche le rollback du slot ; sa justification a été resserrée. Les huit autres sont maintenues.
-- **Échantillon tiré avec la graine 20261205** (`random.seed(20261205)`, tirage sur la liste triée par identifiant) : 12 entrées « apparente » sur 36 (CT-03, CT-06, CT-08, CT-10, CT-24, CT-28, CT-29, CT-30, CT-43, CT-45, CT-48, CT-52) et 3 points écartés sur 16 (B03-26, B04b-30, B04b-66). Chacun a été revérifié sur le texte source et la lecture qui dissout la tension a été confrontée au contexte. Résultat : aucun reclassement ; une formulation de CT-50 (hors échantillon) a été précisée en passant.
+- **Remise initiale (`cc603eae`)** : les dix entrées d'abord classées `réelle` ont été rouvertes aux lignes citées, contexte lu. CT-12 (causes de rollback) a été rétrogradée à `incertaine` après relecture, car la liste du §11.3 peut couvrir par famille tous les échecs de §11.2 et la phrase sur `sync_peers` ne dit pas qu'elle déclenche le rollback du slot ; il restait donc neuf `réelle`, ramenées à six après revue (§10).
+- **Échantillon tiré avec la graine 20261205** (`random.seed(20261205)`, tirage sur la liste triée par identifiant) : 12 entrées « apparente » sur 36 (CT-03, CT-06, CT-08, CT-10, CT-24, CT-28, CT-29, CT-30, CT-43, CT-45, CT-48, CT-52) et 3 points écartés sur 16 (B03-26, B04b-30, B04b-66). Chacun a été revérifié sur le texte source et la lecture qui dissout la tension a été confrontée au contexte. Résultat sur la remise initiale : aucun reclassement dans l'échantillon ; le relecteur a tiré d'autres échantillons (graines 20261206 à 20261208) et trouvé les défauts du §10. CT-52 de cet échantillon a été reclassée `incertaine` après revue.
 - **Précision sur les dossiers antérieurs** : AUD-02 range V-02 (DNS), V-07 (rollback sur ACK) et V-09 (terminologie « ACK ») parmi les écarts apparents ou les dispositions v4 non confirmées ; ils sont repris ici (CT-46, CT-51) comme apparentes avec la règle R3, sans changer leur lecture. V-08 (nom d'identité dans le profil) n'est pas reprise : l'ADR abandonne le modèle (l. 868) et aucun énoncé en vigueur ne s'oppose au contrat.
+- **Contrôles ajoutés après revue** : cohérence entre `is_new` et `origin` (l'origine commence par « nouvelle » exactement quand `is_new` est vrai), existence des points de triage cités par les renvois, et recoupement de chaque point du triage « contradiction » avec les clauses de l'entrée qui le reçoit (trois exemptions écrites dans le script, relues à la main : B03-18, B03-29, B04a-31). Le contrôle ne garantit toujours pas que la citation soutient ce qu'on lui fait dire.
 - **Test négatif** : sur une copie altérée de `conflicts.yaml` (identifiant dupliqué, citation modifiée, énumération invalide, clause inexistante), le script a signalé 9 erreurs ; la copie a été restaurée avant le contrôle final.
 - **Contrôle mécanique** : voir §10. Il garantit que chaque citation est une sous-chaîne d'une ligne des bornes données à la baseline, que chaque clause citée existe dans l'index et recouvre les lignes citées, que chaque décision, ancre et obligation citée existe, que les obligations, questions et lots des options existent, que les 138 points sont triés une fois chacun, et que les décomptes du §6 sont ceux du YAML. Il ne garantit ni la justesse des statuts ni l'exhaustivité de la recherche.
 
@@ -1557,11 +1674,16 @@ Entrées par statut et origine : réelles nouvelles 0, apparentes nouvelles 2, i
 | CT-12 | Causes de rollback : « si, et seulement si » face à « tout échec avant l'étape 5 » | Une phrase du contrat disant si l'échec de l'interrogation du backend (étape 3) et l'échec de `sync_peers` sont des causes du §11.3, ou la lecture des chemins d'erreur du Rust (AUD-08). |
 | CT-18 | Réadmission après épuisement de la génération : « nouvelle génération » ou compteur non réutilisable | Une phrase du contrat disant ce que devient une réadmission au compteur maximal (refus, blocage jusqu'au redémarrage, ou remise à zéro), ou la lecture du chemin d'exécution du Rust (AUD-08) à ce point ; l'arbitrage est du coordinateur. |
 | CT-19 | `static_psk` : mode v5 « explicite » face à un plancher `ml_kem` sans exception | Une décision du coordinateur sur l'atteignabilité de `static_psk` (déploiement existant, abaissement local), accompagnée du chemin d'abaissement du plancher côté Orion, et une lecture de `ClientConfig::upsert` (AUD-08) pour savoir si un plancher d'Orion peut être posé à `static_psk` à l'import. |
+| CT-22 | Transition de rotation entre invitation et document : acceptée sans confirmation, ou refusée | Le statut normatif d'un amendement d'implémentation du préambule face au corps (norme plus stricte permise ou conflit), dit par le contrat ou par le coordinateur ; le Rust (AUD-08) dit seulement ce que fait la branche. |
 | CT-26 | Ancres de confiance : « la gateway n'en épingle qu'une » face à deux ancres en chevauchement | Une phrase du contrat ou de ROTATION-CERTIFICATS.md nommant, pour la gateway, le nombre de CA acceptées aux étapes 5 à 7 du §18 ; ou la lecture du chargement de la configuration du listener (AUD-08). |
 | CT-27 | Redémarrage de `heliosd` après une bascule : Astra le planifie ou l'ordonne, ou rien ne le déclenche | L'arbitrage de la marque (état d'implémentation contre norme) pour ROTATION §12.3/§12.5, ou une phrase de ROTATION tranchant « planifie » et « ordonne » ; l'opérateur humain peut aussi le dire au jalon AUD-GATE. |
 | CT-33 | Chemin de la renégociation à 150 s : tunnel (classement §7.6) ou port public | Une phrase du contrat nommant le chemin du déclencheur à 150 s (socket liée à la VIP ou socket hors tunnel), ou la lecture du code d'Orion (`orion-core::backend`, AUD-08) à cet endroit ; la décision du coordinateur sur la qualification « reconnexion » ou « renouvellement ». |
 | CT-37 | Statuts HTTP du `release` : « ne révèlent jamais l'état du slot » face à `204` et `500` | Une liste des échecs qui produisent `500` (au contrat ou dans le Rust, AUD-08), et une définition de ce qu'est « l'état du slot » pour un appelant déjà authentifié comme propriétaire. |
+| CT-40 | Nombre de décisions de l'ADR renversées : « trois » (contrat) ou quatre (ADR) | Savoir si le « trois » du contrat compte les renversements de l'ADR ou les lignes de son propre tableau qui se disent renversantes ; sans effet sur une obligation. |
 | CT-44 | Engagement du PSK statique : « retrouvé par comparaison d'empreinte » (ADR) ou engagement HMAC lié à la transaction (contrat) | Le coordinateur au jalon AUD-GATE sur la portée de l'ADR l. 953-954 (sujet ou mécanisme) ; AUD-02 ne le fait pas. |
+| CT-52 | Horodatage « avant toute cryptographie » face aux contrôles d'entrée FIPS du rang 1 | Le contrat ou le coordinateur disant si les contrôles d'entrée FIPS 203/204 sont des « vérifications cryptographiques » au sens du §17.2 et de l'ADR (la lecture « contrôle de forme » proposée ici est elle-même la question) ; renvoi AUD-05 pour le vocabulaire. |
+| CT-55 | Ordre de la révocation d'un pair : état `revoked` puis retrait (§11.1) ou retrait du plan de données puis découverte par le slot (préambule) | Une phrase du contrat disant quel composant exécute la priorité 1 et à quel moment le plan de données est vidé, ou la lecture de l'orchestrateur et du sérialiseur (AUD-08, D-17). |
+| CT-56 | Code public d'un refus après installation du slot : `rejected` (§20.1), `internal` (§5.3) ou aucun code nommé | Une phrase du contrat donnant le code d'un refus de la confirmation après installation, ou la définition de « refus » en §20.1 ; la liste des codes des dépassements de limite relève d'AUD-06 (RN-19). |
 
 ## 9. Limites : ce qui n'a pas été lu ou vérifié
 
@@ -1576,13 +1698,76 @@ Entrées par statut et origine : réelles nouvelles 0, apparentes nouvelles 2, i
 - **Poids pour la modélisation** : estimation du producteur, sans modèle exécuté.
 - **Dates** : les amendements du préambule portent des dates parfois postérieures à la date de la note (2026-08-09) ; aucune hypothèse sur la chronologie réelle n'a été faite au-delà de celle que les textes écrivent.
 
-## 10. Sortie de `check_conflicts.py` (telle quelle)
+## 10. Corrections après revue
+
+Une ligne par constat de `REVIEW-B09-AUD-04.md`. « Corrigé » : le texte source a été rouvert et le registre modifié ; « contesté en partie » : la preuve textuelle est donnée et le relecteur tranchera.
+
+| Constat | Suite donnée |
+| --- | --- |
+| P1-1 (B03-05, `rejected` contre `internal`) | Corrigé après relecture de §5.3 l. 857-858, §11.3 l. 1642-1646, l. 2295 et §20.1 l. 2892-2893 : nouvelle entrée CT-56 (`incertaine`) ; B03-05 y est rattaché ; le code des dépassements de limite est renvoyé à AUD-06 (RN-19). |
+| P1-2 (décompte des entrées nouvelles) | Corrigé : CT-26, CT-27 et CT-28 passent `is_new: false` (leurs origines citent AUD-01, AUD-07, AUD-03). Nouvelles : CT-33, CT-34, CT-57, CT-58, soit 4 (2 de recherche active, 2 de la revue). La qualification de CT-27 par AUD-07 (« contradiction ») est dite dans son origine (limite d'état d'implémentation, marque L ; « par décision », §12.5). Le script contrôle désormais `is_new` contre `origin`. |
+| P2-1 (CT-44 et CT-45) | Contesté en partie, preuve au texte : l'amendement ADR l. 953-954 reprend l'intitulé du §1 du corps (l. 131), sous lequel se trouve la cellule `static_psk` (l. 136) ; l. 955-956 vise la sous-section « Choix des paramètres » (l. 224), qui ne contient pas la formule d'`info` (section 3, l. 200-222). Statuts conservés ; le raisonnement est écrit dans les deux entrées. Le relecteur tranchera. |
+| P2-2 CT-05 | Corrigé : `apparente` (le §12.3 l. 2004-2006 dit que ses chiffres sont conditionnels et « pas une mesure »), lecture écrite et dite contestable. |
+| P2-2 CT-22 | Corrigé : `incertaine` (l'amendement se dit « choix d'implémentation », l. 131 ; « est appliquée » n'est pas « doit être appliquée »). |
+| P2-2 CT-40 | Corrigé : `incertaine` (prédicats « renversent » et « renversent ou restreignent »), mais l. 868 de l'ADR (« abandonné ») laisse un écart d'une unité sous la lecture du contrat. |
+| P2-2 CT-21 | Contesté : lecture par branche examinée et consignée dans la justification ; elle ne dissout pas la tension car le corps §15.2 (l. 2512-2513) reprend le vocabulaire de l'amendement du 27 octobre tout en gardant la ligne `heliosd peer add` imprimée. `réelle` conservée. |
+| P2-3 (six points du triage) | Corrigé : B04a-09, B04b-30, B04b-53, B04b-56, B04b-59 passent en renvoi AUD-05 ; B03-18 en contradiction rattachée à CT-54. Pour B04b-53 et B04b-56, AUD-05 écarte ces points : classement incompatible signalé (§11). |
+| P2-4 (incohérences de `AUD-04.md`) | Corrigé : §7 reformulé (dix réelles avant la rétrogradation de CT-12, puis neuf) ; libellé de thème unique ; renvois renumérotés RN-01 à RN-19 sans trou ; chaque renvoi porte son origine et ses points de triage, vérifiés par le script. |
+| P2-5 (options sans conséquences distinctes) | Corrigé pour CT-10, CT-27, CT-37 ; pour CT-40 et CT-46 l'absence d'effet sur les obligations, questions et lots est écrite dans l'option. |
+| P3-1 (CT-36) | Corrigé : contradiction restreinte à la version et aux formes de la requête ; l. 842-843 (`release` historique, `protocol` après mTLS) citée ; la dépendance de RN-07 est expliquée (la tension survit aux deux lectures). |
+| P3-2 (CT-52) | Corrigé : `incertaine` (la lecture « contrôle de forme » est elle-même la question). |
+| P3-3 (CT-28) | Corrigé : ROTATION l. 473 (`POST /api/peers/revoke`) citée ; le canal est le point de comparaison, écrit dans la lecture. |
+| P3-4 (CT-01) | Corrigé : mention que le §11.4 n'a pas été aligné et que « cette section » du §12.5 se désigne elle-même. |
+| M-1 | Voir P1-1 : CT-56. |
+| M-2 (leaf auto-signée) | Corrigé après relecture de §3.4 l. 511-512, §15.4 l. 2611-2612, ROTATION l. 54 et l. 4015-4017 : CT-57, `apparente` (état cible contre transition). |
+| M-3 (plancher par pair) | Corrigé après relecture de §14 l. 2352, du préambule l. 181-183 et de l'ADR l. 466-467 : CT-58, `apparente` (« chaque pair Helios »). |
+
+Décomptes avant et après : entrées 54 vers 58 ; réelles 9 vers 6 ; apparentes 36 vers 38 ; incertaines 9 vers 14 ; nouvelles 5 vers 4 ; renvois 22 vers 19 ; énoncés 187 vers 208 ; triage : contradiction 63 vers 64, renvoi AUD-05 44 vers 47, renvoi AUD-06 15 vers 8, écartée 16 vers 19.
+
+## 11. Traitement des renvois d'AUD-05 et d'AUD-06
+
+**AUD-05** (`AUD-05.md` à 9636899a, §6, 19 renvois `REN-nn` vers AUD-04, et table de traçabilité, 9 points de l'index « renvoyée-AUD-04 »).
+
+| Renvoi | Disposition | Entrée |
+| --- | --- | --- |
+| REN-01 | couvert | CT-01 |
+| REN-02 | couvert | CT-12 |
+| REN-03 | couvert | CT-14 |
+| REN-04 | couvert | CT-36 et CT-56 (ajouté pour le couple `rejected` / `internal`) |
+| REN-05 | couvert | CT-37 |
+| REN-06 | couvert | CT-19 |
+| REN-07 | couvert | CT-42 et CT-43 |
+| REN-08 | couvert | CT-04 |
+| REN-09 | couvert | CT-25 |
+| REN-10 | couvert | CT-22 |
+| REN-11 | couvert | CT-10 et CT-11 |
+| REN-12 | couvert | CT-05 |
+| REN-13 | couvert | CT-29 |
+| REN-14 | couvert | CT-24 |
+| REN-15 | couvert | CT-21 |
+| REN-16 | couvert | CT-48 |
+| REN-17 | couvert | CT-45 (info) et CT-44 (empreinte) |
+| REN-18 | couvert | CT-27 |
+| REN-19 | écarté comme entrée propre | oppose un texte normatif de ROTATION à un état d'implémentation (marque I d'AUD-07, E-14), non deux textes normatifs ; rattaché par mention à CT-26 et CT-27 |
+
+Points de l'index : IDX-A-08 (B03-08) vers CT-10 et CT-11 ; IDX-C-42 vers CT-04 ; IDX-C-48 vers CT-05 ; IDX-C-52 vers CT-24 ; IDX-C-54 vers CT-10 ; IDX-C-55 vers CT-11 ; IDX-C-57 vers CT-21 ; IDX-C-58 vers CT-22 ; IDX-C-60 vers CT-29. Les neuf sont couverts.
+
+**Classements incompatibles ou non traités.** Rapprochement mécanique des 138 points des deux triages : aucun point n'est laissé sans classement par l'un des deux lots. Incompatibilités signalées : (1) B04b-53 et B04b-56 (incohérences de datation) : AUD-05 les écarte (IDX-C-53, IDX-C-56), AUD-04 les renvoie à AUD-05 parce que les dates sont l'argument de préséance de CT-04, CT-07 et CT-22 ; à arbitrer au jalon `AUD-GATE`. (2) B04b-21, B04b-27, B04b-28 et B04b-46 : AUD-05 écartait, AUD-04 renvoyait à AUD-05 ou AUD-06 ; AUD-04 s'aligne (écartées avec motif). Divergences compatibles : B04b-47 et B04b-67 (contradictions d'AUD-04, que AUD-05 écarte faute de lecture alternative) ; B03-22, B03-26, B04b-10, B04b-24, B04b-25, B04b-66 (écartées comme contradictions par AUD-04, retenues comme ambiguïtés par AUD-05 : le lot ne se contredit pas, il porte une autre question).
+
+**AUD-06** (`AUD-06.md` à 876aab33, §5 et §8).
+
+- **Ordre de la révocation** (§11.1 l. 1563-1565 contre le préambule l. 161-163) : retenu, nouvelle entrée CT-55 (`incertaine`) après relecture des deux textes. Les deux autres renvois du §8 d'AUD-06 (idle timeout, deux et onze secondes) sont déjà CT-39 et CT-01.
+- **Prémisse de RN-22** : exacte. Le §4.3 l. 698 écrit « Un identifiant, nonce ou challenge entièrement nul est refusé à la réception » ; la première version déduisait de §7.1 que l'exigence n'était écrite que pour `transaction_id`. RN-22 est retiré, B03-25 est écarté (écrit), le §4 est corrigé.
+- **RN-20, RN-24, RN-25, B03-23, B03-27, B04b-09, B04b-28, B04b-45, B04b-46** : AUD-06 les écarte avec motif (DIS-01 à DIS-10) ; motifs relus, acceptés ; RN-20, RN-24, RN-25 retirés des renvois (RN-25 reste couvert par CT-19, RN-24 par CT-18) et les points reclassés « écartée ».
+- **RN-21, RN-23, RN-26, RN-27** : retenus ou fusionnés par AUD-06 (IMP-21, IMP-25, IMP-27, IMP-06) ; conservés (RN-15 à RN-18). RN-19 (code des dépassements de limite) est ajouté ; il n'est pas traité par AUD-06 à ma connaissance (non cherché dans toutes ses entrées).
+
+## 12. Sortie de `check_conflicts.py` (telle quelle)
 
 ```text
-entries: 54 ; statements: 187 ; referrals: 22
-status counts: {'apparente': 36, 'incertaine': 9, 'réelle': 9}
-type counts: {'condition': 9, 'conflit entre sources': 9, 'contradiction logique': 13, 'ordre': 4, 'population': 10, 'valeur divergente': 9}
-new w.r.t. earlier deliverables: 5
-triage of the AUD-01 points: 138 {'contradiction': 63, 'renvoi AUD-05': 44, 'renvoi AUD-06': 15, 'écartée': 16}
+entries: 58 ; statements: 208 ; referrals: 19
+status counts: {'apparente': 38, 'incertaine': 14, 'réelle': 6}
+type counts: {'condition': 9, 'conflit entre sources': 10, 'contradiction logique': 13, 'ordre': 5, 'population': 11, 'valeur divergente': 10}
+new w.r.t. earlier deliverables: 4
+triage of the AUD-01 points: 138 {'contradiction': 64, 'renvoi AUD-05': 47, 'renvoi AUD-06': 8, 'écartée': 19}
 errors: 0
 ```
