@@ -521,6 +521,45 @@ fn identities_require_unique_host_vips() {
     assert!(cfg.validate_peer_identities().is_ok());
 }
 
+/// §3.3: a client TLS or PQ fingerprint belongs to one peer only. Loading
+/// and hot reload refuse a table that shares one, naming both keys.
+#[test]
+fn identities_require_unique_negotiation_certificates() {
+    let peer = |name: &str, key: &str, address: &str, tls: char, pq: char| WgPeer {
+        name: name.into(),
+        public_key: key.into(),
+        address: address.into(),
+        address_v6: None,
+        admin: false,
+        preshared_key: None,
+        key_negotiation_certificate_sha256: Some(tls.to_string().repeat(64)),
+        key_negotiation_pq_certificate_sha256: Some(pq.to_string().repeat(64)),
+        minimum_key_negotiation_mode: Some(crate::key_negotiation::ProtectionMode::MlKem),
+        persistent_keepalive_secs: DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+    };
+    let mut cfg = NetworkConfig {
+        peers: vec![
+            peer("a", "cle-a", "100.64.1.2/32", 'a', 'b'),
+            peer("b", "cle-b", "100.64.1.3/32", 'c', 'd'),
+        ],
+        ..NetworkConfig::default()
+    };
+    cfg.validate_peer_identities()
+        .expect("distinct certificates are accepted");
+
+    for (tls, pq, kind) in [('a', 'd', "TLS"), ('c', 'b', "PQ")] {
+        cfg.peers[1] = peer("b", "cle-b", "100.64.1.3/32", tls, pq);
+        let refusal = cfg
+            .validate_peer_identities()
+            .expect_err("a shared certificate is refused")
+            .to_string();
+        assert!(
+            refusal.contains(kind) && refusal.contains("cle-a") && refusal.contains("cle-b"),
+            "{refusal}"
+        );
+    }
+}
+
 #[test]
 fn key_negotiation_requires_a_distinct_nonzero_udp_port() {
     let mut config = NetworkConfig {

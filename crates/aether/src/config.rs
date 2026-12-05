@@ -1004,6 +1004,10 @@ impl NetworkConfig {
     pub fn validate_peer_identities(&self) -> Result<()> {
         let mut addresses = HashSet::new();
         let mut public_keys = HashSet::new();
+        // §3.3: each client TLS and PQ fingerprint belongs to one peer only,
+        // which is what makes the mTLS resolution towards a peer total.
+        let mut tls_owners = std::collections::HashMap::new();
+        let mut pq_owners = std::collections::HashMap::new();
         for peer in &self.peers {
             let (host, prefix) = peer.address.split_once('/').ok_or_else(|| {
                 HeliosError::Config(format!(
@@ -1045,6 +1049,21 @@ impl NetworkConfig {
                         ))
                     },
                 )?;
+            }
+            for (kind, fingerprint, owners) in [
+                ("TLS", tls_identity, &mut tls_owners),
+                ("PQ", pq_identity, &mut pq_owners),
+            ] {
+                let Some(fingerprint) = fingerprint else {
+                    continue;
+                };
+                if let Some(owner) = owners.insert(fingerprint.trim(), peer.public_key.as_str()) {
+                    return Err(HeliosError::Config(format!(
+                        "duplicate {kind} key-negotiation certificate fingerprint: WireGuard keys \
+                         {owner} and {} share it",
+                        peer.public_key
+                    )));
+                }
             }
             // A floor and a PQ identity come together: a floor without the
             // identity cannot be met, and an identity without a floor would
