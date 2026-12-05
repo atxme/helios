@@ -18,7 +18,7 @@ import { StateChip } from './StateBadge'
 /**
  * The frame every view is seen through: navigation rail, header, content.
  *
- * The rail is permanent rather than collapsible. Four destinations never
+ * The rail is permanent rather than collapsible. Six sections never
  * change, and a drawer would trade a permanent 92 px for a permanent extra
  * click. Below `sm` it becomes a horizontal bar — that width happens when an
  * operator opens the console on a cramped laptop screen, not because Helios is

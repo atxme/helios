@@ -73,7 +73,7 @@ describe('AppShell', () => {
   it('titles the view from the navigation model rather than from the view', () => {
     mount(
       <AppShell
-        nav="security"
+        nav="pki"
         onNav={vi.fn()}
         status={STATUS}
         currentState="up"
@@ -84,7 +84,7 @@ describe('AppShell', () => {
       </AppShell>,
     )
 
-    const item = navItem('security')
+    const item = navItem('pki')
     expect(screen.getByRole('heading', { name: item.title })).toBeTruthy()
     expect(screen.getByText(item.description)).toBeTruthy()
   })
@@ -111,8 +111,8 @@ describe('AppShell', () => {
       expect(rail.getByText(item.label), item.id).toBeTruthy()
     }
 
-    fireEvent.click(rail.getByText(navItem('clients').label))
-    expect(onNav).toHaveBeenCalledWith('clients')
+    fireEvent.click(rail.getByText(navItem('peers').label))
+    expect(onNav).toHaveBeenCalledWith('peers')
   })
 
   it('keeps the tunnel state visible from every view', () => {
