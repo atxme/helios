@@ -7,6 +7,7 @@ import { useHelios } from './hooks/useHelios'
 import { buildChecks, warningsBySection } from './overview/checks'
 import { ClientsView } from './views/Clients'
 import { OverviewView } from './views/Overview'
+import { PqView } from './views/Pq'
 import { SecurityView } from './views/Security'
 import { SystemView } from './views/System'
 
@@ -67,7 +68,7 @@ export default function App() {
           onAdmitOpenChange={setAdmitOpen}
         />
       )}
-      {nav === 'pq' && <SecurityView status={helios.status} state={helios.currentState} />}
+      {nav === 'pq' && <PqView status={helios.status} />}
       {nav === 'pki' && <SecurityView status={helios.status} state={helios.currentState} />}
       {(nav === 'network' || nav === 'system') && (
         <SystemView

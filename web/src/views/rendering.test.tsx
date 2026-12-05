@@ -9,6 +9,7 @@ import type { GatewayFacts } from '../hooks/useGatewayFacts'
 import type { PeerSummary, Status, TelemetrySample } from '../types'
 import { ClientsView } from './Clients'
 import { OverviewView } from './Overview'
+import { PqView } from './Pq'
 import { SecurityView } from './Security'
 import { SystemView } from './System'
 
@@ -92,7 +93,14 @@ beforeEach(() => {
     if (input.includes('/api/certificates')) {
       return Promise.resolve(new Response('{}', { status: 404 }))
     }
-    const body = input.includes('/trust')
+    const body = input.includes('/key-negotiation')
+      ? {
+          port: 51821,
+          server_name: 'helios.gateway.test',
+          pq_certificate_sha256: 'cc'.repeat(32),
+          wireguard_public_key: 'ZmFrZS1wdWJsaWMta2V5LWZvci10ZXN0cz0=',
+        }
+      : input.includes('/trust')
       ? {
           required_algs: ['ed25519', 'ml-dsa-65'],
           publisher_keys: [{ key_epoch: 3, fingerprint: 'ab'.repeat(16) }],
@@ -425,6 +433,115 @@ describe('Security', () => {
   it('no longer offers a firewall editor that applies nothing', () => {
     mount(<SecurityView status={STATUS} state="up" />)
     expect(screen.queryByText(/Transmettre/)).toBeNull()
+  })
+})
+
+describe('Pairs', () => {
+  it('no longer speaks of a classic negotiation or a PSK that never rotates', () => {
+    mount(
+      <ClientsView
+        status={{
+          ...STATUS,
+          peers: [...STATUS.peers, peer({ name: 'site-lyon', minimum_key_negotiation_mode: 'static_psk' })],
+        }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText(/classique|ne tourne jamais/)).toBeNull()
+    expect(screen.queryByLabelText(/classique|ne tourne jamais/)).toBeNull()
+    expect(
+      screen.getByLabelText(
+        'Ce pair utilise un PSK statique : il ne tourne pas. Seule une édition locale de network.toml change ce plancher.',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByLabelText(
+        'Seule une négociation ML-KEM est acceptée. Seule une édition locale de network.toml peut redescendre ce plancher.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('shows the PSK column as a dash that explains the missing telemetry', () => {
+    mount(
+      <ClientsView status={STATUS} refresh={noop} admitOpen={false} onAdmitOpenChange={vi.fn()} />,
+    )
+
+    expect(screen.getAllByLabelText('Disponible avec la télémétrie PSK').length).toBeGreaterThan(0)
+  })
+
+  it('counts a PQ peer that has not handshaked lately as offline', () => {
+    mount(
+      <ClientsView
+        status={{ ...STATUS, peers: [peer({ last_handshake_age_seconds: 4_000 })] }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Clients admis (1)')).toBeTruthy()
+    expect(screen.getByText('dernier handshake')).toBeTruthy()
+  })
+})
+
+describe('Négociation PQ', () => {
+  it('reports a gateway without a negotiation service as such', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })))
+    mount(<PqView status={{ ...STATUS, key_negotiation_port: null }} />)
+
+    await waitFor(() => expect(screen.getByText('Service de négociation désactivé')).toBeTruthy())
+    expect(screen.getByText('Désactivé')).toBeTruthy()
+  })
+
+  it('shows the negotiation service and its certificate fingerprint', async () => {
+    mount(<PqView status={STATUS} />)
+
+    await waitFor(() => expect(screen.getByText('helios.gateway.test')).toBeTruthy())
+    expect(screen.getByText('UDP 51821')).toBeTruthy()
+    expect(screen.getByText('cc'.repeat(32))).toBeTruthy()
+  })
+
+  it('says the PSK rotation is unavailable', () => {
+    mount(<PqView status={STATUS} />)
+
+    expect(screen.getByText('Rotation PSK')).toBeTruthy()
+    expect(screen.getAllByText('Indisponible').length).toBeGreaterThan(0)
+  })
+
+  it('reports a failed fetch as unavailable, not as disabled', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('boom', { status: 500 })))
+    mount(<PqView status={STATUS} />)
+
+    await waitFor(() => expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(3))
+    expect(screen.queryByText('Service de négociation désactivé')).toBeNull()
+  })
+
+  it('lists the peers with a PQ identity, and marks the silent ones as offline', async () => {
+    mount(
+      <PqView
+        status={{
+          ...STATUS,
+          peers: [
+            peer({ name: 'poste-lyon', last_handshake_age_seconds: 4_000 }),
+            peer({ name: 'orion-portable', last_handshake_age_seconds: 20 }),
+            peer({ name: 'orion-mobile', post_quantum: false, minimum_key_negotiation_mode: null }),
+          ],
+        }}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByText('Hors ligne')).toBeTruthy())
+    expect(screen.getByText('Connecté')).toBeTruthy()
+    expect(screen.queryByText('orion-mobile')).toBeNull()
+  })
+
+  it('leaves the negotiation section out of the security view', () => {
+    mount(<SecurityView status={STATUS} state="up" />)
+
+    expect(screen.queryByText('Négociation post-quantique')).toBeNull()
   })
 })
 

@@ -20,6 +20,7 @@ import { Metric } from '../components/Metric'
 import { SectionCard } from '../components/SectionCard'
 import { formatAge, formatBytes, shortKey } from '../format'
 import { describeIpv6 } from '../ipv6'
+import { isConnected } from '../overview/checks'
 import type { PeerSummary, ProtectionMode, Status } from '../types'
 
 /**
@@ -41,13 +42,13 @@ import type { PeerSummary, ProtectionMode, Status } from '../types'
 const FLOOR: Record<ProtectionMode, { label: string; hint: string; bg: string; fg: string }> = {
   static_psk: {
     label: 'PSK statique',
-    hint: 'Une négociation classique est refusée pour ce pair. Ce PSK ne tourne jamais.',
+    hint: 'Ce pair utilise un PSK statique : il ne tourne pas. Seule une édition locale de network.toml change ce plancher.',
     bg: 'warning.container',
     fg: 'warning.onContainer',
   },
   ml_kem: {
     label: 'ML-KEM-1024',
-    hint: 'Ni classique ni PSK statique ne sont acceptés. Seule une édition locale de network.toml peut redescendre ce plancher.',
+    hint: 'Seule une négociation ML-KEM est acceptée. Seule une édition locale de network.toml peut redescendre ce plancher.',
     bg: 'tertiary.container',
     fg: 'tertiary.onContainer',
   },
@@ -59,11 +60,6 @@ const PLAIN_WIREGUARD = {
   hint: 'Pair WireGuard ordinaire : aucune négociation de clé avant le tunnel, donc aucun PSK. Il n’a pas d’identité PQ.',
   bg: 'transparent',
   fg: 'text.secondary',
-}
-
-/** A peer is online when its handshake is fresher than the daemon's threshold. */
-function isOnline(peer: PeerSummary, staleAfter: number): boolean {
-  return peer.last_handshake_age_seconds !== null && peer.last_handshake_age_seconds < staleAfter
 }
 
 /** Shown on hover of an IPv6 VIP, depending on whether the gateway routes it. */
@@ -83,7 +79,7 @@ function PeerRow({
   ipv6Routed: boolean
   onRevoke: (peer: PeerSummary) => void
 }) {
-  const online = isOnline(peer, staleAfter)
+  const online = isConnected(peer, staleAfter)
   const floor = peer.minimum_key_negotiation_mode
     ? FLOOR[peer.minimum_key_negotiation_mode]
     : PLAIN_WIREGUARD
@@ -92,7 +88,7 @@ function PeerRow({
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: '2fr 1.4fr 1.5fr 1.3fr auto' },
+        gridTemplateColumns: { xs: '1fr', md: '2fr 1.4fr 1.5fr 0.8fr 1.3fr auto' },
         alignItems: 'center',
         gap: 2,
         px: 2.5,
@@ -179,6 +175,12 @@ function PeerRow({
           {online ? 'en ligne' : 'dernier handshake'}
         </Typography>
       </Box>
+
+      <Tooltip title="Disponible avec la télémétrie PSK">
+        <Box component="span" sx={{ color: 'text.disabled' }}>
+          —
+        </Box>
+      </Tooltip>
 
       <Stack spacing={0.25}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'text.secondary' }}>
@@ -430,7 +432,7 @@ export function ClientsView({ status, refresh, admitOpen, onAdmitOpenChange }: P
   const [revoking, setRevoking] = useState<PeerSummary | null>(null)
   const peers = status?.peers ?? []
   const staleAfter = status?.handshake_stale_after_seconds ?? 150
-  const online = peers.filter(peer => isOnline(peer, staleAfter)).length
+  const online = peers.filter(peer => isConnected(peer, staleAfter)).length
   const plain = peers.filter(peer => peer.minimum_key_negotiation_mode === null).length
   const ipv6Routed = describeIpv6(status?.ipv6).kind === 'installed'
 

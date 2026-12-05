@@ -164,66 +164,33 @@ function TrustPanel() {
 
 export function SecurityView({ status, state }: { status: Status | null; state: TunnelState }) {
   const sshCidrs = status?.allow_ssh_from ?? []
-  const negotiation = status?.key_negotiation_port ?? null
 
   return (
     <Stack spacing={2.5}>
       <KillSwitchCard state={state} />
 
-      <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
-        <SectionCard title="Politique appliquée" icon={ShieldCheck} accent="state.up.main">
-          {status ? (
-            <Box>
-              <DataRow icon={Globe} label="WAN" value={status.wan_ifaces.join(', ')} />
-              <DataRow icon={Network} label="LAN protégé" value={status.lan_ifaces.join(', ')} />
-              <DataRow
-                icon={Wifi}
-                label="Écoute WG"
-                value={status.wg_listen_port ? `UDP ${status.wg_listen_port}` : 'fermée'}
-              />
-              <DataRow icon={Server} label="Pairs admis" value={String(status.peers.length)} />
-              <DataRow
-                icon={Lock}
-                label="Défaut"
-                value="DROP"
-                hint="Architecture fail-closed : rien ne passe sans règle explicite."
-              />
-            </Box>
-          ) : (
-            <Skeleton variant="rounded" height={160} />
-          )}
-        </SectionCard>
-
-        <SectionCard
-          title="Négociation post-quantique"
-          icon={Fingerprint}
-          accent="tertiary.main"
-        >
+      <SectionCard title="Politique appliquée" icon={ShieldCheck} accent="state.up.main">
+        {status ? (
           <Box>
+            <DataRow icon={Globe} label="WAN" value={status.wan_ifaces.join(', ')} />
+            <DataRow icon={Network} label="LAN protégé" value={status.lan_ifaces.join(', ')} />
             <DataRow
               icon={Wifi}
-              label="Port"
-              value={negotiation ? `UDP ${negotiation}` : 'inactif'}
-              hint="Absent, le service reste fermé sans erreur : aucun PSK post-quantique n’est négocié, et un client qui épingle cette gateway échoue avant WireGuard."
+              label="Écoute WG"
+              value={status.wg_listen_port ? `UDP ${status.wg_listen_port}` : 'fermée'}
             />
+            <DataRow icon={Server} label="Pairs admis" value={String(status.peers.length)} />
             <DataRow
-              label="Authentification"
-              value="ML-DSA-87"
-              hint="Requête, réponse, confirmation et commit sont signés. TLS 1.3 mutuel reste le transport, il n’est plus l’ancre."
-            />
-            <DataRow
-              label="Secret"
-              value="ML-KEM-1024"
-              hint="Orion génère la paire éphémère, Helios encapsule. Le PSK est posé sur le plan de données avant d’être annoncé."
-            />
-            <DataRow
-              label="Plancher"
-              value="monte seul"
-              hint="Chaque négociation aboutie élève le plancher du pair. Aucun message réseau ne peut l’abaisser : seule une édition locale de network.toml le peut."
+              icon={Lock}
+              label="Défaut"
+              value="DROP"
+              hint="Architecture fail-closed : rien ne passe sans règle explicite."
             />
           </Box>
-        </SectionCard>
-      </Box>
+        ) : (
+          <Skeleton variant="rounded" height={160} />
+        )}
+      </SectionCard>
 
       <SectionCard
         title="SSH d’administration"
