@@ -28,6 +28,19 @@ export function formatBps(bps: number): string {
 }
 
 /**
+ * A span of time in its shortest form: `59 s`, `2 min`, `2 h`, `2 j`.
+ *
+ * Coarse above a minute, for the same reason as `formatAge`: the digits that
+ * would change on every refresh are not what an operator acts on.
+ */
+export function formatSpan(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`
+  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h`
+  return `${Math.floor(seconds / 86_400)} j`
+}
+
+/**
  * An age, spoken the way someone would say it out loud.
  *
  * Deliberately coarse above a minute: nobody acts differently on "il y a 4 min
@@ -37,12 +50,7 @@ export function formatBps(bps: number): string {
 export function formatAge(seconds: number | null): string {
   if (seconds === null) return 'jamais'
   if (seconds < 5) return "à l’instant"
-  if (seconds < 60) return `il y a ${seconds} s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `il y a ${minutes} min`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `il y a ${hours} h`
-  return `il y a ${Math.floor(hours / 24)} j`
+  return `il y a ${formatSpan(seconds)}`
 }
 
 /** `hh:mm:ss`, zero-padded, for a counter that ticks on screen. */

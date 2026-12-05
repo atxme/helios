@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react'
 import { fetchKeyNegotiation } from '../api'
 import { DataRow } from '../components/DataRow'
 import { SectionCard } from '../components/SectionCard'
-import { formatAge } from '../format'
+import { formatAge, formatSpan } from '../format'
 import { isConnected } from '../overview/checks'
 import type { Check } from '../overview/checks'
 import { MONO_FONT } from '../theme'
@@ -127,7 +127,13 @@ function PqPeerRow({ peer, staleAfter }: { peer: PeerSummary; staleAfter: number
   const online = isConnected(peer, staleAfter)
   const floor = peer.minimum_key_negotiation_mode
   const generation = pskGeneration(peer.psk)
-  const age = peer.psk?.slot === 'committed' ? formatAge(peer.psk.age_seconds) : null
+  // A negotiated PSK whose age is not measured shows a plain dash: "no PSK" would be false here.
+  const age =
+    peer.psk?.slot === 'committed'
+      ? peer.psk.age_seconds === null
+        ? '—'
+        : formatSpan(peer.psk.age_seconds)
+      : null
   return (
     <TableRow>
       <TableCell sx={{ fontWeight: 600 }}>{peer.name}</TableCell>

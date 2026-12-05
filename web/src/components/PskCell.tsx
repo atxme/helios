@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box'
 import Tooltip from '@mui/material/Tooltip'
-import { formatAge } from '../format'
+import { formatSpan } from '../format'
 import type { PeerPskView } from '../types'
 
 /** Why a peer shows no PSK: the gateway holds none for it, so the cell says so. */
@@ -21,7 +21,8 @@ function share(used: number | null, limit: number | null): number | null {
  */
 export function PskCell({ psk }: { psk: PeerPskView | null | undefined }) {
   if (psk?.slot === 'committed') {
-    const text = `g${psk.generation} · ${formatAge(psk.age_seconds)}`
+    const text =
+      psk.age_seconds === null ? `g${psk.generation}` : `g${psk.generation} · ${formatSpan(psk.age_seconds)}`
     const lifetime = share(psk.age_seconds, psk.lifetime_seconds)
     const volume = share(psk.bytes_carried, psk.byte_limit)
     if (lifetime === null || volume === null) return <span>{text}</span>

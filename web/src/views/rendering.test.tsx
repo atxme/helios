@@ -778,7 +778,7 @@ describe('Pairs', () => {
       />,
     )
 
-    expect(screen.getByText('g12 · il y a 2 h')).toBeTruthy()
+    expect(screen.getByText('g12 · 2 h')).toBeTruthy()
     expect(screen.getByLabelText('Durée de vie 50 % · volume 25 %')).toBeTruthy()
   })
 
@@ -895,7 +895,7 @@ describe('Négociation PQ', () => {
     )
 
     expect(screen.getByText('g12')).toBeTruthy()
-    expect(screen.getByText('il y a 2 h')).toBeTruthy()
+    expect(screen.getByText('2 h')).toBeTruthy()
   })
 
   it('reports a failed fetch as unavailable, not as disabled', async () => {
