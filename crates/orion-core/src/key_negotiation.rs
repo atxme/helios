@@ -463,6 +463,11 @@ pub async fn prepare(
                 .context("ML-KEM response has no ciphertext")?;
             let shared_secret = MlKem1024Kem::decapsulate(&secret_key, ciphertext)
                 .context("decapsulating the ML-KEM-1024 ciphertext")?;
+            // §9.2: the private key is erased right after decapsulation,
+            // before the PSK is derived. Held to the end of this arm, it
+            // outlived the derivation (AUD-08 D-50). Dropping it frees the
+            // aws-lc key, which cleanses its memory.
+            drop(secret_key);
             let derived = derive_negotiated_psk(&shared_secret, &request, &response)
                 .context("deriving the WireGuard PSK")?;
             Some(SecretString::new(
