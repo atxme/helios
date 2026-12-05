@@ -150,12 +150,46 @@ pub(crate) fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
+/// The private channel to Astra, as the gateway's supervision reads it.
+///
+/// Implemented by the daemon, which knows where the channel is configured and
+/// which exchanges it has made. The API only reads the view.
+pub trait AstraChannelStatus: Send + Sync {
+    fn view(&self) -> AstraChannelView;
+}
+
+/// What the console shows about Astra's side of the private channel.
+///
+/// The health is what this gateway last observed on its own outgoing
+/// exchanges: it is not a probe, and a channel nobody has dialled yet has no
+/// times at all.
+#[derive(Debug, Default, Serialize)]
+pub struct AstraChannelView {
+    /// `true` when the gateway can dial Astra, whatever the health says.
+    pub configured: bool,
+    /// Where the gateway dials Astra. `None` when not configured.
+    pub address: Option<String>,
+    pub last_success_unix: Option<u64>,
+    pub last_failure_unix: Option<u64>,
+    /// The class of the last failure to reach Astra (`tls`, `pin`, `io`).
+    pub last_failure_class: Option<&'static str>,
+}
+
+impl AstraChannelView {
+    /// The answer for a gateway with no channel. Every field but `configured`
+    /// is absent, so the console cannot read a stale time from nowhere.
+    pub fn not_configured() -> Self {
+        Self::default()
+    }
+}
+
 #[derive(Serialize)]
 pub struct SupervisionResponse {
     pub since_start_seconds: u64,
     pub trust_refusals: TrustRefusalsView,
     /// `None` on a gateway that runs no key-negotiation service.
     pub rotations: Option<RotationSummary>,
+    pub astra_channel: AstraChannelView,
 }
 
 /// `GET /api/supervision`, on the read-only surface beside `/api/status`.
@@ -171,16 +205,58 @@ pub async fn supervision(State(s): State<AppState>) -> Json<SupervisionResponse>
         Some(telemetry) => Some(telemetry.rotations().await),
         None => None,
     };
+    let astra_channel = match &s.astra_channel {
+        Some(channel) => channel.view(),
+        None => AstraChannelView::not_configured(),
+    };
     Json(SupervisionResponse {
         since_start_seconds,
         trust_refusals: s.trust_refusals.view(now, window),
         rotations,
+        astra_channel,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aether::{NetworkConfig, TunnelState};
+    use axum::body::to_bytes;
+    use axum::response::IntoResponse;
+    use std::sync::Arc;
+    use tokio::sync::{broadcast, mpsc, RwLock};
+
+    fn test_state() -> AppState {
+        let network = NetworkConfig::default();
+        let policy = network.firewall_policy();
+        let (event_tx, _) = broadcast::channel(4);
+        let (cmd_tx, _) = mpsc::channel(4);
+        let (psk_tx, _) = mpsc::channel(4);
+        AppState::new(
+            Arc::new(RwLock::new(network)),
+            true,
+            Arc::new(RwLock::new(TunnelState::Down)),
+            event_tx,
+            cmd_tx,
+            psk_tx,
+            Arc::new(RwLock::new(policy)),
+        )
+    }
+
+    #[tokio::test]
+    async fn supervision_without_channel_reads_not_configured() {
+        let response = supervision(State(test_state())).await.into_response();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+
+        assert_eq!(value["astra_channel"]["configured"], false);
+        assert!(value["astra_channel"]["address"].is_null());
+        assert!(value["astra_channel"]["last_success_unix"].is_null());
+        assert!(value["astra_channel"]["last_failure_unix"].is_null());
+        assert!(value["astra_channel"]["last_failure_class"].is_null());
+    }
 
     #[test]
     fn ring_keeps_the_64_newest() {

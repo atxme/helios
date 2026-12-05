@@ -95,6 +95,9 @@ pub struct AppState {
     /// key-negotiation service. Feeds the peer rows of `/api/status` and the
     /// rotation tally of `/api/supervision`; the API reads snapshots only.
     pub psk_telemetry: Option<Arc<dyn key_negotiation::PskTelemetry>>,
+    /// Reachability of the private channel to Astra, `None` when the gateway
+    /// has no channel. Read by `/api/supervision`; the API cannot dial it.
+    pub astra_channel: Option<Arc<dyn supervision::AstraChannelStatus>>,
     /// The gateway's own certificate identity, driven from the console
     /// (spec §12.2). `None` on a daemon that holds no TPM unlock material:
     /// the screen then reads the domain and offers no gesture, rather than
@@ -183,6 +186,7 @@ impl AppState {
             key_negotiation: None,
             psk_release: None,
             psk_telemetry: None,
+            astra_channel: None,
             gateway_identity: None,
             trust_update: None,
             client_renewal: None,
@@ -245,6 +249,16 @@ impl AppState {
     /// service has no slots to report, and must not have to name one.
     pub fn with_psk_telemetry(mut self, telemetry: Arc<dyn key_negotiation::PskTelemetry>) -> Self {
         self.psk_telemetry = Some(telemetry);
+        self
+    }
+
+    /// Wires the private channel's status, when the gateway can dial Astra.
+    ///
+    /// A builder, like [`Self::with_psk_telemetry`]: a gateway without an
+    /// authority has nothing to report beyond "not configured", and must not
+    /// have to name a status to say so.
+    pub fn with_astra_channel(mut self, status: Arc<dyn supervision::AstraChannelStatus>) -> Self {
+        self.astra_channel = Some(status);
         self
     }
 

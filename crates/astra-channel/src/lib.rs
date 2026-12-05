@@ -162,13 +162,15 @@ mod authority_client;
 mod authority_routes;
 mod gateway_client;
 mod gateway_routes;
+mod health;
 mod transport;
 
 // The whole surface, one glob per part: 54 items and eight re-exports from
 // `aether` every consumer names at the crate root, and a list this long is
 // where one would go missing.
 pub use self::{
-    authority_client::*, authority_routes::*, gateway_client::*, gateway_routes::*, transport::*,
+    authority_client::*, authority_routes::*, gateway_client::*, gateway_routes::*, health::*,
+    transport::*,
 };
 
 #[cfg(test)]

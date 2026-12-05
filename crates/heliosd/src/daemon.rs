@@ -320,6 +320,11 @@ pub(crate) async fn run(
             info!("gateway identity promoted and sealed slots synchronized");
         }
     }
+    // The console reads the channel whether or not key negotiation runs: the
+    // authority is configured by its own document, not by a service.
+    if let Some(status) = astra_channel::console_status() {
+        state = state.with_astra_channel(Arc::new(status));
+    }
     if let Some(handler) = key_negotiation::start(
         Arc::clone(&shared_network),
         psk_tx.clone(),

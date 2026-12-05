@@ -40,13 +40,14 @@ use std::io::Read as _;
 use std::mem;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use ::astra_channel::{AstraChannelHandler, ChannelIdentity};
+use ::astra_channel::{AstraChannelHandler, ChannelHealth, ChannelIdentity};
 use aether::certificates::encoding::DerCertificate;
 use aether::{secret::json::SecretJson, SecretString};
 use anyhow::{Context, Result};
 use base64::Engine as _;
+use helios_api::supervision::{AstraChannelStatus, AstraChannelView};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -278,10 +279,10 @@ impl AstraChannel {
         };
         let tls = ::astra_channel::client_config(&authority.identity, &authority.astra_certificate)
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        Ok(Some(::astra_channel::AstraLifecycleClient::new(
-            authority.address,
-            tls,
-        )))
+        Ok(Some(
+            ::astra_channel::AstraLifecycleClient::new(authority.address, tls)
+                .with_health(channel_health()),
+        ))
     }
 
     /// Builds the TLS configuration, refusing a pin that cannot serve.
@@ -289,6 +290,50 @@ impl AstraChannel {
         ::astra_channel::server_config(&self.identity, &self.astra_certificate)
             .map_err(|error| anyhow::anyhow!("{error}"))
     }
+}
+
+/// The reachability of Astra over this process's private channel, shared by
+/// every client built here so the console reads one answer.
+///
+/// Process-wide because the clients that record into it are built in several
+/// places (the renewal relay, the trust-update producer), and each would
+/// otherwise keep its own view of a channel that has only one state.
+pub fn channel_health() -> Arc<ChannelHealth> {
+    static HEALTH: OnceLock<Arc<ChannelHealth>> = OnceLock::new();
+    Arc::clone(HEALTH.get_or_init(|| Arc::new(ChannelHealth::default())))
+}
+
+/// What the console shows about the private channel.
+pub struct GatewayChannelStatus {
+    address: String,
+    health: Arc<ChannelHealth>,
+}
+
+impl AstraChannelStatus for GatewayChannelStatus {
+    fn view(&self) -> AstraChannelView {
+        let snapshot = self.health.snapshot();
+        AstraChannelView {
+            configured: true,
+            address: Some(self.address.clone()),
+            last_success_unix: snapshot.last_success_unix,
+            last_failure_unix: snapshot.last_failure_unix,
+            last_failure_class: snapshot.last_failure_class,
+        }
+    }
+}
+
+/// The console's view of the channel, when this gateway can talk to Astra.
+///
+/// `None` covers both "no channel" and "unusable channel": a document that
+/// does not load is already logged by [`relay`], and reporting it a second
+/// time here would be a second failure path for the same fault.
+pub fn console_status() -> Option<GatewayChannelStatus> {
+    let channel = AstraChannel::load().ok()??;
+    let client = channel.authority_client().ok()??;
+    Some(GatewayChannelStatus {
+        address: client.address().to_string(),
+        health: channel_health(),
+    })
 }
 
 /// Starts the private listener, when this gateway has a channel.
