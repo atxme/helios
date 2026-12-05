@@ -110,6 +110,7 @@ impl Running {
             .expect("observation answers")
             .expect("read observation reply")
             .expect("read simulated WireGuard")
+            .last_handshake
     }
 
     async fn wait_for_peers(&self, expected: &[&str]) {

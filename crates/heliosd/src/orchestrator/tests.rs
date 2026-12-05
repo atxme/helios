@@ -37,7 +37,7 @@ async fn handshake_observation_distinguishes_peer_absence_from_backend_failure()
     async fn observe(
         backend: &ObservedPeersBackend,
         key: &str,
-    ) -> Result<Option<std::time::SystemTime>, String> {
+    ) -> Result<aether::PeerObservation, String> {
         let (reply, response) = tokio::sync::oneshot::channel();
         observe_peer_handshake(
             ObserveHandshakeRequest {
@@ -49,23 +49,39 @@ async fn handshake_observation_distinguishes_peer_absence_from_backend_failure()
         .await;
         response.await.expect("observation reply")
     }
+    async fn handshake(
+        backend: &ObservedPeersBackend,
+        key: &str,
+    ) -> Result<Option<std::time::SystemTime>, String> {
+        observe(backend, key).await.map(|seen| seen.last_handshake)
+    }
     let mut observed = connected_peer("127.0.0.1:1234");
-    let handshake = std::time::UNIX_EPOCH + Duration::from_secs(12345);
-    observed.last_handshake = Some(handshake);
+    let handshake_at = std::time::UNIX_EPOCH + Duration::from_secs(12345);
+    observed.last_handshake = Some(handshake_at);
+    observed.rx_bytes = 7;
+    observed.tx_bytes = 5;
     let backend = ObservedPeersBackend {
         peers: Some(vec![observed.clone()]),
     };
     assert_eq!(
-        observe(&backend, PEER_KEY).await.expect("read"),
-        Some(handshake)
+        handshake(&backend, PEER_KEY).await.expect("read"),
+        Some(handshake_at)
     );
-    assert_eq!(observe(&backend, PRIVATE_KEY).await.expect("read"), None);
+    assert_eq!(
+        observe(&backend, PEER_KEY)
+            .await
+            .expect("read")
+            .transfer_bytes,
+        Some(observed.rx_bytes + observed.tx_bytes),
+        "the counters the commit takes as its byte baseline"
+    );
+    assert_eq!(handshake(&backend, PRIVATE_KEY).await.expect("read"), None);
     observed.last_handshake = None;
     let without_handshake = ObservedPeersBackend {
         peers: Some(vec![observed]),
     };
     assert_eq!(
-        observe(&without_handshake, PEER_KEY).await.expect("read"),
+        handshake(&without_handshake, PEER_KEY).await.expect("read"),
         None
     );
     let failed = ObservedPeersBackend { peers: None };

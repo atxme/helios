@@ -164,13 +164,24 @@ pub(super) fn request_in_mode(
     mode: ProtectionMode,
     static_psk: Option<&str>,
 ) -> AuthenticatedKeyNegotiationRequest {
+    request_on_connection(transaction_id, fixture, mode, static_psk, TEST_CHALLENGE)
+}
+
+/// The same request, as sent on a connection that drew `server_challenge`.
+pub(super) fn request_on_connection(
+    transaction_id: [u8; 16],
+    fixture: &PqFixture,
+    mode: ProtectionMode,
+    static_psk: Option<&str>,
+    server_challenge: [u8; SERVER_CHALLENGE_LEN],
+) -> AuthenticatedKeyNegotiationRequest {
     let client_nonce = [2; 16];
     let static_psk_commitment = static_psk.map(|psk| {
         aether::key_negotiation::static_psk_commitment(
             psk,
             &transaction_id,
             &client_nonce,
-            &TEST_CHALLENGE,
+            &server_challenge,
             CLIENT_KEY,
             GATEWAY_KEY,
         )
@@ -182,7 +193,7 @@ pub(super) fn request_in_mode(
     });
     let request = KeyNegotiationRequest {
         protocol_version: KEY_NEGOTIATION_VERSION,
-        server_challenge: TEST_CHALLENGE,
+        server_challenge,
         transaction_id,
         mode,
         client_wg_public_key: CLIENT_KEY.to_string(),
@@ -216,6 +227,8 @@ pub(super) struct TestDataPlane {
     /// When set, every write is acknowledged as a failure.
     pub(super) failing: Arc<Mutex<bool>>,
     pub(super) handshake: Arc<Mutex<Option<std::time::SystemTime>>>,
+    /// `rx + tx` the data plane reports for the peer; `None` = not listed.
+    transfer: Arc<Mutex<Option<u64>>>,
     /// When set, every handshake observation is answered as a backend failure.
     observation_failing: Arc<Mutex<bool>>,
     /// Optional deterministic pause after a numbered backend write has taken
@@ -367,6 +380,8 @@ impl TestDataPlane {
         });
         let (handshake_tx, mut handshake_rx) = mpsc::channel::<aether::ObserveHandshakeRequest>(8);
         let reported = Arc::clone(&handshake);
+        let transfer = Arc::new(Mutex::new(None));
+        let reported_transfer = Arc::clone(&transfer);
         let observation_failing = Arc::new(Mutex::new(false));
         let unreadable = Arc::clone(&observation_failing);
         tokio::spawn(async move {
@@ -374,7 +389,10 @@ impl TestDataPlane {
                 let answer = if *unreadable.lock().await {
                     Err("data plane unreadable".to_string())
                 } else {
-                    Ok(*reported.lock().await)
+                    Ok(aether::PeerObservation {
+                        last_handshake: *reported.lock().await,
+                        transfer_bytes: *reported_transfer.lock().await,
+                    })
                 };
                 let _ = request.reply.send(answer);
             }
@@ -384,6 +402,7 @@ impl TestDataPlane {
                 applied,
                 failing,
                 handshake,
+                transfer,
                 observation_failing,
                 write_gate,
                 before_write_gate,
@@ -400,6 +419,10 @@ impl TestDataPlane {
 
     pub(super) async fn stop_failing(&self) {
         *self.failing.lock().await = false;
+    }
+
+    pub(super) async fn report_transfer(&self, bytes: u64) {
+        *self.transfer.lock().await = Some(bytes);
     }
 
     pub(super) async fn fail_observations(&self) {

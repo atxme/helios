@@ -35,9 +35,15 @@ impl ClientSession {
     /// open tied the life of a tunnel to the life of a control connection on
     /// a WAN path. Any network blip longer than 35 seconds killed a healthy
     /// tunnel.
+    ///
+    /// The commit's signature is checked against `gateway_pq_public_key`
+    /// **before** the hang-up, in the order §7.4, §12.1 and §13 give. Closing
+    /// first declared the connection done for a commit that might not verify
+    /// (AUD-08 D-32); the closure has no effect on the slot either way.
     pub async fn confirm(
         mut self,
         confirmation: AuthenticatedKeyNegotiationConfirmation,
+        gateway_pq_public_key: &str,
     ) -> Result<AuthenticatedKeyNegotiationCommit, TransportError> {
         if confirmation.confirmation.protocol_version != KEY_NEGOTIATION_VERSION
             || confirmation.confirmation.transaction_id != self.transaction_id
@@ -73,6 +79,12 @@ impl ClientSession {
                 ))
             }
         };
+        if let Err(error) = commit.verify(gateway_pq_public_key) {
+            self.connection.close(0u32.into(), b"commit did not verify");
+            return Err(TransportError::Protocol(format!(
+                "the gateway commit acknowledgment does not verify: {error}"
+            )));
+        }
         self.connection.close(0u32.into(), b"negotiation committed");
         Ok(commit)
     }

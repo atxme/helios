@@ -291,6 +291,22 @@ pub struct VpnController {
 /// tunnel. v5 keeps a receipt instead: the transaction identifier the gateway
 /// recorded as the slot's owner, which is what a signed release must name to
 /// be accepted. Nothing about the tunnel depends on a connection any more.
+/// When a PSK reached the data plane, on both clocks.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Pose {
+    pub(super) at: std::time::Instant,
+    pub(super) wall: std::time::SystemTime,
+}
+
+impl Pose {
+    pub(super) fn now() -> Self {
+        Self {
+            at: std::time::Instant::now(),
+            wall: std::time::SystemTime::now(),
+        }
+    }
+}
+
 pub(super) struct InstalledNegotiation {
     pub(super) transaction_id: [u8; 16],
     /// The profile that negotiated it — the release has to be signed with the
@@ -313,21 +329,32 @@ pub(super) struct InstalledNegotiation {
 }
 
 impl InstalledNegotiation {
+    /// A receipt posed now: the tests' shorthand for [`Self::posed`].
+    #[cfg(test)]
     pub(super) fn new(
         transaction_id: [u8; 16],
         profile: ClientProfile,
         data_plane: ClientProfile,
         bytes: Option<u64>,
     ) -> Self {
+        Self::posed(transaction_id, profile, data_plane, bytes, Pose::now())
+    }
+
+    /// A receipt whose lifetime counts from `pose`, when the PSK reached the
+    /// data plane (§12.3, AUD-08 D-35), not from the commit that follows it
+    /// by up to the confirmation delay. `bytes` is read at the commit.
+    pub(super) fn posed(
+        transaction_id: [u8; 16],
+        profile: ClientProfile,
+        data_plane: ClientProfile,
+        bytes: Option<u64>,
+        pose: Pose,
+    ) -> Self {
         Self {
             transaction_id,
             profile,
             data_plane,
-            clock: renewal::RenewalClock::start(
-                std::time::Instant::now(),
-                std::time::SystemTime::now(),
-                bytes,
-            ),
+            clock: renewal::RenewalClock::start(pose.at, pose.wall, bytes),
             failures: 0,
             next_attempt: None,
             expired: false,

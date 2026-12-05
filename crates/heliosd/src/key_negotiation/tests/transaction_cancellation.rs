@@ -45,7 +45,9 @@ async fn cancelled_prepare_after_backend_write_can_be_rolled_back() {
     assert!(cancelled.is_cancelled());
     gate.open();
 
-    handler.rollback(transaction_id, CLIENT_KEY).await;
+    handler
+        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .await;
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "candidate install and rollback restore");
     assert!(writes
@@ -109,7 +111,9 @@ async fn a_cancelled_rollback_still_completes_once_the_backend_acknowledges() {
     let gate = plane.pause_after_write(2).await;
     let rollback_handler = Arc::clone(&handler);
     let rollback = tokio::spawn(async move {
-        rollback_handler.rollback(transaction_id, CLIENT_KEY).await;
+        rollback_handler
+            .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+            .await;
     });
     tokio::time::timeout(
         std::time::Duration::from_secs(10),
@@ -145,7 +149,9 @@ async fn a_cancelled_rollback_still_completes_once_the_backend_acknowledges() {
         assert!(!state.peers.contains(CLIENT_KEY));
     }
 
-    handler.rollback(transaction_id, CLIENT_KEY).await;
+    handler
+        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .await;
     assert_eq!(
         plane.writes().await.len(),
         2,
@@ -248,7 +254,9 @@ async fn stale_rollback_cannot_undo_a_newer_preparation() {
         .slot(CLIENT_KEY)
         .generation;
 
-    handler.rollback(old_transaction, CLIENT_KEY).await;
+    handler
+        .rollback(old_transaction, TEST_CHALLENGE, CLIENT_KEY)
+        .await;
 
     assert_eq!(plane.writes().await.len(), writes_before_stale_cleanup);
     let mut state = handler.transactions.lock().await;
@@ -281,7 +289,9 @@ async fn failed_restore_keeps_preparing_ownership_and_can_be_retried() {
         .expect("candidate prepared");
 
     plane.start_failing().await;
-    handler.rollback(transaction_id, CLIENT_KEY).await;
+    handler
+        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .await;
     let writes_after_refused_restore = plane.writes().await;
     assert_eq!(writes_after_refused_restore.len(), 2);
     assert!(writes_after_refused_restore
@@ -303,7 +313,9 @@ async fn failed_restore_keeps_preparing_ownership_and_can_be_retried() {
     }
 
     plane.stop_failing().await;
-    handler.rollback(transaction_id, CLIENT_KEY).await;
+    handler
+        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .await;
     let writes_after_retry = plane.writes().await;
     assert_eq!(writes_after_retry.len(), 3);
     assert!(writes_after_retry
@@ -373,7 +385,7 @@ async fn rolling_back_renewal_restores_the_committed_ml_kem_psk_and_owner() {
         )
         .await
         .expect("renewal candidate prepared");
-    handler.rollback(renewal, CLIENT_KEY).await;
+    handler.rollback(renewal, TEST_CHALLENGE, CLIENT_KEY).await;
 
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 3);
@@ -402,7 +414,7 @@ async fn rolling_back_renewal_restores_the_committed_ml_kem_psk_and_owner() {
     assert!(!state.peers.contains(CLIENT_KEY));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn same_or_older_handshake_cannot_confirm_but_a_newer_one_can() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
     let fixture = pq_fixture();

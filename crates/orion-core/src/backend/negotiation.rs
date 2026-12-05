@@ -210,7 +210,7 @@ pub(super) async fn connect_with_key_negotiation(
         )
         .await
         {
-            Ok(transaction_id) => {
+            Ok((transaction_id, pose)) => {
                 // The receipt the gateway will require to accept a release.
                 // It replaces any previous one: the slot has a single owner,
                 // and a renegotiation is precisely a change of owner.
@@ -226,11 +226,12 @@ pub(super) async fn connect_with_key_negotiation(
                 let bytes = backend.transfer_bytes().await;
                 *installed.lock().await = (mode == aether::key_negotiation::ProtectionMode::MlKem)
                     .then(|| {
-                        InstalledNegotiation::new(
+                        InstalledNegotiation::posed(
                             transaction_id,
                             profile.duplicate(),
                             negotiated_profile.duplicate(),
                             bytes,
+                            pose,
                         )
                     });
                 link_lost.store(false, Ordering::SeqCst);
@@ -448,7 +449,7 @@ async fn commit_negotiated_slot(
     negotiated: crate::key_negotiation::NegotiatedKey,
     prepared_at: tokio::time::Instant,
     confirmation_timeout: Duration,
-) -> anyhow::Result<[u8; 16]> {
+) -> anyhow::Result<([u8; 16], Pose)> {
     // The reference is read just before the pose. The gateway posed the
     // candidate before answering, so from here no handshake can complete with
     // the previous PSK: a strictly later value was made with the candidate.
@@ -460,6 +461,7 @@ async fn commit_negotiated_slot(
         .up(negotiated_profile, sink)
         .await
         .context("installing the negotiated PSK on the data plane")?;
+    let pose = Pose::now();
     if !wait_for_new_handshake(backend, reference, confirmation_timeout).await {
         anyhow::bail!(
             "no WireGuard handshake succeeded with the negotiated PSK within {} s: the gateway \
@@ -482,7 +484,7 @@ async fn commit_negotiated_slot(
     ));
     let transaction_id = negotiated.transaction_id();
     negotiated.confirm().await.context(ConfirmationSent)?;
-    Ok(transaction_id)
+    Ok((transaction_id, pose))
 }
 
 /// Marks a failure that happened once the confirmation was on its way.

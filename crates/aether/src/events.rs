@@ -150,12 +150,23 @@ pub struct InstallPskRequest {
 pub struct ObserveHandshakeRequest {
     /// Curve25519 public key of the peer concerned (base64).
     pub public_key: String,
-    /// Last successful handshake, or `None` if the peer never handshook.
+    /// What the data plane reports for the peer right now.
     ///
-    /// `Err` is a backend failure, which is **not** the same answer as
-    /// `Ok(None)`: one means the gateway cannot tell, the other means it can
-    /// and the answer is "never".
-    pub reply: oneshot::Sender<Result<Option<std::time::SystemTime>, String>>,
+    /// `Err` is a backend failure, which is **not** the same answer as an
+    /// observation without a handshake: one means the gateway cannot tell,
+    /// the other means it can and the answer is "never".
+    pub reply: oneshot::Sender<Result<PeerObservation, String>>,
+}
+
+/// One live reading of a peer on the gateway's data plane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PeerObservation {
+    /// Last successful handshake, or `None` if the peer never handshook.
+    pub last_handshake: Option<std::time::SystemTime>,
+    /// `rx_bytes + tx_bytes` of the peer, or `None` when the backend does not
+    /// list it. Read at the commit, it is the starting point of the byte
+    /// ceiling (spec §12.3).
+    pub transfer_bytes: Option<u64>,
 }
 
 #[cfg(test)]

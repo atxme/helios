@@ -31,6 +31,7 @@ async fn a_destroyed_connection_still_rolls_its_candidate_back() {
     drop(RollbackGuard::arm(
         Arc::clone(&handler) as Arc<dyn NegotiationHandler>,
         [3; 16],
+        [0; aether::key_negotiation::SERVER_CHALLENGE_LEN],
         CLIENT_WG_KEY.into(),
     ));
 
@@ -51,6 +52,7 @@ async fn a_disarmed_guard_never_undoes_a_signed_commit() {
     let mut guard = RollbackGuard::arm(
         Arc::clone(&handler) as Arc<dyn NegotiationHandler>,
         [3; 16],
+        [0; aether::key_negotiation::SERVER_CHALLENGE_LEN],
         CLIENT_WG_KEY.into(),
     );
     guard.disarm();
@@ -86,7 +88,12 @@ async fn a_rollback_destroyed_inside_its_own_await_is_run_again() {
     let task = tokio::spawn({
         let handler = Arc::clone(&handler) as Arc<dyn NegotiationHandler>;
         async move {
-            let mut guard = RollbackGuard::arm(handler, [4; 16], CLIENT_WG_KEY.into());
+            let mut guard = RollbackGuard::arm(
+                handler,
+                [4; 16],
+                [0; aether::key_negotiation::SERVER_CHALLENGE_LEN],
+                CLIENT_WG_KEY.into(),
+            );
             guard.roll_back().await;
         }
     });

@@ -37,8 +37,14 @@ impl PendingRenewal for crate::key_negotiation::NegotiatedKey {
 ///
 /// On an error return **and** when the renewal future is dropped mid-way: a
 /// cancelled future runs no exit path of its own, so the restore is spawned
-/// from `Drop`. Dropping the pending negotiation closes its QUIC session and
-/// the gateway restores its own previous slot — both ends land on the old PSK.
+/// from `Drop`. Dropping the pending negotiation before the confirmation
+/// closes its QUIC session and the gateway restores its own previous slot —
+/// both ends land on the old PSK.
+///
+/// Armed only until the renewed PSK is proven by a handshake. From the
+/// confirmation on, the gateway may commit (§11.5): putting the old PSK back
+/// then could only break a tunnel that works (AUD-08 D-39). If the gateway
+/// rolled back instead, the handshake ages and §12.5 renegotiates.
 ///
 /// Only while the renewal still owns the data plane: after a connection or a
 /// disconnection took it over, re-registering the previous peer would
@@ -105,7 +111,7 @@ pub(super) async fn renew_slot(
     pending: Box<dyn PendingRenewal>,
     sink: &EventSink,
     owner: DataPlaneOwner,
-) -> anyhow::Result<InstalledNegotiation> {
+) -> anyhow::Result<Renewed> {
     if !owner.still_held() {
         anyhow::bail!("a connection or a disconnection took the tunnel over before the renewal");
     }
@@ -136,27 +142,48 @@ pub(super) async fn renew_slot(
         .rekey_peer(&renewed, sink)
         .await
         .context("re-registering the peer with the renewed PSK")?;
+    let pose = Pose::now();
     if !wait_for_new_handshake(backend, reference, timeout).await {
         anyhow::bail!(
             "no WireGuard handshake with the renewed PSK within {} s",
             timeout.as_secs()
         );
     }
-    pending.confirm().await.context("confirming the renewal")?;
     restore.disarm();
-    Ok(InstalledNegotiation::new(
+    let confirmed = pending.confirm().await.context("confirming the renewal");
+    let receipt = InstalledNegotiation::posed(
         transaction_id,
         current.profile.duplicate(),
         renewed,
         backend.transfer_bytes().await,
-    ))
+        pose,
+    );
+    Ok(match confirmed {
+        Ok(()) => Renewed::Committed(receipt),
+        Err(error) => Renewed::Unconfirmed { receipt, error },
+    })
+}
+
+/// How a renewal that reached the data plane ended.
+pub(super) enum Renewed {
+    /// The gateway's commit arrived and verified.
+    Committed(InstalledNegotiation),
+    /// Proven by a handshake, then the confirmation failed: the commit was
+    /// lost or did not verify, and the gateway may hold either PSK (§11.5).
+    /// The renewed one stays posed, since it is the one a working tunnel
+    /// uses; the receipt names its transaction so a release can still find
+    /// the slot.
+    Unconfirmed {
+        receipt: InstalledNegotiation,
+        error: anyhow::Error,
+    },
 }
 
 /// Applies a renewal outcome to the receipt it started from — and only to it.
 pub(super) fn settle_renewal(
     slot: &mut Option<InstalledNegotiation>,
     renewed_from: [u8; 16],
-    outcome: anyhow::Result<InstalledNegotiation>,
+    outcome: anyhow::Result<Renewed>,
     sink: &EventSink,
 ) {
     // A disconnection or a reconnection meanwhile owns the slot now.
@@ -167,7 +194,7 @@ pub(super) fn settle_renewal(
         return;
     };
     match outcome {
-        Ok(renewed) => {
+        Ok(Renewed::Committed(renewed)) => {
             *receipt = renewed;
             sink(ClientEvent::protection(PskKind::MlKem));
             sink(ClientEvent::log(
@@ -175,6 +202,29 @@ pub(super) fn settle_renewal(
                 "clé post-quantique renouvelée — nouvelle clé ML-KEM en place, durée et volume \
                  remis à zéro"
                     .to_string(),
+            ));
+        }
+        Ok(Renewed::Unconfirmed {
+            receipt: renewed,
+            error,
+        }) => {
+            // §11.5: a new transaction poses a fresh PSK on both sides and
+            // ends the disagreement. Scheduled like any failed renewal.
+            let failures = receipt.failures.saturating_add(1);
+            let delay = renewal::retry_delay(failures);
+            *receipt = renewed;
+            receipt.failures = failures;
+            receipt.next_attempt = Some(std::time::Instant::now() + delay);
+            sink(ClientEvent::log(
+                "warn",
+                format!(
+                    "renouvellement de la clé post-quantique : confirmation sans réponse vérifiée \
+                     — {error:#}. Un handshake a prouvé la nouvelle clé et elle reste en place : la \
+                     gateway a pu la valider comme l'annuler. Nouveau renouvellement dans {} min ; \
+                     si la gateway l'a annulée, le handshake vieillira et une renégociation \
+                     reprendra.",
+                    delay.as_secs() / 60
+                ),
             ));
         }
         Err(error) => {

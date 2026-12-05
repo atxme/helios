@@ -35,6 +35,9 @@ pub struct DryRunBackend {
     /// `true` = reading the handshake fails (tests only).
     #[cfg(test)]
     fail_handshake_read: AtomicBool,
+    /// `true` = no new handshake ever completes (tests only).
+    #[cfg(test)]
+    hold_handshakes: AtomicBool,
     /// PSKs the peer was re-registered with, in order.
     rekeyed: std::sync::Mutex<Vec<Option<SecretString>>>,
     /// `true` = every `rekey_peer` fails (rollback tests).
@@ -64,6 +67,8 @@ impl Default for DryRunBackend {
             last_handshake: std::sync::Mutex::new(None),
             #[cfg(test)]
             fail_handshake_read: AtomicBool::new(false),
+            #[cfg(test)]
+            hold_handshakes: AtomicBool::new(false),
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
@@ -99,6 +104,13 @@ impl DryRunBackend {
         self.fail_handshake_read.store(true, Ordering::SeqCst);
     }
 
+    /// No new handshake completes from now on, as when the peer does not
+    /// hold the PSK just posed.
+    #[cfg(test)]
+    pub(crate) fn hold_handshakes(&self) {
+        self.hold_handshakes.store(true, Ordering::SeqCst);
+    }
+
     fn handshake_slot(&self) -> std::sync::MutexGuard<'_, Option<std::time::SystemTime>> {
         self.last_handshake
             .lock()
@@ -108,6 +120,10 @@ impl DryRunBackend {
     /// Records a handshake happening now, strictly later than any before:
     /// a real data plane never reports an older value for a newer one.
     fn handshake_now(&self) {
+        #[cfg(test)]
+        if self.hold_handshakes.load(Ordering::SeqCst) {
+            return;
+        }
         let mut slot = self.handshake_slot();
         let now = std::time::SystemTime::now();
         *slot = Some(match *slot {

@@ -318,6 +318,7 @@ impl NegotiationHandler for GatewayHandler {
             let previous_state = std::mem::replace(&mut slot.state, SlotState::Empty);
             slot.state = SlotState::Preparing {
                 transaction_id: request.transaction_id,
+                server_challenge: request.server_challenge,
                 previous: Box::new(previous_state),
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
@@ -355,8 +356,12 @@ impl NegotiationHandler for GatewayHandler {
         let gateway_nonce = match random_nonce() {
             Ok(nonce) => nonce,
             Err(_) => {
-                self.abandon(request.transaction_id, &request.client_wg_public_key)
-                    .await;
+                self.abandon(
+                    request.transaction_id,
+                    request.server_challenge,
+                    &request.client_wg_public_key,
+                )
+                .await;
                 return Err(PublicError::Protocol);
             }
         };
@@ -375,8 +380,12 @@ impl NegotiationHandler for GatewayHandler {
                     ?error,
                     "key negotiation refused: preparing the key material failed"
                 );
-                self.abandon(request.transaction_id, &request.client_wg_public_key)
-                    .await;
+                self.abandon(
+                    request.transaction_id,
+                    request.server_challenge,
+                    &request.client_wg_public_key,
+                )
+                .await;
                 return Err(error);
             }
         };
@@ -388,8 +397,12 @@ impl NegotiationHandler for GatewayHandler {
         ) {
             Ok(response) => response,
             Err(_) => {
-                self.abandon(request.transaction_id, &request.client_wg_public_key)
-                    .await;
+                self.abandon(
+                    request.transaction_id,
+                    request.server_challenge,
+                    &request.client_wg_public_key,
+                )
+                .await;
                 return Err(PublicError::Protocol);
             }
         };
@@ -398,6 +411,9 @@ impl NegotiationHandler for GatewayHandler {
         let (mode, server_challenge) = (request.mode, request.server_challenge);
         let record_key = admitted_public_key.clone();
         let record_address = address.clone();
+        // Called by `install_candidate` right after the pose and its
+        // handshake read, under the same lock: the instants taken here are
+        // the pose's.
         let transaction_record = move |handshake_at_pose| Transaction {
             public_key: record_key,
             address: record_address,
@@ -406,6 +422,8 @@ impl NegotiationHandler for GatewayHandler {
             server_challenge,
             generation,
             handshake_at_pose,
+            posed_at: std::time::Instant::now(),
+            posed_wall: std::time::SystemTime::now(),
         };
         let learned_static_psk =
             if request.mode == ProtectionMode::StaticPsk && current_matches_static_request {
@@ -433,8 +451,12 @@ impl NegotiationHandler for GatewayHandler {
                 ?error,
                 "key negotiation refused: installing the PSK on the data plane failed"
             );
-            self.abandon(request.transaction_id, &request.client_wg_public_key)
-                .await;
+            self.abandon(
+                request.transaction_id,
+                request.server_challenge,
+                &request.client_wg_public_key,
+            )
+            .await;
             return Err(error);
         }
         tracing::info!(
@@ -470,13 +492,22 @@ impl NegotiationHandler for GatewayHandler {
         confirmation: AuthenticatedKeyNegotiationConfirmation,
     ) -> Result<AuthenticatedKeyNegotiationCommit, PublicError> {
         let transaction_id = confirmation.confirmation.transaction_id;
-        let (client_pq_public_key, public_key, mode, server_challenge, before, generation) = self
-            .transactions
-            .lock()
-            .await
-            .active
-            .get(&transaction_id)
-            .map(|transaction| {
+        // §11.2, step 1: the `preparing` transaction and its generation come
+        // first. Presence in `active` alone stood in for ownership, and the
+        // generation was compared only after the handshake read (AUD-08
+        // D-04). The check is repeated under the lock that signs, because
+        // the slot can still move during the awaits in between.
+        let (
+            client_pq_public_key,
+            public_key,
+            mode,
+            server_challenge,
+            before,
+            generation,
+            posed_at,
+        ) = {
+            let mut state = self.transactions.lock().await;
+            let found = state.active.get(&transaction_id).map(|transaction| {
                 (
                     transaction.client_pq_public_key.clone(),
                     transaction.public_key.clone(),
@@ -484,9 +515,28 @@ impl NegotiationHandler for GatewayHandler {
                     transaction.server_challenge,
                     transaction.handshake_at_pose,
                     transaction.generation,
+                    transaction.posed_at,
                 )
-            })
-            .ok_or(PublicError::Rejected)?;
+            });
+            let found = found.ok_or(PublicError::Rejected)?;
+            let slot = state.slot(&found.1);
+            let owned = slot.generation == found.5
+                && matches!(
+                    &slot.state,
+                    SlotState::Preparing { transaction_id: owner, .. } if *owner == transaction_id
+                );
+            if !owned {
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %found.1,
+                    reserved = found.5,
+                    current = slot.generation,
+                    "confirmation refused: this peer's slot moved on since the candidate was posed"
+                );
+                return Err(PublicError::Rejected);
+            }
+            found
+        };
         if confirmation.confirmation.server_challenge != server_challenge {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),
@@ -517,11 +567,28 @@ impl NegotiationHandler for GatewayHandler {
         // a handshake made with the candidate. Comparing
         // raw observations rather than clocks keeps the check independent of
         // system time: only the backend's own notion of "later" matters.
-        let after = self.observe_handshake(&public_key).await?;
-        let handshake_proven = match (before, after) {
-            (_, None) => false,
-            (None, Some(_)) => true,
-            (Some(before), Some(after)) => after > before,
+        // One read gives both the proof and the byte baseline §12.3 sets at
+        // the commit.
+        //
+        // Read again until the confirmation delay runs out (§11.3, §13 « dans
+        // le délai »). The client confirms once *it* sees the handshake, and
+        // the gateway, as responder, may record it a moment later — when the
+        // client's first packet on the new session arrives. A single read
+        // turned that race into a rollback of a valid candidate (AUD-08
+        // D-21). The deadline is the pose's, on the runtime clock.
+        let remaining = DEFAULT_CONFIRMATION_TIMEOUT.saturating_sub(posed_at.elapsed());
+        let deadline = tokio::time::Instant::now() + remaining;
+        let (observed, handshake_proven) = loop {
+            let observed = self.observe_peer(&public_key).await?;
+            let proven = match (before, observed.last_handshake) {
+                (_, None) => false,
+                (None, Some(_)) => true,
+                (Some(before), Some(after)) => after > before,
+            };
+            if proven || tokio::time::Instant::now() >= deadline {
+                break (observed, proven);
+            }
+            tokio::time::sleep(HANDSHAKE_PROOF_POLL.min(remaining)).await;
         };
         if !handshake_proven {
             tracing::warn!(
@@ -632,8 +699,9 @@ impl NegotiationHandler for GatewayHandler {
                     transaction_id,
                     public_key: transaction.public_key.clone(),
                     address: transaction.address.clone(),
-                    installed_at: std::time::Instant::now(),
-                    bytes_baseline: None,
+                    installed_at: transaction.posed_at,
+                    installed_wall: transaction.posed_wall,
+                    bytes_baseline: observed.transfer_bytes,
                 }),
             };
             slot.generation = next_generation;
@@ -649,7 +717,12 @@ impl NegotiationHandler for GatewayHandler {
         Ok(commit)
     }
 
-    async fn rollback(&self, transaction_id: [u8; 16], client_wg_public_key: &str) {
+    async fn rollback(
+        &self,
+        transaction_id: [u8; 16],
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        client_wg_public_key: &str,
+    ) {
         tracing::info!(
             transaction = %hex_prefix(&transaction_id),
             peer = %client_wg_public_key,
@@ -658,7 +731,8 @@ impl NegotiationHandler for GatewayHandler {
         // Ownership-guarded: if anything has touched this peer's slot since
         // the transaction reserved it, the restore is a no-op rather than a
         // write that would undo a newer negotiation.
-        self.abandon(transaction_id, client_wg_public_key).await;
+        self.abandon(transaction_id, server_challenge, client_wg_public_key)
+            .await;
     }
 }
 

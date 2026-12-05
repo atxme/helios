@@ -354,7 +354,12 @@ impl NegotiationHandler for Handler {
         (certificate_sha256 == self.expected_fingerprint).then(|| CLIENT_WG_KEY.to_string())
     }
 
-    async fn rollback(&self, transaction_id: [u8; 16], public_key: &str) {
+    async fn rollback(
+        &self,
+        transaction_id: [u8; 16],
+        _server_challenge: [u8; aether::key_negotiation::SERVER_CHALLENGE_LEN],
+        public_key: &str,
+    ) {
         self.rollback_events
             .lock()
             .unwrap()
