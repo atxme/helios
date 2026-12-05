@@ -318,8 +318,9 @@ gate_ambiguities:
   rationale: >-
     R-G4 adopte L1 : seules les dispositions du corps v4 de l'ADR-005 qu'un amendement nomme ou reprend sont
     tenues pour en vigueur, et la valeur filaire vient du contrat. Les 79 dispositions `unclear` d'AUD-02 ne
-    fondent donc aucune exigence dans cette campagne. C'est un choix de population des exigences, à approuver
-    par le relecteur (DEC-13). L2 (le corps reste en vigueur sauf renversement, chaque disposition étant à
+    fondent donc aucune exigence dans cette campagne. C'est un choix de population des exigences et la lecture la moins
+    protectrice des trois : il vaut proposition tant que le relecteur de SPEC-HYPOTHESES (B12) ne l'a pas
+    approuvé (DEC-13) ; le relecteur de B10 ne l'a pas approuvé. L2 (le corps reste en vigueur sauf renversement, chaque disposition étant à
     rapprocher du contrat) n'est pas instruite : les 79 dispositions sont une lacune déclarée par AUD-09. Un
     lot qui rencontre une disposition `unclear` contraire au contrat la rapporte comme écart entre sources.
   question: Q-15
