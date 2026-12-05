@@ -1,7 +1,7 @@
 ---
 task: AUD-06
 batch: B09
-repo_sha: 876aab33d67f6f4697a4e8a375c818d58cad2ed2   # remise du producteur (branche formal-v5/aud-06, issue de f3260fa2) ; sources normatives figées à fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: 1696ef40b724395fbac48fb563a7e090fa39101b   # second tour : remise corrigée du producteur (premier tour : 876aab33d67f6f4697a4e8a375c818d58cad2ed2) ; sources normatives figées à fced071d8946c6a9c04ce050b06a9d36b11aafc3
 inputs:
   - path: AGENTS.md
     git_blob_or_sha256: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328   # git rev-parse 876aab33:AGENTS.md ; lignes 1-120 lues (source de vérité, invariants gateway)
@@ -35,6 +35,20 @@ inputs:
     git_blob_or_sha256: 76b123ffc2f60ce53eab193d7ce3ca852a826ef5   # git rev-parse cc603eae:... ; renvois RN-20 à RN-27 et points B03/B04 « renvoi AUD-06 »
   - path: formal/specification/audit/aud-04/REVIEW-B09-AUD-04.md
     git_blob_or_sha256: 0270a0fe36fbbfc81e85e0def79e5dc28dd5d3de   # git rev-parse 605adf49:... ; constats touchant les renvois vers AUD-06
+  - path: formal/specification/audit/aud-06/AUD-06.md   # second tour, 1696ef40
+    git_blob_or_sha256: dd140ecd6d740d6b0e51ee821c5a371b8252fd65
+  - path: formal/specification/audit/aud-06/implicit.yaml   # second tour, 1696ef40
+    git_blob_or_sha256: 704ce0077821fe532441c4fab07bf5e19853b3b1
+  - path: formal/specification/audit/aud-06/check_implicit.py   # second tour, 1696ef40
+    git_blob_or_sha256: cd3ca3162bd2d29752bec03f9a0149dfffa16ec8
+  - path: formal/specification/audit/aud-06/render_aud06.py   # second tour, 1696ef40 ; lu en partie (appel de render, égalité)
+    git_blob_or_sha256: 7d99b24712a243707e0e0a8e26e2f29da47ba109
+  - path: formal/specification/audit/aud-05/AUD-05.md   # be1c8fa4 (corrigé) : section 6, renvois vers AUD-06 ; 9636899a (blob 9e4002dd...) est la version consommée par le producteur
+    git_blob_or_sha256: cb5b5084a157fcba5706c523bfadc504808a621f
+  - path: formal/specification/audit/aud-04/AUD-04.md   # f8510f3d (corrigé) ; renvois consignés dans implicit.yaml
+    git_blob_or_sha256: 91d2b99998f6afeca9a01843331f01dae3be70b3
+  - path: formal/specification/audit/aud-02/AUD-02.md   # règles R1 à R4 (l. 80), ligne 7 du tableau (DPAPI)
+    git_blob_or_sha256: 96b05e8a51a131ae4f8fecc8ea9203f24f202dde
 tool:
   - name: python3 + PyYAML
     version: "3.12.3 / 6.0.1"
@@ -260,3 +274,86 @@ Relus tous les 21 candidats et les 11 renvois écartés.
 - Les 70 citations : seulement celles des entrées lues ; les autres reposent sur le script (pertinence non vérifiée).
 - Les trous CMP-01, les lacunes AUD-03, les 79 dispositions `unclear` d'AUD-02 : la table de disposition n'a pas été rouverte, hormis les lignes recoupées avec IMP-13, IMP-27 et IMP-28.
 - La revue d'AUD-05, en parallèle, n'est pas disponible ; les renvois vers elle (IMP-01, IMP-04, IMP-14, IMP-15) n'ont pas été jugés.
+
+# Second tour (remise corrigée `1696ef40`)
+
+## 10. Avis final du second tour
+
+**Accepté avec réserves.** Les trois P1 sont levés, et je les lève moi-même (`DEC-13`) : j'ai rouvert chaque texte. Aucun P0 ni P1 ne reste. Réserves, par ordre d'importance : (R1) la table des renvois d'AUD-05 suit `9636899a` et non la version corrigée `be1c8fa4` (nouveau N-1) ; (R2) `IMP-04` reste à trancher par `AUD-GATE` (adversaire à admettre ou non) ; (R3) `IMP-14` ne tient comme `nécessaire` que sous l'étendue de modélisation du catalogue (l. 67-70, `MEN-16`) ; (R4) `IMP-36` et `IMP-30` sont des décisions d'exploitation, à ne pas lire comme hypothèses acquises. Verdict du registre : `ouverte` (non arbitré).
+
+## 11. Reproduction (point 1)
+
+`python3 formal/specification/audit/aud-06/check_implicit.py` sur `1696ef40` fusionné : code 0, `errors: 0`. Sa sortie est identique au bloc reproduit en fin d'`AUD-06.md` (le script le compare et le rejoue). Décomptes : 33 entrées (4 `nécessaire`, 22 `plausible`, 7 `à confirmer`), 84 citations, 26 candidats écartés (DIS-01 à DIS-27 sans DIS-18, dont le contenu est passé en P23 et P24), 13 renvois AUD-04 (8/3/2), 11 renvois AUD-05 (1/4/6), 19 entrées avec `HYP`, 14 `HYP` distinctes, 29 constats de revue (27 fait, 2 partiel). Je recompte à la main les statuts et les renvois depuis `implicit.yaml` : identiques.
+
+L'égalité octet pour octet est réelle : j'ai ajouté un espace en fin de la ligne 100 d'`AUD-06.md`, le script a rendu `errors: 2` (« differs from the output of render_aud06.py » et « reproduced check output differs »), puis j'ai restauré le fichier (arbre propre). Seule tolérance : le saut de ligne final. Le générateur est versionné.
+
+« La dépendance à `git show` a disparu » est **exacte pour AUD-04 et AUD-05** (listes consignées dans le YAML avec leur SHA d'origine, aucune lecture de ces révisions non ancêtres) mais **inexacte en général** : le script lit encore le contrat, le catalogue et les textes cités (ADR-005, `ROTATION-CERTIFICATS.md`) par `git show` à `fced071d`, qui est un ancêtre (`git merge-base --is-ancestor fced071d HEAD` réussit). Ce n'est pas un défaut. Contrepartie acceptée : le script ne peut plus recouper les renvois d'AUD-04 et d'AUD-05 avec leur source ; l'exactitude des listes consignées repose sur le producteur (voir N-1, N-3).
+
+## 12. Constats du premier tour
+
+| Constat | Décision | Preuve |
+| --- | --- | --- |
+| P1-1 IMP-15 circulaire | **levé** | Énoncé : « tout-ou-rien [...] et l'échec de la restauration [...] est rendu observable par le contrôleur ». La responsabilité de nettoyage a disparu de l'énoncé et de `non_circularity` (« reste portée par ETAT-05 et n'est ni supposée ni garantie par IMP-15 ») ; elle est écartée en `DIS-26` (`covered-by-obligation`). Je ne vois plus de phrase de l'énoncé qui soit une clause d'`ETAT-05` ou de `MEN-16`. L'observabilité est bien une condition préalable (sans signal, aucun nettoyage n'est déclenchable), non l'obligation. Statut `plausible`, vérifiable par mesure sur cible : cohérent. |
+| P1-2 IMP-18 déjà écrite | **levé** | Entrée retirée, `DIS-23` (`written`) cite l. 1820, AUD-07 P22, `ROTATION-CERTIFICATS.md` l. 3756-3757, 2971, 4293 et contrat l. 2616 (j'ai revérifié ces lignes au premier tour). Le résidu (`not_after`, révocation par objet signé) est renvoyé à AUD-05 via `REN-23`, qui liste bien AUD-07 E-05 et E-06 (vérifié à `be1c8fa4`). |
+| P1-3 IMP-04 | **levé** | L'énoncé nomme l'adversaire (clés TLS et ML-DSA du client plus PSK statique), dit que la phrase de l. 2332-2333 n'est établie qu'en `ml_kem` ou pour un adversaire ignorant le PSK, et que cette capacité n'est pas dans les lignes d'adversaire du catalogue (l. 90-93). Statut `à confirmer`, devenir `limite`, `DEC-12` et K-07 cités ; 4 `nécessaire` restent. Je maintiens seulement la réserve R2. |
+| P2-1 conjonction IMP-01 + IMP-02 + HYP-09 | **levé** | `non_circularity` d'IMP-01 et IMP-02 écrit la conjonction comme candidat de contenu de `H-ETAT03-<backend>-<mode>`, « jamais déchargé sans mesure sur cible », avec la liste de ce qui reste à prouver (validité de la confirmation, liaison transaction et challenge, identité du pair, supériorité stricte). C'est conforme à `DEC-12` (hypothèse non équivalente à l'obligation, héritée, jamais déchargée sans mesure, retrait donnant un contre-exemple) et à « établie sous hypothèses ». La conformité tient à la condition suivante, que je pose : l'hypothèse ne doit pas être étendue aux éléments « à prouver » listés. |
+| P2-2 IMP-01 incomplet | **levé** | Condition (b) de fraîcheur de la lecture de référence ajoutée ; exigence dite vide en `static_psk`. |
+| P2-3 IMP-02 | **levé** | Version unilatérale reprise ; `HYP-18` dite réceptacle. |
+| P2-4 IMP-14 | **levé avec réserve R3** (partiel côté producteur, tranché ici) | Version faible (quiescence) adoptée, FIFO en option `ifc`. Le producteur maintient `nécessaire` en citant le catalogue l. 67-70 : j'ai relu ce passage, il demande bien de faire varier « les annulations, les réponses tardives et les pannes du processus, du disque ou du backend » pour les propriétés de robustesse, et `MEN-16` écrit « une opération backend peut agir avant que son retour soit reçu ». La nécessité est donc établie dans l'étendue de modélisation du catalogue, ce que `necessity` dit désormais. Je ne l'accorde pas au contrat seul (la « section sérialisée » du préambule irait en sens contraire) ; la réserve est de le dire en tête d'entrée. |
+| P2-5 IMP-13 | **levé** | Énoncé en monotonie ; mécanismes « possibles, non imposés » ; lien à IMP-31 explicité. |
+| P2-6 axe de vérifiabilité | **levé** | Champ `verifiable_by` (lecture 3, modèle 6, cible 16, décision 8) présent pour 33 entrées, compté par le script ; IMP-03, 06, 08, 11, 12 `plausible` de façon uniforme. |
+| P2-7 IMP-06 marge | **levé avec N-2** | Marge écrite (150 s, 300 s, période d'observation de 10 s, latence). Voir N-2 pour la granularité du keep-alive. |
+| P2-8 IMP-16 et IMP-17 | **levé** | Recouvrement `total` avec `Q-07`, énoncés reformulés en points de décision (devenir `question`), `peer remove` et redémarrages exclus du périmètre ; P23 et P24 fusionnés (DIS-18 supprimé, ce qui répond à mon écart noté au §7 du premier tour). |
+| P2-9 IMP-26 | **levé** | Clause universelle l. 633-635 citée ; énoncé réduit à la liste de reseed (l. 683-684) ; résistance à la prédiction dite générique (« pour une clé privée », l. 685-686). Recouvrement dit presque total mais classé `partial` : écart de vocabulaire sans effet (P3). |
+| P2-10 IMP-27 et IMP-28 | **levé : le producteur a raison, j'ai tort** | ADR-005 l. 117-120 et 490 sont du corps v4. `AUD-02.md` l. 80 : R2 (une disposition v4 n'est en vigueur que si l. 953-959 la nomme ou si un amendement la reprend) et R3 (`unclear` : aucune exigence n'en est tirée). `A-V4-22` est `unclear` (« aucune : ni confirmé ni remplacé »). Pour DPAPI, l. 862-868 de l'ADR-005 disent : « Le §7 de cet ADR [...] scellée à l'arrivée par DPAPI. [...] **Ce modèle est abandonné.** » et `AUD-02.md` ligne 7 : « DPAPI cité [...] dans le modèle abandonné, non nommé comme remplaçant ». Mon premier tour a traité ces passages comme « ADR en vigueur » ; c'était faux. Les entrées citent désormais l'ADR comme indice (`other_sources`) et les reformulent en effectivité du composant tiers : correct. |
+| P2-11 IMP-07 | **levé** | Retrait justifié : règle l. 1970-1976 et mention conditionnelle l. 2004-2005 écrites ; le résidu (un keep-alive de 25 s suffit-il à initier le handshake) est une mesure V1, portée par `DIS-19` et `EXP-03`, `EXP-12`. La part implicite est trop étroite pour une entrée. |
+| P2-12 QUIC, TLS, IMP-22 | **levé** | `DIS-17` requalifié ; IMP-34 (`quic`) et IMP-35 (`tls`) créées ; IMP-22 retirée (erreur d'horloge écrite l. 2703-2704, borne l. 737) avec `DIS-11` et `DIS-22` cohérents. |
+| P3-1 liens `HYP` | **levé** | Voir §14. |
+| P3-2, P3-3, P3-4, P3-7 | **levés** | IMP-10 `plausible` ; IMP-25 sépare la part écrite ; IMP-05 réduite ; redondances de §7 supprimées, IMP-03 ajoutée aux candidats de `H-ETAT03`. |
+| P3-5 DIS-08 | **levé** | Le producteur a rouvert le §18 (l. 2769-2773), où les deux options sont écrites ; motif corrigé en `written`. Je confirme que `ROTATION-CERTIFICATS.md` ne les mentionne pas (recherche du premier tour). |
+| P3-6 AUD-04 revu | **levé** | Renvois pris à `f8510f3d` (RN-15 à RN-19 et 8 points), RN-19 traité (`DIS-27`). |
+| P3-8 générateur | **levé** | Versionné, égalité exigée (§11). |
+| M-1 à M-6 | **faits** | IMP-30, IMP-31, IMP-32, IMP-01(b) et IMP-03 (M-4 fusionnée), IMP-33, IMP-34 et IMP-35. Les citations sont des sous-chaînes exactes (script) ; j'ai relu celles d'IMP-30 (l. 1554-1559, 2868-2869), IMP-31 (l. 1593-1594, 1622, 1645), IMP-32 (l. 2122-2124), IMP-33 (l. 692-693) dans le contrat. |
+
+## 13. Entrées nouvelles IMP-30 à IMP-36 (point 2)
+
+| Entrée | Implicite ? | Nécessité et non-circularité | Citations |
+| --- | --- | --- | --- |
+| IMP-30 (écrivain unique) | oui : « un acteur ou un verrou » (l. 1557) est interne au processus ; aucun texte lu n'exclut un second écrivain | condition d'exploitation sur le périmètre d'écriture ; `ETAT-01` porte la propriété du slot sous les écrivains modélisés ; `plausible`, `decision` | exactes ; l. 2868-2869 évoque deux instances pour un autre sujet (rejeu), ce que l'entrée dit |
+| IMP-31 (persistance du plancher) | oui : « synchronisation disque » (l. 1594) sans sémantique du remplacement ; `HYP-05` suppose un contrat non écrit | `ETAT-04` ne la contient pas ; non circulaire | exactes (l. 1593-1594, 1622, 1645) |
+| IMP-32 (démarrage écrase le PSK) | oui : l. 2122-2124 dit « vidés » sans dire que la resynchronisation remplace | composant tiers ; `ETAT-08` en dépend | exactes |
+| IMP-33 (DRBG hors fork) | oui : seul le fork est traité (l. 692-693) | condition d'environnement ; `à confirmer` juste ; composant `os-platform` ajouté à l'énumération | exacte |
+| IMP-34 (QUIC) | oui : obligations de nature Cible, aucune `HYP` | hypothèse sur la pile ; `OBS-03` et `OBS-04` en dépendent | exactes (l. 2224, 2234, 784-785) |
+| IMP-35 (TLS) | partiellement écrite : l. 551, 563-565, 2227 interdisent reprise et 0-RTT ; le résidu implicite est que la pile l'applique, ce que l'énoncé dit | `IDE-01` est plus faible que l'interdiction (AUD-03 K-01) ; recouvrement `HYP-01` partiel : juste | exactes |
+| IMP-36 (clés retirées connues de l'opérateur) | oui : l. 2504-2510 écrit que l'opérateur traite la demande et que la clé retirée n'est réadmise que sous `allow_readmission`, sans dire d'où l'opérateur tient la liste | conditionnelle à une décision d'architecture ; `à confirmer`, `decision` : juste. Réserve : la citation `C-19-23` (l. 2810-2811, `helios peer list` affiche les invitations consommées) ne soutient l'entrée que par voisinage ; elle est exacte mais la seule citation probante est `C-15.2-74` | exactes |
+
+Aucune n'est l'obligation reformulée. Pour `IMP-22` et `IMP-07` retirées : justifié (§12, P2-11 et P2-12).
+
+## 14. Recouvrements `HYP` (point 2, échantillon de 8 parmi les 19 restants)
+
+Vérifiés : IMP-01 / `HYP-09`, `HYP-18` (juste) ; IMP-02 / `HYP-15` (faible : le saut d'horloge système n'est pas une borne d'erreur du modèle ; sans effet) ; IMP-06 / `HYP-15` (faible, cadence non couverte, `Q-06` pertinent) ; IMP-09 / `HYP-14` (juste), `HYP-09` (ténu) ; IMP-11 / `HYP-08` (juste : frontière déployée, 2e colonne) ; IMP-24 / `HYP-07` (ténu : capacités de l'adversaire, non population honnête ; la note le dit) ; IMP-33 / `HYP-04` (juste) ; IMP-35 / `HYP-01` (juste) ; IMP-31 / `HYP-05` (juste, « contrat de persistance »). Les retraits annoncés (`HYP-01` d'IMP-11, `HYP-08` d'IMP-06 et d'IMP-08, `HYP-16` d'IMP-12, IMP-23 et IMP-24, `HYP-06` d'IMP-14 et d'IMP-15, `HYP-11` d'IMP-13 et d'IMP-27, `HYP-10` d'IMP-17, `HYP-04` d'IMP-26, `HYP-18` d'IMP-05) étaient bien des liens sans rapport ; aucun retrait ne me paraît abusif. Les liens faibles restants relèvent du P3.
+
+## 15. Renvois (point 3)
+
+Les 13 renvois d'AUD-04 à `f8510f3d` sont tous présents (8 retenus, 3 fusionnés, 2 écartés : RN-19 → `DIS-27`, B04a-25 → `DIS-19`). Relus, les écartés : RN-19 (code public d'un dépassement de limite : aucune propriété n'en dépend ; `not-necessary` défendable, la question du code est d'AUD-04 et d'AUD-05) ; B04a-25 (écrit comme limite conditionnelle) ; REN-22 et IDX-C-45 (`DIS-09`, journal écrit au §12.4 l. 2065) ; REN-25 (`DIS-24`, l'ordre §11.2 place l'observation avant l'élévation du plancher, étape 3 avant 4 ; la portée par mode est IMP-04) ; REN-26 (`DIS-25`, décision de qualification, bornes écrites) ; IDX-C-28 (`DIS-08`, §18 l. 2769-2773) ; IDX-C-46 (`DIS-10`, valeur historique 4032 ; **pare-feu : voir N-1**). Tous justifiés sauf la part pare-feu d'IDX-C-46.
+
+**Écart avec `AUD-05` corrigé (`be1c8fa4`).** Le producteur consomme `9636899a` (7 renvois, REN-20 à REN-26). La version `be1c8fa4` porte 8 renvois vers AUD-06 : REN-26 y devient « Règle de pare-feu du port de négociation sur `wg_iface` » (C-20.2-25 l. 2992-2995 ; IDX-C-46) et la disponibilité du tunnel face à une pose candidate passe à **REN-27** (IDX-B-18). Ce qui n'est pas couvert : (a) l'identifiant REN-27 n'existe pas dans le registre, et `DIS-25` porte l'étiquette « REN-26 » pour la disponibilité ; (b) le nouveau REN-26 (pare-feu) n'est traité que par une demi-ligne de `DIS-10` (« renvoyé aux essais cibles par OBS-05 et MEN-27 ») : AUD-05 le décrit comme « exigence partiellement écrite, clause de corps seulement partielle » ; il faut soit une entrée (effectivité de la règle de pare-feu sur `wg_iface`, composant `os-network`, proche de IMP-11), soit un écart motivé avec sa lecture de l. 2992-2995. Le « renvoi de l'ambiguïté résiduelle d'`IMP-18` » annoncé : je n'ai pas trouvé de mention littérale d'IMP-18 dans `AUD-05.md` à `be1c8fa4` ; son contenu est porté par `REN-23` (E-05, E-06), que `DIS-23` cite : couvert. Les autres points de l'index marqués « renvoi AUD-06 » dans la table de `be1c8fa4` (IDX-A-10, A-15, B-25, B-32, C-05, C-19, C-31) correspondent aux entrées IMP-23, IMP-21, DIS-19, IMP-27, IMP-29, IMP-28, IMP-20 : couverts.
+
+## 16. Constats nouveaux
+
+- **N-1 (P2) · Table des renvois d'AUD-05 obsolète.** Voir §15 : REN-26 et REN-27 renumérotés dans `be1c8fa4`. Correction : ré-aligner les identifiants et le SHA (`be1c8fa4`, blob `cb5b5084...`), et traiter la règle de pare-feu de `wg_iface`.
+- **N-2 (P3) · Marge d'IMP-06 : granularité du keep-alive.** « Marge de l'ordre de 20 s moins la latence » = 150 − 120 − 10. Un rekey n'est déclenché qu'à l'émission d'un paquet de données au-delà de 120 s ; avec un keep-alive de 25 s des deux côtés, l'intervalle peut aller jusqu'à environ 145 s avant la période d'observation, soit une marge négative. L'entrée dit « calcul à partir des valeurs écrites, non observé » ; elle devrait retenir la fourchette 0 à 20 s, ou nommer la granularité. Sans effet sur le statut `plausible`, `target`.
+- **N-3 (P3) · Le YAML consigne le blob de ma première revue à `cfde001c`.** Ce fichier a changé avec ce second tour ; le script ne vérifie pas ce blob (révision hors de `repo_sha`). À mettre à jour par l'intégrateur.
+- **N-4 (P3) · Les listes de renvois d'AUD-04 et d'AUD-05 ne sont plus recoupables par script.** Contrepartie du retrait de `git show` (§11) ; une relecture humaine suffit, c'est ce que j'ai fait pour AUD-04 `f8510f3d` (RN-15 à RN-19 recoupés avec la table de `AUD-06.md`) mais pas pour chacun des 8 points.
+- **N-5 (P3) · `IMP-14` : réserve R3** à écrire en tête d'entrée (« nécessaire dans l'étendue du catalogue »), pas seulement dans `necessity`.
+- **N-6 (P3) · `IMP-26` : `overlap.level: partial` pour un recouvrement dit « presque total ».** Écart de vocabulaire.
+
+Bilan : 0 P0, 0 P1, 1 P2 (N-1), 5 P3.
+
+## 17. Ce que je n'ai pas revérifié au second tour
+
+- Les 29 énoncés du `review_corrections` ne sont pas tous rouverts contre le texte : j'ai rouvert P1-1 à P1-3, P2-1, P2-4, P2-10, M-1 à M-6 (citations), P3-5 et les entrées IMP-27, IMP-28, IMP-30 à IMP-36.
+- Entrées inchangées depuis le premier tour (IMP-03, 05, 08 à 12, 16, 17, 19 à 21, 23 à 25, 29) : relues seulement dans leur nouvel énoncé quand le journal les dit modifiées ; pas de revue complète de leurs citations (script seul).
+- Le rendu intégral d'`AUD-06.md` (850 lignes de diff) n'a pas été relu ligne à ligne ; seuls les §5, §7 et le journal de corrections l'ont été. `render_aud06.py` n'a pas été relu en entier.
+- Contrat, `ROTATION-CERTIFICATS.md`, ADR : même couverture partielle qu'au premier tour. Rust, WireGuard, QUIC, TLS, TPM, DPAPI : jamais observés. `AUD-04` à `f8510f3d` : seuls les renvois vers AUD-06 ont été lus. `be1c8fa4` : section 6 seulement.
+- Aucun second relecteur n'a contresigné la levée des P1 (la levée par leur auteur est prévue par `DEC-13`).
