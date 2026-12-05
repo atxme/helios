@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Helios · Vue d'ensemble (maquette C)</title>
+<style>
+  :root {
+    --bg:#f1f5f9; --surface:#ffffff; --edge:#e2e8f0; --text:#0f172a; --muted:#64748b; --soft:#f8fafc;
+    --action:#4338ca; --action-soft:#eef2ff; --pq:#7c3aed; --pq-soft:#ede9fe;
+    --ok:#059669; --warn:#d97706; --warn-soft:#fffbeb; --warn-edge:#fde68a; --bad:#dc2626;
+    --sun:#F97316; --shadow:0 1px 2px rgba(15,23,42,.05),0 4px 16px rgba(15,23,42,.04);
+  }
+  html.dark {
+    --bg:#0b1120; --surface:#111a2e; --edge:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --soft:#0f172a;
+    --action:#818cf8; --action-soft:#1e1b4b; --pq:#a78bfa; --pq-soft:#2e1065;
+    --ok:#34d399; --warn:#fbbf24; --warn-soft:#2a1d05; --warn-edge:#713f12; --bad:#f87171;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Space Grotesk Variable","Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  .mono { font-family:"JetBrains Mono","Cascadia Code",Consolas,monospace; font-size:12.5px; }
+  .app { display:grid; grid-template-columns:220px 1fr; min-height:100vh; }
+  aside { background:var(--surface); border-right:1px solid var(--edge); padding:20px 12px; display:flex; flex-direction:column; gap:2px; position:sticky; top:0; height:100vh; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; padding:0 10px 20px; }
+  .sun { width:18px; height:18px; border-radius:50%; background:var(--sun); box-shadow:0 0 0 4px rgba(249,115,22,.22); }
+  .nav { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:8px; color:var(--muted); font-weight:500; cursor:pointer; }
+  .nav:hover { background:var(--soft); color:var(--text); }
+  .nav.on { background:var(--action-soft); color:var(--action); font-weight:600; }
+  .nav .n { margin-left:auto; font-size:11px; font-weight:600; color:var(--warn); }
+  .aside-foot { margin-top:auto; padding:12px 10px 0; border-top:1px solid var(--edge); color:var(--muted); font-size:12px; line-height:1.8; }
+  .aside-foot dt { float:left; width:64px; }
+  main { padding:22px 28px 32px; display:flex; flex-direction:column; gap:18px; min-width:0; }
+  header { display:flex; align-items:center; gap:14px; }
+  header h1 { font-size:20px; margin:0; font-weight:700; }
+  .live { margin-left:auto; display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12.5px; }
+  .pulse { width:7px; height:7px; border-radius:50%; background:var(--ok); }
+  .btn { border:1px solid var(--edge); background:var(--surface); color:var(--text); border-radius:8px; padding:6px 11px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .layout { display:grid; grid-template-columns:minmax(320px,0.9fr) 1.6fr; gap:18px; align-items:start; }
+  .col { display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .card { background:var(--surface); border:1px solid var(--edge); border-radius:12px; box-shadow:var(--shadow); min-width:0; }
+  .card-head { display:flex; align-items:center; padding:14px 18px; border-bottom:1px solid var(--edge); }
+  .k { font-size:11.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); font-weight:600; }
+  .card-head .meta { margin-left:auto; color:var(--muted); font-size:12.5px; }
+  .card-head .link { margin-left:auto; color:var(--action); font-weight:600; font-size:12.5px; cursor:pointer; }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; flex:none; }
+  .ok-bg{background:var(--ok)} .warn-bg{background:var(--warn)} .pq-bg{background:var(--pq)} .bad-bg{background:var(--bad)}
+  .checks { list-style:none; margin:0; padding:4px 0; }
+  .checks li { display:grid; grid-template-columns:16px 1fr auto 12px; gap:12px; align-items:center; padding:12px 18px; border-bottom:1px solid var(--edge); cursor:pointer; }
+  .checks li:last-child { border-bottom:none; }
+  .checks li:hover { background:var(--soft); }
+  .checks .lbl { font-weight:600; }
+  .checks .det { color:var(--muted); font-size:12.5px; margin-top:2px; font-weight:400; }
+  .checks .val { text-align:right; font-weight:600; white-space:nowrap; }
+  .checks .chev { color:var(--muted); }
+  .checks li.warn { background:var(--warn-soft); }
+  .summary { padding:16px 18px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--edge); }
+  .summary .big { font-size:17px; font-weight:700; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; padding:9px 18px; border-bottom:1px solid var(--edge); white-space:nowrap; }
+  td { padding:11px 18px; border-bottom:1px solid var(--edge); white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:99px; background:var(--pq-soft); color:var(--pq); font-weight:600; }
+  .stats { display:flex; gap:28px; padding:0 18px 4px; }
+  .stats div b { display:block; font-size:20px; }
+  .stats div span { color:var(--muted); font-size:12px; }
+  .legend { display:flex; gap:14px; color:var(--muted); font-size:12px; }
+  .legend i { display:inline-block; width:14px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  .note { position:fixed; right:18px; bottom:18px; background:#0f172a; color:#fff; font-size:12px; padding:8px 12px; border-radius:8px; opacity:.85; }
+
+  /* D · menu sombre, fond neutre */
+  body.bg-d { background:#f4f5f7; }
+  body.bg-d aside { background:#0f172a; border-right-color:#0f172a; }
+  body.bg-d .brand { color:#f8fafc; }
+  body.bg-d .nav { color:#94a3b8; }
+  body.bg-d .nav:hover { background:#1e293b; color:#f1f5f9; }
+  body.bg-d .nav.on { background:#1e293b; color:#fff; box-shadow:inset 3px 0 0 #818cf8; }
+  body.bg-d .aside-foot { border-top-color:#1e293b; color:#64748b; }
+  body.bg-d .card { border-color:#e5e7eb; box-shadow:0 1px 2px rgba(15,23,42,.06); }
+  html.dark body.bg-d { background:#0b1120; }
+  html.dark body.bg-d aside { background:#060a14; border-right-color:#1e293b; }
+  /* E · dégradé vertical léger */
+  body.bg-e { background:linear-gradient(180deg,#e0e7ff 0,#eef2ff 180px,#f8fafc 520px,#f8fafc 100%) fixed; }
+  body.bg-e aside { background:rgba(255,255,255,.7); backdrop-filter:blur(10px); }
+  body.bg-e .card { box-shadow:0 1px 2px rgba(30,27,75,.06),0 8px 24px rgba(30,27,75,.06); border-color:#e0e7ff; }
+  html.dark body.bg-e { background:linear-gradient(180deg,#1e1b4b 0,#111827 260px,#0b1120 100%) fixed; }
+  html.dark body.bg-e aside { background:rgba(15,23,42,.7); }
+  html.dark body.bg-e .card { border-color:#1e293b; }
+  /* F · sombre intégral, supervision */
+  body.bg-f { --bg:#090d16; --surface:#101623; --edge:#1c2433; --text:#e5e7eb; --muted:#8b95a7; --soft:#141b2a;
+      --action:#8b9cff; --action-soft:#1a2040; --pq:#b197fc; --pq-soft:#251a45; --ok:#3ddc97; --warn:#f5b84a; --warn-soft:#2a2110; --warn-edge:#5c4513; --rx:#4cc9f0; --tx:#ff6b8b;
+      background:#090d16; }
+  body.bg-f aside { background:#0c111c; }
+  body.bg-f .card { box-shadow:none; }
+  body.bg-f .checks li.warn { background:#1f1a0e; }
+  /* Variantes du fond de contenu, menu sombre conservé */
+  body.d1, body.d2, body.d3 { }
+  body.d1 aside, body.d2 aside, body.d3 aside { background:#0f172a; border-right-color:#0f172a; }
+  body.d1 .brand, body.d2 .brand, body.d3 .brand { color:#f8fafc; }
+  body.d1 .nav, body.d2 .nav, body.d3 .nav { color:#94a3b8; }
+  body.d1 .nav:hover, body.d2 .nav:hover, body.d3 .nav:hover { background:#1e293b; color:#f1f5f9; }
+  body.d1 .nav.on, body.d2 .nav.on, body.d3 .nav.on { background:#1e293b; color:#fff; box-shadow:inset 3px 0 0 #818cf8; }
+  body.d1 .aside-foot, body.d2 .aside-foot, body.d3 .aside-foot { border-top-color:#1e293b; color:#64748b; }
+  /* D1 · blanc pur, cartes bordées sans ombre */
+  body.d1 { background:#ffffff; }
+  body.d1 .card { box-shadow:none; border-color:#e5e7eb; }
+  /* D2 · blanc cassé chaud */
+  body.d2 { background:#fbfaf8; }
+  body.d2 .card { background:#ffffff; border-color:#ece9e4; box-shadow:0 1px 2px rgba(60,40,20,.04); }
+  /* D3 · blanc, en-tête teinté */
+  body.d3 { background:#ffffff; }
+  body.d3 main { background:linear-gradient(180deg,#eef2ff 0,#f5f7ff 120px,#ffffff 260px); }
+  body.d3 .card { box-shadow:0 1px 2px rgba(30,27,75,.05); border-color:#e6e8f2; }
+  html.dark body.d1, html.dark body.d3 { background:#0b1120; }
+  html.dark body.d3 main { background:linear-gradient(180deg,#1e1b4b 0,#0b1120 260px); }
+  html.dark body.d2 { background:#12100e; }
+  html.dark body.d2 .card { background:#1a1714; border-color:#2a2622; }
+  html.dark body.d1 aside, html.dark body.d2 aside, html.dark body.d3 aside { background:#060a14; border-right-color:#1e293b; }
+  .switch { position:fixed; left:50%; transform:translateX(-50%); bottom:16px; display:flex; gap:6px; background:#0f172a; padding:6px; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.25); z-index:10; }
+  .switch button { border:0; border-radius:8px; padding:7px 12px; font:inherit; font-size:12.5px; background:transparent; color:#cbd5e1; cursor:pointer; }
+  .switch button.on, .switch button.selected { background:#4338ca; color:#fff; }
+  :root { --rx:#0ea5e9; --tx:#f43f5e; }
+  html.dark { --rx:#38bdf8; --tx:#fb7185; }
+  main { position:relative; }
+</style>
+</head>
+<body class="d3">
+<div class="app">
+  <aside>
+    <div class="brand"><span class="sun"></span>Helios</div>
+    <div class="nav on">Vue d'ensemble</div>
+    <div class="nav">Pairs</div>
+    <div class="nav">Négociation PQ</div>
+    <div class="nav">PKI & confiance<span class="n">1</span></div>
+    <div class="nav">Réseau & filtrage</div>
+    <div class="nav">Système</div>
+    <div class="aside-foot"><dl style="margin:0">
+      <dt>Hôte</dt><dd class="mono" style="margin:0">christophe-MSI</dd>
+      <dt>Version</dt><dd class="mono" style="margin:0">6.3.1</dd>
+      <dt>Domaine</dt><dd class="mono" style="margin:0">a3f2…91c0</dd></dl></div>
+  </aside>
+
+  <main>
+    <header>
+      <h1>Vue d'ensemble</h1>
+      <div class="live"><span class="pulse"></span>WebSocket connecté</div>
+      <button class="btn" onclick="document.documentElement.classList.toggle('dark')">Clair / sombre</button>
+    </header>
+
+    <div class="layout">
+      <div class="card">
+        <div class="summary"><span class="dot warn-bg" style="width:12px;height:12px"></span><div><div class="big">Opérationnel · 1 avertissement</div><div class="muted" style="font-size:12.5px">Dernier contrôle 14:02:31</div></div></div>
+        <ul class="checks">
+          <li><span class="dot ok-bg"></span><div><div class="lbl">Tunnel</div><div class="det">helios0 · UDP 51820</div></div><div class="val">Up · 3 j 4 h</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">Filtrage</div><div class="det">nftables inet helios · politique Drop</div></div><div class="val">99 règles</div><span class="chev">›</span></li>
+          <li><span class="dot pq-bg"></span><div><div class="lbl">Négociation PQ</div><div class="det">PSK actifs / pairs connectés</div></div><div class="val">4 / 4 ML-KEM</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">Rotation PSK</div><div class="det">24 h glissantes</div></div><div class="val">24 OK · 0 échec</div><span class="chev">›</span></li>
+          <li class="warn"><span class="dot warn-bg"></span><div><div class="lbl">Trust update</div><div class="det">poste-essai-windows · 503 Unavailable · 22:02</div></div><div class="val">1 refus</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">Certificats</div><div class="det">TLS + PQ gateway · CA-PQ</div></div><div class="val">Exp. 287 j</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">Canal Astra</div><div class="det">mTLS 10.88.7.2:8445</div></div><div class="val">Joignable</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">TPM</div><div class="det">Descellement · PCR 7</div></div><div class="val">Nominal</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">DNS client</div><div class="det">Résolveur poussé aux pairs</div></div><div class="val mono">86.54.11.100</div><span class="chev">›</span></li>
+          <li><span class="dot ok-bg"></span><div><div class="lbl">MTU</div><div class="det">Dérivée du WAN enp3s0 (1500)</div></div><div class="val mono">1420</div><span class="chev">›</span></li>
+        </ul>
+      </div>
+
+      <div class="col">
+        <div class="card">
+          <div class="card-head"><div class="k">Débit · 24 h</div><div class="legend" style="margin-left:auto"><span><i style="background:var(--rx)"></i>RX</span><span><i style="background:var(--tx)"></i>TX</span></div></div>
+          <div class="stats" style="padding-top:14px"><div><b class="mono" style="font-size:18px;color:var(--rx)">12,4 Mb/s</b><span>RX instantané</span></div><div><b class="mono" style="font-size:18px;color:var(--tx)">3,1 Mb/s</b><span>TX instantané</span></div><div><b class="mono" style="font-size:18px">41 / 9 Go</b><span>RX / TX 24 h</span></div></div>
+          <svg viewBox="0 0 600 130" style="width:100%;height:170px;display:block" preserveAspectRatio="none">
+            <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0ea5e9" stop-opacity=".22"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/></linearGradient></defs>
+            <path d="M0,100 L40,94 L80,98 L120,86 L160,90 L200,60 L240,72 L280,50 L320,62 L360,30 L400,48 L440,36 L480,54 L520,40 L560,46 L600,34 L600,130 L0,130 Z" fill="url(#g)"/>
+            <polyline fill="none" stroke="var(--rx)" stroke-width="2.2" points="0,100 40,94 80,98 120,86 160,90 200,60 240,72 280,50 320,62 360,30 400,48 440,36 480,54 520,40 560,46 600,34"/>
+            <polyline fill="none" stroke="var(--tx)" stroke-width="2" points="0,120 40,118 80,119 120,114 160,116 200,108 240,112 280,104 320,110 360,98 400,106 440,100 480,108 520,102 560,104 600,98"/>
+          </svg>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="k">Pairs connectés · 4 / 19</div><span class="link">Tous les pairs ›</span></div>
+          <table>
+            <tr><th>Pair</th><th>VIP</th><th>Mode</th><th>PSK</th><th>RX / TX</th><th>Handshake</th></tr>
+            <tr><td><b>PC_FIXE</b></td><td class="mono">100.96.12.7</td><td><span class="chip">ML-KEM</span></td><td class="mono">gén. 31 · 6 h</td><td class="mono">9,8 / 2,2 Mb/s</td><td class="mono">12 s</td></tr>
+            <tr><td><b>poste-essai-windows</b></td><td class="mono">100.96.231.40</td><td><span class="chip">ML-KEM</span></td><td class="mono">gén. 24 · 14 h</td><td class="mono">0,1 / 0,1 Mb/s</td><td class="mono">40 s</td></tr>
+            <tr><td><b>portable</b></td><td class="mono">100.96.40.3</td><td><span class="chip">ML-KEM</span></td><td class="mono">gén. 8 · 2 h</td><td class="mono">2,4 / 0,7 Mb/s</td><td class="mono">5 s</td></tr>
+            <tr><td><b>tel-android</b></td><td class="mono">100.96.40.9</td><td><span class="chip">ML-KEM</span></td><td class="mono">gén. 3 · 19 h 30</td><td class="mono">0,1 / 0,1 Mb/s</td><td class="mono">1 min</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="switch">
+  <button data-choice="d1" onclick="setBg('1',this)">D1 · Blanc pur</button>
+  <button data-choice="d2" onclick="setBg('2',this)">D2 · Blanc cassé chaud</button>
+  <button class="on" data-choice="d3" onclick="setBg('3',this)">D3 · Blanc, en-tête teinté</button>
+  <button onclick="document.documentElement.classList.toggle('dark')">Clair / sombre</button>
+</div>
+<script>
+function setBg(k,b){document.body.className='d'+k;document.querySelectorAll('.switch button').forEach(x=>x.classList.remove('on'));b.classList.add('on');if(window.toggleSelect){try{toggleSelect(b)}catch(e){}}}
+</script>
+</body>
+</html>
