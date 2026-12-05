@@ -34,6 +34,14 @@ artifacts: n/a (aucun artefact hors Git)
 
 # AUD-GATE / B10 : arbitrage du référentiel audité
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B10.md](REVIEW-B10.md)), après une première passe « accepté sous
+corrections » (4 P1, 8 P2, 8 P3) et une seconde sur le texte corrigé : aucun
+P0 ni P1 ouvert. Réserves ouvertes : la lecture L1 d'`AMB-89` reste une
+proposition jusqu'à l'approbation du relecteur de `SPEC-HYPOTHESES` ; trois
+décisions `variantes` ne citent qu'une option ; la suppression d'un groupe
+d'écarts du code n'est pas détectée par le contrôle.
+
 Ce jalon fixe, pour la suite de la campagne, comment lire les points que
 l'audit a laissés sans arbitrage : 20 contradictions réelles ou incertaines,
 5 ambiguïtés bloquantes, 2 ambiguïtés adressées au jalon, 9 questions proposées, 33 exigences implicites et

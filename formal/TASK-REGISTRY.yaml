@@ -271,7 +271,7 @@ tasks:
   - AUD-08
   deliverable: Lacunes, exclusions motivées et propositions de propriétés
   write_scope: formal/specification/audit/aud-09/
-  status: in_progress
+  status: accepted
 - id: AUD-GATE
   phase: '01'
   title: Arbitrer le référentiel audité par périmètre
@@ -281,7 +281,7 @@ tasks:
   deliverable: Interprétations et écarts consignés par bloc, avec limites et questions ouvertes
   write_scope: formal/specification/audit/aud-gate/
   owner: Fable
-  status: in_progress
+  status: accepted
 - id: SPEC-EVENTS
   phase: '02'
   title: Définir les événements partagés

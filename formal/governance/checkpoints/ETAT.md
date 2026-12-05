@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à l’ouverture de B10 dans le conteneur.
+à la clôture de B10 dans le conteneur.
 
 ## Démarrer
 
@@ -57,9 +57,9 @@ dans les conditions de
 | B50 | `CMP-01` | clos, revue spécialisée en attente | [B50.md](B50.md) |
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
 | B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
-| **B10** | `AUD-09`, `AUD-GATE` | **en cours** (ouvert le 2026-12-05 dans le conteneur) | |
-| **B11** | `SPEC-EVENTS`, `SPEC-STATE` | éligible, non ouvert | |
-| B12 et suivants | | non ouverts | |
+| B10 | `AUD-09`, `AUD-GATE` | clos | [B10.md](B10.md) |
+| **B11**, **B12** | `SPEC-EVENTS`, `SPEC-STATE` ; `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | **prochains éligibles, non ouverts** | |
+| B13 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
@@ -94,13 +94,19 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
 - Exigences implicites : 33, dont 4 nécessaires ; `IMP-01` et `IMP-02` sont
   des candidats de contenu pour `H-ETAT03`, pas une décharge
   ([AUD-06](../../specification/audit/aud-06/AUD-06.md)).
-- Règles de verdict : `DEC-11` à `DEC-15`
+- Lectures de travail du référentiel : 20 contradictions, 5 ambiguïtés
+  bloquantes et 33 exigences implicites arbitrées, sans verdict ; lire
+  [AUD-GATE](../../specification/audit/aud-gate/AUD-GATE.md) et son
+  `gate.yaml` avant tout énoncé. Réserve bloquante sur le référentiel de 12
+  obligations ([AUD-09](../../specification/audit/aud-09/AUD-09.md)).
+  Questions `Q-10` à `Q-19` ouvertes.
+- Règles de verdict et de lecture : `DEC-11` à `DEC-16`
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable
 
-1. `git push origin docs/verification-formelle-v5` (plus de 80 commits
-   locaux). L’hôte a les droits d’écriture depuis le 2026-11-28 ; le
+1. `git push origin docs/verification-formelle-v5` (annoncé depuis l’hôte
+   le 2026-12-05 après réécriture ; les commits de B10 sont locaux). L’hôte a les droits d’écriture depuis le 2026-11-28 ; le
    conteneur n’a toujours pas d’accès au remote.
 2. Empreinte de l’image du conteneur : relevée sur l’hôte le 2026-12-05
    ([B09.md](B09.md), *Relevé sur l’hôte*), à reporter dans `TOOLS-PIN.md`.

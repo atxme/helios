@@ -44,6 +44,49 @@ autres tâches d’audit.
 | Preuve de possession WireGuard à l’enrôlement | `ENR-03` |
 | Authenticité du document d’enrôlement | `ENR-01`, `ENR-06`, `FIL-02` |
 
+## Rattachements retenus après `AUD-03`
+
+Intégré au jalon `AUD-GATE` (B10). Le tableau initial ci-dessus est conservé
+tel quel. Les rattachements ci-dessous sont ceux qu’`AUD-03` retient après
+comparaison texte contre texte ; ils sont générés depuis
+[`coverage.yaml`](audit/aud-03/coverage.yaml), qui fait foi. « complète » est
+un décompte d’énoncés, pas une couverture de preuve.
+
+| Clause | Revendication | Obligations retenues (rôle) | Couverture |
+| --- | --- | --- | --- |
+| C-17.1-01 (l. 2657) | Protection du premier handshake | `CLE-02` (principal), `ETAT-02` (partiel), `ETAT-03` (support) | partielle |
+| C-17.1-02 (l. 2658) | Substitution de `kem_public_key` | `AUT-01` (principal), `FIL-02` (partiel) | complète |
+| C-17.1-03 (l. 2659) | Substitution du ciphertext | `AUT-01` (principal), `FIL-02` (partiel) | complète |
+| C-17.1-04 (l. 2660) | Confusion de pair | `AUT-01` (principal), `CLE-01` (principal), `IDE-02` (partiel), `CLE-03` (support) | complète |
+| C-17.1-05 (l. 2661) | Rejeu d'une requête authentifiée | `FRA-02` (principal), `FRA-01` (partiel), `AUT-01` (support) | complète |
+| C-17.1-06 (l. 2662) | Rejeu vers une autre gateway | `AUT-01` (principal), `FRA-02` (partiel), `IDE-03` (partiel) | partielle |
+| C-17.1-07 (l. 2663) | Réponse d'une autre transaction | `FRA-03` (principal), `AUT-01` (partiel) | complète |
+| C-17.1-08 (l. 2664) | Changement de mode | `AUT-01` (principal), `FIL-03` (partiel), `ETAT-09` (partiel) | complète |
+| C-17.1-09 (l. 2665) | Modification de l'horodatage | `FRA-04` (principal), `AUT-01` (partiel), `CLE-01` (support) | partielle |
+| C-17.1-10 (l. 2666) | Corrélation de deux sessions `static_psk` | `CLE-03` (principal) | partielle |
+| C-17.1-11 (l. 2667) | Recherche exhaustive sur un PSK statique | `CLE-03` (partiel), `CLE-04` (partiel), `CLE-06` (partiel) | partielle |
+| C-17.1-12 (l. 2668) | Énumération des pairs par les erreurs | `OBS-01` (principal), `IDE-02` (partiel), `OBS-02` (partiel), `VIE-01` (support) | partielle |
+| C-17.1-13 (l. 2669) | Immobilisation par délai signé | `FIL-03` (principal), `OBS-03` (support) | complète |
+| C-17.1-14 (l. 2670) | Source UDP falsifiée | `OBS-03` (principal) | partielle |
+| C-17.1-15 (l. 2671) | Abus CPU par source réelle | `OBS-03` (principal), `OBS-04` (support) | partielle |
+| C-17.1-16 (l. 2672) | Rétention des permis QUIC | `OBS-03` (principal), `FRA-01` (partiel), `VIE-05` (partiel) | complète |
+| C-17.1-17 (l. 2673) | Concurrence par pair | `ETAT-01` (principal), `ETAT-07` (partiel) | complète |
+| C-17.1-18 (l. 2674) | PSK annoncé avant pose | `ETAT-02` (principal) | complète |
+| C-17.1-19 (l. 2675) | Confirmation sans clé WireGuard | `ETAT-03` (principal), `AUT-03` (partiel) | partielle |
+| C-17.1-20 (l. 2676) | État incohérent après commit | `ETAT-06` (principal), `ETAT-05` (partiel) | partielle |
+| C-17.1-21 (l. 2677) | Vieillissement d'un PSK | `VIE-03` (principal), `VIE-02` (partiel), `FIL-03` (support) | partielle |
+| C-17.1-22 (l. 2678) | Slot conservé pour un pair disparu | `VIE-06` (principal), `VIE-05` (partiel) | partielle |
+| C-17.1-23 (l. 2679) | Tunnel mort après redémarrage gateway | `VIE-07` (principal), `ETAT-08` (partiel) | partielle |
+| C-17.1-24 (l. 2680) | Retrait demandé par un autre pair | `VIE-04` (principal), `IDE-04` (support) | partielle |
+| C-17.1-25 (l. 2681) | Ancien retrait rejoué contre un nouveau tunnel | `VIE-04` (principal), `ETAT-01` (partiel) | complète |
+| C-17.1-26 (l. 2682) | Fuite après échec Orion | `VIE-09` (principal) | partielle |
+| C-17.1-27 (l. 2683) | Downgrade réseau | `ETAT-09` (principal), `ETAT-04` (partiel), `ETAT-08` (partiel) | partielle |
+| C-17.1-28 (l. 2684) | Vol du fichier d'identité Windows | `OBS-05` (partiel) | partielle |
+| C-17.1-29 (l. 2685) | Fuite de clé privée à l'enrôlement | `ENR-07` (principal), `CLE-05` (partiel) | complète |
+| C-17.1-30 (l. 2686) | Demande d'enrôlement non autorisée ou rejouée | `ENR-02` (principal), `ENR-04` (principal), `ENR-05` (partiel) | complète |
+| C-17.1-31 (l. 2687) | Absence de possession WireGuard | `ENR-03` (principal) | complète |
+| C-17.1-32 (l. 2688) | Substitution du document d'enrôlement | `ENR-06` (principal), `ENR-01` (principal), `FIL-02` (support) | complète |
+
 ## Audit au-delà du tableau
 
 | Source | Couverture à contrôler | Tâche |

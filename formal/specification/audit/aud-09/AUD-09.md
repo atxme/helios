@@ -32,6 +32,14 @@ artifacts: n/a (aucun artefact hors Git)
 
 # AUD-09 / B10 : bilan de couverture de l'audit normatif
 
+**Statut de revue.** Accepté avec réserves par le relecteur indépendant
+([REVIEW-B10.md](../aud-gate/REVIEW-B10.md)), après une première passe « accepté sous
+corrections » (4 P1, 8 P2, 8 P3) et une seconde sur le texte corrigé : aucun
+P0 ni P1 ouvert. Réserves ouvertes : la lecture L1 d'`AMB-89` reste une
+proposition jusqu'à l'approbation du relecteur de `SPEC-HYPOTHESES` ; trois
+décisions `variantes` ne citent qu'une option ; la suppression d'un groupe
+d'écarts du code n'est pas détectée par le contrôle.
+
 Ce bilan dit ce que les lots `AUD-01` à `AUD-08` couvrent, ce qu'ils laissent
 de côté et pourquoi, et quelles propriétés ils amènent à proposer. Il ne rend
 aucun verdict sur une obligation : tous les décomptes sont des décomptes
