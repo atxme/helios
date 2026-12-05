@@ -1,8 +1,9 @@
 # Procédure de nettoyage de l’historique Git
 
-**État de cette procédure**. Aucun historique, tag, branche distante, artefact
-ou secret n’a été modifié dans le cadre de l’audit. Les suppressions, révocations,
-re-signatures et mises à jour forcées requièrent une autorisation explicite.
+**État de cette procédure**. Les suppressions d’artefacts autorisées sont
+consignées dans le [rapport d’audit](../audits/CONFIDENTIALITE-DEPOT-PUBLIC.md).
+La réécriture de l’historique, les suppressions de références, les révocations
+et les mises à jour forcées requièrent une autorisation explicite.
 
 1. **Qualifier le périmètre.** Conserver une liste privée et masquée des refs,
    chemins, objets et IDs d’artefacts concernés. Distinguer une valeur

@@ -28,7 +28,7 @@ externes au dépôt.
 | Agents, MCP et développement | Deux fichiers personnels suivis, dont une liste d’autorisations de commandes et la configuration active du serveur MCP. Remplacés par des exclusions Git et un exemple MCP opt-in. |
 | Git et métadonnées | 1 725 commits et 9 697 blobs uniques, dont 9 binaires, couverts sur les refs atteignables du miroir public et des branches, références distantes locales et tags locaux. GitHub exposait 3 branches, 1 tag et aucune PR. Les deux adresses de métadonnées auteur/committer relevaient de domaines GitHub noreply ou d’exemple. |
 | CI et livraison historique | 204 exécutions visibles à l’inventaire. Analyse des 11 artefacts non expirés accessibles, soit 10 435 membres, et inventaire des 14 exécutions de release. Aucune GitHub Release ni aucun fichier attaché à une release au moment du contrôle. |
-| Artefacts à traiter | Le contrôle contextuel a trouvé l’identifiant opérateur dans 6 artefacts de couverture et une adresse de pair dans un artefact. Ces catégories peuvent se recouper. Les fichiers restent accessibles selon leur rétention et les droits GitHub. |
+| Artefacts retirés | Le contrôle contextuel a trouvé l’identifiant opérateur dans six artefacts de couverture et une adresse de pair dans l’un d’eux. Les six ont été supprimés après autorisation. Leur absence a été vérifiée dans l’inventaire GitHub Actions. |
 
 Les rapports d’analyse affichent exclusivement les catégories et emplacements.
 Les fragments d’audit qui contenaient les valeurs ne font pas partie des
@@ -67,8 +67,8 @@ livrables publiables.
 La [politique de publication](../security/PUBLICATION.md) décrit les contrôles
 à rendre obligatoires côté GitHub. L’état des protections distant est un
 constat, sans modification à ce stade. Le nettoyage de l’historique,
-la suppression d’artefacts, les révocations et la requalification d’une
-station Windows restent des opérations séparées.
+les révocations et la requalification d’une station Windows restent des
+opérations séparées.
 
 Le contrôle de la plage partant de `origin/main` a confirmé quatre occurrences
 d’adresses d’overlay dans l’historique des commits locaux qui précèdent cette
