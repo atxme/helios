@@ -1,0 +1,384 @@
+import { describe, expect, it } from 'vitest'
+import type {
+  CertificateDomain,
+  FirewallRules,
+  Health,
+  NetworkConfigView,
+  PeerSummary,
+  Status,
+  TpmSummary,
+} from '../types'
+import {
+  buildChecks,
+  countRules,
+  isConnected,
+  verdict,
+  warningsBySection,
+  type Check,
+  type CheckInput,
+} from './checks'
+
+const CHECK_IDS = ['tunnel', 'filtering', 'pq', 'rotation', 'trust', 'certificates', 'astra', 'tpm', 'dns', 'mtu']
+
+function peer(overrides: Partial<PeerSummary> = {}): PeerSummary {
+  return {
+    name: 'laptop',
+    public_key: 'k',
+    address: '100.64.0.2/32',
+    address_v6: null,
+    post_quantum: true,
+    admin: false,
+    minimum_key_negotiation_mode: 'ml_kem',
+    last_handshake_age_seconds: 10,
+    endpoint: null,
+    rx_bytes: 0,
+    tx_bytes: 0,
+    ...overrides,
+  }
+}
+
+function status(overrides: Partial<Status> = {}): Status {
+  return {
+    state: 'up',
+    version: '7.4.0',
+    wan_ifaces: ['eth0'],
+    lan_ifaces: [],
+    wg_peers: [],
+    allow_ssh_from: [],
+    peers: [],
+    wg_iface: 'wg0',
+    wg_listen_port: 51820,
+    key_negotiation_port: 51821,
+    dry_run: false,
+    split_tunnel_cidrs: [],
+    mss_clamp: 1380,
+    captive_portal_gateway: null,
+    handshake_stale_after_seconds: 180,
+    ipv6: 'not_configured',
+    ...overrides,
+  }
+}
+
+function firewall(overrides: Partial<FirewallRules> = {}): FirewallRules {
+  return {
+    rules: 'table inet helios {\n  chain input {\n    type filter hook input priority 0; policy drop;\n    iif lo accept\n    tcp dport 22 accept\n  }\n}\n',
+    default_verdict: 'drop',
+    dry_run: false,
+    ...overrides,
+  }
+}
+
+function domain(overrides: Partial<CertificateDomain> = {}): CertificateDomain {
+  return {
+    trust_domain_id: 'td-1',
+    server_name: 'vpn.example.test',
+    now_unix: 1_800_000_000,
+    ca_epoch: 1,
+    ca_pq_fingerprint: 'ca-pq',
+    ca_transition_pending: false,
+    ca_activation_at: null,
+    ca_retire_active_at: null,
+    next_ca_fingerprint: null,
+    client_tls_ca_epoch: 1,
+    client_tls_ca_transition_pending: false,
+    gateway_identity_epoch: 4,
+    gateway_tls_fingerprint: 'gw-tls',
+    gateway_pq_fingerprint: 'gw-pq',
+    gateway_transition_pending: false,
+    gateway_activation_at: null,
+    gateway_retire_active_at: null,
+    gateway_transition_published: false,
+    gateway_rollback_expires_at: null,
+    gateway_restart_due: null,
+    gateway_revoked: false,
+    gateway_awaited_replacement: null,
+    astra_authority_url: 'https://astra.example.test',
+    astra_service_key_epoch: 1,
+    astra_policy_fingerprint: 'policy',
+    webauthn_rp_id: 'vpn.example.test',
+    credential_registry_epoch: 1,
+    credential_bindings: 0,
+    issuer: null,
+    peers: [],
+    ...overrides,
+  }
+}
+
+function health(overrides: Partial<Health> = {}): Health {
+  return {
+    uptime_seconds: 3600,
+    load: [0.1, 0.2, 0.3],
+    cpu_count: 4,
+    memory_total_bytes: 8_000_000_000,
+    memory_available_bytes: 4_000_000_000,
+    temperature_celsius: null,
+    tpm: { kind: 'unsealed', preserved_vaults: true },
+    ...overrides,
+  }
+}
+
+function network(overrides: Partial<NetworkConfigView> = {}): NetworkConfigView {
+  return {
+    wan_ifaces: ['eth0'],
+    wg_iface: 'wg0',
+    wg_listen_port: 51820,
+    allow_client_internet: true,
+    client_dns: null,
+    ...overrides,
+  }
+}
+
+/** A gateway with every source present and every control green. */
+function healthy(overrides: Partial<CheckInput> = {}): CheckInput {
+  return {
+    status: status(),
+    tunnelUpSeconds: 3723,
+    firewall: firewall(),
+    domain: domain(),
+    health: health(),
+    network: network(),
+    ...overrides,
+  }
+}
+
+function find(checks: Check[], id: string): Check {
+  const found = checks.find(check => check.id === id)
+  if (!found) throw new Error(`no check ${id}`)
+  return found
+}
+
+describe('overview checks', () => {
+  it('waits for the daemon before judging anything', () => {
+    const checks = buildChecks({
+      status: null,
+      tunnelUpSeconds: null,
+      firewall: null,
+      domain: null,
+      health: null,
+      network: null,
+    })
+    expect(checks.map(c => c.id)).toEqual(CHECK_IDS)
+    expect(checks.every(c => c.value === 'Indisponible' && c.tone === 'unknown')).toBe(true)
+    expect(verdict(null, checks)).toEqual({ label: 'En attente du démon', tone: 'unknown' })
+  })
+
+  it('counts amber checks and leaves unavailable ones neutral', () => {
+    const checks = buildChecks(
+      healthy({
+        domain: domain({ gateway_transition_pending: true }),
+        health: health({ tpm: { kind: 'provisioned', preserved_vaults: true } }),
+      }),
+    )
+    expect(find(checks, 'certificates')).toMatchObject({ value: 'Transition en cours', tone: 'warn' })
+    expect(find(checks, 'tpm')).toMatchObject({ value: 'Premier démarrage', tone: 'warn' })
+    expect(find(checks, 'rotation')).toMatchObject({ value: 'Indisponible', tone: 'unknown' })
+    expect(verdict(status(), checks)).toEqual({ label: 'Opérationnel · 2 avertissements', tone: 'warn' })
+  })
+
+  it('uses the singular for one warning and reports a clean gateway as operational', () => {
+    const one = buildChecks(healthy({ health: health({ tpm: { kind: 'bypassed', preserved_vaults: true } }) }))
+    expect(verdict(status(), one)).toEqual({ label: 'Opérationnel · 1 avertissement', tone: 'warn' })
+
+    const none = buildChecks(healthy())
+    expect(verdict(status(), none)).toEqual({ label: 'Opérationnel', tone: 'ok' })
+  })
+
+  it('reports a revoked gateway as degraded', () => {
+    const checks = buildChecks(healthy({ domain: domain({ gateway_revoked: true }) }))
+    expect(find(checks, 'certificates')).toMatchObject({ value: 'Révoquée', tone: 'bad' })
+    expect(verdict(status(), checks)).toEqual({ label: 'Dégradé', tone: 'bad' })
+  })
+
+  it('says Arrêté when the tunnel is down', () => {
+    const input = healthy({ status: status({ state: 'down' }) })
+    const checks = buildChecks(input)
+    expect(find(checks, 'tunnel')).toMatchObject({ value: 'Arrêté', tone: 'bad', target: 'network' })
+    expect(verdict(input.status, checks)).toEqual({ label: 'Arrêté', tone: 'bad' })
+  })
+
+  it('counts PQ only among connected peers', () => {
+    const threshold = 180
+    const input = healthy({
+      status: status({
+        handshake_stale_after_seconds: threshold,
+        peers: [
+          peer({ name: 'a', last_handshake_age_seconds: 10 }),
+          peer({ name: 'b', last_handshake_age_seconds: 20 }),
+          peer({ name: 'c', last_handshake_age_seconds: 500 }),
+        ],
+      }),
+    })
+    expect(find(buildChecks(input), 'pq')).toMatchObject({
+      value: '2 / 2 ML-KEM',
+      tone: 'pq',
+      detail: 'PSK actifs / pairs connectés',
+      target: 'pq',
+    })
+
+    const mixed = healthy({
+      status: status({
+        handshake_stale_after_seconds: threshold,
+        peers: [
+          peer({ name: 'a', post_quantum: true, last_handshake_age_seconds: 10 }),
+          peer({ name: 'b', post_quantum: false, last_handshake_age_seconds: 20 }),
+          peer({ name: 'c', post_quantum: true, last_handshake_age_seconds: 500 }),
+        ],
+      }),
+    })
+    expect(find(buildChecks(mixed), 'pq')).toMatchObject({ value: '1 / 2 ML-KEM', tone: 'warn' })
+  })
+
+  it('reports no PQ peer when none is connected', () => {
+    const input = healthy({
+      status: status({
+        peers: [peer({ last_handshake_age_seconds: null })],
+      }),
+    })
+    expect(find(buildChecks(input), 'pq')).toMatchObject({ value: 'Aucun pair connecté', tone: 'unknown' })
+  })
+
+  it('derives the tunnel MTU from the clamp', () => {
+    const checks = buildChecks(healthy({ status: status({ mss_clamp: 1380 }) }))
+    expect(find(checks, 'mtu')).toMatchObject({ value: '1420', detail: 'MSS 1380', tone: 'ok', target: 'network' })
+  })
+
+  it('falls back to the DNS4EU default', () => {
+    const checks = buildChecks(healthy({ network: network({ client_dns: null }) }))
+    expect(find(checks, 'dns')).toMatchObject({
+      value: '86.54.11.100, 86.54.11.200',
+      detail: 'Défaut DNS4EU poussé aux pairs',
+      tone: 'ok',
+    })
+  })
+
+  it('joins the configured resolvers and says when there is no Internet access', () => {
+    const configured = buildChecks(healthy({ network: network({ client_dns: ['10.0.0.1', '10.0.0.2'] }) }))
+    expect(find(configured, 'dns')).toMatchObject({
+      value: '10.0.0.1, 10.0.0.2',
+      detail: 'Résolveur poussé aux pairs',
+      tone: 'ok',
+    })
+
+    const offline = buildChecks(healthy({ network: network({ allow_client_internet: false }) }))
+    expect(find(offline, 'dns')).toMatchObject({ value: 'Aucun (pas d’accès Internet)', tone: 'ok' })
+  })
+
+  it('reads the tunnel uptime and falls back to Up when it is unknown', () => {
+    const timed = buildChecks(healthy({ tunnelUpSeconds: 3723 }))
+    expect(find(timed, 'tunnel')).toMatchObject({
+      value: 'Up · 01:02:03',
+      tone: 'ok',
+      detail: 'wg0 · UDP 51820',
+    })
+
+    for (const tunnelUpSeconds of [null, 0]) {
+      const checks = buildChecks(healthy({ tunnelUpSeconds }))
+      expect(find(checks, 'tunnel').value).toBe('Up')
+    }
+  })
+
+  it('shows an absent WireGuard listen port as an em dash', () => {
+    const checks = buildChecks(healthy({ status: status({ wg_listen_port: null }) }))
+    expect(find(checks, 'tunnel').detail).toBe('wg0 · UDP —')
+  })
+
+  it('names the tunnel states the daemon reports', () => {
+    const cases: Array<[Status['state'], string, string]> = [
+      ['connecting', 'Connexion', 'warn'],
+      ['captive_portal', 'Portail captif', 'warn'],
+      ['failed', 'Échec', 'bad'],
+    ]
+    for (const [state, value, tone] of cases) {
+      const checks = buildChecks(healthy({ status: status({ state }) }))
+      expect(find(checks, 'tunnel')).toMatchObject({ value, tone })
+    }
+  })
+
+  it('shows dry-run filtering as amber and counts the rules otherwise', () => {
+    const dry = buildChecks(healthy({ firewall: firewall({ dry_run: true }) }))
+    expect(find(dry, 'filtering')).toMatchObject({ value: 'Dry-run', tone: 'warn', target: 'network' })
+
+    const live = buildChecks(healthy())
+    expect(find(live, 'filtering')).toMatchObject({
+      value: '2 règles',
+      tone: 'ok',
+      detail: 'nftables · politique drop',
+    })
+  })
+
+  it('reads the certificate epoch when nothing is pending', () => {
+    const checks = buildChecks(healthy())
+    expect(find(checks, 'certificates')).toMatchObject({
+      value: 'Époque 4',
+      tone: 'ok',
+      detail: 'Identité TLS + PQ de la gateway',
+      target: 'pki',
+    })
+  })
+
+  it('names the Astra authority from the domain, and the fixed rows stay unavailable', () => {
+    const checks = buildChecks(healthy())
+    expect(find(checks, 'astra')).toMatchObject({
+      value: 'Indisponible',
+      tone: 'unknown',
+      detail: 'https://astra.example.test',
+    })
+    expect(find(checks, 'trust')).toMatchObject({
+      value: 'Indisponible',
+      tone: 'unknown',
+      detail: 'Refus de mise à jour de confiance',
+    })
+    expect(find(checks, 'rotation')).toMatchObject({ detail: '24 h glissantes', target: 'pq' })
+  })
+
+  it('shows the TPM decision for each sealing state', () => {
+    const cases: Array<[TpmSummary['kind'], string, string]> = [
+      ['unsealed', 'Descellé', 'ok'],
+      ['window_resealed', 'Fenêtre de mise à jour', 'ok'],
+      ['resealed', 'Rescellé', 'bad'],
+      ['disabled', 'Désactivé', 'unknown'],
+    ]
+    for (const [kind, value, tone] of cases) {
+      const checks = buildChecks(healthy({ health: health({ tpm: { kind, preserved_vaults: true } }) }))
+      expect(find(checks, 'tpm')).toMatchObject({ value, tone, target: 'system' })
+    }
+  })
+
+  it('keeps the other controls when a single source is missing', () => {
+    const checks = buildChecks(healthy({ network: null, health: null }))
+    expect(find(checks, 'tpm')).toMatchObject({ value: 'Indisponible', tone: 'unknown' })
+    expect(find(checks, 'dns')).toMatchObject({ value: 'Indisponible', tone: 'unknown', detail: 'Résolveur poussé aux pairs' })
+    expect(find(checks, 'tunnel')).toMatchObject({ value: 'Up · 01:02:03', tone: 'ok' })
+    expect(find(checks, 'mtu').tone).toBe('ok')
+  })
+
+  it('shows an absent MSS clamp as unavailable, with an em dash in the detail', () => {
+    const checks = buildChecks(healthy({ status: status({ mss_clamp: null }) }))
+    expect(find(checks, 'mtu')).toMatchObject({ value: 'Indisponible', tone: 'unknown', detail: 'MSS —' })
+  })
+
+  it('counts rules and nothing else', () => {
+    expect(
+      countRules(
+        'table inet helios {\n  chain input {\n    type filter hook input priority 0; policy drop;\n    iif lo accept\n    # ssh\n    tcp dport 22 accept\n  }\n}\n',
+      ),
+    ).toBe(2)
+    expect(countRules('')).toBe(0)
+  })
+
+  it('decides whether a peer is connected from its handshake age', () => {
+    expect(isConnected(peer({ last_handshake_age_seconds: null }), 180)).toBe(false)
+    expect(isConnected(peer({ last_handshake_age_seconds: 179 }), 180)).toBe(true)
+    expect(isConnected(peer({ last_handshake_age_seconds: 180 }), 180)).toBe(false)
+  })
+
+  it('groups warnings by section', () => {
+    const checks = buildChecks(
+      healthy({
+        domain: domain({ ca_transition_pending: true }),
+        health: health({ tpm: { kind: 'resealed', preserved_vaults: false } }),
+      }),
+    )
+    expect(warningsBySection(checks)).toEqual({ pki: 1, system: 1 })
+  })
+})

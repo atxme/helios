@@ -175,6 +175,19 @@ export interface FirewallRules {
   dry_run: boolean
 }
 
+/**
+ * The network configuration as the console reads it back (`GET /api/network`):
+ * the interfaces, the listen port, and what the pairs are given.
+ */
+export interface NetworkConfigView {
+  wan_ifaces: string[]
+  wg_iface: string
+  wg_listen_port: number
+  allow_client_internet: boolean
+  /** `null`: the gateway pushes the DNS4EU default. */
+  client_dns: string[] | null
+}
+
 export interface CommandResponse {
   ok: boolean
   error?: string
