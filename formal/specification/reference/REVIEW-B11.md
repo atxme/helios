@@ -8,7 +8,9 @@ method: >-
   préambule l. 140-182) ; comparaison à AUD-GATE §1 et §3 et à gate.yaml ; 14 écarts D-xx comparés à AUD-08 ;
   contrôle des blobs d'en-tête par git rev-parse ; comparaison des tableaux .md aux YAML par script. Lecture seule ;
   aucun build, aucun outil de preuve.
-verdict: accepté sous corrections listées
+verdict: accepté avec réserves
+verdict_premiere_passe: accepté sous corrections listées
+reviewed_commit_seconde_passe: 2f435862
 ---
 
 # REVIEW-B11 : SPEC-EVENTS et SPEC-STATE
@@ -235,3 +237,92 @@ Voir C-12 et le tableau §2 (lignes « non »). En outre : l'adéquation d'une c
 - Les clauses `C-…` hors des lignes ouvertes (je n'ai ouvert que §11, §13 et le préambule ; les citations des autres sections sont validées mécaniquement, non lues).
 - `LIN-14` et `LIN-15` (le producteur déclare lui-même qu'ils reposent sur des passages non lus) ; `ROTATION-CERTIFICATS.md` ; `code-map-*.yaml`.
 - Aucune exécution, aucun modèle. Degré de confiance global : élevé sur les citations et la fidélité des événements du cœur de §11 et §13 ; moyen sur C-01, C-02, C-04, C-06, C-08 (lectures d'intention) ; non évalué sur la rotation.
+
+
+## Seconde passe
+
+Commit relu : 2f435862 (fusion de `formal-v5/spec-b11`, corrections du producteur). Méthode : scripts rejoués ; mutations rejouées (scripts copiés avec le `.md`, que les nouveaux contrôles lisent) ; contrat rouvert pour C-01, C-02, C-04, C-05, C-07, C-08, C-09 ; 25 des 27 transitions nouvelles lues ; événements modifiés lus.
+
+### Sorties
+
+```
+events: 156 {'défini par le texte': 77, 'lecture de travail (gate)': 44, 'ouvert': 35}
+clauses cited: 571 citations on 407 distinct clauses
+model-semantics mapped: 20 of 20
+ambiguities addressed to SPEC-EVENTS: 6, cited: 6, unhandled: 0
+linearization points: 17; VIE-08 statements: 3; nominal paths: 8
+errors: 0
+---
+variables: 67 {...inchangé...}
+transitions with a linearization group: 13; related events: 73
+transitions: 82 by layer {'acquittement': 4, 'confiance': 11, 'effet_backend': 15, 'exogene': 5, 'logique': 39, 'stockage': 8}
+slot states: 5 (contract 5); initial states: 5; imported guarantees: 8
+events used by state: 135 of 156; without state effect (justified): 21
+candidate invariants: 4; projection conditions: 16
+ambiguities addressed to SPEC-STATE: 3, cited: 3, unhandled: 0
+citations: 535
+errors: 0
+```
+
+Blobs d'`inputs` des deux en-têtes : contrôlés de nouveau, voir ci-dessous (`events.yaml` figure maintenant dans SPEC-STATE).
+
+### Mutations rejouées
+
+Détectées comme en première passe : toutes celles du tableau §2 qui l'étaient. Détectées maintenant, non détectées avant : `status_ref` inventé ; événement « gate » rétrogradé en « texte » ; `ProcessStopped` et `ProcessStarted` non exogènes ; `committed` privé de `TR-S05` entrant ; variable sans usage ; journal fantôme décrit avec le PSK candidat ; `TR-C01` à deux déclencheurs ; redémarrage dont le déclencheur est `ProcessStopped` ; `TR-C01` sans événements liés ; formule « fait avec le PSK candidat, ce qui est établi » dans un instant.
+Toujours non détectées : durabilité réelle réintroduite dans le texte de la garde de `TR-D08`, ou comme déclencheur (seul `related_events` contenant `InvitationConsumeDurable` est refusé) ; paramètre « durable » sur `PeerAdmitted` ; garde de `TR-W06b` redécrite comme atomique avec le début et liée au candidat ; `RequestAccepted` décrit comme atomique avec `ChallengeConsumed` ; même formule d'appartenance au candidat dans un instant hors des motifs figés (`TR-W06b` : non détectée en garde).
+
+### Les 23 constats
+
+| Constat | Résultat | Motif |
+| --- | --- | --- |
+| C-01 P1 | levé en partie | Un seul `trigger` par transition (contrôlé) ; `TR-S02`, `TR-W06`, `TR-OW02` scindées en a/b ; `TR-W06b` autorise l'entrelacement début/achèvement ; `TR-C01` : `CommitSigned` seul, les autres événements en gardes liées, ordre du texte (§11.2 étapes 1 à 5). Reste N-01. |
+| C-02 P1 | levé | `TR-D08` : déclencheur `PeerAdmitted`, lié `InvitationConsumeSyncReturned`, garde sans durabilité ; instant de `PeerAdmitted` dit que l'ordre est ENR-04 à vérifier ; `TR-D07` scindée en a (écriture), b (appel), c (durabilité, HYP-05). Contrôle partiel (voir mutations). |
+| C-03 P2 | levé | Restauration, retrait, journaux fantômes, `StaticPskConfigured`, `HandshakeReadByOrion`, `OrionHandshakeProofEvaluated` passent à `ouvert` avec phrase d'extension ; `status_ref` contrôlé. Contestations jugées ci-dessous. |
+| C-04 P2 | levé | `SlotReserved` et `TR-S01` `ouvert` (Q-05) ; instant : le texte joint les trois au rang 12 (§13 l. 2265-2266), la séparation est une extension. |
+| C-05 P2 | levé | `ConfirmationSent` et `TR-A03` : §7.3 l. 1050-1051 rapporté, garde = progression de la séquence d'Orion, lien = ETAT-03, statut `ouvert` Q-01. |
+| C-06 P2 | levé | `reference_kind` (instant ou valeur brute) ; D-34 en variante. |
+| C-07 P2 | levé | Ordre « plan de données d'abord » limité à `release` (§7.5 l. 1124, seule occurrence) ; `SlotClearCallIssued` et `SlotClearEffectApplied` `ouvert` Q-13 ; `TR-S10` et `TR-S11` ne portent aucun ordre. |
+| C-08 P2 | levé | Garde de `TR-S05` sans acquittement ; `TR-S05a` (appel) et `TR-S05b` (acquittement) ouvertes Q-13 ; ordre dit non écrit. |
+| C-09 P2 | levé | C-P-102 et C-P-103 cités ; `SlotAdmissionReconciled` ajouté (gate CT-55) et lié à `TR-S13` (LIN-03) ; statut du préambule dit non tranché (AMB-99). Lu contre l. 164-168 : fidèle. |
+| C-10 P2 | levé | NP en ensembles, NP-2 complété (lecture de référence, appel, acquittement, preuve, plancher), NP-5 scindé en 5a, 5b, 5c ; NP-1 sans ordre contraire à « au plus tôt ». |
+| C-11 P2 | levé | 21 événements justifiés par catégorie (contrôlé) ; `RestoreCallIssued` et `RestoreAcknowledged` ont des transitions ; `StaleOperationRefused` justifié. |
+| C-12 P2 | levé en partie | Ajoutés : `status_ref` contre gate.yaml, exogénéité du gate, `.md` ↔ `.yaml`, déclencheur unique, entrantes dérivées, variable sans usage, journal fantôme. Restent non couverts (dits dans `limits`) et vérifiés par mutation : durabilité en garde, atomicité écrite en texte libre. |
+| C-13 P3 | levé | Transaction dite étiquette de mémorisation. |
+| C-14 P3 | levé | `ProcessStarted` exogène ; `ProcessStopped` « conservée ou perdue ». |
+| C-15 P3 | levé | `BackendSyncPeersFailed` exogène. |
+| C-16 P3 | levé | Phrase Orion retirée ; C-04.5-12 ajoutée à `ConfirmationReceived` ; lecture en erreur déplacée en variante. |
+| C-17 P3 | levé | Absence de verrou par pair dite sans la présenter comme défaut. |
+| C-18 P3 | levé | `gw.preparing_transactions`, préfixe `trust.` ; `TR-S06` dit `active` dans le Rust. |
+| C-19 P3 | levé | Transitions par `vantage` ; acteur par `vantage` sur `HandshakeStarted`. |
+| C-20 P3 | levé | `IS-5` interdit de partir de là pour ETAT-03, ETAT-04, ETAT-06 ; `IS-1` : HYP-10 sans garantie importée ; note de survie de `gw.floor_runtime` claire. |
+| C-21 P3 | levé | `events.yaml` dans les `inputs` de SPEC-STATE ; `limits` complétée ; contestation sur l'en-tête des YAML jugée fondée. |
+| C-22 P3 | levé | `StaleOperationRefused` (C-11.1-31, 32, 46, texte : fidèle à l. 1558-1559) ; `SlotAdmissionReconciled`. |
+| C-23 P3 | levé | Instants de `HandshakeStarted` et `HandshakeCompleted` disent que les clauses tracent ETAT-03 sans fonder l'instant. |
+
+Total : 21 levés, 2 levés en partie (C-01, C-12), 0 maintenu.
+
+### Avis sur les contestations
+
+- C-03, `EnrollmentDocumentImported` (CT-22), `RequestRejected` (CT-36), `RollbackTriggered` (CT-12) : contestation fondée. `gate.yaml` contient les trois décisions (deux profils de constante pour la transition consécutive, ensemble de codes publics `{protocol, rejected}`, deux propriétés élémentaires de rollback avec cause hors liste en divergence) et elles portent sur l'objet des événements (import du document ; refus au rang 1 ; déclenchement de la restauration). Mon constat était trop large sur ces trois. Retiré.
+- C-21, pas d'en-tête RESULT-HEADER dans les YAML : contestation fondée. `RESULT-HEADER.md` vise « chaque livrable » avec un bloc dans le `.md` ; les YAML sont des données référencées par les `inputs` et portent `task`, `batch`, `baseline_revision`.
+
+### Constats nouveaux
+
+**N-01 (P2) Effets groupés par `related_events` sans groupe LIN : atomicité de fait.**
+Source : `state.yaml` `TR-A04`, `TR-A05`, `TR-A08`, `TR-A10`, `TR-A11`, `TR-S10`, `TR-S11`, `TR-OW01`, `TR-D09`, `TR-E01`, `TR-X01`, `TR-W09` ; règle SPEC-STATE §1 (« aucun ordre ni atomicité n'est affirmé ») ; D-32.
+Objection. Pour ces transitions, des événements « liés » ont leurs propres écritures de variables dans la même transition (par exemple `TR-A04` : `OrionReceiptStored`, `AttemptBudgetRestored`, `OrionFloorElevationDispatched` avec `OrionDeclaredUp`, fermeture de la connexion comprise). Le pas écrit donc ces effets ensemble, alors que D-32 dit que le Rust ferme avant de vérifier le commit, et que seules 13 transitions déclarent un groupe LIN. La règle affichée et le contenu divergent.
+Correction. Soit déclarer un groupe LIN (ou une note « pas de modèle, non atomique dans le contrat ») pour chacune, soit scinder les effets qui ont une écriture propre ; au minimum `TR-A04` (fermeture et déclaration `Up`).
+Confiance : moyenne (le texte de la règle peut se lire « effets accompagnants » par commodité).
+
+**N-02 (P3) `TR-T02a` à `TR-T02e` : cinq transitions à garde et effet identiques.**
+Chacune dit « Met à jour sa propre variable ; un redémarrage de la gateway vide les slots », y compris pour `OrionGenerationSwitched` et `CaLeafsActivated` où la phrase est sans objet ; seule la variable change. Fondement (C-15.4-14, 15, C-12.3-31, C-03.3-05) partagé et statut `ouvert` Q-07 justes, mais les effets ne disent rien de spécifique. Correction : effet propre à chaque activation ou renvoi explicite à `activation_senses`.
+Confiance : élevée.
+
+**N-03 (P3) Contrôle C-02 partiel.** Le producteur écrit « contrôle ajouté » ; il ne refuse que `InvitationConsumeDurable` dans `related_events` de `TR-D08`. Les mutations « garde avec durabilité » et « déclencheur durable » passent. Correction : refuser toute mention de `Durable` dans `guard` et `trigger` de `TR-D08`, ou le dire dans `limits`.
+Confiance : élevée (mesuré).
+
+Régressions cherchées et non trouvées : ordre ou atomicité entre pose gateway et pose Orion (aucun lien dans `TR-S02a/b`, `TR-A02a/b`, `TR-OW01`) ; circularité handshake ↔ candidat (`TR-W06a/b`, `TR-OW02a/b`, `TR-OW03` : garde sur le PSK effectif sélectionné au début, HYP-09, journal non lu par une garde, `TR-W06b` avec session dérivée du PSK du début) ; durabilité en garde (corrigée pour l'admission ; `TR-C01` garde sur `FloorSyncCallReturned`, inchangée) ; verdicts (aucune formule de verdict ; invariants « candidat », garanties « à instruire ») ; nouveaux statuts : `ouvert` pour tout ce que le gate ne décide pas, `StaleOperationRefused` « texte » conforme à C-11.1-32, `TR-X02a/b/c` sans clause (sources externes, `ouvert` Q-03) acceptable. Les 27 transitions nouvelles sont des scissions de transitions existantes (mêmes clauses) ou des transitions de confiance et d'adversaire déjà couvertes par des événements ; aucune ne crée un comportement absent du texte ou d'AUD-08.
+
+### Verdict final
+
+Accepté avec réserves. Aucun P0, aucun P1 ouvert. Réserves : N-01 (P2) à corriger avant que TLA+ ne projette `TR-A04` et les transitions du même type ; N-02 et N-03 (P3) ; les limites déjà dites pour les contrôles (adéquation citation/instant, contenu libre) ; rotation, enrôlement et événements hors échantillon toujours non relus.
