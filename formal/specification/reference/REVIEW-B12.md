@@ -10,7 +10,8 @@ method: >-
   main : contrat §17 (l.2655-2727), ADR et contrat pour 10 dispositions de l'échantillon du producteur et 8 tirées
   par moi (graine 20261205), fiches H-ETAT03, IMP-01 à IMP-04, IMP-09, IMP-13, IMP-20, IMP-30, CORPUS.md de CMP-01.
   Aucun build, aucun outil de preuve, aucun réseau.
-verdict: accepté sous corrections listées
+verdict: accepté avec réserves
+verdict_premiere_passe: accepté sous corrections listées
 ---
 
 # Revue indépendante du batch B12 (SPEC-ADVERSARY, SPEC-HYPOTHESES)
@@ -281,3 +282,127 @@ Aucun.
 - Les 51 obligations ne sont pas toutes relues contre leurs clauses de corps : 22 le sont (§5).
 
 Degré de confiance global : élevé sur les contrôles par script et sur la fidélité des 20 HYP ; moyen sur P1-3 et P1-4 (lecture de bornage) ; moyen sur le tri des MEN ambigus (P2-4) ; faible sur P3-1.
+
+
+---
+
+# Seconde passe (révision corrigée `5ff517c4`)
+
+Fusion de `formal-v5/spec-b12` par avance rapide (aucun commit de fusion). Contrôle de la version corrigée contre mes constats, mes approbations et le catalogue rouvert (l.31-32, l.56-66, l.90-103, l.125, l.135, l.150-155).
+
+Verdict final : **accepté avec réserves**. Les quatre P1 sont levés ; aucun P0. Restent des réserves P2 (§S.5), dont une à corriger avant d'importer un profil d'hôte contrôlé.
+
+## S.1 Commandes et sorties
+
+```text
+$ python3 formal/specification/reference/spec-adversary/check_adversary.py
+capacités: 67  profils: 55  inclusions (paires, clôture): 261
+sources: 196  MEN: 30  obligations: 51  grille PQ: 12  écarts: 12
+entrées d'obligations : revendiquées 179, hors revendication 63, ouvertes 181
+ambiguïtés adressées à SPEC-ADVERSARY : ['AMB-38', 'AMB-39', 'AMB-41', 'AMB-42'] ; traitées : ['AMB-38', 'AMB-39', 'AMB-41', 'AMB-42']
+errors: 0
+
+$ python3 formal/specification/reference/spec-hypotheses/check_hypotheses.py
+hypothèses: 20  candidates: 21  fiches H-ETAT03: 4  sources: 87
+états des 20 HYP: {'non justifiée': 13, 'mesure sur cible requise': 6, "décision d'exploitation": 1}
+circularité (HYP + HC): {'non_circulaire': 27, 'partielle_a_borner': 8, 'non_hypothese_renvoyee': 3, 'circulaire_refusee': 3}
+états des HYP hors renvoyées (HYP-07, HYP-17): {'non justifiée': 11, 'mesure sur cible requise': 6, "décision d'exploitation": 1}
+arêtes hypothèse vers hypothèse: 42  échantillon AMB-89: 19
+...
+errors: 0
+```
+
+Code de sortie 0 pour les deux. Les décomptes du coordinateur (67, 55, 20, 21, 4) sont exacts. Le YAML porte 13 cases de grille PQ (12 plus la variante `ADV-HNDL-SYM`) alors que le script en affiche 12 : à clarifier, sans effet.
+
+## S.2 Mutations rejouées
+
+Mes 42 mutations sur un clone du dépôt corrigé, plus 10 nouvelles (N1 à N10). Les sept mutations non détectées en première passe :
+
+| Id | Première passe | Seconde passe |
+| --- | --- | --- |
+| A11 DEV-12 retiré | non | **détecté** (« DEV-12 : écart absent ») |
+| A12 MEN-22 passé à couvert | non | **détecté** (critère d'ambiguïté) |
+| H5c argument bidon contenant « orne » | non | **détecté**, mais voir N1 |
+| H6c test de retrait vidé | non | **détecté** (sans lien avec ETAT-03) |
+| H9 HC-11 reclassée non circulaire | non | **détecté** (reclassification sans motif) |
+| H9b idem, argument bidon | non | **détecté** |
+| H13 non-équivalence remplacée par l'obligation | non | **non détecté** |
+
+Les 35 autres sont détectées comme avant. Nouvelles mutations :
+
+| Id | Mutation | Détectée |
+| --- | --- | --- |
+| N1 | HYP-04 : argument bidon qui nomme FRA-01 et contient « borne » | **non** |
+| N2 | HC-11 reclassée avec un motif quelconque | oui, seulement par le décompte `summary_counts` |
+| N3 | HC-09 : réintroduit la modification de `network.toml` | **non** |
+| N4 | `part` retirée des revendications d'hôte | oui |
+| N5 | appartenance revendiquée en `static_psk` | oui |
+| N6 | MEN-17 sans ADV-TRUST | oui |
+| N7 | ADV-TRUST réduit à 2 capacités sur 4 | oui (capacités orphelines) |
+| N8 | ADV-PEER retiré du noyau | oui |
+| N9 | fiche `static_psk` qui revendique l'appartenance | **non** |
+| N10 | condition L1-5 retirée | oui |
+
+Reste non détecté : H13, N1, N3, N9. Les contrôles de contenu (circularité, non-équivalence, énoncé d'une fiche, texte d'une hypothèse candidate) sont encore lexicaux ou absents. Deux mutations font planter le script au lieu de le faire échouer proprement (A3b : `KeyError: 'not_stated'` ; A6 : `RecursionError` après 104 erreurs) ; le code de sortie reste non nul.
+
+## S.3 Constats de la première passe
+
+| Constat | État | Motif |
+| --- | --- | --- |
+| P1-1 hôtes contrôlés | **levé** (une réserve nouvelle, N-1) | Les cinq obligations de l.103 portent `part` des deux côtés : revendiquée (isolation des autres pairs et gateways) et hors revendication (comportement et secrets de l'hôte, OUT-11 pour le poste, OUT-12 pour gateway et opérateur, base S-108). HOST-OP est traité comme HOST-GW. CLE-05 et ENR-07 sous HOST-GW passent de « hors revendication » à « ouvert » (MEN-24), puisque l.103 ne les cite pas : juste. Le script exige `part`. Mais le texte de `part` omet « dont les clés, registres et autorisations restent indépendants » de l.103 : voir N-1 |
+| P1-2 transitions de confiance | **levé** | `CAP-ENV-01` à `-04` couvrent activation, expiration, remplacement ; révocation à toute étape (identité valide au mTLS puis révoquée, l.150-152) ; réadmission, rechargement, fin du compteur ; états différents aux deux bouts (l.31-32). `ADV-TRUST` étend ADV-FAULT, n'affaiblit aucun profil et n'ajoute aucune revendication : ses neuf entrées sont « ouvertes ». MEN-06, 07, 17 y sont rattachés (script : N6, N7). ADV-TRUST n'est pas sous les profils d'hôte : à noter, sans conséquence |
+| P1-3 ETAT-03 par mode | **levé** | `freshness` en `both`, `membership` en `ml_kem` ; en `static_psk` l'appartenance est dans une liste `not_stated` (C-TLS, C-WG, C-TLS-MLDSA, IMP-04), ni revendiquée ni ouverte, conforme à N3 et à DEC-12. Le script refuse l'appartenance en `static_psk` (N5). La phrase C-13-93 reste une question ouverte distincte sous IMP-04@static_psk. Réserve : N-2 |
+| P1-4 HC-09 | **levé** | L'énoncé ne contient plus l'interdiction de modifier `network.toml` ; l'édition suivie d'un rechargement ou d'un redémarrage (CAP-STO-03, NV-01, §14) est nommée « hors de l'hypothèse ». Circularité refaite en `partielle_a_borner` avec une borne écrite, TLA-02 « avec et sans ». Elle n'est plus circulaire : elle écarte les écrivains non sérialisés (un contre-exemple de ETAT-01), pas les écrivains internes, et le texte le dit (« elle en supprime un contre-exemple »). Le texte diffère d'IMP-30 : écart consigné dans la note. Aucun script ne verrouille cette restriction (N3) |
+| P2-1 capacités | **levé** | NET-01 scindée (livraison, redirection NET-06, injection NET-07, multi-gateways NET-08), TIME-05 (rejeu), ACT-04 à 06, FLT-05 (annulation) ; paramètre `owner` sur les divulgations |
+| P2-2 pair avec rôle opérateur | **levé** | `ADV-PEER-OP` et `CAP-ACT-06` |
+| P2-3 inclusions d'hôte | **levé** (une contestation retenue) | Recalculé : PEER ⊂ HOST-CLI, PSK-STATIC et SUCC-GW ⊂ HOST-GW, SUCC-CLI ⊂ HOST-CLI, KEM-SK ⊂ SUCC-CLI sont vraies. DISC-18 n'est plus portée par HOST-GW |
+| P2-4 critère « ambigu » | **levé** | Critère écrit (acteur non nommé aux lectures non comparables, ou observable non défini rattaché au registre) et contrôlé par script (A12). Ambigus : MEN-11, 13, 14, 15, 19, 22, 28 ; MEN-05 et MEN-24 `couvert` ; MEN-15 inclut ADV-PEER |
+| P2-5 énoncé des MEN | **levé** | `statement` et `statement_source` pour les 30, comparés à la baseline |
+| P2-6 DEV-12 | **levé** | « dérivée, à confirmer » ; direction corrigée |
+| P2-7 fiches | **levé** | Colonne « Ce qu'elle énonce », `imp01_nature`, `identical_content_note` |
+| P2-8 L1 | **levé** | L1-1 à L1-7 présentes, OUV-H7 et L1-2 corrigés |
+| P2-9 REN-27 | **levé** | Sens de l'inclusion corrigé, texte vérifié |
+| P2-10 noyau | **levé en partie** | 19 profils (mes 18 plus ADV-TRUST), règle de sortie, champ `tier` contrôlé (N8). Mais deux obligations n'ont aucun profil du noyau pour leur revendication : IDE-04 (profils CA et OOB, l.101) et OBS-05 (profils d'hôte et STORE-READ). Le critère écrit (« porté par une ligne l.90-103 ») ne correspond pas au noyau (C-TLS-LATE, KEM-SK, INV-COPY, CA-* sont portés par l.96-101 et restent au registre). La règle de sortie couvre le cas : N-3 |
+| P2-11 accès | **levé** | `access` sur chaque divulgation d'un profil ; « après » ou « différé » exige `export` (script) |
+| P3-1 CLE-05 / ADV-ENR | **levé en partie** | Gardée avec la note « rattachement lâche » : acceptable (voir S.4) |
+| P3-2 SUCC-CLI | **levé en partie** | DISC-07 ajoutée ; DISC-15 contestée (voir S.4) |
+| P3-3 OUT-11 | **levé** | clause C-17.3-07 du contrat |
+| P3-4 HYP-07 et HYP-17 | **levé** | Les décomptes séparent maintenant les HYP renvoyées (11 / 6 / 1) |
+| P3-5 `inputs` | **levé** | ADR-005 retiré des `inputs` du livrable adversaire |
+| P3-6 FLT-01 | **levé** | FLT-05 séparée |
+
+## S.4 Avis sur les trois contestations
+
+1. **`ADV-PEER ⊄ ADV-HOST-GW` : acceptée.** Le catalogue l.61-66 décrit la gateway adversaire par sa clé divulguée, sa distinction et le contrôle de son hôte ; aucune ligne ne lui donne l'identité d'un pair admis. Mon constat supposait un hôte gateway pair du réseau : l.56-60 vise « son poste », celui d'un client. Retiré.
+2. **DISC-15 hors de `ADV-SUCC-CLI` : acceptée.** La clé X25519 d'invitation est détenue par l'opérateur (l.100, ENR-07 : détruite selon son cycle de vie ; CAP-DISC-15, détenteur opérateur). Elle ne fait pas partie des « clés ou secrets » d'un acteur client (l.146). Sa présence dans ADV-HOST-OP suffit. Retiré. Le texte du §3 du `.md` a une phrase mal formée (« il l'était jamais dit plus fort que ADV-HOST-* ») : à reformuler.
+3. **CLE-05 sous `ADV-ENR` gardée avec une note : acceptée.** CLE-05 s'applique à « fichiers échangés sans clé privée » seulement par un rôle partiel de C-17.1-29 ; la ligne §17.1 l.2685 est bien la seule ligne du contrat qui parle de secrets hors du poste. La note « rattachement lâche » suffit ; ce n'est pas une revendication nouvelle.
+
+## S.5 Constats nouveaux
+
+**N-1 (P2). `part` revendiquée sans la qualification de l.103.** L.103 : « l'isolation des autres pairs et gateways *dont les clés, registres et autorisations restent indépendants* ». Le champ `part` (`adversary.yaml`, cinq obligations sous trois profils, base S-108) écrit « isolation des autres pairs et gateways » et omet la qualification. Sous `ADV-HOST-OP` (qui détient CA-PQ, CA-TLS et le registre d'invitations) aucun autre pair n'est indépendant : sans la qualification la part est fausse, avec elle elle est vide. Le même texte, identique pour les cinq obligations, ne dit pas quelle propriété d'isolation chaque obligation porte (IDE-02 : changer de pair ; CLE-02 : secrets d'un autre pair ; ETAT-07 : slot d'un autre pair). Correction : restaurer la qualification mot pour mot, énoncer la part par obligation, et pour HOST-OP dire que la part revendiquée porte sur les gateways et pairs d'un autre domaine de confiance. Les profils d'hôte sont au registre, hors noyau : aucun lot ne les importe par défaut ; la correction doit précéder tout usage.
+
+**N-2 (P2). `freshness` et `membership` ne sont définis que dans SPEC-HYPOTHESES.** `adversary.yaml` et `SPEC-ADVERSARY.md` utilisent les deux étiquettes pour classer ETAT-03 sans en donner l'énoncé ni la source (DEC-12, N3). Correction : une définition d'une phrase par énoncé dans le vocabulaire du YAML, avec renvoi à la fiche H-ETAT03.
+
+**N-3 (P2). Critère du noyau non conforme au noyau.** Voir P2-10 : ajouter IDE-04 et OBS-05 à la liste des obligations qui sortent du noyau, ou ajouter un profil CA et un profil de lecture au noyau, et réécrire le critère pour qu'il décrive le noyau réel.
+
+**N-4 (P3). Scripts.** H13, N1, N3 et N9 restent non détectés (contrôles de contenu lexicaux) ; deux plantages d'exécution (A3b, A6). Aucun n'est bloquant.
+
+**N-5 (P3). Textes périmés.** Description de `ADV-IMP-04` : « Proposition d'AUD-GATE §5 » alors que le statut est `admis` ; description d'`ADV-KEM-SK` : « avant son effacement » alors que DISC-07 couvre maintenant « après ». Le champ `status: admis` rend le profil admis sous les conditions de §3.1, pas inconditionnellement : la mention figure dans `adv_imp_04.status` et dans les approbations, pas dans le champ du profil.
+
+Régressions cherchées et non trouvées : ADV-TRUST n'affaiblit ni ne renforce un autre profil (il étend ADV-FAULT, n'est étendu par personne, aucune revendication) ; les capacités d'environnement ne sont portées que par lui ; `ADV-HNDL-SYM` n'ajoute aucune revendication (case ouverte) ; HC-09 n'est plus circulaire (réserve N3 : non verrouillée par script) ; aucune formulation ne laisse croire à un verdict (« ouverte », « non énoncée », « dérivée, à confirmer », « énonce » à la place d'« établit »).
+
+## S.6 État de mes approbations
+
+| Approbation | Reprise | État |
+| --- | --- | --- |
+| ADV-IMP-04 | `adversary.yaml` `adv_imp_04.status`, `reviewer_approvals` AP-01, DEV-01, approbations du `.md` | **fidèlement reprise, non élargie** : les cinq conditions sont portées (deux instances, NV-01 et NV-02, appartenance non énoncée, « dérivée, à confirmer » avec l'argument à écrire, IMP-04 nécessaire). Le statut de profil « admis » doit se lire « admis sous condition » (N-5) |
+| REN-27 | AP-02, §5, D1 | **reprise** : rattachement à `ADV-C-TLS-MLDSA@ml_kem`, sens de l'inclusion corrigé, écart avec gate.yaml consigné |
+| AMB-89 L1 | `amb_89.opinion.conditions` L1-1 à L1-7, AP-H01 | **reprise, non élargie** : L1-1 corrigée (A-V4-104, -133, -134 incluses, A-AM1-49 exclue), L1-5 à L1-7 portées. Le script exige L1-5 (N10) |
+| Quatre fiches H-ETAT03 | `reviewer_approval` par fiche, AP-H02 à H05, colonne « énonce » | **reprises** : les cinq conditions sont portées dans chaque fiche. Les fiches `static_psk` reprennent aussi les conditions sur IMP-01, vide dans ce mode : sans effet. Aucune fiche déchargée, mesure non disponible |
+| DEV-01 à DEV-12 | `deviations[].reviewer_decision`, AP-03 | **reprises** : DEV-02 à 07, 10, 11 approuvés ; DEV-01, 08, 09, 12 sous condition, appliquée (DISC-07 « après », `ADV-HNDL-SYM`, direction de DEV-12) |
+
+Aucune condition n'est élargie. Les cinq entrées « approuvé sous condition » du producteur reprennent mon texte sans l'alléger.
+
+## S.7 Ce que je n'ai pas relu en seconde passe
+
+Le diff complet des 2730 lignes ajoutées : j'ai relu les données par script (capacités ENV, ADV-TRUST, `part`, `not_stated`, HC-09, fiches, L1-1 à L1-7, DEV, noyau, inclusions) et les sections « Corrections après revue B12 » des deux `.md`. Je n'ai pas relu les 41 sources ajoutées une à une (le script vérifie leurs citations à la baseline) ni la projection par outil des nouvelles capacités.
