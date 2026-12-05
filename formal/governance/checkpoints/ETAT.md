@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à l’ouverture de B11 dans le conteneur.
+à l’interruption de B11 (limite d’usage Sonnet).
 
 ## Démarrer
 
@@ -37,6 +37,11 @@ dans les conditions de
   commits de B09) : les 21 derniers SHA ont changé. Table de correspondance :
   [REECRITURE-2026-12-05.md](REECRITURE-2026-12-05.md). Les SHA cités par
   `B09.md` et par les livrables de B09 sont les anciens.
+- **Limite d’usage hebdomadaire Sonnet atteinte le 2026-12-05** ; elle se
+  réinitialise le 2026-12-07 à 11:00 UTC. Aucun sous-agent Sonnet ne peut
+  tourner avant. Reprendre B11 par sa seconde passe de revue
+  ([B11.md](B11.md)) ; les livrables sont sur la branche `formal-v5/spec-b11`,
+  non intégrés.
 - Identité Git absente du conteneur : les commits portent
   `Claude Fable 5.2 <noreply@anthropic.com>` (sous-agents :
   `Claude Sonnet 5.5`), posée par variables d’environnement
@@ -58,7 +63,7 @@ dans les conditions de
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
 | B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
 | B10 | `AUD-09`, `AUD-GATE` | clos | [B10.md](B10.md) |
-| **B11** | `SPEC-EVENTS`, `SPEC-STATE` | **en cours** (ouvert le 2026-12-05) | |
+| **B11** | `SPEC-EVENTS`, `SPEC-STATE` | **`partial`** : remis et corrigés, seconde passe de revue interrompue | [B11.md](B11.md) |
 | **B12** | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | éligible, non ouvert | |
 | B13 et suivants | | non ouverts | |
 
