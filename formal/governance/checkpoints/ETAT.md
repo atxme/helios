@@ -2,7 +2,7 @@
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
 et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à la clôture de B09. Session arrêtée après ce batch.
+à l’ouverture de B10 dans le conteneur.
 
 ## Démarrer
 
@@ -53,7 +53,8 @@ dans les conditions de
 | B50 | `CMP-01` | clos, revue spécialisée en attente | [B50.md](B50.md) |
 | B05 | `AUD-02`, `AUD-03` | clos | [B05.md](B05.md) |
 | B09 | `AUD-04`, `AUD-05`, `AUD-06` | clos | [B09.md](B09.md) |
-| **B10**, **B11** | `AUD-09`, `AUD-GATE` ; `SPEC-EVENTS`, `SPEC-STATE` | **prochains éligibles, non ouverts** | |
+| **B10** | `AUD-09`, `AUD-GATE` | **en cours** (ouvert le 2026-12-05 dans le conteneur) | |
+| **B11** | `SPEC-EVENTS`, `SPEC-STATE` | éligible, non ouvert | |
 | B12 et suivants | | non ouverts | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).

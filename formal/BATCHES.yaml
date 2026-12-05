@@ -147,7 +147,7 @@ batches:
   - Relecteur Sonnet indépendant
   reads: Livrables AUD-03 à AUD-08 et revues B01.
   note: Le coordinateur arbitre ; un relecteur contrôle le bilan.
-  status: planned
+  status: in_progress
 - id: B11
   title: Événements et états
   tasks:
