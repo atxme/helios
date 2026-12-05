@@ -312,7 +312,7 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         gateway_pq_private_key: Zeroizing::new(gateway_pq_private.to_vec()),
         dry_run: true,
         static_psks: RwLock::new(HashMap::new()),
-        transactions: Mutex::new(TransactionState::default()),
+        transactions: Arc::new(Mutex::new(TransactionState::default())),
     });
 
     // The listener `start` opens, not a loopback-only stand-in.

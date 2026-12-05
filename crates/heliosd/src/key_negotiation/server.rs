@@ -136,7 +136,7 @@ pub async fn start(
         gateway_pq_private_key: identity.pq_private_key,
         dry_run,
         static_psks: RwLock::new(static_psks),
-        transactions: Mutex::new(TransactionState::default()),
+        transactions: Arc::new(Mutex::new(TransactionState::default())),
     });
     match &families {
         ListenFamilies::DualStack => {

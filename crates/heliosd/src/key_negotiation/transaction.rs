@@ -305,7 +305,9 @@ pub struct GatewayHandler {
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
-    pub(super) transactions: Mutex<TransactionState>,
+    /// Shared so a backend write and the table update recording it can run
+    /// in a task of their own, out of reach of the caller's cancellation.
+    pub(super) transactions: Arc<Mutex<TransactionState>>,
 }
 
 pub(super) fn elevate_security_floor(
@@ -480,6 +482,48 @@ impl GatewayHandler {
             .map_err(|_| PublicError::Internal)
     }
 
+    /// Writes the data plane, then records the result in the table, as one
+    /// operation no cancellation can split (AUD-08 D-27).
+    ///
+    /// The caller decides under the lock and hands that lock over. Run inline,
+    /// a caller dropped while waiting for the acknowledgement left a write
+    /// that the backend still carried out and a table that never heard of it:
+    /// a released or reclaimed PSK stayed `committed` in the table, and the
+    /// next preparation took it as the slot to restore on rollback. The task
+    /// below owns the lock until both sides agree, whatever happens to the
+    /// caller. `record` runs only once the write is acknowledged.
+    async fn write_then_record(
+        &self,
+        state: tokio::sync::OwnedMutexGuard<TransactionState>,
+        public_key: String,
+        address: String,
+        psk: Option<SecretString>,
+        record: impl FnOnce(&mut TransactionState) + Send + 'static,
+    ) -> Result<(), PublicError> {
+        let psk_tx = self.psk_tx.clone();
+        tokio::spawn(async move {
+            let mut state = state;
+            let (reply, response) = oneshot::channel();
+            psk_tx
+                .send(InstallPskRequest {
+                    public_key,
+                    address,
+                    psk,
+                    reply,
+                })
+                .await
+                .map_err(|_| PublicError::Internal)?;
+            response
+                .await
+                .map_err(|_| PublicError::Internal)?
+                .map_err(|_| PublicError::Internal)?;
+            record(&mut state);
+            Ok(())
+        })
+        .await
+        .map_err(|_| PublicError::Internal)?
+    }
+
     /// Last handshake the data plane reports for this peer, read **now**.
     ///
     /// A backend that cannot be read is an error, never `Ok(None)`: the
@@ -525,7 +569,7 @@ impl GatewayHandler {
     /// describes. That peer is fail-closed until an operator acts, which is
     /// the honest outcome — the alternative is a slot nothing points at.
     pub(super) async fn abandon(&self, transaction_id: [u8; 16], public_key: &str) {
-        let mut state = self.transactions.lock().await;
+        let mut state = Arc::clone(&self.transactions).lock_owned().await;
         // A revoked peer has nothing to put back: its rollback data died with
         // the revocation, and the data plane no longer holds the peer.
         if let Err(error) = self.settle_admission(&mut state, public_key).await {
@@ -569,8 +613,22 @@ impl GatewayHandler {
             );
             return;
         };
+        let peer = public_key.to_string();
+        let record = move |state: &mut TransactionState| {
+            state.active.remove(&transaction_id);
+            state.peers.remove(&peer);
+            let slot = state.slot(&peer);
+            slot.state = previous;
+            slot.generation = next_generation;
+            // Read from the slot, never from the presence of a transaction
+            // record. A failed rollback may be retried, and the slot is the
+            // ownership record that outlives every attempt to undo it.
+            if install_attempted {
+                slot.resting_until = Some(std::time::Instant::now() + POST_INSTALL_REST);
+            }
+        };
         if let Err(error) = self
-            .install(public_key.to_string(), address, previous_psk)
+            .write_then_record(state, public_key.to_string(), address, previous_psk, record)
             .await
         {
             tracing::error!(
@@ -578,18 +636,6 @@ impl GatewayHandler {
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until operator action"
             );
-            return;
-        }
-        state.active.remove(&transaction_id);
-        state.peers.remove(public_key);
-        let slot = state.slot(public_key);
-        slot.state = previous;
-        slot.generation = next_generation;
-        // Read from the slot, never from the presence of a transaction
-        // record. A destroyed rollback may be retried, and the slot is the
-        // ownership record that outlives every attempt to undo it.
-        if install_attempted {
-            slot.resting_until = Some(std::time::Instant::now() + POST_INSTALL_REST);
         }
     }
 
@@ -706,7 +752,7 @@ impl GatewayHandler {
         transaction_id: [u8; 16],
         public_key: &str,
     ) -> Result<bool, PublicError> {
-        let mut state = self.transactions.lock().await;
+        let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let address = match &state.slot(public_key).state {
             SlotState::Committed(installed) if installed.transaction_id == transaction_id => {
@@ -722,10 +768,13 @@ impl GatewayHandler {
             );
             return Err(PublicError::Internal);
         };
-        self.install(public_key.to_string(), address, None).await?;
-        let slot = state.slot(public_key);
-        slot.state = SlotState::Empty;
-        slot.generation = next_generation;
+        let peer = public_key.to_string();
+        self.write_then_record(state, public_key.to_string(), address, None, move |state| {
+            let slot = state.slot(&peer);
+            slot.state = SlotState::Empty;
+            slot.generation = next_generation;
+        })
+        .await?;
         Ok(true)
     }
 
@@ -754,7 +803,7 @@ impl GatewayHandler {
         public_key: &str,
         expected: u64,
     ) -> Result<(), PublicError> {
-        let mut state = self.transactions.lock().await;
+        let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let slot = state.slot(public_key);
         if slot.generation != expected {
@@ -788,11 +837,13 @@ impl GatewayHandler {
             );
             return Err(PublicError::Internal);
         };
-        self.install(public_key.to_string(), address, None).await?;
-        let slot = state.slot(public_key);
-        slot.state = SlotState::Empty;
-        slot.generation = next_generation;
-        Ok(())
+        let peer = public_key.to_string();
+        self.write_then_record(state, public_key.to_string(), address, None, move |state| {
+            let slot = state.slot(&peer);
+            slot.state = SlotState::Empty;
+            slot.generation = next_generation;
+        })
+        .await
     }
 
     /// Revokes every slot whose peer left admission (spec §11.1, priority 1).

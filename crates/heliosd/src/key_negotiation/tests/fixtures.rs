@@ -479,7 +479,7 @@ pub(super) fn gateway_with(
             CLIENT_KEY.into(),
             SecretString::new(previous_psk),
         )])),
-        transactions: Mutex::new(TransactionState::default()),
+        transactions: Arc::new(Mutex::new(TransactionState::default())),
     };
     (handler, plane)
 }
