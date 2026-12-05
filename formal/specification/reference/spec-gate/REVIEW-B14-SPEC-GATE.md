@@ -9,7 +9,9 @@ method: >-
   ACCEPTANCE-CRITERIA, MASTER-PLAN, TASK-REGISTRY (SPEC-GATE, proposals_integrated_after_gate), AUD-GATE §8 ;
   contrôle des blobs par git rev-parse ; diff des deux fichiers intégrés ; contrôles ciblés dans events.yaml,
   state.yaml, interfaces.yaml, hypotheses.yaml, adversary.yaml. Aucun build, aucun outil de preuve, aucun réseau.
-verdict: accepté sous corrections listées
+verdict: accepté avec réserves
+verdict_premiere_passe: accepté sous corrections listées
+reviewed_commit_seconde_passe: adf79ed7
 ---
 
 # REVIEW-B14 : SPEC-GATE
@@ -191,3 +193,100 @@ Le niveau de chaque portion ; la prose du `.md` hors des lignes du tableau ; le 
 ## 7. Ce que je n'ai pas relu
 
 Les six livrables en entier (lecture ciblée, par script) ; les trois rapports de revue hors secondes passes, réserves et verdicts ; le contrat, le catalogue, le Rust, `ROTATION-CERTIFICATS.md` ; les checkpoints B11 et B12 (seul B13 relu en entier, B12 par grep) ; `ARBITRAGE-B01.md` ; l'argument d'inclusion des contrats `IFC-04` ; N-5 de B12 (état des textes périmés). Pas de relecture des instants d'événements un à un. Confiance globale : élevée sur P1-1 (mesuré), élevée sur P1-2 (textes cités), moyenne sur la formule de correction de P1-2 et sur P1-3 (jugement de conception).
+
+---
+
+# Seconde passe (révision corrigée `adf79ed7`)
+
+Fusion de `formal-v5/gate-b14` par avance rapide. Je n'ai pas relu les six livrables ni les rapports : relecture du diff, des quatre tableaux et listes du `.md`, du YAML, du script, des deux fichiers intégrés.
+
+## S1. Sorties
+
+```text
+$ python3 formal/specification/reference/spec-gate/check_spec_gate.py
+portions: 6 {'bloquante': 2, 'non-bloquante': 4}
+rules: 8; integrated proposals: 2
+errors: 0
+```
+
+Sortie exacte relevée : `portions: 6 {'bloquante': 2, 'non-bloquante': 4}`, `rules: 8; integrated proposals: 2`, `errors: 0`, code 0. Les six `check_*.py` : `errors: 0` chacun (`check_interfaces.py` est revenu à 0). Le texte initial des deux fichiers intégrés est intact par rapport à `204aafef` (28 insertions, 0 suppression ; sections en fin de fichier).
+
+## S2. Mutations rejouées
+
+Sur clone partagé (`git clone --shared`), car le script lance maintenant les six scripts de portion, qui lisent le dépôt. 38 exécutions (mes 32, adaptées aux nouveaux textes, plus des variantes).
+
+Les 15 non détectées en première passe :
+
+| Mutation | Maintenant |
+| --- | --- |
+| M1c prose du `.md` (« 35 événements ») | détectée si la ligne est une réserve ; **non** pour « 81 sont relayées » (paragraphe de périmètre) |
+| M1d chiffre dans le texte d'une réserve | détectée |
+| M6b colonne « parts inutilisables » | détectée |
+| M6c règle SG modifiée dans le `.md` | détectée (aussi SG-8, SG-2, SG-4) |
+| M7b réserve retirée du YAML seul | **non** (le contrôle va du YAML vers le `.md`, pas l'inverse) |
+| M7c / M7d réserve d'`SPEC-ADVERSARY` retirée (YAML, ou YAML et `.md`) | **non** |
+| M8b section d'en-tête retirée d'un fichier intégré | détectée |
+| M8d SG-2 affaibli | détectée |
+| M9 / M9b « noyau de 19 profils » changé | **non** (prose libre) |
+| M10 `baseline_revision` faux | détectée |
+| M12 verdict `accepté` partout | détectée (comparaison exacte du champ) |
+| M13 `REVIEW-B13.md` retiré de `spec-state` | **non** |
+| M14 `usable` falsifié | **non** |
+| M16 texte initial d'un fichier intégré modifié | **non** |
+
+8 sur 15 sont détectées. Les 7 restantes sont : M7b, M7c (et M7d), M9, M9b, M13, M14, M16. Nouvelles : le critère de §1 modifié dans le `.md` (M6f) n'est pas détecté ; un chiffre « 81 » du périmètre n'est pas détecté ; retirer un fichier intégré fait planter le script par `FileNotFoundError` au lieu d'une erreur propre (code non nul). Mutations de niveau, de périmètre vide, de `blocking_parts` vidées, de portions, de verdict de revue, de ligne décalée dans un fichier intégré (M17 : `check_interfaces.py fails`) : détectées. Ces limites de couverture sont dites dans `limits` (prose, champ d'en-tête) sauf M7b-d (absence de contrôle de présence d'une réserve donnée), à ajouter.
+
+## S3. Constats de la première passe
+
+| Constat | État | Motif |
+| --- | --- | --- |
+| P1-1 | **levé** | Sections en fin de fichier, citations par ligne de nouveau valides, six scripts exécutés par le jalon (M17 détectée). |
+| P1-2 | **levé en partie** | Règle de verdict écrite (§2, `verdict_rule`) : le contre-exemple reste rapportable, « établie sous hypothèses » nommée avec état, « ouverte » pour la nature Cible, « dépend » défini, plus de « verdict ouverte » contradictoire. Restent N-1 et N-2 ci-dessous. |
+| P1-3 | **levé en partie** | Critère écrit, `blocking_parts` pour `SPEC-STATE` et `SPEC-ADVERSARY`, script adapté, correspondance « utilisable/conditionnelle/ouverte » donnée. Reste N-3 (homogénéité de `SPEC-SEMANTICS`, `SPEC-EVENTS`). |
+| P2-1 (59 garanties) | **levé** | §6 donne 1 / 20 / 8 / 15 / 8 / 7, exacts (revérifiés) ; les 81 sont dits « sur l'ensemble des 121 ». |
+| P2-2 (vocabulaire) | **levé** | Correspondance donnée. Voir N-4 (risque de confusion). |
+| P2-3 (réserves) | **levé** | N-4 et N-5 de B12, N-03, R-5 repris ; plus de précondition inventée en §6 ; chiffre 81 des hors-échantillon remplacé ; questions Q citées (8 sur 12, avec renvoi à `status_ref`). Je n'ai pas vérifié si `status_ref` porte bien les 8 ; mes 12 questions dépassent la liste (Q-08, Q-10, Q-14, Q-17 absentes) : **maintenu en partie**, P3. |
+| P2-4 (règles) | **levé** | SG-6 (péremption), SG-7 (DEC-13), SG-8 (`static_psk`) ajoutées ; aucune ne contredit une règle existante (SG-6 prolonge DEC-16 ; SG-7 reprend `ACCEPTANCE-CRITERIA.md` ; SG-8 reprend DEC-17 (1) et SR-11). |
+| P2-5 (SG-1, SG-2) | **levé** | Révision définie ; SG-2 identique dans YAML et `.md`, contrôlé. |
+| P2-6 (« touche ») | **levé en partie** | « Dépend » défini (voir N-1 pour le trou) ; table obligation -> parts non fournie, motif écrit (§7). |
+| P2-7 (intégration) | **levé en partie** | Rédaction honnête : « en cas d'écart les registres font foi », liste des propositions sans suite nommée, texte initial non réécrit. Mais la liste du `.md` omet les règles SR/NV-R et le nommage `-Pnn`/`-Enn` (couverts par `semantics.yaml`, donc sans conflit) : sans objet. La phrase d'atomicité de `MODEL-SEMANTICS.md` reste en vigueur dans le texte, déclarée « sans suite » : acceptable, risque connu. |
+| P3-1 | **levé** | « 19 clauses (18 énoncés distincts) ». |
+| P3-2 | **levé** | Sortie présente en §8. |
+| P3-3 | **maintenu en partie** | `limits` complétée ; `inputs` toujours sans `DECISIONS.md`, `ACCEPTANCE-CRITERIA.md`, `TASK-REGISTRY.yaml`, `AUD-GATE.md`, ni les deux fichiers intégrés. |
+| P3-4 | **levé en partie** | « admis sous les conditions de DEC-17, rappelées dans `spec-gate.yaml` » : renvoi ; non revérifié que le YAML les rappelle toutes. |
+| P3-5 | **levé** | Comparaison exacte. |
+
+## S4. Régressions et nouveaux constats
+
+**N-1 (P2). « Dépend » ne couvre pas les `blocking_parts`.**
+Source : `spec-gate.yaml` `verdict_rule.depends` (hypothèse, fiche résiduelle, clause d'interface) ; dernier cas : « Une propriété qui ne dépend d'aucune part sous réserve bloquante n'est pas limitée par ce jalon » ; `blocking_parts` de `spec-state` (`static_psk`) et `spec-adversary` (profils d'hôte).
+Objection. Une propriété sous `ADV-HOST-*` ou sur l'état initial `static_psk` ne cite ni hypothèse, ni fiche, ni clause d'interface de ces parts : elle « ne dépend » d'aucune part bloquante et « n'est pas limitée par ce jalon ». Cela contredit SG-2 et `blocking_parts`. Confiance : élevée sur le texte.
+Correction. Ajouter à la définition : « ou un profil, une variable, une transition ou un état initial listé dans `blocking_parts` ».
+
+**N-2 (P2). La règle « ouverte » est plus dure que les critères pour les hypothèses et clauses, et heurte SR-10.**
+Source : `verdict_rule.cases[2]` : composante « ouverte » quand elle « repose sur une fiche H-ETAT03 ou sur une clause dont l'état est « mesure sur cible requise » » ; `ACCEPTANCE-CRITERIA.md` (« Une composante de nature Cible sans trace exécutée … est ouverte ») ; DEC-12 (« hypothèse nommée et son état » ; « tout import sous hypothèse hérite de l'hypothèse ») ; `semantics.yaml` SR-10 (« il s'écrit « établie sous hypothèses » avec la fiche nommée ») ; `SPEC-GATE.md` §3 (« un résultat sur `ETAT-03` porte la fiche »). Confiance : moyenne.
+Objections. (1) Un résultat de modèle qui importe, nommée, une clause « mesure sur cible requise » (15 garanties, 6 hypothèses) n'est pas pour autant une composante de nature Cible sans trace : les critères et DEC-12 admettent « établie sous hypothèses » avec l'état. La règle interdit un résultat légitime. (2) Pour la fiche `H-ETAT03`, DEC-17 (4) dit que l'obligation `ETAT-03` reste ouverte ; SR-10, règle acceptée, dit que le résultat de propriété est « établie sous hypothèses ». Le jalon retient « ouverte » sans dire qu'il précise SR-10.
+Correction. Distinguer propriété et obligation : le résultat d'une propriété qui importe une clause ou fiche non mesurée s'écrit « établie sous hypothèses » avec son état (SR-10 maintenue) ; l'agrégat d'une obligation de nature Cible, dont `ETAT-03`, reste « ouvert » (critères, DEC-17 (4)). Dire que le jalon précise SR-10 par DEC-17 (4).
+
+**N-3 (P3). Le critère n'est pas appliqué de façon homogène à `SPEC-SEMANTICS` et `SPEC-EVENTS`.**
+Le critère de `non-bloquante` : « définitions utilisables telles quelles ». Les affirmations d'outils non exécutées (`SPEC-SEMANTICS`) et les 35 événements ouverts ne sont pas utilisables telles quelles sans condition ; le jalon les couvre par SG-4 et par DEC-16 sans les lister en `blocking_parts`. C'est défendable (condition d'usage plutôt que part inutilisable), mais le critère ne le dit pas. Correction : une phrase : une part qui s'utilise sous une règle SG est non bloquante ; une part qui n'a pas de condition d'usage est une `blocking_part`. Confiance : moyenne.
+
+**N-4 (P3). « Bloquante = ouverte » peut se lire comme un verdict.**
+La correspondance dit que ces mots qualifient une portion, jamais une obligation, et §2 dit que « établie sous hypothèses » reste possible. Mais « ouverte » est aussi un verdict. Correction : écrire « statut `ouvert` de la portion » ou ne pas reprendre le mot ; garder la correspondance en tableau.
+
+**N-5 (P3). Trous de couverture du script non dits** : M7b-d (réserve retirée ; le contrôle est unidirectionnel), plantage sur fichier intégré absent, prose libre (critère §1, paragraphe de périmètre, §3 hors lignes générées).
+
+## S5. Vérifications de non-régression
+
+- Réserves : aucune perdue ni durcie à ma lecture. Les cinq conditions d'usage de §6 de la première version sont retirées ; les réserves sont reprises avec leur source (R-2, R-3, R-4, R-5, R-6, N-1 à N-5).
+- Verdict : aucune formulation de verdict d'obligation trouvée ; « établie sous hypothèses » et « ouverte » ne sont employés que dans la règle de verdict, avec N-4 en réserve.
+- DEC-11, DEC-16, DEC-17 : le contre-exemple est préservé (cohérent) ; N-2 pour DEC-17 (4) et SR-10.
+- SG-6 à SG-8 : pas de contradiction avec SG-1 à SG-5 ni avec DEC-13, DEC-16.
+
+## S6. Verdict final
+
+**Accepté avec réserves.** Aucun P0, aucun P1 ouvert. À corriger avant tout usage aval, sans bloquer l'acceptation : N-1 et N-2 (P2). Réserves : N-3 à N-5, Q manquantes, `inputs` incomplets, couverture du script.
+
+## S7. Ce que je n'ai pas relu en seconde passe
+
+Les six livrables et les trois rapports en entier ; le YAML hors `criterion`, `blocking_parts`, `verdict_rule`, `rules`, réserves ; l'exactitude de chaque réserve citée contre sa revue (sondée, non exhaustive) ; le rendu Markdown.
