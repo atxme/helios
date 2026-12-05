@@ -1,0 +1,2429 @@
+# AUD-06 / B09 : registre des exigences implicites du contrat v5 (Helios-Orion), version corrigée après la revue indépendante.
+# Citations du contrat à la baseline_revision ; le champ clause est un identifiant de l'index AUD-01. Aucun arbitrage d'adoption (AUD-GATE).
+lot: AUD-06
+batch: B09
+baseline_revision: fced071d8946c6a9c04ce050b06a9d36b11aafc3
+repo_sha: f3260fa21a3f2dd9af59a6b76a0cd75c97a32fe9
+contract: docs/specification/NEGOCIATION-DE-CLE-V5.md
+catalogue: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+entries:
+- id: IMP-01
+  title: Aucun handshake à l'ancien PSK n'aboutit entre la référence et la prise d'effet de la pose
+  statement: '(a) Entre l''instant où la gateway mémorise l''observation de référence du pair et l''instant où le
+    PSK candidat est effectif dans le backend, aucun handshake mélangeant l''ancien PSK ne peut aboutir et être
+    publié ; (b) la lecture de référence est à jour : tout handshake abouti avant cette lecture est déjà publié
+    par le backend. Ensemble : toute valeur publiée postérieure à la référence provient d''un handshake postérieur
+    à la prise d''effet de la pose. L''exigence est vide en `static_psk`, où le candidat égale l''ancien PSK (voir
+    IMP-04).'
+  family: third-party
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-03, kind: obligation}
+  - {ref: AUT-03, kind: obligation}
+  - {ref: C-17.1-19, kind: claim}
+  - {ref: MEN-15, kind: scenario}
+  - {ref: MEN-30, kind: scenario}
+  necessity: 'ETAT-03 conclut qu''une observation « postérieure à la référence » atteste un handshake avec le candidat.
+    Cette conclusion n''est vraie que si l''intervalle référence-pose est vide de handshakes aboutis avec l''ancien
+    PSK : l''énoncé écrit assimile « postérieur à la référence » à « postérieur à la pose » sans dire pourquoi l''intervalle
+    est vide.'
+  presupposed_by:
+  - clause: C-11.2-04
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1590, 1592]
+    quote: WireGuard postérieure à celle mémorisée immédiatement avant la pose du
+  - clause: C-11.2-18
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1608, 1609]
+    quote: 'Un handshake apparu après la pose a nécessairement utilisé le candidat :'
+  - clause: C-13-63
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2288, 2289]
+    quote: Immédiatement avant la mutation, Helios mémorise l'observation de handshake du
+  - clause: C-11.2-13
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1601, 1602]
+    quote: mémorise la valeur brute du dernier handshake avant la pose et le watcher lui
+  other_sources: []
+  status: nécessaire
+  verifiable_by: target
+  status_reason: 'Sans cette exigence, l''implication d''ETAT-03 est fausse sur une trace où le pair légitime rekeye
+    avec l''ancien PSK dans l''intervalle, ou dont un handshake abouti avant la référence n''est publié qu''après
+    elle (retard de publication, HYP-18). Cherché dans le contrat sans succès : « Il n''y a jamais deux PSK valides
+    » (l. 1862) dit que la pose est atomique, pas que la lecture de référence et la pose le sont ; « immédiatement
+    avant la mutation » (l. 2288) n''est pas une exclusion.'
+  scenario: 'Tunnel établi sous le PSK P0. Une identité cliente dont seules les clés TLS et ML-DSA sont volées ouvre
+    une négociation `ml_kem`. La gateway lit la référence R (handshake H0 de la session légitime), dérive, signe
+    sa réponse, prend son verrou, puis envoie la pose. Le client légitime rekeye avec P0 pendant ces opérations
+    : la valeur publiée passe à H1 > R avant que P1 soit effectif. La confirmation de l''attaquant arrive, la gateway
+    lit H1 > R, signe le commit et relève le plancher sans que l''attaquant détienne la clé WireGuard ni que H1
+    ait mélangé P1.'
+  not_excluded_by: §11.2 (l. 1608-1612) affirme la conclusion sans exclure l'intervalle ; §13 étape 6 (l. 2288-2289)
+    ne dit pas que la pose est atomique avec la lecture de référence ; la liste fermée des causes de rollback (§11.3)
+    n'y répond pas.
+  non_circularity: 'ETAT-03 est une implication de trace sur le commit ; IMP-01 porte sur l''ordonnancement du plan
+    de données. Conjonction : IMP-01, IMP-02 et HYP-09 donnent presque directement la clause « un handshake observé
+    après la pose a utilisé le candidat » ; c''est voulu, ces trois éléments sont les candidats de contenu de l''hypothèse
+    résiduelle `H-ETAT03-<backend>-<mode>` (DEC-12) et ne doivent jamais être déchargés sans mesure sur cible. Ils
+    ne donnent ni la validité de la confirmation, ni la liaison à la transaction et au challenge, ni l''identité
+    du pair interrogé, ni la stricte supériorité de la séquence : ETAT-03 reste à prouver, sous cette hypothèse,
+    et un résultat qui l''emploie est « établie sous hypothèses », jamais inconditionnel.'
+  overlap:
+    level: partial
+    hyp: [HYP-09, HYP-18]
+    q: [Q-01]
+    residual: [H-ETAT03-<backend>-<mode>]
+    note: 'HYP-09 (le handshake utilise le PSK sélectionné) ne rattache aucun handshake observé à un candidat ;
+      HYP-18 est le réceptacle naturel d''une clause sur le retard et la provenance des observations. DEC-12 nomme
+      la résiduelle sans en donner le contenu : IMP-01, IMP-02 et IMP-03 en sont les candidats.'
+  rust:
+    aud08: [D-03, D-01, D-21]
+    note: Le code lit la référence avant la dérivation et la pose (H/protocol.rs:359), puis compare deux horodatages
+      ; rien n'exclut un handshake à l'ancien PSK entre 359 et 345 (AUD-08 gateway §5). Indice, non source.
+  proposed: {kind: ifc, note: 'Clause IFC-04 (ordre pose, acquittement, observation, fraîcheur de la lecture de
+      référence) et contenu explicite de H-ETAT03 ; propriété à prouver : « tout commit signé suit une observation
+      sans handshake concurrent à l''ancien PSK ».'}
+  tasks: [SPEC-INTERFACES, TLA-04, TIM-06, CMP-05, EXP-01, EXP-02, EXP-04]
+- id: IMP-02
+  title: La valeur d'observation du pair ne change que sur un handshake réellement abouti
+  statement: Toute valeur non nulle que le backend publie pour un pair après la lecture de référence correspond
+    à un handshake abouti de ce pair, postérieur à la dernière remise à zéro de l'observation ; ni la reconfiguration
+    du pair, ni sa recréation, ni un saut de l'horloge système, ni une erreur de lecture suivie d'une lecture réussie
+    ne produisent une valeur « nouvelle non nulle ».
+  family: third-party
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-03, kind: obligation}
+  - {ref: AUT-03, kind: obligation}
+  - {ref: C-17.1-19, kind: claim}
+  - {ref: MEN-19, kind: scenario}
+  necessity: 'Le contrat écrit qu''une correction d''horloge ne peut fabriquer une preuve, parce que le watcher
+    n''attribue une séquence qu''à une « nouvelle valeur non nulle ». L''affirmation ne tient que si une valeur
+    nouvelle signifie handshake nouveau. ETAT-03 demande de justifier la relation entre la preuve et le contrat
+    du backend : IMP-02 est une clause de ce contrat d''interface.'
+  presupposed_by:
+  - clause: C-11.2-12
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1601, 1606]
+    quote: L'observation WireGuard n'est pas comparée à l'horloge système. Le contrôleur
+  - clause: C-11.2-14
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1603, 1604]
+    quote: attribue une séquence monotone chaque fois que le backend publie une nouvelle
+  - clause: C-11.2-17
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1605, 1606]
+    quote: elle ne peut pas fabriquer une preuve.
+  other_sources: []
+  status: nécessaire
+  verifiable_by: target
+  status_reason: La propriété « aucune preuve sans handshake » est fausse sans elle pour un backend qui dérive la
+    valeur de l'heure courante moins un âge.
+  scenario: 'Condition d''un contrat d''interface, non fait établi du backend. Pour un backend qui rapporte `maintenant
+    - âge` (comportement possible, non observé), un saut de l''horloge système de dix secondes entre la lecture
+    de référence et la lecture de contrôle fait dépasser la seconde valeur sur la première sans handshake : le watcher
+    attribue une séquence supérieure et le commit est signé sans handshake. Le backend gateway lu publie un horodatage
+    absolu (D-01) ; le noyau et WireGuard-NT ne sont pas lus.'
+  not_excluded_by: 'L''énoncé « une correction d''horloge ne peut pas fabriquer une preuve » (l. 1605-1606) est
+    la conséquence revendiquée, non une garantie du backend : il n''exige pas que la valeur publiée soit insensible
+    à l''horloge.'
+  non_circularity: 'ETAT-03 relie commit et handshake ; IMP-02 fixe une propriété de l''observable. Avec IMP-01
+    et HYP-09 elle forme presque la clause « handshake avec le candidat » : ces éléments sont les candidats de contenu
+    de `H-ETAT03-<backend>-<mode>` (DEC-12), jamais déchargés sans mesure sur cible ; la validité de la confirmation,
+    la liaison à la transaction et au pair restent à prouver (voir IMP-01).'
+  overlap:
+    level: partial
+    hyp: [HYP-18, HYP-15]
+    q: [Q-01]
+    residual: [H-ETAT03-<backend>-<mode>]
+    note: 'HYP-18 est le réceptacle de cette exigence (déclarer provenance, retard, remises à zéro) : la part «
+      provenance » y est presque totalement couverte, à condition que la déclaration porte l''invariance sans handshake
+      ; HYP-15 ne vise que les horloges du modèle.'
+  rust:
+    aud08: [D-01, D-33, D-53, D-22]
+    note: 'Gateway : `Option<SystemTime>` lu à la demande, sans séquence (D-01). Orion : âge murale comparé à une
+      durée monotone et erreur de lecture confondue avec `None` (D-33, D-53). Le comportement du noyau et de WireGuard-NT
+      n''est pas lisible dans les fichiers examinés.'
+  proposed: {kind: ifc, note: 'Clause IFC-04 sur la provenance et la monotonie de l''observation ; mesure EXP-04
+      (observations anciennes, retardées, remises à zéro) ; propriété à prouver : « séquence strictement croissante
+      seulement sur handshake réel ».'}
+  tasks: [SPEC-INTERFACES, TLA-04, TIM-06, TIM-09, CMP-05, EXP-01, EXP-02, EXP-04]
+- id: IMP-03
+  title: L'observation du backend distingue deux handshakes consécutifs et est publiée avec une latence bornée
+  statement: '(a) La résolution de l''observation du backend permet de distinguer deux handshakes consécutifs du
+    même pair : un handshake postérieur à la référence produit une valeur strictement supérieure, même dans la même
+    unité de temps ; (b) un handshake abouti est publié dans un délai borné, inférieur à la marge du délai de confirmation
+    de 45 s.'
+  family: third-party
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-03, kind: obligation}
+  - {ref: VIE-02, kind: obligation}
+  - {ref: VIE-08, kind: obligation}
+  necessity: 'Le commit exige une séquence « strictement supérieure » et la gateway interroge le backend après la
+    confirmation. Si deux handshakes rapprochés portent la même valeur brute, ou si la publication tarde, l''égalité
+    ou l''absence est un faux négatif : sûr, mais le chemin nominal et le renouvellement deviennent inatteignables
+    pour ces traces. Condition de non-vacuité de l''antécédent d''ETAT-03. Le retard de publication touche aussi
+    la sûreté par la fraîcheur de la référence (IMP-01 b).'
+  presupposed_by:
+  - clause: C-11.2-15
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1603, 1604]
+    quote: valeur non nulle. Le commit exige une séquence strictement supérieure. Une
+  - clause: C-12.3-61
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1970, 1976]
+    quote: 'La règle est donc explicite : **lors d''un renouvellement, Orion force un'
+  - clause: C-13-86
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2324, 2326]
+    quote: backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: 'Une lecture raisonnable du critère « strictement supérieure » et de l''étape 8 la requiert. La
+    sûreté n''en dépend pas pour (a) et (b) (faux négatifs) ; la vivacité et l''atteignabilité oui. La résolution
+    et la latence réelles du noyau et de WireGuard-NT ne sont pas visibles dans le dépôt : l''axe de vérifiabilité
+    est la mesure sur cible.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: 'Condition sur la granularité de l''observable, non sur le commit : elle ne dit rien de l''appartenance
+    du handshake au candidat.'
+  overlap:
+    level: partial
+    hyp: [HYP-18]
+    q: [Q-01]
+    residual: [H-ETAT03-<backend>-<mode>]
+    note: HYP-18 demande de déclarer la provenance et le retard, sans fixer leur contenu ; IMP-03 est candidate
+      à la résiduelle de DEC-12 pour la non-vacuité de l'antécédent (revue P3-7).
+  rust:
+    aud08: [D-01, D-21]
+    note: L'égalité de deux valeurs donne `false` côté gateway (H/protocol.rs:532-536) ; Orion compare `age <= elapsed`
+      (B/negotiation.rs:486-489). La résolution de `last_handshake` est à observer sur cible (AUD-08 §5).
+  proposed: {kind: hypothese, note: 'Hypothèse d''atteignabilité du modèle (non-vacuité), déclarée par backend ;
+      mesure sur cible (EXP-01, EXP-02) pour la résolution.'}
+  tasks: [SPEC-INTERFACES, TLA-12, TIM-06, EXP-01, EXP-02, EXP-04]
+- id: IMP-04
+  title: En static_psk, un adversaire qui connaît le PSK statique peut faire committer sans détenir la clé WireGuard
+  statement: 'En `static_psk`, pour un adversaire qui possède les clés TLS et ML-DSA du client et connaît le PSK
+    statique, un handshake observé après la pose peut provenir du pair légitime : le candidat égale le PSK déjà
+    posé. La phrase « une identité privée de la clé WireGuard ne peut jamais committer » (l. 2332-2333) n''est donc
+    établie qu''en `ml_kem`, ou pour un adversaire ignorant le PSK statique. Cette capacité (TLS, ML-DSA et PSK
+    statique, sans clé WireGuard) n''est pas nommée par les lignes d''adversaire du catalogue (l. 90-93).'
+  family: state-invariant
+  component: n/a
+  depends_on:
+  - {ref: ETAT-03, kind: obligation}
+  - {ref: C-17.1-19, kind: claim}
+  - {ref: C-17.1-27, kind: claim}
+  - {ref: MEN-15, kind: scenario}
+  necessity: 'Le contrat appuie l''attribution du handshake sur le fait que WireGuard mélange le candidat dans chaque
+    handshake nouveau. En `static_psk` le candidat est la valeur déjà configurée : cette attribution tombe pour
+    un adversaire qui passe l''engagement HMAC (étape 5), donc qui connaît le PSK statique.'
+  presupposed_by:
+  - clause: C-11.2-21
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1608, 1612]
+    quote: aussi la clé privée WireGuard et le candidat.
+  - clause: C-13-93
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2332, 2333]
+    quote: une pose candidate, mais jamais la committer ni relever le plancher.
+  - clause: C-12.1-16
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1783, 1783]
+    quote: '| pair gateway → client, 25 s | garantit les handshakes que la gateway observe |'
+  other_sources: []
+  status: à confirmer
+  verifiable_by: decision
+  status_reason: 'Après réouverture du texte (revue P1-3) : sans la connaissance du PSK statique l''engagement échoue
+    avant la pose (étape 5, l. 2275-2281) et la phrase tient ; la propriété n''est fausse que sous une capacité
+    hors catalogue. Le statut devient `nécessaire` si AUD-GATE admet cet adversaire dans le catalogue ; sinon l''entrée
+    est une limite de portée d''une revendication écrite, déjà visée par DEC-12 (deux énoncés par mode) et AUD-03
+    K-07.'
+  scenario: Pair `static_psk` connecté. Un attaquant muni des clés TLS et ML-DSA du client et du PSK statique, sans
+    la clé WireGuard, déclenche une négociation en observant le WAN. La pose réinstalle le PSK en place, le client
+    légitime rekeye dans la fenêtre de 45 s, la gateway lit une valeur supérieure et signe le commit. Sans le PSK
+    statique, l'engagement échoue avant la pose.
+  not_excluded_by: §12.2 (« prouve le handshake ») et l'étape 8 ne restreignent pas la garde au mode `ml_kem` ;
+    DEC-12 impose deux énoncés par mode sans que le contrat le dise.
+  non_circularity: La restriction délimite la portée de ETAT-03 par mode ; elle ne reformule pas l'obligation et
+    n'établit rien en `ml_kem`, qui dépend de IMP-01 et IMP-02.
+  overlap:
+    level: partial
+    hyp: [HYP-09]
+    q: [Q-03]
+    residual: [H-ETAT03-<backend>-<mode>]
+    note: DEC-12 sépare fraîcheur et appartenance « par mode » ; AUD-03 K-07 relève l'absence de grille objet par
+      mode dans le contrat. Le texte du contrat ne porte pas la restriction.
+  rust:
+    aud08: [D-03]
+    note: 'En `static_psk` le candidat égale le PSK déjà configuré (AUD-08 orion §3, K/key_negotiation.rs:453-457)
+      : « la preuve ne change rien ».'
+  proposed: {kind: limite, note: 'Limite de portée de la revendication des lignes 2332-2333 ; énoncés ETAT-03 séparés
+      par mode (DEC-12) ; décision d''AUD-GATE sur l''adversaire « TLS, ML-DSA et PSK statique ».'}
+  tasks: [PROP-ETAT, TLA-04, TAM-08, SPEC-HYPOTHESES]
+- id: IMP-05
+  title: La pose d'un PSK n'altère ni la session ni le PSK des autres pairs
+  statement: L'écriture backend qui installe ou restaure le PSK d'un pair ne modifie ni le PSK, ni la session, ni
+    l'état d'un autre pair du même plan de données.
+  family: state-invariant
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-01, kind: obligation}
+  - {ref: ETAT-07, kind: obligation}
+  - {ref: MEN-17, kind: scenario}
+  necessity: La garantie « un pair admis ne peut modifier, retirer ni renouveler le slot d'un autre pair » porte
+    sur l'autorisation (IDE-02, ETAT-01, ETAT-07) ; son pendant sur le plan de données est qu'une écriture backend
+    n'a pas d'effet de bord sur un autre pair. La pose modifie la configuration runtime, le pair du backend et le
+    slot du noyau, et le contrat parle d'un sérialiseur par pair, non de la granularité de l'écriture.
+  presupposed_by:
+  - clause: C-13-65
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2291, 2292]
+    quote: modifie la configuration runtime en mémoire, le pair WireGuard du backend et le
+  - clause: C-11.1-31
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1557, 1559]
+    quote: verrou, mais toute écriture backend est validée par un compare-and-swap sur la
+  other_sources: []
+  status: plausible
+  verifiable_by: reading
+  status_reason: 'Lecture raisonnable de l''isolation entre pairs. La seconde moitié de la version initiale (configuration
+    mémoire identique au backend) était un invariant d''implémentation : retirée (revue P3-4).'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition sur la granularité de l'écriture du backend ; ETAT-01 et ETAT-07 portent la propriété
+    du slot et la non-restauration, que l'exigence ne reformule pas.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: HYP-18 ne mentionne que l'observation et l'acquittement d'une opération, non l'effet sur les autres pairs.
+  rust:
+    aud08: [D-18, D-27]
+    note: '`wg_config` projette tous les pairs avec leur PSK en mémoire puis `sync_peers` (O/data_plane.rs:36-65,
+      333-345, AUD-08 gateway §2) ; un verrou global tient pendant l''attente backend (D-18).'
+  proposed: {kind: hypothese, note: Invariant de modèle « une synchronisation ne change que le pair visé » ; propriété
+      TLA+ de non-interférence.}
+  tasks: [SPEC-STATE, TLA-02, TLA-03, RUST-04]
+- id: IMP-06
+  title: Sous keep-alive de 25 s, intervalle de handshake, période d'observation et latence de lecture restent sous
+    150 s
+  statement: Pour un pair négocié dont la gateway pose un keep-alive de 25 s, tant que le pair répond, l'intervalle
+    maximal entre deux handshakes aboutis, augmenté de la période d'observation (10 s) et de la latence de lecture
+    du backend, reste inférieur à 150 s (seuil d'Orion) et à 300 s (seuil de la gateway), sur le noyau Linux et
+    sur WireGuard-NT. Avec un rekey à 120 s, la marge côté Orion est de l'ordre de 20 s moins la latence de lecture
+    (calcul à partir des valeurs écrites, non observé).
+  family: third-party
+  component: wireguard
+  depends_on:
+  - {ref: VIE-06, kind: obligation}
+  - {ref: VIE-07, kind: obligation}
+  - {ref: C-17.1-22, kind: claim}
+  - {ref: C-17.1-23, kind: claim}
+  - {ref: MEN-19, kind: scenario}
+  necessity: Les deux seuils de vivacité lisent l'âge du dernier handshake. Si un tunnel sain peut rester plus de
+    150 s sans handshake, Orion renégocie un tunnel sain ; si le seuil de 300 s est atteint sur un pair vivant,
+    la gateway détruit son PSK.
+  presupposed_by:
+  - clause: C-12.1-19
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1788, 1791]
+    quote: 25 secondes vers chaque pair négocié, elle provoque un rekey environ toutes les
+  - clause: C-12.4-15
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2081, 2081]
+    quote: Cette récupération suppose un keep-alive persistant. Cette hypothèse n'est pas
+  - clause: C-04.5-26
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [764, 766]
+    quote: se lisent tous deux sur le plan de données. Ils encadrent les 180 secondes au
+  - clause: C-04.5-23
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [759, 759]
+    quote: '| période d''observation du plan de données | 10 secondes |'
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: 'Le contrat énonce la conséquence (« un rekey environ toutes les deux minutes ») comme garantie
+    de sa propre configuration, mais elle repose sur des temporisations de WireGuard que le dépôt ne fixe pas (README
+    AUD-01 11-15, point 5 ; CMP-01 G13). Argument de nécessité de même force que IMP-03 : un tunnel sain traité
+    comme mort provoque des renégociations (Orion) ou la destruction du PSK (gateway). L''incertitude porte sur
+    la vérifiabilité, non sur la nécessité.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: 'Hypothèse sur la cadence des handshakes d''un composant tiers ; VIE-06 est la propriété de retrait
+    à 300 s, qui en dépend sans la contenir. Les deux ne sont pas équivalentes : VIE-06 reste fausse si la récupération
+    est mal bornée.'
+  overlap:
+    level: partial
+    hyp: [HYP-15]
+    q: [Q-06]
+    residual: []
+    note: HYP-15 parle des bornes d'horloge et de compteur, non de la cadence des rekeys sous keep-alive ; Q-06
+      pose début, franchissement et observation périodique. Le point « keep-alive posé par la gateway » est écrit
+      mais porté par aucune obligation (AUD-03 lacune 1 ; AUD-04 RN-18 fusionné ici).
+  rust:
+    aud08: []
+    note: Le poseur du keep-alive n'est pas cartographié par AUD-08 ; les valeurs 120 s et 180 s sont celles de
+      WireGuard et ne sont pas fixées dans le code lu.
+  proposed: {kind: hypothese, note: Hypothèse HYP-15 étendue ou nouvelle hypothèse « cadence de rekey » par backend
+      ; mesure EXP-12 ; obligation à ajouter pour le keep-alive (AUD-03 lacune 1).}
+  tasks: [SPEC-HYPOTHESES, TIM-05, TIM-08, EXP-12, TLA-12]
+- id: IMP-08
+  title: Sans session valide, WireGuard n'émet rien en clair et le routage capturé persiste pendant la désynchronisation
+  statement: 'Lorsque les deux bouts n''ont pas le même PSK, ou que la montée de l''interface échoue en cours de
+    route, aucun paquet n''est émis en clair vers l''interface physique : l''adaptateur WireGuard et les routes
+    qu''il capture restent en place jusqu''à une action explicite de l''utilisateur.'
+  family: third-party
+  component: wireguard
+  depends_on:
+  - {ref: VIE-09, kind: obligation}
+  - {ref: C-17.1-26, kind: claim}
+  - {ref: MEN-21, kind: scenario}
+  necessity: Le contrat justifie l'absence de fuite par le rejet des paquets par WireGuard pendant la désynchronisation.
+    Cette justification suppose à la fois le comportement de rejet de WireGuard et la persistance des routes capturées,
+    y compris après un échec partiel de la configuration.
+  presupposed_by:
+  - clause: C-11.4-04
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1656, 1658]
+    quote: l'adaptateur monté ; les paquets sont rejetés par WireGuard ; il n'y a pas de
+  - clause: C-11.4-05
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1658, 1658]
+    quote: fuite vers l'interface physique.
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: Une lecture raisonnable de VIE-09 (« protection de routage annoncée ») la requiert ; AUD-03 relève
+    que le mécanisme « adaptateur conservé, paquets rejetés » n'est énoncé par aucune obligation (ligne partielle
+    17.1-26).
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Comportement du plan de données et du routage ; VIE-09 est la propriété d'état d'Orion après
+    échec de négociation, dont cette hypothèse est une condition de réalisation, non une paraphrase.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: HYP-08 couvre l'authentification et l'intégrité du tunnel, non l'absence d'émission en clair ni le maintien
+      des routes ; MEN-27 renvoie ces garanties aux essais sur cible (EXP-09).
+  rust:
+    aud08: []
+    note: 'Un échec de `backend.up` laisse un état « indéterminé (interface créée, configuration échouée) » et aucune
+      restauration du PSK précédent (AUD-08 orion §4, B/negotiation.rs:450-453). Non lu : la persistance des routes.'
+  proposed: {kind: ifc, note: Clause IFC sur le comportement du plan de données et du routage en échec partiel ;
+      essais EXP-09.}
+  tasks: [SPEC-INTERFACES, TLA-09, EXP-09, RUST-10]
+- id: IMP-09
+  title: Un PSK qui change sur la même paire WireGuard est couvert par l'analyse de sécurité de WireGuard
+  statement: Les résultats de sécurité invoqués pour WireGuard avec PSK s'appliquent à une paire dont le PSK est
+    renouvelé (rekey de session, renouvellement à 80 % de 24 h, rollback vers l'ancien PSK) et dérivé d'une KDF
+    au lieu d'être tiré uniformément une fois par paire.
+  family: crypto-composition
+  component: wireguard
+  depends_on:
+  - {ref: CLE-02, kind: obligation}
+  - {ref: MEN-13, kind: scenario}
+  - {ref: MEN-28, kind: scenario}
+  necessity: La revendication de protection du premier handshake et d'isolation entre transactions repose sur des
+    modèles de WireGuard où le PSK est un secret fixé par paire. Le protocole change ce secret à chaque transaction
+    sur une paire qui garde ses clés statiques.
+  presupposed_by:
+  - clause: C-12.1-11
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1761, 1763]
+    quote: temporisations ; il ne remplace jamais le PSK configuré, qui entre dans chaque
+  - clause: C-12.2-44
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1862, 1863]
+    quote: restauration, jusqu'à la signature du commit. Il n'y a jamais deux PSK valides
+  other_sources: []
+  status: à confirmer
+  verifiable_by: model
+  status_reason: 'CMP-01 relève les trous G1 (PSK issu d''une KDF) et G4 (PSK renouvelé) : aucune source lue ne
+    traite le cas. Le contrat ne l''énonce pas comme hypothèse.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Hypothèse de composition sur un composant tiers ; CLE-02 est la propriété de confidentialité
+    et d'isolation du protocole, qui reste à établir sous cette hypothèse.
+  overlap:
+    level: partial
+    hyp: [HYP-09, HYP-14]
+    q: [Q-03]
+    residual: []
+    note: 'HYP-14 vise l''extraction et la séparation de HKDF, HYP-09 le PSK sélectionné par un handshake ; ni l''une
+      ni l''autre ne couvre la rotation du PSK d''une même paire. Trous CMP-01 : G1, G4 (G6 écarté, voir notions_gaps).'
+  rust:
+    aud08: []
+    note: AUD-08 ne traite pas la composition.
+  proposed: {kind: hypothese, note: Hypothèse nommée portée par CMP-03 et validée par CMP-04 ; hérite des verdicts
+      conditionnels de DEC-11.}
+  tasks: [CMP-02, CMP-03, CMP-04, TAM-06, TAM-12]
+- id: IMP-10
+  title: ML-KEM lie le chiffré au secret partagé, ce qui justifie l'absence du chiffré dans info
+  statement: 'ML-KEM-1024, pour des clés honnêtes, lie le secret partagé au chiffré (liaison K-CT) : un chiffré
+    différent de celui que la gateway a produit ne conduit pas au même secret chez Orion.'
+  family: crypto-composition
+  component: n/a
+  depends_on:
+  - {ref: AUT-01, kind: obligation}
+  - {ref: CLE-01, kind: obligation}
+  - {ref: C-17.1-03, kind: claim}
+  necessity: Le contrat justifie l'exclusion du chiffré de `info` par sa liaison au secret ML-KEM « et » à la signature
+    de la réponse. La deuxième justification suffit si ML-DSA est sûr ; la première est un présupposé sur ML-KEM
+    que HYP-03 ne nomme pas.
+  presupposed_by:
+  - clause: C-10.2-12
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1503, 1504]
+    quote: 'Le ciphertext n''est pas ajouté à `info` : il est déjà lié au secret ML-KEM et à'
+  other_sources: []
+  status: plausible
+  verifiable_by: model
+  status_reason: 'Pour 17.1-03 la signature de la réponse suffit sous HYP-02 : l''exigence n''est pas nécessaire
+    à la propriété de substitution, mais à la justification écrite (l. 1503-1504 « déjà lié au secret ML-KEM et
+    à la signature ») et à CLE-01 si la clé de signature est compromise. CMP-01 G11 : ML-KEM est LEAK-BIND mais
+    pas MAL-BIND (résumé seulement).'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Propriété de la primitive ; AUT-01 est l'accord injectif sur les messages signés, qui n'en est
+    pas la reformulation.
+  overlap:
+    level: partial
+    hyp: [HYP-03, HYP-02]
+    q: []
+    residual: []
+    note: HYP-03 parle de confidentialité du secret partagé, non de liaison ; trou CMP-01 G11.
+  rust:
+    aud08: []
+    note: Non traité par AUD-08.
+  proposed: {kind: hypothese, note: 'Hypothèse de liaison ML-KEM précisée par CMP-02, ou suppression de la justification
+      redondante par amendement.'}
+  tasks: [CMP-02, CMP-04, TAM-03, TAM-04]
+- id: IMP-11
+  title: Le socket de négociation épinglé à l'interface physique n'est pas capté par les routes du tunnel
+  statement: Le socket UDP de négociation, ouvert avant la montée de l'interface WireGuard et épinglé à l'interface
+    de négociation, ne migre pas vers une route capturée par le tunnel pendant la transaction, sur Linux et sur
+    Windows.
+  family: third-party
+  component: os-network
+  depends_on:
+  - {ref: C-17.1-01, kind: claim}
+  - {ref: VIE-01, kind: obligation}
+  - {ref: OBS-05, kind: obligation}
+  - {ref: MEN-27, kind: scenario}
+  necessity: La protection du premier handshake exige que la négociation précède tout trafic WireGuard et ne traverse
+    pas le tunnel qu'elle sert à protéger. Le contrat l'obtient par l'épinglage du socket et suppose que l'épinglage
+    tient.
+  presupposed_by:
+  - clause: C-13-08
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2212, 2214]
+    quote: négociation. Le socket est préparé **avant** la montée de l'interface WireGuard,
+  - clause: C-20.2-37
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [3010, 3011]
+    quote: '- comportement réseau d''une installation publique : Retry, fragmentation du'
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: La clause est écrite ; son présupposé (comportement de la pile QUIC et du routage de l'OS) est
+    renvoyé aux essais cibles au §20.2. AUD-03 lacune 2 (C-13-07, C-13-08) la relève comme non portée par une obligation.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition d'environnement sur la pile réseau ; 17.1-01 et VIE-01 sont des propriétés du protocole
+    qui en dépendent.
+  overlap:
+    level: partial
+    hyp: [HYP-08]
+    q: []
+    residual: []
+    note: HYP-08, 2e colonne, renvoie l'identification d'un pair à la frontière déployée ; MEN-27 et OBS-05 renvoient
+      routage et pare-feu aux essais (EXP-09). HYP-01 (canal honnête) n'est pas concernée (revue P3-1).
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: ifc, note: Clause IFC sur routage et épinglage de socket par plateforme ; EXP-09 pour les mesures.}
+  tasks: [SPEC-INTERFACES, EXP-07, EXP-09]
+- id: IMP-12
+  title: Le PSK négocié ne survit pas dans le noyau à l'arrêt de heliosd, ou les bornes de vie sont suspendues pendant
+    la panne
+  statement: 'Entre l''arrêt (arrêt ordinaire ou plantage) de `heliosd` et son redémarrage, le PSK négocié posé
+    dans le noyau est soit retiré, soit tenu pour hors borne : l''échéance de 24 h, le plafond de 100 Gio et la
+    récupération à 300 s ne sont appliqués que par le processus qui porte le slot.'
+  family: restart-cancel
+  component: os-network
+  depends_on:
+  - {ref: C-17.1-21, kind: claim}
+  - {ref: VIE-03, kind: obligation}
+  - {ref: ETAT-08, kind: obligation}
+  - {ref: MEN-30, kind: scenario}
+  necessity: 'Le contrat dit que le redémarrage vide les slots au démarrage et que l''âge n''est pas persisté. Pendant
+    l''arrêt, le noyau peut conserver le PSK et continuer à rekeyer avec lui : la borne de 24 h ne tient que si
+    l''arrêt ne dure pas.'
+  presupposed_by:
+  - clause: C-12.5-04
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2122, 2124]
+    quote: '**tous les slots négociés sont donc vidés au démarrage**. Le mécanisme'
+  - clause: C-12.3-101
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2042, 2045]
+    quote: 'L''âge d''un PSK n''est **pas persisté** : il vit dans l''état runtime de la'
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: 'Lecture raisonnable : le texte décrit le vidage au démarrage sans dire ce que devient le noyau
+    pendant l''arrêt ; la réponse dépend de la durée de vie de l''interface WireGuard par rapport à `heliosd` (non
+    lue).'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition sur le cycle de vie du plan de données ; VIE-03 est la borne de vie, qui en dépend
+    sans la reformuler.
+  overlap:
+    level: partial
+    hyp: []
+    q: [Q-08]
+    residual: []
+    note: MEN-18 et MEN-30 posent la panne du processus ; ETAT-08 porte le redémarrage. Q-08 traite la durabilité
+      des états persistants, non l'état du noyau pendant l'arrêt.
+  rust:
+    aud08: []
+    note: Le démarrage reconstruit les slots depuis `network` (H/server.rs:42-50, AUD-08 gateway §8) ; la vie de
+      l'interface noyau pendant l'arrêt n'est pas lue.
+  proposed: {kind: limite, note: Hypothèse de disponibilité (HYP-16) ou limite documentée ; mesure EXP-06 (persistance
+      après crash) pour l'état du noyau.}
+  tasks: [TLA-07, TIM-03, EXP-06, EXP-12]
+- id: IMP-13
+  title: Le plancher persisté est monotone sous tout écrivain légitime, hors abaissement local explicite
+  statement: 'Le plancher persisté d''un pair ne redescend sous l''effet d''aucune écriture légitime du fichier
+    qui le porte (élévation au commit, `peer add`, `peer remove`, API, réécriture de `heliosd run`), sauf l''abaissement
+    local explicite suivi d''un redémarrage (§14). Mécanismes possibles, non imposés : exclusion mutuelle des écrivains
+    avec relecture sous verrou, ou fusion par maximum.'
+  family: storage
+  component: n/a
+  depends_on:
+  - {ref: ETAT-04, kind: obligation}
+  - {ref: ETAT-08, kind: obligation}
+  - {ref: ETAT-09, kind: obligation}
+  - {ref: C-17.1-27, kind: claim}
+  - {ref: MEN-18, kind: scenario}
+  - {ref: MEN-26, kind: scenario}
+  necessity: ETAT-04 exige un plancher durable avant la signature ; ETAT-08 et ETAT-09 exigent qu'il survive au
+    redémarrage. Cela suppose que le fichier n'est pas ensuite réécrit à un niveau inférieur par un autre chemin
+    qui l'a lu avant l'élévation. Le contrat ne traite que l'adoption en mémoire au hot-reload.
+  presupposed_by:
+  - clause: C-14-07
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2356, 2357]
+    quote: Un commit réussi élève le plancher au mode utilisé, et la persistance précède la
+  - clause: C-14-09
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2359, 2362]
+    quote: 'Le plancher ne redescend pas par hot-reload : la relecture de configuration'
+  - clause: C-P-115
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [186, 187]
+    quote: 'chargement, et `heliosd run` le réécrit avant son premier chargement : un'
+  - clause: C-P-101
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [161, 163]
+    quote: 'nouveau `network.toml` : l''orchestrateur retire le pair du plan de données et'
+  other_sources: []
+  status: nécessaire
+  verifiable_by: model
+  status_reason: ETAT-08 et ETAT-09 sont faux sans elle dès que deux écrivains coexistent ; le contrat en nomme
+    plusieurs (commit, `heliosd run`, `peer remove`, API ou fichier) sans les sérialiser entre eux.
+  scenario: '`helios peer add` lit `network.toml` (plancher du pair P = `static_psk`) puis attend. Le pair P commite
+    en `ml_kem` : le plancher `ml_kem` est écrit et synchronisé, le commit est signé. `peer add` termine et réécrit
+    le fichier entier à partir de sa lecture ancienne : le plancher de P redescend à `static_psk` sur disque. Le
+    runtime garde `ml_kem` (adoption au hot-reload), mais au redémarrage suivant le plancher durable manque : un
+    client réseau peut redescendre à `static_psk`.'
+  not_excluded_by: §11.1 point 4 et §14 ne parlent que de l'adoption en mémoire par le hot-reload (l. 1574-1576,
+    2359-2362) ; la synchronisation disque du plancher (l. 1593-1594) ne dit rien d'un second écrivain. La règle
+    du dépôt qui interdit de reconstruire le fichier depuis une vue expurgée (AGENTS.md) n'est pas une source normative
+    du contrat.
+  non_circularity: 'ETAT-04 porte l''ordre persistance avant signature, ETAT-08 la conservation au redémarrage :
+    la monotonie sous écrivains multiples ne découle d''aucune des deux et le modèle doit représenter explicitement
+    les écrivains. M-2 (IMP-31) porte le contrat de persistance de chaque écriture ; IMP-13 la composition de plusieurs
+    écritures.'
+  overlap:
+    level: partial
+    hyp: [HYP-05]
+    q: [Q-08]
+    residual: []
+    note: HYP-05 ne couvre que la survie d'une écriture durable ; Q-08 et MEN-26 traitent la restauration d'un instantané
+      et l'altération hors contrat, pas l'écrasement par un écrivain légitime concurrent.
+  rust:
+    aud08: []
+    note: L'élévation passe par `save_projected` sous le verrou d'écriture de `network`, distinct du verrou `transactions`
+      (AUD-08 gateway §8, T-13). Les autres écrivains de `network.toml` ne sont pas cartographiés.
+  proposed: {kind: propriete, note: Propriété d'état persistant à prouver en TLA+ avec écrivains multiples (TLA-06)
+      ; ou hypothèse explicite d'écrivain unique si le contrat le décide.}
+  tasks: [SPEC-STATE, TLA-06, TLA-07, TLA-08, EXP-06]
+- id: IMP-14
+  title: Une opération compensatrice n'est émise qu'après quiescence ou annulation effective de l'opération backend
+    en vol
+  statement: 'Pour un pair donné, aucune opération backend compensatrice (restauration du rollback, retrait) n''est
+    émise tant qu''une opération précédente du même pair est en vol ; ou, de façon équivalente, une opération émise
+    plus tôt ne prend pas effet après une opération émise plus tard. Version forte, option d''`ifc` : exécution
+    FIFO par pair.'
+  family: delivery
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-05, kind: obligation}
+  - {ref: ETAT-07, kind: obligation}
+  - {ref: VIE-04, kind: obligation}
+  - {ref: MEN-16, kind: scenario}
+  - {ref: MEN-17, kind: scenario}
+  necessity: 'Le compare-and-swap valide la génération à l''émission. Il ne prévient pas une inversion entre émission
+    et effet : si la restauration du rollback dépasse la pose en vol, le backend garde le candidat alors que l''état
+    logique est restauré. Le fondement du scénario est le catalogue (`Pannes et ordonnancement`, l. 67-70, et MEN-16
+    : « une opération backend peut agir avant que son retour soit reçu »), non le contrat seul, qui réunit vérification,
+    écriture et insertion en « une seule section sérialisée » (l. 46-47).'
+  presupposed_by:
+  - clause: C-11.1-31
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1557, 1559]
+    quote: verrou, mais toute écriture backend est validée par un compare-and-swap sur la
+  - clause: C-11.3-12
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1648, 1649]
+    quote: La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure
+  - clause: C-11.1-46
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1577, 1578]
+    quote: 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
+  other_sources: []
+  status: nécessaire
+  verifiable_by: model
+  status_reason: ETAT-05 est fausse sans elle sur une trace d'annulation après émission de la pose, que le catalogue
+    exige de faire varier (annulations, réponses tardives). Version faible retenue (quiescence) après revue P2-4
+    ; la FIFO est plus forte que nécessaire.
+  scenario: 'Pose du candidat émise ; Orion ferme la connexion avant l''acquittement. La garde de rollback est déclenchée
+    et émet la restauration du PSK précédent. Si le backend exécute la restauration avant la pose en vol, la pose
+    s''applique ensuite : le slot logique est restauré (`Empty` ou `configured_static`), le noyau porte le candidat
+    que personne ne possède.'
+  not_excluded_by: La clause de compare-and-swap (l. 1557-1559) interdit à une opération « devenue obsolète » de
+    toucher le backend mais ne dit rien des opérations déjà émises ; le préambule réunit vérification, écriture
+    backend et insertion en « une seule section sérialisée » (l. 46-47), que l'annulation d'une tâche quitte alors
+    que la requête est en vol ; MEN-16 pose le scénario (« une opération backend peut agir avant que son retour
+    soit reçu ») sans l'exclure.
+  non_circularity: 'ETAT-05 énonce le résultat du rollback ; l''exigence porte sur l''ordonnancement du backend
+    (file par pair), qui n''est ni déduite ni équivalente à ETAT-05 : on peut la fausser dans un modèle et obtenir
+    le contre-exemple.'
+  overlap:
+    level: partial
+    hyp: [HYP-18]
+    q: []
+    residual: []
+    note: HYP-18 demande de déclarer « l'effet d'une réponse tardive » ; l'ordre relatif de deux écritures émises
+      n'est pas dans son énoncé.
+  rust:
+    aud08: [D-27, D-18, D-26]
+    note: Une requête envoyée est exécutée même si le demandeur est détruit ; les écritures passent par un canal
+      `mpsc` consommé par l'orchestrateur (O/data_plane.rs:358, AUD-08 gateway §2), ce qui donne l'ordre FIFO ;
+      la génération est incrémentée après l'écriture backend (D-27).
+  proposed: {kind: ifc, note: Clause IFC sur l'ordre de livraison et d'exécution des écritures backend par pair
+      ; expérience EXP-05 (annulation après effet backend) ; hypothèse de modèle FIFO par pair.}
+  tasks: [SPEC-INTERFACES, TLA-03, TLA-05, RUST-04, EXP-05]
+- id: IMP-15
+  title: La synchronisation backend est tout-ou-rien pour le pair visé et l'échec de sa propre restauration est
+    observable
+  statement: L'opération de synchronisation du backend est tout-ou-rien du point de vue du pair visé, et l'échec
+    de la restauration que le backend exécute lui-même en cas d'échec est rendu observable par le contrôleur (erreur
+    distincte d'un succès).
+  family: atomicity
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-02, kind: obligation}
+  - {ref: ETAT-05, kind: obligation}
+  - {ref: MEN-16, kind: scenario}
+  necessity: Le contrat écrit que « le backend restaure aussi son état en cas d'échec de `sync_peers` » sans dire
+    ce qu'il advient si cette restauration échoue. Sans signalisation de cet échec, aucun nettoyage ultérieur ne
+    peut être déclenché, quelle que soit l'obligation.
+  presupposed_by:
+  - clause: C-11.3-12
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1648, 1649]
+    quote: La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure
+  - clause: C-13-65
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2290, 2292]
+    quote: modifie la configuration runtime en mémoire, le pair WireGuard du backend et le
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: 'Lecture raisonnable de ETAT-02 et ETAT-05 : le texte suppose la restauration réussie ; le comportement
+    sur échec n''est écrit nulle part (AUD-08 D-26). Retrait de la moitié « conserve une responsabilité de nettoyage
+    » (revue P1-1) : c''est l''obligation ETAT-05 et MEN-16 ; elle n''a pas de clause de corps (AUD-03 K-04, AUD-05
+    REN-24) et relève de la décision d''AUD-GATE, non d''une hypothèse.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition sur le composant tiers (atomicité de la synchronisation, observabilité de l'échec de
+    restauration). La responsabilité de nettoyage persistante reste portée par ETAT-05 et n'est ni supposée ni garantie
+    par IMP-15.
+  overlap:
+    level: partial
+    hyp: [HYP-18]
+    q: []
+    residual: []
+    note: HYP-18 admet les échecs et demande de déclarer provenance et acquittement ; l'atomicité par pair et l'observabilité
+      de l'échec de restauration n'y figurent pas.
+  rust:
+    aud08: [D-26, D-24]
+    note: Si la restauration backend échoue, le slot reste `Preparing`, le pair réservé, et seuls un retrait de
+      pair ou un redémarrage le libèrent ; la garde est désarmée (D-26).
+  proposed: {kind: ifc, note: Clause IFC sur l'atomicité de `sync_peers` et la signalisation d'échec de restauration
+      ; propriété TLA-05.}
+  tasks: [SPEC-INTERFACES, TLA-03, TLA-05, EXP-05]
+- id: IMP-16
+  title: 'Point de décision Q-07 : instant de lecture de l''état de confiance du client pendant une transaction'
+  statement: 'La spécification fixe, pour une transaction ouverte, l''instant de lecture de l''état de confiance
+    du client (génération de certificat, expiration, révocation par objet signé), entre l''étape 8 de validation
+    et la signature du commit. Hors périmètre : `peer remove` (relecture écrite, préambule l. 163-167 et §11.1 point
+    1) et une transition de leaf gateway (bascule par redémarrage, qui annule les transactions).'
+  family: atomicity
+  component: astra
+  depends_on:
+  - {ref: IDE-03, kind: obligation}
+  - {ref: ETAT-07, kind: obligation}
+  - {ref: MEN-06, kind: scenario}
+  - {ref: MEN-07, kind: scenario}
+  necessity: « L'état de confiance local commande l'admission » (MEN-06) et « seules les paires de génération prévues
+    valent » (MEN-07) ne disent pas à quel instant l'état est lu. Le contrat ne relit que l'appartenance au `network.toml`
+    et la génération runtime.
+  presupposed_by:
+  - clause: C-13-41
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2260, 2261]
+    quote: 7. certificat PQ client signé par `CA-PQ` ;
+  - clause: C-13-42
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2261, 2261]
+    quote: 8. empreinte du certificat PQ admise pour le pair ;
+  - clause: C-13-47
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2265, 2266]
+    quote: 12. **consommation atomique du challenge** et réservation de la génération,
+  - clause: C-P-101
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [163, 167]
+    quote: refuse dès lors toute pose de PSK pour lui. Le slot l'apprend sous le verrou
+  other_sources:
+  - file: docs/specification/ROTATION-CERTIFICATS.md
+    lines: [3756, 3757]
+    quote: des négociations y détiennent des slots de PSK. Toute bascule programmée est
+  status: à confirmer
+  verifiable_by: decision
+  status_reason: 'Recouvre entièrement Q-07 et les points AUD-07 P08, P13, P15, P18, P24 : l''exigence manquante
+    est de décider, non d''inférer ; l''entrée est un point de décision et non un candidat d''hypothèse (revue P2-8).
+    Côté gateway, les transitions de leaf sont des redémarrages (ROTATION-CERTIFICATS l. 3756-3757 ; contrat l.
+    2616 ; §12.5), ce qui réduit la portée à l''état client.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Exigence de cohérence entre deux instants de lecture ; IDE-03 énonce l'appariement des générations
+    à un point de décision, non la durée de validité de la lecture.
+  overlap:
+    level: total
+    hyp: []
+    q: [Q-07]
+    residual: []
+    note: Q-07 est précisément la question des points de réévaluation ; E-01, E-04 et E-07 d'AUD-07 relèvent le
+      silence sur le sérialiseur du commit client, l'étape de l'appariement et « l'instant courant ».
+  rust:
+    aud08: [D-12]
+    note: Aucune relecture du registre ni des épingles entre `verify_against` et la pose, ni jusqu'au commit ; seules
+      l'appartenance à `network.peers` et la génération sont relues (D-12, AUD-08 gateway §7).
+  proposed: {kind: question, note: Décision de Q-07 à prendre à AUD-GATE ; contrat d'interface IFC-02 (états de
+      confiance visibles et instants de lecture) ; propriété TLA-08 selon la décision.}
+  tasks: [SPEC-INTERFACES, TLA-08, TAM-09, TIM-07]
+- id: IMP-17
+  title: 'Point de décision Q-07 : instantané de l''état de confiance de la gateway lu par Orion pendant une transaction'
+  statement: La spécification fixe si l'état de confiance de la gateway (leaf active et suivante, pin, `activation_at`)
+    que lit Orion à l'ouverture, à la vérification de la réponse et à celle du commit est un même instantané du
+    profil pendant toute la transaction, ou si les promotions locales échues sont appliquées en cours de transaction.
+  family: atomicity
+  component: astra
+  depends_on:
+  - {ref: IDE-03, kind: obligation}
+  - {ref: FRA-03, kind: obligation}
+  - {ref: MEN-07, kind: scenario}
+  necessity: La vérification d'Orion contre « l'état actif/suivant du profil » ne dit pas si cet état est relu entre
+    l'ouverture du canal, la réponse et le commit. Si le profil change entre ces instants, la leaf vérifiée peut
+    ne plus être celle qui a servi au mTLS.
+  presupposed_by:
+  - clause: C-13-71
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2300, 2303]
+    quote: l'autorisation de son empreinte dans l'état actif/suivant du profil et la
+  other_sources: []
+  status: à confirmer
+  verifiable_by: decision
+  status_reason: Recouvre Q-07 et AUD-07 P03, P10, P16, P19, P23 (« non spécifié ») ; aucun texte ne fixe l'instant
+    de lecture côté Orion (AUD-07 E-02). Point de décision, non candidat d'hypothèse (revue P2-8).
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition de cohérence de lecture côté Orion ; IDE-03 n'énonce pas la stabilité de l'instantané.
+  overlap:
+    level: total
+    hyp: []
+    q: [Q-07]
+    residual: []
+    note: HYP-10 (ancre confirmée hors bande) ne porte pas la mise à jour de l'état actif/suivant ; Q-07 couvre
+      la portée d'une session ouverte sous un état antérieur.
+  rust:
+    aud08: [D-42]
+    note: La négociation compare à la seule leaf du profil ; l'état de confiance actif/suivant n'est lu que par
+      l'inventaire, la récupération et la mise à jour de confiance (D-42, AUD-08 orion §10).
+  proposed: {kind: question, note: 'Décision de Q-07 à prendre à AUD-GATE ; IFC-02, côté Orion ; propriété TLA-08.'}
+  tasks: [SPEC-INTERFACES, TLA-08, TAM-09]
+- id: IMP-19
+  title: Orion mène au plus une négociation à la fois par profil, et « sa transaction courante » est bien définie
+  statement: 'Pour un profil donné, Orion n''a qu''une transaction en cours (première connexion, renouvellement,
+    réparation sur handshake vieilli ou reconnexion) : deux négociations ne s''entrelacent ni sur l''adaptateur
+    ni sur le reçu détenu, et le reçu précédent n''est remplacé qu''au commit de la suivante.'
+  family: mutual-exclusion
+  component: n/a
+  depends_on:
+  - {ref: ETAT-06, kind: obligation}
+  - {ref: VIE-02, kind: obligation}
+  - {ref: VIE-07, kind: obligation}
+  necessity: ETAT-06 demande qu'Orion n'accepte un commit que pour « sa transaction courante » ; la sérialisation
+    des négociations d'Orion n'est écrite que pour l'action manuelle de renouvellement. Les déclencheurs (utilisateur,
+    vieillissement, échéance) peuvent sinon se croiser.
+  presupposed_by:
+  - clause: C-12.3-45
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1934, 1935]
+    quote: '`ml_kem` et désactivée tant qu''un renouvellement est en cours, de son départ à'
+  - clause: C-12.5-30
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2172, 2175]
+    quote: Le reçu précédent reste détenu jusqu'au commit de son remplaçant. Une
+  other_sources: []
+  status: plausible
+  verifiable_by: model
+  status_reason: Lecture raisonnable de « transaction courante » ; le contrat ne définit pas ce que serait l'ensemble
+    des transactions concurrentes d'Orion.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Exigence d'exclusion côté client ; ETAT-06 énonce la règle d'acceptation du commit, qui la présuppose
+    sans la reformuler.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: Aucune HYP ni question ne vise la concurrence côté Orion ; le catalogue ne la mentionne que pour la gateway.
+  rust:
+    aud08: [D-41]
+    note: Le chemin initial n'a aucune garde et `abort_task` annule la tâche ; une connexion vers un autre profil
+      jette le reçu sans `release` (D-41, AUD-08 orion §4).
+  proposed: {kind: propriete, note: Invariant d'état Orion à porter par SPEC-STATE puis TLA-09 ; ou hypothèse de
+      modèle d'une négociation à la fois.}
+  tasks: [SPEC-STATE, TLA-09, TLA-12, RUST-04]
+- id: IMP-20
+  title: Le plancher d'un profil Helios côté Orion est durable et son historique survit à la suppression et au redémarrage
+  statement: Orion conserve durablement le plancher le plus fort connu d'un identifiant de profil Helios ; la suppression
+    du bloc de négociation, la réutilisation de l'identifiant stable ou un redémarrage ne l'effacent pas, et l'historique
+    « porte ou a porté une ancre » est lu depuis un stockage qui survit à ces événements.
+  family: storage
+  component: n/a
+  depends_on:
+  - {ref: ETAT-09, kind: obligation}
+  - {ref: C-17.1-27, kind: claim}
+  - {ref: MEN-29, kind: scenario}
+  necessity: Le refus de convertir un profil Helios en `classic` suppose qu'Orion sache qu'un identifiant a été
+    Helios. Le contrat ne dit pas où cet historique est conservé ni sa durabilité.
+  presupposed_by:
+  - clause: C-14-14
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2366, 2370]
+    quote: '`ClientConfig::upsert` conserve le plancher le plus fort connu. Pour un profil'
+  - clause: C-14-15
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2368, 2370]
+    quote: déjà enregistré comme Helios, supprimer le bloc `key_negotiation`, remplacer
+  other_sources: []
+  status: plausible
+  verifiable_by: model
+  status_reason: Lecture raisonnable de ETAT-09 côté Orion ; AUD-04 B04b-31 (lieu, moment et code du refus non dits)
+    est retenu ici pour la part « conservation ». Le contrat autorise explicitement un profil `classic` distinct,
+    d'identifiant neuf.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Exigence de conservation de l'état ; ETAT-09 énonce le refus de la baisse et de la conversion,
+    qui en dépend.
+  overlap:
+    level: partial
+    hyp: [HYP-05]
+    q: [Q-08]
+    residual: []
+    note: HYP-05 couvre la durabilité d'une écriture reconnue ; le magasin d'Orion n'est pas nommé.
+  rust:
+    aud08: [D-46]
+    note: 'D-46 (retiré) : l''import qui crée un profil Helios est le document signé v5, dont `ml_kem` est le plancher
+      maximal, si bien que suppression puis réimport ne peut pas abaisser le plancher (AUD-08 orion §10). Le plancher
+      est élevé après le commit, de façon asynchrone (AUD-08 orion §11).'
+  proposed: {kind: hypothese, note: Hypothèse de durabilité du magasin de profils d'Orion (HYP-05 étendue) ; propriété
+      TLA-06 côté Orion.}
+  tasks: [SPEC-HYPOTHESES, TLA-06, PROP-ETAT]
+- id: IMP-21
+  title: La relecture à chaud d'un PSK statique invalide ne laisse jamais le pair sans PSK ni ne le dégrade en silence
+  statement: Si la relecture de `network.toml` à chaud présente un PSK statique mal formé (longueur autre que 32
+    octets), la gateway conserve l'état précédent ou retire le pair, mais ne pose ni PSK nul ni PSK tronqué et ne
+    continue pas silencieusement sans la protection configurée.
+  family: state-invariant
+  component: n/a
+  depends_on:
+  - {ref: CLE-03, kind: obligation}
+  - {ref: ETAT-07, kind: obligation}
+  - {ref: C-17.1-11, kind: claim}
+  necessity: Le contrat dit qu'un PSK mal formé empêche le démarrage ; il est muet sur le rechargement. L'adoption
+    de l'état runtime au hot-reload exige un comportement défini pour une entrée invalide.
+  presupposed_by:
+  - clause: C-09.1-03
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1371, 1373]
+    quote: 'négociation : une gateway dont un pair porte un PSK mal formé ne démarre pas.'
+  - clause: C-11.1-44
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1574, 1576]
+    quote: 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
+  other_sources: []
+  status: plausible
+  verifiable_by: decision
+  status_reason: Renvoi AUD-04 RN-21 (C-09.1-03) et B03-15 retenu. Les règles du dépôt demandent un comportement
+    fermé aux frontières de sécurité, ce qui n'est pas une source du contrat ; une lecture raisonnable de §9.1 l'étend
+    au rechargement.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Comportement sur entrée invalide au rechargement ; CLE-03 porte l'engagement et la résistance
+    hors ligne en `static_psk`, non le traitement d'une configuration défectueuse.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: Aucune HYP ni question ne vise le rechargement d'un PSK invalide ; AUD-03 liste C-09.1-03 et -06 comme
+      lacune.
+  rust:
+    aud08: []
+    note: L'adoption au rechargement (`adopt_runtime_secrets_from`) n'est pas dans les fichiers lus (AUD-08 gateway
+      §8) ; non trouvé.
+  proposed: {kind: propriete, note: Propriété de non-dégradation au rechargement à porter par PROP-CLE et TLA-08
+      ; ou limite documentée.}
+  tasks: [PROP-CLE, TLA-08, RUST-05]
+- id: IMP-23
+  title: La somme du temps de pose d'Orion et du délai de confirmation tient sous l'idle timeout QUIC de 50 s
+  statement: En l'absence de keep-alive QUIC, le temps écoulé entre la réception de la réponse de préparation par
+    Orion et l'envoi de sa confirmation (vérification, dérivation, pose locale, attente du handshake) reste inférieur
+    à 50 s ; au-delà, la connexion expire et la gateway restaure le slot.
+  family: resource-bound
+  component: quic
+  depends_on:
+  - {ref: VIE-08, kind: obligation}
+  - {ref: VIE-07, kind: obligation}
+  - {ref: ETAT-05, kind: obligation}
+  necessity: Le délai de confirmation maximal accepté est de 45 s mais l'attente démarre après la pose locale, tandis
+    que l'idle timeout de 50 s court depuis le dernier paquet. Une confirmation valide mais tardive est atteignable
+    par le contrat sans être livrable.
+  presupposed_by:
+  - clause: C-04.5-12
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [748, 748]
+    quote: '| délai de confirmation WireGuard | 45 secondes, refusé hors borne par Orion |'
+  - clause: C-04.5-14
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [750, 750]
+    quote: '| idle timeout QUIC | 50 secondes |'
+  - clause: C-04.5-20
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [756, 756]
+    quote: '| keep-alive QUIC | **aucun** |'
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: Renvoi AUD-04 B03-10 retenu (« marge non discutée », aucun énoncé opposé). Une lecture raisonnable
+    exige la marge pour que toute valeur de `[1, 45]` soit réalisable ; l'effet est sur la vivacité, le rollback
+    étant sûr.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Contrainte de ressource temporelle sur QUIC ; les propriétés d'état (ETAT-05) et de vivacité
+    (VIE-08) en dépendent sans la reformuler.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: 'L''idle timeout de 50 s est un paramètre écrit ; AUD-04 CT-39 traite l''opposition avec « le timeout
+      QUIC n''existe plus » ; la marge n''est dans aucune HYP (HYP-16 écartée : revue P3-1).'
+  rust:
+    aud08: []
+    note: Orion attend en boucle de 250 ms jusqu'à l'échéance calculée après le retour de `up` (AUD-08 orion §3)
+      ; l'idle timeout de 50 s est limité à la transaction (A/endpoint.rs:109).
+  proposed: {kind: hypothese, note: Contrainte de paramètres à vérifier en modèle temporel (TIM-02) ; mesure EXP-07.}
+  tasks: [TIM-02, TIM-10, EXP-07]
+- id: IMP-24
+  title: Les clients légitimes ne partagent pas une adresse source au-delà du budget de 8 négociations par minute
+  statement: Le nombre de négociations légitimes par IPv4 (ou préfixe IPv6 `/64`) et par minute reste sous 8, y
+    compris derrière un NAT ou un CGNAT partagé ; sinon des clients légitimes sont refusés par le budget par adresse.
+  family: operator
+  component: quic
+  depends_on:
+  - {ref: OBS-03, kind: obligation}
+  - {ref: VIE-07, kind: obligation}
+  - {ref: C-17.1-15, kind: claim}
+  - {ref: MEN-23, kind: scenario}
+  necessity: Le budget par adresse borne l'abus par une source réelle (C-17.1-15) ; il suppose que le trafic honnête
+    ne le sature pas. La récupération de VIE-07 et les renouvellements consomment ce budget.
+  presupposed_by:
+  - clause: C-04.5-05
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [741, 741]
+    quote: '| handshakes par adresse | 8 par fenêtre de 60 secondes, par IPv4 ou préfixe IPv6 `/64` |'
+  - clause: C-13-14
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2225, 2225]
+    quote: 2. limite de 8 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
+  other_sources: []
+  status: plausible
+  verifiable_by: decision
+  status_reason: Condition d'équité et de disponibilité ; le contrat ne revendique pas la disponibilité sous saturation
+    (§17.3-01). MEN-23 demande de distinguer capacité, mémoire, équité entre pairs et saturation hors contrat.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Hypothèse d'exploitation sur la population de clients par adresse ; OBS-03 porte les bornes d'admission
+    elles-mêmes.
+  overlap:
+    level: partial
+    hyp: [HYP-07]
+    q: []
+    residual: []
+    note: HYP-07 définit les capacités de l'adversaire ; la population honnête par adresse n'est dans aucune hypothèse.
+      La fenêtre glissante ou fixe est une ambiguïté (AUD-05).
+  rust:
+    aud08: []
+    note: Non traité par AUD-08.
+  proposed: {kind: limite, note: 'Limite documentée ; paramétrage du modèle de ressources (TLA-11, EXP-11).'}
+  tasks: [TLA-11, EXP-11, TIM-10]
+- id: IMP-25
+  title: Un refus d'essai tombé dans le repos de dix secondes ne consomme pas le budget de trois tentatives
+  statement: Une tentative refusée parce qu'elle tombe dans la période de repos de 10 s (reconnexion manuelle ou
+    tout essai hors de la boucle automatique, dont l'espacement de 11 s met l'essai hors du repos) n'est pas comptée
+    dans le budget de trois tentatives, ne rouvre pas le repos et ne rend pas le budget ; seul un handshake réussi
+    rend le budget (écrit, l. 2163-2164).
+  family: state-invariant
+  component: n/a
+  depends_on:
+  - {ref: VIE-07, kind: obligation}
+  - {ref: VIE-08, kind: obligation}
+  - {ref: MEN-19, kind: scenario}
+  necessity: VIE-07 exige des tentatives bornées et une récupération sous conditions annoncées. Le contrat dit qu'une
+    reprise dans la fenêtre est refusée « par construction » sans dire si le refus est une tentative.
+  presupposed_by:
+  - clause: C-12.5-21
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2159, 2164]
+    quote: 'n''est pas celui de deux secondes que cette section nommait à l''origine : chaque'
+  - clause: C-12.5-24
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2162, 2164]
+    quote: secondes de repos après un rollback — une reprise à l'intérieur de cette
+  - clause: C-11.3-14
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1650, 1651]
+    quote: installation du candidat, le pair entre dans la période de repos de dix
+  other_sources: []
+  status: à confirmer
+  verifiable_by: decision
+  status_reason: 'Renvoi AUD-04 RN-16 retenu. La part « seul un handshake réussi rend le budget » est écrite ; reste
+    le comptage d''une tentative refusée, le code et l''effet sur le budget. La divergence deux et onze secondes
+    est en Q-02 et AUD-04 CT-01 (revue P3-3 : le scénario ne concerne que les reprises hors boucle automatique).'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Règle de comptage de budget ; VIE-07 énonce la borne de tentatives sans fixer ce que compte une
+    tentative.
+  overlap:
+    level: partial
+    hyp: []
+    q: [Q-02]
+    residual: []
+    note: Q-02 porte les délais et le repos imposé ; le comptage de la tentative refusée n'y est pas.
+  rust:
+    aud08: [D-31, D-30]
+    note: Boucle de 3 tentatives, 11 s entre deux ; `connect()` n'a aucune mémoire d'un rollback récent, le repos
+      n'est respecté que par le sommeil de la boucle (AUD-08 orion §4 et §11).
+  proposed: {kind: propriete, note: Règle de comptage à fixer en TIM-08 et TLA-12 ; limite documentée si non tranchée.}
+  tasks: [TIM-08, TLA-12, TLA-05]
+- id: IMP-26
+  title: Reseed avant la génération des clés X25519 et de la clé WireGuard cliente
+  statement: La règle de reseed « avant toute génération de clé privée ML-DSA-87, ML-KEM ou TLS » s'applique aussi
+    aux clés privées X25519 (clé éphémère d'invitation) et à la clé WireGuard cliente générée à l'enrôlement. La
+    résistance à la prédiction (« pour une clé privée », l. 685-686) est générique et couvre déjà ces clés.
+  family: crypto-composition
+  component: n/a
+  depends_on:
+  - {ref: ENR-03, kind: obligation}
+  - {ref: CLE-04, kind: obligation}
+  - {ref: C-17.1-29, kind: claim}
+  - {ref: C-17.1-31, kind: claim}
+  necessity: La clause universelle du §4.3 (« Tout matériel aléatoire du protocole [...] suit le même pipeline »,
+    l. 633-635) couvre le tirage et la clause de résistance à la prédiction vise « une clé privée » sans énumération
+    ; seule la règle de reseed énumère les clés (l. 683-684) et omet X25519 et WireGuard. La preuve de possession
+    par HMAC sous `Z = X25519(...)` n'a de valeur que si le secret X25519 est imprévisible.
+  presupposed_by:
+  - clause: C-04.3-01
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [633, 635]
+    quote: Tout matériel aléatoire du protocole — `transaction_id`, `client_nonce`,
+  - clause: C-04.3-35
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [683, 684]
+    quote: après chaque fork, et avant toute génération de clé privée
+  - clause: C-15.2-51
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2477, 2478]
+    quote: WireGuard n'offre pas de signature. La preuve utilise donc **la clé X25519
+  - clause: C-15.2-22
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2440, 2440]
+    quote: '| `wireguard_proof_public_key` | clé X25519 éphémère dédiée, 32 octets |'
+  other_sources: []
+  status: plausible
+  verifiable_by: reading
+  status_reason: 'Le résidu est étroit (revue P2-9) : la clause universelle, CLE-04 (« les clés »), HYP-19 et HYP-20
+    couvrent presque tout ; reste la liste de reseed. Vérifié contre le texte : la résistance à la prédiction est
+    générique (l. 685-686), ce que la revue ne distinguait pas. Renvois AUD-04 B04a-35 retenu, AUD-05 REN-21 fusionné.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Exigence sur la provenance des clés ; ENR-03 énonce l'accord sur la possession et les contrôles
+    de forme, non l'entropie du secret.
+  overlap:
+    level: partial
+    hyp: [HYP-19, HYP-20]
+    q: []
+    residual: []
+    note: 'Recouvrement presque total : HYP-20 suppose le secret X25519 de la preuve honnête inconnu, HYP-19 l''entropie
+      des secrets tirés honnêtement, CLE-04 vise « les clés ». Ne reste que la liste de reseed (l. 683-684).'
+  rust:
+    aud08: []
+    note: AGENTS.md désigne `aether::random` comme entrée unique ; l'appel pour l'enrôlement n'est pas cartographié
+      par AUD-08 (RUST-06 et RUST-09).
+  proposed: {kind: hypothese, note: 'Hypothèse HYP-19 précisée par clé, ou obligation d''audit RUST-09 sur la provenance
+      de l''aléa d''enrôlement.'}
+  tasks: [PROP-CLE, TAM-01, RUST-06, RUST-09]
+- id: IMP-27
+  title: 'Le TPM descelle effectivement la clé gateway, ou échoue : aucune clé en clair ne le remplace hors développement'
+  statement: Le composant TPM descelle effectivement les clés privées de négociation de la gateway ou échoue explicitement
+    ; `heliosd init-key-negotiation` et le démarrage ne produisent ni ne chargent aucune clé privée en clair hors
+    mode développement lorsque le TPM est absent, illisible ou impossible à desceller.
+  family: third-party
+  component: tpm
+  depends_on:
+  - {ref: OBS-05, kind: obligation}
+  - {ref: ENR-07, kind: obligation}
+  - {ref: CLE-05, kind: obligation}
+  necessity: 'La protection des clés privées de la gateway repose sur le scellement TPM. Le contrat énonce l''action
+    (« scelle les deux clés privées au TPM »), pas le comportement sans TPM ; le corps v4 de l''ADR-005 l''énonçait
+    (l. 117-120) mais AUD-02 range cette disposition `unclear` (A-V4-22) : non reprise par un amendement, aucune
+    exigence n''en est tirée (règles R2 et R3). Reste implicite l''effectivité du composant tiers.'
+  presupposed_by:
+  - clause: C-15.4-03
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2604, 2606]
+    quote: gateway et une clé **ML-DSA-87** gateway, scelle les deux clés privées au TPM et
+  - clause: C-16-12
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2638, 2638]
+    quote: '| clés privées descellées du TPM | à l''arrêt du processus |'
+  other_sources:
+  - file: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
+    lines: [118, 120]
+    quote: '- matériel absent, illisible ou impossible à desceller → le démarrage du'
+  status: plausible
+  verifiable_by: target
+  status_reason: 'Revue P2-10 : l''énoncé « échec fermé » est écrit à l''ADR-005 (corps historique v4, `unclear`)
+    et au niveau du dépôt (AGENTS.md) ; contestation partielle : le corps v4 n''est pas en vigueur d''après AUD-02,
+    donc non source du contrat v5 ; il est cité comme indice. L''entrée est reformulée en hypothèse sur le composant
+    tiers (disponibilité et effectivité du TPM). Renvois AUD-04 RN-17 retenu.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition sur le composant TPM et le comportement de repli ; OBS-05 demande de tracer le stockage
+    protégé aux garanties du TPM sans dire comment.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: HYP-11 (limites de contrôle local) ne porte pas l'effectivité du TPM ; le §20.2 (l. 3006) renvoie le scellement
+      réel aux essais cibles.
+  rust:
+    aud08: []
+    note: Le chemin TPM n'est pas cartographié par AUD-08 (non lu).
+  proposed: {kind: ifc, note: 'Contrat d''interface TPM et OS (RUST-06, EXP-08) portant l''effectivité du scellement
+      ; limite documentée pour le comportement sans TPM.'}
+  tasks: [SPEC-INTERFACES, RUST-06, RUST-09, EXP-08]
+- id: IMP-28
+  title: DPAPI lie effectivement les clés du client au compte utilisateur
+  statement: 'Sur Windows, le stockage protégé des trois clés privées clientes (DPAPI ou équivalent) les lie au
+    compte de l''utilisateur avec une entropie applicative : un processus d''un autre compte, ou une copie du fichier
+    d''identité hors du compte, ne les déchiffre pas.'
+  family: third-party
+  component: os-storage
+  depends_on:
+  - {ref: OBS-05, kind: obligation}
+  - {ref: C-17.1-28, kind: claim}
+  - {ref: MEN-24, kind: scenario}
+  necessity: La ligne 17.1-28 (vol du fichier d'identité) a pour seul mécanisme « DPAPI lié au compte » (l. 2684)
+    ; le corps v4 de l'ADR-005 le décrivait (l. 489-490, A-V4-92 `unclear`, non reprise), et aucune clause de §1
+    à §15 du contrat ne le décrit comme mécanisme v5. Reste implicite l'effectivité du composant de l'OS.
+  presupposed_by:
+  - clause: C-17.1-28
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2684, 2684]
+    quote: '| vol du fichier d''identité Windows | DPAPI lié au compte |'
+  - clause: C-20.2-35
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [3008, 3009]
+    quote: '- **DPAPI réel** : génération des trois clés privées clientes dans le stockage'
+  other_sources:
+  - file: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md
+    lines: [490, 490]
+    quote: DPAPI, liée au compte de l'utilisateur et à une entropie propre à cet usage.
+  status: plausible
+  verifiable_by: target
+  status_reason: 'Revue P2-10 : la disposition figure au corps historique de l''ADR-005 (non en vigueur d''après
+    AUD-02, R2 et R3) ; citée comme indice. Le §20.2 renvoie à un essai sous Windows non exécutable sous WSL2 ;
+    AUD-03 K-19 relève que OBS-05 ne nomme pas DPAPI. AUD-04 B04b-19 retenu.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Comportement d'un composant de l'OS ; OBS-05 porte la traçabilité du stockage protégé et ne contient
+    pas la garantie du composant.
+  overlap:
+    level: partial
+    hyp: [HYP-11]
+    q: []
+    residual: []
+    note: HYP-11 situe les limites d'accès à l'état protégé sans nommer le mécanisme ni le rattachement au compte.
+  rust:
+    aud08: []
+    note: Le scellement est cité dans AUD-08 orion comme stockage protégé ; le mécanisme DPAPI n'est pas cartographié
+      (non lu).
+  proposed: {kind: ifc, note: Contrat d'interface OS (stockage protégé) ; mesure EXP-08.}
+  tasks: [SPEC-INTERFACES, RUST-06, EXP-08]
+- id: IMP-29
+  title: Les secrets absents de la liste de §16 sont effacés et non journalisés au même titre que ceux qu'elle liste
+  statement: La clé privée X25519 d'invitation, le secret `Z`, le PSK tenu par Orion pendant la préparation et tout
+    autre secret transitoire non listé en §16 sont tenus dans un conteneur à effacement, effacés après usage et
+    absents des diagnostics.
+  family: state-invariant
+  component: n/a
+  depends_on:
+  - {ref: CLE-05, kind: obligation}
+  - {ref: ENR-07, kind: obligation}
+  - {ref: C-17.1-29, kind: claim}
+  necessity: CLE-05 exige l'effacement « aux étapes spécifiées » ; la liste de §16 est fermée et ne contient pas
+    ces secrets. Leur effacement est prescrit hors de §16 sans la mention du conteneur.
+  presupposed_by:
+  - clause: C-16-01
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2624, 2626]
+    quote: La zéroïsation n'est plus laissée aux destructeurs par défaut. Chaque secret
+  - clause: C-15.2-31
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2452, 2452]
+    quote: '`~/.helios/enrollment-invitations`. La clé est détruite à la consommation, à'
+  - clause: C-15.2-58
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2496, 2498]
+    quote: un secret X25519 tout nul. L'opérateur recalcule `Z` avec la clé privée
+  other_sources: []
+  status: plausible
+  verifiable_by: reading
+  status_reason: 'Renvoi AUD-04 B04b-05 retenu : la liste fermée est incomplète (AUD-01 README-16-22, point 5).
+    Une lecture raisonnable de CLE-05 exige la même hygiène ; la zéroïsation effective reste une garantie séparée.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Complète le périmètre des secrets couverts ; CLE-05 énonce la propriété du protocole sur ses
+    sorties, qu'elle ne reformule pas.
+  overlap:
+    level: partial
+    hyp: [HYP-11]
+    q: []
+    residual: []
+    note: Les règles 1 et 2 de §16 (pas de `Clone`, pas de journal) s'appliquent à « un secret » en général ; la
+      règle du tableau seulement aux secrets listés. AUD-03 K-16 relève l'omission du PSK statique par CLE-05.
+  rust:
+    aud08: [D-50]
+    note: 'D-50 : la clé ML-KEM privée est tenue jusqu''à la fin du bras, après la dérivation, contre le contrat
+      ; l''effacement par `Drop` n''est pas lisible (AUD-08 orion §10).'
+  proposed: {kind: propriete, note: 'Propriété d''audit sur les secrets non listés (RUST-06, EXP-08) ; ou liste
+      de §16 à compléter par amendement.'}
+  tasks: [PROP-CLE, RUST-06, EXP-08]
+- id: IMP-30
+  title: Une seule instance de heliosd pilote le plan de données et network.toml, sans autre écrivain
+  statement: Pendant l'exécution de `heliosd`, aucun autre processus (`wg set`, `wg-quick`, second démon, outil
+    d'administration) ne modifie les pairs, les PSK ou `network.toml` de l'interface qu'il pilote, et une seule
+    instance de `heliosd` pilote une interface donnée.
+  family: mutual-exclusion
+  component: os-network
+  depends_on:
+  - {ref: ETAT-01, kind: obligation}
+  - {ref: ETAT-07, kind: obligation}
+  - {ref: FRA-02, kind: obligation}
+  - {ref: VIE-04, kind: obligation}
+  necessity: 'Le sérialiseur et le compare-and-swap du §11.1 sont internes au processus (« un acteur ou un verrou
+    ») : ils ne protègent pas contre un second écrivain, alors que ETAT-01 exige une propriété unique du slot.'
+  presupposed_by:
+  - clause: C-11.1-29
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1554, 1555]
+    quote: Toutes les opérations qui peuvent modifier le pair passent par **le même
+  - clause: C-11.1-31
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1557, 1559]
+    quote: verrou, mais toute écriture backend est validée par un compare-and-swap sur la
+  - clause: C-20.1-18
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2868, 2869]
+    quote: '- **rejeu inter-gateway** : deux instances `heliosd` distinctes partageant la'
+  other_sources: []
+  status: plausible
+  verifiable_by: decision
+  status_reason: Lecture raisonnable de ETAT-01 ; seul l'essai inter-gateway (l. 2868-2869) évoque deux instances,
+    pour le rejeu. Manque M-1 de la revue.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Hypothèse d'exploitation sur le périmètre d'écriture ; ETAT-01 porte la propriété du slot sous
+    les écrivains que le modèle représente.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: HYP-11 (limites de contrôle local) n'énonce pas l'exclusivité de l'écrivain du plan de données.
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: hypothese, note: Hypothèse d'exploitation nommée (écrivain unique) ou limite documentée ; modèle
+      TLA-02 avec ou sans écrivain externe.}
+  tasks: [SPEC-HYPOTHESES, TLA-02, RUST-04]
+- id: IMP-31
+  title: 'Contrat de persistance du plancher : remplacement atomique et synchronisation du fichier et du répertoire'
+  statement: Le remplacement du fichier qui porte le plancher est atomique vis-à-vis d'une panne (après panne, l'ancien
+    ou le nouveau contenu, jamais un fichier tronqué ni privé du plancher d'un autre pair), et la « synchronisation
+    disque » exigée avant la signature couvre le contenu du fichier et son entrée de répertoire.
+  family: storage
+  component: os-storage
+  depends_on:
+  - {ref: ETAT-04, kind: obligation}
+  - {ref: ETAT-08, kind: obligation}
+  - {ref: ENR-04, kind: obligation}
+  - {ref: MEN-18, kind: scenario}
+  - {ref: MEN-26, kind: scenario}
+  necessity: ETAT-04 (« une panne avant ou après la synchronisation ne valide jamais un commit dont le plancher
+    manque ») suppose que l'écriture durable ne laisse pas un état intermédiaire illisible ou régressif. HYP-05
+    suppose un « contrat de persistance » que personne n'écrit.
+  presupposed_by:
+  - clause: C-11.2-05
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1593, 1594]
+    quote: 4. élever le plancher si le mode est plus fort, puis **persister le plancher et
+  - clause: C-11.2-28
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1622, 1622]
+    quote: La persistance du plancher précède la signature, et c'est délibéré. Un plancher
+  - clause: C-11.3-10
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [1645, 1645]
+    quote: '- la persistance du plancher échoue ;'
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: Proche de nécessaire pour ETAT-04 sous le profil « pannes du disque » du catalogue ; l'échec de
+    la persistance comme cause de rollback est écrit (l. 1645), pas la sémantique du remplacement. Manque M-2 de
+    la revue.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Contrat du stockage ; ETAT-04 est l'ordre persistance-signature et la non-validation sans plancher,
+    qui en dépendent sans la reformuler.
+  overlap:
+    level: partial
+    hyp: [HYP-05]
+    q: [Q-08]
+    residual: []
+    note: HYP-05 suppose « le contrat de persistance » sans le définir ; MEN-18 et MEN-26 demandent de distinguer
+      la panne qui interrompt une écriture ; Q-08 pose la question sans la fermer.
+  rust:
+    aud08: []
+    note: AUD-08 gateway §8 lit une écriture par fichier temporaire, `sync_all` avant `rename` et `fsync` du répertoire
+      sous Unix (C/private_file.rs:72-115, 176-186) ; `sync_parent` est un no-op hors Unix. Indice, non source.
+  proposed: {kind: ifc, note: 'Clause IFC-05 sur la durabilité du plancher (remplacement atomique, fsync du fichier
+      et du répertoire) ; mesure EXP-06.'}
+  tasks: [SPEC-INTERFACES, TLA-06, TLA-07, EXP-06]
+- id: IMP-32
+  title: Le démarrage de heliosd écrase le PSK d'un pair déjà configuré dans un plan de données qui a survécu au
+    processus
+  statement: 'La resynchronisation du démarrage de `heliosd` remplace le PSK de tout pair déjà configuré dans l''interface
+    WireGuard (noyau ou WireGuard-NT) qui a survécu au processus, au lieu de n''ajouter que les pairs absents :
+    après le démarrage, aucun PSK négocié antérieur ne subsiste.'
+  family: restart-cancel
+  component: wireguard
+  depends_on:
+  - {ref: ETAT-08, kind: obligation}
+  - {ref: ETAT-05, kind: obligation}
+  - {ref: VIE-03, kind: obligation}
+  - {ref: MEN-30, kind: scenario}
+  necessity: « Tous les slots négociés sont donc vidés au démarrage » ne tient que si la resynchronisation remplace
+    le PSK d'un pair déjà présent ; une pose en vol au moment d'un crash laisse un candidat dans le noyau.
+  presupposed_by:
+  - clause: C-12.5-04
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2122, 2124]
+    quote: '**tous les slots négociés sont donc vidés au démarrage**. Le mécanisme'
+  - clause: C-12.5-03
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2122, 2123]
+    quote: '`network.toml`, qui n''en contient aucun, et resynchronise la table des pairs :'
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: Le texte décrit le vidage sans dire que la resynchronisation écrase ; IMP-12 ne traite que l'intervalle
+    d'arrêt. Manque M-3 de la revue.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Comportement d'un composant tiers à la resynchronisation ; ETAT-08 est le vidage des slots négociés,
+    qui en dépend.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: Aucune HYP ni question ne vise l'effet de la resynchronisation sur un plan de données persistant.
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: ifc, note: Clause IFC sur la sémantique de remplacement de `sync_peers` (remplace ou ajoute)
+      ; mesures EXP-03 et EXP-06.}
+  tasks: [SPEC-INTERFACES, TLA-07, EXP-03, EXP-06]
+- id: IMP-33
+  title: L'état du DRBG n'est pas dupliqué par une restauration d'instantané, un clone ou une reprise après suspension
+  statement: 'L''état du DRBG du fournisseur n''est pas dupliqué par une restauration d''instantané de machine virtuelle,
+    un clone de conteneur ou une reprise après suspension : deux exécutions issues du même instantané n''émettent
+    pas les mêmes `transaction_id`, challenges, nonces ou clés.'
+  family: third-party
+  component: os-platform
+  depends_on:
+  - {ref: CLE-04, kind: obligation}
+  - {ref: CLE-06, kind: obligation}
+  - {ref: FRA-01, kind: obligation}
+  - {ref: FRA-02, kind: obligation}
+  necessity: Le contrat traite le `fork` ; il ne dit rien des duplications d'état hors `fork`, qui rejoueraient
+    les valeurs fraîches dont dépendent l'unicité du challenge et l'isolation des PSK.
+  presupposed_by:
+  - clause: C-04.3-28
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [692, 693]
+    quote: Dans le processus enfant d'un fork, le contexte fournisseur hérité est invalide
+  other_sources: []
+  status: à confirmer
+  verifiable_by: target
+  status_reason: Le comportement du fournisseur d'aléa après duplication d'état n'est pas lisible dans le dépôt
+    (environnement de développement WSL2 compris). Manque M-5 de la revue.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition d'environnement sur l'état du fournisseur ; CLE-06 porte l'instanciation, le reseed
+    et le fork, FRA-02 l'unicité du challenge.
+  overlap:
+    level: partial
+    hyp: [HYP-04]
+    q: []
+    residual: []
+    note: HYP-04 pose la distinction symbolique des valeurs fraîches « entre redémarrages » ; CLE-06 cite « fork
+      » et « instanciation » sans couvrir l'instantané ni le clone.
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: hypothese, note: 'Hypothèse HYP-04 étendue aux duplications d''état, ou limite documentée ; audit
+      RUST-07 de la détection de duplication.'}
+  tasks: [SPEC-HYPOTHESES, PROP-CLE, RUST-07]
+- id: IMP-34
+  title: La pile QUIC applique Retry, l'échéance absolue non renouvelable et les limites de flux déclarés
+  statement: La pile QUIC valide l'adresse source par Retry avant tout travail protégé, borne l'échéance absolue
+    de connexion sans la prolonger par progrès partiel, et impose les limites de flux, de trames et de fenêtres
+    déclarées ; une adresse source falsifiée n'atteint pas TLS.
+  family: third-party
+  component: quic
+  depends_on:
+  - {ref: OBS-03, kind: obligation}
+  - {ref: OBS-04, kind: obligation}
+  - {ref: FRA-01, kind: obligation}
+  - {ref: C-17.1-14, kind: claim}
+  necessity: 'Les bornes d''admission d''OBS-03 et d''OBS-04 sont tenues par la pile, non par le protocole : si
+    Retry ou l''échéance absolue ne sont pas effectifs, les budgets par adresse et le permis ne bornent plus rien.'
+  presupposed_by:
+  - clause: C-13-13
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2224, 2224]
+    quote: 1. Retry QUIC pour valider l'adresse source ;
+  - clause: C-13-23
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2234, 2234]
+    quote: Une adresse source falsifiée n'atteint donc jamais TLS.
+  - clause: C-04.5-35
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [784, 785]
+    quote: absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: Obligations de nature Cible dans le catalogue ; DIS-17 (étiquette corrigée) écartait à tort ce
+    sujet sous HYP-01. Manque M-6 de la revue.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Hypothèse sur la pile tierce ; OBS-03 et OBS-04 sont les bornes du protocole, qui en dépendent.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: HYP-01 ne porte que la liaison d'une livraison authentifiée à sa connexion, non l'effectivité de Retry,
+      de l'échéance ni des limites de flux.
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: ifc, note: Clause IFC sur l'effectivité de Retry et des limites QUIC ; mesure EXP-07.}
+  tasks: [SPEC-INTERFACES, EXP-07, EXP-11]
+- id: IMP-35
+  title: La pile TLS impose TLS 1.3 mutuel sans reprise ni 0-RTT et valide chaîne, validité et nom
+  statement: La pile TLS appliquée à la connexion QUIC impose TLS 1.3 mutuel sans reprise de session ni 0-RTT, et
+    valide la chaîne, la période de validité et le nom du certificat présenté (client sous la `CA-TLS` active ou
+    suivante ; gateway contre le pin du profil).
+  family: third-party
+  component: tls
+  depends_on:
+  - {ref: IDE-01, kind: obligation}
+  - {ref: IDE-02, kind: obligation}
+  - {ref: MEN-06, kind: scenario}
+  necessity: Le contrat interdit la reprise et le 0-RTT pour qu'aucune identité héritée d'un ticket ne contourne
+    l'admission courante ; l'interdiction n'a d'effet que si la pile l'applique effectivement.
+  presupposed_by:
+  - clause: C-04.1-04
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [551, 551]
+    quote: '| reprise TLS / données 0-RTT | désactivées |'
+  - clause: C-04.1-15
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [563, 565]
+    quote: La reprise TLS et le 0-RTT sont interdits. Chaque connexion refait le mTLS et
+  - clause: C-13-16
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2227, 2227]
+    quote: 4. TLS 1.3 mutuel sans reprise ni 0-RTT ;
+  other_sources: []
+  status: plausible
+  verifiable_by: target
+  status_reason: IDE-01 est de nature Cible ; AUD-03 K-01 relève que l'obligation est plus faible que l'interdiction.
+    Manque M-6 de la revue.
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Hypothèse sur la pile tierce ; IDE-01 énonce l'usage de l'ALPN, de TLS 1.3 mutuel et de l'authentification
+    courante, qui en dépend.
+  overlap:
+    level: partial
+    hyp: [HYP-01]
+    q: []
+    residual: []
+    note: HYP-01 porte la liaison de la livraison à l'identité TLS vérifiée « tant que ses conditions de sécurité
+      tiennent » ; la désactivation effective de la reprise et du 0-RTT n'est pas énoncée.
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: ifc, note: Clause IFC sur les paramètres effectifs de la pile TLS ; mesure EXP-07.}
+  tasks: [SPEC-INTERFACES, EXP-07]
+- id: IMP-36
+  title: Le composant qui applique la règle de réadmission connaît les clés retirées par peer remove
+  statement: Le composant qui applique la règle de réadmission (l'opérateur, à l'émission du certificat et à l'admission)
+    connaît l'ensemble des clés retirées par `peer remove` sur la gateway, y compris lorsque le registre des invitations
+    se trouve sur un autre poste que la gateway.
+  family: operator
+  component: n/a
+  depends_on:
+  - {ref: ENR-05, kind: obligation}
+  - {ref: ETAT-07, kind: obligation}
+  - {ref: MEN-03, kind: scenario}
+  - {ref: C-17.1-30, kind: claim}
+  necessity: « Une clé retirée par `peer remove` ne peut être réadmise que par une invitation portant `allow_readmission
+    = true` » exige que la comparaison dispose de la liste des clés retirées ; le registre des invitations est sur
+    le poste opérateur et `peer remove` s'exécute sur la gateway.
+  presupposed_by:
+  - clause: C-15.2-74
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2509, 2510]
+    quote: ne peut être réadmise que par une invitation portant `allow_readmission = true`.
+  - clause: C-19-23
+    file: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    sha: fced071d
+    lines: [2810, 2811]
+    quote: '`helios peer list` doit montrer les invitations consommées, les empreintes'
+  other_sources: []
+  status: à confirmer
+  verifiable_by: decision
+  status_reason: 'Renvoi AUD-05 REN-20 retenu : le lieu de la comparaison n''est pas dit ; la réponse dépend d''une
+    décision d''architecture opérateur-gateway.'
+  scenario: n/a
+  not_excluded_by: n/a
+  non_circularity: Condition sur l'information disponible à l'opérateur ; ENR-05 porte la règle de réadmission explicite,
+    qui la présuppose.
+  overlap:
+    level: none
+    hyp: []
+    q: []
+    residual: []
+    note: Aucune HYP ni question ne vise la circulation de l'ensemble des clés retirées entre gateway et opérateur.
+  rust:
+    aud08: []
+    note: Non cartographié par AUD-08.
+  proposed: {kind: question, note: Décision d'architecture à prendre à AUD-GATE (lieu de la liste des clés retirées)
+      ; propriété TLA-08 côté admission.}
+  tasks: [TLA-08, PROP-ENR, TAM-01]
+clues:
+  IMP-01:
+    aud03: [K-05, L-03]
+    aud07: []
+    notions: [G13]
+  IMP-02:
+    aud03: [K-05, L-04]
+    aud07: []
+    notions: [G13]
+  IMP-03:
+    aud03: [K-05]
+    aud07: []
+    notions: []
+  IMP-04:
+    aud03: [K-07, K-05]
+    aud07: []
+    notions: []
+  IMP-05:
+    aud03: []
+    aud07: [E-01]
+    notions: []
+  IMP-06:
+    aud03: [lacune-1]
+    aud07: []
+    notions: [G13]
+  IMP-08:
+    aud03: [K-06]
+    aud07: []
+    notions: []
+    aud02: [A-V4-71]
+  IMP-09:
+    aud03: []
+    aud07: []
+    notions: [G1, G1b, G4]
+    aud02: [A-V4-145]
+  IMP-10:
+    aud03: []
+    aud07: []
+    notions: [G11]
+  IMP-11:
+    aud03: [lacune-2]
+    aud07: []
+    notions: []
+  IMP-12:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-13:
+    aud03: []
+    aud07: []
+    notions: []
+    aud02: [A-V4-88, A-V4-89, A-V4-105]
+  IMP-14:
+    aud03: [K-04]
+    aud07: []
+    notions: []
+  IMP-15:
+    aud03: [K-04]
+    aud07: []
+    notions: []
+  IMP-16:
+    aud03: [L-07]
+    aud07: [P08, P13, P15, P18, P24, E-01, E-04, E-07, E-13, E-15]
+    notions: []
+  IMP-17:
+    aud03: [L-07]
+    aud07: [P03, P10, P16, P19, P23, E-02]
+    notions: []
+  IMP-19:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-20:
+    aud03: [K-18]
+    aud07: []
+    notions: []
+  IMP-21:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-23:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-24:
+    aud03: [K-12]
+    aud07: []
+    notions: []
+  IMP-25:
+    aud03: [K-08]
+    aud07: []
+    notions: []
+  IMP-26:
+    aud03: [lacune-aléa]
+    aud07: []
+    notions: []
+  IMP-27:
+    aud03: []
+    aud07: []
+    notions: []
+    aud02: [A-V4-22, A-V4-103b]
+  IMP-28:
+    aud03: [K-19]
+    aud07: []
+    notions: []
+    aud02: [A-V4-92, A-V4-107, A-V4-121, A-V4-138]
+  IMP-29:
+    aud03: [K-16]
+    aud07: []
+    notions: []
+  IMP-30:
+    aud03: []
+    aud07: [E-01]
+    notions: []
+  IMP-31:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-32:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-33:
+    aud03: [lacune-aléa]
+    aud07: []
+    notions: []
+  IMP-34:
+    aud03: []
+    aud07: []
+    notions: []
+  IMP-35:
+    aud03: [K-01]
+    aud07: []
+    notions: []
+  IMP-36:
+    aud03: []
+    aud07: []
+    notions: []
+dismissed:
+- id: DIS-01
+  subject: Code public d'un second flux ou d'un second challenge_request (RN-20, B03-04)
+  reason_kind: not-necessary
+  reason: L'observateur doit détenir une identité mTLS admise pour atteindre ce chemin ; l'état révélé est celui
+    de sa propre connexion. Aucune propriété de 17.1-12 n'en dépend. Les observables de OBS-01 relèvent de AUD-05
+    et de Q-04.
+  refs: [OBS-01, Q-04]
+- id: DIS-02
+  subject: Rejet des valeurs nulles de client_nonce et gateway_nonce (RN-22, B03-25)
+  reason_kind: written
+  reason: 'L''exigence est écrite pour tout identifiant, nonce ou challenge : « Un identifiant, nonce ou challenge
+    entièrement nul est refusé à la réception » (§4.3, l. 698). La prémisse d''AUD-04 (écrite pour transaction_id
+    seulement) ne tient pas ; le sel contient en outre le challenge frais, donc un nonce client répété n''affaiblit
+    pas la fraîcheur.'
+  refs: [CLE-04, CLE-06]
+- id: DIS-03
+  subject: Code d'erreur et effet d'une génération épuisée (RN-24)
+  reason_kind: not-necessary
+  reason: 'La partie sûreté est écrite (débordement : erreur ferme, aucun retour à zéro, retrait prioritaire, §11.1
+    l. 1521-1531). Aucune propriété ne dépend du code ; une génération u64 épuisée n''est pas atteignable en pratique.
+    Renvoi AUD-04 CT-18.'
+  refs: [ETAT-01, ETAT-07]
+- id: DIS-04
+  subject: Plancher d'un pair static_psk (RN-25)
+  reason_kind: aud04
+  reason: La valeur static_psk fait partie de l'ordre écrit (§14 l. 2345-2350) ; l'exception à « sans exception
+    » (l. 2371) est une contradiction de AUD-04 (CT-19). Aucune condition implicite supplémentaire.
+  refs: [ETAT-09]
+- id: DIS-05
+  subject: Attente de deux secondes du release absente du tableau 4.5 (B03-23)
+  reason_kind: written
+  reason: La borne de deux secondes est écrite aux §7.5 (l. 1127-1129) et §12.2 ; la valeur est répétée sans écart.
+    Lacune de tableau d'index, sans exigence manquante.
+  refs: [VIE-05]
+- id: DIS-06
+  subject: 'Profil classic : moment et code du refus (B03-27)'
+  reason_kind: covered-by-obligation
+  reason: 'FIL-01 exige le rejet des modes incompatibles avant mutation du slot ; la frontière classic est écrite
+    au §19. Le code relève de AUD-04 CT-36 et AUD-05. Réponse à AUD-04 (revue : « tient (AUD-06) ») : le refus d''un
+    profil `classic` au point d''entrée v5 est porté par FIL-01 ; le code et le moment du refus ne sont pas des
+    conditions de propriété et restent à AUD-04 (CT-36) et AUD-05.'
+  refs: [FIL-01, ETAT-09]
+- id: DIS-07
+  subject: Condition de génération du PSK statique (B04b-09, ligne 17.1-11)
+  reason_kind: covered-by-hyp
+  reason: HYP-19 porte la distribution et l'entropie des secrets tirés honnêtement, notamment le PSK statique ;
+    le contrat écrit lui-même que l'exigence de génération est portée par l'outillage (§9.1 l. 1376-1380). Reste
+    une limite documentée.
+  refs: [HYP-19, CLE-03]
+- id: DIS-08
+  subject: Options --staging-dir et promote-key-negotiation absentes de §15.4 (B04b-28, IDX-C-28)
+  reason_kind: written
+  reason: 'Corrigé après la revue (P3-5) : les deux gestes et l''ordre « vérifie à nouveau, remplace atomiquement,
+    puis synchronise le répertoire » sont écrits au §18 (l. 2769-2773) ; `ROTATION-CERTIFICATS.md` ne mentionne
+    littéralement ni l''une ni l''autre option (recherche faite). Exigence écrite, hors §15.4 seulement.'
+  refs: [ENR-08]
+- id: DIS-09
+  subject: Journal de la gateway pour le vieillissement du handshake (B04b-45, IDX-C-45, REN-22)
+  reason_kind: written
+  reason: Le journal de la récupération, avec le pair et l'âge, est écrit au §12.4 (l. 2065). Exigence d'exploitation,
+    motif « exploitation ou test » d'AUD-03 ; aucune propriété du §17 n'en dépend.
+  refs: [VIE-06]
+- id: DIS-10
+  subject: Taille de clé 4032 non citée et règle de pare-feu partielle (B04b-46, IDX-C-46)
+  reason_kind: implementation-detail
+  reason: 4032 est l'ancienne taille de clé privée (§20.2 l. 3006-3007), 4896 est la valeur écrite (C-04.2-07) ;
+    le pare-feu est renvoyé aux essais cibles par OBS-05 et MEN-27. Aucune condition implicite.
+  refs: [OBS-05, OBS-04]
+- id: DIS-11
+  subject: Base temporelle des durées de vie et tolérance d'horloge entre Orion et la gateway
+  reason_kind: covered-by-hyp
+  reason: La source monotone incluant la suspension est écrite (§12.3 l. 1901-1906) ; HYP-15 demande de déclarer
+    l'horloge de chaque acteur ; le contrat traite une horloge de poste dérivée comme « erreur d'exploitation »
+    visible (§17.2 l. 2703-2704) et fixe la dérive de ±30 s (l. 737). L'ancienne entrée IMP-22 (synchronisation
+    des deux bouts) est écartée pour cette raison (revue P2-12 b) ; les écarts du code relèvent de AUD-08 (D-14,
+    D-35).
+  refs: [HYP-15, VIE-03]
+- id: DIS-12
+  subject: Collision du couple (génération, transaction_id) entre redémarrages
+  reason_kind: covered-by-hyp
+  reason: 'La génération repart de zéro au redémarrage (§11.1 l. 1523-1525) : l''unicité du couple repose sur le
+    caractère frais de transaction_id, portée par HYP-04 (« redémarrages ») et CLE-04.'
+  refs: [HYP-04, CLE-04]
+- id: DIS-13
+  subject: Terminaison d'une écriture backend sous verrou global
+  reason_kind: covered-by-hyp
+  reason: HYP-16 déclare les opérations qui aboutissent éventuellement ; la granularité du verrou est un écart de
+    AUD-08 (D-18), non une exigence implicite.
+  refs: [HYP-16]
+- id: DIS-14
+  subject: Résolution VIP vers pair du release et anti-usurpation de la source
+  reason_kind: covered-by-hyp
+  reason: HYP-08 renvoie explicitement l'identification d'un pair à partir d'une VIP aux garanties de la frontière
+    déployée, et MEN-27 aux essais de routage et de pare-feu.
+  refs: [HYP-08, MEN-27]
+- id: DIS-15
+  subject: Consommation atomique et durable d'une invitation (exclusion entre processus)
+  reason_kind: covered-by-obligation
+  reason: ENR-04 écrit la consommation atomique et durable ; chaque invitation a son verrou (§15.2 l. 2455-2456)
+    ; durabilité par HYP-05 et restauration par Q-08.
+  refs: [ENR-04, HYP-05, Q-08]
+- id: DIS-16
+  subject: Restauration d'une sauvegarde ancienne de network.toml ou du registre
+  reason_kind: covered-by-hyp
+  reason: Scénario distinct déjà posé par HYP-05, MEN-26 et Q-08 ; l'abaissement local explicite du plancher est
+    le seul chemin décrit (§14 l. 2359-2362).
+  refs: [HYP-05, MEN-26, Q-08]
+- id: DIS-17
+  subject: Liaison d'une livraison authentifiée au canal QUIC/mTLS honnête
+  reason_kind: covered-by-hyp
+  reason: 'Corrigé après la revue (P2-12 a) : HYP-01 ne porte que la liaison d''une livraison authentifiée à sa
+    connexion et à l''identité TLS vérifiée. L''effectivité des piles (Retry, échéance absolue, limites de flux,
+    TLS 1.3 sans reprise ni 0-RTT, validation de chaîne) n''est couverte par aucune HYP : reprise par IMP-34 (QUIC)
+    et IMP-35 (TLS).'
+  refs: [HYP-01, OBS-03, IDE-01]
+- id: DIS-19
+  subject: Critère V1 non mesuré, politique rouverte sans acteur, et exigence que la réinscription du pair provoque
+    un handshake (B04a-25 ; ancienne IMP-07)
+  reason_kind: written
+  reason: 'Le critère, son statut non mesuré et le repli unique sont écrits (§12.3 l. 2002-2010), et la règle de
+    forcer un handshake par retrait puis réinscription est écrite (l. 1970-1976) avec la mention qu''elle reste
+    conditionnelle (l. 2004-2005). L''ancienne IMP-07 en était la reprise : retirée (revue P2-11) ; le résidu (un
+    keep-alive persistant de 25 s, l. 758, suffit-il à initier le handshake) est une question de mesure V1, portée
+    par EXP-03 et EXP-12.'
+  refs: [VIE-02, VIE-09]
+- id: DIS-20
+  subject: Drapeau preshared_key_is_negotiated entre PSK négocié et PSK statique
+  reason_kind: written
+  reason: 'Exigence écrite : « Cette distinction est obligatoire » (§13 étape 7) ; aucun présupposé non écrit relevé
+    (AUD-03 lacune 5).'
+  refs: [ETAT-02, CLE-03]
+- id: DIS-21
+  subject: Déclencheurs de renégociation d'Orion et cycle de vie du PSK statique
+  reason_kind: written
+  reason: Écrits au §12.3 (événements d'Orion) et §12.2 (PSK statique) ; l'absence de porteur dans le code est un
+    écart de AUD-08 (D-37), non une exigence implicite.
+  refs: [VIE-02, VIE-03]
+- id: DIS-22
+  subject: Synchronisation des horloges d'Orion et de la gateway à ±30 s (ancienne IMP-22)
+  reason_kind: written
+  reason: 'Voir DIS-11 : l''erreur d''horloge est écrite comme erreur d''exploitation visible (§17.2 l. 2703-2704),
+    la borne de ±30 s l''est au §4.5, HYP-15 porte les bornes d''horloge du modèle.'
+  refs: [FRA-04, HYP-15]
+- id: DIS-23
+  subject: Le PSK ml_kem committé survit à la fin de la génération de certificat (ancienne IMP-18, retirée après
+    la revue P1-2)
+  reason_kind: written
+  reason: 'La liste fermée « dans les cas suivants, et seulement ceux-là » (§12.2 l. 1820) est écrite ; AUD-07 P22
+    la classe « interdit/figé » ; le test de rotation cliente sous trafic sans changement du PSK (ROTATION-CERTIFICATS
+    l. 4293) la confirme ; côté gateway, une bascule de leaf est un redémarrage qui vide les slots (ROTATION l.
+    3756-3757 ; contrat l. 2616 ; §12.5). Reste l''intention pour `not_after` et la révocation par objet signé côté
+    client : ambiguïté renvoyée à AUD-05 (AUD-07 E-05, E-06 ; REN-23), `peer remove` restant la révocation immédiate
+    de référence (ROTATION l. 2971).'
+  refs: [ETAT-07, MEN-28, Q-07]
+- id: DIS-24
+  subject: Plancher relevé sans preuve de handshake (AUD-05 REN-25, AUD-03 L-01)
+  reason_kind: written
+  reason: 'L''ordre du §11.2 place l''exigence de l''observation (étape 3) avant l''élévation du plancher (étape
+    4, l. 1590-1594) et l''étape 8 du §13 écrit qu''une identité privée de la clé WireGuard ne peut ni committer
+    ni relever le plancher (l. 2332-2333) : exigence écrite. L''absence d''obligation (L-01) relève d''AUD-03 ;
+    la portée par mode, d''IMP-04.'
+  refs: [ETAT-03, ETAT-04]
+- id: DIS-25
+  subject: Disponibilité du tunnel existant face à une pose candidate d'une identité sans clé WireGuard (AUD-05
+    REN-26)
+  reason_kind: not-necessary
+  reason: 'Qualification en sûreté, vivacité bornée ou exclusion : décision normative proposée par AUD-05 (question
+    sur le profil d''adversaire), non inférable. Les bornes écrites existent : repos de 10 s après rollback (§4.5
+    l. 787-790), budget de 8 négociations par minute et par identité, échéance absolue de 90 s.'
+  refs: [ETAT-01, OBS-03]
+- id: DIS-26
+  subject: Responsabilité de nettoyage d'une restauration échouée (AUD-05 REN-24)
+  reason_kind: covered-by-obligation
+  reason: 'Exigence portée par ETAT-05 et MEN-16 sans clause de corps (AUD-03 K-04) : la poser comme exigence implicite
+    serait circulaire (revue P1-1). La part observable de l''échec de restauration est reprise par IMP-15.'
+  refs: [ETAT-05, MEN-16]
+- id: DIS-27
+  subject: Code public d'un dépassement de limite du §4.5 (AUD-04 RN-19)
+  reason_kind: not-necessary
+  reason: 'Le contrat ne nomme pas de code ; aucune propriété du §17 n''en dépend : la limite par adresse précède
+    TLS (l. 2224-2234) et celle par identité n''est atteignable qu''avec une identité admise, dont l''état n''est
+    pas celui d''un autre pair (17.1-12). La distinction éventuelle des observables relève de Q-04, d''OBS-01 et
+    d''AUD-04 CT-56.'
+  refs: [OBS-01, Q-04]
+aud04_referrals:
+- {id: RN-15, kind: rn, disposition: retenu, target: IMP-21, reason: Rechargement à chaud d'un PSK statique mal
+    formé (ancien RN-21).}
+- {id: RN-16, kind: rn, disposition: retenu, target: IMP-25, reason: Comptage d'une tentative refusée dans le repos
+    (ancien RN-23).}
+- {id: RN-17, kind: rn, disposition: retenu, target: IMP-27, reason: Comportement sans TPM (ancien RN-26) ; reformulé
+    en effectivité du composant.}
+- {id: RN-18, kind: rn, disposition: fusionné, target: IMP-06, reason: 'Keep-alive posé par la gateway : écrit,
+    non porté (AUD-03 lacune 1) ; seul son présupposé sur WireGuard est implicite (ancien RN-27).'}
+- {id: RN-19, kind: rn, disposition: écarté, target: DIS-27, reason: 'Code public d''un dépassement de limite du
+    §4.5 : aucune propriété n''en dépend (nouveau renvoi, version f8510f3d).'}
+- {id: B03-10, kind: point, disposition: retenu, target: IMP-23, reason: Marge idle timeout et délai de confirmation.}
+- {id: B03-15, kind: point, disposition: fusionné, target: IMP-21, reason: Même objet que RN-15.}
+- {id: B04a-25, kind: point, disposition: écarté, target: DIS-19, reason: 'Critère V1 non mesuré : écrit comme limite
+    conditionnelle ; ancienne IMP-07 retirée après la revue (P2-11).'}
+- {id: B04a-32, kind: point, disposition: fusionné, target: IMP-27, reason: Même objet que RN-17.}
+- {id: B04a-35, kind: point, disposition: retenu, target: IMP-26, reason: 'Aléa des clés d''enrôlement ; résidu
+    : liste de reseed de §4.3.'}
+- {id: B04b-05, kind: point, disposition: retenu, target: IMP-29, reason: Liste de §16 fermée et incomplète.}
+- {id: B04b-19, kind: point, disposition: retenu, target: IMP-28, reason: DPAPI non décrit comme mécanisme v5 ;
+    reformulé en effectivité du composant.}
+- {id: B04b-31, kind: point, disposition: retenu, target: IMP-20, reason: Conservation de l'historique d'un profil
+    Helios.}
+aud07_points:
+- {id: P03, disposition: fusionné, target: IMP-17, reason: Instant de lecture du pin par Orion à l'ouverture.}
+- {id: P08, disposition: fusionné, target: IMP-16, reason: Compteur de révocation de la leaf PQ non nommé aux étapes.}
+- {id: P13, disposition: fusionné, target: IMP-16, reason: 'Expiration, remplacement ou promotion avant la pose.'}
+- {id: P15, disposition: fusionné, target: IMP-16, reason: 'Confirmation : aucune relecture de confiance.'}
+- {id: P16, disposition: fusionné, target: IMP-17, reason: Orion n'a pas de relecture avant l'envoi de la confirmation.}
+- {id: P18, disposition: fusionné, target: IMP-16, reason: 'Commit : aucune relecture avant la signature.'}
+- {id: P19, disposition: fusionné, target: IMP-17, reason: Orion vérifie le commit sous l'état au moment de la vérification.}
+- {id: P23, disposition: fusionné, target: IMP-17, reason: 'Promotions locales d''Orion avant négociation : mécanisme
+    par lequel l''état de confiance change sous IMP-17 (le texte normatif ne le dit pas ; revue DIS-18).'}
+- {id: P24, disposition: fusionné, target: IMP-16, reason: 'Bornage par l''horloge à chaque requête : instant de
+    lecture de l''état de confiance (E-07), point de décision de IMP-16.'}
+notions_gaps:
+- {id: G1, disposition: fusionné, target: IMP-09, reason: 'PSK issu d''une KDF, non tiré uniformément.'}
+- {id: G1b, disposition: écarté, target: HYP-14, reason: 'Enchaînement KEM puis extracteur : couvert par HYP-14
+    et instruit par CMP-02.'}
+- {id: G2, disposition: écarté, target: HYP-17, reason: 'Adversaire quantique contre X25519 avec PSK secret : composition
+    CMP-03, scénario de déchiffrement tardif.'}
+- {id: G3, disposition: écarté, target: HYP-17, reason: 'PSK divulgué après la session : ordre des divulgations,
+    MEN-28 et CMP-03.'}
+- {id: G4, disposition: fusionné, target: IMP-09, reason: PSK renouvelé sur la même paire.}
+- {id: G5, disposition: écarté, target: HYP-13, reason: 'HMAC comme engagement : HYP-13, CLE-03 et CMP-02.'}
+- {id: G6, disposition: écarté, target: HYP-09, reason: 'Clé qui sert dans le handshake lui-même : composition CMP-03
+    et CMP-05.'}
+- {id: G7, disposition: écarté, target: HYP-17, reason: 'Secret du trafic capturé : dimensionnement, CMP-03.'}
+- {id: G8, disposition: écarté, target: HYP-14, reason: 'HKDF et HMAC-SHA-512 face à un quantique : HYP-14.'}
+- {id: G9, disposition: écarté, target: HYP-14, reason: 'Séparation de domaines par info : HYP-14 (séparation) et
+    CLE-01.'}
+- {id: G10, disposition: écarté, target: HYP-03, reason: 'Écart entre preuves de Kyber et ML-KEM normalisé : HYP-03.'}
+- {id: G11, disposition: fusionné, target: IMP-10, reason: Liaison ML-KEM LEAK-BIND et non MAL-BIND.}
+- {id: G12, disposition: écarté, target: HYP-02, reason: 'SUF-CMA de ML-DSA : HYP-02.'}
+- {id: G13, disposition: fusionné, target: IMP-06, reason: 'Rekeys et horloges WireGuard : cadence des handshakes
+    ; les observations sont portées par IMP-01 à IMP-03.'}
+aud03_gaps:
+- {id: 1, subject: Keep-alive posé par la gateway, disposition: fusionné, target: IMP-06, reason: Exigence écrite
+    sans obligation ; présupposé de cadence implicite.}
+- {id: 2, subject: Socket de négociation hors tunnel avant la montée de l'interface, disposition: fusionné, target: IMP-11,
+  reason: Exigence écrite sans obligation ; présupposé sur le routage implicite.}
+- {id: 3, subject: Plancher non relevé sans preuve de handshake ; horloge qui ne fabrique pas de preuve, disposition: fusionné,
+  target: IMP-02, reason: 'Écrit (C-13-93, C-11.2-17) ; le présupposé sur l''observable est implicite.'}
+- {id: 4, subject: Causes exclusives de retrait du PSK ml_kem, disposition: écarté, target: DIS-23, reason: 'Liste
+    fermée écrite (§12.2) ; effet des événements de certificat : ambiguïté renvoyée à AUD-05 (DIS-23).'}
+- {id: 5, subject: Drapeau preshared_key_is_negotiated, disposition: écarté, target: DIS-20, reason: Exigence écrite
+    (§13 étape 7) sans présupposé non écrit relevé.}
+- {id: 6, subject: 'release : clé gateway, ordre, adresse', disposition: écarté, target: DIS-14, reason: Écrit au
+    §7.5 ; la résolution de la source est couverte par HYP-08.}
+- {id: 7, subject: Déclencheurs d'Orion ; cycle de vie du PSK statique, disposition: écarté, target: DIS-21, reason: Écrits
+    au §12.3 ; l'absence de porteur dans le code relève de AUD-08 (D-37).}
+- {id: 8, subject: Frontière classic, disposition: écarté, target: DIS-06, reason: Écrite au §19 ; couverte par
+    FIL-01.}
+aud02_unclear:
+- disposition: retained
+  target: IMP-27
+  ids: [A-V4-22, A-V4-103b]
+  note: 'Comportement sans TPM : disposition v4 incertaine que v5 suppose sans la reprendre.'
+- disposition: retained
+  target: IMP-28
+  ids: [A-V4-92, A-V4-107, A-V4-121, A-V4-138]
+  note: 'DPAPI : mécanisme cité par le corps v4, non décrit comme mécanisme v5.'
+- disposition: retained
+  target: IMP-13
+  ids: [A-V4-88, A-V4-89, A-V4-105]
+  note: 'Plancher dans network.toml, relu à chaud sans abaissement, y compris après redémarrage : le contrat écrit
+    l''adoption en mémoire, pas la sérialisation des écrivains.'
+- disposition: retained
+  target: IMP-08
+  ids: [A-V4-71]
+  note: 'Adaptateur conservé monté, invariant anti-fuite : écrit en v5 (§11.4) avec son présupposé sur WireGuard.'
+- disposition: retained
+  target: IMP-09
+  ids: [A-V4-145]
+  note: '« Le PSK couvre déjà toutes les sessions dérivées » : présupposé de composition sur un PSK renouvelé.'
+- disposition: aud04
+  target: CT-44
+  ids: [A-V4-27b, A-V4-30, A-V4-59, A-V4-61]
+  note: Engagement du PSK statique contre empreinte SHA-256.
+- disposition: aud04
+  target: CT-45
+  ids: [A-V4-48b]
+  note: Préfixes de longueur dans info.
+- disposition: aud04
+  target: CT-51
+  ids: [A-V4-65, A-V4-68]
+  note: ACK de commit et rollback sur accusé non livré.
+- disposition: aud04
+  target: CT-01
+  ids: [A-V4-69]
+  note: Espacement des tentatives.
+- disposition: aud04
+  target: CT-46
+  ids: [A-V4-126]
+  note: DNS du client.
+- disposition: aud04
+  target: CT-29
+  ids: [A-V4-140, A-AM1-49]
+  note: État d'avancement du cycle des certificats.
+- disposition: written
+  target: ''
+  ids: [A-V4-03b, A-V4-04, A-V4-08, A-V4-10, A-V4-11, A-V4-14, A-V4-15, A-V4-16, A-V4-19, A-V4-34, A-V4-36, A-V4-37,
+    A-V4-38a, A-V4-40, A-V4-44, A-V4-46, A-V4-48a, A-V4-54b, A-V4-56b, A-V4-58b, A-V4-60, A-V4-63b, A-V4-64b, A-V4-77,
+    A-V4-86, A-V4-95b, A-V4-102b, A-V4-106, A-V4-108, A-V4-110, A-V4-114b, A-V4-115, A-V4-119, A-V4-122, A-V4-127b,
+    A-V4-128, A-V4-130b, A-V4-131, A-V4-139, A-V4-142, A-V4-124]
+  note: 'Repris et écrits dans le contrat v5 (§3, §4.5, §5, §9, §10, §11, §13, §14, §15, §17, §19, §20.2) : aucune
+    exigence supplémentaire à inférer. A-V4-124 (peer remove ; ni CRL ni OCSP) : écrit au §17.3, voir DIS-23.'
+- disposition: not-carried
+  target: ''
+  ids: [A-V4-17, A-V4-20, A-V4-21, A-V4-24, A-V4-25, A-V4-42, A-V4-70, A-V4-93, A-V4-98, A-V4-100, A-V4-104, A-V4-133,
+    A-V4-134, A-V4-146]
+  note: 'Disposition v4 non reprise (configuration du listener, ECDSA, emplacement des fichiers, interface, essais)
+    : aucune propriété v5 ne la suppose.'
+- disposition: catalogue
+  target: ''
+  ids: [A-V4-123, A-V4-125]
+  note: 'Compromission de la CA opérateur et analyse de trafic : couvertes par le modèle de menace du catalogue
+    (lignes 45-49, 101), absentes de §17.3.'
+selfcheck:
+  seed: 9061
+  size: 12
+  sample: [IMP-01, IMP-32, IMP-08, IMP-29, IMP-26, IMP-34, IMP-14, IMP-17, IMP-02, IMP-13, IMP-25, IMP-19]
+  result: 'Les 84 citations ont été vérifiées mécaniquement (citation littérale sur les lignes citées, clause de
+    l''index qui recouvre ces lignes, autres textes lus à la baseline) ; le rendu de AUD-06.md est comparé octet
+    pour octet au rendu du script. Pour les 12 entrées tirées (IMP-01, IMP-32, IMP-08, IMP-29, IMP-26, IMP-34, IMP-14,
+    IMP-17, IMP-02, IMP-13, IMP-25, IMP-19), les lignes citées ont été rouvertes dans le contrat à la baseline et
+    lues en contexte. Un défaut trouvé et corrigé : IMP-26 attribuait aussi à l''énumération des clés la résistance
+    à la prédiction, alors que le contrat la formule de façon générique (l. 685-686) ; l''entrée est réduite au
+    reseed. Aucun autre défaut relevé dans les citations tirées. Les corrections issues de la revue ont chacune
+    été confrontées au texte source avant d''être appliquées (contrat, ROTATION-CERTIFICATS, ADR-005) ; deux points
+    ont été contestés ou nuancés (P2-4, P2-10).'
+aud05_referrals:
+- {id: REN-20, kind: ren, disposition: retenu, target: IMP-36, reason: 'Lieu de la comparaison d''une clé retirée
+    à la réadmission : l''opérateur doit connaître les clés retirées.'}
+- {id: REN-21, kind: ren, disposition: fusionné, target: IMP-26, reason: 'Aléa de l''enrôlement (X25519, WireGuard)
+    : même objet que B04a-35.'}
+- {id: REN-22, kind: ren, disposition: écarté, target: DIS-09, reason: 'Journal de la gateway : écrit au §12.4 (l.
+    2065) ; exigence d''exploitation.'}
+- {id: REN-23, kind: ren, disposition: fusionné, target: IMP-16, reason: 'Silences AUD-07 : points de réévaluation
+    (IMP-16, IMP-17) ; E-05 et E-06 renvoyés à AUD-05 (DIS-23) ; E-13 et E-15 sont des silences d''appariement et
+    de borne inférieure fusionnés à IMP-16.'}
+- {id: REN-24, kind: ren, disposition: fusionné, target: IMP-15, reason: 'Responsabilité de nettoyage : part observable
+    reprise par IMP-15, part obligation écartée (DIS-26, circularité).'}
+- {id: REN-25, kind: ren, disposition: écarté, target: DIS-24, reason: 'Plancher sans preuve : écrit (§11.2 ordre,
+    §13 étape 8) ; la portée par mode est IMP-04.'}
+- {id: REN-26, kind: ren, disposition: écarté, target: DIS-25, reason: 'Disponibilité face à une pose d''identité
+    sans clé WireGuard : décision de qualification, bornes écrites.'}
+- {id: IDX-B-35, kind: point, disposition: fusionné, target: IMP-26, reason: Aléa de l'enrôlement (point de l'index
+    renvoyé par AUD-05).}
+- {id: IDX-C-45, kind: point, disposition: écarté, target: DIS-09, reason: Journal du vieillissement du handshake
+    (point de l'index renvoyé par AUD-05).}
+- {id: IDX-C-28, kind: point, disposition: écarté, target: DIS-08, reason: 'Options de migration : écrit au §18
+    (AUD-05 et AUD-04 l''écartent).'}
+- {id: IDX-C-46, kind: point, disposition: écarté, target: DIS-10, reason: 'Taille 4032 : valeur historique (AUD-05
+    et AUD-04 l''écartent).'}
+sources:
+  aud04:
+    rev: f8510f3d
+    rn: [RN-15, RN-16, RN-17, RN-18, RN-19]
+    points: [B03-10, B03-15, B04a-25, B04a-32, B04a-35, B04b-05, B04b-19, B04b-31]
+  aud05:
+    rev: 9636899a
+    ren: [REN-20, REN-21, REN-22, REN-23, REN-24, REN-25, REN-26]
+    points: [IDX-B-35, IDX-C-45]
+    also_dismissed_points: [IDX-C-28, IDX-C-46]
+  earlier_aud04: {rev: cc603eae, note: première version lue à la remise (23 renvois) ; remplacée par f8510f3d}
+inputs:
+- {path: AGENTS.md, rev: f3260fa2, blob: 2a6c64c2d8588fd0b0e1c722cdfe273577a1f328, note: lu en entier}
+- {path: formal/AGENTS.md, rev: f3260fa2, blob: 987a4eec724226bb032a4fc11082f476d1fcf3c3, note: lu en entier}
+- {path: formal/ACCEPTANCE-CRITERIA.md, rev: f3260fa2, blob: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf, note: lu
+    en entier}
+- {path: formal/governance/tools-pin/RESULT-HEADER.md, rev: f3260fa2, blob: ce48fa35ea97476d321e939d9a7e5c5d514570b5,
+  note: lu en entier}
+- {path: formal/governance/checkpoints/ETAT.md, rev: f3260fa2, blob: 9270ad24e3a73d78bd38746e25d300efe25ad26a, note: lu
+    en entier}
+- {path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, rev: f3260fa2, blob: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f,
+  note: 'catalogue, lu en entier (376 lignes)'}
+- {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, rev: f3260fa2, blob: 01e1ba3f8f380dfd5e8abbd887772b0be99528ed,
+  note: 'contrat à la baseline fced071d ; lignes 14-235, 470-535, 549-565, 631-800, 900-935, 1037-1135, 1360-1425,
+    1500-2460, 2477-2511, 2596-2705, 2760-2782, 2806-2812, 2864-2870 et 3003-3012 lues ; reste interrogé par recherche
+    de termes'}
+- {path: docs/specification/ROTATION-CERTIFICATS.md, rev: f3260fa2, blob: e14b521aff0cf643fcbfed761ee5e884072e2627,
+  note: 'lignes 2966-2974, 3744-3760 et 4288-4296 lues après la revue ; reste non lu'}
+- {path: docs/adr/ADR-005-NEGOCIATION-DE-CLE.md, rev: f3260fa2, blob: 8d91986999003a10013a4cf45593d157c5b883a2,
+  note: lignes 114-121 et 487-491 lues après la revue ; reste non lu}
+- {path: formal/specification/audit/aud-01/README.md, rev: f3260fa2, blob: 005867d9eef00f448f9930106291fb420f7d7bec,
+  note: 'lignes 1-140 lues (§0, §1, début du §4)'}
+- {path: formal/specification/audit/aud-01/README-11-15.md, rev: f3260fa2, blob: 5971e0154a022081a7ae97fcbfa9895da2fdba9d,
+  note: 'points 5, 19, 28, 31, 35 lus ; reste non lu'}
+- {path: formal/specification/audit/aud-01/README-16-22.md, rev: f3260fa2, blob: a101c852117d8b979a7ee60fe3f9ac040009552d,
+  note: 'points 5, 19, 28, 31, 35, 45, 46 lus ; reste non lu'}
+- {path: formal/specification/audit/aud-01/clauses-00.yaml, rev: f3260fa2, blob: 73b26661bf8297c678d7857e30501ccb662ad108,
+  note: 'interrogé par script (identifiants, lignes, citations)'}
+- {path: formal/specification/audit/aud-01/clauses-01-10.yaml, rev: f3260fa2, blob: 1a749d47d18747066a07e559b6f9fb68facd7a87,
+  note: interrogé par script ; clause C-09.1-03 lue}
+- {path: formal/specification/audit/aud-01/clauses-11-15.yaml, rev: f3260fa2, blob: 0911d114cdf73e7840f743efa550c9c549aafcf8,
+  note: interrogé par script ; clauses C-11-01 à C-11-03 et C-15.4-03 lues}
+- {path: formal/specification/audit/aud-01/clauses-16-22.yaml, rev: f3260fa2, blob: 49c9f68efcc2879e4a5db47df6b7d95732f0a744,
+  note: interrogé par script}
+- {path: formal/specification/audit/aud-02/AUD-02.md, rev: f3260fa2, blob: 96b05e8a51a131ae4f8fecc8ea9203f24f202dde,
+  note: lignes 20-233 lues}
+- {path: formal/specification/audit/aud-02/decisions.yaml, rev: f3260fa2, blob: 695dfac491bba7841b555e289d8819ad06ec2b3e,
+  note: 79 dispositions `unclear` extraites par script et lues par résumé}
+- {path: formal/specification/audit/aud-03/AUD-03.md, rev: f3260fa2, blob: d5ad4a290bc19fb7d9698d85a8b9f5a92e7b6f05,
+  note: lu en entier sauf l'en-tête (lignes 1-39)}
+- {path: formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md, rev: f3260fa2, blob: 1336c9fae8637e3de17441bdc28bbd22fd4e5ca7,
+  note: lignes 1-70 lues}
+- {path: formal/specification/audit/aud-07/AUD-07.md, rev: f3260fa2, blob: 3d4796e51aed965359c3e7f20c363319df53df0d,
+  note: '§1 à §4, §7 et §8 lus'}
+- {path: formal/specification/audit/aud-08/AUD-08-gateway.md, rev: f3260fa2, blob: 750b4a7c1be2d4e98abb8926a8c57afc7e8d75b2,
+  note: '§2, §5 à §10 lus'}
+- {path: formal/specification/audit/aud-08/AUD-08-orion.md, rev: f3260fa2, blob: 15abcbc778a3c9b54a13a9a812e8706ee9b97871,
+  note: '§3, §4, §10 et §11 lus'}
+- {path: formal/models/composition/cmp-01/NOTIONS.md, rev: f3260fa2, blob: b49d9cc6396d01cb10e97ae846bfe9e3228f026e,
+  note: lu en entier (90 lignes)}
+- {path: formal/governance/OPEN-QUESTIONS.md, rev: f3260fa2, blob: f6caff44bee2bbd00a6d24029a8f1e7263231baf, note: lu
+    en entier}
+- {path: formal/governance/DECISIONS.md, rev: f3260fa2, blob: d868d6ec1fa65be263d2b5721d3f7e5a6f41f7e7, note: DEC-10
+    à DEC-15 lus ; reste interrogé par recherche}
+- {path: formal/TASK-REGISTRY.yaml, rev: f3260fa2, blob: d250e4075e28bac6bcf19a3e8ea9569fb86a08ea, note: identifiants
+    de tâches et ligne AUD-06 lus}
+- {path: formal/specification/audit/aud-04/AUD-04.md, rev: f8510f3d, blob: 91d2b99998f6afeca9a01843331f01dae3be70b3,
+  note: 'version corrigée après sa revue (remplace cc603eae) ; §4, §5, §10, §11 et entrées CT-55, CT-56 lus'}
+- {path: formal/specification/audit/aud-05/AUD-05.md, rev: 9636899a, blob: 9e4002daa957439309cd4e858a8b971a3e4cb95a,
+  note: 'remis, en cours de correction ; §4 (lignes 2802-2868) et §6 (renvois REN-01 à REN-26) lus'}
+- {path: formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md, rev: cfde001c, blob: d669198f82ab2c66a30123860f05ad9da48b5a4f,
+  note: 'revue de la première remise (876aab33), lue en entier ; non modifiée'}
+review_corrections:
+- {id: P1-1, decision: fait, entries: 'IMP-15, DIS-26', note: 'Énoncé restreint à l''atomicité de la synchronisation
+    et à l''observabilité de l''échec de restauration ; la « responsabilité de nettoyage » (ETAT-05, MEN-16) est
+    retirée de l''énoncé et de `non_circularity`, statut ramené à `plausible` (vérifiable par mesure sur cible).'}
+- {id: P1-2, decision: fait, entries: 'IMP-18 (retirée), DIS-23, IMP-16', note: 'Textes rouverts : contrat l. 1820
+    (liste fermée écrite), l. 2616 et §12.5 (bascule de gateway par redémarrage), `ROTATION-CERTIFICATS.md` l. 3756-3757,
+    2971 et 4293. IMP-18 retirée du registre et rangée `written` ; l''ambiguïté résiduelle (`not_after`, révocation
+    par objet signé) est renvoyée à AUD-05 ; IMP-16 cite les redémarrages. Décompte 29 → 26 avant ajouts.'}
+- {id: P1-3, decision: fait, entries: IMP-04, note: 'Énoncé reformulé avec l''adversaire explicite (TLS, ML-DSA
+    et PSK statique) ; l. 2275-2281 rouvertes : sans PSK statique l''engagement échoue avant la pose. Statut `nécessaire`
+    → `à confirmer`, devenir `limite`, renvoi à DEC-12 et AUD-03 K-07. Le nombre de `nécessaire` passe de 5 à 4.
+    Redevient `nécessaire` si AUD-GATE admet cet adversaire.'}
+- {id: P2-1, decision: fait, entries: 'IMP-01, IMP-02, IMP-03, §7', note: 'Conjonction IMP-01 + IMP-02 + HYP-09
+    écrite au champ `non_circularity` et au §7 ; ces entrées sont les candidats de contenu de `H-ETAT03` (DEC-12),
+    jamais déchargées sans mesure ; ce qui reste à prouver est listé. IMP-03 ajoutée à la liste (P3-7).'}
+- {id: P2-2, decision: fait, entries: 'IMP-01, IMP-03', note: 'Condition de fraîcheur de la lecture de référence
+    ajoutée (b) ; exigence dite vide en `static_psk`. Cherché sans succès dans le contrat une clause qui exclut
+    la course (l. 1862, 2288 ne l''excluent pas).'}
+- {id: P2-3, decision: fait, entries: IMP-02, note: Version unilatérale adoptée (« toute valeur non nulle publiée
+    après la référence correspond à un handshake abouti postérieur à la dernière remise à zéro ») ; scénario présenté
+    comme condition d'un contrat d'interface ; HYP-18 dite réceptacle.}
+- {id: P2-4, decision: partiel, entries: IMP-14, note: 'Version faible adoptée (quiescence avant opération compensatrice),
+    FIFO en option d''`ifc`, fondement cité (catalogue l. 67-70, MEN-16, préambule l. 46-47). Statut `nécessaire`
+    maintenu : le catalogue exige de faire varier annulations et réponses tardives ; le contrat seul ne suffit pas,
+    ce que l''entrée dit désormais.'}
+- {id: P2-5, decision: fait, entries: IMP-13, note: Reformulée en monotonie du plancher persisté sous tout écrivain
+    légitime ; l'exclusion mutuelle devient un mécanisme possible. Lien avec IMP-31 (M-2) explicité.}
+- {id: P2-6, decision: fait, entries: toutes, note: 'Axe `vérifiable par` ajouté (lecture, modèle, mesure sur cible,
+    décision) et règle uniforme énoncée (§1). Réexamen : IMP-03, IMP-06, IMP-08, IMP-11, IMP-12 `plausible` ; IMP-07
+    retirée ; IMP-06 relevée à `plausible` (nécessité de même force qu''IMP-03).'}
+- {id: P2-7, decision: fait, entries: IMP-06, note: 'Énoncé avec la marge : intervalle maximal + période d''observation
+    (l. 759) + latence de lecture < 150 s (Orion) et < 300 s (gateway) ; renvoi à Q-06.'}
+- {id: P2-8, decision: fait, entries: 'IMP-16, IMP-17', note: Recouvrement `total` avec Q-07 ; entrées présentées
+    comme points de décision (devenir `question`) ; énoncé non disjonctif ; part écrite (`peer remove`) et redémarrages
+    de gateway cités.}
+- {id: P2-9, decision: fait, entries: IMP-26, note: 'Clause universelle du §4.3 (l. 633-635) citée ; énoncé réduit
+    à la liste de reseed (l. 683-684). Précisé après réouverture du texte : la résistance à la prédiction (l. 685-686)
+    est générique (« pour une clé privée »), donc seul le reseed est énuméré ; recouvrement dit presque total avec
+    HYP-19, HYP-20 et CLE-04.'}
+- {id: P2-10, decision: partiel, entries: 'IMP-27, IMP-28', note: 'ADR-005 l. 118-120 et 490 rouverts et cités.
+    Contesté : ces passages sont du corps v4, que AUD-02 range `unclear` (A-V4-22, A-V4-92) et que les règles R2
+    et R3 interdisent de tenir pour en vigueur ; ils sont des indices, non des textes écrits du contrat v5. Suivi
+    : entrées reformulées en effectivité du composant tiers (TPM, DPAPI), arguments de nécessité rectifiés.'}
+- {id: P2-11, decision: fait, entries: 'IMP-07 (retirée), DIS-19', note: 'Règle et condition écrites (l. 1970-1976,
+    2004-2010) : entrée retirée et fusionnée à DIS-19 ; le résidu (keep-alive de 25 s suffisant pour initier) relève
+    de la mesure V1 (EXP-03, EXP-12).'}
+- {id: P2-12, decision: fait, entries: 'DIS-17, DIS-11, DIS-22, IMP-34, IMP-35', note: 'DIS-17 requalifiée (HYP-01
+    ne couvre que la liaison) ; entrées `quic` (IMP-34) et `tls` (IMP-35) ajoutées ; IMP-22 retirée (erreur d''horloge
+    écrite au §17.2 l. 2703-2704), DIS-11 harmonisée et DIS-22 ajoutée.'}
+- {id: P3-1, decision: fait, entries: 'IMP-11, IMP-06, IMP-12, IMP-23, §7', note: Liens HYP revus un à un (les 24
+    recouvrements) ; liens sans rapport retirés (liste au §7).}
+- {id: P3-2, decision: fait, entries: IMP-10, note: 'Statut `plausible`, vérifiable par modèle ; l''argument dit
+    que 17.1-03 tient par la signature (HYP-02).'}
+- {id: P3-3, decision: fait, entries: IMP-25, note: 'La part écrite (budget rendu par un handshake réussi, espacement
+    de 11 s) est séparée ; le scénario ne concerne que les reprises hors boucle automatique.'}
+- {id: P3-4, decision: fait, entries: IMP-05, note: Énoncé réduit à l'absence d'effet de bord d'une écriture backend
+    sur un autre pair ; invariant mémoire-backend retiré ; dépendance à IDE-02 retirée.}
+- {id: P3-5, decision: fait, entries: DIS-08, note: 'Contrat §18 l. 2769-2773 rouvert : les deux options et l''ordre
+    (vérifie, remplace atomiquement, synchronise le répertoire) y sont écrits ; `ROTATION-CERTIFICATS.md` ne les
+    mentionne pas. Motif corrigé en `written`.'}
+- {id: P3-6, decision: fait, entries: §5, note: Renvois d'AUD-04 repris sur `f8510f3d` (RN-15 à RN-19 et 8 points)
+    ; RN-19 traité (DIS-27).}
+- {id: P3-7, decision: fait, entries: '§7, IMP-03', note: Redondances du rendu supprimées ; IMP-03 ajoutée aux candidats
+    de `H-ETAT03`.}
+- {id: P3-8, decision: fait, entries: 'render_aud06.py, check_implicit.py', note: Générateur versionné ; le script
+    re-rend `AUD-06.md` et exige l'égalité octet pour octet ; lecture de Git pour AUD-04 supprimée au profit des
+    listes consignées dans le YAML avec le SHA d'origine.}
+- {id: M-1, decision: fait, entries: IMP-30, note: Écrivain unique du plan de données et de network.toml ; l. 1554-1559
+    et 2868-2869 rouvertes.}
+- {id: M-2, decision: fait, entries: IMP-31, note: 'Contrat de persistance du plancher (remplacement atomique, fsync
+    fichier et répertoire) ; la cause de rollback « la persistance du plancher échoue » est écrite (l. 1645), pas
+    la sémantique du remplacement.'}
+- {id: M-3, decision: fait, entries: IMP-32, note: 'Le démarrage écrase le PSK d''un pair déjà configuré ; l. 2122-2124
+    rouvertes : le texte dit « vidés au démarrage » sans dire que la resynchronisation remplace.'}
+- {id: M-4, decision: fait, entries: 'IMP-01, IMP-03', note: 'Fusionnée : fraîcheur de la référence (IMP-01 b) et
+    latence de publication (IMP-03 b).'}
+- {id: M-5, decision: fait, entries: IMP-33, note: 'Duplication d''état du DRBG hors fork ; l. 692-693 rouvertes
+    : seul le fork est traité.'}
+- {id: M-6, decision: fait, entries: 'IMP-34, IMP-35', note: 'Piles QUIC et TLS ; l. 551, 563-565, 784-785, 2224-2234
+    rouvertes ; DIS-17 requalifiée.'}
