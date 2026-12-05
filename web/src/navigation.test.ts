@@ -21,8 +21,6 @@ describe('console navigation', () => {
     for (const item of NAV_ITEMS) {
       expect(item.title.length, item.id).toBeGreaterThan(0)
       expect(item.description.length, item.id).toBeGreaterThan(0)
-      // Rail labels sit under a 56 px indicator and must not wrap.
-      expect(item.label.length, item.id).toBeLessThanOrEqual(18)
     }
   })
 

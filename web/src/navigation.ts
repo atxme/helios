@@ -13,7 +13,7 @@ export type NavId = 'overview' | 'peers' | 'pq' | 'pki' | 'network' | 'system'
 
 export interface NavItem {
   id: NavId
-  /** Under the icon in the rail, and the menu entry. */
+  /** The sidebar entry. */
   label: string
   /** The heading of the view. */
   title: string

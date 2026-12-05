@@ -45,9 +45,6 @@ export const GUTTER = 3
 /** Corner radius of a content card. */
 export const CARD_RADIUS = 12
 
-/** Width of the navigation rail, labels included. */
-export const RAIL_WIDTH = 92
-
 /** Width of the dark navigation sidebar. */
 export const SIDEBAR_WIDTH = 220
 

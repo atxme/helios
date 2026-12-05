@@ -9,20 +9,15 @@ import { Metric } from '../components/Metric'
 import { NetworkStats } from '../components/NetworkStats'
 import { SectionCard } from '../components/SectionCard'
 import { StateBanner } from '../components/StateBadge'
-import { TunnelControls } from '../components/TunnelControls'
 import { formatDuration } from '../format'
 import type { Status, TelemetrySample, TunnelState } from '../types'
 
 interface Props {
   status: Status | null
   currentState: TunnelState
-  error: string | null
   events: TimestampedEvent[]
   telemetry: TelemetrySample[]
   tunnelUpSince: Date | null
-  connect: () => Promise<void>
-  disconnect: () => Promise<void>
-  releaseCaptivePortal: () => Promise<void>
 }
 
 /**
@@ -48,13 +43,9 @@ function useUptime(since: Date | null): string | undefined {
 export function OverviewView({
   status,
   currentState,
-  error,
   events,
   telemetry,
   tunnelUpSince,
-  connect,
-  disconnect,
-  releaseCaptivePortal,
 }: Props) {
   const uptime = useUptime(tunnelUpSince)
   const staleAfter = status?.handshake_stale_after_seconds ?? 150
@@ -103,17 +94,6 @@ export function OverviewView({
       >
         <SectionCard title="Trafic WAN" icon={Activity} accent="state.connecting.main">
           <NetworkStats samples={telemetry} sparklineHeight={56} />
-        </SectionCard>
-
-        <SectionCard title="Commandes" icon={RadioTower}>
-          <TunnelControls
-            state={currentState}
-            daemonError={Boolean(error)}
-            captiveGateway={status?.captive_portal_gateway ?? null}
-            onConnect={connect}
-            onDisconnect={disconnect}
-            onReleaseCaptivePortal={releaseCaptivePortal}
-          />
         </SectionCard>
       </Box>
 

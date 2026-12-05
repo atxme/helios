@@ -1,6 +1,5 @@
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
-import Chip from '@mui/material/Chip'
 import Stack from '@mui/material/Stack'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
@@ -9,90 +8,104 @@ import { AlertCircle, Monitor, Moon, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { WsStatus } from '../hooks/useHelios'
 import { NAV_ITEMS, navItem } from '../navigation'
-import type { NavId } from '../navigation'
-import { EMPHASIZED, GUTTER, RAIL_WIDTH, SUN } from '../theme'
-import type { Status, TunnelState } from '../types'
+import type { NavId, NavItem } from '../navigation'
+import { EMPHASIZED, GUTTER, SIDEBAR_WIDTH, SUN } from '../theme'
+import type { Status } from '../types'
 import { HeliosMark } from './HeliosMark'
-import { StateChip } from './StateBadge'
 
 /**
- * The frame every view is seen through: navigation rail, header, content.
+ * The frame every view is seen through: a dark navigation sidebar, and beside
+ * it a header and the content, over the page wash.
  *
- * The rail is permanent rather than collapsible. Six sections never
- * change, and a drawer would trade a permanent 92 px for a permanent extra
- * click. Below `sm` it becomes a horizontal bar — that width happens when an
- * operator opens the console on a cramped laptop screen, not because Helios is
- * mobile-first.
+ * The sidebar is permanent: six sections never change, and a drawer would
+ * trade a permanent 220 px for a permanent extra click. Its footer names the
+ * gateway the operator is looking at: host, version, trust domain.
  *
- * The header carries what stays true whichever view is open: the tunnel state,
- * whether the daemon is simulating, and whether the event stream is live. An
- * operator who navigated to Système does not stop needing to know the tunnel
- * just dropped.
+ * The header carries what stays true whichever view is open: whether the
+ * event stream is live, the theme choice, and the controls of the tunnel.
  */
 
 const WS_INDICATOR: Record<WsStatus, { color: string; label: string; hint: string }> = {
   connected: {
     color: 'state.up.main',
-    label: 'En direct',
+    label: 'WebSocket connecté',
     hint: 'Le flux d’événements est ouvert : l’affichage suit le démon.',
   },
   connecting: {
     color: 'state.connecting.main',
-    label: 'Connexion',
+    label: 'WebSocket : connexion',
     hint: 'Ouverture du flux d’événements.',
   },
   disconnected: {
-    // Never "hors ligne": that is what a *tunnel* is, and the state chip sits
-    // right next to this one. Two different facts cannot share a word in the
-    // same header.
     color: 'state.failed.main',
-    label: 'Flux coupé',
+    label: 'WebSocket coupé',
     hint: 'Flux fermé : l’affichage peut être périmé. Une reconnexion est tentée automatiquement.',
   },
 }
 
-function RailItem({
+/** The trust domain identifier, shortened to its ends: the middle is noise at a glance. */
+function shortenDomainId(id: string): string {
+  return id.length > 12 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id
+}
+
+function NavEntry({
   item,
   active,
+  warnings,
   onSelect,
 }: {
-  item: (typeof NAV_ITEMS)[number]
+  item: NavItem
   active: boolean
+  warnings: number
   onSelect: () => void
 }) {
-  const { icon: Icon } = item
   return (
     <ButtonBase
       onClick={onSelect}
       aria-current={active ? 'page' : undefined}
       sx={{
         width: '100%',
-        flexDirection: 'column',
-        gap: 0.5,
+        justifyContent: 'flex-start',
+        gap: 1,
+        px: 1.5,
         py: 1,
-        borderRadius: '10px',
-        color: active ? 'primary.main' : 'text.secondary',
-        bgcolor: active ? 'primary.container' : 'transparent',
+        borderRadius: '8px',
+        // The accent bar is always reserved, so selecting a section does not shift its label.
+        borderLeft: '3px solid',
+        borderLeftColor: active ? 'nav.accent' : 'transparent',
+        color: active ? 'nav.textActive' : 'nav.text',
+        bgcolor: active ? 'nav.active' : 'transparent',
+        fontWeight: active ? 600 : 500,
         transition: `background-color 200ms ${EMPHASIZED}, color 200ms ${EMPHASIZED}`,
-        '&:hover': {
-          bgcolor: active ? 'primary.container' : 'surfaceContainer.high',
-          color: active ? 'primary.main' : 'text.primary',
-        },
-        '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+        '&:hover': { bgcolor: 'nav.hover', color: 'nav.textActive' },
+        '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'nav.accent', outlineOffset: -2 },
       }}
     >
-      <Icon size={20} strokeWidth={active ? 2.2 : 1.8} />
-      <Typography
-        sx={{
-          fontSize: '0.6875rem',
-          fontWeight: active ? 650 : 500,
-          lineHeight: 1.2,
-          color: 'inherit',
-        }}
-      >
+      <Typography component="span" sx={{ flex: 1, minWidth: 0, fontSize: '0.8125rem', textAlign: 'left', color: 'inherit', fontWeight: 'inherit' }}>
         {item.label}
       </Typography>
+      {warnings > 0 && (
+        <Typography component="span" sx={{ fontSize: '0.6875rem', fontWeight: 600, color: 'state.captivePortal.main' }}>
+          {warnings}
+        </Typography>
+      )}
     </ButtonBase>
+  )
+}
+
+function FooterRow({ label, value }: { label: string; value: string }) {
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 1, alignItems: 'baseline' }}>
+      <Box component="dt" sx={{ m: 0 }}>
+        {label}
+      </Box>
+      <Box
+        component="dd"
+        sx={{ m: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'nav.textActive' }}
+      >
+        {value}
+      </Box>
+    </Box>
   )
 }
 
@@ -102,7 +115,7 @@ function ColorSchemeToggle() {
 
   // Before mount MUI has not resolved the stored preference; guessing an icon
   // here would flip it on hydration.
-  if (!mode) return <Box sx={{ height: 34 }} />
+  if (!mode) return <Box sx={{ width: 34, height: 34 }} />
 
   const next = mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system'
   const LABEL = {
@@ -137,11 +150,15 @@ interface Props {
   nav: NavId
   onNav: (id: NavId) => void
   status: Status | null
-  currentState: TunnelState
-  error: string | null
   wsStatus: WsStatus
-  /** Controls belonging to the open view, shown next to its heading. */
-  actions?: ReactNode
+  /** Open warnings per section, shown as a counter beside its entry. */
+  warnings: Partial<Record<NavId, number>>
+  /** The trust domain identifier, `null` when not known. */
+  domainId: string | null
+  /** A daemon error, shown above the view until it clears. */
+  error?: string | null
+  /** Controls belonging to the whole gateway, shown in the header. */
+  headerActions?: ReactNode
 }
 
 export function AppShell({
@@ -149,117 +166,93 @@ export function AppShell({
   nav,
   onNav,
   status,
-  currentState,
-  error,
   wsStatus,
-  actions,
+  warnings,
+  domainId,
+  error,
+  headerActions,
 }: Props) {
   const current = navItem(nav)
   const ws = WS_INDICATOR[wsStatus]
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: { xs: 'column', sm: 'row' },
-        height: '100%',
-        bgcolor: 'background.default',
-      }}
-    >
+    <Box sx={{ display: 'flex', height: '100%', bgcolor: 'background.default' }}>
       <Box
         component="nav"
         aria-label="Sections de la console"
         sx={{
-          display: 'flex',
+          width: SIDEBAR_WIDTH,
           flexShrink: 0,
-          bgcolor: 'surfaceContainer.lowest',
-          borderColor: 'divider',
-          flexDirection: { xs: 'row', sm: 'column' },
-          width: { xs: '100%', sm: RAIL_WIDTH },
-          borderRight: { xs: 0, sm: '1px solid' },
-          borderBottom: { xs: '1px solid', sm: 0 },
-          alignItems: 'center',
-          gap: 0.75,
-          px: 1.25,
-          py: { xs: 1, sm: 2 },
-          overflowX: { xs: 'auto', sm: 'visible' },
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 0.25,
+          px: 1.5,
+          py: 2.5,
+          bgcolor: 'nav.background',
+          color: 'nav.text',
         }}
       >
-        <Box
-          sx={{
-            display: { xs: 'none', sm: 'flex' },
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 0.75,
-            mb: 2,
-          }}
-        >
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', px: 1.25, pb: 2.5, color: 'nav.textActive' }}>
           {/* The sun is spent here, and nowhere else in the interface. */}
           <Box sx={{ color: SUN, display: 'flex' }}>
-            <HeliosMark size={30} title="Helios" />
+            <HeliosMark size={22} title="Helios" />
           </Box>
-          <Typography
-            variant="overline"
-            sx={{ color: 'text.secondary', fontSize: '0.625rem', lineHeight: 1 }}
-          >
-            Helios
-          </Typography>
-        </Box>
+          <Typography sx={{ fontWeight: 700, fontSize: '1.125rem', color: 'inherit' }}>Helios</Typography>
+        </Stack>
 
         {NAV_ITEMS.map(item => (
-          <Box key={item.id} sx={{ width: { xs: 76, sm: '100%' }, flexShrink: 0 }}>
-            <RailItem item={item} active={item.id === nav} onSelect={() => onNav(item.id)} />
-          </Box>
+          <NavEntry
+            key={item.id}
+            item={item}
+            active={item.id === nav}
+            warnings={warnings[item.id] ?? 0}
+            onSelect={() => onNav(item.id)}
+          />
         ))}
 
-        <Stack
-          spacing={1}
-          sx={{ display: { xs: 'none', sm: 'flex' }, mt: 'auto', pt: 2, alignItems: 'center' }}
+        <Box
+          component="dl"
+          sx={{
+            mt: 'auto',
+            mx: 0,
+            mb: 0,
+            pt: 1.5,
+            px: 1.25,
+            borderTop: '1px solid',
+            borderColor: 'nav.divider',
+            color: 'nav.footer',
+            fontFamily: 'monospace',
+            fontSize: '0.75rem',
+            lineHeight: 1.9,
+          }}
         >
-          <ColorSchemeToggle />
-          {status && (
-            <Typography
-              variant="caption"
-              sx={{ color: 'text.disabled', fontFamily: 'monospace', fontSize: '0.6875rem' }}
-            >
-              v{status.version}
-            </Typography>
-          )}
-        </Stack>
+          <FooterRow label="Hôte" value={window.location.hostname} />
+          <FooterRow label="Version" value={status?.version ?? '—'} />
+          <FooterRow label="Domaine" value={domainId ? shortenDomainId(domainId) : '—'} />
+        </Box>
       </Box>
 
-      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <Box
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          background: 'var(--mui-palette-pageWash)',
+        }}
+      >
         <Stack
           component="header"
           direction="row"
           spacing={2}
-          sx={{
-            alignItems: 'center',
-            px: GUTTER,
-            pt: GUTTER,
-            pb: 2.5,
-            flexWrap: 'wrap',
-            rowGap: 1.5,
-          }}
+          sx={{ alignItems: 'center', px: GUTTER, pt: GUTTER, pb: 2.5, flexWrap: 'wrap', rowGap: 1.5 }}
         >
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="h3">{current.title}</Typography>
-            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
-              {current.description}
-            </Typography>
-          </Box>
+          <Typography variant="h3" sx={{ flex: 1, minWidth: 0 }}>
+            {current.label}
+          </Typography>
 
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
-            {actions}
-            {status?.dry_run && (
-              <Tooltip title="Les backends noyau ne sont pas utilisés : les commandes sont journalisées, pas appliquées.">
-                <Chip
-                  size="small"
-                  label="Simulation"
-                  sx={{ bgcolor: 'warning.container', color: 'warning.onContainer' }}
-                />
-              </Tooltip>
-            )}
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
             <Tooltip title={ws.hint}>
               <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', px: 0.5 }}>
                 <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: ws.color }} />
@@ -268,7 +261,8 @@ export function AppShell({
                 </Typography>
               </Stack>
             </Tooltip>
-            <StateChip state={currentState} />
+            <ColorSchemeToggle />
+            {headerActions}
           </Stack>
         </Stack>
 

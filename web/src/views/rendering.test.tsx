@@ -134,13 +134,9 @@ describe('Overview', () => {
       <OverviewView
         status={STATUS}
         currentState="up"
-        error={null}
         events={[{ type: 'log', level: 'info', message: 'démarrage', ts: '09:00:00' }]}
         telemetry={SAMPLES}
         tunnelUpSince={new Date(Date.now() - 65_000)}
-        connect={noop}
-        disconnect={noop}
-        releaseCaptivePortal={noop}
       />,
     )
 
@@ -157,13 +153,9 @@ describe('Overview', () => {
         <OverviewView
           status={null}
           currentState="down"
-          error={null}
           events={[]}
           telemetry={[]}
           tunnelUpSince={null}
-          connect={noop}
-          disconnect={noop}
-          releaseCaptivePortal={noop}
         />,
       ),
     ).not.toThrow()

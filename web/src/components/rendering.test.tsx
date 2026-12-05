@@ -36,6 +36,19 @@ const STATUS: Status = {
   ipv6: 'not_configured',
 }
 
+const LONG_DOMAIN = 'abcd' + 'x'.repeat(24) + 'wxyz'
+
+/** The sidebar entry of a destination, found by its label. */
+function entry(label: string): HTMLElement {
+  // Scoped to the sidebar: the heading of the open view repeats the label.
+  return within(screen.getByRole('navigation')).getByText(label).closest('button') as HTMLElement
+}
+
+/** The value paired with a footer label such as « Version ». */
+function footerValue(label: string): string | null {
+  return screen.getByText(label).nextElementSibling?.textContent ?? null
+}
+
 describe('custom design tokens', () => {
   /**
    * The interface paints almost every surface with tokens MUI does not ship —
@@ -76,17 +89,15 @@ describe('AppShell', () => {
         nav="pki"
         onNav={vi.fn()}
         status={STATUS}
-        currentState="up"
-        error={null}
         wsStatus="connected"
+        warnings={{}}
+        domainId={null}
       >
         <div />
       </AppShell>,
     )
 
-    const item = navItem('pki')
-    expect(screen.getByRole('heading', { name: item.title })).toBeTruthy()
-    expect(screen.getByText(item.description)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: navItem('pki').label })).toBeTruthy()
   })
 
   it('offers every destination and reports the one that was chosen', () => {
@@ -96,42 +107,204 @@ describe('AppShell', () => {
         nav="overview"
         onNav={onNav}
         status={STATUS}
-        currentState="up"
-        error={null}
         wsStatus="connected"
+        warnings={{}}
+        domainId={null}
       >
         <div />
       </AppShell>,
     )
 
-    // Scoped to the rail: a destination label may legitimately repeat as the
+    // Scoped to the sidebar: a destination label may legitimately repeat as the
     // heading of the view it opens.
-    const rail = within(screen.getByRole('navigation'))
-    for (const item of NAV_ITEMS) {
-      expect(rail.getByText(item.label), item.id).toBeTruthy()
-    }
+    const sidebar = within(screen.getByRole('navigation'))
+    const labels = sidebar.getAllByRole('button').map(button => button.textContent)
+    expect(labels).toEqual(NAV_ITEMS.map(item => item.label))
 
-    fireEvent.click(rail.getByText(navItem('peers').label))
+    fireEvent.click(sidebar.getByText(navItem('peers').label))
     expect(onNav).toHaveBeenCalledWith('peers')
   })
 
-  it('keeps the tunnel state visible from every view', () => {
+  it('marks the open destination as the current page', () => {
     mount(
       <AppShell
-        nav="system"
+        nav="peers"
         onNav={vi.fn()}
         status={STATUS}
-        currentState="failed"
-        error={null}
         wsStatus="connected"
+        warnings={{}}
+        domainId={null}
       >
         <div />
       </AppShell>,
     )
 
-    // An operator who navigated away from the dashboard must still be told
-    // the tunnel dropped.
-    expect(screen.getByText('Échec')).toBeTruthy()
+    expect(entry(navItem('peers').label).getAttribute('aria-current')).toBe('page')
+    expect(entry(navItem('overview').label).hasAttribute('aria-current')).toBe(false)
+  })
+
+  it('counts the warnings of a section beside its entry, and only those', () => {
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{ pki: 1 }}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+
+    expect(within(entry(navItem('pki').label)).getByText('1')).toBeTruthy()
+    expect(within(entry(navItem('peers').label)).queryByText(/\d/)).toBeNull()
+  })
+
+  it('shows the domain identifier shortened to its ends', () => {
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId={LONG_DOMAIN}
+      >
+        <div />
+      </AppShell>,
+    )
+
+    expect(footerValue('Domaine')).toBe('abcd…wxyz')
+  })
+
+  it('shows a short domain identifier unchanged and a missing one as a dash', () => {
+    const { unmount } = mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId="short-id"
+      >
+        <div />
+      </AppShell>,
+    )
+    expect(footerValue('Domaine')).toBe('short-id')
+    unmount()
+
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+    expect(footerValue('Domaine')).toBe('—')
+  })
+
+  it('shows the version, or a dash while the status is unknown', () => {
+    const { unmount } = mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={null}
+        wsStatus="connecting"
+        warnings={{}}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+    expect(footerValue('Version')).toBe('—')
+    unmount()
+
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connecting"
+        warnings={{}}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+    expect(footerValue('Version')).toBe('0.1.0')
+  })
+
+  it('places the caller’s header actions beside the event stream indicator', () => {
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId={null}
+        headerActions={<button type="button">Monter l’interface</button>}
+      >
+        <div />
+      </AppShell>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Monter l’interface' })).toBeTruthy()
+  })
+
+  it('reports the event stream in words for each of its states', () => {
+    const { unmount } = mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="disconnected"
+        warnings={{}}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+    expect(screen.getByText('WebSocket coupé')).toBeTruthy()
+    unmount()
+
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId={null}
+      >
+        <div />
+      </AppShell>,
+    )
+    expect(screen.getByText('WebSocket connecté')).toBeTruthy()
+  })
+
+  it('keeps a daemon error readable above the view', () => {
+    mount(
+      <AppShell
+        nav="overview"
+        onNav={vi.fn()}
+        status={STATUS}
+        wsStatus="disconnected"
+        warnings={{}}
+        domainId={null}
+        error="orchestrateur injoignable"
+      >
+        <div />
+      </AppShell>,
+    )
+
+    expect(screen.getByRole('alert').textContent).toContain('orchestrateur injoignable')
   })
 
   it('cycles the color scheme and keeps the current one nameable', () => {
@@ -144,9 +317,9 @@ describe('AppShell', () => {
           nav="overview"
           onNav={vi.fn()}
           status={STATUS}
-          currentState="up"
-          error={null}
           wsStatus="connected"
+          warnings={{}}
+          domainId={null}
         >
           <div />
         </AppShell>
@@ -160,25 +333,29 @@ describe('AppShell', () => {
     expect(screen.getByLabelText('Thème sombre')).toBeTruthy()
   })
 
-  it('announces a simulating daemon and a dead event stream', () => {
-    mount(
+  it('paints the content column with the page wash token', () => {
+    const { container } = mount(
       <AppShell
         nav="overview"
         onNav={vi.fn()}
-        status={{ ...STATUS, dry_run: true }}
-        currentState="down"
-        error="orchestrateur injoignable"
-        wsStatus="disconnected"
+        status={STATUS}
+        wsStatus="connected"
+        warnings={{}}
+        domainId={null}
       >
         <div />
       </AppShell>,
     )
 
-    expect(screen.getByText('Simulation')).toBeTruthy()
-    // Distinct from the tunnel's own "Hors ligne", which sits beside it.
-    expect(screen.getByText('Flux coupé')).toBeTruthy()
-    expect(screen.getByText('Hors ligne')).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('orchestrateur injoignable')
+    const header = container.querySelector('header')!
+    const column = header.parentElement!
+    const emotionClass = Array.from(column.classList).find(name => name.startsWith('css-'))
+    const stylesheet = Array.from(document.querySelectorAll('style'))
+      .map(node => node.textContent)
+      .join('\n')
+    const rule = stylesheet.split('}').find(block => emotionClass && block.includes(emotionClass))
+
+    expect(rule).toContain('var(--mui-palette-pageWash)')
   })
 })
 
