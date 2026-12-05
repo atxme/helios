@@ -36,6 +36,14 @@ class FakeWebSocket {
     this.readyState = FakeWebSocket.CLOSED
     this.onclose?.()
   }
+
+  receive(event: object) {
+    this.onmessage?.({ data: JSON.stringify(event) } as MessageEvent)
+  }
+}
+
+function telemetryEvent(index: number) {
+  return { type: 'telemetry', iface: 'wg0', rx_bps: index, tx_bps: 0, rx_pps: 0, tx_pps: 0 }
 }
 
 const sockets: FakeWebSocket[] = []
@@ -53,7 +61,7 @@ vi.mock('../api', () => ({
   tunnelStop: vi.fn(),
 }))
 
-const { useHelios } = await import('./useHelios')
+const { MAX_TELEMETRY, useHelios } = await import('./useHelios')
 
 describe('useHelios WebSocket reconnection', () => {
   beforeEach(() => {
@@ -129,5 +137,55 @@ describe('useHelios WebSocket reconnection', () => {
     await act(() => vi.advanceTimersByTimeAsync(60_000))
     expect(sockets).toHaveLength(2)
     expect(second.result.current.wsStatus).toBe('connected')
+  })
+})
+
+describe('useHelios telemetry batching', () => {
+  beforeEach(() => {
+    sockets.length = 0
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout'] })
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+  })
+
+  it('keeps an hour of samples and merges each frame of arrivals once', async () => {
+    const { result } = renderHook(() => useHelios())
+    act(() => sockets[0].open())
+
+    act(() => {
+      for (let index = 0; index < 4000; index++) sockets[0].receive(telemetryEvent(index))
+    })
+    act(() => vi.advanceTimersToNextFrame())
+
+    expect(MAX_TELEMETRY).toBe(3600)
+    expect(result.current.telemetry).toHaveLength(3600)
+    expect(result.current.telemetry.at(-1)?.rx_bps).toBe(3999)
+    expect(result.current.telemetry[0].rx_bps).toBe(400)
+  })
+
+  it('buffers telemetry while hidden and flushes it when visible again', async () => {
+    const { result } = renderHook(() => useHelios())
+    act(() => sockets[0].open())
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      for (let index = 0; index < 10; index++) sockets[0].receive(telemetryEvent(index))
+    })
+    act(() => vi.advanceTimersToNextFrame())
+    expect(result.current.telemetry).toHaveLength(0)
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    act(() => vi.advanceTimersToNextFrame())
+
+    expect(result.current.telemetry).toHaveLength(10)
+    expect(result.current.telemetry.map(sample => sample.rx_bps)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
   })
 })
