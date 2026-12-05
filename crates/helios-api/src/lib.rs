@@ -5,6 +5,7 @@
 //! ```text
 //! browser ──GET /──────────────────► static React files (embedded or 503)
 //! browser ──GET /api/status────────► JSON current state
+//! browser ──GET /api/throughput───► bytes per minute, last 24 h
 //! browser ──GET /api/trust─────────► publisher trust anchor (ADR-002)
 //! browser ──GET /api/network───────► JSON current network config
 //! browser ──POST /api/network──────► hot-reloads the network config (JSON)
@@ -28,6 +29,7 @@ pub mod provision;
 mod routes;
 pub mod speedtest;
 pub mod supervision;
+pub mod throughput;
 pub mod update;
 pub mod ws;
 
@@ -73,6 +75,10 @@ pub struct ConsoleFeeds {
     /// `None` until the first bring-up has probed the MTU. The last
     /// measurement stays until another one replaces it.
     pub mtu: Arc<RwLock<Option<MtuObservation>>>,
+    /// Per-minute byte counts of the primary uplink, written by the telemetry
+    /// loop and read by `/api/throughput`. Written once a second, so it is
+    /// only locked for the duration of one `record` call.
+    pub throughput: Arc<RwLock<throughput::ThroughputHistory>>,
 }
 
 /// State shared across all Axum handlers.
@@ -545,6 +551,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/certificates", get(certificates::domain))
         .route("/api/firewall/rules", get(routes::firewall_rules_get))
         .route("/api/supervision", get(supervision::supervision))
+        .route("/api/throughput", get(throughput::throughput))
         .merge(admin)
         .merge(authenticated_peer)
         .fallback(embed::static_handler)

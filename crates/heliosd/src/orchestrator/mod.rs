@@ -227,7 +227,7 @@ pub async fn run(
             .primary_wan_iface()
             .unwrap_or_default()
             .to_string();
-        spawn_telemetry_loop(wan, event_tx.clone());
+        spawn_telemetry_loop(wan, event_tx.clone(), Arc::clone(&feeds.throughput));
     }
 
     // 5. Admissions made on the console: `heliosd peer add` runs in another
