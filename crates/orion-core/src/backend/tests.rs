@@ -1495,3 +1495,21 @@ fn only_a_failure_before_the_confirmation_claims_the_gateway_kept_its_slot() {
     assert!(said.contains("a pu valider"), "{said}");
     assert!(format!("{after:#}").contains("commit lost"));
 }
+
+/// AUD-08 D-35: §12.3 has Orion measure the lifetime from its own pose. The
+/// clock started when the receipt was created, after the commit, up to the
+/// confirmation delay later. A receipt now carries the pose it was given.
+#[test]
+fn a_receipt_counts_its_lifetime_from_the_pose() {
+    let mut pose = Pose::now();
+    pose.wall -= Duration::from_secs(aether::key_negotiation::psk_renewal_after_secs());
+    let mut receipt = InstalledNegotiation::posed([7; 16], profile(), profile(), Some(0), pose);
+    assert_eq!(
+        receipt.clock.due(
+            std::time::Instant::now(),
+            std::time::SystemTime::now(),
+            Some(0)
+        ),
+        Some(RenewalTrigger::Lifetime)
+    );
+}

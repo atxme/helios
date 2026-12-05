@@ -142,6 +142,7 @@ pub(super) async fn renew_slot(
         .rekey_peer(&renewed, sink)
         .await
         .context("re-registering the peer with the renewed PSK")?;
+    let pose = Pose::now();
     if !wait_for_new_handshake(backend, reference, timeout).await {
         anyhow::bail!(
             "no WireGuard handshake with the renewed PSK within {} s",
@@ -150,11 +151,12 @@ pub(super) async fn renew_slot(
     }
     restore.disarm();
     let confirmed = pending.confirm().await.context("confirming the renewal");
-    let receipt = InstalledNegotiation::new(
+    let receipt = InstalledNegotiation::posed(
         transaction_id,
         current.profile.duplicate(),
         renewed,
         backend.transfer_bytes().await,
+        pose,
     );
     Ok(match confirmed {
         Ok(()) => Renewed::Committed(receipt),

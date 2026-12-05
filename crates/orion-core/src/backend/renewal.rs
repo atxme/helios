@@ -29,7 +29,8 @@ impl RenewalTrigger {
     }
 }
 
-/// Age and transfer of the PSK in place, measured from its commit.
+/// Age of the PSK in place, measured from its pose on the data plane, and
+/// its transfer, measured from its commit (§12.3).
 #[derive(Debug, Clone)]
 pub struct RenewalClock {
     committed_at: Instant,
