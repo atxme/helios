@@ -252,6 +252,35 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaises(version.VersionError):
             version.bump("HEAD~1", self.metadata)
 
+    def write_fuzz_lock(self):
+        """The fuzz crate sits outside the workspace: its lockfile lists members too."""
+        target = self.root / "fuzz" / "Cargo.lock"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            '[[package]]\nname = "aether"\nversion = "2.27.1"\n\n'
+            '[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+            'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+        )
+        return target
+
+    def test_apply_moves_the_fuzz_lockfile_with_the_workspace(self):
+        fuzz = self.write_fuzz_lock()
+        version.apply(self.root, self.fresh_metadata(), {"aether": "2.28.0"})
+        self.assertIn('name = "aether"\nversion = "2.28.0"', fuzz.read_text())
+        self.assertIn('name = "serde"\nversion = "1.0.0"\nsource', fuzz.read_text())
+        self.assertIn('name = "aether"\nversion = "2.28.0"', (self.root / "Cargo.lock").read_text())
+
+    def test_apply_does_without_a_fuzz_lockfile(self):
+        version.apply(self.root, self.fresh_metadata(), {"aether": "2.28.0"})
+        self.assertIn('name = "aether"\nversion = "2.28.0"', (self.root / "Cargo.lock").read_text())
+        self.assertFalse((self.root / "fuzz" / "Cargo.lock").exists())
+
+    def test_the_fuzz_lockfile_is_listed_only_when_it_exists(self):
+        levels = {"aether": version.MINOR}
+        self.assertNotIn("fuzz/Cargo.lock", version.version_files(self.fresh_metadata(), levels))
+        self.write_fuzz_lock()
+        self.assertIn("fuzz/Cargo.lock", version.version_files(self.fresh_metadata(), levels))
+
 
 if __name__ == "__main__":
     unittest.main()
