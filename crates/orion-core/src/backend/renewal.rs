@@ -10,6 +10,10 @@ use aether::key_negotiation::{
     psk_renewal_after_bytes, psk_renewal_after_secs, NEGOTIATED_PSK_BYTE_LIMIT,
     NEGOTIATED_PSK_LIFETIME_SECS,
 };
+use aether::mtu::quic_tunnel_mtu_floor;
+
+use crate::config::ClientProfile;
+use crate::key_negotiation::renewal_route;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenewalTrigger {
@@ -105,6 +109,41 @@ impl RenewalClock {
             (Some(total), Some(baseline))
                 if total >= baseline && total - baseline >= NEGOTIATED_PSK_BYTE_LIMIT
         )
+    }
+}
+
+/// The road a PSK renewal takes to the gateway.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenewalPath {
+    /// Over the tunnel, in QUIC, as before.
+    InTunnel,
+    /// A full renegotiation on the public port: the tunnel is too narrow to
+    /// carry the renewal's QUIC datagram, so the adapter stays mounted and
+    /// the tunnel is not used for the exchange.
+    PublicPort { tunnel_mtu: u32, required: u32 },
+}
+
+/// Chooses the renewal path from the tunnel MTU the backend retains.
+///
+/// Anything unknown keeps the renewal in the tunnel, as it was before this
+/// choice existed: an unreadable MTU, or a gateway address that cannot be
+/// routed, never sends the renewal down a path it was not checked for.
+#[cfg_attr(not(test), allow(dead_code))] // consumed by the renewal loop in the next change
+pub(crate) fn renewal_path(tunnel_mtu: Option<u32>, profile: &ClientProfile) -> RenewalPath {
+    let Some(tunnel_mtu) = tunnel_mtu else {
+        return RenewalPath::InTunnel;
+    };
+    let Ok(route) = renewal_route(profile) else {
+        return RenewalPath::InTunnel;
+    };
+    let required = quic_tunnel_mtu_floor(route.remote.ip());
+    if tunnel_mtu < required {
+        RenewalPath::PublicPort {
+            tunnel_mtu,
+            required,
+        }
+    } else {
+        RenewalPath::InTunnel
     }
 }
 
@@ -226,5 +265,100 @@ mod tests {
         let minutes: Vec<u64> = (1..=7).map(|n| retry_delay(n).as_secs() / 60).collect();
         assert_eq!(minutes, vec![1, 2, 4, 8, 15, 15, 15]);
         assert_eq!(retry_delay(u32::MAX), Duration::from_secs(15 * 60));
+    }
+
+    fn helios_profile(heliosd_url: Option<&str>, allowed_ips: &str) -> ClientProfile {
+        ClientProfile {
+            name: "helios".into(),
+            endpoint: "203.0.113.10:51820".into(),
+            heliosd_url: heliosd_url.map(str::to_owned),
+            allowed_ips: allowed_ips.into(),
+            address: Some("100.64.0.2/32".into()),
+            address_v6: Some("fd3c:91a2:7e04::2/128".into()),
+            key_negotiation: Some(crate::config::KeyNegotiationSettings {
+                mode: aether::key_negotiation::ProtectionMode::MlKem,
+                minimum_mode: aether::key_negotiation::ProtectionMode::MlKem,
+                endpoint: "203.0.113.10:51821".into(),
+                server_name: "gateway.example".into(),
+                gateway_ca_der: "Q0E=".into(),
+                gateway_pq_certificate: "Q0VSVA==".into(),
+                identity: "test".into(),
+                trust: None,
+            }),
+            ..ClientProfile::default()
+        }
+    }
+
+    fn ipv4_gateway() -> ClientProfile {
+        helios_profile(Some("http://100.64.0.1:8080"), "100.64.0.1/32")
+    }
+
+    fn ipv6_gateway() -> ClientProfile {
+        let mut profile = helios_profile(
+            Some("http://[fd3c:91a2:7e04::1]:8080"),
+            "fd3c:91a2:7e04::1/128",
+        );
+        profile.address = None;
+        profile
+    }
+
+    #[test]
+    fn renewal_path_keeps_the_tunnel_when_the_mtu_is_unknown() {
+        assert_eq!(renewal_path(None, &ipv4_gateway()), RenewalPath::InTunnel);
+    }
+
+    #[test]
+    fn renewal_path_keeps_the_tunnel_at_the_ipv4_floor() {
+        for mtu in [1228, 1420] {
+            assert_eq!(
+                renewal_path(Some(mtu), &ipv4_gateway()),
+                RenewalPath::InTunnel,
+                "MTU {mtu}"
+            );
+        }
+    }
+
+    #[test]
+    fn renewal_path_leaves_through_the_public_port_below_the_ipv4_floor() {
+        assert_eq!(
+            renewal_path(Some(1227), &ipv4_gateway()),
+            RenewalPath::PublicPort {
+                tunnel_mtu: 1227,
+                required: 1228
+            }
+        );
+        assert_eq!(
+            renewal_path(Some(1200), &ipv4_gateway()),
+            RenewalPath::PublicPort {
+                tunnel_mtu: 1200,
+                required: 1228
+            }
+        );
+    }
+
+    #[test]
+    fn renewal_path_uses_the_ipv6_floor_for_an_ipv6_gateway() {
+        assert_eq!(
+            renewal_path(Some(1247), &ipv6_gateway()),
+            RenewalPath::PublicPort {
+                tunnel_mtu: 1247,
+                required: 1248
+            }
+        );
+        assert_eq!(
+            renewal_path(Some(1248), &ipv6_gateway()),
+            RenewalPath::InTunnel
+        );
+    }
+
+    #[test]
+    fn renewal_path_keeps_the_tunnel_without_a_routable_heliosd_url() {
+        let without_url = helios_profile(None, "100.64.0.1/32");
+        let by_name = helios_profile(Some("http://gateway.example:8080"), "100.64.0.1/32");
+        assert_eq!(
+            renewal_path(Some(1200), &without_url),
+            RenewalPath::InTunnel
+        );
+        assert_eq!(renewal_path(Some(1200), &by_name), RenewalPath::InTunnel);
     }
 }

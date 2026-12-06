@@ -116,6 +116,14 @@ fn sink() -> EventSink {
     Arc::new(|_| {})
 }
 
+#[test]
+fn the_dry_run_backend_reports_the_mtu_it_was_given() {
+    let backend = DryRunBackend::default();
+    assert_eq!(backend.tunnel_mtu(), None);
+    backend.set_tunnel_mtu(Some(1200));
+    assert_eq!(backend.tunnel_mtu(), Some(1200));
+}
+
 fn profile() -> ClientProfile {
     ClientProfile {
         name: "test".into(),

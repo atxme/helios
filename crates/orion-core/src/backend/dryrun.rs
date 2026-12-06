@@ -44,6 +44,8 @@ pub struct DryRunBackend {
     fail_rekey: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
+    /// The tunnel MTU the simulation reports, `None` until a test sets one.
+    tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
     /// came from, until `down` forgets it.
     gateway_dns: std::sync::Mutex<Option<(String, ClientDnsProposal)>>,
@@ -72,6 +74,7 @@ impl Default for DryRunBackend {
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
+            tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
             #[cfg(test)]
@@ -148,6 +151,14 @@ impl DryRunBackend {
     /// Makes every following `rekey_peer` fail (rollback tests).
     pub fn fail_rekeys(&self, fail: bool) {
         self.fail_rekey.store(fail, Ordering::SeqCst);
+    }
+
+    /// Sets the tunnel MTU the simulation reports (`None` = unknown).
+    pub fn set_tunnel_mtu(&self, mtu: Option<u32>) {
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = mtu;
     }
 
     /// Forces the transfer counter (`None` = unreadable).
@@ -385,6 +396,13 @@ impl VpnBackend for DryRunBackend {
 
     fn adapter_is_up(&self) -> bool {
         self.adapter_up.load(Ordering::SeqCst)
+    }
+
+    fn tunnel_mtu(&self) -> Option<u32> {
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn kind(&self) -> &'static str {

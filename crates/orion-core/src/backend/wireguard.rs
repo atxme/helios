@@ -121,6 +121,9 @@ pub struct WireGuardBackend {
     gateway_dns: Mutex<Option<(String, ClientDnsProposal)>>,
     /// The decision last applied to the adapter's resolvers, until `down`.
     dns_applied: Mutex<Option<DnsDecision>>,
+    /// The MTU the last `up` passed to the interface, `None` when the link's
+    /// MTU could not be read. Kept for the renewal path choice.
+    tunnel_mtu: Mutex<Option<u32>>,
 }
 
 impl WireGuardBackend {
@@ -139,6 +142,7 @@ impl WireGuardBackend {
             peer_key: Mutex::new(None),
             gateway_dns: Mutex::new(None),
             dns_applied: Mutex::new(None),
+            tunnel_mtu: Mutex::new(None),
         })
     }
 
@@ -964,19 +968,25 @@ impl VpnBackend for WireGuardBackend {
         let peer = Self::build_peer(profile)?;
         *self.peer_key() = Some(peer.public_key.clone());
 
+        // WireGuard's default (1420) assumes a 1500 transport. Below
+        // that threshold, encrypted packets exceed the link's MTU and
+        // are silently dropped: the handshake and short requests get
+        // through, only large ones disappear. A client interface only
+        // carries one peer, so its MTU can hug the real path.
+        let tunnel_mtu = crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
+            .map(aether::mtu::tunnel_mtu);
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tunnel_mtu;
+
         let config = InterfaceConfiguration {
             name: self.ifname.clone(),
             prvkey: profile.private_key.expose().to_owned(),
             addresses: addresses.clone(),
             port: CLIENT_LISTEN_PORT as u32 as u16,
             peers: vec![peer.clone()],
-            // WireGuard's default (1420) assumes a 1500 transport. Below
-            // that threshold, encrypted packets exceed the link's MTU and
-            // are silently dropped: the handshake and short requests get
-            // through, only large ones disappear. A client interface only
-            // carries one peer, so its MTU can hug the real path.
-            mtu: crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
-                .map(aether::mtu::tunnel_mtu),
+            mtu: tunnel_mtu,
             fwmark: None,
         };
 
@@ -1224,6 +1234,13 @@ impl VpnBackend for WireGuardBackend {
 
     fn adapter_is_up(&self) -> bool {
         self.adapter_up.load(Ordering::SeqCst)
+    }
+
+    fn tunnel_mtu(&self) -> Option<u32> {
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn kind(&self) -> &'static str {
