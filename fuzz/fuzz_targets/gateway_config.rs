@@ -1,7 +1,7 @@
 #![no_main]
 
 use aether::{key_negotiation::ProtectionMode, NetworkConfig, SecretString, TunnelState, WgPeer};
-use helios_firewall::ruleset;
+use helios_firewall::ruleset::{self, ChainKind, Match, Verdict};
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     exercise(structured_config(data));
@@ -109,6 +109,13 @@ fn exercise(config: NetworkConfig) {
         }
         if state != TunnelState::Up {
             assert!(rules.masquerade_out.is_empty());
+            let tunnel = Match::InIface(policy.wg_iface.clone());
+            assert!(
+                !rules
+                    .chain(ChainKind::Forward)
+                    .any(|rule| rule.matches.contains(&tunnel) && rule.verdict == Verdict::Accept),
+                "forwarding from the tunnel interface opened in state {state:?}"
+            );
         }
         for rule in rules.rules {
             let _ = rule.to_string();
