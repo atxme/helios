@@ -868,9 +868,20 @@ impl VpnController {
     ///
     /// **The adapter stays mounted.** This is the kill-switch: nothing on this
     /// path disconnects or calls `down()`. The renegotiation is a connection to
-    /// the same profile, which keeps the current receipt until a replacement
-    /// commits, and it leaves the adapter as it was if it fails. The failed
-    /// attempt is counted and backed off like any other renewal failure.
+    /// the same profile run in its own task, which keeps the current receipt
+    /// until a replacement commits. It counts as a renewal in flight (same
+    /// flag and announcement as an in-tunnel one), so neither a click nor the
+    /// next tick starts a second one over it. The failed attempt is counted
+    /// and backed off like any other renewal failure.
+    ///
+    /// The candidate PSK is installed before it is proven. If the attempts
+    /// fail before the confirmation was sent, the gateway rolls back to its old
+    /// slot, so the previous data plane is put back — the way `RestorePrevious`
+    /// does for an in-tunnel renewal, surviving cancellation and skipped once a
+    /// connection or a disconnection took the data plane over. After the
+    /// confirmation the gateway may have committed, so the candidate stays.
+    ///
+    /// Says whether it started; `false` means a renewal is already in flight.
     /// Design: docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md.
     async fn renegotiate_on_narrow_link(
         &self,
@@ -878,16 +889,27 @@ impl VpnController {
         tunnel_mtu: u32,
         required: u32,
         user_sink: EventSink,
-    ) {
-        let profile = {
+    ) -> bool {
+        if self.renewing.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        let mut flag = ClearOnDrop {
+            flag: Arc::clone(&self.renewing),
+            announce: None,
+        };
+        let identities = self.key_negotiation_identities.clone();
+        let (profile, previous) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed.as_mut() else {
-                return;
+                return false;
             };
             receipt.defer_next_attempt(std::time::Instant::now());
-            receipt.profile.duplicate()
+            (receipt.profile.duplicate(), receipt.data_plane.duplicate())
         };
-        user_sink(ClientEvent::log(
+        let sink = self.wrap_sink(user_sink);
+        sink(ClientEvent::Renewal { in_flight: true });
+        flag.announce = Some(Arc::clone(&sink));
+        sink(ClientEvent::log(
             "info",
             format!(
                 "renouvellement de la clé post-quantique ({}) par le port public : la MTU du \
@@ -896,7 +918,40 @@ impl VpnController {
                 trigger.describe()
             ),
         ));
-        self.connect(profile, user_sink).await;
+        sink(ClientEvent::state(TunnelState::Connecting));
+        let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let backend = Arc::clone(&self.backend);
+        let installed = Arc::clone(&self.installed);
+        let link_lost = Arc::clone(&self.link_lost);
+        let handle = tokio::spawn(async move {
+            let _flag = flag;
+            let confirmation_sent = Arc::new(AtomicBool::new(false));
+            let outcome = restoring_on_failure(
+                &backend,
+                previous,
+                &sink,
+                owner,
+                Arc::clone(&confirmation_sent),
+                negotiate_and_mount(
+                    &backend,
+                    &profile,
+                    &sink,
+                    identities.as_deref(),
+                    &installed,
+                    &link_lost,
+                    &confirmation_sent,
+                ),
+            )
+            .await;
+            if let Err(error) = outcome {
+                sink(ClientEvent::state(TunnelState::Failed));
+                sink(ClientEvent::Error {
+                    message: format!("key negotiation failed: {error}"),
+                });
+            }
+        });
+        *self.renewal_task.lock().await = Some(handle);
+        true
     }
 
     /// Hands the gateway's DNS proposal to the backend, which applies it when
@@ -943,13 +998,19 @@ impl VpnController {
             required,
         }) = road
         {
-            self.renegotiate_on_narrow_link(
-                renewal::RenewalTrigger::Manual,
-                tunnel_mtu,
-                required,
-                user_sink,
-            )
-            .await;
+            if !self
+                .renegotiate_on_narrow_link(
+                    renewal::RenewalTrigger::Manual,
+                    tunnel_mtu,
+                    required,
+                    user_sink,
+                )
+                .await
+            {
+                anyhow::bail!(
+                    "un renouvellement est déjà en cours : attendre son issue, qui est annoncée dans le journal"
+                );
+            }
             return Ok(());
         }
         // Said, not swallowed: a click during the wait for the renewed

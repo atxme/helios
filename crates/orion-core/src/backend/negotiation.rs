@@ -98,6 +98,35 @@ pub(super) async fn connect_with_key_negotiation(
     installed: &Mutex<Option<InstalledNegotiation>>,
     link_lost: &Arc<AtomicBool>,
 ) -> anyhow::Result<()> {
+    negotiate_and_mount(
+        backend,
+        profile,
+        sink,
+        identities,
+        installed,
+        link_lost,
+        &AtomicBool::new(false),
+    )
+    .await
+}
+
+/// [`connect_with_key_negotiation`], reporting through `confirmation_sent`
+/// that an attempt reached the confirmation.
+///
+/// The flag is raised **before** the confirmation leaves, so a caller that
+/// cancels the future mid-way still reads it: from that point the gateway may
+/// have committed (§11.5) and putting a previous PSK back could only break a
+/// tunnel that works. The narrow-link renewal reads it to decide whether to
+/// restore the PSK it replaced.
+pub(super) async fn negotiate_and_mount(
+    backend: &Arc<dyn VpnBackend>,
+    profile: &ClientProfile,
+    sink: &EventSink,
+    identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
+    installed: &Mutex<Option<InstalledNegotiation>>,
+    link_lost: &Arc<AtomicBool>,
+    confirmation_sent: &AtomicBool,
+) -> anyhow::Result<()> {
     let identities = identities
         .context("the Orion shell did not provide a protected key-negotiation identity store")?;
 
@@ -207,6 +236,7 @@ pub(super) async fn connect_with_key_negotiation(
             negotiated,
             prepared_at,
             confirmation_timeout,
+            confirmation_sent,
         )
         .await
         {
@@ -449,6 +479,7 @@ async fn commit_negotiated_slot(
     negotiated: crate::key_negotiation::NegotiatedKey,
     prepared_at: tokio::time::Instant,
     confirmation_timeout: Duration,
+    confirmation_sent: &AtomicBool,
 ) -> anyhow::Result<([u8; 16], Pose)> {
     // The reference is read just before the pose. The gateway posed the
     // candidate before answering, so from here no handshake can complete with
@@ -483,6 +514,9 @@ async fn commit_negotiated_slot(
         ),
     ));
     let transaction_id = negotiated.transaction_id();
+    // Raised before the message leaves: a cancellation during the send must
+    // still read as "the gateway may have committed".
+    confirmation_sent.store(true, Ordering::SeqCst);
     negotiated.confirm().await.context(ConfirmationSent)?;
     Ok((transaction_id, pose))
 }

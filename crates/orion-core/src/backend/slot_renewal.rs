@@ -49,11 +49,16 @@ impl PendingRenewal for crate::key_negotiation::NegotiatedKey {
 /// Only while the renewal still owns the data plane: after a connection or a
 /// disconnection took it over, re-registering the previous peer would
 /// overwrite the newer tunnel with a PSK its gateway slot no longer holds.
-struct RestorePrevious {
+///
+/// The narrow-link renewal reuses it with a `confirmation_sent` flag: its
+/// proof is the negotiation's own confirmation rather than a handshake read
+/// here, so the guard stands down as soon as the flag is raised.
+pub(super) struct RestorePrevious {
     backend: Arc<dyn VpnBackend>,
     previous: Option<ClientProfile>,
     sink: EventSink,
     owner: DataPlaneOwner,
+    confirmation_sent: Option<Arc<AtomicBool>>,
 }
 
 impl RestorePrevious {
@@ -62,11 +67,50 @@ impl RestorePrevious {
     }
 }
 
+/// Runs a public-port renegotiation, putting `previous` back unless the
+/// negotiation succeeds or its confirmation was sent, however the future ends
+/// (an error return or a cancellation).
+///
+/// The candidate PSK is installed on the data plane before it is proven; if
+/// the attempts then fail the gateway rolls back to its old slot, and a client
+/// left on the candidate would stay dead with key life to spare.
+pub(super) async fn restoring_on_failure<F>(
+    backend: &Arc<dyn VpnBackend>,
+    previous: ClientProfile,
+    sink: &EventSink,
+    owner: DataPlaneOwner,
+    confirmation_sent: Arc<AtomicBool>,
+    negotiation: F,
+) -> anyhow::Result<()>
+where
+    F: std::future::Future<Output = anyhow::Result<()>>,
+{
+    let restore = RestorePrevious {
+        backend: Arc::clone(backend),
+        previous: Some(previous),
+        sink: Arc::clone(sink),
+        owner,
+        confirmation_sent: Some(confirmation_sent),
+    };
+    let outcome = negotiation.await;
+    if outcome.is_ok() {
+        restore.disarm();
+    }
+    outcome
+}
+
 impl Drop for RestorePrevious {
     fn drop(&mut self) {
         let Some(previous) = self.previous.take() else {
             return;
         };
+        if self
+            .confirmation_sent
+            .as_ref()
+            .is_some_and(|sent| sent.load(Ordering::SeqCst))
+        {
+            return;
+        }
         let backend = Arc::clone(&self.backend);
         let sink = Arc::clone(&self.sink);
         let owner = self.owner.clone();
@@ -137,6 +181,7 @@ pub(super) async fn renew_slot(
         previous: Some(current.data_plane.duplicate()),
         sink: Arc::clone(sink),
         owner,
+        confirmation_sent: None,
     };
     backend
         .rekey_peer(&renewed, sink)
