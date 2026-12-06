@@ -13,6 +13,18 @@ helios_budget_enter "$PWD"
 echo '==> Vérifications rapides communes'
 bash "$repo_root/scripts/check.sh"
 
+echo '==> Verrou du Cargo.lock de fuzz'
+# fuzz/ est hors de l'espace de travail : son lockfile dérive silencieusement
+# quand une version ou une dépendance du workspace change.
+if ! cargo +nightly --version >/dev/null 2>&1; then
+  echo 'ERREUR : toolchain nightly absente (rustup toolchain install nightly), requise pour fuzz/' >&2
+  exit 1
+fi
+if ! (cd fuzz && cargo +nightly metadata --locked --offline --format-version 1 >/dev/null); then
+  echo 'ERREUR : fuzz/Cargo.lock n'"'"'est plus synchronisé avec le workspace ; le régénérer avec : (cd fuzz && cargo +nightly update --workspace --offline) puis le commiter' >&2
+  exit 1
+fi
+
 for app in web apps/orion; do
   echo "==> Audit de sécurité : $app"
   npm audit --prefix "$app" --audit-level=moderate
