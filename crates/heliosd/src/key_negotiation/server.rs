@@ -137,6 +137,7 @@ pub async fn start(
         dry_run,
         static_psks: RwLock::new(static_psks),
         transactions: Mutex::new(TransactionState::default()),
+        slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),
         started: std::time::Instant::now(),
     });
@@ -205,16 +206,6 @@ pub(super) fn spawn_psk_reclaimer(
                     %reason,
                     "reclaiming a negotiated PSK"
                 );
-                // Only an aged or over-carried PSK is a rotation that did not
-                // happen. A silent peer is gone, and counts for nothing here.
-                if matches!(
-                    reason,
-                    ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
-                ) {
-                    handler
-                        .rotations
-                        .record(RotationEvent::Expired, std::time::Instant::now());
-                }
                 // The snapshot this decision came from is up to ten seconds
                 // old, so a negotiation may have committed in between.
                 // `reclaimable` counts silence from the commit at the
@@ -222,6 +213,19 @@ pub(super) fn spawn_psk_reclaimer(
                 // generation covers one between the decision and this clear.
                 if handler.clear_slot(&public_key, generation).await.is_err() {
                     tracing::error!("could not clear a reclaimed PSK slot");
+                    continue;
+                }
+                // Only an aged or over-carried PSK is a rotation that did not
+                // happen. A silent peer is gone, and counts for nothing here.
+                // Recorded only once the clear took effect: a slot that was
+                // not cleared is not an expiry.
+                if matches!(
+                    reason,
+                    ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
+                ) {
+                    handler
+                        .rotations
+                        .record(RotationEvent::Expired, std::time::Instant::now());
                 }
             }
         }

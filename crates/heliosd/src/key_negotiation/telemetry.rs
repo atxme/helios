@@ -119,17 +119,35 @@ fn project(public_key: &str, slot: &PeerSlot, now: std::time::Instant) -> PskSlo
     }
 }
 
+/// How long the console's read waits for the slot table before answering
+/// from the last projection. A negotiation holds the table for a round trip
+/// at most; the status page must not wait on one.
+const SLOTS_LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
+
 #[async_trait::async_trait]
 impl PskTelemetry for GatewayHandler {
     async fn slots(&self) -> Vec<PskSlotView> {
         let now = std::time::Instant::now();
         // Projected under the lock and returned as owned values, so nothing
         // borrowed from the table outlives it.
-        let state = self.transactions.lock().await;
-        state
-            .peer_slots()
-            .map(|(public_key, slot)| project(public_key, slot, now))
-            .collect()
+        match tokio::time::timeout(SLOTS_LOCK_WAIT, self.transactions.lock()).await {
+            Ok(state) => {
+                let projection: Vec<PskSlotView> = state
+                    .peer_slots()
+                    .map(|(public_key, slot)| project(public_key, slot, now))
+                    .collect();
+                *self
+                    .slot_projection
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = projection.clone();
+                projection
+            }
+            Err(_) => self
+                .slot_projection
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone(),
+        }
     }
 
     async fn rotations(&self) -> RotationSummary {

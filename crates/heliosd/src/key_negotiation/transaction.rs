@@ -345,6 +345,12 @@ pub struct GatewayHandler {
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
     pub(super) transactions: Mutex<TransactionState>,
+    /// The last slot projection read under `transactions`, served when the
+    /// lock is busy so the console's status never waits on a negotiation.
+    ///
+    /// A standard mutex, held only to copy a `Vec` in or out, never across
+    /// an await.
+    pub(super) slot_projection: std::sync::Mutex<Vec<helios_api::key_negotiation::PskSlotView>>,
     /// Rotation outcomes of the last 24 hours, for the console's tally.
     pub(super) rotations: RotationLog,
     /// When this handler was built: the tally's window cannot be longer.

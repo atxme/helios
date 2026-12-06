@@ -159,3 +159,47 @@ async fn a_committed_psk_is_reclaimed_at_its_byte_ceiling() {
         "the journal names the cause: {reclaimed:?}"
     );
 }
+
+/// The journal line is the operator's only account of why a PSK was taken
+/// back; pinning the text keeps the cause readable after a refactor.
+#[test]
+fn the_journal_line_names_the_byte_ceiling_and_the_silence() {
+    assert_eq!(
+        ReclaimReason::Bytes { carried_gib: 110 }.to_string(),
+        "PSK carried 110 GiB, its 100 GiB ceiling, without a renewal"
+    );
+    assert_eq!(
+        ReclaimReason::Stale {
+            silent_seconds: 900
+        }
+        .to_string(),
+        format!(
+            "no WireGuard handshake for 900 s, past the {} s reclamation threshold",
+            helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS
+        )
+    );
+}
+
+/// `/api/status` must not wait on a negotiation holding the slot table: the
+/// read answers from the last projection it took, and only an empty cache
+/// (before any read succeeded) answers with nothing.
+#[tokio::test]
+async fn slots_answer_from_the_last_projection_while_the_table_is_busy() {
+    use helios_api::key_negotiation::PskTelemetry as _;
+
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &psk(), ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [50; 16], PUBLIC_SOURCE).await;
+
+    let fresh = handler.slots().await;
+    assert_eq!(fresh.len(), 1, "the committed slot is projected");
+
+    let busy = handler.transactions.lock().await;
+    let cached = handler.slots().await;
+    drop(busy);
+    assert_eq!(
+        format!("{cached:?}"),
+        format!("{fresh:?}"),
+        "the busy table is answered from the cache"
+    );
+}
