@@ -85,3 +85,18 @@ Non-objectifs : réécrire les autres cibles ; changer le déclencheur CI (le cr
 
 - [ ] **Step 1:** campagne courte 30 s par cible sur la tête de branche (script de campagne courte) : 13 cibles sans plantage.
 - [ ] **Step 2:** `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/regression.sh` → vert.
+
+### Task 6: `fuzz/Cargo.lock` suivi par les montées de version
+
+Constat (6 décembre, sur `main` à `a9575e41`) : `fuzz/Cargo.lock` porte encore `aether 5.2.3` alors que le manifeste est en 5.4.0 ; l'étape CI `cargo +nightly metadata --locked` (`fuzz.yml`, « Vérifier les targets ») échoue donc avec `cannot update the lock file ... because --locked was passed`. Cause : `scripts/version.py` (`apply`, `version_files`) ne réécrit que le `Cargo.lock` racine ; le crate `fuzz/` est hors workspace et a son propre lockfile.
+
+**Files:**
+- Modify: `scripts/version.py` (`version_files`, `apply`)
+- Test: `scripts/tests/test_version.py`
+- Modify: `fuzz/Cargo.lock` (resynchronisé)
+
+- [ ] **Step 1: test qui échoue** dans `scripts/tests/test_version.py`, sur le modèle des tests voisins de `apply`/`version_files` : un dépôt synthétique avec `Cargo.lock` et `fuzz/Cargo.lock` contenant le même membre en version ancienne ; après `apply`, les deux lockfiles portent la nouvelle version, et une entrée registre de même nom (avec ligne `source`) reste intacte ; `version_files` liste `fuzz/Cargo.lock` quand il existe. Absent → `apply` ne plante pas et `version_files` ne le liste pas.
+- [ ] **Step 2:** `python3 -m pytest scripts/tests/test_version.py -q` (ou la commande que le fichier de test documente) → FAIL.
+- [ ] **Step 3:** réutiliser `set_lock_versions` pour `fuzz/Cargo.lock` s'il existe ; l'ajouter à `version_files` s'il existe. Aucune autre logique.
+- [ ] **Step 4:** tests → PASS. Resynchroniser `fuzz/Cargo.lock` : `cd fuzz && cargo +nightly metadata --offline --format-version 1 >/dev/null` ; le diff ne doit changer que des versions de membres du dépôt (entrées sans ligne `source`) — sinon annuler et signaler. Puis `cargo +nightly metadata --locked --format-version 1 >/dev/null` → exit 0.
+- [ ] **Step 5: commit** `fix(version): keep the fuzz lockfile in step with workspace bumps`.
