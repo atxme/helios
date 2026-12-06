@@ -92,7 +92,7 @@ describe('useThroughputHistory', () => {
     expect(callCount()).toBe(2)
   })
 
-  it('does not read on the interval while the page is hidden', async () => {
+  it('reads once at mount but does not poll while hidden', async () => {
     renderHook(() => useThroughputHistory())
     await act(async () => {})
 

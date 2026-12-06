@@ -8,6 +8,7 @@ import {
   tunnelStop,
 } from '../api'
 import type { DisplayEvent, HeliosEvent, Status, TelemetrySample, TunnelState } from '../types'
+import { FACTS_REFRESH_MS } from './useGatewayFacts'
 
 const MAX_EVENTS = 100
 // One hour of samples at the gateway's one-per-second telemetry rate.
@@ -127,7 +128,13 @@ export function useHelios() {
       } else if (event.type === 'split_tunnel_changed') {
         setStatus(current => current ? { ...current, split_tunnel_cidrs: event.cidrs } : current)
       } else if (event.type === 'mtu_discovered') {
-        setStatus(current => current ? { ...current, mss_clamp: event.mss } : current)
+        // The WAN and its transport MTU come from the status read; the event
+        // only moves the tunnel figures, so those are patched and the rest kept.
+        setStatus(current => current ? {
+          ...current,
+          mss_clamp: event.mss,
+          mtu: current.mtu ? { ...current.mtu, tunnel_mtu: event.mtu, mss: event.mss } : current.mtu,
+        } : current)
       } else if (event.type === 'captive_portal_detected') {
         setStatus(current => current ? { ...current, captive_portal_gateway: event.gateway } : current)
       }
@@ -164,6 +171,42 @@ export function useHelios() {
       wsRef.current = null
     }
   }, [connectWebSocket, refresh])
+
+  // The status carries the PSK ages and the handshake ages: re-read them on the
+  // facts cadence while the page is visible, so they do not freeze. Same
+  // schedule as `useGatewayFacts`; the mount read above is the first one.
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined
+    const isVisible = () => document.visibilityState === 'visible'
+    const poll = () => {
+      refresh().catch(() => setError('Impossible de joindre heliosd sur son adresse d’administration'))
+    }
+    const stop = () => {
+      if (timer !== undefined) clearInterval(timer)
+      timer = undefined
+    }
+    const start = () => {
+      stop()
+      timer = setInterval(() => {
+        if (isVisible()) poll()
+      }, FACTS_REFRESH_MS)
+    }
+    const onVisibilityChange = () => {
+      if (isVisible()) {
+        poll()
+        start()
+      } else {
+        stop()
+      }
+    }
+
+    if (isVisible()) start()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [refresh])
 
   const run = async (action: () => Promise<void>) => {
     setError(null)

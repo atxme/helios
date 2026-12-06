@@ -57,6 +57,13 @@ function telemetryCurves(telemetry: TelemetrySample[]): Curves {
   return { rx: [curve(rx, max)], tx: [curve(tx, max)] }
 }
 
+/** One minute of a history, in bit/s, by direction. */
+interface Sample {
+  minute: number
+  rx: number
+  tx: number
+}
+
 /**
  * The history as one polyline per continuous run of minutes, in bit/s. A
  * minute of `bytes` carried is `bytes * 8 / 60` bit/s on average. Points are
@@ -74,8 +81,8 @@ function historyCurves(view: ThroughputView): Curves {
   const max = Math.max(1, ...points.map(p => bps(p.rx_bytes)), ...points.map(p => bps(p.tx_bytes)))
   const y = (value: number) => VIEW_HEIGHT - PADDING - (value / max) * (VIEW_HEIGHT - PADDING * 2)
 
-  const runs: { minute: number; rx: number; tx: number }[][] = []
-  let run: { minute: number; rx: number; tx: number }[] = []
+  const runs: Sample[][] = []
+  let run: Sample[] = []
   let previous: number | null = null
   for (const point of points) {
     if (previous !== null && point.minute_unix - previous > MAX_GAP_SECONDS) {
@@ -87,8 +94,12 @@ function historyCurves(view: ThroughputView): Curves {
   }
   runs.push(run)
 
-  const line = (run: typeof runs[number], pick: 'rx' | 'tx') =>
-    run.map(p => `${x(p.minute).toFixed(1)},${y(p[pick]).toFixed(1)}`).join(' ')
+  // A run of one minute has no segment to join. It is drawn as a flat stroke
+  // one minute long, so a lone sample after a gap stays visible.
+  const line = (run: Sample[], pick: 'rx' | 'tx') => {
+    const drawn = run.length === 1 ? [run[0], { ...run[0], minute: run[0].minute + 60 }] : run
+    return drawn.map(p => `${x(p.minute).toFixed(1)},${y(p[pick]).toFixed(1)}`).join(' ')
+  }
   return { rx: runs.map(r => line(r, 'rx')), tx: runs.map(r => line(r, 'tx')) }
 }
 
@@ -119,19 +130,27 @@ function spanMinutes(view: ThroughputView): number {
 export const ThroughputCard = memo(function ThroughputCard({ telemetry, throughput }: Props) {
   const theme = useTheme()
   const latest = telemetry.at(-1) ?? null
+  // One minute is not a curve, nor a total worth reading: until the history
+  // holds two, the card reads as if the gateway had not answered.
+  const history = throughput && throughput.points.length >= 2 ? throughput : null
 
   // Memoised on the history object: the curves are built once per read, not
   // on every tick of the page.
-  const fromHistory = useMemo(() => (throughput ? historyCurves(throughput) : null), [throughput])
+  const fromHistory = useMemo(() => (history ? historyCurves(history) : null), [history])
   const curves = fromHistory ?? telemetryCurves(telemetry)
 
-  const title = throughput
-    ? spanMinutes(throughput) >= DAY_MINUTES
+  const title = history
+    ? spanMinutes(history) >= DAY_MINUTES
       ? 'Débit · 24 h'
       : 'Débit · depuis le démarrage'
     : telemetry.length < MAX_TELEMETRY
       ? 'Débit · depuis l’ouverture'
       : 'Débit · dernière heure'
+  const ariaLabel = history
+    ? spanMinutes(history) >= DAY_MINUTES
+      ? 'Débit RX et TX sur les dernières 24 h'
+      : 'Débit RX et TX depuis le démarrage'
+    : 'Débit RX et TX sur la fenêtre de télémétrie'
 
   return (
     <SectionCard
@@ -152,16 +171,16 @@ export const ThroughputCard = memo(function ThroughputCard({ telemetry, throughp
         <Figure label="TX instantané" value={latest ? formatBps(latest.tx_bps) : '—'} color="traffic.tx" />
       </Stack>
 
-      {throughput && (
+      {history && (
         <Stack direction="row" spacing={2} sx={{ alignItems: 'baseline', mb: 2 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Cumul
           </Typography>
           <Box component="span" sx={{ fontFamily: MONO_FONT, color: 'traffic.rx', fontWeight: 600 }}>
-            RX {formatBytes(throughput.rx_bytes_total)}
+            RX {formatBytes(history.rx_bytes_total)}
           </Box>
           <Box component="span" sx={{ fontFamily: MONO_FONT, color: 'traffic.tx', fontWeight: 600 }}>
-            TX {formatBytes(throughput.tx_bytes_total)}
+            TX {formatBytes(history.tx_bytes_total)}
           </Box>
         </Stack>
       )}
@@ -176,7 +195,7 @@ export const ThroughputCard = memo(function ThroughputCard({ telemetry, throughp
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label="Débit RX et TX sur la fenêtre de télémétrie"
+          aria-label={ariaLabel}
           sx={{ width: '100%', height: 170, display: 'block' }}
         >
           {curves.rx.map((points, index) => (
