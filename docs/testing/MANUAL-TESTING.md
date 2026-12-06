@@ -326,7 +326,7 @@ banc.
    avant et après (`ip -o link show orion0` sous Linux, `Get-NetAdapter` sous
    Windows, colonne `ifIndex`) ; il doit être identique.
 3. **PSK commun.** Sur la gateway, comparer l'empreinte du PSK du pair avant et
-   après (`sudo wg show helios0 preshared-keys | sha256sum`, sans afficher la
+   après (`sudo wg show helios0 preshared-keys | awk '$1=="<clé publique du poste>"{print $2}' | sha256sum`, sans afficher la
    valeur, comme le fait `target_campaign.py`) : elle doit avoir changé. Le
    tunnel repasse à `Up` avec un handshake récent : c'est ce qui n'arrive qu'avec
    un PSK commun aux deux bouts. La valeur côté Orion n'est pas affichée ; ne

@@ -121,14 +121,15 @@ Dans `VpnController::poll_renewal` et `renew_now`, avant `start_renewal` :
   port public : la MTU du tunnel (1200) ne laisse pas passer la négociation
   dans le tunnel (1228 requis) ; coupure de quelques secondes ».
 
-`connect` garde déjà le reçu du même profil jusqu'au commit du remplaçant
-(`keep_previous_receipt`), ne démonte pas l'adaptateur (`up()` est
+La tâche garde le reçu jusqu'au commit du remplaçant (elle ne l'écarte jamais,
+contrairement à une connexion sur un autre profil), ne démonte pas l'adaptateur
+(`up()` est
 idempotent et reconfigure une interface montée), et un nouveau reçu repart
 avec une horloge neuve au commit.
 
 ### 5.3 Échec et nouvel essai
 
-Le calendrier de §12.3 s'applique tel quel : avant d'appeler `connect`, le
+Le calendrier de §12.3 s'applique tel quel : avant de lancer la tâche, le
 reçu enregistre l'échec probable comme le fait un renouvellement dans le
 tunnel (`failures`, `next_attempt` selon `retry_delay` : 1, 2, 4, 8, puis 15
 minutes), et le commit d'un remplaçant l'efface en installant un reçu neuf.
@@ -142,13 +143,25 @@ handshake peut le ramener à `Up` avant l'issue ; la renégociation compte donc
 comme un renouvellement en cours (même drapeau, événement `Renewal`), si bien
 que ni le bouton ni le tour suivant n'en lancent un second par-dessus.
 
-Le PSK candidat est posé avant d'être prouvé. Si la renégociation échoue
-**avant l'envoi de la confirmation**, la gateway revient à son ancien slot : le
-plan de données précédent est alors remis en place (même garde que
-`RestorePrevious`, qui survit à l'annulation et s'efface si une connexion ou
-une déconnexion a repris la main). Après l'envoi de la confirmation, la
-gateway a pu valider : le candidat reste, et le handshake qui vieillit relance
-§12.5.
+Le PSK candidat est posé avant d'être prouvé. Trois issues d'un échec :
+
+- **aucun candidat n'a atteint le plan de données** (échec de préparation :
+  connexion, QUIC, identité) : rien n'a changé, rien n'est remis en place ;
+- **un candidat a été posé et la confirmation n'est pas partie** : la gateway
+  revient à son ancien slot, le plan de données précédent est remis en place
+  (même garde que `RestorePrevious`, qui survit à l'annulation et s'efface si
+  une connexion ou une déconnexion a repris la main) ;
+- **la confirmation est partie** : la gateway a pu valider. Le candidat reste
+  et le reçu est repointé vers lui (transaction, plan de données, horloge de
+  cette tentative), comme `settle_renewal` pour un renouvellement non
+  confirmé, tant que la tâche tient le plan de données et que le reçu est
+  celui dont elle est partie ; `failures` et `next_attempt` sont conservés.
+  Sans cela, une tentative suivante qui échouerait avant la pose
+  réinscrirait un PSK que la gateway n'a plus. Si la gateway avait en fait
+  annulé, le handshake vieillit et §12.5 reprend.
+
+La tâche ne démarre pas tant qu'une connexion (utilisateur ou §12.5) négocie
+encore : elle ne compte alors aucun échec.
 
 ### 5.4 Côté gateway
 
@@ -180,7 +193,7 @@ métadonnées, déjà visible à chaque connexion ; accepté.
 
 - `aether::mtu` : bornes 1227/1228 (IPv4) et 1247/1248 (IPv6).
 - `orion-core`, contrôleur avec backend factice : échéance à MTU 1200 →
-  `connect` et aucune transaction dans le tunnel ; à MTU 1420 et à MTU
+  tâche de renégociation publique et aucune transaction dans le tunnel ; à MTU 1420 et à MTU
   inconnue → renouvellement dans le tunnel ; bouton manuel → même règle ;
   échec de la renégociation publique → `next_attempt` posé, pas de relance au
   tour suivant.
