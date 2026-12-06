@@ -1100,7 +1100,8 @@ connexion par sa source : une VIP de pair admis n'est acceptée que si ce pair
 est celui que mTLS a résolu, si son slot est committé en `ml_kem` et si le mode
 demandé est `ml_kem` ; tout autre cas reçoit l'erreur publique générique. Ce
 chemin ne peut donc ni amorcer un premier PSK ni abaisser le mode. Il n'existe
-aucun repli vers le port public pendant un renouvellement.
+aucun repli vers le port public pendant un renouvellement, sauf sur une MTU de
+tunnel qui ne porte pas QUIC : voir l'[amendement du 6 décembre 2026](#amendement-du-6-décembre-2026--renouvellement-sur-lien-étroit).
 
 Pour que la gateway écoute dans le tunnel, `helios-firewall` ouvre le port de
 négociation en entrée sur `wg_iface`, en plus de chaque WAN, et sur aucune autre
@@ -1109,3 +1110,22 @@ atomique. La mesure de la micro-coupure (V1) reste à faire sur cible ; le repli
 est la reconnexion complète du
 [§12.3](../specification/NEGOCIATION-DE-CLE-V5.md#123-politique-de-renouvellement).
 Détail : [§7.6](../specification/NEGOCIATION-DE-CLE-V5.md#76-renouvellement-dans-le-tunnel).
+
+## Amendement du 6 décembre 2026 — renouvellement sur lien étroit
+
+**Statut** : accepté, décision du responsable. Cet amendement ne change ni les
+messages, ni les transcriptions signées, ni l'ALPN de la v5. Il lève, pour ce
+seul cas, l'interdiction du repli vers le port public pendant un renouvellement
+énoncée par l'amendement du 9 octobre.
+
+Quand la MTU appliquée à l'adaptateur est sous 1228 (IPv4) ou 1248 (IPv6), le
+datagramme QUIC de 1200 octets ne traverse pas le tunnel. Orion choisit alors
+le chemin du renouvellement avant toute tentative : une renégociation complète
+par `VpnController::connect` sur le même profil, sur le port public, avec
+l'adaptateur gardé monté. Le repli « déconnexion puis reconnexion » de
+[§12.3](../specification/NEGOCIATION-DE-CLE-V5.md#123-politique-de-renouvellement)
+est écarté : il démonterait l'adaptateur. La règle du
+[§7.6](../specification/NEGOCIATION-DE-CLE-V5.md#76-renouvellement-dans-le-tunnel)
+reste pour un renouvellement qui échoue. Côté gateway, rien ne change.
+
+Critère, calendrier d'échec et vérifications : [conception](../superpowers/specs/2026-12-06-renouvellement-mtu-design.md).

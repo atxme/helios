@@ -1176,7 +1176,12 @@ diffère de la première négociation.
   dans le tunnel vers le vrai pair.
 - **Aucun repli vers le port public.** Un renouvellement qui échoue est retenté
   dans le tunnel ; il n'emprunte jamais le port public, qui reste réservé à
-  l'établissement initial et à la reconnexion.
+  l'établissement initial et à la reconnexion. Une exception, décidée **avant**
+  toute tentative : lorsque la MTU appliquée à l'adaptateur est sous 1228
+  (gateway IPv4 dans le tunnel) ou sous 1248 (IPv6), le renouvellement,
+  automatique ou manuel, est une renégociation complète sur le port public,
+  l'adaptateur restant monté. Côté gateway, l'origine publique et le
+  remplacement atomique du [§12.2](#122-cycle-de-vie-du-psk) ne changent pas.
 - **Pare-feu.** Le port de négociation est ouvert en entrée (et la sortie
   correspondante) sur chaque interface WAN **et** sur `wg_iface`, nulle part
   ailleurs. Le ruleset reste construit en entier puis appliqué atomiquement.
@@ -1919,6 +1924,7 @@ Orion renégocie également sur événement :
 - reconnexion utilisateur ;
 - changement de réseau détecté par le poste ;
 - rotation de l'identité cliente ;
+- échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6) ;
 - incident déclaré par l'opérateur.
 
 Orion renégocie enfin sur **vieillissement du handshake** : si le backend ne
@@ -2033,8 +2039,10 @@ le rend impossible sur un chemin dégradé, à forte perte ou à latence élevé
 
 Si le critère n'est pas tenu, **la politique de renouvellement est rouverte**,
 et non corrigée en silence. L'issue de repli pré-arbitrée est unique : renoncer
-au renouvellement en place et effectuer une déconnexion puis une reconnexion
-complètes, planifiées par Orion au même seuil de 80 %. La coupure
+au renouvellement en place et effectuer une renégociation complète sur le
+port public, planifiée par Orion au même seuil de 80 %, l'adaptateur restant
+monté : une déconnexion démonterait l'adaptateur et ouvrirait une fenêtre hors
+tunnel. La coupure
 devient franche et assumée de quelques secondes. Supprimer la preuve n'est pas
 une issue admise : cela réintroduirait le commit sur la seule affirmation du
 client et permettrait à une identité TLS/ML-DSA volée de remplacer le slot sans
