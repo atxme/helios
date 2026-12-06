@@ -1543,9 +1543,11 @@ async fn due_on_a_tunnel_of_mtu(tunnel_mtu: u32) -> (Arc<DryRunBackend>, VpnCont
     let backend: Arc<dyn VpnBackend> = dry.clone();
     // The adapter is mounted as `mounted()` does; the receipt carries the
     // negotiated profile that renewals read.
+    // As in `mounted()`: the data-plane copy is a plain profile (the dry-run
+    // backend cannot validate the fixture's pinned PQ certificate).
     let data_plane = ClientProfile {
         preshared_key: secret(OLD_PSK),
-        ..narrow_link_profile()
+        ..profile()
     };
     backend.up(&profile(), &sink()).await.unwrap();
     let ctrl = VpnController::new(dry.clone());
