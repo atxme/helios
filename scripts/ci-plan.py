@@ -65,7 +65,12 @@ def plan(metadata, paths, full=False):
             for path in paths
         ),
         "audit": full or any(
-            path in {"Cargo.lock", "web/package-lock.json", "apps/orion/package-lock.json"}
+            path in {
+                "Cargo.lock",
+                "web/package-lock.json",
+                "apps/orion/package-lock.json",
+                "fuzz/frontend/package-lock.json",
+            }
             for path in paths
         ),
         "checks": full or bool(affected) or any(path.startswith("scripts/") for path in paths),

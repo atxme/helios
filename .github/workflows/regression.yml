@@ -237,3 +237,4 @@ jobs:
       - run: cargo audit --file Cargo.lock
       - run: npm audit --prefix web --audit-level=moderate
       - run: npm audit --prefix apps/orion --audit-level=moderate
+      - run: npm audit --prefix fuzz/frontend --audit-level=high

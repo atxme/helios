@@ -1,0 +1,12 @@
+{
+  "name": "helios-frontend-fuzz",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@jazzer.js/core": "4.0.0"
+  },
+  "overrides": {
+    "tar": "8.1.3"
+  }
+}
