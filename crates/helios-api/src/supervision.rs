@@ -173,6 +173,11 @@ pub struct AstraChannelView {
     pub last_failure_unix: Option<u64>,
     /// The class of the last failure to reach Astra (`tls`, `pin`, `io`).
     pub last_failure_class: Option<&'static str>,
+    /// How the most recent exchange, of either kind, ended: `success` or
+    /// `failure`. `None` until the gateway has dialled Astra.
+    pub last_outcome: Option<&'static str>,
+    /// When that most recent exchange happened, in Unix seconds.
+    pub last_exchange_unix: Option<u64>,
 }
 
 impl AstraChannelView {
@@ -196,10 +201,11 @@ pub struct SupervisionResponse {
 ///
 /// The window is the time the daemon has actually been up, capped at 24 h:
 /// a count over a window the daemon did not live through would overstate
-/// what it observed.
+/// what it observed. Uptime comes from the monotonic clock, so a wall-clock
+/// jump cannot widen it.
 pub async fn supervision(State(s): State<AppState>) -> Json<SupervisionResponse> {
     let now = unix_now();
-    let since_start_seconds = now.saturating_sub(s.started_at_unix);
+    let since_start_seconds = s.started.elapsed().as_secs();
     let window = since_start_seconds.min(WINDOW_CAP_SECONDS);
     let rotations = match &s.psk_telemetry {
         Some(telemetry) => Some(telemetry.rotations().await),
@@ -244,6 +250,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn uptime_is_measured_on_the_monotonic_clock() {
+        let mut state = test_state();
+        state.started = std::time::Instant::now() - std::time::Duration::from_secs(600);
+        let response = supervision(State(state)).await.into_response();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+
+        let since_start = value["since_start_seconds"].as_u64().expect("seconds");
+        assert!((600..=601).contains(&since_start), "uptime {since_start}");
+        assert_eq!(value["trust_refusals"]["window_seconds"], since_start);
+    }
+
+    #[tokio::test]
     async fn supervision_without_channel_reads_not_configured() {
         let response = supervision(State(test_state())).await.into_response();
         let bytes = to_bytes(response.into_body(), usize::MAX)
@@ -256,6 +277,26 @@ mod tests {
         assert!(value["astra_channel"]["last_success_unix"].is_null());
         assert!(value["astra_channel"]["last_failure_unix"].is_null());
         assert!(value["astra_channel"]["last_failure_class"].is_null());
+        assert!(value["astra_channel"]["last_outcome"].is_null());
+        assert!(value["astra_channel"]["last_exchange_unix"].is_null());
+    }
+
+    #[test]
+    fn channel_view_names_the_last_exchange_and_its_outcome() {
+        let view = AstraChannelView {
+            configured: true,
+            address: Some("10.0.0.2:8443".into()),
+            last_success_unix: Some(1_000),
+            last_failure_unix: Some(900),
+            last_failure_class: Some("io"),
+            last_outcome: Some("success"),
+            last_exchange_unix: Some(1_000),
+        };
+        let value = serde_json::to_value(&view).expect("json");
+
+        assert_eq!(value["last_outcome"], "success");
+        assert_eq!(value["last_exchange_unix"], 1_000);
+        assert_eq!(value["last_failure_class"], "io");
     }
 
     #[test]

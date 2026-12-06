@@ -5,7 +5,8 @@
 //! ```text
 //! browser ──GET /──────────────────► static React files (embedded or 503)
 //! browser ──GET /api/status────────► JSON current state
-//! browser ──GET /api/throughput───► bytes per minute, last 24 h
+//! browser ──GET /api/supervision───► trust refusals, rotations, Astra channel
+//! browser ──GET /api/throughput────► bytes per minute, last 24 h
 //! browser ──GET /api/trust─────────► publisher trust anchor (ADR-002)
 //! browser ──GET /api/network───────► JSON current network config
 //! browser ──POST /api/network──────► hot-reloads the network config (JSON)
@@ -171,10 +172,10 @@ pub struct AppState {
     /// Refusals of in-tunnel trust updates, bounded and in memory. Written by
     /// the trust-update route, read by `/api/supervision`.
     pub trust_refusals: Arc<supervision::TrustRefusalLog>,
-    /// When this process started, in Unix seconds. The supervision window
-    /// never reaches before it: a count over time the daemon did not live
-    /// through would overstate what it observed.
-    pub started_at_unix: u64,
+    /// When this process started, on the monotonic clock. The supervision
+    /// window is measured from it, never from the wall clock: a step of the
+    /// system time must not stretch a ten-minute uptime into a day.
+    pub started: std::time::Instant,
     /// Measurements the console displays, published by the orchestrator.
     pub feeds: ConsoleFeeds,
 }
@@ -229,7 +230,7 @@ impl AppState {
             daemon_version: "unknown",
             ipv6: Arc::new(RwLock::new(Ipv6TunnelStatus::default())),
             trust_refusals: Arc::new(supervision::TrustRefusalLog::default()),
-            started_at_unix: supervision::unix_now(),
+            started: std::time::Instant::now(),
             feeds: ConsoleFeeds::default(),
         }
     }

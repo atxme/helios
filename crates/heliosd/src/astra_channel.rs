@@ -42,7 +42,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use ::astra_channel::{AstraChannelHandler, ChannelHealth, ChannelIdentity};
+use ::astra_channel::{AstraChannelHandler, ChannelHealth, ChannelIdentity, ChannelOutcome};
 use aether::certificates::encoding::DerCertificate;
 use aether::{secret::json::SecretJson, SecretString};
 use anyhow::{Context, Result};
@@ -312,12 +312,19 @@ pub struct GatewayChannelStatus {
 impl AstraChannelStatus for GatewayChannelStatus {
     fn view(&self) -> AstraChannelView {
         let snapshot = self.health.snapshot();
+        let (last_outcome, last_exchange_unix) = match snapshot.last_outcome {
+            Some(ChannelOutcome::Success) => (Some("success"), snapshot.last_success_unix),
+            Some(ChannelOutcome::Failure) => (Some("failure"), snapshot.last_failure_unix),
+            None => (None, None),
+        };
         AstraChannelView {
             configured: true,
             address: Some(self.address.clone()),
             last_success_unix: snapshot.last_success_unix,
             last_failure_unix: snapshot.last_failure_unix,
             last_failure_class: snapshot.last_failure_class,
+            last_outcome,
+            last_exchange_unix,
         }
     }
 }

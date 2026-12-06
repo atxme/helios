@@ -18,6 +18,10 @@ pub const THROUGHPUT_MINUTES: usize = 1440;
 /// Width of one point, in seconds.
 const MINUTE_SECONDS: u64 = 60;
 
+/// The furthest back a served point may sit behind the newest one: 24 h of
+/// minutes, counted from the first to the last.
+const MAX_SERVED_SPAN_SECONDS: u64 = 86_340;
+
 /// Bytes carried over one minute, by direction.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThroughputPoint {
@@ -79,7 +83,19 @@ impl ThroughputHistory {
     }
 
     pub fn view(&self, iface: &str) -> ThroughputView {
-        let points: Vec<ThroughputPoint> = self.finished.iter().copied().collect();
+        // Served span: at most 24 h, measured from the newest finished minute.
+        // A point further back is what a clock step left behind, and the
+        // chart must not stretch its window over it.
+        let horizon = self
+            .finished
+            .back()
+            .map(|newest| newest.minute_unix.saturating_sub(MAX_SERVED_SPAN_SECONDS));
+        let points: Vec<ThroughputPoint> = self
+            .finished
+            .iter()
+            .filter(|point| horizon.is_none_or(|horizon| point.minute_unix >= horizon))
+            .copied()
+            .collect();
         let rx_bytes_total = points
             .iter()
             .fold(0u64, |sum, p| sum.saturating_add(p.rx_bytes));
@@ -184,6 +200,20 @@ mod tests {
         assert_eq!(view.points.len(), 2);
         assert_eq!(view.rx_bytes_total, 300);
         assert_eq!(view.tx_bytes_total, 30);
+    }
+
+    #[test]
+    fn a_point_more_than_24_hours_behind_the_newest_is_not_served() {
+        let mut history = ThroughputHistory::default();
+        history.record(1, 1, 0);
+        history.record(1, 1, 60);
+        history.record(1, 1, 86_400);
+        history.record(1, 1, 86_460);
+
+        let view = history.view("eth0");
+        assert_eq!(minutes(&view), vec![60, 86_400]);
+        assert_eq!(view.rx_bytes_total, 2);
+        assert_eq!(view.tx_bytes_total, 2);
     }
 
     #[test]
