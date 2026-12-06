@@ -874,14 +874,18 @@ impl VpnController {
     /// next tick starts a second one over it. The failed attempt is counted
     /// and backed off like any other renewal failure.
     ///
-    /// The candidate PSK is installed before it is proven. If the attempts
-    /// fail before the confirmation was sent, the gateway rolls back to its old
-    /// slot, so the previous data plane is put back — the way `RestorePrevious`
-    /// does for an in-tunnel renewal, surviving cancellation and skipped once a
-    /// connection or a disconnection took the data plane over. After the
-    /// confirmation the gateway may have committed, so the candidate stays.
+    /// The candidate PSK is installed before it is proven. If a candidate
+    /// reached the data plane and the attempts then fail before the
+    /// confirmation was sent, the gateway rolls back to its old slot, so the
+    /// previous data plane is put back — the way `RestorePrevious` does for an
+    /// in-tunnel renewal, surviving cancellation and skipped once a connection
+    /// or a disconnection took the data plane over. A failure before any
+    /// candidate was installed touches nothing. After the confirmation the
+    /// gateway may have committed: the candidate stays and the receipt is
+    /// re-pointed to it, as `settle_renewal` does for an unconfirmed renewal.
     ///
-    /// Says whether it started; `false` means a renewal is already in flight.
+    /// Says whether it started; `false` means a renewal or a connection is
+    /// already in flight (nothing is counted then).
     /// Design: docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md.
     async fn renegotiate_on_narrow_link(
         &self,
@@ -890,6 +894,17 @@ impl VpnController {
         required: u32,
         user_sink: EventSink,
     ) -> bool {
+        // A connection still negotiating (a user one, or the §12.5 repair) owns
+        // the data plane: this renewal would race it. Nothing is counted.
+        if self
+            .task
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|task| !task.is_finished())
+        {
+            return false;
+        }
         if self.renewing.swap(true, Ordering::SeqCst) {
             return false;
         }
@@ -898,13 +913,17 @@ impl VpnController {
             announce: None,
         };
         let identities = self.key_negotiation_identities.clone();
-        let (profile, previous) = {
+        let (profile, previous, started_from) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed.as_mut() else {
                 return false;
             };
             receipt.defer_next_attempt(std::time::Instant::now());
-            (receipt.profile.duplicate(), receipt.data_plane.duplicate())
+            (
+                receipt.profile.duplicate(),
+                receipt.data_plane.duplicate(),
+                receipt.transaction_id,
+            )
         };
         let sink = self.wrap_sink(user_sink);
         sink(ClientEvent::Renewal { in_flight: true });
@@ -925,13 +944,13 @@ impl VpnController {
         let link_lost = Arc::clone(&self.link_lost);
         let handle = tokio::spawn(async move {
             let _flag = flag;
-            let confirmation_sent = Arc::new(AtomicBool::new(false));
+            let progress = Arc::new(NegotiationProgress::renewal());
             let outcome = restoring_on_failure(
                 &backend,
                 previous,
                 &sink,
-                owner,
-                Arc::clone(&confirmation_sent),
+                owner.clone(),
+                Arc::clone(&progress),
                 negotiate_and_mount(
                     &backend,
                     &profile,
@@ -939,11 +958,21 @@ impl VpnController {
                     identities.as_deref(),
                     &installed,
                     &link_lost,
-                    &confirmation_sent,
+                    &progress,
                 ),
             )
             .await;
             if let Err(error) = outcome {
+                if let Some(attempt) = progress.take_confirmed() {
+                    let bytes = backend.transfer_bytes().await;
+                    repoint_to_candidate(
+                        &mut *installed.lock().await,
+                        started_from,
+                        attempt,
+                        bytes,
+                        &owner,
+                    );
+                }
                 sink(ClientEvent::state(TunnelState::Failed));
                 sink(ClientEvent::Error {
                     message: format!("key negotiation failed: {error}"),
@@ -1008,7 +1037,7 @@ impl VpnController {
                 .await
             {
                 anyhow::bail!(
-                    "un renouvellement est déjà en cours : attendre son issue, qui est annoncée dans le journal"
+                    "un renouvellement ou une connexion est déjà en cours : attendre son issue, qui est annoncée dans le journal"
                 );
             }
             return Ok(());

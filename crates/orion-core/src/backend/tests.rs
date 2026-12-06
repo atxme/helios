@@ -1620,10 +1620,9 @@ async fn a_narrow_tunnel_renews_through_the_public_port() {
         "the kill-switch: the adapter stays mounted"
     );
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(
-        dry.rekeyed_psks(),
-        vec![secret(OLD_PSK)],
-        "the failure puts the previous data plane back"
+    assert!(
+        dry.rekeyed_psks().is_empty(),
+        "a failed preparation installed nothing: nothing is put back"
     );
     let installed = ctrl.installed.lock().await;
     let receipt = installed
@@ -1701,6 +1700,82 @@ async fn a_wide_tunnel_still_renews_inside() {
     assert_eq!(lines_naming(&lines, "dans le tunnel"), 1);
 }
 
+fn confirmed_attempt() -> ConfirmedAttempt {
+    ConfirmedAttempt {
+        transaction_id: [9; 16],
+        data_plane: ClientProfile {
+            preshared_key: secret(NEW_PSK),
+            ..profile()
+        },
+        pose: Pose::now(),
+    }
+}
+
+/// A failed preparation (dial, QUIC, identity) installed nothing: putting the
+/// previous PSK back would only reset a session that never changed.
+#[tokio::test]
+async fn a_narrow_renegotiation_failing_before_any_install_restores_nothing() {
+    let (dry, backend, current) = mounted().await;
+
+    let outcome = restoring_on_failure(
+        &backend,
+        current.data_plane.duplicate(),
+        &sink(),
+        owner(),
+        Arc::new(NegotiationProgress::renewal()),
+        async { anyhow::bail!("dial failed") },
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    assert!(outcome.is_err());
+    assert!(dry.rekeyed_psks().is_empty());
+}
+
+/// After the confirmation left, the receipt follows the candidate that stays
+/// on the data plane, keeping the back-off already deferred.
+#[test]
+fn a_receipt_follows_the_candidate_whose_confirmation_left() {
+    let mut started = InstalledNegotiation::new([7; 16], profile(), profile(), Some(0));
+    started.failures = 2;
+    let deferred = std::time::Instant::now() + Duration::from_secs(120);
+    started.next_attempt = Some(deferred);
+    let mut slot = Some(started);
+
+    repoint_to_candidate(&mut slot, [7; 16], confirmed_attempt(), Some(0), &owner());
+
+    let receipt = slot.unwrap();
+    assert_eq!(receipt.transaction_id, [9; 16]);
+    assert_eq!(
+        receipt
+            .data_plane
+            .preshared_key
+            .as_ref()
+            .map(|k| k.expose().to_owned()),
+        Some(NEW_PSK.to_owned())
+    );
+    assert_eq!(receipt.failures, 2);
+    assert_eq!(receipt.next_attempt, Some(deferred));
+}
+
+#[test]
+fn a_receipt_is_not_repointed_once_another_owner_or_receipt_took_over() {
+    let epoch = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let claimed = DataPlaneOwner::claim(&epoch);
+    epoch.fetch_add(1, Ordering::SeqCst);
+    let mut slot = Some(InstalledNegotiation::new(
+        [7; 16],
+        profile(),
+        profile(),
+        Some(0),
+    ));
+    repoint_to_candidate(&mut slot, [7; 16], confirmed_attempt(), Some(0), &claimed);
+    assert_eq!(slot.as_ref().unwrap().transaction_id, [7; 16]);
+
+    repoint_to_candidate(&mut slot, [1; 16], confirmed_attempt(), Some(0), &owner());
+    assert_eq!(slot.as_ref().unwrap().transaction_id, [7; 16]);
+}
+
 /// The candidate PSK is installed on the data plane, then the attempts fail
 /// before the confirmation: the gateway rolls back to its old slot, so the
 /// previous PSK goes back rather than leaving a healthy tunnel dead.
@@ -1712,13 +1787,16 @@ async fn a_narrow_renegotiation_failing_after_the_install_puts_the_previous_psk_
         ..current.data_plane.duplicate()
     };
 
+    let progress = Arc::new(NegotiationProgress::renewal());
+    let progress_of_install = Arc::clone(&progress);
     let outcome = restoring_on_failure(
         &backend,
         current.data_plane.duplicate(),
         &sink(),
         owner(),
-        Arc::new(AtomicBool::new(false)),
+        progress,
         async {
+            progress_of_install.candidate_going_up();
             backend.up(&candidate, &sink()).await?;
             anyhow::bail!("no WireGuard handshake succeeded with the negotiated PSK")
         },
@@ -1736,17 +1814,18 @@ async fn a_narrow_renegotiation_failing_after_the_install_puts_the_previous_psk_
 #[tokio::test]
 async fn a_narrow_renegotiation_failing_after_the_confirmation_keeps_the_candidate() {
     let (dry, backend, current) = mounted().await;
-    let sent = Arc::new(AtomicBool::new(false));
-    let raised = Arc::clone(&sent);
+    let progress = Arc::new(NegotiationProgress::renewal());
+    let raised = Arc::clone(&progress);
 
     let outcome = restoring_on_failure(
         &backend,
         current.data_plane.duplicate(),
         &sink(),
         owner(),
-        sent,
+        progress,
         async move {
-            raised.store(true, Ordering::SeqCst);
+            raised.candidate_going_up();
+            raised.confirmation_leaving(confirmed_attempt());
             anyhow::bail!("commit lost")
         },
     )
@@ -1766,7 +1845,7 @@ async fn a_narrow_renegotiation_that_commits_restores_nothing() {
         current.data_plane.duplicate(),
         &sink(),
         owner(),
-        Arc::new(AtomicBool::new(false)),
+        Arc::new(NegotiationProgress::renewal()),
         async { Ok(()) },
     )
     .await
@@ -1782,15 +1861,13 @@ async fn a_narrow_renegotiation_that_commits_restores_nothing() {
 async fn a_narrow_renegotiation_cancelled_before_the_confirmation_puts_the_previous_psk_back() {
     let (dry, backend, current) = mounted().await;
     let previous = current.data_plane.duplicate();
+    let progress = Arc::new(NegotiationProgress::renewal());
+    let raised = Arc::clone(&progress);
     let task = tokio::spawn(async move {
-        restoring_on_failure(
-            &backend,
-            previous,
-            &sink(),
-            owner(),
-            Arc::new(AtomicBool::new(false)),
-            std::future::pending(),
-        )
+        restoring_on_failure(&backend, previous, &sink(), owner(), progress, async move {
+            raised.candidate_going_up();
+            std::future::pending().await
+        })
         .await
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -1804,11 +1881,12 @@ async fn a_narrow_renegotiation_cancelled_before_the_confirmation_puts_the_previ
 async fn a_narrow_renegotiation_cancelled_during_the_confirmation_keeps_the_candidate() {
     let (dry, backend, current) = mounted().await;
     let previous = current.data_plane.duplicate();
-    let sent = Arc::new(AtomicBool::new(false));
-    let raised = Arc::clone(&sent);
+    let progress = Arc::new(NegotiationProgress::renewal());
+    let raised = Arc::clone(&progress);
     let task = tokio::spawn(async move {
-        restoring_on_failure(&backend, previous, &sink(), owner(), sent, async move {
-            raised.store(true, Ordering::SeqCst);
+        restoring_on_failure(&backend, previous, &sink(), owner(), progress, async move {
+            raised.candidate_going_up();
+            raised.confirmation_leaving(confirmed_attempt());
             std::future::pending().await
         })
         .await
@@ -1828,13 +1906,16 @@ async fn a_narrow_renegotiation_does_not_restore_over_a_newer_connection() {
     let epoch = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let claimed = DataPlaneOwner::claim(&epoch);
 
+    let progress = Arc::new(NegotiationProgress::renewal());
+    let raised = Arc::clone(&progress);
     let outcome = restoring_on_failure(
         &backend,
         current.data_plane.duplicate(),
         &sink(),
         claimed,
-        Arc::new(AtomicBool::new(false)),
+        progress,
         async {
+            raised.candidate_going_up();
             epoch.fetch_add(1, Ordering::SeqCst);
             anyhow::bail!("superseded")
         },
@@ -1928,4 +2009,23 @@ async fn an_unknown_tunnel_mtu_renews_inside_the_tunnel() {
 
     assert_eq!(lines_naming(&lines, "port public"), 0);
     assert_eq!(lines_naming(&lines, "dans le tunnel"), 1);
+}
+
+/// A connection still negotiating owns the data plane: the narrow renewal
+/// neither starts nor counts a failure.
+#[tokio::test]
+async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
+    let (_dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+    let running = tokio::spawn(std::future::pending::<()>());
+    *ctrl.task.lock().await = Some(running);
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+
+    assert_eq!(lines_naming(&lines, "port public"), 0);
+    assert!(!ctrl.renewing.load(Ordering::SeqCst));
+    let installed = ctrl.installed.lock().await;
+    let receipt = installed.as_ref().unwrap();
+    assert_eq!(receipt.failures, 0);
+    assert!(receipt.next_attempt.is_none());
 }
