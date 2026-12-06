@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography'
 
 import * as api from '../../api'
 import type { EnrollmentGesture, InvitationView, OperatorStatus } from '../../types'
+import { FileField } from '../../components/FileField'
 import { readFileText } from './readFileText'
 import { useOverview } from './useOverview'
 
@@ -333,15 +334,9 @@ function InviteForm({
         />
         {(
           <Box>
-            <TextField
-              size="small"
-              type="file"
+            <FileField
               label="Feuille PQ de la gateway"
-              slotProps={{ inputLabel: { shrink: true } }}
-              onChange={(event) =>
-                void pick((event.target as HTMLInputElement).files?.[0])
-              }
-              fullWidth
+              onFile={(file) => void pick(file ?? undefined)}
             />
             <Typography color="text.secondary" sx={{ fontSize: 10.5, mt: 0.5 }}>
               {connected
@@ -466,16 +461,10 @@ function AcceptForm({
     <Paper variant="outlined" sx={{ p: 1.75 }}>
       <Stack spacing={1.25}>
         <Box>
-          <TextField
-            size="small"
-            type="file"
+          <FileField
             label="Fichier de demande"
-            slotProps={{
-              inputLabel: { shrink: true },
-              htmlInput: { accept: '.helios-request,text/plain' },
-            }}
-            onChange={(event) => void pick((event.target as HTMLInputElement).files?.[0])}
-            fullWidth
+            accept=".helios-request,text/plain"
+            onFile={(file) => void pick(file ?? undefined)}
           />
           {fileError && (
             <Alert severity="error" variant="outlined" sx={{ mt: 0.75, fontSize: 11.5 }}>
@@ -592,13 +581,9 @@ function ResumeDialog({
             setSshTarget={setSshTarget}
           />
           <Box>
-            <TextField
-              size="small"
-              type="file"
+            <FileField
               label="Export d'enrôlement de la gateway"
-              slotProps={{ inputLabel: { shrink: true } }}
-              onChange={(event) => void pick((event.target as HTMLInputElement).files?.[0])}
-              fullWidth
+              onFile={(file) => void pick(file ?? undefined)}
             />
             <Typography color="text.secondary" sx={{ fontSize: 10.5, mt: 0.5 }}>
               {connected

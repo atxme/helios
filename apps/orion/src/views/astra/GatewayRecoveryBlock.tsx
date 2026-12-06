@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography'
 
 import * as api from '../../api'
 import type { RecoveryPrepared, RecoveryRefusalCode } from '../../types'
+import { FileField } from '../../components/FileField'
 import { saveArtifact } from './ArtifactDownloads'
 import { MAX_FILE_BYTES, readFileText } from './readFileText'
 
@@ -51,11 +52,6 @@ function refusalOf(cause: unknown): RecoveryRefusalCode | null {
 function failureSentence(cause: unknown): string {
   const code = refusalOf(cause)
   return code ? REFUSAL_SENTENCES[code] : 'Erreur inattendue.'
-}
-
-/** The file a file field holds, if any. */
-function pickedFile(target: EventTarget & (HTMLInputElement | HTMLTextAreaElement)): File | null {
-  return (target as HTMLInputElement).files?.[0] ?? null
 }
 
 /** The escrow as base64 of its bytes, bounded like the other pasted files. */
@@ -118,15 +114,7 @@ function PrepareStep({ onPrepared }: { onPrepared: (prepared: RecoveryPrepared |
         Préparer la requête
       </Typography>
       <Stack spacing={1}>
-        <TextField
-          size="small"
-          type="file"
-          label="Séquestre (wg-key.escrow)"
-          slotProps={{ inputLabel: { shrink: true } }}
-          onChange={(event) => setEscrowFile(pickedFile(event.target))}
-          fullWidth
-          sx={FIELD_SX}
-        />
+        <FileField label="Séquestre (wg-key.escrow)" onFile={setEscrowFile} sx={FIELD_SX} />
         <TextField
           size="small"
           label="Valeur du compteur (lue sur la gateway)"
@@ -239,40 +227,20 @@ function AssembleStep({ prepared }: { prepared: RecoveryPrepared | null }) {
         Autorisation signée
       </Typography>
       <Stack spacing={1}>
-        <TextField
-          size="small"
-          type="file"
-          label="Séquestre (wg-key.escrow)"
-          slotProps={{ inputLabel: { shrink: true } }}
-          onChange={(event) => setEscrowFile(pickedFile(event.target))}
-          fullWidth
-          sx={FIELD_SX}
-        />
-        <TextField
-          size="small"
-          type="file"
+        <FileField label="Séquestre (wg-key.escrow)" onFile={setEscrowFile} sx={FIELD_SX} />
+        <FileField
           label="Requête préparée (wg-recovery-request.json)"
-          slotProps={{ inputLabel: { shrink: true } }}
-          onChange={(event) =>
-            void pick(pickedFile(event.target), (text) => setUploadedRequest(text))
-          }
+          onFile={(file) => void pick(file, (text) => setUploadedRequest(text))}
           helperText={
             uploadedRequest === null && prepared
               ? "Préremplie avec la requête préparée à l'étape précédente."
               : 'Aucune requête préparée dans cette session : téléversez le fichier.'
           }
-          fullWidth
           sx={FIELD_SX}
         />
-        <TextField
-          size="small"
-          type="file"
+        <FileField
           label="Autorisation signée (wg-recovery-authorization.json)"
-          slotProps={{ inputLabel: { shrink: true } }}
-          onChange={(event) =>
-            void pick(pickedFile(event.target), (text) => setAuthorization(text))
-          }
-          fullWidth
+          onFile={(file) => void pick(file, (text) => setAuthorization(text))}
           sx={FIELD_SX}
         />
         <Box>
