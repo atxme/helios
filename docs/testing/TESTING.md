@@ -143,6 +143,9 @@ Les crates `aether*` y figurent par ce qu’Orion en exerce : leurs propres
 tests ne sont pas joués. Sous WSL, la MTU d’`eth0` démarre à 1280. Il faut la
 porter à 1500 (`sudo ip link set eth0 mtu 1500`) avant la session réelle,
 sinon le renouvellement reste sans réponse (QUIC ne passe pas dans le tunnel).
+Le renouvellement par le port public, qui sert justement un lien étroit, se
+rejoue par la recette « S. Renouvellement sur lien étroit » de
+[MANUAL-TESTING](MANUAL-TESTING.md#s-renouvellement-sur-lien-étroit).
 Le binaire muni de la capacité est une copie posée au seul chemin que la
 règle sudoers autorise ; elle est retirée en fin de mesure.
 

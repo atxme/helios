@@ -306,21 +306,31 @@ par défaut, ou une MTU de lien abaissée sous Windows (un lien sous 1308 octets
 donne une MTU de tunnel sous 1228). Orion sur un profil `ml_kem` monté, gateway
 joignable pendant toute la recette. Le renouvellement passe par le port public,
 et l'adaptateur ne doit jamais être démonté. Chaque étape indique le résultat
-attendu.
+attendu. Sous Windows, la socket de ce port est épinglée hors du tunnel. Sous
+Linux elle ne l'est pas : le profil doit laisser l'adresse publique de la
+gateway hors d'`AllowedIPs` (le profil du banc headless, restreint à
+`100.64.0.1/32`, convient), sinon la renégociation traverse le tunnel et
+bute sur la même MTU. Orion n'est pas livré sous Linux ; ce cas ne sert qu'au
+banc.
 
 1. **Renouvellement manuel sur lien étroit.** Vérifier la MTU du lien, puis
    « Renouveler la clé post-quantique ». Attendu : le journal d'Orion affiche
    « renouvellement de la clé post-quantique … par le port public … la MTU du
    tunnel (1200) ne laisse pas passer la négociation dans le tunnel (1228
-   requis) ». L'état passe à `Connecting`, puis revient à `Up`.
+   requis) » (valeurs pour un lien à 1280 ; elles suivent la MTU relevée).
+   L'état passe à `Connecting`, puis revient à `Up`.
 2. **Adaptateur gardé monté.** Pendant l'étape 1, le journal ne signale aucun
    démontage de l'adaptateur (ni désactivation ni arrêt de l'interface).
    Attendu : la coupure dure quelques secondes, et l'interface reste présente
-   pendant toute la reprise.
-3. **PSK commun.** Sur la gateway, `sudo wg show helios0 preshared-keys` donne
-   la valeur du PSK du pair, et le tunnel repasse à `Up` avec un handshake
-   récent : c'est ce qui n'arrive qu'avec un PSK commun aux deux bouts. La
-   valeur côté Orion n'est pas affichée ; ne pas la chercher ailleurs.
+   pendant toute la reprise. Contrôle positif : relever l'index de l'interface
+   avant et après (`ip -o link show orion0` sous Linux, `Get-NetAdapter` sous
+   Windows, colonne `ifIndex`) ; il doit être identique.
+3. **PSK commun.** Sur la gateway, comparer l'empreinte du PSK du pair avant et
+   après (`sudo wg show helios0 preshared-keys | sha256sum`, sans afficher la
+   valeur, comme le fait `target_campaign.py`) : elle doit avoir changé. Le
+   tunnel repasse à `Up` avec un handshake récent : c'est ce qui n'arrive qu'avec
+   un PSK commun aux deux bouts. La valeur côté Orion n'est pas affichée ; ne
+   pas la chercher ailleurs.
 4. **Lien à 1500.** Rétablir la MTU à 1500 et renouveler à nouveau. Attendu :
    le journal ne mentionne pas le port public ; le renouvellement passe dans le
    tunnel comme avant.

@@ -68,8 +68,10 @@ Anti-objectifs, qui feraient échouer le projet même s'il « marche » :
 
 1. **Choisir le chemin à 80 % d'après la MTU du tunnel — retenue.** Si la MTU
    appliquée à l'adaptateur ne porte pas un datagramme QUIC depuis la VIP,
-   Orion renégocie par `VpnController::connect` sur le même profil : socket
-   épinglée hors tunnel, adaptateur gardé monté, remplacement atomique du slot
+   Orion renégocie sur le même profil, dans une tâche propre du contrôleur qui
+   réutilise la négociation de `connect` : socket épinglée hors tunnel sous
+   Windows (sous Linux, voir §6), adaptateur gardé monté, remplacement atomique
+   du slot
    committé côté gateway (§12.2). C'est exactement le chemin de la reprise sur
    handshake vieilli (§12.5), déjà en production.
 2. **Le repli pré-arbitré de §12.3 pris à la lettre** (« déconnexion puis
@@ -112,7 +114,9 @@ IP de la famille de la socket de renouvellement :
 Dans `VpnController::poll_renewal` et `renew_now`, avant `start_renewal` :
 
 - tunnel qui porte QUIC → renouvellement dans le tunnel, comme aujourd'hui ;
-- sinon → `connect(reçu.profile)` sur le même profil, précédé d'une entrée de
+- sinon → renégociation du même profil (`reçu.profile`) par la négociation de
+  `connect`, dans une tâche propre qui garde la main sur le plan de données,
+  précédée d'une entrée de
   journal `info` qui nomme la cause, par exemple : « renouvellement par le
   port public : la MTU du tunnel (1200) ne laisse pas passer la négociation
   dans le tunnel (1228 requis) ; coupure de quelques secondes ».
@@ -132,8 +136,19 @@ Ainsi une renégociation publique qui échoue ne se relance pas à chaque tour d
 la boucle d'état. À 100 %, le comportement existant reprend (`expired`,
 handshake vieilli, §12.5).
 
-Pendant la renégociation, l'état passe à `Connecting`, comme pour toute
-reconnexion : l'écran le montre, c'est la coupure annoncée.
+Pendant la renégociation, l'état passe à `Connecting` à son lancement : c'est
+la coupure annoncée. Comme l'ancienne session reste fraîche, le sondage de
+handshake peut le ramener à `Up` avant l'issue ; la renégociation compte donc
+comme un renouvellement en cours (même drapeau, événement `Renewal`), si bien
+que ni le bouton ni le tour suivant n'en lancent un second par-dessus.
+
+Le PSK candidat est posé avant d'être prouvé. Si la renégociation échoue
+**avant l'envoi de la confirmation**, la gateway revient à son ancien slot : le
+plan de données précédent est alors remis en place (même garde que
+`RestorePrevious`, qui survit à l'annulation et s'efface si une connexion ou
+une déconnexion a repris la main). Après l'envoi de la confirmation, la
+gateway a pu valider : le candidat reste, et le handshake qui vieillit relance
+§12.5.
 
 ### 5.4 Côté gateway
 
@@ -170,6 +185,12 @@ métadonnées, déjà visible à chaque connexion ; accepté.
   échec de la renégociation publique → `next_attempt` posé, pas de relance au
   tour suivant.
 - Régression complète (`scripts/regression.sh`, `CARGO_BUILD_JOBS=2`).
+- **Épinglage de la socket.** Seul Windows épingle la socket du port public
+  hors du tunnel. Sous Linux, un profil dont `AllowedIPs` couvre l'adresse
+  publique de la gateway ferait passer la renégociation dans le tunnel, face au
+  même mur : le profil doit laisser cette adresse hors d'`AllowedIPs` (comme le
+  profil du banc headless, restreint à `100.64.0.1/32`). Orion n'est pas livré
+  sous Linux.
 - **Sur cible** : la campagne headless sous WSL tourne déjà sur un lien à
   1280 (le défaut qui a révélé le problème) ; un renouvellement manuel doit y
   passer par le port public et finir committé, PSK égal des deux côtés

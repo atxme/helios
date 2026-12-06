@@ -1180,7 +1180,12 @@ diffère de la première négociation.
   toute tentative : lorsque la MTU appliquée à l'adaptateur est sous 1228
   (gateway IPv4 dans le tunnel) ou sous 1248 (IPv6), le renouvellement,
   automatique ou manuel, est une renégociation complète sur le port public,
-  l'adaptateur restant monté. Côté gateway, l'origine publique et le
+  l'adaptateur restant monté. Le chemin est choisi de nouveau à chaque
+  tentative d'après le même critère : un renouvellement sur lien étroit qui
+  échoue est retenté sur le port public, selon le calendrier du
+  [§12.3](#123-politique-de-renouvellement). L'exception exige l'adresse de la
+  gateway dans le tunnel en littéral (`heliosd_url`) ; un nom d'hôte ou
+  l'absence de `heliosd_url` laisse le renouvellement dans le tunnel. Côté gateway, l'origine publique et le
   remplacement atomique du [§12.2](#122-cycle-de-vie-du-psk) ne changent pas.
 - **Pare-feu.** Le port de négociation est ouvert en entrée (et la sortie
   correspondante) sur chaque interface WAN **et** sur `wg_iface`, nulle part
