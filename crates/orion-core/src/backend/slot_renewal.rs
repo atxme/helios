@@ -228,9 +228,7 @@ pub(super) fn settle_renewal(
             ));
         }
         Err(error) => {
-            receipt.failures = receipt.failures.saturating_add(1);
-            let delay = renewal::retry_delay(receipt.failures);
-            receipt.next_attempt = Some(std::time::Instant::now() + delay);
+            let delay = receipt.defer_next_attempt(std::time::Instant::now());
             sink(ClientEvent::log(
                 "warn",
                 format!(

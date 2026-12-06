@@ -372,6 +372,15 @@ impl InstalledNegotiation {
             expired: self.expired,
         }
     }
+
+    /// Counts a failed renewal and schedules the next attempt after the
+    /// back-off, from `now`. Returns the pause.
+    pub(super) fn defer_next_attempt(&mut self, now: std::time::Instant) -> std::time::Duration {
+        self.failures = self.failures.saturating_add(1);
+        let delay = renewal::retry_delay(self.failures);
+        self.next_attempt = Some(now + delay);
+        delay
+    }
 }
 
 impl VpnController {
@@ -790,7 +799,8 @@ impl VpnController {
     /// Renews the negotiated PSK through the tunnel once it is due.
     ///
     /// Called by the shell's state loop beside [`Self::poll_handshake`].
-    /// Never touches the adapter beyond re-registering the peer.
+    /// Never unmounts the adapter: a narrow tunnel renews on the public port
+    /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
     pub async fn poll_renewal(&self, user_sink: EventSink) {
         if self.state() != TunnelState::Up {
             return;
@@ -798,7 +808,7 @@ impl VpnController {
         // Read before taking the receipt lock: the counters come from the
         // data plane, and the lock is not held across that call.
         let bytes = self.backend.transfer_bytes().await;
-        let trigger = {
+        let (trigger, path) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed.as_mut() else {
                 return;
@@ -832,11 +842,61 @@ impl VpnController {
                 return;
             }
             match due {
-                Some(trigger) => trigger,
+                Some(trigger) => (
+                    trigger,
+                    renewal::renewal_path(self.backend.tunnel_mtu(), &receipt.profile),
+                ),
                 None => return,
             }
         };
-        self.start_renewal(trigger, user_sink).await;
+        match path {
+            renewal::RenewalPath::InTunnel => {
+                self.start_renewal(trigger, user_sink).await;
+            }
+            renewal::RenewalPath::PublicPort {
+                tunnel_mtu,
+                required,
+            } => {
+                self.renegotiate_on_narrow_link(trigger, tunnel_mtu, required, user_sink)
+                    .await;
+            }
+        }
+    }
+
+    /// Renews the PSK by a full renegotiation on the public port, because the
+    /// tunnel is too narrow to carry the renewal's QUIC datagram.
+    ///
+    /// **The adapter stays mounted.** This is the kill-switch: nothing on this
+    /// path disconnects or calls `down()`. The renegotiation is a connection to
+    /// the same profile, which keeps the current receipt until a replacement
+    /// commits, and it leaves the adapter as it was if it fails. The failed
+    /// attempt is counted and backed off like any other renewal failure.
+    /// Design: docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md.
+    async fn renegotiate_on_narrow_link(
+        &self,
+        trigger: renewal::RenewalTrigger,
+        tunnel_mtu: u32,
+        required: u32,
+        user_sink: EventSink,
+    ) {
+        let profile = {
+            let mut installed = self.installed.lock().await;
+            let Some(receipt) = installed.as_mut() else {
+                return;
+            };
+            receipt.defer_next_attempt(std::time::Instant::now());
+            receipt.profile.duplicate()
+        };
+        user_sink(ClientEvent::log(
+            "info",
+            format!(
+                "renouvellement de la clé post-quantique ({}) par le port public : la MTU du \
+                 tunnel ({tunnel_mtu}) ne laisse pas passer la négociation dans le tunnel \
+                 ({required} requis). Coupure de quelques secondes.",
+                trigger.describe()
+            ),
+        ));
+        self.connect(profile, user_sink).await;
     }
 
     /// Hands the gateway's DNS proposal to the backend, which applies it when
@@ -871,6 +931,26 @@ impl VpnController {
         }
         if self.key_negotiation_identities.is_none() {
             anyhow::bail!("aucun magasin d'identités protégé : renouvellement impossible");
+        }
+        let road = {
+            let installed = self.installed.lock().await;
+            installed
+                .as_ref()
+                .map(|receipt| renewal::renewal_path(self.backend.tunnel_mtu(), &receipt.profile))
+        };
+        if let Some(renewal::RenewalPath::PublicPort {
+            tunnel_mtu,
+            required,
+        }) = road
+        {
+            self.renegotiate_on_narrow_link(
+                renewal::RenewalTrigger::Manual,
+                tunnel_mtu,
+                required,
+                user_sink,
+            )
+            .await;
+            return Ok(());
         }
         // Said, not swallowed: a click during the wait for the renewed
         // handshake otherwise reads as "requested" and does nothing.

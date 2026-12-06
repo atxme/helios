@@ -1521,3 +1521,146 @@ fn a_receipt_counts_its_lifetime_from_the_pose() {
         Some(RenewalTrigger::Lifetime)
     );
 }
+
+/// A negotiated Helios profile whose gateway is an IPv4 literal inside its
+/// own tunnel, so that the renewal route resolves.
+fn narrow_link_profile() -> ClientProfile {
+    let mut helios = negotiation_profile();
+    helios.heliosd_url = Some("http://100.64.0.1:8080".into());
+    helios.allowed_ips = "100.64.0.1/32".into();
+    helios.address = Some("100.64.0.2/32".into());
+    if let Some(settings) = helios.key_negotiation.as_mut() {
+        settings.endpoint = "203.0.113.10:51821".into();
+    }
+    helios
+}
+
+/// A negotiated tunnel up on `tunnel_mtu`, holding its receipt, with the
+/// volume threshold reached so that a renewal is due.
+async fn due_on_a_tunnel_of_mtu(tunnel_mtu: u32) -> (Arc<DryRunBackend>, VpnController) {
+    let dry = Arc::new(DryRunBackend::default());
+    dry.set_tunnel_mtu(Some(tunnel_mtu));
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    // The adapter is mounted as `mounted()` does; the receipt carries the
+    // negotiated profile that renewals read.
+    let data_plane = ClientProfile {
+        preshared_key: secret(OLD_PSK),
+        ..narrow_link_profile()
+    };
+    backend.up(&profile(), &sink()).await.unwrap();
+    let ctrl = VpnController::new(dry.clone());
+    *ctrl.installed.lock().await = Some(InstalledNegotiation::new(
+        [7; 16],
+        narrow_link_profile(),
+        data_plane,
+        Some(0),
+    ));
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    dry.set_transfer_bytes(Some(aether::key_negotiation::psk_renewal_after_bytes()));
+    (dry, ctrl)
+}
+
+fn lines_naming(lines: &Arc<std::sync::Mutex<Vec<String>>>, needle: &str) -> usize {
+    lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|line| line.contains(needle))
+        .count()
+}
+
+#[tokio::test]
+async fn a_narrow_tunnel_renews_through_the_public_port() {
+    let (dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+
+    // Read before any yield: `connect` announces itself synchronously.
+    assert!(
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("port public")
+                && line.contains("1200")
+                && line.contains("1228")),
+        "{:?}",
+        lines.lock().unwrap()
+    );
+    assert_eq!(ctrl.state(), TunnelState::Connecting);
+    assert!(dry.rekeyed_psks().is_empty());
+    assert!(!ctrl.renewing.load(Ordering::SeqCst));
+    assert!(ctrl.adapter_is_up());
+    let installed = ctrl.installed.lock().await;
+    let receipt = installed.as_ref().expect("the receipt is kept");
+    assert_eq!(receipt.transaction_id, [7; 16]);
+    assert_eq!(receipt.failures, 1);
+    assert!(receipt
+        .next_attempt
+        .is_some_and(|at| at > std::time::Instant::now()));
+}
+
+#[tokio::test]
+async fn a_narrow_renewal_is_not_retried_on_the_next_tick() {
+    let (_dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log.clone()).await;
+    *ctrl.state.write().unwrap() = TunnelState::Up;
+    ctrl.poll_renewal(log).await;
+
+    assert_eq!(lines_naming(&lines, "port public"), 1);
+}
+
+#[tokio::test]
+async fn a_manual_renewal_on_a_narrow_tunnel_uses_the_public_port() {
+    let (dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+    dry.set_transfer_bytes(Some(0));
+    let directory = tempfile::tempdir().expect("tempdir");
+    let store = crate::ProtectedIdentityStore::at(directory.path().join("identities"));
+    let ctrl = ctrl.with_key_negotiation_identities(Arc::new(store));
+    let (log, lines) = logging_sink();
+
+    ctrl.renew_now(log)
+        .await
+        .expect("the public port renewal starts");
+
+    assert_eq!(lines_naming(&lines, "port public"), 1);
+    assert_eq!(lines_naming(&lines, "demande manuelle"), 1);
+    assert!(dry.rekeyed_psks().is_empty());
+}
+
+#[tokio::test]
+async fn an_expired_psk_on_a_narrow_link_starts_nothing() {
+    let (dry, ctrl) = due_on_a_tunnel_of_mtu(1200).await;
+    dry.set_transfer_bytes(Some(aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT));
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+
+    assert_eq!(lines_naming(&lines, "port public"), 0);
+    assert_eq!(ctrl.state(), TunnelState::Up);
+    assert!(ctrl
+        .installed
+        .lock()
+        .await
+        .as_ref()
+        .is_some_and(|receipt| receipt.expired));
+}
+
+#[tokio::test]
+async fn a_wide_tunnel_still_renews_inside() {
+    let (_dry, ctrl) = due_on_a_tunnel_of_mtu(1420).await;
+    let directory = tempfile::tempdir().expect("tempdir");
+    let store = crate::ProtectedIdentityStore::at(directory.path().join("identities"));
+    let ctrl = ctrl.with_key_negotiation_identities(Arc::new(store));
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+    assert!(ctrl.renewing.load(Ordering::SeqCst));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    assert_eq!(lines_naming(&lines, "port public"), 0);
+    assert_eq!(lines_naming(&lines, "dans le tunnel"), 1);
+}

@@ -128,7 +128,6 @@ pub enum RenewalPath {
 /// Anything unknown keeps the renewal in the tunnel, as it was before this
 /// choice existed: an unreadable MTU, or a gateway address that cannot be
 /// routed, never sends the renewal down a path it was not checked for.
-#[cfg_attr(not(test), allow(dead_code))] // consumed by the renewal loop in the next change
 pub(crate) fn renewal_path(tunnel_mtu: Option<u32>, profile: &ClientProfile) -> RenewalPath {
     let Some(tunnel_mtu) = tunnel_mtu else {
         return RenewalPath::InTunnel;
