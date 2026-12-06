@@ -185,21 +185,29 @@ pub fn x509_documents(data: &[u8]) {
 /// - the revocation counter never decreases, and `revoked` is terminal;
 /// - a promotion never brings back a generation the clock has left;
 /// - a service rollback never moves a counter, and never outlives its overlap.
-pub fn gateway_state_machine(data: &[u8]) {
+pub fn gateway_state_machine(data: &[u8]) -> usize {
     use crate::certificates::state::GatewayCertificateState;
 
-    let Ok(text) = std::str::from_utf8(data) else {
-        return;
+    let mut documents =
+        serde_json::Deserializer::from_slice(data).into_iter::<GatewayCertificateState>();
+    let (mut state, offset) = match documents.next() {
+        Some(Ok(state)) => (state, documents.byte_offset()),
+        _ => (baseline_gateway_state(), 0),
     };
-    let Ok(mut state) = serde_json::from_str::<GatewayCertificateState>(text) else {
-        return;
-    };
-
-    let mut bytes = Bytes::new(data);
+    // A snapshot that already violates the overlap invariant tells us
+    // nothing about whether a subsequent transition can break it.
+    if let (Some(rollback), Some(retire_at)) = (&state.service_rollback, state.retire_active_at) {
+        if rollback.expires_at > retire_at {
+            return 0;
+        }
+    }
+    let mut bytes = Bytes::new(&data[offset..]);
     let mut revocation_epoch = state.revocation_epoch;
     let mut was_revoked = state.revoked;
+    let mut steps = 0;
 
-    while !bytes.is_empty() {
+    while steps < 256 && !bytes.is_empty() {
+        steps += 1;
         let now = bytes.instant();
         match bytes.byte() % 3 {
             0 => {
@@ -243,6 +251,54 @@ pub fn gateway_state_machine(data: &[u8]) {
     // did: it is what a client signs its next request against.
     let _ = state.active_pq_fingerprint();
     let _: Fingerprint = state.active_tls_fingerprint();
+    steps
+}
+
+fn baseline_gateway_state() -> crate::certificates::state::GatewayCertificateState {
+    use crate::certificates::encoding::{
+        DerCertificate, MlDsa87PublicKey, TrustDomainId, WireGuardKey,
+    };
+    use crate::key_negotiation::{PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
+
+    crate::certificates::state::GatewayCertificateState {
+        trust_domain_id: TrustDomainId::new([1; 16]).expect("fixed trust domain"),
+        gateway_wg_public_key: WireGuardKey::from_bytes([2; 32]),
+        server_name: "gateway.invalid".into(),
+        ca_epoch: 1,
+        current_ca_public_key: MlDsa87PublicKey::new(vec![0; 2592]).expect("fixed public key"),
+        next_ca_public_key: None,
+        next_ca_transition_fingerprint: None,
+        ca_activation_at: None,
+        ca_retire_active_at: None,
+        active_gateway_identity_epoch: 1,
+        gateway_decision_epoch: 1,
+        next_gateway_identity_epoch: None,
+        next_transition_fingerprint: None,
+        last_aborted_transition: None,
+        active_gateway_tls_certificate: DerCertificate::new(vec![1; 64])
+            .expect("fixed certificate"),
+        next_gateway_tls_certificate: None,
+        active_gateway_certificate: PqCertificate {
+            version: PQ_CERTIFICATE_VERSION,
+            serial: [3; 16],
+            subject: "gateway.invalid".into(),
+            issuer: "CA-PQ".into(),
+            role: PqCertificateRole::Gateway,
+            wireguard_public_key: WireGuardKey::from_bytes([2; 32]).to_base64(),
+            ml_dsa_87_public_key: String::new(),
+            not_before_unix: 0,
+            not_after_unix: 100_000,
+            ml_dsa_87_signature: String::new(),
+        },
+        next_gateway_certificate: None,
+        activation_at: None,
+        retire_active_at: None,
+        published: false,
+        revoked: false,
+        revocation_epoch: 0,
+        service_rollback: None,
+        awaited_replacement: None,
+    }
 }
 
 /// The tunnel address parsers of `aether::net`, fed arbitrary text.
@@ -353,58 +409,10 @@ mod tests {
     /// dropped before the loop.
     #[test]
     fn the_state_machine_target_runs_on_a_well_formed_state() {
-        let state = crate::certificates::state::GatewayCertificateState {
-            trust_domain_id: crate::certificates::encoding::TrustDomainId::new([1; 16])
-                .expect("domain"),
-            gateway_wg_public_key: crate::certificates::encoding::WireGuardKey::from_bytes([2; 32]),
-            server_name: "gateway.example".into(),
-            ca_epoch: 1,
-            current_ca_public_key: crate::certificates::encoding::MlDsa87PublicKey::new(vec![
-                0;
-                2592
-            ])
-            .expect("key"),
-            next_ca_public_key: None,
-            next_ca_transition_fingerprint: None,
-            ca_activation_at: None,
-            ca_retire_active_at: None,
-            active_gateway_identity_epoch: 1,
-            gateway_decision_epoch: 1,
-            next_gateway_identity_epoch: None,
-            next_transition_fingerprint: None,
-            last_aborted_transition: None,
-            active_gateway_tls_certificate: crate::certificates::encoding::DerCertificate::new(
-                vec![1; 64],
-            )
-            .expect("der"),
-            next_gateway_tls_certificate: None,
-            active_gateway_certificate: crate::key_negotiation::PqCertificate {
-                version: crate::key_negotiation::PQ_CERTIFICATE_VERSION,
-                serial: [3; 16],
-                subject: "gateway.example".into(),
-                issuer: "CA-PQ".into(),
-                role: crate::key_negotiation::PqCertificateRole::Gateway,
-                wireguard_public_key: crate::certificates::encoding::WireGuardKey::from_bytes(
-                    [2; 32],
-                )
-                .to_base64(),
-                ml_dsa_87_public_key: String::new(),
-                not_before_unix: 0,
-                not_after_unix: 100_000,
-                ml_dsa_87_signature: String::new(),
-            },
-            next_gateway_certificate: None,
-            activation_at: None,
-            retire_active_at: None,
-            published: false,
-            revoked: false,
-            revocation_epoch: 0,
-            service_rollback: None,
-            awaited_replacement: None,
-        };
+        let state = baseline_gateway_state();
         let mut encoded = serde_json::to_vec(&state).expect("encode");
         // Bytes past the document are what drives the walk.
         encoded.extend_from_slice(&[0xAA; 64]);
-        gateway_state_machine(&encoded);
+        assert!(gateway_state_machine(&encoded) > 0);
     }
 }

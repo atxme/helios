@@ -1,0 +1,8 @@
+protocol_version="\"protocol_version\""
+challenge="\"server_challenge\""
+transaction="\"transaction_id\""
+static_psk="\"static_psk\""
+ml_kem="\"ml_kem\""
+request="\"request\""
+confirmation="\"confirmation\""
+commit="\"commit\""

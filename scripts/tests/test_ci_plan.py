@@ -88,10 +88,13 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(result["audit"])
 
     def test_npm_lockfile_starts_audits_without_rust_builds(self):
-        result = self.select("web/package-lock.json")
-        self.assertTrue(result["web"])
-        self.assertTrue(result["audit"])
-        self.assertFalse(result["linux"])
+        for path in ["web/package-lock.json", "fuzz/frontend/package-lock.json"]:
+            with self.subTest(path=path):
+                result = self.select(path)
+                self.assertTrue(result["audit"])
+                self.assertFalse(result["linux"])
+                self.assertEqual(result["web"], path.startswith("web/"))
+                self.assertFalse(result["orion_ui"])
 
     def test_vendor_changes_cover_rust(self):
         self.assertIn("-p heliosd", self.select("vendor/rustables/src/lib.rs")["linux"])
