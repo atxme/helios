@@ -776,3 +776,42 @@ mod key_negotiation_route_tests {
         assert!(!message.contains("private"));
     }
 }
+
+fn stamp_tunnel_since(app: &AppState, state: TunnelState, age: Duration) {
+    let since = std::time::Instant::now()
+        .checked_sub(age)
+        .expect("the monotonic clock is older than the test age");
+    *app.feeds.tunnel_since.lock().unwrap() = Some((state, since));
+}
+
+#[tokio::test]
+async fn status_reports_how_long_the_clock_has_held_the_state_read() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    stamp_tunnel_since(&app, TunnelState::Up, Duration::from_secs(120));
+
+    let response = status(State(app)).await.0;
+
+    let seconds = response.state_since_seconds.expect("a stamp was set");
+    assert!((120..=121).contains(&seconds), "got {seconds}");
+}
+
+#[tokio::test]
+async fn status_hides_the_duration_when_the_clock_saw_another_state() {
+    // A transition happened between the state read and the clock: no duration
+    // is better than the duration of the previous state.
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    stamp_tunnel_since(&app, TunnelState::Down, Duration::from_secs(120));
+
+    let response = status(State(app)).await.0;
+
+    assert_eq!(response.state_since_seconds, None);
+}
+
+#[tokio::test]
+async fn status_has_no_duration_before_the_clock_saw_a_transition() {
+    let (app, _cmd_rx) = app_state(TunnelState::Down);
+
+    let response = status(State(app)).await.0;
+
+    assert_eq!(response.state_since_seconds, None);
+}

@@ -3106,3 +3106,90 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         "the ignored internal command emits no state event"
     );
 }
+
+fn new_clock() -> Arc<std::sync::Mutex<Option<(TunnelState, Instant)>>> {
+    Arc::new(std::sync::Mutex::new(None))
+}
+
+fn held_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>) -> Option<TunnelState> {
+    clock.lock().unwrap().map(|(state, _)| state)
+}
+
+async fn settle_until(
+    clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>,
+    expected: TunnelState,
+) {
+    for _ in 0..200 {
+        if held_state(clock) == Some(expected) {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("the clock never held {expected:?}");
+}
+
+#[test]
+fn record_state_stamps_a_change_and_keeps_a_repeat() {
+    let clock = new_clock();
+    record_state(&clock, TunnelState::Down);
+
+    record_state(&clock, TunnelState::Up);
+    let up = clock.lock().unwrap().unwrap().1;
+    assert_eq!(held_state(&clock), Some(TunnelState::Up));
+
+    // Up -> Up: the first stamp of the period is what the uptime counts from.
+    record_state(&clock, TunnelState::Up);
+    assert_eq!(clock.lock().unwrap().unwrap().1, up);
+
+    // Up -> Down restamps.
+    record_state(&clock, TunnelState::Down);
+    assert_eq!(held_state(&clock), Some(TunnelState::Down));
+    assert!(clock.lock().unwrap().unwrap().1 >= up);
+}
+
+#[tokio::test]
+async fn state_clock_follows_the_announced_transitions() {
+    let (event_tx, _) = broadcast::channel::<HeliosEvent>(8);
+    let shared = Arc::new(RwLock::new(TunnelState::Down));
+    let clock = new_clock();
+    spawn_state_clock(&event_tx, Arc::clone(&shared), Arc::clone(&clock));
+
+    event_tx
+        .send(HeliosEvent::StateChanged {
+            state: TunnelState::Down,
+        })
+        .unwrap();
+    settle_until(&clock, TunnelState::Down).await;
+
+    event_tx
+        .send(HeliosEvent::StateChanged {
+            state: TunnelState::Up,
+        })
+        .unwrap();
+    settle_until(&clock, TunnelState::Up).await;
+
+    event_tx
+        .send(HeliosEvent::StateChanged {
+            state: TunnelState::Down,
+        })
+        .unwrap();
+    settle_until(&clock, TunnelState::Down).await;
+}
+
+#[tokio::test]
+async fn state_clock_reads_the_shared_state_after_a_lag() {
+    // Capacity 1: the second send overwrites the first before the task runs,
+    // so the task sees `Lagged` and must take the state from the shared lock.
+    let (event_tx, _) = broadcast::channel::<HeliosEvent>(1);
+    let shared = Arc::new(RwLock::new(TunnelState::Up));
+    let clock = new_clock();
+    spawn_state_clock(&event_tx, Arc::clone(&shared), Arc::clone(&clock));
+
+    for _ in 0..3 {
+        let _ = event_tx.send(HeliosEvent::Log {
+            level: "info".into(),
+            message: "filler".into(),
+        });
+    }
+    settle_until(&clock, TunnelState::Up).await;
+}

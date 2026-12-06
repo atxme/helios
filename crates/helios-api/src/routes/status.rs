@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::MtuObservation;
+use aether::TunnelState;
 
 #[derive(Serialize)]
 pub struct StatusResponse {
@@ -45,6 +46,10 @@ pub struct StatusResponse {
     /// run. Kept after a disconnection: it describes the path, which a
     /// reconnection will probe again anyway.
     pub mtu: Option<MtuObservation>,
+    /// Seconds the tunnel has held `state`, measured by the gateway. `None`
+    /// when the clock has not seen a transition, or saw another state than the
+    /// one read here (a transition in between).
+    pub state_since_seconds: Option<u64>,
 }
 
 pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
@@ -55,6 +60,7 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         None => Vec::new(),
     };
     let state = s.tunnel_state.read().await;
+    let state_since_seconds = state_since_seconds(&s.feeds.tunnel_since, *state);
     let policy = s.policy.read().await;
     let network = s.network.read().await;
 
@@ -104,7 +110,23 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         handshake_stale_after_seconds: helios_wireguard::HANDSHAKE_STALE_AFTER_SECS,
         ipv6: s.ipv6.read().await.clone(),
         mtu: s.feeds.mtu.read().await.clone(),
+        state_since_seconds,
     })
+}
+
+/// How long the clock has seen `state` held, if it saw that state.
+fn state_since_seconds(
+    clock: &std::sync::Mutex<Option<(TunnelState, std::time::Instant)>>,
+    state: TunnelState,
+) -> Option<u64> {
+    // A poisoned lock still holds a valid value: recover it rather than panic.
+    let slot = clock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match *slot {
+        Some((held, since)) if held == state => Some(since.elapsed().as_secs()),
+        _ => None,
+    }
 }
 
 /// Public key-negotiation material, as an Orion profile pins it.

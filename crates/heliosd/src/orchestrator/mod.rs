@@ -17,7 +17,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use aether::{
@@ -113,6 +113,47 @@ async fn transition(
     Ok(())
 }
 
+/// Keeps `clock` on the state the orchestrator last announced, and when it
+/// entered it. Subscribes before returning, so no announcement made after the
+/// call is missed.
+fn spawn_state_clock(
+    event_tx: &broadcast::Sender<HeliosEvent>,
+    shared_state: Arc<RwLock<TunnelState>>,
+    clock: Arc<std::sync::Mutex<Option<(TunnelState, Instant)>>>,
+) {
+    let mut events = event_tx.subscribe();
+    tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(HeliosEvent::StateChanged { state }) => record_state(&clock, state),
+                Ok(_) => {}
+                // Announcements were dropped: the shared state is the truth.
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    let state = *shared_state.read().await;
+                    record_state(&clock, state);
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
+}
+
+/// Stamps `state` with the current instant unless the clock already holds it:
+/// a repeated announcement must not restart the count.
+fn record_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>, state: TunnelState) {
+    // A poisoned lock still holds a valid value: recover it rather than panic.
+    let mut slot = clock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let changed = match *slot {
+        Some((held, _)) => held != state,
+        None => true,
+    };
+    if changed {
+        *slot = Some((state, Instant::now()));
+    }
+}
+
 /// Daemon's main loop.
 ///
 /// Many parameters, but each is a distinct dependency injected once from
@@ -154,6 +195,12 @@ pub async fn run(
     // the kernel's, and keeps following it (`uplinks`).
     wan_auto: bool,
 ) -> anyhow::Result<()> {
+    // Before the first `transition`, so the clock sees the initial Down.
+    spawn_state_clock(
+        &event_tx,
+        Arc::clone(&shared_state),
+        Arc::clone(&feeds.tunnel_since),
+    );
     let mut policy = shared_network.read().await.firewall_policy();
     sync_policy(&shared_policy, &policy).await;
 

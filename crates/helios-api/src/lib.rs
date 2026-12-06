@@ -80,6 +80,13 @@ pub struct ConsoleFeeds {
     /// loop and read by `/api/throughput`. Written once a second, so it is
     /// only locked for the duration of one `record` call.
     pub throughput: Arc<RwLock<throughput::ThroughputHistory>>,
+    /// When the tunnel entered its current state, on the monotonic clock.
+    /// `None` until the orchestrator's first transition was seen.
+    ///
+    /// Stamped by the gateway so that an uptime survives a console reload:
+    /// a browser stamping its own first `state_changed` would restart it.
+    /// std Mutex: never held across an await, only copied in and out.
+    pub tunnel_since: Arc<std::sync::Mutex<Option<(TunnelState, std::time::Instant)>>>,
 }
 
 /// State shared across all Axum handlers.
