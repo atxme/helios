@@ -1599,6 +1599,26 @@ async fn a_narrow_tunnel_renews_through_the_public_port() {
     assert!(receipt
         .next_attempt
         .is_some_and(|at| at > std::time::Instant::now()));
+    drop(installed);
+
+    // The renegotiation has no identity to run with, so it fails. Whatever
+    // it does, the adapter stays mounted and the receipt stays in place.
+    for _ in 0..200 {
+        if ctrl.state() == TunnelState::Failed {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+    assert!(
+        ctrl.adapter_is_up(),
+        "the kill-switch: the adapter stays mounted"
+    );
+    let installed = ctrl.installed.lock().await;
+    let receipt = installed
+        .as_ref()
+        .expect("a failed renegotiation keeps the receipt");
+    assert_eq!(receipt.transaction_id, [7; 16]);
 }
 
 #[tokio::test]
@@ -1659,7 +1679,12 @@ async fn a_wide_tunnel_still_renews_inside() {
 
     ctrl.poll_renewal(log).await;
     assert!(ctrl.renewing.load(Ordering::SeqCst));
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    for _ in 0..200 {
+        if lines_naming(&lines, "dans le tunnel") > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 
     assert_eq!(lines_naming(&lines, "port public"), 0);
     assert_eq!(lines_naming(&lines, "dans le tunnel"), 1);
