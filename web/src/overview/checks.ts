@@ -8,7 +8,7 @@
  */
 
 import type { NavId } from '../navigation'
-import { formatDuration } from '../format'
+import { formatAge, formatDuration } from '../format'
 import { TUNNEL_STATE } from '../state'
 import type {
   CertificateDomain,
@@ -47,6 +47,8 @@ export interface Check {
 
 export interface CheckInput {
   status: Status | null
+  /** Unix seconds at which the checks are read. The ages they show are measured from it. */
+  nowUnix: number
   /** Seconds since the tunnel came up, `null` when not observed. */
   tunnelUpSeconds: number | null
   firewall: FirewallRules | null
@@ -259,18 +261,18 @@ function trustCheck(supervision: Supervision | null): Check {
   return { ...base, detail: `${who} · ${latest.class} · ${clock(latest.at_unix)}`, value, tone }
 }
 
-function astraCheck(supervision: Supervision | null, fallbackDetail: string): Check {
+function astraCheck(supervision: Supervision | null, fallbackDetail: string, nowUnix: number): Check {
   const base = { id: 'astra' as const, label: 'Canal Astra', target: 'pki' as const }
   const channel = supervision?.astra_channel ?? null
   if (channel === null) return { ...base, detail: fallbackDetail, value: UNAVAILABLE, tone: 'unknown' }
   if (!channel.configured) return { ...base, detail: 'Autorité Astra', value: 'Non configuré', tone: 'unknown' }
-  const detail = `mTLS ${channel.address ?? '—'}`
-  const success = channel.last_success_unix
-  const failure = channel.last_failure_unix
-  if (failure !== null && (success === null || failure >= success)) {
-    return { ...base, detail, value: 'Injoignable', tone: 'bad' }
-  }
-  if (success !== null) return { ...base, detail, value: 'Joignable', tone: 'ok' }
+  // The gateway names which exchange was last, so the state is read from it
+  // rather than inferred from two times that may tie.
+  const age =
+    channel.last_exchange_unix === null ? null : Math.max(0, nowUnix - channel.last_exchange_unix)
+  const detail = `mTLS ${channel.address ?? '—'} · ${formatAge(age)}`
+  if (channel.last_outcome === 'success') return { ...base, detail, value: 'Joignable', tone: 'ok' }
+  if (channel.last_outcome === 'failure') return { ...base, detail, value: 'Injoignable', tone: 'bad' }
   return { ...base, detail, value: 'Configuré', tone: 'unknown' }
 }
 
@@ -293,7 +295,7 @@ function mtuCheck(status: Status | null): Check {
 
 /** The ten controls, in the order of `CheckId`. */
 export function buildChecks(input: CheckInput): Check[] {
-  const { status, tunnelUpSeconds, firewall, domain, health, network, supervision } = input
+  const { status, nowUnix, tunnelUpSeconds, firewall, domain, health, network, supervision } = input
   const astraDetail = domain?.astra_authority_url ?? 'Autorité Astra'
   return [
     tunnelCheck(status, tunnelUpSeconds),
@@ -302,7 +304,7 @@ export function buildChecks(input: CheckInput): Check[] {
     rotationCheck(supervision),
     trustCheck(supervision),
     certificatesCheck(domain),
-    astraCheck(supervision, astraDetail),
+    astraCheck(supervision, astraDetail, nowUnix),
     tpmCheck(health),
     dnsCheck(network),
     mtuCheck(status),

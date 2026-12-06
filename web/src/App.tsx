@@ -35,6 +35,7 @@ export default function App() {
     () =>
       buildChecks({
         status: helios.status,
+        nowUnix: Math.floor(Date.now() / 1000),
         tunnelUpSeconds: null,
         firewall: facts.firewall,
         domain: facts.domain,

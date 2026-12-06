@@ -43,7 +43,7 @@ const supervision = {
   since_start_seconds: 600,
   trust_refusals: { window_seconds: 600, count: 0, recent: [] },
   rotations: null,
-  astra_channel: { configured: false, address: null, last_success_unix: null, last_failure_unix: null, last_failure_class: null },
+  astra_channel: { configured: false, address: null, last_success_unix: null, last_failure_unix: null, last_failure_class: null, last_outcome: null, last_exchange_unix: null },
 }
 
 function setVisibility(state: 'visible' | 'hidden') {

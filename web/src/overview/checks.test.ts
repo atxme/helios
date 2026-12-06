@@ -142,6 +142,8 @@ function supervision(overrides: Partial<Supervision> = {}): Supervision {
       last_success_unix: 1_800_000_000,
       last_failure_unix: null,
       last_failure_class: null,
+      last_outcome: 'success',
+      last_exchange_unix: 1_800_000_000,
     },
     ...overrides,
   }
@@ -151,6 +153,7 @@ function supervision(overrides: Partial<Supervision> = {}): Supervision {
 function healthy(overrides: Partial<CheckInput> = {}): CheckInput {
   return {
     status: status(),
+    nowUnix: NOW,
     tunnelUpSeconds: 3723,
     firewall: firewall(),
     domain: domain(),
@@ -167,10 +170,14 @@ function find(checks: Check[], id: string): Check {
   return found
 }
 
+/** The reading instant: five minutes after the last Astra exchange in the fixtures. */
+const NOW = 1_800_000_300
+
 describe('overview checks', () => {
   it('waits for the daemon before judging anything', () => {
     const checks = buildChecks({
       status: null,
+      nowUnix: NOW,
       tunnelUpSeconds: null,
       firewall: null,
       domain: null,
@@ -381,6 +388,7 @@ describe('overview checks', () => {
   it('names the WireGuard interface while the daemon is absent', () => {
     const checks = buildChecks({
       status: null,
+      nowUnix: NOW,
       tunnelUpSeconds: null,
       firewall: null,
       domain: null,
@@ -596,8 +604,49 @@ describe('supervision controls', () => {
   it('reads an Astra channel that answered last as reachable', () => {
     expect(find(buildChecks(healthy()), 'astra')).toMatchObject({
       value: 'Joignable',
-      detail: 'mTLS astra.example.test:8443',
+      detail: 'mTLS astra.example.test:8443 · il y a 5 min',
       tone: 'ok',
+    })
+  })
+
+  it('reads the state from the last exchange the gateway names, even when both times tie', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: true,
+            address: 'astra.example.test:8443',
+            last_success_unix: 1_800_000_100,
+            last_failure_unix: 1_800_000_100,
+            last_failure_class: 'io',
+            last_outcome: 'success',
+            last_exchange_unix: 1_800_000_100,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({ value: 'Joignable', tone: 'ok' })
+  })
+
+  it('names the age of the last exchange in the Astra detail', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: true,
+            address: 'astra.example.test:8443',
+            last_success_unix: null,
+            last_failure_unix: null,
+            last_failure_class: null,
+            last_outcome: null,
+            last_exchange_unix: null,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({
+      value: 'Configuré',
+      detail: 'mTLS astra.example.test:8443 · jamais',
     })
   })
 
@@ -611,6 +660,8 @@ describe('supervision controls', () => {
             last_success_unix: 1_800_000_000,
             last_failure_unix: 1_800_000_100,
             last_failure_class: 'tls',
+            last_outcome: 'failure',
+            last_exchange_unix: 1_800_000_100,
           },
         }),
       }),
@@ -628,6 +679,8 @@ describe('supervision controls', () => {
             last_success_unix: null,
             last_failure_unix: null,
             last_failure_class: null,
+            last_outcome: null,
+            last_exchange_unix: null,
           },
         }),
       }),
@@ -645,6 +698,8 @@ describe('supervision controls', () => {
             last_success_unix: null,
             last_failure_unix: null,
             last_failure_class: null,
+            last_outcome: null,
+            last_exchange_unix: null,
           },
         }),
       }),

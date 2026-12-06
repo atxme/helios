@@ -120,6 +120,7 @@ const NO_FACTS: GatewayFacts = { firewall: null, domain: null, health: null, net
 function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Date | null = null) {
   return buildChecks({
     status,
+    nowUnix: Math.floor(Date.now() / 1000),
     tunnelUpSeconds: tunnelUpSince ? Math.floor((Date.now() - tunnelUpSince.getTime()) / 1000) : null,
     firewall: facts.firewall,
     domain: facts.domain,
@@ -614,6 +615,8 @@ describe('PKI et confiance', () => {
         last_success_unix: 1_764_900_000,
         last_failure_unix: null,
         last_failure_class: null,
+        last_outcome: 'success',
+        last_exchange_unix: 1_764_900_000,
       },
     }
     const facts: GatewayFacts = { ...NO_FACTS, supervision }
@@ -978,6 +981,8 @@ describe('Négociation PQ', () => {
           last_success_unix: null,
           last_failure_unix: null,
           last_failure_class: null,
+          last_outcome: null,
+          last_exchange_unix: null,
         },
       },
     }

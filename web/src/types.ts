@@ -188,7 +188,11 @@ export interface Health {
   tpm: TpmSummary | null
 }
 
-/** A rotation outcome counted over the supervision window. */
+/**
+ * A rotation outcome counted over the supervision window. The failed attempts
+ * are `rolled_back` and `expired` together: a negotiation that never committed
+ * (a refused prepare also rolls back) or a PSK that aged out without renewal.
+ */
 export interface RotationSummary {
   window_seconds: number
   committed: number
@@ -221,6 +225,10 @@ export interface AstraChannelView {
   last_success_unix: number | null
   last_failure_unix: number | null
   last_failure_class: 'tls' | 'pin' | 'io' | null
+  /** How the most recent exchange, of either kind, ended. `null` before any. */
+  last_outcome: 'success' | 'failure' | null
+  /** When that most recent exchange happened. `null` before any. */
+  last_exchange_unix: number | null
 }
 
 /**
@@ -231,12 +239,12 @@ export interface AstraChannelView {
 export interface Supervision {
   since_start_seconds: number
   trust_refusals: TrustRefusalsView
-  /** `null` when no rotation has been observed (no negotiation service). */
+  /** `null` when this gateway runs no key-negotiation service. */
   rotations: RotationSummary | null
   astra_channel: AstraChannelView
 }
 
-/** One minute of traffic on the WireGuard interface. */
+/** One minute of traffic on the primary WAN uplink. */
 export interface ThroughputPoint {
   minute_unix: number
   rx_bytes: number

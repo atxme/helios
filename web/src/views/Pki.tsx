@@ -13,10 +13,9 @@ import type { Status, Supervision } from '../types'
 /**
  * The certificates this gateway serves, and the trust it anchors to.
  *
- * Every figure here is read by the panel that shows it, so the view takes no
- * data of its own. The supervision lines name the two channels that the
- * daemon does not yet report on: until it does, they say so rather than read
- * as healthy.
+ * The panels read their own figures. The supervision lines read the trust
+ * refusals and the Astra channel from the supervision view, and say
+ * « Indisponible » while it is missing rather than read as healthy.
  */
 
 /** Refusals listed under the trust line: the newest, the rest are only counted. */
@@ -49,9 +48,14 @@ export function PkiView({ checks, supervision }: Props) {
       <SectionCard title="Supervision" icon={Activity} accent="tertiary.main">
         <Box>
           <DataRow label="Refus de trust update" value={<span>{trust?.value ?? 'Indisponible'}</span>} />
-          {recent.map(refusal => (
+          {recent.length > 0 && (
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
+              Derniers refus
+            </Typography>
+          )}
+          {recent.map((refusal, index) => (
             <DataRow
-              key={`${refusal.at_unix}-${refusal.public_key}`}
+              key={`${refusal.at_unix}-${refusal.public_key}-${index}`}
               label={refusal.peer ?? refusal.public_key.slice(0, 8)}
               value={<span>{`${refusal.class} · ${clock(refusal.at_unix)}`}</span>}
             />
