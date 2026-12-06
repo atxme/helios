@@ -8,6 +8,9 @@ use helios_api::{router, AppState};
 use tokio::sync::{broadcast, mpsc, RwLock};
 use tower::ServiceExt;
 
+/// Administrator peer, reachable from `ADMIN_SOURCE` through the tunnel.
+const ADMIN_SOURCE: ([u8; 4], u16) = ([100, 64, 1, 2], 4242);
+
 struct Fixture {
     app: Router,
     network: Arc<RwLock<NetworkConfig>>,
@@ -77,90 +80,65 @@ impl Fixture {
         ));
         assert!(self.commands.try_recv().is_err());
         assert!(self.psks.try_recv().is_err());
-        for control in data.iter().copied().take(64) {
-            self.exercise_admin_step(control).await;
-        }
+        self.exercise_authorized_body(data).await;
     }
 
-    async fn exercise_admin_step(&mut self, control: u8) {
-        let admin = control & 0x20 != 0;
-        self.network.write().await.peers[0].admin = admin;
-        let (source, known_source): (SocketAddr, bool) = match control >> 6 {
-            0 => (([100, 64, 1, 2], 4242).into(), true),
-            1 => (([100, 64, 1, 3], 4242).into(), false),
-            2 => (
-                "[::ffff:100.64.1.2]:4242".parse().expect("fixed address"),
-                true,
-            ),
-            _ => ("[2001:db8::2]:4242".parse().expect("fixed address"), false),
+    /// The first byte selects the administrative route, the rest is the body
+    /// sent by the known administrator, without `Origin`. Only the routes
+    /// that take a JSON body and touch no filesystem, network or real
+    /// orchestrator are listed here; the others are excluded for their side
+    /// effects. The `every_admin_mutation_*` unit test checks the shared
+    /// `require_admin` barrier through five representative routes; the other
+    /// administrative routes share that layer without being enumerated.
+    async fn exercise_authorized_body(&mut self, data: &[u8]) {
+        let Some((&selector, body)) = data.split_first() else {
+            return;
         };
-        let action = control % 5;
-        let (uri, body) = match action {
-            0 => ("/api/tunnel/start", b"{}".to_vec()),
-            1 => ("/api/tunnel/stop", b"{}".to_vec()),
-            2 => ("/api/captive-portal/release", b"{}".to_vec()),
-            3 => (
-                "/api/split-tunnel",
-                br#"{"cidrs":["192.0.2.0/24","2001:db8::/32"]}"#.to_vec(),
-            ),
-            _ => (
-                "/api/firewall/rules",
-                serde_json::to_vec(
-                    &serde_json::json!({"rules": format!("# synthetic fuzz rule {control}")}),
-                )
-                .expect("synthetic JSON must encode"),
-            ),
+        self.network.write().await.peers[0].admin = true;
+        let (uri, expected): (&str, fn(&OrchestratorCmd) -> bool) = match selector % 3 {
+            0 => ("/api/split-tunnel", |c| {
+                matches!(c, OrchestratorCmd::SetSplitTunnel(_))
+            }),
+            1 => ("/api/firewall/rules", |c| {
+                matches!(c, OrchestratorCmd::ApplyFirewallRules(_))
+            }),
+            _ => ("/api/gateway/wireguard-key", |c| {
+                matches!(c, OrchestratorCmd::UpdateGatewayKey(_))
+            }),
         };
-        let mut builder = http::Request::builder()
+        let mut request = http::Request::builder()
             .method(http::Method::POST)
             .uri(uri)
-            .header(http::header::CONTENT_TYPE, "application/json");
-        let has_origin = control & 0x08 != 0;
-        let same_origin = control & 0x10 == 0;
-        if has_origin {
-            builder = builder
-                .header(http::header::HOST, "gateway.invalid")
-                .header(
-                    http::header::ORIGIN,
-                    if same_origin {
-                        "https://gateway.invalid"
-                    } else {
-                        "https://other.invalid"
-                    },
-                );
-        }
-        let mut request = builder
-            .body(Body::from(body))
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_vec()))
             .expect("fixed HTTP request metadata must be valid");
-        request.extensions_mut().insert(ConnectInfo(source));
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from((
+                ADMIN_SOURCE.0,
+                ADMIN_SOURCE.1,
+            ))));
         let response = self
             .app
             .clone()
             .oneshot(request)
             .await
             .expect("axum router is infallible");
-        let authorized = admin && known_source && (!has_origin || same_origin);
-        if !authorized {
-            assert!(matches!(
-                response.status(),
-                http::StatusCode::UNAUTHORIZED | http::StatusCode::FORBIDDEN
-            ));
+        let status = response.status();
+        assert!(!status.is_server_error(), "{uri} answered {status}");
+        if status.is_success() {
+            let command = self
+                .commands
+                .try_recv()
+                .expect("an accepted administrative body must emit one command");
+            assert!(expected(&command), "{uri} emitted the wrong command");
+        } else {
+            assert!(
+                status.is_client_error(),
+                "{uri} answered unexpected status {status}"
+            );
             assert!(self.commands.try_recv().is_err());
-            return;
         }
-        assert_eq!(response.status(), http::StatusCode::OK);
-        let command = self
-            .commands
-            .try_recv()
-            .expect("an accepted administrative mutation must emit one command");
-        assert!(matches!(
-            (action, command),
-            (0, OrchestratorCmd::Connect)
-                | (1, OrchestratorCmd::Disconnect)
-                | (2, OrchestratorCmd::AcknowledgeCaptivePortal)
-                | (3, OrchestratorCmd::SetSplitTunnel(_))
-                | (4, OrchestratorCmd::ApplyFirewallRules(_))
-        ));
         assert!(self.commands.try_recv().is_err());
         assert!(self.psks.try_recv().is_err());
     }
