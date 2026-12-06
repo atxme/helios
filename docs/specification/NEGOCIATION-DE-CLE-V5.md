@@ -2840,7 +2840,7 @@ invalider une décision de conception plutôt qu'une implémentation :
 
 | Verrou | Ce qu'il conditionne | Si l'essai échoue |
 | --- | --- | --- |
-| renouvellement à chaud avec trafic actif ([§20.2](#202-ce-qui-exige-les-machines-cibles)) | toute la politique de renouvellement de [§12.3](#123-politique-de-renouvellement) | bascule vers la reconnexion complète pré-définie en §12.3 |
+| renouvellement à chaud avec trafic actif ([§20.2](#202-ce-qui-exige-les-machines-cibles)) | toute la politique de renouvellement de [§12.3](#123-politique-de-renouvellement) | bascule vers la renégociation complète sur le port public, pré-définie en §12.3 |
 
 **Essai bloquant levé par décision du 2026-10-09 ; la mesure V1 se fait sur le
 code de production via l'action manuelle ; le repli §12.3 reste l'issue si V1
@@ -3000,7 +3000,7 @@ une compilation WSL2.
   [§12.3](#123-politique-de-renouvellement) : handshake sous 5 secondes après la
   réinitialisation et observé **sur les deux backends**, interruption sous une
   seconde, aucune session TCP rompue, vingt renouvellements consécutifs réussis.
-  À défaut, le renouvellement devient la reconnexion complète définie en §12.3.
+  À défaut, le renouvellement devient la renégociation complète sur le port public définie en §12.3.
   Le rejeu sur un chemin dégradé — perte de paquets et latence injectées, là
   où la marge du délai de confirmation se consomme — est écarté par décision du
   24 octobre 2026 : ce n'est pas un cas d'usage visé, et un renouvellement qui
@@ -3083,7 +3083,7 @@ est écrit depuis le 2026-10-09, mais le raisonnement de
 pas été confronté à un plan de données réel : la mesure V1 reste à mener sur
 cible, sur le noyau Linux et sur WireGuard-NT, avec le code de production
 ([§20.0](#200-essais-bloquants), [§20.2](#202-ce-qui-exige-les-machines-cibles)).
-Son échec choisirait la reconnexion complète pré-arbitrée en §12.3 plutôt
+Son échec choisirait la renégociation complète sur le port public, pré-arbitrée en §12.3, plutôt
 qu'une suppression de la preuve. Tant qu'elle n'est pas faite, aucun chiffre
 d'interruption ne doit être cité.
 

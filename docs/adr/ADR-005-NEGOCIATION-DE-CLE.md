@@ -1107,7 +1107,7 @@ Pour que la gateway écoute dans le tunnel, `helios-firewall` ouvre le port de
 négociation en entrée sur `wg_iface`, en plus de chaque WAN, et sur aucune autre
 interface. Le ruleset reste construit en entier puis appliqué de façon
 atomique. La mesure de la micro-coupure (V1) reste à faire sur cible ; le repli
-est la reconnexion complète du
+est la renégociation complète sur le port public du
 [§12.3](../specification/NEGOCIATION-DE-CLE-V5.md#123-politique-de-renouvellement).
 Détail : [§7.6](../specification/NEGOCIATION-DE-CLE-V5.md#76-renouvellement-dans-le-tunnel).
 

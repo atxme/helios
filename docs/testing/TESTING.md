@@ -719,7 +719,8 @@ Verdict **PASS ou FAIL par critère**, pour chaque noyau et chaque chemin :
 | renouvellements consécutifs réussis | 20 sur 20 | événements « clé post-quantique renouvelée » |
 
 Un seul FAIL sur le chemin sain rouvre la politique : le repli est la
-déconnexion puis la reconnexion complètes du §12.3, jamais la suppression de la
+renégociation complète sur le port public du §12.3, adaptateur monté, jamais la
+suppression de la
 preuve par handshake. Sur le chemin dégradé, consigner les écarts même quand le
 verdict reste PASS. Vérifier aussi, sur la gateway, que la règle du port de
 négociation n'existe que sur les WAN et sur `wg_iface` (`nft list ruleset`), et
