@@ -104,13 +104,22 @@ mod tests {
         assert_eq!(health.snapshot().last_outcome, None, "nothing dialled yet");
 
         health.record_success(100);
-        assert_eq!(health.snapshot().last_outcome, Some(ChannelOutcome::Success));
+        assert_eq!(
+            health.snapshot().last_outcome,
+            Some(ChannelOutcome::Success)
+        );
 
         health.record_failure("tls", 200);
-        assert_eq!(health.snapshot().last_outcome, Some(ChannelOutcome::Failure));
+        assert_eq!(
+            health.snapshot().last_outcome,
+            Some(ChannelOutcome::Failure)
+        );
 
         health.record_success(300);
-        assert_eq!(health.snapshot().last_outcome, Some(ChannelOutcome::Success));
+        assert_eq!(
+            health.snapshot().last_outcome,
+            Some(ChannelOutcome::Success)
+        );
     }
 
     #[test]
