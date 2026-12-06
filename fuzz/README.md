@@ -1,82 +1,70 @@
-# Fuzzing — §14.1
+# Fuzzing Helios et Orion
 
-Le §14.1 de `docs/specification/ROTATION-CERTIFICATS.md` demande le fuzzing
-« de tous les objets signés, de leurs certificats embarqués et de la machine
-d'état temporelle ». Ce répertoire porte les cibles libFuzzer.
+Le workflow [Fuzzing planifié](../.github/workflows/fuzz.yml) exécute deux
+campagnes guidées par la couverture. libFuzzer et AddressSanitizer exercent
+le Rust. Jazzer.js instrumente des modules TypeScript de production de chaque
+interface. Les cibles travaillent sur des données synthétiques, en mémoire.
 
-## Où vit le code
+| Couche | Cible | Propriété exercée |
+| --- | --- | --- |
+| API Helios | `gateway_api` | Le routeur Axum refuse une mutation non authentifiée, puis joue des séquences administratives selon le rôle, la VIP IPv4 ou mappée, une source IPv6 et l’origine du navigateur. Une requête refusée laisse les canaux privilégiés intacts ; une mutation acceptée émet exactement une commande du type attendu. |
+| Configuration et pare-feu | `gateway_config` | Les octets bruts testent le parseur TOML et un générateur construit aussi des configurations valides qui atteignent systématiquement le rendu des règles. Une politique fail-closed garde le rejet par défaut, le NAT reste fermé hors de l’état `Up`, et l’adoption d’un hot reload conserve identité, PSK et plancher anti-downgrade. |
+| Négociation v5 | `negotiation_messages`, `negotiation_material` | Les types JSON réellement reçus par les deux pairs supportent un aller-retour à l’intérieur de la limite applicative. Des requêtes structurées valides atteignent aussi la préparation `static_psk` et ML-KEM, tandis que leurs variantes invalides sont refusées. |
+| Astra et certificats | `signed_object`, `trust_transaction`, `x509_documents` | Décodage, empreintes canoniques, assemblage des fragments et lecture des certificats DER. |
+| État de confiance | `gateway_state_machine` | État JSON éventuel suivi d’opérations et d’horloges arbitraires. Compteur de révocation monotone, révocation terminale, rollback borné. Une base valide garantit que les octets bruts atteignent toujours les transitions. |
+| Adressage | `tunnel_addresses` | Canonicalisation des VIP IPv4/IPv6 et refus des IID réservés. |
+| Orion natif | `orion_ipc`, `orion_profile` | Limites en octets des Hello, commandes et réponses IPC, terminaison et aller-retour canonique des trames, import JSON et wg-quick. |
+| Livraison | `publisher_manifests` | Décodage des manifests signés, vérification des métadonnées et contrôle des enveloppes par le code de l’installateur. |
+| Coffres | `vault_container` | Lecture d’en-tête, scellement et ouverture de données bornées avec une clé fictive, refus du changement de domaine. |
+| Console web | `gateway-ui` | Seul le statut exact annoncé par l’API apparaît comme IPv6 installé. Les statuts inconnus restent affichables. |
+| Interface Orion | `orion-ui` | Le décodeur de fichiers de profil accepte les octets arbitraires et son texte survit à un passage par UTF-8. |
 
-**Ici, presque rien.** Chaque cible est un `fuzz_target!` de trois lignes qui
-appelle une fonction de `aether::fuzzing`. Tout le contenu — ce qui est
-alimenté, ce qui est refusé, ce qui est *asserté* — est dans
-`crates/aether/src/fuzzing.rs`.
-
-C'est délibéré. libFuzzer exige une chaîne d'outils *nightly*, et du code que
-seule une nightly compile est du code que personne n'exécute sur la branche qui
-part en production. En plaçant les harnais dans `aether` :
-
-- `cargo check` et `cargo clippy` les vérifient comme le reste ;
-- `cargo test -p aether` les exécute sur une poignée de graines, si bien qu'un
-  harnais qui a cessé de compiler — ou qui est devenu silencieusement inerte
-  parce qu'un type a été renommé — échoue tout de suite, et non le jour où
-  quelqu'un relance `cargo fuzz` après un mois ;
-- ce répertoire reste **hors de l'espace de travail** (son `Cargo.toml` déclare
-  un `[workspace]` vide), donc aucune commande ordinaire du projet n'hérite de
-  l'exigence nightly.
-
-## Les cibles
-
-| Cible | Ce qu'elle éprouve |
-| --- | --- |
-| `signed_object` | Chaque variante de `TrustUpdateObject`, plus la campagne et le résultat de campagne, décodés depuis des octets arbitraires. Un document que le parseur laisse passer doit encore survivre à `fingerprint()`, qui reparcourt tous les champs qu'il a déclarés. |
-| `trust_transaction` | L'assemblage chunké du §8.1.1 : des fragments s'assemblent en exactement la transaction que leur manifeste décrit, ou en rien. Un accumulateur partiel ne se déclare jamais complet ; un accumulateur complet rend exactement le nombre d'objets annoncé. |
-| `x509_documents` | Le DER qui arrive **à l'intérieur** d'une enveloppe signée — le cas précis où « c'est signé » ne dit rien des octets, la signature ne couvrant que l'empreinte d'un certificat que personne n'a encore parsé. |
-| `gateway_state_machine` | La machine d'état temporelle des §4 et §6, pilotée par une suite d'opérations arbitraires à des horloges arbitraires. C'est la cible qui paie : les autres vérifient qu'un parseur refuse, celle-ci vérifie qu'une suite d'opérations *d'apparence légale* ne peut pas mener l'état là où la spécification l'interdit. |
-| `tunnel_addresses` | Hors §14.1 : les parseurs d'adresses du tunnel (`aether::net`, `ADRESSAGE-IPV6.md` §4), qui lisent un `network.toml` édité à la main. Une valeur acceptée se réécrit en un texte que le parseur relit comme la même valeur (octet pour octet pour un VIP IPv4), et un préfixe construit depuis n'importe quel Global ID n'accepte comme VIP de pair que les IID non exclus du §3.2. |
-
-Les invariants assertés par `gateway_state_machine`, à chaque pas :
-
-- un compteur de révocation consommé ne redescend jamais ;
-- `revoked` est terminal — aucune passe d'entretien ne le lève ;
-- un rollback de service ne déplace aucun compteur et ne survit jamais au
-  chevauchement dans lequel il vit.
+Les graines de référence vivent dans `fuzz/seeds/` et
+`fuzz/frontend/seeds/`. Les dictionnaires de tokens protocolaires voisins
+orientent les mutations sans rendre les entrées valides par convention. La CI
+restaure le dernier corpus synthétique, y ajoute les graines versionnées et
+enregistre le corpus enrichi sous une nouvelle clé immuable. Le résumé GitHub
+donne le verdict et les compteurs libFuzzer avant et après mutation.
 
 ## Lancer
 
-```sh
-rustup toolchain install nightly
-cargo install cargo-fuzz
+Sur GitHub, ouvrir **Actions → Fuzzing planifié** et choisir **rapide**
+(30 secondes par cible) ou **approfondie** (300 secondes). La campagne
+hebdomadaire joue 180 secondes par cible. Les cibles Rust utilisent nightly
+dans un workspace indépendant. Le profil `--dev` accepte le trousseau de
+développement et active AddressSanitizer.
 
+Depuis un Linux hors WSL, avec nightly, `cargo-fuzz`, `libclang-dev` et
+`libudev-dev` installés :
+
+```sh
 cd fuzz
-cargo +nightly fuzz run --dev gateway_state_machine
-cargo +nightly fuzz run --dev signed_object -- -max_total_time=300
+mkdir -p corpus
+cp -R seeds/. corpus/
+cargo +nightly fuzz run --dev gateway_state_machine -- -max_total_time=180
 ```
 
-Le profil `--dev` est nécessaire avec le trousseau de développement :
-`cargo fuzz` choisit sinon le profil release, dans lequel `aether` refuse ce
-trousseau. AddressSanitizer reste actif. Une campagne optimisée exige un
-trousseau public de production fourni par `HELIOS_PUBLISHER_KEYRING_PATH` ;
-aucune clé privée éditeur ne doit être fournie.
+Sous WSL, remplacer `cargo +nightly fuzz run` par
+`../scripts/wsl-cargo +nightly fuzz run` depuis `fuzz/` pour appliquer le
+[budget de build du dépôt](../AGENTS.md#validation).
 
-La [campagne CI](../docs/testing/TESTING.md#fuzzing-planifié) compile toutes les
-cibles une fois puis leur accorde 60 secondes chacune. Elle conserve les corpus,
-crashes et journaux, y compris en cas d'échec.
+Pour les deux interfaces, depuis la racine :
 
-Un refus est le résultat **attendu** : ces fonctions reçoivent des octets
-contrôlés par un attaquant et leur métier est de dire non. Ce qu'aucune ne doit
-faire, c'est paniquer.
+```sh
+cd fuzz/frontend
+npm ci --ignore-scripts --no-audit --no-fund
+node build.mjs
+staging=$(mktemp -d)
+cp -R seeds/. "$staging/"
+./node_modules/.bin/jazzer orion-ui.mjs "$staging/orion-ui" --sync --includes /build/ -- -max_total_time=30 -artifact_prefix="$staging/"
+```
 
-## Limites connues
+## Validation sur cible
 
-- **Aucune cible ne vérifie une signature valide.** Un fuzzer ne peut pas en
-  produire une : ce qui est éprouvé est le décodage et l'ordre des contrôles
-  qui précèdent la vérification, c'est-à-dire l'endroit où un document mal
-  formé fait ses dégâts.
-- **Il n'y a pas de corpus de graines versionné.** Les graines de
-  `aether::fuzzing::tests` existent pour prouver que les harnais fonctionnent,
-  pas pour guider un fuzzer ; celui-ci construit son propre corpus dans
-  `fuzz/corpus/`, qui n'est pas suivi par Git. Un corpus issu de véritables
-  documents signés accélérerait nettement la couverture, et reste à faire.
-- **Le budget CI reste borné.** Une minute par cible complète les tests de
-  graines, sans remplacer une campagne longue ni les validations matérielles.
-  La durée locale se règle par `-max_total_time`.
+Les scénarios de fuzzing sont directs et ciblés. La négociation et l’IPC
+exercent leurs formats sans socket ni pilote. Les parcours React/Tauri complets,
+les transactions du daemon sur un tunnel réel, WireGuard-NT, Netlink, le TPM
+physique et les cérémonies avec une clé matérielle relèvent des campagnes
+[d’intégration et sur cible](../docs/testing/TESTING.md). Les essais
+déterministes du cycle de vie et de la livraison vérifient les signatures
+valides avec leurs fixtures dédiées.

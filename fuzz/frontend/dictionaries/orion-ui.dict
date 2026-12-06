@@ -1,0 +1,6 @@
+json_open="{"
+json_close="}"
+interface="[Interface]"
+peer="[Peer]"
+utf8_bom="\xef\xbb\xbf"
+utf16le_bom="\xff\xfe"

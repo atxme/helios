@@ -8,6 +8,9 @@ mod client;
 mod endpoint;
 mod error;
 mod framing;
+
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod identity;
 mod rate_limit;
 mod server;

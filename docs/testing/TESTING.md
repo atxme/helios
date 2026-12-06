@@ -43,6 +43,7 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Rust | `fmt`, Clippy `--all-targets --all-features`, tests workspace `--all-features`, doc-tests |
 | Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, avis informatifs suivis |
 | Helios/Orion web | `npm ci`, `npm audit --audit-level=moderate`, Vitest, TypeScript et build Vite |
+| Outils de fuzzing web | Lockfile audité à chaque modification et par la campagne planifiée, niveau `high` bloquant |
 | Signatures | hybride AND, anti-downgrade, époque signée, domaines, JSON strict, Ed25519 faible/non canonique |
 | TPM | anti-rejeu, PCR facultatif, rejet v1, ordre authentification → compteur → PCR |
 | API | routeur complet, absence de secrets, JSON obligatoire pour les mutations, absence de CORS permissif |
@@ -58,24 +59,20 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 
 ## Fuzzing planifié
 
-Le workflow *Fuzzing planifié* s'exécute chaque dimanche à 03:17 UTC et peut
-être lancé manuellement. Il ne s'exécute pas sur les pull requests. Il utilise
-la toolchain nightly uniquement pour `cargo-fuzz`, qui est requis par
-libFuzzer, et conserve le build fuzzing hors de l'espace de travail principal.
+Le workflow *Fuzzing planifié* s’exécute chaque dimanche à 03:17 UTC avec
+180 secondes par cible. Le lancement manuel propose 30 ou 300 secondes par
+cible. Deux jobs jouent la [matrice de fuzzing](../../fuzz/README.md) à partir
+de graines synthétiques versionnées, de dictionnaires protocolaires et du
+dernier corpus synthétique conservé par GitHub Actions. Rust utilise libFuzzer
+et AddressSanitizer en profil `--dev` avec son trousseau de développement.
+Jazzer.js instrumente des modules TypeScript de production de la console et
+d’Orion sur Node.
 
-Toutes les targets retournées par `cargo fuzz list` (`signed_object`,
-`trust_transaction`, `x509_documents`, `gateway_state_machine` et
-`tunnel_addresses`) sont compilées une fois puis exécutées séquentiellement
-avec un budget de 60 secondes chacune. Le profil `--dev` accepte le trousseau
-de développement tout en conservant l'interdiction de ce trousseau dans les
-livraisons release. AddressSanitizer reste actif. Le job est limité à 20 minutes.
-Les corpus générés, les
-artefacts de crash et les logs sont publiés comme un artefact conservé 30 jours,
-y compris lorsqu'une target échoue ; l'échec est ensuite propagé au workflow.
-
-Cette campagne complète les tests de graines de `aether::fuzzing` et ne remplace
-pas les validations matérielles décrites plus bas. Les corpus et crashes issus
-d'une campagne doivent être examinés avant toute suppression ou régénération.
+Le résumé GitHub donne le verdict, les compteurs de couverture libFuzzer
+et les statistiques de chaque cible. Le job Rust conserve ses statistiques
+30 jours. Les corpus de travail et les entrées ayant provoqué un échec restent
+dans l’environnement de la campagne. Les validations des pilotes, du noyau et
+du matériel restent dans les recettes correspondantes ci-dessous.
 
 `cargo-audit` est un prérequis local :
 
@@ -780,6 +777,12 @@ Constaté le 18 octobre 2026.
 ```sh
 bash scripts/netns-bench.sh
 ```
+
+Le workflow manuel **Banc réseau Linux** installe les outils noyau sur un
+runner GitHub `ubuntu-24.04`, vérifie d’abord que `unshare`, veth, WireGuard et
+nftables fonctionnent réellement dans un namespace utilisateur, puis lance ce
+même script. Une capacité absente fait échouer le job explicitement. Ce runner
+ne remplace pas les validations TPM, WireGuard-NT ou installation sur cible.
 
 Le banc construit les binaires sous le budget Cargo partagé, puis joue, avec
 un verdict PASS ou FAIL par ligne :

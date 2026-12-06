@@ -1,0 +1,2 @@
+wan_iface = ["eth0", "wlan0"]
+allow_tunnel_icmp = true

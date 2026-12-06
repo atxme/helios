@@ -1,0 +1,8 @@
+interface="[Interface]"
+peer="[Peer]"
+private_key="PrivateKey"
+public_key="PublicKey"
+allowed_ips="AllowedIPs"
+endpoint="Endpoint"
+json_open="{"
+json_close="}"
