@@ -598,6 +598,110 @@ const ADMIT_IDENTITY: &str = concat!(
     r#""bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb""#
 );
 
+/// Every administrative mutation, from every source, origin and admin flag.
+///
+/// The `gateway_api` fuzz target samples this matrix at random; here every
+/// combination is checked once, deterministically, with its label in the
+/// failure message. Authorized ⇔ admin, a known source, and no `Origin` or
+/// a same-origin one.
+#[tokio::test]
+async fn every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matching_origin() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Origin {
+        Absent,
+        Same,
+        Other,
+    }
+
+    // (label, peer address, known source)
+    const SOURCES: [(&str, &str, bool); 4] = [
+        ("known", "100.64.1.2:4242", true),
+        ("unknown", "100.64.1.3:4242", false),
+        ("known-mapped", "[::ffff:100.64.1.2]:4242", true),
+        ("unknown-v6", "[2001:db8::2]:4242", false),
+    ];
+    const ORIGINS: [Origin; 3] = [Origin::Absent, Origin::Same, Origin::Other];
+    // (uri, valid JSON body, the only command an authorized call may emit)
+    type Expected = fn(&OrchestratorCmd) -> bool;
+    let actions: [(&str, &str, Expected); 5] = [
+        ("/api/tunnel/start", "{}", |c| {
+            matches!(c, OrchestratorCmd::Connect)
+        }),
+        ("/api/tunnel/stop", "{}", |c| {
+            matches!(c, OrchestratorCmd::Disconnect)
+        }),
+        ("/api/captive-portal/release", "{}", |c| {
+            matches!(c, OrchestratorCmd::AcknowledgeCaptivePortal)
+        }),
+        (
+            "/api/split-tunnel",
+            r#"{"cidrs":["192.0.2.0/24","2001:db8::/32"]}"#,
+            |c| matches!(c, OrchestratorCmd::SetSplitTunnel(_)),
+        ),
+        (
+            "/api/firewall/rules",
+            r##"{"rules":"# synthetic matrix rule"}"##,
+            |c| matches!(c, OrchestratorCmd::ApplyFirewallRules(_)),
+        ),
+    ];
+
+    for admin in [true, false] {
+        for (source_label, source, known) in SOURCES {
+            for origin in ORIGINS {
+                for (uri, body, expected) in actions {
+                    let label =
+                        format!("admin={admin} source={source_label} origin={origin:?} uri={uri}");
+                    let (app_state, mut commands) = state();
+                    app_state.network.write().await.peers[0].admin = admin;
+
+                    let mut builder = Request::builder()
+                        .method(Method::POST)
+                        .uri(uri)
+                        .header(header::CONTENT_TYPE, "application/json");
+                    match origin {
+                        Origin::Absent => {}
+                        Origin::Same => {
+                            builder = builder
+                                .header(header::HOST, "gateway.invalid")
+                                .header(header::ORIGIN, "https://gateway.invalid");
+                        }
+                        Origin::Other => {
+                            builder = builder
+                                .header(header::HOST, "gateway.invalid")
+                                .header(header::ORIGIN, "https://other.invalid");
+                        }
+                    }
+                    let mut request = builder.body(Body::from(body)).unwrap();
+                    request
+                        .extensions_mut()
+                        .insert(ConnectInfo(source.parse::<SocketAddr>().unwrap()));
+
+                    let response = router(app_state).oneshot(request).await.unwrap();
+                    let status = response.status();
+                    let authorized = admin && known && origin != Origin::Other;
+                    if authorized {
+                        assert_eq!(status, StatusCode::OK, "{label}: refused");
+                        let command = commands
+                            .try_recv()
+                            .unwrap_or_else(|_| panic!("{label}: no command emitted"));
+                        assert!(expected(&command), "{label}: wrong command variant");
+                        assert!(
+                            commands.try_recv().is_err(),
+                            "{label}: more than one command"
+                        );
+                    } else {
+                        assert!(
+                            matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
+                            "{label}: expected 401 or 403, got {status}"
+                        );
+                        assert!(commands.try_recv().is_err(), "{label}: command leaked");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A gateway holding a trust domain, for the two admission refusals below.
 struct RecordingTrustHandler {
     admitted: std::sync::Mutex<Vec<String>>,
