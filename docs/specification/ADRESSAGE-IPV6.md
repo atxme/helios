@@ -304,7 +304,7 @@ wg_address_v6 = "fd3c:91a2:7e04::1/64"     # nouveau, optionnel
 
 [[peers]]
 name       = "laptop"
-address    = "100.64.98.223/32"            # inchangé, obligatoire
+address    = "100.64.42.10/32"            # inchangé, obligatoire
 address_v6 = "fd3c:91a2:7e04:0:8a1f:3b2c:9d40:e517/128"   # nouveau, optionnel
 ```
 

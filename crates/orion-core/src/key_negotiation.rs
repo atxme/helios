@@ -227,21 +227,22 @@ impl NegotiatedKey {
             "key negotiation: sending the confirmation over the QUIC session"
         );
         let started = std::time::Instant::now();
-        let commit = self.session.confirm(confirmation).await.with_context(|| {
-            // This is where a session that was fine at negotiation time dies:
-            // the WireGuard interface has come up in between, and the route to
-            // the gateway is no longer the one this connection was opened on.
-            // Saying how long we waited separates a refusal from a silence.
-            format!(
-                "confirming the key-negotiation transaction {transaction} \
+        // The session verifies the commit's signature before it hangs up.
+        self.session
+            .confirm(confirmation, &self.gateway_pq_public_key)
+            .await
+            .with_context(|| {
+                // This is where a session that was fine at negotiation time dies:
+                // the WireGuard interface has come up in between, and the route to
+                // the gateway is no longer the one this connection was opened on.
+                // Saying how long we waited separates a refusal from a silence.
+                format!(
+                    "confirming the key-negotiation transaction {transaction} \
                  (no answer after {} ms — the QUIC session opened before the \
                  tunnel came up may no longer be routable)",
-                started.elapsed().as_millis()
-            )
-        })?;
-        commit
-            .verify(&self.gateway_pq_public_key)
-            .context("verifying the gateway PQ commit acknowledgment")?;
+                    started.elapsed().as_millis()
+                )
+            })?;
         tracing::info!(
             %transaction,
             elapsed_ms = started.elapsed().as_millis(),
@@ -463,6 +464,11 @@ pub async fn prepare(
                 .context("ML-KEM response has no ciphertext")?;
             let shared_secret = MlKem1024Kem::decapsulate(&secret_key, ciphertext)
                 .context("decapsulating the ML-KEM-1024 ciphertext")?;
+            // §9.2: the private key is erased right after decapsulation,
+            // before the PSK is derived. Held to the end of this arm, it
+            // outlived the derivation (AUD-08 D-50). Dropping it frees the
+            // aws-lc key, which cleanses its memory.
+            drop(secret_key);
             let derived = derive_negotiated_psk(&shared_secret, &request, &response)
                 .context("deriving the WireGuard PSK")?;
             Some(SecretString::new(

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `/home/christophe/helios-wt/f14-orion`, branche `feat/f14-lot3-coffre-domaine`. Ne jamais travailler dans `~/helios`.
+- Worktree `$HOME/helios-wt/f14-orion`, branche `feat/f14-lot3-coffre-domaine`. Ne jamais travailler dans `~/helios`.
 - Compiler et tester uniquement par `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo …` ; jamais `CARGO_TARGET_DIR`, jamais `cargo clean`, ne tuer aucun processus.
 - Un test qui attend des appuis fait `drop` de son émetteur (sinon il pend et bloque le cache partagé).
 - IHM : `cd apps/orion && node_modules/.bin/tsc --noEmit -p . && npx vitest run` (jamais `npx tsc`).
@@ -312,7 +312,7 @@ pub fn run_vault(session_id: Id16, gesture: VaultGesture, presses: Receiver<Pres
   - `a_finished_domain_has_nothing_to_finalize` → `DomainComplete`.
   - `the_creation_manifest_shows_what_will_be_fixed` : premier état offert porte `DomainCreation` avec le RP ID et l'origine saisis, `AwaitingKey{1,2,RegisterKey}`.
   - `gestures_with_invalid_values_open_no_ceremony` : `rp_id` `"192.168.1.1"`, `"Astra.Example"`, `"astra"` ; `authority_url` `"http://astra.example"` ; libellé `" "` ; `slot_id` `"xyz"` → `validate` est `Err`.
-  - `the_rp_id_is_suggested_only_from_a_name` : endpoint `gw.tail1234.ts.net:51820` → `Some("gw.tail1234.ts.net")` ; `10.0.0.1:51820` et `[fd00::1]:51820` → `None`.
+  - `the_rp_id_is_suggested_only_from_a_name` : endpoint `gateway.example.net:51820` → `Some("gateway.example.net")` ; `10.0.0.1:51820` et `[fd00::1]:51820` → `None`.
 - [ ] **Step 2: Run, expect failure** — `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo test -p orion operator`.
 - [ ] **Step 3: Implement** ; le `other =>` de `run` ne doit plus absorber aucun des cinq genres (ils passent par `run_vault`, jamais par `run`, qui les refuse `Internal` comme aujourd'hui).
 - [ ] **Step 4: Run** → PASS ; clippy `-D warnings` → propre.

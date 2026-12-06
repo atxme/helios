@@ -39,6 +39,10 @@ use zeroize::Zeroizing;
 /// extending.
 const MAX_PSK_LIFETIME: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
+/// Pause between two reads of the data plane while a confirmation waits for
+/// the gateway to record the handshake the client already saw.
+const HANDSHAKE_PROOF_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+
 const CERTIFICATE_PATH: &str = "/var/lib/helios/key-negotiation-cert.der";
 const CLIENT_CA_PATH: &str = "/var/lib/helios/key-negotiation-client-ca.der";
 const PQ_CERTIFICATE_PATH: &str = "/var/lib/helios/key-negotiation-pq-cert.json";

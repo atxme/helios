@@ -80,7 +80,7 @@ Anti-objectifs (ce qui ferait échouer le lot même s'il « marche ») :
   `target\debug`. C'est ainsi que l'opérateur fait tourner son Orion
   quotidien (build debug de son dépôt Windows).
 - **Poste de l'opérateur** (relevé le 4 décembre 2026) : dépôt Windows
-  `C:\Users\Christophe\StudioProjects\helios`, Rust 1.99 MSVC avec
+  `C:\Users\operator\StudioProjects\helios`, Rust 1.99 MSVC avec
   `llvm-tools`, **sans `cargo-llvm-cov`** ; Python 3.11 Windows présent ;
   l'installation `C:\Program Files\Orion` date de septembre (avant F11) et
   ne sert pas.

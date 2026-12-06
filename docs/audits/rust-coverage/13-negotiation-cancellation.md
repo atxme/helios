@@ -50,7 +50,7 @@ scripts/wsl-cargo test --frozen -p aether-key-negotiation --all-features
 cargo fmt --check
 git diff --check
 # Depuis /tmp/helios-round6/reference, copie de mesure conservant le chemin du lot 12 :
-GIT_DIR=/home/christophe/helios/.git/worktrees/rust-audit GIT_WORK_TREE=/tmp/helios-round6/reference bash scripts/audit-rust.sh collect --view workspace --output-dir /tmp/helios-round7-after
+GIT_DIR=$HOME/helios/.git/worktrees/rust-audit GIT_WORK_TREE=/tmp/helios-round6/reference bash scripts/audit-rust.sh collect --view workspace --output-dir /tmp/helios-round7-after
 ```
 
 Le contrôle documentaire Python a vérifié les liens locaux des trois documents modifiés, les chemins de COV-013 et les 36 fiches conservant leurs 14 champs obligatoires. `cargo fmt --check` et `git diff --check` ont ensuite été rejoués avec succès, sans compilation.

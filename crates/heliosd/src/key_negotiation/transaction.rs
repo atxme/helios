@@ -14,16 +14,27 @@ pub(super) struct Transaction {
     /// generation no longer matches is a no-op, because something newer has
     /// happened to that peer in the meantime.
     pub(super) generation: u64,
-    /// Last handshake the data plane reported **immediately before** the
-    /// candidate PSK was posed.
+    /// Last handshake the data plane reported once the candidate PSK had
+    /// taken effect, read before the client is answered.
     ///
-    /// The commit demands a strictly later value. This is the only thing in
+    /// The commit demands a strictly later value. Reading it after the pose
+    /// is what makes that value proof of the candidate: WireGuard mixes the
+    /// configured PSK into every handshake, so once the candidate is in the
+    /// slot no handshake can complete with the previous PSK, and the client
+    /// cannot handshake with the candidate before it is answered. A
+    /// reference read earlier left a window in which a routine handshake
+    /// with the previous PSK passed for that proof (ETAT-03). This is the only thing in
     /// the protocol that proves the peer holds the WireGuard private key: the
     /// QUIC and ML-DSA layers prove possession of the TLS and PQ identities,
     /// which are three separate keys. Without it, an attacker holding a
     /// stolen client identity — but not its WireGuard key — can have the
     /// gateway install a PSK of their choosing and cut the real client off.
-    pub(super) handshake_before_install: Option<std::time::SystemTime>,
+    pub(super) handshake_at_pose: Option<std::time::SystemTime>,
+    /// When the candidate was posed, on both clocks. The lifetime counts from
+    /// the pose (§12.3), not from the commit that may follow it by up to the
+    /// confirmation delay (AUD-08 D-14).
+    pub(super) posed_at: std::time::Instant,
+    pub(super) posed_wall: std::time::SystemTime,
 }
 
 /// What the gateway currently holds in a peer's WireGuard PSK slot.
@@ -65,6 +76,11 @@ pub(super) enum SlotState {
     /// back.
     Preparing {
         transaction_id: [u8; 16],
+        /// The challenge this gateway drew for the reserving connection. The
+        /// identifier is the client's choice and a replay carries it too; the
+        /// challenge is what tells the reservation's own rollback from the
+        /// guard of a refused replay (AUD-08 D-09).
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
         previous: Box<SlotState>,
         address: String,
         previous_psk: Option<SecretString>,
@@ -104,12 +120,14 @@ impl SlotState {
             Self::Committed(installed) => Self::Committed(installed.clone()),
             Self::Preparing {
                 transaction_id,
+                server_challenge,
                 previous,
                 address,
                 previous_psk,
                 install_attempted,
             } => Self::Preparing {
                 transaction_id: *transaction_id,
+                server_challenge: *server_challenge,
                 previous: Box::new(previous.duplicate()),
                 address: address.clone(),
                 previous_psk: previous_psk.as_ref().map(SecretString::duplicate),
@@ -129,13 +147,21 @@ pub struct InstalledPsk {
     pub transaction_id: [u8; 16],
     pub public_key: String,
     pub address: String,
+    /// When the candidate was posed, on the monotonic clock.
     pub installed_at: std::time::Instant,
-    /// `rx + tx` of the peer at the first snapshot after the commit.
+    /// The same instant on the wall clock.
+    ///
+    /// `Instant` does not advance while Linux is suspended, so the monotonic
+    /// age alone would let a suspended gateway keep a PSK past 24 hours. §12.3
+    /// then asks for both clocks and the earliest deadline: the wall clock
+    /// covers the suspension, the monotonic one a clock moved back.
+    pub installed_wall: std::time::SystemTime,
+    /// `rx + tx` of the peer when the commit was decided.
     ///
     /// The gateway never re-registers a peer for a new PSK, so its counters
-    /// run on across PSKs: what this one carried is the difference. Set by the
-    /// reclaimer, whose snapshot is at most ten seconds old — negligible next
-    /// to the ceiling.
+    /// run on across PSKs: what this one carried is the difference. Read at
+    /// the commit (§12.3, AUD-08 D-15); `None` only when the backend did not
+    /// list the peer then, and the reclaimer's first snapshot sets it.
     pub bytes_baseline: Option<u64>,
 }
 
@@ -176,6 +202,21 @@ impl std::fmt::Display for ReclaimReason {
                 helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS
             ),
         }
+    }
+}
+
+impl InstalledPsk {
+    /// How long this PSK has been posed: the larger of the two clocks, so the
+    /// deadline is the earliest either one allows. A wall clock behind the
+    /// pose reads as no time at all, never as a later deadline.
+    pub(super) fn age(
+        &self,
+        now: std::time::Instant,
+        wall: std::time::SystemTime,
+    ) -> std::time::Duration {
+        let monotonic = now.saturating_duration_since(self.installed_at);
+        let walled = wall.duration_since(self.installed_wall).unwrap_or_default();
+        monotonic.max(walled)
     }
 }
 
@@ -344,7 +385,9 @@ pub struct GatewayHandler {
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
-    pub(super) transactions: Mutex<TransactionState>,
+    /// Shared so a backend write and the table update recording it can run
+    /// in a task of their own, out of reach of the caller's cancellation.
+    pub(super) transactions: Arc<Mutex<TransactionState>>,
     /// The last slot projection read under `transactions`, served when the
     /// lock is busy so the console's status never waits on a negotiation.
     ///
@@ -529,6 +572,48 @@ impl GatewayHandler {
             .map_err(|_| PublicError::Internal)
     }
 
+    /// Writes the data plane, then records the result in the table, as one
+    /// operation no cancellation can split (AUD-08 D-27).
+    ///
+    /// The caller decides under the lock and hands that lock over. Run inline,
+    /// a caller dropped while waiting for the acknowledgement left a write
+    /// that the backend still carried out and a table that never heard of it:
+    /// a released or reclaimed PSK stayed `committed` in the table, and the
+    /// next preparation took it as the slot to restore on rollback. The task
+    /// below owns the lock until both sides agree, whatever happens to the
+    /// caller. `record` runs only once the write is acknowledged.
+    async fn write_then_record(
+        &self,
+        state: tokio::sync::OwnedMutexGuard<TransactionState>,
+        public_key: String,
+        address: String,
+        psk: Option<SecretString>,
+        record: impl FnOnce(&mut TransactionState) + Send + 'static,
+    ) -> Result<(), PublicError> {
+        let psk_tx = self.psk_tx.clone();
+        tokio::spawn(async move {
+            let mut state = state;
+            let (reply, response) = oneshot::channel();
+            psk_tx
+                .send(InstallPskRequest {
+                    public_key,
+                    address,
+                    psk,
+                    reply,
+                })
+                .await
+                .map_err(|_| PublicError::Internal)?;
+            response
+                .await
+                .map_err(|_| PublicError::Internal)?
+                .map_err(|_| PublicError::Internal)?;
+            record(&mut state);
+            Ok(())
+        })
+        .await
+        .map_err(|_| PublicError::Internal)?
+    }
+
     /// Last handshake the data plane reports for this peer, read **now**.
     ///
     /// A backend that cannot be read is an error, never `Ok(None)`: the
@@ -538,6 +623,15 @@ impl GatewayHandler {
         &self,
         public_key: &str,
     ) -> Result<Option<std::time::SystemTime>, PublicError> {
+        Ok(self.observe_peer(public_key).await?.last_handshake)
+    }
+
+    /// The peer's handshake and transfer counters, read **now**, in one
+    /// backend read. Same error contract as [`Self::observe_handshake`].
+    pub(super) async fn observe_peer(
+        &self,
+        public_key: &str,
+    ) -> Result<aether::PeerObservation, PublicError> {
         let (reply, response) = oneshot::channel();
         self.handshake_tx
             .send(aether::ObserveHandshakeRequest {
@@ -573,8 +667,13 @@ impl GatewayHandler {
     /// refuses to let anything else pose on top of a data plane it no longer
     /// describes. That peer is fail-closed until an operator acts, which is
     /// the honest outcome — the alternative is a slot nothing points at.
-    pub(super) async fn abandon(&self, transaction_id: [u8; 16], public_key: &str) {
-        let mut state = self.transactions.lock().await;
+    pub(super) async fn abandon(
+        &self,
+        transaction_id: [u8; 16],
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        public_key: &str,
+    ) {
+        let mut state = Arc::clone(&self.transactions).lock_owned().await;
         // A revoked peer has nothing to put back: its rollback data died with
         // the revocation, and the data plane no longer holds the peer.
         if let Err(error) = self.settle_admission(&mut state, public_key).await {
@@ -590,11 +689,12 @@ impl GatewayHandler {
             match &state.slot(public_key).state {
                 SlotState::Preparing {
                     transaction_id: owner,
+                    server_challenge: reserved_by,
                     previous,
                     address,
                     previous_psk,
                     install_attempted,
-                } if *owner == transaction_id => (
+                } if *owner == transaction_id && *reserved_by == server_challenge => (
                     (**previous).duplicate(),
                     address.clone(),
                     previous_psk.as_ref().map(SecretString::duplicate),
@@ -605,8 +705,17 @@ impl GatewayHandler {
                 // only this stale record: the peer reservation may already
                 // belong to the newer transaction and must not be removed by
                 // an actor that cannot prove it owns the slot.
+                // The record goes only if this connection made it: a refused
+                // replay carries the same identifier and must not erase the
+                // reserving connection's record (AUD-08 D-09).
                 _ => {
-                    state.active.remove(&transaction_id);
+                    if state
+                        .active
+                        .get(&transaction_id)
+                        .is_some_and(|record| record.server_challenge == server_challenge)
+                    {
+                        state.active.remove(&transaction_id);
+                    }
                     return;
                 }
             };
@@ -618,8 +727,22 @@ impl GatewayHandler {
             );
             return;
         };
+        let peer = public_key.to_string();
+        let record = move |state: &mut TransactionState| {
+            state.active.remove(&transaction_id);
+            state.peers.remove(&peer);
+            let slot = state.slot(&peer);
+            slot.state = previous;
+            slot.generation = next_generation;
+            // Read from the slot, never from the presence of a transaction
+            // record. A failed rollback may be retried, and the slot is the
+            // ownership record that outlives every attempt to undo it.
+            if install_attempted {
+                slot.resting_until = Some(std::time::Instant::now() + POST_INSTALL_REST);
+            }
+        };
         if let Err(error) = self
-            .install(public_key.to_string(), address, previous_psk)
+            .write_then_record(state, public_key.to_string(), address, previous_psk, record)
             .await
         {
             tracing::error!(
@@ -627,38 +750,32 @@ impl GatewayHandler {
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until operator action"
             );
-            return;
-        }
-        state.active.remove(&transaction_id);
-        state.peers.remove(public_key);
-        let slot = state.slot(public_key);
-        slot.state = previous;
-        slot.generation = next_generation;
-        // Read from the slot, never from the presence of a transaction
-        // record. A destroyed rollback may be retried, and the slot is the
-        // ownership record that outlives every attempt to undo it.
-        if install_attempted {
-            slot.resting_until = Some(std::time::Instant::now() + POST_INSTALL_REST);
         }
     }
 
     /// Installs a prepared candidate only while the reservation still owns it.
     ///
-    /// The ownership check, backend write, static-PSK cache learning and the
-    /// `active` insertion are one serialized operation. Connection
+    /// The ownership check, backend write, reference handshake read,
+    /// static-PSK cache learning and the `active` insertion are one
+    /// serialized operation. Connection
     /// cancellation can roll the reservation back while material is being
     /// derived; without this final check that cancelled task would resume,
     /// install its candidate, and record a transaction for a slot it no
     /// longer owned. Learning the cache here also prevents a delayed writer
     /// from restoring a baseline after admission revocation.
+    ///
+    /// The transaction record is built from the handshake read after the
+    /// pose, so it cannot exist without that reference.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn install_candidate(
         &self,
         transaction_id: [u8; 16],
         public_key: &str,
+        address: &str,
         generation: u64,
         psk: Option<SecretString>,
         learned_static_psk: Option<SecretString>,
-        transaction: Transaction,
+        record: impl FnOnce(Option<std::time::SystemTime>) -> Transaction,
     ) -> Result<(), PublicError> {
         let mut state = self.transactions.lock().await;
         self.settle_admission(&mut state, public_key).await?;
@@ -692,15 +809,33 @@ impl GatewayHandler {
         // Keep the state lock across the backend write. `release`, rollback,
         // reclamation and another preparation all use the same lock, so none
         // can observe ownership and then act on a different physical slot.
-        self.install(public_key.to_string(), transaction.address.clone(), psk)
+        self.install(public_key.to_string(), address.to_string(), psk)
             .await?;
+        // The candidate is in the slot and the client has not been answered:
+        // every handshake reported from here on was made with the candidate.
+        // A read that fails leaves nothing to compare against, so the
+        // caller's rollback undoes the pose.
+        let handshake_at_pose = match self.observe_handshake(public_key).await {
+            Ok(observed) => observed,
+            Err(error) => {
+                tracing::warn!(
+                    transaction = %hex_prefix(&transaction_id),
+                    peer = %public_key,
+                    "key negotiation refused: the data plane could not be read after posing \
+                     the candidate PSK, so no commit could be proven"
+                );
+                return Err(error);
+            }
+        };
         if let Some(static_psk) = learned_static_psk {
             self.static_psks
                 .write()
                 .await
                 .insert(public_key.to_string(), static_psk);
         }
-        state.active.insert(transaction_id, transaction);
+        state
+            .active
+            .insert(transaction_id, record(handshake_at_pose));
         Ok(())
     }
 
@@ -731,7 +866,7 @@ impl GatewayHandler {
         transaction_id: [u8; 16],
         public_key: &str,
     ) -> Result<bool, PublicError> {
-        let mut state = self.transactions.lock().await;
+        let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let address = match &state.slot(public_key).state {
             SlotState::Committed(installed) if installed.transaction_id == transaction_id => {
@@ -747,10 +882,13 @@ impl GatewayHandler {
             );
             return Err(PublicError::Internal);
         };
-        self.install(public_key.to_string(), address, None).await?;
-        let slot = state.slot(public_key);
-        slot.state = SlotState::Empty;
-        slot.generation = next_generation;
+        let peer = public_key.to_string();
+        self.write_then_record(state, public_key.to_string(), address, None, move |state| {
+            let slot = state.slot(&peer);
+            slot.state = SlotState::Empty;
+            slot.generation = next_generation;
+        })
+        .await?;
         Ok(true)
     }
 
@@ -779,7 +917,7 @@ impl GatewayHandler {
         public_key: &str,
         expected: u64,
     ) -> Result<(), PublicError> {
-        let mut state = self.transactions.lock().await;
+        let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let slot = state.slot(public_key);
         if slot.generation != expected {
@@ -813,11 +951,13 @@ impl GatewayHandler {
             );
             return Err(PublicError::Internal);
         };
-        self.install(public_key.to_string(), address, None).await?;
-        let slot = state.slot(public_key);
-        slot.state = SlotState::Empty;
-        slot.generation = next_generation;
-        Ok(())
+        let peer = public_key.to_string();
+        self.write_then_record(state, public_key.to_string(), address, None, move |state| {
+            let slot = state.slot(&peer);
+            slot.state = SlotState::Empty;
+            slot.generation = next_generation;
+        })
+        .await
     }
 
     /// Revokes every slot whose peer left admission (spec §11.1, priority 1).
@@ -872,6 +1012,7 @@ impl GatewayHandler {
         observed: &[helios_wireguard::PeerStatus],
     ) -> Vec<(String, u64, ReclaimReason)> {
         let now = std::time::Instant::now();
+        let wall = std::time::SystemTime::now();
         let mut state = self.transactions.lock().await;
         state
             .slots
@@ -881,7 +1022,7 @@ impl GatewayHandler {
                     return None;
                 };
                 let generation = slot.generation;
-                let age = now.saturating_duration_since(installed.installed_at);
+                let age = installed.age(now, wall);
                 if age >= MAX_PSK_LIFETIME {
                     return Some((
                         installed.public_key.clone(),

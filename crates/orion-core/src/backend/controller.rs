@@ -291,6 +291,22 @@ pub struct VpnController {
 /// tunnel. v5 keeps a receipt instead: the transaction identifier the gateway
 /// recorded as the slot's owner, which is what a signed release must name to
 /// be accepted. Nothing about the tunnel depends on a connection any more.
+/// When a PSK reached the data plane, on both clocks.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Pose {
+    pub(super) at: std::time::Instant,
+    pub(super) wall: std::time::SystemTime,
+}
+
+impl Pose {
+    pub(super) fn now() -> Self {
+        Self {
+            at: std::time::Instant::now(),
+            wall: std::time::SystemTime::now(),
+        }
+    }
+}
+
 pub(super) struct InstalledNegotiation {
     pub(super) transaction_id: [u8; 16],
     /// The profile that negotiated it — the release has to be signed with the
@@ -307,26 +323,41 @@ pub(super) struct InstalledNegotiation {
     pub(super) failures: u32,
     /// No automatic renewal before this instant (back-off).
     pub(super) next_attempt: Option<std::time::Instant>,
+    /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
+    /// in-memory copy is erased and nothing is renewed any more (§12.2).
+    pub(super) expired: bool,
 }
 
 impl InstalledNegotiation {
+    /// A receipt posed now: the tests' shorthand for [`Self::posed`].
+    #[cfg(test)]
     pub(super) fn new(
         transaction_id: [u8; 16],
         profile: ClientProfile,
         data_plane: ClientProfile,
         bytes: Option<u64>,
     ) -> Self {
+        Self::posed(transaction_id, profile, data_plane, bytes, Pose::now())
+    }
+
+    /// A receipt whose lifetime counts from `pose`, when the PSK reached the
+    /// data plane (§12.3, AUD-08 D-35), not from the commit that follows it
+    /// by up to the confirmation delay. `bytes` is read at the commit.
+    pub(super) fn posed(
+        transaction_id: [u8; 16],
+        profile: ClientProfile,
+        data_plane: ClientProfile,
+        bytes: Option<u64>,
+        pose: Pose,
+    ) -> Self {
         Self {
             transaction_id,
             profile,
             data_plane,
-            clock: renewal::RenewalClock::start(
-                std::time::Instant::now(),
-                std::time::SystemTime::now(),
-                bytes,
-            ),
+            clock: renewal::RenewalClock::start(pose.at, pose.wall, bytes),
             failures: 0,
             next_attempt: None,
+            expired: false,
         }
     }
 
@@ -338,6 +369,7 @@ impl InstalledNegotiation {
             clock: self.clock.clone(),
             failures: self.failures,
             next_attempt: self.next_attempt,
+            expired: self.expired,
         }
     }
 }
@@ -621,11 +653,34 @@ impl VpnController {
     /// adapter; that stays the privilege of an explicit disconnection.
     pub async fn poll_handshake(&self, user_sink: EventSink) {
         let link_lost = self.link_lost.load(Ordering::SeqCst);
+        // An unreadable data plane says nothing about the tunnel. Reading it
+        // as "no handshake" announced a dead tunnel and spent the §12.5
+        // renegotiation budget on a read error (AUD-08 D-53).
+        let last_handshake = match self.backend.last_handshake().await {
+            Ok(last_handshake) => last_handshake,
+            Err(error) => {
+                if !link_lost {
+                    self.wrap_sink(user_sink)(ClientEvent::log(
+                        "warn",
+                        format!(
+                            "lecture du handshake WireGuard impossible ({error:#}) : état du \
+                             tunnel inchangé jusqu'à la prochaine lecture"
+                        ),
+                    ));
+                    return;
+                }
+                None
+            }
+        };
+        // A handshake dated after now means the clock stepped back since: it
+        // is recent, not stale.
         let fresh = !link_lost
-            && matches!(
-                self.backend.last_handshake_age().await,
-                Some(age) if age < HANDSHAKE_STALE_AFTER
-            );
+            && last_handshake.is_some_and(|last| {
+                std::time::SystemTime::now()
+                    .duration_since(last)
+                    .unwrap_or_default()
+                    < HANDSHAKE_STALE_AFTER
+            });
         if fresh {
             // The repair worked — or none was ever needed. Either way the
             // budget of §12.5 is restored by the handshake itself, never by
@@ -748,17 +803,35 @@ impl VpnController {
             let Some(receipt) = installed.as_mut() else {
                 return;
             };
-            if receipt
-                .next_attempt
-                .is_some_and(|at| std::time::Instant::now() < at)
-            {
+            if receipt.expired {
                 return;
             }
-            match receipt.clock.due(
-                std::time::Instant::now(),
-                std::time::SystemTime::now(),
-                bytes,
-            ) {
+            let (now, wall) = (std::time::Instant::now(), std::time::SystemTime::now());
+            // `due` first: it settles the byte baseline `expired` reads.
+            let due = receipt.clock.due(now, wall, bytes);
+            if receipt.clock.expired(now, wall, bytes) {
+                // §12.2: at 100 % the gateway withdraws its slot and Orion
+                // erases the PSK; §12.3: retries stop there. The copy the
+                // driver holds stays until a negotiation replaces it, because
+                // clearing it would let the tunnel go on without a PSK. The
+                // handshake then ages and §12.5 renegotiates.
+                receipt.expired = true;
+                receipt.next_attempt = None;
+                receipt.data_plane.preshared_key = None;
+                drop(installed);
+                self.wrap_sink(user_sink)(ClientEvent::log(
+                    "warn",
+                    "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la gateway a \
+                     retiré son slot, plus aucun renouvellement dans le tunnel. Une nouvelle \
+                     négociation reprendra quand le handshake aura vieilli."
+                        .to_string(),
+                ));
+                return;
+            }
+            if receipt.next_attempt.is_some_and(|at| now < at) {
+                return;
+            }
+            match due {
                 Some(trigger) => trigger,
                 None => return,
             }
@@ -783,6 +856,18 @@ impl VpnController {
     pub async fn renew_now(&self, user_sink: EventSink) -> anyhow::Result<()> {
         if self.state() != TunnelState::Up || self.installed.lock().await.is_none() {
             anyhow::bail!("aucun tunnel ML-KEM monté : rien à renouveler");
+        }
+        if self
+            .installed
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|receipt| receipt.expired)
+        {
+            anyhow::bail!(
+                "le PSK post-quantique est arrivé à échéance et la gateway a retiré son slot : \
+                 se reconnecter pour en négocier un nouveau"
+            );
         }
         if self.key_negotiation_identities.is_none() {
             anyhow::bail!("aucun magasin d'identités protégé : renouvellement impossible");

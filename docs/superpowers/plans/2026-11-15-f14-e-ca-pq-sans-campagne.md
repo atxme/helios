@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Work only in the worktree `/home/christophe/helios-wt/f14-e`, branch `feat/f14-e-ca-pq-sans-campagne`; never touch `~/helios`.
+- Work only in the worktree `$HOME/helios-wt/f14-e`, branch `feat/f14-e-ca-pq-sans-campagne`; never touch `~/helios`.
 - Build only through `scripts/wsl-cargo`, with `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2`. Never set `CARGO_TARGET_DIR` or `HELIOS_WSL_BUILD_OVER_BUDGET`, never run `clean-wsl-targets`. A "field does not exist" error that contradicts the source is the shared cache: `touch` the crate's sources and rebuild.
 - Before each Rust commit: `scripts/wsl-cargo fmt --all -- --check`, and clippy of the touched crates with `--all-targets --all-features -- -D warnings`.
 - Vitest: `cd apps/orion && npx vitest run <file>`; types: `npx tsc --noEmit`.

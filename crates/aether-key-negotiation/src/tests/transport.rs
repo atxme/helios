@@ -146,9 +146,12 @@ async fn a_negotiation_ends_with_a_commit_and_a_closed_connection() {
         &pki.client_pq_private_key,
     )
     .unwrap();
-    let commit = session.confirm(confirmation).await.unwrap();
-    commit
-        .verify(&pki.gateway_pq_certificate.ml_dsa_87_public_key)
+    let commit = session
+        .confirm(
+            confirmation,
+            &pki.gateway_pq_certificate.ml_dsa_87_public_key,
+        )
+        .await
         .unwrap();
     assert_eq!(commit.server_challenge, challenge);
 
@@ -324,6 +327,52 @@ async fn the_legacy_quic_release_message_is_refused_as_a_protocol_error() {
     assert!(!handler.rolled_back.load(Ordering::SeqCst));
 
     connection.close(0u32.into(), b"test complete");
+    client.close(0u32.into(), b"test complete");
+    task.abort();
+}
+
+/// AUD-08 D-32: the client closed the connection as soon as a commit frame
+/// arrived and verified its signature only afterwards. §7.4, §12.1 and §13
+/// verify first; a commit that does not verify is now refused by the
+/// session itself, before the hang-up.
+#[tokio::test]
+async fn a_commit_that_does_not_verify_is_refused_before_the_hang_up() {
+    let pki = test_pki();
+    let (_handler, task, client, server_addr) = bench(&pki);
+    let pending = request_challenge(&client, server_addr, "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    let challenge = pending.server_challenge();
+    let mut request = simple_request([2; KEY_NEGOTIATION_NONCE_LEN]);
+    request.server_challenge = challenge;
+    request.server_name = "localhost".into();
+    let authenticated_request = authenticate_request(
+        request.clone(),
+        pki.client_pq_certificate.clone(),
+        &pki.client_pq_private_key,
+    )
+    .unwrap();
+    let (_response, session) = negotiate(&client, pending, &authenticated_request)
+        .await
+        .unwrap();
+    let confirmation = authenticate_confirmation(
+        challenge,
+        request.transaction_id,
+        &pki.client_pq_private_key,
+    )
+    .unwrap();
+
+    // Any key but the gateway's: the signature cannot verify against it.
+    let refused = session
+        .confirm(
+            confirmation,
+            &pki.client_pq_certificate.ml_dsa_87_public_key,
+        )
+        .await;
+    assert!(
+        matches!(&refused, Err(TransportError::Protocol(message)) if message.contains("does not verify")),
+        "{refused:?}"
+    );
     client.close(0u32.into(), b"test complete");
     task.abort();
 }

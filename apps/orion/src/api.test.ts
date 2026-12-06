@@ -54,14 +54,14 @@ describe('Orion Tauri bridge', () => {
 
     await operatorRotationsOverview()
     await operatorSendVaultCopy()
-    await operatorOpenCampaign({ action: 'fleet_leafs' }, 'raison', 'christophe')
+    await operatorOpenCampaign({ action: 'fleet_leafs' }, 'raison', 'operator')
 
     expect(mocks.invoke.mock.calls).toEqual([
       ['operator_rotations_overview'],
       ['operator_send_vault_copy', { replaceNewer: false }],
       [
         'operator_open_campaign',
-        { action: { action: 'fleet_leafs' }, reason: 'raison', requestedBy: 'christophe' },
+        { action: { action: 'fleet_leafs' }, reason: 'raison', requestedBy: 'operator' },
       ],
     ])
   })

@@ -81,6 +81,8 @@ foi en cas de doute (voir [AGENTS.md](../AGENTS.md)).
 - [SECURITY.md](../SECURITY.md) — règles de contribution et signalement.
 - [security/SECURITY.md](security/SECURITY.md) — contrôles automatisés et dette
   suivie.
+- [PUBLICATION.md](security/PUBLICATION.md) — gestion des données sensibles
+  dans le dépôt et dans les artefacts publics.
 - [POST-QUANTUM.md](security/POST-QUANTUM.md) — mécanismes post-quantiques.
 - [PUBLISHER-SIGNING.md](security/PUBLISHER-SIGNING.md) — signature éditeur.
 - [OPERATOR-TOOLING.md](security/OPERATOR-TOOLING.md) — outillage opérateur.

@@ -212,7 +212,7 @@ fn meshnet_is_scoped_to_its_mark_interface_peers_and_services() {
     p.nordvpn_meshnet = Some(aether::NordvpnMeshnetPolicy {
         iface: "nordlynx".into(),
         fwmark: 0xe1f1,
-        peer_cidrs: vec!["100.70.36.212/32".into()],
+        peer_cidrs: vec!["100.113.254.10/32".into()],
         traffic_routing_peer_cidrs: Vec::new(),
         local_network_peer_cidrs: Vec::new(),
         inbound_tcp_ports: vec![22, 9100],
@@ -230,15 +230,15 @@ fn meshnet_is_scoped_to_its_mark_interface_peers_and_services() {
             .any(|rule| rule == "oifname \"eth0\" meta mark 0xe1f1 accept"));
         assert!(output
             .iter()
-            .any(|rule| { rule == "oifname \"nordlynx\" ip daddr 100.70.36.212/32 accept" }));
+            .any(|rule| { rule == "oifname \"nordlynx\" ip daddr 100.113.254.10/32 accept" }));
         assert!(input.iter().any(|rule| {
-            rule == "iifname \"nordlynx\" ip saddr 100.70.36.212/32 meta l4proto icmp accept"
+            rule == "iifname \"nordlynx\" ip saddr 100.113.254.10/32 meta l4proto icmp accept"
         }));
         assert!(input.iter().any(|rule| {
-            rule == "iifname \"nordlynx\" ip saddr 100.70.36.212/32 tcp dport { 22, 9100 } accept"
+            rule == "iifname \"nordlynx\" ip saddr 100.113.254.10/32 tcp dport { 22, 9100 } accept"
         }));
         assert!(input.iter().any(|rule| {
-            rule == "iifname \"nordlynx\" ip saddr 100.70.36.212/32 udp dport { 51830 } accept"
+            rule == "iifname \"nordlynx\" ip saddr 100.113.254.10/32 udp dport { 51830 } accept"
         }));
         assert!(!text(&rs, ChainKind::Forward)
             .iter()
@@ -259,8 +259,8 @@ fn meshnet_routing_mirrors_per_peer_routing_and_local_network_permissions() {
     p.nordvpn_meshnet = Some(aether::NordvpnMeshnetPolicy {
         iface: "nordlynx".into(),
         fwmark: 0xe1f1,
-        peer_cidrs: vec!["100.70.36.212/32".into(), "100.70.36.213/32".into()],
-        traffic_routing_peer_cidrs: vec!["100.70.36.212/32".into(), "100.70.36.213/32".into()],
+        peer_cidrs: vec!["100.113.254.10/32".into(), "100.70.36.213/32".into()],
+        traffic_routing_peer_cidrs: vec!["100.113.254.10/32".into(), "100.70.36.213/32".into()],
         local_network_peer_cidrs: vec!["100.70.36.213/32".into()],
         inbound_tcp_ports: vec![22, 49111],
         inbound_udp_ports: Vec::new(),
@@ -274,7 +274,7 @@ fn meshnet_routing_mirrors_per_peer_routing_and_local_network_permissions() {
             assert!(forward.iter().any(|rule| {
                 rule
                     == &format!(
-                        "iifname \"nordlynx\" ip saddr 100.70.36.212/32 ip daddr {private_network} drop"
+                        "iifname \"nordlynx\" ip saddr 100.113.254.10/32 ip daddr {private_network} drop"
                     )
             }));
             assert!(!forward.iter().any(|rule| {
@@ -285,13 +285,13 @@ fn meshnet_routing_mirrors_per_peer_routing_and_local_network_permissions() {
             .iter()
             .position(|rule| {
                 rule
-                    == "iifname \"nordlynx\" ip saddr 100.70.36.212/32 ip daddr 192.168.0.0/16 drop"
+                    == "iifname \"nordlynx\" ip saddr 100.113.254.10/32 ip daddr 192.168.0.0/16 drop"
             })
             .unwrap();
         let wan_accept = forward
             .iter()
             .position(|rule| {
-                rule == "iifname \"nordlynx\" ip saddr 100.70.36.212/32 oifname \"eth0\" accept"
+                rule == "iifname \"nordlynx\" ip saddr 100.113.254.10/32 oifname \"eth0\" accept"
             })
             .unwrap();
         assert!(
@@ -299,7 +299,7 @@ fn meshnet_routing_mirrors_per_peer_routing_and_local_network_permissions() {
             "the broad WAN acceptance must not precede the private-network denial"
         );
         for wan in ["eth0", "wlan0"] {
-            for peer in ["100.70.36.212/32", "100.70.36.213/32"] {
+            for peer in ["100.113.254.10/32", "100.70.36.213/32"] {
                 assert!(forward.iter().any(|rule| {
                     rule == &format!(
                         "iifname \"nordlynx\" ip saddr {peer} oifname \"{wan}\" accept"
@@ -311,7 +311,7 @@ fn meshnet_routing_mirrors_per_peer_routing_and_local_network_permissions() {
             rule == "iifname \"nordlynx\" ip saddr 100.70.36.213/32 oifname \"lan0\" accept"
         }));
         assert!(!forward.iter().any(|rule| {
-            rule.contains("100.70.36.212/32") && rule.contains("oifname \"lan0\"")
+            rule.contains("100.113.254.10/32") && rule.contains("oifname \"lan0\"")
         }));
     }
 }

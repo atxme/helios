@@ -24,7 +24,7 @@ Le spec fait autorité : en cas d'écart, le spec gagne.
 
 ## Global Constraints
 
-- Ne jamais travailler sur `main` : worktree `/home/christophe/helios-wt/f14-lot5c`, branche `feat/f14-lot5c-revocation`.
+- Ne jamais travailler sur `main` : worktree `$HOME/helios-wt/f14-lot5c`, branche `feat/f14-lot5c-revocation`.
 - Compiler et tester uniquement par `scripts/wsl-cargo`, avec `CARGO_BUILD_JOBS=2` et `RUST_TEST_THREADS=2`.
   - Jamais de `target/` dans le worktree, ni de `CARGO_TARGET_DIR`, ni de `HELIOS_WSL_BUILD_OVER_BUDGET`, ni de `scripts/clean-wsl-targets`.
   - Refus pour mémoire : attendre par une boucle `until` en arrière-plan sur `MemAvailable` (environ 10 min, 3 fois au plus). Ne jamais forcer ni tuer un processus.

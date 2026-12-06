@@ -18,9 +18,6 @@ use crate::events::{ClientEvent, DnsCheck};
 
 use super::{EventSink, VpnBackend};
 
-/// Sentinel: "no handshake" (impossible as a real age).
-const NO_HANDSHAKE: u64 = u64::MAX;
-
 /// Sentinel: "transfer counter unreadable".
 const NO_COUNTER: u64 = u64::MAX;
 
@@ -32,8 +29,15 @@ pub struct DryRunBackend {
     fail_after_adapter: bool,
     /// Is the adapter mounted? Models Wintun / the WireGuard interface.
     adapter_up: AtomicBool,
-    /// Simulated age of the last handshake, in seconds.
-    handshake_age_secs: AtomicU64,
+    /// Instant of the last simulated handshake, as a data plane reports it:
+    /// a raw value, not an age, so that proof compares two of them.
+    last_handshake: std::sync::Mutex<Option<std::time::SystemTime>>,
+    /// `true` = reading the handshake fails (tests only).
+    #[cfg(test)]
+    fail_handshake_read: AtomicBool,
+    /// `true` = no new handshake ever completes (tests only).
+    #[cfg(test)]
+    hold_handshakes: AtomicBool,
     /// PSKs the peer was re-registered with, in order.
     rekeyed: std::sync::Mutex<Vec<Option<SecretString>>>,
     /// `true` = every `rekey_peer` fails (rollback tests).
@@ -60,7 +64,11 @@ impl Default for DryRunBackend {
             negotiate_delay: Duration::from_millis(700),
             fail_after_adapter: false,
             adapter_up: AtomicBool::new(false),
-            handshake_age_secs: AtomicU64::new(NO_HANDSHAKE),
+            last_handshake: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            fail_handshake_read: AtomicBool::new(false),
+            #[cfg(test)]
+            hold_handshakes: AtomicBool::new(false),
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
@@ -87,8 +95,41 @@ impl DryRunBackend {
 
     /// Forces the age of the last handshake (drives polling tests).
     pub fn set_handshake_age(&self, age: Option<Duration>) {
-        let v = age.map(|d| d.as_secs()).unwrap_or(NO_HANDSHAKE);
-        self.handshake_age_secs.store(v, Ordering::SeqCst);
+        *self.handshake_slot() = age.map(|age| std::time::SystemTime::now() - age);
+    }
+
+    /// Makes every handshake read fail, as an unreadable data plane does.
+    #[cfg(test)]
+    pub(crate) fn fail_handshake_reads(&self) {
+        self.fail_handshake_read.store(true, Ordering::SeqCst);
+    }
+
+    /// No new handshake completes from now on, as when the peer does not
+    /// hold the PSK just posed.
+    #[cfg(test)]
+    pub(crate) fn hold_handshakes(&self) {
+        self.hold_handshakes.store(true, Ordering::SeqCst);
+    }
+
+    fn handshake_slot(&self) -> std::sync::MutexGuard<'_, Option<std::time::SystemTime>> {
+        self.last_handshake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Records a handshake happening now, strictly later than any before:
+    /// a real data plane never reports an older value for a newer one.
+    fn handshake_now(&self) {
+        #[cfg(test)]
+        if self.hold_handshakes.load(Ordering::SeqCst) {
+            return;
+        }
+        let mut slot = self.handshake_slot();
+        let now = std::time::SystemTime::now();
+        *slot = Some(match *slot {
+            Some(previous) if previous >= now => previous + Duration::from_nanos(1),
+            _ => now,
+        });
     }
 
     /// PSKs the peer was re-registered with, in order.
@@ -237,7 +278,7 @@ impl VpnBackend for DryRunBackend {
             anyhow::bail!("[dry-run] handshake impossible (UDP 51820 bloqué ?)");
         }
 
-        self.handshake_age_secs.store(0, Ordering::SeqCst);
+        self.handshake_now();
         sink(ClientEvent::state(TunnelState::Up));
         let pq = if profile.has_preshared_key() {
             "slot PresharedKey renseigné"
@@ -289,8 +330,7 @@ impl VpnBackend for DryRunBackend {
         self.adapter_up.store(false, Ordering::SeqCst);
         *retained = None;
         drop(retained);
-        self.handshake_age_secs
-            .store(NO_HANDSHAKE, Ordering::SeqCst);
+        *self.handshake_slot() = None;
         sink(ClientEvent::log("info", "[dry-run] adaptateur démonté"));
         sink(ClientEvent::state(TunnelState::Down));
         Ok(())
@@ -311,7 +351,7 @@ impl VpnBackend for DryRunBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(profile.preshared_key.as_ref().map(SecretString::duplicate));
         self.transfer.store(0, Ordering::SeqCst);
-        self.handshake_age_secs.store(0, Ordering::SeqCst);
+        self.handshake_now();
         sink(ClientEvent::log(
             "info",
             "[dry-run] pair réinscrit — session WireGuard réinitialisée".to_string(),
@@ -327,10 +367,20 @@ impl VpnBackend for DryRunBackend {
     }
 
     async fn last_handshake_age(&self) -> Option<Duration> {
-        match self.handshake_age_secs.load(Ordering::SeqCst) {
-            NO_HANDSHAKE => None,
-            secs => Some(Duration::from_secs(secs)),
+        let last = (*self.handshake_slot())?;
+        // Whole seconds, as the simulation always reported them.
+        let age = std::time::SystemTime::now()
+            .duration_since(last)
+            .unwrap_or_default();
+        Some(Duration::from_secs(age.as_secs()))
+    }
+
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        #[cfg(test)]
+        if self.fail_handshake_read.load(Ordering::SeqCst) {
+            anyhow::bail!("[dry-run] lecture du plan de données impossible");
         }
+        Ok(*self.handshake_slot())
     }
 
     fn adapter_is_up(&self) -> bool {

@@ -241,7 +241,9 @@ gateway's prefix postdates ([ADRESSAGE-IPV6.md](specification/ADRESSAGE-IPV6.md)
 §3 bis).
 
 `POST /api/provision` remains the in-tunnel ML-KEM exchange for an already
-admitted peer, deliberately without TLS: the tunnel already provides
+admitted peer **without a v5 key-negotiation identity**; a peer that carries one
+is refused with `409`, because its PSK belongs to the negotiation state machine
+(`NEGOCIATION-DE-CLE-V5.md` §19). It works deliberately without TLS: the tunnel already provides
 confidentiality and mutual authentication, and the PSK's post-quantum
 confidentiality does not depend on the channel. It returns the persisted VIPs
 and never derives one, so the address announced to a client is the one the

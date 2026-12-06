@@ -6,7 +6,10 @@
 
 use std::time::{Duration, Instant, SystemTime};
 
-use aether::key_negotiation::{psk_renewal_after_bytes, psk_renewal_after_secs};
+use aether::key_negotiation::{
+    psk_renewal_after_bytes, psk_renewal_after_secs, NEGOTIATED_PSK_BYTE_LIMIT,
+    NEGOTIATED_PSK_LIFETIME_SECS,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenewalTrigger {
@@ -26,7 +29,8 @@ impl RenewalTrigger {
     }
 }
 
-/// Age and transfer of the PSK in place, measured from its commit.
+/// Age of the PSK in place, measured from its pose on the data plane, and
+/// its transfer, measured from its commit (§12.3).
 #[derive(Debug, Clone)]
 pub struct RenewalClock {
     committed_at: Instant,
@@ -81,6 +85,29 @@ impl RenewalClock {
     }
 }
 
+impl RenewalClock {
+    /// Has the PSK reached 100 % of its lifetime or of its byte ceiling?
+    ///
+    /// The gateway withdraws its slot there (§12.3), so retrying a renewal
+    /// past this point has nothing left to renew. Read after [`Self::due`],
+    /// which settles the byte baseline; the same earliest-deadline rule
+    /// applies to the two clocks.
+    pub fn expired(&self, now: Instant, wall: SystemTime, bytes: Option<u64>) -> bool {
+        let monotonic = now.saturating_duration_since(self.committed_at);
+        let walled = wall
+            .duration_since(self.committed_wall)
+            .unwrap_or(Duration::ZERO);
+        if monotonic.max(walled) >= Duration::from_secs(NEGOTIATED_PSK_LIFETIME_SECS.into()) {
+            return true;
+        }
+        matches!(
+            (bytes, self.bytes_baseline),
+            (Some(total), Some(baseline))
+                if total >= baseline && total - baseline >= NEGOTIATED_PSK_BYTE_LIMIT
+        )
+    }
+}
+
 /// Upper bound between two renewal attempts.
 pub const RETRY_CEILING: Duration = Duration::from_secs(15 * 60);
 
@@ -102,6 +129,21 @@ mod tests {
         let now = Instant::now();
         let wall = SystemTime::now();
         (RenewalClock::start(now, wall, Some(0)), now, wall)
+    }
+
+    #[test]
+    fn the_psk_expires_at_one_hundred_percent_of_either_limit() {
+        let (mut clock, now, wall) = clock();
+        let almost = Duration::from_secs(86_399);
+        assert!(!clock.expired(now + almost, wall + almost, Some(99 * GIB)));
+        let full = Duration::from_secs(86_400);
+        assert!(clock.expired(now + full, wall, Some(0)));
+        assert!(clock.expired(now, wall + full, Some(0)));
+        assert_eq!(
+            clock.due(now, wall, Some(100 * GIB)),
+            Some(RenewalTrigger::Volume)
+        );
+        assert!(clock.expired(now, wall, Some(100 * GIB)));
     }
 
     #[test]

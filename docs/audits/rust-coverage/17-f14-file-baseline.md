@@ -440,16 +440,16 @@ Les deux statuts sont `completed`, les 548 empreintes Rust et toutes les entrée
 
 | Vue | Export complet local | SHA-256 du rapport projeté | SHA-256 de provenance |
 | --- | --- | --- | --- |
-| workspace | `/home/christophe/helios/.tmp/audit-20261028-workspace` | `0101bcb9493148f5939d554c762a6230126434f749c067ea2811f46fbf9ba2d0` | `856079c6f4a8f2ce91fea6549e4c0d39d0bb045a919175cd4309f671722f7d58` |
-| libraries | `/home/christophe/helios/.tmp/audit-20261028-libraries` | `365f72f2f2d30c1a9b611ae6c9b5333f5a00cc42b16eb28dc679522069bde1e1` | `2766e75829971b41306760dbf75be920a850bfb9b0e3b986685f138db018d660` |
+| workspace | `$HOME/helios/.tmp/audit-20261028-workspace` | `0101bcb9493148f5939d554c762a6230126434f749c067ea2811f46fbf9ba2d0` | `856079c6f4a8f2ce91fea6549e4c0d39d0bb045a919175cd4309f671722f7d58` |
+| libraries | `$HOME/helios/.tmp/audit-20261028-libraries` | `365f72f2f2d30c1a9b611ae6c9b5333f5a00cc42b16eb28dc679522069bde1e1` | `2766e75829971b41306760dbf75be920a850bfb9b0e3b986685f138db018d660` |
 
 Chaque dossier contient `workspace.json`, `workspace.lcov`, `rust-html/html`, `metadata.json`, `provenance.json`, `report.json` et `status.json`. Les logs et archives des deux révisions sont dans `.tmp/audit-20261028/` du worktree d’audit, ignoré par Git. Conserver ces dossiers pour une contre-vérification ; ils ne font pas partie de la livraison. Les exports F11 sous `/tmp` avaient disparu à la reprise, ce qui a motivé ce stockage persistant.
 
 Commandes utilisées depuis la racine du worktree :
 
 ```sh
-bash scripts/audit-rust.sh collect --view workspace --output-dir /home/christophe/helios/.tmp/audit-20261028-workspace
-bash scripts/audit-rust.sh collect --view libraries --output-dir /home/christophe/helios/.tmp/audit-20261028-libraries
+bash scripts/audit-rust.sh collect --view workspace --output-dir $HOME/helios/.tmp/audit-20261028-workspace
+bash scripts/audit-rust.sh collect --view libraries --output-dir $HOME/helios/.tmp/audit-20261028-libraries
 ```
 
 Pour reproduire, utiliser le même commit et les mêmes outils, construire les frontends selon `docs/testing/TESTING.md`, puis choisir **de nouvelles destinations hors des sources**, car le collecteur refuse un dossier non vide. Le build passe par le cache unique avec son budget 65 Gio. Aucun seuil de couverture ni workflow CI n’a été changé.

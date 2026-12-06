@@ -19,7 +19,7 @@
 - Le moteur n'écrit **jamais** hors de sa racine protégée : tout fichier destiné à l'utilisateur (`.helios-request`, export de journal) est rendu à l'IHM, qui l'écrit.
 - Linux et macOS : comportement inchangé ; le service tourne en processus unique.
 - Compilation : `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/wsl-cargo …`, jamais `CARGO_TARGET_DIR`. Régression : `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 nice -n 10 bash scripts/regression.sh`.
-- **Code `cfg(windows)` : non compilable depuis WSL2** (pas de MSVC). Chaque tâche qui en écrit sépare la logique portable, testée sous Linux, de l'appel Win32, qui reste mince. Les étapes « Windows » se vérifient par l'utilisateur sous Windows : `cargo test -p orion --features wireguard` et `cargo test -p orion-core --features wireguard` dans `C:\Users\Christophe\StudioProjects\helios`. L'exécutant le note dans son rapport et ne prétend jamais les avoir vues passer.
+- **Code `cfg(windows)` : non compilable depuis WSL2** (pas de MSVC). Chaque tâche qui en écrit sépare la logique portable, testée sous Linux, de l'appel Win32, qui reste mince. Les étapes « Windows » se vérifient par l'utilisateur sous Windows : `cargo test -p orion --features wireguard` et `cargo test -p orion-core --features wireguard` dans `C:\Users\operator\StudioProjects\helios`. L'exécutant le note dans son rapport et ne prétend jamais les avoir vues passer.
 
 ## Review Focus
 

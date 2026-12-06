@@ -37,7 +37,7 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 TARGET="${TARGET:-$HELIOS_CIBLE}"
-[ -n "$TARGET" ] || { echo "target-bootstrap.sh requires an SSH target" >&2; exit 2; }
+[ -n "$TARGET" ] || { echo "target-bootstrap.sh requires an SSH target argument or HELIOS_CIBLE" >&2; exit 2; }
 
 # Une seule invite pour tout le déploiement, prise **ici** : dans un pipeline,
 # `helios_ssh_sudo` tourne en sous-shell et le mot de passe y serait perdu.

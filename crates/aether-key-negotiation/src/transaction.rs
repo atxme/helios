@@ -3,6 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use aether::key_negotiation::SERVER_CHALLENGE_LEN;
+
 use crate::server::NegotiationHandler;
 
 /// The absolute lifetime of one connection, as a point in time.
@@ -55,6 +57,9 @@ impl Deadline {
 pub(crate) struct RollbackGuard {
     handler: Arc<dyn NegotiationHandler>,
     transaction_id: [u8; 16],
+    /// The challenge of the connection that armed the guard: it names the
+    /// reservation, which the client-chosen identifier cannot.
+    server_challenge: [u8; SERVER_CHALLENGE_LEN],
     public_key: String,
     armed: bool,
 }
@@ -63,11 +68,13 @@ impl RollbackGuard {
     pub(crate) fn arm(
         handler: Arc<dyn NegotiationHandler>,
         transaction_id: [u8; 16],
+        server_challenge: [u8; SERVER_CHALLENGE_LEN],
         public_key: String,
     ) -> Self {
         Self {
             handler,
             transaction_id,
+            server_challenge,
             public_key,
             armed: true,
         }
@@ -89,7 +96,7 @@ impl RollbackGuard {
             return;
         }
         self.handler
-            .rollback(self.transaction_id, &self.public_key)
+            .rollback(self.transaction_id, self.server_challenge, &self.public_key)
             .await;
         self.armed = false;
     }
@@ -112,13 +119,18 @@ impl Drop for RollbackGuard {
         );
         let handler = Arc::clone(&self.handler);
         let transaction_id = self.transaction_id;
+        let server_challenge = self.server_challenge;
         let public_key = std::mem::take(&mut self.public_key);
         // `Handle::try_current` rather than `tokio::spawn`, which panics with
         // no runtime. There is one here in every case that matters; during
         // shutdown there may not be, and a panic inside `Drop` would be a
         // worse outcome than a slot the next start clears anyway.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move { handler.rollback(transaction_id, &public_key).await });
+            runtime.spawn(async move {
+                handler
+                    .rollback(transaction_id, server_challenge, &public_key)
+                    .await
+            });
         }
     }
 }

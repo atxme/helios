@@ -54,6 +54,18 @@ pub enum AdmissionError {
     NameTaken(String),
     #[error("this public key is already admitted under the name « {0} »")]
     KeyTaken(String),
+    /// §3.3: a client TLS or PQ fingerprint belongs to one peer only; the
+    /// mTLS resolution towards a peer is total only because of it.
+    #[error(
+        "this {kind} key-negotiation certificate is already admitted for « {name} » \
+         (WireGuard key {existing_key}); refused for WireGuard key {refused_key}"
+    )]
+    IdentityTaken {
+        kind: &'static str,
+        name: String,
+        existing_key: String,
+        refused_key: String,
+    },
     #[error(
         "« {0} » is already admitted with this key, but with another role, certificate or \
          floor; revoke it first to change them"
@@ -216,6 +228,27 @@ pub fn admit_with_key_negotiation(
     {
         return Err(AdmissionError::KeyTaken(existing.name.clone()));
     }
+    for (kind, fingerprint, held) in [
+        (
+            "TLS",
+            certificate_sha256,
+            tls_identity as fn(&WgPeer) -> Option<&str>,
+        ),
+        ("PQ", pq_certificate_sha256, pq_identity),
+    ] {
+        if let Some(existing) = config
+            .peers
+            .iter()
+            .find(|peer| held(peer).map(str::trim) == Some(fingerprint))
+        {
+            return Err(AdmissionError::IdentityTaken {
+                kind,
+                name: existing.name.clone(),
+                existing_key: existing.public_key.clone(),
+                refused_key: public_key.to_string(),
+            });
+        }
+    }
 
     let vips = view.assign(&raw, None)?;
 
@@ -246,6 +279,14 @@ pub fn admit_with_key_negotiation(
         peer: admitted,
         outcome: AdmissionOutcome::Admitted,
     })
+}
+
+fn tls_identity(peer: &WgPeer) -> Option<&str> {
+    peer.key_negotiation_certificate_sha256.as_deref()
+}
+
+fn pq_identity(peer: &WgPeer) -> Option<&str> {
+    peer.key_negotiation_pq_certificate_sha256.as_deref()
 }
 
 /// The peer as declared, minus its PSK.
@@ -300,6 +341,23 @@ mod tests {
         parse_vip_v4(address).ok()
     }
 
+    /// One certificate pair per peer, as Astra issues them (§3.3): derived
+    /// from the WireGuard key so that a readmission presents the same pair.
+    fn tls_fingerprint(public_key: &str) -> String {
+        lower_hex(decode_key(public_key))
+    }
+
+    fn pq_fingerprint(public_key: &str) -> String {
+        lower_hex(decode_key(public_key).into_iter().map(|byte| !byte))
+    }
+
+    fn lower_hex(bytes: impl IntoIterator<Item = u8>) -> String {
+        bytes
+            .into_iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
     fn key(seed: u8) -> String {
         use base64::Engine as _;
         base64::engine::general_purpose::STANDARD.encode([seed; 32])
@@ -338,8 +396,8 @@ mod tests {
             name,
             public_key,
             admin,
-            Some(&"a".repeat(64)),
-            Some(&"b".repeat(64)),
+            Some(&tls_fingerprint(public_key)),
+            Some(&pq_fingerprint(public_key)),
             ProtectionMode::MlKem,
         )
     }
@@ -367,12 +425,12 @@ mod tests {
         let peer = admit(&mut config, "workstation", &key(1), false).expect("admission");
 
         assert_eq!(
-            peer.key_negotiation_certificate_sha256.as_deref(),
-            Some("a".repeat(64).as_str())
+            peer.key_negotiation_certificate_sha256,
+            Some(tls_fingerprint(&key(1)))
         );
         assert_eq!(
-            peer.key_negotiation_pq_certificate_sha256.as_deref(),
-            Some("b".repeat(64).as_str())
+            peer.key_negotiation_pq_certificate_sha256,
+            Some(pq_fingerprint(&key(1)))
         );
     }
 
@@ -480,6 +538,43 @@ mod tests {
         let a = admit(&mut config, "a", &key(1), false).expect("admission a");
         let b = admit(&mut config, "b", &key(2), false).expect("admission b");
         assert_ne!(a.address, b.address);
+    }
+
+    /// §3.3: one TLS and one PQ fingerprint per peer. Admitting a second
+    /// key under either would make the mTLS resolution pick one of two peers.
+    #[test]
+    fn a_certificate_already_admitted_for_another_key_is_refused() {
+        let mut config = config();
+        admit(&mut config, "first", &key(4), false).expect("admission");
+        for (tls, pq, kind) in [
+            (tls_fingerprint(&key(4)), pq_fingerprint(&key(5)), "TLS"),
+            (tls_fingerprint(&key(5)), pq_fingerprint(&key(4)), "PQ"),
+        ] {
+            let refusal = admit_with_key_negotiation(
+                &mut config,
+                &[],
+                "second",
+                &key(5),
+                false,
+                Some(&tls),
+                Some(&pq),
+                ProtectionMode::MlKem,
+            );
+            assert!(
+                matches!(
+                    &refusal,
+                    Err(AdmissionError::IdentityTaken { kind: refused, name, existing_key, refused_key })
+                        if *refused == kind && name == "first"
+                            && *existing_key == key(4) && *refused_key == key(5)
+                ),
+                "{kind}: {refusal:?}"
+            );
+        }
+        assert_eq!(
+            config.peers.len(),
+            1,
+            "a refusal does not modify the config"
+        );
     }
 
     #[test]
@@ -831,8 +926,8 @@ mod tests {
              minimum_key_negotiation_mode = \"ml_kem\"\npersistent_keepalive_secs = 25\n",
             key(7),
             derive_cgnat_ip(&[7u8; 32], 0),
-            "a".repeat(64),
-            "b".repeat(64),
+            tls_fingerprint(&key(7)),
+            pq_fingerprint(&key(7)),
         );
         assert_eq!(rewritten.expect("the written file"), expected);
     }

@@ -262,7 +262,7 @@ class LecturesTunnelTest(unittest.TestCase):
             self.commandes.append(commande)
             if commande["command"] == "get_config":
                 vue = {"name": "essai", "endpoint": "e:1", "peer_public_key": "k", "allowed_ips": "100.64.0.1/32",
-                       "persistent_keepalive": 25, "address": "100.96.231.40/32", "locked_reason": "x"}
+                       "persistent_keepalive": 25, "address": "100.64.42.34/32", "locked_reason": "x"}
                 return {"reply": "config", "value": {"profiles": [vue], "selected": "essai"}}
             if commande["command"] == "adopt_private_key":
                 raise e2e.EngineError("clé refusée")

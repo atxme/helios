@@ -163,10 +163,12 @@ secrets éditeur n’entrent jamais dans le dépôt » sans demander de HSM ni d
 signature sans clé.
 
 Le certificat Authenticode Orion suit une frontière distincte : sa clé privée
-non exportable vit dans le magasin d'un compte Windows dédié sur un runner
-interne. Seul le workflow de release protégé peut adresser ce runner, depuis un
-tag protégé ou `main` après approbation ; aucune pull request n'y est exécutée.
-Le PFX, son mot de passe et la clé de l'autorité interne ne traversent jamais
+non exportable vit dans le magasin d'un compte Windows dédié sur une station
+privée. Le dépôt public ne sélectionne pas cette station. Si son build est
+automatisé, le workflow s'exécute dans un miroir privé protégé, depuis un tag
+autorisé ou `main` après approbation, selon la
+[recette Orion](../security/ORION-DISTRIBUTION.md). Le PFX, son mot de passe et
+la clé de l'autorité interne ne traversent jamais
 GitHub. Le runner signe pendant le bundling Tauri afin que l'exécutable contenu
 dans le MSI et l'enveloppe MSI portent tous deux Authenticode.
 

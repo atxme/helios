@@ -3,6 +3,7 @@
 use super::super::*;
 use super::fixtures::{
     gateway_with, pq_fixture, request_in_mode, CERTIFICATE_FINGERPRINT, CLIENT_KEY, PUBLIC_SOURCE,
+    TEST_CHALLENGE,
 };
 
 const MAX_GENERATION: u64 = u64::MAX;
@@ -14,6 +15,7 @@ fn revocation_at_max_keeps_a_terminal_slot_and_clears_reservation() {
     slot.generation = MAX_GENERATION;
     slot.state = SlotState::Preparing {
         transaction_id: [7; 16],
+        server_challenge: [0; SERVER_CHALLENGE_LEN],
         previous: Box::new(SlotState::Empty),
         address: "100.64.1.2".into(),
         previous_psk: Some(aether::SecretString::new("discard-on-revocation")),
@@ -28,7 +30,9 @@ fn revocation_at_max_keeps_a_terminal_slot_and_clears_reservation() {
             mode: ProtectionMode::MlKem,
             server_challenge: [0; SERVER_CHALLENGE_LEN],
             generation: MAX_GENERATION,
-            handshake_before_install: None,
+            handshake_at_pose: None,
+            posed_at: std::time::Instant::now(),
+            posed_wall: std::time::SystemTime::now(),
         },
     );
     state.peers.insert(CLIENT_KEY.into());
@@ -370,7 +374,9 @@ async fn static_psk_cache_learns_under_the_slot_transaction_lock() {
     };
 
     if prepare_succeeded {
-        handler.rollback(transaction_id, CLIENT_KEY).await;
+        handler
+            .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+            .await;
     }
     let slot_released = {
         let mut state = handler.transactions.lock().await;

@@ -131,8 +131,11 @@ async fn periodic_reclaimer_revokes_a_peer_removed_from_admission() {
     );
 }
 
+/// AUD-08 D-27: an interrupted clear used to leave the PSK removed from the
+/// data plane and still `committed` in the table. The clear now finishes
+/// recording what the backend did, whatever happens to the reclaimer.
 #[tokio::test(start_paused = true)]
-async fn cancellation_after_backend_clear_leaves_a_retryable_slot() {
+async fn cancellation_after_backend_clear_still_records_the_empty_slot() {
     let fixture = pq_fixture();
     let (handler, plane) = gateway_with(
         &fixture,
@@ -156,16 +159,16 @@ async fn cancellation_after_backend_clear_leaves_a_retryable_slot() {
     assert!(interrupted.await.is_err());
     gate.open();
 
-    assert!(matches!(
-        handler.transactions.lock().await.slot(CLIENT_KEY).state,
-        SlotState::Committed(_)
-    ));
-    let retry = server::spawn_psk_reclaimer(Arc::clone(&handler), peer_runtime);
-    wait_for_write_count(&plane, 3).await;
     wait_for_empty_slot(&handler, 3).await;
+    let retry = server::spawn_psk_reclaimer(Arc::clone(&handler), peer_runtime);
+    tokio::time::sleep(std::time::Duration::from_secs(25)).await;
     retry.abort();
     assert!(retry.await.is_err());
-    assert_eq!(plane.writes().await.len(), 3);
+    assert_eq!(
+        plane.writes().await.len(),
+        2,
+        "nothing is left for a later pass to clear"
+    );
 }
 
 #[tokio::test]

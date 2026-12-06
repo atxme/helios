@@ -16,7 +16,7 @@ use super::super::*;
 use super::support::{every_state, policy, render};
 use aether::NordvpnMeshnetPolicy;
 
-const IPV4_PEER: &str = "100.70.36.212/32";
+const IPV4_PEER: &str = "100.113.254.10/32";
 const IPV6_PEER: &str = "2001:db8::5/128";
 
 fn net(value: &str) -> ipnetwork::IpNetwork {

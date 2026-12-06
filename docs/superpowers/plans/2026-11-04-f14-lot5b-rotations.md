@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `/home/christophe/helios-wt/f14-lot5b`, branche `feat/f14-lot5b-rotations`. Jamais d'édition directe sur `main`.
+- Worktree `$HOME/helios-wt/f14-lot5b`, branche `feat/f14-lot5b-rotations`. Jamais d'édition directe sur `main`.
 - Compilation par `scripts/wsl-cargo` uniquement, `CARGO_BUILD_JOBS=2`, `RUST_TEST_THREADS=2` ; jamais de `target/` de worktree ni de `CARGO_TARGET_DIR`.
 - Commentaires et identifiants en anglais ; messages de console, IHM et `docs/` en français.
 - Textes d'écran courts et neutres : libellés, pas de phrases, pas de « tu ». Exemples fixés : « Prérequis », « Clé 2 : toucher la clé », « Fin de rotation le 4 déc. ».

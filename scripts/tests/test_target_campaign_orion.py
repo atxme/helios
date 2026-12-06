@@ -142,14 +142,14 @@ class RegistreTests(unittest.TestCase):
 
 
 class PairParAdresseTests(unittest.TestCase):
-    ALLOWED = "AAA=\t100.68.121.241/32\nBBB=\t100.68.1.7/32 fd00::7/128\n"
+    ALLOWED = "AAA=\t100.64.42.27/32\nBBB=\t100.64.42.28/32 fd00::7/128\n"
 
     def test_peer_is_found_by_its_tunnel_address(self):
-        self.assertEqual(campaign.pair_par_adresse(self.ALLOWED, "100.68.1.7/32"), "BBB=")
-        self.assertEqual(campaign.pair_par_adresse(self.ALLOWED, "100.68.1.7"), "BBB=")
+        self.assertEqual(campaign.pair_par_adresse(self.ALLOWED, "100.64.42.28/32"), "BBB=")
+        self.assertEqual(campaign.pair_par_adresse(self.ALLOWED, "100.64.42.28"), "BBB=")
 
     def test_an_unknown_address_has_no_peer(self):
-        self.assertIsNone(campaign.pair_par_adresse(self.ALLOWED, "100.68.9.9/32"))
+        self.assertIsNone(campaign.pair_par_adresse(self.ALLOWED, "100.64.42.29/32"))
 
 
 class PoigneeDepuisTests(unittest.TestCase):

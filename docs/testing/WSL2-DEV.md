@@ -64,7 +64,7 @@ le build et les clés éditeur dans WSL :
 ```powershell
 .\scripts\deploy-app.ps1 `
   -BuildInWsl `
-  -WslRepo /home/utilisateur/helios
+  -WslRepo $HOME/helios
 ```
 
 Si le réseau WSL ne reprend pas la route du tunnel Orion, construire et signer

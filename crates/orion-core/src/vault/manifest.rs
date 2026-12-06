@@ -710,7 +710,7 @@ mod tests {
             allowed_ips: "0.0.0.0/0".into(),
             persistent_keepalive: 25,
             heliosd_url: Some("http://100.64.0.1:8080".into()),
-            ssh_target: Some("christophe@100.64.0.1".into()),
+            ssh_target: Some("operator@100.64.0.1".into()),
             profile_type: Some(ProfileKind::HeliosKeyNegotiation),
             key_negotiation: Some(negotiation()),
             preshared_key_is_negotiated: false,
