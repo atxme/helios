@@ -28,6 +28,8 @@
 //! accepts it, which excludes a road-warrior client reaching the gateway
 //! over the Internet, where the PMTU is in practice ≤ 1500.
 
+use std::net::IpAddr;
+
 /// WireGuard encapsulation overhead, in bytes.
 ///
 /// Breakdown: IPv6 header (40) + UDP (8) + WireGuard header (16) + Poly1305
@@ -68,6 +70,38 @@ pub const MTU_MIN_IPV6: u32 = 1280;
 /// ```
 pub fn carries_ipv6(tunnel_mtu: u32) -> bool {
     tunnel_mtu >= MTU_MIN_IPV6
+}
+
+/// Smallest UDP payload every QUIC path must carry, in bytes (RFC 9000 §14).
+pub const QUIC_MIN_UDP_PAYLOAD: u32 = 1200;
+
+/// UDP header, in bytes.
+pub const UDP_HEADER: u32 = 8;
+
+const IPV4_HEADER: u32 = 20;
+const IPV6_HEADER: u32 = 40;
+
+/// Tunnel MTU needed to carry a [`QUIC_MIN_UDP_PAYLOAD`] datagram to this
+/// destination, without fragmentation.
+///
+/// The family matters: an IPv6 header is 20 bytes larger than an IPv4 one,
+/// so the floor is 1228 over IPv4 and 1248 over IPv6. A tunnel below this
+/// value cannot carry QUIC renewal traffic, which is why the renewal then
+/// takes the public port instead (see `docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md`).
+///
+/// ```
+/// use aether::mtu::{quic_tunnel_mtu_floor, tunnel_mtu};
+/// let v4 = "100.64.0.1".parse().unwrap();
+/// assert_eq!(quic_tunnel_mtu_floor(v4), 1228);
+/// assert!(tunnel_mtu(1280) < quic_tunnel_mtu_floor(v4)); // WSL2
+/// ```
+pub fn quic_tunnel_mtu_floor(destination: IpAddr) -> u32 {
+    let ip_header = if destination.is_ipv4() {
+        IPV4_HEADER
+    } else {
+        IPV6_HEADER
+    };
+    QUIC_MIN_UDP_PAYLOAD + UDP_HEADER + ip_header
 }
 
 /// IPv4 (20) and TCP (20) headers without options, in bytes.
@@ -220,6 +254,17 @@ mod tests {
     fn an_absurd_transport_does_not_overflow() {
         assert_eq!(tunnel_mtu(0), MTU_PLANCHER);
         assert_eq!(tunnel_mtu(10), MTU_PLANCHER);
+    }
+
+    #[test]
+    fn quic_needs_1228_bytes_of_tunnel_over_ipv4_and_1248_over_ipv6() {
+        let v4: std::net::IpAddr = "100.64.0.1".parse().unwrap();
+        let v6: std::net::IpAddr = "fd3c::1".parse().unwrap();
+        assert_eq!(quic_tunnel_mtu_floor(v4), 1228);
+        assert_eq!(quic_tunnel_mtu_floor(v6), 1248);
+        assert!(tunnel_mtu(1308) >= quic_tunnel_mtu_floor(v4));
+        assert!(tunnel_mtu(1307) < quic_tunnel_mtu_floor(v4));
+        assert!(tunnel_mtu(1280) < quic_tunnel_mtu_floor(v4)); // WSL2
     }
 
     #[test]

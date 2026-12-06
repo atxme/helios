@@ -79,7 +79,7 @@ const RECEIVE_WINDOW: u32 =
 /// header a datagram is 1 248 bytes on the wire, under the 1 280 every IPv6
 /// link must carry (RFC 8200 §5) — so the dual-stack listener needs no second
 /// value.
-const SAFE_UDP_PAYLOAD: u16 = 1200;
+const SAFE_UDP_PAYLOAD: u16 = aether::mtu::QUIC_MIN_UDP_PAYLOAD as u16;
 
 /// IPv6 header (40) + UDP header (8) + the pinned payload, against the IPv6
 /// minimum link MTU: checked at compile time so the value cannot drift past it.
