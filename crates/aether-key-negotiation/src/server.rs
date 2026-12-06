@@ -8,7 +8,8 @@ use aether::key_negotiation::{
     commitments_match, derive_negotiated_psk, static_psk_commitment,
     AuthenticatedKeyNegotiationCommit, AuthenticatedKeyNegotiationConfirmation,
     AuthenticatedKeyNegotiationRequest, KeyNegotiationChallenge, KeyNegotiationRequest,
-    KeyNegotiationResponse, ProtectionMode, KEY_NEGOTIATION_VERSION, SERVER_CHALLENGE_LEN,
+    KeyNegotiationResponse, ProtectionMode, KEY_NEGOTIATION_VERSION, MAX_CONFIRMATION_TIMEOUT_SECS,
+    MIN_CONFIRMATION_TIMEOUT_SECS, SERVER_CHALLENGE_LEN,
 };
 use aether::pq::{Kem, MlKem1024Kem};
 use aether::SecretString;
@@ -59,7 +60,9 @@ pub fn prepare_key_material(
     aether::wg::validate_key(gateway_wg_public_key).map_err(|_| PublicError::Protocol)?;
     let timeout_secs = u32::try_from(confirmation_timeout.as_secs())
         .ok()
-        .filter(|seconds| *seconds > 0)
+        .filter(|seconds| {
+            (MIN_CONFIRMATION_TIMEOUT_SECS..=MAX_CONFIRMATION_TIMEOUT_SECS).contains(seconds)
+        })
         .ok_or(PublicError::Protocol)?;
 
     let mut response = KeyNegotiationResponse {

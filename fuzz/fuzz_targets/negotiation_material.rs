@@ -5,6 +5,7 @@ use std::{sync::LazyLock, time::Duration};
 use aether::{
     key_negotiation::{
         static_psk_commitment, KeyNegotiationRequest, ProtectionMode, KEY_NEGOTIATION_VERSION,
+        MAX_CONFIRMATION_TIMEOUT_SECS, MIN_CONFIRMATION_TIMEOUT_SECS,
     },
     pq::{Kem, MlKem1024Kem},
 };
@@ -61,7 +62,11 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             .expect("the bounded synthetic PSK must produce a commitment"),
         );
     }
-    let timeout = Duration::from_secs(1 + u64::from(data.get(114).copied().unwrap_or_default()));
+    let timeout = Duration::from_secs(u64::from(
+        MIN_CONFIRMATION_TIMEOUT_SECS
+            + u32::from(data.get(114).copied().unwrap_or_default())
+                % (MAX_CONFIRMATION_TIMEOUT_SECS - MIN_CONFIRMATION_TIMEOUT_SECS + 1),
+    ));
     let prepared = prepare_key_material(
         &request,
         GATEWAY_WG_KEY,
