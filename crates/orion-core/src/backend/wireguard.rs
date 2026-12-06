@@ -975,11 +975,6 @@ impl VpnBackend for WireGuardBackend {
         // carries one peer, so its MTU can hug the real path.
         let tunnel_mtu = crate::mtu::mtu_transport(peer.endpoint.map(|e| e.ip()), &self.ifname)
             .map(aether::mtu::tunnel_mtu);
-        *self
-            .tunnel_mtu
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = tunnel_mtu;
-
         let config = InterfaceConfiguration {
             name: self.ifname.clone(),
             prvkey: profile.private_key.expose().to_owned(),
@@ -1028,6 +1023,12 @@ impl VpnBackend for WireGuardBackend {
         //    nothing, an absent interface would (ADR-001 §3 bis).
         api.configure_interface(&config)
             .map_err(|e| anyhow::anyhow!("configuration de l'interface : {e}"))?;
+        // Kept once the interface really carries it: a failed configuration
+        // must not leave a renewal path chosen from an MTU never applied.
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tunnel_mtu;
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
 
