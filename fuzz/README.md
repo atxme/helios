@@ -7,9 +7,9 @@ interface. Les cibles travaillent sur des données synthétiques, en mémoire.
 
 | Couche | Cible | Propriété exercée |
 | --- | --- | --- |
-| API Helios | `gateway_api` | Le routeur Axum refuse une mutation non authentifiée, puis joue des séquences administratives selon le rôle, la VIP IPv4 ou mappée, une source IPv6 et l’origine du navigateur. Une requête refusée laisse les canaux privilégiés intacts ; une mutation acceptée émet exactement une commande du type attendu. |
-| Configuration et pare-feu | `gateway_config` | Les octets bruts testent le parseur TOML et un générateur construit aussi des configurations valides qui atteignent systématiquement le rendu des règles. Une politique fail-closed garde le rejet par défaut, le NAT reste fermé hors de l’état `Up`, et l’adoption d’un hot reload conserve identité, PSK et plancher anti-downgrade. |
-| Négociation v5 | `negotiation_messages`, `negotiation_material` | Les types JSON réellement reçus par les deux pairs supportent un aller-retour à l’intérieur de la limite applicative. Des requêtes structurées valides atteignent aussi la préparation `static_psk` et ML-KEM, tandis que leurs variantes invalides sont refusées. |
+| API Helios | `gateway_api` | Le routeur Axum refuse une mutation non authentifiée. Le corps JSON des requêtes administratives autorisées est joué sur trois routes (`/api/split-tunnel`, `/api/firewall/rules`, `/api/gateway/wireguard-key`) : jamais de 5xx, une réponse 2xx émet exactement une commande du type attendu, une réponse 4xx n’en émet aucune. Une requête refusée laisse les canaux privilégiés intacts. Le test unitaire `every_admin_mutation_requires_an_admin_peer_a_known_source_and_a_matching_origin` (`crates/helios-api/src/security_tests.rs`) exerce la barrière commune `require_admin` à travers cinq routes représentatives ; les autres routes administratives partagent cette couche mais ne sont pas toutes énumérées. |
+| Configuration et pare-feu | `gateway_config` | Les octets bruts testent le parseur TOML et un générateur construit aussi des configurations valides qui atteignent systématiquement le rendu des règles. Une politique fail-closed garde le rejet par défaut, le NAT reste fermé hors de l’état `Up`, et hors de `Up` aucune règle de transit n’accepte le trafic entrant par l’interface du tunnel (premier invariant de la section [Gateway and data plane](../AGENTS.md#gateway-and-data-plane) d’AGENTS.md). L’adoption d’un hot reload conserve identité, PSK et plancher anti-downgrade. |
+| Négociation v5 | `negotiation_messages`, `negotiation_material` | Les types JSON réellement reçus par les deux pairs supportent un aller-retour à l’intérieur de la limite applicative. Des requêtes structurées valides atteignent aussi la préparation `static_psk` et ML-KEM, tandis que leurs variantes invalides sont refusées. Le délai de confirmation est tiré dans les bornes du protocole, de 1 à 45 s. |
 | Astra et certificats | `signed_object`, `trust_transaction`, `x509_documents` | Décodage, empreintes canoniques, assemblage des fragments et lecture des certificats DER. |
 | État de confiance | `gateway_state_machine` | État JSON éventuel suivi d’opérations et d’horloges arbitraires. Compteur de révocation monotone, révocation terminale, rollback borné. Une base valide garantit que les octets bruts atteignent toujours les transitions. |
 | Adressage | `tunnel_addresses` | Canonicalisation des VIP IPv4/IPv6 et refus des IID réservés. |
@@ -44,9 +44,20 @@ cp -R seeds/. corpus/
 cargo +nightly fuzz run --dev gateway_state_machine -- -max_total_time=180
 ```
 
-Sous WSL, remplacer `cargo +nightly fuzz run` par
-`../scripts/wsl-cargo +nightly fuzz run` depuis `fuzz/` pour appliquer le
-[budget de build du dépôt](../AGENTS.md#validation).
+Sous WSL, lancer une seule cible à la fois, depuis `fuzz/`, sous un plafond
+de mémoire :
+
+```sh
+systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=512M ../scripts/wsl-cargo +nightly fuzz run --dev gateway_api -- -max_total_time=180 -print_funcs=0 -rss_limit_mb=1024
+```
+
+`../scripts/wsl-cargo` applique le
+[budget de build du dépôt](../AGENTS.md#validation). `-print_funcs=0` évite
+que libFuzzer symbolise chaque nouvelle fonction couverte, ce qui ferait
+tourner la campagne à quelques exécutions par minute. `-rss_limit_mb=1024`
+remplace la limite par défaut de 2048 Mo par processus, et le plafond du scope
+protège la VM : sans lui, des campagnes parallèles peuvent épuiser la mémoire
+de WSL.
 
 Pour les deux interfaces, depuis la racine :
 
