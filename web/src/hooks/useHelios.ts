@@ -85,6 +85,12 @@ export function useHelios() {
     const next = await fetchStatus()
     setStatus(next)
     setError(null)
+    // The gateway's clock is authoritative: a browser stamp counts only from
+    // this console's first look, so every reload would restart the uptime.
+    if (next.state !== 'up') setTunnelUpSince(null)
+    else if (typeof next.state_since_seconds === 'number') {
+      setTunnelUpSince(new Date(Date.now() - next.state_since_seconds * 1000))
+    }
     return next
   }, [])
 

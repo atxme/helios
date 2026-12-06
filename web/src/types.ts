@@ -115,6 +115,12 @@ export interface Status {
    * a gateway older than this field does not serve it.
    */
   mtu?: MtuObservation | null
+  /**
+   * Seconds the tunnel has held `state`, measured by the gateway; `null` when
+   * it has not seen the transition. Optional: a gateway older than this field
+   * does not serve it.
+   */
+  state_since_seconds?: number | null
 }
 
 /** MTU the tunnel settled on, and the MSS clamp derived from it. */

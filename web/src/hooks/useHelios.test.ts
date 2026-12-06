@@ -263,3 +263,53 @@ describe('useHelios status refresh', () => {
     expect(result.current.status?.mss_clamp).toBe(1320)
   })
 })
+
+describe('useHelios tunnel uptime', () => {
+  beforeEach(() => {
+    sockets.length = 0
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('takes the gateway duration over the browser stamp of a replayed state', async () => {
+    const reads = (await import('../api')).fetchStatus
+    vi.mocked(reads).mockResolvedValueOnce({ state: 'up', state_since_seconds: 7200 } as never)
+    const { result } = renderHook(() => useHelios())
+    act(() => sockets[0].open())
+
+    // The WebSocket replays the current state before the status read lands.
+    act(() => sockets[0].receive({ type: 'state_changed', state: 'up' }))
+    await act(async () => {})
+
+    const twoHoursAgo = Date.now() - 7200 * 1000
+    expect(Math.abs((result.current.tunnelUpSince?.getTime() ?? 0) - twoHoursAgo)).toBeLessThan(1000)
+  })
+
+  it('keeps the browser stamp when the status carries no duration', async () => {
+    const reads = (await import('../api')).fetchStatus
+    vi.mocked(reads).mockResolvedValueOnce({ state: 'up' } as never)
+    const { result } = renderHook(() => useHelios())
+    act(() => sockets[0].open())
+
+    const stampedAt = Date.now()
+    act(() => sockets[0].receive({ type: 'state_changed', state: 'up' }))
+    await act(async () => {})
+
+    expect(result.current.tunnelUpSince?.getTime()).toBe(stampedAt)
+  })
+
+  it('clears the uptime when the status reads another state', async () => {
+    const reads = (await import('../api')).fetchStatus
+    vi.mocked(reads).mockResolvedValueOnce({ state: 'down', state_since_seconds: 60 } as never)
+    const { result } = renderHook(() => useHelios())
+    await act(async () => {})
+
+    expect(result.current.tunnelUpSince).toBeNull()
+  })
+})
