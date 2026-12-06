@@ -15,6 +15,7 @@ import type {
   OperatorPendingOperation,
   OperatorStatus,
 } from '../../types'
+import { InfoHint } from '../../components/InfoHint'
 import { readFileText } from './readFileText'
 import { overlapReason } from './rotationRows'
 import { useOverview } from './useOverview'
@@ -44,12 +45,15 @@ function RequestFileButton({
   disabled,
   onText,
   onUnreadable,
+  hint,
 }: {
   label: string
   inputLabel: string
   disabled: boolean
   onText: (text: string) => void
   onUnreadable: () => void
+  /** An explanation behind an ⓘ beside the button. */
+  hint?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const pick = async (file: File | undefined) => {
@@ -63,6 +67,18 @@ function RequestFileButton({
     }
     onText(text)
   }
+  const button = (
+    <Button
+      size="small"
+      variant="contained"
+      disabled={disabled}
+      startIcon={<FileUp size={14} aria-hidden />}
+      onClick={() => input.current?.click()}
+      sx={{ mt: hint ? 0 : 1, minHeight: 30, fontSize: 11.5 }}
+    >
+      {label}
+    </Button>
+  )
   return (
     <>
       <input
@@ -76,16 +92,14 @@ function RequestFileButton({
           target.value = ''
         }}
       />
-      <Button
-        size="small"
-        variant="contained"
-        disabled={disabled}
-        startIcon={<FileUp size={14} aria-hidden />}
-        onClick={() => input.current?.click()}
-        sx={{ mt: 1, minHeight: 30, fontSize: 11.5 }}
-      >
-        {label}
-      </Button>
+      {hint ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 1 }}>
+          {button}
+          <InfoHint text={hint} />
+        </Box>
+      ) : (
+        button
+      )}
     </>
   )
 }
@@ -264,21 +278,16 @@ export function ApprovalsPanel({
             <code>astra issuer request --reason --requested-by</code> sur l’hôte d’Astra).
           </Typography>
         ) : (
-          <>
-            <Alert severity="warning" variant="outlined" sx={{ fontSize: 11.5 }}>
-              Rien ne rattache ce fichier à Astra : il vaut ce que vaut son transport. À réserver à
-              un domaine sans origine joignable.
-            </Alert>
-            <RequestFileButton
-              label="Signer une délégation sans campagne…"
-              inputLabel="Demande de délégation sans campagne"
-              disabled={busy || gate !== null}
-              onUnreadable={() => setError(UNREADABLE_REQUEST)}
-              onText={(request) =>
-                void beginIssuer({ gesture: 'authorize_issuer_offline', request })
-              }
-            />
-          </>
+          <RequestFileButton
+            label="Signer une délégation sans campagne…"
+            inputLabel="Demande de délégation sans campagne"
+            disabled={busy || gate !== null}
+            onUnreadable={() => setError(UNREADABLE_REQUEST)}
+            onText={(request) =>
+              void beginIssuer({ gesture: 'authorize_issuer_offline', request })
+            }
+            hint="Rien ne rattache ce fichier à Astra : il vaut ce que vaut son transport. À réserver à un domaine sans origine joignable."
+          />
         )}
       </Paper>
 

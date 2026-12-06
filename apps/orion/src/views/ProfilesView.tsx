@@ -33,6 +33,7 @@ import * as api from '../api'
 import { clientDnsError, parseClientDns } from '../clientDns'
 import { readProfileDocument } from '../profileDocument'
 import { CopyButton } from '../components/CopyButton'
+import { InfoHint } from '../components/InfoHint'
 import { EnrollmentPanel } from './EnrollmentPanel'
 import { modeAllowed, modeLevel, modeMeta, PROTECTION_MODES } from '../components/state'
 import {
@@ -1493,22 +1494,24 @@ export function ProfilesView({
               >
                 Mode
               </Typography>
-              <ToggleButtonGroup
-                exclusive
-                size="small"
-                value={nomadChoice ? 'nomade' : 'service'}
-                aria-labelledby="profile-mode-label"
-                onChange={(_event, next: ProfileMode | null) => {
-                  if (next) setNomadChoice(next === 'nomade')
-                }}
-                sx={{ '& .MuiToggleButton-root': SEGMENT_BUTTON }}
-              >
-                <ToggleButton value="service">Service</ToggleButton>
-                <ToggleButton value="nomade" disabled={nomadBlocked}>
-                  Nomade
-                </ToggleButton>
-              </ToggleButtonGroup>
-              {nomadChoice && <ModeWarning text={NOMAD_WARNING} />}
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={nomadChoice ? 'nomade' : 'service'}
+                  aria-labelledby="profile-mode-label"
+                  onChange={(_event, next: ProfileMode | null) => {
+                    if (next) setNomadChoice(next === 'nomade')
+                  }}
+                  sx={{ '& .MuiToggleButton-root': SEGMENT_BUTTON }}
+                >
+                  <ToggleButton value="service">Service</ToggleButton>
+                  <ToggleButton value="nomade" disabled={nomadBlocked}>
+                    Nomade
+                  </ToggleButton>
+                </ToggleButtonGroup>
+                <InfoHint text={NOMAD_WARNING} />
+              </Box>
               {nomadBlocked && <ModeWarning text={NOMAD_UNAVAILABLE} />}
             </Box>
           ) : storedProfile && (
@@ -1516,16 +1519,19 @@ export function ProfilesView({
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <ModeBadge mode={storedProfile.mode} />
                 {storedProfile.mode === 'service' ? (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="inherit"
-                    disabled={dirty || gestureBusy || nomadBlocked}
-                    onClick={() => void runPassphraseGesture(() => onMakeNomad(draft.name))}
-                    sx={{ fontSize: 11.5, textTransform: 'none' }}
-                  >
-                    Passer en nomade
-                  </Button>
+                  <>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="inherit"
+                      disabled={dirty || gestureBusy || nomadBlocked}
+                      onClick={() => void runPassphraseGesture(() => onMakeNomad(draft.name))}
+                      sx={{ fontSize: 11.5, textTransform: 'none' }}
+                    >
+                      Passer en nomade
+                    </Button>
+                    <InfoHint text={`${NOMAD_WARNING} ${NOMAD_SERVICE_WARNING}`} />
+                  </>
                 ) : (
                   <>
                     <Button
@@ -1553,12 +1559,8 @@ export function ProfilesView({
                   </>
                 )}
               </Box>
-              {storedProfile.mode === 'service' && (
-                <>
-                  <ModeWarning text={NOMAD_WARNING} />
-                  <ModeWarning text={NOMAD_SERVICE_WARNING} />
-                  {nomadBlocked && <ModeWarning text={NOMAD_UNAVAILABLE} />}
-                </>
+              {storedProfile.mode === 'service' && nomadBlocked && (
+                <ModeWarning text={NOMAD_UNAVAILABLE} />
               )}
             </Box>
           )}

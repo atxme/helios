@@ -104,7 +104,7 @@ describe('GatewayRecoveryBlock', () => {
 
     expect(block().queryByLabelText('Clé de séquestre')).toBeNull()
     expect(block().queryByDisplayValue('OPERATOR-KEY')).toBeNull()
-    expect(prepareStep().getByText(/elle ne passe jamais par cette page/)).toBeTruthy()
+    expect(prepareStep().getByLabelText(/elle ne passe jamais par cette page/)).toBeTruthy()
   })
 
   it('assembles through the dialogs and names only the written file', async () => {

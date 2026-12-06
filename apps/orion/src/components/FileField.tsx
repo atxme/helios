@@ -8,10 +8,14 @@ import OutlinedInput from '@mui/material/OutlinedInput'
 import type { SxProps, Theme } from '@mui/material/styles'
 import { FileUp } from 'lucide-react'
 
+import { InfoHint } from './InfoHint'
+
 interface FileFieldProps {
   label: string
   accept?: string
   helperText?: ReactNode
+  /** An explanation behind an ⓘ in the field, for what helperText would only repeat. */
+  hint?: string
   onFile: (file: File | null) => void
   sx?: SxProps<Theme>
 }
@@ -22,7 +26,7 @@ interface FileFieldProps {
  * stays in the page, hidden, and carries the label, so it is still the element
  * a label query or a screen reader reaches.
  */
-export function FileField({ label, accept, helperText, onFile, sx }: FileFieldProps) {
+export function FileField({ label, accept, helperText, hint, onFile, sx }: FileFieldProps) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState<string | null>(null)
@@ -44,6 +48,7 @@ export function FileField({ label, accept, helperText, onFile, sx }: FileFieldPr
         inputProps={{ tabIndex: -1, 'aria-hidden': true }}
         endAdornment={
           <InputAdornment position="end">
+            {hint && <InfoHint text={hint} sx={{ mr: 0.5 }} />}
             <Button
               size="small"
               variant="text"

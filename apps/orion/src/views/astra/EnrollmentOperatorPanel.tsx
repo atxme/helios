@@ -10,6 +10,7 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import InputAdornment from '@mui/material/InputAdornment'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
@@ -18,6 +19,7 @@ import Typography from '@mui/material/Typography'
 import * as api from '../../api'
 import type { EnrollmentGesture, InvitationView, OperatorStatus } from '../../types'
 import { FileField } from '../../components/FileField'
+import { InfoHint } from '../../components/InfoHint'
 import { readFileText } from './readFileText'
 import { useOverview } from './useOverview'
 
@@ -311,7 +313,15 @@ function InviteForm({
           label="Nom du poste"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          helperText="Lettres, chiffres, « . », « _ » et « - » ; devient le nom du fichier."
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <InfoHint text="Lettres, chiffres, « . », « _ » et « - » ; devient le nom du fichier." />
+                </InputAdornment>
+              ),
+            },
+          }}
         />
         <TextField
           size="small"
@@ -336,13 +346,13 @@ function InviteForm({
           <Box>
             <FileField
               label="Feuille PQ de la gateway"
+              hint={
+                connected
+                  ? 'Facultatif : la gateway connectée est lue ; ce fichier sert si elle ne répond pas.'
+                  : 'Aucune gateway n’est connectée : la feuille de la gateway épingle l’invitation.'
+              }
               onFile={(file) => void pick(file ?? undefined)}
             />
-            <Typography color="text.secondary" sx={{ fontSize: 10.5, mt: 0.5 }}>
-              {connected
-                ? 'Facultatif : la gateway connectée est lue ; ce fichier sert si elle ne répond pas.'
-                : 'Aucune gateway n’est connectée : la feuille de la gateway épingle l’invitation.'}
-            </Typography>
             {fileError && (
               <Alert severity="error" variant="outlined" sx={{ mt: 0.75, fontSize: 11.5 }}>
                 {fileError}
@@ -403,7 +413,15 @@ function DeliveryFields({
         label="Adresse publique de la gateway"
         value={endpoint}
         onChange={(event) => setEndpoint(event.target.value)}
-        helperText="Point d’accès WireGuard tel que le document le portera."
+        slotProps={{
+          input: {
+            endAdornment: (
+              <InputAdornment position="end">
+                <InfoHint text="Point d’accès WireGuard tel que le document le portera." />
+              </InputAdornment>
+            ),
+          },
+        }}
       />
       <TextField
         size="small"
@@ -583,13 +601,13 @@ function ResumeDialog({
           <Box>
             <FileField
               label="Export d'enrôlement de la gateway"
+              hint={
+                connected
+                  ? 'Ignoré tunnel monté : la gateway connectée fait foi.'
+                  : 'Sans tunnel : le fichier de heliosd export-enrolment.'
+              }
               onFile={(file) => void pick(file ?? undefined)}
             />
-            <Typography color="text.secondary" sx={{ fontSize: 10.5, mt: 0.5 }}>
-              {connected
-                ? 'Ignoré tunnel monté : la gateway connectée fait foi.'
-                : 'Sans tunnel : le fichier de heliosd export-enrolment.'}
-            </Typography>
             {fileError && (
               <Alert severity="error" variant="outlined" sx={{ mt: 0.75, fontSize: 11.5 }}>
                 {fileError}

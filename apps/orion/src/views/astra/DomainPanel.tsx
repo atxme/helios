@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import * as api from '../../api'
+import { InfoHint } from '../../components/InfoHint'
 import type { DomainView, OperatorStatus, RelayUpdate } from '../../types'
 import { readFileText } from './readFileText'
 import { useOverview } from './useOverview'
@@ -335,11 +336,7 @@ export function DomainPanel({ onCeremony }: { onCeremony: (status: OperatorStatu
             onChange={(event) => setField('origin')(event.target.value)}
             sx={fieldSx}
           />
-          <Typography color="text.secondary" sx={{ fontSize: 10.5 }}>
-            Seuls les champs remplis sont enregistrés.
-            {gatewayKnown && ' La gateway déjà nommée ne se change pas ici.'}
-          </Typography>
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Button
               size="small"
               variant="contained"
@@ -361,6 +358,9 @@ export function DomainPanel({ onCeremony }: { onCeremony: (status: OperatorStatu
             >
               Annuler
             </Button>
+            <InfoHint
+              text={`Seuls les champs remplis sont enregistrés.${gatewayKnown ? ' La gateway déjà nommée ne se change pas ici.' : ''}`}
+            />
           </Stack>
           {formError && (
             <Alert severity="error" variant="outlined" sx={{ fontSize: 11.5 }}>

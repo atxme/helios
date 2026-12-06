@@ -180,7 +180,7 @@ describe('VaultPanel', () => {
     render(<VaultPanel onCeremony={onCeremony} />)
     const rp = (await screen.findByLabelText('Nom du domaine (RP ID)')) as HTMLInputElement
     await waitFor(() => expect(rp.value).toBe('gateway.example.net'))
-    expect(screen.getByText(/Ce nom ne se change plus\. Prenez le nom Tailscale/)).toBeTruthy()
+    expect(screen.getByLabelText(/Ce nom ne se change plus\. Prenez le nom Tailscale/)).toBeTruthy()
     expect((screen.getByLabelText('Clé principale') as HTMLInputElement).value).toBe('Clé principale')
     expect((screen.getByLabelText('Clé de récupération') as HTMLInputElement).value).toBe(
       'Clé de récupération',

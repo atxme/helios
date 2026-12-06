@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import InputAdornment from '@mui/material/InputAdornment'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
@@ -10,6 +11,7 @@ import Typography from '@mui/material/Typography'
 import * as api from '../../api'
 import type { RecoveryPrepared, RecoveryRefusalCode } from '../../types'
 import { FileField } from '../../components/FileField'
+import { InfoHint } from '../../components/InfoHint'
 import { saveArtifact } from './ArtifactDownloads'
 import { MAX_FILE_BYTES, readFileText } from './readFileText'
 
@@ -120,12 +122,20 @@ function PrepareStep({ onPrepared }: { onPrepared: (prepared: RecoveryPrepared |
           label="Valeur du compteur (lue sur la gateway)"
           value={counterText}
           onChange={(event) => setCounterText(event.target.value)}
-          slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-          helperText="Facultatif : sans valeur, le compteur du séquestre plus un est pris."
+          slotProps={{
+            htmlInput: { inputMode: 'numeric' },
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <InfoHint text="Facultatif : sans valeur, le compteur du séquestre plus un est pris." />
+                </InputAdornment>
+              ),
+            },
+          }}
           fullWidth
           sx={FIELD_SX}
         />
-        <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Button
             size="small"
             variant="outlined"
@@ -136,9 +146,7 @@ function PrepareStep({ onPrepared }: { onPrepared: (prepared: RecoveryPrepared |
           >
             Préparer la requête
           </Button>
-          <Typography color="text.secondary" sx={{ fontSize: 11, mt: 0.5 }}>
-            La clé de séquestre est choisie dans une boîte Windows et lue par Orion : elle ne passe jamais par cette page.
-          </Typography>
+          <InfoHint text="La clé de séquestre est choisie dans une boîte Windows et lue par Orion : elle ne passe jamais par cette page." />
         </Box>
       </Stack>
       {prepared && (

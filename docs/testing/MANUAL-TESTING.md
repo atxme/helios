@@ -1809,8 +1809,8 @@ celles de Windows ; leurs légendes sont distinctes d'un geste à l'autre. Un pr
 `service` existant sert de point de départ.
 
 145. **[cible] Les quatre gestes.** Dans *Profils* :
-    1. Nouveau profil, choix « Nomade » : l'avertissement commence par « Le profil nomade
-       protège un portable volé éteint ». Enregistrer : deux boîtes, nouvelle passphrase puis
+    1. Nouveau profil, choix « Nomade » : l'infobulle ⓘ à côté du choix commence par « Le
+       profil nomade protège un portable volé éteint ». Enregistrer : deux boîtes, nouvelle passphrase puis
        confirmation. Attendu : le profil est enregistré, et la liste affiche « Nomade ».
     2. Sur un profil `service`, « Passer en nomade » : nouvelle passphrase, confirmation.
        Attendu : le badge passe à « Nomade ».
