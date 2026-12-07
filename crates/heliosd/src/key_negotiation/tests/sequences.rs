@@ -676,10 +676,11 @@ impl Harness {
 
     /// The slot is fail-closed: a rollback could not restore the data plane.
     ///
-    /// The product's own statement is `transaction.rs:662-668` (the `abandon`
-    /// doc: the slot stays `preparing`, the peer stays reserved, and "that peer
-    /// is fail-closed until an operator acts"). The code is `transaction.rs:747-753`:
-    /// the table record runs only once the write is acknowledged, so a refused
+    /// The product's own statement is the ordering section of the `abandon`
+    /// doc: the slot stays `preparing`, the peer stays reserved, and the peer
+    /// stays fail-closed until its owner confirms or rolls back, or an operator
+    /// acts. The code is the failed-write log in `abandon`: the table record
+    /// runs only once the write is acknowledged, so a refused
     /// write leaves the slot `Preparing` under the same transaction with its
     /// `install_attempted` and displaced PSK, and `state.peers` still reserved
     /// (`protocol.rs:210-216` then refuses other preparations for the peer).
@@ -800,7 +801,8 @@ impl Harness {
     ///   the model's own exception;
     /// - fail-closed: while the peer is fail-closed, only its own confirmation
     ///   or rollback, or the operator's removal and readmission, may move the
-    ///   slot (`abandon` keeps the reservation until an operator acts);
+    ///   slot (`abandon` keeps the reservation until its owner confirms or rolls
+    ///   back, or an operator acts);
     /// - no `Some` write of a PSK the slot does not name, before or after the
     ///   operation. The first write of a preparation is its candidate, which
     ///   the preparation names while it runs.
@@ -832,8 +834,8 @@ impl Harness {
             && after != before
         {
             self.breach(format!(
-                "fail-closed: the peer stays fail-closed until operator action, yet {op:?} moved \
-                 its slot from {before:?} to {after:?}"
+                "fail-closed: the peer stays fail-closed until its owner confirms or rolls back, \
+                 or an operator acts, yet {op:?} moved its slot from {before:?} to {after:?}"
             ));
         }
         let mut allowed = self.named_psks(&before);
@@ -1428,7 +1430,7 @@ impl Harness {
                 }
                 // A refusal after the candidate's install was begun is undone by a
                 // restore that arms the rest (`abandon`, `install_attempted`,
-                // `transaction.rs:740`). The two kinds that come after the install
+                // the slot restore inside `abandon`). The two kinds that come after the install
                 // are the failed write and the unreadable data plane.
                 let installed = matches!(kind, "refused.write_failed" | "refused.unobservable");
                 if installed && !fail_closed_after {
@@ -1839,7 +1841,7 @@ impl Harness {
             )),
         }
         // The rest: a rollback that took effect after an install arms one
-        // (`abandon`, `transaction.rs:741`). Pinned so only the model ends it.
+        // (`abandon`'s slot restore). Pinned so only the model ends it.
         if !self.rest_armed().await {
             self.breach(format!(
                 "rest: the effective rollback of {} armed no rest",
@@ -1868,9 +1870,8 @@ impl Harness {
     ///
     /// - `Empty` ⇒ the configured PSK, or nothing (`None`) after a clear. Entered
     ///   at construction and by a rollback to an empty previous slot
-    ///   (`abandon`'s record closure, `transaction.rs:735`). Clearing to `None`
-    ///   is the other `Empty` entry: `clear_slot` (`transaction.rs:957`) for a
-    ///   reclaimed PSK, and `release_owned_slot` (`transaction.rs:888`) for a
+    ///   (`abandon`'s record closure). Clearing to `None` is the other `Empty`
+    ///   entry: `clear_slot` for a reclaimed PSK, and `release_owned_slot` for a
     ///   signed release. Readmission also leaves `Empty` with no PSK, as
     ///   admission creates the peer without one (`admission.rs:270`). The
     ///   model's `empty_value` tracks which of the two it is.
@@ -1878,10 +1879,10 @@ impl Harness {
     ///   `static_psk` (`protocol.rs:697`); its candidate is that same value.
     /// - `Committed(installed)` ⇒ the candidate posed by the transaction that
     ///   owns it. Set by confirm (`protocol.rs:696`), which writes nothing; the
-    ///   candidate was written by `install_candidate` (`transaction.rs:812`).
+    ///   candidate was written by `install_candidate`.
     /// - `Preparing` with `install_attempted` ⇒ the owner's candidate, which
     ///   for `ml_kem` differs from the PSK it displaces. Set by
-    ///   `install_candidate` before its write (`transaction.rs:807`).
+    ///   `install_candidate` before its write.
     /// - `Preparing` without `install_attempted` ⇒ the displaced PSK the slot
     ///   itself records. Set by `prepare` (`protocol.rs:319`) before any write.
     /// - `Revoked` ⇒ no `Some` write after revocation (`transaction.rs:325`).
