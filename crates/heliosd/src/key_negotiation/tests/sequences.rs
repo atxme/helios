@@ -47,6 +47,13 @@ const MIN_REVOCATIONS: u64 = 19;
 /// The default run must refuse at least this many replays (about half of the
 /// thirty-five measured at 64 seeds).
 const MIN_REFUSED_REPLAYS: u64 = 17;
+/// The default run must leave the slot and the reserving connection's `active`
+/// record untouched by at least this many refused replays (about half of the
+/// nine measured at 64 seeds).
+const MIN_REPLAY_ROLLBACKS_LEFT_RESERVATION: u64 = 4;
+/// The default run must enter the fail-closed state for at least this many peers
+/// (about half of the eight measured at 64 seeds).
+const MIN_FAIL_CLOSED_PEERS: u64 = 4;
 /// The default run must interrupt at least this many preparations before their
 /// candidate write (about half of the eleven measured at 64 seeds).
 const MIN_INTERRUPTED_BEFORE_WRITE: u64 = 5;
@@ -372,6 +379,10 @@ struct Tracker {
     in_flight: Option<[u8; 16]>,
     /// The connection that reserved the in-flight preparation.
     in_flight_connection: Option<Connection>,
+    /// The identifier of the last preparation the product accepted on its
+    /// ordinary path (not interrupted, not refused). Its `active` record must
+    /// exist until its owner settles it (invariant 6).
+    accepted_in_flight: Option<[u8; 16]>,
     /// Whether the model says the rest of a rolled-back candidate is armed.
     /// Set by an effective rollback, cleared by `Op::Rest` and by an accepted
     /// preparation, which is the only thing that lifts it in the product.
@@ -422,7 +433,11 @@ struct Tracker {
     fail_closed: bool,
     /// Breaches found by operations, reported by the next invariant check.
     breaches: Vec<String>,
-    /// One line per operation played, aligned with the trace.
+    /// Index of the trace entry being played, which [`Harness::note`] prefixes to
+    /// every outcome line.
+    step: usize,
+    /// One line per event, each prefixed with the index of the trace entry it
+    /// belongs to. An entry may add several lines, or none.
     outcomes: Vec<String>,
     counters: Counters,
 }
@@ -445,6 +460,7 @@ impl Tracker {
             prior_committed: HashMap::new(),
             in_flight: None,
             in_flight_connection: None,
+            accepted_in_flight: None,
             resting: false,
             revoked: false,
             baseline_lost: false,
@@ -460,6 +476,7 @@ impl Tracker {
             candidate_acked: HashMap::new(),
             fail_closed: false,
             breaches: Vec::new(),
+            step: 0,
             outcomes: Vec::new(),
             counters: Counters::new(),
         }
@@ -538,17 +555,34 @@ impl Harness {
         *self.tracker.counters.entry(key.into()).or_insert(0) += 1;
     }
 
+    /// Records one outcome line for the trace entry being played.
+    fn note(&mut self, line: String) {
+        let step = self.tracker.step;
+        self.tracker.outcomes.push(format!("step {step}: {line}"));
+    }
+
+    /// The challenge of the `active` record of `identifier`, if the table holds one.
+    async fn active_challenge(&self, identifier: &[u8; 16]) -> Option<[u8; SERVER_CHALLENGE_LEN]> {
+        let state = self.handler.transactions.lock().await;
+        state
+            .active
+            .get(identifier)
+            .map(|record| record.server_challenge)
+    }
+
     /// Tags every write the data plane logged since the last call with whether
     /// it was acknowledged. The failure switch changes only in `Op::FailWrites`,
     /// which writes nothing, so each write takes the switch in force when it
     /// was logged.
     ///
     /// The test plane's missing-peer branch logs a write and refuses it whatever
-    /// the failure switch says. It is reached only by `revoke_unadmitted` while the
-    /// peer is out of the network, i.e. in the revoked interval. Nothing acknowledged
-    /// is read there (`Revoked` checks read raw writes, invariant 5), and readmission
-    /// logs an acknowledged `None` write that resets the effective PSK. So the
-    /// switch's tag on those writes cannot change a check.
+    /// the failure switch says. No unmutated operation reaches it: the revocation
+    /// sweep writes nothing for a peer the network no longer admits, and a
+    /// preparation for such a peer is refused before its write. The branch exists
+    /// so that a mutation writing to an unadmitted peer is logged, and invariant 5
+    /// (which reads raw writes) reports it. The switch's tag on those writes cannot
+    /// change a check: readmission logs an acknowledged `None` write that resets the
+    /// effective PSK, and nothing acknowledged is read while the peer is revoked.
     async fn sync_writes(&mut self) {
         let logged = self.plane.writes().await.len();
         while self.tracker.write_acked.len() < logged {
@@ -852,9 +886,7 @@ impl Harness {
                 } else {
                     "failure.writes.stop"
                 });
-                self.tracker
-                    .outcomes
-                    .push(format!("data-plane writes failing: {failing}"));
+                self.note(format!("data-plane writes failing: {failing}"));
             }
             Op::FailObservations(failing) => {
                 if *failing {
@@ -868,13 +900,11 @@ impl Harness {
                 } else {
                     "failure.observations.stop"
                 });
-                self.tracker
-                    .outcomes
-                    .push(format!("handshake observations failing: {failing}"));
+                self.note(format!("handshake observations failing: {failing}"));
             }
             Op::Handshake => {
                 self.plane.handshake_happens().await;
-                self.tracker.outcomes.push("handshake observed".into());
+                self.note("handshake observed".into());
             }
             Op::Confirm {
                 transaction,
@@ -890,7 +920,7 @@ impl Harness {
                 self.clear_rest().await;
                 self.tracker.resting = false;
                 self.count("rest.elapsed");
-                self.tracker.outcomes.push("the rest elapsed".into());
+                self.note("the rest elapsed".into());
             }
             Op::Commit { .. } => {
                 unreachable!("a commit recipe is expanded by `apply` before it reaches `apply_op`")
@@ -968,15 +998,16 @@ impl Harness {
                 ));
             }
         }
-        self.tracker
-            .outcomes
-            .push(format!("release {} -> {result:?}", hex(&transaction)));
+        self.note(format!("release {} -> {result:?}", hex(&transaction)));
     }
 
     /// The first half of a reclaimer pass, in the product's order (`server.rs`):
     /// the committed PSK ages, the revocation sweep runs, and `reclaimable`
     /// decides on a snapshot. The decisions are kept with their generations.
     async fn reclaim_decide(&mut self, age_secs: u64, handshake_age_secs: u64, defer: bool) {
+        if self.seen().await == Seen::ConfiguredStatic {
+            self.count("reclaim.decided_on_configured");
+        }
         let aged = {
             let mut state = self.handler.transactions.lock().await;
             match &mut state.slot(CLIENT_KEY).state {
@@ -1006,7 +1037,7 @@ impl Harness {
             };
             self.count(key);
             self.count("reclaim.decided");
-            self.tracker.outcomes.push(format!(
+            self.note(format!(
                 "decided to reclaim {public_key} ({reason}) at generation {generation}"
             ));
             self.tracker
@@ -1089,7 +1120,7 @@ impl Harness {
                     self.count("reclaim.noop");
                 }
             }
-            self.tracker.outcomes.push(format!(
+            self.note(format!(
                 "applied the decision on {public_key} ({reason}) at generation {generation} \
                  (now {current}): slot {after:?}"
             ));
@@ -1112,20 +1143,20 @@ impl Harness {
             self.count("remove.noop");
             return;
         };
+        // The peer is out of the network from here, so the quiet window opens
+        // before the sweep: any write the sweep makes is inside it.
+        self.tracker.quiet_since = self.plane.writes().await.len();
         // Reading the slot creates it, so the sweep has a slot to revoke.
         let before = self.seen().await;
         self.handler.revoke_unadmitted().await;
         self.tracker.removed = Some(removed);
         self.tracker.revoked = true;
         self.tracker.baseline_lost = true;
-        self.tracker.quiet_since = self.plane.writes().await.len();
         self.tracker.in_flight = None;
         self.tracker.in_flight_connection = None;
         self.tracker.resting = false;
         self.count("revocation");
-        self.tracker
-            .outcomes
-            .push(format!("the peer left admission (its slot was {before:?})"));
+        self.note(format!("the peer left admission (its slot was {before:?})"));
     }
 
     /// The operator admits the removed key again.
@@ -1161,7 +1192,7 @@ impl Harness {
         self.tracker.readmitted = true;
         self.tracker.quiet_since = self.plane.writes().await.len();
         self.count("readmission");
-        self.tracker.outcomes.push(format!(
+        self.note(format!(
             "the peer was admitted again ({floor:?}) without a PSK"
         ));
     }
@@ -1281,6 +1312,7 @@ impl Harness {
                 self.tracker.in_flight = Some(identifier);
                 self.tracker.in_flight_connection = Some(connection);
                 self.tracker.accepted.push(identifier);
+                self.tracker.accepted_in_flight = Some(identifier);
                 self.tracker.reserved.push(identifier);
                 self.tracker
                     .pre_reservation
@@ -1289,9 +1321,7 @@ impl Harness {
                 // The product lifts a rest when it accepts a preparation.
                 self.tracker.resting = false;
                 self.count(format!("accepted.{}", mode_key(mode)));
-                self.tracker
-                    .outcomes
-                    .push(format!("prepared {} ({mode:?})", hex(&identifier)));
+                self.note(format!("prepared {} ({mode:?})", hex(&identifier)));
                 true
             }
             Err(error) => {
@@ -1412,9 +1442,7 @@ impl Harness {
                     self.pin_rest().await;
                     self.tracker.resting = true;
                 }
-                self.tracker
-                    .outcomes
-                    .push(format!("prepare {} refused: {error:?}", hex(&identifier)));
+                self.note(format!("prepare {} refused: {error:?}", hex(&identifier)));
                 false
             }
         }
@@ -1445,14 +1473,26 @@ impl Harness {
             return;
         }
         self.count("replay.refused");
+        let record_before = self.active_challenge(&identifier).await;
         self.settle_rollback(identifier, replaying.challenge())
             .await;
         let after = self.seen().await;
         let writes_after = self.plane.writes().await.len();
+        let record_after = self.active_challenge(&identifier).await;
         if reserved {
-            if after == before && writes_after == writes_before {
+            if record_after != record_before {
+                // `abandon` removes a record only for the connection that made it, so
+                // the reserving connection's `active` record must survive the replay.
+                self.breach(format!(
+                    "invariant 6: the refused replay of {} and its rollback changed the active \
+                     record of the connection that holds it: challenge {record_before:?} -> \
+                     {record_after:?}",
+                    hex(&identifier)
+                ));
+            }
+            if after == before && writes_after == writes_before && record_after == record_before {
                 self.count("replay.rollback_left_reservation");
-            } else {
+            } else if after != before || writes_after != writes_before {
                 self.breach(format!(
                     "invariant 6: the refused replay of {} and its rollback moved the \
                      reservation of the connection that holds it: {before:?} -> {after:?}, \
@@ -1628,9 +1668,7 @@ impl Harness {
                     "the harness could not sign its own confirmation of {}: {error:?}",
                     hex(&identifier)
                 ));
-                self.tracker
-                    .outcomes
-                    .push(format!("confirm {} not sent", hex(&identifier)));
+                self.note(format!("confirm {} not sent", hex(&identifier)));
                 return;
             }
         };
@@ -1639,6 +1677,11 @@ impl Harness {
         }
         match self.handler.confirm(confirmation).await {
             Ok(_) => {
+                // Not an oracle: whether a fail-closed peer may still commit is a
+                // product decision pending. The counter only shows how often it happens.
+                if self.tracker.fail_closed {
+                    self.count("commit.from_fail_closed");
+                }
                 // Invariant 2: a commit is signed for the candidate the data plane
                 // holds, so the last acknowledged write must be that candidate.
                 if let Some(candidate) = self
@@ -1689,14 +1732,9 @@ impl Harness {
                 }
                 self.tracker.in_flight = None;
                 self.tracker.in_flight_connection = None;
-                self.tracker
-                    .outcomes
-                    .push(format!("committed {}", hex(&identifier)));
+                self.note(format!("committed {}", hex(&identifier)));
             }
-            Err(error) => self
-                .tracker
-                .outcomes
-                .push(format!("confirm {} refused: {error:?}", hex(&identifier))),
+            Err(error) => self.note(format!("confirm {} refused: {error:?}", hex(&identifier))),
         }
     }
 
@@ -1768,7 +1806,7 @@ impl Harness {
                     ));
                 }
             }
-            self.tracker.outcomes.push(format!(
+            self.note(format!(
                 "rollback {} did not restore anything",
                 hex(&identifier)
             ));
@@ -1817,9 +1855,7 @@ impl Harness {
             self.tracker.in_flight = None;
             self.tracker.in_flight_connection = None;
         }
-        self.tracker
-            .outcomes
-            .push(format!("rolled back {}", hex(&identifier)));
+        self.note(format!("rolled back {}", hex(&identifier)));
     }
 
     /// Checks the invariants that hold after every operation.
@@ -1890,7 +1926,10 @@ impl Harness {
     /// Checked in [`Self::replay`]. The replayed identifier's rollback comes from
     /// a connection other than the reserving one, whose challenge differs; the
     /// slot and the data plane must be exactly as they were, and the reservation
-    /// must still be the reserving connection's.
+    /// must still be the reserving connection's. The `active` record of the
+    /// reserving connection must not change either, which is checked around the
+    /// replay's rollback. Separately, after every step, an accepted preparation that
+    /// is still in flight must keep its `active` record.
     ///
     /// # Invariant 8: the configured floor never goes down
     ///
@@ -2056,6 +2095,21 @@ impl Harness {
             self.tracker.observed_floor = Some(floor);
         }
 
+        // Invariant 6, record side: a preparation the product accepted on its
+        // ordinary path keeps its `active` record until its owner settles it, so a
+        // refused replay or an unrelated rollback cannot erase it.
+        if let Some(open) = self.tracker.in_flight {
+            if self.tracker.accepted_in_flight == Some(open)
+                && self.active_challenge(&open).await.is_none()
+            {
+                self.breach(format!(
+                    "invariant 6: the accepted preparation {} is in flight but its active record \
+                     is gone",
+                    hex(&open)
+                ));
+            }
+        }
+
         let (active, reserved) = self.table().await;
         if active > 1 {
             self.breach(format!(
@@ -2151,6 +2205,7 @@ async fn run_seed(seed: u64, steps: usize) -> Counters {
         static_psk,
     };
     for (step, op) in trace.iter().enumerate() {
+        harness.tracker.step = step;
         harness.apply(op).await;
         harness.check_invariants(seed, step, &trace).await;
     }
@@ -2260,6 +2315,27 @@ async fn random_sequences_keep_the_slot_invariants() {
             count("write.failed") >= MIN_FAILED_WRITES,
             "the default run failed {} data-plane write(s), below the minimum {MIN_FAILED_WRITES}",
             count("write.failed")
+        );
+        assert!(
+            count("fail_closed.peer") >= MIN_FAIL_CLOSED_PEERS,
+            "the default run left {} peer(s) fail-closed, below the minimum {MIN_FAIL_CLOSED_PEERS}",
+            count("fail_closed.peer")
+        );
+        assert!(
+            count("replay.rollback_left_reservation") >= MIN_REPLAY_ROLLBACKS_LEFT_RESERVATION,
+            "the default run left the reservation of a replayed identifier intact {} time(s), \
+             below the minimum {MIN_REPLAY_ROLLBACKS_LEFT_RESERVATION}",
+            count("replay.rollback_left_reservation")
+        );
+        // Every refusal is classified: an unclassified one is either a product
+        // refusal the harness does not understand or a harness mistake, and the
+        // default run must not hide either.
+        assert_eq!(
+            count("refused.other"),
+            0,
+            "the default run met {} refusal(s) the harness does not classify \
+             (`refused.other`); rerun the failing seeds, one at a time, to find them",
+            count("refused.other")
         );
     }
 }
