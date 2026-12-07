@@ -665,8 +665,14 @@ impl GatewayHandler {
     /// the restore fails the slot stays `preparing` **and** the peer stays
     /// reserved: the gateway could not put back what it displaced, so it
     /// refuses to let anything else pose on top of a data plane it no longer
-    /// describes. That peer is fail-closed until an operator acts, which is
-    /// the honest outcome — the alternative is a slot nothing points at.
+    /// describes. The peer stays fail-closed: no other preparation can pose on
+    /// the slot until one of three things happens. An operator acts
+    /// (removal or readmission). The owner rolls back again and that restore
+    /// succeeds. Or the owner's confirm proves the handshake with the
+    /// candidate the data plane still holds, which is safe because that is
+    /// exactly what the data plane carries; the test
+    /// `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm` pins
+    /// it. The alternative to staying reserved is a slot nothing points at.
     pub(super) async fn abandon(
         &self,
         transaction_id: [u8; 16],
@@ -748,7 +754,7 @@ impl GatewayHandler {
             tracing::error!(
                 peer = %public_key,
                 ?error,
-                "key-negotiation rollback failed; peer remains fail-closed until operator action"
+                "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
             );
         }
     }

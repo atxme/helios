@@ -87,6 +87,110 @@ async fn undelivered_commit_restores_the_previous_slot() {
     );
 }
 
+/// A peer left fail-closed by a rollback whose restore failed is still
+/// committed by its owner's confirm, once the handshake proves the candidate
+/// the data plane holds. The failed restore never ran the record closure, so
+/// the reservation and the `active` record survive; nothing else can pose.
+#[tokio::test]
+async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([30; 16], &fixture),
+        )
+        .await
+        .unwrap();
+    let candidate = plane.writes().await[0].clone();
+    assert!(
+        candidate.as_deref().is_some_and(|psk| psk != previous_psk),
+        "preparation posed the candidate"
+    );
+
+    // The restore is refused by the data plane: the rollback cannot finish.
+    plane.start_failing().await;
+    handler.rollback([30; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+
+    {
+        let writes = plane.writes().await;
+        assert_eq!(writes.len(), 2, "one candidate posed, one refused restore");
+        assert_eq!(
+            writes[1],
+            Some(previous_psk.clone()),
+            "the refused restore is still logged as an attempt"
+        );
+        let mut state = handler.transactions.lock().await;
+        let slot = state.slot(CLIENT_KEY);
+        assert!(
+            matches!(
+                &slot.state,
+                SlotState::Preparing { transaction_id, .. } if *transaction_id == [30; 16]
+            ),
+            "a failed restore leaves the slot preparing under the same transaction"
+        );
+    }
+    assert!(
+        handler
+            .prepare(
+                CERTIFICATE_FINGERPRINT.into(),
+                PUBLIC_SOURCE,
+                request([31; 16], &fixture),
+            )
+            .await
+            .is_err(),
+        "a fail-closed peer refuses another preparation while its reservation stands"
+    );
+    assert_eq!(
+        plane.writes().await.len(),
+        2,
+        "the refused preparation posed nothing"
+    );
+
+    // The data plane takes writes again and the client handshakes with the
+    // candidate it still holds. Its owner's confirm proves that and commits.
+    plane.stop_failing().await;
+    plane.handshake_happens().await;
+    handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [30; 16], &fixture.client_private_key)
+                .unwrap(),
+        )
+        .await
+        .expect("the owner's proven confirm commits the fail-closed peer");
+
+    // Only the candidate was acknowledged: the restore above was refused.
+    let writes = plane.writes().await;
+    assert_eq!(writes.len(), 2, "a confirm poses nothing");
+    assert_eq!(
+        writes[0], candidate,
+        "the last acknowledged write is the candidate"
+    );
+    let mut state = handler.transactions.lock().await;
+    assert!(state.active.is_empty(), "no record survives the commit");
+    let slot = state.slot(CLIENT_KEY);
+    let SlotState::Committed(installed) = &slot.state else {
+        panic!("the confirm must leave the slot committed on the candidate");
+    };
+    assert_eq!(installed.transaction_id, [30; 16]);
+    drop(state);
+
+    assert!(
+        handler
+            .prepare(
+                CERTIFICATE_FINGERPRINT.into(),
+                PUBLIC_SOURCE,
+                request([32; 16], &fixture),
+            )
+            .await
+            .is_ok(),
+        "a committed peer is no longer reserved as in progress"
+    );
+}
+
 #[tokio::test]
 async fn certificate_mismatch_never_reaches_the_data_plane() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
