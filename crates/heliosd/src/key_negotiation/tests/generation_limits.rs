@@ -7,13 +7,13 @@ use tokio::task::JoinHandle;
 
 const MAX_GENERATION: u64 = u64::MAX;
 
-struct NetworkConfigEnvironment {
+pub(super) struct NetworkConfigEnvironment {
     _lock: std::sync::MutexGuard<'static, ()>,
     previous: Option<std::ffi::OsString>,
 }
 
 impl NetworkConfigEnvironment {
-    fn set(path: &std::path::Path) -> Self {
+    pub(super) fn set(path: &std::path::Path) -> Self {
         let lock = crate::NETWORK_CONFIG_TEST_LOCK
             .lock()
             .unwrap_or_else(|error| error.into_inner());

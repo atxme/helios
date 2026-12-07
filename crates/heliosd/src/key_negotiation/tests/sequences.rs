@@ -8,16 +8,29 @@
 
 use super::super::*;
 use super::fixtures::*;
+use super::generation_limits::NetworkConfigEnvironment;
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Seeds run when `HELIOS_SEQUENCE_SEEDS` is unset.
-const DEFAULT_SEEDS: u64 = 32;
+/// Seeds run when `HELIOS_SEQUENCE_SEEDS` is unset. Committed PSKs are rare
+/// (the next preparation or removal ends them), so release and reclamation
+/// need this many seeds to appear at all.
+const DEFAULT_SEEDS: u64 = 64;
 /// Operations per seed when `HELIOS_SEQUENCE_STEPS` is unset.
 const DEFAULT_STEPS: usize = 24;
 /// The default run must commit at least this many `static_psk` negotiations.
 const MIN_STATIC_COMMITS: u64 = 3;
 /// The default run must complete at least this many effective rollbacks.
 const MIN_EFFECTIVE_ROLLBACKS: u64 = 13;
+/// The default run must release at least this many committed PSKs in-tunnel
+/// (one measured at 64 seeds).
+const MIN_EFFECTIVE_RELEASES: u64 = 1;
+/// The default run must clear at least this many committed PSKs by reclamation
+/// (one measured at 64 seeds).
+const MIN_RECLAIM_CLEARS: u64 = 1;
+/// The default run must revoke at least this many peers (about half of the
+/// fifty measured at 64 seeds).
+const MIN_REVOCATIONS: u64 = 25;
 /// How far the model pins the product's real-clock rest. Long enough that
 /// only the model decides when it ends, never the wall clock.
 const PINNED_REST: std::time::Duration = std::time::Duration::from_secs(3600);
@@ -65,8 +78,8 @@ impl Connection {
 ///
 /// A preparation's `Last` and `Previous` resolve against every identifier
 /// named so far, so a replay of an old identifier is part of the sequence.
-/// A confirmation's or rollback's resolve against the accepted preparations,
-/// and `Fresh` names an identifier nobody prepared.
+/// A confirmation's, rollback's or release's resolve against the accepted
+/// preparations, and `Fresh` names an identifier nobody prepared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TxChoice {
     Fresh,
@@ -98,6 +111,23 @@ enum Op {
     /// The rest a rolled-back candidate armed has elapsed. Drawn like any
     /// other operation, so the sequence decides when a peer may pose again.
     Rest,
+    /// The client's signed `release` of a committed PSK, sent in the tunnel
+    /// (`release_in_tunnel`). `Last` names the newest accepted preparation,
+    /// `Previous` one replaced by a later one, `Fresh` one nobody prepared.
+    Release { transaction: TxChoice },
+    /// The committed PSK ages by `secs` on the monotonic clock, as if that
+    /// much time had passed since its commit. Changes nothing else.
+    Age { secs: u64 },
+    /// One pass of the reclaimer (`server.rs`): the revocation sweep, then
+    /// `reclaimable` on a snapshot whose peer last handshook
+    /// `handshake_age_secs` ago, then `clear_slot` on every decision.
+    Reclaim { handshake_age_secs: u64 },
+    /// The operator removes the peer from admission. The revocation sweep
+    /// that follows is part of the operation.
+    RemovePeer,
+    /// The operator admits the removed key again, as `admit_with_key_negotiation`
+    /// writes it back.
+    Readmit,
 }
 
 /// Draws a preparation's identifier: mostly fresh, sometimes a replay.
@@ -109,7 +139,7 @@ fn prepare_choice(rng: &mut Rng) -> TxChoice {
     }
 }
 
-/// Draws a confirmation's or rollback's identifier: mostly the accepted
+/// Draws a confirmation's, rollback's or release's identifier: mostly the accepted
 /// preparation it is meant for, sometimes an unknown one.
 fn settle_choice(rng: &mut Rng) -> TxChoice {
     match rng.below(10) {
@@ -119,8 +149,31 @@ fn settle_choice(rng: &mut Rng) -> TxChoice {
     }
 }
 
-/// Draws `steps` operations. Weights: 35 % prepare, 20 % handshake,
-/// 20 % confirm, 15 % rollback, 10 % rest. Settles are owner-biased 80 %.
+/// Seconds an aged PSK is moved by: a short gap, the stale threshold, or the
+/// whole lifetime, so that reclamation sees each reason.
+fn age_secs(rng: &mut Rng) -> u64 {
+    match rng.below(3) {
+        0 => rng.below(120),
+        1 => helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS,
+        _ => MAX_PSK_LIFETIME.as_secs(),
+    }
+}
+
+/// Seconds since the peer's last handshake in a reclaimer snapshot: recent,
+/// at the stale threshold, or far past it.
+fn handshake_age_secs(rng: &mut Rng) -> u64 {
+    match rng.below(3) {
+        0 => rng.below(60),
+        1 => helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS,
+        _ => helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS * 16,
+    }
+}
+
+/// Draws `steps` operations out of 100: 22 % prepare, 18 % handshake, 18 %
+/// confirm, 7 % rollback, 3 % rest, 7 % release, 5 % age, 8 % reclaim, 4 %
+/// remove, 8 % readmit. Release, age and reclaim need a committed PSK, which
+/// the next preparation or removal ends, so they carry the most weight after
+/// the settles. Settles are owner-biased 80 %.
 fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
     let mut ops = Vec::with_capacity(steps);
     for _ in 0..steps {
@@ -130,8 +183,8 @@ fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
             Connection::B
         };
         let owned = rng.below(10) < 8;
-        let op = match rng.below(20) {
-            0..=6 => Op::Prepare {
+        let op = match rng.below(100) {
+            0..=21 => Op::Prepare {
                 connection,
                 mode: if rng.below(2) == 0 {
                     ProtectionMode::StaticPsk
@@ -140,18 +193,29 @@ fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
                 },
                 transaction: prepare_choice(rng),
             },
-            7..=10 => Op::Handshake,
-            11..=14 => Op::Confirm {
+            22..=39 => Op::Handshake,
+            40..=57 => Op::Confirm {
                 transaction: settle_choice(rng),
                 connection,
                 owned,
             },
-            15..=17 => Op::Rollback {
+            58..=64 => Op::Rollback {
                 transaction: settle_choice(rng),
                 connection,
                 owned,
             },
-            _ => Op::Rest,
+            65..=67 => Op::Rest,
+            68..=74 => Op::Release {
+                transaction: settle_choice(rng),
+            },
+            75..=79 => Op::Age {
+                secs: age_secs(rng),
+            },
+            80..=87 => Op::Reclaim {
+                handshake_age_secs: handshake_age_secs(rng),
+            },
+            88..=91 => Op::RemovePeer,
+            _ => Op::Readmit,
         };
         ops.push(op);
     }
@@ -185,6 +249,23 @@ struct Tracker {
     /// Set by an effective rollback, cleared by `Op::Rest` and by an accepted
     /// preparation, which is the only thing that lifts it in the product.
     resting: bool,
+    /// Whether the model says the peer is out of admission: from `RemovePeer`
+    /// until `Readmit`.
+    revoked: bool,
+    /// The data plane's write count when the peer left admission. Nothing
+    /// may write a `Some` PSK after it while the peer stays out.
+    writes_at_revocation: usize,
+    /// The record `RemovePeer` took out of `network.peers`, which `Readmit`
+    /// puts back.
+    removed: Option<aether::WgPeer>,
+    /// Whether the peer was readmitted at least once in this sequence.
+    readmitted: bool,
+    /// What the data plane must hold while the slot is `Empty`: the configured
+    /// PSK, or nothing once a clear (`clear_slot`, `release_owned_slot`) or a
+    /// readmission has taken the PSK away.
+    empty_value: Option<String>,
+    /// The peer's configured floor at the last step it was admitted.
+    observed_floor: Option<ProtectionMode>,
     /// Breaches found by operations, reported by the next invariant check.
     breaches: Vec<String>,
     /// One line per operation played, aligned with the trace.
@@ -193,7 +274,7 @@ struct Tracker {
 }
 
 impl Tracker {
-    fn new(floor: ProtectionMode) -> Self {
+    fn new(floor: ProtectionMode, configured: &str) -> Self {
         Self {
             floor,
             minted: 0,
@@ -205,6 +286,12 @@ impl Tracker {
             in_flight: None,
             in_flight_connection: None,
             resting: false,
+            revoked: false,
+            writes_at_revocation: 0,
+            removed: None,
+            readmitted: false,
+            empty_value: Some(configured.to_string()),
+            observed_floor: None,
             breaches: Vec::new(),
             outcomes: Vec::new(),
             counters: Counters::new(),
@@ -224,8 +311,8 @@ enum Seen {
         install_attempted: bool,
         previous: Option<String>,
     },
-    /// Unreachable until an operation can revoke a peer; its check belongs
-    /// with that operation.
+    /// The peer left admission: no PSK may be written to the data plane from
+    /// then on (invariant 5, checked in `check_invariants`).
     Revoked,
 }
 
@@ -341,7 +428,33 @@ impl Harness {
         self.tracker.breaches.push(message);
     }
 
+    /// The peer's configured floor, as the network holds it now.
+    async fn configured_floor(&self) -> Option<ProtectionMode> {
+        let network = self.handler.network.read().await;
+        network
+            .peers
+            .iter()
+            .find(|peer| peer.public_key == CLIENT_KEY)
+            .and_then(|peer| peer.minimum_key_negotiation_mode)
+    }
+
+    /// Plays one operation, then checks invariant 4: a configured PSK slot
+    /// only leaves `ConfiguredStatic` through a preparation (which poses over
+    /// it) or a revocation.
     async fn apply(&mut self, op: &Op) {
+        let before = self.seen().await;
+        self.apply_op(op).await;
+        if before == Seen::ConfiguredStatic && !matches!(op, Op::Prepare { .. } | Op::RemovePeer) {
+            let after = self.seen().await;
+            if after != Seen::ConfiguredStatic {
+                self.breach(format!(
+                    "invariant 4: the configured PSK slot became {after:?} after {op:?}"
+                ));
+            }
+        }
+    }
+
+    async fn apply_op(&mut self, op: &Op) {
         match op {
             Op::Prepare {
                 connection,
@@ -368,7 +481,191 @@ impl Harness {
                 self.count("rest.elapsed");
                 self.tracker.outcomes.push("the rest elapsed".into());
             }
+            Op::Release { transaction } => self.release(*transaction).await,
+            Op::Age { secs } => self.age(*secs).await,
+            Op::Reclaim { handshake_age_secs } => self.reclaim(*handshake_age_secs).await,
+            Op::RemovePeer => self.remove_peer().await,
+            Op::Readmit => self.readmit().await,
         }
+    }
+
+    /// Whether `after` is `before` after a readmission and nothing else: the
+    /// first slot operation once the peer is admitted again settles its
+    /// `Revoked` slot to `Empty` (`settle_admission`), which writes nothing to
+    /// the data plane and is not an effect of the operation that caused it.
+    fn readmission_settle(&self, before: &Seen, after: &Seen) -> bool {
+        *before == Seen::Revoked && *after == Seen::Empty && !self.tracker.revoked
+    }
+
+    /// The client's signed `release`. Only a release that names the committed
+    /// PSK of the peer may move the slot: it clears it, with one `None` write.
+    /// Any other release leaves the slot and the data plane as they were.
+    async fn release(&mut self, choice: TxChoice) {
+        let transaction = self.resolve(choice, true);
+        let before = self.seen().await;
+        let writes_before = self.plane.writes().await.len();
+        let result = release_in_tunnel(&self.handler, &self.fixture, transaction).await;
+        let after = self.seen().await;
+        let writes_after = self.plane.writes().await;
+        match &result {
+            Ok(()) => self.count("release.accepted"),
+            Err(refusal) => self.count(format!("release.refused.{refusal:?}")),
+        }
+        if before == Seen::Committed(transaction) && after == Seen::Empty {
+            self.count("release.effective");
+            self.tracker.empty_value = None;
+            if writes_after.len() != writes_before + 1 || writes_after.last() != Some(&None) {
+                self.breach(format!(
+                    "invariant 1: the release of {} emptied the slot without exactly one \
+                     clearing write",
+                    hex(&transaction)
+                ));
+            }
+        } else if (before != after && !self.readmission_settle(&before, &after))
+            || writes_after.len() != writes_before
+        {
+            self.breach(format!(
+                "release: {} names no committed PSK of the peer, yet the slot went from \
+                 {before:?} to {after:?}",
+                hex(&transaction)
+            ));
+        }
+        self.tracker
+            .outcomes
+            .push(format!("release {} -> {result:?}", hex(&transaction)));
+    }
+
+    /// Ages the committed PSK, if there is one, on the monotonic clock. The
+    /// reclaimer's lifetime and stale tests read the same field.
+    async fn age(&mut self, secs: u64) {
+        let aged = {
+            let mut state = self.handler.transactions.lock().await;
+            match &mut state.slot(CLIENT_KEY).state {
+                SlotState::Committed(installed) => {
+                    match installed
+                        .installed_at
+                        .checked_sub(Duration::from_secs(secs))
+                    {
+                        Some(at) => {
+                            installed.installed_at = at;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                _ => false,
+            }
+        };
+        self.count(if aged { "age.applied" } else { "age.skipped" });
+        self.tracker.outcomes.push(format!(
+            "aged the committed PSK by {secs} s (applied: {aged})"
+        ));
+    }
+
+    /// One reclaimer pass, in the product's order (`server.rs`): the revocation
+    /// sweep, then `reclaimable` on the snapshot, then `clear_slot` with the
+    /// generation each decision carries.
+    async fn reclaim(&mut self, handshake_age_secs: u64) {
+        self.handler.revoke_unadmitted().await;
+        let observed = vec![peer_status(handshake_age_secs)];
+        for (public_key, generation, reason) in self.handler.reclaimable(&observed).await {
+            let key = match reason {
+                ReclaimReason::Lifetime => "reclaim.lifetime",
+                ReclaimReason::Bytes { .. } => "reclaim.bytes",
+                ReclaimReason::Stale { .. } => "reclaim.stale",
+            };
+            self.count(key);
+            let before = self.seen().await;
+            let writes_before = self.plane.writes().await.len();
+            match self.handler.clear_slot(&public_key, generation).await {
+                Ok(()) => {
+                    let after = self.seen().await;
+                    let writes_after = self.plane.writes().await;
+                    if matches!(before, Seen::Committed(_)) && after == Seen::Empty {
+                        self.count("reclaim.cleared");
+                        self.tracker.empty_value = None;
+                        if writes_after.len() != writes_before + 1
+                            || writes_after.last() != Some(&None)
+                        {
+                            self.breach(format!(
+                                "invariant 1: reclaiming {public_key} ({reason}) emptied the slot \
+                                 without exactly one clearing write"
+                            ));
+                        }
+                    } else {
+                        self.breach(format!(
+                            "reclaim: a decision on {public_key} ({reason}) taken on {before:?} \
+                             left the slot {after:?}"
+                        ));
+                    }
+                    self.tracker
+                        .outcomes
+                        .push(format!("reclaimed {public_key} ({reason})"));
+                }
+                Err(error) => {
+                    self.count("reclaim.refused");
+                    self.tracker
+                        .outcomes
+                        .push(format!("reclaim of {public_key} refused: {error:?}"));
+                }
+            }
+        }
+    }
+
+    /// The operator removes the peer from `network.peers`, then the revocation
+    /// sweep runs. Afterwards the slot is `Revoked`, nothing is in flight, and
+    /// the rest is gone (`settle_admission`, `transaction.rs`).
+    async fn remove_peer(&mut self) {
+        let removed = {
+            let mut network = self.handler.network.write().await;
+            let index = network
+                .peers
+                .iter()
+                .position(|peer| peer.public_key == CLIENT_KEY);
+            index.map(|index| network.peers.remove(index))
+        };
+        let Some(removed) = removed else {
+            self.count("remove.noop");
+            return;
+        };
+        // Reading the slot creates it, so the sweep has a slot to revoke.
+        let before = self.seen().await;
+        self.handler.revoke_unadmitted().await;
+        self.tracker.removed = Some(removed);
+        self.tracker.revoked = true;
+        self.tracker.writes_at_revocation = self.plane.writes().await.len();
+        self.tracker.in_flight = None;
+        self.tracker.in_flight_connection = None;
+        self.tracker.resting = false;
+        self.count("revocation");
+        self.tracker
+            .outcomes
+            .push(format!("the peer left admission (its slot was {before:?})"));
+    }
+
+    /// The operator admits the removed key again. The record comes back with
+    /// its keys, address and floor, and without a PSK, as admission creates
+    /// peers (`admission.rs:270`). A real readmission writes the `ml_kem` floor
+    /// (`admission.rs:172`), which can only raise the floor kept here. The
+    /// slot stays `Revoked` until something settles it, as in the product: the
+    /// next slot operation sees the peer admitted again.
+    async fn readmit(&mut self) {
+        let Some(mut peer) = self.tracker.removed.take() else {
+            self.count("readmit.noop");
+            return;
+        };
+        // The record comes back with the floor it had: the stronger reading of
+        // invariant 8, since a readmission that lowered it would show here.
+        peer.preshared_key = None;
+        self.handler.network.write().await.peers.push(peer);
+        self.plane.recreate_without_psk().await;
+        self.tracker.revoked = false;
+        self.tracker.empty_value = None;
+        self.tracker.readmitted = true;
+        self.count("readmission");
+        self.tracker
+            .outcomes
+            .push("the peer was admitted again without a PSK".into());
     }
 
     async fn prepare(&mut self, connection: Connection, mode: ProtectionMode, choice: TxChoice) {
@@ -388,6 +685,7 @@ impl Harness {
         let writes_before = self.plane.writes().await.len();
         let in_flight = self.tracker.in_flight;
         let resting = self.tracker.resting;
+        let revoked = self.tracker.revoked;
         let below_floor =
             mode == ProtectionMode::StaticPsk && self.tracker.floor == ProtectionMode::MlKem;
         let result = self
@@ -396,6 +694,15 @@ impl Harness {
             .await;
         match result {
             Ok(_) => {
+                if revoked {
+                    self.breach(format!(
+                        "invariant 5: {} was accepted for a peer that left admission",
+                        hex(&identifier)
+                    ));
+                }
+                if self.tracker.readmitted {
+                    self.count("prepare.after_readmission");
+                }
                 if let Some(open) = in_flight {
                     self.breach(format!(
                         "invariant 7: a preparation was accepted while {} is still in flight",
@@ -461,7 +768,9 @@ impl Harness {
             Err(error) => {
                 // Refusals are classified in the product's own order: floor
                 // (before the reservation), replay, in flight, then rest.
-                let kind = if below_floor {
+                let kind = if revoked {
+                    "refused.revoked"
+                } else if below_floor {
                     "refused.floor"
                 } else if replayed {
                     "refused.replay"
@@ -473,13 +782,19 @@ impl Harness {
                     "refused.other"
                 };
                 self.count(kind);
-                // Every refusal is decided before the reservation: none may move
-                // the slot or the data plane.
+                // A refusal may come before the reservation, which moves nothing,
+                // or after it, when the rollback guard (`abandon`) undoes the
+                // reservation and puts back the PSK it displaced. Either way the
+                // slot and the PSK the data plane holds must be as they were.
                 let slot_after = self.seen().await;
-                if slot_after != slot_before || self.plane.writes().await.len() != writes_before {
+                let moved = slot_after != slot_before
+                    && !self.readmission_settle(&slot_before, &slot_after);
+                let effective_after = self.effective().await;
+                if moved || effective_after != displaced {
                     self.breach(format!(
                         "refusal: {} was refused but the slot went from {slot_before:?} to \
-                         {slot_after:?}",
+                         {slot_after:?}, and the data plane went from {displaced:?} to \
+                         {effective_after:?}",
                         hex(&identifier)
                     ));
                 }
@@ -561,6 +876,7 @@ impl Harness {
             .get(&identifier)
             .map(|(mode, _)| *mode);
         let before = self.seen().await;
+        let writes_before = self.plane.writes().await.len();
         self.handler
             .rollback(identifier, challenge, CLIENT_KEY)
             .await;
@@ -576,6 +892,19 @@ impl Harness {
                 Seen::Preparing { transaction, .. } if *transaction == identifier
             );
         if !restored {
+            // A rollback that does not own the slot is a no-op: the slot and
+            // the data plane must be exactly as they were.
+            if !owned {
+                let writes_after = self.plane.writes().await.len();
+                let moved = after != before && !self.readmission_settle(&before, &after);
+                if moved || writes_after != writes_before {
+                    self.breach(format!(
+                        "rollback: {} does not own the slot, yet the slot went from {before:?} \
+                         to {after:?}",
+                        hex(&identifier)
+                    ));
+                }
+            }
             self.tracker.outcomes.push(format!(
                 "rollback {} did not restore anything",
                 hex(&identifier)
@@ -627,11 +956,14 @@ impl Harness {
     /// configured static PSK before any write. Per slot state, as the product
     /// produces them:
     ///
-    /// - `Empty` ⇒ the configured PSK. Entered at construction and by a
-    ///   rollback to an empty previous slot (`abandon`'s record closure,
-    ///   `transaction.rs:735`). Clearing to `None` is also an `Empty` exit in
-    ///   `clear_slot` (`transaction.rs:957`) and `release_owned_slot`
-    ///   (`transaction.rs:888`), which no operation of this module reaches yet.
+    /// - `Empty` ⇒ the configured PSK, or nothing (`None`) after a clear. Entered
+    ///   at construction and by a rollback to an empty previous slot
+    ///   (`abandon`'s record closure, `transaction.rs:735`). Clearing to `None`
+    ///   is the other `Empty` entry: `clear_slot` (`transaction.rs:957`) for a
+    ///   reclaimed PSK, and `release_owned_slot` (`transaction.rs:888`) for a
+    ///   signed release. Readmission also leaves `Empty` with no PSK, as
+    ///   admission creates the peer without one (`admission.rs:270`). The
+    ///   model's `empty_value` tracks which of the two it is.
     /// - `ConfiguredStatic` ⇒ the configured PSK. Set on a committed
     ///   `static_psk` (`protocol.rs:697`); its candidate is that same value.
     /// - `Committed(installed)` ⇒ the candidate posed by the transaction that
@@ -643,11 +975,33 @@ impl Harness {
     /// - `Preparing` without `install_attempted` ⇒ the displaced PSK the slot
     ///   itself records. Set by `prepare` (`protocol.rs:319`) before any write.
     /// - `Revoked` ⇒ no `Some` write after revocation (`transaction.rs:325`).
-    ///   Reached only through admission operations, not in this module yet.
+    ///   Reached by `RemovePeer` through `revoke_unadmitted`; checked against
+    ///   the model's `revoked` flag, see invariant 5.
     ///
     /// # Invariant 3: rollback restores the displaced PSK
     ///
-    /// Checked in [`Self::rollback`] when a rollback takes effect.
+    /// Checked in [`Self::rollback`] when a rollback takes effect. A rollback
+    /// that does not own the slot must leave the slot and the data plane as
+    /// they were.
+    ///
+    /// # Invariant 4: a configured PSK is never cleared by release or reclamation
+    ///
+    /// Checked in [`Self::apply`] for every operation but a preparation and a
+    /// revocation: a `ConfiguredStatic` slot must still be `ConfiguredStatic`
+    /// after it. Its PSK is configuration, so `release_owned_slot` and
+    /// `clear_slot` must not touch it.
+    ///
+    /// # Invariant 5: after revocation, no PSK until readmission
+    ///
+    /// Checked here, while the model says the peer is out: the slot is
+    /// `Revoked` and nothing written to the data plane is a `Some` PSK. A
+    /// preparation accepted for the removed peer is caught in [`Self::prepare`].
+    ///
+    /// # Invariant 8: the configured floor never goes down
+    ///
+    /// Checked here whenever the peer is admitted: the floor the network holds
+    /// is never below the floor observed at an earlier step, across removal and
+    /// readmission, and it equals the floor the committed history implies.
     ///
     /// # Invariant 7: at most one preparation in flight per peer
     ///
@@ -664,7 +1018,16 @@ impl Harness {
         let seen = self.seen().await;
         let effective = self.effective().await;
         match &seen {
-            Seen::Empty | Seen::ConfiguredStatic => {
+            Seen::Empty => {
+                if effective != self.tracker.empty_value {
+                    self.breach(format!(
+                        "invariant 1: slot Empty but the data plane holds {effective:?}, \
+                         expected {:?}",
+                        self.tracker.empty_value
+                    ));
+                }
+            }
+            Seen::ConfiguredStatic => {
                 let configured = Some(self.static_psk.clone());
                 if effective != configured {
                     self.breach(format!(
@@ -737,8 +1100,52 @@ impl Harness {
                     ));
                 }
             }
-            // Unreachable from this module's operations, see `Seen::Revoked`.
+            // The write check that goes with it is below, since the model
+            // knows the peer is out whether or not the product says so yet.
             Seen::Revoked => {}
+        }
+
+        // Invariant 5, and the `Revoked` clause of invariant 1: from the
+        // moment the peer leaves admission its slot is `Revoked`, and no PSK
+        // reaches the data plane again until it is admitted.
+        if self.tracker.revoked {
+            if seen != Seen::Revoked {
+                self.breach(format!(
+                    "invariant 5: the peer left admission but its slot is {seen:?}, not Revoked"
+                ));
+            }
+            let writes = self.plane.writes().await;
+            let posed = writes
+                .iter()
+                .skip(self.tracker.writes_at_revocation)
+                .find(|write| write.is_some())
+                .cloned();
+            if let Some(posed) = posed {
+                self.breach(format!(
+                    "invariant 5: a PSK {posed:?} was written after the peer left admission"
+                ));
+            }
+        }
+
+        // Invariant 8: the configured floor never goes down, and it is the one
+        // the committed history implies. Readmission can raise it, never lower
+        // it: admission only writes the `ml_kem` floor (`admission.rs:172`).
+        if let Some(floor) = self.configured_floor().await {
+            if let Some(previous) = self.tracker.observed_floor {
+                if !floor.satisfies(previous) {
+                    self.breach(format!(
+                        "invariant 8: the configured floor went from {previous:?} down to {floor:?}"
+                    ));
+                }
+            }
+            if floor != self.tracker.floor {
+                self.breach(format!(
+                    "invariant 8: the configured floor is {floor:?}, the committed history \
+                     says {:?}",
+                    self.tracker.floor
+                ));
+            }
+            self.tracker.observed_floor = Some(floor);
         }
 
         let (active, reserved) = self.table().await;
@@ -789,6 +1196,23 @@ impl Harness {
     }
 }
 
+/// The handshake report of the reclaimer's snapshot for the test peer.
+fn peer_status(handshake_age_secs: u64) -> helios_wireguard::PeerStatus {
+    let last_handshake = SystemTime::now()
+        .checked_sub(Duration::from_secs(handshake_age_secs))
+        .unwrap_or(UNIX_EPOCH);
+    helios_wireguard::PeerStatus {
+        public_key: base64::engine::general_purpose::STANDARD
+            .decode(CLIENT_KEY)
+            .expect("the fixture key is base64"),
+        endpoint: None,
+        last_handshake: Some(last_handshake),
+        allowed_ips: Vec::new(),
+        rx_bytes: 0,
+        tx_bytes: 0,
+    }
+}
+
 /// The first eight bytes of an identifier in hex, enough to tell them apart.
 fn hex(identifier: &[u8; 16]) -> String {
     identifier[..8]
@@ -815,46 +1239,14 @@ async fn run_seed(seed: u64, steps: usize) -> Counters {
         handler,
         plane,
         fixture,
+        tracker: Tracker::new(floor, &static_psk),
         static_psk,
-        tracker: Tracker::new(floor),
     };
     for (step, op) in trace.iter().enumerate() {
         harness.apply(op).await;
         harness.check_invariants(seed, step, &trace).await;
     }
     harness.tracker.counters
-}
-
-/// Points the network configuration at a scratch file for the test's duration.
-///
-/// A floor raise writes `network.toml`; under the test lock, as in
-/// `generation_limits`, so the production path is never touched.
-struct NetworkConfigFile {
-    _lock: std::sync::MutexGuard<'static, ()>,
-    previous: Option<std::ffi::OsString>,
-}
-
-impl NetworkConfigFile {
-    fn set(path: &std::path::Path) -> Self {
-        let lock = crate::NETWORK_CONFIG_TEST_LOCK
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let previous = std::env::var_os("HELIOS_NETWORK_CONFIG");
-        std::env::set_var("HELIOS_NETWORK_CONFIG", path);
-        Self {
-            _lock: lock,
-            previous,
-        }
-    }
-}
-
-impl Drop for NetworkConfigFile {
-    fn drop(&mut self) {
-        match self.previous.take() {
-            Some(previous) => std::env::set_var("HELIOS_NETWORK_CONFIG", previous),
-            None => std::env::remove_var("HELIOS_NETWORK_CONFIG"),
-        }
-    }
 }
 
 fn env_u64(name: &str) -> Option<u64> {
@@ -868,7 +1260,7 @@ fn env_u64(name: &str) -> Option<u64> {
 #[tokio::test(start_paused = true)]
 async fn random_sequences_keep_the_slot_invariants() {
     let directory = tempfile::tempdir().expect("temporary network-config directory");
-    let _network_config = NetworkConfigFile::set(&directory.path().join("network.toml"));
+    let _network_config = NetworkConfigEnvironment::set(&directory.path().join("network.toml"));
     let steps = env_u64("HELIOS_SEQUENCE_STEPS")
         .map(|steps| steps as usize)
         .unwrap_or(DEFAULT_STEPS);
@@ -906,6 +1298,24 @@ async fn random_sequences_keep_the_slot_invariants() {
             rollbacks >= MIN_EFFECTIVE_ROLLBACKS,
             "the default run completed {rollbacks} effective rollback(s), \
              below the minimum {MIN_EFFECTIVE_ROLLBACKS}"
+        );
+        let releases = counters.get("release.effective").copied().unwrap_or(0);
+        assert!(
+            releases >= MIN_EFFECTIVE_RELEASES,
+            "the default run released {releases} committed PSK(s), \
+             below the minimum {MIN_EFFECTIVE_RELEASES}"
+        );
+        let reclaims = counters.get("reclaim.cleared").copied().unwrap_or(0);
+        assert!(
+            reclaims >= MIN_RECLAIM_CLEARS,
+            "the default run reclaimed {reclaims} PSK slot(s), \
+             below the minimum {MIN_RECLAIM_CLEARS}"
+        );
+        let revocations = counters.get("revocation").copied().unwrap_or(0);
+        assert!(
+            revocations >= MIN_REVOCATIONS,
+            "the default run revoked {revocations} peer(s), \
+             below the minimum {MIN_REVOCATIONS}"
         );
     }
 }

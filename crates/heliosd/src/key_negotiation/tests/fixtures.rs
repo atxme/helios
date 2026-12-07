@@ -343,6 +343,12 @@ impl TestDataPlane {
                             previous
                         }
                         None => {
+                            // Refused, but still an attempt: the oracles must see a
+                            // write aimed at a peer the network no longer admits.
+                            writes
+                                .lock()
+                                .await
+                                .push(psk.as_ref().map(|secret| secret.expose().to_string()));
                             let _ = reply.send(Err("peer missing from test network".into()));
                             continue;
                         }
@@ -439,6 +445,13 @@ impl TestDataPlane {
 
     pub(super) async fn writes(&self) -> Vec<Option<String>> {
         self.applied.lock().await.clone()
+    }
+
+    /// Re-creates a re-admitted peer on the data plane without a PSK, as
+    /// admission writes it (`preshared_key: None`, `admission.rs`). The
+    /// clearing write is logged like any other.
+    pub(super) async fn recreate_without_psk(&self) {
+        self.applied.lock().await.push(None);
     }
 
     /// Pauses the data plane just before the numbered write takes effect,
