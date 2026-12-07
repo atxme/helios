@@ -19,29 +19,43 @@ const DEFAULT_SEEDS: u64 = 64;
 /// Operations per seed when `HELIOS_SEQUENCE_STEPS` is unset.
 const DEFAULT_STEPS: usize = 24;
 /// The default run must commit at least this many `static_psk` negotiations
-/// (about half of the eleven measured at 64 seeds).
-const MIN_STATIC_COMMITS: u64 = 5;
+/// (about half of the fourteen measured at 64 seeds).
+const MIN_STATIC_COMMITS: u64 = 7;
 /// The default run must complete at least this many effective rollbacks
-/// (about half of the twenty-three measured at 64 seeds).
-const MIN_EFFECTIVE_ROLLBACKS: u64 = 11;
+/// (about half of the thirty measured at 64 seeds).
+const MIN_EFFECTIVE_ROLLBACKS: u64 = 15;
 /// The default run must release at least this many committed PSKs in-tunnel
-/// (about half of the sixteen measured at 64 seeds).
-const MIN_EFFECTIVE_RELEASES: u64 = 8;
+/// (about half of the twelve measured at 64 seeds).
+const MIN_EFFECTIVE_RELEASES: u64 = 6;
 /// The default run must clear at least this many committed PSKs by reclamation
-/// (about half of the nine measured at 64 seeds).
-const MIN_RECLAIM_CLEARS: u64 = 4;
+/// (about half of the seven measured at 64 seeds).
+const MIN_RECLAIM_CLEARS: u64 = 3;
 /// The default run must apply at least this many stale reclamation decisions
-/// that the generation guard turns into no-ops (two of the three measured).
-const MIN_STALE_RECLAIM_NOOPS: u64 = 2;
+/// that the generation guard turns into no-ops (one of the three measured).
+const MIN_STALE_RECLAIM_NOOPS: u64 = 1;
 /// The default run must refuse at least this many releases that name a
-/// committed PSK displaced by a preparation in flight (half of the six measured).
-const MIN_DISPLACED_RELEASE_REFUSALS: u64 = 3;
-/// The default run must release at least this many PSKs while the slot is
-/// `ConfiguredStatic`, which must be refused (about half of the ten measured).
-const MIN_CONFIGURED_RELEASES: u64 = 5;
-/// The default run must revoke at least this many peers (half of the thirty
+/// committed PSK displaced by a preparation in flight (about half of the five
 /// measured at 64 seeds).
-const MIN_REVOCATIONS: u64 = 15;
+const MIN_DISPLACED_RELEASE_REFUSALS: u64 = 2;
+/// The default run must release at least this many PSKs while the slot is
+/// `ConfiguredStatic`, which must be refused (about half of the eighteen
+/// measured at 64 seeds).
+const MIN_CONFIGURED_RELEASES: u64 = 9;
+/// The default run must revoke at least this many peers (about half of the
+/// thirty-nine measured at 64 seeds).
+const MIN_REVOCATIONS: u64 = 19;
+/// The default run must refuse at least this many replays (about half of the
+/// thirty-five measured at 64 seeds).
+const MIN_REFUSED_REPLAYS: u64 = 17;
+/// The default run must interrupt at least this many preparations before their
+/// candidate write (about half of the eleven measured at 64 seeds).
+const MIN_INTERRUPTED_BEFORE_WRITE: u64 = 5;
+/// The default run must interrupt at least this many preparations after their
+/// candidate write (about half of the fourteen measured at 64 seeds).
+const MIN_INTERRUPTED_AFTER_WRITE: u64 = 7;
+/// The default run must fail at least this many data-plane writes (about half
+/// of the twenty measured at 64 seeds).
+const MIN_FAILED_WRITES: u64 = 10;
 /// How far the model pins the product's real-clock rest. Long enough that
 /// only the model decides when it ends, never the wall clock.
 const PINNED_REST: std::time::Duration = std::time::Duration::from_secs(3600);
@@ -171,6 +185,26 @@ enum Op {
     RemovePeer,
     /// The operator admits the removed key again.
     Readmit { floor: ReadmitFloor },
+    /// A preparation under the identifier of the last one the product recorded
+    /// as seen, sent from the connection that does not hold the reservation,
+    /// followed by that connection's rollback guard (`a_refused_replay_cannot_roll_back_the_reservation_it_replayed`).
+    Replay { mode: ProtectionMode },
+    /// A preparation whose connection is dropped while its candidate write is
+    /// gated, then the guard's rollback. `before` gates the write before it
+    /// takes effect, otherwise after. `write_number` counts the writes the
+    /// step makes; a preparation makes one, so the generator always draws 1.
+    InterruptPrepare {
+        connection: Connection,
+        mode: ProtectionMode,
+        before: bool,
+        write_number: usize,
+    },
+    /// Every data-plane write from here on is acknowledged as a failure
+    /// (`true`), or writes succeed again (`false`).
+    FailWrites(bool),
+    /// Every handshake observation from here on fails (`true`), or succeeds
+    /// again (`false`).
+    FailObservations(bool),
 }
 
 /// Draws a preparation's identifier: mostly fresh, sometimes a replay.
@@ -212,11 +246,22 @@ fn handshake_age_secs(rng: &mut Rng) -> u64 {
     }
 }
 
-/// Draws `steps` operations out of 100: 18 % prepare, 10 % handshake, 10 %
-/// confirm, 10 % commit (recipe), 9 % rollback, 3 % rest, 10 % release (half
+/// The mode of a preparation: one draw, half each.
+fn mode_choice(rng: &mut Rng) -> ProtectionMode {
+    if rng.below(2) == 0 {
+        ProtectionMode::StaticPsk
+    } else {
+        ProtectionMode::MlKem
+    }
+}
+
+/// Draws `steps` operations out of 100: 14 % prepare, 8 % handshake, 8 %
+/// confirm, 8 % commit (recipe), 8 % rollback, 2 % rest, 8 % release (half
 /// of them naming the last commit), 10 % reclaim decision, 10 % reclaim apply,
-/// 3 % remove, 7 % readmit. Settles are owner-biased 80 %; readmission is
-/// hand-edited 5 % of the time.
+/// 3 % remove, 7 % readmit, 3 % replay, 5 % interrupted preparation, 4 %
+/// write-failure switch, 2 % observation-failure switch. Settles are
+/// owner-biased 80 %; readmission is hand-edited 5 % of the time; a failure
+/// switch is turned on or off by an even draw.
 fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
     let mut ops = Vec::with_capacity(steps);
     for _ in 0..steps {
@@ -227,56 +272,59 @@ fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
         };
         let owned = rng.below(10) < 8;
         let op = match rng.below(100) {
-            0..=17 => Op::Prepare {
+            0..=13 => Op::Prepare {
                 connection,
-                mode: if rng.below(2) == 0 {
-                    ProtectionMode::StaticPsk
-                } else {
-                    ProtectionMode::MlKem
-                },
+                mode: mode_choice(rng),
                 transaction: prepare_choice(rng),
             },
-            18..=27 => Op::Handshake,
-            28..=37 => Op::Confirm {
+            14..=21 => Op::Handshake,
+            22..=29 => Op::Confirm {
                 transaction: settle_choice(rng),
                 connection,
                 owned,
             },
-            38..=47 => Op::Commit {
-                mode: if rng.below(2) == 0 {
-                    ProtectionMode::StaticPsk
-                } else {
-                    ProtectionMode::MlKem
-                },
+            30..=37 => Op::Commit {
+                mode: mode_choice(rng),
                 connection,
             },
-            48..=56 => Op::Rollback {
+            38..=45 => Op::Rollback {
                 transaction: settle_choice(rng),
                 connection,
                 owned,
             },
-            57..=59 => Op::Rest,
-            60..=69 => Op::Release {
+            46..=47 => Op::Rest,
+            48..=55 => Op::Release {
                 transaction: match rng.below(4) {
                     0 | 1 => TxChoice::Committed,
                     2 => TxChoice::LastStatic,
                     _ => settle_choice(rng),
                 },
             },
-            70..=79 => Op::ReclaimDecide {
+            56..=65 => Op::ReclaimDecide {
                 age_secs: age_secs(rng),
                 handshake_age_secs: handshake_age_secs(rng),
                 defer: rng.below(3) == 0,
             },
-            80..=89 => Op::ReclaimApply,
-            90..=92 => Op::RemovePeer,
-            _ => Op::Readmit {
+            66..=75 => Op::ReclaimApply,
+            76..=78 => Op::RemovePeer,
+            79..=85 => Op::Readmit {
                 floor: if rng.below(20) == 0 {
                     ReadmitFloor::HandEdited
                 } else {
                     ReadmitFloor::Enrolled
                 },
             },
+            86..=88 => Op::Replay {
+                mode: mode_choice(rng),
+            },
+            89..=93 => Op::InterruptPrepare {
+                connection,
+                mode: mode_choice(rng),
+                before: rng.below(2) == 0,
+                write_number: 1,
+            },
+            94..=97 => Op::FailWrites(rng.below(2) == 0),
+            _ => Op::FailObservations(rng.below(2) == 0),
         };
         ops.push(op);
     }
@@ -294,6 +342,12 @@ struct Tracker {
     named: Vec<[u8; 16]>,
     /// Identifiers of the preparations that were accepted, in order.
     accepted: Vec<[u8; 16]>,
+    /// Identifiers the product records as seen: those whose preparation reached
+    /// the reservation, accepted or refused after it. It records them inside
+    /// the locked reservation (`protocol.rs:298`), so an identifier refused
+    /// before it (floor, removal, rest, a transaction in flight) is not a
+    /// replay and may be prepared later.
+    reserved: Vec<[u8; 16]>,
     /// Identifiers of the `ml_kem` preparations that were committed.
     committed: HashSet<[u8; 16]>,
     /// The same identifiers in commit order; the last one is `TxChoice::Committed`.
@@ -342,6 +396,24 @@ struct Tracker {
     empty_value: Option<String>,
     /// The peer's configured floor at the last step it was admitted.
     observed_floor: Option<ProtectionMode>,
+    /// Whether the harness has switched data-plane writes to failing, the
+    /// switch `Op::FailWrites` sets. Mirrors the plane, which the harness
+    /// does not read back.
+    writes_failing: bool,
+    /// Whether the harness has switched handshake observations to failing.
+    observations_failing: bool,
+    /// Per data-plane write, in order: whether it was acknowledged. A write
+    /// the plane logged while `writes_failing` was set was refused, and the
+    /// product must not treat it as having taken effect (`sync_writes`).
+    write_acked: Vec<bool>,
+    /// Per preparation that posed a candidate: whether the candidate's own write
+    /// was acknowledged. Only an acknowledged candidate is what the data plane holds.
+    candidate_acked: HashMap<[u8; 16], bool>,
+    /// The peer is fail-closed: a rollback of the in-flight candidate could not
+    /// restore the data plane, so the slot stays `Preparing` and the reservation
+    /// stays held (`abandon`, `transaction.rs`). Set by `enter_fail_closed`,
+    /// cleared once the slot leaves `Preparing`.
+    fail_closed: bool,
     /// Breaches found by operations, reported by the next invariant check.
     breaches: Vec<String>,
     /// One line per operation played, aligned with the trace.
@@ -356,6 +428,7 @@ impl Tracker {
             minted: 0,
             named: Vec::new(),
             accepted: Vec::new(),
+            reserved: Vec::new(),
             committed: HashSet::new(),
             committed_log: Vec::new(),
             static_committed_log: Vec::new(),
@@ -373,6 +446,11 @@ impl Tracker {
             pending_reclaims: Vec::new(),
             empty_value: Some(configured.to_string()),
             observed_floor: None,
+            writes_failing: false,
+            observations_failing: false,
+            write_acked: Vec::new(),
+            candidate_acked: HashMap::new(),
+            fail_closed: false,
             breaches: Vec::new(),
             outcomes: Vec::new(),
             counters: Counters::new(),
@@ -398,7 +476,8 @@ enum Seen {
 }
 
 struct Harness {
-    handler: GatewayHandler,
+    /// Shared so an interrupted preparation can run in its own task.
+    handler: Arc<GatewayHandler>,
     plane: TestDataPlane,
     fixture: PqFixture,
     static_psk: String,
@@ -451,12 +530,105 @@ impl Harness {
         *self.tracker.counters.entry(key.into()).or_insert(0) += 1;
     }
 
-    /// The PSK the data plane carries: the last write, or the configured
-    /// static PSK before any write.
-    async fn effective(&self) -> Option<String> {
-        match self.plane.writes().await.last() {
-            Some(last) => last.clone(),
+    /// Tags every write the data plane logged since the last call with whether
+    /// it was acknowledged. The failure switch changes only in `Op::FailWrites`,
+    /// which writes nothing, so each write takes the switch in force when it
+    /// was logged.
+    async fn sync_writes(&mut self) {
+        let logged = self.plane.writes().await.len();
+        while self.tracker.write_acked.len() < logged {
+            let acknowledged = !self.tracker.writes_failing;
+            self.tracker.write_acked.push(acknowledged);
+            if !acknowledged {
+                self.count("write.failed");
+            }
+        }
+    }
+
+    /// The writes the data plane acknowledged, in order. A refused write is
+    /// logged too (`TestDataPlane::writes`), but it did not take effect.
+    async fn acknowledged_writes(&mut self) -> Vec<Option<String>> {
+        self.sync_writes().await;
+        let writes = self.plane.writes().await;
+        writes
+            .into_iter()
+            .zip(self.tracker.write_acked.iter())
+            .filter_map(|(write, acknowledged)| acknowledged.then_some(write))
+            .collect()
+    }
+
+    /// The PSK the data plane carries: the last acknowledged write, or the
+    /// configured static PSK before any acknowledged write.
+    async fn effective(&mut self) -> Option<String> {
+        match self.acknowledged_writes().await.pop() {
+            Some(last) => last,
             None => Some(self.static_psk.clone()),
+        }
+    }
+
+    /// The value the logged write at `index` carried, refused or not.
+    async fn written_at(&self, index: usize) -> Option<String> {
+        self.plane.writes().await.get(index).cloned().flatten()
+    }
+
+    /// Whether the logged write at `index` was acknowledged.
+    async fn write_acknowledged(&mut self, index: usize) -> bool {
+        self.sync_writes().await;
+        self.tracker
+            .write_acked
+            .get(index)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// The PSK values the slot names in `seen`: what a `Some` write may carry
+    /// while the slot is in that state.
+    fn named_psks(&self, seen: &Seen) -> Vec<Option<String>> {
+        match seen {
+            Seen::Empty => vec![self.tracker.empty_value.clone()],
+            Seen::ConfiguredStatic => vec![Some(self.static_psk.clone())],
+            Seen::Committed(transaction) => self
+                .tracker
+                .candidates
+                .get(transaction)
+                .map(|(_, candidate)| candidate.clone())
+                .into_iter()
+                .collect(),
+            Seen::Preparing {
+                transaction,
+                install_attempted,
+                previous,
+                ..
+            } => {
+                let mut named = vec![previous.clone()];
+                if *install_attempted {
+                    named.extend(
+                        self.tracker
+                            .candidates
+                            .get(transaction)
+                            .map(|(_, candidate)| candidate.clone()),
+                    );
+                }
+                named
+            }
+            Seen::Revoked => Vec::new(),
+        }
+    }
+
+    /// The slot is fail-closed: a rollback could not restore the data plane.
+    ///
+    /// The product's own statement is `transaction.rs:662-668` (the `abandon`
+    /// doc: the slot stays `preparing`, the peer stays reserved, and "that peer
+    /// is fail-closed until an operator acts"). The code is `transaction.rs:747-753`:
+    /// the table record runs only once the write is acknowledged, so a refused
+    /// write leaves the slot `Preparing` under the same transaction with its
+    /// `install_attempted` and displaced PSK, and `state.peers` still reserved
+    /// (`protocol.rs:210-216` then refuses other preparations for the peer).
+    /// Counted once per entry.
+    fn enter_fail_closed(&mut self) {
+        if !self.tracker.fail_closed {
+            self.tracker.fail_closed = true;
+            self.count("fail_closed.peer");
         }
     }
 
@@ -560,17 +732,65 @@ impl Harness {
         }
     }
 
-    /// Plays one operation, then checks invariant 4: a configured PSK slot
-    /// only leaves `ConfiguredStatic` through a preparation (which poses over
-    /// it) or a revocation.
+    /// Plays one operation, then checks three things about it:
+    ///
+    /// - invariant 4: a configured PSK slot only leaves `ConfiguredStatic`
+    ///   through a preparation, interrupted or not (which poses over it), or a
+    ///   revocation;
+    /// - fail-closed: while the peer is fail-closed, only its own confirmation
+    ///   or rollback, or the operator's removal and readmission, may move the
+    ///   slot (`abandon` keeps the reservation until an operator acts);
+    /// - no `Some` write of a PSK the slot does not name, before or after the
+    ///   operation. The first write of a preparation is its candidate, which
+    ///   the preparation names while it runs.
     async fn step(&mut self, op: &Op) {
         let before = self.seen().await;
+        let fail_closed_before = self.tracker.fail_closed;
+        let writes_before = self.plane.writes().await.len();
         self.apply_op(op).await;
-        if before == Seen::ConfiguredStatic && !matches!(op, Op::Prepare { .. } | Op::RemovePeer) {
+        self.sync_writes().await;
+        if before == Seen::ConfiguredStatic
+            && !matches!(
+                op,
+                Op::Prepare { .. } | Op::InterruptPrepare { .. } | Op::RemovePeer
+            )
+        {
             let after = self.seen().await;
             if after != Seen::ConfiguredStatic {
                 self.breach(format!(
                     "invariant 4: the configured PSK slot became {after:?} after {op:?}"
+                ));
+            }
+        }
+        let after = self.seen().await;
+        if fail_closed_before
+            && !matches!(
+                op,
+                Op::Confirm { .. } | Op::Rollback { .. } | Op::RemovePeer | Op::Readmit { .. }
+            )
+            && after != before
+        {
+            self.breach(format!(
+                "fail-closed: the peer stays fail-closed until operator action, yet {op:?} moved \
+                 its slot from {before:?} to {after:?}"
+            ));
+        }
+        let mut allowed = self.named_psks(&before);
+        allowed.extend(self.named_psks(&after));
+        let preparing = matches!(
+            op,
+            Op::Prepare { .. } | Op::Replay { .. } | Op::InterruptPrepare { .. }
+        );
+        let written = self.plane.writes().await;
+        for (index, write) in written.iter().enumerate().skip(writes_before) {
+            // A preparation's first write is its candidate, named by that preparation.
+            if preparing && index == writes_before {
+                continue;
+            }
+            if write.is_some() && !allowed.contains(write) {
+                self.breach(format!(
+                    "data plane: {write:?} was written after {op:?}, which the slot does not \
+                     name (slot {before:?} -> {after:?}, names {allowed:?})"
                 ));
             }
         }
@@ -583,6 +803,48 @@ impl Harness {
                 mode,
                 transaction,
             } => self.prepare(*connection, *mode, *transaction).await,
+            Op::Replay { mode } => self.replay(*mode).await,
+            Op::InterruptPrepare {
+                connection,
+                mode,
+                before,
+                write_number,
+            } => {
+                self.interrupt_prepare(*connection, *mode, *before, *write_number)
+                    .await
+            }
+            Op::FailWrites(failing) => {
+                if *failing {
+                    self.plane.start_failing().await;
+                } else {
+                    self.plane.stop_failing().await;
+                }
+                self.tracker.writes_failing = *failing;
+                self.count(if *failing {
+                    "failure.writes.start"
+                } else {
+                    "failure.writes.stop"
+                });
+                self.tracker
+                    .outcomes
+                    .push(format!("data-plane writes failing: {failing}"));
+            }
+            Op::FailObservations(failing) => {
+                if *failing {
+                    self.plane.fail_observations().await;
+                } else {
+                    self.plane.restore_observations().await;
+                }
+                self.tracker.observations_failing = *failing;
+                self.count(if *failing {
+                    "failure.observations.start"
+                } else {
+                    "failure.observations.stop"
+                });
+                self.tracker
+                    .outcomes
+                    .push(format!("handshake observations failing: {failing}"));
+            }
             Op::Handshake => {
                 self.plane.handshake_happens().await;
                 self.tracker.outcomes.push("handshake observed".into());
@@ -603,8 +865,9 @@ impl Harness {
                 self.count("rest.elapsed");
                 self.tracker.outcomes.push("the rest elapsed".into());
             }
-            // Expanded by `apply`; reaching it here would be a harness bug.
-            Op::Commit { .. } => {}
+            Op::Commit { .. } => {
+                unreachable!("a commit recipe is expanded by `apply` before it reaches `apply_op`")
+            }
             Op::Release { transaction } => self.release(*transaction).await,
             Op::ReclaimDecide {
                 age_secs,
@@ -634,16 +897,19 @@ impl Harness {
     async fn release(&mut self, choice: TxChoice) {
         let transaction = self.resolve(choice, true);
         let before = self.seen().await;
-        let writes_before = self.plane.writes().await.len();
+        let writes_before = self.acknowledged_writes().await.len();
         if before == Seen::ConfiguredStatic {
             self.count("release.on_configured");
         }
         let result = release_in_tunnel(&self.handler, &self.fixture, transaction).await;
         let after = self.seen().await;
-        let writes_after = self.plane.writes().await;
+        let writes_after = self.acknowledged_writes().await;
         match &result {
             Ok(()) => self.count("release.accepted"),
             Err(refusal) => self.count(format!("release.refused.{refusal:?}")),
+        }
+        if result.is_err() && self.tracker.writes_failing {
+            self.count("release.failed_write");
         }
         if before == Seen::Committed(transaction) && after == Seen::Empty {
             self.count("release.effective");
@@ -667,6 +933,7 @@ impl Harness {
             if (before != after && !self.readmission_settle(&before, &after))
                 || writes_after.len() != writes_before
             {
+                // Acknowledged writes only: a refused clear may be logged, but it moved nothing.
                 self.breach(format!(
                     "release: {} names no committed PSK of the peer, yet the slot went from \
                      {before:?} to {after:?}",
@@ -739,18 +1006,35 @@ impl Harness {
         for (public_key, generation, reason) in pending {
             let current = self.generation().await;
             let before = self.seen().await;
-            let writes_before = self.plane.writes().await.len();
+            let writes_before = self.acknowledged_writes().await.len();
             let expect_clear = current == generation && matches!(before, Seen::Committed(_));
             let result = self.handler.clear_slot(&public_key, generation).await;
             let after = self.seen().await;
-            let writes_after = self.plane.writes().await;
-            if let Err(error) = result {
-                self.breach(format!(
-                    "reclaim: clear_slot refused a decision on {public_key} with {error:?}, \
-                     and no failure is injected in this module"
-                ));
-            }
-            if expect_clear {
+            let writes_after = self.acknowledged_writes().await;
+            let refused = match result {
+                Ok(()) => false,
+                Err(_) if self.tracker.writes_failing => {
+                    // A refused clear leaves the slot as it was (`clear_slot`,
+                    // `write_then_record`), and the write it attempted is not acknowledged.
+                    self.count("reclaim.failed_write");
+                    true
+                }
+                Err(error) => {
+                    self.breach(format!(
+                        "reclaim: clear_slot refused a decision on {public_key} with {error:?}, \
+                         and no failure is injected in this module"
+                    ));
+                    true
+                }
+            };
+            if refused {
+                if after != before || writes_after.len() != writes_before {
+                    self.breach(format!(
+                        "reclaim: a refused clear of {public_key} moved the slot from {before:?} \
+                         to {after:?}"
+                    ));
+                }
+            } else if expect_clear {
                 if after == Seen::Empty
                     && writes_after.len() == writes_before + 1
                     && writes_after.last() == Some(&None)
@@ -840,7 +1124,11 @@ impl Harness {
         }
         peer.preshared_key = None;
         self.handler.network.write().await.peers.push(peer);
+        // The re-created peer's write is the admission's, not a failing backend
+        // write, so it is acknowledged whatever the switch says.
+        self.sync_writes().await;
         self.plane.recreate_without_psk().await;
+        self.tracker.write_acked.push(true);
         self.tracker.revoked = false;
         self.tracker.empty_value = None;
         self.tracker.readmitted = true;
@@ -853,7 +1141,18 @@ impl Harness {
 
     async fn prepare(&mut self, connection: Connection, mode: ProtectionMode, choice: TxChoice) {
         let identifier = self.resolve(choice, false);
-        let replayed = self.tracker.named.contains(&identifier);
+        self.prepare_identifier(connection, mode, identifier).await;
+    }
+
+    /// Sends a preparation under `identifier` and checks its outcome. Returns
+    /// whether the product accepted it.
+    async fn prepare_identifier(
+        &mut self,
+        connection: Connection,
+        mode: ProtectionMode,
+        identifier: [u8; 16],
+    ) -> bool {
+        let replayed = self.tracker.reserved.contains(&identifier);
         self.tracker.named.push(identifier);
         let static_psk = (mode == ProtectionMode::StaticPsk).then_some(self.static_psk.as_str());
         let request = request_on_connection(
@@ -883,6 +1182,12 @@ impl Harness {
                         hex(&identifier)
                     ));
                 }
+                if replayed {
+                    self.breach(format!(
+                        "invariant 6: a replayed identifier {} was accepted",
+                        hex(&identifier)
+                    ));
+                }
                 if self.tracker.readmitted {
                     self.count("prepare.after_readmission");
                 }
@@ -904,7 +1209,10 @@ impl Harness {
                             .into(),
                     );
                 }
-                let candidate = self.effective().await;
+                // The candidate is the write this preparation made, whether or not it
+                // was acknowledged: an acknowledgement that does not match it is
+                // invariant 2's to report, at the confirmation that relies on it.
+                let candidate = self.written_at(writes_before).await;
                 // Accept-time check of the candidate's shape: a static PSK is the
                 // configured value, and an ml_kem PSK is fresh, not the configured one.
                 let configured = self.static_psk.clone();
@@ -931,6 +1239,10 @@ impl Harness {
                         }
                     },
                 }
+                let acknowledged = self.write_acknowledged(writes_before).await;
+                self.tracker
+                    .candidate_acked
+                    .insert(identifier, acknowledged);
                 self.tracker
                     .candidates
                     .insert(identifier, (mode, candidate));
@@ -941,19 +1253,23 @@ impl Harness {
                 self.tracker.in_flight = Some(identifier);
                 self.tracker.in_flight_connection = Some(connection);
                 self.tracker.accepted.push(identifier);
+                self.tracker.reserved.push(identifier);
                 // The product lifts a rest when it accepts a preparation.
                 self.tracker.resting = false;
                 self.count(format!("accepted.{}", mode_key(mode)));
                 self.tracker
                     .outcomes
                     .push(format!("prepared {} ({mode:?})", hex(&identifier)));
+                true
             }
             Err(error) => {
                 // Refusals are classified in the product's own order. Every kind
-                // but `refused.post_reservation` is decided before the reservation.
+                // but the post-reservation ones is decided before the reservation.
                 // A static preparation with no baseline left is refused after it
                 // (`server.rs:91` behind `protocol.rs:316`), and its rollback guard
-                // puts back what the slot displaced.
+                // puts back what the slot displaced. Under failure injection a
+                // refusal after the reservation is one whose write or observation
+                // failed: its guard's restore may be refused as well.
                 let kind = if revoked {
                     "refused.revoked"
                 } else if below_floor {
@@ -966,6 +1282,10 @@ impl Harness {
                     "refused.rest"
                 } else if mode == ProtectionMode::StaticPsk && self.tracker.baseline_lost {
                     "refused.post_reservation"
+                } else if self.tracker.writes_failing {
+                    "refused.write_failed"
+                } else if self.tracker.observations_failing {
+                    "refused.unobservable"
                 } else {
                     "refused.other"
                 };
@@ -973,16 +1293,30 @@ impl Harness {
                 // Pre-reservation refusals move nothing, not even a same-value write.
                 // A post-reservation refusal may restore the displaced PSK, so only the
                 // slot and the PSK the data plane holds must be as they were.
-                let strict = kind != "refused.post_reservation";
+                let strict = !matches!(
+                    kind,
+                    "refused.post_reservation" | "refused.write_failed" | "refused.unobservable"
+                );
                 let slot_after = self.seen().await;
+                // A refused restore leaves the slot `Preparing` under this identifier:
+                // the fail-closed state (`abandon`). Only failure injection can cause it.
+                let fail_closed_after = !strict
+                    && self.tracker.writes_failing
+                    && matches!(
+                        &slot_after,
+                        Seen::Preparing { transaction, .. } if *transaction == identifier
+                    );
                 let moved = slot_after != slot_before
-                    && !self.readmission_settle(&slot_before, &slot_after);
+                    && !self.readmission_settle(&slot_before, &slot_after)
+                    && !fail_closed_after;
                 let writes_after = self.plane.writes().await.len();
                 let effective_after = self.effective().await;
-                if moved
-                    || effective_after != displaced
-                    || (strict && writes_after != writes_before)
-                {
+                // Fail-closed, the data plane holds either what it held or the
+                // candidate whose restore was refused; both are named by the slot.
+                let attempted = self.written_at(writes_before).await;
+                let effective_named = effective_after == displaced
+                    || (fail_closed_after && effective_after == attempted);
+                if moved || !effective_named || (strict && writes_after != writes_before) {
                     self.breach(format!(
                         "refusal ({kind}): {} was refused but the slot went from {slot_before:?} \
                          to {slot_after:?}, the data plane went from {displaced:?} to \
@@ -991,11 +1325,230 @@ impl Harness {
                         writes_after.saturating_sub(writes_before)
                     ));
                 }
+                if fail_closed_after {
+                    self.enter_fail_closed();
+                    // The slot now owns this candidate and its rollback data, as it
+                    // does for an accepted preparation, so the model tracks both.
+                    let acknowledged = self.write_acknowledged(writes_before).await;
+                    self.tracker
+                        .candidate_acked
+                        .insert(identifier, acknowledged);
+                    self.tracker
+                        .candidates
+                        .insert(identifier, (mode, attempted.clone()));
+                    self.tracker.displaced.insert(identifier, displaced.clone());
+                    self.tracker.in_flight = Some(identifier);
+                    self.tracker.in_flight_connection = Some(connection);
+                    self.tracker.accepted.push(identifier);
+                }
+                if !strict {
+                    // Refused after the reservation, so the product recorded the identifier.
+                    self.tracker.reserved.push(identifier);
+                }
+                // A refusal after the candidate's install was begun is undone by a
+                // restore that arms the rest (`abandon`, `install_attempted`,
+                // `transaction.rs:740`). The two kinds that come after the install
+                // are the failed write and the unreadable data plane.
+                let installed = matches!(kind, "refused.write_failed" | "refused.unobservable");
+                if installed && !fail_closed_after {
+                    if !self.rest_armed().await {
+                        self.breach(format!(
+                            "rest: {} was refused after its install was begun, and its restore \
+                             armed no rest",
+                            hex(&identifier)
+                        ));
+                    }
+                    self.pin_rest().await;
+                    self.tracker.resting = true;
+                }
                 self.tracker
                     .outcomes
                     .push(format!("prepare {} refused: {error:?}", hex(&identifier)));
+                false
             }
         }
+    }
+
+    /// A refused replay: a preparation under the identifier of the last
+    /// reservation, sent from the connection that does not hold it, and that
+    /// connection's guard rolls it back afterwards.
+    ///
+    /// A refused replay's rollback must not touch the reservation of the
+    /// connection it replayed (`a_refused_replay_cannot_roll_back_the_reservation_it_replayed`,
+    /// `abandon`'s challenge check, `transaction.rs`). Invariant 6.
+    async fn replay(&mut self, mode: ProtectionMode) {
+        let Some(identifier) = self.tracker.reserved.last().copied() else {
+            self.count("replay.noop");
+            return;
+        };
+        let replaying = match self.tracker.in_flight_connection {
+            Some(Connection::B) => Connection::A,
+            _ => Connection::B,
+        };
+        let reserved = self.tracker.in_flight == Some(identifier);
+        self.count("replay.attempted");
+        let before = self.seen().await;
+        let writes_before = self.plane.writes().await.len();
+        if self.prepare_identifier(replaying, mode, identifier).await {
+            // Already a breach (invariant 6) inside `prepare_identifier`.
+            return;
+        }
+        self.count("replay.refused");
+        self.settle_rollback(identifier, replaying.challenge())
+            .await;
+        let after = self.seen().await;
+        let writes_after = self.plane.writes().await.len();
+        if reserved {
+            if after == before && writes_after == writes_before {
+                self.count("replay.rollback_left_reservation");
+            } else {
+                self.breach(format!(
+                    "invariant 6: the refused replay of {} and its rollback moved the \
+                     reservation of the connection that holds it: {before:?} -> {after:?}, \
+                     {} write(s)",
+                    hex(&identifier),
+                    writes_after.saturating_sub(writes_before)
+                ));
+            }
+        }
+    }
+
+    /// A preparation whose connection is dropped while its candidate write is
+    /// gated (`pause_before_write` or `pause_after_write`), then the guard's
+    /// rollback (`cancelled_prepare_after_backend_write_can_be_rolled_back`).
+    ///
+    /// Only a preparation that reaches its candidate write can be interrupted
+    /// there. One refused before it (see [`Self::reaches_candidate_write`]) is
+    /// played as a plain preparation instead, and counted.
+    async fn interrupt_prepare(
+        &mut self,
+        connection: Connection,
+        mode: ProtectionMode,
+        before: bool,
+        write_number: usize,
+    ) {
+        if !self.reaches_candidate_write(mode) {
+            self.count("interrupt.not_reached");
+            let identifier = self.resolve(TxChoice::Fresh, false);
+            self.prepare_identifier(connection, mode, identifier).await;
+            return;
+        }
+        let identifier = self.resolve(TxChoice::Fresh, false);
+        self.tracker.named.push(identifier);
+        // Reaching the candidate write means the reservation was taken, so the product recorded it.
+        self.tracker.reserved.push(identifier);
+        let static_psk = (mode == ProtectionMode::StaticPsk).then_some(self.static_psk.as_str());
+        let request = request_on_connection(
+            identifier,
+            &self.fixture,
+            mode,
+            static_psk,
+            connection.challenge(),
+        );
+        let displaced = self.effective().await;
+        let writes_before = self.plane.writes().await.len();
+        let gated = writes_before + write_number;
+        let gate = if before {
+            self.plane.pause_before_write(gated).await
+        } else {
+            self.plane.pause_after_write(gated).await
+        };
+        let handler = Arc::clone(&self.handler);
+        let prepare = tokio::spawn(async move {
+            handler
+                .prepare(CERTIFICATE_FINGERPRINT.into(), PUBLIC_SOURCE, request)
+                .await
+        });
+        let reached = tokio::time::timeout(Duration::from_secs(10), gate.wait_until_entered())
+            .await
+            .is_ok();
+        if !reached {
+            prepare.abort();
+            self.breach(format!(
+                "interrupt: the candidate write of {} was never reached although the model \
+                 expected it",
+                hex(&identifier)
+            ));
+            return;
+        }
+        // Where the gate holds the write: before it, the data plane still has what
+        // it had; after it, the write has been logged.
+        let held = self.plane.writes().await.len();
+        let expected_held = if before {
+            writes_before
+        } else {
+            writes_before + 1
+        };
+        if held != expected_held {
+            self.breach(format!(
+                "interrupt: the gated write of {} left {held} logged write(s), expected {expected_held}",
+                hex(&identifier)
+            ));
+        }
+        // The connection drops: its task is aborted while the write is held.
+        prepare.abort();
+        match prepare.await {
+            Err(error) if error.is_cancelled() => {}
+            _ => self.breach(format!(
+                "interrupt: the preparation of {} was not cancelled",
+                hex(&identifier)
+            )),
+        }
+        gate.open();
+        // The held write lands once the plane runs again; the guard's restore
+        // queues behind it. Wait for it, so the candidate is known to the model.
+        for _ in 0..100 {
+            if self.plane.writes().await.len() > writes_before {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        let candidate = self.written_at(writes_before).await;
+        let acknowledged = self.write_acknowledged(writes_before).await;
+        self.tracker
+            .candidate_acked
+            .insert(identifier, acknowledged);
+        self.tracker
+            .candidates
+            .insert(identifier, (mode, candidate));
+        self.tracker.displaced.insert(identifier, displaced);
+        self.tracker.in_flight = Some(identifier);
+        self.tracker.in_flight_connection = Some(connection);
+        self.count(if before {
+            "interrupt.before_write"
+        } else {
+            "interrupt.after_write"
+        });
+        self.settle_rollback(identifier, connection.challenge())
+            .await;
+        // Nothing may land once the step is over: the plane is idle after the
+        // restore is acknowledged, so the count must not move.
+        let settled = self.plane.writes().await.len();
+        for _ in 0..5 {
+            tokio::task::yield_now().await;
+        }
+        if self.plane.writes().await.len() != settled {
+            self.breach(format!(
+                "interrupt: a backend write landed after the step that interrupted {} ended",
+                hex(&identifier)
+            ));
+        }
+    }
+
+    /// Whether a preparation of `mode` reaches its candidate write from the
+    /// current model state. Mirrors the refusals the product makes before the
+    /// reservation, plus the static one with no baseline left, which is refused
+    /// before any PSK is derived (`prepare_key_material`, `protocol.rs`).
+    fn reaches_candidate_write(&self, mode: ProtectionMode) -> bool {
+        let below_floor =
+            mode == ProtectionMode::StaticPsk && self.tracker.floor == ProtectionMode::MlKem;
+        let static_without_baseline =
+            mode == ProtectionMode::StaticPsk && self.tracker.baseline_lost;
+        !(self.tracker.revoked
+            || below_floor
+            || self.tracker.resting
+            || self.tracker.in_flight.is_some()
+            || static_without_baseline)
     }
 
     async fn confirm(&mut self, choice: TxChoice, connection: Connection, owned: bool) {
@@ -1019,8 +1572,28 @@ impl Harness {
                 return;
             }
         };
+        if self.tracker.writes_failing {
+            self.count("confirm.under_failure");
+        }
         match self.handler.confirm(confirmation).await {
             Ok(_) => {
+                // Invariant 2: a commit is signed for the candidate the data plane
+                // holds, so the last acknowledged write must be that candidate.
+                if let Some(candidate) = self
+                    .tracker
+                    .candidates
+                    .get(&identifier)
+                    .map(|(_, candidate)| candidate.clone())
+                {
+                    let effective = self.effective().await;
+                    if candidate != effective {
+                        self.breach(format!(
+                            "invariant 2: confirm of {} returned Ok while the last acknowledged \
+                             write is {effective:?}, the candidate it names is {candidate:?}",
+                            hex(&identifier)
+                        ));
+                    }
+                }
                 if self.tracker.in_flight != Some(identifier) {
                     self.breach(format!(
                         "invariant 7: a commit for {} which is not the preparation in flight",
@@ -1068,7 +1641,17 @@ impl Harness {
     async fn rollback(&mut self, choice: TxChoice, connection: Connection, owned: bool) {
         let identifier = self.resolve(choice, true);
         let connection = self.settle_connection(connection, owned);
-        let challenge = connection.challenge();
+        self.settle_rollback(identifier, connection.challenge())
+            .await;
+    }
+
+    /// One rollback by the connection that holds `challenge`: the guard's
+    /// rollback, or a refused connection's (`protocol.rs`, `rollback`).
+    async fn settle_rollback(
+        &mut self,
+        identifier: [u8; 16],
+        challenge: [u8; SERVER_CHALLENGE_LEN],
+    ) {
         let mode = self
             .tracker
             .candidates
@@ -1091,9 +1674,28 @@ impl Harness {
                 Seen::Preparing { transaction, .. } if *transaction == identifier
             );
         if !restored {
-            // A rollback that does not own the slot is a no-op: the slot and
-            // the data plane must be exactly as they were.
-            if !owned {
+            if owned {
+                // The owner's restore was refused, and the slot did not move. Only a
+                // refused write can cause that: the slot stays `Preparing` with the
+                // reservation held, which is the fail-closed state.
+                if self.tracker.writes_failing {
+                    self.enter_fail_closed();
+                } else {
+                    self.breach(format!(
+                        "rollback: the owner of {} was not restored and no write failed",
+                        hex(&identifier)
+                    ));
+                }
+                if after != before {
+                    self.breach(format!(
+                        "rollback: the owner of {} was refused, yet the slot went from \
+                         {before:?} to {after:?}",
+                        hex(&identifier)
+                    ));
+                }
+            } else {
+                // A rollback that does not own the slot is a no-op: the slot and
+                // the data plane must be exactly as they were.
                 let writes_after = self.plane.writes().await.len();
                 let moved = after != before && !self.readmission_settle(&before, &after);
                 if moved || writes_after != writes_before {
@@ -1177,6 +1779,18 @@ impl Harness {
     ///   Reached by `RemovePeer` through `revoke_unadmitted`; checked against
     ///   the model's removal point, see invariant 5.
     ///
+    /// Under failure injection only acknowledged writes reach the data plane
+    /// (`sync_writes`). A candidate whose write was refused is not there, and the
+    /// data plane holds what it displaced; a candidate whose write was acknowledged
+    /// is there. Invariant 1 is checked against that expectation.
+    ///
+    /// # Invariant 2: a commit is for the candidate the data plane holds
+    ///
+    /// Checked in [`Self::confirm`] when a confirmation returns `Ok`: the last
+    /// acknowledged write must be the candidate of that transaction. A commit
+    /// signed for any other PSK hands the client a receipt for a secret the data
+    /// plane does not hold.
+    ///
     /// # Invariant 3: rollback restores the displaced PSK
     ///
     /// Checked in [`Self::rollback`] when a rollback takes effect. A rollback
@@ -1198,6 +1812,13 @@ impl Harness {
     /// clearing write) is a `Some` PSK. A preparation accepted for the removed
     /// peer is caught in [`Self::prepare`].
     ///
+    /// # Invariant 6: a refused replay cannot roll back the reservation it replayed
+    ///
+    /// Checked in [`Self::replay`]. The replayed identifier's rollback comes from
+    /// a connection other than the reserving one, whose challenge differs; the
+    /// slot and the data plane must be exactly as they were, and the reservation
+    /// must still be the reserving connection's.
+    ///
     /// # Invariant 8: the configured floor never goes down
     ///
     /// Checked here whenever the peer is admitted: the floor the network holds
@@ -1205,6 +1826,10 @@ impl Harness {
     /// readmission, and it equals the floor the committed history implies.
     async fn check_invariants(&mut self, seed: u64, step: usize, trace: &[Op]) {
         let seen = self.seen().await;
+        if !matches!(seen, Seen::Preparing { .. }) {
+            // The slot left `Preparing`: whatever fail-closed meant, it is over.
+            self.tracker.fail_closed = false;
+        }
         let effective = self.effective().await;
         match &seen {
             Seen::Empty => {
@@ -1256,10 +1881,25 @@ impl Harness {
                     let recorded = self.tracker.candidates.get(transaction).cloned();
                     match recorded {
                         Some((mode, candidate)) => {
-                            if candidate != effective {
+                            // Only acknowledged writes reach the data plane. The candidate
+                            // is there if its own write was acknowledged; otherwise it was
+                            // refused and the data plane still holds what it displaced.
+                            let acknowledged = self
+                                .tracker
+                                .candidate_acked
+                                .get(transaction)
+                                .copied()
+                                .unwrap_or(false);
+                            let expected = if acknowledged {
+                                candidate.clone()
+                            } else {
+                                self.tracker.displaced.get(transaction).cloned().flatten()
+                            };
+                            if expected != effective {
                                 let message = format!(
                                     "invariant 1: {} is being installed but the data plane \
-                                     holds {effective:?}, the candidate is {candidate:?}",
+                                     holds {effective:?}, expected {expected:?} (the candidate \
+                                     is {candidate:?}, its write acknowledged: {acknowledged})",
                                     hex(transaction)
                                 );
                                 self.breach(message);
@@ -1431,7 +2071,7 @@ async fn run_seed(seed: u64, steps: usize) -> Counters {
     let fixture = pq_fixture();
     let (handler, plane) = gateway_with(&fixture, &static_psk, floor);
     let mut harness = Harness {
-        handler,
+        handler: Arc::new(handler),
         plane,
         fixture,
         tracker: Tracker::new(floor, &static_psk),
@@ -1525,6 +2165,28 @@ async fn random_sequences_keep_the_slot_invariants() {
             count("revocation") >= MIN_REVOCATIONS,
             "the default run revoked {} peer(s), below the minimum {MIN_REVOCATIONS}",
             count("revocation")
+        );
+        assert!(
+            count("replay.refused") >= MIN_REFUSED_REPLAYS,
+            "the default run refused {} replay(s), below the minimum {MIN_REFUSED_REPLAYS}",
+            count("replay.refused")
+        );
+        assert!(
+            count("interrupt.before_write") >= MIN_INTERRUPTED_BEFORE_WRITE,
+            "the default run interrupted {} preparation(s) before their write, below the \
+             minimum {MIN_INTERRUPTED_BEFORE_WRITE}",
+            count("interrupt.before_write")
+        );
+        assert!(
+            count("interrupt.after_write") >= MIN_INTERRUPTED_AFTER_WRITE,
+            "the default run interrupted {} preparation(s) after their write, below the \
+             minimum {MIN_INTERRUPTED_AFTER_WRITE}",
+            count("interrupt.after_write")
+        );
+        assert!(
+            count("write.failed") >= MIN_FAILED_WRITES,
+            "the default run failed {} data-plane write(s), below the minimum {MIN_FAILED_WRITES}",
+            count("write.failed")
         );
     }
 }

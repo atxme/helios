@@ -435,6 +435,11 @@ impl TestDataPlane {
         *self.observation_failing.lock().await = true;
     }
 
+    /// Answers handshake observations again, after [`Self::fail_observations`].
+    pub(super) async fn restore_observations(&self) {
+        *self.observation_failing.lock().await = false;
+    }
+
     /// Reports a handshake strictly newer than any reported before.
     pub(super) async fn handshake_happens(&self) {
         let mut tick = self.tick.lock().await;
