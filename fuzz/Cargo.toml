@@ -90,6 +90,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "enrollment_files"
+path = "fuzz_targets/enrollment_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "negotiation_material"
 path = "fuzz_targets/negotiation_material.rs"
 test = false
