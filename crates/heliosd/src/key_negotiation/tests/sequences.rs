@@ -8,15 +8,25 @@
 
 use super::super::*;
 use super::fixtures::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Seeds run when `HELIOS_SEQUENCE_SEEDS` is unset.
 const DEFAULT_SEEDS: u64 = 32;
 /// Operations per seed when `HELIOS_SEQUENCE_STEPS` is unset.
 const DEFAULT_STEPS: usize = 24;
+/// The default run must commit at least this many `static_psk` negotiations.
+const MIN_STATIC_COMMITS: u64 = 3;
+/// The default run must complete at least this many effective rollbacks.
+const MIN_EFFECTIVE_ROLLBACKS: u64 = 13;
+/// How far the model pins the product's real-clock rest. Long enough that
+/// only the model decides when it ends, never the wall clock.
+const PINNED_REST: std::time::Duration = std::time::Duration::from_secs(3600);
 /// The challenge of the second connection. Distinct from [`TEST_CHALLENGE`],
 /// so a rollback or confirmation from one connection cannot pass for the other.
 const SECOND_CHALLENGE: [u8; SERVER_CHALLENGE_LEN] = [9; SERVER_CHALLENGE_LEN];
+
+/// Event counts of a run, keyed by what happened.
+type Counters = BTreeMap<String, u64>;
 
 /// splitmix64: every seed, zero included, starts a full-period stream.
 struct Rng(u64);
@@ -73,14 +83,21 @@ enum Op {
     },
     /// The client's WireGuard handshake, as the data plane reports it.
     Handshake,
+    /// `owned` sends the settle from the connection that reserved the
+    /// in-flight preparation, when there is one; otherwise `connection` stands.
     Confirm {
         transaction: TxChoice,
         connection: Connection,
+        owned: bool,
     },
     Rollback {
         transaction: TxChoice,
         connection: Connection,
+        owned: bool,
     },
+    /// The rest a rolled-back candidate armed has elapsed. Drawn like any
+    /// other operation, so the sequence decides when a peer may pose again.
+    Rest,
 }
 
 /// Draws a preparation's identifier: mostly fresh, sometimes a replay.
@@ -102,8 +119,8 @@ fn settle_choice(rng: &mut Rng) -> TxChoice {
     }
 }
 
-/// Draws `steps` operations. Weights: 35 % prepare, 25 % handshake,
-/// 20 % confirm, 20 % rollback.
+/// Draws `steps` operations. Weights: 35 % prepare, 20 % handshake,
+/// 20 % confirm, 15 % rollback, 10 % rest. Settles are owner-biased 80 %.
 fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
     let mut ops = Vec::with_capacity(steps);
     for _ in 0..steps {
@@ -112,6 +129,7 @@ fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
         } else {
             Connection::B
         };
+        let owned = rng.below(10) < 8;
         let op = match rng.below(20) {
             0..=6 => Op::Prepare {
                 connection,
@@ -122,15 +140,18 @@ fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
                 },
                 transaction: prepare_choice(rng),
             },
-            7..=11 => Op::Handshake,
-            12..=15 => Op::Confirm {
+            7..=10 => Op::Handshake,
+            11..=14 => Op::Confirm {
                 transaction: settle_choice(rng),
                 connection,
+                owned,
             },
-            _ => Op::Rollback {
+            15..=17 => Op::Rollback {
                 transaction: settle_choice(rng),
                 connection,
+                owned,
             },
+            _ => Op::Rest,
         };
         ops.push(op);
     }
@@ -140,6 +161,8 @@ fn generate(rng: &mut Rng, steps: usize) -> Vec<Op> {
 /// What the harness knows about the sequence, built from the outcomes it
 /// observed and never read back from the slot it is checking.
 struct Tracker {
+    /// The floor as the model knows it: the first committed `ml_kem` raises it
+    /// to `ml_kem` for good (`elevate_security_floor`, `transaction.rs:403`).
     floor: ProtectionMode,
     minted: u64,
     /// Identifiers the preparations named, in order, refused ones included.
@@ -151,12 +174,22 @@ struct Tracker {
     candidates: HashMap<[u8; 16], (ProtectionMode, Option<String>)>,
     /// Per successful preparation: the PSK the data plane held before the pose.
     displaced: HashMap<[u8; 16], Option<String>>,
+    /// Per successful preparation: whether a committed PSK was in the slot
+    /// when it started.
+    prior_committed: HashMap<[u8; 16], bool>,
     /// The identifier of the successful preparation that is not yet resolved.
     in_flight: Option<[u8; 16]>,
+    /// The connection that reserved the in-flight preparation.
+    in_flight_connection: Option<Connection>,
+    /// Whether the model says the rest of a rolled-back candidate is armed.
+    /// Set by an effective rollback, cleared by `Op::Rest` and by an accepted
+    /// preparation, which is the only thing that lifts it in the product.
+    resting: bool,
     /// Breaches found by operations, reported by the next invariant check.
     breaches: Vec<String>,
     /// One line per operation played, aligned with the trace.
     outcomes: Vec<String>,
+    counters: Counters,
 }
 
 impl Tracker {
@@ -168,15 +201,19 @@ impl Tracker {
             accepted: Vec::new(),
             candidates: HashMap::new(),
             displaced: HashMap::new(),
+            prior_committed: HashMap::new(),
             in_flight: None,
+            in_flight_connection: None,
+            resting: false,
             breaches: Vec::new(),
             outcomes: Vec::new(),
+            counters: Counters::new(),
         }
     }
 }
 
 /// The slot as the handler records it, reduced to what the invariants read.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 enum Seen {
     Empty,
     ConfiguredStatic,
@@ -198,6 +235,13 @@ struct Harness {
     fixture: PqFixture,
     static_psk: String,
     tracker: Tracker,
+}
+
+fn mode_key(mode: ProtectionMode) -> &'static str {
+    match mode {
+        ProtectionMode::StaticPsk => "static_psk",
+        ProtectionMode::MlKem => "ml_kem",
+    }
 }
 
 impl Harness {
@@ -225,13 +269,16 @@ impl Harness {
         resolved.unwrap_or_else(|| self.mint())
     }
 
-    /// The simulated clock. A rolled-back candidate arms a ten-second rest on
-    /// a real clock the harness cannot pause; the rest is covered by
-    /// `a_rolled_back_candidate_rests_the_peer`, and left armed here it would
-    /// refuse every later preparation of the sequence.
-    async fn elapse_rest(&self) {
-        let mut state = self.handler.transactions.lock().await;
-        state.slot(CLIENT_KEY).resting_until = None;
+    /// The connection a settle uses: the in-flight owner's when asked for it.
+    fn settle_connection(&self, connection: Connection, owned: bool) -> Connection {
+        match (owned, self.tracker.in_flight_connection) {
+            (true, Some(owner)) => owner,
+            _ => connection,
+        }
+    }
+
+    fn count(&mut self, key: impl Into<String>) {
+        *self.tracker.counters.entry(key.into()).or_insert(0) += 1;
     }
 
     /// The PSK the data plane carries: the last write, or the configured
@@ -271,12 +318,30 @@ impl Harness {
         (state.active.len(), state.peers.contains(CLIENT_KEY))
     }
 
+    /// Whether the product holds a rest for the peer (`resting_until`).
+    async fn rest_armed(&self) -> bool {
+        let mut state = self.handler.transactions.lock().await;
+        state.slot(CLIENT_KEY).resting_until.is_some()
+    }
+
+    /// Lifts the rest, as the elapsed clock would.
+    async fn clear_rest(&self) {
+        let mut state = self.handler.transactions.lock().await;
+        state.slot(CLIENT_KEY).resting_until = None;
+    }
+
+    /// Replaces the real-clock rest an effective rollback armed by one that
+    /// outlasts every sequence, so the model alone decides when it ends.
+    async fn pin_rest(&self) {
+        let mut state = self.handler.transactions.lock().await;
+        state.slot(CLIENT_KEY).resting_until = Some(std::time::Instant::now() + PINNED_REST);
+    }
+
     fn breach(&mut self, message: String) {
         self.tracker.breaches.push(message);
     }
 
     async fn apply(&mut self, op: &Op) {
-        self.elapse_rest().await;
         match op {
             Op::Prepare {
                 connection,
@@ -290,16 +355,25 @@ impl Harness {
             Op::Confirm {
                 transaction,
                 connection,
-            } => self.confirm(*transaction, *connection).await,
+                owned,
+            } => self.confirm(*transaction, *connection, *owned).await,
             Op::Rollback {
                 transaction,
                 connection,
-            } => self.rollback(*transaction, *connection).await,
+                owned,
+            } => self.rollback(*transaction, *connection, *owned).await,
+            Op::Rest => {
+                self.clear_rest().await;
+                self.tracker.resting = false;
+                self.count("rest.elapsed");
+                self.tracker.outcomes.push("the rest elapsed".into());
+            }
         }
     }
 
     async fn prepare(&mut self, connection: Connection, mode: ProtectionMode, choice: TxChoice) {
         let identifier = self.resolve(choice, false);
+        let replayed = self.tracker.named.contains(&identifier);
         self.tracker.named.push(identifier);
         let static_psk = (mode == ProtectionMode::StaticPsk).then_some(self.static_psk.as_str());
         let request = request_on_connection(
@@ -309,9 +383,13 @@ impl Harness {
             static_psk,
             connection.challenge(),
         );
+        let slot_before = self.seen().await;
         let displaced = self.effective().await;
         let writes_before = self.plane.writes().await.len();
         let in_flight = self.tracker.in_flight;
+        let resting = self.tracker.resting;
+        let below_floor =
+            mode == ProtectionMode::StaticPsk && self.tracker.floor == ProtectionMode::MlKem;
         let result = self
             .handler
             .prepare(CERTIFICATE_FINGERPRINT.into(), PUBLIC_SOURCE, request)
@@ -324,6 +402,12 @@ impl Harness {
                         hex(&open)
                     ));
                 }
+                if resting {
+                    self.breach(format!(
+                        "rest: {} was accepted while the rest of a rolled-back candidate was armed",
+                        hex(&identifier)
+                    ));
+                }
                 if self.plane.writes().await.len() != writes_before + 1 {
                     self.breach(
                         "invariant 1: a preparation was accepted without exactly one candidate write"
@@ -331,31 +415,102 @@ impl Harness {
                     );
                 }
                 let candidate = self.effective().await;
+                // Accept-time check of the candidate's shape: a static PSK is the
+                // configured value, and an ml_kem PSK is fresh, not the configured one.
+                let configured = self.static_psk.clone();
+                match mode {
+                    ProtectionMode::StaticPsk => {
+                        if candidate.as_deref() != Some(configured.as_str()) {
+                            let message = format!(
+                                "invariant 1: static_psk candidate {} is {candidate:?}, \
+                                 expected the configured PSK",
+                                hex(&identifier)
+                            );
+                            self.breach(message);
+                        }
+                    }
+                    ProtectionMode::MlKem => match candidate.as_deref() {
+                        Some(psk) if psk != configured.as_str() => {}
+                        _ => {
+                            let message = format!(
+                                "invariant 1: ml_kem candidate {} is {candidate:?}, \
+                                 expected a fresh PSK distinct from the configured one",
+                                hex(&identifier)
+                            );
+                            self.breach(message);
+                        }
+                    },
+                }
                 self.tracker
                     .candidates
-                    .insert(identifier, (mode, candidate.clone()));
+                    .insert(identifier, (mode, candidate));
                 self.tracker.displaced.insert(identifier, displaced);
+                self.tracker
+                    .prior_committed
+                    .insert(identifier, matches!(slot_before, Seen::Committed(_)));
                 self.tracker.in_flight = Some(identifier);
+                self.tracker.in_flight_connection = Some(connection);
                 self.tracker.accepted.push(identifier);
+                // The product lifts a rest when it accepts a preparation.
+                self.tracker.resting = false;
+                self.count(format!("accepted.{}", mode_key(mode)));
                 self.tracker
                     .outcomes
                     .push(format!("prepared {} ({mode:?})", hex(&identifier)));
             }
-            Err(error) => self
-                .tracker
-                .outcomes
-                .push(format!("prepare {} refused: {error:?}", hex(&identifier))),
+            Err(error) => {
+                // Refusals are classified in the product's own order: floor
+                // (before the reservation), replay, in flight, then rest.
+                let kind = if below_floor {
+                    "refused.floor"
+                } else if replayed {
+                    "refused.replay"
+                } else if in_flight.is_some() {
+                    "refused.in_flight"
+                } else if resting {
+                    "refused.rest"
+                } else {
+                    "refused.other"
+                };
+                self.count(kind);
+                // Every refusal is decided before the reservation: none may move
+                // the slot or the data plane.
+                let slot_after = self.seen().await;
+                if slot_after != slot_before || self.plane.writes().await.len() != writes_before {
+                    self.breach(format!(
+                        "refusal: {} was refused but the slot went from {slot_before:?} to \
+                         {slot_after:?}",
+                        hex(&identifier)
+                    ));
+                }
+                self.tracker
+                    .outcomes
+                    .push(format!("prepare {} refused: {error:?}", hex(&identifier)));
+            }
         }
     }
 
-    async fn confirm(&mut self, choice: TxChoice, connection: Connection) {
+    async fn confirm(&mut self, choice: TxChoice, connection: Connection, owned: bool) {
         let identifier = self.resolve(choice, true);
-        let confirmation = authenticate_confirmation(
+        let connection = self.settle_connection(connection, owned);
+        let signed = authenticate_confirmation(
             connection.challenge(),
             identifier,
             &self.fixture.client_private_key,
-        )
-        .expect("the harness signs its own confirmation");
+        );
+        let confirmation = match signed {
+            Ok(confirmation) => confirmation,
+            Err(error) => {
+                self.breach(format!(
+                    "the harness could not sign its own confirmation of {}: {error:?}",
+                    hex(&identifier)
+                ));
+                self.tracker
+                    .outcomes
+                    .push(format!("confirm {} not sent", hex(&identifier)));
+                return;
+            }
+        };
         match self.handler.confirm(confirmation).await {
             Ok(_) => {
                 if self.tracker.in_flight != Some(identifier) {
@@ -364,7 +519,27 @@ impl Harness {
                         hex(&identifier)
                     ));
                 }
+                if let Some(mode) = self
+                    .tracker
+                    .candidates
+                    .get(&identifier)
+                    .map(|(mode, _)| *mode)
+                {
+                    self.count(format!("commit.{}", mode_key(mode)));
+                    let over_committed =
+                        self.tracker.prior_committed.get(&identifier) == Some(&true);
+                    if over_committed {
+                        self.count("commit.over_committed");
+                        if mode == ProtectionMode::StaticPsk {
+                            self.count("transition.committed_to_configured");
+                        }
+                    }
+                    if mode == ProtectionMode::MlKem {
+                        self.tracker.floor = ProtectionMode::MlKem;
+                    }
+                }
                 self.tracker.in_flight = None;
+                self.tracker.in_flight_connection = None;
                 self.tracker
                     .outcomes
                     .push(format!("committed {}", hex(&identifier)));
@@ -376,9 +551,15 @@ impl Harness {
         }
     }
 
-    async fn rollback(&mut self, choice: TxChoice, connection: Connection) {
+    async fn rollback(&mut self, choice: TxChoice, connection: Connection, owned: bool) {
         let identifier = self.resolve(choice, true);
+        let connection = self.settle_connection(connection, owned);
         let challenge = connection.challenge();
+        let mode = self
+            .tracker
+            .candidates
+            .get(&identifier)
+            .map(|(mode, _)| *mode);
         let before = self.seen().await;
         self.handler
             .rollback(identifier, challenge, CLIENT_KEY)
@@ -416,8 +597,22 @@ impl Harness {
                 hex(&identifier)
             )),
         }
+        // The rest: a rollback that took effect after an install arms one
+        // (`abandon`, `transaction.rs:741`). Pinned so only the model ends it.
+        if !self.rest_armed().await {
+            self.breach(format!(
+                "rest: the effective rollback of {} armed no rest",
+                hex(&identifier)
+            ));
+        }
+        self.pin_rest().await;
+        self.tracker.resting = true;
+        if let Some(mode) = mode {
+            self.count(format!("rollback.{}", mode_key(mode)));
+        }
         if self.tracker.in_flight == Some(identifier) {
             self.tracker.in_flight = None;
+            self.tracker.in_flight_connection = None;
         }
         self.tracker
             .outcomes
@@ -459,6 +654,12 @@ impl Harness {
     /// Checked here and in [`Self::prepare`]: the table holds at most one
     /// transaction, the reservation agrees with the slot, and the harness's own
     /// in-flight identifier is the one the slot `Preparing` names.
+    ///
+    /// # Rest (not one of the eight invariants)
+    ///
+    /// The product holds a rest (`resting_until`) exactly when the model says
+    /// one is armed. Preparations accepted during it are breaches, checked in
+    /// [`Self::prepare`]; refusals must leave the slot and data plane untouched.
     async fn check_invariants(&mut self, seed: u64, step: usize, trace: &[Op]) {
         let seen = self.seen().await;
         let effective = self.effective().await;
@@ -562,6 +763,14 @@ impl Harness {
             ));
         }
 
+        let armed = self.rest_armed().await;
+        if armed != self.tracker.resting {
+            self.breach(format!(
+                "rest: the product holds a rest of {armed} but the model says {}",
+                self.tracker.resting
+            ));
+        }
+
         let breaches = std::mem::take(&mut self.tracker.breaches);
         if breaches.is_empty() {
             return;
@@ -588,8 +797,9 @@ fn hex(identifier: &[u8; 16]) -> String {
         .collect()
 }
 
-/// Plays one seed: a floor, a trace, and every step checked.
-async fn run_seed(seed: u64, steps: usize) {
+/// Plays one seed: a floor, a trace, and every step checked. Returns what
+/// the run counted.
+async fn run_seed(seed: u64, steps: usize) -> Counters {
     let mut rng = Rng(seed);
     let floor = if rng.below(2) == 0 {
         ProtectionMode::StaticPsk
@@ -612,6 +822,7 @@ async fn run_seed(seed: u64, steps: usize) {
         harness.apply(op).await;
         harness.check_invariants(seed, step, &trace).await;
     }
+    harness.tracker.counters
 }
 
 /// Points the network configuration at a scratch file for the test's duration.
@@ -661,11 +872,40 @@ async fn random_sequences_keep_the_slot_invariants() {
     let steps = env_u64("HELIOS_SEQUENCE_STEPS")
         .map(|steps| steps as usize)
         .unwrap_or(DEFAULT_STEPS);
-    let seeds = match env_u64("HELIOS_SEQUENCE_SEED") {
+    let single = env_u64("HELIOS_SEQUENCE_SEED");
+    let seed_count = env_u64("HELIOS_SEQUENCE_SEEDS").unwrap_or(DEFAULT_SEEDS);
+    let seeds: Vec<u64> = match single {
         Some(seed) => vec![seed],
-        None => (0..env_u64("HELIOS_SEQUENCE_SEEDS").unwrap_or(DEFAULT_SEEDS)).collect(),
+        None => (0..seed_count).collect(),
     };
-    for seed in seeds {
-        run_seed(seed, steps).await;
+    let default_run = single.is_none() && seed_count == DEFAULT_SEEDS && steps == DEFAULT_STEPS;
+
+    let mut counters = Counters::new();
+    for seed in &seeds {
+        for (key, count) in run_seed(*seed, steps).await {
+            *counters.entry(key).or_insert(0) += count;
+        }
+    }
+    eprintln!(
+        "sequence counters over {} seed(s) x {steps} step(s): {counters:#?}",
+        seeds.len()
+    );
+
+    if default_run {
+        let static_commits = counters.get("commit.static_psk").copied().unwrap_or(0);
+        let rollbacks: u64 = ["rollback.static_psk", "rollback.ml_kem"]
+            .iter()
+            .map(|key| counters.get(*key).copied().unwrap_or(0))
+            .sum();
+        assert!(
+            static_commits >= MIN_STATIC_COMMITS,
+            "the default run committed {static_commits} static_psk negotiation(s), \
+             below the minimum {MIN_STATIC_COMMITS}"
+        );
+        assert!(
+            rollbacks >= MIN_EFFECTIVE_ROLLBACKS,
+            "the default run completed {rollbacks} effective rollback(s), \
+             below the minimum {MIN_EFFECTIVE_ROLLBACKS}"
+        );
     }
 }
