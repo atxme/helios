@@ -448,8 +448,13 @@ impl TestDataPlane {
     }
 
     /// Re-creates a re-admitted peer on the data plane without a PSK, as
-    /// admission writes it (`preshared_key: None`, `admission.rs`). The
-    /// clearing write is logged like any other.
+    /// admission writes it (`preshared_key: None`, `admission.rs`). This only
+    /// logs the `None` write: it does not model the orchestrator applying
+    /// `network.toml` (the peer's keys and address are already in the
+    /// configuration). That is consistent today because the product reads its
+    /// displaced PSK from the network record (`protocol.rs`, `previous_psk`),
+    /// and the only write it issues for an unadmitted peer is a refused one
+    /// the test plane logs, so the logged value is the one the oracles need.
     pub(super) async fn recreate_without_psk(&self) {
         self.applied.lock().await.push(None);
     }
