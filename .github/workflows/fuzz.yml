@@ -23,10 +23,21 @@ env:
 
 jobs:
   fuzz:
-    name: Campagne libFuzzer
+    name: Campagne libFuzzer (partie ${{ matrix.shard }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    # Trois parties en parallèle plutôt qu'un job unique : en mode approfondi,
+    # quinze cibles à 300 s ne tiendraient plus avec l'installation et la
+    # compilation dans un seul job. Chaque partie prend une cible sur trois de
+    # la liste triée de `cargo fuzz list`, si bien qu'une cible ajoutée est
+    # répartie sans liste à tenir à la main.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    timeout-minutes: 60
     env:
+      FUZZ_SHARDS: 3
+      FUZZ_SHARD: ${{ matrix.shard }}
       CARGO_BUILD_JOBS: 2
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 1
@@ -46,13 +57,19 @@ jobs:
         with:
           workspaces: |
             fuzz -> fuzz/target
+          key: shard-${{ matrix.shard }}
 
       - name: Restaurer le corpus Rust cumulatif
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: fuzz/corpus
-          key: fuzz-rust-${{ runner.os }}-${{ github.run_id }}
+          # Un corpus cumulatif par partie. Le préfixe commun rattrape l'ancien
+          # corpus global au premier passage ; une cible qui change de partie
+          # (ajout d'une cible avant elle dans l'ordre) repart une fois de ses
+          # graines.
+          key: fuzz-rust-${{ runner.os }}-shard${{ matrix.shard }}-${{ github.run_id }}
           restore-keys: |
+            fuzz-rust-${{ runner.os }}-shard${{ matrix.shard }}-
             fuzz-rust-${{ runner.os }}-
 
       - name: Installer cargo-fuzz
@@ -63,14 +80,26 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libclang-dev libudev-dev
 
-      - name: Vérifier les targets
+      - name: Vérifier les targets et choisir celles de la partie
         working-directory: fuzz
         run: |
+          set -euo pipefail
           cargo +nightly metadata --locked --format-version 1 > /dev/null
-          cargo +nightly fuzz list
+          all="$(cargo +nightly fuzz list | sort)"
+          mine="$(printf '%s\n' "$all" | awk -v n="$FUZZ_SHARDS" -v s="$FUZZ_SHARD" 'NF && (NR - 1) % n == s')"
+          if [[ -z "$mine" ]]; then
+            echo "::error::La partie ${FUZZ_SHARD} n'a aucune cible."
+            exit 1
+          fi
+          printf 'Partie %s/%s : %s\n' "$FUZZ_SHARD" "$FUZZ_SHARDS" "$(echo $mine)"
+          echo "FUZZ_TARGETS=$(echo $mine)" >> "$GITHUB_ENV"
 
-      - name: Compiler les targets avec le trousseau de développement
-        run: cargo +nightly fuzz build --dev
+      - name: Compiler les targets de la partie avec le trousseau de développement
+        run: |
+          set -euo pipefail
+          for target in $FUZZ_TARGETS; do
+            cargo +nightly fuzz build --dev "$target"
+          done
 
       - name: Exécuter les campagnes bornées
         id: fuzz_run
@@ -81,8 +110,7 @@ jobs:
 
           mkdir -p fuzz/corpus fuzz/ci-logs
           cp -R fuzz/seeds/. fuzz/corpus/
-          targets="$(cargo +nightly fuzz list)"
-          for target in $targets; do
+          for target in $FUZZ_TARGETS; do
             echo "::group::Fuzzing ${target}"
             mkdir -p "fuzz/corpus/${target}" "fuzz/artifacts/${target}"
             case "$target" in
@@ -120,11 +148,26 @@ jobs:
           done
           exit "$failed"
 
+      - name: Ne garder que le corpus des cibles de la partie
+        if: always()
+        run: |
+          set -euo pipefail
+          # Sans liste de cibles (échec avant le choix), ne rien effacer.
+          [[ -n "${FUZZ_TARGETS:-}" ]] || exit 0
+          shopt -s nullglob
+          for dir in fuzz/corpus/*/; do
+            name="$(basename "$dir")"
+            case " $FUZZ_TARGETS " in
+              *" $name "*) ;;
+              *) rm -rf -- "$dir" ;;
+            esac
+          done
+
       - name: Publier les statistiques des cibles
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: fuzzing-${{ github.run_id }}
+          name: fuzzing-${{ github.run_id }}-shard${{ matrix.shard }}
           path: fuzz/ci-logs/
           if-no-files-found: warn
           retention-days: 30

@@ -24,8 +24,10 @@ interface. Les cibles travaillent sur des données synthétiques, en mémoire.
 Les graines de référence vivent dans `fuzz/seeds/` et
 `fuzz/frontend/seeds/`. Les dictionnaires de tokens protocolaires voisins
 orientent les mutations sans rendre les entrées valides par convention. La CI
-restaure le dernier corpus synthétique, y ajoute les graines versionnées et
-enregistre le corpus enrichi sous une nouvelle clé immuable. Le résumé GitHub
+répartit les cibles Rust en trois jobs parallèles, une cible sur trois de la
+liste triée de `cargo fuzz list` chacun. Chaque partie restaure son dernier
+corpus synthétique, y ajoute les graines versionnées et enregistre le corpus
+enrichi de ses seules cibles sous une nouvelle clé immuable. Le résumé GitHub
 donne le verdict et les compteurs libFuzzer avant et après mutation.
 
 ## Lancer
