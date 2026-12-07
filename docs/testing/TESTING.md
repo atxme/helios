@@ -88,34 +88,52 @@ erreur de conception ; les tests d’invariants restent obligatoires.
 
 ## Séquences aléatoires des slots PSK
 
-Les tests `random_sequences_keep_the_slot_invariants`
-(`crates/heliosd/src/key_negotiation/tests/sequences.rs`) jouent, pour un pair,
+Le test `random_sequences_keep_the_slot_invariants`
+(`crates/heliosd/src/key_negotiation/tests/sequences.rs`) joue, pour un pair,
 des séquences pseudo-aléatoires reproductibles d’opérations sur le slot PSK :
 préparation (`static_psk` ou `ml_kem`, deux connexions, identifiants neufs ou
-rejoués), handshake observé, confirmation, rollback, `release` dans le tunnel,
-récupération (`reclaimable` puis effacement, avec un slot vieilli ou non),
-retrait et réadmission du pair avec balayage des révocations, rejeu,
-pannes du plan de données et préparation interrompue avant ou après son écriture.
+rejoués), handshake observé, confirmation, rollback suivi du repos qu’il arme,
+`release` dans le tunnel, commit en recette (préparation, handshake,
+confirmation, puis `release` pour un `static_psk`), récupération (`reclaimable`
+puis effacement, avec un slot vieilli ou non), retrait et réadmission du pair
+avec balayage des révocations, rejeu, pannes du plan de données et préparation
+interrompue avant ou après son écriture.
 Après chaque opération, les huit invariants suivants sont vérifiés :
 
 1. le plan de données porte le PSK que le slot nomme (candidat, PSK statique,
-   PSK de base ou rien après effacement), et une révocation n’est suivie d’aucune
-   écriture `Some` ;
-2. aucun commit n’est signé si le plan de données ne porte plus le candidat de la transaction ;
+   PSK de base ou rien après effacement), et une révocation n’est suivie
+   d’aucune écriture `Some` ;
+2. aucun commit n’est signé si le plan de données ne porte plus
+   le candidat de la transaction ;
 3. un rollback qui aboutit remet exactement le PSK précédent ;
-4. un PSK `ConfiguredStatic` n’est jamais effacé par `release`, récupération ou échéance ;
+4. un PSK `ConfiguredStatic` n’est jamais effacé par `release`, récupération
+   ou échéance ;
 5. après révocation, aucun PSK n’est reposé tant que le pair n’est pas réadmis ;
-6. un rejeu refusé n’annule jamais la réservation qu’il rejoue ;
+6. un rejeu refusé n’annule jamais la réservation qu’il rejoue, ni
+   l’enregistrement actif de celle-ci ;
 7. au plus une préparation est en cours par pair ;
 8. le plancher de sécurité du pair ne fait que monter.
+
+Une préparation acceptée qui n’est pas encore réglée garde son enregistrement
+actif, ce qui complète l’invariant 6.
 
 Sous panne injectée, les invariants 1 et 3 ne portent que sur les écritures
 acquittées : le produit ne doit alors écrire aucun PSK `Some` que le slot ne nomme pas.
 
-Chaque passe compte les événements (commits, rollbacks effectifs, releases,
-récupérations, révocations, rejeux refusés, préparations interrompues, pannes)
-et, lorsqu’elle tourne sans variable de configuration, vérifie des minimums :
-la couverture ne peut ainsi pas s’éroder en silence.
+Par défaut, la passe joue 64 graines (de 0 à 63) de 24 opérations chacune,
+soit une vingtaine de secondes sur WSL. Trois variables la modifient :
+`HELIOS_SEQUENCE_SEEDS=<n>` (nombre de graines, à partir de 0),
+`HELIOS_SEQUENCE_STEPS=<n>` (opérations par graine) et
+`HELIOS_SEQUENCE_SEED=<n>` (une seule graine, à la longueur donnée).
+
+Chaque passe compte les événements, entre autres les commits, les rollbacks
+effectifs, les releases, les récupérations, les révocations, les rejeux refusés,
+les préparations interrompues et les pannes. Lorsque le nombre de graines et la
+longueur valent leurs défauts, elle vérifie aussi des minimums sur ces compteurs
+et l’absence de refus non classé (`refused.other`) : la couverture ne peut ainsi
+pas s’éroder en silence. Ces minimums s’appliquent dès que la passe a ces
+valeurs, y compris si `HELIOS_SEQUENCE_SEEDS=64` est donné explicitement ; ils
+sont ignorés avec `HELIOS_SEQUENCE_SEED`, qui ne joue qu’une graine.
 
 Lancement par défaut :
 
@@ -135,10 +153,10 @@ Passe longue en local, environ douze minutes pour 2000 graines :
 HELIOS_SEQUENCE_SEEDS=2000 scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
 ```
 
-`HELIOS_SEQUENCE_STEPS=<n>` fixe le nombre d’opérations par graine.
-
-Un échec affiche la graine, le pas, la commande de rejeu, la liste des
-invariants violés et la trace complète des opérations jouées jusqu’à ce pas.
+Un échec affiche la graine, le pas, la ligne de rejeu (avec
+`HELIOS_SEQUENCE_SEED` et `HELIOS_SEQUENCE_STEPS`), la liste des invariants
+violés et la trace complète des opérations jouées jusqu’à ce pas. Chaque ligne
+de résultat y est préfixée par le pas qui l’a produite.
 
 ## Mesure de couverture
 
