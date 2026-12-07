@@ -256,7 +256,11 @@ async fn exercise(data: &[u8]) {
     let wrong_method = selector & 0x80 != 0 && endpoint != Endpoint::Unknown;
     let outside_prefix = selector & 0x40 != 0;
     let one_key = answer & 0x20 != 0;
-    let oversize = answer & 0x40 != 0 && endpoint.is_post() && !wrong_method;
+    // The handler answers 413 to any POST body over the limit, not only to
+    // the oversized ones the selector asks for.
+    let oversize = endpoint.is_post()
+        && !wrong_method
+        && (answer & 0x40 != 0 || body.len() > MAX_INTERNAL_BODY_BYTES);
 
     let answer_refusal = match answer % 8 {
         0 => None,

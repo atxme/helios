@@ -148,6 +148,9 @@ fn check_window(invitation: &EnrollmentInvitation, clocks: [u64; 2]) {
         if now.saturating_add(ENROLLMENT_CLOCK_SKEW_SECS) < not_before {
             assert!(!open, "a clock beyond the skew is closed");
         }
+        if now.saturating_add(ENROLLMENT_CLOCK_SKEW_SECS) >= not_before && now <= not_after {
+            assert!(open, "a clock inside the window is open");
+        }
     }
 }
 
@@ -216,24 +219,32 @@ fn export(text: &str) {
     );
 }
 
-libfuzzer_sys::fuzz_target!(|data: &[u8]| {
-    let Some((&selector, rest)) = data.split_first() else {
-        return;
-    };
-    if rest.len() < HEADER_LEN {
-        return;
+// Both anchors are forced once before the first input, so that a reference
+// which stops verifying fails at start-up instead of disabling the oracle.
+libfuzzer_sys::fuzz_target!(
+    init: {
+        LazyLock::force(&FIXED);
+        LazyLock::force(&REFERENCE);
+    },
+    |data: &[u8]| {
+        let Some((&selector, rest)) = data.split_first() else {
+            return;
+        };
+        if rest.len() < HEADER_LEN {
+            return;
+        }
+        let (header, body) = rest.split_at(HEADER_LEN);
+        let clocks = [
+            u64::from_le_bytes(header[..8].try_into().expect("eight bytes")),
+            u64::from_le_bytes(header[8..].try_into().expect("eight bytes")),
+        ];
+        let Ok(text) = std::str::from_utf8(body) else {
+            return;
+        };
+        match selector % 3 {
+            0 => invitation(text, clocks),
+            1 => request(text),
+            _ => export(text),
+        }
     }
-    let (header, body) = rest.split_at(HEADER_LEN);
-    let clocks = [
-        u64::from_le_bytes(header[..8].try_into().expect("eight bytes")),
-        u64::from_le_bytes(header[8..].try_into().expect("eight bytes")),
-    ];
-    let Ok(text) = std::str::from_utf8(body) else {
-        return;
-    };
-    match selector % 3 {
-        0 => invitation(text, clocks),
-        1 => request(text),
-        _ => export(text),
-    }
-});
+);
