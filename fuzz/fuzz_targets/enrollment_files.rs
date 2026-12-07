@@ -5,18 +5,50 @@ use std::{fmt::Debug, sync::LazyLock};
 use aether::key_negotiation::{
     decode_enrolment_export_file, decode_invitation_file, decode_request_file,
     encode_enrolment_export_file, encode_invitation_file, encode_request_file,
-    EnrollmentInvitation,
+    EnrollmentInvitation, EnrollmentRequest, ENROLLMENT_CLOCK_SKEW_SECS,
 };
 
-/// A signed invitation, selector byte first. The request the target verifies
-/// names another invitation, so a fuzzed request never matches this one by
-/// construction and verification is refused at the binding check.
+/// Seeds are `selector`, then a 16-byte clock header, then the text. The
+/// header is two little-endian `u64` clock readings used by the invitation
+/// checks, so that mutations reach the window edges rather than the JSON.
+const HEADER_LEN: usize = 16;
+const SEED_PREFIX_LEN: usize = 1 + HEADER_LEN;
+
+/// The signed invitation the reference request is bound to.
 const FIXED_INVITATION: &[u8] = include_bytes!("../seeds/enrollment_files/invitation-fixed");
+/// A request bound to `FIXED_INVITATION` that verifies. Any other request
+/// that verifies against it is a finding.
+const REFERENCE_REQUEST: &[u8] = include_bytes!("../seeds/enrollment_files/request-fixed");
 
 static FIXED: LazyLock<EnrollmentInvitation> = LazyLock::new(|| {
-    let text = std::str::from_utf8(&FIXED_INVITATION[1..]).expect("seed is UTF-8");
-    decode_invitation_file(text).expect("the fixed invitation seed decodes")
+    let text = seed_text(FIXED_INVITATION);
+    let invitation = decode_invitation_file(text).expect("the fixed invitation seed decodes");
+    assert!(
+        invitation
+            .verify(
+                &invitation.operator_ca_public_key,
+                invitation.not_before_unix
+            )
+            .is_ok(),
+        "the fixed invitation must verify under the CA it embeds at its opening edge",
+    );
+    invitation
 });
+
+static REFERENCE: LazyLock<EnrollmentRequest> = LazyLock::new(|| {
+    let text = seed_text(REFERENCE_REQUEST);
+    let request = decode_request_file(text).expect("the reference request seed decodes");
+    assert!(
+        request.verify(&FIXED).is_ok(),
+        "the reference request must verify against the fixed invitation",
+    );
+    request
+});
+
+/// The text of a seed: its selector and clock header removed.
+fn seed_text(seed: &[u8]) -> &str {
+    std::str::from_utf8(&seed[SEED_PREFIX_LEN..]).expect("seed text is UTF-8")
+}
 
 const BOM: char = '\u{feff}';
 
@@ -39,16 +71,7 @@ where
     plain
 }
 
-/// Eight-byte little-endian clock readings drawn from the input, plus the
-/// edges of the `u64` range.
-fn instants(body: &[u8]) -> impl Iterator<Item = u64> + '_ {
-    body.chunks_exact(8)
-        .take(4)
-        .map(|chunk| u64::from_le_bytes(chunk.try_into().expect("chunks of eight bytes")))
-        .chain([0, u64::MAX])
-}
-
-fn invitation(text: &str, body: &[u8]) {
+fn invitation(text: &str, clocks: [u64; 2]) {
     let Ok(invitation) = decode_with_and_without_bom(text, decode_invitation_file) else {
         return;
     };
@@ -86,8 +109,56 @@ fn invitation(text: &str, body: &[u8]) {
         "round trip changed the fingerprint"
     );
 
-    for now in instants(body).chain([invitation.not_before_unix, invitation.not_after_unix]) {
-        let _ = invitation.is_open_at(now);
+    check_window(&invitation, clocks);
+    check_pinned_ca(&invitation, clocks[0]);
+}
+
+/// The window rule of §15.2 at its edges, and consistency at other clock
+/// readings. Decoding has validated the lifetime, so the edges are open.
+fn check_window(invitation: &EnrollmentInvitation, clocks: [u64; 2]) {
+    let (not_before, not_after) = (invitation.not_before_unix, invitation.not_after_unix);
+    assert!(
+        invitation.is_open_at(not_before),
+        "the opening edge is open"
+    );
+    assert!(invitation.is_open_at(not_after), "the closing edge is open");
+    if let Some(late) = not_after.checked_add(1) {
+        assert!(
+            !invitation.is_open_at(late),
+            "a clock past the window is closed"
+        );
+    }
+    if let Some(early) = not_before.checked_sub(ENROLLMENT_CLOCK_SKEW_SECS + 1) {
+        assert!(
+            !invitation.is_open_at(early),
+            "a clock beyond the skew is closed"
+        );
+    }
+    if let Some(edge) = not_before.checked_sub(ENROLLMENT_CLOCK_SKEW_SECS) {
+        assert!(
+            invitation.is_open_at(edge),
+            "the skew relaxes the opening edge"
+        );
+    }
+    for now in [clocks[0], clocks[1], 0, u64::MAX] {
+        let open = invitation.is_open_at(now);
+        if open {
+            assert!(now <= not_after, "an open clock is inside the window");
+        }
+        if now.saturating_add(ENROLLMENT_CLOCK_SKEW_SECS) < not_before {
+            assert!(!open, "a clock beyond the skew is closed");
+        }
+    }
+}
+
+/// The pinned CA is the only anchor: an invitation verifies under the key
+/// the client pinned, and only the fixed invitation may verify at all.
+fn check_pinned_ca(invitation: &EnrollmentInvitation, now: u64) {
+    let fixed = LazyLock::force(&FIXED);
+    let own_ca = invitation.verify(&invitation.operator_ca_public_key, now);
+    let pinned = invitation.verify(&fixed.operator_ca_public_key, now);
+    if (own_ca.is_ok() || pinned.is_ok()) && invitation != fixed {
+        panic!("a fuzzed invitation verified under a CA: {invitation:?}");
     }
 }
 
@@ -125,8 +196,8 @@ fn request(text: &str) {
         "round trip changed the fingerprint"
     );
 
-    // A fuzzed request must never verify: a success here is a finding.
-    if request.verify(&FIXED).is_ok() {
+    // Only the reference request may verify. Any other success is a finding.
+    if request.verify(&FIXED).is_ok() && request != *LazyLock::force(&REFERENCE) {
         panic!("a fuzzed enrollment request verified against the fixed invitation: {request:?}");
     }
 }
@@ -146,14 +217,22 @@ fn export(text: &str) {
 }
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
-    let Some((&selector, body)) = data.split_first() else {
+    let Some((&selector, rest)) = data.split_first() else {
         return;
     };
+    if rest.len() < HEADER_LEN {
+        return;
+    }
+    let (header, body) = rest.split_at(HEADER_LEN);
+    let clocks = [
+        u64::from_le_bytes(header[..8].try_into().expect("eight bytes")),
+        u64::from_le_bytes(header[8..].try_into().expect("eight bytes")),
+    ];
     let Ok(text) = std::str::from_utf8(body) else {
         return;
     };
     match selector % 3 {
-        0 => invitation(text, body),
+        0 => invitation(text, clocks),
         1 => request(text),
         _ => export(text),
     }
