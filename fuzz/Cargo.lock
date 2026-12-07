@@ -874,6 +874,8 @@ dependencies = [
  "aether",
  "aether-key-negotiation",
  "aether-vault",
+ "astra-channel",
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "helios-api",

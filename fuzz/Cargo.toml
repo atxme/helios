@@ -17,6 +17,8 @@ libfuzzer-sys = "0.4"
 base64 = "0.22"
 aether-key-negotiation = { path = "../crates/aether-key-negotiation", features = ["fuzzing"] }
 aether-vault = { path = "../crates/aether-vault" }
+astra-channel = { path = "../crates/astra-channel" }
+async-trait = "0.1"
 axum = "0.8"
 helios-api = { path = "../crates/helios-api" }
 helios-firewall = { path = "../crates/helios-firewall" }
@@ -127,6 +129,13 @@ bench = false
 [[bin]]
 name = "vault_container"
 path = "fuzz_targets/vault_container.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "astra_channel"
+path = "fuzz_targets/astra_channel.rs"
 test = false
 doc = false
 bench = false
