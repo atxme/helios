@@ -86,6 +86,60 @@ et suivis dans [SECURITY.md](../security/SECURITY.md), car `--deny warnings` ren
 inexécutable tant que Tauri Linux dépend de GTK3. Les audits ne détectent pas une
 erreur de conception ; les tests d’invariants restent obligatoires.
 
+## Séquences aléatoires des slots PSK
+
+Les tests `random_sequences_keep_the_slot_invariants`
+(`crates/heliosd/src/key_negotiation/tests/sequences.rs`) jouent, pour un pair,
+des séquences pseudo-aléatoires reproductibles d’opérations sur le slot PSK :
+préparation (`static_psk` ou `ml_kem`, deux connexions, identifiants neufs ou
+rejoués), handshake observé, confirmation, rollback, `release` dans le tunnel,
+récupération (`reclaimable` puis effacement, avec un slot vieilli ou non),
+retrait et réadmission du pair avec balayage des révocations, rejeu,
+pannes du plan de données et préparation interrompue avant ou après son écriture.
+Après chaque opération, les huit invariants suivants sont vérifiés :
+
+1. le plan de données porte le PSK que le slot nomme (candidat, PSK statique,
+   PSK de base ou rien après effacement), et une révocation n’est suivie d’aucune
+   écriture `Some` ;
+2. aucun commit n’est signé si le plan de données ne porte plus le candidat de la transaction ;
+3. un rollback qui aboutit remet exactement le PSK précédent ;
+4. un PSK `ConfiguredStatic` n’est jamais effacé par `release`, récupération ou échéance ;
+5. après révocation, aucun PSK n’est reposé tant que le pair n’est pas réadmis ;
+6. un rejeu refusé n’annule jamais la réservation qu’il rejoue ;
+7. au plus une préparation est en cours par pair ;
+8. le plancher de sécurité du pair ne fait que monter.
+
+Sous panne injectée, les invariants 1 et 3 ne portent que sur les écritures
+acquittées : le produit ne doit alors écrire aucun PSK `Some` que le slot ne nomme pas.
+
+Chaque passe compte les événements (commits, rollbacks effectifs, releases,
+récupérations, révocations, rejeux refusés, préparations interrompues, pannes)
+et, lorsqu’elle tourne sans variable de configuration, vérifie des minimums :
+la couverture ne peut ainsi pas s’éroder en silence.
+
+Lancement par défaut :
+
+```sh
+scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
+```
+
+Rejouer une graine précise (la longueur par défaut, ou celle donnée) :
+
+```sh
+HELIOS_SEQUENCE_SEED=<n> scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
+```
+
+Passe longue en local, environ douze minutes pour 2000 graines :
+
+```sh
+HELIOS_SEQUENCE_SEEDS=2000 scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
+```
+
+`HELIOS_SEQUENCE_STEPS=<n>` fixe le nombre d’opérations par graine.
+
+Un échec affiche la graine, le pas, la commande de rejeu, la liste des
+invariants violés et la trace complète des opérations jouées jusqu’à ce pas.
+
 ## Mesure de couverture
 
 La mesure locale complète se lance depuis la racine du dépôt :
