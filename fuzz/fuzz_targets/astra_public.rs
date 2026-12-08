@@ -62,8 +62,9 @@
 //!   rejection), the same request replayed on a second fresh service with the
 //!   identifier replaced by a well-formed unknown identifier gets the same
 //!   status and body. On a bearer route without a valid bearer the comparison
-//!   holds only for a well-formed identifier: a malformed one is answered 403 by
-//!   `path_id` before the bearer is read, a well-formed one 400 by `bearer`.
+//!   holds only for an identifier the route's own parser accepts: a refused one
+//!   is answered 403 by `path_id` before the bearer is read, an accepted one 400
+//!   by `bearer`.
 //!   That format-only difference is documented, not asserted away;
 //! - budget: when the source has spent `SOURCE_BUDGET` requests in the current
 //!   window, every route that charges answers 429 unless its extractor refuses
@@ -83,7 +84,7 @@ use std::{
     sync::LazyLock,
 };
 
-use aether::certificates::encoding::Fingerprint;
+use aether::certificates::encoding::{Fingerprint, Id16};
 use astra::fuzzing::public_router;
 use astra::service::{
     ChallengeResponse, BUDGET_WINDOW_SECS, MAX_PATH_IDENTIFIER_BYTES, SOURCE_BUDGET,
@@ -189,14 +190,6 @@ impl Route {
         }
     }
 
-    /// The length of a well-formed identifier of this route, in lowercase hex digits.
-    fn identifier_len(self) -> usize {
-        match self.identifier_kind() {
-            Some(IdentifierKind::Fingerprint) => 64,
-            _ => 32,
-        }
-    }
-
     fn identifier_kind(self) -> Option<IdentifierKind> {
         match self {
             Self::RotationRead
@@ -292,12 +285,20 @@ const READ_LIMIT: usize = 1 << 20;
 /// in `/dev/shm` when the host has it: every fixture build writes the registry,
 /// and the fsyncs of a disk-backed directory dominate the run.
 static STATE_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
-    let root = if Path::new("/dev/shm").is_dir() {
-        PathBuf::from("/dev/shm")
-    } else {
-        std::env::temp_dir()
+    let name = format!("helios-fuzz-astra-public-{}", std::process::id());
+    let shared = Path::new("/dev/shm").join(&name);
+    // A pre-existing symlink at either candidate could redirect the wipe that
+    // `public_router` performs, so such a path is never used.
+    let is_link = |path: &Path| {
+        std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
     };
-    root.join(format!("helios-fuzz-astra-public-{}", std::process::id()))
+    if Path::new("/dev/shm").is_dir() && !is_link(&shared) {
+        shared
+    } else {
+        let fallback = std::env::temp_dir().join(&name);
+        assert!(!is_link(&fallback), "refusing a symlinked state directory");
+        fallback
+    }
 });
 
 fn window() -> u64 {
@@ -578,14 +579,17 @@ async fn exercise(data: &[u8]) {
     // Only for a response that a handler produced: an extractor rejection
     // happens before the identifier is read, so it proves nothing about it.
     // On bearer routes without a valid bearer the comparison holds for a
-    // well-formed identifier only: a malformed one is refused by `path_id`
+    // identifier the route's parser accepts: a refused one is answered by `path_id`
     // before the bearer is read (signer_request, service.rs:841-842), and that
     // format-only difference is documented in the README row, not asserted.
-    let parses = identifier.len() == route.identifier_len()
-        && std::str::from_utf8(identifier).is_ok_and(|text| {
-            text.bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        });
+    // "Accepted" is decided by the product's own parsers, the ones `path_id`
+    // and `encrypted_vault` call, so the predicate cannot drift from them. An
+    // all-zero operation id is refused by `Id16::new` like a malformed one.
+    let parses = std::str::from_utf8(identifier).is_ok_and(|text| match route.identifier_kind() {
+        Some(IdentifierKind::Operation) => Id16::parse_hex(text).is_ok(),
+        Some(IdentifierKind::Fingerprint) => Fingerprint::parse_hex(text).is_ok(),
+        None => false,
+    });
     let coarse = !budget
         && ordinary
         && !wrong_method
