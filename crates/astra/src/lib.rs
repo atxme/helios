@@ -55,6 +55,8 @@ pub mod audit;
 pub mod chain;
 pub mod distribution;
 pub mod door;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 pub mod gateway;
 pub mod issuer;
 pub mod operations;
