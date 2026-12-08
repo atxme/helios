@@ -1,6 +1,6 @@
 {
   "name": "helios-ui",
-  "version": "6.7.4",
+  "version": "6.7.5",
   "private": true,
   "type": "module",
   "engines": {

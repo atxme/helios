@@ -1,6 +1,6 @@
 [package]
 name = "helios"
-version = "6.7.4"
+version = "6.7.5"
 edition.workspace = true
 authors.workspace = true
 default-run = "helios"
