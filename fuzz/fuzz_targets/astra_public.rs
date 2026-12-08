@@ -44,10 +44,11 @@
 //! their status by `ServiceError::into_response` (`service.rs:114`). An
 //! identifier that is empty and ends the path is a routing miss (404); before
 //! `/authorization`, `/grant` or `/commit` it is a malformed identifier (403).
-//! An identifier longer than
-//! `MAX_PATH_IDENTIFIER_BYTES` is refused as `Protocol` (400) by `path_id`
-//! (684) and by the vault length check (900), before parsing, as
-//! `an_oversized_path_identifier_is_refused_before_it_is_parsed` documents.
+//! An identifier longer than `MAX_PATH_IDENTIFIER_BYTES` is refused as
+//! `Protocol` (400) by `path_id` (684) and by the vault length check (900),
+//! before parsing, as `an_oversized_path_identifier_is_refused_before_it_is_parsed`
+//! documents. With the budget spent (`0x40`), the charge comes first, so the
+//! answer is 429 (`Throttled`) instead, as the budget property below states.
 //!
 //! # Properties
 //!
@@ -87,7 +88,7 @@ use std::{
 use aether::certificates::encoding::{Fingerprint, Id16};
 use astra::fuzzing::public_router;
 use astra::service::{
-    ChallengeResponse, BUDGET_WINDOW_SECS, MAX_PATH_IDENTIFIER_BYTES, SOURCE_BUDGET,
+    ChallengeResponse, ServiceError, BUDGET_WINDOW_SECS, MAX_PATH_IDENTIFIER_BYTES, SOURCE_BUDGET,
 };
 use axum::{
     body::{to_bytes, Body},
@@ -264,19 +265,22 @@ impl Route {
 /// The rejections of axum's `Json` extractor.
 const JSON_REJECTIONS: [u16; 4] = [400, 413, 415, 422];
 
-/// The error body of `ServiceError`, mapped to its status (`service.rs:114`).
-const REFUSALS: [(&str, u16); 7] = [
-    ("malformed request", 400),
-    ("refused", 403),
-    ("too many requests from this source", 429),
-    ("held back by a live operation", 409),
-    ("stale copy, not taken", 412),
-    (
-        "this operation needs the operator approval protocol, whose routes and signing commands are not implemented",
-        501,
-    ),
-    ("internal error", 500),
-];
+/// The status `ServiceError` answers with (`service.rs:114`), for the message
+/// of its error body. The messages come from the product's own type.
+fn refusal_status(message: &str) -> Option<u16> {
+    [
+        (ServiceError::Protocol, 400),
+        (ServiceError::Refused, 403),
+        (ServiceError::Throttled, 429),
+        (ServiceError::HeldBack, 409),
+        (ServiceError::Stale, 412),
+        (ServiceError::OperatorCredentialUnavailable, 501),
+        (ServiceError::Internal, 500),
+    ]
+    .into_iter()
+    .find(|(error, _)| error.to_string() == message)
+    .map(|(_, status)| status)
+}
 
 /// Upper bound on the body the harness reads back.
 const READ_LIMIT: usize = 1 << 20;
@@ -522,18 +526,27 @@ async fn exercise(data: &[u8]) {
         request.uri,
         route.allowed()
     );
+    // Identifier routes list 404 for the empty identifier that ends the path;
+    // any other identifier reaching a 404 would be a routing miss, not a refusal.
+    assert!(
+        route == Route::Unknown || code != 404 || missing,
+        "{route:?} via {method} {} answered 404 to a present identifier",
+        request.uri
+    );
 
     let message = error_message(&response);
     if let Some(message) = &message {
-        let Some((_, expected)) = REFUSALS.iter().find(|(text, _)| text == message) else {
+        let Some(expected) = refusal_status(message) else {
             panic!("{route:?} answered an unknown error body: {message}");
         };
         assert_eq!(
-            code, *expected,
+            code, expected,
             "{route:?} error {message:?} has the wrong status"
         );
     }
-    if oversized && !wrong_method && message.is_some() {
+    // With the budget spent the charge answers first (429), so the identifier
+    // is not parsed and this refusal does not apply.
+    if oversized && !wrong_method && !budget && message.is_some() {
         assert_eq!(
             message.as_deref(),
             Some("malformed request"),

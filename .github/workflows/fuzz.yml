@@ -26,7 +26,7 @@ jobs:
     name: Campagne libFuzzer (partie ${{ matrix.shard }})
     runs-on: ubuntu-24.04
     # Trois parties en parallèle plutôt qu'un job unique : en mode approfondi,
-    # quinze cibles à 300 s ne tiendraient plus avec l'installation et la
+    # les cibles à 300 s ne tiendraient plus avec l'installation et la
     # compilation dans un seul job. Chaque partie prend une cible sur trois de
     # la liste triée de `cargo fuzz list`, si bien qu'une cible ajoutée est
     # répartie sans liste à tenir à la main.
