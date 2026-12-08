@@ -53,8 +53,6 @@ zeroize.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
-# Pilote le routeur public dans les essais de `astra::fuzzing`, sans socket.
-tower = { version = "0.5", features = ["util"] }
 # Le canal privé s'éprouve de bout en bout sur la boucle locale : listener
 # `astra-channel` d'un côté, client `astra::gateway` de l'autre, un vrai
 # handshake mTLS entre les deux.

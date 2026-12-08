@@ -59,11 +59,6 @@ static KEYS: LazyLock<Keys> = LazyLock::new(|| {
     }
 });
 
-/// The WireGuard keys of the two admitted peers, for seeding `status/query`.
-pub fn admitted_peers() -> [WireGuardKey; 2] {
-    PEERS.map(|(_, seed)| peer_key(seed))
-}
-
 /// Builds a fresh public router over a freshly built authority in `state_dir`.
 ///
 /// `state_dir` is deleted and recreated first, so every call starts from an
@@ -195,73 +190,119 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
 
 #[cfg(all(test, feature = "fuzzing"))]
 mod tests {
-    use std::net::{Ipv4Addr, SocketAddr};
+    use std::net::SocketAddr;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use aether::certificates::encoding::{Id16, MlDsa87Signature};
-    use axum::body::{to_bytes, Body};
-    use axum::extract::ConnectInfo;
-    use axum::http::{Request, StatusCode};
-    use tower::ServiceExt as _;
+    use axum::http::StatusCode;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
 
     use super::*;
-    use crate::service::{ChallengeResponse, StatusQuery};
+    use crate::service::{ChallengeResponse, BUDGET_WINDOW_SECS, SOURCE_BUDGET};
 
-    /// An ML-DSA-87 signature (FIPS 204); the query is refused before it is checked.
-    const ML_DSA_87_SIGNATURE_LEN: usize = 4627;
+    const CHALLENGE: &str = "/v1/status/challenge";
 
-    async fn post(router: &Router, uri: &str, body: String) -> (StatusCode, Vec<u8>) {
-        let mut request = Request::builder()
-            .method("POST")
-            .uri(uri)
-            .header("content-type", "application/json")
-            .body(Body::from(body))
-            .expect("request");
-        request
-            .extensions_mut()
-            .insert(ConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 40_000))));
-        let response = router.clone().oneshot(request).await.expect("infallible");
-        let status = response.status();
-        let bytes = to_bytes(response.into_body(), usize::MAX)
+    /// Serves `router` on a loopback listener, as the daemon does, and returns its address.
+    async fn serve(router: Router) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0")
             .await
-            .expect("body");
-        (status, bytes.to_vec())
+            .expect("loopback listener");
+        let address = listener.local_addr().expect("listener address");
+        let app = router.into_make_service_with_connect_info::<SocketAddr>();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        address
     }
 
-    async fn challenge(router: &Router) -> [u8; 32] {
-        let (status, body) = post(router, "/v1/status/challenge", "{}".into()).await;
-        assert_eq!(status, StatusCode::OK);
-        serde_json::from_slice::<ChallengeResponse>(&body)
-            .expect("challenge response")
-            .astra_challenge
+    /// One JSON POST over a fresh loopback connection: the status and the body.
+    async fn post(address: SocketAddr, uri: &str, body: &str) -> (StatusCode, Vec<u8>) {
+        let response = tokio::time::timeout(Duration::from_secs(5), async {
+            let mut stream = TcpStream::connect(address).await.expect("connect");
+            let request = format!(
+                "POST {uri} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+                 Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            stream
+                .write_all(request.as_bytes())
+                .await
+                .expect("write request");
+            let mut response = Vec::new();
+            stream
+                .read_to_end(&mut response)
+                .await
+                .expect("read response");
+            response
+        })
+        .await
+        .expect("HTTP request timed out");
+        let separator = response
+            .windows(4)
+            .position(|part| part == b"\r\n\r\n")
+            .expect("HTTP headers");
+        let head = String::from_utf8_lossy(&response[..separator]);
+        let code: u16 = head
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .expect("status line")
+            .parse()
+            .expect("numeric status");
+        let status = StatusCode::from_u16(code).expect("valid status");
+        (status, response[separator + 4..].to_vec())
+    }
+
+    /// Waits out the rest of the budget window when it is nearly over, so that
+    /// the requests of a test all fall in one window and a refill cannot hide a
+    /// spent budget.
+    async fn room_in_budget_window() {
+        let window_millis = u128::from(BUDGET_WINDOW_SECS) * 1_000;
+        let since_epoch = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after the epoch")
+            .as_millis();
+        let left = window_millis - since_epoch % window_millis;
+        if left < 5_000 {
+            tokio::time::sleep(Duration::from_millis(left as u64)).await;
+        }
     }
 
     #[tokio::test]
     async fn public_router_answers_a_challenge() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let router = public_router(dir.path());
-        challenge(&router).await;
+        let address = serve(public_router(dir.path())).await;
+        let (status, body) = post(address, CHALLENGE, "{}").await;
+        assert_eq!(status, StatusCode::OK);
+        serde_json::from_slice::<ChallengeResponse>(&body).expect("challenge response");
     }
 
     #[tokio::test]
-    async fn two_calls_on_one_directory_are_independent_services() {
+    async fn a_second_service_starts_with_its_own_source_budget() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let first = public_router(dir.path());
-        let issued = challenge(&first).await;
+        room_in_budget_window().await;
 
-        let second = public_router(dir.path());
-        let now = now_unix();
-        let query = StatusQuery {
-            astra_challenge: issued,
-            request_id: Id16::new([7; 16]).expect("request id"),
-            trust_domain_id: TrustDomainId::new([1; 16]).expect("domain"),
-            gateway_wg_public_key: WireGuardKey::from_bytes([1; 32]),
-            client_wg_public_key: admitted_peers()[0],
-            certificate_fingerprint: Fingerprint::of(b"certificate"),
-            certificate: peer(now, "workstation", 2).active_pq_certificate,
-            signature: MlDsa87Signature::new(vec![0; ML_DSA_87_SIGNATURE_LEN]).expect("signature"),
-        };
-        let body = serde_json::to_string(&query).expect("query json");
-        let (status, _) = post(&second, "/v1/status/query", body).await;
-        assert_eq!(status, StatusCode::FORBIDDEN);
+        let first = serve(public_router(dir.path())).await;
+        for _ in 0..SOURCE_BUDGET {
+            let (status, _) = post(first, CHALLENGE, "{}").await;
+            assert_eq!(status, StatusCode::OK, "the budget is spent, not exceeded");
+        }
+        let (status, _) = post(first, CHALLENGE, "{}").await;
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "the first service's budget is spent for this source"
+        );
+
+        // Same directory, same loopback source: only a budget kept per service
+        // lets the second one answer.
+        let second = serve(public_router(dir.path())).await;
+        let (status, body) = post(second, CHALLENGE, "{}").await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "the second service has its own budget"
+        );
+        serde_json::from_slice::<ChallengeResponse>(&body).expect("challenge response");
     }
 }

@@ -257,7 +257,6 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
- "tower",
  "tracing",
  "tracing-subscriber",
  "zeroize",
