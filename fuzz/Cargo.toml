@@ -17,6 +17,7 @@ libfuzzer-sys = "0.4"
 base64 = "0.22"
 aether-key-negotiation = { path = "../crates/aether-key-negotiation", features = ["fuzzing"] }
 aether-vault = { path = "../crates/aether-vault" }
+astra = { path = "../crates/astra", features = ["fuzzing"] }
 astra-channel = { path = "../crates/astra-channel" }
 async-trait = "0.1"
 axum = "0.8"
@@ -136,6 +137,13 @@ bench = false
 [[bin]]
 name = "astra_channel"
 path = "fuzz_targets/astra_channel.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "astra_public"
+path = "fuzz_targets/astra_public.rs"
 test = false
 doc = false
 bench = false
