@@ -26,14 +26,14 @@
 //! | Route | Method | Allowed | Reason |
 //! | --- | --- | --- | --- |
 //! | `/v1/status/challenge` | POST | 200, 429 | `status_challenge` 518; the body is never read |
-//! | `/v1/status/query` | POST | 200, 400, 403, 413, 415, 422, 429 | `status_query` 553: `Json` first; the challenge is unknown, so 403 (`Refused`, 569) |
+//! | `/v1/status/query` | POST | 400, 403, 413, 415, 422, 429 | `status_query` 553: `Json` first; the challenge is unknown, so 403 (`Refused`, 569). A 200 would be an authentication bypass |
 //! | `/v1/campaigns` | POST | 501 | `operator_credential_required` 660, no extractor, no charge: 501 whatever the body |
 //! | `/v1/client-rotation/challenge` | POST | 200, 429 | the same handler as `/v1/status/challenge` |
 //! | `/v1/client-rotation/recovery` | POST | 400, 403, 413, 415, 422, 429 | `open_recovery` 1193: `transcribe_peer` without a gateway channel is `UnknownPeer`, 403 (`renewal/request.rs:38`) |
 //! | `/v1/client-rotation/recovery/{operation}` | GET | 400, 403, 404, 429 | `read_recovery` 1215: unknown id is `Refused` 403 |
-//! | `…/{operation}/authorization` | POST | 400, 403, 404, 413, 415, 422, 429 | `authorize_recovery` 1234: unknown operation, 403 |
-//! | `…/{operation}/grant` | POST | 400, 403, 404, 413, 415, 422, 429 | `grant_recovery` 1259: unknown operation, 403 |
-//! | `…/{operation}/commit` | POST | 400, 403, 404, 413, 415, 422, 429 | `commit_recovery` 1278: unknown operation, 403 |
+//! | `…/{operation}/authorization` | POST | 400, 403, 413, 415, 422, 429 | `authorize_recovery` 1234: unknown operation, 403 |
+//! | `…/{operation}/grant` | POST | 400, 403, 413, 415, 422, 429 | `grant_recovery` 1259: unknown operation, 403 |
+//! | `…/{operation}/commit` | POST | 400, 403, 413, 415, 422, 429 | `commit_recovery` 1278: unknown operation, 403 |
 //! | `/v1/operations/{operation}` | GET | 400, 403, 404, 429 | `signing_operation` 794: `Unknown` is `Refused`, 403 |
 //! | `/v1/signer-requests/{operation}` | GET | 400, 403, 404, 429 | `signer_request` 833: no approval registry in the fixture, 403 |
 //! | `/v1/vaults/{fingerprint}` | GET | 400, 403, 404, 429 | `encrypted_vault` 892: no operation awaits a vault, 403 |
@@ -55,15 +55,16 @@
 //!   set of its route, and an error body maps to its status;
 //! - a wrong method is 405, and an unknown path is 404; an empty identifier is 404;
 //! - `/v1/campaigns` is always 501;
-//! - a `200` of a challenge route reads back as `ChallengeResponse`, and a `200`
-//!   of `status/query` reads back as `AstraCertificateStatus`;
+//! - a `200` of a challenge route reads back as `ChallengeResponse`; a `200` of
+//!   `status/query` is a failure, and a `429` needs a spent budget;
 //! - coarse refusal: for an ordinary identifier (non-empty, UTF-8, at most the
-//!   ceiling), the same request replayed on a second fresh service with the
+//!   ceiling), answered by a handler (a `ServiceError` body, not an extractor
+//!   rejection), the same request replayed on a second fresh service with the
 //!   identifier replaced by a well-formed unknown identifier gets the same
-//!   status and body. For a route that reads `Authorization`, the comparison
-//!   runs only when the bearer is valid: with a missing bearer, a malformed
-//!   identifier is answered 403 by `path_id` while a well-formed one is answered
-//!   400 by `bearer`, so the two are not indistinguishable there;
+//!   status and body. On a bearer route without a valid bearer the comparison
+//!   holds only for a well-formed identifier: a malformed one is answered 403 by
+//!   `path_id` before the bearer is read, a well-formed one 400 by `bearer`.
+//!   That format-only difference is documented, not asserted away;
 //! - budget: when the source has spent `SOURCE_BUDGET` requests in the current
 //!   window, every route that charges answers 429 unless its extractor refuses
 //!   the body first. Routes without an extractor answer 429 exactly. The check
@@ -71,16 +72,18 @@
 //!   request. Charging happens in every handler except `campaigns` (2) and the
 //!   unknown route, so the budget applies to every other route;
 //! - live challenge (`status/query`): the same source obtains a challenge which
-//!   replaces the body's `astra_challenge` field, and the status is still in
-//!   the allowed set (a valid ML-DSA signature cannot be forged by the input).
+//!   replaces the body's `astra_challenge` field. The request then stops at the
+//!   certificate fingerprint check (service.rs:600), because the fixture derives
+//!   the peer fingerprints itself and the input cannot match them, so ML-DSA
+//!   verification is not reached.
 
 use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::LazyLock,
 };
 
-use aether::certificates::{encoding::Fingerprint, status::AstraCertificateStatus};
+use aether::certificates::encoding::Fingerprint;
 use astra::fuzzing::public_router;
 use astra::service::{
     ChallengeResponse, BUDGET_WINDOW_SECS, MAX_PATH_IDENTIFIER_BYTES, SOURCE_BUDGET,
@@ -186,6 +189,14 @@ impl Route {
         }
     }
 
+    /// The length of a well-formed identifier of this route, in lowercase hex digits.
+    fn identifier_len(self) -> usize {
+        match self.identifier_kind() {
+            Some(IdentifierKind::Fingerprint) => 64,
+            _ => 32,
+        }
+    }
+
     fn identifier_kind(self) -> Option<IdentifierKind> {
         match self {
             Self::RotationRead
@@ -239,17 +250,19 @@ impl Route {
     fn allowed(self) -> &'static [u16] {
         match self {
             Self::StatusChallenge | Self::RotationChallenge => &[200, 429],
-            Self::StatusQuery => &[200, 400, 403, 413, 415, 422, 429],
+            // 200 is a failure: no fixture private key is available to the
+            // input, so the status is never signed for it (see `exercise`).
+            Self::StatusQuery => &[400, 403, 413, 415, 422, 429],
             Self::Campaigns => &[501],
             Self::RotationOpen => &[400, 403, 413, 415, 422, 429],
             Self::RotationRead
             | Self::OperationRead
             | Self::SignerRequestRead
             | Self::VaultRead => &[400, 403, 404, 429],
-            Self::RotationAuthorize
-            | Self::RotationGrant
-            | Self::RotationCommit
-            | Self::SignerResultSubmit => &[400, 403, 404, 413, 415, 422, 429],
+            Self::RotationAuthorize | Self::RotationGrant | Self::RotationCommit => {
+                &[400, 403, 413, 415, 422, 429]
+            }
+            Self::SignerResultSubmit => &[400, 403, 404, 413, 415, 422, 429],
             Self::Unknown => &[404],
         }
     }
@@ -275,9 +288,16 @@ const REFUSALS: [(&str, u16); 7] = [
 /// Upper bound on the body the harness reads back.
 const READ_LIMIT: usize = 1 << 20;
 
-/// One scratch directory per process, which `public_router` empties.
+/// One scratch directory per process, which `public_router` empties. It lives
+/// in `/dev/shm` when the host has it: every fixture build writes the registry,
+/// and the fsyncs of a disk-backed directory dominate the run.
 static STATE_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
-    std::env::temp_dir().join(format!("helios-fuzz-astra-public-{}", std::process::id()))
+    let root = if Path::new("/dev/shm").is_dir() {
+        PathBuf::from("/dev/shm")
+    } else {
+        std::env::temp_dir()
+    };
+    root.join(format!("helios-fuzz-astra-public-{}", std::process::id()))
 });
 
 fn window() -> u64 {
@@ -536,27 +556,42 @@ async fn exercise(data: &[u8]) {
         }
     }
 
-    if code == 200 && !budget {
-        match route {
-            Route::StatusChallenge | Route::RotationChallenge => {
-                serde_json::from_slice::<ChallengeResponse>(&response)
-                    .expect("a 200 challenge reads back as ChallengeResponse");
-            }
-            Route::StatusQuery => {
-                serde_json::from_slice::<AstraCertificateStatus>(&response)
-                    .expect("a 200 status reads back as AstraCertificateStatus");
-            }
-            _ => {}
-        }
+    // A 200 of the status query would be a signed status for a forged
+    // proof: that is an authentication bypass, not a reading to validate.
+    assert!(
+        route != Route::StatusQuery || code != 200,
+        "status/query answered 200 to an input: authentication bypass"
+    );
+    // 429 needs a spent budget: one or two requests never reach SOURCE_BUDGET.
+    assert!(
+        code != 429 || budget,
+        "{route:?} answered 429 without a spent budget"
+    );
+    if code == 200 && !budget && matches!(route, Route::StatusChallenge | Route::RotationChallenge)
+    {
+        serde_json::from_slice::<ChallengeResponse>(&response)
+            .expect("a 200 challenge reads back as ChallengeResponse");
     }
 
     // Coarse refusal: the same request on a second fresh service, with a
     // well-formed unknown identifier, answers the same status and body.
+    // Only for a response that a handler produced: an extractor rejection
+    // happens before the identifier is read, so it proves nothing about it.
+    // On bearer routes without a valid bearer the comparison holds for a
+    // well-formed identifier only: a malformed one is refused by `path_id`
+    // before the bearer is read (signer_request, service.rs:841-842), and that
+    // format-only difference is documented in the README row, not asserted.
+    let parses = identifier.len() == route.identifier_len()
+        && std::str::from_utf8(identifier).is_ok_and(|text| {
+            text.bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        });
     let coarse = !budget
         && ordinary
         && !wrong_method
+        && message.is_some()
         && route.identifier_kind().is_some()
-        && (!route.reads_bearer() || bearer_valid);
+        && (!route.reads_bearer() || bearer_valid || parses);
     if coarse {
         let reference = match route.identifier_kind() {
             Some(IdentifierKind::Operation) => REFERENCE_OPERATION.to_owned(),
