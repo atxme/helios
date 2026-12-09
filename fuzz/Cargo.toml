@@ -154,3 +154,10 @@ path = "fuzz_targets/astra_private.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "astra_door"
+path = "fuzz_targets/astra_door.rs"
+test = false
+doc = false
+bench = false
