@@ -1,4 +1,4 @@
-//! The public-origin fixture of the fuzz harnesses.
+//! The fixtures of the fuzz harnesses: the public, private and door routers.
 //!
 //! `fuzz/` drives [`crate::service::router`] with attacker-controlled bytes,
 //! one fresh authority per input. The fields of [`AstraService`] are private to
@@ -15,18 +15,19 @@
 use std::path::Path;
 use std::sync::{Arc, LazyLock, RwLock};
 
-use aether::certificates::approval::AstraIssuancePolicy;
+use aether::certificates::approval::{AstraIssuancePolicy, CredentialRegistry};
 use aether::certificates::capability::CapabilityTokens;
 use aether::certificates::client::ClientCertificateGeneration;
 use aether::certificates::encoding::{
     generate_ml_dsa_87_keypair, Fingerprint, MlDsa87PublicKey, TrustDomainId, WireGuardKey,
 };
 use aether::key_negotiation::{PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION};
-use axum::Router;
+use axum::{Extension, Router};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
-use crate::door::VolumeWrites;
+use crate::door::local;
+use crate::door::{DoorConnector, VolumeWrites};
 use crate::registry::{AstraRegistry, AstraState, ChallengeStore, PeerRecord};
 use crate::service::{self, ApprovalCredentials, AstraService, SourceBudget, MAX_LIVE_CHALLENGES};
 use crate::AuditEvent;
@@ -65,9 +66,30 @@ static KEYS: LazyLock<Keys> = LazyLock::new(|| {
 /// empty directory and two calls on the same path yield independent services.
 /// Pass a dedicated scratch path: anything already inside it is lost.
 pub fn public_router(state_dir: &Path) -> Router {
+    service::router(fresh_service(state_dir))
+}
+
+/// Builds a fresh private router over a freshly built authority in `state_dir`.
+///
+/// The same reset as [`public_router`]: `state_dir` is emptied first.
+pub fn private_router(state_dir: &Path) -> Router {
+    crate::renewal::router::router(fresh_service(state_dir))
+}
+
+/// Builds a fresh door router over a freshly built authority in `state_dir`.
+///
+/// The console connector is layered on as [`crate::door::local::serve`] does
+/// for each connection, with uid `0`. The same reset as [`public_router`]
+/// applies to `state_dir`.
+pub fn door_router(state_dir: &Path) -> Router {
+    local::router(fresh_service(state_dir)).layer(Extension(DoorConnector::Console { uid: 0 }))
+}
+
+/// Empties `state_dir`, recreates it, and builds the authority inside it.
+fn fresh_service(state_dir: &Path) -> Arc<AstraService> {
     let _ = std::fs::remove_dir_all(state_dir);
     std::fs::create_dir_all(state_dir).expect("fixture state directory");
-    service::router(Arc::new(build_service(state_dir, now_unix())))
+    Arc::new(build_service(state_dir, now_unix()))
 }
 
 fn now_unix() -> u64 {
@@ -174,11 +196,17 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
         // neither clonable nor cheap to share, and drawing it is a single
         // random read.
         capabilities: Mutex::new(CapabilityTokens::new().expect("capability key")),
-        approval_credentials: RwLock::new(Arc::new(ApprovalCredentials {
-            ids: Vec::new(),
-            epoch: 1,
-            registry: None,
-        })),
+        // A signed credential document is served, as a real deployment does
+        // (see `daemon.rs`). Without it every token-bound route refuses.
+        approval_credentials: RwLock::new(Arc::new(ApprovalCredentials::from_document(Box::new(
+            CredentialRegistry {
+                trust_domain_id,
+                gateway_wg_public_key,
+                ca_epoch: 1,
+                credential_registry_epoch: 1,
+                bindings: Vec::new(),
+            },
+        )))),
         signing: Mutex::new(crate::signing::SigningOperationStore::new()),
         recoveries: Mutex::new(crate::recovery::RecoveryStore::new()),
         reconciliation: Mutex::new(()),
@@ -197,8 +225,19 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
 
+    use aether::certificates::transport::{
+        OperatorOpenAction, OperatorOpenRequest, OperatorOpened,
+    };
+    use astra_channel::{
+        OperatorIdentity, RelayedOperatorCampaign, RelayedOperatorOpen, OPERATOR_OPEN_ROUTE,
+        OPERATOR_OPERATION_ROUTE, OPERATOR_SIGNER_REQUEST_ROUTE,
+    };
+
     use super::*;
+    use crate::door::local::DOOR_ROUTE;
+    use crate::door::{DoorRequest, OpeningText, VaultBytes};
     use crate::service::{ChallengeResponse, BUDGET_WINDOW_SECS, SOURCE_BUDGET};
+    use crate::signing::SigningOperationView;
 
     const CHALLENGE: &str = "/v1/status/challenge";
 
@@ -217,10 +256,20 @@ mod tests {
 
     /// One JSON POST over a fresh loopback connection: the status and the body.
     async fn post(address: SocketAddr, uri: &str, body: &str) -> (StatusCode, Vec<u8>) {
+        post_with_headers(address, uri, "", body).await
+    }
+
+    /// As [`post`], with `headers` added to the request, each line ending in `\r\n`.
+    async fn post_with_headers(
+        address: SocketAddr,
+        uri: &str,
+        headers: &str,
+        body: &str,
+    ) -> (StatusCode, Vec<u8>) {
         let response = tokio::time::timeout(Duration::from_secs(5), async {
             let mut stream = TcpStream::connect(address).await.expect("connect");
             let request = format!(
-                "POST {uri} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+                "POST {uri} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{headers}\
                  Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
                 body.len()
             );
@@ -304,5 +353,93 @@ mod tests {
             "the second service has its own budget"
         );
         serde_json::from_slice::<ChallengeResponse>(&body).expect("challenge response");
+    }
+
+    /// The opening text of the door's own requests.
+    fn opening_text() -> OpeningText {
+        OpeningText {
+            reason: "quarterly rotation".into(),
+            requested_by: "alice".into(),
+            window_secs: 300,
+        }
+    }
+
+    /// A campaign-scoped relay body for the development loopback administrator.
+    fn relayed_campaign() -> String {
+        serde_json::to_string(&RelayedOperatorCampaign {
+            operator: OperatorIdentity::DevLoopback,
+        })
+        .expect("relayed campaign")
+    }
+
+    #[tokio::test]
+    async fn the_private_router_opens_a_campaign_and_mints_its_tokens() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let address = serve(private_router(dir.path())).await;
+
+        let opening = serde_json::to_string(&RelayedOperatorOpen {
+            operator: OperatorIdentity::DevLoopback,
+            request: OperatorOpenRequest {
+                action: OperatorOpenAction::FleetLeafs,
+                reason: "quarterly rotation".into(),
+                requested_by: "alice".into(),
+                // The wire default of an opening window: five minutes.
+                window_secs: 300,
+            },
+        })
+        .expect("relayed opening");
+        let (status, body) = post(address, OPERATOR_OPEN_ROUTE, &opening).await;
+        assert_eq!(status, StatusCode::OK);
+        let opened: OperatorOpened = serde_json::from_slice(&body).expect("operator opened");
+
+        let operation =
+            OPERATOR_OPERATION_ROUTE.replace("{operation}", &opened.operation_id.to_string());
+        let (status, body) = post(address, &operation, &relayed_campaign()).await;
+        assert_eq!(status, StatusCode::OK);
+        let view: SigningOperationView = serde_json::from_slice(&body).expect("operation view");
+        let token = view.signer_request_token.expect("signer request token");
+
+        let signer_request =
+            OPERATOR_SIGNER_REQUEST_ROUTE.replace("{operation}", &opened.operation_id.to_string());
+        let (status, _) = post_with_headers(
+            address,
+            &signer_request,
+            &format!("Authorization: Bearer {token}\r\n"),
+            &relayed_campaign(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn the_door_router_answers_the_console() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let address = serve(door_router(dir.path())).await;
+
+        let fleet_leafs = serde_json::to_string(&DoorRequest::FleetLeafs {
+            text: opening_text(),
+        })
+        .expect("door request");
+        let (status, _) = post(address, DOOR_ROUTE, &fleet_leafs).await;
+        assert_eq!(status, StatusCode::OK);
+
+        // The console does not copy the vault: the door refuses it as not
+        // allowed here, before anything is written.
+        let vault_copy = serde_json::to_string(&DoorRequest::VaultCopy {
+            vault: VaultBytes::from(b"placeholder encrypted vault".to_vec()),
+            credentials: None,
+            replace_newer: false,
+        })
+        .expect("door request");
+        let (status, _) = post(address, DOOR_ROUTE, &vault_copy).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_private_route_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let address = serve(private_router(dir.path())).await;
+        let (status, _) = post(address, CHALLENGE, "{}").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }
