@@ -23,7 +23,11 @@
 //! - `h0 & 0x10` omits `Content-Type`. `h0 & 0x20` sends the live token of the
 //!   route: the `signer_request_token`, `vault_token` or `signer_result_token`
 //!   of the last successful operation view, on the three routes that read a
-//!   bearer. Without one it falls back to the forged token of `h1 & 0x80`.
+//!   bearer. The token is bound to the identifier it was minted for (the
+//!   operation for the two signer routes, the placeholder vault's fingerprint
+//!   for `vaults`): a request on another identifier still presents it, but it
+//!   is not live, so a `200` panics. Without any minted token `0x20` falls
+//!   back to the forged token of `h1 & 0x80`.
 //!   `h0 & 0x40` takes the live identifier: the `operation_id` of the last
 //!   successful opening (for the routes with an operation identifier, when no
 //!   opening succeeded, the identifier of the entry is used instead), or the
@@ -39,21 +43,26 @@
 //!
 //! Per request, with the status `code` and the body it answered:
 //!
-//! 1. The status is in the set the table of the Review Focus admits for the
-//!   route, given its identifier and its body. Extractor rejections (`Json`,
+//! 1. The status is in the set the product's handlers produce for the route
+//!   (see `allowed`), given its identifier and its body. Extractor rejections (`Json`,
 //!   `Path`) are admitted on the routes whose body is read by a plain `Json`
 //!   extractor (`400`, `413`, `415`, `422`); the routes that read their body
 //!   as a `Result` answer any rejection as `400` (`ServiceError::Protocol`),
 //!   and `vault-copy` keeps `413`. The renewal routes answer a status alone,
 //!   so their `400` and `403` can come from the handler or from an extractor:
-//!   both are admitted. `500` is admitted only where the table admits it:
-//!   on `open` for `gateway_revocation`, `gateway_identity` and `chain_open`,
-//!   on `gateway-identity/publish` and on `chain/next` and `chain/reopen`.
+//!   both are admitted. `500` is admitted only where a handler produces it
+//!   without a gateway channel: on `open` for `gateway_revocation`,
+//!   `gateway_identity` and `chain_open`, on `gateway-identity/publish` and on
+//!   `chain/next` and `chain/reopen`. A `500` anywhere else is a finding:
+//!   `campaign.validate` (`crates/aether/src/certificates/status/campaign.rs:206`)
+//!   fails only on invariants the door builds itself, so that path must not
+//!   answer `500` to an input.
 //!   An unknown path, an empty identifier at the end of the path, is `404`;
 //!   a wrong method on a known route is `405`.
 //! 2. A `200` on `signer-requests`, `vaults` or `signer-results` is a failure
-//!   unless the request carried a live token: a `200` for any other token
-//!   panics with `authentication bypass`. A `200` on `vaults` is the placeholder
+//!   unless the request carried the live token minted for its own identifier:
+//!   a `200` for any other token, or for a token on another identifier, panics
+//!   with `authentication bypass`. A `200` on `vaults` is the placeholder
 //!   vault, as `application/octet-stream`.
 //! 3. A refusal produced by a handler is `{"error": ServiceError::X.to_string()}`
 //!   with the status of `X`; every `403` of an operator route with an
@@ -64,8 +73,10 @@
 //!   own actions, which the tunnel may not ask for.
 //! 5. An unknown path is `404` whatever the method.
 //!
-//! The route table below is the one of the Review Focus. A row contradicted by
-//! the code is reported, not widened.
+//! The admitted statuses are those the product's handlers produce: `operator.rs`
+//! for the operator routes, `renewal/router.rs` for the renewal routes, and
+//! `DoorRefusal::class` (`door/mod.rs`) for the refusals behind them. `allowed`
+//! gives the reference of each route.
 
 use std::{
     path::{Path, PathBuf},
@@ -222,15 +233,21 @@ impl Route {
         )
     }
 
-    /// The live token of the route, from the last successful operation view.
-    fn live_token(self, live: &Live) -> Option<&str> {
+    /// The token minted for the route, from the last successful operation view.
+    fn minted(self, live: &Live) -> Option<&Minted> {
         match self {
-            Self::OperatorSignerRequest => live.signer_request.as_deref(),
-            Self::OperatorVault => live.vault.as_deref(),
-            Self::OperatorSignerResult => live.signer_result.as_deref(),
+            Self::OperatorSignerRequest => live.signer_request.as_ref(),
+            Self::OperatorVault => live.vault.as_ref(),
+            Self::OperatorSignerResult => live.signer_result.as_ref(),
             _ => None,
         }
     }
+}
+
+/// A capability token and the path identifier it was minted for.
+struct Minted {
+    token: String,
+    identifier: String,
 }
 
 /// What the sequence has learned from its earlier answers.
@@ -238,9 +255,12 @@ impl Route {
 struct Live {
     /// The `operation_id` of the last opening answered `200`.
     opened: Option<Id16>,
-    signer_request: Option<String>,
-    vault: Option<String>,
-    signer_result: Option<String>,
+    /// Minted for the operation, so bound to its `operation_id`.
+    signer_request: Option<Minted>,
+    /// Minted for the operation's vault, so bound to the vault's fingerprint.
+    vault: Option<Minted>,
+    /// Minted for the operation, so bound to its `operation_id`.
+    signer_result: Option<Minted>,
 }
 
 /// One request, as its header and body name it.
@@ -291,11 +311,13 @@ fn plan(input: &mut &[u8], last: bool, live: &Live) -> Option<Planned> {
         Some(_) => take_at_most(input, usize::from(h1 & 0x7F)).to_vec(),
     };
 
-    let live_token = (h0 & 0x20 != 0)
-        .then(|| route.live_token(live).map(str::to_owned))
-        .flatten();
-    let (authorization, live_token) = match live_token {
-        Some(token) => (Some(format!("Bearer {token}")), true),
+    let minted = (h0 & 0x20 != 0).then(|| route.minted(live)).flatten();
+    let (authorization, live_token) = match minted {
+        // Presented whatever the identifier; live only on the identifier it was minted for.
+        Some(minted) => (
+            Some(format!("Bearer {}", minted.token)),
+            minted.identifier.as_bytes() == identifier.as_slice(),
+        ),
         None if h1 & 0x80 != 0 => (
             Some(format!("Bearer {}", hex(take_at_most(input, 16)))),
             false,
@@ -324,9 +346,11 @@ fn plan(input: &mut &[u8], last: bool, live: &Live) -> Option<Planned> {
     })
 }
 
-/// The statuses this request may get: the table of the Review Focus, by route.
+/// The statuses this request may get, by route, as the product's handlers produce them.
 ///
-/// Line references in the report are to the handlers of `crates/astra`.
+/// References: `operator.rs` for the operator routes and `renewal/router.rs` for
+/// the renewal routes; the refusal classes are `DoorRefusal::class`
+/// (`door/mod.rs:544-584`).
 fn allowed(planned: &Planned) -> Vec<u16> {
     let route = planned.route;
     if route == Route::Unknown {
@@ -356,8 +380,11 @@ fn allowed(planned: &Planned) -> Vec<u16> {
             with(&[200, 400, 403, 409, 412, 429], &EXTRACTOR)
         }
         // `open` reads its body as a `Result`: every rejection is `Protocol`.
+        // 409 is not a class of `DoorRefusal::class`: `AlreadyOpen` is `Refused`.
+        // 429 is `Store(Full)`, `Throttled`. A `500` is admitted only for the
+        // three gateway openings; anywhere else it is a finding.
         Route::OperatorOpen => {
-            let mut statuses = vec![200, 400, 403, 409, 429];
+            let mut statuses = vec![200, 400, 403, 429];
             if let Ok(relayed) = serde_json::from_slice::<RelayedOperatorOpen>(&planned.body) {
                 if GATEWAY_OPENINGS.contains(&relayed.request.action) {
                     statuses.push(500);
@@ -367,10 +394,14 @@ fn allowed(planned: &Planned) -> Vec<u16> {
         }
         Route::OperatorVaultCopy => vec![200, 400, 403, 409, 412, 413],
         Route::OperatorGatewayPublish => vec![200, 400, 403, 500],
+        // Both open campaigns: `Store(Full)` is `Throttled`, 429 (`door/mod.rs:576`).
         Route::OperatorChainNext | Route::OperatorChainReopen => {
-            with(&[200, 400, 403, 409, 500], &EXTRACTOR)
+            with(&[200, 400, 403, 409, 429, 500], &EXTRACTOR)
         }
-        Route::OperatorChainAbandon => with(&[204, 400, 403, 409], &EXTRACTOR),
+        // Abandon (`operator.rs` chain_abandon): success is 204, every refusal
+        // of `DoorRefusal::class` that the route can meet is `Refused`, 403.
+        // A join failure answers `Internal`, which is a finding, not admitted.
+        Route::OperatorChainAbandon => with(&[204, 403], &EXTRACTOR),
         Route::Unknown => vec![404],
     }
 }
@@ -494,14 +525,16 @@ fn learn(live: &mut Live, planned: &Planned, code: u16, body: &[u8]) {
         Route::OperatorOperation => {
             let view: SigningOperationView = serde_json::from_slice(body)
                 .expect("a 200 operation reads back as SigningOperationView");
+            let operation = view.operation_id.to_string();
             if let Some(token) = view.signer_request_token {
-                live.signer_request = Some(token);
+                live.signer_request = Some(Minted { token, identifier: operation.clone() });
             }
             if let Some(token) = view.vault_token {
-                live.vault = Some(token);
+                let vault = Fingerprint::of(VAULT).to_hex();
+                live.vault = Some(Minted { token, identifier: vault });
             }
             if let Some(token) = view.signer_result_token {
-                live.signer_result = Some(token);
+                live.signer_result = Some(Minted { token, identifier: operation });
             }
         }
         _ => {}
