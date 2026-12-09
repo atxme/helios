@@ -39,12 +39,14 @@ Hors handler, pour toute route : chemin inconnu → `404` (repli, quelle que soi
 | `client-rotation/request`, `client-rotation/operations/{id}`, `trust-update/prepare` | `200`, `400`, `403`, `409`, `412`, `429`, `503` | non |
 | `operator/pending`, `operator/status` | `200` | non |
 | `operator/operations/{id}` | `200`, `403` | non |
-| `operator/signer-requests/{id}`, `operator/vaults/{fp}`, `operator/signer-results/{id}` | `200` (jeton vivant seulement), `400`, `403`, `409`, `412`, `429` | non |
-| `operator/campaigns` (open) | `200`, `400`, `403`, `409`, `429` | si l'action est `gateway_revocation`, `gateway_identity` ou `chain_open` |
+| `operator/signer-requests/{id}`, `operator/vaults/{fp}`, `operator/signer-results/{id}` | `200` (jeton vivant seulement : non modifié, de la portée de la route, émis pour cet identifiant), `400`, `403` (`bearer`, `authenticate`, service.rs:670-785 ; pas de `409`, `412`, `429` produit) | non (`not_written`, service.rs:1011, est une constatation) |
+| `operator/campaigns` (open) | `200`, `400`, `403`, `429` (`AlreadyOpen` est `Refused`, pas de `409` : `door/mod.rs:544-584`) | si l'action est `gateway_revocation`, `gateway_identity` ou `chain_open` |
 | `operator/vault-copy` | `200`, `400`, `403`, `409`, `412`, `413` | non |
 | `operator/gateway-identity/publish` | `200`, `400`, `403` | oui (`PublicationChannelUnavailable`, `door/mod.rs:895`) |
-| `operator/chain/next`, `operator/chain/reopen` | `200`, `400`, `403`, `409` | oui (étape gateway, `door/chain.rs:269`) |
-| `operator/chain/abandon` | `204`, `400`, `403`, `409` | non |
+| `operator/chain/next`, `operator/chain/reopen` | `200`, `400`, `403`, `409`, `429` (`Store(Full)`) | oui (étape gateway, `door/chain.rs:269`) |
+| `operator/chain/abandon` | `204`, `400` (extracteur), `403` | non |
+
+Variantes de jeton, sur les trois routes à jeton : jeton d'une autre portée, jeton modifié d'un octet, jeton forgé, jeton vivant présenté sur un autre identifiant : aucune n'est vivante, et un `200` est un contournement d'authentification.
 
 Tout corps de refus produit par un handler opérateur (hors `409` de plan des routes `chain/*`, qui portent un `OperatorChainRefusal`) est un `ServiceError` : `{"error": <ServiceError::X.to_string()>}` avec le `X` qui correspond au statut (table de `service.rs:114`). Les routes de renouvellement répondent un statut seul (`InternalRefusal`, corps vide).
 

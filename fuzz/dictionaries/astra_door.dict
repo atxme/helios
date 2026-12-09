@@ -1,9 +1,5 @@
-# Tokens for the console door (astra_door): the route, the headers, the JSON field
-# names of DoorRequest and OpeningText, the actions, and the refused body.
-"/door"
-"/door/unknown"
-"Content-Type"
-"application/json"
+# Tokens for the console door (astra_door): the JSON field names of DoorRequest and
+# OpeningText, the actions, and the refused body. Routes and headers are the harness's own.
 "action"
 "fleet_leafs"
 "trust_authorities"

@@ -35,9 +35,9 @@
 //! | `…/{operation}/grant` | POST | 400, 403, 413, 415, 422, 429 | `grant_recovery` 1259: unknown operation, 403 |
 //! | `…/{operation}/commit` | POST | 400, 403, 413, 415, 422, 429 | `commit_recovery` 1278: unknown operation, 403 |
 //! | `/v1/operations/{operation}` | GET | 400, 403, 404, 429 | `signing_operation` 794: `Unknown` is `Refused`, 403 |
-//! | `/v1/signer-requests/{operation}` | GET | 400, 403, 404, 429 | `signer_request` 833: no approval registry in the fixture, 403 |
+//! | `/v1/signer-requests/{operation}` | GET | 400, 403, 404, 429 | `signer_request` 833: the operation is unknown, 403 |
 //! | `/v1/vaults/{fingerprint}` | GET | 400, 403, 404, 429 | `encrypted_vault` 892: no operation awaits a vault, 403 |
-//! | `/v1/signer-results/{operation}` | POST | 400, 403, 404, 413, 415, 422, 429 | `signer_result` 989: no approval registry, 403 |
+//! | `/v1/signer-results/{operation}` | POST | 400, 403, 404, 413, 415, 422, 429 | `signer_result` 989: the operation is unknown, 403 |
 //! | unknown | any | 404 | no route matches |
 //!
 //! The error bodies are `{"error": <Display of ServiceError>}`, mapped to

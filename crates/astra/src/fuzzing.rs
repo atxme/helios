@@ -196,8 +196,8 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
         // neither clonable nor cheap to share, and drawing it is a single
         // random read.
         capabilities: Mutex::new(CapabilityTokens::new().expect("capability key")),
-        // A signed credential document is served, as a real deployment does
-        // (see `daemon.rs`). Without it every token-bound route refuses.
+        // A credential document, with no bindings, is served, as a real deployment
+        // does (see `daemon.rs`). Without it every token-bound route refuses.
         approval_credentials: RwLock::new(Arc::new(ApprovalCredentials::from_document(Box::new(
             CredentialRegistry {
                 trust_domain_id,

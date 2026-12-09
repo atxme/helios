@@ -13,29 +13,36 @@
 //! Byte 0: the number of requests, `1 + (b & 0x03)`.
 //!
 //! Each request starts with four header bytes `h0`..`h3`, then the path
-//! identifier (only for the routes that take one), then, when `h1 & 0x80` is
-//! set and no live token is sent, sixteen bytes that become a forged bearer
-//! token, then the body.
+//! identifier (only for the routes that take one), then the bearer selection
+//! of `h1 & 0x80` (see below), then the body.
 //!
 //! - `h0 & 0x0F` selects the route, in the order of [`ROUTES`]: fifteen routes,
 //!   and `15` for the unknown path `/v1/status/challenge`, which this listener
 //!   does not serve.
-//! - `h0 & 0x10` omits `Content-Type`. `h0 & 0x20` sends the live token of the
-//!   route: the `signer_request_token`, `vault_token` or `signer_result_token`
-//!   of the last successful operation view, on the three routes that read a
-//!   bearer. The token is bound to the identifier it was minted for (the
-//!   operation for the two signer routes, the placeholder vault's fingerprint
-//!   for `vaults`): a request on another identifier still presents it, but it
-//!   is not live, so a `200` panics. Without any minted token `0x20` falls
-//!   back to the forged token of `h1 & 0x80`.
+//! - `h0 & 0x10` omits `Content-Type`. `h0 & 0x20` presents a minted token on
+//!   the three routes that read a bearer: the `signer_request_token`,
+//!   `vault_token` or `signer_result_token` of the last successful operation
+//!   view, whose scope is the route's own. Each token is bound to the identifier
+//!   it was minted for (the operation for the two signer tokens, the
+//!   placeholder vault's fingerprint for the vault token).
 //!   `h0 & 0x40` takes the live identifier: the `operation_id` of the last
 //!   successful opening (for the routes with an operation identifier, when no
 //!   opening succeeded, the identifier of the entry is used instead), or the
 //!   fingerprint of the vault the fixture holds (for `vaults`). A live
 //!   identifier reads no identifier bytes. `h0 & 0x80` sends `GET`.
 //! - `h1 & 0x7F`: the length of the path identifier, in the bytes that follow
-//!   the header, bounded by what is left. `h1 & 0x80`: the forged token, which
-//!   is `Bearer ` followed by the sixteen next bytes in lowercase hexadecimal.
+//!   the header, bounded by what is left.
+//! - `h1 & 0x80` selects the bearer, after the identifier:
+//!   - with a minted token of the route (`h0 & 0x20`), one selector byte `s`:
+//!     `s & 0x01` clear presents a token of another scope, the `s >> 1`-th of
+//!     the minted tokens of the other scopes (or, when there is none, the
+//!     route's own token); `s & 0x01` set presents the route's own token with
+//!     one byte XOR-ed by a non-zero mask, at the offset given by the next byte
+//!     (then the mask byte). The bearer of a mutated token is never live;
+//!   - otherwise, the forged token: `Bearer ` followed by the sixteen next bytes
+//!     in lowercase hexadecimal.
+//!   A minted token that is presented unmodified, on its own scope and its own
+//!   identifier, is the only live one.
 //! - `h2`, `h3`: the body length, little-endian `u16`, bounded by what is left.
 //!   The last request takes all that is left.
 //!
@@ -60,9 +67,10 @@
 //!   An unknown path, an empty identifier at the end of the path, is `404`;
 //!   a wrong method on a known route is `405`.
 //! 2. A `200` on `signer-requests`, `vaults` or `signer-results` is a failure
-//!   unless the request carried the live token minted for its own identifier:
-//!   a `200` for any other token, or for a token on another identifier, panics
-//!   with `authentication bypass`. A `200` on `vaults` is the placeholder
+//!   unless the request carried the live token: unmodified, of the route's own
+//!   scope and minted for this identifier. Any other token (another scope's,
+//!   a mutated one, a forged one, or one on another identifier) panics with
+//!   `authentication bypass`. A `200` on `vaults` is the placeholder
 //!   vault, as `application/octet-stream`.
 //! 3. A refusal produced by a handler is `{"error": ServiceError::X.to_string()}`
 //!   with the status of `X`; every `403` of an operator route with an
@@ -233,20 +241,34 @@ impl Route {
         )
     }
 
-    /// The token minted for the route, from the last successful operation view.
-    fn minted(self, live: &Live) -> Option<&Minted> {
+    /// The scope of the token the route reads, if it reads one.
+    fn scope(self) -> Option<Scope> {
         match self {
-            Self::OperatorSignerRequest => live.signer_request.as_ref(),
-            Self::OperatorVault => live.vault.as_ref(),
-            Self::OperatorSignerResult => live.signer_result.as_ref(),
+            Self::OperatorSignerRequest => Some(Scope::SignerRequest),
+            Self::OperatorVault => Some(Scope::Vault),
+            Self::OperatorSignerResult => Some(Scope::SignerResult),
             _ => None,
         }
     }
+
+    /// The token minted for the route's own scope, from the last successful operation view.
+    fn minted(self, live: &Live) -> Option<&Minted> {
+        live.all().find(|minted| Some(minted.scope) == self.scope())
+    }
 }
 
-/// A capability token and the path identifier it was minted for.
+/// The scope a minted token grants: one per bearer route.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    SignerRequest,
+    Vault,
+    SignerResult,
+}
+
+/// A capability token, its scope, and the path identifier it was minted for.
 struct Minted {
     token: String,
+    scope: Scope,
     identifier: String,
 }
 
@@ -261,6 +283,15 @@ struct Live {
     vault: Option<Minted>,
     /// Minted for the operation, so bound to its `operation_id`.
     signer_result: Option<Minted>,
+}
+
+impl Live {
+    /// Every token minted so far, whatever its scope.
+    fn all(&self) -> impl Iterator<Item = &Minted> {
+        [&self.signer_request, &self.vault, &self.signer_result]
+            .into_iter()
+            .flatten()
+    }
 }
 
 /// One request, as its header and body name it.
@@ -311,18 +342,38 @@ fn plan(input: &mut &[u8], last: bool, live: &Live) -> Option<Planned> {
         Some(_) => take_at_most(input, usize::from(h1 & 0x7F)).to_vec(),
     };
 
-    let minted = (h0 & 0x20 != 0).then(|| route.minted(live)).flatten();
-    let (authorization, live_token) = match minted {
-        // Presented whatever the identifier; live only on the identifier it was minted for.
-        Some(minted) => (
-            Some(format!("Bearer {}", minted.token)),
-            minted.identifier.as_bytes() == identifier.as_slice(),
+    let own = (h0 & 0x20 != 0).then(|| route.minted(live)).flatten();
+    let (authorization, live_token) = match (own, h1 & 0x80 != 0) {
+        // Own scope, unmodified: live only on the identifier it was minted for.
+        (Some(own), false) => (
+            Some(bearer(&own.token)),
+            own.identifier.as_bytes() == identifier.as_slice(),
         ),
-        None if h1 & 0x80 != 0 => (
-            Some(format!("Bearer {}", hex(take_at_most(input, 16)))),
-            false,
-        ),
-        None => (None, false),
+        (Some(own), true) => {
+            let selector = take_at_most(input, 1).first().copied().unwrap_or(0);
+            if selector & 0x01 == 0 {
+                let others: Vec<&Minted> = live
+                    .all()
+                    .filter(|minted| Some(minted.scope) != route.scope())
+                    .collect();
+                match others.get(usize::from(selector >> 1) % others.len().max(1)) {
+                    // Another scope's token: never live on this route.
+                    Some(other) => (Some(bearer(&other.token)), false),
+                    None => (
+                        Some(bearer(&own.token)),
+                        own.identifier.as_bytes() == identifier.as_slice(),
+                    ),
+                }
+            } else {
+                let operands = take_at_most(input, 2);
+                let offset = operands.first().copied().unwrap_or(0);
+                let mask = operands.get(1).copied().unwrap_or(0).max(1);
+                // A mutated token is never live.
+                (Some(bearer(&mutate(&own.token, offset, mask))), false)
+            }
+        }
+        (None, true) => (Some(bearer(&hex(take_at_most(input, 16)))), false),
+        (None, false) => (None, false),
     };
 
     let body = if last {
@@ -367,17 +418,22 @@ fn allowed(planned: &Planned) -> Vec<u16> {
     if route.identifier_kind().is_some() && std::str::from_utf8(&planned.identifier).is_err() {
         return vec![400];
     }
-    let with = |base: &[u16], extra: &[u16]| -> Vec<u16> {
-        base.iter().chain(extra).copied().collect()
-    };
+    let with =
+        |base: &[u16], extra: &[u16]| -> Vec<u16> { base.iter().chain(extra).copied().collect() };
     match route {
         Route::RotationRequest | Route::RotationOperation | Route::TrustUpdatePrepare => {
             with(&RENEWAL, &EXTRACTOR)
         }
         Route::OperatorPending | Route::OperatorStatus => with(&[200], &EXTRACTOR),
         Route::OperatorOperation => with(&[200, 403], &EXTRACTOR),
+        // The three bearer routes produce only `Protocol` (`bearer`, service.rs:670-677,
+        // and the handler's own check in `operator.rs`), `Refused` (`authenticate`,
+        // service.rs:785, and the identifier and lookup refusals of
+        // `operator_signer_request` 849-884, `operator_encrypted_vault` 915-967 and
+        // `operator_signer_result` 1022-1183) and `Internal`, which is excluded:
+        // `not_written` (service.rs:1011) and the task failures are findings.
         Route::OperatorSignerRequest | Route::OperatorVault | Route::OperatorSignerResult => {
-            with(&[200, 400, 403, 409, 412, 429], &EXTRACTOR)
+            with(&[200, 400, 403], &EXTRACTOR)
         }
         // `open` reads its body as a `Result`: every rejection is `Protocol`.
         // 409 is not a class of `DoorRefusal::class`: `AlreadyOpen` is `Refused`.
@@ -408,7 +464,8 @@ fn allowed(planned: &Planned) -> Vec<u16> {
 
 /// The message of a handler error body `{"error": "..."}`, if the body is one.
 fn error_message(body: &[u8]) -> Option<String> {
-    let serde_json::Value::Object(fields) = serde_json::from_slice::<serde_json::Value>(body).ok()?
+    let serde_json::Value::Object(fields) =
+        serde_json::from_slice::<serde_json::Value>(body).ok()?
     else {
         return None;
     };
@@ -424,7 +481,10 @@ fn is_chain_refusal(body: &[u8]) -> bool {
     else {
         return false;
     };
-    fields.len() == 1 && fields.get("message").is_some_and(serde_json::Value::is_string)
+    fields.len() == 1
+        && fields
+            .get("message")
+            .is_some_and(serde_json::Value::is_string)
 }
 
 /// The status `ServiceError` answers with (`service.rs:114`), for the message
@@ -459,7 +519,10 @@ fn check(planned: &Planned, code: u16, content_type: Option<&str>, body: &[u8]) 
         if let Some(message) = error_message(body) {
             let expected = refusal_status(&message)
                 .unwrap_or_else(|| panic!("{route:?} answered an unknown error body: {message}"));
-            assert_eq!(code, expected, "{route:?} error {message:?} has the wrong status");
+            assert_eq!(
+                code, expected,
+                "{route:?} error {message:?} has the wrong status"
+            );
         }
         if code == 403 && route.is_identified_operator() {
             assert_eq!(
@@ -486,7 +549,10 @@ fn check(planned: &Planned, code: u16, content_type: Option<&str>, body: &[u8]) 
             );
         }
         if route == Route::OperatorVault {
-            assert_eq!(body, VAULT, "vaults answered something other than the vault");
+            assert_eq!(
+                body, VAULT,
+                "vaults answered something other than the vault"
+            );
             assert_eq!(
                 content_type,
                 Some("application/octet-stream"),
@@ -505,7 +571,10 @@ fn check(planned: &Planned, code: u16, content_type: Option<&str>, body: &[u8]) 
                 .and_then(|request| request.get("action"))
                 .and_then(serde_json::Value::as_str);
             if let Some(action) = action.filter(|action| CONSOLE_ACTIONS.contains(action)) {
-                assert_ne!(code, 200, "open answered 200 to the console action {action}");
+                assert_ne!(
+                    code, 200,
+                    "open answered 200 to the console action {action}"
+                );
             }
         }
     }
@@ -527,14 +596,25 @@ fn learn(live: &mut Live, planned: &Planned, code: u16, body: &[u8]) {
                 .expect("a 200 operation reads back as SigningOperationView");
             let operation = view.operation_id.to_string();
             if let Some(token) = view.signer_request_token {
-                live.signer_request = Some(Minted { token, identifier: operation.clone() });
+                live.signer_request = Some(Minted {
+                    token,
+                    scope: Scope::SignerRequest,
+                    identifier: operation.clone(),
+                });
             }
             if let Some(token) = view.vault_token {
-                let vault = Fingerprint::of(VAULT).to_hex();
-                live.vault = Some(Minted { token, identifier: vault });
+                live.vault = Some(Minted {
+                    token,
+                    scope: Scope::Vault,
+                    identifier: Fingerprint::of(VAULT).to_hex(),
+                });
             }
             if let Some(token) = view.signer_result_token {
-                live.signer_result = Some(Minted { token, identifier: operation });
+                live.signer_result = Some(Minted {
+                    token,
+                    scope: Scope::SignerResult,
+                    identifier: operation,
+                });
             }
         }
         _ => {}
@@ -578,6 +658,31 @@ fn percent_encode(bytes: &[u8]) -> String {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn bearer(token: &str) -> String {
+    format!("Bearer {token}")
+}
+
+/// `token` with one byte XOR-ed by the non-zero `mask`, at `offset` modulo its length.
+///
+/// A result outside visible ASCII would not be a header value, so it is
+/// replaced by `#` or `%`: still a different byte, still visible.
+fn mutate(token: &str, offset: u8, mask: u8) -> String {
+    let mut bytes = token.as_bytes().to_vec();
+    let index = usize::from(offset) % bytes.len().max(1);
+    if let Some(byte) = bytes.get_mut(index) {
+        let original = *byte;
+        let flipped = original ^ mask;
+        *byte = if (0x21..=0x7E).contains(&flipped) {
+            flipped
+        } else if original == b'#' {
+            b'%'
+        } else {
+            b'#'
+        };
+    }
+    String::from_utf8(bytes).expect("a mutated ASCII token stays ASCII")
 }
 
 /// Sends one planned request to `app`: the status, the content type and the body.

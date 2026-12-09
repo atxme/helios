@@ -1,25 +1,5 @@
-# Tokens for the private Astra listener (astra_private): routes, JSON field names of the
-# relayed bodies, operator actions, bearer, and format values.
-"/internal/v1/client-rotation/request"
-"/internal/v1/client-rotation/operations/"
-"/internal/v1/trust-update/prepare"
-"/internal/v1/operator/pending"
-"/internal/v1/operator/status"
-"/internal/v1/operator/operations/"
-"/internal/v1/operator/signer-requests/"
-"/internal/v1/operator/vaults/"
-"/internal/v1/operator/signer-results/"
-"/internal/v1/operator/campaigns"
-"/internal/v1/operator/vault-copy"
-"/internal/v1/operator/gateway-identity/publish"
-"/internal/v1/operator/chain/next"
-"/internal/v1/operator/chain/reopen"
-"/internal/v1/operator/chain/abandon"
-"/v1/status/challenge"
-"Authorization"
-"Bearer "
-"Content-Type"
-"application/json"
+# Tokens for the private Astra listener (astra_private): JSON field names of the relayed
+# bodies, operator actions and format values. Routes and headers are the harness's own.
 "operator"
 "kind"
 "dev_loopback"
