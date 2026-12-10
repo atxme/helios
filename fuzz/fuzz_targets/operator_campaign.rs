@@ -22,12 +22,12 @@
 //!   the rest]`. A length is bounded by what is left. An empty view is replaced
 //!   by the genuine view, an empty answer by the genuine answer.
 //! - Mode 1, graft: as mode 0, but when the answer reads as a JSON object its
-//!   `signer_request` field is replaced by the genuine signed request, so the
-//!   other fields of the answer (RP ID, origin, registry) are judged past the
-//!   signature check. The campaign is not grafted: `Origin::accept` binds it to
-//!   the view and the signed request before that check, and the fixture's
-//!   campaign is random per process, so a non-empty answer passes only with the
-//!   genuine campaign, which the bytes cannot name.
+//!   `signer_request` and `campaign` fields are replaced by the genuine ones.
+//!   The campaign must be genuine for `Origin::accept` to reach the signature
+//!   check, and its fingerprint is random per process, so the bytes cannot name
+//!   it: the graft is what lets the answer's own fields (RP ID, origin, registry)
+//!   be judged past `Origin::accept` and the signature check. Mode 0 keeps the
+//!   arbitrary campaigns.
 //! - Mode 2, mutation: the genuine view and answer, with one mutation
 //!   `k = payload[0] % 13`, material `payload[1]`, and the vault `payload[2..]`.
 //!   The mutations are listed in [`mutate`]: each one changes a field the
@@ -178,9 +178,10 @@ fn check_vault(r: &CampaignRequest, vault: &[u8]) {
     }
 }
 
-/// Replaces the signed request of an answer by the genuine one, when the answer
-/// reads as a JSON object. Anything else is returned as it was.
-fn graft_signed_request(fixture: &CampaignFixture, answer: &[u8]) -> Vec<u8> {
+/// Replaces the signed request and the campaign of an answer by the genuine
+/// ones, when the answer reads as a JSON object. Anything else is returned as it
+/// was.
+fn graft_genuine_campaign(fixture: &CampaignFixture, answer: &[u8]) -> Vec<u8> {
     let Ok(mut value) = serde_json::from_slice::<Value>(answer) else {
         return answer.to_vec();
     };
@@ -191,6 +192,7 @@ fn graft_signed_request(fixture: &CampaignFixture, answer: &[u8]) -> Vec<u8> {
         "signer_request".to_owned(),
         serde_json::to_value(&fixture.signer_request).expect("the signed request is JSON"),
     );
+    object.insert("campaign".to_owned(), fixture.answer["campaign"].clone());
     serde_json::to_vec(&value).expect("the answer is JSON")
 }
 
@@ -311,7 +313,7 @@ fn exercise(data: &[u8]) {
             let answer = if answer.is_empty() {
                 genuine_answer
             } else if mode == 1 {
-                graft_signed_request(fixture, answer)
+                graft_genuine_campaign(fixture, answer)
             } else {
                 answer.to_vec()
             };
