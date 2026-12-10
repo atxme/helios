@@ -19,6 +19,7 @@ aether-key-negotiation = { path = "../crates/aether-key-negotiation", features =
 aether-vault = { path = "../crates/aether-vault" }
 astra = { path = "../crates/astra", features = ["fuzzing"] }
 astra-channel = { path = "../crates/astra-channel" }
+astra-operator = { path = "../crates/astra-operator", features = ["fuzzing"] }
 async-trait = "0.1"
 axum = "0.8"
 helios-api = { path = "../crates/helios-api" }
@@ -158,6 +159,13 @@ bench = false
 [[bin]]
 name = "astra_door"
 path = "fuzz_targets/astra_door.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "operator_campaign"
+path = "fuzz_targets/operator_campaign.rs"
 test = false
 doc = false
 bench = false
