@@ -1,0 +1,56 @@
+# Tokens for the enrollment file decoders (enrollment_files): the JSON field names of the
+# invitation, request and export envelopes, the format markers they compare against, and the
+# ProtectionMode value they accept. Selector and clock header bytes are the harness's own.
+
+# Envelope of each file (the outer object the decoder reads first)
+"format"
+"invitation"
+"request"
+"export"
+
+# EnrollmentInvitation (.helios-invite), the body of the "invitation" envelope
+"format_version"
+"protocol_version"
+"invitation_id"
+"gateway_wg_public_key"
+"gateway_certificate_fingerprint"
+"server_name"
+"operator_ca_public_key"
+"wireguard_proof_public_key"
+"not_before_unix"
+"not_after_unix"
+"minimum_mode"
+"allow_readmission"
+"operator_signature"
+
+# EnrollmentRequest (.helios-request), the body of the "request" envelope
+"invitation_fingerprint"
+"request_id"
+"timestamp_unix"
+"requested_name"
+"client_wg_public_key"
+"tls_csr"
+"client_ml_dsa_87_public_key"
+"wireguard_proof"
+"client_signature"
+
+# EnrollmentExport (heliosd export-enrolment), the body of the "export" envelope
+"gateway_ca_der"
+"gateway_pq_certificate"
+"pq_certificate_sha256"
+"wireguard_public_key"
+"negotiation_port"
+"gateway_wg_address"
+"peer_public_key"
+"address"
+"address_v6"
+"trust"
+
+# Envelope format markers the decoders compare against
+"helios-enrollment-invitation"
+"helios-enrollment-request"
+"helios-enrolment-export-v1"
+
+# ProtectionMode values (snake_case); minimum_mode accepts only ml_kem
+"ml_kem"
+"static_psk"
