@@ -51,6 +51,8 @@ pub mod campaign;
 pub mod credentials;
 pub mod documents;
 pub mod enrollment;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 pub mod gestures;
 pub mod handoff;
 pub mod operations;
