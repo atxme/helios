@@ -17,3 +17,19 @@
 "webauthn.get"
 "https://astra.helios.test"
 "CHALLENGE"
+# The decimal forms, as the serialized client_data_json (a JSON array of decimal
+# bytes) spells them: the bytes of CHALLENGE, of each quoted JSON member and value,
+# and the punctuation of that array.
+"67,72,65,76,76,69,78,71,69"
+"34,119,101,98,97,117,116,104,110,46,103,101,116,34"
+"34,104,116,116,112,115,58,47,47,97,115,116,114,97,46,104,101,108,105,111,115,46,116,101,115,116,34"
+"34,116,121,112,101,34"
+"34,99,104,97,108,108,101,110,103,101,34"
+"34,111,114,105,103,105,110,34"
+"91,"
+"93,"
+"123,"
+"125,"
+"34,"
+"58,"
+"44,"

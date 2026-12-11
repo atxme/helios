@@ -17,8 +17,8 @@
 //!   and checked by `verify_authority`.
 //! - Mode 1, grafted approval (Astra): the payload is decoded as a
 //!   `CampaignApproval`. Its `campaign_id` and `campaign_fingerprint` become
-//!   those of the authority campaign, which is built per process, so no seed can
-//!   name them. Each approval whose `credential_id` is one of the fixture keys
+//!   those of the authority campaign: the identifier is fixed, `[9; 16]`, and only
+//!   the fingerprint is per process, so no seed can name it. Each approval whose `credential_id` is one of the fixture keys
 //!   receives an assertion signed by that key over its own `clientDataJSON`,
 //!   where every occurrence of the bytes `CHALLENGE` is first replaced by the
 //!   base64url, without padding, of the authority campaign's fingerprint. Its
@@ -350,7 +350,7 @@ fn mode_evidence(fixture: &ApprovalFixture, charge: &[u8], now: u64) {
     }
 
     let accepted = fixture.verify_client(&evidence, now).is_ok();
-    let expected = k == 0 && now < fixture.authority_campaign.expires_at;
+    let expected = k == 0 && now < fixture.client_campaign.expires_at;
     if expected {
         assert!(accepted, "genuine evidence refused");
     } else {
