@@ -21,13 +21,22 @@
 use anyhow::{bail, Context, Result};
 use zeroize::Zeroizing;
 
-use aether::certificates::encoding::Id16;
-use aether::certificates::status::{AstraRotationCampaign, AstraSignerRequest};
+use aether::certificates::approval::{AstraCampaignApprovalEvidence, CredentialRegistry};
+use aether::certificates::encoding::{Fingerprint, Id16, MlDsa87PublicKey, WireGuardKey};
+use aether::certificates::status::{
+    AstraRotationCampaign, AstraSignerRequest, CampaignApproval, CampaignScope, CampaignTarget,
+    CertificateKind, CredentialAssertion,
+};
 use aether::certificates::transport::{SigningOperationState, SigningOperationView};
+use aether::certificates::webauthn::WebAuthnAssertion;
+use aether::certificates::CertificateError;
+use aether_fido::DomainIdentity;
 
+use crate::authenticator::Authenticator;
 use crate::handoff::{self, DomainHandoff};
 use crate::operations::fixtures::{self, Domain};
 use crate::origin::{CampaignRequest, Origin, SignerRequestAnswer, MAX_ANSWER_BYTES};
+use crate::signing;
 use crate::store;
 use crate::vault::AuthorityVault;
 
@@ -97,6 +106,193 @@ pub fn campaign_fixture() -> CampaignFixture {
         answer,
         vault_bytes: b"vault".to_vec(),
         now: fixtures::NOW,
+    }
+}
+
+/// The relying party the approval fixture's campaigns are approved for.
+pub const FIXTURE_RP_ID: &str = fixtures::RP_ID;
+/// The origin the approval fixture's clientDataJSON names, under [`FIXTURE_RP_ID`].
+pub const FIXTURE_ORIGIN: &str = fixtures::ORIGIN;
+/// The generation the client leaf of the approval fixture is active at.
+pub const CLIENT_GENERATION: u64 = 3;
+
+/// The WireGuard identity of the client leaf the approval fixture rotates.
+pub fn client_key() -> WireGuardKey {
+    WireGuardKey::from_bytes([0x22; 32])
+}
+
+/// The active TLS fingerprint of the client leaf the approval fixture rotates.
+pub fn client_tls_fingerprint() -> Fingerprint {
+    Fingerprint::of(b"client-tls")
+}
+
+/// The active PQ fingerprint of the client leaf the approval fixture rotates.
+pub fn client_pq_fingerprint() -> Fingerprint {
+    Fingerprint::of(b"client-pq")
+}
+
+/// The genuine approvals of two campaigns, and what they are checked against.
+///
+/// The authority campaign is approved by two keys, as `TrustAuthorities`
+/// requires; the client campaign by one, as `FleetLeafs` does. Both are
+/// approved by the production ceremony, and the client evidence is the one an
+/// Astra consumer would receive.
+pub struct ApprovalFixture {
+    pub registry: CredentialRegistry,
+    pub ca_pq: MlDsa87PublicKey,
+    pub identity: DomainIdentity,
+    pub authority_campaign: AstraRotationCampaign,
+    pub authority_approval: CampaignApproval,
+    pub client_campaign: AstraRotationCampaign,
+    pub client_evidence: AstraCampaignApprovalEvidence,
+    /// `fixtures::NOW`, the instant both approvals were made.
+    pub now: u64,
+    /// Holds the three simulated keys, and the directory they were enrolled in.
+    domain: Domain,
+}
+
+/// Builds the genuine approvals once, from the domain the ceremonies' tests use.
+pub fn approval_fixture() -> ApprovalFixture {
+    let domain = fixtures::domain();
+    let relay = domain.relay();
+    let identity = handoff::identity_of(&relay).expect("identity");
+    let ca_pq = MlDsa87PublicKey::parse(relay.ca_pq_public_key.trim()).expect("CA-PQ");
+    let registry = domain.registry();
+    let now = fixtures::NOW;
+    let keys = &domain.keys;
+
+    let authority_campaign = domain.authority_campaign(fixtures::EXPIRES);
+    let authority_approval = signing::approve_campaign(
+        &[&keys[0], &keys[1]],
+        &authority_campaign,
+        &registry,
+        &identity,
+        &ca_pq,
+        FIXTURE_RP_ID,
+        FIXTURE_ORIGIN,
+        &["", ""],
+        now,
+    )
+    .expect("the authority campaign is approved");
+
+    let client_campaign = domain.campaign(
+        CampaignScope::FleetLeafs,
+        vec![CampaignTarget {
+            certificate_kind: CertificateKind::ClientTls,
+            identity_key: client_key(),
+            epoch: 1,
+            generation: CLIENT_GENERATION,
+            active_tls_certificate_fingerprint: client_tls_fingerprint(),
+            active_pq_certificate_fingerprint: client_pq_fingerprint(),
+        }],
+        fixtures::EXPIRES,
+    );
+    let client_approval = signing::approve_campaign(
+        &[&keys[0]],
+        &client_campaign,
+        &registry,
+        &identity,
+        &ca_pq,
+        FIXTURE_RP_ID,
+        FIXTURE_ORIGIN,
+        &[""],
+        now,
+    )
+    .expect("the client campaign is approved");
+    let client_evidence = AstraCampaignApprovalEvidence {
+        campaign: client_campaign.clone(),
+        approval: client_approval,
+        credential_registry: registry.clone(),
+        webauthn_origin: FIXTURE_ORIGIN.into(),
+    };
+
+    ApprovalFixture {
+        registry,
+        ca_pq,
+        identity,
+        authority_campaign,
+        authority_approval,
+        client_campaign,
+        client_evidence,
+        now,
+        domain,
+    }
+}
+
+impl ApprovalFixture {
+    /// The credential identifier of the simulated key at `key` (0..3).
+    pub fn credential_id(&self, key: usize) -> Vec<u8> {
+        self.domain.keys[key].credential_id()
+    }
+
+    /// The assertion the simulated key at `key` signs over `client_data_json`.
+    pub fn assertion(&self, key: usize, client_data_json: &[u8]) -> WebAuthnAssertion {
+        let own = self.credential_id(key);
+        self.domain.keys[key]
+            .approve(FIXTURE_RP_ID, &[own], client_data_json, "")
+            .expect("the key signs")
+            .assertion
+    }
+
+    /// The clientDataJSON the production ceremony composes for `challenge`.
+    pub fn client_data_json(&self, challenge: &Fingerprint) -> Vec<u8> {
+        aether_fido::fuzzing::client_data_json(challenge, FIXTURE_ORIGIN)
+    }
+
+    /// One credential's answer to `challenge`: its registry row, and its assertion.
+    pub fn credential_assertion(&self, key: usize, challenge: &Fingerprint) -> CredentialAssertion {
+        let credential_id = self.credential_id(key);
+        let binding = self
+            .registry
+            .bindings
+            .iter()
+            .find(|binding| binding.credential_id == credential_id)
+            .expect("the key holds a registry row");
+        let client_data = self.client_data_json(challenge);
+        let assertion = self.assertion(key, &client_data);
+        CredentialAssertion {
+            credential_id,
+            credential_fingerprint: binding.fingerprint(),
+            assertion_fingerprint: assertion.fingerprint(),
+            assertion,
+        }
+    }
+
+    /// The consumer-side check of an authority approval, as Astra runs it.
+    pub fn verify_authority(
+        &self,
+        approval: &CampaignApproval,
+        now: u64,
+    ) -> Result<(), CertificateError> {
+        approval.verify(
+            &self.authority_campaign,
+            &self.registry,
+            FIXTURE_RP_ID,
+            FIXTURE_ORIGIN,
+            now,
+        )
+    }
+
+    /// The consumer-side check of a client evidence, as an Astra consumer runs it.
+    pub fn verify_client(
+        &self,
+        evidence: &AstraCampaignApprovalEvidence,
+        now: u64,
+    ) -> Result<(), CertificateError> {
+        evidence.verify(
+            &self.ca_pq,
+            &fixtures::trust_domain(),
+            &fixtures::gateway_key(),
+            &client_key(),
+            CLIENT_GENERATION,
+            &client_tls_fingerprint(),
+            &client_pq_fingerprint(),
+            FIXTURE_RP_ID,
+            &self.authority_campaign.policy_fingerprint,
+            self.identity.ca_epoch,
+            self.registry.credential_registry_epoch,
+            now,
+        )
     }
 }
 
@@ -197,5 +393,70 @@ mod tests {
 
         let ceiling_answer = padded(&answer, MAX_ANSWER_BYTES);
         assert!(accept_campaign(&f, &view, &ceiling_answer, f.now).is_ok());
+    }
+
+    /// An approval of the authority campaign, over the given assertions.
+    fn approval_of(f: &ApprovalFixture, approvals: Vec<CredentialAssertion>) -> CampaignApproval {
+        CampaignApproval {
+            campaign_id: f.authority_campaign.campaign_id,
+            campaign_fingerprint: f.authority_campaign.fingerprint(),
+            required_credentials: f.authority_campaign.required_credentials,
+            approved_at: f.now,
+            approvals,
+        }
+    }
+
+    #[test]
+    fn the_genuine_authority_approval_is_accepted() {
+        let f = approval_fixture();
+        assert!(f.verify_authority(&f.authority_approval, f.now).is_ok());
+        assert!(f
+            .verify_authority(&f.authority_approval, fixtures::EXPIRES)
+            .is_err());
+    }
+
+    #[test]
+    fn the_genuine_client_evidence_is_accepted() {
+        let f = approval_fixture();
+        assert!(f.verify_client(&f.client_evidence, f.now).is_ok());
+        assert!(f
+            .verify_client(&f.client_evidence, fixtures::EXPIRES)
+            .is_err());
+    }
+
+    #[test]
+    fn another_pair_of_active_credentials_is_accepted() {
+        let f = approval_fixture();
+        let challenge = f.authority_campaign.fingerprint();
+        let approval = approval_of(
+            &f,
+            vec![
+                f.credential_assertion(1, &challenge),
+                f.credential_assertion(2, &challenge),
+            ],
+        );
+        assert!(f.verify_authority(&approval, f.now).is_ok());
+    }
+
+    #[test]
+    fn the_same_credential_twice_is_refused() {
+        let f = approval_fixture();
+        let challenge = f.authority_campaign.fingerprint();
+        let approval = approval_of(
+            &f,
+            vec![
+                f.credential_assertion(0, &challenge),
+                f.credential_assertion(0, &challenge),
+            ],
+        );
+        assert!(f.verify_authority(&approval, f.now).is_err());
+    }
+
+    #[test]
+    fn a_tampered_registry_row_is_refused_by_the_consumer() {
+        let f = approval_fixture();
+        let mut evidence = f.client_evidence.clone();
+        evidence.credential_registry.bindings[1].credential_epoch += 1;
+        assert!(f.verify_client(&evidence, f.now).is_err());
     }
 }
