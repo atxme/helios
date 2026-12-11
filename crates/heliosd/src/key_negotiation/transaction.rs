@@ -1019,6 +1019,14 @@ impl GatewayHandler {
     ) -> Vec<(String, u64, ReclaimReason)> {
         let now = std::time::Instant::now();
         let wall = std::time::SystemTime::now();
+        // Indexed once, before the lock every negotiation also takes: a search
+        // per committed slot Base64-encoded every observed key at each
+        // comparison, while holding it. The first entry for a key wins, as the
+        // linear search did.
+        let mut observed_by_key = std::collections::HashMap::with_capacity(observed.len());
+        for peer in observed {
+            observed_by_key.entry(peer.public_key_b64()).or_insert(peer);
+        }
         let mut state = self.transactions.lock().await;
         state
             .slots
@@ -1039,9 +1047,7 @@ impl GatewayHandler {
                 // A peer the data plane has never reported is not stale — it
                 // is one the snapshot has not caught up with, typically right
                 // after the commit. Only an observed, aged handshake counts.
-                let peer = observed
-                    .iter()
-                    .find(|peer| peer.public_key_b64() == installed.public_key)?;
+                let peer = observed_by_key.get(&installed.public_key)?;
                 if let Some(reason) =
                     installed.charge_transfer(peer.rx_bytes.saturating_add(peer.tx_bytes))
                 {
