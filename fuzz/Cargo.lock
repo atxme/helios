@@ -1030,6 +1030,7 @@ name = "helios-fuzz"
 version = "0.0.0"
 dependencies = [
  "aether",
+ "aether-fido",
  "aether-key-negotiation",
  "aether-vault",
  "astra",

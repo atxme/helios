@@ -15,6 +15,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 base64 = "0.22"
+aether-fido = { path = "../crates/aether-fido", features = ["fuzzing"] }
 aether-key-negotiation = { path = "../crates/aether-key-negotiation", features = ["fuzzing"] }
 aether-vault = { path = "../crates/aether-vault" }
 astra = { path = "../crates/astra", features = ["fuzzing"] }
@@ -166,6 +167,13 @@ bench = false
 [[bin]]
 name = "operator_campaign"
 path = "fuzz_targets/operator_campaign.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_key"
+path = "fuzz_targets/security_key.rs"
 test = false
 doc = false
 bench = false

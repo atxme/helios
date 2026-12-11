@@ -1,0 +1,18 @@
+# Tokens for the security key target (security_key): the CBOR headers of the COSE keys a key
+# attests (an ES256 P-256 key and an Ed25519 key, in canonical CTAP2 order), the extension name
+# the enrolment carries, and the client data members and values that approve or refuse an
+# assertion, as production composes them. No key material: the headers are the only bytes.
+"\xa5\x01\x02\x03\x26"
+"\xa4\x01\x01\x03\x27"
+"\x20\x01"
+"\x20\x06"
+"\x21\x58\x20"
+"\x22\x58\x20"
+"hmac-secret"
+"webauthn.get"
+"webauthn.create"
+"type"
+"challenge"
+"origin"
+"crossOrigin"
+"https://astra.helios.test"
