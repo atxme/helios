@@ -14,8 +14,11 @@ pub(super) fn spawn_telemetry_loop(
     throughput: Arc<RwLock<ThroughputHistory>>,
 ) {
     tokio::spawn(async move {
-        let mut prev: Option<Sample> = None;
+        let mut prev: Option<(Sample, Instant)> = None;
         let mut ticker = time::interval(Duration::from_secs(1));
+        // A late tick is not followed by a burst of catch-up ticks: those
+        // would read near-empty deltas and publish them as rates.
+        ticker.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
             let Ok(content) = tokio::fs::read_to_string("/proc/net/dev").await else {
@@ -24,13 +27,19 @@ pub(super) fn spawn_telemetry_loop(
             let Some(cur) = parse_proc_net_dev(&content, &iface) else {
                 continue;
             };
-            if let Some(event) = telemetry_event(&iface, prev, cur) {
+            let now = Instant::now();
+            if let Some(event) = telemetry_event(&iface, prev, cur, now) {
                 let _ = event_tx.send(event);
             }
             // Short critical section: `record` is synchronous, and the guard
             // is dropped before the next tick.
-            record_throughput(&mut *throughput.write().await, prev, cur, unix_now());
-            prev = Some(cur);
+            record_throughput(
+                &mut *throughput.write().await,
+                prev.map(|(sample, _)| sample),
+                cur,
+                unix_now(),
+            );
+            prev = Some((cur, now));
         }
     });
 }
@@ -44,15 +53,29 @@ fn byte_deltas(previous: Sample, current: Sample) -> (u64, u64) {
     )
 }
 
-fn telemetry_event(iface: &str, previous: Option<Sample>, current: Sample) -> Option<HeliosEvent> {
-    let previous = previous?;
+/// Rates over the interval actually elapsed between two samples. The ticker
+/// asks for one second, but a busy runtime or a slow `/proc` read stretches
+/// it: dividing by a nominal second would overstate the rate by as much.
+fn telemetry_event(
+    iface: &str,
+    previous: Option<(Sample, Instant)>,
+    current: Sample,
+    now: Instant,
+) -> Option<HeliosEvent> {
+    let (previous, at) = previous?;
+    let micros = now.checked_duration_since(at)?.as_micros();
+    if micros == 0 {
+        return None;
+    }
+    let per_second =
+        |count: u64| u64::try_from(u128::from(count) * 1_000_000 / micros).unwrap_or(u64::MAX);
     let (rx_bytes, tx_bytes) = byte_deltas(previous, current);
     Some(HeliosEvent::Telemetry {
         iface: iface.to_owned(),
-        rx_bps: rx_bytes * 8,
-        tx_bps: tx_bytes * 8,
-        rx_pps: current.2.saturating_sub(previous.2),
-        tx_pps: current.3.saturating_sub(previous.3),
+        rx_bps: per_second(rx_bytes.saturating_mul(8)),
+        tx_bps: per_second(tx_bytes.saturating_mul(8)),
+        rx_pps: per_second(current.2.saturating_sub(previous.2)),
+        tx_pps: per_second(current.3.saturating_sub(previous.3)),
     })
 }
 
@@ -84,13 +107,20 @@ mod tests {
 
     #[test]
     fn first_sample_does_not_report_a_rate() {
-        assert!(telemetry_event("eth0", None, (100, 200, 3, 4)).is_none());
+        assert!(telemetry_event("eth0", None, (100, 200, 3, 4), Instant::now()).is_none());
+    }
+
+    /// The previous sample, taken `elapsed` before `now`.
+    fn sampled(sample: Sample, elapsed: Duration) -> (Option<(Sample, Instant)>, Instant) {
+        let at = Instant::now();
+        (Some((sample, at)), at + elapsed)
     }
 
     #[test]
     fn telemetry_reports_byte_deltas_as_bits_per_second_and_packet_deltas() {
+        let (previous, now) = sampled((100, 200, 3, 4), Duration::from_secs(1));
         assert!(matches!(
-            telemetry_event("eth0", Some((100, 200, 3, 4)), (110, 220, 8, 10)),
+            telemetry_event("eth0", previous, (110, 220, 8, 10), now),
             Some(HeliosEvent::Telemetry {
                 iface,
                 rx_bps: 80,
@@ -99,6 +129,39 @@ mod tests {
                 tx_pps: 6,
             }) if iface == "eth0"
         ));
+    }
+
+    /// A tick that came 2 s after the previous one carries two seconds of
+    /// traffic: read as one second, it would double the rate.
+    #[test]
+    fn rates_are_divided_by_the_interval_actually_elapsed() {
+        let (previous, now) = sampled((0, 0, 0, 0), Duration::from_secs(2));
+        assert!(matches!(
+            telemetry_event("eth0", previous, (1_000, 500, 40, 20), now),
+            Some(HeliosEvent::Telemetry {
+                rx_bps: 4_000,
+                tx_bps: 2_000,
+                rx_pps: 20,
+                tx_pps: 10,
+                ..
+            })
+        ));
+
+        let (previous, now) = sampled((0, 0, 0, 0), Duration::from_millis(500));
+        assert!(matches!(
+            telemetry_event("eth0", previous, (1_000, 0, 10, 0), now),
+            Some(HeliosEvent::Telemetry {
+                rx_bps: 16_000,
+                rx_pps: 20,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn samples_taken_at_the_same_instant_report_no_rate() {
+        let (previous, now) = sampled((0, 0, 0, 0), Duration::ZERO);
+        assert!(telemetry_event("eth0", previous, (1_000, 0, 10, 0), now).is_none());
     }
 
     #[test]
@@ -133,8 +196,9 @@ mod tests {
 
     #[test]
     fn counter_resets_saturate_instead_of_wrapping_rates() {
+        let (previous, now) = sampled((100, 200, 3, 4), Duration::from_secs(1));
         assert!(matches!(
-            telemetry_event("eth0", Some((100, 200, 3, 4)), (50, 100, 1, 2)),
+            telemetry_event("eth0", previous, (50, 100, 1, 2), now),
             Some(HeliosEvent::Telemetry {
                 rx_bps: 0,
                 tx_bps: 0,
