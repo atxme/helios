@@ -25,8 +25,8 @@
 //!   `signer_request` and `campaign` fields are replaced by the genuine ones.
 //!   The campaign must be genuine for `Origin::accept` to reach the signature
 //!   check, and its fingerprint is random per process, so the bytes cannot name
-//!   it: the graft is what lets the answer's own fields (RP ID, origin, registry)
-//!   be judged past `Origin::accept` and the signature check. Mode 0 keeps the
+//!   it: the graft carries the answer's own fields (RP ID, origin, registry) past
+//!   `Origin::accept` and the signature check, to the RP ID comparison. Mode 0 keeps the
 //!   arbitrary campaigns.
 //! - Mode 2, mutation: the genuine view and answer, with one mutation
 //!   `k = payload[0] % 13`, material `payload[1]`, and the vault `payload[2..]`.
@@ -245,8 +245,10 @@ fn mutate(fixture: &CampaignFixture, k: u8, material: u8) -> (Value, Value) {
                     campaign["expires_at"] = json!(value.wrapping_add(offset));
                 }
                 5 => {
+                    // A `u8`: the shift wraps within it, so the field still
+                    // decodes and the fingerprint is what refuses it.
                     let value = campaign["required_credentials"].as_u64().unwrap_or_default();
-                    campaign["required_credentials"] = json!(value.wrapping_add(offset));
+                    campaign["required_credentials"] = json!((value + offset) % 256);
                 }
                 _ => {
                     let value = campaign["format_version"].as_u64().unwrap_or_default();
