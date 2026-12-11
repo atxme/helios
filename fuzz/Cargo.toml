@@ -184,3 +184,9 @@ path = "fuzz_targets/campaign_approval.rs"
 test = false
 doc = false
 bench = false
+
+# ML-DSA-87 verification dominates the targets that check a CA-PQ or service
+# signature; optimizing that one crate keeps every check while letting the
+# fuzzer spend its time on the inputs.
+[profile.dev.package.fips204]
+opt-level = 3
