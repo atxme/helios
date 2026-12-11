@@ -890,6 +890,12 @@ en régime exclue ; au-delà, l'un des deux mesure autre chose. Sur veth, les
 deux sont limités par le CPU : ce débit dit si la **mesure** est juste, pas
 ce que porte un lien réel.
 
+Les tests de sockets en boucle locale vérifient séparément le protocole v3,
+le pacing, la perte et la répétition des trames de fin, la déduplication,
+l’admission et l’arrêt du service. La [spécification Speedtest](../specification/SPEEDTEST.md)
+décrit les résultats partiels et la comparaison avant/après. Le Speedtest
+local ne passe pas par le relais FORWARD/NAT44 vers l’hôte « Internet ».
+
 Le pair est **déclaré dans `network.toml`**, pas admis par l'API : l'admission
 exige les certificats de négociation, dont la moitié gateway est scellée dans
 un TPM que le banc n'a pas. Le banc éprouve donc le plan de données, **pas**

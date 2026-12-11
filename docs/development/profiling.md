@@ -103,7 +103,9 @@ transfert). Une moyenne seule masque les pointes et les ralentissements.
 
 La latence de `/api/status` est une mesure de bout en bout de cette route. Elle
 ne donne pas une distribution par endpoint ni une latence interne du serveur.
-Le speedtest mesure le débit du tunnel, pas la consommation électrique. Pour
+Le speedtest intégré mesure le trajet entre Orion et une socket de la
+passerelle. Pour mesurer le relais IP et le NAT, placer le récepteur sur un
+hôte distinct derrière le WAN. Pour
 les watts de la machine entière, utiliser un wattmètre à la prise ; les
 estimations CPU, la charge moyenne et la température ne se convertissent pas
 fiablement en watts.
