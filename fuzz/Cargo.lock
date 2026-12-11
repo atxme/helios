@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "astra-operator"
-version = "3.6.0"
+version = "3.6.1"
 dependencies = [
  "aether",
  "aether-fido",
