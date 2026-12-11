@@ -242,6 +242,14 @@ describe('SpeedTestView', () => {
     expect(screen.getByText(/UDP montant · 38,8 Mb\/s offert · — reçu · perte —/)).toBeTruthy()
   })
 
+  it('says how many pings the latency rests on when some were lost', async () => {
+    api.runSpeedTest.mockResolvedValue({ ...result, latency_replies: 10, latency_lost: 1 })
+    render(<SpeedTestView state="up" profile={profile} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Lancer le test' }))
+
+    expect(await screen.findByText(/Ping mesuré sur 10 réponses : 1 sonde sans réponse\./)).toBeTruthy()
+  })
+
   it('surfaces a gateway refusal without leaving the button stuck', async () => {
     api.runSpeedTest.mockRejectedValue('gateway indisponible')
     render(<SpeedTestView state="up" profile={profile} />)

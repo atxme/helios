@@ -628,6 +628,9 @@ export interface SpeedTestResult {
   udp_upload?: UdpQuality
   tcp_streams: number
   test_duration_secs: number
+  /** Pings answered and lost by the raw probe; absent from older results. */
+  latency_replies?: number
+  latency_lost?: number
   /** Compatibility projections used by older log consumers. */
   download_mbps: number
   upload_mbps: number

@@ -42,7 +42,8 @@ pub(super) fn run_raw_blocking_at(
         started,
         "Mesure de la latence UDP",
     );
-    let (latency_ms, jitter_ms, latency_p95_ms) = measure_raw_latency(target)?;
+    let latency = measure_raw_latency(target)?;
+    let (latency_ms, jitter_ms, latency_p95_ms) = (latency.median, latency.mad, latency.p95);
     // From here on every frame carries the ping, the first one included.
     let progress = with_latency(progress, latency_ms);
     emit_progress(
@@ -157,6 +158,13 @@ pub(super) fn run_raw_blocking_at(
                 .map_or(0, |measurement| measurement.bytes),
         );
     let duration_ms = saturating_millis(started.elapsed());
+    // A UDP-only run opened no TCP stream: announcing the default four would
+    // describe a leg that never ran.
+    let tcp_streams = if tcp_download.is_some() || tcp_upload.is_some() {
+        aether::speedtest::SPEEDTEST_TCP_STREAMS
+    } else {
+        0
+    };
     let result = SpeedTestResult {
         latency_ms,
         jitter_ms,
@@ -168,7 +176,7 @@ pub(super) fn run_raw_blocking_at(
         duration_ms,
         download_bytes,
         upload_bytes,
-        parallel_streams: aether::speedtest::SPEEDTEST_TCP_STREAMS,
+        parallel_streams: tcp_streams,
         measurement_rounds: 1,
         mode,
         tcp_download_mbps: tcp_down_mbps,
@@ -179,8 +187,10 @@ pub(super) fn run_raw_blocking_at(
         udp_jitter_ms,
         udp_download: udp_down_quality,
         udp_upload: udp_up_quality,
-        tcp_streams: aether::speedtest::SPEEDTEST_TCP_STREAMS,
+        tcp_streams,
         test_duration_secs: duration_secs,
+        latency_replies: Some(latency.replies),
+        latency_lost: Some(latency.lost),
     };
     emit_progress(
         &progress,
@@ -203,15 +213,39 @@ pub(super) struct RawMeasurement {
     pub(super) bytes: u64,
 }
 
-fn measure_raw_latency(target: SocketAddr) -> Result<(f64, f64, f64), SpeedTestError> {
+/// Round trips of the UDP ping, over the probes that came back.
+pub(super) struct RawLatency {
+    pub(super) median: f64,
+    /// Median absolute deviation, reported as the run's jitter.
+    pub(super) mad: f64,
+    pub(super) p95: f64,
+    pub(super) replies: u32,
+    pub(super) lost: u32,
+}
+
+/// How long one ping waits for its pong before it counts as lost.
+const LATENCY_PROBE_TIMEOUT: Duration = Duration::from_secs(1);
+/// Pings sent without a single answer before the service is declared
+/// unreachable: past them, silence is no longer loss on the path.
+const LATENCY_FIRST_REPLY_ATTEMPTS: usize = 3;
+
+/// Sends [`LATENCY_SAMPLES`] pings, one at a time.
+///
+/// A ping that gets no answer is **lost**, not fatal: one dropped datagram on
+/// a Wi-Fi link used to abort the whole run as an unreachable service. Only
+/// a service that answers none of the first pings is refused. A late pong of
+/// an earlier, lost probe is skipped rather than read as this probe's.
+pub(super) fn measure_raw_latency(target: SocketAddr) -> Result<RawLatency, SpeedTestError> {
     let socket = UdpSocket::bind("0.0.0.0:0").map_err(raw_transport)?;
     socket.connect(target).map_err(raw_transport)?;
-    socket
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .map_err(raw_transport)?;
-    let mut samples = [0.0; LATENCY_SAMPLES];
+    let mut samples = Vec::with_capacity(LATENCY_SAMPLES);
+    let mut lost = 0u32;
+    let mut silence = None;
     let mut response = [0u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES];
-    for sample in &mut samples {
+    for attempt in 0..LATENCY_SAMPLES {
+        if samples.is_empty() && attempt == LATENCY_FIRST_REPLY_ATTEMPTS {
+            break;
+        }
         let session = next_session();
         let mut request = [0; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES];
         write_udp_header(
@@ -224,24 +258,59 @@ fn measure_raw_latency(target: SocketAddr) -> Result<(f64, f64, f64), SpeedTestE
             0,
         );
         let started = Instant::now();
+        let deadline = started + LATENCY_PROBE_TIMEOUT;
         socket.send(&request).map_err(raw_udp_transport)?;
-        let length = socket.recv(&mut response).map_err(raw_udp_transport)?;
-        let frame = parse_client_udp_frame(&response[..length])
-            .ok_or_else(|| service_absent("réponse UDP illisible"))?;
-        if frame.kind != aether::speedtest::UDP_KIND_PONG || frame.session != session {
-            return Err(SpeedTestError::BadResponse("pong UDP inattendu".into()));
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                lost += 1;
+                break;
+            }
+            socket
+                .set_read_timeout(Some(remaining))
+                .map_err(raw_transport)?;
+            match socket.recv(&mut response) {
+                Ok(length) => {
+                    let frame = parse_client_udp_frame(&response[..length])
+                        .ok_or_else(|| service_absent("réponse UDP illisible"))?;
+                    if frame.session != session {
+                        continue;
+                    }
+                    if frame.kind != aether::speedtest::UDP_KIND_PONG {
+                        return Err(SpeedTestError::BadResponse("pong UDP inattendu".into()));
+                    }
+                    samples.push(started.elapsed().as_secs_f64() * 1_000.0);
+                    break;
+                }
+                Err(error) if looks_unanswered(&error) => {
+                    lost += 1;
+                    silence = Some(error);
+                    break;
+                }
+                Err(error) => return Err(raw_udp_transport(error)),
+            }
         }
-        *sample = started.elapsed().as_secs_f64() * 1_000.0;
+    }
+    if samples.is_empty() {
+        return Err(match silence {
+            Some(error) => raw_udp_transport(error),
+            None => unreachable("aucun pong UDP reçu"),
+        });
     }
     samples.sort_by(f64::total_cmp);
     let median = percentile_sorted(&samples, 0.5);
-    let mut deviations = samples.map(|sample| (sample - median).abs());
+    let mut deviations: Vec<f64> = samples
+        .iter()
+        .map(|sample| (sample - median).abs())
+        .collect();
     deviations.sort_by(f64::total_cmp);
-    Ok((
+    Ok(RawLatency {
         median,
-        percentile_sorted(&deviations, 0.5),
-        percentile_sorted(&samples, 0.95),
-    ))
+        mad: percentile_sorted(&deviations, 0.5),
+        p95: percentile_sorted(&samples, 0.95),
+        replies: samples.len() as u32,
+        lost,
+    })
 }
 
 fn measure_raw_tcp(

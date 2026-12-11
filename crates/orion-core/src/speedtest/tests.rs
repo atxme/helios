@@ -96,6 +96,69 @@ async fn adaptive_engine_uses_latency_and_both_transfer_directions() {
         .any(|path| path.starts_with("/api/speedtest/upload?bytes=")));
 }
 
+fn pong(socket: &UdpSocket, session: u64, peer: std::net::SocketAddr) {
+    socket
+        .send_to(
+            &udp_frame(
+                aether::speedtest::UDP_KIND_PONG,
+                0,
+                session,
+                0,
+                0,
+                aether::speedtest::SPEEDTEST_RATE_UNPACED,
+                &[],
+            ),
+            peer,
+        )
+        .expect("udp pong");
+}
+
+/// One dropped ping is loss on the path, not an absent service: the run
+/// goes on, counts it, and a late pong of that probe is not taken for the
+/// next one's.
+#[test]
+fn a_lost_ping_is_counted_and_its_late_pong_is_skipped() {
+    let socket = UdpSocket::bind("127.0.0.1:0").expect("udp listener");
+    let address = socket.local_addr().expect("udp address");
+    let server = std::thread::spawn(move || {
+        let mut packet = [0u8; aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES];
+        let mut dropped = None;
+        for index in 0..LATENCY_SAMPLES {
+            let (length, peer) = socket.recv_from(&mut packet).expect("udp ping");
+            let frame = parse_client_udp_frame(&packet[..length]).expect("ping frame");
+            match (index, dropped) {
+                (0, _) => dropped = Some(frame.session),
+                (1, Some(late)) => {
+                    pong(&socket, late, peer);
+                    pong(&socket, frame.session, peer);
+                }
+                _ => pong(&socket, frame.session, peer),
+            }
+        }
+    });
+
+    let latency = measure_raw_latency(address).expect("one loss is not a failure");
+    server.join().expect("udp server");
+    assert_eq!(latency.replies, LATENCY_SAMPLES as u32 - 1);
+    assert_eq!(latency.lost, 1);
+}
+
+/// Silence on every first ping still names the service unreachable, and
+/// gives up after a bounded number of probes rather than all of them.
+#[test]
+fn a_service_that_answers_no_ping_is_unreachable() {
+    let socket = UdpSocket::bind("127.0.0.1:0").expect("silent listener");
+    let started = Instant::now();
+    let error = measure_raw_latency(socket.local_addr().expect("address"))
+        .err()
+        .expect("no pong is a failure");
+    assert!(
+        matches!(error, SpeedTestError::Unreachable { .. }),
+        "{error}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
 #[test]
 fn raw_tcp_engine_counts_persistent_socket_bytes_and_reports_progress() {
     let tcp_listener = TcpListener::bind("127.0.0.1:0").expect("tcp listener");

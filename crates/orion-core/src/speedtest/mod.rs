@@ -195,6 +195,12 @@ pub struct SpeedTestResult {
     pub udp_upload: Option<UdpQuality>,
     pub tcp_streams: usize,
     pub test_duration_secs: u16,
+    /// Pings answered and lost by the raw latency probe. Absent from the HTTP
+    /// engine and from results recorded before the field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_replies: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_lost: Option<u32>,
 }
 
 /// Failures returned to the Tauri shell and rendered by the UI.

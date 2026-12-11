@@ -904,6 +904,14 @@ export function SpeedTestView({ state, profile }: Props) {
               )}
             </Box>
 
+            {result.latency_lost ? (
+              <Typography variant="caption" color="text.secondary">
+                Ping mesuré sur {result.latency_replies ?? 0} réponse
+                {(result.latency_replies ?? 0) > 1 ? 's' : ''} : {result.latency_lost} sonde
+                {result.latency_lost > 1 ? 's' : ''} sans réponse.
+              </Typography>
+            ) : null}
+
             {(result.udp_download || result.udp_upload) && (
               <Stack spacing={0.5} aria-label="Qualité UDP">
                 {result.udp_download && (

@@ -183,6 +183,8 @@ async fn speed_test_forwards_the_mode_and_keeps_the_optional_transport_measureme
         }),
         tcp_streams: 0,
         test_duration_secs: 4,
+        latency_replies: Some(10),
+        latency_lost: Some(1),
     };
     let (client, mut engine) = scripted_engine().await;
     let (result, ()) = tokio::join!(

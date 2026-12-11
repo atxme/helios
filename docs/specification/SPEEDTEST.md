@@ -39,7 +39,16 @@ L’accès réseau et le bind au tunnel sont inchangés.
 
 ## Interpréter le résultat
 
-- **TCP**. Quatre flux par direction, dix secondes par jambe par défaut. Le
+- **Ping**. Onze sondes UDP successives, une seconde d’attente chacune. Une
+  sonde sans réponse est comptée comme perdue et le test continue. Le service
+  n’est déclaré injoignable que si aucune des trois premières sondes ne
+  revient. Un pong tardif d’une sonde perdue est ignoré. Le résultat publie le
+  nombre de réponses et de pertes, et Orion les affiche dès qu’une sonde est
+  perdue. La médiane, l’écart absolu médian (présenté comme gigue) et le
+  centile 95 portent sur les réponses reçues. Sur onze valeurs, ce centile
+  est la plus grande.
+- **TCP**. Quatre flux par direction, dix secondes par jambe par défaut. Un
+  test UDP seul annonce zéro flux TCP. Le
   débit utile vient des compteurs du récepteur. Chaque flux exclut sa mise
   en régime, avec une limite de deux secondes. L’émission en direct est
   encore estimée par les octets passés à la socket du client jusqu’au

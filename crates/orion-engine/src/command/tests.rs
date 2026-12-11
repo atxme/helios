@@ -460,6 +460,8 @@ fn every_reply() -> Vec<EngineReply> {
             udp_jitter_ms: None,
             udp_download: None,
             udp_upload: None,
+            latency_replies: None,
+            latency_lost: None,
             tcp_streams: 4,
             test_duration_secs: 10,
         }),
