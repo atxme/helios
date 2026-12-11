@@ -28,7 +28,7 @@ helios-firewall = { path = "../crates/helios-firewall" }
 helios-update = { path = "../crates/helios-update" }
 orion-core = { path = "../crates/orion-core" }
 orion-engine = { path = "../crates/orion-engine" }
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "sync"] }
 toml = "0.8"

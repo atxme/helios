@@ -68,11 +68,10 @@
 //!    not a finding.
 //! 4. Mode 2, every acceptance of the assertion as assembled:
 //!    `authenticator_data[..32]` is SHA-256 of `RP_ID`; UP and UV are set;
-//!    `clientDataJSON` reads as JSON with
-//!    `type == "webauthn.get"`, `origin == ORIGIN`, and a `challenge` that
-//!    decodes, as base64url without padding, to `challenge()`. A JSON array of
-//!    exactly those three fields, in that order, is judged the same way: the
-//!    verifier reads it by position, and the product keeps that reading.
+//!    `clientDataJSON` is decoded as the verifier decodes it (`type`, `challenge`
+//!    and `origin` read as an object or as an array by position, unknown members
+//!    skipped) with `type == "webauthn.get"`, `origin == ORIGIN`, and a
+//!    `challenge` that decodes, as base64url without padding, to `challenge()`.
 //! 5. Mode 3: `k` in `{0, 11, 14}` is accepted (the message "genuine assertion
 //!    refused" otherwise); any other `k` is refused (the message "mutation <k>
 //!    accepted" otherwise).
@@ -216,6 +215,18 @@ fn client_data_with(edit: impl FnOnce(&mut Value)) -> Vec<u8> {
     serde_json::to_vec(&value).expect("client data is JSON")
 }
 
+/// The fields of a `clientDataJSON` that the acceptance checks read. Decoded as
+/// the verifier decodes them: a serde-derived struct without `deny_unknown_fields`,
+/// so unknown members are skipped at any depth, and an array of its three fields
+/// is read by position (`type`, `challenge`, `origin`) as well as an object.
+#[derive(serde::Deserialize)]
+struct ClientData {
+    #[serde(rename = "type")]
+    kind: String,
+    challenge: String,
+    origin: String,
+}
+
 /// The acceptance checks of an assertion for `webauthn.get`.
 fn check_get_acceptance(authenticator_data: &[u8], client_data: &[u8]) {
     assert!(
@@ -227,26 +238,18 @@ fn check_get_acceptance(authenticator_data: &[u8], client_data: &[u8]) {
         flags & 0x01 != 0 && flags & 0x04 != 0,
         "an assertion without user presence and verification was accepted"
     );
-    let value: Value = serde_json::from_slice(client_data).expect("an accepted client data is JSON");
-    // The verifier's `ClientData` is a serde-derived struct, which also reads a
-    // JSON array of exactly its three fields, by position (`type`, `challenge`,
-    // `origin`). WebAuthn names an object, but the owner kept the product as it
-    // is (2026-12-11): the fields are still checked, so the array is judged
-    // like the object rather than refused here.
-    let (kind, challenge_value, origin) = match &value {
-        Value::Array(fields) => {
-            assert_eq!(fields.len(), 3, "an accepted client data array has three fields");
-            (&fields[0], &fields[1], &fields[2])
-        }
-        _ => (&value["type"], &value["challenge"], &value["origin"]),
-    };
-    assert_eq!(*kind, "webauthn.get", "an accepted type is not webauthn.get");
-    assert_eq!(*origin, ORIGIN, "an accepted origin is not the expected one");
-    let challenge_text = challenge_value
-        .as_str()
-        .expect("an accepted challenge is a string");
+    let client_data: ClientData =
+        serde_json::from_slice(client_data).expect("an accepted client data is JSON");
+    assert_eq!(
+        client_data.kind, "webauthn.get",
+        "an accepted type is not webauthn.get"
+    );
+    assert_eq!(
+        client_data.origin, ORIGIN,
+        "an accepted origin is not the expected one"
+    );
     let decoded = URL_SAFE_NO_PAD
-        .decode(challenge_text)
+        .decode(&client_data.challenge)
         .expect("an accepted challenge decodes as base64url without padding");
     assert_eq!(
         decoded.as_slice(),

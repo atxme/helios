@@ -60,10 +60,11 @@
 //!    credential identifiers are distinct, each one a row of the registry in
 //!    the `Active` state, with `credential_fingerprint` equal to that row's
 //!    fingerprint and `assertion_fingerprint` equal to the assertion's; each
-//!    `clientDataJSON` reads as JSON, as an object or as an array of its three
-//!    fields read by position as the verifier reads them, with
-//!    `type == "webauthn.get"`, the fixture origin, and a challenge that decodes,
-//!    as base64url without padding, to the authority campaign's fingerprint; and
+//!    `clientDataJSON` is decoded as the verifier decodes it (its `type`,
+//!    `challenge` and `origin` members, read as an object or as an array by
+//!    position, unknown members skipped), with `type == "webauthn.get"`, the
+//!    fixture origin, and a challenge that decodes, as base64url without padding,
+//!    to the authority campaign's fingerprint; and
 //!    `now < expires_at`.
 //! 3. Mode 2: the genuine approval, `k` in `{0, 11, 12, 13}`, is accepted when
 //!    `now < EXPIRES` (the message "genuine approval refused" otherwise); any
@@ -80,7 +81,6 @@ use aether::certificates::status::CampaignApproval;
 use astra_operator::fuzzing::{approval_fixture, ApprovalFixture, FIXTURE_ORIGIN};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use serde_json::Value;
 
 thread_local! {
     /// The genuine approvals, built once per process: libFuzzer runs the target
@@ -104,37 +104,32 @@ fn replace_all(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The fields of a `clientDataJSON` that the acceptance checks read. Decoded as
+/// the verifier decodes them: a serde-derived struct without `deny_unknown_fields`,
+/// so unknown members are skipped at any depth, and an array of its three fields
+/// is read by position (`type`, `challenge`, `origin`) as well as an object.
+#[derive(serde::Deserialize)]
+struct ClientData {
+    #[serde(rename = "type")]
+    kind: String,
+    challenge: String,
+    origin: String,
+}
+
 /// The acceptance checks of one `clientDataJSON` for `webauthn.get`.
 fn check_client_data(client_data: &[u8], challenge: &Fingerprint) {
-    let value: Value =
+    let client_data: ClientData =
         serde_json::from_slice(client_data).expect("an accepted client data is JSON");
-    // The verifier's `ClientData` is a serde-derived struct, which also reads a
-    // JSON array of exactly its three fields, by position (`type`, `challenge`,
-    // `origin`). The array is judged like the object.
-    let (kind, challenge_value, origin) = match &value {
-        Value::Array(fields) => {
-            assert_eq!(
-                fields.len(),
-                3,
-                "an accepted client data array has three fields"
-            );
-            (&fields[0], &fields[1], &fields[2])
-        }
-        _ => (&value["type"], &value["challenge"], &value["origin"]),
-    };
     assert_eq!(
-        *kind, "webauthn.get",
+        client_data.kind, "webauthn.get",
         "an accepted type is not webauthn.get"
     );
     assert_eq!(
-        *origin, FIXTURE_ORIGIN,
+        client_data.origin, FIXTURE_ORIGIN,
         "an accepted origin is not the expected one"
     );
-    let challenge_text = challenge_value
-        .as_str()
-        .expect("an accepted challenge is a string");
     let decoded = URL_SAFE_NO_PAD
-        .decode(challenge_text)
+        .decode(&client_data.challenge)
         .expect("an accepted challenge decodes as base64url without padding");
     assert_eq!(
         decoded.as_slice(),
