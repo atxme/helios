@@ -24,6 +24,10 @@ use tracing::info;
 
 use crate::{InterfaceConfig, PeerConfig, PeerStatus, Result, WgError, WireguardBackend};
 
+/// The key the kernel's Netlink contract reads as "no PSK": writing it
+/// clears the one in place (`WGPEER_A_PRESHARED_KEY`, all zeros).
+const NO_PRESHARED_KEY: [u8; 32] = [0; 32];
+
 /// Removes every peer outside the requested set and reports any failed
 /// revocation. Continue after an individual error so one failure does not
 /// prevent the other stale peers from being removed; the caller must not
@@ -106,16 +110,24 @@ impl KernelBackend {
         }
         peer.set_allowed_ips(Self::parse_masks(&cfg.allowed_ips)?);
 
-        if let Some(psk) = cfg
+        // The PSK attribute is always written. The kernel leaves a peer's PSK
+        // untouched when the attribute is absent and clears it only on an
+        // all-zero key, while `defguard` omits the attribute for `None`: a
+        // release, a reclamation or a rollback to an empty slot used to leave
+        // the previous PSK in the kernel while the slot read `Empty`. An
+        // all-zero PSK is also what WireGuard mixes in when there is none.
+        let psk = match cfg
             .preshared_key
             .as_ref()
             .map(|psk| psk.as_str())
             .filter(|k| !k.trim().is_empty())
         {
-            let psk = Key::try_from(psk)
-                .map_err(|e| WgError::BadKey(format!("post-quantum PSK: {e}")))?;
-            peer.preshared_key = Some(psk);
-        }
+            Some(psk) => {
+                Key::try_from(psk).map_err(|e| WgError::BadKey(format!("post-quantum PSK: {e}")))?
+            }
+            None => Key::new(NO_PRESHARED_KEY),
+        };
+        peer.preshared_key = Some(psk);
         // The gateway sends its own keep-alives rather than trusting the
         // client's setting, which it cannot inspect. Without them an idle
         // tunnel produces no handshake, and both liveness thresholds — the
@@ -337,11 +349,33 @@ mod tests {
             persistent_keepalive_secs: 25,
         })
         .unwrap();
-        assert!(peer.preshared_key.is_some());
+        assert_eq!(
+            peer.preshared_key,
+            Some(Key::try_from(KEY_B).unwrap()),
+            "the negotiated PSK is the one written"
+        );
+    }
+
+    /// Releasing, reclaiming or rolling back to an empty slot hands the
+    /// backend a peer without a PSK. `configure_peer` must then **clear** the
+    /// kernel's PSK, which only an explicit all-zero key does: an absent
+    /// attribute leaves the previous one in place.
+    #[test]
+    fn a_missing_psk_is_written_as_the_all_zero_key_that_clears_it() {
+        for preshared_key in [None, Some(Zeroizing::new(String::new()))] {
+            let peer = KernelBackend::build_peer(&PeerConfig {
+                public_key: KEY_B.into(),
+                allowed_ips: vec!["100.64.1.2/32".into()],
+                preshared_key,
+                persistent_keepalive_secs: 25,
+            })
+            .unwrap();
+            assert_eq!(peer.preshared_key, Some(Key::new(NO_PRESHARED_KEY)));
+        }
     }
 
     #[test]
-    fn an_empty_psk_is_absent_and_an_invalid_psk_is_refused() {
+    fn a_blank_psk_clears_and_an_invalid_psk_is_refused() {
         let without_psk = KernelBackend::build_peer(&PeerConfig {
             public_key: KEY_B.into(),
             allowed_ips: vec!["100.64.1.2/32".into()],
@@ -349,7 +383,7 @@ mod tests {
             persistent_keepalive_secs: 25,
         })
         .unwrap();
-        assert!(without_psk.preshared_key.is_none());
+        assert_eq!(without_psk.preshared_key, Some(Key::new(NO_PRESHARED_KEY)));
 
         assert!(matches!(
             KernelBackend::build_peer(&PeerConfig {
