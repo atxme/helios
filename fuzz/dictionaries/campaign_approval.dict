@@ -1,0 +1,19 @@
+# Tokens for the campaign approval target (campaign_approval): the field names of a
+# CampaignApproval and of the credential assertions it carries, and the client data
+# members and values that approve or refuse an assertion, as the production ceremony
+# composes them. No key material: the names and values are the only bytes.
+"campaign_id"
+"campaign_fingerprint"
+"required_credentials"
+"approved_at"
+"approvals"
+"credential_id"
+"credential_fingerprint"
+"assertion"
+"assertion_fingerprint"
+"authenticator_data"
+"client_data_json"
+"signature"
+"webauthn.get"
+"https://astra.helios.test"
+"CHALLENGE"

@@ -177,3 +177,10 @@ path = "fuzz_targets/security_key.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "campaign_approval"
+path = "fuzz_targets/campaign_approval.rs"
+test = false
+doc = false
+bench = false
