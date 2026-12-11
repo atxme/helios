@@ -1,5 +1,7 @@
 //! What the gateway is and holds: status, served negotiation material, trust.
 
+use std::collections::HashMap;
+
 use super::*;
 use crate::MtuObservation;
 use aether::TunnelState;
@@ -69,26 +71,38 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
     // serving the same key, and matching on the name would silently attach one
     // client's traffic figures to another's row. The PSK slots follow the same
     // rule, for the same reason.
+    //
+    // Both are indexed once: a search per declared peer cost O(N × (R + S))
+    // and encoded every observed key to Base64 at each comparison. The first
+    // entry for a key wins, as the linear search did.
     let observed = s.peer_runtime.read().await;
+    let mut runtime_by_key = HashMap::with_capacity(observed.len());
+    for status in observed.iter() {
+        runtime_by_key
+            .entry(status.public_key_b64())
+            .or_insert(status);
+    }
+    let mut slot_by_key = HashMap::with_capacity(psk_slots.len());
+    for slot in &psk_slots {
+        slot_by_key.entry(slot.public_key.as_str()).or_insert(slot);
+    }
     let now = SystemTime::now();
     let peers: Vec<PeerSummary> = network
         .peers
         .iter()
         .map(|p| {
-            let runtime = observed.iter().find(|o| o.public_key_b64() == p.public_key);
+            let runtime = runtime_by_key.get(&p.public_key).copied();
             let mut summary = PeerSummary::from_config(p);
             if let Some(status) = runtime {
                 summary = summary.with_runtime(status, now);
             }
-            match psk_slots
-                .iter()
-                .find(|slot| slot.public_key == p.public_key)
-            {
+            match slot_by_key.get(p.public_key.as_str()) {
                 Some(slot) => summary.with_psk(slot, runtime),
                 None => summary,
             }
         })
         .collect();
+    drop(runtime_by_key);
     drop(observed);
 
     Json(StatusResponse {
