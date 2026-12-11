@@ -5,10 +5,10 @@
 //! to tell an overloaded CPU from a thermally throttled board from a full
 //! memory, without opening an SSH session.
 //!
-//! Everything here is read from `/proc` and `/sys` at request time. Each field
-//! is optional and read independently: a kernel that does not publish thermal
-//! zones — which is most virtual machines, and WSL2 — must cost the *other*
-//! readings nothing.
+//! Everything here is read from `/proc` and `/sys` at request time, on a
+//! blocking thread. Each field is optional and read independently: a kernel
+//! that does not publish thermal zones — which is most virtual machines, and
+//! WSL2 — must cost the *other* readings nothing.
 //!
 //! # Limite connue
 //!
@@ -118,17 +118,38 @@ fn read_temperature() -> Option<f32> {
         })
 }
 
-pub async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
+/// Every reading, taken together off the async runtime.
+fn read_machine(tpm: Option<TpmSummary>) -> HealthResponse {
     let (memory_total_bytes, memory_available_bytes) = read_memory();
-    Json(HealthResponse {
+    HealthResponse {
         uptime_seconds: read_uptime(),
         load: read_load(),
         cpu_count: read_cpu_count(),
         memory_total_bytes,
         memory_available_bytes,
         temperature_celsius: read_temperature(),
-        tpm: s.tpm,
-    })
+        tpm,
+    }
+}
+
+pub async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
+    let tpm = s.tpm;
+    // `/sys/class/thermal` reads go through ACPI or a sensor bus on some
+    // boards and can take milliseconds each: done inline, they held a runtime
+    // worker that the API and the orchestrator share. A reading task that
+    // dies leaves every field unknown, which each one already allows.
+    let readings = tokio::task::spawn_blocking(move || read_machine(tpm))
+        .await
+        .unwrap_or(HealthResponse {
+            uptime_seconds: None,
+            load: None,
+            cpu_count: None,
+            memory_total_bytes: None,
+            memory_available_bytes: None,
+            temperature_celsius: None,
+            tpm,
+        });
+    Json(readings)
 }
 
 /// Formats an uptime the way an operator says it. Exposed for tests.
