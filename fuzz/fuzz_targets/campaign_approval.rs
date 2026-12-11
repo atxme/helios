@@ -46,8 +46,10 @@
 //!   the authority campaign and the approval is its genuine approval; `5`
 //!   `policy_fingerprint = Fingerprint::of(&[material])`; `6` one byte of the
 //!   campaign's `trust_domain_id` inverted; `7` the target's `identity_key` is
-//!   `[0x45; 32]`; `8` the approval is the genuine authority approval, the client
-//!   campaign kept; `9` the row of key 0 removed from the registry.
+//!   `[0x45; 32]`, and the mutated campaign is approved again by key 0 (so only the
+//!   coverage of the client refuses it); `8` the approval is the genuine authority
+//!   approval, the client campaign kept; `9` the row of key 0 removed from the
+//!   registry.
 //!
 //! # Oracle
 //!
@@ -333,7 +335,14 @@ fn mode_evidence(fixture: &ApprovalFixture, charge: &[u8], now: u64) {
             evidence.campaign.trust_domain_id =
                 Id16::new(bytes).expect("the mutated identifier is not zero");
         }
-        7 => evidence.campaign.targets[0].identity_key = WireGuardKey::from_bytes([0x45; 32]),
+        7 => {
+            evidence.campaign.targets[0].identity_key = WireGuardKey::from_bytes([0x45; 32]);
+            // Re-approved, so that the approval is valid for the mutated campaign and
+            // only the coverage of the client can refuse it.
+            let fingerprint = evidence.campaign.fingerprint();
+            evidence.approval.campaign_fingerprint = fingerprint;
+            evidence.approval.approvals = vec![fixture.credential_assertion(0, &fingerprint)];
+        }
         8 => evidence.approval = fixture.authority_approval.clone(),
         9 => {
             let key_zero = fixture.credential_id(0);
