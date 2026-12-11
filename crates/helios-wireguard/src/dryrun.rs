@@ -47,7 +47,8 @@ pub struct DryRunBackend {
     /// If `true`, the simulated peers report a recent handshake (useful for
     /// exercising state inference without a data plane).
     simulate_handshakes: bool,
-    /// If `true`, [`WireguardBackend::sync_peers`] systematically fails.
+    /// If `true`, [`WireguardBackend::sync_peers`] and
+    /// [`WireguardBackend::configure_peer`] systematically fail.
     /// Used to exercise the orchestrator's recovery paths — notably the
     /// rollback of a PSK application that the data plane refused.
     fail_sync: bool,
@@ -71,8 +72,8 @@ impl DryRunBackend {
         }
     }
 
-    /// Variant whose `sync_peers` always fails: simulates a data plane that
-    /// refuses a reconfiguration.
+    /// Variant whose `sync_peers` and `configure_peer` always fail: simulates
+    /// a data plane that refuses a reconfiguration.
     pub fn failing_sync() -> Self {
         Self {
             fail_sync: true,
@@ -231,6 +232,23 @@ impl WireguardBackend for DryRunBackend {
         Ok(())
     }
 
+    async fn configure_peer(&self, peer: &PeerConfig) -> Result<()> {
+        if self.fail_sync {
+            return Err(WgError::Unavailable(
+                "[dry-run] peer configuration refused (simulated failure)".into(),
+            ));
+        }
+        Self::decode_public_key(&peer.public_key)?;
+        let mut slot = self.peers.lock().unwrap();
+        let installed = InstalledPeer::from(peer);
+        match slot.iter_mut().find(|p| p.public_key == peer.public_key) {
+            Some(existing) => *existing = installed,
+            None => slot.push(installed),
+        }
+        info!("[dry-run] peer {} configured", peer.public_key);
+        Ok(())
+    }
+
     async fn peers(&self) -> Result<Vec<PeerStatus>> {
         let peers = self.peers.lock().unwrap();
         let now = self.simulate_handshakes.then(SystemTime::now);
@@ -317,6 +335,40 @@ mod tests {
 
         be.sync_peers(&[]).await.unwrap();
         assert!(be.peers().await.unwrap().is_empty(), "revocation applied");
+    }
+
+    #[tokio::test]
+    async fn configure_peer_updates_one_peer_and_leaves_the_others() {
+        const KEY_C: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+        let be = DryRunBackend::new();
+        be.up(
+            &iface(),
+            &[peer(KEY_B, "100.64.1.2/32"), peer(KEY_C, "100.64.1.3/32")],
+        )
+        .await
+        .unwrap();
+
+        be.configure_peer(&peer(KEY_B, "100.64.1.9/32"))
+            .await
+            .unwrap();
+        let peers = be.peers().await.unwrap();
+        assert_eq!(peers.len(), 2, "the other peer stays installed");
+        assert_eq!(peers[0].allowed_ips, ["100.64.1.9/32"]);
+        assert_eq!(peers[1].allowed_ips, ["100.64.1.3/32"]);
+
+        be.configure_peer(&peer(KEY_A, "100.64.1.4/32"))
+            .await
+            .unwrap();
+        assert_eq!(
+            be.peers().await.unwrap().len(),
+            3,
+            "an absent peer is added"
+        );
+
+        assert!(DryRunBackend::failing_sync()
+            .configure_peer(&peer(KEY_B, "100.64.1.2/32"))
+            .await
+            .is_err());
     }
 
     #[tokio::test]

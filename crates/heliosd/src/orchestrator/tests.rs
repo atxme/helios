@@ -19,6 +19,9 @@ impl WireguardBackend for ObservedPeersBackend {
     async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
         Err(WgError::Unavailable("unexpected sync".into()))
     }
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected peer configuration".into()))
+    }
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
         self.peers
             .clone()
@@ -265,6 +268,10 @@ impl WireguardBackend for TeardownProbe<'_> {
 
     async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
         panic!("shutdown must not sync peers");
+    }
+
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        panic!("shutdown must not configure peers");
     }
 
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
@@ -1163,6 +1170,85 @@ async fn provisioned_psk_is_applied_to_the_data_plane() {
     assert_eq!(peers.len(), 1, "the peer must be present on the interface");
 }
 
+/// Counts what `install_peer_psk` asks of the data plane.
+#[derive(Default)]
+struct RecordingWireguard {
+    inner: helios_wireguard::DryRunBackend,
+    syncs: AtomicUsize,
+    configured: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for RecordingWireguard {
+    async fn up(
+        &self,
+        config: &InterfaceConfig,
+        peers: &[PeerConfig],
+    ) -> helios_wireguard::Result<()> {
+        self.inner.up(config, peers).await
+    }
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        self.inner.down().await
+    }
+    async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        self.syncs.fetch_add(1, Ordering::Relaxed);
+        self.inner.sync_peers(peers).await
+    }
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.configured
+            .lock()
+            .expect("recorded peers")
+            .push(peer.public_key.clone());
+        self.inner.configure_peer(peer).await
+    }
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        self.inner.peers().await
+    }
+    fn is_up(&self) -> bool {
+        self.inner.is_up()
+    }
+    fn kind(&self) -> &'static str {
+        "recording-test"
+    }
+}
+
+/// A PSK concerns one peer: the installation writes that peer only, never
+/// the whole interface (audit C1). A full synchronization read every peer
+/// and rewrote each of them.
+#[tokio::test]
+async fn psk_installation_and_clearing_write_only_the_concerned_peer() {
+    let shared = Arc::new(RwLock::new(network_without_psk()));
+    let wireguard = RecordingWireguard::default();
+
+    request_installation(&shared, &wireguard, PEER_KEY)
+        .await
+        .expect("the installation must succeed");
+
+    let (events, _) = broadcast::channel(8);
+    let (reply, response) = tokio::sync::oneshot::channel();
+    install_peer_psk(
+        InstallPskRequest {
+            public_key: PEER_KEY.into(),
+            address: "100.64.1.2/32".into(),
+            psk: None,
+            reply,
+        },
+        &shared,
+        &wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+    response.await.expect("acknowledged").expect("cleared");
+
+    assert_eq!(wireguard.syncs.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        *wireguard.configured.lock().expect("recorded peers"),
+        [PEER_KEY, PEER_KEY]
+    );
+    assert_eq!(shared.read().await.peers[0].preshared_key, None);
+}
+
 /// If the data plane refuses, the in-memory config must not stay ahead
 /// of it: it would announce a PSK the interface does not carry, and a
 /// later reconnection would apply it while the client has already
@@ -1944,6 +2030,10 @@ impl WireguardBackend for PartiallyFailingWireguard {
         Err(WgError::Unavailable(
             "partial peer synchronization refused".into(),
         ))
+    }
+
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.inner.configure_peer(peer).await
     }
 
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {

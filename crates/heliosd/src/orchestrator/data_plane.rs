@@ -55,17 +55,24 @@ pub(super) fn wg_config(
     let peers = network
         .peers
         .iter()
-        .map(|p| PeerConfig {
-            public_key: p.public_key.clone(),
-            allowed_ips: peer_allowed_ips(p, prefix.is_some()),
-            preshared_key: p
-                .preshared_key
-                .as_ref()
-                .map(|psk| Zeroizing::new(psk.expose().to_owned())),
-            persistent_keepalive_secs: p.persistent_keepalive_secs,
-        })
+        .map(|p| peer_config(p, prefix.is_some()))
         .collect();
     (iface, peers)
+}
+
+/// One declared peer as the data plane installs it. `prefix_installed` says
+/// whether the bring-up installed the IPv6 tunnel prefix, hence whether the
+/// peer's `/128` belongs in its `AllowedIPs`.
+fn peer_config(p: &aether::WgPeer, prefix_installed: bool) -> PeerConfig {
+    PeerConfig {
+        public_key: p.public_key.clone(),
+        allowed_ips: peer_allowed_ips(p, prefix_installed),
+        preshared_key: p
+            .preshared_key
+            .as_ref()
+            .map(|psk| Zeroizing::new(psk.expose().to_owned())),
+        persistent_keepalive_secs: p.persistent_keepalive_secs,
+    }
 }
 
 /// The tunnel prefix, when the bring-up installed it.
@@ -337,12 +344,31 @@ pub(super) async fn install_peer_psk(
         }
     };
 
-    // The same families as the bring-up installed: a `sync_peers` that added
-    // an IPv6 `/128` the interface does not carry would contradict it.
+    // Only this peer is written, with the same families as the bring-up
+    // installed: an IPv6 `/128` the interface does not carry would contradict
+    // it. A full `sync_peers` here read the whole interface, rewrote every
+    // peer and copied every PSK for a change that concerns one. A peer gone
+    // from the configuration since the update above (a reload in between)
+    // is refused and rolled back like a data-plane refusal.
     let ipv6 = shared_ipv6.read().await.clone();
-    let (_, peers) = wg_config(&*shared_network.read().await, &ipv6);
+    let peer = {
+        let network = shared_network.read().await;
+        let prefix_installed = installed_prefix(&network, &ipv6).is_some();
+        network
+            .peers
+            .iter()
+            .find(|p| p.public_key == public_key)
+            .map(|p| peer_config(p, prefix_installed))
+    };
+    let applied = match &peer {
+        Some(peer) => wg.configure_peer(peer).await,
+        None => Err(WgError::Unavailable(format!(
+            "peer {public_key} left the configuration during the installation"
+        ))),
+    };
+    drop(peer);
 
-    match wg.sync_peers(&peers).await {
+    match applied {
         Ok(()) => {
             let action = if psk.is_some() {
                 "installed"

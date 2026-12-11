@@ -454,7 +454,8 @@ Valider avec accès console :
 - provisioning PQ : un client Orion réel obtient son PSK dans le tunnel, le
   handshake suivant (≤ 2 min) réussit avec `PresharedKey` posé des deux côtés,
   et `wg show` confirme le slot renseigné sur la gateway comme sur le client ;
-- provisioning PQ, chemin dégradé : gateway dont `sync_peers` échoue — le client
+- provisioning PQ, chemin dégradé : gateway dont l'écriture du pair
+  (`configure_peer`) échoue — le client
   doit rester en tunnel classique opérationnel, sans PSK orphelin ;
 - key-negotiation : rediriger UDP 51821 et UDP 51820 séparément, vérifier les
   trois modes, un certificat client non lié, un ciphertext altéré, la fermeture

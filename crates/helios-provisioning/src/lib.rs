@@ -52,7 +52,8 @@
 //! The chain is therefore fail-closed end to end: `helios-api::provision`
 //! forwards the PSK to the orchestrator via [`aether::InstallPskRequest`] and
 //! waits for its acknowledgement; the orchestrator only acknowledges it after
-//! a successful `sync_peers`, and rolls back its in-memory change otherwise.
+//! the data plane accepted the peer's new PSK (`configure_peer`), and rolls
+//! back its in-memory change otherwise.
 //! Any failure results in a refused request, leaving the classical tunnel
 //! intact rather than creating an orphaned PSK.
 //!

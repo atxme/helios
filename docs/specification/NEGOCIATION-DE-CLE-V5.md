@@ -1663,8 +1663,10 @@ survient **avant** la signature du commit :
 - la persistance du plancher échoue ;
 - le commit ne peut pas être signé.
 
-La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure
-aussi son état en cas d'échec de `sync_peers`. Après un rollback survenu après
+La restauration réinstalle le PSK précédent ou vide le slot. La pose comme la
+restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
+vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
+backend restaure aussi son état en cas d'échec de cette écriture. Après un rollback survenu après
 installation du candidat, le pair entre dans la période de repos de dix
 secondes de §4.5 avant d'accepter une nouvelle pose.
 

@@ -186,6 +186,16 @@ pub trait WireguardBackend: Send + Sync {
     /// Called after every admission or revocation.
     async fn sync_peers(&self, peers: &[PeerConfig]) -> Result<()>;
 
+    /// Adds or updates **one** peer in place — `AllowedIPs`, keep-alive and
+    /// PSK, cleared when `preshared_key` is absent — and leaves every other
+    /// peer untouched.
+    ///
+    /// The installation path of a negotiated PSK. A full [`Self::sync_peers`]
+    /// read the whole interface and rewrote every peer for a change that
+    /// concerns one; reconciliation stays with admission, revocation and
+    /// reload.
+    async fn configure_peer(&self, peer: &PeerConfig) -> Result<()>;
+
     /// Reads the current peer state from the data plane.
     async fn peers(&self) -> Result<Vec<PeerStatus>>;
 

@@ -11,6 +11,7 @@
 //! first handshake. Configuring a fixed endpoint would precisely prevent
 //! roaming.
 
+use std::collections::HashSet;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -226,10 +227,12 @@ impl WireguardBackend for KernelBackend {
 
         let host = api.read_interface_data().map_err(|e| self.iface_err(e))?;
 
-        // Removes peers that are no longer admitted (revocation).
+        // Removes peers that are no longer admitted (revocation). Indexed
+        // once: a scan of `wanted` per installed peer was O(N²).
+        let wanted_keys: HashSet<&Key> = wanted.iter().map(|peer| &peer.public_key).collect();
         remove_revoked_peers(
             host.peers.keys(),
-            |existing| wanted.iter().any(|peer| &peer.public_key == *existing),
+            |existing| wanted_keys.contains(*existing),
             |existing| api.remove_peer(existing),
         )
         .map_err(|error| self.iface_err(format!("could not remove revoked peer(s): {error}")))?;
@@ -241,6 +244,15 @@ impl WireguardBackend for KernelBackend {
 
         info!("{} peer(s) synchronized on {}", wanted.len(), self.ifname);
         Ok(())
+    }
+
+    async fn configure_peer(&self, peer: &PeerConfig) -> Result<()> {
+        // Validated before the lock, like `sync_peers`: a refused key leaves
+        // the interface as it was.
+        let peer = Self::build_peer(peer)?;
+        self.lock_api()?
+            .configure_peer(&peer)
+            .map_err(|e| self.iface_err(e))
     }
 
     async fn peers(&self) -> Result<Vec<PeerStatus>> {
