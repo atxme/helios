@@ -602,6 +602,16 @@ export interface SpeedTestProgress {
   latency_ms?: number
 }
 
+/** One paced UDP direction. Unconfirmed counters are null. */
+export interface UdpQuality {
+  offered_mbps: number | null
+  received_mbps: number | null
+  sent_packets: number | null
+  received_packets: number | null
+  loss_pct: number | null
+  jitter_ms: number | null
+}
+
 /** One raw WireGuard data-path measurement. */
 export interface SpeedTestResult {
   latency_ms: number
@@ -614,6 +624,8 @@ export interface SpeedTestResult {
   udp_upload_mbps: number | null
   udp_loss_pct: number | null
   udp_jitter_ms: number | null
+  udp_download?: UdpQuality
+  udp_upload?: UdpQuality
   tcp_streams: number
   test_duration_secs: number
   /** Compatibility projections used by older log consumers. */

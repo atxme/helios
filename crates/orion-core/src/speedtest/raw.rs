@@ -121,18 +121,23 @@ pub(super) fn run_raw_blocking_at(
 
     let tcp_down_mbps = tcp_download.as_ref().map(|measurement| measurement.mbps);
     let tcp_up_mbps = tcp_upload.as_ref().map(|measurement| measurement.mbps);
-    let udp_down_mbps = udp_download.as_ref().map(|measurement| measurement.mbps);
-    let udp_up_mbps = udp_upload.as_ref().map(|measurement| measurement.mbps);
-    let udp_loss_pct = [udp_download.as_ref(), udp_upload.as_ref()]
-        .into_iter()
-        .flatten()
-        .filter_map(|measurement| measurement.loss_pct)
-        .reduce(|left, right| (left + right) / 2.0);
-    let udp_jitter_ms = [udp_download.as_ref(), udp_upload.as_ref()]
-        .into_iter()
-        .flatten()
-        .filter_map(|measurement| measurement.jitter_ms)
-        .reduce(|left, right| (left + right) / 2.0);
+    let udp_down_quality = udp_download.as_ref().map(|measurement| measurement.quality);
+    let udp_up_quality = udp_upload.as_ref().map(|measurement| measurement.quality);
+    let udp_down_mbps = udp_down_quality.and_then(|quality| quality.received_mbps);
+    let udp_up_mbps = udp_up_quality.and_then(|quality| quality.received_mbps);
+    // Keep the old combined projection for consumers that have no
+    // directional fields. Its denominator is the total offered packet count.
+    let udp_loss_pct = udp_down_quality.zip(udp_up_quality).and_then(|(down, up)| {
+        packet_loss(
+            down.sent_packets
+                .zip(up.sent_packets)
+                .and_then(|(a, b)| a.checked_add(b)),
+            down.received_packets
+                .zip(up.received_packets)
+                .and_then(|(a, b)| a.checked_add(b)),
+        )
+    });
+    let udp_jitter_ms = udp_down_quality.and_then(|quality| quality.jitter_ms);
     let download_mbps = tcp_down_mbps.or(udp_down_mbps).unwrap_or_default();
     let upload_mbps = tcp_up_mbps.or(udp_up_mbps).unwrap_or_default();
     let download_bytes = tcp_download
@@ -172,6 +177,8 @@ pub(super) fn run_raw_blocking_at(
         udp_upload_mbps: udp_up_mbps,
         udp_loss_pct,
         udp_jitter_ms,
+        udp_download: udp_down_quality,
+        udp_upload: udp_up_quality,
         tcp_streams: aether::speedtest::SPEEDTEST_TCP_STREAMS,
         test_duration_secs: duration_secs,
     };
@@ -194,8 +201,6 @@ pub(super) fn run_raw_blocking_at(
 pub(super) struct RawMeasurement {
     pub(super) mbps: f64,
     pub(super) bytes: u64,
-    pub(super) loss_pct: Option<f64>,
-    pub(super) jitter_ms: Option<f64>,
 }
 
 fn measure_raw_latency(target: SocketAddr) -> Result<(f64, f64, f64), SpeedTestError> {
@@ -204,18 +209,19 @@ fn measure_raw_latency(target: SocketAddr) -> Result<(f64, f64, f64), SpeedTestE
     socket
         .set_read_timeout(Some(Duration::from_secs(2)))
         .map_err(raw_transport)?;
-    let mut samples = Vec::with_capacity(11);
+    let mut samples = [0.0; LATENCY_SAMPLES];
     let mut response = [0u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES];
-    for _ in 0..11 {
+    for sample in &mut samples {
         let session = next_session();
-        let request = udp_frame(
+        let mut request = [0; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES];
+        write_udp_header(
+            &mut request,
             aether::speedtest::UDP_KIND_PING,
             0,
             session,
             0,
             0,
-            aether::speedtest::SPEEDTEST_RATE_UNPACED,
-            &[],
+            0,
         );
         let started = Instant::now();
         socket.send(&request).map_err(raw_udp_transport)?;
@@ -225,14 +231,11 @@ fn measure_raw_latency(target: SocketAddr) -> Result<(f64, f64, f64), SpeedTestE
         if frame.kind != aether::speedtest::UDP_KIND_PONG || frame.session != session {
             return Err(SpeedTestError::BadResponse("pong UDP inattendu".into()));
         }
-        samples.push(started.elapsed().as_secs_f64() * 1_000.0);
+        *sample = started.elapsed().as_secs_f64() * 1_000.0;
     }
     samples.sort_by(f64::total_cmp);
     let median = percentile_sorted(&samples, 0.5);
-    let mut deviations: Vec<f64> = samples
-        .iter()
-        .map(|sample| (sample - median).abs())
-        .collect();
+    let mut deviations = samples.map(|sample| (sample - median).abs());
     deviations.sort_by(f64::total_cmp);
     Ok((
         median,
@@ -249,15 +252,15 @@ fn measure_raw_tcp(
     progress: &SpeedTestProgressSink,
     global_started: Instant,
 ) -> Result<RawMeasurement, SpeedTestError> {
-    let counter = Arc::new(AtomicU64::new(0));
+    let counters = Arc::new(<[AtomicU64; aether::speedtest::SPEEDTEST_TCP_STREAMS]>::default());
     let finished = Arc::new(AtomicBool::new(false));
     let barrier = Arc::new(Barrier::new(aether::speedtest::SPEEDTEST_TCP_STREAMS + 1));
     let mut workers = Vec::with_capacity(aether::speedtest::SPEEDTEST_TCP_STREAMS);
-    for _ in 0..aether::speedtest::SPEEDTEST_TCP_STREAMS {
-        let counter = Arc::clone(&counter);
+    for index in 0..aether::speedtest::SPEEDTEST_TCP_STREAMS {
+        let counters = Arc::clone(&counters);
         let barrier = Arc::clone(&barrier);
         workers.push(thread::spawn(move || {
-            raw_tcp_stream(target, mode, duration_secs, barrier, counter)
+            raw_tcp_stream(target, mode, duration_secs, barrier, &counters[index])
         }));
     }
     // All TCP connections and their control handshakes are complete. The
@@ -266,7 +269,7 @@ fn measure_raw_tcp(
     barrier.wait();
     let measurement_started = Instant::now();
     let phase_progress = Arc::clone(progress);
-    let phase_counter = Arc::clone(&counter);
+    let phase_counters = Arc::clone(&counters);
     let phase_finished = Arc::clone(&finished);
     let monitor_started = measurement_started;
     let monitor = thread::spawn(move || {
@@ -281,7 +284,10 @@ fn measure_raw_tcp(
             if elapsed >= leg {
                 break;
             }
-            let bytes = phase_counter.load(Ordering::Relaxed);
+            let bytes = phase_counters
+                .iter()
+                .map(|counter| counter.load(Ordering::Relaxed))
+                .sum();
             emit_progress(
                 &phase_progress,
                 phase,
@@ -291,7 +297,7 @@ fn measure_raw_tcp(
                 global_started,
                 phase_message(phase),
             );
-            thread::sleep(Duration::from_millis(250));
+            thread::park_timeout(Duration::from_millis(250));
         }
     });
     let mut streams = Vec::with_capacity(aether::speedtest::SPEEDTEST_TCP_STREAMS);
@@ -306,6 +312,7 @@ fn measure_raw_tcp(
         }
     }
     finished.store(true, Ordering::Release);
+    monitor.thread().unpark();
     let _ = monitor.join();
     if let Some(error) = first_error {
         return Err(SpeedTestError::Transport(error));
@@ -331,12 +338,7 @@ fn measure_raw_tcp(
         global_started,
         phase_message(phase),
     );
-    Ok(RawMeasurement {
-        mbps,
-        bytes,
-        loss_pct: None,
-        jitter_ms: None,
-    })
+    Ok(RawMeasurement { mbps, bytes })
 }
 
 /// One TCP leg, without the latency probe or the progress a run carries.
@@ -377,7 +379,7 @@ fn raw_tcp_stream(
     mode: u8,
     duration_secs: u16,
     barrier: Arc<Barrier>,
-    counter: Arc<AtomicU64>,
+    counter: &AtomicU64,
 ) -> Result<aether::speedtest::TcpReceiveCounters, String> {
     let session = next_session();
     // Every worker reaches the barrier, even when its connection or control
@@ -394,6 +396,7 @@ fn raw_tcp_stream(
             .and_then(|_| {
                 stream.set_read_timeout(Some(Duration::from_secs(u64::from(duration_secs) + 5)))
             })
+            .and_then(|_| stream.set_write_timeout(Some(Duration::from_secs(5))))
             .map_err(|error| error.to_string())?;
         stream
             .write_all(&tcp_control(
@@ -429,6 +432,15 @@ fn raw_tcp_stream(
         }
         Ok(stream)
     })();
+    let mut receive_buffer =
+        if prepared.is_ok() && mode == aether::speedtest::SPEEDTEST_MODE_DOWNLOAD {
+            vec![0; aether::speedtest::SPEEDTEST_TCP_BUFFER_BYTES]
+        } else {
+            if prepared.is_ok() {
+                aether::speedtest::tcp_payload();
+            }
+            Vec::new()
+        };
     barrier.wait();
     let mut stream = prepared?;
     let started = Instant::now();
@@ -440,16 +452,19 @@ fn raw_tcp_stream(
             session,
         ))
         .map_err(|error| error.to_string())?;
+    let mut total_bytes = 0u64;
+    let mut next_report = started;
     match mode {
         aether::speedtest::SPEEDTEST_MODE_DOWNLOAD => {
             let mut meter = aether::speedtest::TcpReceiveMeter::new(started, duration_secs);
-            let mut buffer = vec![0u8; aether::speedtest::SPEEDTEST_TCP_BUFFER_BYTES];
             loop {
-                match stream.read(&mut buffer) {
+                match stream.read(&mut receive_buffer) {
                     Ok(0) => break,
                     Ok(read) => {
-                        meter.record(read, Instant::now());
-                        counter.fetch_add(read as u64, Ordering::Relaxed);
+                        let now = Instant::now();
+                        meter.record(read, now);
+                        total_bytes += read as u64;
+                        publish_tcp_progress(counter, total_bytes, now, &mut next_report);
                     }
                     Err(error)
                         if matches!(
@@ -462,26 +477,38 @@ fn raw_tcp_stream(
                     Err(error) => return Err(error.to_string()),
                 }
             }
+            counter.store(total_bytes, Ordering::Relaxed);
             Ok(meter.finish())
         }
         aether::speedtest::SPEEDTEST_MODE_UPLOAD => {
-            let buffer = raw_buffer();
+            let buffer = aether::speedtest::tcp_payload();
             let deadline = started + Duration::from_secs(u64::from(duration_secs));
-            while Instant::now() < deadline {
-                let written = stream.write(&buffer).map_err(|error| error.to_string())?;
+            let mut now = started;
+            while now < deadline {
+                let written = stream.write(buffer).map_err(|error| error.to_string())?;
                 if written == 0 {
                     break;
                 }
                 // Live progress only: these bytes were handed to the socket,
                 // not delivered. The result comes from the gateway's summary.
-                counter.fetch_add(written as u64, Ordering::Relaxed);
+                total_bytes += written as u64;
+                now = Instant::now();
+                publish_tcp_progress(counter, total_bytes, now, &mut next_report);
             }
+            counter.store(total_bytes, Ordering::Relaxed);
             stream
                 .shutdown(Shutdown::Write)
                 .map_err(|error| error.to_string())?;
             read_upload_summary(&mut stream, mode, duration_secs, session)
         }
         _ => Err("direction TCP invalide".into()),
+    }
+}
+
+fn publish_tcp_progress(counter: &AtomicU64, bytes: u64, now: Instant, next_report: &mut Instant) {
+    if now >= *next_report {
+        counter.store(bytes, Ordering::Relaxed);
+        *next_report = now + Duration::from_millis(50);
     }
 }
 

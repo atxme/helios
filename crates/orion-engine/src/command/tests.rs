@@ -458,6 +458,8 @@ fn every_reply() -> Vec<EngineReply> {
             udp_upload_mbps: None,
             udp_loss_pct: None,
             udp_jitter_ms: None,
+            udp_download: None,
+            udp_upload: None,
             tcp_streams: 4,
             test_duration_secs: 10,
         }),

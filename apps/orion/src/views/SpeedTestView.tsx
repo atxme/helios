@@ -30,6 +30,7 @@ import type {
   SpeedTestProgress,
   SpeedTestResult,
   TunnelState,
+  UdpQuality,
 } from '../types'
 
 /**
@@ -237,11 +238,22 @@ function overallFraction(progress: SpeedTestProgress | null): number {
  * The UDP fallbacks are a paced quality rate, not a capacity: they are worth
  * showing only when no TCP leg ran at all.
  */
-function resultRate(result: SpeedTestResult, direction: 'download' | 'upload'): number {
+function resultRate(result: SpeedTestResult, direction: 'download' | 'upload'): number | null {
+  const quality = direction === 'download' ? result.udp_download : result.udp_upload
   if (direction === 'download') {
-    return result.tcp_download_mbps ?? result.udp_download_mbps ?? result.download_mbps
+    return result.tcp_download_mbps ?? (quality ? quality.received_mbps : result.udp_download_mbps ?? result.download_mbps)
   }
-  return result.tcp_upload_mbps ?? result.udp_upload_mbps ?? result.upload_mbps
+  return result.tcp_upload_mbps ?? (quality ? quality.received_mbps : result.udp_upload_mbps ?? result.upload_mbps)
+}
+
+function qualityText(quality: UdpQuality) {
+  const format = (value: number | null, unit: string) => value === null ? '—' : `${decimal(value)} ${unit}`
+  const jitter = quality.jitter_ms === null ? '' : ` · gigue ${milliseconds(quality.jitter_ms)} ms`
+  return `${format(quality.offered_mbps, 'Mb/s')} offert · ${format(quality.received_mbps, 'Mb/s')} reçu · perte ${format(quality.loss_pct, '%')}${jitter}`
+}
+
+function rateText(value: number | null): string {
+  return value === null ? '—' : decimal(value)
 }
 
 /** The hour a run finished, which is all that dates it within a session. */
@@ -457,7 +469,7 @@ function MetricCard({
 }
 
 /** One direction of a finished run, at the size the figure deserves. */
-function ResultCard({ direction, value }: { direction: 'download' | 'upload'; value: number }) {
+function ResultCard({ direction, value }: { direction: 'download' | 'upload'; value: number | null }) {
   const download = direction === 'download'
   const accent = accentFor(direction)
   const Arrow = download ? ArrowDown : ArrowUp
@@ -494,7 +506,7 @@ function ResultCard({ direction, value }: { direction: 'download' | 'upload'; va
           fontVariantNumeric: 'tabular-nums',
         }}
       >
-        {decimal(value)}
+        {rateText(value)}
       </Typography>
       <Typography color="text.secondary" sx={{ fontSize: 11, fontWeight: 700 }}>
         Mb/s
@@ -582,7 +594,7 @@ function History({ records }: { records: store.SpeedTestRecord[] }) {
               {stamp(record.at)}
             </Typography>
             <Typography sx={{ fontSize: 11.5, fontWeight: 650 }}>
-              {decimal(resultRate(record.result, 'download'))} / {decimal(resultRate(record.result, 'upload'))} Mb/s
+              {rateText(resultRate(record.result, 'download'))} / {rateText(resultRate(record.result, 'upload'))} Mb/s
             </Typography>
             <Typography color="text.secondary" sx={{ fontSize: 11, width: 52, textAlign: 'right' }}>
               {milliseconds(record.result.latency_ms)} ms
@@ -608,6 +620,9 @@ export function SpeedTestView({ state, profile }: Props) {
   const available = connected && profile !== null
   const run = () => void store.start(MODE)
 
+  const qualityIncomplete = [result?.udp_download, result?.udp_upload].some(
+    leg => leg && (leg.offered_mbps === null || leg.received_mbps === null),
+  )
   const phase = progress?.phase ?? 'preparing'
   const downRate = result ? resultRate(result, 'download') : live.down
   const upRate = result ? resultRate(result, 'upload') : live.up
@@ -849,7 +864,7 @@ export function SpeedTestView({ state, profile }: Props) {
         ) : result ? (
           <>
             <Header
-              subtitle="Test terminé"
+              subtitle={qualityIncomplete ? "Test terminé · bilan UDP incomplet" : "Test terminé"}
               done
               right={
                 <Typography color="text.secondary" sx={{ fontSize: 11 }}>
@@ -878,14 +893,36 @@ export function SpeedTestView({ state, profile }: Props) {
                 unit="ms"
                 accent={PINE}
               />
-              <MetricCard
-                icon={<Percent size={13} />}
-                label="Perte de paquets"
-                value={result.udp_loss_pct === null ? '—' : decimal(result.udp_loss_pct)}
-                unit="%"
-                accent={PINE}
-              />
+              {!(result.udp_download || result.udp_upload) && (
+                <MetricCard
+                  icon={<Percent size={13} />}
+                  label="Perte de paquets"
+                  value={rateText(result.udp_loss_pct)}
+                  unit="%"
+                  accent={PINE}
+                />
+              )}
             </Box>
+
+            {(result.udp_download || result.udp_upload) && (
+              <Stack spacing={0.5} aria-label="Qualité UDP">
+                {result.udp_download && (
+                  <Typography variant="caption" color="text.secondary">
+                    UDP descendant · {qualityText(result.udp_download)}
+                  </Typography>
+                )}
+                {result.udp_upload && (
+                  <Typography variant="caption" color="text.secondary">
+                    UDP montant · {qualityText(result.udp_upload)}
+                  </Typography>
+                )}
+                {qualityIncomplete && (
+                  <Typography variant="caption" color="text.secondary">
+                    Le décompte UDP distant manque ou est incohérent pour au moins une direction.
+                  </Typography>
+                )}
+              </Stack>
+            )}
 
             {startButton('Relancer le test', <RefreshCw size={16} aria-hidden />, true)}
             {availability}

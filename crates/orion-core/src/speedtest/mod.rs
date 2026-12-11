@@ -12,7 +12,6 @@
 //! HTTP adapter remains only for controlled compatibility tests; Orion's
 //! command never selects it.
 
-use aether::speedtest::Pacer;
 use std::{
     io::{Read as _, Write as _},
     net::{Shutdown, SocketAddr, TcpStream, UdpSocket},
@@ -146,6 +145,17 @@ use self::{failure::*, raw::*, udp::*, wire::*};
 #[cfg(test)]
 use self::http::*;
 
+/// Results of one paced UDP direction. Missing receiver evidence stays absent.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct UdpQuality {
+    pub offered_mbps: Option<f64>,
+    pub received_mbps: Option<f64>,
+    pub sent_packets: Option<u64>,
+    pub received_packets: Option<u64>,
+    pub loss_pct: Option<f64>,
+    pub jitter_ms: Option<f64>,
+}
+
 /// Result shown by the Orion speedtest screen.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SpeedTestResult {
@@ -179,6 +189,10 @@ pub struct SpeedTestResult {
     pub udp_upload_mbps: Option<f64>,
     pub udp_loss_pct: Option<f64>,
     pub udp_jitter_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp_download: Option<UdpQuality>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp_upload: Option<UdpQuality>,
     pub tcp_streams: usize,
     pub test_duration_secs: u16,
 }
