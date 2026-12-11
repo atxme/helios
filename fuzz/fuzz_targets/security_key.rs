@@ -26,8 +26,11 @@
 //!   passed to `attested_credential`.
 //! - Mode 2, raw assertion: `[u16 LE n][authenticator_data][u16 LE m][client_data_json]
 //!   [u16 LE s][signature][COSE key: the rest]`. A length is bounded by what is
-//!   left. An empty field is replaced by the one of `key.genuine_assertion`, an
-//!   empty key by `key.cose_key()`.
+//!   left. An empty authenticator data or client data is replaced by the one of
+//!   `key.genuine_assertion`; an empty signature is what `key` signs over the
+//!   assembled authenticator data and client data, so a fuzzed field is judged
+//!   as assembled; a non-empty signature is taken raw. An empty key is replaced
+//!   by `key.cose_key()`.
 //! - Mode 3, mutation: the genuine assertion of `key` and `key.cose_key()`, with
 //!   one mutation `k = payload[0] % 15` and material `payload[1]` (0 when absent).
 //!   A mutation marked "re-signed" is signed again by `key.assertion`, so only
@@ -63,8 +66,9 @@
 //!    `E` and `Kv` exists, then `E == Kv` (the message "enrolment and verifier
 //!    disagree on where the key ends" otherwise). A `Kv` the enrolment refuses is
 //!    not a finding.
-//! 4. Mode 2, every acceptance: `authenticator_data[..32]` is SHA-256 of
-//!    `RP_ID`; UP and UV are set; `clientDataJSON` reads as JSON with
+//! 4. Mode 2, every acceptance of the assertion as assembled:
+//!    `authenticator_data[..32]` is SHA-256 of `RP_ID`; UP and UV are set;
+//!    `clientDataJSON` reads as JSON with
 //!    `type == "webauthn.get"`, `origin == ORIGIN`, and a `challenge` that
 //!    decodes, as base64url without padding, to `challenge()`.
 //! 5. Mode 3: `k` in `{0, 11, 14}` is accepted (the message "genuine assertion
@@ -247,22 +251,25 @@ fn mode_raw_assertion(key: &SoftwareKey, charge: &[u8]) {
 
     let ch = challenge();
     let genuine = key.genuine_assertion(&ch);
+    let authenticator_data = if authenticator_data.is_empty() {
+        genuine.authenticator_data
+    } else {
+        authenticator_data.to_vec()
+    };
+    let client_data_json = if client_data.is_empty() {
+        genuine.client_data_json
+    } else {
+        client_data.to_vec()
+    };
+    let signature = if signature.is_empty() {
+        key.sign(&authenticator_data, &client_data_json)
+    } else {
+        signature.to_vec()
+    };
     let assertion = WebAuthnAssertion {
-        authenticator_data: if authenticator_data.is_empty() {
-            genuine.authenticator_data
-        } else {
-            authenticator_data.to_vec()
-        },
-        client_data_json: if client_data.is_empty() {
-            genuine.client_data_json
-        } else {
-            client_data.to_vec()
-        },
-        signature: if signature.is_empty() {
-            genuine.signature
-        } else {
-            signature.to_vec()
-        },
+        authenticator_data,
+        client_data_json,
+        signature,
     };
     let public_key = if cose.is_empty() {
         key.cose_key()
