@@ -258,6 +258,35 @@ mod tests {
     }
 
     #[test]
+    fn the_software_keys_bytes_are_pinned() {
+        let es256 = SoftwareKey::new(Algorithm::Es256);
+        let cose = es256.cose_key();
+        assert_eq!(cose.len(), 77, "ES256 COSE key");
+        assert_eq!(
+            cose[..10],
+            [0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]
+        );
+        assert_eq!(cose[42..45], [0x22, 0x58, 0x20]);
+        assert_eq!(es256.make_credential_data(&[])[32], 0x45);
+        assert_eq!(es256.make_credential_data(&[0xf5])[32], 0xc5);
+
+        let ed25519 = SoftwareKey::new(Algorithm::Ed25519);
+        let cose = ed25519.cose_key();
+        assert_eq!(cose.len(), 42, "Ed25519 COSE key");
+        assert_eq!(
+            cose[..10],
+            [0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21, 0x58, 0x20]
+        );
+        assert_eq!(ed25519.make_credential_data(&[])[32], 0x45);
+        assert_eq!(ed25519.make_credential_data(&[0xf5])[32], 0xc5);
+
+        assert_eq!(
+            es256.genuine_assertion(&challenge()).authenticator_data[32],
+            0x05
+        );
+    }
+
+    #[test]
     fn the_genuine_assertion_verifies_under_the_enrolled_key() {
         let challenge = challenge();
         for algorithm in ALGORITHMS {

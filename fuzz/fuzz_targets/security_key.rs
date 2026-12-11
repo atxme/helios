@@ -41,8 +41,8 @@
 //!   counter changed in the authenticator data (not re-signed); `11` unknown
 //!   member `"note"` added to the client data (re-signed); `12` the RP ID hash of
 //!   `helios.test` (re-signed); `13` the COSE key of the other algorithm; `14`
-//!   extension output `[0xa1, 0x01, 0x02]` after the counter, flag `0x80`
-//!   (re-signed).
+//!   extension output `a1 6b "hmac-secret" 58 20` and 32 bytes of `0x5a` after
+//!   the counter, flags `0x85` (re-signed).
 //!
 //! # Oracle
 //!
@@ -345,7 +345,11 @@ fn mutate(algorithm: Algorithm, k: u8, material: u8) -> (WebAuthnAssertion, Vec<
         }
         13 => public_key = key_of_other(algorithm).cose_key(),
         14 => {
-            authenticator_data = key.authenticator_data(0x85, 1, &[0xa1, 0x01, 0x02]);
+            let mut extensions = vec![0xa1, 0x6b];
+            extensions.extend_from_slice(b"hmac-secret");
+            extensions.extend_from_slice(&[0x58, 0x20]);
+            extensions.extend_from_slice(&[0x5a; 32]);
+            authenticator_data = key.authenticator_data(0x85, 1, &extensions);
             resign = true;
         }
         _ => unreachable!("k is reduced modulo 15"),
