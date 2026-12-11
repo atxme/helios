@@ -6,6 +6,12 @@ authors.workspace = true
 license.workspace = true
 description = "Frontière matérielle FIDO2 et approbation de renouvellement — la seule cérémonie qui n'ouvre aucun coffre (ADR-008 §4, ROTATION-CERTIFICATS §14.1)."
 
+[features]
+# Point d'entrée de la cible `security_key` du crate `fuzz/`, hors espace de
+# travail : une clé logicielle qui joue le rôle d'un authentificateur. Aucune
+# dépendance propre.
+fuzzing = []
+
 [dependencies]
 # Les objets signés et la vérification d'assertion. Aucune feature de
 # signature : cette caisse ne signe rien — elle fait signer une clé matérielle,

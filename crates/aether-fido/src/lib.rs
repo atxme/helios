@@ -29,6 +29,8 @@
 //! éprouvée par les essais de l'ancien `astra-signer`.
 
 pub mod authenticator;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 
 use aether::certificates::approval::{
     AstraCredentialApprovalRequest, AstraCredentialBinding, AstraRenewalApproval,
