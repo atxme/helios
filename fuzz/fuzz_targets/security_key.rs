@@ -70,7 +70,9 @@
 //!    `authenticator_data[..32]` is SHA-256 of `RP_ID`; UP and UV are set;
 //!    `clientDataJSON` reads as JSON with
 //!    `type == "webauthn.get"`, `origin == ORIGIN`, and a `challenge` that
-//!    decodes, as base64url without padding, to `challenge()`.
+//!    decodes, as base64url without padding, to `challenge()`. A JSON array of
+//!    exactly those three fields, in that order, is judged the same way: the
+//!    verifier reads it by position, and the product keeps that reading.
 //! 5. Mode 3: `k` in `{0, 11, 14}` is accepted (the message "genuine assertion
 //!    refused" otherwise); any other `k` is refused (the message "mutation <k>
 //!    accepted" otherwise).
@@ -226,9 +228,21 @@ fn check_get_acceptance(authenticator_data: &[u8], client_data: &[u8]) {
         "an assertion without user presence and verification was accepted"
     );
     let value: Value = serde_json::from_slice(client_data).expect("an accepted client data is JSON");
-    assert_eq!(value["type"], "webauthn.get", "an accepted type is not webauthn.get");
-    assert_eq!(value["origin"], ORIGIN, "an accepted origin is not the expected one");
-    let challenge_text = value["challenge"]
+    // The verifier's `ClientData` is a serde-derived struct, which also reads a
+    // JSON array of exactly its three fields, by position (`type`, `challenge`,
+    // `origin`). WebAuthn names an object, but the owner kept the product as it
+    // is (2026-12-11): the fields are still checked, so the array is judged
+    // like the object rather than refused here.
+    let (kind, challenge_value, origin) = match &value {
+        Value::Array(fields) => {
+            assert_eq!(fields.len(), 3, "an accepted client data array has three fields");
+            (&fields[0], &fields[1], &fields[2])
+        }
+        _ => (&value["type"], &value["challenge"], &value["origin"]),
+    };
+    assert_eq!(*kind, "webauthn.get", "an accepted type is not webauthn.get");
+    assert_eq!(*origin, ORIGIN, "an accepted origin is not the expected one");
+    let challenge_text = challenge_value
         .as_str()
         .expect("an accepted challenge is a string");
     let decoded = URL_SAFE_NO_PAD
