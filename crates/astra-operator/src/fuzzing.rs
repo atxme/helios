@@ -118,7 +118,7 @@ pub const CLIENT_GENERATION: u64 = 3;
 
 /// The WireGuard identity of the client leaf the approval fixture rotates.
 pub fn client_key() -> WireGuardKey {
-    WireGuardKey::from_bytes([0x22; 32])
+    WireGuardKey::from_bytes([0x44; 32])
 }
 
 /// The active TLS fingerprint of the client leaf the approval fixture rotates.
