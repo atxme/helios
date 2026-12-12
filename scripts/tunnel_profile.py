@@ -142,8 +142,8 @@ def verdict(
         ("wan rx_dropped", "l'uplink de la gateway jette des paquets reçus"),
         ("tunnel rx_dropped", "helios0 jette des paquets reçus"),
         ("tunnel tx_dropped", "helios0 jette des paquets émis"),
-        ("udp RcvbufErrors", "la pile UDP de la gateway déborde ses tampons de réception"),
-        ("udp SndbufErrors", "la pile UDP de la gateway déborde ses tampons d'émission"),
+        ("udp: RcvbufErrors", "la pile UDP de la gateway déborde ses tampons de réception"),
+        ("udp: SndbufErrors", "la pile UDP de la gateway déborde ses tampons d'émission"),
     ):
         if deltas.get(key, 0) > 0:
             findings.add(f"{label} ({deltas[key]} pendant la mesure)")
@@ -187,11 +187,21 @@ for spec in wan:{shlex.quote(wan)} tunnel:{shlex.quote(tunnel)}; do
     echo "$tag $c $(cat /sys/class/net/$dev/statistics/$c)"
   done
 done
-awk '/^Udp:/ {{ if (!h) {{ for (i=2;i<=NF;i++) n[i]=$i; h=1 }} else {{ for (i=2;i<=NF;i++) print "udp", n[i], $i }} }}' /proc/net/snmp
+for proto in Udp Tcp; do
+  awk -v p="$proto:" '$1 == p {{ if (!h) {{ for (i=2;i<=NF;i++) n[i]=$i; h=1 }} else {{ for (i=2;i<=NF;i++) print tolower(p), n[i], $i }} }}' /proc/net/snmp
+done
 ethtool -S {shlex.quote(wan)} 2>/dev/null | awk 'NR>1 {{ sub(":", "", $1); print "nic", $1, $2 }}'
 echo "uptime_cs $(awk '{{ printf "%d", $1 * 100 }}' /proc/uptime)"
 """
     return parse_counters(ssh(gateway, script, timeout=30))
+
+
+def local_tcp() -> dict[str, int]:
+    """Compteurs TCP de WSL, où vivent les sockets du speedtest côté poste."""
+    lines = [line.split() for line in Path("/proc/net/snmp").read_text().splitlines()]
+    rows = [words for words in lines if words and words[0] == "Tcp:"]
+    names, values = rows[0][1:], rows[1][1:]
+    return {f"local tcp: {name}": int(value) for name, value in zip(names, values)}
 
 
 def gateway_wan(gateway: str) -> str:
@@ -280,6 +290,21 @@ def report(mode: str, result: dict, gateway, deltas, windows) -> None:
         f"↓{mbps(deltas.get('tunnel rx_bytes', 0), elapsed):.0f} "
         f"↑{mbps(deltas.get('tunnel tx_bytes', 0), elapsed):.0f} Mb/s"
     )
+    sent = deltas.get("tcp: OutSegs", 0)
+    if sent:
+        print(
+            f"   gateway, TCP : {deltas.get('tcp: RetransSegs', 0)} segments retransmis "
+            f"sur {sent} émis ({100 * deltas.get('tcp: RetransSegs', 0) / sent:.2f} %), "
+            "pertes du trajet dans le sens gateway → poste"
+        )
+    sent = deltas.get("local tcp: OutSegs", 0)
+    if sent:
+        print(
+            f"   poste (WSL), TCP : {deltas.get('local tcp: RetransSegs', 0)} segments "
+            f"retransmis sur {sent} émis "
+            f"({100 * deltas.get('local tcp: RetransSegs', 0) / sent:.2f} %), "
+            "pertes du trajet dans le sens poste → gateway"
+        )
     print(f"   gateway, pires cœurs : {top(gateway)}")
     if windows:
         print(f"   poste, pires processeurs : {top(windows)}")
@@ -329,9 +354,9 @@ def main(argv: list[str] | None = None) -> int:
                         samples, "windows",
                     )
                 )
-            before = gateway_snapshot(args.gateway, wan, args.tunnel_iface)
+            before = gateway_snapshot(args.gateway, wan, args.tunnel_iface) | local_tcp()
             result = run_speedtest(args.speedtest, mode, args.seconds)
-            after = gateway_snapshot(args.gateway, wan, args.tunnel_iface)
+            after = gateway_snapshot(args.gateway, wan, args.tunnel_iface) | local_tcp()
             for thread in threads:
                 thread.join()
             if not samples.get("gateway"):

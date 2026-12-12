@@ -46,11 +46,11 @@ class WindowsTest(unittest.TestCase):
 
 class CountersTest(unittest.TestCase):
     def test_flat_counters_and_their_deltas(self):
-        before = tp.parse_counters("wan rx_bytes 100\nudp RcvbufErrors 3\nnic rx_missed 0\nuptime_cs 1000\n")
-        after = tp.parse_counters("wan rx_bytes 1100\nudp RcvbufErrors 5\nnic rx_missed 0\nuptime_cs 2000\n")
+        before = tp.parse_counters("wan rx_bytes 100\nudp: RcvbufErrors 3\nnic rx_missed 0\nuptime_cs 1000\n")
+        after = tp.parse_counters("wan rx_bytes 1100\nudp: RcvbufErrors 5\nnic rx_missed 0\nuptime_cs 2000\n")
         deltas = tp.counter_deltas(before, after)
         self.assertEqual(deltas["wan rx_bytes"], 1000)
-        self.assertEqual(deltas["udp RcvbufErrors"], 2)
+        self.assertEqual(deltas["udp: RcvbufErrors"], 2)
         self.assertEqual(deltas["uptime_cs"], 1000)
         self.assertAlmostEqual(tp.mbps(1_250_000, 100), 10.0)
 
@@ -58,7 +58,7 @@ class CountersTest(unittest.TestCase):
 class VerdictTest(unittest.TestCase):
     def test_names_a_saturated_softirq_core_and_local_drops(self):
         gateway = {"5": tp.CoreLoad(busy=99.0, soft=90.0, saturated_seconds=7)}
-        lines = tp.verdict(gateway, {"udp RcvbufErrors": 12}, {})
+        lines = tp.verdict(gateway, {"udp: RcvbufErrors": 12}, {})
         self.assertIn("cœur 5 sature 7 s", lines[0])
         self.assertIn("softirq", lines[0])
         self.assertTrue(any("tampons de réception" in line for line in lines))
