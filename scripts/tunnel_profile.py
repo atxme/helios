@@ -11,7 +11,7 @@ et relève chaque seconde pendant la mesure :
 - sur le poste Windows : charge, DPC et interruptions par processeur.
 
     python3 scripts/tunnel_profile.py --gateway 100.72.220.76
-    python3 scripts/tunnel_profile.py --gateway HOST --modes tcp,udp --seconds 10
+    python3 scripts/tunnel_profile.py --gateway HOST --modes tcp,full --seconds 10
 
 Rien n'est modifié ni sur la gateway ni sur le poste. Le trafic de WSL sort
 par le NAT de Hyper-V avant d'entrer dans le tunnel : ce coût est compté côté
@@ -277,8 +277,10 @@ def report(mode: str, result: dict, gateway, deltas, windows) -> None:
     for direction in ("udp_download", "udp_upload"):
         quality = result.get(direction)
         if quality:
-            figures[f"{direction} (perte, réordonnés)"] = (
-                quality.get("loss_percent"), quality.get("reordered")
+            figures[direction] = (
+                f"offert {quality.get('offered_mbps') or 0:.0f} Mb/s, reçu "
+                f"{quality.get('received_mbps') or 0:.0f} Mb/s, perte "
+                f"{quality.get('loss_pct') or 0:.2f} %, gigue {quality.get('jitter_ms') or 0:.2f} ms"
             )
     elapsed = deltas.get("uptime_cs", 0)
     print(f"\n== Mode {mode}")
@@ -316,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--gateway", required=True, help="hôte SSH de la gateway")
     parser.add_argument("--tunnel-iface", default="helios0")
-    parser.add_argument("--modes", default="tcp,udp")
+    parser.add_argument("--modes", default="full")
     parser.add_argument("--seconds", type=int, default=10)
     parser.add_argument("--speedtest", type=Path, default=DEFAULT_SPEEDTEST)
     parser.add_argument("--no-windows", action="store_true", help="ne pas relever le poste")
@@ -334,7 +336,13 @@ def main(argv: list[str] | None = None) -> int:
             )
         wan = gateway_wan(args.gateway)
         print(f"gateway {args.gateway}, uplink {wan}, tunnel {args.tunnel_iface}")
-        for mode in [m.strip() for m in args.modes.split(",") if m.strip()]:
+        modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+        if "udp" in modes:
+            raise ProfileError(
+                "le mode udp seul exige un débit cible que raw_speedtest ne passe pas : "
+                "utiliser full, qui le dérive du TCP mesuré"
+            )
+        for mode in modes:
             # Les deux jambes TCP se suivent, chacune de `seconds`.
             legs = 2 if mode in ("tcp", "udp") else 4
             window = args.seconds * legs + SAMPLING_MARGIN_S

@@ -842,7 +842,11 @@ plafonne : un cœur saturé, des pertes locales, ou rien sur les deux machines,
 auquel cas la limite est l'accès Internet ou le trajet. Le trafic de WSL
 traverse le NAT de Hyper-V avant le tunnel : un plafond côté poste peut venir
 de là. Le speedtest s'arrête sur la gateway : le relais FORWARD/NAT n'est pas
-mesuré, le banc netns en donne le coût.
+mesuré, le banc netns en donne le coût. Le mode par défaut, `full`, dérive le débit des
+jambes UDP du TCP mesuré ; le mode `udp` seul est refusé, faute de débit
+cible. `raw_speedtest` se compile en release avec un trousseau éditeur
+jetable, comme le banc netns : un binaire plus ancien que main mesure avec
+l'ancien client.
 
 ## Banc netns
 
