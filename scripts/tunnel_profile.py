@@ -12,6 +12,13 @@ et relève chaque seconde pendant la mesure :
 
     python3 scripts/tunnel_profile.py --gateway 100.72.220.76
     python3 scripts/tunnel_profile.py --gateway HOST --modes tcp,full --seconds 10
+    python3 scripts/tunnel_profile.py --gateway HOST --watch 60
+
+`--watch` ne lance rien : il relève les deux machines pendant le temps donné,
+le temps de lancer le speedtest depuis Orion. C'est la mesure de référence du
+poste : depuis WSL, le NAT de Hyper-V et la VM chargent le poste et divisent
+le débit par deux (12 décembre 2026 : 370/280 Mb/s depuis WSL, 766/669 Mb/s
+depuis Orion sur le même tunnel).
 
 Rien n'est modifié ni sur la gateway ni sur le poste. Le trafic de WSL sort
 par le NAT de Hyper-V avant d'entrer dans le tunnel : ce coût est compté côté
@@ -284,7 +291,8 @@ def report(mode: str, result: dict, gateway, deltas, windows) -> None:
             )
     elapsed = deltas.get("uptime_cs", 0)
     print(f"\n== Mode {mode}")
-    print(f"   speedtest : {json.dumps(figures, ensure_ascii=False)}")
+    if figures:
+        print(f"   speedtest : {json.dumps(figures, ensure_ascii=False)}")
     print(
         f"   gateway, moyenne sur {elapsed / 100:.0f} s : uplink "
         f"↓{mbps(deltas.get('wan rx_bytes', 0), elapsed):.0f} "
@@ -314,6 +322,49 @@ def report(mode: str, result: dict, gateway, deltas, windows) -> None:
         print(f"   → {line}")
 
 
+def sample(args, window: int) -> tuple[dict, list[threading.Thread]]:
+    samples: dict = {}
+    threads = [
+        sample_in_background(
+            ["ssh", "-o", "BatchMode=yes", args.gateway,
+             f"LANG=C mpstat -P ALL -o JSON 1 {window}"],
+            samples, "gateway",
+        )
+    ]
+    if not args.no_windows:
+        threads.append(
+            sample_in_background(
+                ["powershell.exe", "-NoProfile", "-Command", WINDOWS_SAMPLER.format(n=window)],
+                samples, "windows",
+            )
+        )
+    return samples, threads
+
+
+def watch(args) -> int:
+    """Relève les deux machines pendant un speedtest lancé depuis Orion."""
+    wan = gateway_wan(args.gateway)
+    print(
+        f"gateway {args.gateway}, uplink {wan} : lancer maintenant le speedtest dans "
+        f"Orion, relevé pendant {args.watch} s"
+    )
+    samples, threads = sample(args, args.watch)
+    before = gateway_snapshot(args.gateway, wan, args.tunnel_iface)
+    for thread in threads:
+        thread.join()
+    after = gateway_snapshot(args.gateway, wan, args.tunnel_iface)
+    if not samples.get("gateway"):
+        raise ProfileError(f"mpstat sans sortie : {samples.get('gateway_error', '')}")
+    report(
+        "écoute (speedtest d'Orion)",
+        {},
+        parse_mpstat(samples["gateway"]),
+        counter_deltas(before, after),
+        parse_windows(samples.get("windows", "")),
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--gateway", required=True, help="hôte SSH de la gateway")
@@ -322,9 +373,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seconds", type=int, default=10)
     parser.add_argument("--speedtest", type=Path, default=DEFAULT_SPEEDTEST)
     parser.add_argument("--no-windows", action="store_true", help="ne pas relever le poste")
+    parser.add_argument(
+        "--watch", type=int, metavar="SECONDES",
+        help="relever sans lancer de speedtest, pendant celui d'Orion",
+    )
     args = parser.parse_args(argv)
 
     try:
+        if args.watch:
+            return watch(args)
         if not args.speedtest.is_file():
             raise ProfileError(
                 f"{args.speedtest} absent : scripts/wsl-cargo build --release "
@@ -346,22 +403,7 @@ def main(argv: list[str] | None = None) -> int:
             # Les deux jambes TCP se suivent, chacune de `seconds`.
             legs = 2 if mode in ("tcp", "udp") else 4
             window = args.seconds * legs + SAMPLING_MARGIN_S
-            samples: dict = {}
-            threads = [
-                sample_in_background(
-                    ["ssh", "-o", "BatchMode=yes", args.gateway,
-                     f"LANG=C mpstat -P ALL -o JSON 1 {window}"],
-                    samples, "gateway",
-                )
-            ]
-            if not args.no_windows:
-                threads.append(
-                    sample_in_background(
-                        ["powershell.exe", "-NoProfile", "-Command",
-                         WINDOWS_SAMPLER.format(n=window)],
-                        samples, "windows",
-                    )
-                )
+            samples, threads = sample(args, window)
             before = gateway_snapshot(args.gateway, wan, args.tunnel_iface) | local_tcp()
             result = run_speedtest(args.speedtest, mode, args.seconds)
             after = gateway_snapshot(args.gateway, wan, args.tunnel_iface) | local_tcp()
