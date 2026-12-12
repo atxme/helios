@@ -1281,6 +1281,45 @@ async fn a_confirmation_for_a_moved_slot_is_refused_before_reading_the_data_plan
     assert!(matches!(refused, Err(PublicError::Rejected)), "{refused:?}");
 }
 
+/// The race of AUD-08 D-21 is lost by one path round trip, not by seconds: a
+/// handshake recorded 30 ms after the confirmation is proven within tens of
+/// milliseconds, where a fixed 200 ms tick added up to 200 ms to the
+/// connection.
+#[tokio::test(start_paused = true)]
+async fn a_handshake_recorded_one_round_trip_late_is_proven_without_a_full_tick() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = std::sync::Arc::new(handler);
+    let transaction_id = [46; 16];
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request(transaction_id, &fixture),
+        )
+        .await
+        .expect("prepare");
+    let confirmation =
+        authenticate_confirmation(TEST_CHALLENGE, transaction_id, &fixture.client_private_key)
+            .expect("confirmation");
+    let confirming = std::sync::Arc::clone(&handler);
+    let confirm = tokio::spawn(async move { confirming.confirm(confirmation).await });
+
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    plane.handshake_happens().await;
+    let recorded = tokio::time::Instant::now();
+    confirm
+        .await
+        .expect("confirm task")
+        .expect("the late record proves the handshake");
+    let waited = recorded.elapsed();
+    assert!(
+        waited < std::time::Duration::from_millis(60),
+        "proved {waited:?} after the record"
+    );
+}
+
 /// AUD-08 D-21: the gateway read the data plane once. As WireGuard
 /// responder it may record the handshake a moment after the client, which
 /// confirms as soon as it sees it; that race rolled back a valid candidate.

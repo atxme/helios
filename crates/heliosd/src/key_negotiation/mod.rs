@@ -39,9 +39,18 @@ use zeroize::Zeroizing;
 /// extending.
 const MAX_PSK_LIFETIME: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
-/// Pause between two reads of the data plane while a confirmation waits for
-/// the gateway to record the handshake the client already saw.
-const HANDSHAKE_PROOF_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+/// First pause between two reads of the data plane while a confirmation
+/// waits for the gateway to record the handshake the client already saw.
+///
+/// The gateway, as responder, records the handshake when the client's first
+/// packet of the new session arrives: about one path round trip after the
+/// client saw it, the confirmation travelling meanwhile. A fixed 200 ms tick
+/// added up to 200 ms to every connection that lost that race. The pause now
+/// starts short and doubles up to [`HANDSHAKE_PROOF_POLL_MAX`], which still
+/// bounds the reads of a proof that never comes.
+const HANDSHAKE_PROOF_POLL_FIRST: std::time::Duration = std::time::Duration::from_millis(10);
+/// Longest pause between two reads, reached after a few hundred milliseconds.
+const HANDSHAKE_PROOF_POLL_MAX: std::time::Duration = std::time::Duration::from_millis(200);
 
 const CERTIFICATE_PATH: &str = "/var/lib/helios/key-negotiation-cert.der";
 const CLIENT_CA_PATH: &str = "/var/lib/helios/key-negotiation-client-ca.der";

@@ -578,8 +578,11 @@ impl NegotiationHandler for GatewayHandler {
         // D-21). The deadline is the pose's, on the runtime clock.
         let remaining = DEFAULT_CONFIRMATION_TIMEOUT.saturating_sub(posed_at.elapsed());
         let deadline = tokio::time::Instant::now() + remaining;
+        let mut pause = HANDSHAKE_PROOF_POLL_FIRST;
+        let mut reads = 0u32;
         let (observed, handshake_proven) = loop {
             let observed = self.observe_peer(&public_key).await?;
+            reads += 1;
             let proven = match (before, observed.last_handshake) {
                 (_, None) => false,
                 (None, Some(_)) => true,
@@ -588,8 +591,16 @@ impl NegotiationHandler for GatewayHandler {
             if proven || tokio::time::Instant::now() >= deadline {
                 break (observed, proven);
             }
-            tokio::time::sleep(HANDSHAKE_PROOF_POLL.min(remaining)).await;
+            tokio::time::sleep(pause.min(remaining)).await;
+            pause = (pause * 2).min(HANDSHAKE_PROOF_POLL_MAX);
         };
+        tracing::debug!(
+            transaction = %hex_prefix(&transaction_id),
+            reads,
+            waited_ms = posed_at.elapsed().as_millis() as u64,
+            proven = handshake_proven,
+            "handshake proof read from the data plane"
+        );
         if !handshake_proven {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),
