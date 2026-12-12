@@ -829,6 +829,21 @@ d'ADR-004 §6 (`profile emit --with-private-key`) n'y est plus joué : il a ét�
 retiré le 18 octobre 2026, et `profile emit` ne fait plus que réémettre
 l'invitation d'un pair déjà admis.
 
+## Profil du tunnel réel
+
+`scripts/tunnel_profile.py --gateway <hôte SSH>` mesure le tunnel tel qu'il
+est déployé : Orion connecté sur le poste Windows, le speedtest brut part de
+WSL vers `100.64.0.1` et traverse le tunnel. Pendant la mesure, il relève
+chaque seconde la charge et les softirq de chaque cœur de la gateway
+(`mpstat`, par SSH, en lecture seule), les octets et pertes de l'uplink et de
+`helios0`, les erreurs UDP et les compteurs de la carte, et sur le poste la
+charge, les DPC et les interruptions par processeur. Il conclut sur ce qui
+plafonne : un cœur saturé, des pertes locales, ou rien sur les deux machines,
+auquel cas la limite est l'accès Internet ou le trajet. Le trafic de WSL
+traverse le NAT de Hyper-V avant le tunnel : un plafond côté poste peut venir
+de là. Le speedtest s'arrête sur la gateway : le relais FORWARD/NAT n'est pas
+mesuré, le banc netns en donne le coût.
+
 ## Banc netns
 
 `scripts/netns-bench.sh` (ETUDE-IPV6 T22) éprouve le **plan de données réel**
