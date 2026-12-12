@@ -93,7 +93,10 @@ impl ClientCertificateStageCommit {
     /// revocation and purge, and both `committed_at` and `now_unix` must be
     /// before the lease expiry: a client cannot antedate a commit that arrived
     /// too late and win the race against the purge.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         active_pq_public_key: &MlDsa87PublicKey,

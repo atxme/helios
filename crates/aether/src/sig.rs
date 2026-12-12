@@ -83,7 +83,9 @@ impl PublisherPublicKeys {
         material.extend_from_slice(&self.ed25519);
         material.extend_from_slice(&self.ml_dsa_65);
         let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &material);
-        hex::encode(&digest.as_ref()[..16])
+        // SHA-256 always yields 32 bytes; a short slice would only make the
+        // anchor fingerprint fail to match.
+        hex::encode(digest.as_ref().get(..16).unwrap_or_default())
     }
 }
 
@@ -251,7 +253,7 @@ impl<P: ArtifactPayload> SignedEnvelope<P> {
 
 /// Signed bytes: domain || format version || epoch || canonical payload.
 pub fn signing_bytes<P: ArtifactPayload>(payload: &P, key_epoch: u32) -> Vec<u8> {
-    let mut message = Vec::with_capacity(P::DOMAIN.len() + 8 + 64);
+    let mut message = Vec::with_capacity(P::DOMAIN.len().saturating_add(8 + 64));
     message.extend_from_slice(P::DOMAIN);
     message.extend_from_slice(&P::FORMAT_VERSION.to_be_bytes());
     message.extend_from_slice(&key_epoch.to_be_bytes());
@@ -464,7 +466,7 @@ impl ArtifactPayload for BinaryReleasePayload {
         encode_string(output, &self.version);
         encode_string(output, &self.git_commit);
         encode_string(output, &self.target);
-        output.extend_from_slice(&(self.features.len() as u32).to_be_bytes());
+        output.extend_from_slice(&wire_len(self.features.len()));
         for feature in &self.features {
             encode_string(output, feature);
         }
@@ -594,7 +596,7 @@ impl ArtifactPayload for BundlePayload {
         encode_string(output, &self.git_commit);
         encode_string(output, &self.target);
         output.extend_from_slice(&self.minimum_installer_version.to_be_bytes());
-        output.extend_from_slice(&(self.files.len() as u32).to_be_bytes());
+        output.extend_from_slice(&wire_len(self.files.len()));
         for entry in &self.files {
             encode_string(output, &entry.path);
             output.extend_from_slice(&entry.size.to_be_bytes());
@@ -606,9 +608,23 @@ impl ArtifactPayload for BundlePayload {
 
 pub type SignedBundle = SignedEnvelope<BundlePayload>;
 
+/// Length prefix of a canonical field, as a big-endian `u32`.
+///
+/// Every field that reaches it is an in-memory path, version, feature name, or
+/// count, all far below 2^32 bytes: a bundle is size-capped long before that.
+#[expect(
+    clippy::expect_used,
+    reason = "the field lengths are in-memory strings and counts, far below the 2^32 bytes a u32 prefix can describe"
+)]
+fn wire_len(len: usize) -> [u8; 4] {
+    u32::try_from(len)
+        .expect("canonical field length fits the u32 prefix")
+        .to_be_bytes()
+}
+
 fn encode_string(output: &mut Vec<u8>, value: &str) {
     let bytes = value.as_bytes();
-    output.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+    output.extend_from_slice(&wire_len(bytes.len()));
     output.extend_from_slice(bytes);
 }
 
@@ -743,6 +759,10 @@ mod signing {
 
         /// Extracts the public keys destined for the compiled keyring.
         pub fn public_keys(&self) -> PublisherPublicKeys {
+            #[expect(
+                clippy::expect_used,
+                reason = "AWS-LC returns the 32-byte Ed25519 public key for an Ed25519 key pair, always"
+            )]
             let ed25519 = self
                 .ed25519
                 .public_key()

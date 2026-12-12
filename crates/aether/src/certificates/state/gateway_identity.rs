@@ -570,11 +570,14 @@ impl GatewayCertificateState {
         if now_unix < retire_at {
             return false;
         }
+        let Some(next_epoch) = self.ca_epoch.checked_add(1) else {
+            return false;
+        };
         let Some(next) = self.next_ca_public_key.take() else {
             return false;
         };
         self.current_ca_public_key = next;
-        self.ca_epoch += 1;
+        self.ca_epoch = next_epoch;
         self.next_ca_transition_fingerprint = None;
         self.ca_activation_at = None;
         self.ca_retire_active_at = None;

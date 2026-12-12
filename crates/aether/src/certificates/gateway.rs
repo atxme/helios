@@ -205,7 +205,7 @@ impl GatewayCertificateRequest {
         validate_server_name(&self.server_name)?;
         require_next_generation(gateway_decision_epoch, self.gateway_identity_epoch)?;
         if self.expires_at <= self.created_at
-            || self.expires_at - self.created_at > MAX_REQUEST_LIFETIME_SECS
+            || self.expires_at.saturating_sub(self.created_at) > MAX_REQUEST_LIFETIME_SECS
         {
             return Err(CertificateError::InvalidLease);
         }
@@ -333,7 +333,10 @@ impl GatewayIdentityTransition {
     /// each embedded fingerprint and compares it in constant time **before**
     /// any chain verification, so a substituted certificate is a fingerprint
     /// mismatch rather than an ML-DSA operation an attacker got for free.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,

@@ -152,7 +152,6 @@ impl AuthenticatedTrustUpdateRequest {
     /// `client_wg_public_key` is compared against that resolution and is never
     /// a lookup key. This function then proves the message was produced by the
     /// PQ identity of a generation that peer is currently allowed to present.
-    #[allow(clippy::too_many_arguments)]
     pub fn verify(
         &self,
         issuers: &[&MlDsa87PublicKey],
@@ -186,7 +185,6 @@ impl AuthenticatedTrustUpdateRequest {
     /// operator CA, which its registry does not carry and must not learn from
     /// the request; the leaf it stored at admission answers the question an
     /// issuer set cannot.
-    #[allow(clippy::too_many_arguments)]
     pub fn verify_against_recorded_leaf(
         &self,
         recorded_leaf: &crate::key_negotiation::PqCertificate,
@@ -410,7 +408,12 @@ impl TrustUpdateTransactionManifest {
             .u64(self.expires_at)
             .u64(self.minimum_activation_at)
             .u16(self.chunk_count)
-            .u16(self.objects.len() as u16);
+            // `verify` refuses more than `MAX_TRUST_UPDATE_OBJECTS` objects
+            // before any signature is checked. Past `u16::MAX` the clamp only
+            // keeps this infallible encoder total: each entry has a fixed size,
+            // so the transcript length still fixes the count and two different
+            // object lists cannot share a transcript.
+            .u16(u16::try_from(self.objects.len()).unwrap_or(u16::MAX));
         for object in &self.objects {
             bytes
                 .u8(object.apply_order)
@@ -434,7 +437,10 @@ impl TrustUpdateTransactionManifest {
     /// `base_state` is the fingerprint of the receiver's **live** state. A
     /// manifest built against a different one is refused outright: applying it
     /// would mean deciding from a snapshot that has since moved.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         authority_key: &MlDsa87PublicKey,
@@ -493,16 +499,21 @@ impl TrustUpdateTransactionManifest {
             return Err(CertificateError::UnauthorizedIssuer);
         }
         for (index, object) in self.objects.iter().enumerate() {
-            if index > 0 && object.apply_order < self.objects[index - 1].apply_order {
+            let previous = index
+                .checked_sub(1)
+                .and_then(|prior| self.objects.get(prior));
+            if previous.is_some_and(|prior| object.apply_order < prior.apply_order) {
                 return Err(CertificateError::InvalidTransaction("apply order"));
             }
             // A prerequisite may only point backwards, and never outside the
             // list: a forward or out-of-range bit is a cycle or a dangling
-            // dependency dressed as an ordering constraint.
-            let allowed = if index == 0 {
-                0
-            } else {
-                u64::MAX >> (64 - index)
+            // dependency dressed as an ordering constraint. The list is
+            // bounded above (see the check at the top), so the shift is in
+            // range; a longer list is refused rather than shifted.
+            let allowed = match (index, 64_usize.checked_sub(index)) {
+                (0, _) => 0,
+                (_, Some(shift)) => u64::MAX >> shift,
+                (_, None) => return Err(CertificateError::TooManyObjects),
             };
             if object.prerequisite_bitmap & !allowed != 0 {
                 return Err(CertificateError::InvalidTransaction("prerequisite bitmap"));
@@ -526,13 +537,15 @@ pub struct TrustUpdateChunk {
 impl TrustUpdateChunk {
     /// Canonical identity of the fragment, for idempotent replay.
     pub fn fingerprint(&self) -> Result<Fingerprint, CertificateError> {
+        let object_count =
+            u16::try_from(self.objects.len()).map_err(|_| CertificateError::TooManyObjects)?;
         let mut bytes = CanonicalBytes::new(TRANSACTION_CHUNK_DOMAIN);
         bytes
             .fingerprint(&self.manifest_fingerprint)
             .u16(self.chunk_index)
             .u16(self.chunk_count)
             .u16(self.first_object_index)
-            .u16(self.objects.len() as u16);
+            .u16(object_count);
         for object in &self.objects {
             bytes.fingerprint(&object.fingerprint()?);
         }
@@ -566,7 +579,10 @@ impl TrustUpdateChunk {
             return Err(CertificateError::InvalidTransaction("chunk range"));
         }
         for (offset, object) in self.objects.iter().enumerate() {
-            let expected = &manifest.objects[first + offset];
+            let expected = first
+                .checked_add(offset)
+                .and_then(|position| manifest.objects.get(position))
+                .ok_or(CertificateError::InvalidTransaction("chunk range"))?;
             if !object.fingerprint()?.matches(&expected.object_fingerprint) {
                 return Err(CertificateError::FingerprintMismatch("transaction object"));
             }
@@ -640,7 +656,10 @@ impl PendingTrustTransaction {
 
         let first = usize::from(chunk.first_object_index);
         for (offset, object) in chunk.objects.iter().enumerate() {
-            let slot = &mut self.slots[first + offset];
+            let slot = first
+                .checked_add(offset)
+                .and_then(|position| self.slots.get_mut(position))
+                .ok_or(CertificateError::InvalidTransaction("chunk range"))?;
             match slot {
                 Some(existing) if existing != object => {
                     return Err(CertificateError::InvalidTransaction("chunk conflict"))
@@ -705,11 +724,13 @@ pub struct OrionTrustUpdateDocument {
 
 impl OrionTrustUpdateDocument {
     fn signing_bytes(&self) -> Result<SignedTranscript, CertificateError> {
+        let object_count =
+            u16::try_from(self.objects.len()).map_err(|_| CertificateError::TooManyObjects)?;
         let mut bytes = CanonicalBytes::new(OFFLINE_DOCUMENT_DOMAIN);
         bytes
             .u16(self.format_version)
             .id(&self.trust_domain_id)
-            .u16(self.objects.len() as u16);
+            .u16(object_count);
         for object in &self.objects {
             bytes
                 .u8(object.apply_order())
@@ -751,8 +772,10 @@ impl OrionTrustUpdateDocument {
             return Err(CertificateError::InvalidTransaction("two CA transitions"));
         }
         for pair in self.objects.windows(2) {
-            if pair[1].apply_order() < pair[0].apply_order() {
-                return Err(CertificateError::InvalidTransaction("apply order"));
+            if let [previous, current] = pair {
+                if current.apply_order() < previous.apply_order() {
+                    return Err(CertificateError::InvalidTransaction("apply order"));
+                }
             }
         }
         verify_ml_dsa_87(ca_pq, &self.signing_bytes()?, &self.ca_signature)
@@ -887,7 +910,7 @@ pub mod signing {
         // The ranges first: the chunk count is signed, so it has to be known
         // before the manifest exists — and the manifest fingerprint has to
         // exist before any chunk can name it.
-        let mut ranges: Vec<(u16, u16)> = Vec::new();
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
         let mut start = 0usize;
         let mut used = 0usize;
         for (index, object) in objects.iter().enumerate() {
@@ -897,14 +920,14 @@ pub mod signing {
             if size > chunk_budget_bytes {
                 return Err(CertificateError::InvalidTransaction("object too large"));
             }
-            if index > start && used + size > chunk_budget_bytes {
-                ranges.push((start as u16, (index - start) as u16));
+            if index > start && used.saturating_add(size) > chunk_budget_bytes {
+                ranges.push((start, index.saturating_sub(start)));
                 start = index;
                 used = 0;
             }
-            used += size;
+            used = used.saturating_add(size);
         }
-        ranges.push((start as u16, (objects.len() - start) as u16));
+        ranges.push((start, objects.len().saturating_sub(start)));
         let chunk_count = u16::try_from(ranges.len())
             .map_err(|_| CertificateError::InvalidTransaction("chunk count"))?;
 
@@ -945,15 +968,22 @@ pub mod signing {
         let chunks = ranges
             .into_iter()
             .enumerate()
-            .map(|(index, (first, len))| TrustUpdateChunk {
-                manifest_fingerprint,
-                chunk_index: index as u16,
-                chunk_count,
-                first_object_index: first,
-                objects: objects[usize::from(first)..usize::from(first) + usize::from(len)]
-                    .to_vec(),
-            })
-            .collect();
+            .map(
+                |(index, (first, len))| -> Result<TrustUpdateChunk, CertificateError> {
+                    let too_many = || CertificateError::TooManyObjects;
+                    Ok(TrustUpdateChunk {
+                        manifest_fingerprint,
+                        chunk_index: u16::try_from(index).map_err(|_| too_many())?,
+                        chunk_count,
+                        first_object_index: u16::try_from(first).map_err(|_| too_many())?,
+                        objects: objects
+                            .get(first..first.saturating_add(len))
+                            .ok_or_else(too_many)?
+                            .to_vec(),
+                    })
+                },
+            )
+            .collect::<Result<_, _>>()?;
         Ok((manifest, chunks))
     }
 
@@ -966,7 +996,7 @@ pub mod signing {
         if index >= 64 {
             u64::MAX
         } else {
-            (1u64 << index) - 1
+            (1u64 << index).saturating_sub(1)
         }
     }
 

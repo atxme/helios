@@ -389,6 +389,10 @@ fn default_true() -> bool {
 /// the identical config read from an empty file — the kind of divergence that
 /// only ever shows up on the target, in the one path nobody tested.
 impl Default for NetworkConfig {
+    #[expect(
+        clippy::expect_used,
+        reason = "the empty document parses with every field at its serde default, which the config tests pin"
+    )]
     fn default() -> Self {
         toml::from_str("").expect("every field of the network configuration has a serde default")
     }
@@ -1454,15 +1458,21 @@ impl NetworkConfig {
             return false;
         }
         let (net, cand) = (octets(net_addr), octets(cand_addr));
+        // `parse` bounds the length by the address width, so every index below
+        // is in range; a missing byte refuses rather than panics.
         let (whole, spare) = (net_len as usize / 8, net_len as usize % 8);
-        if net[..whole] != cand[..whole] {
-            return false;
+        match (net.get(..whole), cand.get(..whole)) {
+            (Some(net_prefix), Some(cand_prefix)) if net_prefix == cand_prefix => {}
+            _ => return false,
         }
         if spare == 0 {
             return true;
         }
-        let mask = 0xffu8 << (8 - spare);
-        net[whole] & mask == cand[whole] & mask
+        let mask = !(0xffu8 >> spare);
+        match (net.get(whole), cand.get(whole)) {
+            (Some(&net_byte), Some(&cand_byte)) => net_byte & mask == cand_byte & mask,
+            _ => false,
+        }
     }
 
     /// Listen address of the HTTP server.
@@ -1535,10 +1545,10 @@ impl NetworkConfig {
     /// Only meaningful alone: `["auto", "eth0"]` is a contradiction, and
     /// [`Self::validate`] refuses it rather than picking a reading.
     pub fn wan_iface_is_auto(&self) -> bool {
-        self.wan_ifaces.len() == 1
-            && self.wan_ifaces[0]
-                .trim()
-                .eq_ignore_ascii_case(Self::WAN_IFACE_AUTO)
+        matches!(
+            self.wan_ifaces.as_slice(),
+            [only] if only.trim().eq_ignore_ascii_case(Self::WAN_IFACE_AUTO)
+        )
     }
 
     /// The preferred uplink: the first declared.

@@ -76,7 +76,7 @@ impl AstraProfile {
             }
             return Some(&self.active_astra_service_public_key);
         }
-        if epoch == self.astra_service_key_epoch + 1 {
+        if self.astra_service_key_epoch.checked_add(1) == Some(epoch) {
             let activation_at = self.service_key_activation_at?;
             if now_unix >= activation_at {
                 return self.next_astra_service_public_key.as_ref();
@@ -206,11 +206,14 @@ impl AstraProfile {
         if now_unix < retire_at {
             return false;
         }
+        let Some(next_epoch) = self.astra_service_key_epoch.checked_add(1) else {
+            return false;
+        };
         let Some(next) = self.next_astra_service_public_key.take() else {
             return false;
         };
         self.active_astra_service_public_key = next;
-        self.astra_service_key_epoch += 1;
+        self.astra_service_key_epoch = next_epoch;
         self.next_service_key_transition_fingerprint = None;
         self.service_key_activation_at = None;
         self.service_key_retire_active_at = None;

@@ -92,8 +92,10 @@ impl CampaignApproval {
 
         let challenge = campaign.fingerprint();
         for (index, approval) in self.approvals.iter().enumerate() {
-            if self.approvals[..index]
+            if self
+                .approvals
                 .iter()
+                .take(index)
                 .any(|earlier| earlier.credential_id == approval.credential_id)
             {
                 return Err(CertificateError::DuplicateApproval);

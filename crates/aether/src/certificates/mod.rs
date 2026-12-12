@@ -82,6 +82,11 @@ pub mod x509;
 /// issuance library.
 #[cfg(feature = "key-negotiation-signing")]
 pub mod test_x509 {
+    #![allow(
+        clippy::expect_used,
+        reason = "test support: real certificates built with rcgen, compiled only under the `key-negotiation-signing` feature"
+    )]
+
     use super::encoding::DerCertificate;
     use rcgen::{
         BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair,

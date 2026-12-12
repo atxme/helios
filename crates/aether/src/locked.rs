@@ -96,16 +96,21 @@ impl LockedSecret {
     /// Refusing rather than growing is the point: a reallocation would leave
     /// the previous content in a freed, unwiped, unlocked block.
     pub fn set(&mut self, value: &[u8]) -> Result<(), CapacityExceeded> {
-        if value.len() > self.buffer.len() {
-            return Err(CapacityExceeded {
-                capacity: self.buffer.len(),
-                wanted: value.len(),
-            });
+        let capacity = self.buffer.len();
+        let refused = || CapacityExceeded {
+            capacity,
+            wanted: value.len(),
+        };
+        if value.len() > capacity {
+            return Err(refused());
         }
         // Wipe the whole buffer first: a shorter value would otherwise leave
         // the tail of the previous one readable.
         self.buffer.zeroize();
-        self.buffer[..value.len()].copy_from_slice(value);
+        self.buffer
+            .get_mut(..value.len())
+            .ok_or_else(refused)?
+            .copy_from_slice(value);
         self.length = value.len();
         Ok(())
     }
@@ -113,7 +118,7 @@ impl LockedSecret {
     /// Exposes the content. Named like [`crate::SecretString::expose`], and for
     /// the same reason.
     pub fn expose(&self) -> &[u8] {
-        &self.buffer[..self.length]
+        self.buffer.get(..self.length).unwrap_or_default()
     }
 
     pub fn len(&self) -> usize {

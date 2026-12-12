@@ -78,7 +78,10 @@ impl ExpiredCertificateRecoveryRequest {
     /// recorded for this peer: a request naming an older one, or one for which
     /// a newer generation exists, is refused before any signature work that
     /// would confirm the peer exists.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify_historical(
         &self,
         issuers: &[&MlDsa87PublicKey],
@@ -127,7 +130,7 @@ impl ExpiredCertificateRecoveryRequest {
         }
         require_next_generation(self.expired_generation, self.requested_generation)?;
         if self.expires_at <= self.created_at
-            || self.expires_at - self.created_at > MAX_RECOVERY_REQUEST_LIFETIME_SECS
+            || self.expires_at.saturating_sub(self.created_at) > MAX_RECOVERY_REQUEST_LIFETIME_SECS
         {
             return Err(CertificateError::InvalidLease);
         }

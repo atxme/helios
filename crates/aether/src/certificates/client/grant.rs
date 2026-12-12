@@ -103,7 +103,10 @@ impl ClientCertificateRotationGrant {
     /// the public key it proved possession of. Without that, a valid grant
     /// issued for another machine would be installed against private keys
     /// nobody on this one holds.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,
@@ -181,7 +184,10 @@ impl ClientCertificateRotationGrant {
     /// generation that reaches past a validity period. Two methods make the
     /// two paths impossible to confuse at the call site, which is where the
     /// confusion would matter.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify_for_recovery(
         &self,
         ca_pq: &MlDsa87PublicKey,
@@ -277,7 +283,10 @@ impl ClientCertificateRotationGrant {
     /// generation that candidate follows. Requiring the grant here is what
     /// closes the protocol: without it a client holding both private keys
     /// could commit a candidate the authority never released.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify_for_gateway(
         &self,
         ca_pq: &MlDsa87PublicKey,
@@ -334,7 +343,10 @@ impl ClientCertificateRotationGrant {
     ///
     /// Returns the issuer key, so neither caller can verify the grant's own
     /// signature under a key the grant chose for itself.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     fn verify_common<'a>(
         &'a self,
         ca_pq: &'a MlDsa87PublicKey,
@@ -516,7 +528,10 @@ impl ClientCertificateRotationGrant {
     /// Same rule as [`ClientCertificateStageAuthorization::resolve_issuer`]:
     /// the delegated issuer stands for the authority only after `CA-PQ` has
     /// authorized it and its scope has been checked.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     fn resolve_issuer<'a>(
         &'a self,
         ca_pq: &'a MlDsa87PublicKey,

@@ -101,7 +101,9 @@ pub fn quic_tunnel_mtu_floor(destination: IpAddr) -> u32 {
     } else {
         IPV6_HEADER
     };
-    QUIC_MIN_UDP_PAYLOAD + UDP_HEADER + ip_header
+    QUIC_MIN_UDP_PAYLOAD
+        .saturating_add(UDP_HEADER)
+        .saturating_add(ip_header)
 }
 
 /// IPv4 (20) and TCP (20) headers without options, in bytes.
@@ -137,7 +139,7 @@ pub fn mss_ipv4(tunnel_mtu: u32) -> u16 {
 /// assert_eq!(mss_ipv6(tunnel_mtu(1280)), None); // WSL2: IPv4 only
 /// ```
 pub fn mss_ipv6(tunnel_mtu: u32) -> Option<u16> {
-    carries_ipv6(tunnel_mtu).then(|| saturate_mss(tunnel_mtu - TCP_IPV6_HEADERS))
+    carries_ipv6(tunnel_mtu).then(|| saturate_mss(tunnel_mtu.saturating_sub(TCP_IPV6_HEADERS)))
 }
 
 fn saturate_mss(mss: u32) -> u16 {

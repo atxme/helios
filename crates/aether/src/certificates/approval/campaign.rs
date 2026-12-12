@@ -49,7 +49,10 @@ impl AstraCampaignApprovalEvidence {
     /// instant it is read: a campaign carries a five-minute window, and it is
     /// the staging lease — not the campaign — that bounds replay afterwards.
     /// This mirrors what the ordinary family already does.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,

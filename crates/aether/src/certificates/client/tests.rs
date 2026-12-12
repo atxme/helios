@@ -1250,7 +1250,10 @@ fn resign_recovery_grant(
     grant
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+)]
 fn verify_recovery_fixture(
     grant: &ClientCertificateRotationGrant,
     ca: &Keys,

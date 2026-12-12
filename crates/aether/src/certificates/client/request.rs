@@ -67,7 +67,10 @@ impl ClientCertificateRotationRequest {
     /// `active_pq_public_key` comes from the admitted generation, never from
     /// the request: taking the key out of the object that the key is supposed
     /// to authenticate proves nothing at all.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         active_pq_public_key: &MlDsa87PublicKey,
@@ -117,7 +120,7 @@ impl ClientCertificateRotationRequest {
             return Err(CertificateError::FingerprintMismatch("active client"));
         }
         if self.expires_at <= self.created_at
-            || self.expires_at - self.created_at > MAX_REQUEST_LIFETIME_SECS
+            || self.expires_at.saturating_sub(self.created_at) > MAX_REQUEST_LIFETIME_SECS
         {
             return Err(CertificateError::InvalidLease);
         }

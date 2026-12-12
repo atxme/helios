@@ -200,14 +200,18 @@ pub fn verify_assertion(
         .map_err(|_| CertificateError::InvalidAssertion("relying party identifier"))?;
     validate_https_origin(expectation.origin, expectation.relying_party_id)?;
 
-    let relying_party_hash = Fingerprint::from_bytes(
-        <[u8; 32]>::try_from(&assertion.authenticator_data[..32])
-            .expect("authenticator data is at least 37 bytes, checked immediately above"),
-    );
+    // The authenticator data is 37 bytes at least (checked by `bounds`): a
+    // 32-byte relying-party hash, then the flags byte.
+    let malformed = || CertificateError::InvalidAssertion("authenticator data");
+    let (relying_party_hash, rest) = assertion
+        .authenticator_data
+        .split_first_chunk::<32>()
+        .ok_or_else(malformed)?;
+    let relying_party_hash = Fingerprint::from_bytes(*relying_party_hash);
     if !relying_party_hash.matches(&Fingerprint::of(expectation.relying_party_id.as_bytes())) {
         return Err(CertificateError::InvalidAssertion("relying party hash"));
     }
-    let flags = assertion.authenticator_data[32];
+    let flags = *rest.first().ok_or_else(malformed)?;
     if flags & FLAG_USER_PRESENT == 0 {
         return Err(CertificateError::InvalidAssertion("user presence"));
     }
@@ -407,18 +411,17 @@ impl<'a> Cbor<'a> {
             .bytes
             .get(self.offset)
             .ok_or(CertificateError::InvalidAssertion("truncated COSE key"))?;
-        self.offset += 1;
+        self.offset = self
+            .offset
+            .checked_add(1)
+            .ok_or(CertificateError::InvalidAssertion("truncated COSE key"))?;
         let major = initial >> 5;
         let argument = match initial & 0x1f {
             small @ 0..=23 => u64::from(small),
-            24 => u64::from(self.take(1)?[0]),
-            25 => u64::from(u16::from_be_bytes(
-                self.take(2)?.try_into().expect("two bytes"),
-            )),
-            26 => u64::from(u32::from_be_bytes(
-                self.take(4)?.try_into().expect("four bytes"),
-            )),
-            27 => u64::from_be_bytes(self.take(8)?.try_into().expect("eight bytes")),
+            24 => u64::from(u8::from_be_bytes(self.take_array()?)),
+            25 => u64::from(u16::from_be_bytes(self.take_array()?)),
+            26 => u64::from(u32::from_be_bytes(self.take_array()?)),
+            27 => u64::from_be_bytes(self.take_array()?),
             _ => return Err(CertificateError::InvalidAssertion("COSE encoding")),
         };
         Ok((major, argument))
@@ -437,6 +440,13 @@ impl<'a> Cbor<'a> {
         Ok(slice)
     }
 
+    /// Reads exactly `N` bytes as an array.
+    fn take_array<const N: usize>(&mut self) -> Result<[u8; N], CertificateError> {
+        let slice = self.take(N)?;
+        <[u8; N]>::try_from(slice)
+            .map_err(|_| CertificateError::InvalidAssertion("truncated COSE key"))
+    }
+
     fn map_len(&mut self) -> Result<u64, CertificateError> {
         match self.head()? {
             // A map larger than the five labels of a COSE key is refused
@@ -452,8 +462,9 @@ impl<'a> Cbor<'a> {
             (0, value) => {
                 i64::try_from(value).map_err(|_| CertificateError::InvalidAssertion("COSE integer"))
             }
+            // For a negative integer, `!value` is `-1 - value` on `i64`.
             (1, value) => i64::try_from(value)
-                .map(|value| -1 - value)
+                .map(|value| !value)
                 .map_err(|_| CertificateError::InvalidAssertion("COSE integer")),
             _ => Err(CertificateError::InvalidAssertion("COSE integer")),
         }
@@ -466,7 +477,7 @@ impl<'a> Cbor<'a> {
                 .map(CborValue::Integer)
                 .map_err(|_| CertificateError::InvalidAssertion("COSE integer")),
             (1, value) => i64::try_from(value)
-                .map(|value| CborValue::Integer(-1 - value))
+                .map(|value| CborValue::Integer(!value))
                 .map_err(|_| CertificateError::InvalidAssertion("COSE integer")),
             (2, length) => {
                 let length = usize::try_from(length)
@@ -768,6 +779,24 @@ mod tests {
                 "accepted: {malformed:02x?}"
             );
         }
+    }
+
+    #[test]
+    fn a_truncated_cbor_argument_is_refused_rather_than_read_past_the_end() {
+        // A head announcing a 1-, 2-, 4- or 8-byte argument, cut short.
+        for truncated in [
+            &[0x18][..],
+            &[0x19, 0x01][..],
+            &[0x1a, 0x00, 0x01][..],
+            &[0x1b, 0x00, 0x00, 0x00][..],
+        ] {
+            assert!(
+                Cbor::new(truncated).head().is_err(),
+                "accepted: {truncated:02x?}"
+            );
+        }
+        // The same heads, complete, still decode.
+        assert_eq!(Cbor::new(&[0x19, 0x01, 0x00]).head(), Ok((0, 256)));
     }
 
     #[test]

@@ -93,7 +93,10 @@ impl ExpiredRecoveryApprovalEvidence {
     /// The request fingerprint and the nonce come from the caller, never from
     /// the document: an approval that named the request it answers would be an
     /// approval of whatever it chose.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,
@@ -121,7 +124,11 @@ impl ExpiredRecoveryApprovalEvidence {
             return Err(CertificateError::InvalidChallenge);
         }
         if self.approval.expires_at <= self.approval.approved_at
-            || self.approval.expires_at - self.approval.approved_at > MAX_APPROVAL_LIFETIME_SECS
+            || self
+                .approval
+                .expires_at
+                .saturating_sub(self.approval.approved_at)
+                > MAX_APPROVAL_LIFETIME_SECS
             || now_unix >= self.approval.expires_at
         {
             return Err(CertificateError::InvalidLease);

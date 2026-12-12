@@ -37,7 +37,7 @@ impl SecretJson {
 
     /// Appends a trusted JSON delimiter or an already encoded document.
     pub fn append(&mut self, bytes: &[u8]) -> Result<(), SecretJsonError> {
-        if bytes.len() > self.limit - self.buffer.len() {
+        if bytes.len() > self.limit.saturating_sub(self.buffer.len()) {
             return Err(SecretJsonError::TooLarge(self.limit));
         }
         self.buffer.extend_from_slice(bytes);
@@ -69,8 +69,9 @@ impl SecretJson {
                         b'u',
                         b'0',
                         b'0',
-                        HEX[(byte >> 4) as usize],
-                        HEX[(byte & 15) as usize],
+                        // `byte` is at most 0x1f here, so both nibbles index `HEX`.
+                        HEX.get(usize::from(byte >> 4)).copied().unwrap_or(b'0'),
+                        HEX.get(usize::from(byte & 15)).copied().unwrap_or(b'0'),
                     ])?;
                 }
                 _ => self.append(&[byte])?,

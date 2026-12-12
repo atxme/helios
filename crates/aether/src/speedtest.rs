@@ -78,7 +78,9 @@ pub fn fill_payload(buffer: &mut [u8]) {
         state = next_word(state);
         *chunk = state.to_le_bytes();
     }
-    tail.copy_from_slice(&next_word(state).to_le_bytes()[..tail.len()]);
+    for (byte, source) in tail.iter_mut().zip(next_word(state).to_le_bytes()) {
+        *byte = source;
+    }
 }
 
 fn next_word(mut state: u64) -> u64 {
@@ -88,6 +90,11 @@ fn next_word(mut state: u64) -> u64 {
 }
 
 const SEQUENCE_BLOCKS: usize = 64;
+
+/// Sequence numbers covered by one bitmap block (one bit each).
+const BLOCK_BITS: u64 = u64::BITS as u64;
+/// Position of a sequence number inside its block: `sequence % BLOCK_BITS`.
+const BLOCK_MASK: u64 = BLOCK_BITS - 1;
 
 /// Unique UDP sequences in the most recent 64 blocks of 64. Older arrivals
 /// are omitted rather than risk counting a duplicate. Memory is independent
@@ -114,18 +121,28 @@ impl UdpSequences {
 
     /// Returns true only for the first observed arrival within the window.
     pub fn insert(&mut self, sequence: u64) -> bool {
-        let block = sequence / u64::BITS as u64;
+        let block = sequence / BLOCK_BITS;
         if self.highest.is_some_and(|highest| {
-            (highest / u64::BITS as u64).saturating_sub(block) >= SEQUENCE_BLOCKS as u64
+            (highest / BLOCK_BITS).saturating_sub(block) >= SEQUENCE_BLOCKS as u64
         }) {
             return false;
         }
-        let (stored, bits) = &mut self.blocks[(block % SEQUENCE_BLOCKS as u64) as usize];
+        // `block % SEQUENCE_BLOCKS` is below 64, so the index always exists;
+        // a missing slot refuses the arrival rather than panicking.
+        let Some(slot) = block
+            .checked_rem(SEQUENCE_BLOCKS as u64)
+            .and_then(|slot| usize::try_from(slot).ok())
+        else {
+            return false;
+        };
+        let Some((stored, bits)) = self.blocks.get_mut(slot) else {
+            return false;
+        };
         if *stored != block {
             *stored = block;
             *bits = 0;
         }
-        let bit = 1u64 << (sequence % u64::BITS as u64);
+        let bit = 1u64 << (sequence & BLOCK_MASK);
         if *bits & bit != 0 {
             return false;
         }
@@ -176,6 +193,11 @@ pub const SPEEDTEST_QUALITY_MIN_MBPS: f64 = 1.0;
 pub const SPEEDTEST_QUALITY_MAX_MBPS: f64 = 400.0;
 
 /// Encodes a rate in Mb/s into the header field, clamped to what it can hold.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is clamped to 1.0..=65535.0 and rounded just before the cast, so it is a whole number that fits u16"
+)]
 pub fn encode_rate(mbps: f64) -> u16 {
     if !mbps.is_finite() || mbps <= 0.0 {
         return SPEEDTEST_RATE_UNPACED;
@@ -231,7 +253,10 @@ const TCP_WARMUP_MAX: Duration = Duration::from_secs(2);
 /// round trip. A quarter of the leg, at most two seconds: a 10-second leg is
 /// timed over its last eight, a 1-second test still keeps most of itself.
 pub fn tcp_warmup(duration_secs: u16) -> Duration {
-    (Duration::from_secs(u64::from(duration_secs)) / 4).min(TCP_WARMUP_MAX)
+    Duration::from_secs(u64::from(duration_secs))
+        .checked_div(4)
+        .unwrap_or_default()
+        .min(TCP_WARMUP_MAX)
 }
 
 /// What the **receiving** end of one TCP stream observed.
@@ -264,8 +289,12 @@ impl TcpReceiveCounters {
     /// `None` for counters that cannot describe a real stream: more bytes
     /// measured than received.
     pub fn decode(bytes: &[u8; TCP_COUNTERS_BYTES]) -> Option<Self> {
-        let field =
-            |range: std::ops::Range<usize>| bytes[range].try_into().ok().map(u64::from_be_bytes);
+        let field = |range: std::ops::Range<usize>| {
+            bytes
+                .get(range)
+                .and_then(|slice| slice.try_into().ok())
+                .map(u64::from_be_bytes)
+        };
         let counters = Self {
             total_bytes: field(0..8)?,
             measured_bytes: field(8..16)?,
@@ -288,7 +317,11 @@ impl TcpReceiveMeter {
     /// `started` is when the leg began for this end: the GO sent or read.
     pub fn new(started: Instant, duration_secs: u16) -> Self {
         Self {
-            warmup_end: started + tcp_warmup(duration_secs),
+            // A warm-up too far in the future to be an `Instant` leaves nothing
+            // to discard: the meter then measures from the start.
+            warmup_end: started
+                .checked_add(tcp_warmup(duration_secs))
+                .unwrap_or(started),
             total: 0,
             mark: None,
             last: None,

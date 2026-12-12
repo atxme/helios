@@ -285,7 +285,8 @@ impl MlDsa87PublicKey {
 
     /// Fingerprint of an authority key, under the domain of spec §2.3.
     pub fn authority_fingerprint(&self) -> Fingerprint {
-        let mut input = Vec::with_capacity(CA_FINGERPRINT_DOMAIN.len() + self.0.len());
+        let mut input =
+            Vec::with_capacity(CA_FINGERPRINT_DOMAIN.len().saturating_add(self.0.len()));
         input.extend_from_slice(CA_FINGERPRINT_DOMAIN);
         input.extend_from_slice(&self.0);
         Fingerprint::of(&input)

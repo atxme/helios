@@ -52,7 +52,10 @@ impl CertificateServiceRollbackAuthorization {
     }
 
     /// Verifies the authorization against the overlap it claims to be inside.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,

@@ -113,7 +113,10 @@ impl ClientCertificateStageAuthorization {
     /// `request_expires_at` is `Some` only where the caller holds the request
     /// itself — Astra. Helios never sees it, so it enforces the bounds it can
     /// see: the lease ceiling and `activation_at`.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,
@@ -323,7 +326,10 @@ impl ClientCertificateStageAuthorization {
     /// too many. Under [`IssuerKind::Astra`] the delegation is verified
     /// against the anchor first, then its scope, and only then is its key
     /// allowed to stand for the authority.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     fn resolve_issuer<'a>(
         &'a self,
         ca_pq: &'a MlDsa87PublicKey,

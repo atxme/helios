@@ -43,9 +43,15 @@ pub fn derive_negotiated_psk(
     let name = request.server_name.as_bytes();
     let client = request.client_wg_public_key.as_bytes();
     let gateway = response.gateway_wg_public_key.as_bytes();
-    let name_len = (name.len() as u16).to_be_bytes();
-    let client_len = (client.len() as u16).to_be_bytes();
-    let gateway_len = (gateway.len() as u16).to_be_bytes();
+    let name_len = u16::try_from(name.len())
+        .map_err(|_| KeyNegotiationError::CanonicalEncoding)?
+        .to_be_bytes();
+    let client_len = u16::try_from(client.len())
+        .map_err(|_| KeyNegotiationError::CanonicalEncoding)?
+        .to_be_bytes();
+    let gateway_len = u16::try_from(gateway.len())
+        .map_err(|_| KeyNegotiationError::CanonicalEncoding)?
+        .to_be_bytes();
     let mode = [request.mode.security_level()];
     let version = request.protocol_version.to_be_bytes();
     let timestamp = request.timestamp_unix.to_be_bytes();
