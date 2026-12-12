@@ -39,3 +39,6 @@ libc = "0.2"
 
 [dev-dependencies]
 rcgen.workspace = true
+
+[lints]
+workspace = true

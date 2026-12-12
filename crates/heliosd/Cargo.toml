@@ -76,3 +76,6 @@ axum = { workspace = true }
 # supplémentaire de chaîne d'approvisionnement.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[lints]
+workspace = true

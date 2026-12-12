@@ -27,3 +27,6 @@ zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
 serde_json.workspace = true
 # Signe un bundle de test (`PublisherSigner`).
 aether = { workspace = true, features = ["publisher-signing"] }
+
+[lints]
+workspace = true

@@ -23,3 +23,6 @@ wireguard = ["dep:defguard_wireguard_rs"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

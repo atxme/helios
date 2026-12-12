@@ -1,0 +1,14 @@
+# Configuration Clippy de l'espace de travail ; les niveaux des lints sont dans
+# `[workspace.lints]` du Cargo.toml racine. Voir docs/security/CLIPPY.md.
+
+# Un test qui panique signale un échec : tolérés dans `#[test]` et `#[cfg(test)]`.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = false
+
+disallowed-methods = [
+    { path = "std::boxed::Box::leak", reason = "ANSSI MEM-LEAK : aucune fuite volontaire de mémoire ou de ressource" },
+    { path = "std::mem::forget", reason = "ANSSI MEM-FORGET : le destructeur doit s'exécuter (effacement des secrets)" },
+]

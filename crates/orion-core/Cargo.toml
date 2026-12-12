@@ -150,3 +150,6 @@ rcgen = { workspace = true }
 # without re-exporting the crate that defines it.
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "time", "test-util"] }
+
+[lints]
+workspace = true

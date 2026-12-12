@@ -52,3 +52,6 @@ tempfile = "3"
 # signature et le `basicConstraints` qui comptent, pas ce que `rcgen` croit
 # avoir posé. Même version que celle qu'`aether` vérifie déjà.
 x509-parser = { version = "0.18", features = ["verify"] }
+
+[lints]
+workspace = true

@@ -33,3 +33,6 @@ tower = { version = "0.5", features = ["util"] }
 # les fabriquent `heliosd init-astra-channel` et `astra init-channel`.
 rcgen.workspace = true
 time.workspace = true
+
+[lints]
+workspace = true

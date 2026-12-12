@@ -87,3 +87,6 @@ wireguard = ["orion-core/wireguard"]
 # Mode `orion --headless` : moteur sur stdin/stdout pour les campagnes d'essai.
 # Linux seulement : main.rs refuse la feature sous Windows (compile_error!).
 headless = ["orion-engine/headless"]
+
+[lints]
+workspace = true

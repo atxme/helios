@@ -24,3 +24,6 @@ ipnetwork = "0.21"
 toml.workspace = true
 # `FirewallBackend` is async, so its tests need an executor.
 tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

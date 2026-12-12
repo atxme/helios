@@ -18,3 +18,6 @@ serde.workspace = true
 [dev-dependencies]
 # Signature de test avec les graines de développement (voir `recovery`).
 aether = { workspace = true, features = ["publisher-signing"] }
+
+[lints]
+workspace = true

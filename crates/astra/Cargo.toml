@@ -66,3 +66,6 @@ tokio-rustls.workspace = true
 aether = { workspace = true, features = ["key-negotiation-signing"] }
 # Conteneur AEAD unique du dépôt (ADR-006) : le coffre d'autorité en empile
 # trois — un par key-slot, plus le corps — au lieu d'inventer un format.
+
+[lints]
+workspace = true

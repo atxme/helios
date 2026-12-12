@@ -17,3 +17,6 @@ zeroize.workspace = true
 # approuvé, comme tout le reste du cycle (ROTATION-CERTIFICATS §2.3.2). La
 # dépendance ne va que dans ce sens — `aether` ne connaît pas ce format.
 aether.workspace = true
+
+[lints]
+workspace = true

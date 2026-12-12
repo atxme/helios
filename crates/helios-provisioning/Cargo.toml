@@ -25,3 +25,6 @@ certificate-signing = ["aether/key-negotiation-signing"]
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true

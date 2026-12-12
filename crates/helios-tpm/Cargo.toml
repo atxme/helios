@@ -35,3 +35,6 @@ tss-esapi = { version = "7.5", optional = true }
 tempfile = "3"
 base64.workspace = true
 aether = { workspace = true, features = ["publisher-signing"] }
+
+[lints]
+workspace = true

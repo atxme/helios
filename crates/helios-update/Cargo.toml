@@ -20,3 +20,6 @@ publisher-signing = ["aether/publisher-signing"]
 [dev-dependencies]
 tempfile = "3"
 aether = { workspace = true, features = ["publisher-signing"] }
+
+[lints]
+workspace = true

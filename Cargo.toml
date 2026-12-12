@@ -44,6 +44,44 @@ authors = ["Helios contributors"]
 repository = "https://github.com/atxme/helios"
 rust-version = "1.100"
 
+# Règles de lint communes, héritées par chaque crate (`[lints] workspace = true`).
+# Base : guide Rust de l'ANSSI, complété par Android et Chromium (Google),
+# Firecracker et s2n-quic (AWS). Les exceptions passent par
+# `#[expect(clippy::…, reason = "…")]` ; les tests sont tolérés par `clippy.toml`.
+# Détail et sources : docs/security/CLIPPY.md.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# unsafe : ANSSI LANG-UNSAFE, Android, Chromium, Firecracker.
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+missing_safety_doc = "deny"
+ptr_as_ptr = "deny"
+# Panics : ANSSI LANG-LIMIT-PANIC et LANG-DROP-NO-PANIC, s2n-quic.
+unwrap_used = "deny"
+expect_used = "deny"
+unwrap_in_result = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+exit = "deny"
+# Conversions qui tronquent ou changent de signe : Firecracker, Chromium.
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
+# Arithmétique et indexation : ANSSI LANG-ARITH et LANG-ARRINDEXING.
+arithmetic_side_effects = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# Mémoire : ANSSI MEM-FORGET-LINT (MEM-LEAK par `disallowed-methods`).
+mem_forget = "deny"
+# Exceptions tracées et hygiène : s2n-quic.
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+let_underscore_future = "deny"
+
 [workspace.dependencies]
 tokio = { version = "1", features = [
     "rt-multi-thread",

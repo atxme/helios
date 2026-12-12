@@ -51,3 +51,6 @@ async-trait.workspace = true
 # Signature de test avec les graines de développement (voir `escrow`).
 aether = { workspace = true, features = ["publisher-signing"] }
 tempfile = "3"
+
+[lints]
+workspace = true
