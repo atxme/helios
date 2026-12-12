@@ -942,18 +942,22 @@ fn a_caller_behind_on_any_single_value_is_not_current() {
         ("client_identity_generation", |request, _| {
             request.client_identity_generation -= 1
         }),
-        ("gateway TLS leaf", |request, stale| {
-            request.active_gateway_tls_certificate_fingerprint = stale
-        }),
-        ("gateway PQ leaf", |request, stale| {
-            request.active_gateway_certificate_fingerprint = stale
-        }),
-        ("client TLS leaf", |request, stale| {
-            request.active_client_tls_certificate_fingerprint = stale
-        }),
-        ("client PQ leaf", |request, stale| {
-            request.active_client_pq_certificate_fingerprint = stale
-        }),
+        (
+            "active_gateway_tls_certificate_fingerprint",
+            |request, stale| request.active_gateway_tls_certificate_fingerprint = stale,
+        ),
+        (
+            "active_gateway_certificate_fingerprint",
+            |request, stale| request.active_gateway_certificate_fingerprint = stale,
+        ),
+        (
+            "active_client_tls_certificate_fingerprint",
+            |request, stale| request.active_client_tls_certificate_fingerprint = stale,
+        ),
+        (
+            "active_client_pq_certificate_fingerprint",
+            |request, stale| request.active_client_pq_certificate_fingerprint = stale,
+        ),
     ];
 
     for (name, mutate) in mutations {
@@ -963,7 +967,28 @@ fn a_caller_behind_on_any_single_value_is_not_current() {
             !caller_is_current(&state, &peer, &behind).expect("comparison"),
             "a caller behind on {name} was reported as up to date"
         );
+        // The 503's journal line names that value and no other: it is what
+        // tells a gateway that disagrees with its authority on one field from
+        // a client that is simply behind.
+        let named = stale_fields(&state, &peer, &behind).expect("comparison");
+        assert_eq!(named.len(), 1, "{name}: {named:?}");
+        assert!(named[0].starts_with(name), "{name}: {named:?}");
     }
+}
+
+#[test]
+fn a_stale_counter_is_named_with_both_sides() {
+    let state = state();
+    let peer = peer();
+    let mut behind = request(&state, &peer);
+    behind.ca_epoch -= 1;
+    assert_eq!(
+        stale_fields(&state, &peer, &behind).expect("comparison"),
+        vec![format!(
+            "ca_epoch {}≠{}",
+            behind.ca_epoch, state.gateway.ca_epoch
+        )]
+    );
 }
 
 /// The delegation counts too: a client that has never seen the installed
