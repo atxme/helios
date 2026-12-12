@@ -4,6 +4,20 @@
 //! holds, so what these tests count is touches: an operator presses each key
 //! once per gesture, and a gesture that quietly asked for a second assertion
 //! would be a second press nobody announced.
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::unwrap_in_result,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+)]
 
 mod support;
 

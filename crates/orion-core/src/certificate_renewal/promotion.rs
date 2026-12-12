@@ -270,7 +270,8 @@ pub fn rollback_to_previous(
     })
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod bundle_tests {
     use super::*;
     use crate::test_domain::{bundle, domain, store};

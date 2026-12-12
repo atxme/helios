@@ -351,7 +351,8 @@ impl VerifiedApproval {
     }
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod tests {
     use super::*;
     use crate::test_domain::{
@@ -676,6 +677,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 #[path = "certificate_approval/tests.rs"]
 mod verification_tests;

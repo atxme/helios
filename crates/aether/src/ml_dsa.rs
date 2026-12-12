@@ -252,7 +252,8 @@ pub(crate) fn public_key_from_private(private_key: &[u8]) -> Result<Vec<u8>, MlD
     Ok(private_key.get_public_key().into_bytes().to_vec())
 }
 
-#[cfg(all(test, feature = "key-negotiation-signing"))]
+#[cfg(test)]
+#[cfg(feature = "key-negotiation-signing")]
 mod tests {
     use super::*;
 

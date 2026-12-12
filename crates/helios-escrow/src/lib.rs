@@ -59,6 +59,23 @@
 //! every sealing through [`aether::random`]. HESC v2 binds its whole header
 //! (counter and gateway public key) as AAD: a modified header makes the escrow
 //! undecipherable. HESC v1 is only opened, for secrets with no escrow context.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use aws_lc_rs::hkdf;

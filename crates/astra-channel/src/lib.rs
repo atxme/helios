@@ -73,6 +73,23 @@
 //! What none of this proves is that the veth exists, has no route and forwards
 //! nothing: that is a kernel and container fact, and a WSL2 build shows none of
 //! it. See [`docs/testing/TESTING.md`](../../../docs/testing/TESTING.md).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;

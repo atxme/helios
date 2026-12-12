@@ -145,7 +145,8 @@ pub fn unprotect(ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>, VaultError> {
     imp::unprotect(ciphertext)
 }
 
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
+#[cfg(not(windows))]
 mod tests {
     use super::*;
 
@@ -157,7 +158,8 @@ mod tests {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod windows_tests {
     use super::*;
 

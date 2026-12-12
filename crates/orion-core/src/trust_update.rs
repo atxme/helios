@@ -408,7 +408,8 @@ pub async fn refresh(
     session.run(&mut store, now_unix).await
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod tests {
     use super::*;
     use aether::certificates::authority::CaTransition;
@@ -870,6 +871,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 #[path = "trust_update/http_tests.rs"]
 mod http_tests;

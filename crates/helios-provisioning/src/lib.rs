@@ -70,6 +70,23 @@
 //! one, so the address announced to a client is the one the gateway routes.
 //! A divergence can now only come from the client side — a profile emitted
 //! for another address — and Orion reports it as a stale profile.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 pub mod admission;
 pub mod certificates;

@@ -875,7 +875,8 @@ impl TelemetryManager {
     }
 }
 
-#[cfg(all(test, feature = "headless", not(windows)))]
+#[cfg(test)]
+#[cfg(all(feature = "headless", not(windows)))]
 mod headless_tests;
 #[cfg(test)]
 mod tests;

@@ -51,6 +51,8 @@ rust-version = "1.100"
 # Détail et sources : docs/security/CLIPPY.md.
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+# `cfg(coverage)` est posé par cargo-llvm-cov (Orion).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
 
 [workspace.lints.clippy]
 # unsafe : ANSSI LANG-UNSAFE, Android, Chromium, Firecracker.

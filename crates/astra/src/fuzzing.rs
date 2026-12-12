@@ -216,7 +216,8 @@ fn build_service(dir: &Path, now: u64) -> AstraService {
     }
 }
 
-#[cfg(all(test, feature = "fuzzing"))]
+#[cfg(test)]
+#[cfg(feature = "fuzzing")]
 mod tests {
     use std::net::SocketAddr;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};

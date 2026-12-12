@@ -15,6 +15,23 @@
 //! whoever composes the gateway turns that snapshot into the VIP collision
 //! view the IPAM consumes (ADR-001 §4). That keeps this crate a leaf — the
 //! data plane depends on nothing else in the workspace.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use std::time::SystemTime;
 

@@ -1018,7 +1018,8 @@ impl PlanLock {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
+#[cfg(target_os = "linux")]
 mod tests {
     use super::*;
     const ID: &str = "5bc922b7bd1adb5b6f99592611404036bd9f42d0";

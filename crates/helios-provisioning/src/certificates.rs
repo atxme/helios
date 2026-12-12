@@ -355,6 +355,7 @@ impl CertificateRegistry {
     }
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 #[path = "certificates/tests/mod.rs"]
 mod tests;

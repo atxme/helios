@@ -169,5 +169,6 @@ pub enum RenewalError {
     RollbackUnavailable,
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod tests;

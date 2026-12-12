@@ -1197,11 +1197,13 @@ mod chain_tests;
 #[path = "ceremonies/vault_tests.rs"]
 mod vault_tests;
 
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
+#[cfg(not(windows))]
 #[path = "ceremonies/gateway_command_tests.rs"]
 mod gateway_command_tests;
 
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
+#[cfg(not(windows))]
 #[path = "ceremonies/operator_campaign_tests.rs"]
 mod operator_campaign_tests;
 

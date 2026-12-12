@@ -673,7 +673,8 @@ pub fn request_fingerprint(session: &RecoverySession) -> Fingerprint {
     session.request.fingerprint()
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod tests {
     use super::*;
     use crate::test_domain::{domain, store, Domain, NOW, SERVER_NAME, SUBJECT};

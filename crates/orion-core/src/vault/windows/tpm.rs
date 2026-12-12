@@ -1079,7 +1079,8 @@ pub fn unwrap_root(
     Err(VaultError::NoHardwareRoot)
 }
 
-#[cfg(all(test, not(windows)))]
+#[cfg(test)]
+#[cfg(not(windows))]
 mod tests {
     use super::*;
 

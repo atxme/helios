@@ -25,6 +25,23 @@
 //! 4. `setup` manages the [`AppState`] and only then builds the window. The
 //!    configuration does not create it (`"create": false`), so it does not
 //!    exist before `setup`, and it appears once the engine has answered.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 /// The headless test mode never ships: it is refused for Windows release builds.
 ///
@@ -983,7 +1000,8 @@ fn main() {
 #[cfg(test)]
 mod security_tests;
 
-#[cfg(all(test, not(target_os = "windows")))]
+#[cfg(test)]
+#[cfg(not(target_os = "windows"))]
 mod quit_tests;
 
 #[cfg(test)]

@@ -55,7 +55,8 @@ async fn serve_embedded(uri: Uri) -> Response {
     }
 }
 
-#[cfg(all(test, feature = "embed-ui"))]
+#[cfg(test)]
+#[cfg(feature = "embed-ui")]
 mod tests {
     use super::*;
     use axum::http::header;

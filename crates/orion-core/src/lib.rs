@@ -20,6 +20,23 @@
 //! connection, only for post-connection telemetry. This is why
 //! [`telemetry::run`] is only started on transition to
 //! [`aether::TunnelState::Up`].
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 pub mod backend;
 pub mod certificate_actions;
@@ -47,7 +64,8 @@ pub mod protected_root;
 pub mod provisioning;
 pub mod speedtest;
 pub mod telemetry;
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 pub(crate) mod test_domain;
 pub mod trust_update;
 pub mod vault;
