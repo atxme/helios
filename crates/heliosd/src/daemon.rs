@@ -4,10 +4,7 @@
 //! protection, uplink, TPM unseal, sealed identity, channels, API, speedtest,
 //! then the orchestrator it hands control to.
 
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 
 use aether::{
     HeliosEvent, InstallPskRequest, NetworkConfig, ObserveHandshakeRequest, OrchestratorCmd,
@@ -16,7 +13,7 @@ use aether::{
 use anyhow::Context;
 use helios_api::AppState;
 use helios_tpm::{BootController, BootDecision, TpmSettings};
-use tokio::sync::{broadcast, mpsc, RwLock};
+use tokio::sync::{broadcast, mpsc, watch, RwLock};
 use tracing::{error, info, warn};
 
 use crate::commands::wan::resolve_uplink;
@@ -105,41 +102,48 @@ where
 /// So after the burst it keeps retrying slowly, and logs only when the
 /// situation *changes* — a conflict that persists for a day is one line,
 /// not a hundred and seventy thousand.
-async fn serve_raw_speedtest_with_retry<F, Fut>(bind: std::net::SocketAddr, mut serve: F)
-where
+async fn serve_raw_speedtest_with_retry<F, Fut>(
+    bind: std::net::SocketAddr,
+    mut shutdown: watch::Receiver<bool>,
+    mut serve: F,
+) where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<()>>,
 {
     let mut attempt: u32 = 0;
     let mut reported: Option<String> = None;
-    loop {
+    while !*shutdown.borrow() {
         attempt = attempt.saturating_add(1);
         match serve().await {
             Ok(()) => return,
             Err(error) => {
                 let reason = format!("{error:#}");
-                if attempt < API_BIND_ATTEMPTS {
+                let delay = if attempt < API_BIND_ATTEMPTS {
                     warn!(
                         "raw speedtest unavailable (attempt {attempt}/{API_BIND_ATTEMPTS}), \
                          retrying: {reason}"
                     );
-                    tokio::time::sleep(API_BIND_DELAY).await;
-                    continue;
+                    API_BIND_DELAY
+                } else {
+                    if reported.as_deref() != Some(reason.as_str()) {
+                        tracing::error!(
+                            bind = %bind,
+                            "raw speedtest still unavailable after {attempt} attempts: {reason}. \
+                             A client asking for a speedtest will be told the service is absent. \
+                             If the address is in use, another program holds this port — \
+                             `ss -lntup | grep {port}` names it, iperf3 on 0.0.0.0 being the \
+                             usual one. Retrying every {retry}s.",
+                            port = aether::speedtest::SPEEDTEST_PORT,
+                            retry = RAW_SPEEDTEST_RETRY.as_secs(),
+                        );
+                        reported = Some(reason);
+                    }
+                    RAW_SPEEDTEST_RETRY
+                };
+                tokio::select! {
+                    _ = tokio::time::sleep(delay) => {},
+                    _ = shutdown.wait_for(|stopping| *stopping) => return,
                 }
-                if reported.as_deref() != Some(reason.as_str()) {
-                    tracing::error!(
-                        bind = %bind,
-                        "raw speedtest still unavailable after {attempt} attempts: {reason}. \
-                         A client asking for a speedtest will be told the service is absent. \
-                         If the address is in use, another program holds this port — \
-                         `ss -lntup | grep {port}` names it, iperf3 on 0.0.0.0 being the \
-                         usual one. Retrying every {retry}s.",
-                        port = aether::speedtest::SPEEDTEST_PORT,
-                        retry = RAW_SPEEDTEST_RETRY.as_secs(),
-                    );
-                    reported = Some(reason);
-                }
-                tokio::time::sleep(RAW_SPEEDTEST_RETRY).await;
             }
         }
     }
@@ -463,14 +467,13 @@ pub(crate) async fn run(
     }
 
     let raw_speedtest_state = state.clone();
-    let raw_speedtest_shutdown = Arc::new(AtomicBool::new(false));
-    let raw_speedtest_task_shutdown = Arc::clone(&raw_speedtest_shutdown);
-    tokio::spawn(async move {
-        serve_raw_speedtest_with_retry(raw_speedtest_bind, || {
+    let (raw_speedtest_shutdown, shutdown) = watch::channel(false);
+    let speedtest = tokio::spawn(async move {
+        serve_raw_speedtest_with_retry(raw_speedtest_bind, shutdown.clone(), || {
             helios_api::speedtest::serve_raw(
                 raw_speedtest_state.clone(),
                 raw_speedtest_bind,
-                Arc::clone(&raw_speedtest_task_shutdown),
+                shutdown.clone(),
             )
         })
         .await;
@@ -495,7 +498,10 @@ pub(crate) async fn run(
         wan_auto,
     )
     .await;
-    raw_speedtest_shutdown.store(true, Ordering::Release);
+    raw_speedtest_shutdown.send_replace(true);
+    if let Err(error) = speedtest.await {
+        warn!(%error, "raw speedtest task stopped");
+    }
     result
 }
 
@@ -511,6 +517,7 @@ mod tests {
         Arc,
     };
     use std::time::Duration;
+    use tokio::sync::watch;
 
     #[test]
     fn startup_preflight_refuses_invalid_policy_without_resolving_named_uplink() {
@@ -719,7 +726,8 @@ mod tests {
     async fn raw_speedtest_keeps_retrying_after_the_fast_burst_and_recovers() {
         let mut attempts = Vec::new();
         let start = tokio::time::Instant::now();
-        serve_raw_speedtest_with_retry(SPEEDTEST_BIND_LOOPBACK, || {
+        let (_stop, shutdown) = watch::channel(false);
+        serve_raw_speedtest_with_retry(SPEEDTEST_BIND_LOOPBACK, shutdown, || {
             attempts.push(start.elapsed());
             let attempt = attempts.len() as u32;
             std::future::ready(match attempt {
@@ -745,7 +753,8 @@ mod tests {
     async fn raw_speedtest_service_exit_does_not_restart_it() {
         let mut attempts = 0;
         let start = tokio::time::Instant::now();
-        serve_raw_speedtest_with_retry(SPEEDTEST_BIND_LOOPBACK, || {
+        let (_stop, shutdown) = watch::channel(false);
+        serve_raw_speedtest_with_retry(SPEEDTEST_BIND_LOOPBACK, shutdown, || {
             attempts += 1;
             assert_eq!(
                 attempts, 1,

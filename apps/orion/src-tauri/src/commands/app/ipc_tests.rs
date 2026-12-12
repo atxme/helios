@@ -2,7 +2,7 @@ use super::*;
 #[cfg(not(windows))]
 use crate::commands::test_support::command_app;
 use crate::commands::test_support::scripted_engine;
-use orion_core::{SpeedTestMode, SpeedTestResult};
+use orion_core::{SpeedTestMode, SpeedTestResult, UdpQuality};
 
 #[cfg(not(windows))]
 #[tokio::test]
@@ -163,8 +163,28 @@ async fn speed_test_forwards_the_mode_and_keeps_the_optional_transport_measureme
         udp_upload_mbps: Some(24.0),
         udp_loss_pct: Some(0.25),
         udp_jitter_ms: Some(0.5),
+        udp_download: Some(UdpQuality {
+            offered_mbps: Some(42.5),
+            received_mbps: Some(42.0),
+            sent_packets: Some(4_000),
+            received_packets: Some(3_990),
+            loss_pct: Some(0.25),
+            jitter_ms: Some(0.5),
+        }),
+        // A lost SUMMARY: what the gateway received stays unknown, and the
+        // IPC must carry that absence rather than a figure.
+        udp_upload: Some(UdpQuality {
+            offered_mbps: Some(24.0),
+            received_mbps: None,
+            sent_packets: Some(2_000),
+            received_packets: None,
+            loss_pct: None,
+            jitter_ms: None,
+        }),
         tcp_streams: 0,
         test_duration_secs: 4,
+        latency_replies: Some(10),
+        latency_lost: Some(1),
     };
     let (client, mut engine) = scripted_engine().await;
     let (result, ()) = tokio::join!(

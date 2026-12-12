@@ -10,12 +10,7 @@ use std::{
     collections::HashMap,
     convert::Infallible,
     io::{Read as _, Write as _},
-    net::{Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, LazyLock,
-    },
-    thread,
+    net::{Shutdown, SocketAddr, TcpStream},
     time::{Duration, Instant},
 };
 
@@ -28,90 +23,149 @@ use axum::{
 use futures_util::{stream, StreamExt as _};
 use serde::Deserialize;
 
-use aether::speedtest::{Pacer, TcpReceiveMeter};
+use aether::speedtest::{self as protocol, TcpReceiveMeter};
+use tokio::{
+    net::{TcpListener, UdpSocket},
+    sync::watch,
+    task::{Id, JoinSet},
+    time::{self, Instant as TokioInstant},
+};
 
 use crate::{auth, AppState};
 
+mod udp;
+
 const TCP_READ_TIMEOUT: Duration = Duration::from_secs(35);
-const UDP_READ_TIMEOUT: Duration = Duration::from_millis(100);
-const UDP_END_REPETITIONS: usize = 5;
-const UDP_END_GAP: Duration = Duration::from_millis(20);
+const TCP_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_TCP_STREAMS: usize = 32;
+// Covers HELLO/GO and the maximum leg plus drain, including a peer that
+// supplies bytes just often enough to avoid its socket's inactivity timeout.
+const TCP_SESSION_LIFETIME: Duration = Duration::from_secs(75);
 
 /// Starts the raw TCP/UDP service used by Orion's primary speedtest.
-///
-/// Only the control handshake is handled by the service boundary. Once a
-/// session is admitted, the measurement runs in blocking OS threads and uses
-/// `std::net` directly: no HTTP parser, response body stream or Tokio wake-up
-/// sits between the socket and the byte counter.
+/// Both listeners wait on socket readiness. The timed TCP transfer still uses
+/// the blocking socket directly, with a bounded number of workers.
 pub async fn serve_raw(
     state: AppState,
     bind: SocketAddr,
-    shutdown: Arc<AtomicBool>,
+    shutdown: watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
-    let handle = tokio::runtime::Handle::current();
-    tokio::task::spawn_blocking(move || serve_raw_blocking(state, bind, handle, shutdown))
+    let tcp = TcpListener::bind(bind)
         .await
-        .map_err(|error| anyhow::anyhow!("raw speedtest task stopped: {error}"))??;
+        .map_err(|error| anyhow::anyhow!("binding raw speedtest TCP on {bind}: {error}"))?;
+    let udp = UdpSocket::bind(bind)
+        .await
+        .map_err(|error| anyhow::anyhow!("binding raw speedtest UDP on {bind}: {error}"))?;
+    tracing::info!("raw speedtest TCP/UDP listening on {bind}");
+
+    tokio::try_join!(
+        run_tcp_server(tcp, &state, shutdown.clone()),
+        udp::run_udp_server(udp, &state, shutdown),
+    )?;
     Ok(())
 }
 
-fn serve_raw_blocking(
-    state: AppState,
-    bind: SocketAddr,
-    runtime: tokio::runtime::Handle,
-    shutdown: Arc<AtomicBool>,
-) -> anyhow::Result<()> {
-    let tcp = TcpListener::bind(bind)
-        .map_err(|error| anyhow::anyhow!("binding raw speedtest TCP on {bind}: {error}"))?;
-    let udp = UdpSocket::bind(bind)
-        .map_err(|error| anyhow::anyhow!("binding raw speedtest UDP on {bind}: {error}"))?;
-    tcp.set_nonblocking(true)?;
-    udp.set_read_timeout(Some(UDP_READ_TIMEOUT))?;
-    enlarge_udp_receive_buffer(&udp);
-    tracing::info!("raw speedtest TCP/UDP listening on {bind}");
+async fn stopping(shutdown: &mut watch::Receiver<bool>) {
+    let _ = shutdown.wait_for(|stopping| *stopping).await;
+}
 
-    let tcp_state = state.clone();
-    let tcp_runtime = runtime.clone();
-    let tcp_shutdown = Arc::clone(&shutdown);
-    let tcp_thread = thread::spawn(move || {
-        while !tcp_shutdown.load(Ordering::Acquire) {
-            let stream = match tcp.accept() {
-                Ok((stream, _)) => stream,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(UDP_READ_TIMEOUT);
+#[derive(Default)]
+struct TcpWorkers {
+    tasks: JoinSet<()>,
+    sockets: HashMap<Id, (TcpStream, TokioInstant)>,
+}
+
+impl TcpWorkers {
+    fn close(&self) {
+        for (socket, _) in self.sockets.values() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn expire(&mut self, now: TokioInstant) {
+        self.sockets.retain(|_, (socket, deadline)| {
+            if *deadline > now {
+                return true;
+            }
+            let _ = socket.shutdown(Shutdown::Both);
+            false
+        });
+    }
+}
+
+impl Drop for TcpWorkers {
+    fn drop(&mut self) {
+        // Blocking tasks cannot be aborted, but closing their sockets wakes
+        // readers and writers even if the peer left a frame unfinished.
+        self.close();
+    }
+}
+
+async fn run_tcp_server(
+    listener: TcpListener,
+    state: &AppState,
+    mut shutdown: watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    let mut workers = TcpWorkers::default();
+    loop {
+        let expiry = workers
+            .sockets
+            .values()
+            .map(|(_, deadline)| *deadline)
+            .min();
+        let expire = async {
+            match expiry {
+                Some(expiry) => time::sleep_until(expiry).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = stopping(&mut shutdown) => break,
+            _ = expire => workers.expire(TokioInstant::now()),
+            Some(result) = workers.tasks.join_next_with_id() => {
+                match result {
+                    Ok((id, ())) => { workers.sockets.remove(&id); }
+                    Err(error) => {
+                        workers.sockets.remove(&error.id());
+                        tracing::warn!(%error, "raw speedtest TCP worker stopped");
+                    }
+                }
+            }
+            accepted = listener.accept() => {
+                let (stream, peer) = accepted?;
+                if workers.tasks.len() >= MAX_TCP_STREAMS {
                     continue;
                 }
-                Err(error) => {
-                    tracing::warn!(%error, "raw speedtest TCP listener ended");
-                    break;
+                if auth::resolve_source(state, peer.ip()).await.is_none() {
+                    tracing::warn!(source = %peer, "raw speedtest TCP refused: unknown WireGuard peer");
+                    continue;
                 }
-            };
-            let Ok(peer) = stream.peer_addr() else {
-                continue;
-            };
-            let admitted = tcp_runtime
-                .block_on(auth::resolve_source(&tcp_state, peer.ip()))
-                .is_some();
-            if !admitted {
-                tracing::warn!(source = %peer, "raw speedtest TCP refused: unknown WireGuard peer");
-                continue;
+                let stream = stream.into_std()?;
+                stream.set_nonblocking(false)?;
+                let close = stream.try_clone()?;
+                let task = workers.tasks.spawn_blocking(move || {
+                    if let Err(error) = handle_tcp_session(stream) {
+                        tracing::debug!(source = %peer, %error, "raw speedtest TCP session ended");
+                    }
+                });
+                workers.sockets.insert(task.id(), (close, TokioInstant::now() + TCP_SESSION_LIFETIME));
             }
-            thread::spawn(move || {
-                if let Err(error) = handle_tcp_session(stream) {
-                    tracing::debug!(source = %peer, %error, "raw speedtest TCP session ended");
-                }
-            });
         }
-    });
-
-    let result = run_udp_server(udp, state, runtime, shutdown);
-    let _ = tcp_thread.join();
-    result
+    }
+    workers.close();
+    while let Some(result) = workers.tasks.join_next().await {
+        if let Err(error) = result {
+            tracing::warn!(%error, "raw speedtest TCP worker stopped during shutdown");
+        }
+    }
+    Ok(())
 }
 
 fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(TCP_READ_TIMEOUT))?;
+    stream.set_write_timeout(Some(TCP_WRITE_TIMEOUT))?;
     let mut hello = [0u8; aether::speedtest::TCP_CONTROL_BYTES];
     stream.read_exact(&mut hello)?;
     let (kind, mode, duration, session) = parse_tcp_control(&hello)?;
@@ -121,6 +175,12 @@ fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
     );
     validate_mode(mode)?;
     let duration = validate_duration(duration)?;
+    let mut receive_buffer = if mode == protocol::SPEEDTEST_MODE_UPLOAD {
+        vec![0u8; protocol::SPEEDTEST_TCP_BUFFER_BYTES]
+    } else {
+        protocol::tcp_payload();
+        Vec::new()
+    };
     stream.write_all(&tcp_control(
         aether::speedtest::TCP_KIND_READY,
         mode,
@@ -143,9 +203,9 @@ fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
     let deadline = started + Duration::from_secs(u64::from(duration));
     match mode {
         aether::speedtest::SPEEDTEST_MODE_DOWNLOAD => {
-            let buffer = raw_buffer();
+            let buffer = protocol::tcp_payload();
             while Instant::now() < deadline {
-                if stream.write(&buffer)? == 0 {
+                if stream.write(buffer)? == 0 {
                     break;
                 }
             }
@@ -156,9 +216,8 @@ fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
             // includes its send buffer. This end is where the bytes arrive,
             // so this end reports them.
             let mut meter = TcpReceiveMeter::new(started, duration);
-            let mut buffer = vec![0u8; aether::speedtest::SPEEDTEST_TCP_BUFFER_BYTES];
             loop {
-                match stream.read(&mut buffer) {
+                match stream.read(&mut receive_buffer) {
                     Ok(0) => break,
                     Ok(read) => meter.record(read, Instant::now()),
                     Err(error)
@@ -186,347 +245,6 @@ fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
         _ => unreachable!("validate_mode checked the TCP mode"),
     }
     Ok(())
-}
-
-/// Asks for [`aether::speedtest::SPEEDTEST_UDP_RECV_BUFFER_BYTES`] on a
-/// measurement socket.
-///
-/// Not a startup condition: the service still measures with the default
-/// buffer, only with a higher risk of reporting its own overflow as loss. So a
-/// refusal is logged, with what the socket actually holds, and not raised.
-fn enlarge_udp_receive_buffer(socket: &UdpSocket) {
-    let socket = socket2::SockRef::from(socket);
-    if let Err(error) =
-        socket.set_recv_buffer_size(aether::speedtest::SPEEDTEST_UDP_RECV_BUFFER_BYTES)
-    {
-        tracing::warn!(%error, "raw speedtest UDP: receive buffer left at its default size");
-    }
-    if let Ok(granted) = socket.recv_buffer_size() {
-        tracing::debug!(granted, "raw speedtest UDP receive buffer");
-    }
-}
-
-fn run_udp_server(
-    socket: UdpSocket,
-    state: AppState,
-    runtime: tokio::runtime::Handle,
-    shutdown: Arc<AtomicBool>,
-) -> anyhow::Result<()> {
-    let mut buffer = [0u8; aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES + 64];
-    let mut sessions = HashMap::<(SocketAddr, u64), UdpSession>::new();
-    loop {
-        if shutdown.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        let now = Instant::now();
-        let expired: Vec<_> = sessions
-            .iter()
-            .filter_map(|(key, session)| {
-                session
-                    .deadline
-                    .is_some_and(|deadline| deadline <= now)
-                    .then_some(*key)
-            })
-            .collect();
-        for key in expired {
-            if let Some(session) = sessions.remove(&key) {
-                if session.mode == aether::speedtest::SPEEDTEST_MODE_UPLOAD {
-                    send_udp_summary(
-                        &socket,
-                        session.address,
-                        session.session,
-                        session.received_bytes,
-                        session.received_packets,
-                    );
-                }
-            }
-        }
-
-        let (length, address) = match socket.recv_from(&mut buffer) {
-            Ok(value) => value,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) =>
-            {
-                continue
-            }
-            Err(error) => return Err(error.into()),
-        };
-        let Some(frame) = parse_udp_frame(&buffer[..length]) else {
-            continue;
-        };
-        if frame.kind == aether::speedtest::UDP_KIND_PING {
-            if runtime
-                .block_on(auth::resolve_source(&state, address.ip()))
-                .is_some()
-            {
-                send_udp_frame(
-                    &socket,
-                    address,
-                    aether::speedtest::UDP_KIND_PONG,
-                    0,
-                    frame.session,
-                    0,
-                    0,
-                    &[],
-                );
-            }
-            continue;
-        }
-        if frame.kind == aether::speedtest::UDP_KIND_HELLO {
-            if runtime
-                .block_on(auth::resolve_source(&state, address.ip()))
-                .is_none()
-            {
-                tracing::warn!(source = %address, "raw speedtest UDP refused: unknown WireGuard peer");
-                continue;
-            }
-            if validate_mode(frame.mode).is_err() || validate_duration(frame.duration).is_err() {
-                continue;
-            }
-            let key = (address, frame.session);
-            sessions.insert(
-                key,
-                UdpSession {
-                    address,
-                    session: frame.session,
-                    mode: frame.mode,
-                    duration: frame.duration,
-                    rate: frame.rate,
-                    deadline: None,
-                    received_bytes: 0,
-                    received_packets: 0,
-                },
-            );
-            send_udp_frame(
-                &socket,
-                address,
-                aether::speedtest::UDP_KIND_READY,
-                frame.mode,
-                frame.session,
-                0,
-                frame.duration,
-                &[],
-            );
-            continue;
-        }
-
-        let key = (address, frame.session);
-        match frame.kind {
-            aether::speedtest::UDP_KIND_GO => {
-                let Some(session) = sessions.get_mut(&key) else {
-                    continue;
-                };
-                let deadline = Instant::now() + Duration::from_secs(u64::from(session.duration));
-                session.deadline = Some(deadline);
-                if session.mode == aether::speedtest::SPEEDTEST_MODE_DOWNLOAD {
-                    let sender = socket.try_clone()?;
-                    let address = session.address;
-                    let session_id = session.session;
-                    let duration = session.duration;
-                    // The rate comes from the HELLO, not the GO: the session
-                    // was admitted on those terms, and reading it back from
-                    // the frame that merely starts the leg would let a peer
-                    // negotiate one rate and then drive another.
-                    let rate = session.rate;
-                    thread::spawn(move || {
-                        send_udp_download(sender, address, session_id, duration, rate)
-                    });
-                }
-            }
-            aether::speedtest::UDP_KIND_DATA => {
-                let Some(session) = sessions.get_mut(&key) else {
-                    continue;
-                };
-                if session.mode == aether::speedtest::SPEEDTEST_MODE_UPLOAD
-                    && session
-                        .deadline
-                        .is_some_and(|deadline| deadline > Instant::now())
-                {
-                    session.received_packets = session.received_packets.saturating_add(1);
-                    session.received_bytes = session
-                        .received_bytes
-                        .saturating_add(frame.payload.len() as u64);
-                }
-            }
-            aether::speedtest::UDP_KIND_FINISH => {
-                let Some(session) = sessions.get_mut(&key) else {
-                    continue;
-                };
-                if session.mode == aether::speedtest::SPEEDTEST_MODE_UPLOAD {
-                    // Keep the slot for a short drain period: UDP data can
-                    // arrive after FINISH even though both were emitted in
-                    // order by the same client socket.
-                    session.deadline = Some(Instant::now() + Duration::from_millis(100));
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-#[derive(Debug)]
-struct UdpSession {
-    address: SocketAddr,
-    session: u64,
-    mode: u8,
-    duration: u16,
-    /// Rate the download leg is driven at, as requested in the HELLO.
-    rate: u16,
-    deadline: Option<Instant>,
-    received_bytes: u64,
-    received_packets: u64,
-}
-
-fn send_udp_download(
-    socket: UdpSocket,
-    address: SocketAddr,
-    session: u64,
-    duration: u16,
-    rate: u16,
-) {
-    let mut packet = vec![0u8; aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES];
-    let payload_len = packet.len() - aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES;
-    fill_payload(&mut packet[aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..]);
-    let started = Instant::now();
-    let deadline = started + Duration::from_secs(u64::from(duration));
-    let mut pacer = Pacer::new(aether::speedtest::decode_rate(rate), packet.len(), started);
-    let mut sequence = 0u64;
-    let mut bytes = 0u64;
-    while Instant::now() < deadline {
-        write_udp_header(
-            &mut packet,
-            aether::speedtest::UDP_KIND_DATA,
-            aether::speedtest::SPEEDTEST_MODE_DOWNLOAD,
-            session,
-            sequence,
-            duration,
-            rate,
-        );
-        if socket.send_to(&packet, address).is_err() {
-            return;
-        }
-        sequence = sequence.saturating_add(1);
-        bytes = bytes.saturating_add(payload_len as u64);
-        pacer.after_sending(sequence, deadline);
-    }
-    let mut end_payload = [0u8; 16];
-    end_payload[..8].copy_from_slice(&sequence.to_be_bytes());
-    end_payload[8..].copy_from_slice(&bytes.to_be_bytes());
-    for _ in 0..UDP_END_REPETITIONS {
-        send_udp_frame(
-            &socket,
-            address,
-            aether::speedtest::UDP_KIND_END,
-            aether::speedtest::SPEEDTEST_MODE_DOWNLOAD,
-            session,
-            sequence,
-            duration,
-            &end_payload,
-        );
-        thread::sleep(UDP_END_GAP);
-    }
-}
-
-fn send_udp_summary(
-    socket: &UdpSocket,
-    address: SocketAddr,
-    session: u64,
-    bytes: u64,
-    packets: u64,
-) {
-    let mut payload = [0u8; 16];
-    payload[..8].copy_from_slice(&bytes.to_be_bytes());
-    payload[8..].copy_from_slice(&packets.to_be_bytes());
-    send_udp_frame(
-        socket,
-        address,
-        aether::speedtest::UDP_KIND_SUMMARY,
-        aether::speedtest::SPEEDTEST_MODE_UPLOAD,
-        session,
-        packets,
-        0,
-        &payload,
-    );
-}
-
-// A control frame is fully described by its header, and the header has this
-// many fields. Bundling them into a struct would only move the list.
-#[allow(clippy::too_many_arguments)]
-fn send_udp_frame(
-    socket: &UdpSocket,
-    address: SocketAddr,
-    kind: u8,
-    mode: u8,
-    session: u64,
-    sequence: u64,
-    duration: u16,
-    payload: &[u8],
-) {
-    let mut packet = vec![0u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES + payload.len()];
-    // Control frames carry no measured data, so they carry no rate: the field
-    // describes a data leg, and the client already knows what it asked for.
-    write_udp_header(
-        &mut packet,
-        kind,
-        mode,
-        session,
-        sequence,
-        duration,
-        aether::speedtest::SPEEDTEST_RATE_UNPACED,
-    );
-    packet[aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..].copy_from_slice(payload);
-    let _ = socket.send_to(&packet, address);
-}
-
-struct UdpFrame<'a> {
-    kind: u8,
-    mode: u8,
-    session: u64,
-    duration: u16,
-    /// Requested sending rate for a data leg, in the header's own unit.
-    /// `SPEEDTEST_RATE_UNPACED` asks the sender not to pace.
-    rate: u16,
-    payload: &'a [u8],
-}
-
-fn parse_udp_frame(packet: &[u8]) -> Option<UdpFrame<'_>> {
-    if packet.len() < aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES
-        || packet[..8] != aether::speedtest::SPEEDTEST_MAGIC
-        || packet[8] != aether::speedtest::SPEEDTEST_PROTOCOL_VERSION
-    {
-        return None;
-    }
-    Some(UdpFrame {
-        kind: packet[9],
-        mode: packet[10],
-        session: u64::from_be_bytes(packet[12..20].try_into().ok()?),
-        duration: u16::from_be_bytes(packet[28..30].try_into().ok()?),
-        rate: u16::from_be_bytes(packet[30..32].try_into().ok()?),
-        payload: &packet[aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..],
-    })
-}
-
-fn write_udp_header(
-    packet: &mut [u8],
-    kind: u8,
-    mode: u8,
-    session: u64,
-    sequence: u64,
-    duration: u16,
-    rate: u16,
-) {
-    packet[..8].copy_from_slice(&aether::speedtest::SPEEDTEST_MAGIC);
-    packet[8] = aether::speedtest::SPEEDTEST_PROTOCOL_VERSION;
-    packet[9] = kind;
-    packet[10] = mode;
-    packet[11] = 0;
-    packet[12..20].copy_from_slice(&session.to_be_bytes());
-    packet[20..28].copy_from_slice(&sequence.to_be_bytes());
-    packet[28..30].copy_from_slice(&duration.to_be_bytes());
-    packet[30..32].copy_from_slice(&rate.to_be_bytes());
 }
 
 fn tcp_control(
@@ -583,22 +301,6 @@ fn validate_duration(duration: u16) -> anyhow::Result<u16> {
     Ok(duration)
 }
 
-fn raw_buffer() -> Vec<u8> {
-    let mut buffer = vec![0u8; aether::speedtest::SPEEDTEST_TCP_BUFFER_BYTES];
-    fill_payload(&mut buffer);
-    buffer
-}
-
-fn fill_payload(buffer: &mut [u8]) {
-    let mut state = 0x9e37_79b9_7f4a_7c15u64;
-    for chunk in buffer.as_chunks_mut::<8>().0 {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        *chunk = state.to_le_bytes();
-    }
-}
-
 /// Maximum payload accepted in either direction of one request.
 pub const MAX_TRANSFER_BYTES: usize = 64 * 1024 * 1024;
 /// Safe default for a manual probe. Orion always sends its calibrated size.
@@ -610,17 +312,8 @@ const STREAM_CHUNK_BYTES: usize = 1024 * 1024;
 /// One deterministic non-repeating chunk, generated once for the process.
 /// WireGuard itself does not compress, but a realistic payload also prevents a
 /// future HTTP middleware from making the benchmark accidentally optimistic.
-static DOWNLOAD_CHUNK: LazyLock<Bytes> = LazyLock::new(|| {
-    let mut data = vec![0u8; STREAM_CHUNK_BYTES];
-    let mut state = 0x9e37_79b9_7f4a_7c15u64;
-    for block in data.as_chunks_mut::<8>().0 {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        *block = state.to_le_bytes();
-    }
-    Bytes::from(data)
-});
+static DOWNLOAD_CHUNK: std::sync::LazyLock<Bytes> =
+    std::sync::LazyLock::new(|| Bytes::from_static(&protocol::tcp_payload()[..STREAM_CHUNK_BYTES]));
 
 #[derive(Debug, Deserialize)]
 pub struct TransferQuery {
@@ -741,6 +434,7 @@ pub async fn upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     mod protocol_tests;
 
@@ -882,81 +576,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn raw_server_stops_its_blocking_listeners_on_shutdown() {
-        let shutdown = Arc::new(AtomicBool::new(false));
+    async fn raw_server_stops_its_idle_listeners_on_shutdown() {
+        let (stop, shutdown) = watch::channel(false);
         let served = tokio::spawn(serve_raw(
             test_state(),
             SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0)),
-            Arc::clone(&shutdown),
+            shutdown,
         ));
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        shutdown.store(true, Ordering::Release);
+        tokio::task::yield_now().await;
+        stop.send_replace(true);
 
         tokio::time::timeout(Duration::from_secs(1), served)
             .await
             .expect("raw listeners must not keep heliosd alive")
             .expect("raw server task")
             .expect("clean raw server shutdown");
-    }
-
-    /// The regression this whole field exists for.
-    ///
-    /// Unpaced, this loop emitted tens of thousands of datagrams a second and
-    /// the client reported ~80 % loss on a healthy tunnel — a ratio between
-    /// two syscall loops, not a property of the path. A leg driven at 1 Mb/s
-    /// owes ~104 datagrams a second, and that is what the sender must produce.
-    #[test]
-    fn a_download_leg_honours_the_rate_it_was_given() {
-        let sender = UdpSocket::bind("127.0.0.1:0").expect("sender");
-        let receiver = UdpSocket::bind("127.0.0.1:0").expect("receiver");
-        receiver
-            .set_read_timeout(Some(Duration::from_millis(250)))
-            .expect("receiver timeout");
-        let target = receiver.local_addr().expect("receiver address");
-
-        let rate = aether::speedtest::encode_rate(1.0);
-        let counter = thread::spawn(move || {
-            let mut packet = [0u8; aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES + 64];
-            let mut data = 0usize;
-            while let Ok(length) = receiver.recv(&mut packet) {
-                if parse_udp_frame(&packet[..length])
-                    .is_some_and(|frame| frame.kind == aether::speedtest::UDP_KIND_DATA)
-                {
-                    data += 1;
-                }
-            }
-            data
-        });
-
-        send_udp_download(sender, target, 7, 1, rate);
-        let observed = counter.join().expect("receiver thread");
-
-        // ~104 expected over one second. The bounds are wide because the
-        // scheduler is not a clock, but three orders of magnitude below the
-        // unpaced blast this replaced.
-        assert!(
-            (40..=400).contains(&observed),
-            "paced leg emitted {observed} datagrams, expected around 104"
-        );
-    }
-
-    /// The rate travels in the header, so a leg that asks for pacing must be
-    /// distinguishable on the wire from one that does not.
-    #[test]
-    fn the_header_carries_the_requested_rate() {
-        let mut packet = vec![0u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES];
-        let rate = aether::speedtest::encode_rate(12.5);
-        write_udp_header(
-            &mut packet,
-            aether::speedtest::UDP_KIND_HELLO,
-            aether::speedtest::SPEEDTEST_MODE_DOWNLOAD,
-            42,
-            0,
-            10,
-            rate,
-        );
-        let frame = parse_udp_frame(&packet).expect("frame");
-        assert_eq!(frame.rate, rate);
-        assert_eq!(aether::speedtest::decode_rate(frame.rate), Some(12_500_000));
     }
 }

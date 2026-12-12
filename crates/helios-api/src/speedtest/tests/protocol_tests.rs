@@ -1,6 +1,12 @@
 //! Loopback coverage of the gateway's raw speedtest protocol.
 use super::*;
 use aether::speedtest::*;
+use std::{
+    net::{TcpListener, UdpSocket},
+    thread,
+};
+
+use super::super::udp::{parse_udp_frame, run_udp_server, UdpFrame};
 use tokio::time;
 
 fn tcp_session() -> (TcpStream, thread::JoinHandle<anyhow::Result<()>>) {
@@ -139,15 +145,17 @@ fn tcp_refuses_starts_that_do_not_match_the_accepted_hello() {
 #[test]
 fn udp_parser_refuses_truncated_bad_magic_and_wrong_version() {
     let mut frame = vec![0; SPEEDTEST_UDP_HEADER_BYTES];
-    write_udp_header(
-        &mut frame,
-        UDP_KIND_HELLO,
-        SPEEDTEST_MODE_UPLOAD,
-        7,
-        0,
-        1,
-        0,
-    );
+    UdpFrame {
+        kind: UDP_KIND_HELLO,
+        mode: SPEEDTEST_MODE_UPLOAD,
+        session: 7,
+        sequence: 0,
+        duration: 1,
+        rate: encode_rate(12.5),
+        payload: &[],
+    }
+    .write_header(&mut frame);
+    assert_eq!(parse_udp_frame(&frame).unwrap().rate, 125);
     assert!(parse_udp_frame(&frame[..SPEEDTEST_UDP_HEADER_BYTES - 1]).is_none());
     let mut bad = frame.clone();
     bad[0] ^= 1;
@@ -159,34 +167,24 @@ fn udp_parser_refuses_truncated_bad_magic_and_wrong_version() {
 
 struct UdpServer {
     address: SocketAddr,
-    shutdown: Arc<AtomicBool>,
-    worker: Option<thread::JoinHandle<anyhow::Result<()>>>,
+    _stop: watch::Sender<bool>,
 }
 impl UdpServer {
-    fn start(state: AppState) -> Self {
-        let socket = UdpSocket::bind("127.0.0.1:0").expect("server socket");
-        socket.set_read_timeout(Some(UDP_READ_TIMEOUT)).unwrap();
+    async fn start(state: AppState) -> Self {
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0")
+            .await
+            .expect("server socket");
         let address = socket.local_addr().unwrap();
-        let shutdown = Arc::new(AtomicBool::new(false));
-        let stop = Arc::clone(&shutdown);
-        let runtime = tokio::runtime::Handle::current();
-        let worker = thread::spawn(move || run_udp_server(socket, state, runtime, stop));
+        let (stop, shutdown) = watch::channel(false);
+        tokio::spawn(async move {
+            run_udp_server(socket, &state, shutdown)
+                .await
+                .expect("UDP server stops");
+        });
         Self {
             address,
-            shutdown,
-            worker: Some(worker),
+            _stop: stop,
         }
-    }
-}
-impl Drop for UdpServer {
-    fn drop(&mut self) {
-        self.shutdown.store(true, Ordering::Release);
-        self.worker
-            .take()
-            .unwrap()
-            .join()
-            .expect("UDP server thread")
-            .expect("UDP server stops");
     }
 }
 fn udp_client() -> UdpSocket {
@@ -201,21 +199,33 @@ fn udp_send(
     address: SocketAddr,
     kind: u8,
     mode: u8,
-    session: u64,
+    (session, sequence): (u64, u64),
     duration: u16,
     payload: &[u8],
 ) {
-    send_udp_frame(socket, address, kind, mode, session, 0, duration, payload);
+    let mut packet = [0; SPEEDTEST_UDP_DATAGRAM_BYTES];
+    let frame = UdpFrame {
+        kind,
+        mode,
+        session,
+        sequence,
+        duration,
+        rate: 0,
+        payload,
+    };
+    socket.send_to(frame.encode(&mut packet), address).unwrap();
 }
 fn udp_receive(socket: &UdpSocket) -> Vec<u8> {
     let mut packet = vec![0; SPEEDTEST_UDP_DATAGRAM_BYTES + 64];
-    let n = socket.recv(&mut packet).expect("UDP response");
+    let (n, _) = socket.recv_from(&mut packet).expect("UDP response");
     packet.truncate(n);
     packet
 }
 fn no_udp_response(socket: &UdpSocket) {
     let mut packet = [0; SPEEDTEST_UDP_DATAGRAM_BYTES + 64];
-    let error = socket.recv(&mut packet).expect_err("no response expected");
+    let error = socket
+        .recv_from(&mut packet)
+        .expect_err("no response expected");
     assert!(matches!(
         error.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
@@ -226,16 +236,16 @@ fn no_udp_response(socket: &UdpSocket) {
 async fn udp_rejects_unknown_sources_even_for_ping_and_hello() {
     let mut state = test_state();
     state.dry_run = false;
-    let server = UdpServer::start(state);
+    let server = UdpServer::start(state).await;
     let client = udp_client();
-    udp_send(&client, server.address, UDP_KIND_PING, 0, 1, 0, &[]);
+    udp_send(&client, server.address, UDP_KIND_PING, 0, (1, 0), 0, &[]);
     no_udp_response(&client);
     udp_send(
         &client,
         server.address,
         UDP_KIND_HELLO,
         SPEEDTEST_MODE_UPLOAD,
-        1,
+        (1, 0),
         1,
         &[],
     );
@@ -244,16 +254,16 @@ async fn udp_rejects_unknown_sources_even_for_ping_and_hello() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn udp_ping_and_hello_check_protocol_and_limits_before_ready() {
-    let server = UdpServer::start(test_state());
+    let server = UdpServer::start(test_state()).await;
     let client = udp_client();
     client.send_to(b"truncated", server.address).unwrap();
-    udp_send(&client, server.address, UDP_KIND_HELLO, 0, 5, 1, &[]);
+    udp_send(&client, server.address, UDP_KIND_HELLO, 0, (5, 0), 1, &[]);
     udp_send(
         &client,
         server.address,
         UDP_KIND_HELLO,
         SPEEDTEST_MODE_UPLOAD,
-        5,
+        (5, 0),
         0,
         &[],
     );
@@ -262,12 +272,12 @@ async fn udp_ping_and_hello_check_protocol_and_limits_before_ready() {
         server.address,
         UDP_KIND_HELLO,
         SPEEDTEST_MODE_UPLOAD,
-        5,
+        (5, 0),
         SPEEDTEST_MAX_DURATION_SECS + 1,
         &[],
     );
     no_udp_response(&client);
-    udp_send(&client, server.address, UDP_KIND_PING, 0, 7, 0, &[]);
+    udp_send(&client, server.address, UDP_KIND_PING, 0, (7, 0), 0, &[]);
     let pong = udp_receive(&client);
     let frame = parse_udp_frame(&pong).unwrap();
     assert_eq!((frame.kind, frame.session), (UDP_KIND_PONG, 7));
@@ -276,7 +286,7 @@ async fn udp_ping_and_hello_check_protocol_and_limits_before_ready() {
         server.address,
         UDP_KIND_HELLO,
         SPEEDTEST_MODE_UPLOAD,
-        5,
+        (5, 0),
         1,
         &[],
     );
@@ -290,7 +300,7 @@ async fn udp_ping_and_hello_check_protocol_and_limits_before_ready() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session() {
-    let server = UdpServer::start(test_state());
+    let server = UdpServer::start(test_state()).await;
     let client = udp_client();
     let stranger = udp_client();
     udp_send(
@@ -298,7 +308,7 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_HELLO,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 0),
         1,
         &[],
     );
@@ -311,7 +321,7 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_DATA,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 0),
         1,
         b"before",
     );
@@ -320,7 +330,7 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_GO,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 0),
         1,
         &[],
     );
@@ -329,7 +339,7 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_DATA,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 0),
         1,
         b"foreign",
     );
@@ -338,7 +348,7 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_GO,
         SPEEDTEST_MODE_UPLOAD,
-        9,
+        (9, 0),
         1,
         &[],
     );
@@ -347,7 +357,7 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_GO,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 0),
         1,
         &[],
     );
@@ -356,25 +366,27 @@ async fn udp_upload_counts_only_started_data_from_the_owning_socket_and_session(
         server.address,
         UDP_KIND_DATA,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 0),
         1,
         b"abc",
     );
-    udp_send(
-        &client,
-        server.address,
-        UDP_KIND_DATA,
-        SPEEDTEST_MODE_UPLOAD,
-        8,
-        1,
-        b"de",
-    );
+    for _ in 0..2 {
+        udp_send(
+            &client,
+            server.address,
+            UDP_KIND_DATA,
+            SPEEDTEST_MODE_UPLOAD,
+            (8, 1),
+            1,
+            b"de",
+        );
+    }
     udp_send(
         &client,
         server.address,
         UDP_KIND_FINISH,
         SPEEDTEST_MODE_UPLOAD,
-        8,
+        (8, 2),
         1,
         &[],
     );
@@ -407,21 +419,22 @@ fn tcp_incomplete_control_frame_is_rejected() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn udp_download_reports_the_data_it_sent() {
-    let server = UdpServer::start(test_state());
+    let server = UdpServer::start(test_state()).await;
     let client = udp_client();
     client
         .set_read_timeout(Some(Duration::from_secs(3)))
         .unwrap();
     let mut hello = [0; SPEEDTEST_UDP_HEADER_BYTES];
-    write_udp_header(
-        &mut hello,
-        UDP_KIND_HELLO,
-        SPEEDTEST_MODE_DOWNLOAD,
-        18,
-        0,
-        1,
-        encode_rate(1.0),
-    );
+    UdpFrame {
+        kind: UDP_KIND_HELLO,
+        mode: SPEEDTEST_MODE_DOWNLOAD,
+        session: 18,
+        sequence: 0,
+        duration: 1,
+        rate: encode_rate(1.0),
+        payload: &[],
+    }
+    .write_header(&mut hello);
     client.send_to(&hello, server.address).unwrap();
     assert_eq!(
         parse_udp_frame(&udp_receive(&client)).unwrap().kind,
@@ -432,10 +445,20 @@ async fn udp_download_reports_the_data_it_sent() {
         server.address,
         UDP_KIND_GO,
         SPEEDTEST_MODE_DOWNLOAD,
-        18,
+        (18, 0),
         1,
         &[],
     );
+    udp_send(
+        &client,
+        server.address,
+        UDP_KIND_GO,
+        SPEEDTEST_MODE_DOWNLOAD,
+        (18, 0),
+        1,
+        &[],
+    );
+    let mut seen = std::collections::HashSet::new();
     let mut packets = 0u64;
     let mut bytes = 0u64;
     loop {
@@ -444,6 +467,10 @@ async fn udp_download_reports_the_data_it_sent() {
         assert_eq!(frame.session, 18);
         match frame.kind {
             UDP_KIND_DATA => {
+                assert!(
+                    seen.insert(frame.sequence),
+                    "repeated GO started a second sender"
+                );
                 packets += 1;
                 bytes += frame.payload.len() as u64;
                 assert_eq!(frame.rate, encode_rate(1.0));
@@ -452,6 +479,10 @@ async fn udp_download_reports_the_data_it_sent() {
                 let sent_packets = u64::from_be_bytes(frame.payload[..8].try_into().unwrap());
                 let sent_bytes = u64::from_be_bytes(frame.payload[8..16].try_into().unwrap());
                 assert!(packets > 0);
+                assert!(
+                    (40..=400).contains(&sent_packets),
+                    "paced leg sent {sent_packets}"
+                );
                 assert!(
                     sent_packets >= packets,
                     "UDP may lose data, never create it"
@@ -472,13 +503,6 @@ async fn udp_download_reports_the_data_it_sent() {
     }
 }
 
-struct StopOnDrop(Arc<AtomicBool>);
-impl Drop for StopOnDrop {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
-    }
-}
-
 /// The server's TCP and UDP listeners bind the same tunnel address. Reserve
 /// both protocols first so this test never needs the production port.
 fn free_raw_address() -> SocketAddr {
@@ -496,9 +520,8 @@ async fn raw_listeners_accept_loopback_only_in_development_mode() {
         let mut state = test_state();
         state.dry_run = dry_run;
         let address = free_raw_address();
-        let shutdown = Arc::new(AtomicBool::new(false));
-        let _stop = StopOnDrop(Arc::clone(&shutdown));
-        let task = tokio::spawn(serve_raw(state, address, Arc::clone(&shutdown)));
+        let (stop, shutdown) = watch::channel(false);
+        let task = tokio::spawn(serve_raw(state, address, shutdown));
         let mut tcp = time::timeout(Duration::from_secs(3), async {
             loop {
                 match tokio::net::TcpStream::connect(address).await {
@@ -532,7 +555,16 @@ async fn raw_listeners_accept_loopback_only_in_development_mode() {
 
         let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let mut ping = [0; SPEEDTEST_UDP_HEADER_BYTES];
-        write_udp_header(&mut ping, UDP_KIND_PING, 0, 53, 0, 0, 0);
+        UdpFrame {
+            kind: UDP_KIND_PING,
+            mode: 0,
+            session: 53,
+            sequence: 0,
+            duration: 0,
+            rate: 0,
+            payload: &[],
+        }
+        .write_header(&mut ping);
         udp.send_to(&ping, address).await.unwrap();
         let mut buffer = [0; SPEEDTEST_UDP_DATAGRAM_BYTES];
         let result = time::timeout(Duration::from_millis(400), udp.recv_from(&mut buffer)).await;
@@ -545,7 +577,7 @@ async fn raw_listeners_accept_loopback_only_in_development_mode() {
         } else {
             assert!(result.is_err(), "unknown source must not receive UDP pong");
         }
-        shutdown.store(true, Ordering::Release);
+        stop.send_replace(true);
         time::timeout(Duration::from_secs(3), task)
             .await
             .expect("server stops")
@@ -554,16 +586,86 @@ async fn raw_listeners_accept_loopback_only_in_development_mode() {
     }
 }
 
+#[tokio::test]
+async fn raw_shutdown_closes_an_admitted_tcp_worker_waiting_for_go() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, shutdown) = watch::channel(false);
+    let server = tokio::spawn(async move {
+        run_tcp_server(listener, &test_state(), shutdown)
+            .await
+            .unwrap();
+    });
+    let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+    client
+        .write_all(&tcp_control(TCP_KIND_HELLO, SPEEDTEST_MODE_UPLOAD, 1, 21))
+        .await
+        .unwrap();
+    let mut response = [0; TCP_CONTROL_BYTES];
+    time::timeout(Duration::from_secs(2), client.read_exact(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(parse_tcp_control(&response).unwrap().0, TCP_KIND_READY);
+
+    stop.send_replace(true);
+    time::timeout(Duration::from_secs(1), server)
+        .await
+        .expect("stop wakes a blocked worker")
+        .unwrap();
+    assert_eq!(client.read(&mut response).await.unwrap(), 0);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn udp_upload_drains_late_data_then_forgets_the_session() {
-    let server = UdpServer::start(test_state());
+async fn unstarted_udp_reservations_are_bounded_and_do_not_accept_finish() {
+    let server = UdpServer::start(test_state()).await;
+    let client = udp_client();
+    for session in 1..=4 {
+        udp_send(
+            &client,
+            server.address,
+            UDP_KIND_HELLO,
+            SPEEDTEST_MODE_UPLOAD,
+            (session, 0),
+            1,
+            &[],
+        );
+        let ready = udp_receive(&client);
+        assert_eq!(parse_udp_frame(&ready).unwrap().kind, UDP_KIND_READY);
+    }
+    udp_send(
+        &client,
+        server.address,
+        UDP_KIND_HELLO,
+        SPEEDTEST_MODE_UPLOAD,
+        (5, 0),
+        1,
+        &[],
+    );
+    udp_send(
+        &client,
+        server.address,
+        UDP_KIND_FINISH,
+        SPEEDTEST_MODE_UPLOAD,
+        (1, 0),
+        0,
+        &[],
+    );
+    no_udp_response(&client);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn udp_upload_drains_late_data_and_can_replay_the_same_summary() {
+    let server = UdpServer::start(test_state()).await;
     let client = udp_client();
     udp_send(
         &client,
         server.address,
         UDP_KIND_HELLO,
         SPEEDTEST_MODE_UPLOAD,
-        29,
+        (29, 0),
         1,
         &[],
     );
@@ -576,7 +678,7 @@ async fn udp_upload_drains_late_data_then_forgets_the_session() {
         server.address,
         UDP_KIND_GO,
         SPEEDTEST_MODE_UPLOAD,
-        29,
+        (29, 0),
         1,
         &[],
     );
@@ -585,7 +687,7 @@ async fn udp_upload_drains_late_data_then_forgets_the_session() {
         server.address,
         UDP_KIND_DATA,
         SPEEDTEST_MODE_UPLOAD,
-        29,
+        (29, 0),
         1,
         b"abc",
     );
@@ -594,7 +696,7 @@ async fn udp_upload_drains_late_data_then_forgets_the_session() {
         server.address,
         UDP_KIND_FINISH,
         SPEEDTEST_MODE_UPLOAD,
-        29,
+        (29, 2),
         1,
         &[],
     );
@@ -603,7 +705,7 @@ async fn udp_upload_drains_late_data_then_forgets_the_session() {
         server.address,
         UDP_KIND_DATA,
         SPEEDTEST_MODE_UPLOAD,
-        29,
+        (29, 1),
         1,
         b"late",
     );
@@ -621,17 +723,22 @@ async fn udp_upload_drains_late_data_then_forgets_the_session() {
         u64::from_be_bytes(frame.payload[8..16].try_into().unwrap()),
         2
     );
+    time::sleep(Duration::from_millis(110)).await;
     udp_send(
         &client,
         server.address,
         UDP_KIND_FINISH,
         SPEEDTEST_MODE_UPLOAD,
-        29,
+        (29, 2),
         1,
         &[],
     );
     client
         .set_read_timeout(Some(Duration::from_millis(350)))
         .unwrap();
-    no_udp_response(&client);
+    assert_eq!(
+        udp_receive(&client),
+        summary,
+        "a lost summary can be recovered"
+    );
 }

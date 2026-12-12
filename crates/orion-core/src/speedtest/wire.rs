@@ -1,5 +1,6 @@
 //! The raw engine's framing: TCP control lines and UDP datagram headers.
 
+#[cfg(test)]
 pub(super) fn udp_frame(
     kind: u8,
     mode: u8,
@@ -70,31 +71,19 @@ pub(super) fn parse_tcp_control(
     ))
 }
 
-pub(super) fn raw_buffer() -> Vec<u8> {
-    let mut buffer = vec![0u8; aether::speedtest::SPEEDTEST_TCP_BUFFER_BYTES];
-    fill_payload(&mut buffer);
-    buffer
-}
-
-fn fill_payload(buffer: &mut [u8]) {
-    let mut state = 0x9e37_79b9_7f4a_7c15u64;
-    for chunk in buffer.as_chunks_mut::<8>().0 {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        *chunk = state.to_le_bytes();
-    }
-}
-
 pub(super) struct ClientUdpFrame<'a> {
     pub(super) kind: u8,
     pub(super) mode: u8,
     pub(super) session: u64,
+    pub(super) sequence: u64,
+    pub(super) duration: u16,
     pub(super) payload: &'a [u8],
 }
 
 pub(super) fn parse_client_udp_frame(packet: &[u8]) -> Option<ClientUdpFrame<'_>> {
-    if packet.len() < aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES
+    if !(aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES
+        ..=aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES)
+        .contains(&packet.len())
         || packet[..8] != aether::speedtest::SPEEDTEST_MAGIC
         || packet[8] != aether::speedtest::SPEEDTEST_PROTOCOL_VERSION
     {
@@ -104,6 +93,8 @@ pub(super) fn parse_client_udp_frame(packet: &[u8]) -> Option<ClientUdpFrame<'_>
         kind: packet[9],
         mode: packet[10],
         session: u64::from_be_bytes(packet[12..20].try_into().ok()?),
+        sequence: u64::from_be_bytes(packet[20..28].try_into().ok()?),
+        duration: u16::from_be_bytes(packet[28..30].try_into().ok()?),
         payload: &packet[aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..],
     })
 }

@@ -891,7 +891,13 @@ en régime exclue ; au-delà, l'un des deux mesure autre chose. Sur veth, les
 deux sont limités par le CPU : ce débit dit si la **mesure** est juste, pas
 ce que porte un lien réel.
 
-Le même mode affiche ensuite, à titre informatif, `iperf3` sur le trajet
+Les tests de sockets en boucle locale vérifient séparément le protocole v3,
+le pacing, la perte et la répétition des trames de fin, la déduplication,
+l’admission et l’arrêt du service. La [spécification Speedtest](../specification/SPEEDTEST.md)
+décrit les résultats partiels et la comparaison avant/après. Le Speedtest
+local ne passe pas par le relais FORWARD/NAT44 vers l’hôte « Internet ».
+
+Le mode `--throughput` affiche ensuite, à titre informatif, `iperf3` sur le trajet
 relayé (tunnel, FORWARD et NAT44 vers l'hôte « Internet », dans les deux sens)
 et sur une liaison veth directe sans tunnel ni pare-feu. Seul l'écart entre
 ces chiffres a un sens sur un CPU partagé : c'est le coût du relais sur cette

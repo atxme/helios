@@ -131,6 +131,10 @@ pub(super) async fn run_with_config(
         udp_upload_mbps: None,
         udp_loss_pct: None,
         udp_jitter_ms: None,
+        udp_download: None,
+        udp_upload: None,
+        latency_replies: None,
+        latency_lost: None,
         tcp_streams: config.parallel_streams,
         test_duration_secs: 0,
     })
