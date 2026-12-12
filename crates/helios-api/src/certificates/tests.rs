@@ -738,7 +738,11 @@ async fn a_refused_trust_update_is_counted_for_the_console() {
     use axum::http::Request;
     use tower::ServiceExt;
 
-    let state = state_with(Some(spy(Err(TrustUpdateRefusal::Unavailable))));
+    let mut state = state_with(Some(spy(Err(TrustUpdateRefusal::Unavailable))));
+    // The count covers the daemon's uptime, in whole seconds: started now, it
+    // is a zero-second window that drops the refusal as soon as the wall clock
+    // ticks between the record and the read — which a loaded run does.
+    state.started = std::time::Instant::now() - std::time::Duration::from_secs(60);
     let response = trust_update(
         State(state.clone()),
         Extension(caller(Some(CLIENT_KEY))),
