@@ -197,7 +197,7 @@ pub struct SupervisionResponse {
     pub astra_channel: AstraChannelView,
 }
 
-/// `GET /api/supervision`, on the read-only surface beside `/api/status`.
+/// `GET /api/supervision`, an administrator's read beside `/api/status`.
 ///
 /// The window is the time the daemon has actually been up, capped at 24 h:
 /// a count over a window the daemon did not live through would overstate

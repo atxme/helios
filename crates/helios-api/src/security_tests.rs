@@ -178,6 +178,64 @@ async fn the_operator_status_is_an_admin_read() {
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
 
+/// Every read of the gateway's state is an administrator's.
+///
+/// The API listens on the tunnel, where every admitted peer reaches it. These
+/// routes list every peer with its endpoint and traffic, or stream the
+/// journal that names them as they connect: a peer that is not an
+/// administrator must learn nothing of its neighbours there.
+#[tokio::test]
+async fn every_state_read_requires_an_admin_peer() {
+    const READS: &[&str] = &[
+        "/api/status",
+        "/api/trust",
+        "/api/health",
+        "/api/network",
+        "/api/key-negotiation",
+        "/api/key-negotiation/trust-enrolment/AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "/api/certificates",
+        "/api/firewall/rules",
+        "/api/supervision",
+        "/api/throughput",
+        "/ws",
+    ];
+    fn read(uri: &str, source: &str) -> Request<Body> {
+        let mut request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(source.parse::<SocketAddr>().unwrap()));
+        request
+    }
+
+    for uri in READS {
+        let (unknown, _cmd_rx) = state();
+        let response = router(unknown)
+            .oneshot(read(uri, "100.64.9.9:4242"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
+
+        let (non_admin, _cmd_rx) = state();
+        non_admin.network.write().await.peers[0].admin = false;
+        let response = router(non_admin)
+            .oneshot(read(uri, "100.64.1.2:4242"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+
+        let (admin, _cmd_rx) = state();
+        let response = router(admin)
+            .oneshot(read(uri, "100.64.1.2:4242"))
+            .await
+            .unwrap();
+        assert!(
+            ![StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN].contains(&response.status()),
+            "{uri}: {}",
+            response.status()
+        );
+    }
+}
+
 /// Operator results have their own 64 KiB contract.
 ///
 /// The trust-update protocol is chunked and uses a smaller 32 KiB request
@@ -1362,13 +1420,15 @@ async fn the_local_socket_admits_by_kernel_credentials_only() {
 #[tokio::test]
 async fn status_reports_the_daemon_version() {
     let (state, _commands) = state_real();
+    let mut request = Request::builder()
+        .uri("/api/status")
+        .body(Body::empty())
+        .unwrap();
+    request.extensions_mut().insert(ConnectInfo(
+        "100.64.1.2:4242".parse::<SocketAddr>().unwrap(),
+    ));
     let response = router(state.with_daemon_version("9.9.9"))
-        .oneshot(
-            Request::builder()
-                .uri("/api/status")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        .oneshot(request)
         .await
         .unwrap();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();

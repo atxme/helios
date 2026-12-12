@@ -15,6 +15,10 @@
 //! browser ──WS /ws─────────────────► real-time event stream (broadcast)
 //! ```
 //!
+//! Everything above is an administrator's: reads included, since the state
+//! names every peer. An admitted peer that is not one reaches only its own
+//! routes — provisioning, its key negotiation, its DNS and the speedtest.
+//!
 //! [`AppState`] is the shared pivot: it carries the event channel
 //! (broadcast), the command channel (mpsc), and the current tunnel state
 //! (RwLock shared with the orchestrator).
@@ -342,14 +346,46 @@ impl AppState {
 /// Exposed separately from [`serve`] so that integration tests exercise the
 /// same routes and middlewares as the real binary.
 pub fn router(state: AppState) -> Router {
+    // Every read of the gateway's state is here too, not only its commands.
+    // The API listens on the tunnel, where every admitted peer reaches it:
+    // `/api/status`, `/api/network` and `/api/certificates` list every peer
+    // with its endpoint — the public address it roams from — and traffic,
+    // which no client may learn about its neighbours. The others name no peer
+    // but have no reader other than the operator's tools (console, `helios`,
+    // Orion's administration, Astra), so nothing is left open by default.
     let admin = Router::new()
-        .route("/api/network", post(routes::network_set))
+        .route("/api/status", get(routes::status))
+        // Publisher trust anchor compiled into the binary (ADR-002).
+        .route("/api/trust", get(routes::trust))
+        .route("/api/health", get(health::health))
+        .route(
+            "/api/network",
+            get(routes::network_get).post(routes::network_set),
+        )
+        .route("/api/key-negotiation", get(routes::key_negotiation_get))
+        // What a profile must carry for its holder to renew (spec §19). Read
+        // by the operator while the client is being enrolled, hence before
+        // the client has any tunnel.
+        .route(
+            "/api/key-negotiation/trust-enrolment/{public_key}",
+            get(certificates::trust_enrolment),
+        )
+        // The domain as the operator console reads it.
+        .route("/api/certificates", get(certificates::domain))
+        .route("/api/supervision", get(supervision::supervision))
+        .route("/api/throughput", get(throughput::throughput))
+        // The event stream carries the daemon's journal, which names each peer
+        // and the address it connects from as it does.
+        .route("/ws", get(ws::handler))
         .route("/api/peers", post(routes::peer_admit))
         .route("/api/peers/revoke", post(routes::peer_revoke))
         .route("/api/gateway/wireguard-key", post(routes::gateway_key_set))
         .route("/api/tunnel/start", post(routes::tunnel_start))
         .route("/api/tunnel/stop", post(routes::tunnel_stop))
-        .route("/api/firewall/rules", post(routes::firewall_rules_apply))
+        .route(
+            "/api/firewall/rules",
+            get(routes::firewall_rules_get).post(routes::firewall_rules_apply),
+        )
         .route(
             "/api/captive-portal/release",
             post(routes::captive_portal_release),
@@ -535,33 +571,12 @@ pub fn router(state: AppState) -> Router {
                 aether::certificates::transport::MAX_STAGE_COMMIT_REQUEST_BYTES,
             )),
         )
-        .route("/ws", get(ws::handler))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_peer,
         ));
 
     Router::new()
-        .route("/api/status", get(routes::status))
-        // Publisher trust anchor compiled into the binary (ADR-002).
-        .route("/api/trust", get(routes::trust))
-        .route("/api/health", get(health::health))
-        .route("/api/network", get(routes::network_get))
-        .route("/api/key-negotiation", get(routes::key_negotiation_get))
-        // What a profile must carry for its holder to renew (spec §19). An
-        // operator read, on the admin surface: it is consulted while the
-        // client is being enrolled, hence before it has any tunnel.
-        .route(
-            "/api/key-negotiation/trust-enrolment/{public_key}",
-            get(certificates::trust_enrolment),
-        )
-        // The domain as the operator console reads it. On the admin surface
-        // rather than in the tunnel: it reports every admitted peer, which is
-        // exactly what no client may learn about its neighbours.
-        .route("/api/certificates", get(certificates::domain))
-        .route("/api/firewall/rules", get(routes::firewall_rules_get))
-        .route("/api/supervision", get(supervision::supervision))
-        .route("/api/throughput", get(throughput::throughput))
         .merge(admin)
         .merge(authenticated_peer)
         .fallback(embed::static_handler)

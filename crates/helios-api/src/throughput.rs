@@ -112,7 +112,7 @@ impl ThroughputHistory {
     }
 }
 
-/// `GET /api/throughput`, on the read-only surface beside `/api/status`.
+/// `GET /api/throughput`, an administrator's read beside `/api/status`.
 ///
 /// The interface is whatever the network config names as the primary uplink
 /// now, which is what the telemetry loop samples after a restart.

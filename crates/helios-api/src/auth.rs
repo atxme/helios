@@ -98,6 +98,17 @@ pub async fn require_admin(
         return StatusCode::FORBIDDEN.into_response();
     }
     match caller_of(&state, local_of(&request), source_of(&request)).await {
+        // A command is journaled; a read is not, at `info`: the console polls
+        // the status every few seconds and would bury the commands.
+        Some(caller) if caller.admin && request.method().is_safe() => {
+            tracing::debug!(
+                caller = %caller.name,
+                uri = %request.uri(),
+                "admin read authenticated"
+            );
+            request.extensions_mut().insert(caller);
+            next.run(request).await
+        }
         Some(caller) if caller.admin => {
             if caller.local {
                 tracing::info!(
@@ -120,7 +131,7 @@ pub async fn require_admin(
                 pair = %caller.name,
                 source = %caller.source,
                 uri = %request.uri(),
-                "mutation denied: peer admitted but not an administrator"
+                "admin request denied: peer admitted but not an administrator"
             );
             StatusCode::FORBIDDEN.into_response()
         }
@@ -128,7 +139,7 @@ pub async fn require_admin(
             tracing::warn!(
                 source = ?source_of(&request),
                 uri = %request.uri(),
-                "mutation denied: source address not tied to an admitted peer"
+                "admin request denied: source address not tied to an admitted peer"
             );
             StatusCode::UNAUTHORIZED.into_response()
         }
