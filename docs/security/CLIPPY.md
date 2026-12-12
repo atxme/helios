@@ -83,6 +83,12 @@ Par ordre de préférence :
    devenues inutiles ; `allow` reste réservé aux lints qui ne se déclenchent
    que sur une plateforme ou une feature.
 
+Les lints de style et de complexité qui ne font pas partie de ces règles
+(`too_many_arguments`, `large_enum_variant`…) gardent les exceptions qui
+existaient avant elles ; leur raison énonce le choix de conception, puisqu'il
+n'y a pas d'invariant d'exécution à citer. Les supprimer en refaisant les
+signatures sort du périmètre de ces règles.
+
 À ne jamais changer en corrigeant : un format sur le fil ou sur disque, un
 calcul cryptographique, le comportement en temps constant (pas de sortie
 anticipée dans une comparaison de secrets : préférer l'exception justifiée),
