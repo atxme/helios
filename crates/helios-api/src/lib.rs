@@ -469,6 +469,8 @@ pub fn router(state: AppState) -> Router {
         // The resolvers this peer should use through the tunnel (D5 of F7).
         // The path is shared with Orion through `aether::client_dns`.
         .route(aether::client_dns::CLIENT_DNS_PATH, get(routes::client_dns))
+        // Also Orion's API reachability probe (`orion_core::telemetry`): an
+        // empty answer instead of the whole `/api/status` view every 3 s.
         .route("/api/speedtest/ping", get(speedtest::ping))
         .route("/api/speedtest/download", get(speedtest::download))
         .route(
