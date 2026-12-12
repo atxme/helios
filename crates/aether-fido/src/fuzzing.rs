@@ -8,6 +8,20 @@
 //!
 //! Nothing here reaches production: the module exists only under the
 //! `fuzzing` feature.
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::unwrap_in_result,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "test support: compiled only for tests or the `fuzzing` feature, which no shipped build enables"
+)]
 
 use aether::certificates::encoding::Fingerprint;
 use aether::certificates::webauthn::{AssertionExpectation, WebAuthnAssertion};

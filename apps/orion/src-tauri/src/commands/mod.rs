@@ -3,6 +3,10 @@
 //! Each child keeps the private helpers of its commands. Everything a
 //! command needs from the shell — the state, the sinks, the window — stays at
 //! the crate root, which the notification-area wiring also reaches.
+#![expect(
+    clippy::unreachable,
+    reason = "`#[tauri::command]` expands every async command with an `unreachable!` arm; the commands themselves call none"
+)]
 
 use super::*;
 

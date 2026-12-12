@@ -33,6 +33,20 @@
 //! signature, because a fuzzer cannot produce one. What they exercise is the
 //! decoding and the ordering of the checks that happen before that point,
 //! which is where a malformed document does its damage.
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::unwrap_in_result,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "test support: compiled only for tests or the `fuzzing` feature, which no shipped build enables"
+)]
 
 use crate::certificates::encoding::Fingerprint;
 
