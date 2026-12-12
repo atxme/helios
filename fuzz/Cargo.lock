@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "aether"
-version = "5.4.0"
+version = "5.4.1"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys 0.45.0",
@@ -990,7 +990,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "helios-api"
-version = "2.3.1"
+version = "2.3.2"
 dependencies = [
  "aether",
  "anyhow",
@@ -1054,7 +1054,7 @@ dependencies = [
 
 [[package]]
 name = "helios-provisioning"
-version = "1.11.1"
+version = "1.11.2"
 dependencies = [
  "aether",
  "base64 0.23.1",
@@ -1080,7 +1080,7 @@ dependencies = [
 
 [[package]]
 name = "helios-wireguard"
-version = "1.8.4"
+version = "1.8.5"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1689,7 +1689,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orion-core"
-version = "4.4.0"
+version = "4.4.1"
 dependencies = [
  "aether",
  "aether-fido",
@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "orion-engine"
-version = "1.16.0"
+version = "1.16.1"
 dependencies = [
  "aether",
  "async-trait",
