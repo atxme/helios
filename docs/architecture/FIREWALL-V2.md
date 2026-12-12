@@ -165,7 +165,7 @@ meta nfproto ipv6 iifname "<wg_iface>" oifname "<wan>" reject with icmpx admin-p
   l’IPv6 du LAN.
 - **L’IPv6 vers la gateway elle-même** (`<préfixe>::1`) passe par `input` et
   reste régi par `allow_tunnel_icmp` et les autres ouvertures du tunnel.
-- **Pas de limite de débit dans le ruleset** : `rustables 0.8.8` n’encode pas
+- **Pas de limite de débit dans le ruleset** : `rustables 0.9.0` n’encode pas
   `limit`. Le noyau borne l’émission par `net.ipv6.icmp.ratelimit`, et le seul
   destinataire est le pair lui-même, à travers son tunnel authentifié
   (SORTIE-IPV6 §4.2).
@@ -368,7 +368,7 @@ séquence exacte des expressions d’une règle NS.
 | Capacité | État | Détail |
 | --- | --- | --- |
 | `ct state invalid drop` | **SUPPORTED** | IR typée, rendu déterministe, compteur inline, Netlink et ordre testés |
-| rate limiting | **BLOCKED BY BACKEND** | IR complète ; `rustables 0.8.8` n’expose pas `limit`, donc traduction refusée |
+| rate limiting | **BLOCKED BY BACKEND** | IR complète ; `rustables 0.9.0` n’expose pas `limit`, donc traduction refusée |
 | logging | **PARTIAL** | IR et expression Netlink disponibles ; aucune policy active sans limite anti-flood |
 | compteurs inline | **SUPPORTED** | appliqués sur les drops invalides |
 | compteurs nommés | **SUPPORTED** | objets `counter` dédupliqués et créés avant les références `objref`, dans le même batch atomique ; état remis à zéro lors du remplacement du ruleset |
@@ -386,7 +386,7 @@ séquence exacte des expressions d’une règle NS.
 | rejet `icmpx admin-prohibited` | **SUPPORTED** | `Verdict::RejectAdminProhibited`, seule forme de rejet représentable ; expression `Reject` (`IcmpxUnreach`, `AdminProhibited`) sans verdict après elle, octets vérifiés ; utilisé pour la sortie IPv6 des clients du tunnel |
 | remplacement atomique | **SUPPORTED** | `Add → Del → Add`, chaînes filter et NAT, un seul `Batch::send` |
 
-## Audit de `rustables 0.8.8`
+## Audit de `rustables` (0.8.8, monté en 0.9.0)
 
 La version verrouillée expose les expressions `bitwise`, `cmp`, `ct`, compteur
 inline, `immediate`, log, lookup, masquerade, meta, NAT, payload et reject. Cela
@@ -423,6 +423,13 @@ tests ABI ; Helios conserve les mentions de licence et la provenance upstream.
 et [`rustables 0.8.8`](https://docs.rs/crate/rustables/0.8.8) a été publié le
 23 juin 2026. Helios conserve exactement cette version et ne change que le
 support typé du TCP MSS. Toute montée de version doit reprendre les tests ABI.
+
+Montée en 0.9.0 le 12 décembre 2026 : l’amont n’ajoute que le champ `timeout`
+des sets et passe à `rustables-macros` 0.2 et `bindgen` 0.73. Le patch Helios
+s’applique sans changement. Le blocage d’octobre (bindgen 0.73 résolu avec
+`prettyplease` 0.2, écrit pour syn 2, alors que bindgen compile sur syn 3) est
+levé en verrouillant `prettyplease` 0.3. Tests ABI, tests du crate vendu et banc
+netns repassés.
 
 Les options techniques disponibles si un besoin bloquant apparaît sont, par
 ordre de proximité avec l’existant :

@@ -1017,7 +1017,7 @@ dependencies = [
 
 [[package]]
 name = "helios-firewall"
-version = "1.19.1"
+version = "1.19.2"
 dependencies = [
  "aether",
  "async-trait",
