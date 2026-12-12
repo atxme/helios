@@ -16,7 +16,7 @@ netlink = ["dep:rustables"]
 aether.workspace = true
 async-trait.workspace = true
 tracing.workspace = true
-rustables = { version = "0.8", optional = true }
+rustables = { version = "0.9", optional = true }
 # Version alignée sur celle qu'expose rustables dans ses signatures.
 ipnetwork = "0.21"
 

@@ -1,8 +1,10 @@
 # Helios patch to rustables
 
-This directory contains the crates.io `rustables` 0.8.8 source, from upstream
-revision `81e36090615defa5832847dcc54c63c008bc5c2e` (`rustwall/rustables`,
-GPL-3.0-or-later). Upstream files retain their original copyright and license
+This directory contains the crates.io `rustables` 0.9.0 source, from upstream
+revision `80e5eb6f9193867820f68c134bdd49fadce492f4` (`rustwall/rustables`,
+GPL-3.0-or-later). The Helios patch below was carried from 0.8.8 unchanged:
+upstream 0.9.0 only adds the set `timeout` field and moves to
+`rustables-macros` 0.2 and `bindgen` 0.73. Upstream files retain their original copyright and license
 notices; `LICENSE` contains the GPL-3.0 text.
 
 Helios adds `src/expr/exthdr.rs`, registers that expression in
