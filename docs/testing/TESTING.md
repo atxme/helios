@@ -891,6 +891,13 @@ en régime exclue ; au-delà, l'un des deux mesure autre chose. Sur veth, les
 deux sont limités par le CPU : ce débit dit si la **mesure** est juste, pas
 ce que porte un lien réel.
 
+Le même mode affiche ensuite, à titre informatif, `iperf3` sur le trajet
+relayé (tunnel, FORWARD et NAT44 vers l'hôte « Internet », dans les deux sens)
+et sur une liaison veth directe sans tunnel ni pare-feu. Seul l'écart entre
+ces chiffres a un sens sur un CPU partagé : c'est le coût du relais sur cette
+machine. `--release` compile les binaires comme ceux livrés, avec un trousseau
+éditeur jetable ; sans lui, le speedtest mesuré est un binaire de debug.
+
 Le pair est **déclaré dans `network.toml`**, pas admis par l'API : l'admission
 exige les certificats de négociation, dont la moitié gateway est scellée dans
 un TPM que le banc n'a pas. Le banc éprouve donc le plan de données, **pas**
