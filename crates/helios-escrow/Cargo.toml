@@ -1,6 +1,6 @@
 [package]
 name = "helios-escrow"
-version = "2.0.1"
+version = "2.0.2"
 publish = false
 edition.workspace = true
 license.workspace = true

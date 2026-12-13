@@ -1,6 +1,6 @@
 [package]
 name = "astra-operator"
-version = "3.6.3"
+version = "3.6.4"
 publish = false
 edition.workspace = true
 license.workspace = true
