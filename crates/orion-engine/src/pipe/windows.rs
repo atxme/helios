@@ -31,6 +31,9 @@ use orion_core::protected_root::is_plain_sid;
 
 /// Longest image path Windows reports, in UTF-16 units, with its terminator.
 const MAX_IMAGE_PATH: usize = 32_768;
+/// [`MAX_IMAGE_PATH`] as the `u32` length the Win32 call takes.
+const MAX_IMAGE_PATH_UNITS: u32 = 32_768;
+const _: () = assert!(MAX_IMAGE_PATH_UNITS as usize == MAX_IMAGE_PATH);
 
 /// Owns a Win32 handle and closes it on drop.
 struct OwnedHandle(HANDLE);
@@ -78,8 +81,16 @@ pub fn create_server(name: &str, client_sid: &str) -> Result<NamedPipeServer, St
             std::io::Error::last_os_error()
         ));
     }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const ATTRIBUTES_SIZE: u32 = {
+        assert!(std::mem::size_of::<SECURITY_ATTRIBUTES>() <= u32::MAX as usize);
+        std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32
+    };
     let mut attributes = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        nLength: ATTRIBUTES_SIZE,
         lpSecurityDescriptor: descriptor,
         bInheritHandle: 0,
     };
@@ -127,7 +138,7 @@ fn open_process(pid: u32) -> Result<OwnedHandle, ProcessError> {
 pub fn observe_process(pid: u32) -> Result<ObservedClient, ProcessError> {
     let process = open_process(pid)?;
     let mut buffer = vec![0u16; MAX_IMAGE_PATH];
-    let mut length = MAX_IMAGE_PATH as u32;
+    let mut length = MAX_IMAGE_PATH_UNITS;
     // SAFETY: `buffer` holds `length` UTF-16 units and the handle is open for
     // PROCESS_QUERY_LIMITED_INFORMATION.
     let named = unsafe {
@@ -288,10 +299,15 @@ pub(crate) fn token_user_sid(token: HANDLE, what: &str) -> Result<String, String
 /// the whole call.
 unsafe fn copy_wide_string(text: *const u16) -> Result<String, String> {
     let mut length = 0usize;
-    // SAFETY: the caller guarantees a terminator, so every unit before it is
-    // readable.
-    while unsafe { *text.add(length) } != 0 {
-        length += 1;
+    loop {
+        let unit = text.wrapping_add(length);
+        // SAFETY: the caller guarantees a terminator, so every unit up to and
+        // including it is readable, and every unit before `length` was
+        // non-zero.
+        if unsafe { *unit } == 0 {
+            break;
+        }
+        length = length.saturating_add(1);
     }
     // SAFETY: the `length` units before the terminator are readable.
     let units = unsafe { std::slice::from_raw_parts(text, length) };

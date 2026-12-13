@@ -175,6 +175,14 @@ fn process_token(process: &OwnedHandle) -> Result<OwnedHandle, String> {
 fn token_is_elevated(token: HANDLE) -> Result<bool, String> {
     let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
     let mut returned = 0u32;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const ELEVATION_SIZE: u32 = {
+        assert!(std::mem::size_of::<TOKEN_ELEVATION>() <= u32::MAX as usize);
+        std::mem::size_of::<TOKEN_ELEVATION>() as u32
+    };
     // SAFETY: the class TokenElevation writes one TOKEN_ELEVATION, and the length
     // passed is its size, so the write stays inside `elevation`.
     let read = unsafe {
@@ -182,7 +190,7 @@ fn token_is_elevated(token: HANDLE) -> Result<bool, String> {
             token,
             TokenElevation,
             (&mut elevation as *mut TOKEN_ELEVATION).cast(),
-            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            ELEVATION_SIZE,
             &mut returned,
         )
     };

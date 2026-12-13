@@ -196,18 +196,16 @@ mod imp {
                 break;
             }
             // SAFETY: `message` was filled by GetMessageW.
-            unsafe {
-                TranslateMessage(&message);
-                DispatchMessageW(&message);
-            }
+            unsafe { TranslateMessage(&message) };
+            // SAFETY: `message` was filled by GetMessageW.
+            unsafe { DispatchMessageW(&message) };
         }
 
         SENDER.with(|slot| slot.borrow_mut().take());
-        // SAFETY: the handles registered above are released once each.
-        unsafe {
-            UnregisterSuspendResumeNotification(power);
-            WTSUnRegisterSessionNotification(window);
-        }
+        // SAFETY: `power` was registered above and is released once.
+        unsafe { UnregisterSuspendResumeNotification(power) };
+        // SAFETY: `window` was registered above and is released once.
+        unsafe { WTSUnRegisterSessionNotification(window) };
         destroy(window, &class, instance);
     }
 

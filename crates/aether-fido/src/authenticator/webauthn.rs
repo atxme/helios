@@ -75,6 +75,8 @@ pub struct WebAuthnAuthenticator {
 
 impl WebAuthnAuthenticator {
     pub fn connect(owner: super::DialogOwner) -> Result<Self> {
+        // SAFETY: WebAuthNGetApiVersionNumber takes no argument and returns a
+        // plain number.
         let version = unsafe { WebAuthNGetApiVersionNumber() };
         if version < WEBAUTHN_API_VERSION_4 {
             return Err(AuthenticatorError::Device(format!(
@@ -88,7 +90,11 @@ impl WebAuthnAuthenticator {
         // the prompt exists, behind something, and the operator is told to
         // touch a key for a box that is not on screen.
         let window = match owner {
-            super::DialogOwner::Console => unsafe { GetConsoleWindow() },
+            super::DialogOwner::Console => {
+                // SAFETY: GetConsoleWindow takes no argument and returns the
+                // console's window handle, or null, which is checked below.
+                unsafe { GetConsoleWindow() }
+            }
             super::DialogOwner::Window(handle) => handle as HWND,
         };
         if window.is_null() {
@@ -134,7 +140,7 @@ impl Authenticator for WebAuthnAuthenticator {
         };
         let user = WEBAUTHN_USER_ENTITY_INFORMATION {
             dwVersion: WEBAUTHN_USER_ENTITY_INFORMATION_CURRENT_VERSION,
-            cbId: user_id.len() as u32,
+            cbId: len_u32(user_id.len())?,
             pbId: user_id.as_mut_ptr(),
             pwszName: user_name_w.as_ptr(),
             pwszIcon: std::ptr::null(),
@@ -146,12 +152,12 @@ impl Authenticator for WebAuthnAuthenticator {
             lAlg: WEBAUTHN_COSE_ALGORITHM_ECDSA_P256_WITH_SHA256,
         }];
         let parameters = WEBAUTHN_COSE_CREDENTIAL_PARAMETERS {
-            cCredentialParameters: algorithms.len() as u32,
+            cCredentialParameters: len_u32(algorithms.len())?,
             pCredentialParameters: algorithms.as_mut_ptr(),
         };
         let client = WEBAUTHN_CLIENT_DATA {
             dwVersion: WEBAUTHN_CLIENT_DATA_CURRENT_VERSION,
-            cbClientDataJSON: client_data_json.len() as u32,
+            cbClientDataJSON: len_u32(client_data_json.len())?,
             pbClientDataJSON: client_data_json.as_mut_ptr(),
             pwszHashAlgId: WEBAUTHN_HASH_ALGORITHM_SHA_256,
         };
@@ -166,7 +172,7 @@ impl Authenticator for WebAuthnAuthenticator {
         let mut enable_hmac_secret: BOOL = TRUE;
         let mut hmac_secret_extension = WEBAUTHN_EXTENSION {
             pwszExtensionIdentifier: WEBAUTHN_EXTENSIONS_IDENTIFIER_HMAC_SECRET,
-            cbExtension: std::mem::size_of_val(&enable_hmac_secret) as u32,
+            cbExtension: len_u32(std::mem::size_of_val(&enable_hmac_secret))?,
             pvExtension: (&mut enable_hmac_secret as *mut BOOL).cast(),
         };
         let extensions = if enable_prf {
@@ -184,7 +190,7 @@ impl Authenticator for WebAuthnAuthenticator {
         // The exclusion list keeps one token from taking two slots of the same
         // vault: two slots on one object is not a recovery, though it reads as
         // one in `list`.
-        let mut excluded = CredentialList::new(exclude);
+        let mut excluded = CredentialList::new(exclude)?;
         let options = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS {
             dwVersion: make_credential_options_version(self.api_version),
             dwTimeoutMilliseconds: TIMEOUT_MS,
@@ -216,6 +222,12 @@ impl Authenticator for WebAuthnAuthenticator {
         };
 
         let mut attestation: *mut WEBAUTHN_CREDENTIAL_ATTESTATION = std::ptr::null_mut();
+        // SAFETY: `self.window` is a non-null window handle (checked in
+        // `connect`); `rp`, `user`, `parameters`, `client` and `options` are
+        // live for the call, and so is everything they point at (the wide
+        // strings, `user_id`, `algorithms`, `client_data_json`,
+        // `hmac_secret_extension` and `excluded`); `attestation` is a valid
+        // out-parameter.
         let status = unsafe {
             WebAuthNAuthenticatorMakeCredential(
                 self.window,
@@ -233,23 +245,21 @@ impl Authenticator for WebAuthnAuthenticator {
 
         // From here every exit must free the attestation: it is Windows'
         // allocation, and returning early would leak it. Both values are
-        // copied out under one `unsafe`, and the allocation is released before
-        // anything can fail.
-        let (credential_id, authenticator_data) = unsafe {
-            let attested = &*attestation;
-            let id = std::slice::from_raw_parts(
-                attested.pbCredentialId,
-                attested.cbCredentialId as usize,
-            )
-            .to_vec();
-            let data = std::slice::from_raw_parts(
-                attested.pbAuthenticatorData,
-                attested.cbAuthenticatorData as usize,
-            )
-            .to_vec();
-            WebAuthNFreeCredentialAttestation(attestation);
-            (id, data)
-        };
+        // copied out first, and the allocation is released before anything can
+        // fail.
+        // SAFETY: the call succeeded and `attestation` is non-null, so it
+        // points at an attestation Windows allocated, valid until it is freed
+        // below.
+        let attested = unsafe { &*attestation };
+        // SAFETY: `pbCredentialId` and `cbCredentialId` describe one buffer
+        // owned by the attestation, still allocated.
+        let credential_id = unsafe { copy_out(attested.pbCredentialId, attested.cbCredentialId) };
+        // SAFETY: as above, for `pbAuthenticatorData` and `cbAuthenticatorData`.
+        let authenticator_data =
+            unsafe { copy_out(attested.pbAuthenticatorData, attested.cbAuthenticatorData) };
+        // SAFETY: `attestation` came from MakeCredential and is freed exactly
+        // once, here; `attested` is not used after this call.
+        unsafe { WebAuthNFreeCredentialAttestation(attestation) };
         if credential_id.is_empty() {
             return Err(AuthenticatorError::Device(
                 "la clé n'a rendu aucun identifiant de credential".into(),
@@ -290,14 +300,14 @@ impl Authenticator for WebAuthnAuthenticator {
         let mut client_data_json = client_data(rp_id, "webauthn.get")?;
         let client = WEBAUTHN_CLIENT_DATA {
             dwVersion: WEBAUTHN_CLIENT_DATA_CURRENT_VERSION,
-            cbClientDataJSON: client_data_json.len() as u32,
+            cbClientDataJSON: len_u32(client_data_json.len())?,
             pbClientDataJSON: client_data_json.as_mut_ptr(),
             pwszHashAlgId: WEBAUTHN_HASH_ALGORITHM_SHA_256,
         };
 
         let mut salt_bytes = *salt;
         let mut global_salt = WEBAUTHN_HMAC_SECRET_SALT {
-            cbFirst: salt_bytes.len() as u32,
+            cbFirst: len_u32(salt_bytes.len())?,
             pbFirst: salt_bytes.as_mut_ptr(),
             cbSecond: 0,
             pbSecond: std::ptr::null_mut(),
@@ -310,7 +320,7 @@ impl Authenticator for WebAuthnAuthenticator {
             pCredWithHmacSecretSaltList: std::ptr::null_mut(),
         };
 
-        let mut allowed = CredentialList::new(credentials);
+        let mut allowed = CredentialList::new(credentials)?;
         let options = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS {
             // API 4 is the first runtime exposing this v6 structure. Version
             // 5 ends before `pHmacSecretSaltValues` and silently drops the
@@ -344,6 +354,11 @@ impl Authenticator for WebAuthnAuthenticator {
         };
 
         let mut assertion: *mut WEBAUTHN_ASSERTION = std::ptr::null_mut();
+        // SAFETY: `self.window` is a non-null window handle (checked in
+        // `connect`); `rp_id_w` is NUL-terminated; `client` and `options` are
+        // live for the call, and so is everything they point at (the client
+        // data, the salts, the allow-list in `allowed`); `assertion` is a
+        // valid out-parameter.
         let status = unsafe {
             WebAuthNAuthenticatorGetAssertion(
                 self.window,
@@ -357,32 +372,17 @@ impl Authenticator for WebAuthnAuthenticator {
             return Err(AuthenticatorError::Device(error_name(status)));
         }
 
-        let opened = unsafe {
-            let asserted = &*assertion;
-            let credential_id = std::slice::from_raw_parts(
-                asserted.Credential.pbId,
-                asserted.Credential.cbId as usize,
-            )
-            .to_vec();
-            // `pHmacSecret` null means Windows dropped the extension — an
-            // assertion that authenticates but unwraps nothing.
-            let secret = if asserted.pHmacSecret.is_null() {
-                None
-            } else {
-                let output = &*asserted.pHmacSecret;
-                if output.pbFirst.is_null() || output.cbFirst as usize != HMAC_SECRET_LEN {
-                    None
-                } else {
-                    Some(
-                        std::slice::from_raw_parts(output.pbFirst, output.cbFirst as usize)
-                            .to_vec(),
-                    )
-                }
-            };
-            WebAuthNFreeAssertion(assertion);
-            (credential_id, secret)
-        };
-        let (credential_id, secret) = opened;
+        // SAFETY: the call succeeded and `assertion` is non-null, so it points
+        // at an assertion Windows allocated, valid until it is freed below.
+        let asserted = unsafe { &*assertion };
+        // SAFETY: `Credential.pbId` and `Credential.cbId` describe one buffer
+        // owned by the assertion, still allocated.
+        let credential_id = unsafe { copy_out(asserted.Credential.pbId, asserted.Credential.cbId) };
+        // SAFETY: `asserted` is the assertion Windows returned, not yet freed.
+        let secret = unsafe { read_hmac_secret(asserted) };
+        // SAFETY: `assertion` came from GetAssertion and is freed exactly
+        // once, here; `asserted` is not used after this call.
+        unsafe { WebAuthNFreeAssertion(assertion) };
 
         let secret = secret.ok_or(AuthenticatorError::NoHmacOutput)?;
         // The token answers with the credential it holds among those offered.
@@ -413,12 +413,12 @@ impl Authenticator for WebAuthnAuthenticator {
         let mut client_data_json = client_data_json.to_vec();
         let client = WEBAUTHN_CLIENT_DATA {
             dwVersion: WEBAUTHN_CLIENT_DATA_CURRENT_VERSION,
-            cbClientDataJSON: client_data_json.len() as u32,
+            cbClientDataJSON: len_u32(client_data_json.len())?,
             pbClientDataJSON: client_data_json.as_mut_ptr(),
             pwszHashAlgId: WEBAUTHN_HASH_ALGORITHM_SHA_256,
         };
 
-        let mut allowed = CredentialList::new(credentials);
+        let mut allowed = CredentialList::new(credentials)?;
         let options = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS {
             dwVersion: WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS_VERSION_6,
             dwTimeoutMilliseconds: TIMEOUT_MS,
@@ -452,6 +452,11 @@ impl Authenticator for WebAuthnAuthenticator {
         };
 
         let mut assertion: *mut WEBAUTHN_ASSERTION = std::ptr::null_mut();
+        // SAFETY: `self.window` is a non-null window handle (checked in
+        // `connect`); `rp_id_w` is NUL-terminated; `client` and `options` are
+        // live for the call, and so is everything they point at (the client
+        // data, the salts, the allow-list in `allowed`); `assertion` is a
+        // valid out-parameter.
         let status = unsafe {
             WebAuthNAuthenticatorGetAssertion(
                 self.window,
@@ -465,24 +470,20 @@ impl Authenticator for WebAuthnAuthenticator {
             return Err(AuthenticatorError::Device(error_name(status)));
         }
 
-        let (credential_id, authenticator_data, signature) = unsafe {
-            let asserted = &*assertion;
-            let credential_id = std::slice::from_raw_parts(
-                asserted.Credential.pbId,
-                asserted.Credential.cbId as usize,
-            )
-            .to_vec();
-            let authenticator_data = std::slice::from_raw_parts(
-                asserted.pbAuthenticatorData,
-                asserted.cbAuthenticatorData as usize,
-            )
-            .to_vec();
-            let signature =
-                std::slice::from_raw_parts(asserted.pbSignature, asserted.cbSignature as usize)
-                    .to_vec();
-            WebAuthNFreeAssertion(assertion);
-            (credential_id, authenticator_data, signature)
-        };
+        // SAFETY: the call succeeded and `assertion` is non-null, so it points
+        // at an assertion Windows allocated, valid until it is freed below.
+        let asserted = unsafe { &*assertion };
+        // SAFETY: `Credential.pbId` and `Credential.cbId` describe one buffer
+        // owned by the assertion, still allocated.
+        let credential_id = unsafe { copy_out(asserted.Credential.pbId, asserted.Credential.cbId) };
+        // SAFETY: as above, for `pbAuthenticatorData` and `cbAuthenticatorData`.
+        let authenticator_data =
+            unsafe { copy_out(asserted.pbAuthenticatorData, asserted.cbAuthenticatorData) };
+        // SAFETY: as above, for `pbSignature` and `cbSignature`.
+        let signature = unsafe { copy_out(asserted.pbSignature, asserted.cbSignature) };
+        // SAFETY: `assertion` came from GetAssertion and is freed exactly
+        // once, here; `asserted` is not used after this call.
+        unsafe { WebAuthNFreeAssertion(assertion) };
         if !credentials.contains(&credential_id) {
             return Err(AuthenticatorError::UnknownCredential);
         }
@@ -514,7 +515,7 @@ impl Authenticator for WebAuthnAuthenticator {
         let mut client_data_json = client_data_json.to_vec();
         let client = WEBAUTHN_CLIENT_DATA {
             dwVersion: WEBAUTHN_CLIENT_DATA_CURRENT_VERSION,
-            cbClientDataJSON: client_data_json.len() as u32,
+            cbClientDataJSON: len_u32(client_data_json.len())?,
             pbClientDataJSON: client_data_json.as_mut_ptr(),
             pwszHashAlgId: WEBAUTHN_HASH_ALGORITHM_SHA_256,
         };
@@ -522,7 +523,7 @@ impl Authenticator for WebAuthnAuthenticator {
         // Raw, as in `derive`: Windows applies the PRF conversion itself.
         let mut salt_bytes = *salt;
         let mut global_salt = WEBAUTHN_HMAC_SECRET_SALT {
-            cbFirst: salt_bytes.len() as u32,
+            cbFirst: len_u32(salt_bytes.len())?,
             pbFirst: salt_bytes.as_mut_ptr(),
             cbSecond: 0,
             pbSecond: std::ptr::null_mut(),
@@ -533,7 +534,7 @@ impl Authenticator for WebAuthnAuthenticator {
             pCredWithHmacSecretSaltList: std::ptr::null_mut(),
         };
 
-        let mut allowed = CredentialList::new(credentials);
+        let mut allowed = CredentialList::new(credentials)?;
         let options = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS {
             // Same reason as `derive`: version 5 ends before
             // `pHmacSecretSaltValues`.
@@ -566,6 +567,11 @@ impl Authenticator for WebAuthnAuthenticator {
         };
 
         let mut assertion: *mut WEBAUTHN_ASSERTION = std::ptr::null_mut();
+        // SAFETY: `self.window` is a non-null window handle (checked in
+        // `connect`); `rp_id_w` is NUL-terminated; `client` and `options` are
+        // live for the call, and so is everything they point at (the client
+        // data, the salts, the allow-list in `allowed`); `assertion` is a
+        // valid out-parameter.
         let status = unsafe {
             WebAuthNAuthenticatorGetAssertion(
                 self.window,
@@ -579,37 +585,22 @@ impl Authenticator for WebAuthnAuthenticator {
             return Err(AuthenticatorError::Device(error_name(status)));
         }
 
-        let (credential_id, authenticator_data, signature, secret) = unsafe {
-            let asserted = &*assertion;
-            let credential_id = std::slice::from_raw_parts(
-                asserted.Credential.pbId,
-                asserted.Credential.cbId as usize,
-            )
-            .to_vec();
-            let authenticator_data = std::slice::from_raw_parts(
-                asserted.pbAuthenticatorData,
-                asserted.cbAuthenticatorData as usize,
-            )
-            .to_vec();
-            let signature =
-                std::slice::from_raw_parts(asserted.pbSignature, asserted.cbSignature as usize)
-                    .to_vec();
-            let secret = if asserted.pHmacSecret.is_null() {
-                None
-            } else {
-                let output = &*asserted.pHmacSecret;
-                if output.pbFirst.is_null() || output.cbFirst as usize != HMAC_SECRET_LEN {
-                    None
-                } else {
-                    Some(
-                        std::slice::from_raw_parts(output.pbFirst, output.cbFirst as usize)
-                            .to_vec(),
-                    )
-                }
-            };
-            WebAuthNFreeAssertion(assertion);
-            (credential_id, authenticator_data, signature, secret)
-        };
+        // SAFETY: the call succeeded and `assertion` is non-null, so it points
+        // at an assertion Windows allocated, valid until it is freed below.
+        let asserted = unsafe { &*assertion };
+        // SAFETY: `Credential.pbId` and `Credential.cbId` describe one buffer
+        // owned by the assertion, still allocated.
+        let credential_id = unsafe { copy_out(asserted.Credential.pbId, asserted.Credential.cbId) };
+        // SAFETY: as above, for `pbAuthenticatorData` and `cbAuthenticatorData`.
+        let authenticator_data =
+            unsafe { copy_out(asserted.pbAuthenticatorData, asserted.cbAuthenticatorData) };
+        // SAFETY: as above, for `pbSignature` and `cbSignature`.
+        let signature = unsafe { copy_out(asserted.pbSignature, asserted.cbSignature) };
+        // SAFETY: `asserted` is the assertion Windows returned, not yet freed.
+        let secret = unsafe { read_hmac_secret(asserted) };
+        // SAFETY: `assertion` came from GetAssertion and is freed exactly
+        // once, here; `asserted` is not used after this call.
+        unsafe { WebAuthNFreeAssertion(assertion) };
 
         let secret = secret.ok_or(AuthenticatorError::NoHmacOutput)?;
         if !credentials.contains(&credential_id) {
@@ -654,7 +645,10 @@ fn make_credential_options_version(api_version: u32) -> u32 {
 struct CredentialList {
     /// Owned so the `pbId` pointers below stay valid for the whole call.
     /// Never read again — its job is to exist.
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "held only so the `pbId` pointers in `entries` stay valid; never read"
+    )]
     identifiers: Vec<Vec<u8>>,
     entries: Vec<WEBAUTHN_CREDENTIAL_EX>,
     pointers: Vec<*mut WEBAUTHN_CREDENTIAL_EX>,
@@ -663,21 +657,23 @@ struct CredentialList {
 }
 
 impl CredentialList {
-    fn new(identifiers: &[Vec<u8>]) -> Self {
+    fn new(identifiers: &[Vec<u8>]) -> Result<Self> {
         let mut identifiers = identifiers.to_vec();
         let entries: Vec<WEBAUTHN_CREDENTIAL_EX> = identifiers
             .iter_mut()
-            .map(|id| WEBAUTHN_CREDENTIAL_EX {
-                dwVersion: WEBAUTHN_CREDENTIAL_EX_CURRENT_VERSION,
-                cbId: id.len() as u32,
-                pbId: id.as_mut_ptr(),
-                pwszCredentialType: WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY,
-                // USB only: a vault key is an object one carries, not a
-                // credential synchronised into somebody's cloud — which
-                // ADR-008 §4 refuses outright.
-                dwTransports: WEBAUTHN_CTAP_TRANSPORT_USB,
+            .map(|id| {
+                Ok(WEBAUTHN_CREDENTIAL_EX {
+                    dwVersion: WEBAUTHN_CREDENTIAL_EX_CURRENT_VERSION,
+                    cbId: len_u32(id.len())?,
+                    pbId: id.as_mut_ptr(),
+                    pwszCredentialType: WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY,
+                    // USB only: a vault key is an object one carries, not a
+                    // credential synchronised into somebody's cloud — which
+                    // ADR-008 §4 refuses outright.
+                    dwTransports: WEBAUTHN_CTAP_TRANSPORT_USB,
+                })
             })
-            .collect();
+            .collect::<Result<_>>()?;
         let mut list = Self {
             empty: entries.is_empty(),
             identifiers,
@@ -694,10 +690,10 @@ impl CredentialList {
             .map(|entry| entry as *mut WEBAUTHN_CREDENTIAL_EX)
             .collect();
         list.list = WEBAUTHN_CREDENTIAL_LIST {
-            cCredentials: list.pointers.len() as u32,
+            cCredentials: len_u32(list.pointers.len())?,
             ppCredentials: list.pointers.as_mut_ptr(),
         };
-        list
+        Ok(list)
     }
 
     /// Null for an empty list: a zero-length list is not the same thing as no
@@ -731,16 +727,75 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// A buffer length as the `u32` the WebAuthn structures carry.
+fn len_u32(length: usize) -> Result<u32> {
+    u32::try_from(length).map_err(|_| {
+        AuthenticatorError::Device("une longueur dépasse ce que l'API WebAuthn accepte".into())
+    })
+}
+
+/// Copies `length` bytes at `pointer` out of an allocation Windows owns.
+///
+/// An empty buffer, which Windows may describe with a null pointer, yields an
+/// empty vector without any read.
+///
+/// # Safety
+///
+/// Unless `length` is zero, `pointer` must be valid for reads of `length`
+/// bytes for the duration of the call.
+unsafe fn copy_out(pointer: *const u8, length: u32) -> Vec<u8> {
+    if length == 0 || pointer.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: `pointer` is non-null and, by the caller's contract, valid for
+    // reads of `length` bytes; `u8` has no alignment requirement.
+    unsafe { std::slice::from_raw_parts(pointer, length as usize) }.to_vec()
+}
+
+/// The PRF output of an assertion, or `None` when Windows dropped the
+/// extension or returned an output that is not `HMAC_SECRET_LEN` bytes.
+///
+/// # Safety
+///
+/// `asserted` must be an assertion Windows returned and has not yet been
+/// freed: its `pHmacSecret`, when non-null, and the buffer that points at,
+/// must be valid for reads.
+unsafe fn read_hmac_secret(asserted: &WEBAUTHN_ASSERTION) -> Option<Vec<u8>> {
+    // `pHmacSecret` null means Windows dropped the extension — an
+    // assertion that authenticates but unwraps nothing.
+    if asserted.pHmacSecret.is_null() {
+        return None;
+    }
+    // SAFETY: `pHmacSecret` is non-null and, by the caller's contract, points
+    // at a salt structure owned by the live assertion.
+    let output = unsafe { &*asserted.pHmacSecret };
+    if output.pbFirst.is_null() || output.cbFirst as usize != HMAC_SECRET_LEN {
+        return None;
+    }
+    // SAFETY: `pbFirst` is non-null and `cbFirst` is the length of the
+    // buffer it points at, owned by the same live assertion.
+    Some(unsafe { copy_out(output.pbFirst, output.cbFirst) })
+}
+
 /// Windows' own name for a failure, which is more useful than its number.
 fn error_name(status: HRESULT) -> String {
+    // SAFETY: WebAuthNGetErrorName takes a plain HRESULT and returns null or a
+    // pointer to a static NUL-terminated UTF-16 string.
     let name = unsafe { WebAuthNGetErrorName(status) };
     if name.is_null() {
         return format!("WebAuthn a échoué (HRESULT {status:#010x})");
     }
     let mut length = 0usize;
-    while unsafe { *name.add(length) } != 0 {
-        length += 1;
+    loop {
+        let unit = name.wrapping_add(length);
+        // SAFETY: `name` is NUL-terminated and every unit before `length` was
+        // non-zero, so `unit` is at most the terminator, inside the string.
+        if unsafe { *unit } == 0 {
+            break;
+        }
+        length = length.saturating_add(1);
     }
+    // SAFETY: `name` is non-null and its first `length` units were just read.
     let text = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(name, length) });
     format!("WebAuthn : {text} (HRESULT {status:#010x})")
 }
