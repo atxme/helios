@@ -140,6 +140,8 @@ fn publish_temporary(temporary: &Path, destination: &Path) -> std::io::Result<()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    // SAFETY: `temporary` and `destination` are NUL-terminated UTF-16 buffers
+    // that live until after the call.
     let moved = unsafe {
         MoveFileExW(
             temporary.as_ptr(),

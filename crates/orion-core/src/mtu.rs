@@ -118,13 +118,18 @@ mod windows_impl {
         // `InitializeIpInterfaceEntry` first, as documented: it sets every
         // field to its "unspecified" value, after which the family and the
         // index alone designate the row to read.
+        // SAFETY: MIB_IPINTERFACE_ROW is plain integer data (no pointers or
+        // references), for which the all-zero bit pattern is a valid value.
         let mut row: MIB_IPINTERFACE_ROW = unsafe { std::mem::zeroed() };
+        // SAFETY: `row` is a valid, exclusively borrowed out-parameter.
         unsafe { InitializeIpInterfaceEntry(&mut row) };
         row.Family = match destination {
             IpAddr::V4(_) => AF_INET,
             IpAddr::V6(_) => AF_INET6,
         };
         row.InterfaceIndex = index;
+        // SAFETY: `row` is initialised above and carries the family and index
+        // the call reads; it is a valid in/out-parameter.
         let status = unsafe { GetIpInterfaceEntry(&mut row) };
         if status != 0 {
             tracing::warn!(

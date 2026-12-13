@@ -131,24 +131,36 @@ mod imp {
         let Some(volume) = volume_of(path) else {
             return VolumeProtection::Indeterminate;
         };
+        // SAFETY: `query` has no precondition beyond running on a thread that
+        // may initialise COM, which any thread may; it balances its own COM
+        // initialisation.
         unsafe { query(&volume).unwrap_or(VolumeProtection::Indeterminate) }
     }
 
     unsafe fn query(volume: &str) -> windows::core::Result<VolumeProtection> {
         // `S_FALSE` means this thread had already initialised COM: we must not
         // uninitialise what we did not start.
+        // SAFETY: CoInitializeEx takes no pointer (a null reserved argument).
         let initialised = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let owns_com = initialised.is_ok();
+        // SAFETY: COM is initialised on this thread (by us, or already by the
+        // caller), as `query_inner` requires.
         let result = unsafe { query_inner(volume) };
         if owns_com {
+            // SAFETY: balances the successful CoInitializeEx above, once, on
+            // the same thread.
             unsafe { CoUninitialize() };
         }
         result
     }
 
     unsafe fn query_inner(volume: &str) -> windows::core::Result<VolumeProtection> {
+        // SAFETY: COM is initialised on this thread (precondition of this fn);
+        // the class id is a static GUID and the outer unknown is `None`.
         let locator: IWbemLocator =
             unsafe { CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER) }?;
+        // SAFETY: `locator` is a live interface; every argument is an owned
+        // BSTR that outlives the call, or `None` where the call allows it.
         let services = unsafe {
             locator.ConnectServer(
                 &BSTR::from(NAMESPACE),
@@ -160,6 +172,8 @@ mod imp {
                 None,
             )
         }?;
+        // SAFETY: `services` is a live interface proxy; the authentication
+        // arguments are plain constants and the optional ones are `None`.
         unsafe {
             CoSetProxyBlanket(
                 &services,
@@ -176,6 +190,8 @@ mod imp {
         let text = format!(
             "SELECT ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter = '{volume}'"
         );
+        // SAFETY: `services` is a live interface; the BSTRs are owned and
+        // outlive the call, and the context is `None`.
         let rows = unsafe {
             services.ExecQuery(
                 &BSTR::from("WQL"),
@@ -187,6 +203,8 @@ mod imp {
 
         let mut row = [None; 1];
         let mut returned = 0u32;
+        // SAFETY: `rows` is a live enumerator; `row` is a one-element slice
+        // for at most one object, and `returned` a valid out-parameter.
         unsafe { rows.Next(WBEM_INFINITE, &mut row, &mut returned) }.ok()?;
         let Some(object) = row[0].as_ref().filter(|_| returned > 0) else {
             // No `Win32_EncryptableVolume` for that letter: the machine cannot
@@ -195,6 +213,9 @@ mod imp {
         };
 
         let mut value = VARIANT::default();
+        // SAFETY: `object` is a live WMI object; the property name is an owned
+        // HSTRING that outlives the call, `value` a valid out-VARIANT, and the
+        // optional arguments are `None`.
         unsafe {
             object.Get(
                 &windows::core::HSTRING::from("ProtectionStatus"),

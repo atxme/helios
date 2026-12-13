@@ -276,12 +276,24 @@ mod imp {
     /// container flags are needed.
     const MACHINE_KEY_SDDL: &str = "O:BAD:P(A;;GA;;;BA)(A;;GA;;;SY)";
 
+    /// Size of a `DWORD`, the length the `u32` properties are read and written
+    /// with.
+    const DWORD_SIZE: u32 = u32::BITS / 8;
+
+    /// A buffer length as the `DWORD` the NCrypt calls take, or a refusal.
+    fn length_of(length: usize) -> Result<u32, VaultError> {
+        u32::try_from(length)
+            .map_err(|_| VaultError::Tpm("a buffer length does not fit a DWORD".into()))
+    }
+
     /// Frees an `NCRYPT_*` handle on every exit path, including a `?`.
     struct Handle(usize);
 
     impl Drop for Handle {
         fn drop(&mut self) {
             if self.0 != 0 {
+                // SAFETY: a non-zero handle came from NCrypt and is owned by
+                // this wrapper, so it is freed exactly once, here.
                 unsafe { NCryptFreeObject(self.0 as NCRYPT_HANDLE) };
             }
         }
@@ -299,6 +311,8 @@ mod imp {
 
     fn open_provider() -> Result<Handle, VaultError> {
         let mut provider = 0usize;
+        // SAFETY: `provider` is a valid out-parameter and the provider name is
+        // a static NUL-terminated string.
         let status =
             unsafe { NCryptOpenStorageProvider(&mut provider, MS_PLATFORM_CRYPTO_PROVIDER, 0) };
         if status != 0 {
@@ -321,12 +335,15 @@ mod imp {
     ) -> Result<Option<u32>, VaultError> {
         let mut value = 0u32;
         let mut written = 0u32;
+        // SAFETY: `handle` is an open NCrypt object of the caller; `property`
+        // is a static NUL-terminated name; `value` is a `u32` and `DWORD_SIZE`
+        // is its size; `written` is a valid out-parameter.
         let status = unsafe {
             NCryptGetProperty(
                 handle as NCRYPT_HANDLE,
                 property,
                 (&raw mut value).cast(),
-                std::mem::size_of::<u32>() as u32,
+                DWORD_SIZE,
                 &mut written,
                 0,
             )
@@ -418,15 +435,20 @@ mod imp {
         impl Drop for Token {
             fn drop(&mut self) {
                 if !self.0.is_null() {
+                    // SAFETY: a non-null handle was opened by OpenProcessToken
+                    // and is owned by this wrapper, so it is closed once.
                     unsafe { CloseHandle(self.0) };
                 }
             }
         }
 
         let mut raw: HANDLE = std::ptr::null_mut();
-        // SAFETY: `GetCurrentProcess` returns a pseudo-handle needing no close;
-        // `raw` is a valid out-pointer.
-        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) } == 0 {
+        // SAFETY: GetCurrentProcess takes no argument and returns a
+        // pseudo-handle that needs no close.
+        let process = unsafe { GetCurrentProcess() };
+        // SAFETY: `process` is the pseudo-handle of this process and `raw` is a
+        // valid out-pointer.
+        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut raw) } == 0 {
             return None;
         }
         let token = Token(raw);
@@ -434,6 +456,8 @@ mod imp {
         let mut needed = 0u32;
         // First call sizes the buffer; it is expected to fail with
         // ERROR_INSUFFICIENT_BUFFER, so only `needed` is trusted here.
+        // SAFETY: `token.0` is an open token; a null buffer of length zero is
+        // the documented sizing call, and `needed` is a valid out-parameter.
         unsafe { GetTokenInformation(token.0, TokenUser, std::ptr::null_mut(), 0, &mut needed) };
         if needed == 0 {
             return None;
@@ -471,6 +495,9 @@ mod imp {
     fn ownership_of(key: usize) -> KeyOwnership {
         let mut needed = 0u32;
         // Sizing pass. The descriptor is variable-length like the SID above.
+        // SAFETY: `key` is an open key handle of the caller; a null buffer of
+        // length zero is the documented sizing call, and `needed` is a valid
+        // out-parameter.
         let status = unsafe {
             NCryptGetProperty(
                 key as NCRYPT_HANDLE,
@@ -492,6 +519,8 @@ mod imp {
         }
         // Eight-byte units, for the same alignment reason as `access_of_key`.
         let mut descriptor = vec![0u64; (needed as usize).div_ceil(8)];
+        // SAFETY: `descriptor` is at least `needed` bytes (rounded up to whole
+        // eight-byte units), writable, and alive for the call; `key` is open.
         let status = unsafe {
             NCryptGetProperty(
                 key as NCRYPT_HANDLE,
@@ -548,6 +577,9 @@ mod imp {
     fn access_of_key(key: usize) -> KeyAccess {
         let flags = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
         let mut needed = 0u32;
+        // SAFETY: `key` is an open key handle of the caller; a null buffer of
+        // length zero is the documented sizing call, and `needed` is a valid
+        // out-parameter.
         let status = unsafe {
             NCryptGetProperty(
                 key as NCRYPT_HANDLE,
@@ -569,6 +601,8 @@ mod imp {
         // Eight-byte units: the entries are read through `ACE_HEADER` and the
         // SID pointers, which a byte buffer does not align.
         let mut descriptor = vec![0u64; (needed as usize).div_ceil(8)];
+        // SAFETY: `descriptor` is at least `needed` bytes (rounded up to whole
+        // eight-byte units), writable, and alive for the call; `key` is open.
         let status = unsafe {
             NCryptGetProperty(
                 key as NCRYPT_HANDLE,
@@ -658,12 +692,15 @@ mod imp {
 
     /// `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`: the key file of a persisted
     /// key that was never created.
-    const KEY_FILE_NOT_FOUND: i32 = 0x8007_0002_u32 as i32;
+    const KEY_FILE_NOT_FOUND: i32 = 0x8007_0002_u32.cast_signed();
 
     fn open_existing(scope: &KeyScope) -> Result<Option<(Handle, Handle)>, VaultError> {
         let provider = open_provider()?;
         let mut key = 0usize;
         let name = wide(&scope.key_name());
+        // SAFETY: `provider.0` is the open provider handle owned by `provider`;
+        // `key` is a valid out-parameter and `name` is NUL-terminated and alive
+        // for the call.
         let status = unsafe {
             NCryptOpenKey(
                 provider.0,
@@ -734,6 +771,9 @@ mod imp {
         let provider = open_provider()?;
         let mut key = 0usize;
         let name = wide(&scope.key_name());
+        // SAFETY: `provider.0` is the open provider handle owned by `provider`;
+        // `key` is a valid out-parameter; the algorithm is a static
+        // NUL-terminated name and `name` is NUL-terminated and alive.
         let status = unsafe {
             NCryptCreatePersistedKey(
                 provider.0,
@@ -751,12 +791,14 @@ mod imp {
 
         // Length and export policy are set **before** finalisation: after it,
         // they are immutable, which is precisely the property we want.
+        // SAFETY: `key.0` is the open, not yet finalised key; `bits` is a `u32`
+        // and `DWORD_SIZE` is its size.
         let status = unsafe {
             NCryptSetProperty(
                 key.0 as NCRYPT_HANDLE,
                 NCRYPT_LENGTH_PROPERTY,
                 (&raw const bits).cast(),
-                std::mem::size_of::<u32>() as u32,
+                DWORD_SIZE,
                 0,
             )
         };
@@ -765,12 +807,14 @@ mod imp {
         }
 
         let no_export = 0u32;
+        // SAFETY: `key.0` is the open, not yet finalised key; `no_export` is a
+        // `u32` and `DWORD_SIZE` is its size.
         let status = unsafe {
             NCryptSetProperty(
                 key.0 as NCRYPT_HANDLE,
                 NCRYPT_EXPORT_POLICY_PROPERTY,
                 (&raw const no_export).cast(),
-                std::mem::size_of::<u32>() as u32,
+                DWORD_SIZE,
                 0,
             )
         };
@@ -782,6 +826,7 @@ mod imp {
             restrict(key.0)?;
         }
 
+        // SAFETY: `key.0` is the open key created above, finalised once.
         let status = unsafe { NCryptFinalizeKey(key.0, 0) };
         if status != 0 {
             return Err(fail("finalising the TPM key", status));
@@ -806,12 +851,17 @@ mod imp {
         };
         let padding = oaep();
 
+        let root_length = length_of(root.len())?;
         let mut needed = 0u32;
+        // SAFETY: `key.0` is an open key; `root` is `root_length` readable
+        // bytes; `padding` is alive for the call; a null output buffer of
+        // length zero is the documented sizing call and `needed` is a valid
+        // out-parameter.
         let status = unsafe {
             NCryptEncrypt(
                 key.0,
                 root.as_ptr(),
-                root.len() as u32,
+                root_length,
                 (&raw const padding).cast(),
                 std::ptr::null_mut(),
                 0,
@@ -824,14 +874,18 @@ mod imp {
         }
         let mut wrapped = vec![0u8; needed as usize];
         let mut written = 0u32;
+        let wrapped_length = length_of(wrapped.len())?;
+        // SAFETY: as for the sizing call, and `wrapped` is `wrapped_length`
+        // writable bytes alive for the call; `written` is a valid
+        // out-parameter.
         let status = unsafe {
             NCryptEncrypt(
                 key.0,
                 root.as_ptr(),
-                root.len() as u32,
+                root_length,
                 (&raw const padding).cast(),
                 wrapped.as_mut_ptr(),
-                wrapped.len() as u32,
+                wrapped_length,
                 &mut written,
                 NCRYPT_PAD_OAEP_FLAG | NCRYPT_SILENT_FLAG,
             )
@@ -854,12 +908,17 @@ mod imp {
         };
         let padding = oaep();
 
+        let wrapped_length = length_of(wrapped.len())?;
         let mut needed = 0u32;
+        // SAFETY: `key.0` is an open key; `wrapped` is `wrapped_length`
+        // readable bytes; `padding` is alive for the call; a null output
+        // buffer of length zero is the documented sizing call and `needed` is
+        // a valid out-parameter.
         let status = unsafe {
             NCryptDecrypt(
                 key.0,
                 wrapped.as_ptr(),
-                wrapped.len() as u32,
+                wrapped_length,
                 (&raw const padding).cast(),
                 std::ptr::null_mut(),
                 0,
@@ -872,14 +931,18 @@ mod imp {
         }
         let mut plaintext = Zeroizing::new(vec![0u8; needed as usize]);
         let mut written = 0u32;
+        let plaintext_length = length_of(plaintext.len())?;
+        // SAFETY: as for the sizing call, and `plaintext` is `plaintext_length`
+        // writable bytes alive for the call; `written` is a valid
+        // out-parameter.
         let status = unsafe {
             NCryptDecrypt(
                 key.0,
                 wrapped.as_ptr(),
-                wrapped.len() as u32,
+                wrapped_length,
                 (&raw const padding).cast(),
                 plaintext.as_mut_ptr(),
-                plaintext.len() as u32,
+                plaintext_length,
                 &mut written,
                 NCRYPT_PAD_OAEP_FLAG | NCRYPT_SILENT_FLAG,
             )
@@ -893,7 +956,12 @@ mod imp {
             )));
         }
         let mut root = Zeroizing::new([0u8; KEY_LEN]);
-        root.copy_from_slice(&plaintext[..KEY_LEN]);
+        let unwrapped = plaintext.get(..KEY_LEN).ok_or_else(|| {
+            VaultError::Tpm(format!(
+                "the unwrap buffer holds fewer than the {KEY_LEN} bytes expected"
+            ))
+        })?;
+        root.copy_from_slice(unwrapped);
         Ok(root)
     }
 
@@ -904,6 +972,9 @@ mod imp {
         let provider = open_provider()?;
         let mut key = 0usize;
         let name = wide(&scope.key_name());
+        // SAFETY: `provider.0` is the open provider handle owned by `provider`;
+        // `key` is a valid out-parameter and `name` is NUL-terminated and alive
+        // for the call.
         let status = unsafe {
             NCryptOpenKey(
                 provider.0,
@@ -921,8 +992,11 @@ mod imp {
         }
         // NCryptDeleteKey releases the key handle when it succeeds. When it fails
         // the handle is still ours, and it is freed here.
+        // SAFETY: `key` is the open key handle obtained above, owned here.
         let status = unsafe { NCryptDeleteKey(key as NCRYPT_HANDLE, NCRYPT_SILENT_FLAG) };
         if status != 0 {
+            // SAFETY: the failed delete left `key` open and owned here, so it
+            // is freed exactly once.
             unsafe { NCryptFreeObject(key as NCRYPT_HANDLE) };
             return Err(fail("deleting the TPM key", status));
         }

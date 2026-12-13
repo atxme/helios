@@ -60,19 +60,23 @@ mod imp {
             if !self.0.pbData.is_null() {
                 // Zeroize before returning the memory: the plaintext root key
                 // passes through this buffer on the unwrap path.
-                unsafe {
-                    std::ptr::write_bytes(self.0.pbData, 0, self.0.cbData as usize);
-                    LocalFree(self.0.pbData.cast());
-                }
+                // SAFETY: on success the API guarantees `pbData` holds `cbData`
+                // writable bytes, and nothing else uses them.
+                unsafe { std::ptr::write_bytes(self.0.pbData, 0, self.0.cbData as usize) };
+                // SAFETY: `pbData` was allocated by the API with LocalAlloc and
+                // is freed exactly once, here.
+                unsafe { LocalFree(self.0.pbData.cast()) };
             }
         }
     }
 
-    fn input(bytes: &[u8]) -> CRYPT_INTEGER_BLOB {
-        CRYPT_INTEGER_BLOB {
-            cbData: bytes.len() as u32,
+    fn input(bytes: &[u8]) -> Result<CRYPT_INTEGER_BLOB, VaultError> {
+        let length = u32::try_from(bytes.len())
+            .map_err(|_| VaultError::Dpapi("donnée trop longue pour DPAPI".to_string()))?;
+        Ok(CRYPT_INTEGER_BLOB {
+            cbData: length,
             pbData: bytes.as_ptr().cast_mut(),
-        }
+        })
     }
 
     pub fn protect(plaintext: &[u8]) -> Result<Vec<u8>, VaultError> {
@@ -82,11 +86,17 @@ mod imp {
         };
         // `CRYPTPROTECT_UI_FORBIDDEN`: this runs in a service-like path and
         // must fail rather than raise a dialog nobody is there to answer.
+        let plaintext_blob = input(plaintext)?;
+        let entropy_blob = input(ENTROPY)?;
+        // SAFETY: the two input blobs describe live slices, read only (DPAPI
+        // does not write through `pbData` of an input blob); the optional
+        // pointers are null where allowed; `out` is a valid out-parameter whose
+        // buffer is freed by `OwnedBlob`.
         let ok = unsafe {
             CryptProtectData(
-                &input(plaintext),
+                &plaintext_blob,
                 std::ptr::null(),
-                &input(ENTROPY),
+                &entropy_blob,
                 std::ptr::null_mut(),
                 std::ptr::null(),
                 CRYPTPROTECT_UI_FORBIDDEN,
@@ -107,11 +117,16 @@ mod imp {
             cbData: 0,
             pbData: std::ptr::null_mut(),
         };
+        let ciphertext_blob = input(ciphertext)?;
+        let entropy_blob = input(ENTROPY)?;
+        // SAFETY: as in `protect`: the input blobs describe live read-only
+        // slices, the optional pointers are null, and `out` is a valid
+        // out-parameter whose buffer is freed by `OwnedBlob`.
         let ok = unsafe {
             CryptUnprotectData(
-                &input(ciphertext),
+                &ciphertext_blob,
                 std::ptr::null_mut(),
-                &input(ENTROPY),
+                &entropy_blob,
                 std::ptr::null_mut(),
                 std::ptr::null(),
                 CRYPTPROTECT_UI_FORBIDDEN,

@@ -110,12 +110,14 @@ mod protection {
     /// Protects `bytes` in place, for this process only.
     pub fn protect(bytes: &mut [u8]) -> Result<(), VaultError> {
         check_block_length(bytes, PROTECT_REFUSED)?;
-        // SAFETY: `bytes` is a live, writable buffer of the length passed, and
+        let length =
+            u32::try_from(bytes.len()).map_err(|_| VaultError::MemoryHygiene(PROTECT_REFUSED))?;
+        // SAFETY: `bytes` is a live, writable buffer of `length` bytes, and
         // its length is a whole number of blocks, as the call requires.
         let ok = unsafe {
             CryptProtectMemory(
                 bytes.as_mut_ptr().cast(),
-                bytes.len() as u32,
+                length,
                 CRYPTPROTECTMEMORY_SAME_PROCESS,
             )
         };
@@ -128,11 +130,13 @@ mod protection {
     /// Reverses [`protect`] in place, for the same process.
     pub fn unprotect(bytes: &mut [u8]) -> Result<(), VaultError> {
         check_block_length(bytes, UNPROTECT_REFUSED)?;
+        let length =
+            u32::try_from(bytes.len()).map_err(|_| VaultError::MemoryHygiene(UNPROTECT_REFUSED))?;
         // SAFETY: as in `protect`, on a buffer protected by it.
         let ok = unsafe {
             CryptUnprotectMemory(
                 bytes.as_mut_ptr().cast(),
-                bytes.len() as u32,
+                length,
                 CRYPTPROTECTMEMORY_SAME_PROCESS,
             )
         };
