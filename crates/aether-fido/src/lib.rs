@@ -148,7 +148,10 @@ impl DomainIdentity {
 /// own value is used and that one check is not performed here — Helios and
 /// Orion each re-run it against their persisted generation, which is where it
 /// actually decides anything.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each input is a separate, separately verified argument of the approval; bundling them into a struct would hide which key or bound each check uses"
+)]
 pub fn approve_renewal(
     key: &dyn Authenticator,
     request: &AstraCredentialApprovalRequest,

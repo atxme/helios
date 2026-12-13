@@ -150,8 +150,12 @@ pub fn encode_recovery_frame(
     if json.len() > MAX_RECOVERY_FRAME - FRAME_OVERHEAD {
         return Err(RecoveryError::FrameMalformed);
     }
-    let mut frame = Zeroizing::new(Vec::with_capacity(FRAME_OVERHEAD + json.len()));
-    frame.extend_from_slice(&(json.len() as u32).to_be_bytes());
+    // Bounded above by `MAX_RECOVERY_FRAME`, so the length always fits.
+    let length = u32::try_from(json.len()).map_err(|_| RecoveryError::FrameMalformed)?;
+    let mut frame = Zeroizing::new(Vec::with_capacity(
+        FRAME_OVERHEAD.saturating_add(json.len()),
+    ));
+    frame.extend_from_slice(&length.to_be_bytes());
     frame.extend_from_slice(&json);
     frame.extend_from_slice(private_key);
     Ok(frame)
@@ -165,15 +169,22 @@ pub fn decode_recovery_frame(
     if frame.len() < FRAME_OVERHEAD || frame.len() > MAX_RECOVERY_FRAME {
         return Err(RecoveryError::FrameMalformed);
     }
-    let length = u32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]]) as usize;
-    if length > MAX_RECOVERY_FRAME - FRAME_OVERHEAD || frame.len() != 4 + length + KEY_LEN {
+    let (length_bytes, body) = frame
+        .split_first_chunk::<4>()
+        .ok_or(RecoveryError::FrameMalformed)?;
+    let length = u32::from_be_bytes(*length_bytes) as usize;
+    if length > MAX_RECOVERY_FRAME - FRAME_OVERHEAD {
         return Err(RecoveryError::FrameMalformed);
     }
-    let authorization =
-        serde_json::from_slice(&frame[4..4 + length]).map_err(|_| RecoveryError::FrameMalformed)?;
-    let mut key = Zeroizing::new([0u8; KEY_LEN]);
-    key.copy_from_slice(&frame[4 + length..]);
-    Ok((authorization, key))
+    // The JSON, then exactly the raw key: any other size is malformed.
+    let (json, raw_key) = body
+        .split_at_checked(length)
+        .ok_or(RecoveryError::FrameMalformed)?;
+    let raw_key: [u8; KEY_LEN] = raw_key
+        .try_into()
+        .map_err(|_| RecoveryError::FrameMalformed)?;
+    let authorization = serde_json::from_slice(json).map_err(|_| RecoveryError::FrameMalformed)?;
+    Ok((authorization, Zeroizing::new(raw_key)))
 }
 
 /// Opens an escrow and checks what both steps need: a HESC v2 header, and a
@@ -438,6 +449,20 @@ mod tests {
         ));
         assert!(matches!(
             decode_recovery_frame(&vec![0u8; MAX_RECOVERY_FRAME + 1]),
+            Err(RecoveryError::FrameMalformed)
+        ));
+
+        // A length prefix that disagrees with the body, in either direction.
+        let mut trailing = frame.to_vec();
+        trailing.push(0);
+        assert!(matches!(
+            decode_recovery_frame(&trailing),
+            Err(RecoveryError::FrameMalformed)
+        ));
+        let mut lying = frame.to_vec();
+        lying[..4].copy_from_slice(&u32::MAX.to_be_bytes());
+        assert!(matches!(
+            decode_recovery_frame(&lying),
             Err(RecoveryError::FrameMalformed)
         ));
     }
