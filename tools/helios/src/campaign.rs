@@ -220,14 +220,12 @@ fn profile(opts: &Options, url: &str) -> Result<ClientProfile> {
 // ─── Scenarios: client logic, no daemon ───────────────────────────────────────
 
 /// Builds a plausible gateway response, signed by no particular identity —
-/// it is up to the client to judge.
-#[expect(
-    clippy::expect_used,
-    reason = "kem_public is always a key produced by MlKem1024Kem::generate in the campaign's own scenarios; the loopback fixture only runs under test and fails the test if its client sends a malformed key"
-)]
-fn response_for(kem_public: &[u8], gateway_key: &str) -> ProvisionResponse {
-    let (ciphertext, _) = MlKem1024Kem::encapsulate(kem_public).expect("ML-KEM encapsulation");
-    ProvisionResponse {
+/// it is up to the client to judge. An encapsulation failure is an error for
+/// the caller to report, not a panic.
+fn response_for(kem_public: &[u8], gateway_key: &str) -> Result<ProvisionResponse> {
+    let (ciphertext, _) = MlKem1024Kem::encapsulate(kem_public)
+        .map_err(|error| anyhow::anyhow!("ML-KEM encapsulation failed: {error}"))?;
+    Ok(ProvisionResponse {
         protocol_version: PROTOCOL_VERSION,
         kem_ciphertext: ciphertext,
         gateway_nonce: [7u8; 16],
@@ -235,7 +233,7 @@ fn response_for(kem_public: &[u8], gateway_key: &str) -> ProvisionResponse {
         assigned_address_v6: None,
         gateway_wg_public_key: gateway_key.into(),
         psk_lifetime_secs: 3600,
-    }
+    })
 }
 
 /// A gateway that is not the one from the profile must be rejected, even if
@@ -247,7 +245,10 @@ fn scenario_gateway_identity(profile: &ClientProfile) -> Outcome {
         Err(e) => return Outcome::fail(format!("ML-KEM generation failed: {e}")),
     };
     let impostor = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
-    let response = response_for(&pk, impostor);
+    let response = match response_for(&pk, impostor) {
+        Ok(response) => response,
+        Err(error) => return Outcome::fail(format!("{error:#}")),
+    };
 
     match finish(profile, &sk, &[42u8; 16], &response) {
         Err(ProvisionError::GatewayIdentityMismatch { .. }) => {
@@ -267,7 +268,10 @@ fn scenario_malformed_ciphertext(profile: &ClientProfile) -> Outcome {
         Ok(v) => v,
         Err(e) => return Outcome::fail(format!("ML-KEM generation failed: {e}")),
     };
-    let mut response = response_for(&pk, &profile.peer_public_key);
+    let mut response = match response_for(&pk, &profile.peer_public_key) {
+        Ok(response) => response,
+        Err(error) => return Outcome::fail(format!("{error:#}")),
+    };
     response.kem_ciphertext = vec![0u8; 10];
 
     Outcome::check(
@@ -283,7 +287,10 @@ fn scenario_protocol_version(profile: &ClientProfile) -> Outcome {
         Ok(v) => v,
         Err(e) => return Outcome::fail(format!("ML-KEM generation failed: {e}")),
     };
-    let mut response = response_for(&pk, &profile.peer_public_key);
+    let mut response = match response_for(&pk, &profile.peer_public_key) {
+        Ok(response) => response,
+        Err(error) => return Outcome::fail(format!("{error:#}")),
+    };
     response.protocol_version = PROTOCOL_VERSION.wrapping_add(1);
 
     Outcome::check(
@@ -883,8 +890,10 @@ mod tests {
                             };
                             respond_json(&mut stream, status, reason, &serde_json::json!({})).await;
                         } else {
+                            // Test fixture: a malformed client key fails the test.
                             let mut response =
-                                response_for(&provision.kem_public_key, &gateway_key);
+                                response_for(&provision.kem_public_key, &gateway_key)
+                                    .expect("loopback fixture: well-formed kem public key");
                             response.gateway_nonce = [accepted_sessions.wrapping_add(1); 16];
                             if faults.unstable_vip && accepted_sessions == 4 {
                                 response.assigned_address = "100.64.1.3/32".into();

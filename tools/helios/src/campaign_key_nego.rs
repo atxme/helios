@@ -543,31 +543,56 @@ async fn scenario_nominal(enrolled: &Enrolled) -> Outcome {
 
 /// Deux négociations, deux PSK : c'est ce qui distingue un secret négocié
 /// d'un secret partagé une fois pour toutes.
-async fn scenario_fresh_psk(enrolled: &Enrolled) -> Outcome {
-    let mut secrets = Vec::new();
-    for pass in 1..=2 {
-        match prepare_for_profile(&enrolled.profile, enrolled.identities.as_ref()).await {
-            Err(error) => return Outcome::fail(format!("passe {pass} : {error:#}")),
-            Ok(negotiated) => {
-                secrets.push(negotiated.psk.as_ref().map(|psk| psk.expose().to_string()));
-                drop(negotiated);
-            }
-        }
-        // Laisse la gateway défaire la transaction précédente : sans ce
-        // battement, la seconde tentative se heurte au verrou du pair.
-        tokio::time::sleep(Duration::from_secs(1)).await;
+/// What two negotiations' PSKs say about fresh keying.
+#[derive(Debug, PartialEq, Eq)]
+enum FreshPsk {
+    /// Both negotiations produced a PSK, and they differ.
+    Distinct,
+    /// The first pass without a PSK (1 or 2) is the one to report.
+    Missing(u8),
+    /// Both negotiations produced the same PSK.
+    Repeated,
+}
+
+/// Judges the PSKs of two negotiations. Only `(Some, Some)` can pass: a
+/// missing PSK on either side is never a match.
+fn fresh_psk_verdict(first: Option<&str>, second: Option<&str>) -> FreshPsk {
+    match (first, second) {
+        (Some(a), Some(b)) if a == b => FreshPsk::Repeated,
+        (Some(_), Some(_)) => FreshPsk::Distinct,
+        (None, _) => FreshPsk::Missing(1),
+        (Some(_), None) => FreshPsk::Missing(2),
     }
-    // Both passes must have produced a PSK, and the two must differ. A missing
-    // PSK on either pass is a failure, not a match.
-    let distinct = match secrets.as_slice() {
-        [Some(first), Some(second)] => first != second,
-        _ => false,
+}
+
+/// One negotiation, returning the PSK it produced (`None` when it produced
+/// none), or the failed outcome when the negotiation itself errored.
+async fn negotiated_psk(enrolled: &Enrolled, pass: u8) -> Result<Option<String>, Outcome> {
+    match prepare_for_profile(&enrolled.profile, enrolled.identities.as_ref()).await {
+        Err(error) => Err(Outcome::fail(format!("passe {pass} : {error:#}"))),
+        Ok(negotiated) => Ok(negotiated.psk.as_ref().map(|psk| psk.expose().to_string())),
+    }
+}
+
+async fn scenario_fresh_psk(enrolled: &Enrolled) -> Outcome {
+    let first = match negotiated_psk(enrolled, 1).await {
+        Ok(psk) => psk,
+        Err(outcome) => return outcome,
     };
-    Outcome::check(
-        distinct,
-        "deux négociations, deux PSK distincts",
-        "deux négociations ont rendu le même PSK",
-    )
+    // Laisse la gateway défaire la transaction précédente : sans ce
+    // battement, la seconde tentative se heurte au verrou du pair.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let second = match negotiated_psk(enrolled, 2).await {
+        Ok(psk) => psk,
+        Err(outcome) => return outcome,
+    };
+    match fresh_psk_verdict(first.as_deref(), second.as_deref()) {
+        FreshPsk::Distinct => Outcome::pass("deux négociations, deux PSK distincts"),
+        FreshPsk::Missing(pass) => Outcome::fail(format!(
+            "passe {pass} : la négociation n'a produit aucun PSK, deux PSK distincts ne sont pas vérifiés"
+        )),
+        FreshPsk::Repeated => Outcome::fail("deux négociations ont rendu le même PSK"),
+    }
 }
 
 /// Une transaction abandonnée libère le pair.
@@ -682,6 +707,16 @@ mod tests {
     /// C'est ce qui la rend jouable en régression, là où il n'y a ni
     /// gateway ni identité scellée : une primitive cassée est prise par
     /// `cargo test`, sans attendre que quelqu'un lance la campagne.
+    #[test]
+    fn fresh_psk_verdict_passes_only_two_distinct_psks() {
+        use FreshPsk::*;
+        assert_eq!(fresh_psk_verdict(Some("a"), Some("b")), Distinct);
+        assert_eq!(fresh_psk_verdict(Some("a"), Some("a")), Repeated);
+        assert_eq!(fresh_psk_verdict(Some("a"), None), Missing(2));
+        assert_eq!(fresh_psk_verdict(None, Some("a")), Missing(1));
+        assert_eq!(fresh_psk_verdict(None, None), Missing(1));
+    }
+
     #[test]
     fn la_famille_crypto_passe_sans_environnement() {
         for (name, outcome) in crypto_scenarios() {
