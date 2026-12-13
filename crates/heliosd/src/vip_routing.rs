@@ -215,12 +215,13 @@ impl PlanV6 {
 
 /// Works out what the kernel should carry for `peers`.
 pub fn plan(iface: &str, tunnel_address: &str, peers: &[PeerConfig]) -> Result<Plan, RoutingError> {
-    let (source, prefix_len) = parse_cidr(tunnel_address)
-        .ok_or_else(|| RoutingError::BadTunnelAddress(tunnel_address.to_string()))?;
+    let bad_address = || RoutingError::BadTunnelAddress(tunnel_address.to_string());
+    let (source, prefix_len) = parse_cidr(tunnel_address).ok_or_else(bad_address)?;
+    let network = network_of(source, prefix_len).ok_or_else(bad_address)?;
     Ok(Plan {
         iface: iface.to_string(),
         source,
-        selector: format!("{}/{prefix_len}", network_of(source, prefix_len)),
+        selector: format!("{network}/{prefix_len}"),
         vips: peers
             .iter()
             .flat_map(|p| p.allowed_ips.iter().filter_map(|a| host_route(a)))
@@ -428,12 +429,14 @@ fn parse_cidr(value: &str) -> Option<(Ipv4Addr, u8)> {
     (prefix_len <= 32).then_some((address, prefix_len))
 }
 
-fn network_of(address: Ipv4Addr, prefix_len: u8) -> Ipv4Addr {
+/// `None` for a prefix longer than 32 bits, which no IPv4 network has.
+fn network_of(address: Ipv4Addr, prefix_len: u8) -> Option<Ipv4Addr> {
     if prefix_len == 0 {
-        return Ipv4Addr::UNSPECIFIED;
+        return Some(Ipv4Addr::UNSPECIFIED);
     }
-    let mask = u32::MAX << (32 - u32::from(prefix_len));
-    Ipv4Addr::from(u32::from(address) & mask)
+    let host_bits = 32u32.checked_sub(u32::from(prefix_len))?;
+    let mask = u32::MAX.checked_shl(host_bits)?;
+    Some(Ipv4Addr::from(u32::from(address) & mask))
 }
 
 #[cfg(test)]
@@ -550,8 +553,9 @@ mod tests {
         // selector for a /0 has to be produced without shifting.
         assert_eq!(
             network_of(Ipv4Addr::new(10, 1, 2, 3), 0),
-            Ipv4Addr::UNSPECIFIED
+            Some(Ipv4Addr::UNSPECIFIED)
         );
+        assert_eq!(network_of(Ipv4Addr::new(10, 1, 2, 3), 33), None);
     }
 
     fn rendered(commands: &[Vec<String>]) -> Vec<String> {

@@ -577,12 +577,20 @@ impl NegotiationHandler for GatewayHandler {
         // turned that race into a rollback of a valid candidate (AUD-08
         // D-21). The deadline is the pose's, on the runtime clock.
         let remaining = DEFAULT_CONFIRMATION_TIMEOUT.saturating_sub(posed_at.elapsed());
+        // `remaining` is at most DEFAULT_CONFIRMATION_TIMEOUT, a 45-second
+        // constant, and no client input reaches it: the sum stays within the
+        // range of the runtime's monotonic clock.
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "remaining <= DEFAULT_CONFIRMATION_TIMEOUT, a 45-second constant; the monotonic clock cannot overflow by that"
+        )]
         let deadline = tokio::time::Instant::now() + remaining;
         let mut pause = HANDSHAKE_PROOF_POLL_FIRST;
+        // A diagnostic count of the reads made before the proof or the deadline.
         let mut reads = 0u32;
         let (observed, handshake_proven) = loop {
             let observed = self.observe_peer(&public_key).await?;
-            reads += 1;
+            reads = reads.saturating_add(1);
             let proven = match (before, observed.last_handshake) {
                 (_, None) => false,
                 (None, Some(_)) => true,
@@ -592,12 +600,12 @@ impl NegotiationHandler for GatewayHandler {
                 break (observed, proven);
             }
             tokio::time::sleep(pause.min(remaining)).await;
-            pause = (pause * 2).min(HANDSHAKE_PROOF_POLL_MAX);
+            pause = pause.saturating_mul(2).min(HANDSHAKE_PROOF_POLL_MAX);
         };
         tracing::debug!(
             transaction = %hex_prefix(&transaction_id),
             reads,
-            waited_ms = posed_at.elapsed().as_millis() as u64,
+            waited_ms = u64::try_from(posed_at.elapsed().as_millis()).unwrap_or(u64::MAX),
             proven = handshake_proven,
             "handshake proof read from the data plane"
         );

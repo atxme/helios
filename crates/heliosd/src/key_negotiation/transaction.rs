@@ -227,14 +227,17 @@ impl InstalledPsk {
     /// reload): counting restarts from it rather than reading a wrap-around
     /// as a huge transfer. The lifetime still bounds the slot meanwhile.
     pub(super) fn charge_transfer(&mut self, total: u64) -> Option<ReclaimReason> {
-        let baseline = match self.bytes_baseline {
-            Some(baseline) if total >= baseline => baseline,
-            _ => {
+        // `checked_sub` is `None` exactly when the counter went backwards.
+        let carried = match self
+            .bytes_baseline
+            .and_then(|baseline| total.checked_sub(baseline))
+        {
+            Some(carried) => carried,
+            None => {
                 self.bytes_baseline = Some(total);
                 return None;
             }
         };
-        let carried = total - baseline;
         (carried >= aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT).then_some(
             ReclaimReason::Bytes {
                 carried_gib: carried >> 30,
@@ -744,7 +747,14 @@ impl GatewayHandler {
             // record. A failed rollback may be retried, and the slot is the
             // ownership record that outlives every attempt to undo it.
             if install_attempted {
-                slot.resting_until = Some(std::time::Instant::now() + POST_INSTALL_REST);
+                // POST_INSTALL_REST is a 10-second constant added to the
+                // monotonic clock; no client input reaches it, so it cannot overflow.
+                #[expect(
+                    clippy::arithmetic_side_effects,
+                    reason = "POST_INSTALL_REST is a 10-second constant added to the monotonic clock, which cannot overflow by that"
+                )]
+                let resting_until = std::time::Instant::now() + POST_INSTALL_REST;
+                slot.resting_until = Some(resting_until);
             }
         };
         if let Err(error) = self
@@ -772,7 +782,10 @@ impl GatewayHandler {
     ///
     /// The transaction record is built from the handshake read after the
     /// pose, so it cannot exist without that reference.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the seven inputs are each used at a different step of the one serialized operation described above; a struct would hide which step reads which"
+    )]
     pub(super) async fn install_candidate(
         &self,
         transaction_id: [u8; 16],

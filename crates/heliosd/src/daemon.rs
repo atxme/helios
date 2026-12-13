@@ -272,7 +272,6 @@ pub(crate) async fn run(
     info!("web interface on http://{api_bind}");
     info!("raw speedtest on {raw_speedtest_bind} (WireGuard TCP/UDP)");
 
-    #[allow(unused_mut)]
     let mut state = AppState::new(
         Arc::clone(&shared_network),
         dry_run,

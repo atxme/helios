@@ -438,7 +438,10 @@ fn warn_if_ip_forward_disabled(event_tx: &broadcast::Sender<HeliosEvent>) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are distinct handles injected once each by the caller; a struct would only repackage the wiring"
+)]
 pub(super) async fn do_connect(
     network: &NetworkConfig,
     wg: &dyn WireguardBackend,
@@ -485,7 +488,10 @@ pub(super) async fn do_connect(
 /// - the outcome is reported as `AddressRefused`, carrying the first error
 ///   verbatim. If the IPv4-only attempt fails too, that failure is returned
 ///   with the first one in its context: the cause was not IPv6 after all.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are distinct handles injected once each by the caller; a struct would only repackage the wiring"
+)]
 pub(super) async fn connect_with_ipv6(
     network: &NetworkConfig,
     candidate: Ipv6TunnelStatus,

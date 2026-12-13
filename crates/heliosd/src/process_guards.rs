@@ -58,6 +58,8 @@ pub(crate) fn forbid_core_dumps(dry_run: bool) -> anyhow::Result<()> {
     }
     // Reading it back rather than trusting the return code: the value is what
     // the kernel will actually honour on a crash.
+    // SAFETY: `prctl` with PR_GET_DUMPABLE takes no further argument and only
+    // reads this process's own attribute; it touches no memory of ours.
     let effective = unsafe { libc::prctl(libc::PR_GET_DUMPABLE) };
     anyhow::ensure!(
         effective == 0,

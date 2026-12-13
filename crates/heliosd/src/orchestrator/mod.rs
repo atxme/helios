@@ -159,7 +159,10 @@ fn record_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>, state:
 /// Many parameters, but each is a distinct dependency injected once from
 /// `main`: grouping them into a struct would move the wiring around without
 /// simplifying it.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each parameter is a distinct dependency injected once from `main`: grouping them into a struct would move the wiring around without simplifying it"
+)]
 pub async fn run(
     shared_network: Arc<RwLock<NetworkConfig>>,
     dry_run: bool,

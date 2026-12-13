@@ -2,7 +2,10 @@
 
 use super::*;
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are distinct handles injected once each by the caller; a struct would only repackage the wiring"
+)]
 pub(super) async fn handle_external_cmd(
     cmd: OrchestratorCmd,
     shared_network: &Arc<RwLock<NetworkConfig>>,

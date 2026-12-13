@@ -5,7 +5,10 @@ use super::*;
 // ─── Probes kept: wired to the future real WireGuard backend (target-only) ───
 // Captive portal detection will rely on these probes during real bring-up.
 // Not used in the current dry-run path.
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "kept for the real WireGuard backend's bring-up; nothing calls it in the dry-run path"
+)]
 async fn probe_captive_portal(wan_iface: &str) -> Option<String> {
     let result = tokio::time::timeout(
         Duration::from_secs(4),
@@ -24,7 +27,10 @@ async fn probe_captive_portal(wan_iface: &str) -> Option<String> {
     Some(gateway)
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "only probe_captive_portal calls it, and that is kept for the real backend and unused in the dry-run path"
+)]
 async fn tcp_http_probe(host: &str, port: u16, path: &str) -> Option<u16> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut stream = tokio::net::TcpStream::connect((host, port)).await.ok()?;
@@ -33,11 +39,14 @@ async fn tcp_http_probe(host: &str, port: u16, path: &str) -> Option<u16> {
 
     let mut buf = [0u8; 128];
     let n = stream.read(&mut buf).await.ok()?;
-    let header = std::str::from_utf8(&buf[..n]).ok()?;
+    let header = std::str::from_utf8(buf.get(..n)?).ok()?;
     header.split_whitespace().nth(1)?.parse().ok()
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "only probe_captive_portal calls it, and that is kept for the real backend and unused in the dry-run path"
+)]
 async fn get_default_gateway(wan_iface: &str) -> Option<String> {
     let out = tokio::process::Command::new("ip")
         .args(["route", "show", "default", "dev", wan_iface])
@@ -169,14 +178,16 @@ pub(super) fn parse_proc_net_dev(content: &str, iface: &str) -> Option<(u64, u64
             continue;
         }
         let fields: Vec<&str> = rest.split_whitespace().collect();
-        if fields.len() < 10 {
+        // Receive bytes, receive packets, then the same pair for transmit.
+        let [rx_bytes, rx_packets, _, _, _, _, _, _, tx_bytes, tx_packets, ..] = fields.as_slice()
+        else {
             return None;
-        }
+        };
         return Some((
-            fields[0].parse().ok()?,
-            fields[8].parse().ok()?,
-            fields[1].parse().ok()?,
-            fields[9].parse().ok()?,
+            rx_bytes.parse().ok()?,
+            tx_bytes.parse().ok()?,
+            rx_packets.parse().ok()?,
+            tx_packets.parse().ok()?,
         ));
     }
     None

@@ -151,7 +151,12 @@ impl StoredChannel {
             anyhow::ensure!(!decoded.is_empty(), "the channel private key is empty");
         }
         let mut encoded = SecretJson::new(MAX_CHANNEL_DOCUMENT_BYTES);
-        encoded.append(&public[..public.len() - 1])?;
+        // Drops the closing brace of the public fields, then splices the
+        // private keys in before it.
+        let (_closing_brace, public_body) = public
+            .split_last()
+            .context("the encoded public channel fields are empty")?;
+        encoded.append(public_body)?;
         encoded.append(b",\"private_key\":")?;
         encoded.secret(&self.private_key)?;
         encoded.append(b",\"client_private_key\":")?;
@@ -509,9 +514,13 @@ pub fn initialize(
     params.is_ca = IsCa::NoCa;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-    params.not_after =
-        time::OffsetDateTime::now_utc() + time::Duration::days(IDENTITY_VALIDITY_DAYS);
+    let now = time::OffsetDateTime::now_utc();
+    params.not_before = now
+        .checked_sub(time::Duration::minutes(5))
+        .context("the channel certificate's start date is out of range")?;
+    params.not_after = now
+        .checked_add(time::Duration::days(IDENTITY_VALIDITY_DAYS))
+        .context("the channel certificate's expiry date is out of range")?;
     let key_pair = KeyPair::generate().context("generating the Astra channel key")?;
     let certificate = params
         .self_signed(&key_pair)
@@ -538,9 +547,13 @@ pub fn initialize(
             params.is_ca = IsCa::NoCa;
             params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
             params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
-            params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-            params.not_after =
-                time::OffsetDateTime::now_utc() + time::Duration::days(IDENTITY_VALIDITY_DAYS);
+            let now = time::OffsetDateTime::now_utc();
+            params.not_before = now
+                .checked_sub(time::Duration::minutes(5))
+                .context("the client channel certificate's start date is out of range")?;
+            params.not_after = now
+                .checked_add(time::Duration::days(IDENTITY_VALIDITY_DAYS))
+                .context("the client channel certificate's expiry date is out of range")?;
             let key_pair = KeyPair::generate().context("generating the client channel key")?;
             let certificate = params
                 .self_signed(&key_pair)

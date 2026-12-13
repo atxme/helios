@@ -304,7 +304,6 @@ pub(super) fn served_identity_slot(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn select_served_identity_slot(
     revoked: bool,
     next_epoch: Option<u64>,
@@ -655,8 +654,13 @@ pub(super) fn initialize_at(
     params.is_ca = IsCa::NoCa;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-    params.not_after = time::OffsetDateTime::now_utc() + time::Duration::days(825);
+    let now = time::OffsetDateTime::now_utc();
+    params.not_before = now
+        .checked_sub(time::Duration::minutes(5))
+        .context("the gateway TLS certificate's start date is out of range")?;
+    params.not_after = now
+        .checked_add(time::Duration::days(825))
+        .context("the gateway TLS certificate's expiry date is out of range")?;
     let key_pair = KeyPair::generate().context("generating the gateway TLS key")?;
     let certificate = params
         .self_signed(&key_pair)

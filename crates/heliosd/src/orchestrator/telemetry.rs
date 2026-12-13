@@ -67,8 +67,13 @@ fn telemetry_event(
     if micros == 0 {
         return None;
     }
-    let per_second =
-        |count: u64| u64::try_from(u128::from(count) * 1_000_000 / micros).unwrap_or(u64::MAX);
+    let per_second = |count: u64| {
+        u128::from(count)
+            .saturating_mul(1_000_000)
+            .checked_div(micros)
+            .and_then(|bps| u64::try_from(bps).ok())
+            .unwrap_or(u64::MAX)
+    };
     let (rx_bytes, tx_bytes) = byte_deltas(previous, current);
     Some(HeliosEvent::Telemetry {
         iface: iface.to_owned(),

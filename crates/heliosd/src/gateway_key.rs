@@ -340,7 +340,11 @@ fn read_recovery_frame(path: &std::path::Path) -> Option<Zeroizing<Vec<u8>>> {
         }
     };
     let mut frame = Zeroizing::new(Vec::new());
-    let bound = MAX_RECOVERY_FRAME as u64 + 1;
+    // One byte past the frame bound, so an oversized file is visibly larger.
+    let Some(bound) = (MAX_RECOVERY_FRAME as u64).checked_add(1) else {
+        warn!("recovery frame bound does not fit in u64");
+        return None;
+    };
     if let Err(error) = file.take(bound).read_to_end(&mut frame) {
         warn!("unreadable recovery file: {error}");
         return None;
