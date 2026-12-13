@@ -158,20 +158,13 @@ pub async fn open(
     // «renew the peers that were going to renew anyway».
     let campaign = {
         let signing = service.signing.lock().await;
-        signing
-            .approved_for_client(
-                caller,
-                peer.active.generation,
-                &peer.active.tls_certificate_fingerprint,
-                &peer.active.pq_certificate_fingerprint,
-                now_unix,
-            )
-            .and_then(|operation| {
-                // An approved operation holds its approval; without one there
-                // is no operator authorization to honour, so no campaign.
-                let approval = operation.approval().cloned()?;
-                Some((operation.campaign.clone(), approval))
-            })
+        approved_campaign(signing.approved_for_client(
+            caller,
+            peer.active.generation,
+            &peer.active.tls_certificate_fingerprint,
+            &peer.active.pq_certificate_fingerprint,
+            now_unix,
+        ))?
     };
 
     // The threshold decides whether the delegated policy may act. A campaign
@@ -315,4 +308,67 @@ async fn campaign_evidence(
         credential_registry: registry,
         webauthn_origin: format!("https://{rp_id}"),
     })
+}
+
+/// The approved campaign covering this identity, with the approval it carries.
+///
+/// `Approved` implies an approval. A missing one is a defect in the operation
+/// store, so it is reported rather than read as "no campaign": that would fall
+/// through to the ordinary threshold policy and silently drop the operator's
+/// early renewal.
+fn approved_campaign(
+    found: Option<&crate::signing::SigningOperation>,
+) -> Result<
+    Option<(
+        Box<aether::certificates::status::AstraRotationCampaign>,
+        aether::certificates::status::CampaignApproval,
+    )>,
+    RenewalError,
+> {
+    let Some(operation) = found else {
+        return Ok(None);
+    };
+    match operation.approval() {
+        Some(approval) => Ok(Some((operation.campaign.clone(), approval.clone()))),
+        None => {
+            tracing::error!(
+                operation = %operation.operation_id.to_hex(),
+                "approved campaign without its approval record"
+            );
+            Err(RenewalError::Internal(
+                aether::certificates::CertificateError::ApprovalMismatch(
+                    "an approved campaign carries no approval record",
+                ),
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod approved_campaign_tests {
+    use super::*;
+    use crate::operator::tests::signing_operation;
+    use aether::certificates::status::CampaignScope;
+
+    #[test]
+    fn an_approved_campaign_without_its_approval_is_an_internal_error() {
+        let mut operation = signing_operation(
+            31,
+            41,
+            1_000,
+            1_200,
+            CampaignScope::FleetLeafs,
+            "approved without a record".into(),
+        );
+        operation.approve_without_ceremony();
+        assert!(matches!(
+            approved_campaign(Some(&operation)),
+            Err(RenewalError::Internal(_))
+        ));
+    }
+
+    #[test]
+    fn no_approved_operation_means_no_campaign() {
+        assert!(matches!(approved_campaign(None), Ok(None)));
+    }
 }
