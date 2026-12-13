@@ -83,3 +83,5 @@ if ! command -v cargo-deny >/dev/null 2>&1; then
   exit 1
 fi
 cargo deny --log-level warn check
+# fuzz/ est un workspace à part (toolchain nightly) : même politique.
+cargo deny --log-level warn --manifest-path fuzz/Cargo.toml check

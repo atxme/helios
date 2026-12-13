@@ -36,11 +36,17 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.93
+# Le même fichier sert au workspace principal et à fuzz/ : une licence ou une
+# exception utile à l'un seulement n'est pas une anomalie dans l'autre.
+unused-allowed-license = "allow"
+unused-license-exception = "allow"
 exceptions = [
     # Copie vendorisée (vendor/rustables), backend Netlink de helios-firewall.
     # GPL-3.0-or-later : voir docs/security/SECURITY.md (« Licences »).
     { allow = ["GPL-3.0-or-later"], crate = "rustables" },
     { allow = ["GPL-3.0-or-later"], crate = "rustables-macros" },
+    # Harnais libFuzzer (workspace fuzz/, jamais livré) : licence LLVM, permissive.
+    { allow = ["NCSA"], crate = "libfuzzer-sys" },
 ]
 
 [bans]
