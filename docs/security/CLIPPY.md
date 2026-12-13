@@ -1,12 +1,21 @@
 # Règles Clippy de l'espace de travail
 
-Statut : **en vigueur** depuis le 12 décembre 2026 (branche
-`quality/clippy-strict`).
+Statut : **en vigueur** depuis le 12 décembre 2026.
 
 Les niveaux sont dans `[workspace.lints]` du `Cargo.toml` racine ; chaque crate
 les hérite par `[lints] workspace = true`. Les options de Clippy sont dans
 `clippy.toml`. Tous les lints listés ici sont **bloquants** : `scripts/check.sh`,
 `scripts/audit-rust.sh` et la CI lancent Clippy avec `-D warnings`.
+
+## Vérification
+
+Les scripts locaux lancent Clippy dans **deux configurations** :
+
+- `cargo clippy --workspace --all-targets --all-features -- -D warnings`, qui
+  couvre le code derrière une feature ;
+- `cargo clippy --workspace --all-targets -- -D warnings`, avec les features par
+  défaut, qui couvre le code que l'unification des features masque (un code
+  actif seulement quand une feature est **absente**).
 
 ## Sources
 
@@ -77,7 +86,7 @@ Par ordre de préférence :
 3. **Exception justifiée**, quand l'invariant est réel et local :
    `#[expect(clippy::lint, reason = "<l'invariant qui rend l'échec impossible>")]`
    sur la plus petite portée possible (instruction, expression, fonction),
-   jamais sur un module ou un crate. La raison énonce l'invariant
+   jamais sur un module ou un crate (sauf la classe d'exception ci-dessous). La raison énonce l'invariant
    (« longueur vérifiée égale à 32 ci-dessus »), pas une généralité. `expect`
    échoue quand le lint ne se déclenche plus, ce qui retire les exceptions
    devenues inutiles ; `allow` reste réservé aux lints qui ne se déclenchent
@@ -95,11 +104,29 @@ anticipée dans une comparaison de secrets : préférer l'exception justifiée),
 la sémantique d'une API publique au-delà du panic devenu erreur.
 
 Un verrou empoisonné (`lock().expect(…)`) ne l'est que si un autre fil a
-paniqué en le tenant ; propager ce panic est le comportement voulu. Ces
-appels gardent `expect`, avec une exception justifiée.
+paniqué en le tenant. Le `expect` est permis là où le code propage ce panic,
+avec une exception justifiée. La récupération par `into_inner` reste là où elle
+est voulue (`helios-api` : `status.rs`, `supervision.rs` ; `heliosd` :
+`telemetry.rs`, `orchestrator/mod.rs`, `main.rs`) : l'état protégé y reste
+exploitable, et propager le panic serait un déni de service.
+
+## Code généré par une macro d'attribut
+
+Une exception de portée module est tolérée quand le lint se déclenche dans du
+code que seule une macro d'attribut produit, hors de portée d'un `#[expect]`
+posé sur l'élément annoté (l'expansion crée un élément frère). Sites :
+
+- `apps/orion/src-tauri/src/commands/mod.rs` : `#[tauri::command]` génère, pour
+  chaque commande `async`, une expansion qui contient `unreachable!`. Essayé et
+  écarté : un `#[expect(clippy::unreachable)]` sur chaque fonction ne l'atteint
+  pas. Les commandes elles-mêmes n'appellent pas `unreachable!`.
 
 ## Limites connues
 
 Le code propre à Windows (`cfg(windows)` : FFI, TPM, BitLocker, tubes nommés)
 ne se compile pas depuis WSL : ses défauts ne sont mesurés que par le job
-Windows de la CI ou par un Clippy lancé sur le poste Windows.
+Windows de GitHub Actions, lancé avec `--all-features` (la configuration par
+défaut n'est pas prise en charge sous Windows : `compile_error!` dans le
+`main.rs` d'Orion), ou par un Clippy lancé sur le poste Windows. Le code
+inactif quand une feature est activée est couvert par la ligne Clippy aux
+features par défaut (voir « Vérification »).
