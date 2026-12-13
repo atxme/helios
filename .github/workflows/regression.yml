@@ -207,7 +207,10 @@ jobs:
         shell: pwsh
         run: |
           $packages = $env:PACKAGES -split ' '
-          cargo clippy --locked @packages --all-targets --all-features -- -D warnings
+          # TEMPORAIRE (mesure clippy-strict, à retirer avant fusion)
+          cargo clippy --locked @packages --all-targets --all-features --message-format=short -- --cap-lints warn
+          cargo clippy --locked @packages --all-targets --message-format=short -- --cap-lints warn
+          exit 1
       - name: Tests des chemins Windows concernés
         shell: pwsh
         run: |
