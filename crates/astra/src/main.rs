@@ -25,6 +25,7 @@
 //! transport certificate is explicitly **not** what authenticates Astra: the
 //! pinned ML-DSA-87 service key is (spec §9.6). Deployments that expose
 //! `astra_port` directly must place a terminator in the same container.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

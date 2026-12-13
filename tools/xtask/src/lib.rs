@@ -1,4 +1,5 @@
 //! Reusable build-workstation helpers.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

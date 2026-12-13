@@ -70,6 +70,7 @@
 //! one, so the address announced to a client is the one the gateway routes.
 //! A divergence can now only come from the client side — a profile emitted
 //! for another address — and Orion reports it as a stale profile.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

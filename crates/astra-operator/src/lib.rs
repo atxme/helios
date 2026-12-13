@@ -22,6 +22,7 @@
 //!
 //! See [`authenticator`] for what a security key does here, and what it never
 //! does.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

@@ -3,6 +3,7 @@
 //! The daemon only deposits the artifact under `/var/lib/helios/updates`.
 //! The privileged installation is replayed and re-verified by
 //! `helios-installer`, with no network access.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

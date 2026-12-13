@@ -50,6 +50,7 @@
 //!
 //! See [`docs/testing/TESTING.md`](../../../docs/testing/TESTING.md) for what
 //! a WSL2 build does and does not prove.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

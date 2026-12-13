@@ -15,6 +15,7 @@
 //! whoever composes the gateway turns that snapshot into the VIP collision
 //! view the IPAM consumes (ADR-001 §4). That keeps this crate a leaf — the
 //! data plane depends on nothing else in the workspace.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

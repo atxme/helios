@@ -28,6 +28,7 @@
 //! to verify its ESAPI command flow. Secure Boot measurements, hardware-bus
 //! protection, and persistence still require target trials — like the
 //! firewall's Netlink effects.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

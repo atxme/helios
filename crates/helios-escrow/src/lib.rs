@@ -59,6 +59,7 @@
 //! every sealing through [`aether::random`]. HESC v2 binds its whole header
 //! (counter and gateway public key) as AAD: a modified header makes the escrow
 //! undecipherable. HESC v1 is only opened, for secrets with no escrow context.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

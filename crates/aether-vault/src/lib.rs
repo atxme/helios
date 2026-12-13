@@ -52,6 +52,7 @@
 //! ceiling is deliberately far lower: a single DEK must never exceed **2³²**
 //! seals, and Helios re-derives the DEK on every write. A CSPRNG or derivation
 //! failure is fatal — there is no fixed nonce and no counter fallback.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

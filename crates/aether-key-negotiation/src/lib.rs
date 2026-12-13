@@ -3,6 +3,7 @@
 //! The crate owns no WireGuard backend and no certificate authority. Callers
 //! provide DER identities and a transaction handler. This separation keeps
 //! the public parser and TLS boundary independently testable.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

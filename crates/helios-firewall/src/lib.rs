@@ -16,6 +16,7 @@
 //! any network access, the kill-switch is engaged; LAN traffic is only opened
 //! once the state transitions to `Up`. The maintenance backend is the explicit
 //! operator exception documented in ADR-001 §3 ter.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

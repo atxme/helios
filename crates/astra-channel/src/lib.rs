@@ -73,6 +73,7 @@
 //! What none of this proves is that the veth exists, has no route and forwards
 //! nothing: that is a kernel and container fact, and a WSL2 build shows none of
 //! it. See [`docs/testing/TESTING.md`](../../../docs/testing/TESTING.md).
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

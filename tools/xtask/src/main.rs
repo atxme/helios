@@ -17,6 +17,7 @@
 //! publisher's private keys must enter neither a CI nor a repository
 //! (ADR-004 §7). `pack` refuses a directory without a manifest: an unsigned
 //! bundle therefore cannot ship by accident.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(

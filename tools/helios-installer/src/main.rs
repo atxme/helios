@@ -1,4 +1,5 @@
 //! Privileged, local, network-free helper for application updates.
+#![forbid(unsafe_code)]
 #![cfg_attr(
     test,
     allow(
