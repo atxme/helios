@@ -86,7 +86,13 @@ pub enum RecoveryRefusalView {
     FrameMalformed,
     RequestMalformed,
     /// Only built where the ceremony does not run.
-    #[cfg_attr(windows, allow(dead_code))]
+    #[cfg_attr(
+        windows,
+        allow(
+            dead_code,
+            reason = "constructed only where the ceremony does not run, never on Windows"
+        )
+    )]
     PlatformUnsupported,
 }
 

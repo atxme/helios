@@ -203,11 +203,13 @@ fn status_dot(color: [u8; 3]) -> tauri::image::Image<'static> {
                     let sample_x = x as f32 + (sub_x as f32 + 0.5) / SAMPLES as f32 - centre;
                     let sample_y = y as f32 + (sub_y as f32 + 0.5) / SAMPLES as f32 - centre;
                     if sample_x * sample_x + sample_y * sample_y <= RADIUS * RADIUS {
-                        covered += 1;
+                        covered = covered.saturating_add(1);
                     }
                 }
             }
-            let alpha = (covered * 255 / (SAMPLES * SAMPLES)) as u8;
+            // At most `SAMPLES * SAMPLES` samples are covered, so this is at most 255.
+            let alpha =
+                u8::try_from(covered.saturating_mul(255) / (SAMPLES * SAMPLES)).unwrap_or(u8::MAX);
             rgba.extend_from_slice(&[color[0], color[1], color[2], alpha]);
         }
     }

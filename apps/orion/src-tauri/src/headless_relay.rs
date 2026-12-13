@@ -261,23 +261,29 @@ fn running_processes() -> Result<Vec<(u32, String)>, String> {
 /// Reads every entry of an open process snapshot.
 #[cfg(windows)]
 fn list_processes(snapshot: HANDLE) -> Result<Vec<(u32, String)>, String> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const ENTRY_SIZE: u32 = {
+        assert!(std::mem::size_of::<PROCESSENTRY32W>() <= u32::MAX as usize);
+        std::mem::size_of::<PROCESSENTRY32W>() as u32
+    };
     let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        dwSize: ENTRY_SIZE,
         ..Default::default()
     };
     let mut running = Vec::new();
     // SAFETY: `entry` is a valid out-parameter, sized as the call expects.
     let mut more = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
     while more {
-        let length = entry
+        // The name ends at the first NUL, or fills the whole buffer.
+        let name = entry
             .szExeFile
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(entry.szExeFile.len());
-        running.push((
-            entry.th32ProcessID,
-            String::from_utf16_lossy(&entry.szExeFile[..length]),
-        ));
+            .split(|&unit| unit == 0)
+            .next()
+            .unwrap_or_default();
+        running.push((entry.th32ProcessID, String::from_utf16_lossy(name)));
         // SAFETY: as for the first entry.
         more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
     }
