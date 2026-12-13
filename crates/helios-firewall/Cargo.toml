@@ -1,6 +1,6 @@
 [package]
 name = "helios-firewall"
-version = "1.19.2"
+version = "1.19.3"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
