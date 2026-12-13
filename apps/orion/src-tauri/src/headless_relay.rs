@@ -34,11 +34,23 @@ use crate::headless_cli::{HeadlessArgs, HEADLESS_SESSION_BROKEN};
 
 /// How long the relay waits for the engine child to exit after the pilot has
 /// closed the session.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "the headless relay runs only on Windows; off Windows the constant is compiled and tested but nothing reads it"
+    )
+)]
 pub const ENGINE_EXIT_WAIT: Duration = Duration::from_secs(60);
 
 /// The message that refuses a campaign while another Orion runs.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "the headless relay runs only on Windows; off Windows the message is compiled and tested but nothing reads it"
+    )
+)]
 pub const OTHER_ORION: &str = "un autre Orion tourne sur ce poste : le quitter avant la campagne";
 
 /// The options the real engine refuses on Windows, with the reason. `None`

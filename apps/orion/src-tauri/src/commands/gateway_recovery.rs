@@ -14,7 +14,14 @@
 
 // Off Windows the ceremony refuses before any of its pure steps run: they are
 // compiled and tested everywhere, and only the dialog wiring is Windows-only.
-#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
+#![cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        unused_imports,
+        reason = "off Windows the dialog wiring is not compiled and the ceremony refuses before its pure steps run; those steps are still compiled and tested everywhere"
+    )
+)]
 
 use aether::sig::{SignedWireGuardRecovery, WireGuardRecoveryPayload};
 use base64::Engine as _;

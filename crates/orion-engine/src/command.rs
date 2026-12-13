@@ -277,7 +277,10 @@ pub enum EngineCommand {
 /// moved once into its frame, so boxing the larger views would touch every
 /// call site for no gain.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "design choice: each reply is built once and moved once into its frame, so boxing the larger views would touch every call site for no gain"
+)]
 #[serde(tag = "reply", content = "value", rename_all = "snake_case")]
 pub enum EngineReply {
     Unit,

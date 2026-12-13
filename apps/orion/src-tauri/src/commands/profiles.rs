@@ -249,6 +249,10 @@ async fn open_ssh_with(
     launch(target)
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "the queue's lock is poisoned only if another thread panicked while holding it; propagating that panic is the intended behaviour"
+)]
 fn resolve_import_path(
     pending: &std::sync::Mutex<std::collections::VecDeque<PathBuf>>,
     requested: Option<String>,

@@ -63,15 +63,15 @@ impl EngineArgs {
         if !args.iter().any(|arg| arg == ENGINE_FLAG) {
             return Ok(None);
         }
-        if args.first().map(String::as_str) != Some(ENGINE_FLAG) {
-            return Err("`--engine` doit être le premier argument.".to_owned());
-        }
+        let mut rest = match args.split_first() {
+            Some((first, tail)) if first.as_str() == ENGINE_FLAG => tail.iter(),
+            _ => return Err("`--engine` doit être le premier argument.".to_owned()),
+        };
 
         let mut pipe = None;
         let mut ui_pid = None;
         let mut ui_created_at = None;
         let mut token = None;
-        let mut rest = args[1..].iter();
         while let Some(option) = rest.next() {
             let name = known_option(option)?;
             let value = rest

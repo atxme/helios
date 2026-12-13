@@ -375,7 +375,7 @@ impl EngineService {
                 self.drive_renewal(name, settings, heliosd_url).await
             }
             orion_core::CertificateAction::RenewEveryProfile => {
-                unreachable!("the fleet action is dispatched before this point")
+                Err("l'action de flotte ne se traite pas profil par profil".to_string())
             }
             orion_core::CertificateAction::RecoverExpired => {
                 self.drive_recovery(name, settings).await

@@ -30,7 +30,13 @@
 // Windows-only. It is compiled and tested everywhere all the same: it holds the
 // wording of the five tunnel states, and a rule that only ever compiles on the
 // target platform is a rule the regression never checks.
-#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "windows"),
+    allow(
+        dead_code,
+        reason = "off Windows the notification-area menu that consumes this module does not exist; the module is still compiled and tested everywhere"
+    )
+)]
 
 use aether::TunnelState;
 

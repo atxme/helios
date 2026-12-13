@@ -55,7 +55,10 @@ const ROTATION_KEYS: u8 = 2;
 ///
 /// Called from the ceremony's own thread, which is what lets the tunnel be used with
 /// a blocking wait: that thread is not a runtime worker.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the rotation gesture takes each collaborator it reaches as its own parameter (session, press channel, status sink, vault, chain, words, deposit), so the entry point names what it is given; a parameter struct would only hide them"
+)]
 pub fn run_rotation(
     session_id: Id16,
     gesture: RotationGesture,
