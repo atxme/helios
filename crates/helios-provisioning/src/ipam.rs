@@ -178,7 +178,8 @@ impl AddressView {
     /// with a derived VIP: it is skipped rather than blocking every
     /// admission. `NetworkConfig::validate` refuses the first at load anyway.
     pub(crate) fn new(config: &NetworkConfig, live: &[LivePeer<'_>]) -> Self {
-        let mut held = Vec::with_capacity(1 + 2 * config.peers.len());
+        let mut held =
+            Vec::with_capacity(1usize.saturating_add(config.peers.len().saturating_mul(2)));
         if let Some(gateway) = host_of(&config.wg_address) {
             held.push((gateway, Holder::Gateway));
         }

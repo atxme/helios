@@ -357,7 +357,11 @@ fn verify_manifest_with_keyring(
             payload.minimum_installer_version
         )));
     }
-    if payload.features.windows(2).any(|pair| pair[0] >= pair[1]) {
+    if payload
+        .features
+        .windows(2)
+        .any(|pair| matches!(pair, [previous, next] if previous >= next))
+    {
         return Err(update_error(
             "features must be sorted, unique and non-empty",
         ));
@@ -436,7 +440,10 @@ pub fn sha256_file(path: &Path) -> Result<[u8; 32]> {
         if count == 0 {
             break;
         }
-        context.update(&buffer[..count]);
+        let chunk = buffer
+            .get(..count)
+            .ok_or_else(|| update_error("read count exceeds the buffer"))?;
+        context.update(chunk);
     }
     context
         .finish()

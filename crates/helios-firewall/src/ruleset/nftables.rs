@@ -569,8 +569,11 @@ impl Ruleset {
             .filter(|_| !self.wg_iface.is_empty())
             .into_iter()
             .flat_map(|mss| {
-                std::iter::once((AddressFamily::Ipv4, mss))
-                    .chain((mss >= 1240).then(|| (AddressFamily::Ipv6, mss - 20)))
+                std::iter::once((AddressFamily::Ipv4, mss)).chain(
+                    mss.checked_sub(20)
+                        .filter(|_| mss >= 1240)
+                        .map(|ipv6_mss| (AddressFamily::Ipv6, ipv6_mss)),
+                )
             })
     }
 

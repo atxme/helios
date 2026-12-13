@@ -212,7 +212,10 @@ impl WireguardBackend for KernelBackend {
 
     async fn down(&self) -> Result<()> {
         // `mut` required on Windows (`remove_interface(&mut self)`), superfluous elsewhere.
-        #[allow(unused_mut)]
+        #[allow(
+            unused_mut,
+            reason = "remove_interface takes &mut self on Windows only; the mut is superfluous elsewhere"
+        )]
         let mut api = self.lock_api()?;
         let result = api.remove_interface();
         self.up.store(false, Ordering::SeqCst);

@@ -6,7 +6,7 @@
 //! fully exercisable without a WireGuard kernel or privileges.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use async_trait::async_trait;
@@ -107,7 +107,7 @@ impl DryRunBackend {
     /// target needs to read the interface back. The simulation exposes it so
     /// that what a caller decided to install can be asserted.
     pub fn interface_addresses(&self) -> Vec<String> {
-        self.addresses.lock().unwrap().clone()
+        locked(&self.addresses).clone()
     }
 
     /// Decodes a 32-byte base64 key, reporting the failure **without** the
@@ -171,7 +171,7 @@ impl WireguardBackend for DryRunBackend {
             Self::decode_public_key(&p.public_key)?;
         }
 
-        *self.iface.lock().unwrap() = Some(config.name.clone());
+        *locked(&self.iface) = Some(config.name.clone());
         if self.refuse_ipv6 {
             if let Some(refused) = config.addresses.iter().find(|a| is_ipv6_cidr(a)) {
                 // Like the kernel backend: the interface exists by the time
@@ -193,8 +193,8 @@ impl WireguardBackend for DryRunBackend {
                 source_msg: "[dry-run] IPv4-only retry refused (simulated)".into(),
             });
         }
-        *self.addresses.lock().unwrap() = config.addresses.clone();
-        *self.peers.lock().unwrap() = peers.iter().map(InstalledPeer::from).collect();
+        *locked(&self.addresses) = config.addresses.clone();
+        *locked(&self.peers) = peers.iter().map(InstalledPeer::from).collect();
         self.up.store(true, Ordering::SeqCst);
 
         info!(
@@ -208,9 +208,9 @@ impl WireguardBackend for DryRunBackend {
     }
 
     async fn down(&self) -> Result<()> {
-        let name = self.iface.lock().unwrap().take();
-        self.addresses.lock().unwrap().clear();
-        self.peers.lock().unwrap().clear();
+        let name = locked(&self.iface).take();
+        locked(&self.addresses).clear();
+        locked(&self.peers).clear();
         self.up.store(false, Ordering::SeqCst);
         info!("[dry-run] interface {} down", name.unwrap_or_default());
         Ok(())
@@ -225,7 +225,7 @@ impl WireguardBackend for DryRunBackend {
         for p in peers {
             Self::decode_public_key(&p.public_key)?;
         }
-        let mut slot = self.peers.lock().unwrap();
+        let mut slot = locked(&self.peers);
         let before = slot.len();
         *slot = peers.iter().map(InstalledPeer::from).collect();
         info!("[dry-run] peers synchronized: {before} -> {}", peers.len());
@@ -239,7 +239,7 @@ impl WireguardBackend for DryRunBackend {
             ));
         }
         Self::decode_public_key(&peer.public_key)?;
-        let mut slot = self.peers.lock().unwrap();
+        let mut slot = locked(&self.peers);
         let installed = InstalledPeer::from(peer);
         match slot.iter_mut().find(|p| p.public_key == peer.public_key) {
             Some(existing) => *existing = installed,
@@ -250,7 +250,7 @@ impl WireguardBackend for DryRunBackend {
     }
 
     async fn peers(&self) -> Result<Vec<PeerStatus>> {
-        let peers = self.peers.lock().unwrap();
+        let peers = locked(&self.peers);
         let now = self.simulate_handshakes.then(SystemTime::now);
         peers
             .iter()
@@ -274,6 +274,19 @@ impl WireguardBackend for DryRunBackend {
     fn kind(&self) -> &'static str {
         "dry-run"
     }
+}
+
+/// Locks one slot of the simulated state.
+///
+/// A poisoned lock means another thread panicked while holding it. The
+/// simulation state is then unreliable, so that panic is propagated on
+/// purpose rather than hidden behind `into_inner`.
+#[expect(
+    clippy::expect_used,
+    reason = "a poisoned lock means another thread panicked mid-update; propagating that panic is the intended behaviour"
+)]
+fn locked<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
+    slot.lock().expect("dry-run state lock poisoned")
 }
 
 /// Whether a CIDR names an IPv6 address. Anything unparsable does not.

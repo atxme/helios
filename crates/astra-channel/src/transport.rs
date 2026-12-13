@@ -595,7 +595,7 @@ impl PinnedHttpClient {
 /// characters that ever need escaping are `+`, `/` and `=`, and a dependency
 /// for three replacements would be supply-chain cost for nothing.
 pub(super) fn percent_encode_segment(value: &str) -> String {
-    let mut encoded = String::with_capacity(value.len() + 8);
+    let mut encoded = String::with_capacity(value.len().saturating_add(8));
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {

@@ -100,7 +100,7 @@ impl CertificateRegistry {
                 candidate.astra.accept_credential_binding(binding)?,
                 aether::certificates::state::InstallOutcome::Installed
             ) {
-                installed += 1;
+                installed = installed.saturating_add(1);
             }
         }
         if installed > 0 {
