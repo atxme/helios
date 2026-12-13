@@ -166,14 +166,11 @@ pub async fn open(
                 &peer.active.pq_certificate_fingerprint,
                 now_unix,
             )
-            .map(|operation| {
-                (
-                    operation.campaign.clone(),
-                    operation
-                        .approval()
-                        .cloned()
-                        .expect("an approved operation holds its approval"),
-                )
+            .and_then(|operation| {
+                // An approved operation holds its approval; without one there
+                // is no operator authorization to honour, so no campaign.
+                let approval = operation.approval().cloned()?;
+                Some((operation.campaign.clone(), approval))
             })
     };
 

@@ -20,7 +20,10 @@ use astra::AuditEvent;
 
 use crate::{console, now_unix, REGISTRY_FILE, SERVICE_KEY_FILE};
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is one CLI flag of the bootstrap command, passed one by one so the clap-parsed value maps to a named parameter"
+)]
 pub(crate) fn bootstrap(
     state_dir: &Path,
     ca_public_key: &str,

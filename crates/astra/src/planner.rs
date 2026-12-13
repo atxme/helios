@@ -91,7 +91,6 @@ pub struct RenewalInFlight {
 /// `status_epoch` comes from the registry's monotonic counter, and the key
 /// epoch is stamped alongside it: the pair is compared lexicographically by
 /// the client, which is what keeps a compromised key from freezing a target.
-#[allow(clippy::too_many_arguments)]
 pub fn client_status(
     trust_domain_id: TrustDomainId,
     peer: &PeerRecord,

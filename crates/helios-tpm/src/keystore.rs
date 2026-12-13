@@ -194,7 +194,8 @@ impl SealedKeystore {
         let mut blob = Vec::new();
         std::fs::File::open(&self.path)
             .map_err(io)?
-            .take(aether_vault::MAX_VAULT_BYTES as u64 + 1)
+            // The bound is 256 KiB, so the one-byte probe cannot saturate.
+            .take((aether_vault::MAX_VAULT_BYTES as u64).saturating_add(1))
             .read_to_end(&mut blob)
             .map_err(io)?;
         if blob.len() > aether_vault::MAX_VAULT_BYTES {
@@ -260,21 +261,24 @@ fn rebuild(context: &[u8]) -> Context {
 /// Kept read-only and deliberately untouched: it exists to let an existing
 /// gateway keep its identity across the update, not to be extended.
 fn load_legacy(secret: &SecretKey, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-    if blob.len() < LEGACY_HEADER_LEN {
-        return Err(KeystoreError::Format("truncated vault".into()).into());
+    let truncated = || KeystoreError::Format("truncated vault".into());
+    let (header, body) = blob
+        .split_at_checked(LEGACY_HEADER_LEN)
+        .ok_or_else(truncated)?;
+    let [_, _, _, _, version, nonce @ ..] = header else {
+        return Err(truncated().into());
+    };
+    if *version != LEGACY_VERSION {
+        return Err(KeystoreError::Format(format!("unsupported version {version}")).into());
     }
-    if blob[4] != LEGACY_VERSION {
-        return Err(KeystoreError::Format(format!("unsupported version {}", blob[4])).into());
-    }
-    let mut nonce_bytes = [0u8; NONCE_LEN];
-    nonce_bytes.copy_from_slice(&blob[5..LEGACY_HEADER_LEN]);
+    let nonce_bytes: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| truncated())?;
 
     let key = aead_key(secret)?;
     // `Zeroizing` **before** the AEAD call, not after it. `open_in_place`
     // decrypts into the very buffer it is given: copying the plaintext into a
     // second `Vec` and dropping the first would leave the secret in a freed,
     // unwiped allocation — the pattern ADR-006 §5 forbids by name.
-    let mut in_out = Zeroizing::new(blob[LEGACY_HEADER_LEN..].to_vec());
+    let mut in_out = Zeroizing::new(body.to_vec());
     let length = key
         .open_in_place(
             Nonce::assume_unique_for_key(nonce_bytes),

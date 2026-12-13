@@ -228,7 +228,7 @@ impl AstraRegistry {
         if rotation.stage_id != *stage_id || rotation.granted {
             return Err(RegistryError::NoRotation);
         }
-        let rotation = peer.pending.take().expect("checked immediately above");
+        let rotation = peer.pending.take().ok_or(RegistryError::NoRotation)?;
         let name = peer.name.clone();
         self.state.audit.append(
             AuditEvent::ClientStagePurged {
@@ -310,12 +310,10 @@ impl AstraRegistry {
     pub fn purge_expired(&mut self, now_unix: u64) -> Result<Vec<String>, RegistryError> {
         let mut purged = Vec::new();
         for peer in self.state.peers.values_mut() {
-            let expired = peer
+            if let Some(rotation) = peer
                 .pending
-                .as_ref()
-                .is_some_and(|rotation| now_unix >= rotation.stage_expires_at);
-            if expired {
-                let rotation = peer.pending.take().expect("checked");
+                .take_if(|rotation| now_unix >= rotation.stage_expires_at)
+            {
                 purged.push(peer.name.clone());
                 self.state.audit.append(
                     AuditEvent::ClientStagePurged {
@@ -355,6 +353,10 @@ impl AstraRegistry {
     }
 
     /// Next status counter for a target, strictly increasing (spec §4.2).
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a per-target status counter advances once per publication and cannot reach u64::MAX"
+    )]
     pub fn next_status_epoch(&mut self, fingerprint: &Fingerprint) -> u64 {
         let entry = self
             .state

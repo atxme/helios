@@ -261,9 +261,13 @@ fn identity(
         Role::Client => ExtendedKeyUsagePurpose::ClientAuth,
         Role::Server => ExtendedKeyUsagePurpose::ServerAuth,
     }];
-    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-    params.not_after =
-        time::OffsetDateTime::now_utc() + time::Duration::days(IDENTITY_VALIDITY_DAYS);
+    let now = time::OffsetDateTime::now_utc();
+    params.not_before = now
+        .checked_sub(time::Duration::minutes(5))
+        .ok_or_else(|| ChannelInitError::Certificate("validity start out of range".into()))?;
+    params.not_after = now
+        .checked_add(time::Duration::days(IDENTITY_VALIDITY_DAYS))
+        .ok_or_else(|| ChannelInitError::Certificate("validity end out of range".into()))?;
     let key_pair =
         KeyPair::generate().map_err(|error| ChannelInitError::Certificate(error.to_string()))?;
     let certificate = params

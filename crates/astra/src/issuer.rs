@@ -216,7 +216,10 @@ impl DelegatedIssuer {
     /// It carries the issued leaves but is **not** the grant: the client
     /// receives nothing installable until the gateway has persisted the
     /// candidate and signed a receipt.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the arguments are the separately signed inputs of the stage authorization, passed one by one so each call site names the value it binds"
+    )]
     pub fn authorize_stage(
         &self,
         request: &ClientCertificateRotationRequest,

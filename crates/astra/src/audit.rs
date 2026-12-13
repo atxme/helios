@@ -203,6 +203,10 @@ impl AuditChain {
             previous,
             digest,
         });
+        #[expect(
+            clippy::expect_used,
+            reason = "the record was pushed on the line above, so the last element exists"
+        )]
         self.records.last().expect("just pushed")
     }
 
@@ -269,14 +273,20 @@ impl AuditChain {
     /// growth is visible rather than merely tolerated.
     pub fn verify_from_witness(&self, expected: &Fingerprint) -> Result<WitnessGrowth, AuditError> {
         self.verify(None)?;
-        let Some(index) = self
+        let Some((index, witnessed)) = self
             .records
             .iter()
-            .position(|record| record.digest.matches(expected))
+            .enumerate()
+            .find(|(_, record)| record.digest.matches(expected))
         else {
             return Err(AuditError::Forked);
         };
-        let suffix = &self.records[index + 1..];
+        // `index` is a position found in `records`, so the suffix is at most
+        // empty; saturating only keeps the slice bound from being an index sum.
+        let suffix = self
+            .records
+            .get(index.saturating_add(1)..)
+            .unwrap_or_default();
         if let Some(record) = suffix
             .iter()
             .find(|record| record.event.changes_authority_configuration())
@@ -286,7 +296,7 @@ impl AuditChain {
             });
         }
         Ok(WitnessGrowth {
-            witnessed_sequence: self.records[index].sequence,
+            witnessed_sequence: witnessed.sequence,
             appended: suffix.len(),
         })
     }
@@ -306,6 +316,12 @@ impl AuditChain {
         // with named fields, so `serde_json` produces one representation per
         // value, and a variant added later cannot collide with an older one.
         let encoded = serde_json::to_vec(event).unwrap_or_default();
+        // The 32-bit length prefix is part of the on-disk digest format and
+        // must not change; a single event's JSON is far below 4 GiB.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the u32 length prefix is the fixed digest format; one serialized audit event is far below 4 GiB"
+        )]
         input.extend_from_slice(&(encoded.len() as u32).to_be_bytes());
         input.extend_from_slice(&encoded);
         Fingerprint::of(&input)

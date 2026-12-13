@@ -61,7 +61,10 @@ const PENDING_TEXT_CHARS: usize = 128;
 /// may be multi-byte.
 fn shorten(text: &str) -> String {
     match text.char_indices().nth(PENDING_TEXT_CHARS) {
-        Some((end, _)) => format!("{}…", &text[..end]),
+        // `end` comes from `char_indices`, so it is a boundary and `get` finds it.
+        Some((end, _)) => text
+            .get(..end)
+            .map_or_else(|| text.to_owned(), |head| format!("{head}…")),
         None => text.to_owned(),
     }
 }

@@ -366,7 +366,7 @@ fn spawn_peer_sweep(service: Arc<AstraService>) {
         loop {
             ticker.tick().await;
             let report = sweep_peers(&service, now_unix()).await;
-            if report.transcribed + report.relayed > 0 {
+            if report.transcribed > 0 || report.relayed > 0 {
                 tracing::info!(
                     transcribed = report.transcribed,
                     relayed = report.relayed,
@@ -404,7 +404,7 @@ pub(crate) async fn sweep_peers(service: &Arc<AstraService>, now_unix: u64) -> S
             };
             for key in unknown {
                 match bounded(astra::renewal::learn_peer(service, &key, now_unix)).await {
-                    Ok(()) => report.transcribed += 1,
+                    Ok(()) => report.transcribed = report.transcribed.saturating_add(1),
                     Err(reason) => tracing::warn!(
                         peer = %key.to_base64(),
                         %reason,
@@ -455,7 +455,7 @@ pub(crate) async fn sweep_peers(service: &Arc<AstraService>, now_unix: u64) -> S
         }
         match bounded(gateway.revoke(&revocation)).await {
             Ok(()) => {
-                report.relayed += 1;
+                report.relayed = report.relayed.saturating_add(1);
                 tracing::info!(%peer, "peer sweep: a recorded revocation the gateway lacked is applied on it");
             }
             Err(reason) => tracing::warn!(
