@@ -148,7 +148,10 @@ mod windows_impl {
 /// The format is tabular: `Iface Destination Gateway Flags …`, addresses in
 /// little-endian hexadecimal. The default route is the one whose
 /// destination is zero.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only the Linux route table reader calls it")
+)]
 fn default_route_iface(table: &str) -> Option<&str> {
     table
         .lines()

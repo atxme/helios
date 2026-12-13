@@ -21,7 +21,13 @@ use crate::vault::VaultError;
 
 /// Domain separation of this envelope. A blob sealed here cannot be opened by
 /// another Helios code path, and vice versa.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "only the Windows DPAPI implementation seals with this entropy"
+    )
+)]
 const ENTROPY: &[u8] = b"helios-orion-device-root-v1";
 
 #[cfg(windows)]

@@ -3,6 +3,7 @@
 //! handshake.
 
 use super::*;
+use crate::deadline;
 
 /// Handshake polling period while a negotiation waits to be confirmed.
 ///
@@ -638,7 +639,7 @@ pub(super) async fn wait_for_new_handshake(
     reference: Option<std::time::SystemTime>,
     confirmation_timeout: Duration,
 ) -> bool {
-    let deadline = tokio::time::Instant::now() + confirmation_timeout;
+    let deadline = deadline::after(tokio::time::Instant::now(), confirmation_timeout);
     while tokio::time::Instant::now() < deadline {
         if let Ok(Some(observed)) = backend.last_handshake().await {
             if reference.is_none_or(|reference| observed > reference) {

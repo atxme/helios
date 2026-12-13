@@ -6,7 +6,10 @@
 
 // Named by the module documentation above, and by nothing else: an intra-doc
 // link only resolves in the scope it is written in.
-#[allow(unused_imports)]
+#[expect(
+    unused_imports,
+    reason = "named only by intra-doc links in the module documentation"
+)]
 use crate::ClientProfile;
 
 mod document;

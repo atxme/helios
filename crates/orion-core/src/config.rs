@@ -195,12 +195,12 @@ impl TrustMaterial {
 
         let authority = url::Url::parse(self.astra_authority_url.trim())
             .map_err(|_| anyhow::anyhow!("l'URL de l'autorité Astra est illisible"))?;
-        if authority.scheme() != "https" || authority.host_str().is_none() {
-            anyhow::bail!("l'URL de l'autorité Astra doit être une origine https://");
-        }
+        let host = match authority.host_str() {
+            Some(host) if authority.scheme() == "https" => host,
+            _ => anyhow::bail!("l'URL de l'autorité Astra doit être une origine https://"),
+        };
         aether::certificates::encoding::validate_server_name(self.webauthn_rp_id.trim())
             .map_err(|_| anyhow::anyhow!("RP ID WebAuthn Astra invalide"))?;
-        let host = authority.host_str().expect("checked above");
         let rp_id = self.webauthn_rp_id.trim();
         if host != rp_id && !host.ends_with(&format!(".{rp_id}")) {
             anyhow::bail!("le RP ID WebAuthn Astra ne gouverne pas l'origine de l'autorité");

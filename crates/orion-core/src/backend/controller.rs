@@ -2,6 +2,7 @@
 //! data plane to the post-quantum upgrade, and who owns the data plane.
 
 use super::*;
+use crate::deadline;
 
 /// Maximum wait time for the first handshake before attempting
 /// post-quantum provisioning.
@@ -20,7 +21,7 @@ const PROVISION_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// Returns `false` if the timeout expires: the caller must then give up on
 /// provisioning without breaking anything.
 async fn wait_for_handshake(backend: &Arc<dyn VpnBackend>) -> bool {
-    let deadline = tokio::time::Instant::now() + PROVISION_HANDSHAKE_TIMEOUT;
+    let deadline = deadline::after(tokio::time::Instant::now(), PROVISION_HANDSHAKE_TIMEOUT);
     while tokio::time::Instant::now() < deadline {
         if matches!(
             backend.last_handshake_age().await,
@@ -378,7 +379,7 @@ impl InstalledNegotiation {
     pub(super) fn defer_next_attempt(&mut self, now: std::time::Instant) -> std::time::Duration {
         self.failures = self.failures.saturating_add(1);
         let delay = renewal::retry_delay(self.failures);
-        self.next_attempt = Some(now + delay);
+        self.next_attempt = Some(deadline::after(now, delay));
         delay
     }
 }
@@ -421,7 +422,12 @@ impl VpnController {
 
     /// Current tunnel state.
     pub fn state(&self) -> TunnelState {
-        *self.state.read().unwrap()
+        #[expect(
+            clippy::expect_used,
+            reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+        )]
+        let state = *self.state.read().expect("tunnel state lock poisoned");
+        state
     }
 
     /// Active backend (diagnostics).
@@ -453,7 +459,12 @@ impl VpnController {
         let state = Arc::clone(&self.state);
         Arc::new(move |ev: ClientEvent| {
             if let ClientEvent::StateChanged { state: s } = &ev {
-                *state.write().unwrap() = *s;
+                #[expect(
+                    clippy::expect_used,
+                    reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+                )]
+                let mut guard = state.write().expect("tunnel state lock poisoned");
+                *guard = *s;
             }
             user_sink(ev);
         })
@@ -771,7 +782,11 @@ impl VpnController {
         else {
             return false;
         };
-        let attempt = self.stale_renegotiations.fetch_add(1, Ordering::SeqCst) + 1;
+        // A counter: saturating keeps it from wrapping back below the limit.
+        let attempt = self
+            .stale_renegotiations
+            .fetch_add(1, Ordering::SeqCst)
+            .saturating_add(1);
         if attempt > STALE_RENEGOTIATIONS_ALLOWED {
             sink(ClientEvent::log(
                 "error",

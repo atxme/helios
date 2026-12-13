@@ -3,6 +3,7 @@
 use aether::speedtest::*;
 
 use super::*;
+use crate::deadline;
 
 const UDP_READ_TIMEOUT: Duration = Duration::from_millis(100);
 const UDP_END_WAIT: Duration = Duration::from_secs(2);
@@ -99,14 +100,15 @@ impl UdpLeg<'_> {
         let hello = self.header(UDP_KIND_HELLO, mode, 0);
         self.socket.send(&hello).map_err(raw_udp_transport)?;
         let mut received = [0; SPEEDTEST_UDP_DATAGRAM_BYTES + 1];
-        let deadline = Instant::now() + UDP_HANDSHAKE_TIMEOUT;
+        let deadline = deadline::after(Instant::now(), UDP_HANDSHAKE_TIMEOUT);
         let mut last_hello = Instant::now();
         loop {
             match self.socket.recv(&mut received) {
                 Ok(length) => {
-                    let frame = parse_client_udp_frame(&received[..length]).ok_or_else(|| {
-                        SpeedTestError::BadResponse("préparation UDP invalide".into())
-                    })?;
+                    let frame = parse_client_udp_frame(received_datagram(&received, length)?)
+                        .ok_or_else(|| {
+                            SpeedTestError::BadResponse("préparation UDP invalide".into())
+                        })?;
                     if frame.kind == UDP_KIND_READY
                         && frame.session == self.session
                         && frame.mode == mode
@@ -138,9 +140,10 @@ impl UdpLeg<'_> {
 
     fn download(&self) -> Result<UdpMeasurement, SpeedTestError> {
         let mut packet = [0; SPEEDTEST_UDP_DATAGRAM_BYTES + 1];
-        let mut deadline = self.started + self.duration() + UDP_END_WAIT;
+        let mut deadline =
+            deadline::after(self.started, self.duration().saturating_add(UDP_END_WAIT));
         let mut sequences = UdpSequences::default();
-        let mut packets = 0;
+        let mut packets = 0u64;
         let mut sent = None;
         let mut jitter = ArrivalJitter::default();
         let mut last_report = self.started;
@@ -151,7 +154,8 @@ impl UdpLeg<'_> {
                     if now >= deadline {
                         break;
                     }
-                    let Some(frame) = parse_client_udp_frame(&packet[..length]) else {
+                    let Some(frame) = parse_client_udp_frame(received_datagram(&packet, length)?)
+                    else {
                         continue;
                     };
                     if frame.session != self.session || frame.mode != SPEEDTEST_MODE_DOWNLOAD {
@@ -162,7 +166,7 @@ impl UdpLeg<'_> {
                         && sent.is_none_or(|sent| frame.sequence < sent)
                         && sequences.insert(frame.sequence)
                     {
-                        packets += 1;
+                        packets = packets.saturating_add(1);
                         jitter.record(now);
                     } else if frame.kind == UDP_KIND_END
                         && sent.is_none()
@@ -174,7 +178,7 @@ impl UdpLeg<'_> {
                                 && sequences.highest().is_none_or(|highest| highest < count)
                             {
                                 sent = Some(count);
-                                deadline = deadline.min(now + UDP_DRAIN);
+                                deadline = deadline.min(deadline::after(now, UDP_DRAIN));
                             }
                         }
                     }
@@ -186,7 +190,7 @@ impl UdpLeg<'_> {
                 Err(error) => return Err(raw_udp_transport(error)),
             }
             self.report(
-                packets * SPEEDTEST_UDP_PAYLOAD_BYTES as u64,
+                packets.saturating_mul(SPEEDTEST_UDP_PAYLOAD_BYTES as u64),
                 &mut last_report,
             );
         }
@@ -201,12 +205,13 @@ impl UdpLeg<'_> {
         fill_payload(&mut packet[SPEEDTEST_UDP_HEADER_BYTES..]);
         // Payload preparation takes place outside the sender's pacing window.
         let started = Instant::now();
-        let deadline = started + self.duration();
+        let deadline = deadline::after(started, self.duration());
         let pacer = Pacer::new(decode_rate(self.rate), packet.len(), started);
         let mut sent = 0u64;
         let mut last_report = started;
+        let mut header = [0; SPEEDTEST_UDP_HEADER_BYTES];
         write_udp_header(
-            &mut packet,
+            &mut header,
             UDP_KIND_DATA,
             SPEEDTEST_MODE_UPLOAD,
             self.session,
@@ -214,23 +219,29 @@ impl UdpLeg<'_> {
             self.seconds,
             self.rate,
         );
+        packet[..SPEEDTEST_UDP_HEADER_BYTES].copy_from_slice(&header);
         while Instant::now() < deadline {
             packet[20..28].copy_from_slice(&sent.to_be_bytes());
             self.socket.send(&packet).map_err(raw_udp_transport)?;
-            sent += 1;
+            sent = sent.saturating_add(1);
             pacer.after_sending(sent, deadline);
-            self.report(sent * SPEEDTEST_UDP_PAYLOAD_BYTES as u64, &mut last_report);
+            self.report(
+                sent.saturating_mul(SPEEDTEST_UDP_PAYLOAD_BYTES as u64),
+                &mut last_report,
+            );
         }
 
         let finish = self.header(UDP_KIND_FINISH, SPEEDTEST_MODE_UPLOAD, sent);
         self.socket.send(&finish).map_err(raw_udp_transport)?;
         let mut last_finish = Instant::now();
-        let deadline = last_finish + UDP_SUMMARY_WAIT;
+        let deadline = deadline::after(last_finish, UDP_SUMMARY_WAIT);
         let mut summary = [0; SPEEDTEST_UDP_DATAGRAM_BYTES + 1];
         while Instant::now() < deadline {
             match self.socket.recv(&mut summary) {
                 Ok(length) => {
-                    if let Some(frame) = parse_client_udp_frame(&summary[..length]) {
+                    if let Some(frame) =
+                        parse_client_udp_frame(received_datagram(&summary, length)?)
+                    {
                         if frame.kind == UDP_KIND_SUMMARY
                             && frame.session == self.session
                             && frame.mode == SPEEDTEST_MODE_UPLOAD
@@ -263,7 +274,7 @@ impl UdpLeg<'_> {
         received: Option<u64>,
         jitter_ms: Option<f64>,
     ) -> UdpMeasurement {
-        let bytes = |packets| packets * SPEEDTEST_UDP_PAYLOAD_BYTES as u64;
+        let bytes = |packets: u64| packets.saturating_mul(SPEEDTEST_UDP_PAYLOAD_BYTES as u64);
         let rate = |packets| rate_mbps(bytes(packets), self.duration());
         UdpMeasurement {
             bytes: received.map_or(0, bytes),
@@ -298,7 +309,9 @@ impl UdpLeg<'_> {
 
 pub(super) fn packet_loss(sent: Option<u64>, received: Option<u64>) -> Option<f64> {
     let (sent, received) = (sent?, received?);
-    (sent != 0 && received <= sent).then(|| (sent - received) as f64 * 100.0 / sent as f64)
+    // `received <= sent` is checked first, so the difference is never negative.
+    (sent != 0 && received <= sent)
+        .then(|| sent.saturating_sub(received) as f64 * 100.0 / sent as f64)
 }
 
 fn counters(payload: &[u8]) -> Option<(u64, u64)> {
@@ -326,8 +339,8 @@ impl ArrivalJitter {
         if let Some(previous) = self.last.replace(now) {
             let interval = now.duration_since(previous);
             if let Some(previous) = self.interval.replace(interval) {
-                self.sum += interval.abs_diff(previous);
-                self.samples += 1;
+                self.sum = self.sum.saturating_add(interval.abs_diff(previous));
+                self.samples = self.samples.saturating_add(1);
             }
         }
     }
@@ -335,6 +348,14 @@ impl ArrivalJitter {
     fn millis(&self) -> Option<f64> {
         (self.samples != 0).then(|| self.sum.as_secs_f64() * 1_000.0 / self.samples as f64)
     }
+}
+
+/// The part of a receive buffer that `recv` filled: `recv` never reports more
+/// bytes than the buffer holds, so a missing part is a broken socket contract.
+pub(super) fn received_datagram(buffer: &[u8], length: usize) -> Result<&[u8], SpeedTestError> {
+    buffer.get(..length).ok_or_else(|| {
+        SpeedTestError::BadResponse("datagramme UDP hors du tampon de réception".into())
+    })
 }
 
 fn enlarge_receive_buffer(socket: &UdpSocket) {

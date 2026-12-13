@@ -10,14 +10,15 @@ pub(super) fn udp_frame(
     rate: u16,
     payload: &[u8],
 ) -> Vec<u8> {
-    let mut frame = vec![0u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES + payload.len()];
-    write_udp_header(&mut frame, kind, mode, session, sequence, duration, rate);
-    frame[aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..].copy_from_slice(payload);
+    let mut header = [0u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES];
+    write_udp_header(&mut header, kind, mode, session, sequence, duration, rate);
+    let mut frame = header.to_vec();
+    frame.extend_from_slice(payload);
     frame
 }
 
 pub(super) fn write_udp_header(
-    frame: &mut [u8],
+    frame: &mut [u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES],
     kind: u8,
     mode: u8,
     session: u64,
@@ -84,17 +85,23 @@ pub(super) fn parse_client_udp_frame(packet: &[u8]) -> Option<ClientUdpFrame<'_>
     if !(aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES
         ..=aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES)
         .contains(&packet.len())
-        || packet[..8] != aether::speedtest::SPEEDTEST_MAGIC
-        || packet[8] != aether::speedtest::SPEEDTEST_PROTOCOL_VERSION
+    {
+        return None;
+    }
+    // The length check above guarantees the header and therefore the payload.
+    let header: &[u8; aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES] = packet.first_chunk()?;
+    let payload = packet.get(aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..)?;
+    if header[..8] != aether::speedtest::SPEEDTEST_MAGIC
+        || header[8] != aether::speedtest::SPEEDTEST_PROTOCOL_VERSION
     {
         return None;
     }
     Some(ClientUdpFrame {
-        kind: packet[9],
-        mode: packet[10],
-        session: u64::from_be_bytes(packet[12..20].try_into().ok()?),
-        sequence: u64::from_be_bytes(packet[20..28].try_into().ok()?),
-        duration: u16::from_be_bytes(packet[28..30].try_into().ok()?),
-        payload: &packet[aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES..],
+        kind: header[9],
+        mode: header[10],
+        session: u64::from_be_bytes(header[12..20].try_into().ok()?),
+        sequence: u64::from_be_bytes(header[20..28].try_into().ok()?),
+        duration: u16::from_be_bytes(header[28..30].try_into().ok()?),
+        payload,
     })
 }

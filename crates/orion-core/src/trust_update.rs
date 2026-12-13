@@ -297,8 +297,7 @@ impl Collection {
                 {
                     return Err(TrustUpdateError::BaseStateMoved);
                 }
-                self.pending = Some(PendingTrustTransaction::new(manifest));
-                self.pending.as_mut().expect("just set")
+                self.pending.insert(PendingTrustTransaction::new(manifest))
             }
             Some(ref mut accumulator) => {
                 // A manifest comes back with every fragment. A different

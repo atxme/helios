@@ -50,7 +50,7 @@ pub struct DryRunBackend {
     /// came from, until `down` forgets it.
     gateway_dns: std::sync::Mutex<Option<(String, ClientDnsProposal)>>,
     /// Last DNS decision applied to the simulated resolver.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code, reason = "read back by the tests only"))]
     dns_applied: std::sync::Mutex<Option<DnsDecision>>,
     /// `true` = the simulated resolver refuses every decision (tests only).
     #[cfg(test)]
@@ -98,7 +98,13 @@ impl DryRunBackend {
 
     /// Forces the age of the last handshake (drives polling tests).
     pub fn set_handshake_age(&self, age: Option<Duration>) {
-        *self.handshake_slot() = age.map(|age| std::time::SystemTime::now() - age);
+        // The fixture ages are test durations, far from the start of the SystemTime range.
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "a test fixture age is subtracted from the current time, which is far above the SystemTime lower bound"
+        )]
+        let aged = age.map(|age| std::time::SystemTime::now() - age);
+        *self.handshake_slot() = aged;
     }
 
     /// Makes every handshake read fail, as an unreadable data plane does.
@@ -130,6 +136,11 @@ impl DryRunBackend {
         let mut slot = self.handshake_slot();
         let now = std::time::SystemTime::now();
         *slot = Some(match *slot {
+            // A reading one nanosecond after `previous` stays far below the SystemTime upper bound.
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "previous is a past SystemTime reading, so adding one nanosecond cannot reach the SystemTime upper bound"
+            )]
             Some(previous) if previous >= now => previous + Duration::from_nanos(1),
             _ => now,
         });

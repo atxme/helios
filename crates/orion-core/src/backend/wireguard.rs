@@ -259,7 +259,11 @@ impl WireGuardBackend {
                     .unwrap_or_default()
             })
             .map_err(|e| e.to_string());
-        #[allow(unused_mut)]
+        // `mut` is needed on Windows only (`remove_interface` takes `&mut self`).
+        #[allow(
+            unused_mut,
+            reason = "`mut` is required on Windows only; this code is cfg-independent"
+        )]
         let mut observations = vec![CaptureObservation {
             source: "configuration du pilote",
             observed: Observed::AllowedIps,
@@ -500,7 +504,10 @@ mod linux_link {
         let received = socket
             .recv(&mut &mut answer[..], 0)
             .map_err(|e| format!("réponse netlink : {e}"))?;
-        let message = NetlinkMessage::<RouteNetlinkMessage>::deserialize(&answer[..received])
+        let reply = answer
+            .get(..received)
+            .ok_or_else(|| "réponse netlink hors du tampon de réception".to_string())?;
+        let message = NetlinkMessage::<RouteNetlinkMessage>::deserialize(reply)
             .map_err(|e| format!("réponse netlink illisible : {e}"))?;
         match message.payload {
             NetlinkPayload::Error(error) if error.code.is_none() => Ok(()),
@@ -569,7 +576,10 @@ fn kernel_routed_prefixes(ifname: &str) -> Result<Vec<IpAddrMask>, String> {
 /// Destination and mask are the kernel's big-endian words printed as native
 /// integers, hence `to_ne_bytes`. A line that does not parse makes the whole
 /// read fail: a skipped line could be the very route being checked.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only the Linux route reader calls it")
+)]
 fn parse_proc_net_route(text: &str, ifname: &str) -> Result<Vec<IpAddrMask>, String> {
     let word = |field: &str| {
         u32::from_str_radix(field, 16)
@@ -579,40 +589,44 @@ fn parse_proc_net_route(text: &str, ifname: &str) -> Result<Vec<IpAddrMask>, Str
     let mut routed = Vec::new();
     for line in text.lines().skip(1).filter(|line| !line.trim().is_empty()) {
         let fields: Vec<&str> = line.split_whitespace().collect();
-        if fields.len() < 8 {
+        let [iface, destination, _, _, _, _, _, mask_field, ..] = fields.as_slice() else {
             return Err(format!("/proc/net/route : ligne inattendue `{line}`"));
-        }
-        if fields[0] != ifname {
+        };
+        if *iface != ifname {
             continue;
         }
-        let mask = u32::from(word(fields[7])?);
+        let mask = u32::from(word(mask_field)?);
         if mask.leading_ones() != mask.count_ones() {
             return Err(format!("/proc/net/route : masque non contigu `{line}`"));
         }
         let cidr = u8::try_from(mask.count_ones()).unwrap_or(u8::MAX);
-        routed.push(IpAddrMask::new(IpAddr::V4(word(fields[1])?), cidr));
+        routed.push(IpAddrMask::new(IpAddr::V4(word(destination)?), cidr));
     }
     Ok(routed)
 }
 
 /// The IPv6 routes on `ifname`, every table, from `/proc/net/ipv6_route`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "linux"),
+    allow(dead_code, reason = "only the Linux route reader calls it")
+)]
 fn parse_proc_net_ipv6_route(text: &str, ifname: &str) -> Result<Vec<IpAddrMask>, String> {
     let mut routed = Vec::new();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let fields: Vec<&str> = line.split_whitespace().collect();
-        if fields.len() < 10 {
+        let [destination_field, length_field, _, _, _, _, _, _, _, iface, ..] = fields.as_slice()
+        else {
             return Err(format!("/proc/net/ipv6_route : ligne inattendue `{line}`"));
-        }
-        if fields[9] != ifname {
+        };
+        if *iface != ifname {
             continue;
         }
-        let destination = u128::from_str_radix(fields[0], 16)
-            .map_err(|e| format!("/proc/net/ipv6_route : `{}` illisible : {e}", fields[0]))?;
-        let cidr = u8::from_str_radix(fields[1], 16)
+        let destination = u128::from_str_radix(destination_field, 16)
+            .map_err(|e| format!("/proc/net/ipv6_route : `{destination_field}` illisible : {e}"))?;
+        let cidr = u8::from_str_radix(length_field, 16)
             .ok()
             .filter(|cidr| *cidr <= 128)
-            .ok_or_else(|| format!("/proc/net/ipv6_route : longueur `{}` illisible", fields[1]))?;
+            .ok_or_else(|| format!("/proc/net/ipv6_route : longueur `{length_field}` illisible"))?;
         routed.push(IpAddrMask::new(
             IpAddr::V6(Ipv6Addr::from(destination)),
             cidr,
@@ -654,14 +668,20 @@ enum Observed {
     ///
     /// Only Windows reads it back (see the module header), so elsewhere the
     /// variant is built by the tests alone.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "only Windows reads the adapter addresses back")
+    )]
     Addresses,
     /// The Linux kernel routes through the adapter: compared with the part of
     /// `AllowedIPs` that [`linux_expected_routes`] says must be routed there.
     ///
     /// Only Linux reads it back, so elsewhere the variant is built by the
     /// tests alone.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "only the Linux kernel route check reads it")
+    )]
     KernelRoutes,
 }
 
@@ -690,12 +710,14 @@ struct RequestedCapture<'a> {
 fn canonical_prefix(prefix: &IpAddrMask) -> IpAddrMask {
     let network = match prefix.address {
         IpAddr::V4(address) => {
-            let host_bits = 32 - u32::from(prefix.cidr.min(32));
+            // `min(32)` bounds the count, so the subtraction stays non-negative.
+            let host_bits = 32u32.saturating_sub(u32::from(prefix.cidr.min(32)));
             let mask = u32::MAX.checked_shl(host_bits).unwrap_or(0);
             IpAddr::V4(Ipv4Addr::from(u32::from(address) & mask))
         }
         IpAddr::V6(address) => {
-            let host_bits = 128 - u32::from(prefix.cidr.min(128));
+            // `min(128)` bounds the count, so the subtraction stays non-negative.
+            let host_bits = 128u32.saturating_sub(u32::from(prefix.cidr.min(128)));
             let mask = u128::MAX.checked_shl(host_bits).unwrap_or(0);
             IpAddr::V6(Ipv6Addr::from(u128::from(address) & mask))
         }
@@ -979,7 +1001,7 @@ impl VpnBackend for WireGuardBackend {
             name: self.ifname.clone(),
             prvkey: profile.private_key.expose().to_owned(),
             addresses: addresses.clone(),
-            port: CLIENT_LISTEN_PORT as u32 as u16,
+            port: CLIENT_LISTEN_PORT,
             peers: vec![peer.clone()],
             mtu: tunnel_mtu,
             fwmark: None,
@@ -1087,7 +1109,10 @@ impl VpnBackend for WireGuardBackend {
         // takes `&mut self` there, versus `&self` elsewhere. Keeping it
         // unconditional avoids a per-platform `cfg`; hence the `allow` for
         // targets where it's superfluous.
-        #[allow(unused_mut)]
+        #[allow(
+            unused_mut,
+            reason = "`mut` is required on Windows only (`remove_interface` takes `&mut self` there)"
+        )]
         let mut api = self.api()?;
         #[cfg(target_os = "linux")]
         let dns_was_set = matches!(*self.dns_applied(), Some(DnsDecision::Apply { .. }));
@@ -1119,7 +1144,10 @@ impl VpnBackend for WireGuardBackend {
                 self.ifname
             );
         }
-        #[allow(unused_mut)]
+        #[allow(
+            unused_mut,
+            reason = "`mut` is required on Windows only (`remove_interface` takes `&mut self` there)"
+        )]
         let mut api = self.api()?;
         // Updating the PSK in place would keep the current session, and no
         // handshake would come to prove the new PSK (spec §12.3). Removing

@@ -160,7 +160,10 @@ pub const MIN_RSA_BITS: u32 = 2048;
 /// DACL is **read back and enforced** — see [`KeyAccess`]. The owner is kept
 /// for the log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "ownership is read back on Windows only")
+)]
 pub enum KeyOwnership {
     /// The descriptor's owner is the account running this process.
     CurrentUser,

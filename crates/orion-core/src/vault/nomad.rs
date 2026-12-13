@@ -24,6 +24,8 @@ pub const NOMAD_INFO: &[u8] = b"orion/profile-nomade/v1";
 
 /// Length of the derived passphrase key.
 const KEY_LEN: usize = 32;
+/// The protected copy did not read back as a whole key.
+const KEY_NOT_READ_BACK: &str = "la clé de passphrase n'a pas pu être relue : taille inattendue";
 
 /// Refusal shown when the passphrase buffer cannot be locked in RAM.
 const LOCK_REFUSED: &str =
@@ -80,7 +82,7 @@ impl PassphraseKey {
             .0
             .expose()
             .try_into()
-            .expect("a passphrase key is always KEY_LEN bytes");
+            .map_err(|_| VaultError::MemoryHygiene(KEY_NOT_READ_BACK))?;
         let mut plain = Zeroizing::new([0u8; KEY_LEN]);
         plain.copy_from_slice(stored);
         protection::unprotect(plain.as_mut())?;

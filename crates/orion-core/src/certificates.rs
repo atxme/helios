@@ -342,7 +342,7 @@ impl TrustStore {
                         now_unix,
                     )? == InstallOutcome::Installed
                     {
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::ClientTlsCaTransition(transition) => {
@@ -356,7 +356,7 @@ impl TrustStore {
                         now_unix,
                     )? == InstallOutcome::Installed
                     {
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::AstraServiceKeyTransition(transition) => {
@@ -368,7 +368,7 @@ impl TrustStore {
                         &candidate.ledger,
                     )? == InstallOutcome::Installed
                     {
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::AstraServiceKeyEmergencyReplacement(replacement) => {
@@ -384,7 +384,7 @@ impl TrustStore {
                         now_unix,
                     )? == InstallOutcome::Installed
                     {
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::AstraIssuerAuthorization(delegation) => {
@@ -419,7 +419,7 @@ impl TrustStore {
                             authorization: (**delegation).clone(),
                             state: aether::certificates::state::IssuerLifecycle::Active,
                         });
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::GatewayIdentityTransition(transition) => {
@@ -430,7 +430,7 @@ impl TrustStore {
                     )? == InstallOutcome::Installed
                     {
                         candidate.staged_gateway_transition = Some((**transition).clone());
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::GatewayTransitionAbort(abort) => {
@@ -446,7 +446,7 @@ impl TrustStore {
                         == InstallOutcome::Installed
                     {
                         candidate.staged_gateway_transition = None;
-                        applied += 1;
+                        applied = applied.saturating_add(1);
                     }
                 }
                 TrustUpdateObject::CertificateRevocation(revocation) => {
@@ -493,7 +493,7 @@ impl TrustStore {
                         &candidate.gateway,
                         &candidate.certificates,
                     )?;
-                    applied += 1;
+                    applied = applied.saturating_add(1);
                 }
                 TrustUpdateObject::ClientCertificateStageAuthorization(_)
                 | TrustUpdateObject::ClientCertificateRotationGrant(_) => {
@@ -503,7 +503,7 @@ impl TrustStore {
                 }
                 TrustUpdateObject::CertificateStatus(status) => {
                     absorb_status(&mut candidate, status, now_unix)?;
-                    applied += 1;
+                    applied = applied.saturating_add(1);
                 }
             }
         }
@@ -620,7 +620,7 @@ impl TrustStore {
         moved |= candidate.ledger.forget_expired(now_unix);
         // A promoted generation is gone from the state, so its status counter
         // is only occupying room in a bounded map.
-        let held: Vec<Fingerprint> = status_targets(&candidate)
+        let held: Vec<Fingerprint> = status_targets(&candidate)?
             .into_iter()
             .map(|target| target.fingerprint)
             .collect();
@@ -633,6 +633,14 @@ impl TrustStore {
         }
         Ok(moved)
     }
+}
+
+/// The epoch after `epoch`. A counter at its maximum has no successor, and a
+/// store that holds one is corrupt.
+fn next_epoch(epoch: u64) -> Result<u64, TrustError> {
+    epoch
+        .checked_add(1)
+        .ok_or_else(|| TrustError::Corrupt("epoch counter at its maximum has no successor".into()))
 }
 
 /// One certified object this store currently holds, as a status names it.
@@ -650,7 +658,7 @@ struct StatusTarget {
 /// which is what an implementation reaches for first — makes the binding check
 /// tautological, and a correctly signed status about another identity is then
 /// absorbed as if it described this one.
-fn status_targets(state: &TrustState) -> Vec<StatusTarget> {
+fn status_targets(state: &TrustState) -> Result<Vec<StatusTarget>, TrustError> {
     let mut targets = Vec::new();
     let mut push = |kind, generation, fingerprint| {
         targets.push(StatusTarget {
@@ -718,7 +726,7 @@ fn status_targets(state: &TrustState) -> Vec<StatusTarget> {
     if let Some(next) = &gateway.next_ca_public_key {
         push(
             CertificateKind::CaPq,
-            gateway.ca_epoch + 1,
+            next_epoch(gateway.ca_epoch)?,
             next.authority_fingerprint(),
         );
     }
@@ -733,7 +741,7 @@ fn status_targets(state: &TrustState) -> Vec<StatusTarget> {
     if let Some(next) = &state.client_tls_ca.next_client_tls_ca_certificate {
         push(
             CertificateKind::CaTls,
-            state.client_tls_ca.ca_tls_epoch + 1,
+            next_epoch(state.client_tls_ca.ca_tls_epoch)?,
             next.fingerprint(),
         );
     }
@@ -748,7 +756,7 @@ fn status_targets(state: &TrustState) -> Vec<StatusTarget> {
     if let Some(next) = &state.astra.next_astra_service_public_key {
         push(
             CertificateKind::AstraServiceKey,
-            state.astra.astra_service_key_epoch + 1,
+            next_epoch(state.astra.astra_service_key_epoch)?,
             next.authority_fingerprint(),
         );
     }
@@ -759,7 +767,7 @@ fn status_targets(state: &TrustState) -> Vec<StatusTarget> {
             issuer.authorization.fingerprint(),
         );
     }
-    targets
+    Ok(targets)
 }
 
 /// Verifies a signed status against the slot it claims to describe.
@@ -775,7 +783,7 @@ fn absorb_status(
     status: &AstraCertificateStatus,
     now_unix: u64,
 ) -> Result<(), TrustError> {
-    let target = status_targets(candidate)
+    let target = status_targets(candidate)?
         .into_iter()
         .find(|target| {
             target.kind == status.certificate_kind

@@ -34,6 +34,8 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::deadline;
+
 use anyhow::{Context, Result};
 use futures_util::stream::{FuturesUnordered, StreamExt as _};
 
@@ -87,7 +89,8 @@ pub fn rfc8305_order(resolved: impl IntoIterator<Item = SocketAddr>) -> Vec<Sock
     let (mut leading, mut trailing): (Vec<SocketAddr>, Vec<SocketAddr>) = unique
         .into_iter()
         .partition(|address| address.is_ipv6() == leads_with_v6);
-    let mut ordered = Vec::with_capacity(leading.len() + trailing.len());
+    // A capacity hint: saturating only avoids a wrap, the vector grows as needed.
+    let mut ordered = Vec::with_capacity(leading.len().saturating_add(trailing.len()));
     leading.reverse();
     trailing.reverse();
     loop {
@@ -262,15 +265,19 @@ where
     let mut started = 0usize;
     let mut last_start = tokio::time::Instant::now();
     let mut start = |started: &mut usize, last_start: &mut tokio::time::Instant| {
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "start runs only while started < candidates.len(): the loop checks it before every call"
+        )]
         let address = candidates[*started];
         tracing::info!(
             %address,
             family = family(&address),
-            rank = *started + 1,
+            rank = started.saturating_add(1),
             candidates = candidates.len(),
             "endpoint candidate: attempt started"
         );
-        *started += 1;
+        *started = started.saturating_add(1);
         *last_start = tokio::time::Instant::now();
         tagged(address, connect(address))
     };
@@ -287,6 +294,7 @@ where
             biased;
             Some((address, outcome)) = in_flight.next() => match outcome {
                 Ok(value) => {
+                    #[expect(clippy::indexing_slicing, reason = "started only grows by start, which is bounded by candidates.len()")]
                     let passed_over = candidates[..started]
                         .iter()
                         .filter(|candidate| **candidate != address)
@@ -315,7 +323,7 @@ where
                     }
                 }
             },
-            () = tokio::time::sleep_until(last_start + attempt_delay), if more => {
+            () = tokio::time::sleep_until(deadline::after(last_start, attempt_delay)), if more => {
                 in_flight.push(start(&mut started, &mut last_start));
             }
         }

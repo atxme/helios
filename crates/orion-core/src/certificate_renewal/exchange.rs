@@ -469,7 +469,6 @@ impl RenewalSession {
     /// and then failed to reach the gateway would hold a `next` generation the
     /// gateway has never heard of, and would present it at activation to a
     /// peer that refuses it.
-    #[allow(clippy::too_many_arguments)]
     async fn commit<W: CandidateIdentityWriter + ?Sized>(
         &mut self,
         store: &mut TrustStore,

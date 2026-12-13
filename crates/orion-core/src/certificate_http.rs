@@ -22,7 +22,8 @@ pub(crate) async fn read_bounded(
     }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(BodyError::Transport)? {
-        if chunk.len() > limit - body.len() {
+        // `body.len()` never exceeds `limit`; saturating keeps the comparison exact.
+        if body.len().saturating_add(chunk.len()) > limit {
             return Err(BodyError::TooLarge);
         }
         body.extend_from_slice(&chunk);

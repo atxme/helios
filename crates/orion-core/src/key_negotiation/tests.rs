@@ -519,3 +519,12 @@ async fn release_keeps_missing_profile_settings_and_identity_errors_local() {
         .to_string()
         .contains("loading key-negotiation identity missing"));
 }
+
+/// A prefix wider than the address has no mask: it contains nothing instead of panicking.
+#[test]
+fn a_prefix_wider_than_the_address_contains_nothing() {
+    let network = "10.0.0.0".parse().unwrap();
+    let address = "10.0.0.1".parse().unwrap();
+    assert!(!super::prefix_contains(network, 33, address));
+    assert!(super::prefix_contains(network, 8, address));
+}

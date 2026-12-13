@@ -180,8 +180,9 @@ fn nomad_ikm(
     passphrase: &nomad::PassphraseKey,
 ) -> Result<Zeroizing<[u8; 2 * KEY_LEN]>, VaultError> {
     let mut ikm = Zeroizing::new([0u8; 2 * KEY_LEN]);
-    ikm[..KEY_LEN].copy_from_slice(root_key);
-    passphrase.with_exposed(|bytes| ikm[KEY_LEN..].copy_from_slice(bytes))?;
+    let (root_part, passphrase_part) = ikm.split_at_mut(KEY_LEN);
+    root_part.copy_from_slice(root_key);
+    passphrase.with_exposed(|bytes| passphrase_part.copy_from_slice(bytes))?;
     Ok(ikm)
 }
 

@@ -247,7 +247,7 @@ impl LegacyCleanup {
     /// Never through a link: an entry whose path crosses a link is skipped.
     /// A folder is removed only when empty. A failure is logged, not fatal.
     pub fn run(self) -> usize {
-        let mut removed = 0;
+        let mut removed = 0usize;
         for path in &self.paths {
             if is_link_on_the_way(path) {
                 tracing::warn!(
@@ -275,7 +275,7 @@ impl LegacyCleanup {
                 fs::remove_file(path)
             };
             match outcome {
-                Ok(()) => removed += 1,
+                Ok(()) => removed = removed.saturating_add(1),
                 Err(error) => tracing::warn!(
                     chemin = %path.display(),
                     %error,
@@ -423,7 +423,10 @@ fn stage(
     // copied and reported, while an entry without a manifest fails the load.
     // A locked nomad profile is in the registry and is not opened, so it
     // counts as loaded here.
-    let loaded = verified.profiles.len() + verified.locked.len();
+    let loaded = verified
+        .profiles
+        .len()
+        .saturating_add(verified.locked.len());
     let registered = staged_store.registered_count()?;
     if loaded != registered {
         return Err(VaultError::Relocation(format!(
@@ -433,16 +436,17 @@ fn stage(
     let manifests = count_manifests(&vault.join(PROFILES_DIR))?;
     if manifests > registered {
         tracing::warn!(
-            orphelins = manifests - registered,
+            // `manifests > registered` was checked above, so the difference is positive.
+            orphelins = manifests.saturating_sub(registered),
             "manifestes sans entrée au registre : copiés, non repris"
         );
     }
 
-    let mut identity_count = 0;
+    let mut identity_count = 0usize;
     for file in children(&identities)? {
         if is_identity_file(&file) {
             target.verify_identity(&file)?;
-            identity_count += 1;
+            identity_count = identity_count.saturating_add(1);
         }
     }
     Ok(Staged {
@@ -673,7 +677,8 @@ fn same_bytes(left: &Path, right: &Path) -> bool {
         ) else {
             return false;
         };
-        if left_read != right_read || left_block[..left_read] != right_block[..right_read] {
+        // A missing part means a broken read: the files are not shown identical.
+        if left_read != right_read || left_block.get(..left_read) != right_block.get(..right_read) {
             return false;
         }
         if left_read == 0 {
@@ -684,13 +689,17 @@ fn same_bytes(left: &Path, right: &Path) -> bool {
 
 /// Reads until the block is full or the file ends.
 fn fill(reader: &mut impl Read, block: &mut [u8]) -> std::io::Result<usize> {
-    let mut filled = 0;
+    let mut filled = 0usize;
     while filled < block.len() {
-        let read = reader.read(&mut block[filled..])?;
+        let rest = block
+            .get_mut(filled..)
+            .ok_or_else(|| std::io::Error::other("tampon de lecture mal dimensionné"))?;
+        let read = reader.read(rest)?;
         if read == 0 {
             break;
         }
-        filled += read;
+        // `read` fills at most `rest`, so `filled` stays within the block.
+        filled = filled.saturating_add(read);
     }
     Ok(filled)
 }

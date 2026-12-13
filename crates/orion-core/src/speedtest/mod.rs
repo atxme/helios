@@ -279,8 +279,21 @@ fn percentile_sorted(values: &[f64], percentile: f64) -> f64 {
     if values.is_empty() {
         return 0.0;
     }
-    let rank = ((values.len() - 1) as f64 * percentile.clamp(0.0, 1.0)).round() as usize;
-    values[rank]
+    // `values` is non-empty, checked above.
+    let last = values.len().saturating_sub(1);
+    // `percentile` is clamped to [0, 1], so the product is finite and within 0..=last.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the rounded product lies in 0..=last, so the cast is exact"
+    )]
+    let rank = (last as f64 * percentile.clamp(0.0, 1.0)).round() as usize;
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "rank is at most last, which is len - 1 for a non-empty slice"
+    )]
+    let sample = values[rank];
+    sample
 }
 
 fn coefficient_of_variation_pct(values: &[f64]) -> f64 {
@@ -305,7 +318,7 @@ fn rate_mbps(bytes: u64, elapsed: Duration) -> f64 {
 }
 
 fn saturating_millis(duration: Duration) -> u64 {
-    duration.as_millis().min(u128::from(u64::MAX)) as u64
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

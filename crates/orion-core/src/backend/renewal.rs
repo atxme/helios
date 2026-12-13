@@ -78,7 +78,9 @@ impl RenewalClock {
         self.last_bytes = Some(total);
         match self.bytes_baseline {
             Some(baseline) if total >= baseline && !went_backwards => {
-                (total - baseline >= psk_renewal_after_bytes()).then_some(RenewalTrigger::Volume)
+                // The guard above gives `total >= baseline`, so the difference is never negative.
+                (total.saturating_sub(baseline) >= psk_renewal_after_bytes())
+                    .then_some(RenewalTrigger::Volume)
             }
             // First reading, or a counter that went backwards: count from here.
             _ => {
@@ -107,7 +109,7 @@ impl RenewalClock {
         matches!(
             (bytes, self.bytes_baseline),
             (Some(total), Some(baseline))
-                if total >= baseline && total - baseline >= NEGOTIATED_PSK_BYTE_LIMIT
+                if total.checked_sub(baseline).is_some_and(|used| used >= NEGOTIATED_PSK_BYTE_LIMIT)
         )
     }
 }

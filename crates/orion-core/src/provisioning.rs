@@ -98,7 +98,7 @@ fn build_request(
     let (secret_key, kem_public_key) =
         MlKem1024Kem::generate().map_err(|e| ProvisionError::Kem(e.to_string()))?;
 
-    let client_nonce = fresh_nonce();
+    let client_nonce = fresh_nonce()?;
     let request = ProvisionRequest {
         protocol_version: PROTOCOL_VERSION,
         client_wg_public_key: profile.wg_public_key()?,
@@ -195,11 +195,11 @@ pub async fn provision(
 }
 
 /// Draws a session nonce from the approved DRBG.
-fn fresh_nonce() -> [u8; 16] {
+fn fresh_nonce() -> Result<[u8; 16], ProvisionError> {
     let mut nonce = [0u8; 16];
     aether::random::fill_public(&mut nonce)
-        .expect("the approved DRBG cannot produce a session nonce");
-    nonce
+        .map_err(|e| ProvisionError::Kem(format!("nonce de session indisponible : {e}")))?;
+    Ok(nonce)
 }
 
 impl ClientProfile {

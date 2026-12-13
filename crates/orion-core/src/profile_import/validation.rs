@@ -8,7 +8,10 @@ use crate::{config::validate_key_negotiation, ClientProfile};
 
 // Named by the documentation of `inspect_profile` below, and by nothing
 // else: an intra-doc link only resolves in the scope it is written in.
-#[allow(unused_imports)]
+#[expect(
+    unused_imports,
+    reason = "named only by intra-doc links in the documentation of inspect_profile"
+)]
 use super::parse_profile_import;
 
 use super::field_rules::{

@@ -2,6 +2,7 @@
 //! probe and its TCP transfers, and the progress it reports.
 
 use super::*;
+use crate::deadline;
 
 pub(super) fn run_raw_blocking(
     mode: SpeedTestMode,
@@ -258,12 +259,12 @@ pub(super) fn measure_raw_latency(target: SocketAddr) -> Result<RawLatency, Spee
             0,
         );
         let started = Instant::now();
-        let deadline = started + LATENCY_PROBE_TIMEOUT;
+        let deadline = deadline::after(started, LATENCY_PROBE_TIMEOUT);
         socket.send(&request).map_err(raw_udp_transport)?;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                lost += 1;
+                lost = lost.saturating_add(1);
                 break;
             }
             socket
@@ -271,7 +272,7 @@ pub(super) fn measure_raw_latency(target: SocketAddr) -> Result<RawLatency, Spee
                 .map_err(raw_transport)?;
             match socket.recv(&mut response) {
                 Ok(length) => {
-                    let frame = parse_client_udp_frame(&response[..length])
+                    let frame = parse_client_udp_frame(received_datagram(&response, length)?)
                         .ok_or_else(|| service_absent("réponse UDP illisible"))?;
                     if frame.session != session {
                         continue;
@@ -283,7 +284,7 @@ pub(super) fn measure_raw_latency(target: SocketAddr) -> Result<RawLatency, Spee
                     break;
                 }
                 Err(error) if looks_unanswered(&error) => {
-                    lost += 1;
+                    lost = lost.saturating_add(1);
                     silence = Some(error);
                     break;
                 }
@@ -308,7 +309,8 @@ pub(super) fn measure_raw_latency(target: SocketAddr) -> Result<RawLatency, Spee
         median,
         mad: percentile_sorted(&deviations, 0.5),
         p95: percentile_sorted(&samples, 0.95),
-        replies: samples.len() as u32,
+        replies: u32::try_from(samples.len())
+            .map_err(|_| SpeedTestError::BadResponse("trop de réponses UDP mesurées".into()))?,
         lost,
     })
 }
@@ -329,7 +331,10 @@ fn measure_raw_tcp(
         let counters = Arc::clone(&counters);
         let barrier = Arc::clone(&barrier);
         workers.push(thread::spawn(move || {
-            raw_tcp_stream(target, mode, duration_secs, barrier, &counters[index])
+            // `index` ranges over 0..SPEEDTEST_TCP_STREAMS, the length of `counters`.
+            #[expect(clippy::indexing_slicing, reason = "index ranges over 0..SPEEDTEST_TCP_STREAMS, the length of the counters array")]
+            let counter = &counters[index];
+            raw_tcp_stream(target, mode, duration_secs, barrier, counter)
         }));
     }
     // All TCP connections and their control handshakes are complete. The
@@ -532,7 +537,7 @@ fn raw_tcp_stream(
                     Ok(read) => {
                         let now = Instant::now();
                         meter.record(read, now);
-                        total_bytes += read as u64;
+                        total_bytes = total_bytes.saturating_add(read as u64);
                         publish_tcp_progress(counter, total_bytes, now, &mut next_report);
                     }
                     Err(error)
@@ -551,7 +556,7 @@ fn raw_tcp_stream(
         }
         aether::speedtest::SPEEDTEST_MODE_UPLOAD => {
             let buffer = aether::speedtest::tcp_payload();
-            let deadline = started + Duration::from_secs(u64::from(duration_secs));
+            let deadline = deadline::after(started, Duration::from_secs(u64::from(duration_secs)));
             let mut now = started;
             while now < deadline {
                 let written = stream.write(buffer).map_err(|error| error.to_string())?;
@@ -560,7 +565,7 @@ fn raw_tcp_stream(
                 }
                 // Live progress only: these bytes were handed to the socket,
                 // not delivered. The result comes from the gateway's summary.
-                total_bytes += written as u64;
+                total_bytes = total_bytes.saturating_add(written as u64);
                 now = Instant::now();
                 publish_tcp_progress(counter, total_bytes, now, &mut next_report);
             }
@@ -577,7 +582,7 @@ fn raw_tcp_stream(
 fn publish_tcp_progress(counter: &AtomicU64, bytes: u64, now: Instant, next_report: &mut Instant) {
     if now >= *next_report {
         counter.store(bytes, Ordering::Relaxed);
-        *next_report = now + Duration::from_millis(50);
+        *next_report = deadline::after(now, Duration::from_millis(50));
     }
 }
 
