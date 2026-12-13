@@ -14,7 +14,10 @@
 
 // A shared test module is compiled into each test binary, so what one of them
 // does not name reads as dead. The other one names it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test binary names only part of this shared module, so the rest reads as dead"
+)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;

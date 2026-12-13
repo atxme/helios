@@ -17,7 +17,14 @@
     clippy::cast_sign_loss,
     reason = "test support: compiled only for tests or the `test-fixtures` feature, which no shipped build enables"
 )]
-#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+#![cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        unused_imports,
+        reason = "test support: without cfg(test) nothing here is called, so its helpers and imports are unused"
+    )
+)]
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;

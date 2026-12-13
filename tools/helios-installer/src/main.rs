@@ -316,7 +316,7 @@ fn wait_activation_delay(requested_at: u64, delay: u64) {
         .as_secs();
     let activate_at = requested_at.saturating_add(delay);
     if activate_at > now {
-        thread::sleep(Duration::from_secs(activate_at - now));
+        thread::sleep(Duration::from_secs(activate_at.saturating_sub(now)));
     }
 }
 

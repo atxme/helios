@@ -724,7 +724,9 @@ impl OpenedGatewayRenewal {
         let approval = approval.finish(now).map_err(internal)?;
 
         // Checked by `open_renewal`: one target, which is the gateway's.
-        let target = &campaign.targets[0];
+        let [target] = campaign.targets.as_slice() else {
+            return Err(GatewayRefusal::CampaignMismatch);
+        };
         let epoch = target
             .epoch
             .checked_add(1)
@@ -741,7 +743,9 @@ impl OpenedGatewayRenewal {
         } = keys;
         let transition = signing::sign_gateway_transition(
             &vault,
-            &openings[0],
+            openings
+                .first()
+                .ok_or_else(|| GatewayRefusal::Guidance("aucune clé validée pour signer".into()))?,
             &identity,
             &anchor_key,
             &GatewayTransitionDecision {
@@ -1045,7 +1049,9 @@ impl OpenedGatewayAbort {
         } = keys;
         let abort = signing::sign_gateway_abort(
             &vault,
-            &openings[0],
+            openings
+                .first()
+                .ok_or_else(|| GatewayRefusal::Guidance("aucune clé validée pour signer".into()))?,
             &identity,
             &anchor_key,
             &GatewayAbortDecision {
@@ -1281,7 +1287,9 @@ impl OpenedGatewayRollback {
         } = keys;
         signing::sign_service_rollback(
             &vault,
-            &openings[0],
+            openings
+                .first()
+                .ok_or_else(|| GatewayRefusal::Guidance("aucune clé validée pour signer".into()))?,
             &identity,
             &anchor_key,
             &ServiceRollbackDecision {

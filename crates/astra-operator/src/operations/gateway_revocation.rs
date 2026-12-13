@@ -205,6 +205,11 @@ impl OpenedGatewayRevocation {
         match &self.stage {
             Stage::Replacement(renewal) => renewal.manifest(),
             Stage::Revocation(round) => {
+                // Opened by `open_revocation`, which requires exactly one target.
+                #[expect(
+                    clippy::indexing_slicing,
+                    reason = "the Revocation stage is only built by open_revocation, which refuses any campaign whose targets are not exactly one"
+                )]
                 let target = &round.campaign.campaign.targets[0];
                 AstraManifest::Revocation(RevocationManifest {
                     trust_domain_id: round.identity.trust_domain_id,
@@ -768,7 +773,9 @@ fn sign_revocation_round(
     let approval = approval.finish(now).map_err(internal)?;
 
     // Checked by `open_revocation`: one target, which is the gateway's.
-    let target = &campaign.targets[0];
+    let [target] = campaign.targets.as_slice() else {
+        return Err(GatewayRefusal::CampaignMismatch);
+    };
     let decision = RevocationDecision {
         scope: RevocationScope::Gateway,
         identity_key: target.identity_key,
@@ -791,7 +798,9 @@ fn sign_revocation_round(
     } = keys;
     let revocation = sign_revocation(
         &vault,
-        &openings[0],
+        openings
+            .first()
+            .ok_or_else(|| GatewayRefusal::Guidance("aucune clé validée pour signer".into()))?,
         &identity,
         &anchor_key,
         &decision,

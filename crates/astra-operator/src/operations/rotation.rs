@@ -364,7 +364,7 @@ impl Schedule {
             RotationKind::CaPq => now,
             RotationKind::CaTls => {
                 let end = after(now, terms.validity_days)?;
-                if end <= not_after || end - now > MAX_CA_TLS_LIFETIME_SECS {
+                if end <= not_after || end.saturating_sub(now) > MAX_CA_TLS_LIFETIME_SECS {
                     bail!(
                         "la validité de la CA TLS doit couvrir la rotation, et rester sous dix ans"
                     );
@@ -465,7 +465,7 @@ pub fn open_with(
         &format!("https://{}", keys.vault.rp_id),
         now,
     )?;
-    let manifest = rotation_manifest(&domain, schedule.window, campaign);
+    let manifest = rotation_manifest(&domain, schedule.window, campaign)?;
     Ok(OpenedRotation {
         kind,
         keys,
@@ -475,6 +475,17 @@ pub fn open_with(
         manifest,
         approval,
     })
+}
+
+/// The two openings a rotation signs with, in the order they were validated.
+fn two_openings(openings: &[Opened]) -> Result<[&Opened; 2]> {
+    match openings {
+        [first, second] => Ok([first, second]),
+        _ => bail!(
+            "une rotation de CA exige {ANCHOR_ROTATION_CREDENTIALS} clés validées, {} ici",
+            openings.len()
+        ),
+    }
 }
 
 /// A rotation of either kind is proved by exactly two validated keys.
@@ -496,7 +507,7 @@ fn rotation_manifest(
     domain: &LocalDomain,
     window: TransitionWindow,
     campaign: &AstraRotationCampaign,
-) -> AstraManifest {
+) -> Result<AstraManifest> {
     let (affected_ca, current_epoch, outgoing_anchor_fingerprint) = match &domain.active_certificate
     {
         None => (
@@ -510,11 +521,14 @@ fn rotation_manifest(
             active.fingerprint(),
         ),
     };
-    AstraManifest::CaRotation(CaRotationManifest {
+    let next_epoch = current_epoch
+        .checked_add(1)
+        .context("époque de rotation hors bornes")?;
+    Ok(AstraManifest::CaRotation(CaRotationManifest {
         trust_domain_id: domain.identity.trust_domain_id,
         affected_ca,
         current_epoch,
-        next_epoch: current_epoch + 1,
+        next_epoch,
         activation_at: window.activation_at,
         not_after: window.not_after,
         outgoing_anchor_fingerprint,
@@ -523,7 +537,7 @@ fn rotation_manifest(
             campaign: Box::new(campaign.clone()),
             fingerprint: campaign.fingerprint(),
         }),
-    })
+    }))
 }
 
 /// A journal, or what will become one: a second rotation over it would name its
@@ -567,7 +581,10 @@ fn ensure_keys_may_approve(keys: &ValidatedKeys, registry: &CredentialRegistry) 
 /// A client TLS window Astra has already closed at `not_after` stays open in the
 /// vault until « Terminer », and only the vault says so.
 fn ensure_no_window_open(keys: &ValidatedKeys) -> Result<()> {
-    let opening = &keys.openings[0];
+    let opening = keys
+        .openings
+        .first()
+        .context("aucune clé validée pour lire la fenêtre TLS")?;
     let secrets = keys.vault.open(&opening.credential_id, &opening.secret)?;
     if secrets.retained_ca_tls.is_some() {
         return Err(OpenRefusal::CaTlsToFinish.into());
@@ -724,7 +741,7 @@ impl OpenedRotation {
             None => {
                 let rotated = signing::rotate_ca_pq(
                     &mut vault,
-                    &[&openings[0], &openings[1]],
+                    &two_openings(&openings)?,
                     &identity,
                     Some(&registry),
                     schedule.window,
@@ -741,7 +758,9 @@ impl OpenedRotation {
             Some(active) => {
                 let rotated = signing::rotate_ca_tls(
                     &mut vault,
-                    &openings[0],
+                    openings
+                        .first()
+                        .context("aucune clé validée pour la rotation de la CA TLS")?,
                     &identity,
                     &active,
                     schedule.window,
@@ -838,7 +857,7 @@ impl OpenedWithoutCampaign {
         } = domain;
         let rotated = signing::rotate_ca_pq(
             &mut vault,
-            &[&openings[0], &openings[1]],
+            &two_openings(&openings)?,
             &identity,
             registry.as_ref(),
             window,
@@ -906,7 +925,11 @@ pub fn open_without_campaign(
         trust_domain_id: domain.identity.trust_domain_id,
         affected_ca: AffectedCa::CaPq,
         current_epoch: domain.identity.ca_epoch,
-        next_epoch: domain.identity.ca_epoch + 1,
+        next_epoch: domain
+            .identity
+            .ca_epoch
+            .checked_add(1)
+            .context("époque de rotation hors bornes")?,
         activation_at: schedule.window.activation_at,
         not_after: schedule.window.not_after,
         outgoing_anchor_fingerprint: domain.current_ca.authority_fingerprint(),

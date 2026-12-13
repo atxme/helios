@@ -33,14 +33,17 @@ pub fn rotate_ca_pq(
     now_unix: u64,
 ) -> Result<RotatedAnchor> {
     refuse_while_outgoing_ca_pq_is_kept(vault)?;
-    if openings.len() != ANCHOR_ROTATION_CREDENTIALS {
-        return Err(GestureError::Anchors(format!(
-            "une rotation d'ancre exige {ANCHOR_ROTATION_CREDENTIALS} confirmations, {} \
-             fournie(s)",
-            openings.len()
-        )));
-    }
-    if openings[0].credential_id == openings[1].credential_id {
+    let (first, second) = match openings {
+        [first, second] => (*first, *second),
+        _ => {
+            return Err(GestureError::Anchors(format!(
+                "une rotation d'ancre exige {ANCHOR_ROTATION_CREDENTIALS} confirmations, {} \
+                 fournie(s)",
+                openings.len()
+            )))
+        }
+    };
+    if first.credential_id == second.credential_id {
         return Err(GestureError::Anchors(
             "les deux confirmations viennent de la même clé : elles doivent venir de deux objets \
              distincts"
@@ -73,7 +76,7 @@ pub fn rotate_ca_pq(
     let (next_private_key, next_public_key) = generate_ml_dsa_87_keypair()?;
     let current_public_key = MlDsa87PublicKey::parse(vault.ca_pq_public_key.trim())?;
     let outgoing_not_after = window.not_after;
-    let transition = with_anchors(vault, openings[0], |secrets| {
+    let transition = with_anchors(vault, first, |secrets| {
         let current_private_key = decode(&secrets.ca_pq_private_key, "clé privée CA-PQ")?;
         let transition = CaTransition {
             format_version: CERTIFICATE_FORMAT_VERSION,
@@ -120,11 +123,7 @@ pub fn rotate_ca_pq(
     })?;
     let (transition, next_secrets) = transition;
 
-    vault.replace_anchors(
-        &openings[0].credential_id,
-        &openings[0].secret,
-        &next_secrets,
-    )?;
+    vault.replace_anchors(&first.credential_id, &first.secret, &next_secrets)?;
 
     let rotated_identity = DomainIdentity {
         ca_epoch: next_ca_epoch,
@@ -132,7 +131,7 @@ pub fn rotate_ca_pq(
     };
     let bindings = sign_credential_bindings_from_verified_previous(
         vault,
-        openings[0],
+        first,
         &rotated_identity,
         previous,
         &[],

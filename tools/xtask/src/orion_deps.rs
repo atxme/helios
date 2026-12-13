@@ -103,8 +103,11 @@ fn download_bounded(url: &str, destination: &Path, maximum: u64) -> Result<()> {
 
     let mut file =
         File::create(destination).with_context(|| format!("creating {}", destination.display()))?;
-    let copied = std::io::copy(&mut response.by_ref().take(maximum + 1), &mut file)
-        .with_context(|| format!("writing {}", destination.display()))?;
+    let copied = std::io::copy(
+        &mut response.by_ref().take(maximum.saturating_add(1)),
+        &mut file,
+    )
+    .with_context(|| format!("writing {}", destination.display()))?;
     file.flush()
         .with_context(|| format!("finalizing {}", destination.display()))?;
     if copied > maximum {
@@ -156,12 +159,7 @@ fn extract_wireguard_files(archive: &Path, destination: &Path) -> Result<()> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    let mut output = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        write!(&mut output, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    output
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]

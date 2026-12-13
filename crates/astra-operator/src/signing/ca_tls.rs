@@ -17,7 +17,7 @@ pub fn issue_ca_tls(
     not_before: u64,
     not_after: u64,
 ) -> Result<DerCertificate> {
-    if not_after <= not_before || not_after - not_before > MAX_CA_TLS_LIFETIME_SECS {
+    if not_after <= not_before || not_after.saturating_sub(not_before) > MAX_CA_TLS_LIFETIME_SECS {
         return Err(GestureError::Anchors(format!(
             "période de validité hors bornes : au plus {MAX_CA_TLS_LIFETIME_SECS} secondes"
         )));
@@ -98,7 +98,8 @@ pub fn rotate_ca_tls(
     validity: (u64, u64),
 ) -> Result<RotatedClientTlsCa> {
     refuse_while_outgoing_ca_pq_is_kept(vault)?;
-    if validity.1 <= validity.0 || validity.1 - validity.0 > MAX_CA_TLS_LIFETIME_SECS {
+    if validity.1 <= validity.0 || validity.1.saturating_sub(validity.0) > MAX_CA_TLS_LIFETIME_SECS
+    {
         return Err(GestureError::Anchors(format!(
             "période de validité hors bornes : au plus {MAX_CA_TLS_LIFETIME_SECS} secondes"
         )));

@@ -419,7 +419,9 @@ impl OpenedRevocation {
 
         let campaign = request.campaign.as_ref();
         // Checked by `open`: one target, which is the peer's.
-        let target = &campaign.targets[0];
+        let [target] = campaign.targets.as_slice() else {
+            return Err(RevocationRefusal::CampaignMismatch.into());
+        };
         let ValidatedKeys {
             vault, openings, ..
         } = keys;
@@ -439,7 +441,9 @@ impl OpenedRevocation {
         };
         let revocation = sign_revocation(
             &vault,
-            &openings[0],
+            openings
+                .first()
+                .context("aucune clé validée pour signer la révocation")?,
             &identity,
             &anchor_key,
             &decision,

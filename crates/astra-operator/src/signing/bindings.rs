@@ -136,7 +136,10 @@ fn state_of(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each input the ceremony signs is its own named argument: a bundling struct would only move the same list into one literal per call site"
+)]
 fn sign_binding(
     identity: &DomainIdentity,
     credential_id: Vec<u8>,

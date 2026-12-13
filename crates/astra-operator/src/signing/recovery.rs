@@ -40,7 +40,10 @@ pub struct RecoveryAuthorization {
 ///
 /// The secret is held, unused, until the assertion has verified under the
 /// credential's `CA-PQ`-signed row; a failed verification drops it unread.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each input the ceremony signs is its own named argument: a bundling struct would only move the same list into one literal per call site"
+)]
 pub fn recover_expired_identity(
     vault: &AuthorityVault,
     key: &dyn Authenticator,
@@ -237,7 +240,6 @@ pub fn recover_expired_identity(
 /// first — every field, not only the identifier — because a receipt naming the
 /// right stage while describing another generation would otherwise be a valid
 /// signature over the wrong fact.
-#[allow(clippy::too_many_arguments)]
 pub fn grant_recovered_identity(
     vault: &AuthorityVault,
     opening: &crate::authenticator::Opened,
