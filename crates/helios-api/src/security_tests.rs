@@ -1361,8 +1361,10 @@ async fn the_local_socket_admits_by_kernel_credentials_only() {
 
     let dir = std::env::temp_dir().join(format!("helios-local-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    // SAFETY: plain getters of the calling process's credentials.
-    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+    // SAFETY: getuid takes no arguments, has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    // SAFETY: getgid takes no arguments, has no preconditions and cannot fail.
+    let gid = unsafe { libc::getgid() };
 
     let admitted = dir.join("admitted.sock");
     let (state, _commands) = state_real();

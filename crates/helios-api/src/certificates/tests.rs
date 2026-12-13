@@ -24,7 +24,10 @@ fn an_unknown_field_is_named_and_a_malformed_body_is_not() {
     #[derive(Debug, serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Known {
-        #[allow(dead_code)]
+        #[expect(
+            dead_code,
+            reason = "the field only has to exist for the body to deserialize; the test checks the error, never the value"
+        )]
         protocol_version: u16,
     }
 

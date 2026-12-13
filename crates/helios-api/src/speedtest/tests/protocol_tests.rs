@@ -144,8 +144,7 @@ fn tcp_refuses_starts_that_do_not_match_the_accepted_hello() {
 
 #[test]
 fn udp_parser_refuses_truncated_bad_magic_and_wrong_version() {
-    let mut frame = vec![0; SPEEDTEST_UDP_HEADER_BYTES];
-    UdpFrame {
+    let frame = UdpFrame {
         kind: UDP_KIND_HELLO,
         mode: SPEEDTEST_MODE_UPLOAD,
         session: 7,
@@ -154,15 +153,68 @@ fn udp_parser_refuses_truncated_bad_magic_and_wrong_version() {
         rate: encode_rate(12.5),
         payload: &[],
     }
-    .write_header(&mut frame);
+    .header();
     assert_eq!(parse_udp_frame(&frame).unwrap().rate, 125);
     assert!(parse_udp_frame(&frame[..SPEEDTEST_UDP_HEADER_BYTES - 1]).is_none());
-    let mut bad = frame.clone();
+    let mut bad = frame;
     bad[0] ^= 1;
     assert!(parse_udp_frame(&bad).is_none());
     bad = frame;
     bad[8] = SPEEDTEST_PROTOCOL_VERSION.wrapping_add(1);
     assert!(parse_udp_frame(&bad).is_none());
+}
+
+#[test]
+fn udp_parser_rejects_every_datagram_outside_the_header_to_datagram_range() {
+    let header = UdpFrame {
+        kind: UDP_KIND_DATA,
+        mode: SPEEDTEST_MODE_DOWNLOAD,
+        session: 9,
+        sequence: 3,
+        duration: 1,
+        rate: 0,
+        payload: &[],
+    }
+    .header();
+    for length in [0, 1, SPEEDTEST_UDP_HEADER_BYTES - 1] {
+        let mut short = vec![0; length];
+        let copied = length.min(header.len());
+        short[..copied].copy_from_slice(&header[..copied]);
+        assert!(parse_udp_frame(&short).is_none(), "length {length}");
+    }
+    let mut oversized = vec![0; SPEEDTEST_UDP_DATAGRAM_BYTES + 1];
+    oversized[..SPEEDTEST_UDP_HEADER_BYTES].copy_from_slice(&header);
+    assert!(parse_udp_frame(&oversized).is_none());
+    let exact = parse_udp_frame(&header).expect("a bare header is a valid frame");
+    assert_eq!(
+        (exact.kind, exact.session, exact.sequence),
+        (UDP_KIND_DATA, 9, 3)
+    );
+    assert!(exact.payload.is_empty());
+}
+
+#[test]
+fn control_frame_that_does_not_fit_its_buffer_is_an_error_not_a_panic() {
+    let payload = [7u8; 16];
+    let frame = UdpFrame {
+        kind: UDP_KIND_SUMMARY,
+        mode: SPEEDTEST_MODE_UPLOAD,
+        session: 4,
+        sequence: 0,
+        duration: 0,
+        rate: 0,
+        payload: &payload,
+    };
+    let mut short = [0; SPEEDTEST_UDP_HEADER_BYTES + 15];
+    assert!(frame.encode(&mut short).is_err());
+    let mut exact = [0; SPEEDTEST_UDP_HEADER_BYTES + 16];
+    let encoded = frame
+        .encode(&mut exact)
+        .expect("a buffer of the frame's size");
+    assert_eq!(
+        parse_udp_frame(encoded).expect("round trip").payload,
+        &payload
+    );
 }
 
 struct UdpServer {
@@ -213,7 +265,9 @@ fn udp_send(
         rate: 0,
         payload,
     };
-    socket.send_to(frame.encode(&mut packet), address).unwrap();
+    socket
+        .send_to(frame.encode(&mut packet).unwrap(), address)
+        .unwrap();
 }
 fn udp_receive(socket: &UdpSocket) -> Vec<u8> {
     let mut packet = vec![0; SPEEDTEST_UDP_DATAGRAM_BYTES + 64];
@@ -424,8 +478,7 @@ async fn udp_download_reports_the_data_it_sent() {
     client
         .set_read_timeout(Some(Duration::from_secs(3)))
         .unwrap();
-    let mut hello = [0; SPEEDTEST_UDP_HEADER_BYTES];
-    UdpFrame {
+    let hello = UdpFrame {
         kind: UDP_KIND_HELLO,
         mode: SPEEDTEST_MODE_DOWNLOAD,
         session: 18,
@@ -434,7 +487,7 @@ async fn udp_download_reports_the_data_it_sent() {
         rate: encode_rate(1.0),
         payload: &[],
     }
-    .write_header(&mut hello);
+    .header();
     client.send_to(&hello, server.address).unwrap();
     assert_eq!(
         parse_udp_frame(&udp_receive(&client)).unwrap().kind,
@@ -554,8 +607,7 @@ async fn raw_listeners_accept_loopback_only_in_development_mode() {
         drop(tcp);
 
         let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let mut ping = [0; SPEEDTEST_UDP_HEADER_BYTES];
-        UdpFrame {
+        let ping = UdpFrame {
             kind: UDP_KIND_PING,
             mode: 0,
             session: 53,
@@ -564,7 +616,7 @@ async fn raw_listeners_accept_loopback_only_in_development_mode() {
             rate: 0,
             payload: &[],
         }
-        .write_header(&mut ping);
+        .header();
         udp.send_to(&ping, address).await.unwrap();
         let mut buffer = [0; SPEEDTEST_UDP_DATAGRAM_BYTES];
         let result = time::timeout(Duration::from_millis(400), udp.recv_from(&mut buffer)).await;

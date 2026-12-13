@@ -55,6 +55,10 @@ impl ThroughputHistory {
     /// Adds bytes observed at `now_unix`. When the minute changes, the
     /// previous minute is closed and becomes servable.
     pub fn record(&mut self, rx_bytes: u64, tx_bytes: u64, now_unix: u64) {
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "the remainder of now_unix is at most now_unix, so the subtraction cannot underflow"
+        )]
         let minute_unix = now_unix - now_unix % MINUTE_SECONDS;
         if let Some(current) = self.current.as_mut() {
             // A clock stepped backwards is folded into the minute in progress

@@ -149,7 +149,12 @@ async fn run_tcp_server(
                         tracing::debug!(source = %peer, %error, "raw speedtest TCP session ended");
                     }
                 });
-                workers.sockets.insert(task.id(), (close, TokioInstant::now() + TCP_SESSION_LIFETIME));
+                #[expect(
+                    clippy::arithmetic_side_effects,
+                    reason = "TCP_SESSION_LIFETIME is a fixed few-minute constant; the tokio instant plus it stays in range"
+                )]
+                let until = TokioInstant::now() + TCP_SESSION_LIFETIME;
+                workers.sockets.insert(task.id(), (close, until));
             }
         }
     }
@@ -200,6 +205,11 @@ fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
     );
 
     let started = Instant::now();
+    // `duration` was validated above (at most SPEEDTEST_MAX_DURATION_SECS).
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "duration is at most 30 s (validate_duration above); the deadline stays inside the Instant range"
+    )]
     let deadline = started + Duration::from_secs(u64::from(duration));
     match mode {
         aether::speedtest::SPEEDTEST_MODE_DOWNLOAD => {
@@ -242,7 +252,7 @@ fn handle_tcp_session(mut stream: TcpStream) -> anyhow::Result<()> {
                 .copy_from_slice(&meter.finish().encode());
             stream.write_all(&summary)?;
         }
-        _ => unreachable!("validate_mode checked the TCP mode"),
+        _ => anyhow::bail!("unsupported speedtest direction"),
     }
     Ok(())
 }
@@ -309,9 +319,14 @@ pub const DEFAULT_TRANSFER_BYTES: usize = 8 * 1024 * 1024;
 // multi-gigabit links; socket backpressure still slices them for the network.
 const STREAM_CHUNK_BYTES: usize = 1024 * 1024;
 
+const _: () = assert!(STREAM_CHUNK_BYTES <= protocol::SPEEDTEST_TCP_BUFFER_BYTES);
 /// One deterministic non-repeating chunk, generated once for the process.
 /// WireGuard itself does not compress, but a realistic payload also prevents a
 /// future HTTP middleware from making the benchmark accidentally optimistic.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "tcp_payload() holds SPEEDTEST_TCP_BUFFER_BYTES bytes, and the const assert above keeps STREAM_CHUNK_BYTES within that"
+)]
 static DOWNLOAD_CHUNK: std::sync::LazyLock<Bytes> =
     std::sync::LazyLock::new(|| Bytes::from_static(&protocol::tcp_payload()[..STREAM_CHUNK_BYTES]));
 
@@ -352,9 +367,14 @@ pub async fn download(
                 return None;
             }
             let emitted = remaining.min(chunk.len());
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "emitted is the minimum of remaining and a chunk length, so it is at most remaining"
+            )]
+            let left = remaining - emitted;
             Some((
                 Ok::<Bytes, Infallible>(chunk.slice(..emitted)),
-                (remaining - emitted, chunk),
+                (left, chunk),
             ))
         },
     );
@@ -363,10 +383,15 @@ pub async fn download(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/octet-stream"),
     );
-    response.headers_mut().insert(
-        header::CONTENT_LENGTH,
-        HeaderValue::from_str(&bytes.to_string()).expect("decimal content length is valid"),
-    );
+    let length = u64::try_from(bytes).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("taille du speedtest invalide : {error}"),
+        )
+    })?;
+    response
+        .headers_mut()
+        .insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-transform"),

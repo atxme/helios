@@ -56,7 +56,15 @@ pub(super) async fn run_udp_server(
                         || (cfg!(windows) && error.raw_os_error() == Some(10040)) => continue,
                     Err(error) => return Err(error.into()),
                 };
-                let Some(frame) = parse_udp_frame(&buffer[..length]) else {
+                // recv_from reports at most the buffer's length: anything else
+                // is a broken socket contract, not a datagram to skip.
+                let Some(datagram) = buffer.get(..length) else {
+                    return Err(anyhow::anyhow!(
+                        "UDP receive reported {length} bytes into a {}-byte buffer",
+                        buffer.len()
+                    ));
+                };
+                let Some(frame) = parse_udp_frame(datagram) else {
                     continue;
                 };
                 let key = (address, frame.session);
@@ -129,8 +137,12 @@ impl Session {
             if upload.sent.is_none_or(|sent| frame.sequence < sent)
                 && upload.sequences.insert(frame.sequence)
             {
-                upload.summary.packets += 1;
-                upload.summary.bytes += frame.payload.len() as u64;
+                // Statistics: saturate rather than wrap; 2^64 datagrams cannot arrive.
+                upload.summary.packets = upload.summary.packets.saturating_add(1);
+                upload.summary.bytes = upload
+                    .summary
+                    .bytes
+                    .saturating_add(frame.payload.len() as u64);
             }
         }
     }
@@ -176,11 +188,16 @@ async fn handle_control(
         {
             return;
         }
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "HELLO_LIFETIME is 3 s; a monotonic instant plus 3 s stays inside the Instant range"
+        )]
+        let deadline = now + HELLO_LIFETIME;
         let session = sessions.entry(key).or_insert(Session {
             mode: frame.mode,
             duration: frame.duration,
             rate: frame.rate,
-            deadline: now + HELLO_LIFETIME,
+            deadline,
             phase: SessionPhase::Ready,
         });
         if matches!(session.phase, SessionPhase::Ready)
@@ -216,12 +233,24 @@ async fn handle_control(
                 sessions.remove(&key);
                 return;
             }
+            // The duration was validated at HELLO (at most 30 s), so these
+            // sums stay a few tens of seconds past `now`.
             let duration = Duration::from_secs(u64::from(session.duration));
             if session.mode == SPEEDTEST_MODE_UPLOAD {
-                session.deadline = now + duration + UDP_DRAIN;
+                #[expect(
+                    clippy::arithmetic_side_effects,
+                    reason = "duration is at most 30 s (validated at HELLO) plus 100 ms; stays inside the Instant range"
+                )]
+                let deadline = now + duration + UDP_DRAIN;
+                session.deadline = deadline;
                 session.phase = SessionPhase::Upload(Box::default());
             } else if downloads.len() < MAX_SESSIONS {
-                session.deadline = now + duration + SUMMARY_LIFETIME;
+                #[expect(
+                    clippy::arithmetic_side_effects,
+                    reason = "duration is at most 30 s (validated at HELLO) plus 2 s; stays inside the Instant range"
+                )]
+                let deadline = now + duration + SUMMARY_LIFETIME;
+                session.deadline = deadline;
                 session.phase = SessionPhase::Download;
                 let socket = Arc::clone(socket);
                 let seconds = session.duration;
@@ -239,7 +268,12 @@ async fn handle_control(
                     .is_none_or(|highest| highest < frame.sequence) =>
         {
             upload.sent = Some(frame.sequence);
-            session.deadline = session.deadline.min(now + UDP_DRAIN);
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "100 ms past a monotonic instant stays inside the Instant range"
+            )]
+            let drain_end = now + UDP_DRAIN;
+            session.deadline = session.deadline.min(drain_end);
         }
         (
             UDP_KIND_FINISH,
@@ -268,7 +302,12 @@ async fn expire_sessions(socket: &UdpSocket, sessions: &mut Sessions) {
                 summary,
                 last_reply: now,
             };
-            session.deadline = now + SUMMARY_LIFETIME;
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "SUMMARY_LIFETIME is 2 s; a monotonic instant plus 2 s stays inside the Instant range"
+            )]
+            let deadline = now + SUMMARY_LIFETIME;
+            session.deadline = deadline;
             summaries.push((*key, summary));
             return true;
         }
@@ -289,10 +328,15 @@ async fn send_download(
     let mut packet = [0; SPEEDTEST_UDP_DATAGRAM_BYTES];
     fill_payload(&mut packet[SPEEDTEST_UDP_HEADER_BYTES..]);
     let started = std::time::Instant::now();
+    // `duration` was validated at HELLO (at most 30 s).
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "duration is at most 30 s (validated at HELLO); the deadline stays inside the Instant range"
+    )]
     let deadline = started + Duration::from_secs(u64::from(duration));
     let pacer = Pacer::new(decode_rate(rate), packet.len(), started);
     let mut sequence = 0u64;
-    UdpFrame {
+    let header = UdpFrame {
         kind: UDP_KIND_DATA,
         mode: SPEEDTEST_MODE_DOWNLOAD,
         session,
@@ -301,12 +345,15 @@ async fn send_download(
         rate,
         payload: &[],
     }
-    .write_header(&mut packet);
+    .header();
+    packet[..SPEEDTEST_UDP_HEADER_BYTES].copy_from_slice(&header);
     let transfer = async {
         while std::time::Instant::now() < deadline {
             packet[20..28].copy_from_slice(&sequence.to_be_bytes());
             socket.send_to(&packet, address).await?;
-            sequence += 1;
+            sequence = sequence.checked_add(1).ok_or_else(|| {
+                std::io::Error::other("raw speedtest UDP download sequence exhausted")
+            })?;
             if let Some(delay) = pacer.delay_after_sending(sequence, deadline) {
                 time::sleep(delay).await;
             }
@@ -321,7 +368,12 @@ async fn send_download(
     }
     let mut payload = [0; 16];
     payload[..8].copy_from_slice(&sequence.to_be_bytes());
-    payload[8..].copy_from_slice(&(sequence * SPEEDTEST_UDP_PAYLOAD_BYTES as u64).to_be_bytes());
+    // A byte count reported to the client: saturate, as for any statistic.
+    payload[8..].copy_from_slice(
+        &sequence
+            .saturating_mul(SPEEDTEST_UDP_PAYLOAD_BYTES as u64)
+            .to_be_bytes(),
+    );
     let end = UdpFrame {
         kind: UDP_KIND_END,
         mode: SPEEDTEST_MODE_DOWNLOAD,
@@ -360,8 +412,14 @@ async fn send_summary(socket: &UdpSocket, (address, session): SessionKey, summar
 }
 
 async fn send_control(socket: &UdpSocket, address: SocketAddr, frame: UdpFrame<'_>) {
-    let mut packet = [0; SPEEDTEST_UDP_HEADER_BYTES + 16];
-    let packet = frame.encode(&mut packet);
+    let mut buffer = [0; SPEEDTEST_UDP_HEADER_BYTES + 16];
+    let packet = match frame.encode(&mut buffer) {
+        Ok(packet) => packet,
+        Err(error) => {
+            tracing::warn!(%error, "raw speedtest UDP control frame not sent");
+            return;
+        }
+    };
     // Control traffic is expendable on UDP. A congested socket must not stall
     // reception, session expiry or shutdown for long.
     let _ = time::timeout(UDP_DRAIN, socket.send_to(packet, address)).await;
@@ -379,40 +437,62 @@ pub(super) struct UdpFrame<'a> {
 }
 
 impl UdpFrame<'_> {
-    pub(super) fn write_header(self, packet: &mut [u8]) {
-        packet[..8].copy_from_slice(&SPEEDTEST_MAGIC);
-        packet[8] = SPEEDTEST_PROTOCOL_VERSION;
-        packet[9] = self.kind;
-        packet[10] = self.mode;
-        packet[11] = 0;
-        packet[12..20].copy_from_slice(&self.session.to_be_bytes());
-        packet[20..28].copy_from_slice(&self.sequence.to_be_bytes());
-        packet[28..30].copy_from_slice(&self.duration.to_be_bytes());
-        packet[30..32].copy_from_slice(&self.rate.to_be_bytes());
+    /// The fixed header in wire order. Its fields add up to exactly
+    /// `SPEEDTEST_UDP_HEADER_BYTES` (8 + 1 + 1 + 1 + 1 + 8 + 8 + 2 + 2).
+    pub(super) fn header(self) -> [u8; SPEEDTEST_UDP_HEADER_BYTES] {
+        let fields: [&[u8]; 9] = [
+            &SPEEDTEST_MAGIC,
+            &[SPEEDTEST_PROTOCOL_VERSION],
+            &[self.kind],
+            &[self.mode],
+            &[0],
+            &self.session.to_be_bytes(),
+            &self.sequence.to_be_bytes(),
+            &self.duration.to_be_bytes(),
+            &self.rate.to_be_bytes(),
+        ];
+        let mut header = [0; SPEEDTEST_UDP_HEADER_BYTES];
+        for (byte, source) in header.iter_mut().zip(fields.into_iter().flatten()) {
+            *byte = *source;
+        }
+        header
     }
 
-    pub(super) fn encode(self, packet: &mut [u8]) -> &[u8] {
-        let packet = &mut packet[..SPEEDTEST_UDP_HEADER_BYTES + self.payload.len()];
-        self.write_header(packet);
-        packet[SPEEDTEST_UDP_HEADER_BYTES..].copy_from_slice(self.payload);
-        packet
+    pub(super) fn encode(self, packet: &mut [u8]) -> std::io::Result<&[u8]> {
+        let too_small = || {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "UDP control frame does not fit its packet buffer",
+            )
+        };
+        let length = SPEEDTEST_UDP_HEADER_BYTES
+            .checked_add(self.payload.len())
+            .ok_or_else(too_small)?;
+        let frame = packet.get_mut(..length).ok_or_else(too_small)?;
+        let (header, payload) = frame
+            .split_at_mut_checked(SPEEDTEST_UDP_HEADER_BYTES)
+            .ok_or_else(too_small)?;
+        header.copy_from_slice(&self.header());
+        payload.copy_from_slice(self.payload);
+        Ok(frame)
     }
 }
 
 pub(super) fn parse_udp_frame(packet: &[u8]) -> Option<UdpFrame<'_>> {
-    if !(SPEEDTEST_UDP_HEADER_BYTES..=SPEEDTEST_UDP_DATAGRAM_BYTES).contains(&packet.len())
-        || packet[..8] != SPEEDTEST_MAGIC
-        || packet[8] != SPEEDTEST_PROTOCOL_VERSION
-    {
+    if !(SPEEDTEST_UDP_HEADER_BYTES..=SPEEDTEST_UDP_DATAGRAM_BYTES).contains(&packet.len()) {
+        return None;
+    }
+    let (header, payload) = packet.split_first_chunk::<SPEEDTEST_UDP_HEADER_BYTES>()?;
+    if header[..8] != SPEEDTEST_MAGIC || header[8] != SPEEDTEST_PROTOCOL_VERSION {
         return None;
     }
     Some(UdpFrame {
-        kind: packet[9],
-        mode: packet[10],
-        session: u64::from_be_bytes(packet[12..20].try_into().ok()?),
-        sequence: u64::from_be_bytes(packet[20..28].try_into().ok()?),
-        duration: u16::from_be_bytes(packet[28..30].try_into().ok()?),
-        rate: u16::from_be_bytes(packet[30..32].try_into().ok()?),
-        payload: &packet[SPEEDTEST_UDP_HEADER_BYTES..],
+        kind: header[9],
+        mode: header[10],
+        session: u64::from_be_bytes(header[12..20].try_into().ok()?),
+        sequence: u64::from_be_bytes(header[20..28].try_into().ok()?),
+        duration: u16::from_be_bytes(header[28..30].try_into().ok()?),
+        rate: u16::from_be_bytes(header[30..32].try_into().ok()?),
+        payload,
     })
 }

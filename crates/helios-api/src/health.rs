@@ -59,11 +59,12 @@ pub struct HealthResponse {
     pub tpm: Option<TpmSummary>,
 }
 
-/// Seconds since boot, from the first field of `/proc/uptime`.
+/// Whole seconds since boot: the integer part of the first field of
+/// `/proc/uptime`, which the kernel always prints with a decimal fraction.
 fn read_uptime() -> Option<u64> {
     let raw = fs::read_to_string("/proc/uptime").ok()?;
-    let seconds: f64 = raw.split_whitespace().next()?.parse().ok()?;
-    Some(seconds as u64)
+    let whole = raw.split_whitespace().next()?.split('.').next()?;
+    whole.parse().ok()
 }
 
 fn read_load() -> Option<[f32; 3]> {
@@ -92,7 +93,8 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
             .nth(1)?
             .parse::<u64>()
             .ok()
-            .map(|kib| kib * 1024)
+            // An unrepresentable size reads as unavailable, like any other unparsable field.
+            .and_then(|kib| kib.checked_mul(1024))
     };
     (field("MemTotal:"), field("MemAvailable:"))
 }
