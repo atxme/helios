@@ -6,10 +6,11 @@ audit externe.
 ## Contrôles automatisés
 
 - RustSec via `cargo audit` ; toute vulnérabilité fait échouer la CI ;
-- politique des dépendances via `cargo deny check` (`deny.toml`, campagne
-  locale `scripts/regression.sh`) : crates retirées (yanked), dépendances
-  directes non maintenues ou unsound, licences hors liste, sources autres que
-  crates.io et versions joker (`*`) font échouer la campagne ;
+- politique des dépendances via `cargo deny check` (`deny.toml`, workspace
+  principal et `fuzz/`, en CI et dans `scripts/regression.sh`) : crates
+  retirées (yanked), dépendances directes non maintenues ou unsound, licences
+  hors liste, sources autres que crates.io et versions joker (`*`) font
+  échouer la campagne ;
 - `npm audit --audit-level=moderate` sur les deux interfaces ;
 - Clippy/tests avec toutes les features ;
 - tests adversariaux de signature, TPM, API, CSP, IPC, secrets et fail-closed ;

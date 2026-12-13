@@ -67,6 +67,8 @@ def plan(metadata, paths, full=False):
         "audit": full or any(
             path in {
                 "Cargo.lock",
+                "fuzz/Cargo.lock",
+                "deny.toml",
                 "web/package-lock.json",
                 "apps/orion/package-lock.json",
                 "fuzz/frontend/package-lock.json",

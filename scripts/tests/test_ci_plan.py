@@ -96,6 +96,13 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(result["web"], path.startswith("web/"))
                 self.assertFalse(result["orion_ui"])
 
+    def test_dependency_policy_change_starts_audit(self):
+        for path in ["deny.toml", "fuzz/Cargo.lock"]:
+            with self.subTest(path=path):
+                result = self.select(path)
+                self.assertTrue(result["audit"])
+                self.assertFalse(result["windows"])
+
     def test_vendor_changes_cover_rust(self):
         self.assertIn("-p heliosd", self.select("vendor/rustables/src/lib.rs")["linux"])
 
