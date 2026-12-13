@@ -433,7 +433,9 @@ pub fn render_peers(ui: &Ui, status: &Status) -> String {
         .iter()
         .map(|peer| peer.minimum_key_negotiation_mode.as_deref())
         .collect();
-    let uniform = modes.windows(2).all(|pair| pair[0] == pair[1]);
+    let uniform = modes
+        .windows(2)
+        .all(|pair| matches!(pair, [a, b] if a == b));
     let mut out = ui.title(
         "Peers",
         &format!("{total} admitted · {admins} admin · {online} online"),
@@ -925,7 +927,9 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     for word in text.split(' ').filter(|word| !word.is_empty()) {
         let current = lines.last().map_or(0, |line| line.chars().count());
         let length = word.chars().count();
-        if current > 0 && current + 1 + length <= width {
+        // Display width: saturation only matters for absurd widths, and then the
+        // word simply does not fit on the current line.
+        if current > 0 && current.saturating_add(1).saturating_add(length) <= width {
             if let Some(line) = lines.last_mut() {
                 line.push(' ');
                 line.push_str(word);

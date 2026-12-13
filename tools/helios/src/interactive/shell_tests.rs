@@ -67,8 +67,13 @@ fn open_terminal() -> (File, File) {
         "open pseudo-terminal: {}",
         io::Error::last_os_error()
     );
-    // SAFETY: openpty returned two independently owned open descriptors.
-    let terminals = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    // SAFETY: openpty returned `master` as an open descriptor that no other
+    // owner holds; the File takes ownership and closes it on drop.
+    let master_file = unsafe { File::from_raw_fd(master) };
+    // SAFETY: openpty returned `slave` as an open descriptor that no other
+    // owner holds; the File takes ownership and closes it on drop.
+    let slave_file = unsafe { File::from_raw_fd(slave) };
+    let terminals = (master_file, slave_file);
     for terminal in [&terminals.0, &terminals.1] {
         // SAFETY: the descriptor belongs to this File and remains open.
         let result = unsafe { libc::fcntl(terminal.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
@@ -127,8 +132,9 @@ impl Session {
                 events: libc::POLLIN,
                 revents: 0,
             };
-            // SAFETY: poll receives one initialized pollfd for the open master.
             let timeout_ms = i32::try_from(left.as_millis()).expect("bounded polling deadline");
+            // SAFETY: poll receives a pointer to one initialized pollfd (`ready`)
+            // and the count 1, and the descriptor it names is the open master.
             let polled = unsafe { libc::poll(&mut ready, 1, timeout_ms) };
             if polled < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                 continue;

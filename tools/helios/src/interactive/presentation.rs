@@ -55,12 +55,18 @@ impl Appearance {
 
     pub fn welcome(self, base: &str, width: usize) -> String {
         let width = width.saturating_sub(1).min(88);
+        // Layout arithmetic in this banner saturates: `width >= 40` keeps every
+        // subtraction positive, so saturation only ever affects a text cut.
         if width >= 40 {
             let title = format!(" Helios v{} ", env!("CARGO_PKG_VERSION"));
-            let top = format!("╭─{title}{}╮", "─".repeat(width - title.len() - 3));
+            let top = format!(
+                "╭─{title}{}╮",
+                "─".repeat(width.saturating_sub(title.len()).saturating_sub(3))
+            );
             let row = |text: &str, style| {
-                let text = fit(text, width - 6);
-                let padding = " ".repeat(width - 6 - text.chars().count());
+                let text = fit(text, width.saturating_sub(6));
+                let padding =
+                    " ".repeat(width.saturating_sub(6).saturating_sub(text.chars().count()));
                 format!(
                     "{}  {}{padding}  {}",
                     self.paint("│", MUTED),
@@ -77,7 +83,7 @@ impl Appearance {
                 row("", MUTED),
                 row("Type / to browse commands · /help for usage", MUTED),
                 row("OS updates: local · Firmware: explicit SSH target", MUTED),
-                self.paint(&format!("╰{}╯", "─".repeat(width - 2)), MUTED),
+                self.paint(&format!("╰{}╯", "─".repeat(width.saturating_sub(2))), MUTED),
                 String::new(),
             ]
             .join("\n");
@@ -109,7 +115,12 @@ impl Appearance {
             return line.to_owned();
         }
         let end = line.find(char::is_whitespace).unwrap_or(line.len());
-        format!("{}{}", self.prompt(&line[..end]), &line[end..])
+        // `end` comes from `find`, so it is a character boundary; the fallback
+        // only keeps the line unstyled, which is what the text would be anyway.
+        let Some((head, tail)) = line.split_at_checked(end) else {
+            return line.to_owned();
+        };
+        format!("{}{tail}", self.prompt(head))
     }
 
     pub fn divider(self, width: usize) -> String {
@@ -225,13 +236,19 @@ pub(super) fn hint_text(
         if count == 0 {
             lines.push(fit("  No matching command. /help lists usage.", width));
         } else {
-            let selected = selected.min(count - 1);
+            // `count >= 1` here, and `visible >= 1` by the clamp below.
+            let selected = selected.min(count.saturating_sub(1));
             let visible = height.saturating_sub(9).clamp(1, 8).min(count);
-            let start = selected.saturating_sub(visible - 1);
+            let start = selected.saturating_sub(visible.saturating_sub(1));
             let label_width = matches
                 .entries
                 .iter()
-                .map(|entry| entry.name.len() + usize::from(matches.start == 0))
+                .map(|entry| {
+                    entry
+                        .name
+                        .len()
+                        .saturating_add(usize::from(matches.start == 0))
+                })
                 .max()
                 .unwrap_or(0)
                 .min(width / 2);
@@ -253,8 +270,8 @@ pub(super) fn hint_text(
                 lines.push(fit(
                     &format!(
                         "  {}–{} of {count} commands",
-                        start + 1,
-                        (start + visible).min(count)
+                        start.saturating_add(1),
+                        start.saturating_add(visible).min(count)
                     ),
                     width,
                 ));
@@ -304,8 +321,16 @@ pub(super) fn submitted_rows(line: &str, width: usize, hint: Option<&str>) -> Op
     if width == 0 || !line.is_ascii() {
         return None;
     }
-    let input = (2 + line.len()) / width + 1;
-    Some(1 + input + hint.map_or(0, |hint| hint.matches('\n').count()))
+    // Row arithmetic saturates; `line` is ASCII, so its byte length is its width.
+    let input = 2usize
+        .saturating_add(line.len())
+        .checked_div(width)?
+        .saturating_add(1);
+    Some(
+        1usize
+            .saturating_add(input)
+            .saturating_add(hint.map_or(0, |hint| hint.matches('\n').count())),
+    )
 }
 
 /// Break on spaces; split a word only when it alone exceeds the width.
@@ -315,13 +340,15 @@ fn wrap(line: &str, width: usize) -> Vec<String> {
     for word in line.split(' ').filter(|word| !word.is_empty()) {
         let mut word: Vec<char> = word.chars().collect();
         let current = lines.last_mut().map_or(0, |line| line.chars().count());
-        if current > 0 && current + 1 + word.len() <= width {
+        // Widths saturate: callers pass `width >= 1`, and a line never holds
+        // more than `width` characters.
+        if current > 0 && current.saturating_add(1).saturating_add(word.len()) <= width {
             lines.last_mut().into_iter().for_each(|line| line.push(' '));
         } else if current > 0 {
             lines.push(String::new());
         }
         while let Some(line) = lines.last_mut() {
-            let room = width - line.chars().count();
+            let room = width.saturating_sub(line.chars().count());
             if word.len() <= room {
                 line.extend(word.drain(..));
                 break;
@@ -342,8 +369,9 @@ fn fit(text: &str, width: usize) -> String {
     if width == 0 {
         return String::new();
     }
+    // `width` is non-zero here (checked above).
     text.chars()
-        .take(width - 1)
+        .take(width.saturating_sub(1))
         .chain(std::iter::once('…'))
         .collect()
 }

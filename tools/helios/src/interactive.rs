@@ -364,10 +364,14 @@ pub async fn run(mut api: Api) -> Result<()> {
                 continue;
             }
         };
-        if matches!(args[0].as_str(), "quit" | "exit") && args.len() == 1 {
+        // `args` is non-empty here (the match above), so the first word exists.
+        let Some(command) = args.first().map(String::as_str) else {
+            continue;
+        };
+        if matches!(command, "quit" | "exit") && args.len() == 1 {
             return Ok(());
         }
-        if args[0] == "clear" {
+        if command == "clear" {
             if args.len() != 1 {
                 eprintln!("usage: /clear");
                 continue;
@@ -379,14 +383,14 @@ pub async fn run(mut api: Api) -> Result<()> {
             );
             continue;
         }
-        if args[0] == "use" {
-            if args.len() != 2 {
+        if command == "use" {
+            let [_, target] = args.as_slice() else {
                 eprintln!("usage: /use http://gateway:8080");
                 continue;
-            }
-            match reqwest::Url::parse(&args[1]) {
+            };
+            match reqwest::Url::parse(target) {
                 Ok(url) if matches!(url.scheme(), "http" | "https") && url.host_str().is_some() => {
-                    match Api::tcp(&args[1]) {
+                    match Api::tcp(target) {
                         Ok(tcp) => api = tcp,
                         Err(error) => {
                             eprintln!("{error:#}");

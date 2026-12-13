@@ -125,6 +125,10 @@ impl Outcome {
 /// by `eval` without fragile parsing; all the formatting goes to standard
 /// error. Mixing the two would make a script depend on the punctuation of
 /// help text — which breaks at the first reformatting.
+#[expect(
+    clippy::expect_used,
+    reason = "the approved DRBG is the only entropy source for a private key; if it fails, no key may be emitted, so the process stops"
+)]
 pub fn generate_keys() {
     let engine = base64::engine::general_purpose::STANDARD;
     let mut raw = [0u8; 32];
@@ -168,6 +172,10 @@ fn public_from_private(private_b64: &str) -> Result<String> {
 /// is involved, so requiring admitted keys would make no sense: the category
 /// must run everywhere, including in regression, with no gateway or prior
 /// configuration.
+#[expect(
+    clippy::expect_used,
+    reason = "same as generate_keys: the approved DRBG failing means no private key can be produced, so the campaign stops"
+)]
 fn ephemeral_profile() -> ClientProfile {
     let engine = base64::engine::general_purpose::STANDARD;
     let mut client = [0u8; 32];
@@ -213,6 +221,10 @@ fn profile(opts: &Options, url: &str) -> Result<ClientProfile> {
 
 /// Builds a plausible gateway response, signed by no particular identity —
 /// it is up to the client to judge.
+#[expect(
+    clippy::expect_used,
+    reason = "kem_public is always a key produced by MlKem1024Kem::generate in the campaign's own scenarios; the loopback fixture only runs under test and fails the test if its client sends a malformed key"
+)]
 fn response_for(kem_public: &[u8], gateway_key: &str) -> ProvisionResponse {
     let (ciphertext, _) = MlKem1024Kem::encapsulate(kem_public).expect("ML-KEM encapsulation");
     ProvisionResponse {
@@ -590,8 +602,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                 ),
                 ("protocol version verified", scenario_protocol_version(&p)),
             ] {
-                played += 1;
-                failures += usize::from(report(name, &outcome));
+                played = played.saturating_add(1);
+                failures = failures.saturating_add(usize::from(report(name, &outcome)));
             }
         }
 
@@ -626,8 +638,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                         ),
                     ];
                     for (name, outcome) in outcomes {
-                        played += 1;
-                        failures += usize::from(report(name, &outcome));
+                        played = played.saturating_add(1);
+                        failures = failures.saturating_add(usize::from(report(name, &outcome)));
                     }
                 }
             }
@@ -660,8 +672,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                             scenario_recent_handshake(iface, &peer),
                         ),
                     ] {
-                        played += 1;
-                        failures += usize::from(report(name, &outcome));
+                        played = played.saturating_add(1);
+                        failures = failures.saturating_add(usize::from(report(name, &outcome)));
                     }
                 }
             }
@@ -672,8 +684,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
             // The crypto half depends on nothing: it runs on the build
             // machine as well as on the enrolled workstation.
             for (name, outcome) in crate::campaign_key_nego::crypto_scenarios() {
-                played += 1;
-                failures += usize::from(report(name, &outcome));
+                played = played.saturating_add(1);
+                failures = failures.saturating_add(usize::from(report(name, &outcome)));
             }
 
             match opts.profile.as_deref() {
@@ -686,15 +698,15 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                 Some(name) => match crate::campaign_key_nego::load_enrolled(name) {
                     Err(error) => {
                         report("enrolled profile", &Outcome::fail(format!("{error:#}")));
-                        failures += 1;
-                        played += 1;
+                        failures = failures.saturating_add(1);
+                        played = played.saturating_add(1);
                     }
                     Ok(enrolled) => {
                         for (name, outcome) in
                             crate::campaign_key_nego::profile_scenarios(&enrolled).await
                         {
-                            played += 1;
-                            failures += usize::from(report(name, &outcome));
+                            played = played.saturating_add(1);
+                            failures = failures.saturating_add(usize::from(report(name, &outcome)));
                         }
                         // Announced before, not after: the operator must be
                         // able to stop here rather than discover afterwards
@@ -706,8 +718,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                         for (name, outcome) in
                             crate::campaign_key_nego::gateway_scenarios(&enrolled, opts.soak).await
                         {
-                            played += 1;
-                            failures += usize::from(report(name, &outcome));
+                            played = played.saturating_add(1);
+                            failures = failures.saturating_add(usize::from(report(name, &outcome)));
                         }
                     }
                 },

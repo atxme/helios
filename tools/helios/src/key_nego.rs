@@ -331,7 +331,7 @@ fn init_client_ca(name: &str, output_dir: &Path) -> Result<()> {
         KeyUsagePurpose::CrlSign,
     ];
     params.distinguished_name = distinguished_name(name);
-    set_validity(&mut params, 3650);
+    set_validity(&mut params, 3650)?;
     let key = KeyPair::generate().context("generating the client CA key")?;
     let certificate = params.self_signed(&key).context("creating the client CA")?;
     write_public(
@@ -424,7 +424,7 @@ pub fn issue_client_material_with_validity(
     params.is_ca = IsCa::NoCa;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
-    set_validity_secs(&mut params, validity_secs);
+    set_validity_secs(&mut params, validity_secs)?;
     let key = KeyPair::generate().context("generating the Orion client key")?;
     let certificate = params
         .signed_by(&key, &ca)
@@ -620,14 +620,24 @@ fn distinguished_name(name: &str) -> DistinguishedName {
     distinguished_name
 }
 
-fn set_validity(params: &mut CertificateParams, days: i64) {
-    set_validity_secs(params, (days as u64).saturating_mul(24 * 60 * 60));
+fn set_validity(params: &mut CertificateParams, days: u64) -> Result<()> {
+    set_validity_secs(params, days.saturating_mul(24 * 60 * 60))
 }
 
-fn set_validity_secs(params: &mut CertificateParams, validity_secs: u64) {
-    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-    params.not_after = time::OffsetDateTime::now_utc()
-        + time::Duration::seconds(i64::try_from(validity_secs).unwrap_or(i64::MAX));
+/// Sets the validity window from now. Overflowing dates are refused, not
+/// clamped: an operator-supplied lifetime must not silently change.
+fn set_validity_secs(params: &mut CertificateParams, validity_secs: u64) -> Result<()> {
+    let now = time::OffsetDateTime::now_utc();
+    let lifetime = time::Duration::seconds(
+        i64::try_from(validity_secs).context("the certificate validity exceeds i64 seconds")?,
+    );
+    params.not_before = now
+        .checked_sub(time::Duration::minutes(5))
+        .context("the certificate start date is out of range")?;
+    params.not_after = now
+        .checked_add(lifetime)
+        .context("the certificate end date is out of range")?;
+    Ok(())
 }
 
 fn random_serial() -> Result<[u8; 16]> {
@@ -701,6 +711,14 @@ fn check_private_permissions(_path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_overflowing_validity_is_refused_rather_than_wrapped_or_panicking() {
+        let mut params = CertificateParams::new(Vec::<String>::new()).expect("empty SAN list");
+        assert!(set_validity(&mut params, 825).is_ok());
+        assert!(set_validity(&mut params, u64::MAX).is_err());
+        assert!(set_validity_secs(&mut params, u64::MAX).is_err());
+    }
 
     /// Serializes the tests that write `HELIOS_CLIENT_CA_DIR`.
     ///

@@ -84,8 +84,12 @@ pub fn render(profile: Profile<'_>) -> Result<zeroize::Zeroizing<String>> {
     .context("serializing the public profile fields")?;
     let mut encoded =
         aether::secret::json::SecretJson::new(orion_core::profile_import::MAX_PROFILE_IMPORT_BYTES);
-    // The serializer above emits an envelope ending in the two object braces.
-    encoded.append(&public[..public.len() - 2])?;
+    // The serializer above emits an envelope ending in the two object braces;
+    // those are removed so the private key can be spliced in before them.
+    let body = public
+        .strip_suffix(b"}}")
+        .context("the serialized profile envelope does not end with its braces")?;
+    encoded.append(body)?;
     if let Some(private_key) = profile.private_key {
         encoded.append(b",\"private_key\":")?;
         encoded.secret_str(private_key)?;

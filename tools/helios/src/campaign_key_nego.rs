@@ -133,6 +133,10 @@ fn scenario_ml_kem_wrong_key() -> Outcome {
 }
 
 /// Transcription valide : c'est elle que la dérivation lie au PSK.
+#[expect(
+    clippy::expect_used,
+    reason = "a fresh ML-KEM-1024 key pair, encapsulation and decapsulation of its own output: the campaign cannot continue without a working ML-KEM backend, and a failure there is the finding itself"
+)]
 fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
     let (secret, public) = MlKem1024Kem::generate().expect("ML-KEM");
     let (ciphertext, _) = MlKem1024Kem::encapsulate(&public).expect("ML-KEM");
@@ -234,8 +238,9 @@ fn scenario_ml_dsa_signature() -> Outcome {
             role: PqCertificateRole::Client,
             wireguard_public_key: client_wg.clone(),
             ml_dsa_87_public_key: b64().encode(&client_public),
-            not_before_unix: now_unix() - 60,
-            not_after_unix: now_unix() + 3600,
+            // Campaign timestamps: a saturated bound changes nothing for a clock past 1970.
+            not_before_unix: now_unix().saturating_sub(60),
+            not_after_unix: now_unix().saturating_add(3600),
             ml_dsa_87_signature: String::new(),
         },
         &ca_private,
@@ -290,7 +295,10 @@ fn scenario_ml_dsa_signature() -> Outcome {
         Ok(raw) => raw,
         Err(_) => return Outcome::fail("signature illisible"),
     };
-    raw[0] ^= 0x01;
+    let Some(first) = raw.first_mut() else {
+        return Outcome::fail("signature vide");
+    };
+    *first ^= 0x01;
     tampered.ml_dsa_87_signature = b64().encode(&raw);
     match tampered.verify(&ca_public, &fingerprint, now_unix()) {
         Err(_) => Outcome::pass("signature valide acceptée, signature altérée refusée"),
@@ -317,8 +325,9 @@ fn scenario_certificate_pinning() -> Outcome {
             role: PqCertificateRole::Gateway,
             wireguard_public_key: gateway_wg.clone(),
             ml_dsa_87_public_key: b64().encode(&public),
-            not_before_unix: now_unix() - 60,
-            not_after_unix: now_unix() + 3600,
+            // Campaign timestamps: a saturated bound changes nothing for a clock past 1970.
+            not_before_unix: now_unix().saturating_sub(60),
+            not_after_unix: now_unix().saturating_add(3600),
             ml_dsa_87_signature: String::new(),
         },
         &private,
@@ -359,7 +368,7 @@ fn scenario_certificate_pinning() -> Outcome {
         PqCertificateRole::Gateway,
         Some("gateway.example"),
         &gateway_wg,
-        certificate.not_after_unix + 1,
+        certificate.not_after_unix.saturating_add(1),
     );
 
     Outcome::check(
@@ -548,8 +557,14 @@ async fn scenario_fresh_psk(enrolled: &Enrolled) -> Outcome {
         // battement, la seconde tentative se heurte au verrou du pair.
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
+    // Both passes must have produced a PSK, and the two must differ. A missing
+    // PSK on either pass is a failure, not a match.
+    let distinct = match secrets.as_slice() {
+        [Some(first), Some(second)] => first != second,
+        _ => false,
+    };
     Outcome::check(
-        secrets[0].is_some() && secrets[0] != secrets[1],
+        distinct,
         "deux négociations, deux PSK distincts",
         "deux négociations ont rendu le même PSK",
     )

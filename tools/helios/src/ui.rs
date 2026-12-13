@@ -92,7 +92,7 @@ impl Ui {
 
     /// `\n  Title  subtitle\n\n`.
     pub fn title(&self, title: &str, subtitle: &str) -> String {
-        let subtitle = self.fit(&clean(subtitle), 2 + title.chars().count() + 2);
+        let subtitle = self.fit(&clean(subtitle), title_room(title));
         let subtitle = if subtitle.is_empty() {
             String::new()
         } else {
@@ -104,7 +104,7 @@ impl Ui {
     /// A section heading inside a command's output; the caller decides the
     /// blank line before it.
     pub fn section(&self, title: &str, subtitle: &str) -> String {
-        let subtitle = self.fit(&clean(subtitle), 2 + title.chars().count() + 2);
+        let subtitle = self.fit(&clean(subtitle), title_room(title));
         let subtitle = if subtitle.is_empty() {
             String::new()
         } else {
@@ -157,21 +157,27 @@ impl Ui {
         let mut widths: Vec<usize> = headers.iter().map(|h| h.chars().count()).collect();
         for row in rows {
             for (index, cell) in row.iter().enumerate().take(columns) {
-                widths[index] = widths[index].max(cell.text.chars().count());
+                if let Some(width) = widths.get_mut(index) {
+                    *width = (*width).max(cell.text.chars().count());
+                }
             }
         }
         let pad = " ".repeat(indent);
         let render = |cells: Vec<(String, Tone)>| {
             let mut line = pad.clone();
             let mut used = indent;
-            for (index, (text, tone)) in cells.into_iter().enumerate() {
-                let last = index + 1 == columns;
+            // `widths` has one entry per header; cells past the last column have
+            // no place in the layout and are not shown, as in the width pass.
+            for (index, ((text, tone), width)) in
+                cells.into_iter().zip(widths.iter().copied()).enumerate()
+            {
+                let last = index.saturating_add(1) == columns;
                 let text = if last {
                     self.fit(&text, used)
                 } else {
-                    format!("{text:<width$}", width = widths[index])
+                    format!("{text:<width$}")
                 };
-                used += widths[index] + 2;
+                used = used.saturating_add(width.saturating_add(2));
                 line.push_str(&self.paint(&text, tone));
                 if !last {
                     line.push_str("  ");
@@ -188,6 +194,7 @@ impl Ui {
         for row in rows {
             out.push_str(&render(
                 row.iter()
+                    .take(columns)
                     .map(|cell| (cell.text.clone(), cell.tone))
                     .collect(),
             ));
@@ -200,15 +207,16 @@ impl Ui {
         let Some(width) = self.width else {
             return text.to_owned();
         };
-        let room = width.saturating_sub(used + 1);
+        let room = width.saturating_sub(used.saturating_add(1));
         if text.chars().count() <= room {
             return text.to_owned();
         }
         if room == 0 {
             return String::new();
         }
+        // `room >= 1` here, so one column is kept for the ellipsis.
         text.chars()
-            .take(room - 1)
+            .take(room.saturating_sub(1))
             .chain(std::iter::once('…'))
             .collect()
     }
@@ -241,6 +249,14 @@ pub fn state_label(state: &str) -> String {
     }
 }
 
+/// Room left for a subtitle after a title: the two-column indent before it,
+/// the title, and two columns of gap. Display arithmetic, so it saturates.
+fn title_room(title: &str) -> usize {
+    2usize
+        .saturating_add(title.chars().count())
+        .saturating_add(2)
+}
+
 /// Gateway-supplied text is data, never terminal control sequences.
 pub fn clean(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
@@ -261,12 +277,15 @@ pub fn bytes(value: u64) -> String {
         return format!("{value} B");
     }
     let mut amount = value as f64 / 1024.0;
-    let mut unit = 0;
-    while amount >= 1024.0 && unit < UNITS.len() - 1 {
+    let mut name = UNITS[0];
+    for next in UNITS.iter().skip(1) {
+        if amount < 1024.0 {
+            break;
+        }
         amount /= 1024.0;
-        unit += 1;
+        name = *next;
     }
-    format!("{amount:.1} {}", UNITS[unit])
+    format!("{amount:.1} {name}")
 }
 
 pub fn duration(seconds: u64) -> String {
@@ -288,10 +307,11 @@ pub fn duration(seconds: u64) -> String {
 
 /// An instant against the gateway's clock (`now`), never the operator's.
 pub fn relative(at: u64, now: u64) -> String {
+    // The guards make each difference exact; saturation is never reached.
     if at >= now {
-        format!("in {}", duration(at - now))
+        format!("in {}", duration(at.saturating_sub(now)))
     } else {
-        format!("{} ago", duration(now - at))
+        format!("{} ago", duration(now.saturating_sub(at)))
     }
 }
 
@@ -350,6 +370,20 @@ mod tests {
         assert!(lines[1].ends_with('…'));
         assert_eq!(lines[2], "  b[2J   short");
         assert!(lines.iter().all(|line| line.chars().count() < 30));
+    }
+
+    #[test]
+    fn fit_cuts_on_character_boundaries_and_ignores_extra_cells() {
+        let ui = Ui::plain(Some(10));
+        // Nine two-byte characters: a byte cut would land inside one.
+        assert_eq!(ui.fit("ééééééééé", 2), "éééééé…");
+        let rows = vec![vec![
+            Cell::plain("a"),
+            Cell::plain("b"),
+            Cell::plain("no column for this"),
+        ]];
+        let text = ui.table(0, &["X", "Y"], &rows);
+        assert!(!text.contains("no column"));
     }
 
     #[test]
