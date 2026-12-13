@@ -1,6 +1,7 @@
 [package]
 name = "aether-vault"
 version = "1.0.3"
+publish = false
 edition.workspace = true
 authors.workspace = true
 license.workspace = true

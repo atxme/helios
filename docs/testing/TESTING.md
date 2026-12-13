@@ -41,7 +41,7 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Couche | Contrôles |
 |---|---|
 | Rust | `fmt`, Clippy `--all-targets --all-features`, tests workspace `--all-features`, doc-tests |
-| Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, avis informatifs suivis |
+| Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, avis informatifs suivis ; `cargo deny check` (campagne locale) : crates retirées, licences, sources, versions joker |
 | Helios/Orion web | `npm ci`, `npm audit --audit-level=moderate`, Vitest, TypeScript et build Vite |
 | Outils de fuzzing web | Lockfile audité à chaque modification et par la campagne planifiée, niveau `high` bloquant |
 | Signatures | hybride AND, anti-downgrade, époque signée, domaines, JSON strict, Ed25519 faible/non canonique |
@@ -74,10 +74,11 @@ et les statistiques de chaque cible. Le job Rust conserve ses statistiques
 dans l’environnement de la campagne. Les validations des pilotes, du noyau et
 du matériel restent dans les recettes correspondantes ci-dessous.
 
-`cargo-audit` est un prérequis local :
+`cargo-audit` et `cargo-deny` sont des prérequis locaux :
 
 ```sh
 cargo install cargo-audit --locked
+cargo install cargo-deny --locked
 ```
 
 La CI l’installe explicitement. Les vulnérabilités RustSec font échouer la

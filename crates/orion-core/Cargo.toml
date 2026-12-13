@@ -1,6 +1,7 @@
 [package]
 name = "orion-core"
 version = "4.4.2"
+publish = false
 edition.workspace = true
 authors.workspace = true
 license.workspace = true

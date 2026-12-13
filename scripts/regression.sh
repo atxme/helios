@@ -76,3 +76,10 @@ if ! command -v cargo-audit >/dev/null 2>&1; then
   exit 1
 fi
 cargo audit
+
+echo '==> Politique des dépendances Rust (deny.toml)'
+if ! command -v cargo-deny >/dev/null 2>&1; then
+  echo 'cargo-deny absent : cargo install cargo-deny --locked' >&2
+  exit 1
+fi
+cargo deny --log-level warn check

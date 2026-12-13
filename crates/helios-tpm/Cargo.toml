@@ -1,6 +1,7 @@
 [package]
 name = "helios-tpm"
 version = "2.0.2"
+publish = false
 edition.workspace = true
 license.workspace = true
 authors.workspace = true

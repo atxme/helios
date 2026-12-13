@@ -6,6 +6,10 @@ audit externe.
 ## Contrôles automatisés
 
 - RustSec via `cargo audit` ; toute vulnérabilité fait échouer la CI ;
+- politique des dépendances via `cargo deny check` (`deny.toml`, campagne
+  locale `scripts/regression.sh`) : crates retirées (yanked), dépendances
+  directes non maintenues ou unsound, licences hors liste, sources autres que
+  crates.io et versions joker (`*`) font échouer la campagne ;
 - `npm audit --audit-level=moderate` sur les deux interfaces ;
 - Clippy/tests avec toutes les features ;
 - tests adversariaux de signature, TPM, API, CSP, IPC, secrets et fail-closed ;
@@ -36,6 +40,16 @@ Mesures :
 
 Les avis `unmaintained` de `paste`, `proc-macro-error` et `unic-*` sont également
 transitifs. Ils restent surveillés par la même campagne.
+
+## Licences
+
+`deny.toml` n'admet que des licences permissives, avec une seule exception :
+`rustables` et `rustables-macros` (copie vendorisée dans `vendor/rustables`),
+sous **GPL-3.0-or-later**. Ils forment le backend Netlink de helios-firewall,
+activé par la feature `netlink` du `heliosd` de production. Le code Helios est
+publié sous MIT OR Apache-2.0 ; un binaire `heliosd` distribué avec `netlink`
+intègre du code GPL-3.0. Les conséquences sur la distribution de ce binaire
+restent à qualifier ; l'exception ne vaut pas validation juridique.
 
 ## Surface réseau
 
