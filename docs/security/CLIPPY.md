@@ -46,6 +46,16 @@ L'OWASP ne publie rien de propre à Rust.
 | `allow_attributes_without_reason` | s2n-quic | toute exception dit pourquoi |
 | `dbg_macro`, `let_underscore_future` | hygiène | |
 
+## Crates sans `unsafe`
+
+Les crates qui n'ont aucun bloc `unsafe` portent `#![forbid(unsafe_code)]` à
+leur racine (bibliothèque, binaire et `build.rs`) : aether-key-negotiation,
+aether-vault, astra, astra-channel, astra-operator, helios-escrow,
+helios-firewall, helios-provisioning, helios-tpm, helios-update,
+helios-wireguard, helios-installer, helios-publisher et xtask. `forbid` ne se
+lève pas par un `#[allow]` ou un `#[expect]` : introduire du code `unsafe` dans
+l'une d'elles demande de retirer l'attribut, donc une revue visible.
+
 ## Code de test
 
 Un panic dans un test fait échouer le test : c'est son rôle. Les lints de
