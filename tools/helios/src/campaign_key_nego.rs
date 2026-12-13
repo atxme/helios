@@ -132,14 +132,16 @@ fn scenario_ml_kem_wrong_key() -> Outcome {
     }
 }
 
+/// A valid transcript, its request, its response and the ML-KEM shared secret.
+type Transcript = (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>);
+
 /// Transcription valide : c'est elle que la dérivation lie au PSK.
-#[expect(
-    clippy::expect_used,
-    reason = "a fresh ML-KEM-1024 key pair, encapsulation and decapsulation of its own output: the campaign cannot continue without a working ML-KEM backend, and a failure there is the finding itself"
-)]
-fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
-    let (secret, public) = MlKem1024Kem::generate().expect("ML-KEM");
-    let (ciphertext, _) = MlKem1024Kem::encapsulate(&public).expect("ML-KEM");
+///
+/// Fails when the ML-KEM backend does, which the campaign reports as a finding.
+fn transcript() -> Result<Transcript, &'static str> {
+    let (secret, public) = MlKem1024Kem::generate().map_err(|_| "génération ML-KEM impossible")?;
+    let (ciphertext, _) =
+        MlKem1024Kem::encapsulate(&public).map_err(|_| "encapsulation impossible")?;
     let request = KeyNegotiationRequest {
         protocol_version: KEY_NEGOTIATION_VERSION,
         server_challenge: [44; 32],
@@ -166,8 +168,9 @@ fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
         confirmation_timeout_secs: 45,
         psk_lifetime_secs: aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS,
     };
-    let shared = MlKem1024Kem::decapsulate(&secret, &ciphertext).expect("ML-KEM");
-    (request, response, shared.as_slice().to_vec())
+    let shared =
+        MlKem1024Kem::decapsulate(&secret, &ciphertext).map_err(|_| "décapsulation impossible")?;
+    Ok((request, response, shared.as_slice().to_vec()))
 }
 
 /// Le PSK est lié à **toute** la transcription : changer un seul champ
@@ -176,7 +179,10 @@ fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
 /// Sans cette liaison, une réponse rejouée d'une autre session dériverait le
 /// même PSK — et deux tunnels partageraient un secret.
 fn scenario_psk_binding() -> Outcome {
-    let (request, response, shared) = transcript();
+    let (request, response, shared) = match transcript() {
+        Ok(parts) => parts,
+        Err(reason) => return Outcome::fail(reason),
+    };
     let shared = aether::pq::SharedSecret::new(shared.try_into().unwrap_or([0; 32]));
 
     let reference = match derive_negotiated_psk(&shared, &request, &response) {
@@ -206,7 +212,10 @@ fn scenario_psk_binding() -> Outcome {
 /// Hors ML-KEM, la dérivation doit refuser : un PSK « dérivé » en mode
 /// `static_psk` serait une protection imaginaire.
 fn scenario_psk_outside_ml_kem() -> Outcome {
-    let (mut request, mut response, shared) = transcript();
+    let (mut request, mut response, shared) = match transcript() {
+        Ok(parts) => parts,
+        Err(reason) => return Outcome::fail(reason),
+    };
     let shared = aether::pq::SharedSecret::new(shared.try_into().unwrap_or([0; 32]));
     request.mode = ProtectionMode::StaticPsk;
     request.kem_public_key = None;
@@ -702,11 +711,7 @@ pub async fn gateway_scenarios(enrolled: &Enrolled, soak: bool) -> Vec<(&'static
 mod tests {
     use super::*;
 
-    /// La famille crypto doit passer sur n'importe quelle machine.
-    ///
-    /// C'est ce qui la rend jouable en régression, là où il n'y a ni
-    /// gateway ni identité scellée : une primitive cassée est prise par
-    /// `cargo test`, sans attendre que quelqu'un lance la campagne.
+    /// A fresh PSK verdict passes only for two distinct PSKs.
     #[test]
     fn fresh_psk_verdict_passes_only_two_distinct_psks() {
         use FreshPsk::*;
@@ -717,6 +722,11 @@ mod tests {
         assert_eq!(fresh_psk_verdict(None, None), Missing(1));
     }
 
+    /// La famille crypto doit passer sur n'importe quelle machine.
+    ///
+    /// C'est ce qui la rend jouable en régression, là où il n'y a ni
+    /// gateway ni identité scellée : une primitive cassée est prise par
+    /// `cargo test`, sans attendre que quelqu'un lance la campagne.
     #[test]
     fn la_famille_crypto_passe_sans_environnement() {
         for (name, outcome) in crypto_scenarios() {

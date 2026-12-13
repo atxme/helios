@@ -197,8 +197,12 @@ pub(crate) mod windows_impl {
         // SAFETY: the call succeeded and `table` is non-null, so it points at
         // a table the OS allocated, valid until FreeMibTable below.
         let count = unsafe { (*table).NumEntries } as usize;
-        // SAFETY: as above; `Table` is the first of `NumEntries` rows.
-        let first = unsafe { (*table).Table.as_ptr() };
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe {
+            std::ptr::addr_of!((*table).Table)
+                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>()
+        };
         // SAFETY: the table holds `count` initialised rows from `first`, and is
         // not freed or modified while `rows` is used.
         let rows = unsafe { std::slice::from_raw_parts(first, count) };
@@ -242,8 +246,12 @@ pub(crate) mod windows_impl {
         // SAFETY: the call succeeded and `table` is non-null, so it points at
         // a table the OS allocated, valid until FreeMibTable below.
         let count = unsafe { (*table).NumEntries } as usize;
-        // SAFETY: as above; `Table` is the first of `NumEntries` rows.
-        let first = unsafe { (*table).Table.as_ptr() };
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe {
+            std::ptr::addr_of!((*table).Table)
+                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_UNICASTIPADDRESS_ROW>()
+        };
         // SAFETY: the table holds `count` initialised rows from `first`, and is
         // not freed or modified while `rows` is used.
         let rows = unsafe { std::slice::from_raw_parts(first, count) };
@@ -346,8 +354,12 @@ pub(crate) mod windows_impl {
         // SAFETY: the call succeeded and `table` is non-null, so it points at
         // a table the OS allocated, valid until FreeMibTable below.
         let count = unsafe { (*table).NumEntries } as usize;
-        // SAFETY: as above; `Table` is the first of `NumEntries` rows.
-        let first = unsafe { (*table).Table.as_ptr() };
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe {
+            std::ptr::addr_of!((*table).Table)
+                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>()
+        };
         // SAFETY: the table holds `count` initialised rows from `first`, and is
         // not freed or modified while `rows` is used.
         let rows = unsafe { std::slice::from_raw_parts(first, count) };

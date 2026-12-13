@@ -260,6 +260,10 @@ impl Authenticator for WebAuthnAuthenticator {
         // SAFETY: `attestation` came from MakeCredential and is freed exactly
         // once, here; `attested` is not used after this call.
         unsafe { WebAuthNFreeCredentialAttestation(attestation) };
+        // A null buffer with a length is a malformed answer; it is refused only
+        // now that the allocation is released.
+        let credential_id = credential_id.ok_or_else(null_buffer)?;
+        let authenticator_data = authenticator_data.ok_or_else(null_buffer)?;
         if credential_id.is_empty() {
             return Err(AuthenticatorError::Device(
                 "la clé n'a rendu aucun identifiant de credential".into(),
@@ -383,6 +387,9 @@ impl Authenticator for WebAuthnAuthenticator {
         // SAFETY: `assertion` came from GetAssertion and is freed exactly
         // once, here; `asserted` is not used after this call.
         unsafe { WebAuthNFreeAssertion(assertion) };
+        // A null buffer with a length is a malformed answer; it is refused only
+        // now that the allocation is released.
+        let credential_id = credential_id.ok_or_else(null_buffer)?;
 
         let secret = secret.ok_or(AuthenticatorError::NoHmacOutput)?;
         // The token answers with the credential it holds among those offered.
@@ -455,7 +462,7 @@ impl Authenticator for WebAuthnAuthenticator {
         // SAFETY: `self.window` is a non-null window handle (checked in
         // `connect`); `rp_id_w` is NUL-terminated; `client` and `options` are
         // live for the call, and so is everything they point at (the client
-        // data, the salts, the allow-list in `allowed`); `assertion` is a
+        // data, the allow-list in `allowed`); `assertion` is a
         // valid out-parameter.
         let status = unsafe {
             WebAuthNAuthenticatorGetAssertion(
@@ -484,6 +491,11 @@ impl Authenticator for WebAuthnAuthenticator {
         // SAFETY: `assertion` came from GetAssertion and is freed exactly
         // once, here; `asserted` is not used after this call.
         unsafe { WebAuthNFreeAssertion(assertion) };
+        // A null buffer with a length is a malformed answer; it is refused only
+        // now that the allocation is released.
+        let credential_id = credential_id.ok_or_else(null_buffer)?;
+        let authenticator_data = authenticator_data.ok_or_else(null_buffer)?;
+        let signature = signature.ok_or_else(null_buffer)?;
         if !credentials.contains(&credential_id) {
             return Err(AuthenticatorError::UnknownCredential);
         }
@@ -601,6 +613,11 @@ impl Authenticator for WebAuthnAuthenticator {
         // SAFETY: `assertion` came from GetAssertion and is freed exactly
         // once, here; `asserted` is not used after this call.
         unsafe { WebAuthNFreeAssertion(assertion) };
+        // A null buffer with a length is a malformed answer; it is refused only
+        // now that the allocation is released.
+        let credential_id = credential_id.ok_or_else(null_buffer)?;
+        let authenticator_data = authenticator_data.ok_or_else(null_buffer)?;
+        let signature = signature.ok_or_else(null_buffer)?;
 
         let secret = secret.ok_or(AuthenticatorError::NoHmacOutput)?;
         if !credentials.contains(&credential_id) {
@@ -645,7 +662,7 @@ fn make_credential_options_version(api_version: u32) -> u32 {
 struct CredentialList {
     /// Owned so the `pbId` pointers below stay valid for the whole call.
     /// Never read again — its job is to exist.
-    #[allow(
+    #[expect(
         dead_code,
         reason = "held only so the `pbId` pointers in `entries` stay valid; never read"
     )]
@@ -737,19 +754,28 @@ fn len_u32(length: usize) -> Result<u32> {
 /// Copies `length` bytes at `pointer` out of an allocation Windows owns.
 ///
 /// An empty buffer, which Windows may describe with a null pointer, yields an
-/// empty vector without any read.
+/// empty vector without any read. A null pointer with a non-zero length is a
+/// malformed answer and yields `None`.
 ///
 /// # Safety
 ///
-/// Unless `length` is zero, `pointer` must be valid for reads of `length`
-/// bytes for the duration of the call.
-unsafe fn copy_out(pointer: *const u8, length: u32) -> Vec<u8> {
-    if length == 0 || pointer.is_null() {
-        return Vec::new();
+/// Unless `length` is zero or `pointer` is null, `pointer` must be valid for
+/// reads of `length` bytes for the duration of the call.
+unsafe fn copy_out(pointer: *const u8, length: u32) -> Option<Vec<u8>> {
+    if length == 0 {
+        return Some(Vec::new());
+    }
+    if pointer.is_null() {
+        return None;
     }
     // SAFETY: `pointer` is non-null and, by the caller's contract, valid for
     // reads of `length` bytes; `u8` has no alignment requirement.
-    unsafe { std::slice::from_raw_parts(pointer, length as usize) }.to_vec()
+    Some(unsafe { std::slice::from_raw_parts(pointer, length as usize) }.to_vec())
+}
+
+/// The refusal for a buffer Windows described with a null pointer and a length.
+fn null_buffer() -> AuthenticatorError {
+    AuthenticatorError::Device("Windows returned a null buffer with a non-zero length".into())
 }
 
 /// The PRF output of an assertion, or `None` when Windows dropped the
@@ -774,7 +800,7 @@ unsafe fn read_hmac_secret(asserted: &WEBAUTHN_ASSERTION) -> Option<Vec<u8>> {
     }
     // SAFETY: `pbFirst` is non-null and `cbFirst` is the length of the
     // buffer it points at, owned by the same live assertion.
-    Some(unsafe { copy_out(output.pbFirst, output.cbFirst) })
+    unsafe { copy_out(output.pbFirst, output.cbFirst) }
 }
 
 /// Windows' own name for a failure, which is more useful than its number.

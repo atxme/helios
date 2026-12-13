@@ -225,7 +225,18 @@ fn revocation_dominates_a_rotation_in_flight() {
 fn a_status_epoch_only_ever_increases() {
     let (mut registry, _dir) = registry();
     let target = Fingerprint::of(b"leaf");
-    assert_eq!(registry.next_status_epoch(&target), 1);
-    assert_eq!(registry.next_status_epoch(&target), 2);
-    assert_eq!(registry.next_status_epoch(&Fingerprint::of(b"other")), 1);
+    assert_eq!(registry.next_status_epoch(&target).unwrap(), 1);
+    assert_eq!(registry.next_status_epoch(&target).unwrap(), 2);
+    assert_eq!(
+        registry
+            .next_status_epoch(&Fingerprint::of(b"other"))
+            .unwrap(),
+        1
+    );
+    // A persisted counter at the ceiling is refused, never wrapped.
+    registry
+        .state
+        .status_epochs
+        .insert(target.to_hex(), u64::MAX);
+    assert!(registry.next_status_epoch(&target).is_err());
 }

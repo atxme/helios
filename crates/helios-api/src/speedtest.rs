@@ -151,7 +151,7 @@ async fn run_tcp_server(
                 });
                 #[expect(
                     clippy::arithmetic_side_effects,
-                    reason = "TCP_SESSION_LIFETIME is a fixed few-minute constant; the tokio instant plus it stays in range"
+                    reason = "TCP_SESSION_LIFETIME is the fixed 75-second constant; the tokio instant plus it stays in range"
                 )]
                 let until = TokioInstant::now() + TCP_SESSION_LIFETIME;
                 workers.sockets.insert(task.id(), (close, until));

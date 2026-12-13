@@ -206,10 +206,6 @@ mod imp {
 
     /// Kept referenced so the import stays meaningful to a reader auditing the
     /// packing side of this API.
-    #[allow(
-        dead_code,
-        reason = "never called: it only keeps the packing import referenced"
-    )]
     fn _packing_is_available() {
         let _ = CredPackAuthenticationBufferW;
     }

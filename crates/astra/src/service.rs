@@ -618,7 +618,9 @@ async fn status_query(
     aether::certificates::verify_ml_dsa_87(&public_key, &transcript, &query.signature)
         .map_err(|_| ServiceError::Refused)?;
 
-    let status_epoch = registry.next_status_epoch(&peer.active.pq_certificate_fingerprint);
+    let status_epoch = registry
+        .next_status_epoch(&peer.active.pq_certificate_fingerprint)
+        .map_err(|_| ServiceError::Internal)?;
     let service_key_epoch = registry.state().astra_service_key_epoch;
     let trust_domain_id = registry.state().trust_domain_id;
     // Whether a renewal is open for this peer and has not yet produced a

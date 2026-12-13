@@ -343,12 +343,6 @@ const fn scope_byte(scope: RevocationScope) -> u8 {
     }
 }
 
-/// The instant a fingerprint the holder currently has stops being valid.
-///
-/// Read from the slots, never from the revocation: the object names what to
-/// withdraw, not how long the withdrawn thing would have lived. `None` when
-/// this holder has no such certificate — the case the tombstone exists for,
-/// and the one where an invented expiry would quietly drop the record.
 /// Count prefix of a ledger collection, as written by the snapshot.
 ///
 /// Each collection is refused past its `MAX_*` bound on insert (see
@@ -358,6 +352,12 @@ fn bounded_count(len: usize) -> u16 {
     u16::try_from(len).unwrap_or(u16::MAX)
 }
 
+/// The instant a fingerprint the holder currently has stops being valid.
+///
+/// Read from the slots, never from the revocation: the object names what to
+/// withdraw, not how long the withdrawn thing would have lived. `None` when
+/// this holder has no such certificate — the case the tombstone exists for,
+/// and the one where an invented expiry would quietly drop the record.
 fn known_expiry(
     gateway: &GatewayCertificateState,
     client: &ClientCertificateState,

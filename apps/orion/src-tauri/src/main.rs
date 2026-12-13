@@ -855,11 +855,7 @@ fn main() {
         )
     };
 
-    #[expect(
-        clippy::expect_used,
-        reason = "deliberate start-up refusal: without the Tauri runtime there is no window to show the error in"
-    )]
-    let app = tauri::Builder::default()
+    let built = tauri::Builder::default()
         // Must stay the first plugin registered: it intercepts the secondary
         // instance before other plugins can act.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -1022,8 +1018,12 @@ fn main() {
             gateway_recovery_prepare,
             gateway_recovery_assemble,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while launching Tauri");
+        .build(tauri::generate_context!());
+    #[expect(
+        clippy::expect_used,
+        reason = "deliberate start-up refusal: without the Tauri runtime there is no window to show the error in"
+    )]
+    let app = built.expect("error while launching Tauri");
     app.run(|app, event| match event {
         tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => take_tunnel_down(app),
         _ => {}

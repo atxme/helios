@@ -78,8 +78,11 @@ pub(crate) fn pinned_transport() -> quinn::TransportConfig {
     clippy::cast_possible_truncation,
     reason = "MAX_KEY_NEGOTIATION_MESSAGE_BYTES is 64 KiB, far below u32::MAX"
 )]
-const RECEIVE_WINDOW: u32 =
-    3 * (4 + aether::key_negotiation::MAX_KEY_NEGOTIATION_MESSAGE_BYTES as u32);
+const RECEIVE_WINDOW: u32 = {
+    let frame = aether::key_negotiation::MAX_KEY_NEGOTIATION_MESSAGE_BYTES;
+    assert!(frame <= u32::MAX as usize / 4 - 4);
+    3 * (4 + frame as u32)
+};
 
 /// Datagram size every QUIC path must carry (RFC 9000 §14).
 ///
@@ -91,7 +94,10 @@ const RECEIVE_WINDOW: u32 =
     clippy::cast_possible_truncation,
     reason = "QUIC_MIN_UDP_PAYLOAD is the 1200-byte constant, which fits u16"
 )]
-const SAFE_UDP_PAYLOAD: u16 = aether::mtu::QUIC_MIN_UDP_PAYLOAD as u16;
+const SAFE_UDP_PAYLOAD: u16 = {
+    assert!(aether::mtu::QUIC_MIN_UDP_PAYLOAD <= u16::MAX as u32);
+    aether::mtu::QUIC_MIN_UDP_PAYLOAD as u16
+};
 
 /// IPv6 header (40) + UDP header (8) + the pinned payload, against the IPv6
 /// minimum link MTU: checked at compile time so the value cannot drift past it.

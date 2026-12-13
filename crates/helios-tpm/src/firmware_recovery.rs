@@ -552,6 +552,20 @@ mod tests {
         }
     }
 
+    /// A valid frame decodes back to the authorization and the root it carried.
+    #[test]
+    fn a_valid_restore_frame_round_trips() {
+        let (_dir, _cfg, _old, backup, recovered) = setup();
+        let auth = sign(backup.request);
+        let frame = encode_restore_frame(&auth, &recovered).unwrap();
+        let (decoded, root) = decode_restore_frame(&frame).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&decoded).unwrap(),
+            serde_json::to_vec(&auth).unwrap()
+        );
+        assert_eq!(root, recovered.as_slice());
+    }
+
     /// The restore frame arrives from the offline operator channel: a declared
     /// length that does not fit the frame must be refused, never sliced.
     #[test]

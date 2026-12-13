@@ -48,6 +48,10 @@ use futures_util::stream::{FuturesUnordered, StreamExt as _};
 /// ten-second connect timeout it used to cost on its own.
 pub const CONNECTION_ATTEMPT_DELAY: Duration = Duration::from_millis(250);
 
+/// Ceiling `race` applies to its `attempt_delay`: far above any sensible
+/// stagger, far below the range of the monotonic clock.
+pub const MAX_ATTEMPT_DELAY: Duration = Duration::from_secs(60);
+
 /// Address family of a candidate, as written in Orion's logs.
 pub fn family(address: &SocketAddr) -> &'static str {
     match address.ip() {
@@ -244,6 +248,9 @@ impl AllFailed {
 /// by racing nothing past the challenge (see `key_negotiation::prepare`).
 ///
 /// Each attempt keeps its own timeouts; this adds none.
+///
+/// `attempt_delay` is clamped to [`MAX_ATTEMPT_DELAY`], so the deadline the
+/// race computes from it can never leave the range of the monotonic clock.
 pub async fn race<T, F, Fut>(
     candidates: &[SocketAddr],
     attempt_delay: Duration,
@@ -323,7 +330,7 @@ where
                     }
                 }
             },
-            () = tokio::time::sleep_until(deadline::after(last_start, attempt_delay)), if more => {
+            () = tokio::time::sleep_until(deadline::after(last_start, attempt_delay.min(MAX_ATTEMPT_DELAY))), if more => {
                 in_flight.push(start(&mut started, &mut last_start));
             }
         }

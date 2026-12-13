@@ -678,8 +678,9 @@ fn same_bytes(left: &Path, right: &Path) -> bool {
             return false;
         };
         // A missing part means a broken read: the files are not shown identical.
-        if left_read != right_read || left_block.get(..left_read) != right_block.get(..right_read) {
-            return false;
+        match (left_block.get(..left_read), right_block.get(..right_read)) {
+            (Some(left_part), Some(right_part)) if left_part == right_part => {}
+            _ => return false,
         }
         if left_read == 0 {
             return true;

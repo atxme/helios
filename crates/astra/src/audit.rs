@@ -319,10 +319,11 @@ impl AuditChain {
         // The 32-bit length prefix is part of the on-disk digest format and
         // must not change; a single event's JSON is far below 4 GiB.
         #[expect(
-            clippy::cast_possible_truncation,
-            reason = "the u32 length prefix is the fixed digest format; one serialized audit event is far below 4 GiB"
+            clippy::expect_used,
+            reason = "the u32 length prefix is the fixed digest format; one serialized audit event is far below 4 GiB, so the conversion cannot fail"
         )]
-        input.extend_from_slice(&(encoded.len() as u32).to_be_bytes());
+        let length = u32::try_from(encoded.len()).expect("an audit event is far below 4 GiB");
+        input.extend_from_slice(&length.to_be_bytes());
         input.extend_from_slice(&encoded);
         Fingerprint::of(&input)
     }

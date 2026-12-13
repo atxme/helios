@@ -240,13 +240,13 @@ impl MenuKeys {
                 // `matches.start`: the name was filtered by that prefix, and a
                 // leading "/" is added back for slash commands. So this offset is
                 // inside the replacement and on a character boundary.
-                #[expect(
-                    clippy::string_slice,
-                    clippy::indexing_slicing,
-                    clippy::arithmetic_side_effects,
-                    reason = "selected < count = entries.len() (see `index`); the replacement starts with the typed text, whose byte length is pos - matches.start, and pos >= matches.start because start is at or before pos"
-                )]
-                let suffix = &matches.entries[selected].replacement[pos - matches.start..];
+                // Should the offset ever fall outside the replacement, the key is
+                // left to the default handler rather than editing the line.
+                let suffix = matches
+                    .entries
+                    .get(selected)?
+                    .replacement
+                    .get(pos.checked_sub(matches.start)?..)?;
                 Some(Cmd::Insert(1, suffix.to_owned()))
             }
             _ => None,
