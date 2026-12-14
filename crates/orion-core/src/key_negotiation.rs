@@ -72,7 +72,14 @@ impl IdentityProvider for crate::identity_store::ProtectedIdentityStore {
     }
 
     async fn load(&self, identity: &str) -> Result<ClientIdentity> {
-        let bundle = self.load(identity)?;
+        // The store read is synchronous. Run it on the blocking pool: the release
+        // attempt is bounded to two seconds (§12.2), and a synchronous read inside
+        // this async fn could not be interrupted by that bound.
+        let store = self.clone();
+        let owned_identity = identity.to_owned();
+        let bundle = tokio::task::spawn_blocking(move || store.load(&owned_identity))
+            .await
+            .context("reading the protected identity off the async thread")??;
         let decoder = base64::engine::general_purpose::STANDARD;
         Ok(ClientIdentity {
             certificate_chain: bundle
