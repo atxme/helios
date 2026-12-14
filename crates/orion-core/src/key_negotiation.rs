@@ -686,9 +686,10 @@ fn random_identifier() -> Result<[u8; KEY_NEGOTIATION_NONCE_LEN]> {
 /// Longest Orion spends on a release attempt, from the identity load to the
 /// answer of the gateway.
 ///
-/// Two seconds covers the whole attempt — identity, signature and request —
-/// not only the request, so a slow store or signer cannot delay the
-/// disconnection either. The disconnection continues regardless. The release is
+/// The whole attempt is bounded to two seconds at its await points: the
+/// protected-store read runs on the blocking pool, and the remaining
+/// synchronous steps (address check, ML-DSA signing, client build) are
+/// CPU-bound and take milliseconds. The disconnection continues regardless. The release is
 /// a courtesy: it lets the gateway zeroise the secret now instead of at the
 /// 300-second reclamation, and refusing to disconnect because a courtesy did
 /// not land would be worse than the courtesy. It also cannot be waited on
