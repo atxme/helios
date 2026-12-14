@@ -240,21 +240,30 @@ pub fn accept_request(
     // Checked against the request before anyone carries them: a leaf that
     // does not certify the keys Orion holds is a leaf no handshake will use.
     aether::certificates::x509::assert_csr_matches(&request.tls_csr, &leaves.tls_certificate)?;
+    // `assert_covers` refuses when `not_after <= until_unix`, so its end bound
+    // is exclusive: the leaf carries `not_after = leaf_validity.1`, and passing
+    // that instant would reject every correctly issued leaf. The interval is
+    // non-empty (checked above), so `leaf_validity.1 >= 1` and the saturating
+    // subtraction is exact.
     aether::certificates::x509::assert_client_leaf(
         &leaves.tls_certificate,
         leaf_validity.0,
-        leaf_validity.0,
+        leaf_validity.1.saturating_sub(1),
     )?;
-    leaves
-        .pq_certificate
-        .verify(
-            ca_pq_public_key.as_bytes(),
-            PqCertificateRole::Client,
-            Some(&request.requested_name),
-            &request.client_wg_public_key.to_base64(),
-            leaf_validity.0,
-        )
-        .map_err(|error| GestureError::Anchors(format!("feuille PQ cliente : {error}")))?;
+    // The PQ check's end bound is inclusive, so the last valid instant is the
+    // leaf's own `not_after_unix`: both ends of the window are checked.
+    for instant in [leaf_validity.0, leaf_validity.1] {
+        leaves
+            .pq_certificate
+            .verify(
+                ca_pq_public_key.as_bytes(),
+                PqCertificateRole::Client,
+                Some(&request.requested_name),
+                &request.client_wg_public_key.to_base64(),
+                instant,
+            )
+            .map_err(|error| GestureError::Anchors(format!("feuille PQ cliente : {error}")))?;
+    }
 
     registry
         .record_issued(
