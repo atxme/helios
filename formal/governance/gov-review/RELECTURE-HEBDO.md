@@ -1,0 +1,94 @@
+# Relecture hebdomadaire de Fable
+
+Décision : [`DEC-20`](../DECISIONS.md). Depuis la reprise sur l’hôte, les
+sessions de l’hôte avancent sans attendre Fable. **Une fois par semaine**,
+Fable relit tout ce qui a été fait depuis sa passe précédente, corrige ce qui
+doit l’être et consigne son verdict ici.
+
+## 1. Principe
+
+- **Les sessions de l’hôte ne s’arrêtent pas pour Fable.** Chaque tâche garde
+  sa relecture Sonnet distincte (`formal/AGENTS.md`, *Agents* ;
+  [corrections/METHODE.md](../corrections/METHODE.md)) ; un batch peut passer
+  `done` et les batches suivants peuvent consommer ses livrables.
+- **Fable est le second regard, a posteriori.** Il relit les batches clos,
+  les fiches classées et les corrections remises depuis la passe précédente.
+  Il ne reçoit pas le raisonnement du producteur : le diff, les livrables,
+  les sorties brutes des outils, les critères d’acceptation et les
+  conditions de l’[arbitrage B01](ARBITRAGE-B01.md).
+- **Ce qui ne passe pas par Fable** : une escalade (`METHODE.md`, *Escalade
+  obligatoire*) va directement au responsable, sans attendre la passe. Une
+  fusion vers `main` reste au responsable ; elle n’attend pas Fable, et Fable
+  peut rouvrir après coup.
+
+## 2. Côté hôte : remplir la file
+
+À chaque clôture de batch, **et** à chaque remise d’une branche
+`fix/formal-<lot>`, ajouter une ligne au tableau du §4 dans le même commit
+que le point de reprise :
+
+- **Entrée** : batch, fiches ou branche ;
+- **Commits** : plage `<base>..<tête>` sur la branche dédiée, ou sur la
+  branche `fix/formal-<lot>` ;
+- **À regarder** : ce que la session juge fragile. Par exemple un classement
+  `contrat` qui touche une propriété du §17, une hypothèse importée, un
+  résultat obtenu sous plafond réduit (15 Gio, `TOOLS-PIN` §11), ou une
+  relecture Sonnet passée de justesse ;
+- **Consommé par** : batches déjà ouverts qui s’appuient sur l’entrée. Ce
+  sont eux qu’un verdict « à corriger » obligera à reprendre.
+
+## 3. Côté Fable : conduire une passe
+
+À lancer une fois par semaine, dans une session sur l’hôte (worktree de la
+branche dédiée, `~/helios-wt/formal-host`). Consigne à donner à la session :
+
+> Tu es Fable. Fais la passe hebdomadaire décrite dans
+> `formal/governance/gov-review/RELECTURE-HEBDO.md`.
+
+Déroulé :
+
+1. Lire [`checkpoints/ETAT.md`](../checkpoints/ETAT.md), puis ce fichier.
+   Repère : le **dernier SHA relu** (§5). Le périmètre est
+   `git log --first-parent <dernier SHA relu>..HEAD` sur la branche dédiée,
+   plus les branches `fix/formal-*` listées au §4.
+2. Pour chaque ligne `en attente` du §4 : relire les livrables et le diff,
+   rejouer les validateurs (`check_*.py`, `validate_registry.py`), et
+   relancer les vérifications annoncées quand le coût le permet (sinon le
+   dire).
+3. Rendre un verdict par ligne :
+   - `validé` ;
+   - `validé avec réserves` : réserves écrites, sans reprise ;
+   - `à corriger` : Fable corrige lui-même s’il s’agit d’un livrable de la
+     campagne, sur la branche dédiée, en commit séparé. S’il s’agit de code ou
+     du contrat, il ouvre une fiche `a_classer` dans
+     [corrections/fixes.yaml](../corrections/fixes.yaml). Les batches de la
+     colonne « Consommé par » repassent `partial`, avec la suite exacte ;
+   - `escalade` : la décision revient au responsable ; inscrite dans
+     « Actions en attente côté responsable » d’`ETAT.md`.
+4. Trancher les arbitrages qui lui sont réservés et inscrits au §6.
+5. Clore la passe : déplacer les lignes traitées au §5 avec leur verdict,
+   avancer le **dernier SHA relu**, relancer les validateurs, commiter.
+
+Une passe qui ne finit pas laisse les lignes restantes `en attente` et note
+le SHA effectivement atteint.
+
+## 4. File d’attente
+
+| Entrée | Commits | À regarder | Consommé par | État |
+| --- | --- | --- | --- | --- |
+| Reprise sur l’hôte (`DEC-20`) et fusion de `main` | `4e3ccae4..` jusqu’au commit qui ajoute ce fichier | Épingles d’`install-host.sh` contre le `Dockerfile` ; Java 21 forcé ; ProVerif construit avec OCaml 5.4.0 au lieu de l’OCaml d’Ubuntu 24.04 ; plafonds réduits (`TOOLS-PIN` §11.3) ; B14 et B46 repassés `partial` ; contrat modifié depuis `de8aa32c` (renouvellement sur lien étroit, §12) | B14, B46, B60 | en attente |
+
+## 5. Passes
+
+**Dernier SHA relu : `4e3ccae4`** (DEC-19, dernier commit de la campagne dans
+le conteneur ; tout ce qui précède a été relu sous l’ancien régime).
+
+| Date | Plage relue | Entrées | Verdicts | Corrections |
+| --- | --- | --- | --- | --- |
+| | | | | |
+
+## 6. Arbitrages réservés à Fable
+
+| Objet | Origine | État |
+| --- | --- | --- |
+| Passage des livrables à venir à la nouvelle base (les livrables clos restent à `fced071d`) | `DEC-18` (3), `ETAT.md` | en attente |

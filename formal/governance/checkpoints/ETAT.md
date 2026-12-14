@@ -34,8 +34,10 @@ dans les conditions de
   ([TOOLS-PIN](../tools-pin/TOOLS-PIN.md), §11). Mémoire 15 Gio : une seule
   exécution lourde à la fois.
 - **Rôles** : la session hôte (Claude Opus 5.5) coordonne et classe ;
-  implémenteurs et relecteurs Sonnet distincts inchangés ; **Fable relit
-  l’avancement** à la clôture de chaque batch et reprend `DEC-18` (3).
+  implémenteurs et relecteurs Sonnet distincts inchangés. **Fable relit
+  l’avancement une fois par semaine**, sans bloquer l’hôte :
+  [RELECTURE-HEBDO.md](../gov-review/RELECTURE-HEBDO.md). À chaque clôture
+  de batch ou remise de branche `fix/formal-*`, y ajouter une ligne.
 - **`main` fusionnée** (`f9d46a90`) : 169 commits depuis `de8aa32c`, sans
   conflit ; tous les validateurs passent. Aucune fiche `corrige` à reprendre.
   Le contrat a bougé (renouvellement sur lien étroit et repli par le port
@@ -44,7 +46,8 @@ dans les conditions de
 - **B14 et B46 repris en `partial`** : arrêtés le 2026-12-05 sans point de
   reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` à refaire.
   B46 : aucun livrable commité.
-- **En attente côté responsable** : relecture Fable de cette reprise.
+- **En attente côté responsable** : lancer la passe hebdomadaire de Fable
+  (première entrée de la file : cette reprise).
   ProVerif installé (OCaml 5.4.0), fumée conforme.
 
 ## Corrections : à lire avant de reprendre (2026-12-05)

@@ -167,3 +167,8 @@ corrige le code.** Aucun écart ne reste un simple constat. Méthode complète :
 - Chaque point de reprise cite les corrections qui touchent les entrées du
   batch. `check_corrections.py` passe avec les autres validateurs avant
   chaque commit de la branche dédiée.
+- **Relecture hebdomadaire** (`DEC-20`) : à chaque clôture de batch et à
+  chaque remise de branche `fix/formal-*`, ajouter une ligne à la file de
+  [gov-review/RELECTURE-HEBDO.md](governance/gov-review/RELECTURE-HEBDO.md)
+  dans le même commit que le point de reprise. Fable la traite une fois par
+  semaine ; les sessions de l’hôte ne l’attendent pas.
