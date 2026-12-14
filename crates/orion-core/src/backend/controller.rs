@@ -542,14 +542,15 @@ impl VpnController {
             && installed
                 .as_ref()
                 .is_some_and(|receipt| receipt.profile.name == profile.name);
-        let previous_receipt = if keep_previous_receipt {
+        // A receipt that is not kept is released first, inside the old tunnel,
+        // by the connection task (§12.2), whether it belongs to another profile
+        // or to this one reconnected as classic: the receipt carries its own
+        // copy of the profile (URL, identity), which the release needs.
+        let to_release = if keep_previous_receipt {
             None
         } else {
             installed.take()
         };
-        // A same-profile receipt dropped here by a classic reconnection is
-        // not released, as before: only another profile's receipt is.
-        let to_release = previous_receipt.filter(|receipt| receipt.profile.name != profile.name);
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
         *self.mounted_profile.lock().await = Some(profile.name.clone());
