@@ -127,14 +127,27 @@ impl GatewayCertificateState {
             return Ok(Vec::new());
         }
         let mut fingerprints = vec![self.active_pq_fingerprint()?];
-        if let (Some(certificate), Some(activation_at)) =
-            (&self.next_gateway_certificate, self.activation_at)
-        {
-            if now_unix >= activation_at {
+        if let Some(certificate) = &self.next_gateway_certificate {
+            if self.next_is_acceptable(now_unix) {
                 fingerprints.push(pq_certificate_fingerprint(certificate)?);
             }
         }
         Ok(fingerprints)
+    }
+
+    /// Whether a committed transition's `next` identity may be accepted at
+    /// `now_unix`: a transition is installed, the state is not revoked, and
+    /// `activation_at` has been reached.
+    ///
+    /// One rule for every half of the identity: the TLS leaf and the PQ leaf
+    /// of a transition become acceptable together, whichever of them the
+    /// transition replaces.
+    pub fn next_is_acceptable(&self, now_unix: u64) -> bool {
+        !self.revoked
+            && self.next_gateway_identity_epoch.is_some()
+            && self
+                .activation_at
+                .is_some_and(|activation_at| now_unix >= activation_at)
     }
 
     /// Installs a verified transition into the `next` slots.
