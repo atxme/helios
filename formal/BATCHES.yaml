@@ -209,23 +209,43 @@ batches:
   runs: Validateur du registre et des batches (graphe, couverture des natures, DEC-09).
   note: PROP-SCHEMA fixe le format machine des résultats avant toute exécution notée.
   status: partial
-- id: B60
-  title: Corrections de code (D-37, D-41, D-42, D-45, D-47, D-52)
+- id: B60a
+  title: Corrections de code (D-41, D-45, D-47, D-52)
   tasks:
   - FIX-01
   after:
   - B08
   - B10
   agents:
-  - Fable classe (fiches de fixes.yaml)
+  - Session hôte Opus classe (DEC-20 ; fiches de fixes.yaml)
   - Implémenteur Haiku par écart ; Sonnet si le relecteur refuse deux fois
   - Relecteur Sonnet distinct (classement, puis correction)
-  reads: '`corrections/METHODE.md`, `corrections/fixes.yaml` (batch B60), `CORRECTIONS.md`, fiches D-xx d’`AUD-08-orion.md`
-    et `AUD-08-gateway.md`, `AGENTS.md` racine (règles de code), sections citées du contrat.'
+  reads: '`corrections/METHODE.md`, `corrections/fixes.yaml` (batch B60a), `CORRECTIONS.md`, fiches D-xx d’`AUD-08-orion.md`,
+    `AGENTS.md` racine (règles de code), sections citées du contrat.'
   runs: Tests ciblés, fmt, clippy -D warnings, puis régression complète du dépôt (CARGO_BUILD_JOBS=2).
-  note: Branche fix/formal-lot3 depuis main, jamais depuis la branche dédiée. D-37, D-41, D-42 sont décidés par le responsable,
-    à appliquer sans les rediscuter. Fusion vers main par le responsable ; au retour, fusion de main dans la branche dédiée
-    et mise à jour de CORRECTIONS.md.
+  note: Scindé de B60 le 2026-12-14 (DEC-20). Branche fix/formal-lot3 depuis main. D-41 décidé par le responsable. Fusion
+    vers main par le responsable ; au retour, fusion de main dans la branche dédiée et mise à jour de CORRECTIONS.md.
+  status: done
+- id: B60b
+  title: Corrections de code (D-37, D-42)
+  tasks:
+  - FIX-01
+  after:
+  - B08
+  - B10
+  - B60a
+  agents:
+  - Session hôte Opus (conception, DEC-20)
+  - Implémenteur Haiku par écart ; Sonnet si le relecteur refuse deux fois
+  - Relecteur Sonnet distinct (conception, puis correction)
+  reads: '`corrections/fixes.yaml` (batch B60b), point de reprise `checkpoints/B60a.md` (état des écarts sur main et
+    complications), §12.3, §12.4, §13 étape 7 et §7.6 du contrat, `AGENTS.md` racine (sections « Key negotiation » et
+    « Identity, trust and crypto »).'
+  runs: Tests ciblés, fmt, clippy -D warnings, puis régression complète du dépôt (CARGO_BUILD_JOBS=2).
+  note: D-37 et D-42 sont décidés par le responsable ; leur mise en œuvre demande une conception (déclencheur à activation_at
+    hors de la tâche par connexion ; empreinte signée de la requête et vérification partagée d’aether pour la feuille
+    suivante). Escalade si la conception touche le format sur le fil ou la compatibilité. Branche fix/formal-lot4 depuis
+    main.
   status: planned
 - id: B61
   title: Corrections du contrat
@@ -251,7 +271,8 @@ batches:
   - PROP-IDE
   after:
   - B14
-  - B60
+  - B60a
+  - B60b
   - B61
   agents:
   - Producteur Sonnet
@@ -265,7 +286,8 @@ batches:
   - PROP-ENR
   after:
   - B14
-  - B60
+  - B60a
+  - B60b
   - B61
   agents:
   - Producteur Sonnet

@@ -47,7 +47,9 @@ dans les conditions de
   reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` à refaire.
   B46 : aucun livrable commité.
 - **En attente côté responsable** : lancer la passe hebdomadaire de Fable
-  (première entrée de la file : cette reprise).
+  (file : cette reprise, B60a) ; fusionner `fix/formal-lot3` vers `main`
+  (B60a : D-41, D-47, D-52 corrigés, D-45 durci), puis la session suivante
+  fusionne `main` dans la branche dédiée.
   ProVerif installé (OCaml 5.4.0), fumée conforme.
 
 ## Corrections : à lire avant de reprendre (2026-12-05)
@@ -157,9 +159,10 @@ reprises au registre en `fusionne`.
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
 | **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **partial** (ouvert le 2026-12-05, repris le 2026-12-14 ; `SPEC-GATE` accepté) | |
 | **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **partial** (ouvert le 2026-12-05, aucun livrable) | |
-| B60 | `FIX-01` (corrections de code) | éligible, non ouvert | |
+| B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; branche `fix/formal-lot3` à fusionner | [B60a.md](B60a.md) |
+| B60b | `FIX-01` : D-37, D-42 | éligible, non ouvert (conception d’abord) | |
 | B61 | `FIX-02` (corrections du contrat) | éligible, non ouvert | |
-| B15 et suivants | | non ouverts ; B15 et B16 attendent B60 et B61 | |
+| B15 et suivants | | non ouverts ; B15 et B16 attendent B60b et B61 | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 

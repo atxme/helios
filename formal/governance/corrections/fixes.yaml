@@ -403,7 +403,7 @@ fixes:
     (§12.4).'
   proposition: null
   weakens_guarantee: false
-  batch: B60
+  batch: B60b
 - id: D-38
   source: AUD-08-orion.md
   nature: ambigu
@@ -447,14 +447,17 @@ fixes:
 - id: D-41
   source: AUD-08-orion.md
   nature: ambigu
-  status: classe
+  status: corrige
   disposition: code
   decided_by: responsable
   rationale: 'Décision du responsable (2026-12-05) : `Connect` d’un autre profil passe d’abord par le
     `release` borné de l’ancien reçu (§12.2), comme une déconnexion, avant de reconfigurer l’adaptateur.'
   proposition: null
   weakens_guarantee: false
-  batch: B60
+  batch: B60a
+  branch: fix/formal-lot3
+  commits: [5ecc1af6, e44a18cc]
+  tests: [connecting_another_profile_releases_the_previous_receipt_first, reconnecting_a_profile_turned_classic_releases_its_receipt_first]
 - id: D-42
   source: AUD-08-orion.md
   nature: écart
@@ -465,7 +468,7 @@ fixes:
     ou suivante de l’état de confiance du profil (§13:2300-2302), pas la seule feuille du profil.'
   proposition: null
   weakens_guarantee: false
-  batch: B60
+  batch: B60b
 - id: D-43
   source: AUD-08-orion.md
   nature: surplus
@@ -507,14 +510,17 @@ fixes:
     profondeur, sur la branche du lot : TLS sur `[leaf_validity.0,
     leaf_validity.1 - 1]` (borne de fin exclusive d’`assert_covers`), PQ par une
     seconde vérification à `leaf_validity.1` (borne inclusive), avec un test
-    d’émission nominale et un test de rejet.
+    d’émission nominale et un test de rejet. Porté par `98c7508a` sur
+    `fix/formal-lot3` ; aucun test de rejet possible sans restructurer
+    l’émission (revue `reviews/B60a/d45-review.md`), couverture par les tests d’émission
+    existants et `x509.rs` (borne exclusive).
   proposition: 'Proposition (hôte, non relue) : `assert_client_leaf` contrôle tout l’intervalle `not_before..not_after`,
     pas le seul instant de début.'
   clauses: []
   adr: []
   weakens_guarantee: false
   classification_review: corrections/reviews/B60-classement.md
-  batch: B60
+  batch: B60a
 - id: D-46
   source: AUD-08-orion.md
   nature: retiré après revue B08
@@ -527,7 +533,7 @@ fixes:
 - id: D-47
   source: AUD-08-orion.md
   nature: ambigu
-  status: classe
+  status: corrige
   disposition: code+contrat
   decided_by: hote
   rationale: >-
@@ -550,7 +556,10 @@ fixes:
   adr: []
   weakens_guarantee: false
   classification_review: corrections/reviews/B60-classement.md
-  batch: B60
+  batch: B60a
+  branch: fix/formal-lot3
+  commits: [3473b931, bde7cfbf, eea921f8]
+  tests: [commit_delays_match_the_specification_table, '§4.5 (deux lignes)']
 - id: D-48
   source: AUD-08-orion.md
   nature: surplus
@@ -606,7 +615,7 @@ fixes:
 - id: D-52
   source: AUD-08-orion.md
   nature: ambigu
-  status: classe
+  status: corrige
   disposition: code
   decided_by: hote
   rationale: >-
@@ -627,7 +636,10 @@ fixes:
   adr: []
   weakens_guarantee: false
   classification_review: corrections/reviews/B60-classement.md
-  batch: B60
+  batch: B60a
+  branch: fix/formal-lot3
+  commits: [13161e98, 41c22e26, 3e8e04a8]
+  tests: [a_release_whose_identity_load_hangs_gives_up_after_two_seconds]
 - id: D-53
   source: AUD-08-orion.md
   nature: surplus

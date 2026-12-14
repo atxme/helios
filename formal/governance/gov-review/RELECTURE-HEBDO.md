@@ -76,7 +76,8 @@ le SHA effectivement atteint.
 
 | Entrée | Commits | À regarder | Consommé par | État |
 | --- | --- | --- | --- | --- |
-| Reprise sur l’hôte (`DEC-20`) et fusion de `main` | `4e3ccae4..` jusqu’au commit qui ajoute ce fichier | Épingles d’`install-host.sh` contre le `Dockerfile` ; Java 21 forcé ; ProVerif construit avec OCaml 5.4.0 au lieu de l’OCaml d’Ubuntu 24.04 ; plafonds réduits (`TOOLS-PIN` §11.3) ; B14 et B46 repassés `partial` ; contrat modifié depuis `de8aa32c` (renouvellement sur lien étroit, §12) | B14, B46, B60 | en attente |
+| Reprise sur l’hôte (`DEC-20`) et fusion de `main` | `4e3ccae4..` jusqu’au commit qui ajoute ce fichier | Épingles d’`install-host.sh` contre le `Dockerfile` ; Java 21 forcé ; ProVerif construit avec OCaml 5.4.0 au lieu de l’OCaml d’Ubuntu 24.04 ; plafonds réduits (`TOOLS-PIN` §11.3) ; B14 et B46 repassés `partial` ; contrat modifié depuis `de8aa32c` (renouvellement sur lien étroit, §12) | B14, B46, B60a | en attente |
+| B60a : D-41, D-45, D-47, D-52 ([B60a.md](../checkpoints/B60a.md)) | `fix/formal-lot3` : `03897935..e44a18cc` ; branche dédiée : `19798e11..` jusqu’au commit qui clôt B60a | Classement de D-45 refusé puis requalifié `pas_un_ecart` (biais « contrat taillé sur le code » évité ?) ; nouvelles lignes du §4.5 et renvoi au §11.5 ; enveloppe de 2 s de D-52 réellement non coopérative ? ; ordre et concurrence de D-41 ; valeur `hote` ajoutée à `decided_by` | B60b | en attente |
 
 ## 5. Passes
 
