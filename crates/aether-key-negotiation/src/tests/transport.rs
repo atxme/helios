@@ -440,3 +440,63 @@ async fn a_client_endpoint_without_any_gateway_root_is_refused() {
     let outcome = crate::client_endpoint_on_socket(socket, &pki.client, Vec::new());
     assert!(matches!(outcome, Err(TransportError::InvalidCertificate)));
 }
+
+/// The leaf a pending challenge reports is the one its own connection was
+/// authenticated with, not another candidate's: two gateways serving two leaves
+/// are reached from one endpoint, and each challenge names its own.
+#[tokio::test]
+async fn a_pending_challenge_reports_the_tls_leaf_of_its_own_connection() {
+    let pki = test_pki();
+    let first = self_signed_gateway_leaf();
+    let second = self_signed_gateway_leaf();
+    let mut tasks = Vec::new();
+    let mut addresses = Vec::new();
+    for served in [&first, &second] {
+        let server = server_endpoint(
+            "127.0.0.1:0".parse().unwrap(),
+            served,
+            std::slice::from_ref(&pki.ca_der),
+        )
+        .unwrap();
+        addresses.push(server.local_addr().unwrap());
+        let handler = Arc::new(Handler::new(&pki));
+        tasks.push(tokio::spawn(serve(
+            server,
+            handler as Arc<dyn NegotiationHandler>,
+        )));
+    }
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let client = crate::client_endpoint_on_socket(
+        socket,
+        &pki.client,
+        vec![
+            first.certificate_chain[0].clone(),
+            second.certificate_chain[0].clone(),
+        ],
+    )
+    .unwrap();
+
+    let on_first = request_challenge(&client, addresses[0], "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    let on_second = request_challenge(&client, addresses[1], "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    assert_eq!(
+        on_first.gateway_tls_leaf().unwrap(),
+        first.certificate_chain[0]
+    );
+    assert_eq!(
+        on_second.gateway_tls_leaf().unwrap(),
+        second.certificate_chain[0]
+    );
+    assert_ne!(
+        on_first.gateway_tls_leaf().unwrap(),
+        on_second.gateway_tls_leaf().unwrap()
+    );
+
+    client.close(0u32.into(), b"test complete");
+    for task in tasks {
+        task.abort();
+    }
+}
