@@ -341,21 +341,85 @@ async fn a_returning_old_handshake_recovers_a_failed_renegotiation() {
     assert_eq!(ctrl.state(), TunnelState::Up);
 }
 
+/// Refuses every identity, after recording the load in a shared event log.
+///
+/// Both the previous profile's release and the new profile's negotiation load
+/// their identity from here, so the log shows which one ran first.
+struct RecordingIdentityProvider {
+    events: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl crate::key_negotiation::IdentityProvider for RecordingIdentityProvider {
+    async fn load(&self, identity: &str) -> anyhow::Result<crate::key_negotiation::ClientIdentity> {
+        self.events.lock().unwrap().push(format!("load:{identity}"));
+        anyhow::bail!("identity store unavailable in this test")
+    }
+}
+
+/// §12.2: switching profiles is a disconnection of the previous one first.
+///
+/// The previous profile's receipt is released through its own tunnel, before
+/// the new profile negotiates or mounts anything, and the receipt is gone
+/// afterwards. Both the release and the negotiation load their identity from
+/// the same event log, and the release's log line is recorded in it too, so
+/// the order is observed rather than inferred.
 #[tokio::test]
-async fn connecting_another_profile_drops_an_unrelated_receipt() {
+async fn connecting_another_profile_releases_the_previous_receipt_first() {
+    let events: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let identities = Arc::new(RecordingIdentityProvider {
+        events: Arc::clone(&events),
+    });
     let backend = Arc::new(DryRunBackend::default());
-    let ctrl = VpnController::new(backend);
+    let ctrl = VpnController::new(backend).with_key_negotiation_identities(identities);
+
+    let mut previous = negotiation_profile();
+    previous.heliosd_url = Some("https://10.0.0.1:51821".into());
+    previous.allowed_ips = "10.0.0.0/8".into();
+    previous.key_negotiation.as_mut().expect("fixture").identity = "old".into();
     *ctrl.installed.lock().await = Some(InstalledNegotiation::new(
         [9; 16],
-        profile(),
-        profile(),
+        previous.duplicate(),
+        previous.duplicate(),
         None,
     ));
-    let mut other = profile();
-    other.name = "other".into();
 
-    ctrl.connect(other, sink()).await;
+    let mut next = negotiation_profile();
+    next.name = "other".into();
 
+    let recorder = Arc::clone(&events);
+    let sink: EventSink = Arc::new(move |ev: ClientEvent| {
+        if let ClientEvent::Log { message, .. } = ev {
+            recorder.lock().unwrap().push(format!("log:{message}"));
+        }
+    });
+    ctrl.connect(next, sink).await;
+    let task = ctrl
+        .task
+        .lock()
+        .await
+        .take()
+        .expect("connecting spawns the connection task");
+    task.await.expect("the connection task completes");
+
+    let events = events.lock().unwrap().clone();
+    assert_eq!(
+        events.first().map(String::as_str),
+        Some("load:old"),
+        "the previous receipt is released before anything else, got {events:?}"
+    );
+    let released = events
+        .iter()
+        .position(|event| event.contains("PSK release requested"))
+        .expect("the release outcome is reported");
+    let negotiated = events
+        .iter()
+        .position(|event| event == "load:test")
+        .expect("the new profile negotiates after the release");
+    assert!(
+        released < negotiated,
+        "the release must finish before the new profile negotiates: {events:?}"
+    );
     assert!(ctrl.installed.lock().await.is_none());
 }
 
