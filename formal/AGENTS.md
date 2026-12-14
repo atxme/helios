@@ -172,3 +172,11 @@ corrige le code.** Aucun écart ne reste un simple constat. Méthode complète :
   [gov-review/RELECTURE-HEBDO.md](governance/gov-review/RELECTURE-HEBDO.md)
   dans le même commit que le point de reprise. Fable la traite une fois par
   semaine ; les sessions de l’hôte ne l’attendent pas.
+- **Isolement de la campagne** (`DEC-21`) : rien ne fusionne vers `main` tant
+  que la campagne n’est pas finie, corrections de code et de contrat
+  comprises. Les branches `fix/formal-<lot>` partent de la branche dédiée et
+  y reviennent par une fusion faite par la session hôte, sans
+  `scripts/version.py` ni changement de version ; cela remplace, pour la
+  remise et le retour, les deux règles « La campagne ne fusionne jamais vers
+  `main` » et « Au retour » ci-dessus. `main` continue d’être fusionnée dans la
+  branche dédiée.

@@ -46,6 +46,9 @@ L'ADR-005 n'a pas changé. Les changements « autres travaux » n'ont pas été 
 | D-35 | code | `8a33d3f5` | Orion 7.4.3 | Orion compte la durée de vie depuis sa propre pose (deux horloges), la base d'octets restant lue au commit (§12.3). Fichiers : `crates/orion-core/src/backend/{controller,negotiation,slot_renewal,renewal}.rs`. | `a_receipt_counts_its_lifetime_from_the_pose` |
 
 Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont passées par la régression complète du dépôt (`scripts/regression.sh`) avant leur fusion. Celles de Helios 6.4.4 / Orion 7.4.3 ont passé leurs tests ciblés, `clippy` et `fmt` par crate, mais ont été fusionnées **sans régression complète**, sur demande du responsable pour relancer la campagne ; la régression complète est à repasser. Aucune correction n'a été validée sur cible (noyau Linux réel, WireGuard-NT) : ce sont des preuves par tests, pas des expériences.
+| D-52 | code | `13161e98`, `41c22e26`, `3e8e04a8` | aucune (DEC-21, fusion `1a353976`) | B60a. La libération du PSK (§12.2, §7.5) est bornée à deux secondes en entier : chargement de l’identité, décodage, signature, résolution d’adresse et requête dans une seule enveloppe. La lecture du magasin protégé passe sur le pool bloquant pour que l’enveloppe puisse l’interrompre. Fichiers : `crates/orion-core/src/{key_negotiation,identity_store}.rs`, `crates/orion-core/src/backend/controller.rs`. | `a_release_whose_identity_load_hangs_gives_up_after_two_seconds` |
+| D-47 | code + contrat | `3473b931`, `bde7cfbf`, `eea921f8` | aucune (DEC-21, fusion `1a353976`) | B60a. L’attente du commit par Orion devient la constante `COMMIT_TIMEOUT`, distincte de `COMMIT_DELIVERY_TIMEOUT` (gateway) ; valeurs inchangées (5 s). Le §4.5 liste les deux : l’attente d’Orion renvoie au §11.5 (le PSK posé reste en place), le délai gateway est informatif. Fichiers : `crates/aether-key-negotiation/src/{client,endpoint}.rs`, contrat §4.5. | `commit_delays_match_the_specification_table` |
+| D-41 | code | `5ecc1af6`, `e44a18cc` | aucune (DEC-21, fusion `1a353976`) | B60a. Une connexion qui ne garde pas le reçu installé (autre profil, ou même nom passé en classique) le libère d’abord, borné, dans l’ancien tunnel encore monté, avant toute négociation ou pose du nouveau profil (décision du responsable, §12.2). `connect` reste non bloquant ; `disconnect` et `connect` partagent la même libération. Fichiers : `crates/orion-core/src/backend/controller.rs`. | `connecting_another_profile_releases_the_previous_receipt_first`, `reconnecting_a_profile_turned_classic_releases_its_receipt_first` |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -180,6 +183,17 @@ Les entrées ci-dessous citent un écart corrigé. Elles décrivent le comportem
 - `state.yaml` (3) : `TR-A04b`, `TR-A10`, `orion.lifetime_clock`
 - `interfaces.yaml` (2) : `IFC-06`, `IFC-06.c3`
 - `semantics.yaml` (2) : `SEM-C16`, `timed`
+
+### D-41, D-47, D-52 (B60a, `DEC-21`)
+
+Intégrées à la branche dédiée par la fusion `1a353976`, sans passer par `main`.
+
+- D-41 : `events.yaml` `LIN-16`, `OrionDisconnectRequested` ; `state.yaml`
+  `INV-C4`, `TR-A01`, `TR-A08`, `orion.negotiation_state`, `orion.receipt`.
+  À réexaminer par B16.
+- D-47 : `hypotheses.yaml` `AMB-89`. À réexaminer par B61 ou B15.
+- D-52 : `events.yaml` `ReleaseRequestedByOrion` ; `state.yaml` `TR-A08`.
+  À réexaminer par B16.
 
 ### Textes de gouvernance
 

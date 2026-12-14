@@ -66,10 +66,9 @@ rediscute pas : elle s’applique.
    dans `fixes.yaml`. Le relecteur valide le classement ; son rapport est
    cité dans `classification_review`. Un écart escaladé passe en
    `escalade` et le lot continue sans lui.
-3. **Branche.** `fix/formal-<lot>` part de la tête locale de **`main`**,
-   jamais de la branche dédiée : une correction de code ou de contrat ne
-   transite pas par les livrables de la campagne. Noter le SHA de départ.
-   Worktree sous `/workspaces/helios-worktrees/fix-<lot>`.
+3. **Branche.** Depuis `DEC-21`, `fix/formal-<lot>` part de la tête de la
+   **branche dédiée** (qui contient `main` par ses fusions). Noter le SHA de
+   départ. Worktree sous `~/helios-wt/fix-formal-<lot>` (`DEC-20`).
 4. **Correction.**
    - Code : d’abord un test qui reproduit l’écart et échoue, puis le
      correctif, puis `fmt` et `clippy -D warnings`. Les règles de l’`AGENTS.md`
@@ -80,24 +79,22 @@ rediscute pas : elle s’applique.
      la source concernée), rédigé en français, avec la justification dans le
      message de commit. Le contrat suit la [charte du dépôt](../../../AGENTS.md).
 5. **Relecture** de la correction par le relecteur distinct.
-6. **Régression complète** du dépôt dans le conteneur :
+6. **Régression complète** du dépôt sur l’hôte (`DEC-20`) :
    `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/regression.sh`
    (section *Particularités* du conteneur). Une correction non régressée ne
    passe pas en `corrige`.
-7. **Remise.** Les fiches passent en `corrige` avec `branch`, `commits` et
-   `tests`. Le point de reprise et `ETAT.md` (« Actions en attente côté
-   responsable ») demandent la fusion de la branche. **La campagne ne
-   fusionne jamais vers `main`** : le responsable le fait depuis l’hôte par
-   `python3 scripts/version.py merge fix/formal-<lot>`.
-8. **Retour dans la campagne**, à la session qui suit la fusion :
-   - fusionner `main` dans `docs/verification-formelle-v5` (**fusion, jamais
-     rebase**) ;
-   - passer les fiches en `fusionne` avec `version` et `merged_in` (SHA de la
-     fusion de `main` dans la branche dédiée) ;
-   - ajouter à `CORRECTIONS.md` une ligne au §2 et la liste des entrées
-     touchées au §4 (`check_corrections.py --impacts D-xx` la produit) ;
-   - réexaminer ces entrées (`DEC-16`, « À réexaminer ») ou nommer le batch
-     qui le fera, dans le champ `reexamen` de la fiche.
+7. **Remise** (`DEC-21`). Après relecture et régression, la session hôte
+   fusionne `fix/formal-<lot>` dans `docs/verification-formelle-v5`
+   (`git merge --no-ff`), **jamais vers `main`**, sans `scripts/version.py` ni
+   changement de version. Les fiches passent `fusionne` : `branch`,
+   `commits`, `tests`, `version: aucune (DEC-21)`, `merged_in` (SHA de la
+   fusion dans la branche dédiée), `reexamen`. Ajouter à `CORRECTIONS.md` une
+   ligne au §2 et la liste des entrées touchées au §4
+   (`check_corrections.py --impacts D-xx`), puis ajouter le lot à la file de
+   [RELECTURE-HEBDO.md](../gov-review/RELECTURE-HEBDO.md).
+8. **`main`** continue d’être fusionnée dans la branche dédiée (fusion,
+   jamais rebase). Rien de la campagne ne part vers `main` avant la fin de la
+   campagne : le responsable décidera alors de la remise.
 
 ## Fiche (`fixes.yaml`)
 
@@ -120,8 +117,8 @@ rediscute pas : elle s’applique.
   branch: null                  # fix/formal-<lot>, dès `corrige`
   commits: []                   # dès `corrige`
   tests: []                     # noms de tests (code) ou section modifiée (contrat), dès `corrige`
-  version: null                 # « Helios x.y.z » ou « Orion x.y.z », dès `fusionne`
-  merged_in: null               # SHA de la fusion de main dans la branche dédiée, dès `fusionne`
+  version: null                 # « aucune (DEC-21) » ; avant DEC-21 : « Helios x.y.z » ou « Orion x.y.z »
+  merged_in: null               # SHA de la fusion dans la branche dédiée, dès `fusionne`
   reexamen: null                # entrées réexaminées ou batch désigné, dès `fusionne`
 ```
 

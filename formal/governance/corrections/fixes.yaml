@@ -447,7 +447,7 @@ fixes:
 - id: D-41
   source: AUD-08-orion.md
   nature: ambigu
-  status: corrige
+  status: fusionne
   disposition: code
   decided_by: responsable
   rationale: 'Décision du responsable (2026-12-05) : `Connect` d’un autre profil passe d’abord par le
@@ -458,6 +458,10 @@ fixes:
   branch: fix/formal-lot3
   commits: [5ecc1af6, e44a18cc]
   tests: [connecting_another_profile_releases_the_previous_receipt_first, reconnecting_a_profile_turned_classic_releases_its_receipt_first]
+  version: aucune (DEC-21)
+  merged_in: 1a353976
+  reexamen: >-
+    Entrées touchées : events.yaml `LIN-16`, `OrionDisconnectRequested` ; state.yaml `INV-C4`, `TR-A01`, `TR-A08`, `orion.negotiation_state`, `orion.receipt`. Réexamen par B16 (`PROP-ETAT`) à son ouverture : la libération précède désormais tout changement de profil.
 - id: D-42
   source: AUD-08-orion.md
   nature: écart
@@ -533,7 +537,7 @@ fixes:
 - id: D-47
   source: AUD-08-orion.md
   nature: ambigu
-  status: corrige
+  status: fusionne
   disposition: code+contrat
   decided_by: hote
   rationale: >-
@@ -560,6 +564,10 @@ fixes:
   branch: fix/formal-lot3
   commits: [3473b931, bde7cfbf, eea921f8]
   tests: [commit_delays_match_the_specification_table, '§4.5 (deux lignes)']
+  version: aucune (DEC-21)
+  merged_in: 1a353976
+  reexamen: >-
+    Entrée touchée : hypotheses.yaml `AMB-89`. Réexamen par B61 (contrat) ou B15 à leur ouverture : les deux attentes du commit figurent au §4.5, celle d’Orion renvoie au §11.5.
 - id: D-48
   source: AUD-08-orion.md
   nature: surplus
@@ -615,7 +623,7 @@ fixes:
 - id: D-52
   source: AUD-08-orion.md
   nature: ambigu
-  status: corrige
+  status: fusionne
   disposition: code
   decided_by: hote
   rationale: >-
@@ -640,6 +648,10 @@ fixes:
   branch: fix/formal-lot3
   commits: [13161e98, 41c22e26, 3e8e04a8]
   tests: [a_release_whose_identity_load_hangs_gives_up_after_two_seconds]
+  version: aucune (DEC-21)
+  merged_in: 1a353976
+  reexamen: >-
+    Entrées touchées : events.yaml `ReleaseRequestedByOrion` ; state.yaml `TR-A08`. Réexamen par B16 à son ouverture : la tentative entière est bornée à 2 s.
 - id: D-53
   source: AUD-08-orion.md
   nature: surplus

@@ -223,8 +223,8 @@ batches:
   reads: '`corrections/METHODE.md`, `corrections/fixes.yaml` (batch B60a), `CORRECTIONS.md`, fiches D-xx d’`AUD-08-orion.md`,
     `AGENTS.md` racine (règles de code), sections citées du contrat.'
   runs: Tests ciblés, fmt, clippy -D warnings, puis régression complète du dépôt (CARGO_BUILD_JOBS=2).
-  note: Scindé de B60 le 2026-12-14 (DEC-20). Branche fix/formal-lot3 depuis main. D-41 décidé par le responsable. Fusion
-    vers main par le responsable ; au retour, fusion de main dans la branche dédiée et mise à jour de CORRECTIONS.md.
+  note: Scindé de B60 le 2026-12-14 (DEC-20). Branche fix/formal-lot3 depuis main, fusionnée dans la branche dédiée
+    (1a353976), jamais vers main (DEC-21). D-41 décidé par le responsable.
   status: done
 - id: B60b
   title: Corrections de code (D-37, D-42)
@@ -245,7 +245,7 @@ batches:
   note: D-37 et D-42 sont décidés par le responsable ; leur mise en œuvre demande une conception (déclencheur à activation_at
     hors de la tâche par connexion ; empreinte signée de la requête et vérification partagée d’aether pour la feuille
     suivante). Escalade si la conception touche le format sur le fil ou la compatibilité. Branche fix/formal-lot4 depuis
-    main.
+    la branche dédiée, fusionnée dans celle-ci, jamais vers main (DEC-21).
   status: planned
 - id: B61
   title: Corrections du contrat
