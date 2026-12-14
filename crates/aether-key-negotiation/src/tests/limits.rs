@@ -1,7 +1,10 @@
 use std::time::{Duration, Instant};
 
 use crate::{
-    endpoint::{CHALLENGE_TIMEOUT, RESPONSE_TIMEOUT, TRANSACTION_IDLE_TIMEOUT},
+    endpoint::{
+        CHALLENGE_TIMEOUT, COMMIT_DELIVERY_TIMEOUT, COMMIT_TIMEOUT, RESPONSE_TIMEOUT,
+        TRANSACTION_IDLE_TIMEOUT,
+    },
     rate_limit::{rate_bucket, RateLimiter},
     transaction::Deadline,
     MAX_CONNECTION_LIFETIME, MAX_HANDSHAKES_PER_SOURCE, SOURCE_RATE_WINDOW,
@@ -138,4 +141,15 @@ fn a_phase_is_clamped_to_what_is_left_of_the_connection() {
         Duration::ZERO,
         "past the ceiling every phase expires at once, rather than saturating backwards"
     );
+}
+
+/// Both commit waits are pinned to the value §4.5 of the specification lists.
+///
+/// `COMMIT_TIMEOUT` is the client's wait for the gateway's commit;
+/// `COMMIT_DELIVERY_TIMEOUT` is the gateway's wait for the client to take it.
+/// They are two different waits and stay two constants.
+#[test]
+fn commit_delays_match_the_specification_table() {
+    assert_eq!(COMMIT_TIMEOUT, Duration::from_secs(5));
+    assert_eq!(COMMIT_DELIVERY_TIMEOUT, Duration::from_secs(5));
 }
