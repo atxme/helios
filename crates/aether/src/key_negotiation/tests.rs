@@ -7,6 +7,36 @@ const SERVER_NAME: &str = "gateway.example";
 const GATEWAY_FINGERPRINT: &str =
     "1111111111111111111111111111111111111111111111111111111111111111";
 
+/// The TLS leaf of the gateway pair the response tests target.
+#[cfg(feature = "key-negotiation-signing")]
+const TLS_LEAF: &[u8] = b"gateway tls leaf of the targeted pair";
+
+/// Verifies `authenticated` against the pair (`TLS_LEAF`, `certificate`) as
+/// seen on a connection that presented `observed`.
+///
+/// The request is made to name `certificate`, as an honest client does.
+#[cfg(feature = "key-negotiation-signing")]
+fn verify_targeting(
+    authenticated: &AuthenticatedKeyNegotiationResponse,
+    request: &KeyNegotiationRequest,
+    certificate: &PqCertificate,
+    observed: &[u8],
+    anchors: &[&[u8]],
+) -> Result<(), KeyNegotiationError> {
+    authenticated.verify(
+        request,
+        &TargetedGatewayPair {
+            tls_leaf_der: TLS_LEAF,
+            pq_certificate: certificate,
+            ca_pq_anchors: anchors,
+        },
+        observed,
+        SERVER_NAME,
+        GATEWAY_WG_KEY,
+        100,
+    )
+}
+
 /// Horloge des tests : les requêtes doivent être fraîches pour passer le
 /// contrôle secondaire de fraîcheur.
 fn test_now() -> u64 {
@@ -815,18 +845,17 @@ fn substituting_the_ml_kem_ciphertext_breaks_gateway_authentication() {
         gateway_private.as_slice(),
     );
     let mut plain = request(ProtectionMode::MlKem);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
     plain.kem_public_key = Some(vec![4; crate::pq::PUBLIC_KEY_LEN]);
     let mut answer = response(&plain, ProtectionMode::MlKem);
     answer.kem_ciphertext = Some(vec![5; crate::pq::CIPHERTEXT_LEN]);
     let mut authenticated =
         authenticate_response(answer, certificate.clone(), gateway_private.as_slice()).unwrap();
-    authenticated
-        .verify(&plain, &certificate, SERVER_NAME, GATEWAY_WG_KEY, None, 100)
-        .unwrap();
+    verify_targeting(&authenticated, &plain, &certificate, TLS_LEAF, &[]).unwrap();
 
     authenticated.response.kem_ciphertext.as_mut().unwrap()[0] ^= 1;
     assert_eq!(
-        authenticated.verify(&plain, &certificate, SERVER_NAME, GATEWAY_WG_KEY, None, 100),
+        verify_targeting(&authenticated, &plain, &certificate, TLS_LEAF, &[]),
         Err(KeyNegotiationError::InvalidPqProtocolSignature)
     );
 }
@@ -848,22 +877,21 @@ fn a_ca_issued_gateway_leaf_verifies_under_the_domain_anchor() {
         ca_private.as_slice(),
     );
     let mut plain = request(ProtectionMode::MlKem);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
     plain.kem_public_key = Some(vec![4; crate::pq::PUBLIC_KEY_LEN]);
     let mut answer = response(&plain, ProtectionMode::MlKem);
     answer.kem_ciphertext = Some(vec![5; crate::pq::CIPHERTEXT_LEN]);
     let authenticated =
         authenticate_response(answer, certificate.clone(), gateway_private.as_slice()).unwrap();
 
-    authenticated
-        .verify(
-            &plain,
-            &certificate,
-            SERVER_NAME,
-            GATEWAY_WG_KEY,
-            Some(ca_public.as_slice()),
-            100,
-        )
-        .unwrap();
+    verify_targeting(
+        &authenticated,
+        &plain,
+        &certificate,
+        TLS_LEAF,
+        &[ca_public.as_slice()],
+    )
+    .unwrap();
 }
 
 /// Refused, rather than checked against itself. A peer that holds no
@@ -882,6 +910,7 @@ fn a_ca_issued_gateway_leaf_is_refused_without_an_anchor() {
         ca_private.as_slice(),
     );
     let mut plain = request(ProtectionMode::MlKem);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
     plain.kem_public_key = Some(vec![4; crate::pq::PUBLIC_KEY_LEN]);
     let mut answer = response(&plain, ProtectionMode::MlKem);
     answer.kem_ciphertext = Some(vec![5; crate::pq::CIPHERTEXT_LEN]);
@@ -889,7 +918,7 @@ fn a_ca_issued_gateway_leaf_is_refused_without_an_anchor() {
         authenticate_response(answer, certificate.clone(), gateway_private.as_slice()).unwrap();
 
     assert_eq!(
-        authenticated.verify(&plain, &certificate, SERVER_NAME, GATEWAY_WG_KEY, None, 100),
+        verify_targeting(&authenticated, &plain, &certificate, TLS_LEAF, &[]),
         Err(KeyNegotiationError::MissingPqCertificateAnchor)
     );
 }
@@ -911,6 +940,7 @@ fn a_ca_issued_gateway_leaf_is_refused_under_a_foreign_anchor() {
         ca_private.as_slice(),
     );
     let mut plain = request(ProtectionMode::MlKem);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
     plain.kem_public_key = Some(vec![4; crate::pq::PUBLIC_KEY_LEN]);
     let mut answer = response(&plain, ProtectionMode::MlKem);
     answer.kem_ciphertext = Some(vec![5; crate::pq::CIPHERTEXT_LEN]);
@@ -918,16 +948,144 @@ fn a_ca_issued_gateway_leaf_is_refused_under_a_foreign_anchor() {
         authenticate_response(answer, certificate.clone(), gateway_private.as_slice()).unwrap();
 
     assert_eq!(
-        authenticated.verify(
+        verify_targeting(
+            &authenticated,
             &plain,
             &certificate,
-            SERVER_NAME,
-            GATEWAY_WG_KEY,
-            Some(foreign_public.as_slice()),
-            100,
+            TLS_LEAF,
+            &[foreign_public.as_slice()],
         ),
         Err(KeyNegotiationError::InvalidPqCertificateSignature)
     );
+}
+
+/// A gateway leaf issued by `ca_private`, and what signs the response with it.
+#[cfg(feature = "key-negotiation-signing")]
+fn issued_gateway_response(
+    ca_private: &[u8],
+    request: &KeyNegotiationRequest,
+) -> (PqCertificate, AuthenticatedKeyNegotiationResponse) {
+    let (gateway_private, gateway_public) = generate_ml_dsa_87_keypair().unwrap();
+    let certificate = pq_certificate(
+        PqCertificateRole::Gateway,
+        SERVER_NAME,
+        GATEWAY_WG_KEY,
+        &gateway_public,
+        ca_private,
+    );
+    let mut answer = response(request, ProtectionMode::MlKem);
+    answer.kem_ciphertext = Some(vec![5; crate::pq::CIPHERTEXT_LEN]);
+    let authenticated =
+        authenticate_response(answer, certificate.clone(), gateway_private.as_slice()).unwrap();
+    (certificate, authenticated)
+}
+
+#[cfg(feature = "key-negotiation-signing")]
+fn ml_kem_request() -> KeyNegotiationRequest {
+    let mut plain = request(ProtectionMode::MlKem);
+    plain.kem_public_key = Some(vec![4; crate::pq::PUBLIC_KEY_LEN]);
+    plain
+}
+
+/// The response is judged against the pair the request targeted: a leaf that
+/// is valid, issued by the domain and served by a genuine gateway is still
+/// refused when it is not the one that was asked for.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_response_leaf_other_than_the_targeted_one_is_refused() {
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+    let anchors = [ca_public.as_slice()];
+    let mut plain = ml_kem_request();
+    let (targeted, _) = issued_gateway_response(ca_private.as_slice(), &plain);
+    let (served, served_response) = issued_gateway_response(ca_private.as_slice(), &plain);
+    assert_ne!(
+        targeted.fingerprint().unwrap(),
+        served.fingerprint().unwrap()
+    );
+
+    // The request named the targeted leaf, the gateway answers with another
+    // one of the same domain: the request fingerprint no longer matches.
+    plain.gateway_certificate_fingerprint = targeted.fingerprint().unwrap();
+    assert_eq!(
+        verify_targeting(&served_response, &plain, &targeted, TLS_LEAF, &anchors),
+        Err(KeyNegotiationError::PqCertificateFingerprintMismatch)
+    );
+
+    // The request names the leaf the gateway serves, but the targeted pair
+    // holds another one: the pair, not the request, is the authority.
+    plain.gateway_certificate_fingerprint = served.fingerprint().unwrap();
+    assert_eq!(
+        verify_targeting(&served_response, &plain, &targeted, TLS_LEAF, &anchors),
+        Err(KeyNegotiationError::PqCertificateFingerprintMismatch)
+    );
+
+    // The pair is the one served, but the request named another leaf: what
+    // the request says is what the gateway had to answer.
+    plain.gateway_certificate_fingerprint = targeted.fingerprint().unwrap();
+    assert_eq!(
+        verify_targeting(&served_response, &plain, &served, TLS_LEAF, &anchors),
+        Err(KeyNegotiationError::PqCertificateFingerprintMismatch)
+    );
+
+    // Targeting the leaf that is served, and naming it, passes.
+    plain.gateway_certificate_fingerprint = served.fingerprint().unwrap();
+    verify_targeting(&served_response, &plain, &served, TLS_LEAF, &anchors).unwrap();
+}
+
+/// The TLS leaf of the connection belongs to the pair too: the right PQ leaf
+/// behind another pair's TLS leaf is a mixed generation, and it is refused.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_tls_leaf_of_another_pair_is_refused() {
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+    let anchors = [ca_public.as_slice()];
+    let mut plain = ml_kem_request();
+    let (certificate, authenticated) = issued_gateway_response(ca_private.as_slice(), &plain);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
+
+    verify_targeting(&authenticated, &plain, &certificate, TLS_LEAF, &anchors).unwrap();
+    assert_eq!(
+        verify_targeting(
+            &authenticated,
+            &plain,
+            &certificate,
+            b"the tls leaf of the other pair",
+            &anchors
+        ),
+        Err(KeyNegotiationError::GatewayTlsLeafMismatch)
+    );
+}
+
+/// During a CA-PQ overlap a leaf issued by the next authority verifies, and
+/// only when that authority is among the anchors in force.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_leaf_issued_by_the_next_ca_verifies_only_when_that_anchor_is_in_force() {
+    let (_, current_public) = generate_ml_dsa_87_keypair().unwrap();
+    let (next_private, next_public) = generate_ml_dsa_87_keypair().unwrap();
+    let mut plain = ml_kem_request();
+    let (certificate, authenticated) = issued_gateway_response(next_private.as_slice(), &plain);
+    plain.gateway_certificate_fingerprint = certificate.fingerprint().unwrap();
+
+    assert_eq!(
+        verify_targeting(
+            &authenticated,
+            &plain,
+            &certificate,
+            TLS_LEAF,
+            &[current_public.as_slice()]
+        ),
+        Err(KeyNegotiationError::InvalidPqCertificateSignature),
+        "before the next anchor is in force the leaf is refused"
+    );
+    verify_targeting(
+        &authenticated,
+        &plain,
+        &certificate,
+        TLS_LEAF,
+        &[current_public.as_slice(), next_public.as_slice()],
+    )
+    .unwrap();
 }
 
 /// The in-tunnel `release` is authenticated like a request, and its

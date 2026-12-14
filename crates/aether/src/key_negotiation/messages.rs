@@ -320,9 +320,37 @@ pub struct AuthenticatedKeyNegotiationResponse {
     pub ml_dsa_87_signature: String,
 }
 
+/// The gateway identity a request was aimed at: one TLS leaf and one PQ leaf
+/// served together, and the anchors the PQ chain may end in.
+///
+/// The caller picks the pair **before** it signs the request, from the TLS
+/// leaf of the connection that will carry it, so a response is judged against
+/// the pair that was targeted and never against a set of acceptable leaves:
+/// a free set would let a server present one pair's TLS leaf and another
+/// pair's PQ leaf.
+#[derive(Debug, Clone, Copy)]
+pub struct TargetedGatewayPair<'a> {
+    /// DER of the gateway TLS leaf of the pair.
+    pub tls_leaf_der: &'a [u8],
+    /// The PQ leaf of the pair.
+    pub pq_certificate: &'a PqCertificate,
+    /// Raw ML-DSA-87 `CA-PQ` keys a delegated PQ leaf may be issued under:
+    /// the one in force and, during an overlap, the next one. Empty when the
+    /// caller belongs to no trust domain.
+    pub ca_pq_anchors: &'a [&'a [u8]],
+}
+
 impl AuthenticatedKeyNegotiationResponse {
-    /// `ca_pq_public_key` is the anchor of the trust domain the caller belongs
-    /// to, and `None` when it belongs to none.
+    /// Checks the response against the pair the request targeted.
+    ///
+    /// Three bindings, none of which is optional:
+    ///
+    /// - the response leaf is the one the request named
+    ///   (`request.gateway_certificate_fingerprint`);
+    /// - that leaf is the PQ leaf of `target`, chained under one of its
+    ///   anchors (or self-signed when it carries no trust domain);
+    /// - `observed_tls_leaf_der`, the leaf the connection was authenticated
+    ///   with, is the TLS leaf of that same pair.
     ///
     /// A gateway serves one of two certificate shapes, and which one is not the
     /// caller's choice: self-signed while it carries no trust domain, issued by
@@ -338,10 +366,10 @@ impl AuthenticatedKeyNegotiationResponse {
     pub fn verify(
         &self,
         request: &KeyNegotiationRequest,
-        pinned_certificate: &PqCertificate,
+        target: &TargetedGatewayPair<'_>,
+        observed_tls_leaf_der: &[u8],
         expected_subject: &str,
         expected_gateway_wireguard_key: &str,
-        ca_pq_public_key: Option<&[u8]>,
         now_unix: u64,
     ) -> Result<(), KeyNegotiationError> {
         self.response
@@ -354,17 +382,38 @@ impl AuthenticatedKeyNegotiationResponse {
                 now_unix,
             )?;
         } else {
-            let anchor = ca_pq_public_key.ok_or(KeyNegotiationError::MissingPqCertificateAnchor)?;
-            self.certificate.verify(
-                anchor,
-                PqCertificateRole::Gateway,
-                Some(expected_subject),
-                expected_gateway_wireguard_key,
-                now_unix,
-            )?;
+            // Any anchor in force may have issued the leaf; the error of the
+            // first one stands when none did.
+            let mut refusal = KeyNegotiationError::MissingPqCertificateAnchor;
+            let mut issued = false;
+            for (position, anchor) in target.ca_pq_anchors.iter().enumerate() {
+                match self.certificate.verify(
+                    anchor,
+                    PqCertificateRole::Gateway,
+                    Some(expected_subject),
+                    expected_gateway_wireguard_key,
+                    now_unix,
+                ) {
+                    Ok(()) => {
+                        issued = true;
+                        break;
+                    }
+                    Err(error) if position == 0 => refusal = error,
+                    Err(_) => {}
+                }
+            }
+            if !issued {
+                return Err(refusal);
+            }
         }
-        if self.certificate.fingerprint()? != pinned_certificate.fingerprint()? {
+        let served = self.certificate.fingerprint()?;
+        if served != request.gateway_certificate_fingerprint
+            || served != target.pq_certificate.fingerprint()?
+        {
             return Err(KeyNegotiationError::PqCertificateFingerprintMismatch);
+        }
+        if observed_tls_leaf_der != target.tls_leaf_der {
+            return Err(KeyNegotiationError::GatewayTlsLeafMismatch);
         }
         verify_protocol_signature(
             &self.certificate.ml_dsa_87_public_key,
