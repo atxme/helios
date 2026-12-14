@@ -1,7 +1,4 @@
-use std::{
-    net::SocketAddr,
-    time::{Duration, Instant},
-};
+use std::{net::SocketAddr, time::Instant};
 
 use aether::key_negotiation::{
     AuthenticatedKeyNegotiationCommit, AuthenticatedKeyNegotiationConfirmation,
@@ -11,7 +8,7 @@ use aether::key_negotiation::{
 use quinn::{Connection, Endpoint, RecvStream, SendStream};
 
 use crate::{
-    endpoint::{CHALLENGE_TIMEOUT, CONNECT_TIMEOUT, RESPONSE_TIMEOUT},
+    endpoint::{CHALLENGE_TIMEOUT, COMMIT_TIMEOUT, CONNECT_TIMEOUT, RESPONSE_TIMEOUT},
     error::TransportError,
     framing::{read_frame, write_frame, ClientMessage, ServerMessage},
     identity::peer_certificate_sha256,
@@ -59,12 +56,10 @@ impl ClientSession {
         )
         .await?;
         self.send.finish().map_err(TransportError::ClosedStream)?;
-        let committed = tokio::time::timeout(
-            Duration::from_secs(5),
-            read_frame::<ServerMessage>(&mut self.recv),
-        )
-        .await
-        .map_err(|_| TransportError::CommitTimeout)??;
+        let committed =
+            tokio::time::timeout(COMMIT_TIMEOUT, read_frame::<ServerMessage>(&mut self.recv))
+                .await
+                .map_err(|_| TransportError::CommitTimeout)??;
         let commit = match committed {
             ServerMessage::Committed { commit }
                 if commit.transaction_id == self.transaction_id

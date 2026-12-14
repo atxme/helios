@@ -528,3 +528,40 @@ fn a_prefix_wider_than_the_address_contains_nothing() {
     assert!(!super::prefix_contains(network, 33, address));
     assert!(super::prefix_contains(network, 8, address));
 }
+
+/// An identity store that never answers within the release bound.
+struct HangingIdentity;
+
+#[async_trait::async_trait]
+impl super::IdentityProvider for HangingIdentity {
+    async fn load(&self, _identity: &str) -> anyhow::Result<super::ClientIdentity> {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        anyhow::bail!("the identity answered after the release had given up")
+    }
+}
+
+/// The two-second bound covers the whole release attempt, not only the HTTP
+/// request: a hanging identity load must not hold up the disconnection.
+#[tokio::test(start_paused = true)]
+async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
+    let mut profile = renewal_profile();
+    profile.private_key = aether::wg::generate_keypair().unwrap().private_key;
+    let started = tokio::time::Instant::now();
+    let error =
+        super::release_for_profile(&profile, &HangingIdentity, [9; KEY_NEGOTIATION_NONCE_LEN])
+            .await
+            .unwrap_err();
+    let elapsed = started.elapsed();
+    assert!(
+        error.to_string().contains("two-second bound"),
+        "unexpected error: {error:#}"
+    );
+    assert!(
+        elapsed >= std::time::Duration::from_secs(2),
+        "the release gave up before its two-second envelope: {elapsed:?}"
+    );
+    assert!(
+        elapsed <= std::time::Duration::from_millis(2_100),
+        "the release waited {elapsed:?} instead of two seconds"
+    );
+}

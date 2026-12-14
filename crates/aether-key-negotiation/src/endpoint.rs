@@ -135,7 +135,18 @@ pub(crate) const TRANSACTION_IDLE_TIMEOUT: Duration = Duration::from_secs(50);
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Time allowed for a peer to take the last frame before the connection goes.
+///
+/// This is the gateway's side of the commit; §4.5 of the specification lists it.
 pub(crate) const COMMIT_DELIVERY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Time the client waits for the gateway's commit after sending its confirmation.
+///
+/// On expiry this attempt ends with `TransportError::CommitTimeout`, while the
+/// PSK already posed stays in place and the divergence is handled as §11.5 of
+/// the specification describes. The value is the one §4.5 states. Distinct from
+/// `COMMIT_DELIVERY_TIMEOUT`, which bounds the gateway's wait for the client to
+/// take the commit.
+pub(crate) const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Time allowed for the gateway's challenge.
 ///

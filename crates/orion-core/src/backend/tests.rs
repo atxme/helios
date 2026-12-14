@@ -341,21 +341,181 @@ async fn a_returning_old_handshake_recovers_a_failed_renegotiation() {
     assert_eq!(ctrl.state(), TunnelState::Up);
 }
 
-#[tokio::test]
-async fn connecting_another_profile_drops_an_unrelated_receipt() {
-    let backend = Arc::new(DryRunBackend::default());
-    let ctrl = VpnController::new(backend);
+/// Refuses every identity, after recording the load in a shared event log.
+///
+/// Both the previous receipt's release and the new profile's negotiation load
+/// their identity from here, so the log shows which one ran first.
+struct RecordingIdentityProvider {
+    events: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl crate::key_negotiation::IdentityProvider for RecordingIdentityProvider {
+    async fn load(&self, identity: &str) -> anyhow::Result<crate::key_negotiation::ClientIdentity> {
+        self.events.lock().unwrap().push(format!("load:{identity}"));
+        anyhow::bail!("identity store unavailable in this test")
+    }
+}
+
+/// Records every mount and unmount in the same event log as the identity
+/// loads, so a test sees whether the old adapter was touched during a release.
+struct OrderedBackend {
+    events: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl VpnBackend for OrderedBackend {
+    async fn up(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
+        self.events.lock().unwrap().push("up".into());
+        Ok(())
+    }
+
+    async fn down(&self, _sink: &EventSink) -> anyhow::Result<()> {
+        self.events.lock().unwrap().push("down".into());
+        Ok(())
+    }
+
+    async fn rekey_peer(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn transfer_bytes(&self) -> Option<u64> {
+        None
+    }
+
+    async fn last_handshake_age(&self) -> Option<Duration> {
+        None
+    }
+
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        Ok(None)
+    }
+
+    fn adapter_is_up(&self) -> bool {
+        true
+    }
+
+    fn kind(&self) -> &'static str {
+        "ordered"
+    }
+}
+
+/// A controller holding the receipt of a negotiated profile named `test`,
+/// with the event log shared by its identity provider and its backend.
+async fn controller_holding_a_negotiated_receipt(
+) -> (VpnController, Arc<std::sync::Mutex<Vec<String>>>) {
+    let events: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let identities = Arc::new(RecordingIdentityProvider {
+        events: Arc::clone(&events),
+    });
+    let backend = Arc::new(OrderedBackend {
+        events: Arc::clone(&events),
+    });
+    let ctrl = VpnController::new(backend).with_key_negotiation_identities(identities);
+
+    let mut previous = negotiation_profile();
+    previous.heliosd_url = Some("https://10.0.0.1:51821".into());
+    previous.allowed_ips = "10.0.0.0/8".into();
+    previous.key_negotiation.as_mut().expect("fixture").identity = "old".into();
     *ctrl.installed.lock().await = Some(InstalledNegotiation::new(
         [9; 16],
-        profile(),
-        profile(),
+        previous.duplicate(),
+        previous.duplicate(),
         None,
     ));
-    let mut other = profile();
-    other.name = "other".into();
+    (ctrl, events)
+}
 
-    ctrl.connect(other, sink()).await;
+/// A sink whose log lines land in the shared event log.
+fn event_log_sink(events: &Arc<std::sync::Mutex<Vec<String>>>) -> EventSink {
+    let recorder = Arc::clone(events);
+    Arc::new(move |ev: ClientEvent| {
+        if let ClientEvent::Log { message, .. } = ev {
+            recorder.lock().unwrap().push(format!("log:{message}"));
+        }
+    })
+}
 
+/// Waits for the connection task spawned by `connect`, deterministically.
+async fn await_connection(ctrl: &VpnController) {
+    let task = ctrl
+        .task
+        .lock()
+        .await
+        .take()
+        .expect("connecting spawns the connection task");
+    task.await.expect("the connection task completes");
+}
+
+/// Checks that the previous receipt was released before anything else, and
+/// that the old adapter was neither unmounted nor remounted meanwhile.
+/// Returns the position of the release outcome in the log.
+fn assert_released_first(events: &[String]) -> usize {
+    assert_eq!(
+        events.first().map(String::as_str),
+        Some("load:old"),
+        "the previous receipt is released before anything else, got {events:?}"
+    );
+    let released = events
+        .iter()
+        .position(|event| event.contains("PSK release requested"))
+        .expect("the release outcome is reported");
+    assert!(
+        !events[..released]
+            .iter()
+            .any(|event| event == "down" || event == "up"),
+        "the old adapter must stay up during the release: {events:?}"
+    );
+    released
+}
+
+/// §12.2: switching profiles is a disconnection of the previous one first.
+///
+/// The previous receipt is released through its own tunnel before the new
+/// profile negotiates, and the receipt is gone afterwards. Runs on a paused
+/// clock: the new profile's failing negotiation retries with backoff.
+#[tokio::test(start_paused = true)]
+async fn connecting_another_profile_releases_the_previous_receipt_first() {
+    let (ctrl, events) = controller_holding_a_negotiated_receipt().await;
+    let mut next = negotiation_profile();
+    next.name = "other".into();
+
+    ctrl.connect(next, event_log_sink(&events)).await;
+    await_connection(&ctrl).await;
+
+    let events = events.lock().unwrap().clone();
+    let released = assert_released_first(&events);
+    let negotiated = events
+        .iter()
+        .position(|event| event == "load:test")
+        .expect("the new profile negotiates after the release");
+    assert!(
+        released < negotiated,
+        "the release must finish before the new profile negotiates: {events:?}"
+    );
+    assert!(ctrl.installed.lock().await.is_none());
+}
+
+/// A profile turned classic keeps its name, but its old receipt still
+/// carries the negotiated copy, so the release goes out before the classic
+/// tunnel mounts.
+#[tokio::test(start_paused = true)]
+async fn reconnecting_a_profile_turned_classic_releases_its_receipt_first() {
+    let (ctrl, events) = controller_holding_a_negotiated_receipt().await;
+
+    ctrl.connect(profile(), event_log_sink(&events)).await;
+    await_connection(&ctrl).await;
+
+    let events = events.lock().unwrap().clone();
+    let released = assert_released_first(&events);
+    let mounted = events
+        .iter()
+        .position(|event| event == "up")
+        .expect("the classic tunnel mounts after the release");
+    assert!(
+        released < mounted,
+        "the release must finish before the classic tunnel mounts: {events:?}"
+    );
     assert!(ctrl.installed.lock().await.is_none());
 }
 
