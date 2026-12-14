@@ -2328,13 +2328,12 @@ réponse de succès.
 
 Orion vérifie la version, la transaction, le challenge, le mode, la clé
 WireGuard gateway, la chaîne du certificat PQ gateway sous la `CA-PQ` épinglée,
-l'autorisation de son empreinte dans l'état actif/suivant du profil — la
-feuille PQ de la réponse doit être celle que la requête a visée, et appartenir,
-avec la feuille TLS présentée par la connexion, à une même paire autorisée.
-Orion vise la paire dont il a observé la feuille TLS ; si les deux paires
-partagent cette feuille, il vise d'abord la dernière acceptée puis l'autre, sur
-`rejected`, sans attendre. et la
-signature ML-DSA-87 gateway. Il exige ensuite
+l'autorisation de son empreinte dans l'état actif/suivant du profil et la
+signature ML-DSA-87 gateway. La feuille PQ de la réponse doit être celle que la
+requête a visée, et appartenir, avec la feuille TLS présentée par la connexion,
+à une même paire autorisée. Orion vise la paire dont il a observé la feuille
+TLS ; si les deux paires partagent cette feuille, il vise d'abord la dernière
+acceptée puis l'autre, sur `rejected`, sans attendre. Il exige ensuite
 `confirmation_timeout_secs` dans `[1, 45]` et `psk_lifetime_secs = 86400` en
 `ml_kem` ou `0` en `static_psk` ; une valeur hors borne est refusée, jamais
 corrigée.
