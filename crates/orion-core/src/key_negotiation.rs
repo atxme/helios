@@ -662,6 +662,15 @@ pub async fn prepare(
     // (see there for why the candidates race no further). One request per
     // connection: a gateway answers `rejected` and closes after every refusal,
     // so a second target needs a second connection, and a second challenge.
+    //
+    // Budget: a pair is asked at most once per attempt, so an attempt costs at
+    // most 2 handshakes and a sequence of 3 attempts (separated by the retry
+    // delay) at most 6. Refusals are deliberately not carried across attempts:
+    // the gateway may restart on another slot between two of them, and the
+    // pair it refused would then be the one to ask. The gateway admits 8
+    // handshakes per identity and per source address per minute and enforces
+    // that limit itself; race losers that complete mTLS are charged to the
+    // same budget, which is why the margin is not larger.
     let mut refused: Vec<String> = Vec::new();
     let exchange = loop {
         let won = open_challenge(
