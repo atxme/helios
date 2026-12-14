@@ -55,6 +55,13 @@ exceptions = [
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
+# rustables est GPL-3.0-or-later (voir l'exception [licenses]) : il ne doit
+# entrer que dans heliosd, via le backend Netlink de helios-firewall. Toute
+# autre crate qui en dépendrait (Orion notamment) fait échouer la vérification.
+deny = [
+    { crate = "rustables", wrappers = ["helios-firewall"], reason = "GPL-3.0 confinée au backend Netlink de heliosd" },
+    { crate = "rustables-macros", wrappers = ["rustables"], reason = "GPL-3.0 confinée au backend Netlink de heliosd" },
+]
 
 [sources]
 # crates.io uniquement : aucune dépendance Git ni registre inconnu.
