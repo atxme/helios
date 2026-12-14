@@ -471,8 +471,12 @@ n'entrait pas dans la requête : c'était le défaut n° 8.
 
 QUIC utilise TLS 1.3 avec authentification mutuelle.
 
-La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec le
-certificat public épinglé dans le profil et avec `server_name`.
+La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec
+`server_name` et contre les certificats TLS que son état de confiance autorise à
+l'instant : celui de la paire active et, à partir de `activation_at`, celui de la
+paire suivante ([spécification de rotation](ROTATION-CERTIFICATS.md)). Un état de
+confiance révoqué ou illisible fait refuser la connexion ; Orion ne retombe
+jamais sur le certificat d'enrôlement.
 
 Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante
 autorisée par la [spécification de rotation](ROTATION-CERTIFICATS.md). Helios
