@@ -240,6 +240,53 @@ pub(super) fn stale_profile_address_v6(
     }
 }
 
+/// Sends the signed release for a PSK this controller had installed.
+///
+/// Goes out on the internal API **through the tunnel that is still up**,
+/// which is why this runs before `down()` and not after. The attempt is
+/// bounded to two seconds at its await points: the protected-store read
+/// runs on the blocking pool, while the address check, ML-DSA signing and
+/// client build are CPU-bound and take milliseconds. Failures, timeouts
+/// included, are reported and swallowed: the gateway's own reclamation —
+/// five minutes of handshake silence — is the backstop, and it exists
+/// precisely because this message cannot be guaranteed.
+async fn release_receipt(
+    identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
+    installed: InstalledNegotiation,
+    sink: &EventSink,
+) {
+    let Some(identities) = identities else {
+        return;
+    };
+    if !installed.profile.negotiates() {
+        return;
+    }
+    match crate::key_negotiation::release_for_profile(
+        &installed.profile,
+        identities,
+        installed.transaction_id,
+    )
+    .await
+    {
+        // "Received", not "released". A 204 only says that the gateway
+        // read the command, not that a slot changed: it deliberately sends
+        // the same response when the named transaction no longer owns the
+        // slot. Only the gateway log knows whether anything was removed,
+        // and the UI must not claim more than it knows.
+        Ok(()) => sink(ClientEvent::log(
+            "info",
+            "PSK release request received by the gateway".to_string(),
+        )),
+        Err(error) => sink(ClientEvent::log(
+            "warn",
+            format!(
+                "PSK release requested without confirmation ({error:#}) — the gateway will \
+                 remove it after handshakes stop"
+            ),
+        )),
+    }
+}
+
 /// Connection controller: holds the tunnel's current state and orchestrates
 /// the backend. Single source of truth for [`TunnelState`] on the client side.
 pub struct VpnController {
@@ -473,6 +520,11 @@ impl VpnController {
     /// Launches the connection as a background task (doesn't wait for full
     /// mount). Cancels any previous connection.
     ///
+    /// Switching to another profile releases the previous profile's PSK first
+    /// (spec §12.2): the release is bounded and travels inside the old tunnel,
+    /// which stays up until the new profile is mounted. The release runs in the
+    /// spawned task, so this function still returns right after `Connecting`.
+    ///
     /// **On failure, `down()` is deliberately NOT called**: the adapter
     /// stays mounted and WireGuard keeps dropping packets. See the invariant
     /// at the top of the module — removing this property would reopen the
@@ -483,15 +535,21 @@ impl VpnController {
         // stays valid until a replacement actually commits. Dropping it merely
         // because a renegotiation started lost the only signed handle able to
         // release the old slot when the new dial failed before preparation.
-        // A different profile cannot use that receipt and must not inherit it.
+        // A different profile's receipt is released first, inside the old
+        // tunnel, by the connection task (§12.2); it is never dropped silently.
         let mut installed = self.installed.lock().await;
         let keep_previous_receipt = profile.negotiates()
             && installed
                 .as_ref()
                 .is_some_and(|receipt| receipt.profile.name == profile.name);
-        if !keep_previous_receipt {
-            installed.take();
-        }
+        let previous_receipt = if keep_previous_receipt {
+            None
+        } else {
+            installed.take()
+        };
+        // A same-profile receipt dropped here by a classic reconnection is
+        // not released, as before: only another profile's receipt is.
+        let to_release = previous_receipt.filter(|receipt| receipt.profile.name != profile.name);
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
         *self.mounted_profile.lock().await = Some(profile.name.clone());
@@ -515,6 +573,13 @@ impl VpnController {
         let installed = Arc::clone(&self.installed);
         let link_lost = Arc::clone(&self.link_lost);
         let handle = tokio::spawn(async move {
+            // Before anything else: the previous profile's release goes out
+            // through the tunnel that is still up. A cancellation by a second
+            // `connect` during this release abandons it, which is acceptable:
+            // the gateway's reclamation is the backstop.
+            if let Some(receipt) = to_release {
+                release_receipt(identities.as_deref(), receipt, &sink).await;
+            }
             // The discriminant, not the presence of the block. A Helios
             // profile that lost its block is refused by `validate()` inside
             // the negotiation path; reading the block here would instead have
@@ -581,36 +646,7 @@ impl VpnController {
     /// five minutes of handshake silence — is the backstop, and it exists
     /// precisely because this message cannot be guaranteed.
     async fn release_installed_psk(&self, installed: InstalledNegotiation, sink: &EventSink) {
-        let Some(identities) = self.key_negotiation_identities.clone() else {
-            return;
-        };
-        if !installed.profile.negotiates() {
-            return;
-        }
-        match crate::key_negotiation::release_for_profile(
-            &installed.profile,
-            identities.as_ref(),
-            installed.transaction_id,
-        )
-        .await
-        {
-            // "Received", not "released". A 204 only says that the gateway
-            // read the command, not that a slot changed: it deliberately sends
-            // the same response when the named transaction no longer owns the
-            // slot. Only the gateway log knows whether anything was removed,
-            // and the UI must not claim more than it knows.
-            Ok(()) => sink(ClientEvent::log(
-                "info",
-                "PSK release request received by the gateway".to_string(),
-            )),
-            Err(error) => sink(ClientEvent::log(
-                "warn",
-                format!(
-                    "PSK release requested without confirmation ({error:#}) — the gateway will \
-                     remove it after handshakes stop"
-                ),
-            )),
-        }
+        release_receipt(self.key_negotiation_identities.as_deref(), installed, sink).await;
     }
 
     /// Unmounts the tunnel — **the only path allowed to remove the adapter**.
