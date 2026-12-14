@@ -7,6 +7,7 @@ mod fixtures;
 mod gateway_exchange;
 mod gateway_trust;
 mod preparation;
+mod presented_identity;
 mod promotion;
 mod renewal_eligibility;
 mod trust_store_scoping;
