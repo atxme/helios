@@ -573,12 +573,13 @@ impl VpnController {
     /// Sends the signed release for a PSK this controller had installed.
     ///
     /// Goes out on the internal API **through the tunnel that is still up**,
-    /// which is why this runs before `down()` and not after. The two-second
-    /// bound covers the whole attempt (identity, signature, request), so the
-    /// disconnection is never delayed by it. Failures, timeouts included, are
-    /// reported and swallowed: the gateway's own reclamation — five minutes of
-    /// handshake silence — is the backstop, and it exists precisely because
-    /// this message cannot be guaranteed.
+    /// which is why this runs before `down()` and not after. The attempt is
+    /// bounded to two seconds at its await points: the protected-store read
+    /// runs on the blocking pool, while the address check, ML-DSA signing and
+    /// client build are CPU-bound and take milliseconds. Failures, timeouts
+    /// included, are reported and swallowed: the gateway's own reclamation —
+    /// five minutes of handshake silence — is the backstop, and it exists
+    /// precisely because this message cannot be guaranteed.
     async fn release_installed_psk(&self, installed: InstalledNegotiation, sink: &EventSink) {
         let Some(identities) = self.key_negotiation_identities.clone() else {
             return;

@@ -557,6 +557,10 @@ async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
         "unexpected error: {error:#}"
     );
     assert!(
+        elapsed >= std::time::Duration::from_secs(2),
+        "the release gave up before its two-second envelope: {elapsed:?}"
+    );
+    assert!(
         elapsed <= std::time::Duration::from_millis(2_100),
         "the release waited {elapsed:?} instead of two seconds"
     );
