@@ -286,3 +286,58 @@ le purger après le verdict, et vérifier `du -sh $HELIOS_FORMAL_ARTIFACTS` à c
 | `logs/kani.log` | `63e0b6f37032e058fc17ae42d539311fc01f129b4ed7fd3cfccaee124a6152cc` |
 | `logs/load-samples.txt` | `eeeadb047800f639d7761c45ae42e85456c5df7272bd4c9043cf0a0be4165277` |
 | `logs/load-tlc.log` / `load-tamarin.log` | `a2c496eb…7be5` / `77fdb64d…ac` (`sha256sum $A/logs/load-*`) |
+
+## 11. Hôte WSL2 (`DEC-20`, 2026-12-14)
+
+La campagne s’exécute désormais sur l’hôte, sans le conteneur. Installation :
+`bash formal/governance/tools-pin/install-host.sh` (préfixe
+`~/.local/opt/helios-formal`, lanceurs dans `~/.local/bin`, aucun `sudo`),
+mêmes versions et SHA-256 que le `Dockerfile`, qui reste la référence.
+Artefacts : `$A` = `~/.cache/helios-formal/host-pin`.
+
+### 11.1 `verify-tools-host` (`$A/verify-tools-host.out`, `d69d7618…9824`)
+
+```text
+tamarin      tamarin-prover 1.12.0
+maude        3.5.1
+proverif     FAILED: proverif: command not found
+tlc          TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+apalache     0.62.4
+java         openjdk version "21.0.13.1" 2026-11-17
+rustc        rustc 1.100.0 (0ef1bc386 2026-11-09)
+kani         Kani Rust Verifier 0.68.0 (cargo plugin)
+node         v26.13.1
+audit        cargo-audit-audit 0.22.2
+fuzz         cargo-fuzz 0.13.2
+nightly      rustc 1.102.0-nightly (739adecd4 2026-11-24)
+smoke        tamarin proof OK
+```
+
+### 11.2 Fumée de B02 rejouée (commandes du §2, Apalache à `JVM_ARGS=-Xmx6g`)
+
+| Outil | Positif | Négatif | Journal (SHA-256) |
+| --- | --- | --- | --- |
+| Tamarin | `pos_exists`, `pos_all` : `verified (2 steps)` | `neg_all` : `falsified (2 steps)` ; `neg_secret` : `falsified (3 steps)` | `fe1bb248…1bd0` |
+| TLC | rc 0, `No error has been found.` | rc 12, `Invariant InvBad is violated.` | `51fde32b…7c6317` / `ed37eed1…68c2` |
+| Apalache | rc 0, `The outcome is: NoError` | rc 12, `The outcome is: Error` | `1ecbc233…f21` / `8ce68f5c…bd0` |
+| TChecker | `Syntax OK` ; `REACHABLE true` ; `CYCLE true` | `REACHABLE false` | `bbafef10…4b1a` ; `943e49f2…7f21` ; `7b77a218…5f7d` ; `c3d4b521…ebf7` |
+| Kani | `pos_add_commutes` : `VERIFICATION:- SUCCESSFUL` | `neg_false_assertion` : `VERIFICATION:- FAILED` ; rc 1 attendu | `470bfe27…645b` |
+| ProVerif | non exécuté | non exécuté | — |
+
+`sha256sum -c smoke/SHA256SUMS` : conforme. Résultats identiques au §2.
+
+### 11.3 Différences avec le conteneur et plafonds sur l’hôte
+
+- **Mémoire : 15 Gio** (VM WSL2) au lieu de 30. TLC à `-Xmx6g` par le
+  lanceur, Apalache à `JVM_ARGS=-Xmx6g`, Tamarin à `+RTS -M6G`, ProVerif et
+  TChecker à `prlimit --as=6442450944`. **Une seule exécution lourde à la
+  fois**, aucune pendant un build Cargo ou `regression.sh`.
+- **Java 21** désigné explicitement (`FORMAL_JAVA_HOME`) : la Java par défaut
+  de l’hôte est la 25.
+- Système Ubuntu 26.04 au lieu de 24.04 ; binaires Tamarin, Maude, TChecker et
+  bundle Kani identiques aux archives épinglées.
+- **ProVerif absent** : sa construction demande OCaml (`ocaml-nox`), paquet
+  système à installer par le responsable, puis relancer `install-host.sh`.
+  Les lots ProVerif restent bloqués jusque-là.
+- Kani passe par `scripts/wsl-cargo` (cache partagé, budget 65 Gio) comme
+  dans le conteneur.

@@ -1,9 +1,9 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-05,
-à l’ouverture de B14 et B46 en parallèle, puis depuis l’hôte après la fusion
-de `main` (corrections hors campagne, `DEC-18`).
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-14,
+reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
+(Helios 6.7.14 / Orion 7.7.10).
 
 ## Démarrer
 
@@ -25,6 +25,27 @@ suivante), le point de reprise du batch en cours ou du dernier
 batch clos, puis les `reads` du batch dans `formal/BATCHES.yaml` et sa ligne
 dans les conditions de
 [l’arbitrage B01](../gov-review/ARBITRAGE-B01.md).
+
+## Reprise sur l’hôte (2026-12-14, `DEC-20`)
+
+- **Plus de conteneur.** La campagne tourne sur l’hôte WSL2 ; outils
+  installés par `tools-pin/install-host.sh`, vérifiés par
+  `tools-pin/verify-tools-host` et la fumée de B02 rejouée
+  ([TOOLS-PIN](../tools-pin/TOOLS-PIN.md), §11). Mémoire 15 Gio : une seule
+  exécution lourde à la fois.
+- **Rôles** : la session hôte (Claude Opus 5.5) coordonne et classe ;
+  implémenteurs et relecteurs Sonnet distincts inchangés ; **Fable relit
+  l’avancement** à la clôture de chaque batch et reprend `DEC-18` (3).
+- **`main` fusionnée** (`f9d46a90`) : 169 commits depuis `de8aa32c`, sans
+  conflit ; tous les validateurs passent. Aucune fiche `corrige` à reprendre.
+  Le contrat a bougé (renouvellement sur lien étroit et repli par le port
+  public, §12 ; pose du PSK par pair) : tout lot qui ouvre ces zones part de
+  la nouvelle base et le note à son point de reprise.
+- **B14 et B46 repris en `partial`** : arrêtés le 2026-12-05 sans point de
+  reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` à refaire.
+  B46 : aucun livrable commité.
+- **En attente côté responsable** : installer `ocaml-nox` puis relancer
+  `install-host.sh` (ProVerif) ; relecture Fable de cette reprise.
 
 ## Corrections : à lire avant de reprendre (2026-12-05)
 
@@ -131,8 +152,8 @@ reprises au registre en `fusionne`.
 | B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
 | B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
-| **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **en cours** (ouvert le 2026-12-05) | |
-| **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **en cours** (ouvert le 2026-12-05, en parallèle de B14) | |
+| **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **partial** (ouvert le 2026-12-05, repris le 2026-12-14 ; `SPEC-GATE` accepté) | |
+| **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **partial** (ouvert le 2026-12-05, aucun livrable) | |
 | B60 | `FIX-01` (corrections de code) | éligible, non ouvert | |
 | B61 | `FIX-02` (corrections du contrat) | éligible, non ouvert | |
 | B15 et suivants | | non ouverts ; B15 et B16 attendent B60 et B61 | |

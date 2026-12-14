@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Host variant of .devcontainer/formal-v5/verify-tools (DEC-20): same checks,
+# tools installed by install-host.sh. TOOLS-PIN keeps its output for the host.
+set -uo pipefail
+
+status=0
+check() {
+    local name="$1"
+    shift
+    local output
+    if output="$("$@" 2>&1)"; then
+        printf '%-12s %s\n' "$name" "$(printf '%s\n' "$output" | grep -m1 -E '[0-9]+\.[0-9]+' || printf '%s' "$output" | head -n1)"
+    else
+        printf '%-12s FAILED: %s\n' "$name" "$(printf '%s' "$output" | head -n1)"
+        status=1
+    fi
+}
+
+check tamarin   tamarin-prover --version
+check maude     maude --version
+check proverif  proverif -help
+check tlc       bash -c '"${FORMAL_JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}/bin/java" -cp "${FORMAL_TOOLS:-$HOME/.local/opt/helios-formal}/tla/tla2tools.jar" tlc2.TLC -version 2>&1 | head -n1'
+check apalache  apalache-mc version
+check tchecker  tck-reach -h
+check java      "${FORMAL_JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}/bin/java" -version
+check rustc     rustc --version
+check kani      cargo kani --version
+check node      node --version
+check npm       npm --version
+check audit     cargo audit --version
+check fuzz      cargo fuzz --version
+check nightly   rustc +nightly --version
+check webkit    pkg-config --modversion webkit2gtk-4.1
+check tss2      pkg-config --modversion tss2-esys
+check nftnl     pkg-config --modversion libnftnl
+check claude    claude --version
+# Tamarin depends on Maude, the locale and its prelude: prove a trivial lemma.
+smoke_dir="$(mktemp -d)"
+cat > "$smoke_dir/smoke.spthy" <<'SPTHY'
+theory Smoke
+begin
+rule A: [ Fr(~k) ] --[ S(~k) ]-> [ Out(~k) ]
+lemma ex: exists-trace "Ex k #i. S(k) @ i"
+end
+SPTHY
+if tamarin-prover --prove "$smoke_dir/smoke.spthy" 2>&1 | grep -q 'ex (exists-trace): verified'; then
+    printf '%-12s %s\n' "smoke" "tamarin proof OK"
+else
+    printf '%-12s %s\n' "smoke" "FAILED: tamarin could not prove a trivial lemma"
+    status=1
+fi
+rm -rf "$smoke_dir"
+exit "$status"
