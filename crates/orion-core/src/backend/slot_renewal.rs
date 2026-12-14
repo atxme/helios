@@ -14,6 +14,8 @@ use crate::deadline;
 pub(crate) trait PendingRenewal: Send {
     fn psk(&self) -> Option<&aether::SecretString>;
     fn transaction_id(&self) -> [u8; 16];
+    /// The client PQ leaf this negotiation presented, for the receipt.
+    fn presented_client_pq_fingerprint(&self) -> Option<String>;
     fn confirmation_timeout(&self) -> Duration;
     async fn confirm(self: Box<Self>) -> anyhow::Result<()>;
 }
@@ -25,6 +27,11 @@ impl PendingRenewal for crate::key_negotiation::NegotiatedKey {
     }
     fn transaction_id(&self) -> [u8; 16] {
         crate::key_negotiation::NegotiatedKey::transaction_id(self)
+    }
+    fn presented_client_pq_fingerprint(&self) -> Option<String> {
+        Some(
+            crate::key_negotiation::NegotiatedKey::presented_client_pq_fingerprint(self).to_owned(),
+        )
     }
     fn confirmation_timeout(&self) -> Duration {
         self.confirmation_timeout
@@ -172,6 +179,7 @@ pub(super) async fn renew_slot(
     };
     let timeout = pending.confirmation_timeout();
     let transaction_id = pending.transaction_id();
+    let presented = pending.presented_client_pq_fingerprint();
     // Read before the peer is re-registered: the gateway already holds the
     // renewed PSK, so a strictly later handshake was made with it.
     let reference = backend
@@ -204,6 +212,7 @@ pub(super) async fn renew_slot(
         renewed,
         backend.transfer_bytes().await,
         pose,
+        presented,
     );
     Ok(match confirmed {
         Ok(()) => Renewed::Committed(receipt),
@@ -357,6 +366,7 @@ pub(super) fn repoint_to_candidate(
         attempt.data_plane,
         bytes,
         attempt.pose,
+        Some(attempt.presented_client_pq),
     );
     candidate.failures = receipt.failures;
     candidate.next_attempt = receipt.next_attempt;

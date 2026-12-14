@@ -1050,6 +1050,7 @@ fn secret(value: &str) -> Option<aether::SecretString> {
 
 struct FakePending {
     psk: aether::SecretString,
+    presented: Option<String>,
     confirm: Result<(), String>,
     hang: bool,
 }
@@ -1061,6 +1062,9 @@ impl PendingRenewal for FakePending {
     }
     fn transaction_id(&self) -> [u8; 16] {
         [9; 16]
+    }
+    fn presented_client_pq_fingerprint(&self) -> Option<String> {
+        self.presented.clone()
     }
     fn confirmation_timeout(&self) -> Duration {
         Duration::from_secs(1)
@@ -1076,6 +1080,7 @@ impl PendingRenewal for FakePending {
 fn pending(confirm: Result<(), String>) -> Box<dyn PendingRenewal> {
     Box::new(FakePending {
         psk: aether::SecretString::new(NEW_PSK),
+        presented: None,
         confirm,
         hang: false,
     })
@@ -1230,6 +1235,7 @@ async fn a_renewal_cancelled_while_confirming_keeps_the_proven_psk() {
     let task = tokio::spawn(async move {
         let hanging = Box::new(FakePending {
             psk: aether::SecretString::new(NEW_PSK),
+            presented: None,
             confirm: Ok(()),
             hang: true,
         });
@@ -1394,6 +1400,7 @@ async fn a_rollback_never_touches_a_tunnel_that_changed_hands() {
     let task = tokio::spawn(async move {
         let hanging = Box::new(FakePending {
             psk: aether::SecretString::new(NEW_PSK),
+            presented: None,
             confirm: Ok(()),
             hang: true,
         });
@@ -1671,7 +1678,8 @@ fn only_a_failure_before_the_confirmation_claims_the_gateway_kept_its_slot() {
 fn a_receipt_counts_its_lifetime_from_the_pose() {
     let mut pose = Pose::now();
     pose.wall -= Duration::from_secs(aether::key_negotiation::psk_renewal_after_secs());
-    let mut receipt = InstalledNegotiation::posed([7; 16], profile(), profile(), Some(0), pose);
+    let mut receipt =
+        InstalledNegotiation::posed([7; 16], profile(), profile(), Some(0), pose, None);
     assert_eq!(
         receipt.clock.due(
             std::time::Instant::now(),
@@ -1868,6 +1876,7 @@ fn confirmed_attempt() -> ConfirmedAttempt {
             ..profile()
         },
         pose: Pose::now(),
+        presented_client_pq: "presented-by-the-attempt".into(),
     }
 }
 
@@ -1913,6 +1922,11 @@ fn a_receipt_follows_the_candidate_whose_confirmation_left() {
             .as_ref()
             .map(|k| k.expose().to_owned()),
         Some(NEW_PSK.to_owned())
+    );
+    assert_eq!(
+        receipt.presented_client_pq.as_deref(),
+        Some("presented-by-the-attempt"),
+        "the repointed receipt names the identity the confirmed attempt presented"
     );
     assert_eq!(receipt.failures, 2);
     assert_eq!(receipt.next_attempt, Some(deferred));
@@ -2189,3 +2203,5 @@ async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
     assert_eq!(receipt.failures, 0);
     assert!(receipt.next_attempt.is_none());
 }
+
+mod activation;

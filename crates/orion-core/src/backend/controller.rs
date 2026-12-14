@@ -287,6 +287,37 @@ async fn release_receipt(
     }
 }
 
+/// How long a reading of the identity that would be presented stays good.
+///
+/// The read opens the protected store: the renewal poll ticks every few
+/// seconds and must not do that each time (D-37).
+const PRESENTED_IDENTITY_REFRESH: Duration = Duration::from_secs(60);
+
+/// The last reading of the client PQ leaf a negotiation would present now.
+///
+/// Kept outside the receipt lock, like the transfer counters: the provider
+/// reads the protected store.
+#[derive(Default)]
+struct PresentedIdentityCache {
+    /// The receipt this reading was started for. A renewal that replaced the
+    /// receipt since makes the reading stale at once: comparing a reading
+    /// taken before the renewal with the fingerprint the renewal recorded
+    /// would start a second renewal for nothing.
+    for_transaction: Option<[u8; 16]>,
+    read_at: Option<tokio::time::Instant>,
+    /// `None`: the provider cannot tell, or the read failed — no trigger.
+    fingerprint: Option<String>,
+}
+
+impl PresentedIdentityCache {
+    fn is_fresh(&self, transaction_id: [u8; 16], now: tokio::time::Instant) -> bool {
+        self.for_transaction == Some(transaction_id)
+            && self.read_at.is_some_and(|read_at| {
+                now.saturating_duration_since(read_at) < PRESENTED_IDENTITY_REFRESH
+            })
+    }
+}
+
 /// Connection controller: holds the tunnel's current state and orchestrates
 /// the backend. Single source of truth for [`TunnelState`] on the client side.
 pub struct VpnController {
@@ -326,6 +357,8 @@ pub struct VpnController {
     pub(super) stale_renegotiations: Arc<AtomicU32>,
     /// Is a PSK renewal in flight? At most one at a time.
     pub(super) renewing: Arc<AtomicBool>,
+    /// What a negotiation would present now, read at most once a minute.
+    presented_identity: std::sync::Mutex<PresentedIdentityCache>,
     /// The renewal in flight, so a connection or a disconnection can stop it.
     renewal_task: Mutex<Option<JoinHandle<()>>>,
     /// Bumped by every connection and disconnection: see [`DataPlaneOwner`].
@@ -374,6 +407,11 @@ pub(super) struct InstalledNegotiation {
     /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
     /// in-memory copy is erased and nothing is renewed any more (§12.2).
     pub(super) expired: bool,
+    /// Fingerprint of the client PQ leaf the negotiation of this PSK presented
+    /// (D-37). Compared with what a negotiation would present now: a renewed
+    /// identity that became the one presented since asks for a renewal.
+    /// `None` when unknown, which never triggers.
+    pub(super) presented_client_pq: Option<String>,
 }
 
 impl InstalledNegotiation {
@@ -385,7 +423,14 @@ impl InstalledNegotiation {
         data_plane: ClientProfile,
         bytes: Option<u64>,
     ) -> Self {
-        Self::posed(transaction_id, profile, data_plane, bytes, Pose::now())
+        Self::posed(
+            transaction_id,
+            profile,
+            data_plane,
+            bytes,
+            Pose::now(),
+            None,
+        )
     }
 
     /// A receipt whose lifetime counts from `pose`, when the PSK reached the
@@ -397,6 +442,7 @@ impl InstalledNegotiation {
         data_plane: ClientProfile,
         bytes: Option<u64>,
         pose: Pose,
+        presented_client_pq: Option<String>,
     ) -> Self {
         Self {
             transaction_id,
@@ -406,6 +452,7 @@ impl InstalledNegotiation {
             failures: 0,
             next_attempt: None,
             expired: false,
+            presented_client_pq,
         }
     }
 
@@ -418,6 +465,7 @@ impl InstalledNegotiation {
             failures: self.failures,
             next_attempt: self.next_attempt,
             expired: self.expired,
+            presented_client_pq: self.presented_client_pq.clone(),
         }
     }
 
@@ -442,6 +490,7 @@ impl VpnController {
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
             renewing: Arc::new(AtomicBool::new(false)),
+            presented_identity: std::sync::Mutex::new(PresentedIdentityCache::default()),
             renewal_task: Mutex::new(None),
             data_plane_epoch: Arc::new(AtomicU64::new(0)),
             key_negotiation_identities: None,
@@ -863,6 +912,9 @@ impl VpnController {
         // Read before taking the receipt lock: the counters come from the
         // data plane, and the lock is not held across that call.
         let bytes = self.backend.transfer_bytes().await;
+        // Same reason, and the provider reads the protected store: refreshed
+        // at most once a minute, outside the receipt lock.
+        self.refresh_presented_identity().await;
         let (trigger, path) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed.as_mut() else {
@@ -896,13 +948,17 @@ impl VpnController {
             if receipt.next_attempt.is_some_and(|at| now < at) {
                 return;
             }
-            match due {
-                Some(trigger) => (
-                    trigger,
-                    renewal::renewal_path(self.backend.tunnel_mtu(), &receipt.profile),
-                ),
-                None => return,
-            }
+            // The 80 % deadlines first; failing that, a renewed client identity
+            // that became the one presented since this PSK was negotiated. No
+            // "once" flag: the condition holds until a renewal succeeds, and
+            // the back-off above spaces the attempts.
+            let Some(trigger) = due.or_else(|| self.identity_activation(receipt)) else {
+                return;
+            };
+            (
+                trigger,
+                renewal::renewal_path(self.backend.tunnel_mtu(), &receipt.profile),
+            )
         };
         match path {
             renewal::RenewalPath::InTunnel => {
@@ -916,6 +972,78 @@ impl VpnController {
                     .await;
             }
         }
+    }
+
+    /// Does the identity a negotiation would present now differ from the one
+    /// this receipt's negotiation presented?
+    fn identity_activation(
+        &self,
+        receipt: &InstalledNegotiation,
+    ) -> Option<renewal::RenewalTrigger> {
+        let recorded = receipt.presented_client_pq.as_deref()?;
+        let cache = self
+            .presented_identity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A reading made for another receipt says nothing about this one.
+        if cache.for_transaction != Some(receipt.transaction_id) {
+            return None;
+        }
+        (cache.fingerprint.as_deref()? != recorded)
+            .then_some(renewal::RenewalTrigger::IdentityActivation)
+    }
+
+    /// Reads, when the last reading is older than a minute or belongs to
+    /// another receipt, which client PQ leaf a negotiation would present now.
+    ///
+    /// Never takes the receipt lock across the provider call, and never runs
+    /// without a tunnel up (the caller checks): a disconnected Orion has
+    /// nothing to renew, and the next connection presents the right identity
+    /// by itself.
+    async fn refresh_presented_identity(&self) {
+        let Some(identities) = self.key_negotiation_identities.clone() else {
+            return;
+        };
+        let now = tokio::time::Instant::now();
+        let (profile, transaction_id) = {
+            let installed = self.installed.lock().await;
+            let Some(receipt) = installed.as_ref().filter(|receipt| !receipt.expired) else {
+                return;
+            };
+            let cache = self
+                .presented_identity
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if cache.is_fresh(receipt.transaction_id, now) {
+                return;
+            }
+            (receipt.profile.duplicate(), receipt.transaction_id)
+        };
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        let fingerprint = match identities
+            .presented_client_pq_fingerprint(&profile, now_unix)
+            .await
+        {
+            Ok(fingerprint) => fingerprint,
+            Err(error) => {
+                // Not a tunnel fault: the next reading is a minute away.
+                tracing::warn!(
+                    error = format!("{error:#}"),
+                    "renewal: cannot tell which client identity would be presented"
+                );
+                None
+            }
+        };
+        *self
+            .presented_identity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = PresentedIdentityCache {
+            for_transaction: Some(transaction_id),
+            read_at: Some(now),
+            fingerprint,
+        };
     }
 
     /// Renews the PSK by a full renegotiation on the public port, because the
