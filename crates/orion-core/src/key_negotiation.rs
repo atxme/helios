@@ -9,14 +9,17 @@ use std::time::Duration;
 use aether::{
     key_negotiation::{
         authenticate_confirmation, authenticate_request, derive_negotiated_psk,
-        static_psk_commitment, KeyNegotiationRequest, PqCertificate, ProtectionMode,
-        KEY_NEGOTIATION_NONCE_LEN, KEY_NEGOTIATION_VERSION, SERVER_CHALLENGE_LEN,
+        static_psk_commitment, AuthenticatedKeyNegotiationRequest,
+        AuthenticatedKeyNegotiationResponse, KeyNegotiationRequest, PqCertificate, ProtectionMode,
+        TargetedGatewayPair, KEY_NEGOTIATION_NONCE_LEN, KEY_NEGOTIATION_VERSION,
+        SERVER_CHALLENGE_LEN,
     },
     pq::{Kem, MlKem1024Kem},
     SecretString,
 };
 use aether_key_negotiation::{
-    client_endpoint_on_socket, negotiate, request_challenge, ClientSession, TlsIdentity,
+    client_endpoint_on_socket, negotiate, request_challenge, ClientSession, Endpoint,
+    PendingChallenge, PublicError, TlsIdentity, TransportError,
 };
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -96,8 +99,10 @@ pub struct GatewayTrust {
     /// A transition may replace the TLS leaf, the PQ leaf or both; the half
     /// it leaves alone is the active one, as the gateway serves it.
     pub pairs: Vec<GatewayPair>,
-    /// Raw ML-DSA-87 `CA-PQ` of the state, the anchor of the PQ chains.
-    pub ca_pq_public_key: Vec<u8>,
+    /// Raw ML-DSA-87 `CA-PQ` keys a gateway PQ leaf may chain under at the
+    /// instant of the reading: the one in force and, from its
+    /// `ca_activation_at`, the next one.
+    pub ca_pq_anchors: Vec<Vec<u8>>,
     /// `activation_at` of a committed transition, whether or not it has been
     /// reached. Bounds the clock tolerance of [`Self::clock_window_open`].
     pub transition_activation_at: Option<u64>,
@@ -113,11 +118,15 @@ impl GatewayTrust {
         state: &aether::certificates::state::GatewayCertificateState,
         now_unix: u64,
     ) -> Result<Self> {
-        let ca_pq_public_key = state.current_ca_public_key.as_bytes().to_vec();
+        let ca_pq_anchors = state
+            .acceptable_anchors(now_unix)
+            .into_iter()
+            .map(|anchor| anchor.as_bytes().to_vec())
+            .collect();
         if state.revoked {
             return Ok(Self {
                 pairs: Vec::new(),
-                ca_pq_public_key,
+                ca_pq_anchors,
                 transition_activation_at: None,
             });
         }
@@ -152,7 +161,7 @@ impl GatewayTrust {
         }
         Ok(Self {
             pairs,
-            ca_pq_public_key,
+            ca_pq_anchors,
             transition_activation_at: state.next_gateway_identity_epoch.and(state.activation_at),
         })
     }
@@ -198,27 +207,171 @@ pub struct GatewayRotationWindow {
     pub activation_at: u64,
 }
 
+/// What a request may target.
+#[derive(Debug, Clone)]
+enum Candidates {
+    /// A trust state names the pairs: the TLS leaf of the connection says
+    /// which of them is served.
+    Pairs(Vec<GatewayPair>),
+    /// The enrolment pin is the only candidate. Its TLS root is the pin
+    /// itself, so the leaf the connection was authenticated with is the
+    /// pair's by construction.
+    EnrolmentPin(PqCertificate),
+}
+
+/// The gateway pair a request targets, with the TLS leaf it was observed on.
+#[derive(Debug, Clone)]
+struct Target {
+    tls_leaf: Vec<u8>,
+    pq_certificate: PqCertificate,
+}
+
+impl Target {
+    fn fingerprint(&self) -> Result<String> {
+        self.pq_certificate
+            .fingerprint()
+            .context("computing the targeted gateway certificate fingerprint")
+    }
+}
+
+/// The gateway identities a negotiation may target, and the anchors their PQ
+/// chains may end in.
+///
+/// Which pair a request names is decided once the connection that will carry
+/// it is open, from the TLS leaf that connection was authenticated with
+/// ([`Self::targets_for`]); the response is then judged against that pair and
+/// no other.
+#[derive(Debug, Clone)]
+pub struct GatewayTargets {
+    candidates: Candidates,
+    ca_pq_anchors: Vec<Vec<u8>>,
+    /// Fingerprint of the PQ leaf this profile last had committed, tried first
+    /// when two pairs share the TLS leaf.
+    preferred_pq_fingerprint: Option<String>,
+    /// Key under which a verified commit is remembered. `None`: nothing is.
+    memo_key: Option<String>,
+}
+
+impl GatewayTargets {
+    /// The pairs of a trust state, `memo_key` naming the profile.
+    ///
+    /// An empty state (revoked) has nothing to target.
+    pub fn from_trust(trust: &GatewayTrust, memo_key: &str) -> Result<Self> {
+        if trust.pairs.is_empty() {
+            return Err(GatewayTrustRevoked.into());
+        }
+        Ok(Self {
+            candidates: Candidates::Pairs(trust.pairs.clone()),
+            ca_pq_anchors: trust.ca_pq_anchors.clone(),
+            preferred_pq_fingerprint: remembered_pq_fingerprint(memo_key),
+            memo_key: Some(memo_key.to_owned()),
+        })
+    }
+
+    /// The single pinned PQ leaf of an enrolment, with its `CA-PQ` anchor when
+    /// the gateway carries a trust domain: one candidate, nothing remembered.
+    pub fn enrolment_pin(pq_certificate: PqCertificate, ca_pq_public_key: Option<Vec<u8>>) -> Self {
+        Self {
+            candidates: Candidates::EnrolmentPin(pq_certificate),
+            ca_pq_anchors: ca_pq_public_key.into_iter().collect(),
+            preferred_pq_fingerprint: None,
+            memo_key: None,
+        }
+    }
+
+    /// The pairs a connection authenticated with `observed_tls_leaf` may
+    /// target, in the order they are tried.
+    ///
+    /// One pair has that TLS leaf: it is the target. Two share it (a
+    /// rotation of the PQ leaf alone): the one this profile last had
+    /// committed comes first, else the next one. A leaf that no pair holds
+    /// names nothing to target, and the attempt is refused.
+    fn targets_for(&self, observed_tls_leaf: &[u8]) -> Result<Vec<Target>> {
+        let pairs = match &self.candidates {
+            Candidates::EnrolmentPin(pq_certificate) => {
+                return Ok(vec![Target {
+                    tls_leaf: observed_tls_leaf.to_vec(),
+                    pq_certificate: pq_certificate.clone(),
+                }])
+            }
+            Candidates::Pairs(pairs) => pairs,
+        };
+        let mut targets: Vec<Target> = pairs
+            .iter()
+            .filter(|pair| pair.tls_der == observed_tls_leaf)
+            .map(|pair| Target {
+                tls_leaf: pair.tls_der.clone(),
+                pq_certificate: pair.pq_certificate.clone(),
+            })
+            .collect();
+        anyhow::ensure!(
+            !targets.is_empty(),
+            "the gateway presented a TLS leaf that no authorised gateway pair holds"
+        );
+        if targets.len() > 1 {
+            let mut remembered = None;
+            if let Some(preferred) = self.preferred_pq_fingerprint.as_deref() {
+                for (position, target) in targets.iter().enumerate() {
+                    if target.fingerprint()? == preferred {
+                        remembered = Some(position);
+                        break;
+                    }
+                }
+            }
+            match remembered {
+                Some(position) => {
+                    let preferred = targets.remove(position);
+                    targets.insert(0, preferred);
+                }
+                None => targets.reverse(),
+            }
+        }
+        Ok(targets)
+    }
+}
+
+/// The PQ leaf each profile last had committed, by profile. In the memory of
+/// the process only: it orders two candidates and never widens what is
+/// accepted, so losing it costs at most one refused request.
+static ACCEPTED_PQ_BY_PROFILE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, String>>,
+> = std::sync::LazyLock::new(Default::default);
+
+fn remembered_pq_fingerprint(profile: &str) -> Option<String> {
+    ACCEPTED_PQ_BY_PROFILE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(profile)
+        .cloned()
+}
+
+fn remember_pq_fingerprint(profile: &str, fingerprint: &str) {
+    ACCEPTED_PQ_BY_PROFILE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(profile.to_owned(), fingerprint.to_owned());
+}
+
 /// What the attempt pins of the gateway, resolved once.
 pub(crate) struct GatewayPins {
     pub tls_roots: Vec<Vec<u8>>,
-    pub pq_certificate: PqCertificate,
-    pub ca_pq_public_key: Option<Vec<u8>>,
+    pub targets: GatewayTargets,
     pub rotation_window: Option<GatewayRotationWindow>,
 }
 
 /// Chooses the pins: the trust state when the provider has one, the
-/// enrolment settings only when it has none.
+/// enrolment settings only when it has none. `profile` names the profile for
+/// the memory of the last committed PQ leaf.
 pub(crate) fn resolve_gateway_pins(
     settings: &crate::KeyNegotiationSettings,
     trust: Option<GatewayTrust>,
     now_unix: u64,
+    profile: &str,
 ) -> Result<GatewayPins> {
     if let Some(trust) = trust {
-        let active = trust.pairs.first().ok_or(GatewayTrustRevoked)?;
         return Ok(GatewayPins {
             tls_roots: trust.tls_roots(),
-            pq_certificate: active.pq_certificate.clone(),
-            ca_pq_public_key: Some(trust.ca_pq_public_key.clone()),
+            targets: GatewayTargets::from_trust(&trust, profile)?,
             rotation_window: trust
                 .transition_activation_at
                 .filter(|_| trust.clock_window_open(now_unix))
@@ -249,8 +402,7 @@ pub(crate) fn resolve_gateway_pins(
     };
     Ok(GatewayPins {
         tls_roots: vec![gateway_ca],
-        pq_certificate,
-        ca_pq_public_key,
+        targets: GatewayTargets::enrolment_pin(pq_certificate, ca_pq_public_key),
         rotation_window: None,
     })
 }
@@ -347,16 +499,9 @@ pub struct KeyNegotiationClient {
     ///
     /// An empty list builds no endpoint.
     pub gateway_tls_roots: Vec<Vec<u8>>,
-    /// Pinned ML-DSA-87 gateway certificate — self-signed, or issued by the
-    /// `CA-PQ` below once the gateway carries a trust domain.
-    pub gateway_pq_certificate: PqCertificate,
-    /// `CA-PQ` of the trust domain this profile belongs to, raw ML-DSA-87.
-    ///
-    /// `None` for a profile issued by a gateway that carries no domain: the
-    /// pinned leaf is then self-signed and *is* the trust, with no anchor above
-    /// it. Carried here rather than re-derived at each negotiation because the
-    /// profile is the only place it exists.
-    pub gateway_ca_pq_public_key: Option<Vec<u8>>,
+    /// The gateway PQ identities a request may target and the `CA-PQ` anchors
+    /// they chain under. See [`GatewayTargets`].
+    pub gateway_targets: GatewayTargets,
     /// Orion refuses any locally selected mode below this floor.
     pub minimum_mode: ProtectionMode,
     /// Which path the negotiation socket takes.
@@ -377,11 +522,7 @@ impl std::fmt::Debug for KeyNegotiationClient {
             .field("client_pq_certificate", &self.client_pq_certificate.len())
             .field("client_pq_private_key", &"***")
             .field("gateway_tls_roots", &self.gateway_tls_roots.len())
-            .field("gateway_pq_certificate", &"pinned")
-            .field(
-                "gateway_ca_pq_public_key",
-                &self.gateway_ca_pq_public_key.is_some(),
-            )
+            .field("gateway_targets", &self.gateway_targets)
             .field("minimum_mode", &self.minimum_mode)
             .field("route", &self.route)
             .finish()
@@ -401,6 +542,10 @@ pub struct NegotiatedKey {
     server_challenge: [u8; SERVER_CHALLENGE_LEN],
     client_pq_private_key: Zeroizing<Vec<u8>>,
     gateway_pq_public_key: String,
+    /// Fingerprint of the PQ leaf this negotiation targeted and verified.
+    accepted_pq_fingerprint: String,
+    /// Profile under which a verified commit is remembered, if any.
+    memo_key: Option<String>,
     /// The candidate address this negotiation was carried by.
     selection: crate::endpoint_resolution::Selection,
 }
@@ -468,6 +613,11 @@ impl NegotiatedKey {
                     started.elapsed().as_millis()
                 )
             })?;
+        // Only a commit that verified gets here: the leaf it was signed with
+        // is then the one this profile tries first next time.
+        if let Some(memo_key) = self.memo_key.as_deref() {
+            remember_pq_fingerprint(memo_key, &self.accepted_pq_fingerprint);
+        }
         tracing::info!(
             %transaction,
             elapsed_ms = started.elapsed().as_millis(),
@@ -491,9 +641,11 @@ pub async fn prepare(
     if !mode.satisfies(client.minimum_mode) {
         anyhow::bail!("selected mode is below the profile security floor");
     }
+    let mut client = client;
+    // Moved out, not cloned: the private key then lives in `identity` alone.
     let identity = TlsIdentity {
-        certificate_chain: client.client_certificate_chain,
-        private_key: client.client_private_key,
+        certificate_chain: std::mem::take(&mut client.client_certificate_chain),
+        private_key: std::mem::take(&mut client.client_private_key),
     };
     aether::wg::validate_key(client_wg_public_key)
         .context("invalid client WireGuard public key")?;
@@ -506,22 +658,214 @@ pub async fn prepare(
         .await
         .with_context(|| format!("resolving key-negotiation endpoint {}", client.remote))?;
 
-    // The candidates race up to the challenge, and no further.
-    //
-    // That boundary is the cancellation guarantee. Up to the challenge, the
-    // gateway holds nothing for this client but the connection itself — the
-    // challenge lives in that connection's task and dies with it — so a
-    // losing attempt dropped mid-flight leaves no transaction behind: quinn
-    // closes a connection whose last handle is dropped (`CONNECTION_CLOSE`,
-    // code 0), and the socket goes with its endpoint. The signed request,
-    // which is what reserves a slot on the gateway, is only ever sent on the
-    // winning connection, below, after the race is over.
-    let identity_ref = &identity;
+    // Each connection is opened, and its challenge taken, by `open_challenge`
+    // (see there for why the candidates race no further). One request per
+    // connection: a gateway answers `rejected` and closes after every refusal,
+    // so a second target needs a second connection, and a second challenge.
+    let mut refused: Vec<String> = Vec::new();
+    let exchange = loop {
+        let won = open_challenge(
+            &candidates,
+            &identity,
+            &client,
+            expected_gateway_wg_public_key,
+        )
+        .await?;
+        let selection = crate::endpoint_resolution::Selection::new(&client.remote, &won);
+        let remote = won.address;
+        let (endpoint, pending) = won.value;
+        // Read on the connection that will carry the request, never on
+        // another candidate of the race: it is what says which pair the
+        // gateway serves.
+        let observed_tls_leaf = pending
+            .gateway_tls_leaf()
+            .context("reading the TLS leaf the gateway presented")?;
+        let mut untried = Vec::new();
+        for target in client.gateway_targets.targets_for(&observed_tls_leaf)? {
+            if !refused.contains(&target.fingerprint()?) {
+                untried.push(target);
+            }
+        }
+        anyhow::ensure!(
+            !untried.is_empty(),
+            "the gateway refused every pair its TLS leaf can be paired with"
+        );
+        let target = untried.remove(0);
+        let target_fingerprint = target.fingerprint()?;
+        tracing::info!(
+            target_pq_fingerprint = %target_fingerprint,
+            alternatives = untried.len(),
+            "key negotiation: targeting the gateway pair of the TLS leaf served"
+        );
+        match send_request(
+            &client,
+            mode,
+            client_wg_public_key,
+            expected_gateway_wg_public_key,
+            static_psk,
+            endpoint,
+            pending,
+            remote,
+            &target,
+        )
+        .await
+        {
+            Ok(sent) => {
+                break Exchange {
+                    sent,
+                    selection,
+                    target,
+                    observed_tls_leaf,
+                }
+            }
+            // Only the gateway's uniform refusal moves the target, and at once:
+            // a request naming a leaf the gateway does not serve installs
+            // nothing, so there is no rest to wait out. A timeout or a
+            // transport error says nothing about which leaf is served, and
+            // takes the retry path of the caller instead.
+            Err(error) if !untried.is_empty() && is_gateway_refusal(&error) => {
+                tracing::warn!(
+                    target_pq_fingerprint = %target_fingerprint,
+                    "key negotiation: the gateway refused this pair, targeting the other one \
+                     that shares the TLS leaf"
+                );
+                refused.push(target_fingerprint);
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    let Exchange {
+        sent:
+            Sent {
+                request,
+                response: authenticated_response,
+                session,
+                kem_secret,
+                transaction_id,
+            },
+        selection,
+        target,
+        observed_tls_leaf,
+    } = exchange;
+    let server_challenge = request.server_challenge;
+    let anchors: Vec<&[u8]> = client
+        .gateway_targets
+        .ca_pq_anchors
+        .iter()
+        .map(Vec::as_slice)
+        .collect();
+    authenticated_response
+        .verify(
+            &request,
+            &TargetedGatewayPair {
+                tls_leaf_der: &target.tls_leaf,
+                pq_certificate: &target.pq_certificate,
+                ca_pq_anchors: &anchors,
+            },
+            &observed_tls_leaf,
+            &client.server_name,
+            expected_gateway_wg_public_key,
+            unix_time_now()?,
+        )
+        .context("rejecting an invalid PQ-authenticated key-negotiation response")?;
+    let response = authenticated_response.response;
+
+    let psk = match mode {
+        ProtectionMode::StaticPsk => Some(SecretString::new(
+            static_psk
+                .context("static PSK disappeared during negotiation")?
+                .to_string(),
+        )),
+        ProtectionMode::MlKem => {
+            let secret_key = kem_secret.context("ML-KEM secret key is unavailable")?;
+            let ciphertext = response
+                .kem_ciphertext
+                .as_deref()
+                .context("ML-KEM response has no ciphertext")?;
+            let shared_secret = MlKem1024Kem::decapsulate(&secret_key, ciphertext)
+                .context("decapsulating the ML-KEM-1024 ciphertext")?;
+            // §9.2: the private key is erased right after decapsulation,
+            // before the PSK is derived. Held to the end of this arm, it
+            // outlived the derivation (AUD-08 D-50). Dropping it frees the
+            // aws-lc key, which cleanses its memory.
+            drop(secret_key);
+            let derived = derive_negotiated_psk(&shared_secret, &request, &response)
+                .context("deriving the WireGuard PSK")?;
+            Some(SecretString::new(
+                base64::engine::general_purpose::STANDARD.encode(derived.as_slice()),
+            ))
+        }
+    };
+
+    Ok(NegotiatedKey {
+        server_challenge,
+        mode,
+        psk,
+        confirmation_timeout: Duration::from_secs(response.confirmation_timeout_secs.into()),
+        session,
+        transaction_id,
+        client_pq_private_key: Zeroizing::new(client.client_pq_private_key),
+        gateway_pq_public_key: target.pq_certificate.ml_dsa_87_public_key.clone(),
+        accepted_pq_fingerprint: target.fingerprint()?,
+        memo_key: client.gateway_targets.memo_key.clone(),
+        selection,
+    })
+}
+
+/// A gateway that answered a request, and what it was answered with.
+struct Exchange {
+    sent: Sent,
+    selection: crate::endpoint_resolution::Selection,
+    target: Target,
+    observed_tls_leaf: Vec<u8>,
+}
+
+/// The answer to one request, not yet verified.
+struct Sent {
+    request: KeyNegotiationRequest,
+    response: AuthenticatedKeyNegotiationResponse,
+    session: ClientSession,
+    kem_secret: Option<<MlKem1024Kem as Kem>::SecretKey>,
+    transaction_id: [u8; KEY_NEGOTIATION_NONCE_LEN],
+}
+
+/// Whether the gateway refused the request with its uniform `rejected`.
+///
+/// Read off the typed transport error, never off its text. A `protocol` or
+/// `internal` public error, a timeout and a closed connection are not it.
+fn is_gateway_refusal(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<TransportError>(),
+            Some(TransportError::Rejected(PublicError::Rejected))
+        )
+    })
+}
+
+/// Opens a connection to the first candidate address that answers, and takes
+/// its challenge.
+///
+/// The candidates race up to the challenge, and no further.
+///
+/// That boundary is the cancellation guarantee. Up to the challenge, the
+/// gateway holds nothing for this client but the connection itself — the
+/// challenge lives in that connection's task and dies with it — so a
+/// losing attempt dropped mid-flight leaves no transaction behind: quinn
+/// closes a connection whose last handle is dropped (`CONNECTION_CLOSE`,
+/// code 0), and the socket goes with its endpoint. The signed request,
+/// which is what reserves a slot on the gateway, is only ever sent on the
+/// winning connection, after the race is over.
+async fn open_challenge(
+    candidates: &[std::net::SocketAddr],
+    identity: &TlsIdentity,
+    client: &KeyNegotiationClient,
+    expected_gateway_wg_public_key: &str,
+) -> Result<crate::endpoint_resolution::Won<(Endpoint, PendingChallenge)>> {
     let route = client.route;
     let gateway_tls_roots = &client.gateway_tls_roots;
     let server_name = client.server_name.as_str();
-    let won = crate::endpoint_resolution::race(
-        &candidates,
+    crate::endpoint_resolution::race(
+        candidates,
         crate::endpoint_resolution::CONNECTION_ATTEMPT_DELAY,
         move |remote| async move {
             // Pinned off the tunnel before anything is sent. This session
@@ -541,9 +885,8 @@ pub async fn prepare(
                 }
             }
             .context("opening the key-negotiation socket")?;
-            let endpoint =
-                client_endpoint_on_socket(socket, identity_ref, gateway_tls_roots.clone())
-                    .context("building the authenticated key-negotiation client")?;
+            let endpoint = client_endpoint_on_socket(socket, identity, gateway_tls_roots.clone())
+                .context("building the authenticated key-negotiation client")?;
             // The challenge comes first, and the request cannot exist without
             // it: it is signed into the transcript and mixed into the HKDF
             // salt. Asking for it also checks, for free and before any
@@ -566,12 +909,28 @@ pub async fn prepare(
         },
     )
     .await
-    .map_err(|failed| failed.into_error(&client.remote))?;
-    let selection = crate::endpoint_resolution::Selection::new(&client.remote, &won);
-    let remote = won.address;
-    let (endpoint, pending) = won.value;
-    let server_challenge = pending.server_challenge();
+    .map_err(|failed| failed.into_error(&client.remote))
+}
 
+/// Signs a request naming `target` and sends it on the connection that issued
+/// `pending`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one request is built from the client, the mode, both WireGuard keys, the PSK, \
+              the connection and the target; bundling them would only rename the list"
+)]
+async fn send_request(
+    client: &KeyNegotiationClient,
+    mode: ProtectionMode,
+    client_wg_public_key: &str,
+    expected_gateway_wg_public_key: &str,
+    static_psk: Option<&str>,
+    endpoint: Endpoint,
+    pending: PendingChallenge,
+    remote: std::net::SocketAddr,
+    target: &Target,
+) -> Result<Sent> {
+    let server_challenge = pending.server_challenge();
     let transaction_id = random_identifier()?;
     let client_nonce = random_identifier()?;
     let mut kem_secret = None;
@@ -611,10 +970,8 @@ pub async fn prepare(
         // replayed against another gateway sharing the operator CA.
         gateway_wg_public_key: expected_gateway_wg_public_key.to_string(),
         server_name: client.server_name.clone(),
-        gateway_certificate_fingerprint: client
-            .gateway_pq_certificate
-            .fingerprint()
-            .context("computing the pinned gateway certificate fingerprint")?,
+        // The PQ leaf of the pair whose TLS leaf this connection presented.
+        gateway_certificate_fingerprint: target.fingerprint()?,
         client_nonce,
         // A secondary control since v5: it discards a delayed request before
         // any cryptography and names a drifting clock. The challenge above is
@@ -626,7 +983,7 @@ pub async fn prepare(
     let client_pq_certificate: PqCertificate =
         serde_json::from_slice(&client.client_pq_certificate)
             .context("decoding the client PQ certificate")?;
-    let authenticated_request = authenticate_request(
+    let authenticated_request: AuthenticatedKeyNegotiationRequest = authenticate_request(
         request,
         client_pq_certificate,
         &client.client_pq_private_key,
@@ -648,7 +1005,7 @@ pub async fn prepare(
         "key negotiation: dialing the gateway"
     );
     let started = std::time::Instant::now();
-    let (authenticated_response, session) = negotiate(&endpoint, pending, &authenticated_request)
+    let (response, session) = negotiate(&endpoint, pending, &authenticated_request)
         .await
         .with_context(|| {
             format!(
@@ -659,60 +1016,16 @@ pub async fn prepare(
         })?;
     tracing::info!(
         elapsed_ms = started.elapsed().as_millis(),
-        selected_mode = ?authenticated_response.response.selected_mode,
-        confirmation_timeout_s = authenticated_response.response.confirmation_timeout_secs,
+        selected_mode = ?response.response.selected_mode,
+        confirmation_timeout_s = response.response.confirmation_timeout_secs,
         "key negotiation: gateway answered"
     );
-    authenticated_response
-        .verify(
-            &authenticated_request.request,
-            &client.gateway_pq_certificate,
-            &client.server_name,
-            expected_gateway_wg_public_key,
-            client.gateway_ca_pq_public_key.as_deref(),
-            unix_time_now()?,
-        )
-        .context("rejecting an invalid PQ-authenticated key-negotiation response")?;
-    let request = authenticated_request.request;
-    let response = authenticated_response.response;
-
-    let psk = match mode {
-        ProtectionMode::StaticPsk => Some(SecretString::new(
-            static_psk
-                .context("static PSK disappeared during negotiation")?
-                .to_string(),
-        )),
-        ProtectionMode::MlKem => {
-            let secret_key = kem_secret.context("ML-KEM secret key is unavailable")?;
-            let ciphertext = response
-                .kem_ciphertext
-                .as_deref()
-                .context("ML-KEM response has no ciphertext")?;
-            let shared_secret = MlKem1024Kem::decapsulate(&secret_key, ciphertext)
-                .context("decapsulating the ML-KEM-1024 ciphertext")?;
-            // §9.2: the private key is erased right after decapsulation,
-            // before the PSK is derived. Held to the end of this arm, it
-            // outlived the derivation (AUD-08 D-50). Dropping it frees the
-            // aws-lc key, which cleanses its memory.
-            drop(secret_key);
-            let derived = derive_negotiated_psk(&shared_secret, &request, &response)
-                .context("deriving the WireGuard PSK")?;
-            Some(SecretString::new(
-                base64::engine::general_purpose::STANDARD.encode(derived.as_slice()),
-            ))
-        }
-    };
-
-    Ok(NegotiatedKey {
-        server_challenge,
-        mode,
-        psk,
-        confirmation_timeout: Duration::from_secs(response.confirmation_timeout_secs.into()),
+    Ok(Sent {
+        request: authenticated_request.request,
+        response,
         session,
+        kem_secret,
         transaction_id,
-        client_pq_private_key: Zeroizing::new(client.client_pq_private_key),
-        gateway_pq_public_key: client.gateway_pq_certificate.ml_dsa_87_public_key.clone(),
-        selection,
     })
 }
 
@@ -826,7 +1139,7 @@ async fn prepare_for_profile_via(
         .gateway_trust(profile, now_unix)
         .await
         .context("reading the gateway trust state")?;
-    let pins = resolve_gateway_pins(settings, trust, now_unix)?;
+    let pins = resolve_gateway_pins(settings, trust, now_unix, &profile.name)?;
     let identity = identities.load(&settings.identity).await.with_context(|| {
         format!(
             "loading key-negotiation identity {} from the machine's protected store",
@@ -843,8 +1156,7 @@ async fn prepare_for_profile_via(
             client_pq_certificate: identity.pq_certificate,
             client_pq_private_key: identity.pq_private_key,
             gateway_tls_roots: pins.tls_roots,
-            gateway_pq_certificate: pins.pq_certificate,
-            gateway_ca_pq_public_key: pins.ca_pq_public_key,
+            gateway_targets: pins.targets,
             minimum_mode: settings.minimum_mode,
             route,
         },

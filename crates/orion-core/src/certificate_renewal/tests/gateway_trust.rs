@@ -7,9 +7,13 @@ use aether::certificates::state::GatewayCertificateState;
 use aether::key_negotiation::{issue_pq_certificate, PqCertificate};
 
 use crate::certificate_renewal::promotion::gateway_trust_after_refresh;
+use crate::certificate_renewal::read_gateway_trust;
 use crate::certificates::TrustStore;
-use crate::key_negotiation::{GatewayPair, GatewayTrust, GATEWAY_CLOCK_DRIFT_SECS};
-use crate::test_domain::{domain, store, Domain, NOW};
+use crate::identity_store::ProtectedIdentityStore;
+use crate::key_negotiation::{
+    GatewayPair, GatewayTrust, IdentityProvider as _, GATEWAY_CLOCK_DRIFT_SECS,
+};
+use crate::test_domain::{domain, settings, store, Domain, NOW};
 
 const ACTIVATION_AT: u64 = NOW + 3_600;
 const NOT_AFTER: u64 = NOW + 7_200;
@@ -201,4 +205,116 @@ fn the_clock_window_spans_a_committed_transition_until_activation_plus_the_drift
     assert!(trust.clock_window_open(ACTIVATION_AT + 29));
     assert!(!trust.clock_window_open(ACTIVATION_AT + 30));
     assert!(!trust.clock_window_open(ACTIVATION_AT + 31));
+}
+
+/// The CA-PQ anchors in force are carried with the trust: the next one only
+/// from `ca_activation_at`, like every other acceptance of the state.
+#[test]
+fn the_next_ca_pq_anchor_is_carried_from_ca_activation_at_and_not_before() {
+    const CA_ACTIVATION_AT: u64 = NOW + 600;
+    let mut fixture = fixture(None);
+    let (_, next_ca) = aether::certificates::encoding::generate_ml_dsa_87_keypair().expect("CA");
+    let mut state = fixture.store.state().clone();
+    state.gateway.next_ca_public_key = Some(next_ca.clone());
+    state.gateway.ca_activation_at = Some(CA_ACTIVATION_AT);
+    state.gateway.ca_retire_active_at = Some(CA_ACTIVATION_AT + 3_600);
+    fixture.store = TrustStore::new(fixture._directory.path().join("trust.json"), state);
+    let current = fixture.domain.ca_pq_public.as_bytes().to_vec();
+
+    assert_eq!(
+        read(&mut fixture, CA_ACTIVATION_AT - 1).ca_pq_anchors,
+        vec![current.clone()]
+    );
+    assert_eq!(
+        read(&mut fixture, CA_ACTIVATION_AT).ca_pq_anchors,
+        vec![current.clone(), next_ca.as_bytes().to_vec()]
+    );
+    // Promoted at the end of the overlap: the next anchor is the only one.
+    assert_eq!(
+        read(&mut fixture, CA_ACTIVATION_AT + 3_600).ca_pq_anchors,
+        vec![next_ca.as_bytes().to_vec()]
+    );
+}
+
+fn empty_store() -> (tempfile::TempDir, ProtectedIdentityStore) {
+    let directory = tempfile::tempdir().expect("identity dir");
+    let identities = ProtectedIdentityStore::at(directory.path().to_path_buf());
+    (directory, identities)
+}
+
+/// A profile that keeps no trust state has none to read: the enrolment pins
+/// stand, and no store is opened to say so.
+#[test]
+fn a_profile_without_a_trust_block_has_no_trust_state() {
+    let (_directory, identities) = empty_store();
+    let mut profile = settings(&domain());
+    profile.trust = None;
+    // The identity is not even looked at: it names nothing sealed.
+    profile.identity = "identity-not-sealed-here".into();
+
+    assert_eq!(
+        read_gateway_trust(&profile, &identities, NOW).expect("no trust block, no state"),
+        None
+    );
+}
+
+/// With a trust block, a state that cannot be read is an error, and never the
+/// absence of a state: the caller would fall back to the enrolment pins.
+#[test]
+fn an_unreadable_trust_state_is_an_error_and_not_an_absent_one() {
+    let (_directory, identities) = empty_store();
+    let domain = domain();
+
+    let mut unnamed = settings(&domain);
+    unnamed.identity = "  ".into();
+    let error = read_gateway_trust(&unnamed, &identities, NOW)
+        .expect_err("a profile that names no identity cannot open its state");
+    assert!(
+        format!("{error:#}").contains("names no protected identity"),
+        "{error:#}"
+    );
+
+    let mut absent = settings(&domain);
+    absent.identity = "identity-not-sealed-here".into();
+    assert!(
+        read_gateway_trust(&absent, &identities, NOW).is_err(),
+        "an identity missing from the protected store is an error"
+    );
+}
+
+/// The provider method maps those answers onto the connection path: `None`
+/// only for a profile without trust state, an error otherwise.
+#[tokio::test]
+async fn the_protected_store_answers_none_only_for_a_profile_without_trust_state() {
+    let (_directory, identities) = empty_store();
+    let domain = domain();
+
+    let no_settings = crate::ClientProfile::default();
+    assert_eq!(
+        identities.gateway_trust(&no_settings, NOW).await.unwrap(),
+        None
+    );
+
+    let mut unmanaged = settings(&domain);
+    unmanaged.trust = None;
+    let profile = crate::ClientProfile {
+        key_negotiation: Some(unmanaged),
+        ..crate::ClientProfile::default()
+    };
+    assert_eq!(identities.gateway_trust(&profile, NOW).await.unwrap(), None);
+
+    let mut managed = settings(&domain);
+    managed.identity = "identity-not-sealed-here".into();
+    let profile = crate::ClientProfile {
+        key_negotiation: Some(managed),
+        ..crate::ClientProfile::default()
+    };
+    let error = identities
+        .gateway_trust(&profile, NOW)
+        .await
+        .expect_err("an unreadable state refuses");
+    assert!(
+        format!("{error:#}").contains("reading the gateway trust state"),
+        "{error:#}"
+    );
 }

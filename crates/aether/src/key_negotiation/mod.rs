@@ -259,6 +259,10 @@ pub enum KeyNegotiationError {
     InvalidPqCertificateSignature,
     #[error("PQ certificate does not match the admitted identity")]
     PqCertificateFingerprintMismatch,
+    #[error(
+        "the TLS leaf of the connection is not the one paired with the targeted PQ certificate"
+    )]
+    GatewayTlsLeafMismatch,
     #[error("PQ certificate is issued by an authority this peer carries no anchor for")]
     MissingPqCertificateAnchor,
     #[error("PQ protocol transcript signature is invalid")]

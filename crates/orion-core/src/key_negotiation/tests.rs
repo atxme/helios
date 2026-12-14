@@ -577,3 +577,4 @@ async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
 }
 
 mod gateway_trust;
+mod targeting;

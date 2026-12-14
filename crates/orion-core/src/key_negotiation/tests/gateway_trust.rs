@@ -23,26 +23,26 @@ use crate::key_negotiation::{
 };
 use crate::{ClientProfile, KeyNegotiationSettings};
 
-const SERVER_NAME: &str = "gw.example";
+pub(super) const SERVER_NAME: &str = "gw.example";
 
-fn unix_now() -> u64 {
+pub(super) fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs()
 }
 
-fn b64(bytes: &[u8]) -> String {
+pub(super) fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 /// A self-signed gateway TLS leaf, as the gateway serves one.
-struct GatewayLeaf {
-    der: Vec<u8>,
-    key_der: Vec<u8>,
+pub(super) struct GatewayLeaf {
+    pub(super) der: Vec<u8>,
+    pub(super) key_der: Vec<u8>,
 }
 
-fn gateway_leaf() -> GatewayLeaf {
+pub(super) fn gateway_leaf() -> GatewayLeaf {
     let mut params = CertificateParams::new(vec![SERVER_NAME.into()]).unwrap();
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
@@ -55,7 +55,7 @@ fn gateway_leaf() -> GatewayLeaf {
 }
 
 /// A client identity issued by a CA of its own, and that CA.
-fn client_identity() -> (Vec<u8>, ClientIdentity) {
+pub(super) fn client_identity() -> (Vec<u8>, ClientIdentity) {
     let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
@@ -104,12 +104,12 @@ fn pair(leaf: &GatewayLeaf) -> GatewayPair {
 fn trust(pairs: Vec<GatewayPair>, transition_activation_at: Option<u64>) -> GatewayTrust {
     GatewayTrust {
         pairs,
-        ca_pq_public_key: vec![4; 8],
+        ca_pq_anchors: vec![vec![4; 8]],
         transition_activation_at,
     }
 }
 
-fn settings(pinned_tls: &[u8]) -> KeyNegotiationSettings {
+pub(super) fn settings(pinned_tls: &[u8]) -> KeyNegotiationSettings {
     KeyNegotiationSettings {
         mode: aether::key_negotiation::ProtectionMode::MlKem,
         minimum_mode: aether::key_negotiation::ProtectionMode::MlKem,
@@ -374,14 +374,14 @@ fn the_pins_come_from_the_state_when_there_is_one() {
         gateway_pq_certificate: "not base64 !".into(),
         ..settings(&leaf.der)
     };
-    let pins = resolve_gateway_pins(&garbage, Some(state), 1).expect("the state alone is read");
+    let pins =
+        resolve_gateway_pins(&garbage, Some(state), 1, "poste").expect("the state alone is read");
     assert_eq!(pins.tls_roots, vec![leaf.der.clone()]);
-    assert_eq!(pins.ca_pq_public_key, Some(vec![4; 8]));
-    assert_eq!(pins.pq_certificate, pq_leaf());
+    assert_eq!(pins.targets.ca_pq_anchors, vec![vec![4; 8]]);
     assert!(pins.rotation_window.is_none());
 
-    assert!(resolve_gateway_pins(&garbage, None, 1).is_err());
-    let pins = resolve_gateway_pins(&settings(&leaf.der), None, 1).expect("settings pins");
+    assert!(resolve_gateway_pins(&garbage, None, 1, "poste").is_err());
+    let pins = resolve_gateway_pins(&settings(&leaf.der), None, 1, "poste").expect("settings pins");
     assert_eq!(pins.tls_roots, vec![leaf.der]);
-    assert_eq!(pins.ca_pq_public_key, None);
+    assert!(pins.targets.ca_pq_anchors.is_empty());
 }
