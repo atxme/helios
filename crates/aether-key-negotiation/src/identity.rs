@@ -58,6 +58,22 @@ pub(crate) fn peer_certificate_sha256(
     certificate_fingerprint(identity.as_ref())
 }
 
+/// DER of the leaf the peer of `connection` presented.
+pub(crate) fn peer_certificate_der(
+    connection: &quinn::Connection,
+) -> Result<Vec<u8>, TransportError> {
+    let identity = connection
+        .peer_identity()
+        .ok_or(TransportError::MissingPeerCertificate)?;
+    let chain = identity
+        .downcast_ref::<Vec<CertificateDer<'static>>>()
+        .ok_or(TransportError::MissingPeerCertificate)?;
+    let leaf = chain
+        .first()
+        .ok_or(TransportError::MissingPeerCertificate)?;
+    Ok(leaf.as_ref().to_vec())
+}
+
 fn certificate_fingerprint(identity: &dyn Any) -> Result<String, TransportError> {
     let chain = identity
         .downcast_ref::<Vec<CertificateDer<'static>>>()
