@@ -32,7 +32,7 @@ CITING = {
 
 STATUSES = {"a_classer", "classe", "escalade", "corrige", "fusionne", "clos"}
 DISPOSITIONS = {"code", "contrat", "code+contrat", "escalade", "sans_objet", "pas_un_ecart", "retire"}
-DECIDERS = {"responsable", "Fable"}
+DECIDERS = {"responsable", "Fable", "hote"}  # hote: host session, DEC-20
 ORDER = ["a_classer", "classe", "corrige", "fusionne"]
 
 errors = []
@@ -123,8 +123,8 @@ def main(argv):
                 err(f"{i}: status {st} requires {field}")
         if "weakens_guarantee" not in f or f["weakens_guarantee"] is None:
             err(f"{i}: status {st} requires weakens_guarantee true or false")
-        if f.get("decided_by") == "Fable" and not f.get("classification_review"):
-            err(f"{i}: a classification by Fable requires classification_review")
+        if f.get("decided_by") in {"Fable", "hote"} and not f.get("classification_review"):
+            err(f"{i}: a classification by {f['decided_by']} requires classification_review")
         if f.get("weakens_guarantee") and disp != "escalade" and f.get("decided_by") != "responsable":
             err(f"{i}: a correction that weakens a guarantee needs disposition escalade or decided_by responsable")
         if (st == "escalade") != (disp == "escalade") and f.get("decided_by") != "responsable":

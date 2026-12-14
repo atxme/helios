@@ -492,13 +492,28 @@ fixes:
 - id: D-45
   source: AUD-08-orion.md
   nature: ambigu
-  status: a_classer
-  disposition: null
-  decided_by: null
-  rationale: null
+  status: clos
+  disposition: pas_un_ecart
+  decided_by: hote
+  rationale: >-
+    Reclassé après refus du premier classement (`code`) par la revue
+    `corrections/reviews/B60-classement.md`. Aucune clause du contrat ne porte
+    sur la validité des feuilles émises à l’enrôlement : la fenêtre de 24 heures
+    du §15.2 est celle de l’`EnrollmentInvitation`, et l’audit notait déjà
+    « aucune clause ». Ajouter une exigence au contrat pour la faire coïncider
+    avec un contrôle interne serait l’inverse de ce que la méthode demande. Le
+    contrôle a posteriori de l’émetteur (`assert_client_leaf(leaf, from, from)`)
+    reste faible ; il est durci sans changer le contrat, comme défense en
+    profondeur, sur la branche du lot : TLS sur `[leaf_validity.0,
+    leaf_validity.1 - 1]` (borne de fin exclusive d’`assert_covers`), PQ par une
+    seconde vérification à `leaf_validity.1` (borne inclusive), avec un test
+    d’émission nominale et un test de rejet.
   proposition: 'Proposition (hôte, non relue) : `assert_client_leaf` contrôle tout l’intervalle `not_before..not_after`,
     pas le seul instant de début.'
-  weakens_guarantee: null
+  clauses: []
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B60-classement.md
   batch: B60
 - id: D-46
   source: AUD-08-orion.md
@@ -512,13 +527,29 @@ fixes:
 - id: D-47
   source: AUD-08-orion.md
   nature: ambigu
-  status: a_classer
-  disposition: null
-  decided_by: null
-  rationale: null
-  proposition: 'Proposition (hôte, non relue) : une constante partagée pour les 5 s de remise du commit
-    côté Orion et gateway, et une ligne au tableau du §4.5.'
-  weakens_guarantee: null
+  status: classe
+  disposition: code+contrat
+  decided_by: hote
+  rationale: >-
+    Deux attentes de 5 s encadrent le commit : Orion attend la trame de commit
+    (`crates/aether-key-negotiation/src/client.rs`, littéral), la gateway
+    laisse au pair le temps de prendre la dernière trame
+    (`COMMIT_DELIVERY_TIMEOUT`, `endpoint.rs`). Le tableau du §4.5 liste les
+    délais du protocole mais aucun des deux ; le §7.4 n’en dit rien. Contrat
+    incomplet, pas contradictoire : on ajoute les deux lignes au §4.5 avec les
+    valeurs en vigueur, comme constat : attente du commit par Orion
+    (normative, son dépassement fait échouer la négociation), délai de remise
+    du commit côté gateway (informatif). Côté code, le littéral d’Orion devient
+    une constante propre au client, à côté des autres délais du transport ;
+    pas de constante partagée, les deux sens restent distincts (revue
+    `B60-classement.md`), aucune valeur ne change. Clarification sans
+    affaiblissement, ni format sur le fil ni compatibilité touchés.
+  proposition: 'Proposition (hôte, non relue) : une constante partagée pour les 5 s de remise du commit côté Orion et gateway,
+    et une ligne au tableau du §4.5.'
+  clauses: ['§4.5', '§7.4']
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B60-classement.md
   batch: B60
 - id: D-48
   source: AUD-08-orion.md
@@ -575,13 +606,27 @@ fixes:
 - id: D-52
   source: AUD-08-orion.md
   nature: ambigu
-  status: a_classer
-  disposition: null
-  decided_by: null
-  rationale: null
-  proposition: 'Proposition (hôte, non relue) : la borne de deux secondes du §12.2 couvre toute la tentative
-    de `release`, chargement de l’identité compris.'
-  weakens_guarantee: null
+  status: classe
+  disposition: code
+  decided_by: hote
+  rationale: >-
+    Le §12.2 dit : « La tentative est bornée à deux secondes et son échec ne
+    retarde jamais davantage la déconnexion. » Le texte est clair : la borne
+    porte sur la tentative entière. Le code (`crates/orion-core/src/key_negotiation.rs`,
+    `RELEASE_TIMEOUT`) ne borne que la requête HTTP ; le chargement de
+    l’identité, la signature et la résolution d’adresse qui la précèdent n’ont
+    aucune borne, et `release_installed_psk` (`backend/controller.rs`) n’en
+    ajoute pas. Correction : une seule enveloppe de deux secondes autour de
+    toute la tentative (chargement de l’identité, signature, adresse, requête),
+    sans cumul avec le délai HTTP ; à son expiration la déconnexion continue.
+    Elle resserre le comportement vers le contrat, sans format ni
+    compatibilité touchés.
+  proposition: 'Proposition (hôte, non relue) : la borne de deux secondes du §12.2 couvre toute la tentative de `release`,
+    chargement de l’identité compris.'
+  clauses: ['§12.2', '§7.5']
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B60-classement.md
   batch: B60
 - id: D-53
   source: AUD-08-orion.md

@@ -107,7 +107,7 @@ rediscute pas : elle s’applique.
   nature: écart                 # nature notée par l'audit
   status: classe                # a_classer | classe | escalade | corrige | fusionne | clos
   disposition: code             # code | contrat | code+contrat | escalade | sans_objet | pas_un_ecart | retire
-  decided_by: responsable       # responsable | Fable
+  decided_by: responsable       # responsable | Fable | hote (session de l’hôte, DEC-20)
   rationale: >-
     Le §13 nomme l'état actif et suivant du profil ; Orion compare à la seule
     feuille du profil. Le contrat est clair : on corrige le code.
