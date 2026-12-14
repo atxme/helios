@@ -401,7 +401,7 @@ fixes:
     d’une identité cliente renouvelée, nouveau déclencheur de renouvellement ; retirer du §12.3 le changement
     de réseau et l’incident opérateur comme déclencheurs, couverts par le vieillissement du handshake
     (§12.4).'
-  proposition: null
+  proposition: 'Note hôte (2026-12-14) : la décision cite §12.4 ; la bonne référence pour le vieillissement du handshake côté Orion est §12.5 (décision non réécrite). Conception v2 validée par le responsable : déclencheur par comparaison de l’empreinte PQ présentée, §12.3 reformulé. Limite connue : la libération signe avec l’identité du reçu, sans promotion.'
   weakens_guarantee: false
   batch: B60b
 - id: D-38
@@ -466,10 +466,17 @@ fixes:
   source: AUD-08-orion.md
   nature: écart
   status: classe
-  disposition: code
+  disposition: code+contrat
   decided_by: responsable
-  rationale: 'Décision du responsable (2026-12-05) : la négociation accepte la feuille gateway active
-    ou suivante de l’état de confiance du profil (§13:2300-2302), pas la seule feuille du profil.'
+  rationale: >-
+    Décision du responsable (2026-12-05) : la négociation accepte la feuille
+    gateway active ou suivante de l’état de confiance du profil
+    (§13:2300-2302), pas la seule feuille du profil. Choix de mise en œuvre du
+    responsable (2026-12-14) : Orion vise dans sa requête l’empreinte PQ du
+    créneau dont il lit la feuille TLS servie après la poignée de main QUIC ;
+    si les deux créneaux partagent la feuille TLS, la suivante puis l’active à
+    la tentative suivante. Aucun changement de format sur le fil.
+    Conception v2 validée par le responsable le 2026-12-14 (`reviews/B60b/design-v2.md`, revue `reviews/B60b/design-review.md`) : contrat précisé au §3.3 et au §13 étape 7.
   proposition: null
   weakens_guarantee: false
   batch: B60b
@@ -694,3 +701,26 @@ fixes:
   proposition: 'Suite de D-39 (code corrigé). Proposition (hôte, non relue) : au §12.3, une confirmation
     en échec pendant un renouvellement, après preuve du handshake, suit le §11.5 (le nouveau PSK reste).'
   batch: B61
+- id: D-55
+  source: checkpoints/B60a.md (B60b, relevé de faits sur D-42)
+  nature: écart
+  status: classe
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: >-
+    Décision du responsable (2026-12-14), sur constat de la session hôte en
+    préparant D-42. Orion installe un seul DER (`gateway_ca_der`) comme unique
+    racine rustls de QUIC et n’accepte jamais la feuille TLS gateway suivante :
+    dès que la gateway redémarre sur son créneau candidat avec une nouvelle
+    feuille TLS, la poignée de main échoue (erreur terminale) et tous les
+    clients sont coupés jusqu’au réenrôlement. Le contrat demande la
+    vérification contre l’état actif/suivant borné du profil et
+    ROTATION-CERTIFICATS interdit de retirer l’ancienne épingle avant la fin du
+    chevauchement. Correction : racines QUIC = feuilles TLS active et suivante
+    autorisées à l’instant, lues au même état de confiance que D-42.
+    Conception v2 validée par le responsable le 2026-12-14 (`reviews/B60b/design-v2.md`, revue `reviews/B60b/design-review.md`) : contrat précisé au §3.3 et au §13 étape 7.
+  proposition: null
+  clauses: ['NEGOCIATION-DE-CLE-V5 l.983', '§13 étape 7', 'ROTATION-CERTIFICATS (chevauchement)']
+  adr: []
+  weakens_guarantee: false
+  batch: B60b
