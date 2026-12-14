@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::deadline;
+use crate::key_negotiation::{GatewayRotationWindow, GatewayTrustRevoked};
 
 /// Handshake polling period while a negotiation waits to be confirmed.
 ///
@@ -57,10 +58,23 @@ pub(super) fn is_terminal_negotiation_error(error: &anyhow::Error) -> bool {
     }) {
         return true;
     }
+    if error
+        .chain()
+        .any(|cause| cause.downcast_ref::<GatewayTrustRevoked>().is_some())
+    {
+        return true;
+    }
     let rendered = format!("{error:#}");
-    rendered.contains("invalid peer certificate")
-        || rendered.contains("BadSignature")
-        || rendered.contains("invalid certificate")
+    // The gateway may have switched to its next certificate a moment before
+    // this clock reached `activation_at`: while the attempt is flagged with
+    // that window, a refused peer certificate is retried like a network error.
+    // Every other terminal cause stays terminal, and outside the window the
+    // refusal is final.
+    let in_rotation_window = error.downcast_ref::<GatewayRotationWindow>().is_some();
+    (!in_rotation_window
+        && (rendered.contains("invalid peer certificate")
+            || rendered.contains("BadSignature")
+            || rendered.contains("invalid certificate")))
         || rendered.contains("TLS configuration failed")
         || rendered.contains("invalid PKCS#8 private key")
         || rendered.contains("peer did not present a certificate")
