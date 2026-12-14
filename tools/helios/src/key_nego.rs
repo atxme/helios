@@ -283,7 +283,7 @@ pub async fn run(command: KeyNegoCmd) -> Result<()> {
                     client_private_key: read(&client_private_key)?,
                     client_pq_certificate: read(&client_pq_certificate)?,
                     client_pq_private_key: read(&client_pq_private_key)?,
-                    gateway_ca: read(&gateway_certificate)?,
+                    gateway_tls_roots: vec![read(&gateway_certificate)?],
                     gateway_pq_certificate: serde_json::from_slice(&read(&gateway_pq_certificate)?)
                         .context("parsing the gateway PQ certificate")?,
                     gateway_ca_pq_public_key: ca_pq_anchor,

@@ -9,6 +9,7 @@ use aether::certificates::CertificateError;
 
 use crate::certificates::{TrustState, TrustStore};
 use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
+use crate::key_negotiation::GatewayTrust;
 use crate::KeyNegotiationSettings;
 
 use super::trust_store::{client_pq_leaf, client_tls_leaf, open_identity_store};
@@ -155,6 +156,53 @@ pub(crate) fn prepare_identity_for_connection(
         }
     }
     Ok(promoted)
+}
+
+/// Reads what this machine trusts of the gateway at `now_unix`, after the
+/// promotion due at that same instant.
+///
+/// `None` when the profile carries no trust block: only then do the enrolment
+/// pins stand. A store that cannot be opened or read is an error, never a
+/// reason to fall back to them.
+pub(crate) fn read_gateway_trust(
+    settings: &KeyNegotiationSettings,
+    identities: &ProtectedIdentityStore,
+    now_unix: u64,
+) -> anyhow::Result<Option<GatewayTrust>> {
+    use anyhow::Context as _;
+
+    if settings.trust.is_none() {
+        return Ok(None);
+    }
+    let identity = settings.identity.trim();
+    anyhow::ensure!(
+        !identity.is_empty(),
+        "this profile names no protected identity"
+    );
+    let bundle = identities
+        .load(identity)
+        .context("loading the protected identity that scopes the trust store")?;
+    let config = crate::config::ClientConfig::path()?;
+    let mut store = open_identity_store(
+        config.parent().unwrap_or_else(|| Path::new(".")),
+        settings,
+        &bundle,
+    )?;
+    gateway_trust_after_refresh(&mut store, now_unix).map(Some)
+}
+
+/// Brings `store` up to date at `now_unix` and reads the gateway trust from
+/// the result.
+///
+/// The refresh is the promotion of the gateway slots (`next` becomes `active`
+/// at `retire_active_at`) and the application of due revocations: reading
+/// first would keep an ended identity trusted for one more attempt.
+pub(crate) fn gateway_trust_after_refresh(
+    store: &mut TrustStore,
+    now_unix: u64,
+) -> anyhow::Result<GatewayTrust> {
+    store.refresh(now_unix)?;
+    GatewayTrust::from_state(&store.state().gateway, now_unix)
 }
 
 /// Result of selecting the outgoing identity for service.

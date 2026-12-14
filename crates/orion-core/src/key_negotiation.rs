@@ -49,6 +49,210 @@ pub trait IdentityProvider: Send + Sync {
     }
 
     async fn load(&self, identity: &str) -> Result<ClientIdentity>;
+
+    /// The gateway identity this client trusts at `now_unix`, when the
+    /// provider keeps a trust state for the profile.
+    ///
+    /// **Only `Ok(None)` allows the pins of the enrolment settings**
+    /// (`gateway_ca_der`, `gateway_pq_certificate`). `Some` is the whole truth:
+    /// its TLS leaves are the only QUIC roots, and a state with no usable pair
+    /// (revoked) or an `Err` refuses the connection. Neither is ever unioned
+    /// with, or replaced by, the settings: they are never rewritten after
+    /// enrolment, so they would bring a retired or revoked leaf back.
+    ///
+    /// Called by the connection path only, once `prepare_for_profile` has
+    /// promoted what is due. The release is bounded to two seconds (§12.2)
+    /// and never calls it.
+    async fn gateway_trust(
+        &self,
+        _profile: &ClientProfile,
+        _now_unix: u64,
+    ) -> Result<Option<GatewayTrust>> {
+        Ok(None)
+    }
+}
+
+/// Longest clock drift between Orion and the operator workstation that
+/// restarts the gateway on a new identity: the maximum of §4.5.
+pub const GATEWAY_CLOCK_DRIFT_SECS: u64 = 30;
+
+/// One gateway identity as a pair: the TLS leaf and the PQ leaf that are
+/// served together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayPair {
+    /// DER of the self-signed gateway TLS leaf.
+    pub tls_der: Vec<u8>,
+    pub pq_certificate: PqCertificate,
+}
+
+/// What a client may trust of the gateway at one instant, read from the
+/// trust state after the due promotion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayTrust {
+    /// The active pair first, then the next pair only once its transition is
+    /// committed and `activation_at` has been reached. Empty when the state
+    /// is revoked: nothing is trusted.
+    ///
+    /// A transition may replace the TLS leaf, the PQ leaf or both; the half
+    /// it leaves alone is the active one, as the gateway serves it.
+    pub pairs: Vec<GatewayPair>,
+    /// Raw ML-DSA-87 `CA-PQ` of the state, the anchor of the PQ chains.
+    pub ca_pq_public_key: Vec<u8>,
+    /// `activation_at` of a committed transition, whether or not it has been
+    /// reached. Bounds the clock tolerance of [`Self::clock_window_open`].
+    pub transition_activation_at: Option<u64>,
+}
+
+impl GatewayTrust {
+    /// Reads the trust of an already refreshed state.
+    ///
+    /// `state` must have gone through the promotion due at `now_unix`: this
+    /// refuses a state that still holds an active identity whose retirement
+    /// instant has passed, rather than trust a leaf the overlap has ended.
+    pub fn from_state(
+        state: &aether::certificates::state::GatewayCertificateState,
+        now_unix: u64,
+    ) -> Result<Self> {
+        let ca_pq_public_key = state.current_ca_public_key.as_bytes().to_vec();
+        if state.revoked {
+            return Ok(Self {
+                pairs: Vec::new(),
+                ca_pq_public_key,
+                transition_activation_at: None,
+            });
+        }
+        if state
+            .retire_active_at
+            .is_some_and(|retire_at| now_unix >= retire_at)
+        {
+            anyhow::bail!(
+                "the gateway trust state was read before the promotion due at its retirement \
+                 instant"
+            );
+        }
+        let active = GatewayPair {
+            tls_der: state.active_gateway_tls_certificate.as_bytes().to_vec(),
+            pq_certificate: state.active_gateway_certificate.clone(),
+        };
+        let mut pairs = vec![active.clone()];
+        if state.next_is_acceptable(now_unix) {
+            let next = GatewayPair {
+                tls_der: state
+                    .next_gateway_tls_certificate
+                    .as_ref()
+                    .map_or_else(|| active.tls_der.clone(), |tls| tls.as_bytes().to_vec()),
+                pq_certificate: state
+                    .next_gateway_certificate
+                    .clone()
+                    .unwrap_or_else(|| active.pq_certificate.clone()),
+            };
+            if next != active {
+                pairs.push(next);
+            }
+        }
+        Ok(Self {
+            pairs,
+            ca_pq_public_key,
+            transition_activation_at: state.next_gateway_identity_epoch.and(state.activation_at),
+        })
+    }
+
+    /// The TLS leaves of every pair, each once: the QUIC roots.
+    pub fn tls_roots(&self) -> Vec<Vec<u8>> {
+        let mut roots: Vec<Vec<u8>> = Vec::with_capacity(self.pairs.len());
+        for pair in &self.pairs {
+            if !roots.contains(&pair.tls_der) {
+                roots.push(pair.tls_der.clone());
+            }
+        }
+        roots
+    }
+
+    /// Whether a refused TLS handshake may still be a clock skew rather than
+    /// an unknown certificate: a transition is committed and `now_unix` is
+    /// before `activation_at` plus the drift of §4.5.
+    pub fn clock_window_open(&self, now_unix: u64) -> bool {
+        self.transition_activation_at.is_some_and(|activation_at| {
+            now_unix < activation_at.saturating_add(GATEWAY_CLOCK_DRIFT_SECS)
+        })
+    }
+}
+
+/// The trust state names no usable gateway identity: it is revoked. The
+/// connection is refused and no retry can change that.
+#[derive(Debug, thiserror::Error)]
+#[error("the gateway identity is revoked: no gateway certificate is trusted")]
+pub struct GatewayTrustRevoked;
+
+/// Marker added to a failed attempt made while the gateway may have just
+/// switched to its next identity and Orion's clock may still be behind.
+///
+/// A TLS refusal carrying it is retried instead of being terminal; see
+/// `is_terminal_negotiation_error`.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "gateway rotation due at {activation_at}: the certificate may be the next one, ahead of this \
+     clock"
+)]
+pub struct GatewayRotationWindow {
+    pub activation_at: u64,
+}
+
+/// What the attempt pins of the gateway, resolved once.
+pub(crate) struct GatewayPins {
+    pub tls_roots: Vec<Vec<u8>>,
+    pub pq_certificate: PqCertificate,
+    pub ca_pq_public_key: Option<Vec<u8>>,
+    pub rotation_window: Option<GatewayRotationWindow>,
+}
+
+/// Chooses the pins: the trust state when the provider has one, the
+/// enrolment settings only when it has none.
+pub(crate) fn resolve_gateway_pins(
+    settings: &crate::KeyNegotiationSettings,
+    trust: Option<GatewayTrust>,
+    now_unix: u64,
+) -> Result<GatewayPins> {
+    if let Some(trust) = trust {
+        let active = trust.pairs.first().ok_or(GatewayTrustRevoked)?;
+        return Ok(GatewayPins {
+            tls_roots: trust.tls_roots(),
+            pq_certificate: active.pq_certificate.clone(),
+            ca_pq_public_key: Some(trust.ca_pq_public_key.clone()),
+            rotation_window: trust
+                .transition_activation_at
+                .filter(|_| trust.clock_window_open(now_unix))
+                .map(|activation_at| GatewayRotationWindow { activation_at }),
+        });
+    }
+    let gateway_ca = base64::engine::general_purpose::STANDARD
+        .decode(settings.gateway_ca_der.trim())
+        .context("decoding the gateway CA certificate")?;
+    let pq_certificate: PqCertificate = serde_json::from_slice(
+        &base64::engine::general_purpose::STANDARD
+            .decode(settings.gateway_pq_certificate.trim())
+            .context("decoding the gateway PQ certificate")?,
+    )
+    .context("parsing the gateway PQ certificate")?;
+    // Absent for a gateway with no trust domain, and that is the whole of the
+    // distinction: the pinned leaf is then self-signed, and there is no anchor
+    // above it to hold.
+    let ca_pq_public_key = match settings.trust.as_ref() {
+        Some(trust) => Some(
+            trust
+                .ca_pq()
+                .context("reading the CA-PQ anchor of the profile trust block")?
+                .as_bytes()
+                .to_vec(),
+        ),
+        None => None,
+    };
+    Ok(GatewayPins {
+        tls_roots: vec![gateway_ca],
+        pq_certificate,
+        ca_pq_public_key,
+        rotation_window: None,
+    })
 }
 
 /// Reads the identity from the machine's protected store.
@@ -69,6 +273,18 @@ impl IdentityProvider for crate::identity_store::ProtectedIdentityStore {
         )
         .context("promoting a due key-negotiation identity before connecting")?;
         Ok(())
+    }
+
+    async fn gateway_trust(
+        &self,
+        profile: &ClientProfile,
+        now_unix: u64,
+    ) -> Result<Option<GatewayTrust>> {
+        let Some(settings) = profile.key_negotiation.as_ref() else {
+            return Ok(None);
+        };
+        crate::certificate_renewal::read_gateway_trust(settings, self, now_unix)
+            .context("reading the gateway trust state")
     }
 
     async fn load(&self, identity: &str) -> Result<ClientIdentity> {
@@ -127,8 +343,10 @@ pub struct KeyNegotiationClient {
     pub client_pq_certificate: Vec<u8>,
     /// Raw ML-DSA-87 client private key.
     pub client_pq_private_key: Vec<u8>,
-    /// CA certificate that authenticates the gateway certificate.
-    pub gateway_ca: Vec<u8>,
+    /// DER of every gateway TLS leaf this attempt trusts: the QUIC roots.
+    ///
+    /// An empty list builds no endpoint.
+    pub gateway_tls_roots: Vec<Vec<u8>>,
     /// Pinned ML-DSA-87 gateway certificate — self-signed, or issued by the
     /// `CA-PQ` below once the gateway carries a trust domain.
     pub gateway_pq_certificate: PqCertificate,
@@ -158,7 +376,7 @@ impl std::fmt::Debug for KeyNegotiationClient {
             .field("client_private_key", &"***")
             .field("client_pq_certificate", &self.client_pq_certificate.len())
             .field("client_pq_private_key", &"***")
-            .field("gateway_ca", &self.gateway_ca.len())
+            .field("gateway_tls_roots", &self.gateway_tls_roots.len())
             .field("gateway_pq_certificate", &"pinned")
             .field(
                 "gateway_ca_pq_public_key",
@@ -300,7 +518,7 @@ pub async fn prepare(
     // winning connection, below, after the race is over.
     let identity_ref = &identity;
     let route = client.route;
-    let gateway_ca = &client.gateway_ca;
+    let gateway_tls_roots = &client.gateway_tls_roots;
     let server_name = client.server_name.as_str();
     let won = crate::endpoint_resolution::race(
         &candidates,
@@ -323,8 +541,9 @@ pub async fn prepare(
                 }
             }
             .context("opening the key-negotiation socket")?;
-            let endpoint = client_endpoint_on_socket(socket, identity_ref, gateway_ca.clone())
-                .context("building the authenticated key-negotiation client")?;
+            let endpoint =
+                client_endpoint_on_socket(socket, identity_ref, gateway_tls_roots.clone())
+                    .context("building the authenticated key-negotiation client")?;
             // The challenge comes first, and the request cannot exist without
             // it: it is signed into the transcript and mixed into the HKDF
             // salt. Asking for it also checks, for free and before any
@@ -588,28 +807,6 @@ async fn prepare_for_profile_via(
         .key_negotiation
         .as_ref()
         .context("profile has no key-negotiation settings")?;
-    let gateway_ca = base64::engine::general_purpose::STANDARD
-        .decode(settings.gateway_ca_der.trim())
-        .context("decoding the gateway CA certificate")?;
-    let gateway_pq_certificate: PqCertificate = serde_json::from_slice(
-        &base64::engine::general_purpose::STANDARD
-            .decode(settings.gateway_pq_certificate.trim())
-            .context("decoding the gateway PQ certificate")?,
-    )
-    .context("parsing the gateway PQ certificate")?;
-    // Absent for a gateway with no trust domain, and that is the whole of the
-    // distinction: the pinned leaf is then self-signed, and there is no anchor
-    // above it to hold.
-    let gateway_ca_pq_public_key = match settings.trust.as_ref() {
-        Some(trust) => Some(
-            trust
-                .ca_pq()
-                .context("reading the CA-PQ anchor of the profile trust block")?
-                .as_bytes()
-                .to_vec(),
-        ),
-        None => None,
-    };
     let client_wg_public_key = profile
         .public_key()
         .context("deriving the client WireGuard public key")?;
@@ -621,13 +818,23 @@ async fn prepare_for_profile_via(
         "key negotiation: loading the protected identity"
     );
     identities.prepare_for_profile(profile).await?;
+    // Read after the promotion above and at one instant: the roots, the pinned
+    // PQ leaf and the retry window all come from the same reading, and an
+    // error here refuses the attempt instead of reaching for the settings.
+    let now_unix = unix_time_now()?;
+    let trust = identities
+        .gateway_trust(profile, now_unix)
+        .await
+        .context("reading the gateway trust state")?;
+    let pins = resolve_gateway_pins(settings, trust, now_unix)?;
     let identity = identities.load(&settings.identity).await.with_context(|| {
         format!(
             "loading key-negotiation identity {} from the machine's protected store",
             settings.identity
         )
     })?;
-    prepare(
+    let rotation_window = pins.rotation_window;
+    let prepared = prepare(
         KeyNegotiationClient {
             remote,
             server_name: settings.server_name.clone(),
@@ -635,9 +842,9 @@ async fn prepare_for_profile_via(
             client_private_key: identity.private_key,
             client_pq_certificate: identity.pq_certificate,
             client_pq_private_key: identity.pq_private_key,
-            gateway_ca,
-            gateway_pq_certificate,
-            gateway_ca_pq_public_key,
+            gateway_tls_roots: pins.tls_roots,
+            gateway_pq_certificate: pins.pq_certificate,
+            gateway_ca_pq_public_key: pins.ca_pq_public_key,
             minimum_mode: settings.minimum_mode,
             route,
         },
@@ -649,7 +856,14 @@ async fn prepare_for_profile_via(
             .as_ref()
             .map(aether::SecretString::expose),
     )
-    .await
+    .await;
+    // A refusal inside the clock window is flagged so the retry loop does not
+    // treat an unknown certificate as final while the gateway may have
+    // switched ahead of this clock.
+    prepared.map_err(|error| match rotation_window {
+        Some(window) => error.context(window),
+        None => error,
+    })
 }
 
 /// First bytes of an identifier, for correlating with the gateway's logs.

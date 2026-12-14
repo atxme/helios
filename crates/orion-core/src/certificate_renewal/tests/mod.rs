@@ -5,6 +5,7 @@ mod advance_guards;
 mod candidate_identity;
 mod fixtures;
 mod gateway_exchange;
+mod gateway_trust;
 mod preparation;
 mod promotion;
 mod renewal_eligibility;

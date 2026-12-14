@@ -381,11 +381,16 @@ pub fn client_endpoint(
     gateway_ca: Vec<u8>,
 ) -> Result<Endpoint, TransportError> {
     let mut endpoint = Endpoint::client(bind).map_err(TransportError::Io)?;
-    endpoint.set_default_client_config(client_config(identity, gateway_ca)?);
+    endpoint.set_default_client_config(client_config(identity, vec![gateway_ca])?);
     Ok(endpoint)
 }
 
-/// Same, on a socket the caller has already opened **and configured**.
+/// Same, on a socket the caller has already opened **and configured**, and
+/// trusting exactly the gateway leaves in `gateway_roots`.
+///
+/// An empty list is refused: a client with no root cannot authenticate any
+/// gateway, and an endpoint built that way would only fail later and less
+/// legibly.
 ///
 /// Orion needs this because binding is not the whole story on Windows: the
 /// session has to survive its own tunnel coming up, and only a socket forced
@@ -395,7 +400,7 @@ pub fn client_endpoint(
 pub fn client_endpoint_on_socket(
     socket: std::net::UdpSocket,
     identity: &TlsIdentity,
-    gateway_ca: Vec<u8>,
+    gateway_roots: Vec<Vec<u8>>,
 ) -> Result<Endpoint, TransportError> {
     let mut endpoint = Endpoint::new(
         quinn::EndpointConfig::default(),
@@ -404,29 +409,38 @@ pub fn client_endpoint_on_socket(
         Arc::new(TokioRuntime),
     )
     .map_err(TransportError::Io)?;
-    endpoint.set_default_client_config(client_config(identity, gateway_ca)?);
+    endpoint.set_default_client_config(client_config(identity, gateway_roots)?);
     Ok(endpoint)
 }
 
 fn client_config(
     identity: &TlsIdentity,
-    gateway_ca: Vec<u8>,
+    gateway_roots: Vec<Vec<u8>>,
 ) -> Result<quinn::ClientConfig, TransportError> {
     // Both halves of the trust decision, before a single packet leaves: the
     // certificate this client will present, and the only authority it will
     // accept in return. A handshake refused for `BadSignature` is read against
     // these two values and the ones the gateway prints on its side.
+    if gateway_roots.is_empty() {
+        return Err(TransportError::InvalidCertificate);
+    }
     tracing::info!(
         client_certificate_sha256 = %identity.leaf_fingerprint(),
-        pinned_gateway_ca_sha256 = %crate::identity::certificate_fingerprint_der(&gateway_ca),
+        pinned_gateway_ca_sha256 = %gateway_roots
+            .iter()
+            .map(|root| crate::identity::certificate_fingerprint_der(root).to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
         alpn = %String::from_utf8_lossy(KEY_NEGOTIATION_ALPN),
         datagram_bytes = SAFE_UDP_PAYLOAD,
         "quic: key-negotiation client credentials loaded"
     );
     let mut roots = RootCertStore::empty();
-    roots
-        .add(CertificateDer::from(gateway_ca))
-        .map_err(|_| TransportError::InvalidCertificate)?;
+    for root in gateway_roots {
+        roots
+            .add(CertificateDer::from(root))
+            .map_err(|_| TransportError::InvalidCertificate)?;
+    }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])

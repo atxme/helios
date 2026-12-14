@@ -72,7 +72,7 @@ pub use promotion::{
 };
 pub use trust_store::{open_or_seed, trust_store_path};
 
-pub(crate) use promotion::prepare_identity_for_connection;
+pub(crate) use promotion::{prepare_identity_for_connection, read_gateway_trust};
 pub(crate) use trust_store::{client_pq_leaf, open_identity_store};
 
 use exchange::{committed_and_waiting, horodatage};

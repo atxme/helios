@@ -399,6 +399,16 @@ struct ReleaseIdentity {
 
 #[async_trait::async_trait]
 impl super::IdentityProvider for ReleaseIdentity {
+    /// The release is bounded to two seconds: it must never read the trust
+    /// state.
+    async fn gateway_trust(
+        &self,
+        _profile: &ClientProfile,
+        _now_unix: u64,
+    ) -> anyhow::Result<Option<super::GatewayTrust>> {
+        panic!("a release must not read the gateway trust state")
+    }
+
     async fn load(&self, identity: &str) -> anyhow::Result<super::ClientIdentity> {
         anyhow::ensure!(identity == "orion-poste", "no identity for {identity}");
         Ok(super::ClientIdentity {
@@ -565,3 +575,5 @@ async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
         "the release waited {elapsed:?} instead of two seconds"
     );
 }
+
+mod gateway_trust;
