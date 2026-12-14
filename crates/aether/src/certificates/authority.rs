@@ -357,7 +357,10 @@ impl AstraIssuerAuthorization {
     /// Does **not** authorize an operation — see [`Self::authorize_renewal`].
     /// Splitting the two keeps a caller from believing that a verified
     /// delegation is a permitted operation.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         ca_pq: &MlDsa87PublicKey,
@@ -760,5 +763,6 @@ mod signing {
     }
 }
 
-#[cfg(all(test, feature = "key-negotiation-signing"))]
+#[cfg(test)]
+#[cfg(feature = "key-negotiation-signing")]
 mod tests;

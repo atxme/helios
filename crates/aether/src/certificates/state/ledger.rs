@@ -294,7 +294,7 @@ impl TrustLedger {
     fn snapshot(&self, bytes: &mut CanonicalBytes) {
         bytes
             .u64(self.gateway_revocation_epoch)
-            .u16(self.scheduled_revocations.len() as u16);
+            .u16(bounded_count(self.scheduled_revocations.len()));
         for revocation in &self.scheduled_revocations {
             bytes
                 .u8(scope_byte(revocation.scope))
@@ -313,7 +313,7 @@ impl TrustLedger {
                 )
                 .optional_fingerprint(revocation.revocation_fingerprint.as_ref());
         }
-        bytes.u16(self.revoked.len() as u16);
+        bytes.u16(bounded_count(self.revoked.len()));
         for tombstone in &self.revoked {
             bytes
                 .u8(scope_byte(tombstone.scope))
@@ -326,7 +326,7 @@ impl TrustLedger {
                 .u64(tombstone.expires_at)
                 .optional_fingerprint(tombstone.revocation_fingerprint.as_ref());
         }
-        bytes.u16(self.last_statuses.len() as u16);
+        bytes.u16(bounded_count(self.last_statuses.len()));
         for (target, ordering) in &self.last_statuses {
             bytes
                 .text(target)
@@ -341,6 +341,15 @@ const fn scope_byte(scope: RevocationScope) -> u8 {
         RevocationScope::Gateway => 0,
         RevocationScope::Client => 1,
     }
+}
+
+/// Count prefix of a ledger collection, as written by the snapshot.
+///
+/// Each collection is refused past its `MAX_*` bound on insert (see
+/// `revocation_schedule`), so the clamp below is never reached; it only keeps
+/// the infallible encoder total.
+fn bounded_count(len: usize) -> u16 {
+    u16::try_from(len).unwrap_or(u16::MAX)
 }
 
 /// The instant a fingerprint the holder currently has stops being valid.

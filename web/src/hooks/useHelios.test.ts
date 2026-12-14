@@ -62,6 +62,7 @@ vi.mock('../api', () => ({
 }))
 
 const { MAX_TELEMETRY, useHelios } = await import('./useHelios')
+const { FACTS_REFRESH_MS } = await import('./useGatewayFacts')
 
 describe('useHelios WebSocket reconnection', () => {
   beforeEach(() => {
@@ -187,5 +188,128 @@ describe('useHelios telemetry batching', () => {
 
     expect(result.current.telemetry).toHaveLength(10)
     expect(result.current.telemetry.map(sample => sample.rx_bps)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  })
+})
+
+describe('useHelios status refresh', () => {
+  const setVisibility = (state: 'visible' | 'hidden') =>
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+
+  const statusReads = async () => {
+    const api = await import('../api')
+    return vi.mocked(api.fetchStatus)
+  }
+
+  beforeEach(() => {
+    sockets.length = 0
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    setVisibility('visible')
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    setVisibility('visible')
+  })
+
+  it('re-reads the status on the facts cadence while the page is visible', async () => {
+    const reads = await statusReads()
+    reads.mockClear()
+    renderHook(() => useHelios())
+    await act(async () => {})
+    expect(reads).toHaveBeenCalledTimes(1)
+
+    await act(() => vi.advanceTimersByTimeAsync(FACTS_REFRESH_MS))
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not re-read while hidden, and re-reads at once on return', async () => {
+    const reads = await statusReads()
+    reads.mockClear()
+    renderHook(() => useHelios())
+    await act(async () => {})
+
+    setVisibility('hidden')
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await act(() => vi.advanceTimersByTimeAsync(FACTS_REFRESH_MS * 3))
+    expect(reads).toHaveBeenCalledTimes(1)
+
+    setVisibility('visible')
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await act(async () => {})
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the WAN and its transport MTU when an MTU event moves the tunnel figures', async () => {
+    const reads = await statusReads()
+    reads.mockResolvedValueOnce({
+      state: 'up',
+      mtu: { wan_iface: 'eth0', transport_mtu: 1500, tunnel_mtu: 1380, mss: 1340 },
+    } as never)
+    const { result } = renderHook(() => useHelios())
+    await act(async () => {})
+    act(() => sockets[0].open())
+
+    act(() => sockets[0].receive({ type: 'mtu_discovered', mtu: 1360, mss: 1320 }))
+
+    expect(result.current.status?.mtu).toEqual({
+      wan_iface: 'eth0',
+      transport_mtu: 1500,
+      tunnel_mtu: 1360,
+      mss: 1320,
+    })
+    expect(result.current.status?.mss_clamp).toBe(1320)
+  })
+})
+
+describe('useHelios tunnel uptime', () => {
+  beforeEach(() => {
+    sockets.length = 0
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('takes the gateway duration over the browser stamp of a replayed state', async () => {
+    const reads = (await import('../api')).fetchStatus
+    vi.mocked(reads).mockResolvedValueOnce({ state: 'up', state_since_seconds: 7200 } as never)
+    const { result } = renderHook(() => useHelios())
+    act(() => sockets[0].open())
+
+    // The WebSocket replays the current state before the status read lands.
+    act(() => sockets[0].receive({ type: 'state_changed', state: 'up' }))
+    await act(async () => {})
+
+    const twoHoursAgo = Date.now() - 7200 * 1000
+    expect(Math.abs((result.current.tunnelUpSince?.getTime() ?? 0) - twoHoursAgo)).toBeLessThan(1000)
+  })
+
+  it('keeps the browser stamp when the status carries no duration', async () => {
+    const reads = (await import('../api')).fetchStatus
+    vi.mocked(reads).mockResolvedValueOnce({ state: 'up' } as never)
+    const { result } = renderHook(() => useHelios())
+    act(() => sockets[0].open())
+
+    const stampedAt = Date.now()
+    act(() => sockets[0].receive({ type: 'state_changed', state: 'up' }))
+    await act(async () => {})
+
+    expect(result.current.tunnelUpSince?.getTime()).toBe(stampedAt)
+  })
+
+  it('clears the uptime when the status reads another state', async () => {
+    const reads = (await import('../api')).fetchStatus
+    vi.mocked(reads).mockResolvedValueOnce({ state: 'down', state_since_seconds: 60 } as never)
+    const { result } = renderHook(() => useHelios())
+    await act(async () => {})
+
+    expect(result.current.tunnelUpSince).toBeNull()
   })
 })

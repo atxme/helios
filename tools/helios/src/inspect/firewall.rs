@@ -52,14 +52,30 @@ impl Rule {
         if self.verdict != other.verdict || self.comment != other.comment {
             return false;
         }
-        let differing: Vec<usize> = (0..5)
-            .filter(|&index| self.parts()[index] != other.parts()[index])
+        let differing: Vec<usize> = self
+            .parts()
+            .iter()
+            .zip(other.parts().iter())
+            .enumerate()
+            .filter(|(_, (mine, theirs))| mine != theirs)
+            .map(|(index, _)| index)
             .collect();
         match differing.as_slice() {
             [] => true,
-            [index] if !self.parts()[*index].is_empty() && !other.parts()[*index].is_empty() => {
-                let target = &mut self.parts_mut()[*index];
-                for value in other.parts()[*index] {
+            [index] => {
+                let index = *index;
+                let (mine_parts, theirs_parts) = (self.parts(), other.parts());
+                let (Some(mine), Some(theirs)) = (mine_parts.get(index), theirs_parts.get(index))
+                else {
+                    return false;
+                };
+                if mine.is_empty() || theirs.is_empty() {
+                    return false;
+                }
+                let Some(target) = self.parts_mut().into_iter().nth(index) else {
+                    return false;
+                };
+                for value in theirs.iter() {
                     if !target.contains(value) {
                         target.push(value.clone());
                     }
@@ -156,18 +172,20 @@ fn translate(verdict: &str, words: &[&str], comment: &str) -> Rule {
         comment: comment.to_owned(),
     };
     let mut index = 0;
+    // Cursor over `words`. Its steps saturate only to stay total: a usize
+    // cursor cannot reach the top of the range while it indexes a Vec.
     // A value is one word, or a `{ a, b }` set.
     let value = |index: &mut usize| -> String {
         let Some(first) = words.get(*index) else {
             return String::new();
         };
-        *index += 1;
+        *index = index.saturating_add(1);
         if *first != "{" {
             return clean(first);
         }
         let mut items = Vec::new();
         while let Some(word) = words.get(*index) {
-            *index += 1;
+            *index = index.saturating_add(1);
             if *word == "}" {
                 break;
             }
@@ -177,30 +195,29 @@ fn translate(verdict: &str, words: &[&str], comment: &str) -> Rule {
     };
     // Unknown words stay together as one phrase, in their order.
     let mut raw_run = false;
-    while index < words.len() {
-        let word = words[index];
-        let next = words.get(index + 1).copied();
-        index += 1;
+    while let Some(&word) = words.get(index) {
+        let next = words.get(index.saturating_add(1)).copied();
+        index = index.saturating_add(1);
         let continuing = raw_run;
         raw_run = false;
         match (word, next) {
             ("iifname", _) => rule.inbound.push(unquote(&value(&mut index))),
             ("oifname", _) => rule.outbound.push(unquote(&value(&mut index))),
             ("ip" | "ip6", Some("saddr")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.from.push(host(&value(&mut index)));
             }
             ("ip" | "ip6", Some("daddr")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.to.push(host(&value(&mut index)));
             }
             ("tcp" | "udp", Some("dport")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.what
                     .push(format!("{} {}", word.to_uppercase(), value(&mut index)));
             }
             ("tcp" | "udp", Some("sport")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.what.push(format!(
                     "{} from port {}",
                     word.to_uppercase(),
@@ -208,7 +225,7 @@ fn translate(verdict: &str, words: &[&str], comment: &str) -> Rule {
                 ));
             }
             ("ct", Some("state")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.what.push(match value(&mut index).as_str() {
                     "invalid" => "invalid connections".to_owned(),
                     "established,related" | "related,established" => {
@@ -218,7 +235,7 @@ fn translate(verdict: &str, words: &[&str], comment: &str) -> Rule {
                 });
             }
             ("meta", Some("l4proto")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.what.push(match value(&mut index).as_str() {
                     "icmp" => "ICMP".to_owned(),
                     "ipv6-icmp" => "ICMPv6".to_owned(),
@@ -226,7 +243,7 @@ fn translate(verdict: &str, words: &[&str], comment: &str) -> Rule {
                 });
             }
             ("meta", Some("mark")) => {
-                index += 1;
+                index = index.saturating_add(1);
                 rule.what
                     .push(format!("traffic marked {}", value(&mut index)));
             }

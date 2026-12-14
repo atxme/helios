@@ -165,6 +165,46 @@ pub struct InstalledPsk {
     pub bytes_baseline: Option<u64>,
 }
 
+/// Why a committed PSK is reclaimed.
+///
+/// The journal line is this type's `Display`, so the text an operator reads
+/// is unchanged. The typed form is what lets the rotation tally tell a PSK
+/// that aged out or hit its ceiling (a renewal that did not happen) from one
+/// whose peer simply went away, which is not a rotation at all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum ReclaimReason {
+    /// The PSK reached [`MAX_PSK_LIFETIME`] without a renewal.
+    Lifetime,
+    /// The PSK carried the byte ceiling without a renewal.
+    Bytes { carried_gib: u64 },
+    /// No handshake since the commit for this many seconds: the peer left.
+    Stale { silent_seconds: u64 },
+}
+
+impl std::fmt::Display for ReclaimReason {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Lifetime => write!(
+                formatter,
+                "PSK reached its {} h lifetime without a renewal",
+                MAX_PSK_LIFETIME.as_secs() / 3600
+            ),
+            Self::Bytes { carried_gib } => write!(
+                formatter,
+                "PSK carried {} GiB, its {} GiB ceiling, without a renewal",
+                carried_gib,
+                aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT >> 30
+            ),
+            Self::Stale { silent_seconds } => write!(
+                formatter,
+                "no WireGuard handshake for {} s, past the {} s reclamation threshold",
+                silent_seconds,
+                helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS
+            ),
+        }
+    }
+}
+
 impl InstalledPsk {
     /// How long this PSK has been posed: the larger of the two clocks, so the
     /// deadline is the earliest either one allows. A wall clock behind the
@@ -186,22 +226,23 @@ impl InstalledPsk {
     /// A counter below the baseline means the peer was re-created (hot
     /// reload): counting restarts from it rather than reading a wrap-around
     /// as a huge transfer. The lifetime still bounds the slot meanwhile.
-    pub(super) fn charge_transfer(&mut self, total: u64) -> Option<String> {
-        let baseline = match self.bytes_baseline {
-            Some(baseline) if total >= baseline => baseline,
-            _ => {
+    pub(super) fn charge_transfer(&mut self, total: u64) -> Option<ReclaimReason> {
+        // `checked_sub` is `None` exactly when the counter went backwards.
+        let carried = match self
+            .bytes_baseline
+            .and_then(|baseline| total.checked_sub(baseline))
+        {
+            Some(carried) => carried,
+            None => {
                 self.bytes_baseline = Some(total);
                 return None;
             }
         };
-        let carried = total - baseline;
-        (carried >= aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT).then(|| {
-            format!(
-                "PSK carried {} GiB, its {} GiB ceiling, without a renewal",
-                carried >> 30,
-                aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT >> 30
-            )
-        })
+        (carried >= aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT).then_some(
+            ReclaimReason::Bytes {
+                carried_gib: carried >> 30,
+            },
+        )
     }
 }
 
@@ -251,6 +292,13 @@ pub(super) struct TransactionState {
 impl TransactionState {
     pub(super) fn slot(&mut self, public_key: &str) -> &mut PeerSlot {
         self.slots.entry(public_key.to_string()).or_default()
+    }
+
+    /// Every slot the table holds, read-only, for the console's projection.
+    pub(super) fn peer_slots(&self) -> impl Iterator<Item = (&str, &PeerSlot)> {
+        self.slots
+            .iter()
+            .map(|(public_key, slot)| (public_key.as_str(), slot))
     }
 
     /// Aligns a peer's slot with whether admission still holds its key.
@@ -343,6 +391,16 @@ pub struct GatewayHandler {
     /// Shared so a backend write and the table update recording it can run
     /// in a task of their own, out of reach of the caller's cancellation.
     pub(super) transactions: Arc<Mutex<TransactionState>>,
+    /// The last slot projection read under `transactions`, served when the
+    /// lock is busy so the console's status never waits on a negotiation.
+    ///
+    /// A standard mutex, held only to copy a `Vec` in or out, never across
+    /// an await.
+    pub(super) slot_projection: std::sync::Mutex<Vec<helios_api::key_negotiation::PskSlotView>>,
+    /// Rotation outcomes of the last 24 hours, for the console's tally.
+    pub(super) rotations: RotationLog,
+    /// When this handler was built: the tally's window cannot be longer.
+    pub(super) started: std::time::Instant,
 }
 
 pub(super) fn elevate_security_floor(
@@ -610,8 +668,14 @@ impl GatewayHandler {
     /// the restore fails the slot stays `preparing` **and** the peer stays
     /// reserved: the gateway could not put back what it displaced, so it
     /// refuses to let anything else pose on top of a data plane it no longer
-    /// describes. That peer is fail-closed until an operator acts, which is
-    /// the honest outcome — the alternative is a slot nothing points at.
+    /// describes. The peer stays fail-closed: no other preparation can pose on
+    /// the slot until one of three things happens. An operator acts
+    /// (removal or readmission). The owner rolls back again and that restore
+    /// succeeds. Or the owner's confirm proves the handshake with the
+    /// candidate the data plane still holds, which is safe because that is
+    /// exactly what the data plane carries; the test
+    /// `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm` pins
+    /// it. The alternative to staying reserved is a slot nothing points at.
     pub(super) async fn abandon(
         &self,
         transaction_id: [u8; 16],
@@ -683,7 +747,14 @@ impl GatewayHandler {
             // record. A failed rollback may be retried, and the slot is the
             // ownership record that outlives every attempt to undo it.
             if install_attempted {
-                slot.resting_until = Some(std::time::Instant::now() + POST_INSTALL_REST);
+                // POST_INSTALL_REST is a 10-second constant added to the
+                // monotonic clock; no client input reaches it, so it cannot overflow.
+                #[expect(
+                    clippy::arithmetic_side_effects,
+                    reason = "POST_INSTALL_REST is a 10-second constant added to the monotonic clock, which cannot overflow by that"
+                )]
+                let resting_until = std::time::Instant::now() + POST_INSTALL_REST;
+                slot.resting_until = Some(resting_until);
             }
         };
         if let Err(error) = self
@@ -693,7 +764,7 @@ impl GatewayHandler {
             tracing::error!(
                 peer = %public_key,
                 ?error,
-                "key-negotiation rollback failed; peer remains fail-closed until operator action"
+                "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
             );
         }
     }
@@ -711,7 +782,10 @@ impl GatewayHandler {
     ///
     /// The transaction record is built from the handshake read after the
     /// pose, so it cannot exist without that reference.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the seven inputs are each used at a different step of the one serialized operation described above; a struct would hide which step reads which"
+    )]
     pub(super) async fn install_candidate(
         &self,
         transaction_id: [u8; 16],
@@ -955,9 +1029,17 @@ impl GatewayHandler {
     pub(super) async fn reclaimable(
         &self,
         observed: &[helios_wireguard::PeerStatus],
-    ) -> Vec<(String, u64, String)> {
+    ) -> Vec<(String, u64, ReclaimReason)> {
         let now = std::time::Instant::now();
         let wall = std::time::SystemTime::now();
+        // Indexed once, before the lock every negotiation also takes: a search
+        // per committed slot Base64-encoded every observed key at each
+        // comparison, while holding it. The first entry for a key wins, as the
+        // linear search did.
+        let mut observed_by_key = std::collections::HashMap::with_capacity(observed.len());
+        for peer in observed {
+            observed_by_key.entry(peer.public_key_b64()).or_insert(peer);
+        }
         let mut state = self.transactions.lock().await;
         state
             .slots
@@ -972,18 +1054,13 @@ impl GatewayHandler {
                     return Some((
                         installed.public_key.clone(),
                         generation,
-                        format!(
-                            "PSK reached its {} h lifetime without a renewal",
-                            MAX_PSK_LIFETIME.as_secs() / 3600
-                        ),
+                        ReclaimReason::Lifetime,
                     ));
                 }
                 // A peer the data plane has never reported is not stale — it
                 // is one the snapshot has not caught up with, typically right
                 // after the commit. Only an observed, aged handshake counts.
-                let peer = observed
-                    .iter()
-                    .find(|peer| peer.public_key_b64() == installed.public_key)?;
+                let peer = observed_by_key.get(&installed.public_key)?;
                 if let Some(reason) =
                     installed.charge_transfer(peer.rx_bytes.saturating_add(peer.tx_bytes))
                 {
@@ -1003,12 +1080,9 @@ impl GatewayHandler {
                         (
                             installed.public_key.clone(),
                             generation,
-                            format!(
-                                "no WireGuard handshake for {} s, past the {} s reclamation \
-                                 threshold",
-                                handshake_age.as_secs(),
-                                helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS
-                            ),
+                            ReclaimReason::Stale {
+                                silent_seconds: handshake_age.as_secs(),
+                            },
                         )
                     },
                 )

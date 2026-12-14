@@ -20,19 +20,15 @@ adresse fictive qui satisfait le contrat. En présence de données personnelles
 de tiers, conserver uniquement les mentions publiques indispensables, notamment
 les attributions de licence des dépendances.
 
-## Contrôle avant publication
+## Contrôle local avant publication
 
-`Confidentialité du dépôt / Données publiables` analyse l’arborescence et, en
-PR ou sur push, les ajouts des commits depuis la base. Il vérifie les secrets
-avec Gitleaks et signale aussi les cibles SSH, chemins personnels, domaines et
-adresses d’overlays, identifiants matériels, fichiers locaux et secrets
-WireGuard littéraux. Il refuse les références d’actions mutables et les runners
-non standard dans les workflows du dépôt public. Seuls le chemin, la ligne et
-la catégorie d’un signalement sont affichés. Les rapports intermédiaires
-masqués sont temporaires. Aucun résultat brut n’est publié.
-
-Pour reproduire le contrôle, utiliser la version de Gitleaks et l’empreinte
-indiquées dans le [workflow](../../.github/workflows/publication.yml).
+Le scanner local analyse l’arborescence et, avec `--base <sha-complet>`, les
+ajouts des commits depuis cette révision. Il signale les cibles SSH, chemins
+personnels, domaines et adresses d’overlays, identifiants matériels, fichiers
+locaux, secrets WireGuard littéraux, références d’actions mutables et runners
+non standard. Fournir un exécutable Gitleaks vérifié étend la recherche de
+secrets. Les signalements affichent uniquement le chemin, la ligne et la
+catégorie. Les rapports intermédiaires masqués sont temporaires.
 
 ```sh
 python3 scripts/check-public-repository.py --gitleaks /chemin/vers/gitleaks
@@ -44,13 +40,13 @@ fichier et le SHA-256 de la ligne exacte, sans recopier la valeur. Le registre
 et placeholders synthétiques vérifiés, les citations d’attribution et les
 exemples qui testent un contrat d’adressage ou de format. Il ne contient pas
 d’exceptions pour des secrets ou des coordonnées de production. Une modification
-du workflow, du scanner ou de ses exceptions exige une revue sécurité.
+du scanner ou de ses exceptions exige une revue sécurité.
 
-Les réglages GitHub complètent le contrôle dans le code. Protéger `main` par
-des PR approuvées et le statut obligatoire `Données publiables`, refuser le
-force-push et la suppression, protéger la création et le déplacement des tags
-`v*`, imposer les SHA complets et activer la détection GitHub des secrets et
-la protection avant push. Exiger une approbation pour les workflows des forks.
+Les réglages GitHub complètent le contrôle local. Protéger `main` par
+des PR approuvées, refuser le force-push et la suppression, protéger la
+création et le déplacement des tags `v*`, imposer les SHA complets et activer
+la détection GitHub des secrets et la protection avant push. Exiger une
+approbation pour les workflows des forks.
 Garder le jeton en lecture et les runners standards pour le dépôt public. Les
 identités de signature suivent la [recette privée](ORION-DISTRIBUTION.md).
 

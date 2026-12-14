@@ -1,4 +1,22 @@
 //! Privileged, local, network-free helper for application updates.
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use std::{
     fs,
@@ -299,7 +317,7 @@ fn wait_activation_delay(requested_at: u64, delay: u64) {
         .as_secs();
     let activate_at = requested_at.saturating_add(delay);
     if activate_at > now {
-        thread::sleep(Duration::from_secs(activate_at - now));
+        thread::sleep(Duration::from_secs(activate_at.saturating_sub(now)));
     }
 }
 

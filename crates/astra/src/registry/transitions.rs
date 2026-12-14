@@ -262,7 +262,7 @@ impl AstraRegistry {
             .iter()
             .filter(|object| matches!(object, TrustUpdateObject::CertificateRevocation(_)))
             .count();
-        if held_revocations + fresh_revocations > MAX_STORED_REVOCATIONS {
+        if held_revocations.saturating_add(fresh_revocations) > MAX_STORED_REVOCATIONS {
             return Err(RegistryError::RevocationStoreFull {
                 held: held_revocations,
             });
@@ -276,8 +276,9 @@ impl AstraRegistry {
                     && retained_until(&stored.object).is_some_and(|not_after| now_unix < not_after)
             })
             .count();
-        let fresh_transitions = fresh.len() - fresh_revocations;
-        if held_transitions + fresh_transitions > MAX_STORED_TRANSITIONS {
+        // Revocations are counted from `fresh`, so they never exceed its length.
+        let fresh_transitions = fresh.len().saturating_sub(fresh_revocations);
+        if held_transitions.saturating_add(fresh_transitions) > MAX_STORED_TRANSITIONS {
             return Err(RegistryError::TransitionStoreFull {
                 held: held_transitions,
             });
@@ -376,7 +377,8 @@ impl AstraRegistry {
                 // hold; keeping it would be keeping an object nothing prunes.
                 None => false,
             });
-        let dropped = before - self.state.transitions.len();
+        // `retain` only removes entries, so the length cannot have grown.
+        let dropped = before.saturating_sub(self.state.transitions.len());
         let due_ca_rotation = self
             .state
             .ca_rotation
@@ -471,12 +473,16 @@ impl AstraRegistry {
                 _ => false,
             })
             .ok_or(RegistryError::UnknownPeer)?;
-        let TrustUpdateObject::GatewayIdentityTransition(transition) =
-            self.state.transitions[position].object.clone()
-        else {
+        let stored = self
+            .state
+            .transitions
+            .get(position)
+            .ok_or(RegistryError::UnknownPeer)?;
+        let published = stored.published;
+        let TrustUpdateObject::GatewayIdentityTransition(transition) = stored.object.clone() else {
             return Err(RegistryError::UnknownPeer);
         };
-        if self.state.transitions[position].published {
+        if published {
             // Saved again rather than trusted: the relay that follows closes
             // the gateway's abort window, so it may only ever follow a mark
             // the file holds.
@@ -502,7 +508,12 @@ impl AstraRegistry {
                 ),
             ));
         }
-        self.state.transitions[position].published = true;
+        let stored = self
+            .state
+            .transitions
+            .get_mut(position)
+            .ok_or(RegistryError::UnknownPeer)?;
+        stored.published = true;
         self.state.audit.append(
             AuditEvent::GatewayTransitionPublished {
                 gateway_identity_epoch,

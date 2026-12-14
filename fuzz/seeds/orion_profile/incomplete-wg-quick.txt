@@ -1,0 +1,5 @@
+[Interface]
+Address = invalid-address
+
+[Peer]
+PublicKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=

@@ -17,7 +17,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use aether::{
@@ -26,6 +26,7 @@ use aether::{
     OrchestratorCmd, TunnelEvent, TunnelState,
 };
 use anyhow::Context;
+use helios_api::{ConsoleFeeds, MtuObservation};
 use helios_firewall::{DryRunBackend, FirewallBackend};
 use helios_wireguard::{
     InterfaceConfig, PeerConfig, PeerStatus, WgError, WireguardBackend, WG_LISTEN_PORT,
@@ -112,12 +113,56 @@ async fn transition(
     Ok(())
 }
 
+/// Keeps `clock` on the state the orchestrator last announced, and when it
+/// entered it. Subscribes before returning, so no announcement made after the
+/// call is missed.
+fn spawn_state_clock(
+    event_tx: &broadcast::Sender<HeliosEvent>,
+    shared_state: Arc<RwLock<TunnelState>>,
+    clock: Arc<std::sync::Mutex<Option<(TunnelState, Instant)>>>,
+) {
+    let mut events = event_tx.subscribe();
+    tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(HeliosEvent::StateChanged { state }) => record_state(&clock, state),
+                Ok(_) => {}
+                // Announcements were dropped: the shared state is the truth.
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    let state = *shared_state.read().await;
+                    record_state(&clock, state);
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
+}
+
+/// Stamps `state` with the current instant unless the clock already holds it:
+/// a repeated announcement must not restart the count.
+fn record_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>, state: TunnelState) {
+    // A poisoned lock still holds a valid value: recover it rather than panic.
+    let mut slot = clock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let changed = match *slot {
+        Some((held, _)) => held != state,
+        None => true,
+    };
+    if changed {
+        *slot = Some((state, Instant::now()));
+    }
+}
+
 /// Daemon's main loop.
 ///
 /// Many parameters, but each is a distinct dependency injected once from
 /// `main`: grouping them into a struct would move the wiring around without
 /// simplifying it.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each parameter is a distinct dependency injected once from `main`: grouping them into a struct would move the wiring around without simplifying it"
+)]
 pub async fn run(
     shared_network: Arc<RwLock<NetworkConfig>>,
     dry_run: bool,
@@ -142,6 +187,8 @@ pub async fn run(
     // PSK installation or a reload never puts back an IPv6 `/128` the
     // interface does not carry.
     shared_ipv6: Arc<RwLock<Ipv6TunnelStatus>>,
+    // Console measurements (MTU), written by the probes and read by the API.
+    feeds: ConsoleFeeds,
     // Held here and nowhere else: the TPM sealing secret must not transit
     // through the API crate. Only the orchestrator can seal.
     boot: helios_tpm::BootDecision,
@@ -151,6 +198,12 @@ pub async fn run(
     // the kernel's, and keeps following it (`uplinks`).
     wan_auto: bool,
 ) -> anyhow::Result<()> {
+    // Before the first `transition`, so the clock sees the initial Down.
+    spawn_state_clock(
+        &event_tx,
+        Arc::clone(&shared_state),
+        Arc::clone(&feeds.tunnel_since),
+    );
     let mut policy = shared_network.read().await.firewall_policy();
     sync_policy(&shared_policy, &policy).await;
 
@@ -194,7 +247,15 @@ pub async fn run(
         .await?;
         let wan = network.primary_wan_iface().unwrap_or_default().to_string();
         drop(network);
-        spawn_mtu_probe_if_up(&wan, dry_run, &shared_state, &event_tx, &internal_tx).await;
+        spawn_mtu_probe_if_up(
+            &wan,
+            dry_run,
+            &shared_state,
+            &feeds,
+            &event_tx,
+            &internal_tx,
+        )
+        .await;
     }
     sync_policy(&shared_policy, &policy).await;
 
@@ -216,7 +277,7 @@ pub async fn run(
             .primary_wan_iface()
             .unwrap_or_default()
             .to_string();
-        spawn_telemetry_loop(wan, event_tx.clone());
+        spawn_telemetry_loop(wan, event_tx.clone(), Arc::clone(&feeds.throughput));
     }
 
     // 5. Admissions made on the console: `heliosd peer add` runs in another
@@ -267,7 +328,7 @@ pub async fn run(
                         handle_external_cmd(
                             c, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6,
+                            &shared_ipv6, &feeds,
                         ).await?;
                     }
                 }
@@ -351,7 +412,7 @@ pub async fn run(
                         handle_external_cmd(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6,
+                            &shared_ipv6, &feeds,
                         ).await?;
                     }
                     // The kernel's uplinks moved under `wan_iface = "auto"`.

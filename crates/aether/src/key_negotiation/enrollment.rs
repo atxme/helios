@@ -525,5 +525,6 @@ mod hex32 {
     }
 }
 
-#[cfg(all(test, feature = "key-negotiation-signing"))]
+#[cfg(test)]
+#[cfg(feature = "key-negotiation-signing")]
 mod tests;

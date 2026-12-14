@@ -194,7 +194,7 @@ async fn exchange(request: reqwest::RequestBuilder) -> Result<(u16, Vec<u8>), Ga
         .await
         .map_err(|_| GatewayAdminError::Unreachable)?
     {
-        if body.len() + chunk.len() > MAX_BODY_BYTES {
+        if body.len().saturating_add(chunk.len()) > MAX_BODY_BYTES {
             return Err(invalid("réponse démesurée"));
         }
         body.extend_from_slice(&chunk);

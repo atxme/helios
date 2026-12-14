@@ -1,0 +1,64 @@
+name: Banc réseau Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  netns:
+    name: WireGuard et nftables dans le noyau
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100.0
+        with:
+          toolchain: 1.100.0
+
+      - name: Dépendances natives et réseau
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            apparmor iproute2 iputils-ping kmod libclang-dev libudev-dev nftables wireguard-tools
+          sudo modprobe veth
+          sudo modprobe wireguard
+          sudo modprobe nf_tables
+
+      - name: Vérifier les capacités du noyau et exécuter le banc
+        shell: bash
+        run: |
+          uname -r
+          runner=()
+          if [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" == 1 ]]; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          profile helios-netns flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+            runner=(aa-exec -p helios-netns --)
+          fi
+
+          if ! "${runner[@]}" unshare --user --map-root-user --net --mount bash -eux <<'PROBE'
+          mount -t tmpfs none /run
+          mkdir -p /run/netns
+          ip netns add helios-probe
+          ip link add probe0 type veth peer name probe1 netns helios-probe
+          ip -n helios-probe link add probe-wg type wireguard
+          ip netns exec helios-probe nft add table inet helios_probe
+          PROBE
+          then
+            echo '::error::Le runner ne fournit pas les capacités nécessaires au banc réseau.'
+            exit 1
+          fi
+
+          "${runner[@]}" bash scripts/netns-bench.sh

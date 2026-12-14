@@ -464,6 +464,17 @@ fn save_dialog(
 
     // The longest path the dialog may return, with its terminating NUL.
     const FILE_BUFFER: usize = 32_768;
+    // The same length as the Win32 `nMaxFile` field takes it.
+    const FILE_BUFFER_UNITS: u32 = 32_768;
+    const _: () = assert!(FILE_BUFFER_UNITS as usize == FILE_BUFFER);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const REQUEST_SIZE: u32 = {
+        assert!(std::mem::size_of::<OPENFILENAMEW>() <= u32::MAX as usize);
+        std::mem::size_of::<OPENFILENAMEW>() as u32
+    };
 
     // SAFETY: no pointer is passed; the dialog's shell views want a
     // single-threaded apartment on the thread that shows it.
@@ -488,11 +499,11 @@ fn save_dialog(
     }
 
     let mut request = OPENFILENAMEW {
-        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        lStructSize: REQUEST_SIZE,
         hwndOwner: owner as windows_sys::Win32::Foundation::HWND,
         lpstrFilter: filter.as_ptr(),
         lpstrFile: file.as_mut_ptr(),
-        nMaxFile: FILE_BUFFER as u32,
+        nMaxFile: FILE_BUFFER_UNITS,
         lpstrInitialDir: folder
             .as_ref()
             .map_or(std::ptr::null(), |folder| folder.as_ptr()),
@@ -518,11 +529,9 @@ fn save_dialog(
             Err(format!("{} (code {error:#x})", dialog.failure))
         };
     }
-    let length = file
-        .iter()
-        .position(|&unit| unit == 0)
-        .unwrap_or(file.len());
-    Ok(Some(PathBuf::from(OsString::from_wide(&file[..length]))))
+    // The path ends at the first NUL, or fills the whole buffer.
+    let path = file.split(|&unit| unit == 0).next().unwrap_or_default();
+    Ok(Some(PathBuf::from(OsString::from_wide(path))))
 }
 
 #[cfg(test)]

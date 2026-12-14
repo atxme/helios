@@ -246,7 +246,7 @@ describe('the delegation', () => {
     api.beginIssuerCeremony.mockResolvedValue(status('authorize_issuer', 'verifying'))
     const { unmount } = render(<AstraView />)
     openApprovals()
-    expect(await screen.findByText(/Rien ne rattache ce fichier à Astra/)).toBeTruthy()
+    expect(await screen.findByLabelText(/Rien ne rattache ce fichier à Astra/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Signer une délégation sans campagne…' }))
     const file = new File(['REQ'], 'r.json')
     fireEvent.change(screen.getByLabelText('Demande de délégation sans campagne'), {
@@ -265,7 +265,7 @@ describe('the delegation', () => {
     openApprovals()
     expect(await screen.findByText(/Ce domaine a une origine Astra/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Signer une délégation sans campagne/ })).toBeNull()
-    expect(screen.queryByText(/Rien ne rattache ce fichier/)).toBeNull()
+    expect(screen.queryByLabelText(/Rien ne rattache ce fichier/)).toBeNull()
   })
 
   it('the_offline_delegation_ends_on_its_file_and_the_install_command', async () => {

@@ -105,8 +105,8 @@ pub fn inspect(certificate: &DerCertificate) -> Result<X509Facts, CertificateErr
         .ok()
         .flatten()
         .is_some_and(|extension| extension.value.server_auth);
-    let not_before = parsed.validity().not_before.timestamp().max(0) as u64;
-    let not_after = parsed.validity().not_after.timestamp().max(0) as u64;
+    let not_before = u64::try_from(parsed.validity().not_before.timestamp().max(0)).unwrap_or(0);
+    let not_after = u64::try_from(parsed.validity().not_after.timestamp().max(0)).unwrap_or(0);
     Ok(X509Facts {
         is_certificate_authority,
         can_sign_certificates,

@@ -79,7 +79,8 @@ fn print_chain_plan(plan: &ChainPlan) {
         };
         eprintln!(
             "  {}. {:<26} {:<9} {} credential(s){}",
-            index + 1,
+            // A 1-based display number: saturating only avoids a panic path.
+            index.saturating_add(1),
             step.label(),
             mark,
             step.scope.required_credentials(),

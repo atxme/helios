@@ -30,6 +30,7 @@ case "$command" in
     export CARGO_NET_OFFLINE=true npm_config_offline=true
     python3 scripts/audit-collect.py preflight --root "$repo_root" --view workspace
     scripts/wsl-cargo clippy --workspace --all-targets --all-features --frozen -- -D warnings
+    scripts/wsl-cargo clippy --workspace --all-targets --frozen -- -D warnings
     cargo-machete
     ;;
   *) usage; exit 2 ;;

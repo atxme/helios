@@ -126,7 +126,10 @@ fn drive(
 }
 
 /// [`drive`], with the chain's held step the gesture may run under.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "test driver with the same parameters as the production entry point it stands for, so a test names the chain step and the answer it sets up"
+)]
 fn drive_under(
     domain: &Domain,
     remote: &dyn GatewayIdentityRemote,

@@ -3,6 +3,24 @@
 //! The daemon only deposits the artifact under `/var/lib/helios/updates`.
 //! The privileged installation is replayed and re-verified by
 //! `helios-installer`, with no network access.
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -340,7 +358,11 @@ fn verify_manifest_with_keyring(
             payload.minimum_installer_version
         )));
     }
-    if payload.features.windows(2).any(|pair| pair[0] >= pair[1]) {
+    if payload
+        .features
+        .windows(2)
+        .any(|pair| matches!(pair, [previous, next] if previous >= next))
+    {
         return Err(update_error(
             "features must be sorted, unique and non-empty",
         ));
@@ -419,7 +441,10 @@ pub fn sha256_file(path: &Path) -> Result<[u8; 32]> {
         if count == 0 {
             break;
         }
-        context.update(&buffer[..count]);
+        let chunk = buffer
+            .get(..count)
+            .ok_or_else(|| update_error("read count exceeds the buffer"))?;
+        context.update(chunk);
     }
     context
         .finish()

@@ -29,6 +29,9 @@ done
 echo '==> Analyse Rust, toutes les features'
 "$repo_root/scripts/wsl-cargo" clippy --workspace --all-targets --all-features -- -D warnings
 
+echo '==> Analyse Rust, features par défaut'
+"$repo_root/scripts/wsl-cargo" clippy --workspace --all-targets -- -D warnings
+
 echo '==> aether sans la feature de signature'
 # Le workspace unifie les features : un test d'aether qui appelle une fonction
 # signante sans la conditionner compile ici, et casse `cargo test -p aether`

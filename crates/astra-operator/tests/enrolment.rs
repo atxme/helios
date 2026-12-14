@@ -9,6 +9,20 @@
 //! that a second key registered a year after the first opens the same anchors,
 //! that a third and a fourth do too, that a key which was never enrolled opens
 //! nothing, and that withdrawing one leaves everyone else working.
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::unwrap_in_result,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+)]
 
 mod support;
 

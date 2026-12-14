@@ -55,8 +55,9 @@ pub fn require_distinct_credentials(required: usize, openings: &[&Opened]) -> Re
         )));
     }
     for (index, opening) in openings.iter().enumerate() {
-        if openings[..index]
+        if openings
             .iter()
+            .take(index)
             .any(|earlier| earlier.credential_id == opening.credential_id)
         {
             return Err(GestureError::Anchors(

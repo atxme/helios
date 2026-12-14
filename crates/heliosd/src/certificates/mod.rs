@@ -157,45 +157,110 @@ fn now_unix() -> u64 {
         .unwrap_or_default()
 }
 
-/// Whether the caller already holds everything this gateway would send it.
-///
-/// Every value the request declares is compared, and that exhaustiveness is
-/// the property: a comparison that skipped a counter would answer "you are up
-/// to date" to a client that is behind on exactly that counter, and the client
-/// would stop asking. Since the only other answer this route can give today is
-/// a `503`, a false "current" is the one outcome with no recovery — the client
-/// has been told there is nothing to fetch.
-///
-/// Written as a free function over the persisted state so it can be exercised
-/// without a runtime, a lock or a signer.
+/// Whether the caller already holds everything this gateway would send it:
+/// [`stale_fields`] found nothing.
+#[cfg(test)]
 fn caller_is_current(
     state: &helios_provisioning::certificates::RegistryState,
     peer: &helios_provisioning::certificates::PeerCertificates,
     request: &aether::certificates::transport::TrustUpdateRequest,
 ) -> Result<bool, CertificateError> {
+    Ok(stale_fields(state, peer, request)?.is_empty())
+}
+
+/// Every value the request declares that differs from this gateway's, named
+/// with both sides for a counter and by name for a fingerprint.
+///
+/// Every value is compared, and that exhaustiveness is the property: a
+/// comparison that skipped a counter would answer "you are up to date" to a
+/// client that is behind on exactly that counter, and the client would stop
+/// asking. Since the only other answer this route can give today is a `503`,
+/// a false "current" is the one outcome with no recovery — the client has
+/// been told there is nothing to fetch.
+///
+/// Written as a free function over the persisted state so it can be exercised
+/// without a runtime, a lock or a signer.
+///
+/// The gateway is current exactly when this list is empty: one comparison,
+/// so the decision and its explanation cannot drift. The list goes to the
+/// protected log when the gateway has nothing to bring the caller: "the
+/// caller is behind" named no field, and a gateway and an authority that
+/// disagree about one could not be told apart from a client that is.
+fn stale_fields(
+    state: &helios_provisioning::certificates::RegistryState,
+    peer: &helios_provisioning::certificates::PeerCertificates,
+    request: &aether::certificates::transport::TrustUpdateRequest,
+) -> Result<Vec<String>, CertificateError> {
     let issuer_epoch = state
         .issuer
         .as_ref()
         .map_or(0, |issuer| issuer.issuer_epoch);
-    Ok(request.ca_epoch == state.gateway.ca_epoch
-        && request.ca_tls_epoch == state.client_tls_ca.ca_tls_epoch
-        && request.astra_service_key_epoch == state.astra.astra_service_key_epoch
-        && request.issuer_epoch == issuer_epoch
-        && request.active_gateway_identity_epoch == state.gateway.active_gateway_identity_epoch
-        && request.gateway_decision_epoch == state.gateway.gateway_decision_epoch
-        && request
-            .active_gateway_tls_certificate_fingerprint
-            .matches(&state.gateway.active_tls_fingerprint())
-        && request
-            .active_gateway_certificate_fingerprint
-            .matches(&state.gateway.active_pq_fingerprint()?)
-        && request.client_identity_generation == peer.state.active.generation
-        && request
-            .active_client_tls_certificate_fingerprint
-            .matches(&peer.state.active.tls_certificate_fingerprint)
-        && request
-            .active_client_pq_certificate_fingerprint
-            .matches(&peer.state.active.pq_certificate_fingerprint))
+    let mut stale = Vec::new();
+    let mut counter = |name: &str, caller: u64, gateway: u64| {
+        if caller != gateway {
+            stale.push(format!("{name} {caller}≠{gateway}"));
+        }
+    };
+    counter("ca_epoch", request.ca_epoch, state.gateway.ca_epoch);
+    counter(
+        "ca_tls_epoch",
+        request.ca_tls_epoch,
+        state.client_tls_ca.ca_tls_epoch,
+    );
+    counter(
+        "astra_service_key_epoch",
+        request.astra_service_key_epoch,
+        state.astra.astra_service_key_epoch,
+    );
+    counter("issuer_epoch", request.issuer_epoch, issuer_epoch);
+    counter(
+        "active_gateway_identity_epoch",
+        request.active_gateway_identity_epoch,
+        state.gateway.active_gateway_identity_epoch,
+    );
+    counter(
+        "gateway_decision_epoch",
+        request.gateway_decision_epoch,
+        state.gateway.gateway_decision_epoch,
+    );
+    counter(
+        "client_identity_generation",
+        request.client_identity_generation,
+        peer.state.active.generation,
+    );
+    let fingerprints = [
+        (
+            "active_gateway_tls_certificate_fingerprint",
+            request
+                .active_gateway_tls_certificate_fingerprint
+                .matches(&state.gateway.active_tls_fingerprint()),
+        ),
+        (
+            "active_gateway_certificate_fingerprint",
+            request
+                .active_gateway_certificate_fingerprint
+                .matches(&state.gateway.active_pq_fingerprint()?),
+        ),
+        (
+            "active_client_tls_certificate_fingerprint",
+            request
+                .active_client_tls_certificate_fingerprint
+                .matches(&peer.state.active.tls_certificate_fingerprint),
+        ),
+        (
+            "active_client_pq_certificate_fingerprint",
+            request
+                .active_client_pq_certificate_fingerprint
+                .matches(&peer.state.active.pq_certificate_fingerprint),
+        ),
+    ];
+    stale.extend(
+        fingerprints
+            .into_iter()
+            .filter(|(_, matches)| !matches)
+            .map(|(name, _)| name.to_string()),
+    );
+    Ok(stale)
 }
 
 /// Maps a registry refusal to the bounded class the API may report.

@@ -73,6 +73,24 @@
 //! What none of this proves is that the veth exists, has no route and forwards
 //! nothing: that is a kernel and container fact, and a WSL2 build shows none of
 //! it. See [`docs/testing/TESTING.md`](../../../docs/testing/TESTING.md).
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -162,13 +180,15 @@ mod authority_client;
 mod authority_routes;
 mod gateway_client;
 mod gateway_routes;
+mod health;
 mod transport;
 
 // The whole surface, one glob per part: 54 items and eight re-exports from
 // `aether` every consumer names at the crate root, and a list this long is
 // where one would go missing.
 pub use self::{
-    authority_client::*, authority_routes::*, gateway_client::*, gateway_routes::*, transport::*,
+    authority_client::*, authority_routes::*, gateway_client::*, gateway_routes::*, health::*,
+    transport::*,
 };
 
 #[cfg(test)]

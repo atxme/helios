@@ -3,6 +3,7 @@
 //! the listener, and the pinned HTTP client both clients are built on.
 
 use super::*;
+use crate::health::ChannelHealth;
 
 /// A transport identity of the private channel: one certificate, one key.
 ///
@@ -434,6 +435,9 @@ pub(super) struct PinnedHttpClient {
     /// SNI and `Host`. Not how the peer is authenticated — the pinned DER is —
     /// but it must match the certificate the peer was built with.
     server_name: &'static str,
+    /// Where every exchange's outcome is recorded, when the caller shares a
+    /// channel health with the console.
+    health: Option<Arc<ChannelHealth>>,
 }
 
 impl PinnedHttpClient {
@@ -446,7 +450,13 @@ impl PinnedHttpClient {
             address,
             tls: Arc::new(tls),
             server_name,
+            health: None,
         }
+    }
+
+    pub(super) fn with_health(mut self, health: Arc<ChannelHealth>) -> Self {
+        self.health = Some(health);
+        self
     }
 
     /// `bearer` carries a capability token when the route requires one. It is
@@ -488,7 +498,39 @@ impl PinnedHttpClient {
 
     /// One request, and the status and the bounded body it answered with,
     /// whatever the status. For the routes whose refusal carries a sentence.
+    ///
+    /// The one place every exchange passes through, so the outcome is recorded
+    /// here rather than on each route: an answer of any status proves the
+    /// channel is up, and only a failure to reach the peer counts against it.
     pub(super) async fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+        bearer: Option<&str>,
+        max_answer_bytes: usize,
+    ) -> Result<(StatusCode, Bytes), ChannelError> {
+        let outcome = self
+            .exchange_unrecorded(method, path, body, bearer, max_answer_bytes)
+            .await;
+        if let Some(health) = &self.health {
+            let at_unix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_secs())
+                .unwrap_or(0);
+            match outcome
+                .as_ref()
+                .err()
+                .and_then(ChannelError::reachability_class)
+            {
+                Some(class) => health.record_failure(class, at_unix),
+                None => health.record_success(at_unix),
+            }
+        }
+        outcome
+    }
+
+    async fn exchange_unrecorded(
         &self,
         method: &str,
         path: &str,
@@ -553,7 +595,7 @@ impl PinnedHttpClient {
 /// characters that ever need escaping are `+`, `/` and `=`, and a dependency
 /// for three replacements would be supply-chain cost for nothing.
 pub(super) fn percent_encode_segment(value: &str) -> String {
-    let mut encoded = String::with_capacity(value.len() + 8);
+    let mut encoded = String::with_capacity(value.len().saturating_add(8));
     for byte in value.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {

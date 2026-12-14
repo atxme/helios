@@ -166,7 +166,10 @@ pub(super) fn spawn_uplink_watcher(
 ///
 /// Never an error for the main loop: a refused list keeps the running ruleset,
 /// which is the fail-closed outcome.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are distinct handles injected once each by the caller; a struct would only repackage the wiring"
+)]
 pub(super) async fn refresh_wan_ifaces(
     previous: Vec<String>,
     next: Vec<String>,

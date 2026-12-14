@@ -135,6 +135,13 @@ pub trait VpnBackend: Send + Sync {
     /// Is the adapter currently mounted? Used to check the invariant.
     fn adapter_is_up(&self) -> bool;
 
+    /// The MTU the tunnel was last configured with, or `None` when it is
+    /// unknown. The renewal path depends on it: a tunnel too narrow for a
+    /// QUIC datagram cannot carry the renewal (see `renewal::renewal_path`).
+    fn tunnel_mtu(&self) -> Option<u32> {
+        None
+    }
+
     /// Human-readable backend identifier (diagnostics / UI).
     fn kind(&self) -> &'static str;
 }

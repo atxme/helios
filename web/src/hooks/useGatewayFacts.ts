@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
 
-import { fetchCertificateDomain, fetchFirewallRules, fetchHealth, fetchNetwork } from '../api'
+import {
+  fetchCertificateDomain,
+  fetchFirewallRules,
+  fetchHealth,
+  fetchNetwork,
+  fetchSupervision,
+} from '../api'
 import type {
   CertificateDomain,
   FirewallRules,
   Health,
   NetworkConfigView,
+  Supervision,
 } from '../types'
 
 /** Cadence of the gateway facts re-read while the page is visible. */
@@ -16,6 +23,7 @@ export interface GatewayFacts {
   domain: CertificateDomain | null
   health: Health | null
   network: NetworkConfigView | null
+  supervision: Supervision | null
 }
 
 const isVisible = () => document.visibilityState === 'visible'
@@ -37,6 +45,7 @@ export function useGatewayFacts(): GatewayFacts {
     domain: null,
     health: null,
     network: null,
+    supervision: null,
   })
 
   useEffect(() => {
@@ -44,11 +53,12 @@ export function useGatewayFacts(): GatewayFacts {
     let timer: ReturnType<typeof setInterval> | undefined
 
     const read = async () => {
-      const [firewall, domain, health, network] = await Promise.allSettled([
+      const [firewall, domain, health, network, supervision] = await Promise.allSettled([
         fetchFirewallRules(),
         fetchCertificateDomain(),
         fetchHealth(),
         fetchNetwork(),
+        fetchSupervision(),
       ])
       if (!mounted) return
       setFacts({
@@ -56,6 +66,7 @@ export function useGatewayFacts(): GatewayFacts {
         domain: valueOf(domain),
         health: valueOf(health),
         network: valueOf(network),
+        supervision: valueOf(supervision),
       })
     }
 

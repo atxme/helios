@@ -5,6 +5,8 @@
 //! ```text
 //! browser ──GET /──────────────────► static React files (embedded or 503)
 //! browser ──GET /api/status────────► JSON current state
+//! browser ──GET /api/supervision───► trust refusals, rotations, Astra channel
+//! browser ──GET /api/throughput────► bytes per minute, last 24 h
 //! browser ──GET /api/trust─────────► publisher trust anchor (ADR-002)
 //! browser ──GET /api/network───────► JSON current network config
 //! browser ──POST /api/network──────► hot-reloads the network config (JSON)
@@ -13,9 +15,30 @@
 //! browser ──WS /ws─────────────────► real-time event stream (broadcast)
 //! ```
 //!
+//! Everything above is an administrator's: reads included, since the state
+//! names every peer. An admitted peer that is not one reaches only its own
+//! routes — provisioning, its key negotiation, its DNS and the speedtest.
+//!
 //! [`AppState`] is the shared pivot: it carries the event channel
 //! (broadcast), the command channel (mpsc), and the current tunnel state
 //! (RwLock shared with the orchestrator).
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 pub mod auth;
 pub mod certificates;
@@ -27,6 +50,8 @@ pub mod local;
 pub mod provision;
 mod routes;
 pub mod speedtest;
+pub mod supervision;
+pub mod throughput;
 pub mod update;
 pub mod ws;
 
@@ -50,6 +75,40 @@ use axum::{
 };
 use helios_wireguard::PeerStatus;
 use tokio::sync::{broadcast, mpsc, RwLock};
+
+/// Last tunnel MTU the orchestrator measured, as `/api/status` reports it.
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct MtuObservation {
+    /// Uplink the transport MTU was read from.
+    pub wan_iface: String,
+    /// MTU of the link the tunnel travels over.
+    pub transport_mtu: u16,
+    /// MTU of the tunnel interface, derived from the transport.
+    pub tunnel_mtu: u16,
+    /// TCP MSS over IPv4 inside the tunnel.
+    pub mss: u16,
+}
+
+/// Console-facing measurements, written by the orchestrator and read by the
+/// API. Kept apart from [`AppState`] so each feed is one snapshot a daemon
+/// task publishes; the API never computes them.
+#[derive(Clone, Default)]
+pub struct ConsoleFeeds {
+    /// `None` until the first bring-up has probed the MTU. The last
+    /// measurement stays until another one replaces it.
+    pub mtu: Arc<RwLock<Option<MtuObservation>>>,
+    /// Per-minute byte counts of the primary uplink, written by the telemetry
+    /// loop and read by `/api/throughput`. Written once a second, so it is
+    /// only locked for the duration of one `record` call.
+    pub throughput: Arc<RwLock<throughput::ThroughputHistory>>,
+    /// When the tunnel entered its current state, on the monotonic clock.
+    /// `None` until the orchestrator's first transition was seen.
+    ///
+    /// Stamped by the gateway so that an uptime survives a console reload:
+    /// a browser stamping its own first `state_changed` would restart it.
+    /// std Mutex: never held across an await, only copied in and out.
+    pub tunnel_since: Arc<std::sync::Mutex<Option<(TunnelState, std::time::Instant)>>>,
+}
 
 /// State shared across all Axum handlers.
 #[derive(Clone)]
@@ -90,6 +149,13 @@ pub struct AppState {
     /// owns the per-peer serializer, and learns nothing back beyond a refusal
     /// class.
     pub psk_release: Option<Arc<dyn key_negotiation::PskReleaseHandler>>,
+    /// Read side of the PSK slots, `None` when the gateway runs no
+    /// key-negotiation service. Feeds the peer rows of `/api/status` and the
+    /// rotation tally of `/api/supervision`; the API reads snapshots only.
+    pub psk_telemetry: Option<Arc<dyn key_negotiation::PskTelemetry>>,
+    /// Reachability of the private channel to Astra, `None` when the gateway
+    /// has no channel. Read by `/api/supervision`; the API cannot dial it.
+    pub astra_channel: Option<Arc<dyn supervision::AstraChannelStatus>>,
     /// The gateway's own certificate identity, driven from the console
     /// (spec §12.2). `None` on a daemon that holds no TPM unlock material:
     /// the screen then reads the domain and offers no gesture, rather than
@@ -131,6 +197,15 @@ pub struct AppState {
     /// published the same way as [`Self::peer_runtime`]: the API reports it
     /// and cannot change it (`ADRESSAGE-IPV6.md` §6.2).
     pub ipv6: Arc<RwLock<Ipv6TunnelStatus>>,
+    /// Refusals of in-tunnel trust updates, bounded and in memory. Written by
+    /// the trust-update route, read by `/api/supervision`.
+    pub trust_refusals: Arc<supervision::TrustRefusalLog>,
+    /// When this process started, on the monotonic clock. The supervision
+    /// window is measured from it, never from the wall clock: a step of the
+    /// system time must not stretch a ten-minute uptime into a day.
+    pub started: std::time::Instant,
+    /// Measurements the console displays, published by the orchestrator.
+    pub feeds: ConsoleFeeds,
 }
 
 /// Public key-negotiation material, exactly as an Orion profile pins it.
@@ -170,6 +245,8 @@ impl AppState {
             api_ready: Arc::new(AtomicBool::new(false)),
             key_negotiation: None,
             psk_release: None,
+            psk_telemetry: None,
+            astra_channel: None,
             gateway_identity: None,
             trust_update: None,
             client_renewal: None,
@@ -180,6 +257,9 @@ impl AppState {
             // this crate's own version is not the gateway's release.
             daemon_version: "unknown",
             ipv6: Arc::new(RwLock::new(Ipv6TunnelStatus::default())),
+            trust_refusals: Arc::new(supervision::TrustRefusalLog::default()),
+            started: std::time::Instant::now(),
+            feeds: ConsoleFeeds::default(),
         }
     }
 
@@ -224,6 +304,25 @@ impl AppState {
         self
     }
 
+    /// Wires the PSK telemetry of the running key-negotiation service.
+    ///
+    /// A builder, like [`Self::with_psk_release`]: a gateway without the
+    /// service has no slots to report, and must not have to name one.
+    pub fn with_psk_telemetry(mut self, telemetry: Arc<dyn key_negotiation::PskTelemetry>) -> Self {
+        self.psk_telemetry = Some(telemetry);
+        self
+    }
+
+    /// Wires the private channel's status, when the gateway can dial Astra.
+    ///
+    /// A builder, like [`Self::with_psk_telemetry`]: a gateway without an
+    /// authority has nothing to report beyond "not configured", and must not
+    /// have to name a status to say so.
+    pub fn with_astra_channel(mut self, status: Arc<dyn supervision::AstraChannelStatus>) -> Self {
+        self.astra_channel = Some(status);
+        self
+    }
+
     /// Wires the certificate lifecycle, once the trust domain exists.
     pub fn with_trust_update(mut self, handler: Arc<dyn certificates::TrustUpdateHandler>) -> Self {
         self.trust_update = Some(handler);
@@ -264,14 +363,46 @@ impl AppState {
 /// Exposed separately from [`serve`] so that integration tests exercise the
 /// same routes and middlewares as the real binary.
 pub fn router(state: AppState) -> Router {
+    // Every read of the gateway's state is here too, not only its commands.
+    // The API listens on the tunnel, where every admitted peer reaches it:
+    // `/api/status`, `/api/network` and `/api/certificates` list every peer
+    // with its endpoint — the public address it roams from — and traffic,
+    // which no client may learn about its neighbours. The others name no peer
+    // but have no reader other than the operator's tools (console, `helios`,
+    // Orion's administration, Astra), so nothing is left open by default.
     let admin = Router::new()
-        .route("/api/network", post(routes::network_set))
+        .route("/api/status", get(routes::status))
+        // Publisher trust anchor compiled into the binary (ADR-002).
+        .route("/api/trust", get(routes::trust))
+        .route("/api/health", get(health::health))
+        .route(
+            "/api/network",
+            get(routes::network_get).post(routes::network_set),
+        )
+        .route("/api/key-negotiation", get(routes::key_negotiation_get))
+        // What a profile must carry for its holder to renew (spec §19). Read
+        // by the operator while the client is being enrolled, hence before
+        // the client has any tunnel.
+        .route(
+            "/api/key-negotiation/trust-enrolment/{public_key}",
+            get(certificates::trust_enrolment),
+        )
+        // The domain as the operator console reads it.
+        .route("/api/certificates", get(certificates::domain))
+        .route("/api/supervision", get(supervision::supervision))
+        .route("/api/throughput", get(throughput::throughput))
+        // The event stream carries the daemon's journal, which names each peer
+        // and the address it connects from as it does.
+        .route("/ws", get(ws::handler))
         .route("/api/peers", post(routes::peer_admit))
         .route("/api/peers/revoke", post(routes::peer_revoke))
         .route("/api/gateway/wireguard-key", post(routes::gateway_key_set))
         .route("/api/tunnel/start", post(routes::tunnel_start))
         .route("/api/tunnel/stop", post(routes::tunnel_stop))
-        .route("/api/firewall/rules", post(routes::firewall_rules_apply))
+        .route(
+            "/api/firewall/rules",
+            get(routes::firewall_rules_get).post(routes::firewall_rules_apply),
+        )
         .route(
             "/api/captive-portal/release",
             post(routes::captive_portal_release),
@@ -391,6 +522,8 @@ pub fn router(state: AppState) -> Router {
         // The resolvers this peer should use through the tunnel (D5 of F7).
         // The path is shared with Orion through `aether::client_dns`.
         .route(aether::client_dns::CLIENT_DNS_PATH, get(routes::client_dns))
+        // Also Orion's API reachability probe (`orion_core::telemetry`): an
+        // empty answer instead of the whole `/api/status` view every 3 s.
         .route("/api/speedtest/ping", get(speedtest::ping))
         .route("/api/speedtest/download", get(speedtest::download))
         .route(
@@ -455,31 +588,12 @@ pub fn router(state: AppState) -> Router {
                 aether::certificates::transport::MAX_STAGE_COMMIT_REQUEST_BYTES,
             )),
         )
-        .route("/ws", get(ws::handler))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_peer,
         ));
 
     Router::new()
-        .route("/api/status", get(routes::status))
-        // Publisher trust anchor compiled into the binary (ADR-002).
-        .route("/api/trust", get(routes::trust))
-        .route("/api/health", get(health::health))
-        .route("/api/network", get(routes::network_get))
-        .route("/api/key-negotiation", get(routes::key_negotiation_get))
-        // What a profile must carry for its holder to renew (spec §19). An
-        // operator read, on the admin surface: it is consulted while the
-        // client is being enrolled, hence before it has any tunnel.
-        .route(
-            "/api/key-negotiation/trust-enrolment/{public_key}",
-            get(certificates::trust_enrolment),
-        )
-        // The domain as the operator console reads it. On the admin surface
-        // rather than in the tunnel: it reports every admitted peer, which is
-        // exactly what no client may learn about its neighbours.
-        .route("/api/certificates", get(certificates::domain))
-        .route("/api/firewall/rules", get(routes::firewall_rules_get))
         .merge(admin)
         .merge(authenticated_peer)
         .fallback(embed::static_handler)

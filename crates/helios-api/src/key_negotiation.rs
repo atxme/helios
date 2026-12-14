@@ -32,9 +32,14 @@
 //! the response untransportable on the very WireGuard session that carried
 //! the request.
 
-use aether::key_negotiation::{AuthenticatedPskRelease, KEY_NEGOTIATION_VERSION};
+use aether::key_negotiation::{
+    AuthenticatedPskRelease, KEY_NEGOTIATION_VERSION, NEGOTIATED_PSK_BYTE_LIMIT,
+    NEGOTIATED_PSK_LIFETIME_SECS,
+};
 use async_trait::async_trait;
 use axum::{body::Bytes, extract::State, http::StatusCode, Extension};
+use helios_wireguard::PeerStatus;
+use serde::Serialize;
 
 use crate::AppState;
 
@@ -74,6 +79,110 @@ pub trait PskReleaseHandler: Send + Sync {
         caller_wg_public_key: &str,
         release: AuthenticatedPskRelease,
     ) -> Result<(), PskReleaseRefusal>;
+}
+
+/// What state a peer's PSK slot is in, as the console shows it.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum PskSlotKind {
+    /// No PSK for this peer.
+    Empty,
+    /// A PSK configured by hand. It never expires, so it has no lifetime to
+    /// show and no renewal to count down to.
+    Static,
+    /// The negotiated PSK in force. The only state with a lifetime and a
+    /// byte budget.
+    Committed,
+    /// A negotiated PSK being installed, not yet in force.
+    Preparing,
+}
+
+/// One peer's PSK slot, as the implementation reports it.
+///
+/// Carries no key material: the PSK itself never leaves the service that
+/// holds it. `age_seconds` and `bytes_baseline` are `None` when the
+/// implementation does not know them, never zero.
+#[derive(Clone, Debug)]
+pub struct PskSlotView {
+    /// Base64 WireGuard public key, the same text `network.toml` holds. The
+    /// API matches it to a peer by this, never by name.
+    pub public_key: String,
+    pub slot: PskSlotKind,
+    /// Increases each time the peer's PSK is renewed.
+    pub generation: u64,
+    /// Seconds since this generation took effect.
+    pub age_seconds: Option<u64>,
+    /// Data-plane byte count (rx + tx) when this generation took effect. The
+    /// bytes carried are measured from here.
+    pub bytes_baseline: Option<u64>,
+}
+
+/// How PSK rotations went over the window the aggregate is taken from.
+///
+/// `window_seconds` is the real window, shorter than 24 h while the daemon
+/// has been up for less time.
+#[derive(Serialize, Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct RotationSummary {
+    pub window_seconds: u64,
+    pub committed: u32,
+    pub rolled_back: u32,
+    pub expired: u32,
+}
+
+/// The PSK state of one peer, as its row in `/api/status` shows it.
+#[derive(Serialize, Clone, Debug)]
+pub struct PeerPskView {
+    pub slot: PskSlotKind,
+    pub generation: u64,
+    pub age_seconds: Option<u64>,
+    /// `Some` only for a committed PSK: a static one has no lifetime.
+    pub lifetime_seconds: Option<u64>,
+    /// Bytes carried since the PSK took effect. `None` when it cannot be
+    /// read with confidence: no runtime, no baseline, or a data-plane counter
+    /// that fell back below the baseline (the peer's counters were reset).
+    /// Never wrapped round, never negative.
+    pub bytes_carried: Option<u64>,
+    /// `Some` only for a committed PSK: the volume at which it is renewed.
+    pub byte_limit: Option<u64>,
+}
+
+impl PeerPskView {
+    /// Projects a slot onto its peer. `runtime` is the peer's data-plane
+    /// observation, matched by the same public key.
+    pub fn from_slot(slot: &PskSlotView, runtime: Option<&PeerStatus>) -> Self {
+        let committed = slot.slot == PskSlotKind::Committed;
+        let bytes_carried = match (committed, runtime, slot.bytes_baseline) {
+            // A reset counter falls below the baseline and reads as unknown.
+            // Wrapping it would show the peer as having carried most of the
+            // u64 range.
+            (true, Some(status), Some(baseline)) => status
+                .rx_bytes
+                .checked_add(status.tx_bytes)
+                .and_then(|total| total.checked_sub(baseline)),
+            _ => None,
+        };
+        Self {
+            slot: slot.slot,
+            generation: slot.generation,
+            age_seconds: slot.age_seconds,
+            lifetime_seconds: committed.then_some(u64::from(NEGOTIATED_PSK_LIFETIME_SECS)),
+            bytes_carried,
+            byte_limit: committed.then_some(NEGOTIATED_PSK_BYTE_LIMIT),
+        }
+    }
+}
+
+/// The gateway side of PSK telemetry, implemented by the key-negotiation
+/// service.
+///
+/// Like [`PskReleaseHandler`], a trait so the API never holds the state
+/// machine: it reads snapshots and never changes a slot.
+#[async_trait]
+pub trait PskTelemetry: Send + Sync {
+    /// Every peer's slot as of this call. The API reads it once per request.
+    async fn slots(&self) -> Vec<PskSlotView>;
+    /// The rotation tally over the window the implementation keeps.
+    async fn rotations(&self) -> RotationSummary;
 }
 
 /// Handles a signed release arriving **inside the tunnel**.

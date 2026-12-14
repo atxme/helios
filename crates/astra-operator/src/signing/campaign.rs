@@ -14,7 +14,10 @@ use super::*;
 /// their order** — so an approval cannot be reused for the same set applied
 /// differently, and a target added afterwards is refused by
 /// [`AstraRotationCampaign::assert_unchanged`].
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each input the ceremony signs is its own named argument: a bundling struct would only move the same list into one literal per call site"
+)]
 pub fn approve_campaign(
     keys: &[&dyn Authenticator],
     campaign: &AstraRotationCampaign,
@@ -75,7 +78,6 @@ pub struct CampaignApprovalSession {
 }
 
 impl CampaignApprovalSession {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         campaign: &AstraRotationCampaign,
         bindings: &CredentialRegistry,

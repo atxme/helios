@@ -141,14 +141,6 @@ pub fn select(facts: &[InterfaceFacts]) -> Result<Selection, UplinkError> {
     if !facts.iter().any(|facts| facts.physical) {
         return Err(UplinkError::NoPhysicalInterface);
     }
-    if usable.is_empty() {
-        let seen: Vec<&str> = facts
-            .iter()
-            .filter(|facts| facts.physical)
-            .map(|facts| facts.name.as_str())
-            .collect();
-        return Err(UplinkError::NoCarrier(seen.join(", ")));
-    }
 
     // The kernel's own order: lowest default-route metric first, then the
     // medium as a tie-break, then the name so the result never depends on the
@@ -168,7 +160,14 @@ pub fn select(facts: &[InterfaceFacts]) -> Result<Selection, UplinkError> {
             ))
     });
 
-    let first = usable[0];
+    let Some(&first) = usable.first() else {
+        let seen: Vec<&str> = facts
+            .iter()
+            .filter(|facts| facts.physical)
+            .map(|facts| facts.name.as_str())
+            .collect();
+        return Err(UplinkError::NoCarrier(seen.join(", ")));
+    };
     let reason = match (first.default_route_metric.is_some(), first.wireless) {
         (true, false) => SelectionReason::WiredDefaultRoute,
         (true, true) => SelectionReason::WirelessDefaultRoute,
@@ -281,10 +280,13 @@ fn default_route_metrics(proc_dir: &Path) -> BTreeMap<String, u32> {
         for line in table.lines().skip(1) {
             let fields: Vec<&str> = line.split_whitespace().collect();
             // Iface Destination Gateway Flags RefCnt Use Metric Mask …
-            if fields.len() < 7 || fields[1] != "00000000" {
+            let [iface, destination, _, _, _, _, metric, ..] = fields.as_slice() else {
+                continue;
+            };
+            if *destination != "00000000" {
                 continue;
             }
-            record(fields[0], fields[6].parse().unwrap_or(u32::MAX));
+            record(iface, metric.parse().unwrap_or(u32::MAX));
         }
     }
 
@@ -292,12 +294,11 @@ fn default_route_metrics(proc_dir: &Path) -> BTreeMap<String, u32> {
         for line in table.lines() {
             let fields: Vec<&str> = line.split_whitespace().collect();
             // dst dstlen src srclen nexthop metric refcnt use flags iface
-            if fields.len() < 10 {
+            let [destination, prefix_len, _, _, _, metric, _, _, _, iface, ..] = fields.as_slice()
+            else {
                 continue;
-            }
-            let (destination, prefix_len, metric, iface) =
-                (fields[0], fields[1], fields[5], fields[9]);
-            if destination.bytes().any(|byte| byte != b'0') || prefix_len != "00" {
+            };
+            if destination.bytes().any(|byte| byte != b'0') || *prefix_len != "00" {
                 continue;
             }
             record(iface, u32::from_str_radix(metric, 16).unwrap_or(u32::MAX));

@@ -94,7 +94,7 @@ fn walk(
         let metadata = fs::symlink_metadata(&path)
             .map_err(|e| update_error(format!("reading {}: {e}", path.display())))?;
         if metadata.is_dir() {
-            walk(root, &path, depth + 1, entries)?;
+            walk(root, &path, depth.saturating_add(1), entries)?;
             continue;
         }
         if !metadata.is_file() {

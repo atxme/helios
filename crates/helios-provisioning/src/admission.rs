@@ -136,7 +136,10 @@ impl Admission {
 /// TLS one, are gone rather than deprecated. Under v5 rules they could only
 /// ever return [`AdmissionError::MissingNegotiationIdentity`], and a function
 /// whose every call fails is worse than no function.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the eight inputs are the independent fields of one peer declaration; a parameter struct would only rename them"
+)]
 pub fn admit_with_key_negotiation(
     config: &mut NetworkConfig,
     live: &[LivePeer<'_>],
@@ -176,36 +179,35 @@ pub fn admit_with_key_negotiation(
     let raw = decode_key(public_key);
     let view = AddressView::new(config, live);
 
-    if let Some(index) = config
+    if let Some(peer) = config
         .peers
-        .iter()
-        .position(|peer| peer.name.trim() == name)
+        .iter_mut()
+        .find(|peer| peer.name.trim() == name)
     {
-        let existing = &config.peers[index];
-        if existing.public_key.trim() != public_key {
-            return Err(AdmissionError::NameTaken(existing.name.clone()));
+        if peer.public_key.trim() != public_key {
+            return Err(AdmissionError::NameTaken(peer.name.clone()));
         }
-        let same_identity = existing.admin == admin
-            && existing
+        let same_identity = peer.admin == admin
+            && peer
                 .key_negotiation_certificate_sha256
                 .as_deref()
                 .map(str::trim)
                 == Some(certificate_sha256)
-            && existing
+            && peer
                 .key_negotiation_pq_certificate_sha256
                 .as_deref()
                 .map(str::trim)
                 == Some(pq_certificate_sha256)
-            && existing.minimum_key_negotiation_mode == Some(minimum_mode);
+            && peer.minimum_key_negotiation_mode == Some(minimum_mode);
         if !same_identity {
-            return Err(AdmissionError::ReadmissionDiffers(existing.name.clone()));
+            return Err(AdmissionError::ReadmissionDiffers(peer.name.clone()));
         }
         // The declaration is the peer's address: read back, never derived
         // again (§3 bis.2, rule 3). Only a missing family is allocated.
-        let declared = existing
+        let declared = peer
             .vips()
             .map_err(|source| AdmissionError::UndeclaredAddress {
-                name: existing.name.clone(),
+                name: peer.name.clone(),
                 source,
             })?;
         let vips = view.assign(&raw, Some(declared))?;
@@ -214,7 +216,6 @@ pub fn admit_with_key_negotiation(
         } else {
             AdmissionOutcome::Ipv6Added
         };
-        let peer = &mut config.peers[index];
         peer.address_v6 = vips.v6;
         return Ok(Admission {
             peer: declared_copy(peer),

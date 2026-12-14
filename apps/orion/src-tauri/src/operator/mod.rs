@@ -1547,7 +1547,8 @@ impl Drop for FinalStatus {
         }
         let mut failed = OperatorStatus::new(
             last.session_id,
-            last.revision + 1,
+            // Saturating: a u64 revision cannot be reached by counting statuses.
+            last.revision.saturating_add(1),
             last.operation,
             last.remote,
             GestureState::Failed,

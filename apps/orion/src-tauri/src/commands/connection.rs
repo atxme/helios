@@ -31,7 +31,13 @@ async fn connect_from(client: &EngineClient, name: Option<String>) -> Result<(),
 /// displaying one profile while the tunnel carried another.
 ///
 /// Only the notification-area menu calls it, so outside Windows nothing does.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(
+        dead_code,
+        reason = "off Windows the notification-area menu that calls this function does not exist"
+    )
+)]
 pub(crate) async fn select_and_connect(app: &AppHandle, name: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
     select_and_connect_from(&state.client, name, || {

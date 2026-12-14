@@ -88,8 +88,16 @@ pub fn ensure_protected_dir(path: &Path) -> Result<(), RootError> {
     let _descriptor = LocalBlock(descriptor);
 
     let wide = wide_path(path);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const ATTRIBUTES_SIZE: u32 = {
+        assert!(std::mem::size_of::<SECURITY_ATTRIBUTES>() <= u32::MAX as usize);
+        std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32
+    };
     let attributes = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        nLength: ATTRIBUTES_SIZE,
         lpSecurityDescriptor: descriptor,
         bInheritHandle: 0,
     };
@@ -98,7 +106,7 @@ pub fn ensure_protected_dir(path: &Path) -> Result<(), RootError> {
     let created = unsafe { CreateDirectoryW(wide.as_ptr(), &attributes) };
     if created == 0 {
         let error = io::Error::last_os_error();
-        if error.raw_os_error() != Some(ERROR_ALREADY_EXISTS as i32) {
+        if error.raw_os_error() != Some(ERROR_ALREADY_EXISTS.cast_signed()) {
             return Err(RootError::Unavailable(format!(
                 "dossier protégé d'Orion impossible à créer ({error})"
             )));
@@ -285,13 +293,21 @@ pub(crate) unsafe fn access_of(
     let protected = control & SE_DACL_PROTECTED != 0;
 
     let mut size = ACL_SIZE_INFORMATION::default();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const SIZE_INFORMATION_SIZE: u32 = {
+        assert!(std::mem::size_of::<ACL_SIZE_INFORMATION>() <= u32::MAX as usize);
+        std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32
+    };
     // SAFETY: `dacl` points into the descriptor; `size` is a valid buffer of
     // the size passed for the AclSizeInformation class.
     let sized = unsafe {
         GetAclInformation(
             dacl,
             (&mut size as *mut ACL_SIZE_INFORMATION).cast::<c_void>(),
-            std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+            SIZE_INFORMATION_SIZE,
             AclSizeInformation,
         )
     };
@@ -323,7 +339,9 @@ pub(crate) unsafe fn access_of(
 fn read_ace(entry: *mut c_void) -> Result<Ace, RootError> {
     let header = entry.cast::<ACE_HEADER>();
     // SAFETY: `entry` came from GetAce, so it starts with an ACE_HEADER.
-    let (ace_type, flags) = unsafe { ((*header).AceType, (*header).AceFlags) };
+    let ace_type = unsafe { (*header).AceType };
+    // SAFETY: as above.
+    let flags = unsafe { (*header).AceFlags };
     let inherited = u32::from(flags) & INHERITED_ACE != 0;
     if ace_type != ACCESS_ALLOWED_TYPE && ace_type != ACCESS_DENIED_TYPE {
         return Ok(classify_ace(ace_type, 0, String::new(), inherited));
@@ -331,12 +349,12 @@ fn read_ace(entry: *mut c_void) -> Result<Ace, RootError> {
     let allowed = entry.cast::<ACCESS_ALLOWED_ACE>();
     // SAFETY: an allow or deny entry has the ACCESS_ALLOWED_ACE layout: the
     // header, then the mask, then the SID starting at `SidStart`.
-    let (mask, sid) = unsafe {
-        (
-            (*allowed).Mask,
-            addr_of!((*allowed).SidStart).cast_mut().cast::<c_void>(),
-        )
-    };
+    let mask = unsafe { (*allowed).Mask };
+    // SAFETY: as above; this only computes the address of `SidStart`, which
+    // lies inside the entry.
+    let sid = unsafe { addr_of!((*allowed).SidStart) }
+        .cast_mut()
+        .cast::<c_void>();
     Ok(classify_ace(ace_type, mask, sid_to_string(sid)?, inherited))
 }
 
@@ -417,11 +435,16 @@ fn wide_path(path: &Path) -> Vec<u16> {
 /// `text` must point to a NUL-terminated UTF-16 string that stays valid for
 /// the lifetime of the returned slice.
 unsafe fn wide_units<'a>(text: *const u16) -> &'a [u16] {
-    let mut length = 0;
-    // SAFETY: the caller guarantees a NUL terminator, so every read below the
-    // terminator is in bounds.
-    while unsafe { *text.add(length) } != 0 {
-        length += 1;
+    let mut length = 0usize;
+    loop {
+        let unit = text.wrapping_add(length);
+        // SAFETY: the caller guarantees a NUL terminator, so every read up to
+        // and including the terminator is in bounds, and every unit before
+        // `length` was non-zero.
+        if unsafe { *unit } == 0 {
+            break;
+        }
+        length = length.saturating_add(1);
     }
     // SAFETY: `length` units from `text` are initialised, per the contract.
     unsafe { std::slice::from_raw_parts(text, length) }

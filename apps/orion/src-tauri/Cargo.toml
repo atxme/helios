@@ -1,6 +1,7 @@
 [package]
 name = "orion"
-version = "7.4.3"
+version = "7.7.10"
+publish = false
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
@@ -36,11 +37,6 @@ hex.workspace = true
 # `StagedKey` tient une clé privée entre sa création et son enregistrement :
 # elle doit être effacée au `Drop`, pas seulement libérée (ADR-006 §5).
 zeroize = { workspace = true }
-
-# `cfg(coverage)` est posé par `cargo llvm-cov` (`--cfg=coverage`) : sans cette
-# déclaration, rustc le signale comme inconnu.
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
@@ -87,3 +83,6 @@ wireguard = ["orion-core/wireguard"]
 # Mode `orion --headless` : moteur sur stdin/stdout pour les campagnes d'essai.
 # Linux seulement : main.rs refuse la feature sous Windows (compile_error!).
 headless = ["orion-engine/headless"]
+
+[lints]
+workspace = true

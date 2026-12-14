@@ -52,6 +52,24 @@
 //! ceiling is deliberately far lower: a single DEK must never exceed **2³²**
 //! seals, and Helios re-derives the DEK on every write. A CSPRNG or derivation
 //! failure is fatal — there is no fixed nonce and no counter fallback.
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use std::{
     fs::File,
@@ -95,6 +113,9 @@ pub const KEY_LEN: usize = 32;
 /// tens of kilobytes at the very most. The bound is generous and still refuses
 /// to let a forged length drive our memory.
 pub const MAX_VAULT_BYTES: usize = 256 * 1024;
+
+/// Bytes read from disk: one past the bound, so an oversized file shows as one.
+const READ_LIMIT: u64 = MAX_VAULT_BYTES as u64 + 1;
 
 /// Longest domain accepted. The field is a `u8`, so this is the type's own
 /// bound restated where it is enforced.
@@ -218,9 +239,13 @@ impl Context {
         // Labels are compile-time constants in this codebase; truncating one
         // silently would be worse than the assertion a caller gets from an
         // over-long context at seal time.
-        self.0.push(label.len().min(u8::MAX as usize) as u8);
-        self.0
-            .extend_from_slice(&label[..label.len().min(u8::MAX as usize)]);
+        let label = label.get(..usize::from(u8::MAX)).unwrap_or(label);
+        self.0.push(u8::try_from(label.len()).unwrap_or(u8::MAX));
+        self.0.extend_from_slice(label);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a value of 4 GiB or more makes the context exceed MAX_CONTEXT_BYTES, which seal refuses, so the truncated length never reaches a blob"
+        )]
         self.0
             .extend_from_slice(&(value.len() as u32).to_be_bytes());
         self.0.extend_from_slice(value);
@@ -315,10 +340,19 @@ pub fn seal(
     if context_bytes.len() > MAX_CONTEXT_BYTES {
         return Err(VaultError::ContextTooLong);
     }
-    let total = header_len(domain_bytes.len(), context_bytes.len()) + plaintext.len() + TAG_LEN;
+    // An overflowing size cannot fit under the bound, so it is refused as
+    // unbounded rather than wrapped.
+    let total = header_len(domain_bytes.len(), context_bytes.len())
+        .and_then(|header| header.checked_add(plaintext.len()))
+        .and_then(|len| len.checked_add(TAG_LEN))
+        .ok_or(VaultError::TooLarge(u64::MAX))?;
     if total > MAX_VAULT_BYTES {
         return Err(VaultError::TooLarge(total as u64));
     }
+    // Both lengths are bounded above, so these conversions only fail if a
+    // bound above stops holding.
+    let domain_len = u8::try_from(domain_bytes.len()).map_err(|_| VaultError::DomainTooLong)?;
+    let context_len = u16::try_from(context_bytes.len()).map_err(|_| VaultError::ContextTooLong)?;
     let kdf_id = unlock.id();
 
     // Salt and nonce come from the approved DRBG with prediction resistance:
@@ -333,8 +367,8 @@ pub fn seal(
     blob.extend_from_slice(MAGIC);
     blob.push(VERSION);
     blob.push(kdf_id);
-    blob.push(domain_bytes.len() as u8);
-    blob.extend_from_slice(&(context_bytes.len() as u16).to_be_bytes());
+    blob.push(domain_len);
+    blob.extend_from_slice(&context_len.to_be_bytes());
     blob.extend_from_slice(domain_bytes);
     blob.extend_from_slice(context_bytes);
     blob.extend_from_slice(&salt);
@@ -385,11 +419,11 @@ pub fn open(
     }
 
     let key = derive(unlock, &parsed.salt)?;
-    let mut in_out = Zeroizing::new(blob[parsed.header_len..].to_vec());
+    let mut in_out = Zeroizing::new(parsed.ciphertext.to_vec());
     let length = key
         .open_in_place(
             Nonce::assume_unique_for_key(parsed.nonce),
-            Aad::from(aad(&blob[..parsed.header_len])),
+            Aad::from(aad(parsed.header)),
             in_out.as_mut(),
         )
         // Wrong key and tampered content are indistinguishable, and must stay
@@ -434,12 +468,11 @@ pub fn read_file_bounded(path: &Path) -> Result<Vec<u8>> {
         return Err(VaultError::TooLarge(metadata.len()));
     }
     let file = File::open(path).map_err(io)?;
-    let mut blob = Vec::with_capacity(metadata.len().min(MAX_VAULT_BYTES as u64) as usize);
+    // Checked against `MAX_VAULT_BYTES` above, so the capacity fits `usize`.
+    let mut blob = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or(MAX_VAULT_BYTES));
     // `take` and not a bare `read_to_end`: the metadata check above is a
     // time-of-check, this is the time-of-use.
-    file.take(MAX_VAULT_BYTES as u64 + 1)
-        .read_to_end(&mut blob)
-        .map_err(io)?;
+    file.take(READ_LIMIT).read_to_end(&mut blob).map_err(io)?;
     if blob.len() > MAX_VAULT_BYTES {
         return Err(VaultError::TooLarge(blob.len() as u64));
     }
@@ -463,24 +496,26 @@ struct Parsed<'a> {
     context: &'a [u8],
     salt: [u8; SALT_LEN],
     nonce: [u8; NONCE_LEN],
-    header_len: usize,
+    /// Everything up to the ciphertext: the authenticated header.
+    header: &'a [u8],
+    /// The encrypted content and its tag.
+    ciphertext: &'a [u8],
 }
 
 fn parse(blob: &[u8]) -> Result<Parsed<'_>> {
     if blob.len() > MAX_VAULT_BYTES {
         return Err(VaultError::TooLarge(blob.len() as u64));
     }
-    if blob.len() < FIXED_HEADER_LEN {
+    let Some(fixed) = blob.first_chunk::<FIXED_HEADER_LEN>() else {
         return Err(VaultError::Truncated("header"));
-    }
-    if &blob[..MAGIC.len()] != MAGIC {
+    };
+    let [magic @ .., version, kdf_id, domain_len, context_high, context_low] = *fixed;
+    if magic != *MAGIC {
         return Err(VaultError::BadMagic);
     }
-    let version = blob[4];
     if version != VERSION {
         return Err(VaultError::UnsupportedVersion(version));
     }
-    let kdf_id = blob[5];
     // A withdrawn identifier is named as such: "refused because we changed our
     // mind" and "refused because the file is damaged" call for very different
     // reactions from whoever reads the log.
@@ -490,43 +525,50 @@ fn parse(blob: &[u8]) -> Result<Parsed<'_>> {
     if kdf_id != kdf::RAW && kdf_id != kdf::PBKDF2_HMAC_SHA512 && kdf_id != kdf::HKDF_SHA256 {
         return Err(VaultError::UnsupportedKdf(kdf_id));
     }
-    let domain_len = blob[6] as usize;
-    let context_len = u16::from_be_bytes([blob[7], blob[8]]) as usize;
+    let domain_len = usize::from(domain_len);
+    let context_len = usize::from(u16::from_be_bytes([context_high, context_low]));
     if context_len > MAX_CONTEXT_BYTES {
         return Err(VaultError::ContextTooLong);
     }
-    let header_len = header_len(domain_len, context_len);
-    // Both declared lengths are attacker-controlled: this is the check that
-    // turns a lying byte into a clean error instead of a panic.
-    if blob.len() < header_len + TAG_LEN {
-        return Err(VaultError::Truncated("domain, context, salt, nonce or tag"));
+    // Both declared lengths are attacker-controlled: these checks turn a lying
+    // byte into a clean error instead of a panic.
+    let declared = || VaultError::Truncated("domain, context, salt, nonce or tag");
+    let header_len = header_len(domain_len, context_len).ok_or_else(declared)?;
+    let (header, ciphertext) = blob.split_at_checked(header_len).ok_or_else(declared)?;
+    if ciphertext.len() < TAG_LEN {
+        return Err(declared());
     }
 
-    let domain_at = FIXED_HEADER_LEN;
-    let context_at = domain_at + domain_len;
-    let salt_at = context_at + context_len;
-    let nonce_at = salt_at + SALT_LEN;
+    // The variable part of the header: domain, context, salt, nonce.
+    let variable = header.get(FIXED_HEADER_LEN..).ok_or_else(declared)?;
+    let (domain, rest) = variable.split_at_checked(domain_len).ok_or_else(declared)?;
+    let (context, rest) = rest.split_at_checked(context_len).ok_or_else(declared)?;
+    let (salt, nonce) = rest.split_at_checked(SALT_LEN).ok_or_else(declared)?;
     Ok(Parsed {
         kdf_id,
-        domain: &blob[domain_at..context_at],
-        context: &blob[context_at..salt_at],
-        salt: blob[salt_at..nonce_at]
-            .try_into()
-            .map_err(|_| VaultError::Truncated("salt"))?,
-        nonce: blob[nonce_at..header_len]
+        domain,
+        context,
+        salt: salt.try_into().map_err(|_| VaultError::Truncated("salt"))?,
+        nonce: nonce
             .try_into()
             .map_err(|_| VaultError::Truncated("nonce"))?,
-        header_len,
+        header,
+        ciphertext,
     })
 }
 
-fn header_len(domain_len: usize, context_len: usize) -> usize {
-    FIXED_HEADER_LEN + domain_len + context_len + SALT_LEN + NONCE_LEN
+/// Header length for these declared lengths, or `None` if they overflow.
+fn header_len(domain_len: usize, context_len: usize) -> Option<usize> {
+    FIXED_HEADER_LEN
+        .checked_add(domain_len)?
+        .checked_add(context_len)?
+        .checked_add(SALT_LEN)?
+        .checked_add(NONCE_LEN)
 }
 
 /// Authenticated data: the prefix followed by the **whole header**.
 fn aad(header: &[u8]) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(AAD_PREFIX.len() + header.len());
+    let mut aad = Vec::with_capacity(AAD_PREFIX.len().saturating_add(header.len()));
     aad.extend_from_slice(AAD_PREFIX);
     aad.extend_from_slice(header);
     aad

@@ -1176,7 +1176,17 @@ diffère de la première négociation.
   dans le tunnel vers le vrai pair.
 - **Aucun repli vers le port public.** Un renouvellement qui échoue est retenté
   dans le tunnel ; il n'emprunte jamais le port public, qui reste réservé à
-  l'établissement initial et à la reconnexion.
+  l'établissement initial et à la reconnexion. Une exception, décidée **avant**
+  toute tentative : lorsque la MTU appliquée à l'adaptateur est sous 1228
+  (gateway IPv4 dans le tunnel) ou sous 1248 (IPv6), le renouvellement,
+  automatique ou manuel, est une renégociation complète sur le port public,
+  l'adaptateur restant monté. Le chemin est choisi de nouveau à chaque
+  tentative d'après le même critère : un renouvellement sur lien étroit qui
+  échoue est retenté sur le port public, selon le calendrier du
+  [§12.3](#123-politique-de-renouvellement). L'exception exige l'adresse de la
+  gateway dans le tunnel en littéral (`heliosd_url`) ; un nom d'hôte ou
+  l'absence de `heliosd_url` laisse le renouvellement dans le tunnel. Côté gateway, l'origine publique et le
+  remplacement atomique du [§12.2](#122-cycle-de-vie-du-psk) ne changent pas.
 - **Pare-feu.** Le port de négociation est ouvert en entrée (et la sortie
   correspondante) sur chaque interface WAN **et** sur `wg_iface`, nulle part
   ailleurs. Le ruleset reste construit en entier puis appliqué atomiquement.
@@ -1653,8 +1663,10 @@ survient **avant** la signature du commit :
 - la persistance du plancher échoue ;
 - le commit ne peut pas être signé.
 
-La restauration réinstalle le PSK précédent ou vide le slot. Le backend restaure
-aussi son état en cas d'échec de `sync_peers`. Après un rollback survenu après
+La restauration réinstalle le PSK précédent ou vide le slot. La pose comme la
+restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
+vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
+backend restaure aussi son état en cas d'échec de cette écriture. Après un rollback survenu après
 installation du candidat, le pair entre dans la période de repos de dix
 secondes de §4.5 avant d'accepter une nouvelle pose.
 
@@ -1919,6 +1931,7 @@ Orion renégocie également sur événement :
 - reconnexion utilisateur ;
 - changement de réseau détecté par le poste ;
 - rotation de l'identité cliente ;
+- échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6) ;
 - incident déclaré par l'opérateur.
 
 Orion renégocie enfin sur **vieillissement du handshake** : si le backend ne
@@ -2033,8 +2046,10 @@ le rend impossible sur un chemin dégradé, à forte perte ou à latence élevé
 
 Si le critère n'est pas tenu, **la politique de renouvellement est rouverte**,
 et non corrigée en silence. L'issue de repli pré-arbitrée est unique : renoncer
-au renouvellement en place et effectuer une déconnexion puis une reconnexion
-complètes, planifiées par Orion au même seuil de 80 %. La coupure
+au renouvellement en place et effectuer une renégociation complète sur le
+port public, planifiée par Orion au même seuil de 80 %, l'adaptateur restant
+monté : une déconnexion démonterait l'adaptateur et ouvrirait une fenêtre hors
+tunnel. La coupure
 devient franche et assumée de quelques secondes. Supprimer la preuve n'est pas
 une issue admise : cela réintroduirait le commit sur la seule affirmation du
 client et permettrait à une identité TLS/ML-DSA volée de remplacer le slot sans
@@ -2832,7 +2847,7 @@ invalider une décision de conception plutôt qu'une implémentation :
 
 | Verrou | Ce qu'il conditionne | Si l'essai échoue |
 | --- | --- | --- |
-| renouvellement à chaud avec trafic actif ([§20.2](#202-ce-qui-exige-les-machines-cibles)) | toute la politique de renouvellement de [§12.3](#123-politique-de-renouvellement) | bascule vers la reconnexion complète pré-définie en §12.3 |
+| renouvellement à chaud avec trafic actif ([§20.2](#202-ce-qui-exige-les-machines-cibles)) | toute la politique de renouvellement de [§12.3](#123-politique-de-renouvellement) | bascule vers la renégociation complète sur le port public, pré-définie en §12.3 |
 
 **Essai bloquant levé par décision du 2026-10-09 ; la mesure V1 se fait sur le
 code de production via l'action manuelle ; le repli §12.3 reste l'issue si V1
@@ -2992,7 +3007,7 @@ une compilation WSL2.
   [§12.3](#123-politique-de-renouvellement) : handshake sous 5 secondes après la
   réinitialisation et observé **sur les deux backends**, interruption sous une
   seconde, aucune session TCP rompue, vingt renouvellements consécutifs réussis.
-  À défaut, le renouvellement devient la reconnexion complète définie en §12.3.
+  À défaut, le renouvellement devient la renégociation complète sur le port public définie en §12.3.
   Le rejeu sur un chemin dégradé — perte de paquets et latence injectées, là
   où la marge du délai de confirmation se consomme — est écarté par décision du
   24 octobre 2026 : ce n'est pas un cas d'usage visé, et un renouvellement qui
@@ -3075,7 +3090,7 @@ est écrit depuis le 2026-10-09, mais le raisonnement de
 pas été confronté à un plan de données réel : la mesure V1 reste à mener sur
 cible, sur le noyau Linux et sur WireGuard-NT, avec le code de production
 ([§20.0](#200-essais-bloquants), [§20.2](#202-ce-qui-exige-les-machines-cibles)).
-Son échec choisirait la reconnexion complète pré-arbitrée en §12.3 plutôt
+Son échec choisirait la renégociation complète sur le port public, pré-arbitrée en §12.3, plutôt
 qu'une suppression de la preuve. Tant qu'elle n'est pas faite, aucun chiffre
 d'interruption ne doit être cité.
 

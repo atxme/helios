@@ -18,6 +18,10 @@ use crate::server::NegotiationHandler;
 pub(crate) struct Deadline(pub(crate) Instant);
 
 impl Deadline {
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "MAX_CONNECTION_LIFETIME is the 90 s constant, which cannot overflow an Instant"
+    )]
     pub(crate) fn starting_now() -> Self {
         Self(Instant::now() + crate::MAX_CONNECTION_LIFETIME)
     }

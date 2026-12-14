@@ -216,7 +216,7 @@ fn read_key_file(path: &Path, uid: u32) -> Result<Zeroizing<[u8; KEY_LEN]>, Stri
     // Bounded read: one byte past the length, so a file that grew is caught.
     let mut bytes = Zeroizing::new(Vec::with_capacity(KEY_LEN + 1));
     file.by_ref()
-        .take(KEY_LEN as u64 + 1)
+        .take((KEY_LEN as u64).saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(|error| refuse(path, &format!("lecture impossible ({error})")))?;
     if bytes.len() > KEY_LEN {

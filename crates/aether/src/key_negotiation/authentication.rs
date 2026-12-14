@@ -12,7 +12,7 @@ pub(super) fn pq_certificate_signing_bytes(
     if public_key.len() != ml_dsa_87::PK_LEN {
         return Err(KeyNegotiationError::InvalidPqCertificate);
     }
-    let mut output = Vec::with_capacity(256 + public_key.len());
+    let mut output = Vec::with_capacity(256_usize.saturating_add(public_key.len()));
     output.extend_from_slice(PQ_CERTIFICATE_DOMAIN);
     output.extend_from_slice(&certificate.version.to_be_bytes());
     output.extend_from_slice(&certificate.serial);
@@ -99,7 +99,11 @@ pub(super) fn pq_release_signing_bytes(
     )?;
     let fingerprint = decode_hex_sha256(&certificate.fingerprint()?)?;
 
-    let mut output = Vec::with_capacity(PQ_IN_TUNNEL_RELEASE_DOMAIN.len() + 2 + 16 + 32 * 3);
+    let mut output = Vec::with_capacity(
+        PQ_IN_TUNNEL_RELEASE_DOMAIN
+            .len()
+            .saturating_add(2 + 16 + 32 * 3),
+    );
     output.extend_from_slice(PQ_IN_TUNNEL_RELEASE_DOMAIN);
     output.extend_from_slice(&release.protocol_version.to_be_bytes());
     output.extend_from_slice(&release.installed_transaction_id);
@@ -123,8 +127,11 @@ pub(super) fn pq_transaction_signing_bytes(
     server_challenge: &[u8; SERVER_CHALLENGE_LEN],
     transaction_id: &[u8; KEY_NEGOTIATION_NONCE_LEN],
 ) -> Vec<u8> {
-    let mut output =
-        Vec::with_capacity(domain.len() + 2 + SERVER_CHALLENGE_LEN + KEY_NEGOTIATION_NONCE_LEN);
+    let mut output = Vec::with_capacity(
+        domain
+            .len()
+            .saturating_add(2 + SERVER_CHALLENGE_LEN + KEY_NEGOTIATION_NONCE_LEN),
+    );
     output.extend_from_slice(domain);
     output.extend_from_slice(&protocol_version.to_be_bytes());
     output.extend_from_slice(server_challenge);

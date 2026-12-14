@@ -4,6 +4,7 @@
 //! decision.
 
 use super::*;
+use crate::deadline;
 
 /// What a renewal needs from a prepared negotiation.
 ///
@@ -49,11 +50,16 @@ impl PendingRenewal for crate::key_negotiation::NegotiatedKey {
 /// Only while the renewal still owns the data plane: after a connection or a
 /// disconnection took it over, re-registering the previous peer would
 /// overwrite the newer tunnel with a PSK its gateway slot no longer holds.
-struct RestorePrevious {
+///
+/// The narrow-link renewal reuses it with a [`NegotiationProgress`]: it
+/// restores only when a candidate reached the data plane and its confirmation
+/// never left (nothing to put back before; possibly committed after).
+pub(super) struct RestorePrevious {
     backend: Arc<dyn VpnBackend>,
     previous: Option<ClientProfile>,
     sink: EventSink,
     owner: DataPlaneOwner,
+    progress: Option<Arc<NegotiationProgress>>,
 }
 
 impl RestorePrevious {
@@ -62,11 +68,51 @@ impl RestorePrevious {
     }
 }
 
+/// Runs a public-port renegotiation, putting `previous` back when a candidate
+/// reached the data plane and the negotiation then fails before its
+/// confirmation was sent, however the future ends (an error return or a
+/// cancellation).
+///
+/// The candidate PSK is installed on the data plane before it is proven; if
+/// the attempts then fail the gateway rolls back to its old slot, and a client
+/// left on the candidate would stay dead with key life to spare.
+pub(super) async fn restoring_on_failure<F>(
+    backend: &Arc<dyn VpnBackend>,
+    previous: ClientProfile,
+    sink: &EventSink,
+    owner: DataPlaneOwner,
+    progress: Arc<NegotiationProgress>,
+    negotiation: F,
+) -> anyhow::Result<()>
+where
+    F: std::future::Future<Output = anyhow::Result<()>>,
+{
+    let restore = RestorePrevious {
+        backend: Arc::clone(backend),
+        previous: Some(previous),
+        sink: Arc::clone(sink),
+        owner,
+        progress: Some(progress),
+    };
+    let outcome = negotiation.await;
+    if outcome.is_ok() {
+        restore.disarm();
+    }
+    outcome
+}
+
 impl Drop for RestorePrevious {
     fn drop(&mut self) {
         let Some(previous) = self.previous.take() else {
             return;
         };
+        if self
+            .progress
+            .as_ref()
+            .is_some_and(|progress| !progress.needs_restore())
+        {
+            return;
+        }
         let backend = Arc::clone(&self.backend);
         let sink = Arc::clone(&self.sink);
         let owner = self.owner.clone();
@@ -137,6 +183,7 @@ pub(super) async fn renew_slot(
         previous: Some(current.data_plane.duplicate()),
         sink: Arc::clone(sink),
         owner,
+        progress: None,
     };
     backend
         .rekey_peer(&renewed, sink)
@@ -214,7 +261,7 @@ pub(super) fn settle_renewal(
             let delay = renewal::retry_delay(failures);
             *receipt = renewed;
             receipt.failures = failures;
-            receipt.next_attempt = Some(std::time::Instant::now() + delay);
+            receipt.next_attempt = Some(deadline::after(std::time::Instant::now(), delay));
             sink(ClientEvent::log(
                 "warn",
                 format!(
@@ -228,9 +275,7 @@ pub(super) fn settle_renewal(
             ));
         }
         Err(error) => {
-            receipt.failures = receipt.failures.saturating_add(1);
-            let delay = renewal::retry_delay(receipt.failures);
-            receipt.next_attempt = Some(std::time::Instant::now() + delay);
+            let delay = receipt.defer_next_attempt(std::time::Instant::now());
             sink(ClientEvent::log(
                 "warn",
                 format!(
@@ -280,4 +325,40 @@ pub(super) async fn run_renewal(
         outcome,
         sink,
     );
+}
+
+/// After a narrow-link renegotiation failed once its confirmation had left,
+/// re-points the receipt to that attempt's candidate, as the `Unconfirmed`
+/// arm of [`settle_renewal`] does: the candidate stays on the data plane, and
+/// the next renewal and the release must name the transaction the gateway may
+/// have committed. `failures` and `next_attempt` are kept as already deferred.
+///
+/// Only while the run still owns the data plane and the receipt is still the
+/// one it started from.
+pub(super) fn repoint_to_candidate(
+    slot: &mut Option<InstalledNegotiation>,
+    started_from: [u8; 16],
+    attempt: ConfirmedAttempt,
+    bytes: Option<u64>,
+    owner: &DataPlaneOwner,
+) {
+    if !owner.still_held() {
+        return;
+    }
+    let Some(receipt) = slot
+        .as_mut()
+        .filter(|receipt| receipt.transaction_id == started_from)
+    else {
+        return;
+    };
+    let mut candidate = InstalledNegotiation::posed(
+        attempt.transaction_id,
+        receipt.profile.duplicate(),
+        attempt.data_plane,
+        bytes,
+        attempt.pose,
+    );
+    candidate.failures = receipt.failures;
+    candidate.next_attempt = receipt.next_attempt;
+    *receipt = candidate;
 }

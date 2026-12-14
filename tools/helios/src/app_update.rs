@@ -254,6 +254,12 @@ async fn transfer(
         if count == 0 {
             break;
         }
+        let chunk = buffer
+            .get(..count)
+            .context("the read count exceeds the upload buffer")?;
+        let expected = offset
+            .checked_add(u64::try_from(count).context("the read count does not fit in a u64")?)
+            .context("the upload offset overflows")?;
         let response: ChunkResponse = api::post_json(
             client,
             base,
@@ -261,12 +267,11 @@ async fn transfer(
             &ChunkBody {
                 release_sequence: sequence,
                 offset,
-                data: STANDARD.encode(&buffer[..count]),
+                data: STANDARD.encode(chunk),
             },
         )
         .await
-        .with_context(|| format!("uploading bytes {offset}..{}", offset + count as u64))?;
-        let expected = offset + count as u64;
+        .with_context(|| format!("uploading bytes {offset}..{expected}"))?;
         if response.next_offset != expected {
             bail!(
                 "gateway acknowledged offset {}, expected {expected}",

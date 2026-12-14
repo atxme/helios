@@ -1,10 +1,14 @@
 [package]
 name = "aether-key-negotiation"
-version = "2.2.2"
+version = "2.4.3"
+publish = false
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "Authenticated QUIC transport for pre-WireGuard key negotiation."
+
+[features]
+fuzzing = []
 
 [dependencies]
 aether = { workspace = true, features = ["key-negotiation-signing"] }
@@ -36,3 +40,6 @@ libc = "0.2"
 
 [dev-dependencies]
 rcgen.workspace = true
+
+[lints]
+workspace = true

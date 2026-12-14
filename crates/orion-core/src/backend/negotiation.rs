@@ -3,6 +3,7 @@
 //! handshake.
 
 use super::*;
+use crate::deadline;
 
 /// Handshake polling period while a negotiation waits to be confirmed.
 ///
@@ -97,6 +98,96 @@ pub(super) async fn connect_with_key_negotiation(
     identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
     installed: &Mutex<Option<InstalledNegotiation>>,
     link_lost: &Arc<AtomicBool>,
+) -> anyhow::Result<()> {
+    negotiate_and_mount(
+        backend,
+        profile,
+        sink,
+        identities,
+        installed,
+        link_lost,
+        &NegotiationProgress::default(),
+    )
+    .await
+}
+
+/// What a negotiation run did to the data plane, as far as its caller needs.
+///
+/// Raised **before** each step it names, so a caller that cancels the future
+/// mid-way still reads it: from the confirmation on the gateway may have
+/// committed (§11.5), and putting a previous PSK back could only break a
+/// tunnel that works; before the candidate reached the data plane there is
+/// nothing to put back. The narrow-link renewal reads it to decide whether to
+/// restore the PSK it replaced and whether to keep the candidate's receipt.
+#[derive(Default)]
+pub(super) struct NegotiationProgress {
+    /// A renewal of a tunnel already up: the final log then speaks of the
+    /// tunnel in place rather than of a fresh connection.
+    renewal: bool,
+    candidate_installed: AtomicBool,
+    confirmation_sent: AtomicBool,
+    confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
+}
+
+/// The attempt whose confirmation left: what a receipt for it would carry.
+pub(super) struct ConfirmedAttempt {
+    pub(super) transaction_id: [u8; 16],
+    pub(super) data_plane: ClientProfile,
+    pub(super) pose: Pose,
+}
+
+impl NegotiationProgress {
+    pub(super) fn renewal() -> Self {
+        Self {
+            renewal: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn candidate_going_up(&self) {
+        self.candidate_installed.store(true, Ordering::SeqCst);
+    }
+
+    pub(super) fn confirmation_leaving(&self, attempt: ConfirmedAttempt) {
+        *self
+            .confirmed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(attempt);
+        self.confirmation_sent.store(true, Ordering::SeqCst);
+    }
+
+    pub(super) fn candidate_installed(&self) -> bool {
+        self.candidate_installed.load(Ordering::SeqCst)
+    }
+
+    pub(super) fn confirmation_sent(&self) -> bool {
+        self.confirmation_sent.load(Ordering::SeqCst)
+    }
+
+    /// Whether the previous PSK must be put back: a candidate reached the data
+    /// plane and its confirmation never left.
+    pub(super) fn needs_restore(&self) -> bool {
+        self.candidate_installed() && !self.confirmation_sent()
+    }
+
+    pub(super) fn take_confirmed(&self) -> Option<ConfirmedAttempt> {
+        self.confirmed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+}
+
+/// [`connect_with_key_negotiation`], reporting what it did to the data plane
+/// through `progress`.
+pub(super) async fn negotiate_and_mount(
+    backend: &Arc<dyn VpnBackend>,
+    profile: &ClientProfile,
+    sink: &EventSink,
+    identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
+    installed: &Mutex<Option<InstalledNegotiation>>,
+    link_lost: &Arc<AtomicBool>,
+    progress: &NegotiationProgress,
 ) -> anyhow::Result<()> {
     let identities = identities
         .context("the Orion shell did not provide a protected key-negotiation identity store")?;
@@ -207,6 +298,7 @@ pub(super) async fn connect_with_key_negotiation(
             negotiated,
             prepared_at,
             confirmation_timeout,
+            progress,
         )
         .await
         {
@@ -278,16 +370,29 @@ pub(super) async fn connect_with_key_negotiation(
 
     let error = last_error
         .unwrap_or_else(|| anyhow::anyhow!("key negotiation failed without a reported cause"));
-    // What the user is left with, said plainly: the client holds a PSK the
-    // gateway does not. WireGuard will drop everything — which is the
-    // anti-leak invariant working as intended, not a bug to hunt.
+    // What the user is left with, said plainly. On a fresh connection the
+    // client holds a PSK the gateway does not, and WireGuard drops everything
+    // (the anti-leak invariant working as intended). A renewal of a tunnel
+    // already up leaves something different, which depends on how far it got.
+    let left = if !progress.renewal {
+        "Le PSK du dernier essai reste posé côté client. Tant que les deux bouts ne tiennent \
+         pas le même PSK, aucun handshake n'aboutira. Se déconnecter puis se reconnecter en \
+         repart proprement."
+    } else if progress.confirmation_sent() {
+        "Le PSK du dernier essai reste posé côté client : la gateway a pu le valider. Si le \
+         handshake vieillit, une renégociation reprendra."
+    } else if progress.candidate_installed() {
+        "L'ancienne clé est remise en place ; un nouvel essai suivra selon le calendrier de \
+         renouvellement."
+    } else {
+        "Aucun PSK n'a été installé : le tunnel garde sa clé actuelle et un nouvel essai \
+         suivra selon le calendrier de renouvellement."
+    };
     sink(ClientEvent::log(
         "error",
         format!(
             "négociation abandonnée après {KEY_NEGOTIATION_ATTEMPTS} tentatives : {error:#}. \
-             Le PSK du dernier essai reste posé côté client. {} Tant que les deux bouts ne \
-             tiennent pas le même PSK, aucun handshake n'aboutira. Se déconnecter puis se \
-             reconnecter en repart proprement.",
+             {} {left}",
             gateway_slot_after(&error)
         ),
     ));
@@ -449,6 +554,7 @@ async fn commit_negotiated_slot(
     negotiated: crate::key_negotiation::NegotiatedKey,
     prepared_at: tokio::time::Instant,
     confirmation_timeout: Duration,
+    progress: &NegotiationProgress,
 ) -> anyhow::Result<([u8; 16], Pose)> {
     // The reference is read just before the pose. The gateway posed the
     // candidate before answering, so from here no handshake can complete with
@@ -457,6 +563,8 @@ async fn commit_negotiated_slot(
         .last_handshake()
         .await
         .context("reading the WireGuard handshake before posing the negotiated PSK")?;
+    // Raised before the call: a failing `up` may have applied it in part.
+    progress.candidate_going_up();
     backend
         .up(negotiated_profile, sink)
         .await
@@ -483,6 +591,13 @@ async fn commit_negotiated_slot(
         ),
     ));
     let transaction_id = negotiated.transaction_id();
+    // Raised before the message leaves: a cancellation during the send must
+    // still read as "the gateway may have committed".
+    progress.confirmation_leaving(ConfirmedAttempt {
+        transaction_id,
+        data_plane: negotiated_profile.duplicate(),
+        pose,
+    });
     negotiated.confirm().await.context(ConfirmationSent)?;
     Ok((transaction_id, pose))
 }
@@ -524,7 +639,7 @@ pub(super) async fn wait_for_new_handshake(
     reference: Option<std::time::SystemTime>,
     confirmation_timeout: Duration,
 ) -> bool {
-    let deadline = tokio::time::Instant::now() + confirmation_timeout;
+    let deadline = deadline::after(tokio::time::Instant::now(), confirmation_timeout);
     while tokio::time::Instant::now() < deadline {
         if let Ok(Some(observed)) = backend.last_handshake().await {
             if reference.is_none_or(|reference| observed > reference) {

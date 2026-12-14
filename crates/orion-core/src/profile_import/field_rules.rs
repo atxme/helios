@@ -278,7 +278,11 @@ pub(super) fn validate_cidr_list(value: &str, label: &str) -> Result<()> {
     for (index, entry) in entries.iter().enumerate() {
         validate_cidr(entry, label).with_context(|| {
             if entries.len() > 1 {
-                format!("{label} : préfixe {} sur {}", index + 1, entries.len())
+                format!(
+                    "{label} : préfixe {} sur {}",
+                    index.saturating_add(1),
+                    entries.len()
+                )
             } else {
                 label.to_string()
             }
@@ -289,7 +293,7 @@ pub(super) fn validate_cidr_list(value: &str, label: &str) -> Result<()> {
     // to arbitrate — it is a list the user has lost track of, and the second
     // occurrence is usually a typo for something else.
     for (index, entry) in entries.iter().enumerate() {
-        if entries[..index].contains(entry) {
+        if entries.iter().take(index).any(|earlier| earlier == entry) {
             anyhow::bail!("{label} invalide : le préfixe {entry} apparaît deux fois");
         }
     }

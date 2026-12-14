@@ -125,6 +125,10 @@ impl Outcome {
 /// by `eval` without fragile parsing; all the formatting goes to standard
 /// error. Mixing the two would make a script depend on the punctuation of
 /// help text — which breaks at the first reformatting.
+#[expect(
+    clippy::expect_used,
+    reason = "the approved DRBG is the only entropy source for a private key; if it fails, no key may be emitted, so the process stops"
+)]
 pub fn generate_keys() {
     let engine = base64::engine::general_purpose::STANDARD;
     let mut raw = [0u8; 32];
@@ -168,6 +172,10 @@ fn public_from_private(private_b64: &str) -> Result<String> {
 /// is involved, so requiring admitted keys would make no sense: the category
 /// must run everywhere, including in regression, with no gateway or prior
 /// configuration.
+#[expect(
+    clippy::expect_used,
+    reason = "same as generate_keys: the approved DRBG failing means no private key can be produced, so the campaign stops"
+)]
 fn ephemeral_profile() -> ClientProfile {
     let engine = base64::engine::general_purpose::STANDARD;
     let mut client = [0u8; 32];
@@ -212,10 +220,12 @@ fn profile(opts: &Options, url: &str) -> Result<ClientProfile> {
 // ─── Scenarios: client logic, no daemon ───────────────────────────────────────
 
 /// Builds a plausible gateway response, signed by no particular identity —
-/// it is up to the client to judge.
-fn response_for(kem_public: &[u8], gateway_key: &str) -> ProvisionResponse {
-    let (ciphertext, _) = MlKem1024Kem::encapsulate(kem_public).expect("ML-KEM encapsulation");
-    ProvisionResponse {
+/// it is up to the client to judge. An encapsulation failure is an error for
+/// the caller to report, not a panic.
+fn response_for(kem_public: &[u8], gateway_key: &str) -> Result<ProvisionResponse> {
+    let (ciphertext, _) = MlKem1024Kem::encapsulate(kem_public)
+        .map_err(|error| anyhow::anyhow!("ML-KEM encapsulation failed: {error}"))?;
+    Ok(ProvisionResponse {
         protocol_version: PROTOCOL_VERSION,
         kem_ciphertext: ciphertext,
         gateway_nonce: [7u8; 16],
@@ -223,7 +233,7 @@ fn response_for(kem_public: &[u8], gateway_key: &str) -> ProvisionResponse {
         assigned_address_v6: None,
         gateway_wg_public_key: gateway_key.into(),
         psk_lifetime_secs: 3600,
-    }
+    })
 }
 
 /// A gateway that is not the one from the profile must be rejected, even if
@@ -235,7 +245,10 @@ fn scenario_gateway_identity(profile: &ClientProfile) -> Outcome {
         Err(e) => return Outcome::fail(format!("ML-KEM generation failed: {e}")),
     };
     let impostor = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
-    let response = response_for(&pk, impostor);
+    let response = match response_for(&pk, impostor) {
+        Ok(response) => response,
+        Err(error) => return Outcome::fail(format!("{error:#}")),
+    };
 
     match finish(profile, &sk, &[42u8; 16], &response) {
         Err(ProvisionError::GatewayIdentityMismatch { .. }) => {
@@ -255,7 +268,10 @@ fn scenario_malformed_ciphertext(profile: &ClientProfile) -> Outcome {
         Ok(v) => v,
         Err(e) => return Outcome::fail(format!("ML-KEM generation failed: {e}")),
     };
-    let mut response = response_for(&pk, &profile.peer_public_key);
+    let mut response = match response_for(&pk, &profile.peer_public_key) {
+        Ok(response) => response,
+        Err(error) => return Outcome::fail(format!("{error:#}")),
+    };
     response.kem_ciphertext = vec![0u8; 10];
 
     Outcome::check(
@@ -271,7 +287,10 @@ fn scenario_protocol_version(profile: &ClientProfile) -> Outcome {
         Ok(v) => v,
         Err(e) => return Outcome::fail(format!("ML-KEM generation failed: {e}")),
     };
-    let mut response = response_for(&pk, &profile.peer_public_key);
+    let mut response = match response_for(&pk, &profile.peer_public_key) {
+        Ok(response) => response,
+        Err(error) => return Outcome::fail(format!("{error:#}")),
+    };
     response.protocol_version = PROTOCOL_VERSION.wrapping_add(1);
 
     Outcome::check(
@@ -590,8 +609,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                 ),
                 ("protocol version verified", scenario_protocol_version(&p)),
             ] {
-                played += 1;
-                failures += usize::from(report(name, &outcome));
+                played = played.saturating_add(1);
+                failures = failures.saturating_add(usize::from(report(name, &outcome)));
             }
         }
 
@@ -626,8 +645,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                         ),
                     ];
                     for (name, outcome) in outcomes {
-                        played += 1;
-                        failures += usize::from(report(name, &outcome));
+                        played = played.saturating_add(1);
+                        failures = failures.saturating_add(usize::from(report(name, &outcome)));
                     }
                 }
             }
@@ -660,8 +679,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                             scenario_recent_handshake(iface, &peer),
                         ),
                     ] {
-                        played += 1;
-                        failures += usize::from(report(name, &outcome));
+                        played = played.saturating_add(1);
+                        failures = failures.saturating_add(usize::from(report(name, &outcome)));
                     }
                 }
             }
@@ -672,8 +691,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
             // The crypto half depends on nothing: it runs on the build
             // machine as well as on the enrolled workstation.
             for (name, outcome) in crate::campaign_key_nego::crypto_scenarios() {
-                played += 1;
-                failures += usize::from(report(name, &outcome));
+                played = played.saturating_add(1);
+                failures = failures.saturating_add(usize::from(report(name, &outcome)));
             }
 
             match opts.profile.as_deref() {
@@ -686,15 +705,15 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                 Some(name) => match crate::campaign_key_nego::load_enrolled(name) {
                     Err(error) => {
                         report("enrolled profile", &Outcome::fail(format!("{error:#}")));
-                        failures += 1;
-                        played += 1;
+                        failures = failures.saturating_add(1);
+                        played = played.saturating_add(1);
                     }
                     Ok(enrolled) => {
                         for (name, outcome) in
                             crate::campaign_key_nego::profile_scenarios(&enrolled).await
                         {
-                            played += 1;
-                            failures += usize::from(report(name, &outcome));
+                            played = played.saturating_add(1);
+                            failures = failures.saturating_add(usize::from(report(name, &outcome)));
                         }
                         // Announced before, not after: the operator must be
                         // able to stop here rather than discover afterwards
@@ -706,8 +725,8 @@ pub async fn run(client: &Client, base: &str, opts: Options) -> Result<()> {
                         for (name, outcome) in
                             crate::campaign_key_nego::gateway_scenarios(&enrolled, opts.soak).await
                         {
-                            played += 1;
-                            failures += usize::from(report(name, &outcome));
+                            played = played.saturating_add(1);
+                            failures = failures.saturating_add(usize::from(report(name, &outcome)));
                         }
                     }
                 },
@@ -871,8 +890,10 @@ mod tests {
                             };
                             respond_json(&mut stream, status, reason, &serde_json::json!({})).await;
                         } else {
+                            // Test fixture: a malformed client key fails the test.
                             let mut response =
-                                response_for(&provision.kem_public_key, &gateway_key);
+                                response_for(&provision.kem_public_key, &gateway_key)
+                                    .expect("loopback fixture: well-formed kem public key");
                             response.gateway_nonce = [accepted_sessions.wrapping_add(1); 16];
                             if faults.unstable_vip && accepted_sessions == 4 {
                                 response.assigned_address = "100.64.1.3/32".into();

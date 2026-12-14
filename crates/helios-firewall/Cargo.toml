@@ -1,6 +1,7 @@
 [package]
 name = "helios-firewall"
-version = "1.19.1"
+version = "1.19.4"
+publish = false
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -16,7 +17,7 @@ netlink = ["dep:rustables"]
 aether.workspace = true
 async-trait.workspace = true
 tracing.workspace = true
-rustables = { version = "0.8", optional = true }
+rustables = { version = "0.9", optional = true }
 # Version alignée sur celle qu'expose rustables dans ses signatures.
 ipnetwork = "0.21"
 
@@ -24,3 +25,6 @@ ipnetwork = "0.21"
 toml.workspace = true
 # `FirewallBackend` is async, so its tests need an executor.
 tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

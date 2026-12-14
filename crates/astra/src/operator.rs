@@ -730,7 +730,7 @@ mod plan_refusal_tests {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::door::tests::{fixture, rewrite_registry};
     use crate::registry::CaPqRotation;
@@ -814,7 +814,7 @@ mod tests {
             .to_vec()
     }
 
-    fn signing_operation(
+    pub(crate) fn signing_operation(
         campaign_seed: u8,
         operation_seed: u8,
         created_at: u64,

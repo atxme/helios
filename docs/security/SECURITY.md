@@ -6,6 +6,11 @@ audit externe.
 ## Contrôles automatisés
 
 - RustSec via `cargo audit` ; toute vulnérabilité fait échouer la CI ;
+- politique des dépendances via `cargo deny check` (`deny.toml`, workspace
+  principal et `fuzz/`, en CI et dans `scripts/regression.sh`) : crates
+  retirées (yanked), dépendances directes non maintenues ou unsound, licences
+  hors liste, sources autres que crates.io et versions joker (`*`) font
+  échouer la campagne ;
 - `npm audit --audit-level=moderate` sur les deux interfaces ;
 - Clippy/tests avec toutes les features ;
 - tests adversariaux de signature, TPM, API, CSP, IPC, secrets et fail-closed ;
@@ -36,6 +41,27 @@ Mesures :
 
 Les avis `unmaintained` de `paste`, `proc-macro-error` et `unic-*` sont également
 transitifs. Ils restent surveillés par la même campagne.
+
+## Licences
+
+`deny.toml` n'admet que des licences permissives, avec une seule exception :
+`rustables` et `rustables-macros` (copie vendorisée dans `vendor/rustables`),
+sous **GPL-3.0-or-later**. Ils forment le backend Netlink de helios-firewall,
+activé par la feature `netlink` du `heliosd` de production. Le code Helios est
+publié sous MIT OR Apache-2.0 ; un binaire `heliosd` distribué avec `netlink`
+intègre du code GPL-3.0.
+
+Décision (2026-12) : rustables est conservé. `heliosd` ne tourne que sur les
+passerelles de l'exploitant et n'est pas distribué à des tiers ; la GPL-3.0
+(qui n'est pas l'AGPL) n'impose rien dans ce cas. Si `heliosd` venait à être
+livré à un tiers, il faudrait lui fournir le source complet du binaire et le
+texte de la licence, à requalifier à ce moment-là. Cette lecture ne vaut pas
+validation juridique.
+
+La GPL reste confinée à `heliosd` : `deny.toml` bannit `rustables` partout
+ailleurs que sous `helios-firewall` (et `rustables-macros` ailleurs que sous
+`rustables`). Une autre crate, Orion notamment, qui en dépendrait ferait
+échouer `cargo deny`.
 
 ## Surface réseau
 

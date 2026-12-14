@@ -1,10 +1,17 @@
 [package]
 name = "aether-fido"
-version = "1.1.2"
+version = "1.1.5"
+publish = false
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
 description = "Frontière matérielle FIDO2 et approbation de renouvellement — la seule cérémonie qui n'ouvre aucun coffre (ADR-008 §4, ROTATION-CERTIFICATS §14.1)."
+
+[features]
+# Point d'entrée de la cible `security_key` du crate `fuzz/`, hors espace de
+# travail : une clé logicielle qui joue le rôle d'un authentificateur. Aucune
+# dépendance propre.
+fuzzing = []
 
 [dependencies]
 # Les objets signés et la vérification d'assertion. Aucune feature de
@@ -32,3 +39,6 @@ windows-sys = { version = "0.59", features = [
     "Win32_Networking_WindowsWebServices",
     "Win32_System_Console",
 ] }
+
+[lints]
+workspace = true

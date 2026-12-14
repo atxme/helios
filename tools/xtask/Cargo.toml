@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-version = "2.0.3"
+version = "2.0.5"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -27,3 +27,6 @@ zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
 serde_json.workspace = true
 # Signe un bundle de test (`PublisherSigner`).
 aether = { workspace = true, features = ["publisher-signing"] }
+
+[lints]
+workspace = true

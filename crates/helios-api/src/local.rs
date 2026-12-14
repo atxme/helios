@@ -150,7 +150,14 @@ fn peer_credentials(stream: &UnixStream) -> io::Result<Credentials> {
 fn peer_groups(fd: RawFd) -> io::Result<Vec<u32>> {
     let mut groups: Vec<libc::gid_t> = vec![0; 64];
     loop {
-        let mut length = (groups.len() * size_of::<libc::gid_t>()) as libc::socklen_t;
+        let capacity = groups
+            .len()
+            .checked_mul(size_of::<libc::gid_t>())
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "peer group list is too large")
+            })?;
+        let mut length = libc::socklen_t::try_from(capacity)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         // SAFETY: `groups` is valid for `length` bytes, and the kernel writes
         // at most `length` bytes, reporting the size it needed on ERANGE.
         let result = unsafe {
@@ -162,6 +169,10 @@ fn peer_groups(fd: RawFd) -> io::Result<Vec<u32>> {
                 &mut length,
             )
         };
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "size_of::<gid_t>() is 4, a nonzero constant, so the division cannot fail"
+        )]
         let needed = length as usize / size_of::<libc::gid_t>();
         if result == 0 {
             groups.truncate(needed);
@@ -180,10 +191,14 @@ fn group_id(name: &str) -> io::Result<Option<u32>> {
         CString::new(name).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     let mut buffer: Vec<libc::c_char> = vec![0; 4096];
     loop {
-        // SAFETY: zeroed is a valid `group`; getgrnam_r fills it and points
-        // its strings into `buffer`, which outlives the read of `gr_gid`.
+        // SAFETY: an all-zero libc::group is a valid value: it is a C struct of
+        // integers and pointers, and getgrnam_r overwrites every field it reads.
         let mut group: libc::group = unsafe { std::mem::zeroed() };
         let mut found: *mut libc::group = std::ptr::null_mut();
+        // SAFETY: `name` is a NUL-terminated string alive for the call, `group` and
+        // `found` are valid out-pointers, and `buffer` is writable for
+        // `buffer.len()` bytes. getgrnam_r points the group's strings into
+        // `buffer`, which lives until the `gr_gid` read below.
         let result = unsafe {
             libc::getgrnam_r(
                 name.as_ptr(),
@@ -195,7 +210,13 @@ fn group_id(name: &str) -> io::Result<Option<u32>> {
         };
         match result {
             0 => return Ok((!found.is_null()).then_some(group.gr_gid)),
-            libc::ERANGE if buffer.len() < 1 << 20 => buffer.resize(buffer.len() * 2, 0),
+            libc::ERANGE if buffer.len() < 1 << 20 => {
+                let grown = buffer
+                    .len()
+                    .checked_mul(2)
+                    .ok_or_else(|| io::Error::from_raw_os_error(libc::ERANGE))?;
+                buffer.resize(grown, 0);
+            }
             error => return Err(io::Error::from_raw_os_error(error)),
         }
     }

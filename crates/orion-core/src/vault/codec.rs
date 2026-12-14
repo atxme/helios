@@ -24,7 +24,13 @@ pub fn put(out: &mut Vec<u8>, value: &[u8]) -> Result<(), VaultError> {
             value.len()
         )));
     }
-    out.extend_from_slice(&(value.len() as u32).to_be_bytes());
+    let length = u32::try_from(value.len()).map_err(|_| {
+        VaultError::ManifestEncoding(format!(
+            "field of {} bytes exceeds a u32 length",
+            value.len()
+        ))
+    })?;
+    out.extend_from_slice(&length.to_be_bytes());
     out.extend_from_slice(value);
     Ok(())
 }
@@ -60,19 +66,19 @@ impl<'a> Cursor<'a> {
             .at
             .checked_add(count)
             .ok_or_else(|| VaultError::ManifestEncoding("length overflow".into()))?;
-        if end > self.bytes.len() {
-            return Err(VaultError::ManifestEncoding(format!(
+        let slice = self.bytes.get(self.at..end).ok_or_else(|| {
+            VaultError::ManifestEncoding(format!(
                 "truncated: {count} bytes wanted at offset {}",
                 self.at
-            )));
-        }
-        let slice = &self.bytes[self.at..end];
+            ))
+        })?;
         self.at = end;
         Ok(slice)
     }
 
     pub fn byte(&mut self) -> Result<u8, VaultError> {
-        Ok(self.take(1)?[0])
+        let [byte] = self.array::<1>()?;
+        Ok(byte)
     }
 
     pub fn array<const N: usize>(&mut self) -> Result<[u8; N], VaultError> {
@@ -114,7 +120,8 @@ impl<'a> Cursor<'a> {
         } else {
             Err(VaultError::ManifestEncoding(format!(
                 "{} trailing bytes",
-                self.bytes.len() - self.at
+                // `at` never passes the end: `take` checks every read against it.
+                self.bytes.len().saturating_sub(self.at)
             )))
         }
     }

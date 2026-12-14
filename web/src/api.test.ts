@@ -4,6 +4,8 @@ import {
   createWebSocket,
   fetchKeyNegotiation,
   fetchStatus,
+  fetchSupervision,
+  fetchThroughput,
   fetchTrust,
   fetchUpdateStatus,
   releaseCaptivePortal,
@@ -103,6 +105,34 @@ describe('Helios REST client', () => {
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('no service', { status: 404 })))
     await expect(fetchKeyNegotiation()).resolves.toBeNull()
+  })
+
+  it('reads the supervision view, or null while the gateway does not serve it', async () => {
+    const supervision = {
+      since_start_seconds: 600,
+      trust_refusals: { window_seconds: 600, count: 0, recent: [] },
+      rotations: null,
+      astra_channel: { configured: false, address: null, last_success_unix: null, last_failure_unix: null, last_failure_class: null },
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(supervision), { status: 200 })))
+    await expect(fetchSupervision()).resolves.toEqual(supervision)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('no supervision', { status: 404 })))
+    await expect(fetchSupervision()).resolves.toBeNull()
+  })
+
+  it('reports a supervision failure other than 404 instead of hiding it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 500 })))
+    await expect(fetchSupervision()).rejects.toThrow('HTTP 500')
+  })
+
+  it('reads the throughput history, or null while the gateway does not serve it', async () => {
+    const throughput = { interval_seconds: 60, iface: 'wg0', points: [], rx_bytes_total: 0, tx_bytes_total: 0 }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(throughput), { status: 200 })))
+    await expect(fetchThroughput()).resolves.toEqual(throughput)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('no history', { status: 404 })))
+    await expect(fetchThroughput()).resolves.toBeNull()
   })
 
   it('reads the update channel and sequence', async () => {

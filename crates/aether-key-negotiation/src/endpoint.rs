@@ -47,6 +47,10 @@ pub(crate) fn pinned_transport() -> quinn::TransportConfig {
     // died two to three minutes in for no reason either end announced. v5
     // closes the connection after the commit and reads liveness from the data
     // plane; this timeout only bounds a transaction.
+    #[expect(
+        clippy::expect_used,
+        reason = "TRANSACTION_IDLE_TIMEOUT is the 50 s constant, far below QUIC's 2^62 ms varint bound"
+    )]
     transport.max_idle_timeout(Some(
         TRANSACTION_IDLE_TIMEOUT
             .try_into()
@@ -70,8 +74,15 @@ pub(crate) fn pinned_transport() -> quinn::TransportConfig {
 /// legitimately has in flight, and neither ever keeps more than one complete
 /// unprocessed frame per direction. Far below quinn's default, which is sized
 /// for bulk transfer rather than for a two-round-trip exchange.
-const RECEIVE_WINDOW: u32 =
-    3 * (4 + aether::key_negotiation::MAX_KEY_NEGOTIATION_MESSAGE_BYTES as u32);
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "MAX_KEY_NEGOTIATION_MESSAGE_BYTES is 64 KiB, far below u32::MAX"
+)]
+const RECEIVE_WINDOW: u32 = {
+    let frame = aether::key_negotiation::MAX_KEY_NEGOTIATION_MESSAGE_BYTES;
+    assert!(frame <= u32::MAX as usize / 4 - 4);
+    3 * (4 + frame as u32)
+};
 
 /// Datagram size every QUIC path must carry (RFC 9000 §14).
 ///
@@ -79,7 +90,14 @@ const RECEIVE_WINDOW: u32 =
 /// header a datagram is 1 248 bytes on the wire, under the 1 280 every IPv6
 /// link must carry (RFC 8200 §5) — so the dual-stack listener needs no second
 /// value.
-const SAFE_UDP_PAYLOAD: u16 = 1200;
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "QUIC_MIN_UDP_PAYLOAD is the 1200-byte constant, which fits u16"
+)]
+const SAFE_UDP_PAYLOAD: u16 = {
+    assert!(aether::mtu::QUIC_MIN_UDP_PAYLOAD <= u16::MAX as u32);
+    aether::mtu::QUIC_MIN_UDP_PAYLOAD as u16
+};
 
 /// IPv6 header (40) + UDP header (8) + the pinned payload, against the IPv6
 /// minimum link MTU: checked at compile time so the value cannot drift past it.

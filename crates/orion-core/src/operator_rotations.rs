@@ -413,7 +413,7 @@ async fn read<T: DeserializeOwned>(gateway: &str, path: &str, max_bytes: usize) 
     loop {
         match response.chunk().await {
             Ok(Some(chunk)) => {
-                if body.len() + chunk.len() > max_bytes {
+                if body.len().saturating_add(chunk.len()) > max_bytes {
                     return Reach::Unreachable;
                 }
                 body.extend_from_slice(&chunk);

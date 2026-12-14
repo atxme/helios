@@ -7,6 +7,7 @@ mod identity;
 mod interop;
 mod reclaimer;
 mod renewal;
+mod sequences;
 mod server_startup;
 mod transaction;
 mod transaction_cancellation;

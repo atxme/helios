@@ -36,7 +36,7 @@ impl NetworkConfig {
         }
         for (index, service) in self.local_services.iter().enumerate() {
             self.validate_local_service(service)?;
-            for earlier in &self.local_services[..index] {
+            for earlier in self.local_services.iter().take(index) {
                 if earlier.name == service.name {
                     return Err(refuse(format!("name {} is declared twice", service.name)));
                 }
@@ -155,7 +155,10 @@ fn valid_name(name: &str) -> bool {
 
 fn valid_iface(iface: &str) -> bool {
     (1..=MAX_IFACE_LEN).contains(&iface.len())
-        && iface.as_bytes()[0].is_ascii_alphanumeric()
+        && iface
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
         && iface
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))

@@ -59,6 +59,24 @@
 //! every sealing through [`aether::random`]. HESC v2 binds its whole header
 //! (counter and gateway public key) as AAD: a modified header makes the escrow
 //! undecipherable. HESC v1 is only opened, for secrets with no escrow context.
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use aws_lc_rs::hkdf;
@@ -184,7 +202,7 @@ fn seal_frame(
         EscrowError::Rng(format!("approved DRBG unavailable for nonce: {error}"))
     })?;
 
-    let mut header = Vec::with_capacity(prefix.len() + KEY_LEN + NONCE_LEN);
+    let mut header = Vec::with_capacity(prefix.len().saturating_add(KEY_LEN + NONCE_LEN));
     header.extend_from_slice(prefix);
     header.extend_from_slice(ephemeral_public.as_bytes());
     header.extend_from_slice(&nonce_bytes);
@@ -195,7 +213,9 @@ fn seal_frame(
         AAD_V1.to_vec()
     };
 
-    let mut in_out = Zeroizing::new(Vec::with_capacity(plaintext.len() + AES_256_GCM.tag_len()));
+    let mut in_out = Zeroizing::new(Vec::with_capacity(
+        plaintext.len().saturating_add(AES_256_GCM.tag_len()),
+    ));
     in_out.extend_from_slice(plaintext);
     key.seal_in_place_append_tag(
         Nonce::assume_unique_for_key(nonce_bytes),
@@ -204,7 +224,7 @@ fn seal_frame(
     )
     .map_err(|_| EscrowError::Encryption)?;
 
-    let mut blob = Vec::with_capacity(header.len() + in_out.len());
+    let mut blob = Vec::with_capacity(header.len().saturating_add(in_out.len()));
     blob.extend_from_slice(&header);
     blob.extend_from_slice(&in_out);
     Ok(blob)
@@ -215,16 +235,16 @@ fn seal_frame(
 /// The gateway never possesses this private key. The returned plaintext is
 /// zeroizing so recovered key material is cleared when the value is dropped.
 pub fn open_as_operator(operator_private_key: &[u8], blob: &[u8]) -> Result<OpenedEscrow> {
-    if blob.len() < 5 {
-        return Err(EscrowError::Format("truncated blob".into()));
-    }
-    if &blob[..4] != MAGIC {
+    let (Some(magic), Some(&version)) = (blob.get(..4), blob.get(4)) else {
+        return Err(truncated());
+    };
+    if magic != MAGIC.as_slice() {
         return Err(EscrowError::Format("invalid magic".into()));
     }
-    match blob[4] {
+    match version {
         VERSION_V1 => {
             if blob.len() < HEADER_LEN_V1 {
-                return Err(EscrowError::Format("truncated blob".into()));
+                return Err(truncated());
             }
             let plaintext = open_frame(
                 operator_private_key,
@@ -240,25 +260,27 @@ pub fn open_as_operator(operator_private_key: &[u8], blob: &[u8]) -> Result<Open
         }
         VERSION_V2 => {
             if blob.len() < HEADER_LEN_V2 {
-                return Err(EscrowError::Format("truncated blob".into()));
+                return Err(truncated());
             }
-            let counter = match blob[5] {
+            let counter_flag = field(blob, 5, 1)?.first().copied().ok_or_else(truncated)?;
+            let counter = match counter_flag {
                 0 => None,
                 1 => {
-                    Some(u64::from_be_bytes(blob[6..14].try_into().map_err(
+                    Some(u64::from_be_bytes(field(blob, 6, 8)?.try_into().map_err(
                         |_| EscrowError::Format("invalid counter".into()),
                     )?))
                 }
                 flag => return Err(EscrowError::Format(format!("invalid counter flag {flag}"))),
             };
-            let mut gateway_public_key = [0u8; KEY_LEN];
-            gateway_public_key.copy_from_slice(&blob[14..14 + KEY_LEN]);
+            let gateway_public_key: [u8; KEY_LEN] = field(blob, 14, KEY_LEN)?
+                .try_into()
+                .map_err(|_| truncated())?;
             let metadata = EscrowMetadata {
                 counter,
                 gateway_public_key,
             };
 
-            let aad = [AAD_V2, &blob[..HEADER_LEN_V2]].concat();
+            let aad = [AAD_V2, field(blob, 0, HEADER_LEN_V2)?].concat();
             let plaintext =
                 open_frame(operator_private_key, blob, HEADER_LEN_V2, KDF_INFO_V2, aad)?;
             Ok(OpenedEscrow {
@@ -284,31 +306,47 @@ fn open_frame(
     let secret = x25519_dalek::StaticSecret::from(to_array(operator_private_key)?);
     let recipient_public = x25519_dalek::PublicKey::from(&secret);
 
-    let ephemeral_start = header_len - NONCE_LEN - KEY_LEN;
-    let mut ephemeral = [0u8; KEY_LEN];
-    ephemeral.copy_from_slice(&blob[ephemeral_start..ephemeral_start + KEY_LEN]);
-    let ephemeral_public = x25519_dalek::PublicKey::from(ephemeral);
-
-    let mut nonce_bytes = [0u8; NONCE_LEN];
-    nonce_bytes.copy_from_slice(&blob[header_len - NONCE_LEN..header_len]);
+    // The header ends with the nonce, preceded by the ephemeral public key.
+    let header = blob.get(..header_len).ok_or_else(truncated)?;
+    let (before_nonce, nonce) = header
+        .split_last_chunk::<NONCE_LEN>()
+        .ok_or_else(truncated)?;
+    let (_, ephemeral) = before_nonce
+        .split_last_chunk::<KEY_LEN>()
+        .ok_or_else(truncated)?;
+    let ephemeral_public = x25519_dalek::PublicKey::from(*ephemeral);
 
     let shared = secret.diffie_hellman(&ephemeral_public);
     let key = derive_key(
         shared.as_bytes(),
-        &ephemeral,
+        ephemeral,
         recipient_public.as_bytes(),
         kdf_info,
     )?;
 
-    let mut in_out = Zeroizing::new(blob[header_len..].to_vec());
+    let mut in_out = Zeroizing::new(blob.get(header_len..).ok_or_else(truncated)?.to_vec());
     let plaintext = key
         .open_in_place(
-            Nonce::assume_unique_for_key(nonce_bytes),
+            Nonce::assume_unique_for_key(*nonce),
             Aad::from(aad.as_slice()),
             &mut in_out,
         )
         .map_err(|_| EscrowError::Undecipherable)?;
     Ok(Zeroizing::new(plaintext.to_vec()))
+}
+
+/// The error for a blob shorter than the header it declares.
+fn truncated() -> EscrowError {
+    EscrowError::Format("truncated blob".into())
+}
+
+/// `blob[start..start + len]`, or a truncation error. Callers have already
+/// checked that the blob holds a whole header, so this only guards indexing.
+fn field(blob: &[u8], start: usize, len: usize) -> Result<&[u8]> {
+    start
+        .checked_add(len)
+        .and_then(|end| blob.get(start..end))
+        .ok_or_else(truncated)
 }
 
 fn derive_key(
@@ -373,6 +411,23 @@ mod tests {
             open_as_operator(other_private.as_slice(), &blob),
             Err(EscrowError::Undecipherable)
         ));
+    }
+
+    #[test]
+    fn every_truncation_of_a_v2_escrow_is_refused() {
+        let (private, public) = generate_operator_keypair().unwrap();
+        let metadata = EscrowMetadata {
+            counter: Some(7),
+            gateway_public_key: [9; KEY_LEN],
+        };
+        let blob = seal_to_operator(&public, b"secret", &metadata).unwrap();
+        for length in 0..blob.len() {
+            assert!(
+                open_as_operator(private.as_slice(), &blob[..length]).is_err(),
+                "accepted a {length}-byte prefix of a {}-byte escrow",
+                blob.len()
+            );
+        }
     }
 
     #[test]

@@ -437,7 +437,13 @@ impl Origin {
 pub(crate) struct SignerRequestAnswer {
     pub(crate) signer_request: Box<AstraSignerRequest>,
     pub(crate) campaign: Box<AstraRotationCampaign>,
-    #[allow(dead_code)]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the answer is decoded whole so that a missing registry is refused; only the tests read it"
+        )
+    )]
     pub(crate) credential_registry: Box<aether::certificates::approval::CredentialRegistry>,
     pub(crate) webauthn_rp_id: String,
     pub(crate) webauthn_origin: String,

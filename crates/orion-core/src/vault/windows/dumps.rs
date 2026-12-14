@@ -91,10 +91,14 @@ mod imp {
         if region.is_empty() {
             return Exclusion::Registered;
         }
-        // SAFETY: the pointer and length describe a live allocation owned by
+        // A region the API cannot size is refused like any other refusal.
+        let Ok(size) = u32::try_from(region.len()) else {
+            tracing::warn!("exclusion WER refusée — un vidage pourrait emporter un secret");
+            return Exclusion::Refused;
+        };
+        // SAFETY: the pointer and `size` describe a live allocation owned by
         // the caller, who is required to keep it alive until `release`.
-        let status =
-            unsafe { WerRegisterExcludedMemoryBlock(region.as_ptr().cast(), region.len() as u32) };
+        let status = unsafe { WerRegisterExcludedMemoryBlock(region.as_ptr().cast(), size) };
         // The API returns an `HRESULT`: success is `S_OK`, and a negative
         // value is the failure. Testing `!= 0` would reject `S_FALSE`.
         if status >= 0 {

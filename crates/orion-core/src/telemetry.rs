@@ -5,9 +5,12 @@
 //! started by the shell on the transition to `Up`, and cancelled as soon as
 //! disconnection occurs.
 //!
-//! For the scaffold, we query `GET /api/status` (proof of reachability) and
-//! report reachable/unreachable transitions. The rich telemetry stream
-//! (WebSocket `/ws` → rates/SA) is a later refinement.
+//! The probe asks `GET /api/speedtest/ping`, an empty `204` behind the same
+//! peer authentication as the rest of the tunnel API, and reports only
+//! reachable/unreachable transitions. It used to fetch `/api/status`, which
+//! the gateway builds from every declared peer, observation and PSK slot,
+//! only to read the status line and drop the body. Reachability of the API
+//! is not tunnel liveness: that stays proven by WireGuard handshakes.
 
 use std::time::{Duration, Instant};
 
@@ -34,7 +37,11 @@ pub(crate) fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
     parts.join(" ← ")
 }
 
-/// Telemetry loop: polls `heliosd_url/api/status` until cancelled via
+/// Path of the reachability probe. Served by every gateway that has the HTTP
+/// speedtest, hence by those this Orion can talk to.
+const PROBE_PATH: &str = "/api/speedtest/ping";
+
+/// Telemetry loop: polls `heliosd_url` + [`PROBE_PATH`] until cancelled via
 /// `cancel`. Only emits a log on a **change** of reachability (anti-noise).
 ///
 /// `heliosd_url` must be the internal URL reachable behind the tunnel
@@ -74,7 +81,7 @@ async fn run_with_timing(
             return;
         }
     };
-    let status_url = format!("{}/api/status", heliosd_url.trim_end_matches('/'));
+    let status_url = format!("{}{PROBE_PATH}", heliosd_url.trim_end_matches('/'));
     let mut last_reachable: Option<bool> = None;
 
     loop {
@@ -185,7 +192,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reports_only_reachability_transitions_and_uses_the_status_path() {
+    async fn reports_only_reachability_transitions_and_uses_the_probe_path() {
         let (stop, mut cancel) = watch::channel(false);
         let paths = Arc::new(Mutex::new(Vec::new()));
         let (url, server) = status_server(vec![503, 204, 204], stop, Arc::clone(&paths)).await;
@@ -227,7 +234,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .iter()
-                .all(|line| line.starts_with("GET /api/status ")),
+                .all(|line| line.starts_with("GET /api/speedtest/ping ")),
             "trailing slashes must not produce a double slash"
         );
     }

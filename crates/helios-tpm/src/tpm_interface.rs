@@ -94,17 +94,26 @@ pub(crate) enum CounterCell {
     Unreadable(String),
 }
 
+/// Locks simulated state. Only a thread that panicked while holding the lock
+/// poisons it; propagating that panic is the intended behaviour, as in
+/// `helios-wireguard`'s dry-run backend.
+#[cfg(any(not(feature = "tpm"), test))]
+#[expect(
+    clippy::expect_used,
+    reason = "a poisoned lock means another thread panicked mid-update; propagating that panic is the intended behaviour"
+)]
+fn locked<T>(slot: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    slot.lock().expect("simulated TPM state lock poisoned")
+}
+
 #[cfg(any(not(feature = "tpm"), test))]
 impl CounterState {
     fn get(&self) -> CounterCell {
-        self.0
-            .lock()
-            .expect("simulated counter state poisoned")
-            .clone()
+        locked(&self.0).clone()
     }
 
     fn set(&self, cell: CounterCell) {
-        *self.0.lock().expect("simulated counter state poisoned") = cell;
+        *locked(&self.0) = cell;
     }
 }
 
@@ -127,14 +136,11 @@ pub(crate) struct NvState {
 #[cfg(any(not(feature = "tpm"), test))]
 impl NvState {
     fn get(&self) -> Option<Vec<u8>> {
-        self.window
-            .lock()
-            .expect("simulated NV state poisoned")
-            .clone()
+        locked(&self.window).clone()
     }
 
     fn set(&self, value: Option<Vec<u8>>) {
-        let mut state = self.window.lock().expect("simulated NV state poisoned");
+        let mut state = locked(&self.window);
         if let Some(previous) = state.as_mut() {
             zeroize::Zeroize::zeroize(previous);
         }
@@ -252,18 +258,29 @@ impl TpmSealer for DryRunTpm {
         if bytes.len() != 64 {
             return Err(crate::TpmError::UnsealPolicyFail);
         }
-        let bound = &bytes[..32];
+        let (bound, key_bytes) = bytes
+            .split_at_checked(32)
+            .ok_or(crate::TpmError::UnsealPolicyFail)?;
         if bound != self.pcr_digest {
             // Current PCRs differ from those at sealing time -> the TPM would refuse.
             return Err(crate::TpmError::UnsealPolicyFail);
         }
-        let mut key = [0u8; 32];
-        key.copy_from_slice(&bytes[32..]);
+        let key: [u8; 32] = key_bytes
+            .try_into()
+            .map_err(|_| crate::TpmError::UnsealPolicyFail)?;
         Ok(SecretKey::from_bytes(key))
     }
 
     fn arm_update_window(&mut self, payload: &[u8]) -> Result<()> {
-        let mut data = Vec::with_capacity(32 + payload.len());
+        let capacity = payload
+            .len()
+            .checked_add(self.window_digest.len())
+            .ok_or_else(|| {
+                crate::TpmError::Serde(
+                    "update window payload too large for the simulated NV index".into(),
+                )
+            })?;
+        let mut data = Vec::with_capacity(capacity);
         data.extend_from_slice(&self.window_digest);
         data.extend_from_slice(payload);
         self.nv.set(Some(data));
@@ -275,13 +292,16 @@ impl TpmSealer for DryRunTpm {
             .nv
             .get()
             .ok_or(crate::TpmError::UpdateWindowUnavailable)?;
-        if bytes.len() < 32 || bytes[..32] != self.window_digest {
+        let (window, payload) = bytes
+            .split_first_chunk::<32>()
+            .ok_or(crate::TpmError::UnsealPolicyFail)?;
+        if *window != self.window_digest {
             return Err(crate::TpmError::UnsealPolicyFail);
         }
-        if !crate::update_window::is_armed_payload(&bytes[32..]) {
+        if !crate::update_window::is_armed_payload(payload) {
             return Err(crate::TpmError::UnsealPolicyFail);
         }
-        Ok(Zeroizing::new(bytes[32..].to_vec()))
+        Ok(Zeroizing::new(payload.to_vec()))
     }
 
     fn revoke_update_window(&mut self) -> Result<()> {
@@ -291,7 +311,9 @@ impl TpmSealer for DryRunTpm {
 
     fn update_window_armed(&mut self) -> Result<bool> {
         Ok(self.nv.get().is_some_and(|bytes| {
-            bytes.len() >= 36 && crate::update_window::is_armed_prefix(&bytes[32..36])
+            bytes
+                .get(32..36)
+                .is_some_and(crate::update_window::is_armed_prefix)
         }))
     }
 

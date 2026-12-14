@@ -36,21 +36,39 @@ pub(super) fn suggestions(tree: &Command, line: &str, pos: usize) -> Suggestions
             active: false,
         };
     };
-    let start = before.rfind(char::is_whitespace).map_or(0, |i| i + 1);
-    let prefix = &before[start..];
+    // The word starts after the last whitespace character, whatever its width:
+    // a multi-byte whitespace (e.g. U+00A0) must not leave the offset inside it.
+    let start = before
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i.saturating_add(c.len_utf8()));
+    // `start` sits after a whitespace character, so it is a char boundary.
+    let Some((parents_text, prefix)) = before.split_at_checked(start) else {
+        return Suggestions {
+            start: 0,
+            prefix: String::new(),
+            entries: Vec::new(),
+            active: false,
+        };
+    };
     let slash = start == 0 && prefix.starts_with('/');
-    let prefix = if slash { &prefix[1..] } else { prefix };
+    let prefix = if slash {
+        prefix.strip_prefix('/').unwrap_or(prefix)
+    } else {
+        prefix
+    };
     let mut result = Suggestions {
         start,
         prefix: prefix.to_owned(),
         entries: Vec::new(),
         active: false,
     };
-    let Some(parents) = shlex::split(&before[..start]) else {
+    let Some(parents) = shlex::split(parents_text) else {
         return result;
     };
     let mut command = tree;
-    let mut option_values = 0;
+    let mut option_values: usize = 0;
     let mut positional = false;
     for (index, word) in parents.iter().enumerate() {
         let word = if index == 0 {
@@ -59,8 +77,10 @@ pub(super) fn suggestions(tree: &Command, line: &str, pos: usize) -> Suggestions
             word
         };
         if option_values > 0 {
-            option_values -= 1;
-            continue;
+            if let Some(remaining) = option_values.checked_sub(1) {
+                option_values = remaining;
+                continue;
+            }
         }
         if let Some(flag) = word.strip_prefix("--") {
             let (name, value) = flag
@@ -190,10 +210,17 @@ impl MenuKeys {
         let selected = self.selection.index(count);
         match key {
             KeyCode::Up | KeyCode::Down | KeyCode::BackTab => {
+                // `selected < count` (see `index`), so one step forward wraps to 0
+                // at the end; one step back wraps to the last entry at the top.
                 let next = if key == KeyCode::Down {
-                    (selected + 1) % count
+                    let after = selected.saturating_add(1);
+                    if after < count {
+                        after
+                    } else {
+                        0
+                    }
                 } else {
-                    (selected + count - 1) % count
+                    selected.checked_sub(1).unwrap_or(count.saturating_sub(1))
                 };
                 self.selection.index.store(next, Ordering::Relaxed);
                 Some(Cmd::Repaint)
@@ -209,7 +236,17 @@ impl MenuKeys {
                 {
                     return None;
                 }
-                let suffix = &matches.entries[selected].replacement[pos - matches.start..];
+                // Every suggestion's replacement begins with the text typed since
+                // `matches.start`: the name was filtered by that prefix, and a
+                // leading "/" is added back for slash commands. So this offset is
+                // inside the replacement and on a character boundary.
+                // Should the offset ever fall outside the replacement, the key is
+                // left to the default handler rather than editing the line.
+                let suffix = matches
+                    .entries
+                    .get(selected)?
+                    .replacement
+                    .get(pos.checked_sub(matches.start)?..)?;
                 Some(Cmd::Insert(1, suffix.to_owned()))
             }
             _ => None,
@@ -298,6 +335,16 @@ mod tests {
             Some(Cmd::Insert(1, "st ".into()))
         );
         assert_eq!(keys.action(KeyCode::Enter, "/no-such-command", 16), None);
+    }
+
+    #[test]
+    fn a_multi_byte_whitespace_before_the_word_does_not_split_a_character() {
+        let keys = keys();
+        // U+00A0 is two bytes: the word starts after both of them.
+        let line = "/peer\u{a0}li";
+        let found = suggestions(&keys.tree, line, line.len());
+        assert_eq!(found.start, 7);
+        assert_eq!(found.prefix, "li");
     }
 
     #[test]

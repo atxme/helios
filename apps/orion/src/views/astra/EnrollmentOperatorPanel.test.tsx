@@ -159,7 +159,7 @@ describe('EnrollmentOperatorPanel', () => {
     render(<EnrollmentOperatorPanel onCeremony={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }))
     expect(
-      await screen.findByText('Sans tunnel : le fichier de heliosd export-enrolment.'),
+      await screen.findByLabelText('Sans tunnel : le fichier de heliosd export-enrolment.'),
     ).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Adresse publique de la gateway'), {
       target: { value: '198.51.100.7:51820' },
@@ -276,7 +276,7 @@ describe('EnrollmentOperatorPanel', () => {
     render(<EnrollmentOperatorPanel onCeremony={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }))
     expect(
-      await screen.findByText('Ignoré tunnel monté : la gateway connectée fait foi.'),
+      await screen.findByLabelText('Ignoré tunnel monté : la gateway connectée fait foi.'),
     ).toBeTruthy()
     expect(screen.queryByText(/Sans tunnel/)).toBeNull()
   })

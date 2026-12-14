@@ -157,8 +157,8 @@ fn is_repetitive(value: &str) -> bool {
     for period in 1..=characters.len() / 3 {
         if characters.len().is_multiple_of(period)
             && characters
-                .chunks(period)
-                .all(|chunk| chunk == &characters[..period])
+                .get(..period)
+                .is_some_and(|block| characters.chunks(period).all(|chunk| chunk == block))
         {
             return true;
         }

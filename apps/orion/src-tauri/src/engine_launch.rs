@@ -307,12 +307,20 @@ fn launch(parameters: &str) -> Result<EngineProcess, String> {
     // UTF-16 never has more units than UTF-8 has bytes: the buffer is sized
     // once, so growing it never leaves a copy of the parameters behind.
     let mut arguments: Zeroizing<Vec<u16>> =
-        Zeroizing::new(Vec::with_capacity(parameters.len() + 1));
+        Zeroizing::new(Vec::with_capacity(parameters.len().saturating_add(1)));
     arguments.extend(parameters.encode_utf16());
     arguments.push(0);
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const INFO_SIZE: u32 = {
+        assert!(std::mem::size_of::<SHELLEXECUTEINFOW>() <= u32::MAX as usize);
+        std::mem::size_of::<SHELLEXECUTEINFOW>() as u32
+    };
     let mut info = SHELLEXECUTEINFOW {
-        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        cbSize: INFO_SIZE,
         fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
         lpVerb: verb.as_ptr(),
         lpFile: file.as_ptr(),
@@ -325,7 +333,7 @@ fn launch(parameters: &str) -> Result<EngineProcess, String> {
     let started = unsafe { ShellExecuteExW(&mut info) };
     if started == 0 {
         // SAFETY: GetLastError reads the thread's last error, with no pointer.
-        return Err(launch_failure(unsafe { GetLastError() } as i32));
+        return Err(launch_failure(unsafe { GetLastError() }.cast_signed()));
     }
     if info.hProcess.is_null() {
         return Err(launch_failure(0));
@@ -337,7 +345,7 @@ fn launch(parameters: &str) -> Result<EngineProcess, String> {
     let pid = unsafe { GetProcessId(handle.as_raw_handle()) };
     if pid == 0 {
         // SAFETY: GetLastError reads the thread's last error, with no pointer.
-        return Err(launch_failure(unsafe { GetLastError() } as i32));
+        return Err(launch_failure(unsafe { GetLastError() }.cast_signed()));
     }
     Ok(EngineProcess { handle, pid })
 }

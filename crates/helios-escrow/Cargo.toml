@@ -1,6 +1,7 @@
 [package]
 name = "helios-escrow"
-version = "2.0.0"
+version = "2.0.2"
+publish = false
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -18,3 +19,6 @@ serde.workspace = true
 [dev-dependencies]
 # Signature de test avec les graines de développement (voir `recovery`).
 aether = { workspace = true, features = ["publisher-signing"] }
+
+[lints]
+workspace = true

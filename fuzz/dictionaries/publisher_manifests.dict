@@ -1,0 +1,7 @@
+format="\"format\""
+version="\"version\""
+channel="\"channel\""
+target="\"target\""
+sha256="\"sha256\""
+signature="\"signature\""
+files="\"files\""

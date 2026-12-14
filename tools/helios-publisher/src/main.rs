@@ -1,3 +1,22 @@
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
+
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -283,7 +302,10 @@ fn main() -> Result<()> {
 /// before signing: signing a bundle whose executable does not match its
 /// target would produce an authentic yet uninstallable artifact, discovered
 /// only on the gateway.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each release input is its own named argument: a bundling struct would only move the same list into one literal per call site"
+)]
 fn sign_bundle(
     dir: &Path,
     key_epoch: u32,
@@ -399,7 +421,10 @@ fn sign_request<P: ArtifactPayload + Serialize>(
     Ok(signed)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each release input is its own named argument: a bundling struct would only move the same list into one literal per call site"
+)]
 fn sign_binary_release(
     key_epoch: u32,
     release_sequence: u64,

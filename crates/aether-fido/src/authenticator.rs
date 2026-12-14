@@ -360,7 +360,7 @@ fn path_of(device: &ctap_hid_fido2::HidInfo) -> Option<String> {
 /// credential's own `CredRandom`.
 fn prf_salt(salt: &[u8; SALT_LEN]) -> [u8; SALT_LEN] {
     use aws_lc_rs::digest;
-    let mut input = Vec::with_capacity(PRF_PREFIX.len() + salt.len());
+    let mut input = Vec::with_capacity(PRF_PREFIX.len().saturating_add(salt.len()));
     input.extend_from_slice(PRF_PREFIX);
     input.extend_from_slice(salt);
     let digest = digest::digest(&digest::SHA256, &input);
@@ -377,6 +377,9 @@ const PRF_PREFIX: &[u8] = b"WebAuthn PRF\x00";
 /// `rpIdHash(32) || flags(1) || signCount(4)`, then — when the AT flag is set
 /// — `aaguid(16) || credentialIdLength(2) || credentialId || COSEKey`.
 const ATTESTED_CREDENTIAL_OFFSET: usize = 32 + 1 + 4;
+
+/// Offset of the flags byte, right after the RP ID hash.
+const FLAGS_OFFSET: usize = 32;
 
 /// The AT flag: authenticator data carries attested credential data.
 const FLAG_ATTESTED_CREDENTIAL_DATA: u8 = 0x40;
@@ -400,51 +403,55 @@ pub(crate) struct AttestedCredential {
 /// credential identifier is checked against the vault's own ceiling and the
 /// COSE key against WebAuthn's, before either is copied.
 pub(crate) fn attested_credential(authenticator_data: &[u8]) -> Result<AttestedCredential> {
-    let mut cursor = ATTESTED_CREDENTIAL_OFFSET;
-    if authenticator_data.len() <= cursor {
+    // The flags byte sits before the offset, so one lookup covers both checks:
+    // the data is too short for either to exist.
+    let (Some(&flags), Some(rest)) = (
+        authenticator_data.get(FLAGS_OFFSET),
+        authenticator_data
+            .get(ATTESTED_CREDENTIAL_OFFSET..)
+            .filter(|rest| !rest.is_empty()),
+    ) else {
         return Err(AuthenticatorError::NoAttestedCredential(
             "données d'authentificateur trop courtes",
         ));
-    }
-    if authenticator_data[32] & FLAG_ATTESTED_CREDENTIAL_DATA == 0 {
+    };
+    if flags & FLAG_ATTESTED_CREDENTIAL_DATA == 0 {
         return Err(AuthenticatorError::NoAttestedCredential(
             "drapeau AT absent",
         ));
     }
 
-    let aaguid: [u8; 16] = authenticator_data
-        .get(cursor..cursor + 16)
-        .and_then(|slice| slice.try_into().ok())
+    let (aaguid, rest) = rest
+        .split_first_chunk::<16>()
         .ok_or(AuthenticatorError::NoAttestedCredential("AAGUID tronqué"))?;
-    cursor += 16;
-
-    let length = authenticator_data
-        .get(cursor..cursor + 2)
-        .and_then(|slice| <[u8; 2]>::try_from(slice).ok())
-        .map(u16::from_be_bytes)
-        .ok_or(AuthenticatorError::NoAttestedCredential(
-            "longueur de credential tronquée",
-        ))? as usize;
-    cursor += 2;
+    let (length_bytes, rest) =
+        rest.split_first_chunk::<2>()
+            .ok_or(AuthenticatorError::NoAttestedCredential(
+                "longueur de credential tronquée",
+            ))?;
+    let length = usize::from(u16::from_be_bytes(*length_bytes));
     if length == 0 || length > MAX_CREDENTIAL_ID_BYTES {
         return Err(AuthenticatorError::NoAttestedCredential(
             "identifiant de credential hors bornes",
         ));
     }
-    let credential_id = authenticator_data
-        .get(cursor..cursor + length)
-        .ok_or(AuthenticatorError::NoAttestedCredential(
-            "identifiant de credential tronqué",
-        ))?
-        .to_vec();
-    cursor += length;
+    let (credential_id, remainder) =
+        rest.split_at_checked(length)
+            .ok_or(AuthenticatorError::NoAttestedCredential(
+                "identifiant de credential tronqué",
+            ))?;
 
-    let remainder = &authenticator_data[cursor..];
     let key_length = cose_key_length(remainder)?;
+    let (credential_public_key, _) =
+        remainder
+            .split_at_checked(key_length)
+            .ok_or(AuthenticatorError::NoAttestedCredential(
+                "clé publique COSE illisible",
+            ))?;
     Ok(AttestedCredential {
-        aaguid,
-        credential_id,
-        credential_public_key: remainder[..key_length].to_vec(),
+        aaguid: *aaguid,
+        credential_id: credential_id.to_vec(),
+        credential_public_key: credential_public_key.to_vec(),
     })
 }
 
@@ -463,35 +470,33 @@ fn cose_key_length(bytes: &[u8]) -> Result<usize> {
 
     /// Reads one CBOR head, returning `(major type, argument, bytes read)`.
     fn head(bytes: &[u8], offset: usize) -> Result<(u8, u64, usize)> {
-        let initial = *bytes.get(offset).ok_or_else(refuse)?;
+        let (&initial, after) = bytes
+            .get(offset..)
+            .and_then(<[u8]>::split_first)
+            .ok_or_else(refuse)?;
         let major = initial >> 5;
         let extra = initial & 0x1f;
-        let (argument, width) = match extra {
-            value @ 0..=23 => (u64::from(value), 0usize),
-            24 => (u64::from(*bytes.get(offset + 1).ok_or_else(refuse)?), 1),
+        // The argument and the bytes this head occupies, initial byte included.
+        let (argument, consumed) = match extra {
+            value @ 0..=23 => (u64::from(value), 1),
+            24 => (u64::from(*after.first().ok_or_else(refuse)?), 2),
             25 => (
                 u64::from(u16::from_be_bytes(
-                    bytes
-                        .get(offset + 1..offset + 3)
-                        .and_then(|slice| <[u8; 2]>::try_from(slice).ok())
-                        .ok_or_else(refuse)?,
+                    *after.first_chunk::<2>().ok_or_else(refuse)?,
                 )),
-                2,
+                3,
             ),
             26 => (
                 u64::from(u32::from_be_bytes(
-                    bytes
-                        .get(offset + 1..offset + 5)
-                        .and_then(|slice| <[u8; 4]>::try_from(slice).ok())
-                        .ok_or_else(refuse)?,
+                    *after.first_chunk::<4>().ok_or_else(refuse)?,
                 )),
-                4,
+                5,
             ),
             // 64-bit arguments and the indefinite-length marker have no place
             // in a COSE key of the two shapes a FIDO2 credential registers.
             _ => return Err(refuse()),
         };
-        Ok((major, argument, 1 + width))
+        Ok((major, argument, consumed))
     }
 
     let (major, entries, mut offset) = head(bytes, 0)?;
@@ -501,7 +506,7 @@ fn cose_key_length(bytes: &[u8]) -> Result<usize> {
     for _ in 0..entries {
         for position in 0..2 {
             let (major, argument, width) = head(bytes, offset)?;
-            offset += width;
+            offset = offset.checked_add(width).ok_or_else(refuse)?;
             match major {
                 // Unsigned and negative integers: the labels, the key type,
                 // the algorithm and the curve.
@@ -846,14 +851,14 @@ mod ctap {
             // allow-list held exactly one entry: there is nothing to
             // disambiguate. Falling back to that single entry is not a guess.
             let credential_id = if assertion.credential_id.is_empty() {
-                if credentials.len() != 1 {
-                    return Err(AuthenticatorError::Device(
+                match credentials {
+                    [only] => only.clone(),
+                    _ => return Err(AuthenticatorError::Device(
                         "la clé n'a pas nommé le credential utilisé alors que plusieurs étaient \
-                         proposés"
+                             proposés"
                             .into(),
-                    ));
+                    )),
                 }
-                credentials[0].clone()
             } else {
                 assertion.credential_id.clone()
             };
@@ -919,14 +924,14 @@ mod ctap {
             // allow-list held exactly one entry, and falling back to it then is
             // not a guess.
             let credential_id = if assertion.credential_id.is_empty() {
-                if credentials.len() != 1 {
-                    return Err(AuthenticatorError::Device(
+                match credentials {
+                    [only] => only.clone(),
+                    _ => return Err(AuthenticatorError::Device(
                         "la clé n'a pas nommé le credential utilisé alors que plusieurs étaient \
-                         proposés"
+                             proposés"
                             .into(),
-                    ));
+                    )),
                 }
-                credentials[0].clone()
             } else {
                 assertion.credential_id.clone()
             };
@@ -983,14 +988,14 @@ mod ctap {
 
             // Same rule as `derive` and `approve`.
             let credential_id = if assertion.credential_id.is_empty() {
-                if credentials.len() != 1 {
-                    return Err(AuthenticatorError::Device(
+                match credentials {
+                    [only] => only.clone(),
+                    _ => return Err(AuthenticatorError::Device(
                         "la clé n'a pas nommé le credential utilisé alors que plusieurs étaient \
-                         proposés"
+                             proposés"
                             .into(),
-                    ));
+                    )),
                 }
-                credentials[0].clone()
             } else {
                 assertion.credential_id.clone()
             };

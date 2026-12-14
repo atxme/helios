@@ -1689,7 +1689,7 @@ describe('ProfilesView nomad profile', () => {
     expect(screen.queryByRole('group', { name: 'Mode' })).toBeNull()
   })
 
-  it('warns about nomad when chosen for a new profile, and about copies when switching', () => {
+  it('explains nomad beside its choice, and copies beside the switch', () => {
     const { unmount } = render(
       <ProfilesView
         config={{ profiles: [profile()], selected: 'portable', locked: [] }}
@@ -1699,8 +1699,8 @@ describe('ProfilesView nomad profile', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Nouveau' }))
     fireEvent.click(within(screen.getByRole('group', { name: 'Mode' })).getByRole('button', { name: 'Nomade' }))
-    expect(screen.getByText(NOMAD_WARNING)).toBeTruthy()
-    expect(screen.queryByText(NOMAD_SERVICE_WARNING)).toBeNull()
+    expect(screen.getByLabelText(NOMAD_WARNING)).toBeTruthy()
+    expect(screen.queryByLabelText(NOMAD_SERVICE_WARNING, { exact: false })).toBeNull()
     unmount()
 
     render(
@@ -1710,8 +1710,7 @@ describe('ProfilesView nomad profile', () => {
         {...callbacks()}
       />,
     )
-    expect(screen.getByText(NOMAD_WARNING)).toBeTruthy()
-    expect(screen.getByText(NOMAD_SERVICE_WARNING)).toBeTruthy()
+    expect(screen.getByLabelText(`${NOMAD_WARNING} ${NOMAD_SERVICE_WARNING}`)).toBeTruthy()
   })
 
   it('disables nomad when the platform dialog is unavailable', async () => {

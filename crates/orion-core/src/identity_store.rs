@@ -760,14 +760,14 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>> {
 /// Seals bytes for the current user.
 #[cfg(windows)]
 pub fn seal(plaintext: &[u8]) -> Result<Vec<u8>> {
-    // SAFETY: both blobs point at live slices for the duration of the call,
-    // and the output blob is only read after a success return, then freed
-    // exactly once.
-    unsafe {
-        let mut input = dpapi::DataBlob::over(plaintext);
-        let mut entropy = dpapi::DataBlob::over(SEAL_ENTROPY);
-        let mut output = dpapi::DataBlob::empty();
-        let ok = dpapi::CryptProtectData(
+    let mut input = dpapi::DataBlob::over(plaintext).map_err(IdentityStoreError::Seal)?;
+    let mut entropy = dpapi::DataBlob::over(SEAL_ENTROPY).map_err(IdentityStoreError::Seal)?;
+    let mut output = dpapi::DataBlob::empty();
+    // SAFETY: both input blobs point at live slices for the duration of the
+    // call, which only reads them; the optional pointers are null; `output` is
+    // a valid out-blob.
+    let ok = unsafe {
+        dpapi::CryptProtectData(
             &mut input,
             std::ptr::null(),
             &mut entropy,
@@ -775,23 +775,27 @@ pub fn seal(plaintext: &[u8]) -> Result<Vec<u8>> {
             std::ptr::null_mut(),
             dpapi::CRYPTPROTECT_UI_FORBIDDEN,
             &mut output,
-        );
-        if ok == 0 {
-            return Err(IdentityStoreError::Seal(dpapi::last_error()).into());
-        }
-        Ok(output.take())
+        )
+    };
+    if ok == 0 {
+        return Err(IdentityStoreError::Seal(dpapi::last_error()).into());
     }
+    // SAFETY: the call succeeded, so `output` was filled in by DPAPI, and it
+    // is taken (copied and freed) exactly once.
+    Ok(unsafe { output.take() })
 }
 
 /// Opens bytes sealed by [`seal`] on this machine, for this user.
 #[cfg(windows)]
 pub fn unseal(sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
-    // SAFETY: same contract as `seal`.
-    unsafe {
-        let mut input = dpapi::DataBlob::over(sealed);
-        let mut entropy = dpapi::DataBlob::over(SEAL_ENTROPY);
-        let mut output = dpapi::DataBlob::empty();
-        let ok = dpapi::CryptUnprotectData(
+    let mut input = dpapi::DataBlob::over(sealed).map_err(IdentityStoreError::Unseal)?;
+    let mut entropy = dpapi::DataBlob::over(SEAL_ENTROPY).map_err(IdentityStoreError::Unseal)?;
+    let mut output = dpapi::DataBlob::empty();
+    // SAFETY: both input blobs point at live slices for the duration of the
+    // call, which only reads them; the optional pointers are null; `output` is
+    // a valid out-blob.
+    let ok = unsafe {
+        dpapi::CryptUnprotectData(
             &mut input,
             std::ptr::null_mut(),
             &mut entropy,
@@ -799,12 +803,14 @@ pub fn unseal(sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
             std::ptr::null_mut(),
             dpapi::CRYPTPROTECT_UI_FORBIDDEN,
             &mut output,
-        );
-        if ok == 0 {
-            return Err(IdentityStoreError::Unseal(dpapi::last_error()).into());
-        }
-        Ok(Zeroizing::new(output.take()))
+        )
+    };
+    if ok == 0 {
+        return Err(IdentityStoreError::Unseal(dpapi::last_error()).into());
     }
+    // SAFETY: the call succeeded, so `output` was filled in by DPAPI, and it
+    // is taken (copied and freed) exactly once.
+    Ok(Zeroizing::new(unsafe { output.take() }))
 }
 
 #[cfg(all(not(windows), not(feature = "headless")))]
@@ -920,11 +926,15 @@ mod dpapi {
 
     impl DataBlob {
         /// Borrows a slice. The blob must not outlive it.
-        pub fn over(bytes: &[u8]) -> Self {
-            Self {
-                cb_data: bytes.len() as u32,
+        ///
+        /// Refuses a slice whose length does not fit the `u32` DPAPI counts in.
+        pub fn over(bytes: &[u8]) -> Result<Self, String> {
+            let cb_data =
+                u32::try_from(bytes.len()).map_err(|_| "data too long for DPAPI".to_string())?;
+            Ok(Self {
+                cb_data,
                 pb_data: bytes.as_ptr() as *mut u8,
-            }
+            })
         }
 
         pub fn empty() -> Self {
@@ -942,8 +952,13 @@ mod dpapi {
             if self.pb_data.is_null() {
                 return Vec::new();
             }
-            let bytes = std::slice::from_raw_parts(self.pb_data, self.cb_data as usize).to_vec();
-            LocalFree(self.pb_data as *mut c_void);
+            // SAFETY: on a blob DPAPI filled in, `pb_data` holds `cb_data`
+            // readable bytes, checked non-null above.
+            let bytes =
+                unsafe { std::slice::from_raw_parts(self.pb_data, self.cb_data as usize) }.to_vec();
+            // SAFETY: the buffer was allocated by DPAPI with LocalAlloc and is
+            // freed once; the pointer is cleared right below.
+            unsafe { LocalFree(self.pb_data.cast::<c_void>()) };
             self.pb_data = std::ptr::null_mut();
             self.cb_data = 0;
             bytes
@@ -957,7 +972,10 @@ mod dpapi {
 
     // Win32 names are imposed by the ABI: renaming them to snake_case would
     // simply fail to link.
-    #[allow(non_snake_case)]
+    #[allow(
+        non_snake_case,
+        reason = "the Win32 entry point names are fixed by the ABI"
+    )]
     #[link(name = "crypt32")]
     extern "system" {
         pub fn CryptProtectData(
@@ -981,7 +999,10 @@ mod dpapi {
         ) -> i32;
     }
 
-    #[allow(non_snake_case)]
+    #[allow(
+        non_snake_case,
+        reason = "the Win32 entry point names are fixed by the ABI"
+    )]
     #[link(name = "kernel32")]
     extern "system" {
         pub fn LocalFree(mem: *mut c_void) -> *mut c_void;

@@ -343,6 +343,12 @@ impl TestDataPlane {
                             previous
                         }
                         None => {
+                            // Refused, but still an attempt: the oracles must see a
+                            // write aimed at a peer the network no longer admits.
+                            writes
+                                .lock()
+                                .await
+                                .push(psk.as_ref().map(|secret| secret.expose().to_string()));
                             let _ = reply.send(Err("peer missing from test network".into()));
                             continue;
                         }
@@ -429,6 +435,11 @@ impl TestDataPlane {
         *self.observation_failing.lock().await = true;
     }
 
+    /// Answers handshake observations again, after [`Self::fail_observations`].
+    pub(super) async fn restore_observations(&self) {
+        *self.observation_failing.lock().await = false;
+    }
+
     /// Reports a handshake strictly newer than any reported before.
     pub(super) async fn handshake_happens(&self) {
         let mut tick = self.tick.lock().await;
@@ -439,6 +450,18 @@ impl TestDataPlane {
 
     pub(super) async fn writes(&self) -> Vec<Option<String>> {
         self.applied.lock().await.clone()
+    }
+
+    /// Re-creates a re-admitted peer on the data plane without a PSK, as
+    /// admission writes it (`preshared_key: None`, `admission.rs`). This only
+    /// logs the `None` write: it does not model the orchestrator applying
+    /// `network.toml` (the peer's keys and address are already in the
+    /// configuration). That is consistent today because the product reads its
+    /// displaced PSK from the network record (`protocol.rs`, `previous_psk`),
+    /// and the only write it issues for an unadmitted peer is a refused one
+    /// the test plane logs, so the logged value is the one the oracles need.
+    pub(super) async fn recreate_without_psk(&self) {
+        self.applied.lock().await.push(None);
     }
 
     /// Pauses the data plane just before the numbered write takes effect,
@@ -503,6 +526,9 @@ pub(super) fn gateway_with(
             SecretString::new(previous_psk),
         )])),
         transactions: Arc::new(Mutex::new(TransactionState::default())),
+        slot_projection: std::sync::Mutex::new(Vec::new()),
+        rotations: RotationLog::default(),
+        started: std::time::Instant::now(),
     };
     (handler, plane)
 }

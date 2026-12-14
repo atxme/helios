@@ -98,24 +98,35 @@ impl WindowPayload {
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
+        let length_error = || TpmError::UpdateWindowMalformed("unexpected payload length");
         if bytes.len() != PAYLOAD_LEN {
-            return Err(TpmError::UpdateWindowMalformed("unexpected payload length"));
+            return Err(length_error());
         }
-        if &bytes[..4] != PAYLOAD_MAGIC {
+        let Some((magic, rest)) = bytes.split_first_chunk::<4>() else {
+            return Err(length_error());
+        };
+        if magic != PAYLOAD_MAGIC {
             return Err(TpmError::UpdateWindowMalformed("wrong magic"));
         }
-        if bytes[4] != VERSION {
+        let Some((&version, rest)) = rest.split_first() else {
+            return Err(length_error());
+        };
+        if version != VERSION {
             return Err(TpmError::UpdateWindowMalformed("unsupported version"));
         }
-        let mut deadline = [0u8; 8];
-        deadline.copy_from_slice(&bytes[5..13]);
-        let mut anchor = [0u8; 32];
-        anchor.copy_from_slice(&bytes[13..45]);
-        let mut secret = [0u8; 32];
-        secret.copy_from_slice(&bytes[45..]);
+        let Some((deadline, rest)) = rest.split_first_chunk::<8>() else {
+            return Err(length_error());
+        };
+        let Some((anchor, secret)) = rest.split_first_chunk::<32>() else {
+            return Err(length_error());
+        };
+        let Some(secret) = secret.first_chunk::<32>() else {
+            return Err(length_error());
+        };
+        let mut secret = *secret;
         let payload = Self {
-            deadline: u64::from_be_bytes(deadline),
-            anchor,
+            deadline: u64::from_be_bytes(*deadline),
+            anchor: *anchor,
             secret: SecretKey::from_bytes(secret),
         };
         zeroize::Zeroize::zeroize(&mut secret);
@@ -164,23 +175,32 @@ impl WindowMarker {
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
+        let length_error = || TpmError::UpdateWindowMalformed("unexpected marker length");
         if bytes.len() != MARKER_LEN {
-            return Err(TpmError::UpdateWindowMalformed("unexpected marker length"));
+            return Err(length_error());
         }
-        if &bytes[..4] != MARKER_MAGIC {
+        let Some((magic, rest)) = bytes.split_first_chunk::<4>() else {
+            return Err(length_error());
+        };
+        if magic != MARKER_MAGIC {
             return Err(TpmError::UpdateWindowMalformed("wrong marker magic"));
         }
-        if bytes[4] != VERSION {
+        let Some((&version, rest)) = rest.split_first() else {
+            return Err(length_error());
+        };
+        if version != VERSION {
             return Err(TpmError::UpdateWindowMalformed(
                 "unsupported marker version",
             ));
         }
-        let mut deadline = [0u8; 8];
-        deadline.copy_from_slice(&bytes[5..13]);
-        let mut anchor = [0u8; 32];
-        anchor.copy_from_slice(&bytes[13..]);
+        let Some((deadline, anchor)) = rest.split_first_chunk::<8>() else {
+            return Err(length_error());
+        };
+        let Ok(anchor) = <[u8; 32]>::try_from(anchor) else {
+            return Err(length_error());
+        };
         Ok(Self {
-            deadline: u64::from_be_bytes(deadline),
+            deadline: u64::from_be_bytes(*deadline),
             anchor,
         })
     }
@@ -208,7 +228,7 @@ impl WindowMarker {
 
 /// Whether an NV data area still contains a live Helios window payload.
 pub(crate) fn is_armed_payload(bytes: &[u8]) -> bool {
-    bytes.len() == PAYLOAD_LEN && &bytes[..4] == PAYLOAD_MAGIC
+    bytes.len() == PAYLOAD_LEN && bytes.starts_with(PAYLOAD_MAGIC)
 }
 
 /// Whether a short NV read identifies a live Helios window payload.

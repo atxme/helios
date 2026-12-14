@@ -221,6 +221,35 @@ describe('SpeedTestView', () => {
     expect(screen.getByText('Étape 3/3')).toBeTruthy()
   })
 
+  it('keeps the TCP result and identifies an unconfirmed UDP upload', async () => {
+    api.runSpeedTest.mockResolvedValue({
+      ...result,
+      udp_upload_mbps: null,
+      udp_upload: {
+        offered_mbps: 38.8,
+        received_mbps: null,
+        sent_packets: 100,
+        received_packets: null,
+        loss_pct: null,
+        jitter_ms: null,
+      },
+    })
+    render(<SpeedTestView state="up" profile={profile} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Lancer le test' }))
+
+    expect(await screen.findByText('Test terminé · bilan UDP incomplet')).toBeTruthy()
+    expect(screen.getByText('45,6')).toBeTruthy()
+    expect(screen.getByText(/UDP montant · 38,8 Mb\/s offert · — reçu · perte —/)).toBeTruthy()
+  })
+
+  it('says how many pings the latency rests on when some were lost', async () => {
+    api.runSpeedTest.mockResolvedValue({ ...result, latency_replies: 10, latency_lost: 1 })
+    render(<SpeedTestView state="up" profile={profile} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Lancer le test' }))
+
+    expect(await screen.findByText(/Ping mesuré sur 10 réponses : 1 sonde sans réponse\./)).toBeTruthy()
+  })
+
   it('surfaces a gateway refusal without leaving the button stuck', async () => {
     api.runSpeedTest.mockRejectedValue('gateway indisponible')
     render(<SpeedTestView state="up" profile={profile} />)

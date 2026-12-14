@@ -44,11 +44,13 @@ pub struct DryRunBackend {
     fail_rekey: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
+    /// The tunnel MTU the simulation reports, `None` until a test sets one.
+    tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
     /// came from, until `down` forgets it.
     gateway_dns: std::sync::Mutex<Option<(String, ClientDnsProposal)>>,
     /// Last DNS decision applied to the simulated resolver.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code, reason = "read back by the tests only"))]
     dns_applied: std::sync::Mutex<Option<DnsDecision>>,
     /// `true` = the simulated resolver refuses every decision (tests only).
     #[cfg(test)]
@@ -72,6 +74,7 @@ impl Default for DryRunBackend {
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
+            tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
             #[cfg(test)]
@@ -95,7 +98,13 @@ impl DryRunBackend {
 
     /// Forces the age of the last handshake (drives polling tests).
     pub fn set_handshake_age(&self, age: Option<Duration>) {
-        *self.handshake_slot() = age.map(|age| std::time::SystemTime::now() - age);
+        // The fixture ages are test durations, far from the start of the SystemTime range.
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "a test fixture age is subtracted from the current time, which is far above the SystemTime lower bound"
+        )]
+        let aged = age.map(|age| std::time::SystemTime::now() - age);
+        *self.handshake_slot() = aged;
     }
 
     /// Makes every handshake read fail, as an unreadable data plane does.
@@ -127,6 +136,11 @@ impl DryRunBackend {
         let mut slot = self.handshake_slot();
         let now = std::time::SystemTime::now();
         *slot = Some(match *slot {
+            // A reading one nanosecond after `previous` stays far below the SystemTime upper bound.
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "previous is a past SystemTime reading, so adding one nanosecond cannot reach the SystemTime upper bound"
+            )]
             Some(previous) if previous >= now => previous + Duration::from_nanos(1),
             _ => now,
         });
@@ -148,6 +162,14 @@ impl DryRunBackend {
     /// Makes every following `rekey_peer` fail (rollback tests).
     pub fn fail_rekeys(&self, fail: bool) {
         self.fail_rekey.store(fail, Ordering::SeqCst);
+    }
+
+    /// Sets the tunnel MTU the simulation reports (`None` = unknown).
+    pub fn set_tunnel_mtu(&self, mtu: Option<u32>) {
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = mtu;
     }
 
     /// Forces the transfer counter (`None` = unreadable).
@@ -385,6 +407,13 @@ impl VpnBackend for DryRunBackend {
 
     fn adapter_is_up(&self) -> bool {
         self.adapter_up.load(Ordering::SeqCst)
+    }
+
+    fn tunnel_mtu(&self) -> Option<u32> {
+        *self
+            .tunnel_mtu
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn kind(&self) -> &'static str {

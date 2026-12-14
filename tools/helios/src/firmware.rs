@@ -403,18 +403,20 @@ impl Gateway for SshGateway {
     fn identity(&mut self) -> Result<Identity> {
         let bytes = self.checked("cat /etc/machine-id /proc/sys/kernel/random/boot_id", &[])?;
         let text = std::str::from_utf8(&bytes)?;
-        let lines: Vec<_> = text.lines().collect();
+        let lines: Vec<&str> = text.lines().collect();
+        let [machine, boot] = lines.as_slice() else {
+            anyhow::bail!("invalid gateway machine or boot identity");
+        };
         anyhow::ensure!(
-            lines.len() == 2
-                && lines[0].len() == 32
-                && lines[0].bytes().all(|b| b.is_ascii_hexdigit())
-                && lines[1].len() == 36
-                && lines[1].bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
+            machine.len() == 32
+                && machine.bytes().all(|b| b.is_ascii_hexdigit())
+                && boot.len() == 36
+                && boot.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
             "invalid gateway machine or boot identity"
         );
         Ok(Identity {
-            machine: lines[0].into(),
-            boot: lines[1].into(),
+            machine: (*machine).into(),
+            boot: (*boot).into(),
         })
     }
     fn sealing(&mut self) -> Result<bool> {
@@ -528,8 +530,10 @@ fn check_installer_version(bytes: &[u8]) -> Result<()> {
         .iter()
         .filter(|v| v.kind == "compile" && v.id == "org.freedesktop.fwupd")
         .collect();
-    anyhow::ensure!(clients.len() == 1, "ambiguous fwupdmgr client version");
-    let parts: Vec<u64> = clients[0]
+    let [client] = clients.as_slice() else {
+        anyhow::bail!("ambiguous fwupdmgr client version");
+    };
+    let parts: Vec<u64> = client
         .version
         .split('.')
         .map(str::parse)
@@ -546,16 +550,18 @@ fn check_installer_version(bytes: &[u8]) -> Result<()> {
 fn protect_memory() -> Result<()> {
     #[cfg(target_os = "linux")]
     {
-        // SAFETY: these prctl operations only change/read this process's dump policy.
+        // SAFETY: PR_SET_DUMPABLE with the value 0 takes no pointer argument and
+        // only clears this process's dumpable flag, which is what is wanted here.
+        let set = unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) };
         anyhow::ensure!(
-            unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) } == 0,
+            set == 0,
             "cannot protect recovery secrets from process dumps: {}",
             std::io::Error::last_os_error()
         );
-        anyhow::ensure!(
-            unsafe { libc::prctl(libc::PR_GET_DUMPABLE) } == 0,
-            "process dump protection did not apply"
-        );
+        // SAFETY: PR_GET_DUMPABLE only reads the flag and takes no further
+        // arguments, so no pointer or buffer is passed to the kernel.
+        let get = unsafe { libc::prctl(libc::PR_GET_DUMPABLE) };
+        anyhow::ensure!(get == 0, "process dump protection did not apply");
         Ok(())
     }
     #[cfg(not(target_os = "linux"))]
@@ -828,7 +834,9 @@ fn finish(
         ),
         FirmwareError::InstallationUncertain
     );
-    let deadline = Instant::now() + timeout;
+    let deadline = Instant::now()
+        .checked_add(timeout)
+        .context("the firmware maintenance timeout is out of range")?;
     if plan.phase == Phase::Installed {
         let identity = gateway.identity()?;
         anyhow::ensure!(
@@ -941,7 +949,8 @@ fn try_finish(
 fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
-        .take(limit + 1)
+        // Saturating: a limit of u64::MAX must not wrap to a zero-byte read.
+        .take(limit.saturating_add(1))
         .read_to_end(&mut bytes)?;
     anyhow::ensure!(
         bytes.len() as u64 <= limit,
@@ -1002,9 +1011,11 @@ impl PlanLock {
                 .mode(0o600)
                 .custom_flags(libc::O_NOFOLLOW)
                 .open(path.with_extension("lock"))?;
-            // SAFETY: valid owned fd; flock changes only its advisory lock.
+            // SAFETY: `file` is owned here and its raw fd stays open for the whole
+            // call; flock takes only that fd and two integer flags, no pointers.
+            let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
             anyhow::ensure!(
-                unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0,
+                locked == 0,
                 "another process is maintaining this plan: {}",
                 std::io::Error::last_os_error()
             );
@@ -1018,7 +1029,8 @@ impl PlanLock {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(test)]
+#[cfg(target_os = "linux")]
 mod tests {
     use super::*;
     const ID: &str = "5bc922b7bd1adb5b6f99592611404036bd9f42d0";

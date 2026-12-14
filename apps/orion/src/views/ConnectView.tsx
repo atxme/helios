@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
@@ -14,6 +14,7 @@ import {
   ShieldQuestion,
   TerminalSquare,
 } from 'lucide-react'
+import { useVisibleInterval } from '../hooks/useVisibleInterval'
 import type {
   ClientProfile,
   LockedProfileView,
@@ -113,11 +114,8 @@ export function ConnectView({
   const posture = postureMeta(state, adapterUp, dnsLeavesTunnel)
   const [now, setNow] = useState(Date.now())
 
-  useEffect(() => {
-    if (upSince === null) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [upSince])
+  // The connection clock only ticks for a window someone looks at.
+  useVisibleInterval(() => setNow(Date.now()), 1000, upSince !== null)
 
   const duration = elapsed(upSince, now)
   const protection = protectionMeta(profile, psk, state)

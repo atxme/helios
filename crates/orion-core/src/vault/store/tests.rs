@@ -1500,3 +1500,11 @@ fn a_selection_during_a_switch_waits_and_loses_nothing() {
     assert_eq!(store.load().expect("the vault still loads").locked.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A pair cut inside a multi-byte character used to panic on the byte slice.
+#[test]
+fn hex_to_bytes_refuses_a_pair_split_inside_a_character() {
+    assert_eq!(hex_to_bytes("aéb"), None);
+    assert_eq!(hex_to_bytes("éé"), None);
+    assert_eq!(hex_to_bytes("0aff"), Some(vec![0x0a, 0xff]));
+}

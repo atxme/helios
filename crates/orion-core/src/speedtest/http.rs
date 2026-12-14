@@ -2,6 +2,7 @@
 //! gateway's speed-test routes.
 
 use super::*;
+use crate::deadline;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct EngineConfig {
@@ -131,6 +132,10 @@ pub(super) async fn run_with_config(
         udp_upload_mbps: None,
         udp_loss_pct: None,
         udp_jitter_ms: None,
+        udp_download: None,
+        udp_upload: None,
+        latency_replies: None,
+        latency_lost: None,
         tcp_streams: config.parallel_streams,
         test_duration_secs: 0,
     })
@@ -143,13 +148,18 @@ fn validate_config(config: EngineConfig) -> Result<(), SpeedTestError> {
         || config.min_chunk_bytes == 0
         || config.min_chunk_bytes > config.max_chunk_bytes
         || config.round_duration.is_zero()
-        || config.max_measured_bytes / (config.rounds as u64) < config.min_chunk_bytes as u64
+        || config
+            .max_measured_bytes
+            .checked_div(config.rounds as u64)
+            .is_none_or(|per_round| per_round < config.min_chunk_bytes as u64)
     {
-        return Err(SpeedTestError::BadResponse(
-            "configuration interne du speedtest invalide".into(),
-        ));
+        return Err(invalid_internal_config());
     }
     Ok(())
+}
+
+fn invalid_internal_config() -> SpeedTestError {
+    SpeedTestError::BadResponse("configuration interne du speedtest invalide".into())
 }
 
 async fn measure_latency(
@@ -165,7 +175,8 @@ async fn measure_latency(
     let mut samples = Vec::with_capacity(config.latency_samples);
     for index in 0..config.latency_samples {
         samples.push(ping_once(client, url.clone()).await?.as_secs_f64() * 1_000.0);
-        if index + 1 < config.latency_samples && !config.latency_gap.is_zero() {
+        // `index` is below `latency_samples`, so `index + 1` cannot overflow.
+        if index.saturating_add(1) < config.latency_samples && !config.latency_gap.is_zero() {
             tokio::time::sleep(config.latency_gap).await;
         }
     }
@@ -211,7 +222,10 @@ async fn measure_direction(
     )
     .await?;
 
-    let per_round_budget = config.max_measured_bytes / config.rounds as u64;
+    let per_round_budget = config
+        .max_measured_bytes
+        .checked_div(config.rounds as u64)
+        .ok_or_else(invalid_internal_config)?;
     let round_plan = RoundPlan {
         chunk_bytes,
         upload_payload,
@@ -248,8 +262,16 @@ async fn calibrate_chunk(
         if elapsed >= config.calibration_min_duration || bytes >= config.max_chunk_bytes {
             let bytes_per_second = bytes as f64 / elapsed.as_secs_f64().max(f64::EPSILON);
             let target = bytes_per_second * config.target_chunk_duration.as_secs_f64();
+            // `as` saturates rather than wrapping, and `align_chunk_size` clamps the
+            // result to the chunk bounds.
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "f64 has no try_from; the value is clamped to [min_chunk_bytes, max_chunk_bytes] by align_chunk_size just below"
+            )]
+            let target_bytes = target as usize;
             return Ok(align_chunk_size(
-                target as usize,
+                target_bytes,
                 config.min_chunk_bytes,
                 config.max_chunk_bytes,
             ));
@@ -285,7 +307,7 @@ async fn measured_round(
     let reserved = Arc::new(AtomicU64::new(0));
     let completed = Arc::new(AtomicU64::new(0));
     let started = Instant::now();
-    let deadline = started + plan.duration;
+    let deadline = deadline::after(started, plan.duration);
     let tasks = (0..plan.workers).map(|_| {
         let reserved = Arc::clone(&reserved);
         let completed = Arc::clone(&completed);
@@ -431,7 +453,10 @@ fn upload_payload_fn(bytes: usize) -> Bytes {
 fn reserve_bytes(counter: &AtomicU64, bytes: u64, limit: u64) -> bool {
     // `try_update` is the new name, but the workspace's `rust-version` (1.88)
     // predates it: the old name stays until the minimum moves.
-    #[allow(deprecated)]
+    #[expect(
+        deprecated,
+        reason = "try_update is newer than the workspace rust-version (1.88)"
+    )]
     counter
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current.checked_add(bytes).filter(|next| *next <= limit)
@@ -476,7 +501,8 @@ async fn success_or_error(response: Response) -> Result<Response, SpeedTestError
         if remaining == 0 {
             break;
         }
-        body.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+        // `get` yields the first `remaining` bytes, or the whole chunk when it is shorter.
+        body.extend_from_slice(chunk.get(..remaining).unwrap_or(&chunk));
     }
     Err(SpeedTestError::Rejected {
         status: status.as_u16(),

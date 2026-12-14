@@ -93,18 +93,19 @@ fn matches_prefix(address: &[u8], prefix: &[u8], prefix_len: u8) -> bool {
     if address.len() < full || prefix.len() < full {
         return false;
     }
-    if address[..full] != prefix[..full] {
+    if address.get(..full) != prefix.get(..full) {
         return false;
     }
     let remainder = prefix_len % 8;
     if remainder == 0 {
         return true;
     }
-    if address.len() <= full || prefix.len() <= full {
+    let (Some(&address_byte), Some(&prefix_byte)) = (address.get(full), prefix.get(full)) else {
         return false;
-    }
-    let mask = 0xffu8 << (8 - remainder);
-    address[full] & mask == prefix[full] & mask
+    };
+    // `remainder` is below 8 here, so the subtraction never saturates.
+    let mask = 0xffu8 << 8u8.saturating_sub(remainder);
+    address_byte & mask == prefix_byte & mask
 }
 
 #[cfg(not(windows))]
@@ -170,7 +171,7 @@ pub(crate) mod windows_impl {
             ConvertInterfaceAliasToLuid, ConvertInterfaceLuidToIndex, FreeMibTable,
             GetIpForwardTable2, MIB_IPFORWARD_TABLE2,
         },
-        Networking::WinSock::{setsockopt, AF_INET, AF_INET6, IPPROTO_IP, IPPROTO_IPV6, SOCKET},
+        Networking::WinSock::{setsockopt, AF_INET, AF_INET6, IPPROTO_IP, IPPROTO_IPV6},
     };
 
     /// Destination prefixes of every route carried by interface `index`,
@@ -184,6 +185,8 @@ pub(crate) mod windows_impl {
     #[cfg(feature = "wireguard")]
     pub fn prefixes_routed_through(index: u32) -> Result<Vec<(IpAddr, u8)>> {
         let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
+        // SAFETY: `table` is a valid out-pointer; on success the OS allocates
+        // the table and the caller frees it with FreeMibTable.
         let status = unsafe { GetIpForwardTable2(AF_UNSPEC, &mut table) };
         if status != 0 || table.is_null() {
             return Err(anyhow!("GetIpForwardTable2 failed with status {status}"));
@@ -191,25 +194,33 @@ pub(crate) mod windows_impl {
         // Same discipline as `best_interface_avoiding`: the table is owned by
         // the OS, so the loop only collects and every path reaches the free.
         let mut prefixes = Vec::new();
-        unsafe {
-            let rows =
-                std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
-            for row in rows {
-                if row.InterfaceIndex != index {
-                    continue;
-                }
-                let raw = &row.DestinationPrefix.Prefix;
-                let address = if raw.si_family == AF_INET {
-                    IpAddr::from(raw.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes())
-                } else if raw.si_family == AF_INET6 {
-                    IpAddr::from(raw.Ipv6.sin6_addr.u.Byte)
-                } else {
-                    continue;
-                };
-                prefixes.push((address, row.DestinationPrefix.PrefixLength));
+        // SAFETY: the call succeeded and `table` is non-null, so it points at
+        // a table the OS allocated, valid until FreeMibTable below.
+        let count = unsafe { (*table).NumEntries } as usize;
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe {
+            std::ptr::addr_of!((*table).Table)
+                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>()
+        };
+        // SAFETY: the table holds `count` initialised rows from `first`, and is
+        // not freed or modified while `rows` is used.
+        let rows = unsafe { std::slice::from_raw_parts(first, count) };
+        for row in rows {
+            if row.InterfaceIndex != index {
+                continue;
             }
-            FreeMibTable(table.cast());
+            let raw = &row.DestinationPrefix.Prefix;
+            // SAFETY: `raw` is a socket address the OS filled in.
+            let address = unsafe { address_of(raw) };
+            let Some(address) = address else {
+                continue;
+            };
+            prefixes.push((address, row.DestinationPrefix.PrefixLength));
         }
+        // SAFETY: `table` came from GetIpForwardTable2 and is freed once;
+        // `rows` is not used after this call.
+        unsafe { FreeMibTable(table.cast()) };
         Ok(prefixes)
     }
 
@@ -223,6 +234,8 @@ pub(crate) mod windows_impl {
     #[cfg(feature = "wireguard")]
     pub fn unicast_addresses_on(index: u32) -> Result<Vec<(IpAddr, u8)>> {
         let mut table: *mut MIB_UNICASTIPADDRESS_TABLE = std::ptr::null_mut();
+        // SAFETY: `table` is a valid out-pointer; on success the OS allocates
+        // the table and the caller frees it with FreeMibTable.
         let status = unsafe { GetUnicastIpAddressTable(AF_UNSPEC, &mut table) };
         if status != 0 || table.is_null() {
             return Err(anyhow!(
@@ -230,26 +243,59 @@ pub(crate) mod windows_impl {
             ));
         }
         let mut addresses = Vec::new();
-        unsafe {
-            let rows =
-                std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
-            for row in rows {
-                if row.InterfaceIndex != index {
-                    continue;
-                }
-                let raw = &row.Address;
-                let address = if raw.si_family == AF_INET {
-                    IpAddr::from(raw.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes())
-                } else if raw.si_family == AF_INET6 {
-                    IpAddr::from(raw.Ipv6.sin6_addr.u.Byte)
-                } else {
-                    continue;
-                };
-                addresses.push((address, row.OnLinkPrefixLength));
+        // SAFETY: the call succeeded and `table` is non-null, so it points at
+        // a table the OS allocated, valid until FreeMibTable below.
+        let count = unsafe { (*table).NumEntries } as usize;
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe {
+            std::ptr::addr_of!((*table).Table)
+                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_UNICASTIPADDRESS_ROW>()
+        };
+        // SAFETY: the table holds `count` initialised rows from `first`, and is
+        // not freed or modified while `rows` is used.
+        let rows = unsafe { std::slice::from_raw_parts(first, count) };
+        for row in rows {
+            if row.InterfaceIndex != index {
+                continue;
             }
-            FreeMibTable(table.cast());
+            let raw = &row.Address;
+            // SAFETY: `raw` is a socket address the OS filled in.
+            let address = unsafe { address_of(raw) };
+            let Some(address) = address else {
+                continue;
+            };
+            addresses.push((address, row.OnLinkPrefixLength));
         }
+        // SAFETY: `table` came from GetUnicastIpAddressTable and is freed once;
+        // `rows` is not used after this call.
+        unsafe { FreeMibTable(table.cast()) };
         Ok(addresses)
+    }
+
+    /// The IP address a socket address carries, or `None` for another family.
+    ///
+    /// # Safety
+    ///
+    /// `raw` must be a socket address the OS filled in: its family field is
+    /// initialised, and so is the variant that family names.
+    #[cfg(feature = "wireguard")]
+    unsafe fn address_of(
+        raw: &windows_sys::Win32::Networking::WinSock::SOCKADDR_INET,
+    ) -> Option<IpAddr> {
+        // SAFETY: the family field is initialised, by the caller's contract.
+        let family = unsafe { raw.si_family };
+        if family == AF_INET {
+            // SAFETY: the family names the IPv4 variant as the one filled in.
+            let octets = unsafe { raw.Ipv4.sin_addr.S_un.S_addr }.to_ne_bytes();
+            Some(IpAddr::from(octets))
+        } else if family == AF_INET6 {
+            // SAFETY: the family names the IPv6 variant as the one filled in.
+            let octets = unsafe { raw.Ipv6.sin6_addr.u.Byte };
+            Some(IpAddr::from(octets))
+        } else {
+            None
+        }
     }
 
     /// `IP_UNICAST_IF` / `IPV6_UNICAST_IF`, absent from `windows-sys`.
@@ -263,11 +309,17 @@ pub(crate) mod windows_impl {
     /// avoid.
     pub fn interface_index(alias: &str) -> Option<u32> {
         let wide: Vec<u16> = alias.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: NET_LUID_LH is a union of plain integers, for which the
+        // all-zero bit pattern is valid.
         let mut luid = unsafe { std::mem::zeroed() };
+        // SAFETY: `wide` is NUL-terminated and alive for the call; `luid` is a
+        // valid out-parameter.
         if unsafe { ConvertInterfaceAliasToLuid(wide.as_ptr(), &mut luid) } != 0 {
             return None;
         }
         let mut index = 0u32;
+        // SAFETY: `luid` was filled by the call above; `index` is a valid
+        // out-parameter.
         if unsafe { ConvertInterfaceLuidToIndex(&luid, &mut index) } != 0 {
             return None;
         }
@@ -290,6 +342,8 @@ pub(crate) mod windows_impl {
             IpAddr::V6(_) => AF_INET6,
         };
         let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
+        // SAFETY: `table` is a valid out-parameter; on success the OS allocates
+        // the table and the caller frees it with FreeMibTable.
         let status = unsafe { GetIpForwardTable2(family, &mut table) };
         if status != 0 || table.is_null() {
             return Err(anyhow!("GetIpForwardTable2 failed with status {status}"));
@@ -297,35 +351,52 @@ pub(crate) mod windows_impl {
         // The table is owned by the OS from here on: every exit path below has
         // to reach the `FreeMibTable` at the end, so the loop only computes.
         let mut best: Option<(u8, u32, u32)> = None;
-        unsafe {
-            let rows =
-                std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
-            for row in rows {
-                if Some(row.InterfaceIndex) == avoided {
-                    continue;
-                }
-                let prefix_len = row.DestinationPrefix.PrefixLength;
-                if !covers(destination, &row.DestinationPrefix.Prefix, prefix_len) {
-                    continue;
-                }
-                let candidate = (prefix_len, row.Metric, row.InterfaceIndex);
-                let better = match best {
-                    None => true,
-                    // Longer prefix wins; at equal length, lower metric wins.
-                    Some((length, metric, _)) => {
-                        prefix_len > length || (prefix_len == length && row.Metric < metric)
-                    }
-                };
-                if better {
-                    best = Some(candidate);
-                }
+        // SAFETY: the call succeeded and `table` is non-null, so it points at
+        // a table the OS allocated, valid until FreeMibTable below.
+        let count = unsafe { (*table).NumEntries } as usize;
+        // SAFETY: as above; `Table` is the header's trailing array, so the rows
+        // follow it, `NumEntries` of them; the pointer keeps the table's provenance.
+        let first = unsafe {
+            std::ptr::addr_of!((*table).Table)
+                .cast::<windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPFORWARD_ROW2>()
+        };
+        // SAFETY: the table holds `count` initialised rows from `first`, and is
+        // not freed or modified while `rows` is used.
+        let rows = unsafe { std::slice::from_raw_parts(first, count) };
+        for row in rows {
+            if Some(row.InterfaceIndex) == avoided {
+                continue;
             }
-            FreeMibTable(table.cast());
+            let prefix_len = row.DestinationPrefix.PrefixLength;
+            // SAFETY: the prefix is a socket address the OS filled in.
+            let covered = unsafe { covers(destination, &row.DestinationPrefix.Prefix, prefix_len) };
+            if !covered {
+                continue;
+            }
+            let candidate = (prefix_len, row.Metric, row.InterfaceIndex);
+            let better = match best {
+                None => true,
+                // Longer prefix wins; at equal length, lower metric wins.
+                Some((length, metric, _)) => {
+                    prefix_len > length || (prefix_len == length && row.Metric < metric)
+                }
+            };
+            if better {
+                best = Some(candidate);
+            }
         }
+        // SAFETY: `table` came from GetIpForwardTable2 and is freed once;
+        // `rows` is not used after this call.
+        unsafe { FreeMibTable(table.cast()) };
         Ok(best.map(|(_, _, index)| index))
     }
 
     /// `true` if `destination` falls inside the prefix carried by `raw`.
+    ///
+    /// # Safety
+    ///
+    /// `raw` must be a socket address the OS filled in: its family field is
+    /// initialised, and so is the variant that family names.
     unsafe fn covers(
         destination: IpAddr,
         raw: &windows_sys::Win32::Networking::WinSock::SOCKADDR_INET,
@@ -333,16 +404,22 @@ pub(crate) mod windows_impl {
     ) -> bool {
         match destination {
             IpAddr::V4(address) => {
+                // SAFETY: the family field is initialised, by the caller's
+                // contract.
                 if unsafe { raw.si_family } != AF_INET {
                     return false;
                 }
+                // SAFETY: the family names the IPv4 variant as the one filled in.
                 let prefix = unsafe { raw.Ipv4.sin_addr.S_un.S_addr }.to_ne_bytes();
                 super::matches_prefix(&address.octets(), &prefix, prefix_len)
             }
             IpAddr::V6(address) => {
+                // SAFETY: the family field is initialised, by the caller's
+                // contract.
                 if unsafe { raw.si_family } != AF_INET6 {
                     return false;
                 }
+                // SAFETY: the family names the IPv6 variant as the one filled in.
                 let prefix = unsafe { raw.Ipv6.sin6_addr.u.Byte };
                 super::matches_prefix(&address.octets(), &prefix, prefix_len)
             }
@@ -360,15 +437,13 @@ pub(crate) mod windows_impl {
             IpAddr::V6(_) => (IPPROTO_IPV6, IPV6_UNICAST_IF, index),
         };
         let raw = value.to_ne_bytes();
-        let status = unsafe {
-            setsockopt(
-                socket as SOCKET,
-                level,
-                option,
-                raw.as_ptr(),
-                raw.len() as i32,
-            )
-        };
+        let socket =
+            usize::try_from(socket).map_err(|_| anyhow!("socket handle does not fit a SOCKET"))?;
+        let length = i32::try_from(raw.len())
+            .map_err(|_| anyhow!("socket option length does not fit an i32"))?;
+        // SAFETY: `socket` is the caller's open socket; `raw` is `length`
+        // readable bytes alive for the call.
+        let status = unsafe { setsockopt(socket, level, option, raw.as_ptr(), length) };
         if status != 0 {
             return Err(anyhow!(
                 "setsockopt(UNICAST_IF) failed: {}",

@@ -8,7 +8,8 @@ use aether::key_negotiation::{
     commitments_match, derive_negotiated_psk, static_psk_commitment,
     AuthenticatedKeyNegotiationCommit, AuthenticatedKeyNegotiationConfirmation,
     AuthenticatedKeyNegotiationRequest, KeyNegotiationChallenge, KeyNegotiationRequest,
-    KeyNegotiationResponse, ProtectionMode, KEY_NEGOTIATION_VERSION, SERVER_CHALLENGE_LEN,
+    KeyNegotiationResponse, ProtectionMode, KEY_NEGOTIATION_VERSION, MAX_CONFIRMATION_TIMEOUT_SECS,
+    MIN_CONFIRMATION_TIMEOUT_SECS, SERVER_CHALLENGE_LEN,
 };
 use aether::pq::{Kem, MlKem1024Kem};
 use aether::SecretString;
@@ -59,7 +60,9 @@ pub fn prepare_key_material(
     aether::wg::validate_key(gateway_wg_public_key).map_err(|_| PublicError::Protocol)?;
     let timeout_secs = u32::try_from(confirmation_timeout.as_secs())
         .ok()
-        .filter(|seconds| *seconds > 0)
+        .filter(|seconds| {
+            (MIN_CONFIRMATION_TIMEOUT_SECS..=MAX_CONFIRMATION_TIMEOUT_SECS).contains(seconds)
+        })
         .ok_or(PublicError::Protocol)?;
 
     let mut response = KeyNegotiationResponse {
@@ -395,7 +398,9 @@ async fn handle_connection(
     // how many can exist.
     let mut issued_challenge: Option<[u8; SERVER_CHALLENGE_LEN]> = None;
     let mut challenge_requests = 0u32;
-    let challenge_deadline = Instant::now() + CHALLENGE_VALIDITY;
+    let challenge_deadline = Instant::now()
+        .checked_add(CHALLENGE_VALIDITY)
+        .ok_or_else(|| TransportError::Protocol("challenge validity overflows the clock".into()))?;
 
     let request = loop {
         // Nothing before the request has a phase timeout of its own: the
@@ -427,7 +432,7 @@ async fn handle_connection(
                         "a connection may request only one challenge".into(),
                     ));
                 }
-                challenge_requests += 1;
+                challenge_requests = challenge_requests.saturating_add(1);
                 if protocol_version != KEY_NEGOTIATION_VERSION {
                     write_frame(
                         &mut send,
@@ -440,6 +445,10 @@ async fn handle_connection(
                         "unsupported protocol version {protocol_version}"
                     )));
                 }
+                let expires_in_secs =
+                    u32::try_from(CHALLENGE_VALIDITY.as_secs()).map_err(|_| {
+                        TransportError::Protocol("challenge validity exceeds u32 seconds".into())
+                    })?;
                 let challenge = random_challenge()?;
                 issued_challenge = Some(challenge);
                 let identity = handler.announced_identity();
@@ -451,7 +460,7 @@ async fn handle_connection(
                             server_challenge: challenge,
                             gateway_wg_public_key: identity.wg_public_key,
                             server_name: identity.server_name,
-                            expires_in_secs: CHALLENGE_VALIDITY.as_secs() as u32,
+                            expires_in_secs,
                         },
                     },
                 )

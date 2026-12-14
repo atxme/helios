@@ -23,7 +23,10 @@ impl ClientTlsCaState {
     /// checked against, the ledger, the caller's install limit and the clock.
     /// They are kept flat, as in the sibling `verify`, so that no caller can
     /// pass the wrong anchor through a struct it built itself.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn apply_transition(
         &mut self,
         transition: &ClientTlsCaTransition,
@@ -77,11 +80,14 @@ impl ClientTlsCaState {
         if now_unix < retire_at {
             return false;
         }
+        let Some(next_epoch) = self.ca_tls_epoch.checked_add(1) else {
+            return false;
+        };
         let Some(next) = self.next_client_tls_ca_certificate.take() else {
             return false;
         };
         self.active_client_tls_ca_certificate = next;
-        self.ca_tls_epoch += 1;
+        self.ca_tls_epoch = next_epoch;
         self.next_transition_fingerprint = None;
         self.activation_at = None;
         self.retire_active_at = None;

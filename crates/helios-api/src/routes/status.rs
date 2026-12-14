@@ -1,6 +1,10 @@
 //! What the gateway is and holds: status, served negotiation material, trust.
 
+use std::collections::HashMap;
+
 use super::*;
+use crate::MtuObservation;
+use aether::TunnelState;
 
 #[derive(Serialize)]
 pub struct StatusResponse {
@@ -40,30 +44,65 @@ pub struct StatusResponse {
     /// `ADRESSAGE-IPV6.md` §6.2. Observed on the data plane, like the peers'
     /// runtime, not read from the configuration.
     pub ipv6: Ipv6TunnelStatus,
+    /// Last tunnel MTU measured by the bring-up probe, `null` until one has
+    /// run. Kept after a disconnection: it describes the path, which a
+    /// reconnection will probe again anyway.
+    pub mtu: Option<MtuObservation>,
+    /// Seconds the tunnel has held `state`, measured by the gateway. `None`
+    /// when the clock has not seen a transition, or saw another state than the
+    /// one read here (a transition in between).
+    pub state_since_seconds: Option<u64>,
 }
 
 pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
+    // Read once per request, before the configuration lock is taken: the
+    // slots are a snapshot, and each peer is matched to its own by key below.
+    let psk_slots = match &s.psk_telemetry {
+        Some(telemetry) => telemetry.slots().await,
+        None => Vec::new(),
+    };
     let state = s.tunnel_state.read().await;
+    let state_since_seconds = state_since_seconds(&s.feeds.tunnel_since, *state);
     let policy = s.policy.read().await;
     let network = s.network.read().await;
 
     // The runtime is matched to the configuration by public key, never by
     // name: a peer can be renamed in `network.toml` while the data plane keeps
     // serving the same key, and matching on the name would silently attach one
-    // client's traffic figures to another's row.
+    // client's traffic figures to another's row. The PSK slots follow the same
+    // rule, for the same reason.
+    //
+    // Both are indexed once: a search per declared peer cost O(N × (R + S))
+    // and encoded every observed key to Base64 at each comparison. The first
+    // entry for a key wins, as the linear search did.
     let observed = s.peer_runtime.read().await;
+    let mut runtime_by_key = HashMap::with_capacity(observed.len());
+    for status in observed.iter() {
+        runtime_by_key
+            .entry(status.public_key_b64())
+            .or_insert(status);
+    }
+    let mut slot_by_key = HashMap::with_capacity(psk_slots.len());
+    for slot in &psk_slots {
+        slot_by_key.entry(slot.public_key.as_str()).or_insert(slot);
+    }
     let now = SystemTime::now();
     let peers: Vec<PeerSummary> = network
         .peers
         .iter()
         .map(|p| {
-            let summary = PeerSummary::from_config(p);
-            match observed.iter().find(|o| o.public_key_b64() == p.public_key) {
-                Some(status) => summary.with_runtime(status, now),
+            let runtime = runtime_by_key.get(&p.public_key).copied();
+            let mut summary = PeerSummary::from_config(p);
+            if let Some(status) = runtime {
+                summary = summary.with_runtime(status, now);
+            }
+            match slot_by_key.get(p.public_key.as_str()) {
+                Some(slot) => summary.with_psk(slot, runtime),
                 None => summary,
             }
         })
         .collect();
+    drop(runtime_by_key);
     drop(observed);
 
     Json(StatusResponse {
@@ -84,7 +123,24 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         captive_portal_gateway: policy.captive_portal_gateway.clone(),
         handshake_stale_after_seconds: helios_wireguard::HANDSHAKE_STALE_AFTER_SECS,
         ipv6: s.ipv6.read().await.clone(),
+        mtu: s.feeds.mtu.read().await.clone(),
+        state_since_seconds,
     })
+}
+
+/// How long the clock has seen `state` held, if it saw that state.
+fn state_since_seconds(
+    clock: &std::sync::Mutex<Option<(TunnelState, std::time::Instant)>>,
+    state: TunnelState,
+) -> Option<u64> {
+    // A poisoned lock still holds a valid value: recover it rather than panic.
+    let slot = clock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match *slot {
+        Some((held, since)) if held == state => Some(since.elapsed().as_secs()),
+        _ => None,
+    }
 }
 
 /// Public key-negotiation material, as an Orion profile pins it.

@@ -171,7 +171,10 @@ fn enrollment_locator(gesture: &EnrollmentGesture) -> OperationLocator {
 }
 
 /// [`run_enrollment`] with its registry and authenticator connection supplied.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter (press channel, status sink, vault, registry, input), so each call site names what it is given; a parameter struct would only hide them"
+)]
 fn run_enrollment_with(
     session_id: Id16,
     gesture: EnrollmentGesture,
@@ -289,7 +292,10 @@ fn invitation_key_purpose(index: u8) -> KeyPurpose {
 /// and the manifest is shown, before a key is asked for anything; and the
 /// registry is written by the signing and by nothing earlier, so a ceremony
 /// abandoned or refused before it leaves no record behind.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter (press channel, status sink, vault, registry, input), so each call site names what it is given; a parameter struct would only hide them"
+)]
 fn invite(
     ceremony: &mut Ceremony,
     presses: &Receiver<Press>,
@@ -301,7 +307,10 @@ fn invite(
     connect: KeyConnector<'_>,
 ) -> Result<(), String> {
     let now = now_unix();
-    let not_after = now + u64::from(invite.valid_for_hours) * 3_600;
+    let not_after = u64::from(invite.valid_for_hours)
+        .checked_mul(3_600)
+        .and_then(|validity| now.checked_add(validity))
+        .ok_or_else(|| "durée de validité de l'invitation hors limites".to_owned())?;
 
     let prepared = match prepare_invitation(vault_path, &invite, now) {
         Ok(prepared) => prepared,
@@ -556,7 +565,10 @@ fn gateway_refusal(error: &orion_core::gateway_admin::GatewayAdminError) -> Refu
 /// From the consumption on, the invitation stays consumed whatever happens: a
 /// failure is published, the leaves are kept for the resumption, and no leaf
 /// is ever issued twice.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter (press channel, status sink, vault, registry, input), so each call site names what it is given; a parameter struct would only hide them"
+)]
 fn accept(
     ceremony: &mut Ceremony,
     presses: &Receiver<Press>,
@@ -799,7 +811,10 @@ struct Resuming {
 /// line that admits the peer by hand: the same files the acceptance would
 /// have handed over. Otherwise one key signs the document, and the peer is
 /// admitted first only when the gateway does not list it.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the step takes each collaborator it reaches as its own parameter (press channel, status sink, vault, registry, input), so each call site names what it is given; a parameter struct would only hide them"
+)]
 fn resume(
     ceremony: &mut Ceremony,
     presses: &Receiver<Press>,
@@ -2089,7 +2104,8 @@ impl Ceremony {
     /// move forward and two statuses can never share a revision — which is what
     /// makes a press naming one of them unambiguous.
     fn status(&mut self) -> OperatorStatus {
-        self.revision += 1;
+        // Saturating: a u64 revision cannot be reached by counting statuses.
+        self.revision = self.revision.saturating_add(1);
         let mut status = OperatorStatus::new(
             self.session_id,
             self.revision,

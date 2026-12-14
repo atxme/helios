@@ -6,6 +6,7 @@ import type {
   NetworkConfigView,
   PeerSummary,
   Status,
+  Supervision,
   TpmSummary,
 } from '../types'
 import {
@@ -130,15 +131,35 @@ function network(overrides: Partial<NetworkConfigView> = {}): NetworkConfigView 
   }
 }
 
+function supervision(overrides: Partial<Supervision> = {}): Supervision {
+  return {
+    since_start_seconds: 90_000,
+    trust_refusals: { window_seconds: 86_400, count: 0, recent: [] },
+    rotations: { window_seconds: 86_400, committed: 12, rolled_back: 0, expired: 0 },
+    astra_channel: {
+      configured: true,
+      address: 'astra.example.test:8443',
+      last_success_unix: 1_800_000_000,
+      last_failure_unix: null,
+      last_failure_class: null,
+      last_outcome: 'success',
+      last_exchange_unix: 1_800_000_000,
+    },
+    ...overrides,
+  }
+}
+
 /** A gateway with every source present and every control green. */
 function healthy(overrides: Partial<CheckInput> = {}): CheckInput {
   return {
     status: status(),
+    nowUnix: NOW,
     tunnelUpSeconds: 3723,
     firewall: firewall(),
     domain: domain(),
     health: health(),
     network: network(),
+    supervision: supervision(),
     ...overrides,
   }
 }
@@ -149,15 +170,20 @@ function find(checks: Check[], id: string): Check {
   return found
 }
 
+/** The reading instant: five minutes after the last Astra exchange in the fixtures. */
+const NOW = 1_800_000_300
+
 describe('overview checks', () => {
   it('waits for the daemon before judging anything', () => {
     const checks = buildChecks({
       status: null,
+      nowUnix: NOW,
       tunnelUpSeconds: null,
       firewall: null,
       domain: null,
       health: null,
       network: null,
+      supervision: null,
     })
     expect(checks.map(c => c.id)).toEqual(CHECK_IDS)
     expect(checks.every(c => c.value === 'Indisponible' && c.tone === 'unknown')).toBe(true)
@@ -169,6 +195,7 @@ describe('overview checks', () => {
       healthy({
         domain: domain({ gateway_transition_pending: true }),
         health: health({ tpm: { kind: 'provisioned', preserved_vaults: true } }),
+        supervision: null,
       }),
     )
     expect(find(checks, 'certificates')).toMatchObject({ value: 'Transition en cours', tone: 'warn' })
@@ -361,11 +388,13 @@ describe('overview checks', () => {
   it('names the WireGuard interface while the daemon is absent', () => {
     const checks = buildChecks({
       status: null,
+      nowUnix: NOW,
       tunnelUpSeconds: null,
       firewall: null,
       domain: null,
       health: null,
       network: null,
+      supervision: null,
     })
     expect(find(checks, 'tunnel')).toMatchObject({
       value: 'Indisponible',
@@ -384,8 +413,8 @@ describe('overview checks', () => {
     })
   })
 
-  it('names the Astra authority from the domain, and the fixed rows stay unavailable', () => {
-    const checks = buildChecks(healthy())
+  it('names the Astra authority from the domain while the supervision view is missing', () => {
+    const checks = buildChecks(healthy({ supervision: null }))
     expect(find(checks, 'astra')).toMatchObject({
       value: 'Indisponible',
       tone: 'unknown',
@@ -474,5 +503,230 @@ describe('overview checks', () => {
     )
     expect(worstBySection(checks)).toEqual({ pki: 'warn', system: 'bad' })
     expect(worstBySection(buildChecks(healthy()))).toEqual({})
+  })
+})
+
+describe('supervision controls', () => {
+  /** A local-time instant, so the HH:MM assertions hold in any time zone. */
+  const at = (hour: number, minute: number) => new Date(2026, 11, 5, hour, minute).getTime() / 1000
+
+  it('reads the PSK rotation over the window it covers, and says so', () => {
+    expect(find(buildChecks(healthy()), 'rotation')).toMatchObject({
+      detail: '24 h glissantes',
+      value: '12 OK · 0 échecs',
+      tone: 'ok',
+    })
+  })
+
+  it('counts a rolled-back or expired rotation as a failure, singular for one', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          rotations: { window_seconds: 86_400, committed: 3, rolled_back: 1, expired: 0 },
+        }),
+      }),
+    )
+    expect(find(checks, 'rotation')).toMatchObject({ value: '3 OK · 1 échec', tone: 'warn' })
+  })
+
+  it('counts rolled-back and expired together as failures', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          rotations: { window_seconds: 86_400, committed: 3, rolled_back: 1, expired: 2 },
+        }),
+      }),
+    )
+    expect(find(checks, 'rotation')).toMatchObject({ value: '3 OK · 3 échecs', tone: 'warn' })
+  })
+
+  it('says since start when the rotation window is shorter than a day', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          rotations: { window_seconds: 600, committed: 1, rolled_back: 0, expired: 0 },
+        }),
+      }),
+    )
+    expect(find(checks, 'rotation')).toMatchObject({ detail: 'Depuis le démarrage', value: '1 OK · 0 échecs' })
+  })
+
+  it('leaves the rotation unavailable and neutral when no rotation was observed', () => {
+    const checks = buildChecks(healthy({ supervision: supervision({ rotations: null }) }))
+    expect(find(checks, 'rotation')).toMatchObject({ value: 'Indisponible', tone: 'unknown' })
+  })
+
+  it('reads a trust update with no refusal as none, over the window', () => {
+    expect(find(buildChecks(healthy()), 'trust')).toMatchObject({
+      value: '0 refus',
+      detail: 'Aucun refus · 24 h glissantes',
+      tone: 'ok',
+    })
+  })
+
+  it('names the newest refusal by peer, class and local time', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          trust_refusals: {
+            window_seconds: 86_400,
+            count: 2,
+            recent: [
+              { peer: 'laptop', public_key: 'AAAAAAAAAAAA', class: 'signature', at_unix: at(14, 6) },
+              { peer: 'phone', public_key: 'BBBBBBBBBBBB', class: 'stale', at_unix: at(9, 0) },
+            ],
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'trust')).toMatchObject({
+      value: '2 refus',
+      detail: 'laptop · signature · 14:06',
+      tone: 'warn',
+    })
+  })
+
+  it('falls back to the first eight characters of the key for an unknown peer', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          trust_refusals: {
+            window_seconds: 86_400,
+            count: 1,
+            recent: [{ peer: null, public_key: 'kZ8vQ2nR4tLm', class: 'signature', at_unix: at(7, 5) }],
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'trust').detail).toBe('kZ8vQ2nR · signature · 07:05')
+  })
+
+  it('reads an Astra channel that answered last as reachable', () => {
+    expect(find(buildChecks(healthy()), 'astra')).toMatchObject({
+      value: 'Joignable',
+      detail: 'mTLS astra.example.test:8443 · il y a 5 min',
+      tone: 'ok',
+    })
+  })
+
+  it('reads the state from the last exchange the gateway names, even when both times tie', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: true,
+            address: 'astra.example.test:8443',
+            last_success_unix: 1_800_000_100,
+            last_failure_unix: 1_800_000_100,
+            last_failure_class: 'io',
+            last_outcome: 'success',
+            last_exchange_unix: 1_800_000_100,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({ value: 'Joignable', tone: 'ok' })
+  })
+
+  it('names the age of the last exchange in the Astra detail', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: true,
+            address: 'astra.example.test:8443',
+            last_success_unix: null,
+            last_failure_unix: null,
+            last_failure_class: null,
+            last_outcome: null,
+            last_exchange_unix: null,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({
+      value: 'Configuré',
+      detail: 'mTLS astra.example.test:8443 · jamais',
+    })
+  })
+
+  it('reads an Astra channel whose last exchange failed as unreachable', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: true,
+            address: 'astra.example.test:8443',
+            last_success_unix: 1_800_000_000,
+            last_failure_unix: 1_800_000_100,
+            last_failure_class: 'tls',
+            last_outcome: 'failure',
+            last_exchange_unix: 1_800_000_100,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({ value: 'Injoignable', tone: 'bad' })
+  })
+
+  it('reads a configured Astra channel that was never used as configured, not reachable', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: true,
+            address: 'astra.example.test:8443',
+            last_success_unix: null,
+            last_failure_unix: null,
+            last_failure_class: null,
+            last_outcome: null,
+            last_exchange_unix: null,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({ value: 'Configuré', tone: 'unknown' })
+  })
+
+  it('reads an unconfigured Astra channel as not configured, under the Astra name', () => {
+    const checks = buildChecks(
+      healthy({
+        supervision: supervision({
+          astra_channel: {
+            configured: false,
+            address: null,
+            last_success_unix: null,
+            last_failure_unix: null,
+            last_failure_class: null,
+            last_outcome: null,
+            last_exchange_unix: null,
+          },
+        }),
+      }),
+    )
+    expect(find(checks, 'astra')).toMatchObject({ value: 'Non configuré', detail: 'Autorité Astra', tone: 'unknown' })
+  })
+
+  it('shows the three supervision controls as unavailable when the view is missing', () => {
+    const checks = buildChecks(healthy({ supervision: null }))
+    for (const id of ['rotation', 'trust', 'astra']) {
+      expect(find(checks, id)).toMatchObject({ value: 'Indisponible', tone: 'unknown' })
+    }
+  })
+
+  it('derives the MTU from the observed WAN and tunnel values when the status carries them', () => {
+    const checks = buildChecks(
+      healthy({
+        status: status({
+          mss_clamp: 1380,
+          mtu: { wan_iface: 'eth0', transport_mtu: 1500, tunnel_mtu: 1420, mss: 1380 },
+        }),
+      }),
+    )
+    expect(find(checks, 'mtu')).toMatchObject({
+      detail: 'Dérivée du WAN eth0 (1500)',
+      value: '1420',
+      tone: 'ok',
+    })
   })
 })

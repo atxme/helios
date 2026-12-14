@@ -1,0 +1,8 @@
+json_open="{"
+json_close="}"
+content_type="application/json"
+cidrs="\"cidrs\""
+rules="\"rules\""
+peer_name="\"name\""
+public_key="\"public_key\""
+private_key="\"private_key\""

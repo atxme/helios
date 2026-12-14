@@ -35,8 +35,10 @@ pub fn encode_restore_frame(
     if json.len() > MAX_RESTORE_FRAME - 36 {
         return Err(refused("authorization exceeds the frame limit"));
     }
-    let mut frame = Zeroizing::new(Vec::with_capacity(4 + json.len() + 32));
-    frame.extend_from_slice(&(json.len() as u32).to_be_bytes());
+    let length =
+        u32::try_from(json.len()).map_err(|_| refused("authorization exceeds the frame limit"))?;
+    let mut frame = Zeroizing::new(Vec::with_capacity(json.len().saturating_add(36)));
+    frame.extend_from_slice(&length.to_be_bytes());
     frame.extend_from_slice(&json);
     frame.extend_from_slice(secret);
     Ok(frame)
@@ -46,17 +48,22 @@ pub fn decode_restore_frame(frame: &[u8]) -> Result<(SignedFirmwareRecovery, &[u
     if frame.len() < 36 || frame.len() > MAX_RESTORE_FRAME {
         return Err(refused("invalid recovery frame size"));
     }
-    let length = u32::from_be_bytes(
-        frame[..4]
-            .try_into()
-            .map_err(|_| refused("invalid frame header"))?,
-    ) as usize;
-    if length > MAX_RESTORE_FRAME - 36 || frame.len() != 4 + length + 32 {
+    let (header, body) = frame
+        .split_first_chunk::<4>()
+        .ok_or_else(|| refused("invalid frame header"))?;
+    let length = u32::from_be_bytes(*header) as usize;
+    if length > MAX_RESTORE_FRAME - 36 {
         return Err(refused("invalid recovery frame length"));
     }
-    let auth = serde_json::from_slice(&frame[4..4 + length])
-        .map_err(|e| TpmError::Serde(e.to_string()))?;
-    Ok((auth, &frame[4 + length..]))
+    // The body is exactly the JSON authorization followed by the 32-byte root.
+    let Some((json, root)) = body.split_at_checked(length) else {
+        return Err(refused("invalid recovery frame length"));
+    };
+    if root.len() != 32 {
+        return Err(refused("invalid recovery frame length"));
+    }
+    let auth = serde_json::from_slice(json).map_err(|e| TpmError::Serde(e.to_string()))?;
+    Ok((auth, root))
 }
 
 fn refused(reason: impl Into<String>) -> TpmError {
@@ -543,5 +550,33 @@ mod tests {
             );
             assert_eq!(counter_value(&counter), 1);
         }
+    }
+
+    /// A valid frame decodes back to the authorization and the root it carried.
+    #[test]
+    fn a_valid_restore_frame_round_trips() {
+        let (_dir, _cfg, _old, backup, recovered) = setup();
+        let auth = sign(backup.request);
+        let frame = encode_restore_frame(&auth, &recovered).unwrap();
+        let (decoded, root) = decode_restore_frame(&frame).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&decoded).unwrap(),
+            serde_json::to_vec(&auth).unwrap()
+        );
+        assert_eq!(root, recovered.as_slice());
+    }
+
+    /// The restore frame arrives from the offline operator channel: a declared
+    /// length that does not fit the frame must be refused, never sliced.
+    #[test]
+    fn a_restore_frame_with_a_lying_length_is_refused_not_sliced() {
+        // Declares 1000 bytes of JSON in a 36-byte frame.
+        let mut overlong = vec![0u8; 36];
+        overlong[..4].copy_from_slice(&1000u32.to_be_bytes());
+        assert!(decode_restore_frame(&overlong).is_err());
+
+        // Declares no JSON, but the body is 36 bytes instead of the 32-byte root.
+        let wrong_root = vec![0u8; 40];
+        assert!(decode_restore_frame(&wrong_root).is_err());
     }
 }

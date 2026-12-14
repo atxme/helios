@@ -386,7 +386,9 @@ impl TpmDevice {
     /// Reads the policy-protected NV slot. The secret never exists in a disk
     /// blob; revocation overwrites this data area inside the TPM.
     fn read_update_window_payload(&self) -> Result<Option<Zeroizing<Vec<u8>>>> {
-        let data = self.read_update_window_bytes(PAYLOAD_LEN as u16)?;
+        let size = u16::try_from(PAYLOAD_LEN)
+            .map_err(|_| TpmError::UpdateWindowMalformed("payload size exceeds the NV read"))?;
+        let data = self.read_update_window_bytes(size)?;
         Ok(data.filter(|bytes| is_armed_payload(bytes)))
     }
 
@@ -882,15 +884,24 @@ fn marshal_blob(indices: &[u8], public: &Public, private: &Private) -> Result<Ve
     // `Private` is already an opaque TPM2B (wire format) -> direct raw bytes.
     let priv_bytes = private.value().to_vec();
 
+    // Length fields are fixed-width in the blob format: a value that does not
+    // fit is refused, never truncated into a blob that parses differently.
+    let index_count = u8::try_from(indices.len())
+        .map_err(|_| TpmError::Serde("too many PCR indices for the blob".into()))?;
+    let pub_len = u32::try_from(pub_bytes.len())
+        .map_err(|_| TpmError::Serde("public area too large for the blob".into()))?;
+    let priv_len = u32::try_from(priv_bytes.len())
+        .map_err(|_| TpmError::Serde("private area too large for the blob".into()))?;
+
     let mut out = Vec::new();
     out.extend_from_slice(BLOB_MAGIC);
     out.push(BLOB_VERSION);
     out.push(BANK_SHA256);
-    out.push(indices.len() as u8);
+    out.push(index_count);
     out.extend_from_slice(indices);
-    out.extend_from_slice(&(pub_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&pub_len.to_le_bytes());
     out.extend_from_slice(&pub_bytes);
-    out.extend_from_slice(&(priv_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&priv_len.to_le_bytes());
     out.extend_from_slice(&priv_bytes);
     Ok(out)
 }
@@ -898,29 +909,29 @@ fn marshal_blob(indices: &[u8], public: &Public, private: &Private) -> Result<Ve
 fn unmarshal_blob(bytes: &[u8]) -> Result<(Vec<u8>, Public, Private)> {
     let mut cur = bytes;
 
+    let truncated = || TpmError::Serde("truncated blob".into());
     let take = |cur: &mut &[u8], n: usize| -> Result<Vec<u8>> {
-        if cur.len() < n {
-            return Err(TpmError::Serde("truncated blob".into()));
-        }
-        let (head, tail) = cur.split_at(n);
+        let (head, tail) = cur.split_at_checked(n).ok_or_else(truncated)?;
         *cur = tail;
         Ok(head.to_vec())
     };
+    let take_u8 =
+        |cur: &mut &[u8]| -> Result<u8> { take(cur, 1)?.first().copied().ok_or_else(truncated) };
     let take_u32 = |cur: &mut &[u8]| -> Result<u32> {
-        let b = take(cur, 4)?;
-        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        let b: [u8; 4] = take(cur, 4)?.try_into().map_err(|_| truncated())?;
+        Ok(u32::from_le_bytes(b))
     };
 
     if take(&mut cur, 4)? != BLOB_MAGIC {
         return Err(TpmError::Serde("invalid blob magic".into()));
     }
-    if take(&mut cur, 1)?[0] != BLOB_VERSION {
+    if take_u8(&mut cur)? != BLOB_VERSION {
         return Err(TpmError::Serde("unsupported blob version".into()));
     }
-    if take(&mut cur, 1)?[0] != BANK_SHA256 {
+    if take_u8(&mut cur)? != BANK_SHA256 {
         return Err(TpmError::Serde("unsupported blob bank".into()));
     }
-    let n = take(&mut cur, 1)?[0] as usize;
+    let n = usize::from(take_u8(&mut cur)?);
     let indices = take(&mut cur, n)?;
 
     let pub_len = take_u32(&mut cur)? as usize;

@@ -24,7 +24,10 @@ fn an_unknown_field_is_named_and_a_malformed_body_is_not() {
     #[derive(Debug, serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Known {
-        #[allow(dead_code)]
+        #[expect(
+            dead_code,
+            reason = "the field only has to exist for the body to deserialize; the test checks the error, never the value"
+        )]
         protocol_version: u16,
     }
 
@@ -729,6 +732,47 @@ async fn every_refusal_class_maps_to_one_bounded_status() {
         .await;
         assert_eq!(response.status(), expected, "{refusal:?}");
     }
+}
+
+/// A refusal reaches the console: the route counts it, and names its class
+/// and nothing else.
+#[tokio::test]
+async fn a_refused_trust_update_is_counted_for_the_console() {
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let mut state = state_with(Some(spy(Err(TrustUpdateRefusal::Unavailable))));
+    // The count covers the daemon's uptime, in whole seconds: started now, it
+    // is a zero-second window that drops the refusal as soon as the wall clock
+    // ticks between the record and the read — which a loaded run does.
+    state.started = std::time::Instant::now() - std::time::Duration::from_secs(60);
+    let response = trust_update(
+        State(state.clone()),
+        Extension(caller(Some(CLIENT_KEY))),
+        body(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let response = crate::router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/supervision")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["trust_refusals"]["count"], 1);
+    assert_eq!(json["trust_refusals"]["recent"][0]["class"], "unavailable");
+    assert_eq!(
+        json["trust_refusals"]["recent"][0]["public_key"],
+        CLIENT_KEY
+    );
+    assert!(json["trust_refusals"]["recent"][0]["peer"].is_null());
 }
 
 #[tokio::test]

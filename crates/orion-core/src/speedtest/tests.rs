@@ -96,6 +96,69 @@ async fn adaptive_engine_uses_latency_and_both_transfer_directions() {
         .any(|path| path.starts_with("/api/speedtest/upload?bytes=")));
 }
 
+fn pong(socket: &UdpSocket, session: u64, peer: std::net::SocketAddr) {
+    socket
+        .send_to(
+            &udp_frame(
+                aether::speedtest::UDP_KIND_PONG,
+                0,
+                session,
+                0,
+                0,
+                aether::speedtest::SPEEDTEST_RATE_UNPACED,
+                &[],
+            ),
+            peer,
+        )
+        .expect("udp pong");
+}
+
+/// One dropped ping is loss on the path, not an absent service: the run
+/// goes on, counts it, and a late pong of that probe is not taken for the
+/// next one's.
+#[test]
+fn a_lost_ping_is_counted_and_its_late_pong_is_skipped() {
+    let socket = UdpSocket::bind("127.0.0.1:0").expect("udp listener");
+    let address = socket.local_addr().expect("udp address");
+    let server = std::thread::spawn(move || {
+        let mut packet = [0u8; aether::speedtest::SPEEDTEST_UDP_DATAGRAM_BYTES];
+        let mut dropped = None;
+        for index in 0..LATENCY_SAMPLES {
+            let (length, peer) = socket.recv_from(&mut packet).expect("udp ping");
+            let frame = parse_client_udp_frame(&packet[..length]).expect("ping frame");
+            match (index, dropped) {
+                (0, _) => dropped = Some(frame.session),
+                (1, Some(late)) => {
+                    pong(&socket, late, peer);
+                    pong(&socket, frame.session, peer);
+                }
+                _ => pong(&socket, frame.session, peer),
+            }
+        }
+    });
+
+    let latency = measure_raw_latency(address).expect("one loss is not a failure");
+    server.join().expect("udp server");
+    assert_eq!(latency.replies, LATENCY_SAMPLES as u32 - 1);
+    assert_eq!(latency.lost, 1);
+}
+
+/// Silence on every first ping still names the service unreachable, and
+/// gives up after a bounded number of probes rather than all of them.
+#[test]
+fn a_service_that_answers_no_ping_is_unreachable() {
+    let socket = UdpSocket::bind("127.0.0.1:0").expect("silent listener");
+    let started = Instant::now();
+    let error = measure_raw_latency(socket.local_addr().expect("address"))
+        .err()
+        .expect("no pong is a failure");
+    assert!(
+        matches!(error, SpeedTestError::Unreachable { .. }),
+        "{error}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
 #[test]
 fn raw_tcp_engine_counts_persistent_socket_bytes_and_reports_progress() {
     let tcp_listener = TcpListener::bind("127.0.0.1:0").expect("tcp listener");
@@ -347,7 +410,7 @@ fn raw_udp_engine_reports_socket_rate_and_loss_counters() {
                 - aether::speedtest::SPEEDTEST_UDP_HEADER_BYTES
         ];
         let sent_packets = 64u64;
-        for sequence in 0..sent_packets {
+        for sequence in (0..sent_packets - 1).chain([0]) {
             socket
                 .send_to(
                     &udp_frame(
@@ -381,6 +444,23 @@ fn raw_udp_engine_reports_socket_rate_and_loss_counters() {
             )
             .expect("download end");
 
+        // A final data packet overtaken by END still counts. A duplicate
+        // earlier in the burst must leave both the delivered and loss totals alone.
+        socket
+            .send_to(
+                &udp_frame(
+                    aether::speedtest::UDP_KIND_DATA,
+                    download_mode,
+                    download_session,
+                    sent_packets - 1,
+                    1,
+                    0,
+                    &payload,
+                ),
+                peer,
+            )
+            .expect("data reordered behind end");
+
         let (length, peer) = socket.recv_from(&mut packet).expect("upload hello");
         let frame = parse_client_udp_frame(&packet[..length]).expect("upload hello frame");
         assert_eq!(frame.kind, aether::speedtest::UDP_KIND_HELLO);
@@ -406,20 +486,41 @@ fn raw_udp_engine_reports_socket_rate_and_loss_counters() {
         assert_eq!(go.kind, aether::speedtest::UDP_KIND_GO);
         let mut received_packets = 0u64;
         let mut received_bytes = 0u64;
-        loop {
+        let offered = loop {
             let (length, _) = socket.recv_from(&mut packet).expect("upload data");
             let frame = parse_client_udp_frame(&packet[..length]).expect("upload frame");
             if frame.kind == aether::speedtest::UDP_KIND_FINISH {
-                break;
+                break frame.sequence;
             }
             if frame.kind == aether::speedtest::UDP_KIND_DATA {
                 received_packets = received_packets.saturating_add(1);
                 received_bytes = received_bytes.saturating_add(frame.payload.len() as u64);
             }
-        }
+        };
         let mut summary = [0u8; 16];
         summary[..8].copy_from_slice(&received_bytes.to_be_bytes());
         summary[8..].copy_from_slice(&received_packets.to_be_bytes());
+        socket
+            .send_to(
+                &udp_frame(
+                    aether::speedtest::UDP_KIND_SUMMARY,
+                    aether::speedtest::SPEEDTEST_MODE_DOWNLOAD,
+                    upload_session,
+                    received_packets,
+                    0,
+                    0,
+                    &summary,
+                ),
+                peer,
+            )
+            .expect("unrelated summary");
+        // A lost initial summary is recovered by the next FINISH. A valid
+        // frame with the wrong mode must not masquerade as that summary.
+        let (length, _) = socket.recv_from(&mut packet).expect("retry finish");
+        let retry = parse_client_udp_frame(&packet[..length]).expect("retry frame");
+        assert_eq!(retry.kind, aether::speedtest::UDP_KIND_FINISH);
+        assert_eq!(retry.sequence, offered);
+        std::thread::sleep(Duration::from_millis(100));
         socket
             .send_to(
                 &udp_frame(
@@ -443,11 +544,87 @@ fn raw_udp_engine_reports_socket_rate_and_loss_counters() {
     server.join().expect("udp server");
 
     assert_eq!(result.mode, SpeedTestMode::Udp);
-    assert!(result.udp_download_mbps.is_some_and(|rate| rate > 0.0));
-    assert!(result.udp_upload_mbps.is_some_and(|rate| rate > 0.0));
+    let down = result.udp_download.expect("download quality");
+    let up = result.udp_upload.expect("upload quality");
+    assert_eq!(down.sent_packets, Some(64));
+    assert_eq!(down.received_packets, Some(64));
+    assert_eq!(down.loss_pct, Some(0.0));
+    assert_eq!(down.received_mbps, Some(64.0 * 1168.0 * 8.0 / 1e6));
+    let received = up.received_packets.expect("receiver counted the upload");
+    assert_eq!(up.received_mbps, Some(received as f64 * 1168.0 * 8.0 / 1e6));
+    assert!(up.offered_mbps.is_some());
+    assert_eq!(up.jitter_ms, None);
     assert!(result
         .udp_loss_pct
         .is_some_and(|loss| (0.0..=100.0).contains(&loss)));
+}
+
+#[test]
+fn an_unconfirmed_udp_upload_keeps_only_the_offered_rate() {
+    use aether::speedtest::*;
+
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let target = socket.local_addr().unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let server = thread::spawn(move || {
+        let mut bytes = [0; SPEEDTEST_UDP_DATAGRAM_BYTES];
+        let (length, peer) = socket.recv_from(&mut bytes).unwrap();
+        let hello = parse_client_udp_frame(&bytes[..length]).unwrap();
+        let id = hello.session;
+        socket
+            .send_to(
+                &udp_frame(UDP_KIND_READY, SPEEDTEST_MODE_UPLOAD, id, 0, 1, 0, &[]),
+                peer,
+            )
+            .unwrap();
+        loop {
+            let (length, _) = socket.recv_from(&mut bytes).unwrap();
+            let frame = parse_client_udp_frame(&bytes[..length]).unwrap();
+            if frame.kind == UDP_KIND_FINISH {
+                break;
+            }
+        }
+        // Keep the socket open and send unrelated frames throughout the
+        // summary wait. A per-receive timeout alone would never finish.
+        let deadline = Instant::now() + Duration::from_millis(1300);
+        let frame = udp_frame(
+            UDP_KIND_SUMMARY,
+            SPEEDTEST_MODE_UPLOAD,
+            id + 1,
+            0,
+            0,
+            0,
+            &[0; 16],
+        );
+        while Instant::now() < deadline {
+            if socket.send_to(&frame, peer).is_err() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let started = Instant::now();
+    let measurement = measure_raw_udp(
+        target,
+        SPEEDTEST_MODE_UPLOAD,
+        1,
+        1.0,
+        SpeedTestPhase::UdpUpload,
+        &(Arc::new(|_| {}) as SpeedTestProgressSink),
+        started,
+    )
+    .expect("missing summary is a partial result");
+    assert!(started.elapsed() < Duration::from_secs(3));
+    server.join().unwrap();
+    assert!(measurement
+        .quality
+        .offered_mbps
+        .is_some_and(|rate| rate > 0.0));
+    assert_eq!(measurement.quality.received_mbps, None);
+    assert_eq!(measurement.quality.loss_pct, None);
+    assert_eq!(measurement.bytes, 0);
 }
 
 fn serve_direct_tcp_for_test(mut stream: TcpStream) {
@@ -861,9 +1038,9 @@ fn a_short_or_foreign_datagram_is_not_ours() {
 /// compresses cannot report a throughput the payload never had.
 #[test]
 fn the_payload_is_deterministic_and_varied() {
-    let first = raw_buffer();
+    let first = aether::speedtest::tcp_payload();
     assert_eq!(first.len(), aether::speedtest::SPEEDTEST_TCP_BUFFER_BYTES);
-    assert_eq!(first, raw_buffer());
+    assert_eq!(first.as_ptr(), aether::speedtest::tcp_payload().as_ptr());
     let distinct = first.iter().collect::<std::collections::HashSet<_>>().len();
     assert!(distinct > 200, "only {distinct} distinct byte values");
 }

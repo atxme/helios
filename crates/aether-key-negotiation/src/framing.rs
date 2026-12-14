@@ -55,7 +55,8 @@ pub(crate) async fn write_frame<T: Serialize>(
     if bytes.len() > MAX_KEY_NEGOTIATION_MESSAGE_BYTES {
         return Err(TransportError::MessageTooLarge);
     }
-    send.write_all(&(bytes.len() as u32).to_be_bytes())
+    let len = u32::try_from(bytes.len()).map_err(|_| TransportError::MessageTooLarge)?;
+    send.write_all(&len.to_be_bytes())
         .await
         .map_err(TransportError::Write)?;
     send.write_all(&bytes)

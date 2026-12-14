@@ -96,6 +96,10 @@ pub mod test_x509 {
     }
 
     /// A complete, genuine client TLS chain.
+    #[expect(
+        clippy::expect_used,
+        reason = "fixture called only from test code; rcgen with these fixed parameters cannot fail"
+    )]
     pub fn client_material(common_name: &str) -> TlsMaterial {
         use rcgen::ExtendedKeyUsagePurpose;
 
@@ -143,6 +147,10 @@ pub mod test_x509 {
     }
 
     /// A certification authority able to sign certificates.
+    #[expect(
+        clippy::expect_used,
+        reason = "fixture called only from test code; rcgen with these fixed parameters cannot fail"
+    )]
     pub fn certificate_authority(common_name: &str) -> DerCertificate {
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);

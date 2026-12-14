@@ -1305,3 +1305,10 @@ fn a_client_still_refuses_a_ca_rotation_from_activation() {
         .next_client_tls_ca_certificate
         .is_none());
 }
+
+/// An epoch counter at its maximum has no successor: the store is refused, not wrapped.
+#[test]
+fn an_epoch_at_its_maximum_has_no_successor() {
+    assert_eq!(next_epoch(41).ok(), Some(42));
+    assert!(next_epoch(u64::MAX).is_err());
+}

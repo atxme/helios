@@ -1,10 +1,13 @@
 use std::{sync::Arc, time::Duration};
 
 use aether::{NetworkConfig, OrchestratorCmd, TunnelState, WgPeer};
+use async_trait::async_trait;
 use axum::extract::State;
 use tokio::sync::{broadcast, mpsc, RwLock};
 
 use super::*;
+use crate::key_negotiation::{PskSlotKind, PskSlotView, PskTelemetry, RotationSummary};
+use crate::MtuObservation;
 
 const PRIVATE_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const PEER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
@@ -193,6 +196,33 @@ async fn status_carries_each_peer_ipv6_vip() {
 }
 
 #[tokio::test]
+async fn status_reports_the_last_mtu_observation() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    *app.feeds.mtu.write().await = Some(MtuObservation {
+        wan_iface: "eth0".into(),
+        transport_mtu: 1500,
+        tunnel_mtu: 1420,
+        mss: 1380,
+    });
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert_eq!(response["mtu"]["wan_iface"], "eth0");
+    assert_eq!(response["mtu"]["transport_mtu"], 1500);
+    assert_eq!(response["mtu"]["tunnel_mtu"], 1420);
+    assert_eq!(response["mtu"]["mss"], 1380);
+}
+
+#[tokio::test]
+async fn status_mtu_is_null_before_any_probe() {
+    let (app, _cmd_rx) = app_state(TunnelState::Down);
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(response["mtu"].is_null());
+}
+
+#[tokio::test]
 async fn status_exposes_useful_data_without_the_psk() {
     let (app, _cmd_rx) = app_state(TunnelState::Up);
 
@@ -214,6 +244,142 @@ async fn status_exposes_useful_data_without_the_psk() {
     );
     let payload = serde_json::to_string(&response).unwrap();
     assert!(!payload.contains("pq-secret-must-not-leak"));
+}
+
+/// Answers the PSK telemetry from fixed snapshots.
+struct FakePskTelemetry {
+    slots: Vec<PskSlotView>,
+    rotations: RotationSummary,
+}
+
+#[async_trait]
+impl PskTelemetry for FakePskTelemetry {
+    async fn slots(&self) -> Vec<PskSlotView> {
+        self.slots.clone()
+    }
+
+    async fn rotations(&self) -> RotationSummary {
+        self.rotations
+    }
+}
+
+fn committed(public_key: &str, generation: u64, baseline: u64) -> PskSlotView {
+    PskSlotView {
+        public_key: public_key.into(),
+        slot: PskSlotKind::Committed,
+        generation,
+        age_seconds: Some(3_600),
+        bytes_baseline: Some(baseline),
+    }
+}
+
+#[tokio::test]
+async fn status_attaches_psk_by_public_key() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    // A slot for another key comes first: the match is by key, not position.
+    let other = PskSlotView {
+        public_key: "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUU=".into(),
+        ..committed("", 3, 0)
+    };
+    let mut runtime = observed(PEER_KEY, Duration::from_secs(30));
+    runtime.rx_bytes = 1_500;
+    runtime.tx_bytes = 700;
+    *app.peer_runtime.write().await = vec![runtime];
+    let app = app.with_psk_telemetry(Arc::new(FakePskTelemetry {
+        slots: vec![other, committed(PEER_KEY, 7, 1_000)],
+        rotations: RotationSummary::default(),
+    }));
+
+    let response = status(State(app)).await.0;
+
+    let psk = response.peers[0].psk.as_ref().expect("slot for this key");
+    assert_eq!(psk.slot, PskSlotKind::Committed);
+    assert_eq!(psk.generation, 7);
+    assert_eq!(psk.age_seconds, Some(3_600));
+    assert_eq!(psk.bytes_carried, Some(1_200));
+    assert_eq!(psk.lifetime_seconds, Some(86_400));
+    assert_eq!(
+        psk.byte_limit,
+        Some(aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT)
+    );
+}
+
+#[tokio::test]
+async fn bytes_below_baseline_read_as_unknown() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    let mut runtime = observed(PEER_KEY, Duration::from_secs(30));
+    // The data-plane counters were reset under the PSK: 100 bytes now, 5 000
+    // when it took effect.
+    runtime.rx_bytes = 60;
+    runtime.tx_bytes = 40;
+    *app.peer_runtime.write().await = vec![runtime];
+    let app = app.with_psk_telemetry(Arc::new(FakePskTelemetry {
+        slots: vec![committed(PEER_KEY, 2, 5_000)],
+        rotations: RotationSummary::default(),
+    }));
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(response["peers"][0]["psk"]["bytes_carried"].is_null());
+}
+
+#[tokio::test]
+async fn static_slot_has_no_lifetime() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    let static_slot = PskSlotView {
+        slot: PskSlotKind::Static,
+        ..committed(PEER_KEY, 1, 0)
+    };
+    let app = app.with_psk_telemetry(Arc::new(FakePskTelemetry {
+        slots: vec![static_slot],
+        rotations: RotationSummary::default(),
+    }));
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    let psk = &response["peers"][0]["psk"];
+    assert_eq!(psk["slot"], serde_json::json!("static"));
+    assert!(psk["lifetime_seconds"].is_null());
+    assert!(psk["byte_limit"].is_null());
+    assert!(psk["bytes_carried"].is_null());
+}
+
+#[tokio::test]
+async fn status_without_negotiation_has_null_psk() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+
+    let response = serde_json::to_value(status(State(app)).await.0).unwrap();
+
+    assert!(response["peers"][0]["psk"].is_null());
+}
+
+#[tokio::test]
+async fn supervision_reports_rotations_or_null() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    let without =
+        serde_json::to_value(crate::supervision::supervision(State(app.clone())).await.0).unwrap();
+    assert!(without["rotations"].is_null());
+
+    let rotations = RotationSummary {
+        window_seconds: 600,
+        committed: 2,
+        rolled_back: 1,
+        expired: 0,
+    };
+    let app = app.with_psk_telemetry(Arc::new(FakePskTelemetry {
+        slots: Vec::new(),
+        rotations,
+    }));
+    let with = serde_json::to_value(crate::supervision::supervision(State(app)).await.0).unwrap();
+    assert_eq!(
+        with["rotations"],
+        serde_json::json!({
+            "window_seconds": 600,
+            "committed": 2,
+            "rolled_back": 1,
+            "expired": 0,
+        })
+    );
 }
 
 #[tokio::test]
@@ -609,4 +775,43 @@ mod key_negotiation_route_tests {
         assert!(!message.contains("signature"));
         assert!(!message.contains("private"));
     }
+}
+
+fn stamp_tunnel_since(app: &AppState, state: TunnelState, age: Duration) {
+    let since = std::time::Instant::now()
+        .checked_sub(age)
+        .expect("the monotonic clock is older than the test age");
+    *app.feeds.tunnel_since.lock().unwrap() = Some((state, since));
+}
+
+#[tokio::test]
+async fn status_reports_how_long_the_clock_has_held_the_state_read() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    stamp_tunnel_since(&app, TunnelState::Up, Duration::from_secs(120));
+
+    let response = status(State(app)).await.0;
+
+    let seconds = response.state_since_seconds.expect("a stamp was set");
+    assert!((120..=121).contains(&seconds), "got {seconds}");
+}
+
+#[tokio::test]
+async fn status_hides_the_duration_when_the_clock_saw_another_state() {
+    // A transition happened between the state read and the clock: no duration
+    // is better than the duration of the previous state.
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    stamp_tunnel_since(&app, TunnelState::Down, Duration::from_secs(120));
+
+    let response = status(State(app)).await.0;
+
+    assert_eq!(response.state_since_seconds, None);
+}
+
+#[tokio::test]
+async fn status_has_no_duration_before_the_clock_saw_a_transition() {
+    let (app, _cmd_rx) = app_state(TunnelState::Down);
+
+    let response = status(State(app)).await.0;
+
+    assert_eq!(response.state_since_seconds, None);
 }

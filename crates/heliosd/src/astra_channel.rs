@@ -40,13 +40,14 @@ use std::io::Read as _;
 use std::mem;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use ::astra_channel::{AstraChannelHandler, ChannelIdentity};
+use ::astra_channel::{AstraChannelHandler, ChannelHealth, ChannelIdentity, ChannelOutcome};
 use aether::certificates::encoding::DerCertificate;
 use aether::{secret::json::SecretJson, SecretString};
 use anyhow::{Context, Result};
 use base64::Engine as _;
+use helios_api::supervision::{AstraChannelStatus, AstraChannelView};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -150,7 +151,12 @@ impl StoredChannel {
             anyhow::ensure!(!decoded.is_empty(), "the channel private key is empty");
         }
         let mut encoded = SecretJson::new(MAX_CHANNEL_DOCUMENT_BYTES);
-        encoded.append(&public[..public.len() - 1])?;
+        // Drops the closing brace of the public fields, then splices the
+        // private keys in before it.
+        let (_closing_brace, public_body) = public
+            .split_last()
+            .context("the encoded public channel fields are empty")?;
+        encoded.append(public_body)?;
         encoded.append(b",\"private_key\":")?;
         encoded.secret(&self.private_key)?;
         encoded.append(b",\"client_private_key\":")?;
@@ -278,10 +284,10 @@ impl AstraChannel {
         };
         let tls = ::astra_channel::client_config(&authority.identity, &authority.astra_certificate)
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        Ok(Some(::astra_channel::AstraLifecycleClient::new(
-            authority.address,
-            tls,
-        )))
+        Ok(Some(
+            ::astra_channel::AstraLifecycleClient::new(authority.address, tls)
+                .with_health(channel_health()),
+        ))
     }
 
     /// Builds the TLS configuration, refusing a pin that cannot serve.
@@ -289,6 +295,57 @@ impl AstraChannel {
         ::astra_channel::server_config(&self.identity, &self.astra_certificate)
             .map_err(|error| anyhow::anyhow!("{error}"))
     }
+}
+
+/// The reachability of Astra over this process's private channel, shared by
+/// every client built here so the console reads one answer.
+///
+/// Process-wide because the clients that record into it are built in several
+/// places (the renewal relay, the trust-update producer), and each would
+/// otherwise keep its own view of a channel that has only one state.
+pub fn channel_health() -> Arc<ChannelHealth> {
+    static HEALTH: OnceLock<Arc<ChannelHealth>> = OnceLock::new();
+    Arc::clone(HEALTH.get_or_init(|| Arc::new(ChannelHealth::default())))
+}
+
+/// What the console shows about the private channel.
+pub struct GatewayChannelStatus {
+    address: String,
+    health: Arc<ChannelHealth>,
+}
+
+impl AstraChannelStatus for GatewayChannelStatus {
+    fn view(&self) -> AstraChannelView {
+        let snapshot = self.health.snapshot();
+        let (last_outcome, last_exchange_unix) = match snapshot.last_outcome {
+            Some(ChannelOutcome::Success) => (Some("success"), snapshot.last_success_unix),
+            Some(ChannelOutcome::Failure) => (Some("failure"), snapshot.last_failure_unix),
+            None => (None, None),
+        };
+        AstraChannelView {
+            configured: true,
+            address: Some(self.address.clone()),
+            last_success_unix: snapshot.last_success_unix,
+            last_failure_unix: snapshot.last_failure_unix,
+            last_failure_class: snapshot.last_failure_class,
+            last_outcome,
+            last_exchange_unix,
+        }
+    }
+}
+
+/// The console's view of the channel, when this gateway can talk to Astra.
+///
+/// `None` covers both "no channel" and "unusable channel": a document that
+/// does not load is already logged by [`relay`], and reporting it a second
+/// time here would be a second failure path for the same fault.
+pub fn console_status() -> Option<GatewayChannelStatus> {
+    let channel = AstraChannel::load().ok()??;
+    let client = channel.authority_client().ok()??;
+    Some(GatewayChannelStatus {
+        address: client.address().to_string(),
+        health: channel_health(),
+    })
 }
 
 /// Starts the private listener, when this gateway has a channel.
@@ -457,9 +514,13 @@ pub fn initialize(
     params.is_ca = IsCa::NoCa;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-    params.not_after =
-        time::OffsetDateTime::now_utc() + time::Duration::days(IDENTITY_VALIDITY_DAYS);
+    let now = time::OffsetDateTime::now_utc();
+    params.not_before = now
+        .checked_sub(time::Duration::minutes(5))
+        .context("the channel certificate's start date is out of range")?;
+    params.not_after = now
+        .checked_add(time::Duration::days(IDENTITY_VALIDITY_DAYS))
+        .context("the channel certificate's expiry date is out of range")?;
     let key_pair = KeyPair::generate().context("generating the Astra channel key")?;
     let certificate = params
         .self_signed(&key_pair)
@@ -486,9 +547,13 @@ pub fn initialize(
             params.is_ca = IsCa::NoCa;
             params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
             params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
-            params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(5);
-            params.not_after =
-                time::OffsetDateTime::now_utc() + time::Duration::days(IDENTITY_VALIDITY_DAYS);
+            let now = time::OffsetDateTime::now_utc();
+            params.not_before = now
+                .checked_sub(time::Duration::minutes(5))
+                .context("the client channel certificate's start date is out of range")?;
+            params.not_after = now
+                .checked_add(time::Duration::days(IDENTITY_VALIDITY_DAYS))
+                .context("the client channel certificate's expiry date is out of range")?;
             let key_pair = KeyPair::generate().context("generating the client channel key")?;
             let certificate = params
                 .self_signed(&key_pair)

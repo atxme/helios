@@ -137,6 +137,10 @@ pub fn fresh_nonce() -> [u8; NONCE_LEN] {
     // The DRBG only fails when the platform has no entropy, its health test
     // refuses a block, or a fork has not been reseeded away. In every one of
     // those cases continuing with a predictable nonce is the worse outcome.
+    #[expect(
+        clippy::expect_used,
+        reason = "the DRBG error means no entropy or a failed health test, where a nonce must never be made up; the signature has no error path by design"
+    )]
     aether::random::fill_public(&mut nonce)
         .expect("the approved DRBG cannot produce a session nonce");
     nonce

@@ -136,16 +136,18 @@ impl StaticPskMap {
     /// peer set has changed. Each key is length-prefixed: without that,
     /// `["ab", "c"]` and `["a", "bc"]` would hash identically and two different
     /// peer sets would share a context.
-    fn fingerprint(&self) -> [u8; 32] {
+    fn fingerprint(&self) -> Result<[u8; 32], StaticPskError> {
         let mut input = Vec::new();
         for public_key in self.0.keys() {
-            input.extend_from_slice(&(public_key.len() as u32).to_be_bytes());
+            let length = u32::try_from(public_key.len())
+                .map_err(|_| StaticPskError::Encoding("clé publique trop longue".into()))?;
+            input.extend_from_slice(&length.to_be_bytes());
             input.extend_from_slice(public_key.as_bytes());
         }
         let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &input);
         let mut out = [0u8; 32];
         out.copy_from_slice(digest.as_ref());
-        out
+        Ok(out)
     }
 
     fn encode(&self) -> Result<Zeroizing<Vec<u8>>, StaticPskError> {
@@ -176,17 +178,16 @@ impl StaticPskMap {
             let end = at
                 .checked_add(count)
                 .ok_or_else(|| StaticPskError::Encoding("débordement de longueur".into()))?;
-            if end > bytes.len() {
-                return Err(StaticPskError::Encoding(format!(
+            let slice = bytes.get(at..end).ok_or_else(|| {
+                StaticPskError::Encoding(format!(
                     "table tronquée : {count} octets attendus à l'offset {at}"
-                )));
-            }
-            let slice = &bytes[at..end];
+                ))
+            })?;
             at = end;
             Ok(slice)
         };
 
-        if take(1)?[0] != TABLE_VERSION {
+        if take(1)?.first() != Some(&TABLE_VERSION) {
             return Err(StaticPskError::Encoding("version inconnue".into()));
         }
         let count = u16::from_be_bytes(
@@ -212,7 +213,9 @@ fn put(out: &mut Vec<u8>, value: &[u8]) -> Result<(), StaticPskError> {
     if value.len() > MAX_FIELD_BYTES {
         return Err(StaticPskError::Encoding("champ trop long".into()));
     }
-    out.extend_from_slice(&(value.len() as u32).to_be_bytes());
+    let length = u32::try_from(value.len())
+        .map_err(|_| StaticPskError::Encoding("champ trop long".into()))?;
+    out.extend_from_slice(&length.to_be_bytes());
     out.extend_from_slice(value);
     Ok(())
 }
@@ -256,7 +259,7 @@ fn context_for(gateway_private_key: &str, map: &StaticPskMap) -> Result<Context,
         .map_err(|e| StaticPskError::Identity(format!("clé publique indérivable : {e}")))?;
     Ok(Context::new()
         .field("gateway_public_key", public.as_bytes())
-        .field("peer_table", &map.fingerprint()))
+        .field("peer_table", &map.fingerprint()?))
 }
 
 /// Seals the table under the gateway identity.
@@ -407,7 +410,8 @@ pub fn adopt_from_config(
                 // `network.toml` by hand meant that value, and silently
                 // keeping the old one would make the edit look ignored.
                 map.insert(peer.public_key.clone(), psk);
-                adopted += 1;
+                // A count of entries in `network.peers`, which cannot reach usize::MAX.
+                adopted = adopted.saturating_add(1);
             }
             _ => {}
         }
@@ -593,8 +597,12 @@ mod tests {
     #[test]
     fn the_fingerprint_cannot_be_confused_by_concatenation() {
         assert_ne!(
-            table(&[("ab", "x"), ("c", "y")]).fingerprint(),
-            table(&[("a", "x"), ("bc", "y")]).fingerprint()
+            table(&[("ab", "x"), ("c", "y")])
+                .fingerprint()
+                .expect("fingerprint"),
+            table(&[("a", "x"), ("bc", "y")])
+                .fingerprint()
+                .expect("fingerprint")
         );
     }
 
@@ -603,8 +611,12 @@ mod tests {
         let alice = peer();
         let bob = peer();
         assert_eq!(
-            table(&[(alice.as_str(), "a"), (bob.as_str(), "b")]).fingerprint(),
-            table(&[(bob.as_str(), "b"), (alice.as_str(), "a")]).fingerprint()
+            table(&[(alice.as_str(), "a"), (bob.as_str(), "b")])
+                .fingerprint()
+                .expect("fingerprint"),
+            table(&[(bob.as_str(), "b"), (alice.as_str(), "a")])
+                .fingerprint()
+                .expect("fingerprint")
         );
     }
 

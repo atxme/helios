@@ -183,6 +183,24 @@ pub async fn trust_update(
     };
     match handler.trust_update(caller_key, request).await {
         Ok(response) => (StatusCode::OK, Json(response)).into_response(),
-        Err(refusal) => refusal.status().into_response(),
+        Err(refusal) => {
+            // Counted for the console before the answer leaves: a peer that
+            // keeps retrying is exactly what the supervision view must show.
+            let peer = s
+                .network
+                .read()
+                .await
+                .peers
+                .iter()
+                .find(|p| p.public_key == caller_key)
+                .map(|p| p.name.clone());
+            s.trust_refusals.record(
+                caller_key,
+                peer,
+                crate::supervision::refusal_class(&refusal),
+                crate::supervision::unix_now(),
+            );
+            refusal.status().into_response()
+        }
     }
 }

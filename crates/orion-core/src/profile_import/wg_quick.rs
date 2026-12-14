@@ -117,16 +117,19 @@ pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickI
     let mut peer_count = 0_u8;
 
     for (index, raw_line) in contents.lines().enumerate() {
-        let line_number = index + 1;
+        let line_number = index.saturating_add(1);
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }
 
-        if line.starts_with('[') && line.ends_with(']') {
-            section = match line[1..line.len() - 1].trim().to_ascii_lowercase().as_str() {
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            section = match name.trim().to_ascii_lowercase().as_str() {
                 "interface" => {
-                    interface_count += 1;
+                    interface_count = interface_count.saturating_add(1);
                     if interface_count > 1 {
                         anyhow::bail!(
                             "ligne {line_number} : une seule section [Interface] est autorisée"
@@ -135,7 +138,7 @@ pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickI
                     Some(WgSection::Interface)
                 }
                 "peer" => {
-                    peer_count += 1;
+                    peer_count = peer_count.saturating_add(1);
                     if peer_count > 1 {
                         anyhow::bail!(
                             "ligne {line_number} : Orion accepte un seul pair par profil"

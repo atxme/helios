@@ -4,7 +4,10 @@
 //! bytes written to and read from TCP/UDP sockets, so control frames are only
 //! used to establish a short-lived measurement and never enter its counters.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::LazyLock,
+    time::{Duration, Instant},
+};
 
 /// TCP and UDP port of the raw in-tunnel speedtest service.
 ///
@@ -50,6 +53,105 @@ pub const SPEEDTEST_UDP_DATAGRAM_BYTES: usize = 1200;
 /// duration and paced rate. Data payload starts immediately after this header.
 pub const SPEEDTEST_UDP_HEADER_BYTES: usize = 32;
 
+/// Application bytes in a full UDP data datagram.
+pub const SPEEDTEST_UDP_PAYLOAD_BYTES: usize =
+    SPEEDTEST_UDP_DATAGRAM_BYTES - SPEEDTEST_UDP_HEADER_BYTES;
+
+/// Grace after END or FINISH for data reordered behind the control frame.
+pub const UDP_DRAIN: Duration = Duration::from_millis(100);
+
+/// Deterministic non-secret data is shared by all sending TCP streams.
+pub fn tcp_payload() -> &'static [u8] {
+    static PAYLOAD: LazyLock<Vec<u8>> = LazyLock::new(|| {
+        let mut bytes = vec![0; SPEEDTEST_TCP_BUFFER_BYTES];
+        fill_payload(&mut bytes);
+        bytes
+    });
+    PAYLOAD.as_slice()
+}
+
+/// Fills a benchmark payload without consulting the operating system.
+pub fn fill_payload(buffer: &mut [u8]) {
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let (chunks, tail) = buffer.as_chunks_mut::<8>();
+    for chunk in chunks {
+        state = next_word(state);
+        *chunk = state.to_le_bytes();
+    }
+    for (byte, source) in tail.iter_mut().zip(next_word(state).to_le_bytes()) {
+        *byte = source;
+    }
+}
+
+fn next_word(mut state: u64) -> u64 {
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^ (state << 17)
+}
+
+const SEQUENCE_BLOCKS: usize = 64;
+
+/// Sequence numbers covered by one bitmap block (one bit each).
+const BLOCK_BITS: u64 = u64::BITS as u64;
+/// Position of a sequence number inside its block: `sequence % BLOCK_BITS`.
+const BLOCK_MASK: u64 = BLOCK_BITS - 1;
+
+/// Unique UDP sequences in the most recent 64 blocks of 64. Older arrivals
+/// are omitted rather than risk counting a duplicate. Memory is independent
+/// of the sender's sequence numbers, rate and run duration.
+#[derive(Debug)]
+pub struct UdpSequences {
+    highest: Option<u64>,
+    blocks: [(u64, u64); SEQUENCE_BLOCKS],
+}
+
+impl Default for UdpSequences {
+    fn default() -> Self {
+        Self {
+            highest: None,
+            blocks: [(u64::MAX, 0); SEQUENCE_BLOCKS],
+        }
+    }
+}
+
+impl UdpSequences {
+    pub fn highest(&self) -> Option<u64> {
+        self.highest
+    }
+
+    /// Returns true only for the first observed arrival within the window.
+    pub fn insert(&mut self, sequence: u64) -> bool {
+        let block = sequence / BLOCK_BITS;
+        if self.highest.is_some_and(|highest| {
+            (highest / BLOCK_BITS).saturating_sub(block) >= SEQUENCE_BLOCKS as u64
+        }) {
+            return false;
+        }
+        // `block % SEQUENCE_BLOCKS` is below 64, so the index always exists;
+        // a missing slot refuses the arrival rather than panicking.
+        let Some(slot) = block
+            .checked_rem(SEQUENCE_BLOCKS as u64)
+            .and_then(|slot| usize::try_from(slot).ok())
+        else {
+            return false;
+        };
+        let Some((stored, bits)) = self.blocks.get_mut(slot) else {
+            return false;
+        };
+        if *stored != block {
+            *stored = block;
+            *bits = 0;
+        }
+        let bit = 1u64 << (sequence & BLOCK_MASK);
+        if *bits & bit != 0 {
+            return false;
+        }
+        *bits |= bit;
+        self.highest = self.highest.max(Some(sequence));
+        true
+    }
+}
+
 /// Unit of the paced-rate field, in bits per second.
 ///
 /// The field is a `u16` in hundreds of kilobits: it reaches 6.5 Gb/s and still
@@ -91,6 +193,11 @@ pub const SPEEDTEST_QUALITY_MIN_MBPS: f64 = 1.0;
 pub const SPEEDTEST_QUALITY_MAX_MBPS: f64 = 400.0;
 
 /// Encodes a rate in Mb/s into the header field, clamped to what it can hold.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is clamped to 1.0..=65535.0 and rounded just before the cast, so it is a whole number that fits u16"
+)]
 pub fn encode_rate(mbps: f64) -> u16 {
     if !mbps.is_finite() || mbps <= 0.0 {
         return SPEEDTEST_RATE_UNPACED;
@@ -146,7 +253,10 @@ const TCP_WARMUP_MAX: Duration = Duration::from_secs(2);
 /// round trip. A quarter of the leg, at most two seconds: a 10-second leg is
 /// timed over its last eight, a 1-second test still keeps most of itself.
 pub fn tcp_warmup(duration_secs: u16) -> Duration {
-    (Duration::from_secs(u64::from(duration_secs)) / 4).min(TCP_WARMUP_MAX)
+    Duration::from_secs(u64::from(duration_secs))
+        .checked_div(4)
+        .unwrap_or_default()
+        .min(TCP_WARMUP_MAX)
 }
 
 /// What the **receiving** end of one TCP stream observed.
@@ -179,8 +289,12 @@ impl TcpReceiveCounters {
     /// `None` for counters that cannot describe a real stream: more bytes
     /// measured than received.
     pub fn decode(bytes: &[u8; TCP_COUNTERS_BYTES]) -> Option<Self> {
-        let field =
-            |range: std::ops::Range<usize>| bytes[range].try_into().ok().map(u64::from_be_bytes);
+        let field = |range: std::ops::Range<usize>| {
+            bytes
+                .get(range)
+                .and_then(|slice| slice.try_into().ok())
+                .map(u64::from_be_bytes)
+        };
         let counters = Self {
             total_bytes: field(0..8)?,
             measured_bytes: field(8..16)?,
@@ -203,7 +317,11 @@ impl TcpReceiveMeter {
     /// `started` is when the leg began for this end: the GO sent or read.
     pub fn new(started: Instant, duration_secs: u16) -> Self {
         Self {
-            warmup_end: started + tcp_warmup(duration_secs),
+            // A warm-up too far in the future to be an `Instant` leaves nothing
+            // to discard: the meter then measures from the start.
+            warmup_end: started
+                .checked_add(tcp_warmup(duration_secs))
+                .unwrap_or(started),
             total: 0,
             mark: None,
             last: None,
@@ -245,17 +363,12 @@ impl TcpReceiveMeter {
 /// `None` when no stream carried anything past its warm-up — there is then
 /// nothing to report, and zero would read as a measured dead path.
 pub fn tcp_rate_mbps(streams: &[TcpReceiveCounters]) -> Option<f64> {
-    let timed: Vec<_> = streams
+    streams
         .iter()
         .filter(|stream| stream.measured_bytes > 0 && !stream.window.is_zero())
-        .collect();
-    (!timed.is_empty()).then(|| {
-        timed
-            .iter()
-            .map(|stream| stream.measured_bytes as f64 * 8.0 / stream.window.as_secs_f64())
-            .sum::<f64>()
-            / 1_000_000.0
-    })
+        .map(|stream| stream.measured_bytes as f64 * 8.0 / stream.window.as_secs_f64())
+        .reduce(|sum, rate| sum + rate)
+        .map(|bps| bps / 1_000_000.0)
 }
 
 /// Requested receive buffer for a raw UDP measurement socket.
@@ -336,31 +449,39 @@ impl Pacer {
     /// `sent` is the number of datagrams already emitted, so the deadline for
     /// the next one is `started + sent * per_packet`. `hard_deadline` caps the
     /// wait: a leg that is ending must not sleep past its own end.
-    pub fn after_sending(&mut self, sent: u64, hard_deadline: Instant) {
-        let Some(per_packet) = self.per_packet else {
-            return;
-        };
-        let Some(target) = per_packet
-            .checked_mul(u32::try_from(sent).unwrap_or(u32::MAX))
-            .map(|offset| self.started + offset)
-        else {
-            return;
-        };
-        let target = target.min(hard_deadline);
-        let now = Instant::now();
-        if target <= now {
-            return;
-        }
-        let wait = target - now;
-        if wait >= PACER_MIN_SLEEP {
+    pub fn after_sending(&self, sent: u64, hard_deadline: Instant) {
+        if let Some(wait) = self.delay_after_sending(sent, hard_deadline) {
             std::thread::sleep(wait);
         }
+    }
+
+    /// The same schedule for a sender driven by an async socket.
+    pub fn delay_after_sending(&self, sent: u64, hard_deadline: Instant) -> Option<Duration> {
+        let offset = self.per_packet?.checked_mul(u32::try_from(sent).ok()?)?;
+        let target = self.started.checked_add(offset)?.min(hard_deadline);
+        let wait = target.checked_duration_since(Instant::now())?;
+        (wait >= PACER_MIN_SLEEP).then_some(wait)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn udp_sequences_deduplicate_across_reordering_and_window_wrap() {
+        let mut received = UdpSequences::default();
+        for sequence in [2, 0, 64, 1, 4095, 4096, 65] {
+            assert!(received.insert(sequence), "{sequence}");
+        }
+        for sequence in [2, 0, 64, 65, 4095, 4096] {
+            assert!(!received.insert(sequence), "{sequence}");
+        }
+        assert!(received.insert(u64::MAX));
+        assert!(!received.insert(u64::MAX));
+        assert_eq!(received.highest(), Some(u64::MAX));
+        assert!(!received.insert(4097));
+    }
 
     #[test]
     fn the_default_target_uses_the_private_helios_port() {
@@ -404,7 +525,7 @@ mod tests {
     #[test]
     fn a_paced_sender_cannot_outrun_its_schedule() {
         let started = Instant::now();
-        let mut pacer = Pacer::new(Some(1_000_000), SPEEDTEST_UDP_DATAGRAM_BYTES, started);
+        let pacer = Pacer::new(Some(1_000_000), SPEEDTEST_UDP_DATAGRAM_BYTES, started);
         for sent in 1..=10 {
             pacer.after_sending(sent, started + Duration::from_secs(5));
         }
@@ -415,7 +536,7 @@ mod tests {
     #[test]
     fn an_unpaced_sender_never_sleeps() {
         let started = Instant::now();
-        let mut pacer = Pacer::new(None, SPEEDTEST_UDP_DATAGRAM_BYTES, started);
+        let pacer = Pacer::new(None, SPEEDTEST_UDP_DATAGRAM_BYTES, started);
         for sent in 1..=10_000 {
             pacer.after_sending(sent, started + Duration::from_secs(5));
         }
@@ -427,7 +548,7 @@ mod tests {
     #[test]
     fn the_hard_deadline_caps_the_wait() {
         let started = Instant::now();
-        let mut pacer = Pacer::new(Some(1_000), SPEEDTEST_UDP_DATAGRAM_BYTES, started);
+        let pacer = Pacer::new(Some(1_000), SPEEDTEST_UDP_DATAGRAM_BYTES, started);
         pacer.after_sending(1, started + Duration::from_millis(40));
         let elapsed = started.elapsed();
         assert!(elapsed < Duration::from_millis(500), "{elapsed:?}");

@@ -118,8 +118,9 @@ pub fn load(state_dir: &Path) -> Result<Vec<PendingReconciliation>, Reconciliati
         )));
     }
     for (index, entry) in entries.iter().enumerate() {
-        if entries[..index]
+        if entries
             .iter()
+            .take(index)
             .any(|earlier| earlier.peer == entry.peer)
         {
             return Err(ReconciliationError::Corrupt(
@@ -138,14 +139,13 @@ pub fn load(state_dir: &Path) -> Result<Vec<PendingReconciliation>, Reconciliati
 /// from publishing sets that each forgot the other.
 pub fn record(state_dir: &Path, intent: &PendingReconciliation) -> Result<(), ReconciliationError> {
     let mut entries = load(state_dir)?;
-    match entries.iter().position(|entry| entry.peer == intent.peer) {
-        Some(index) if intent.expected_generation > entries[index].expected_generation => {
-            entries[index] = intent.clone();
+    let full = entries.len() >= MAX_PENDING_RECONCILIATIONS;
+    match entries.iter_mut().find(|entry| entry.peer == intent.peer) {
+        Some(entry) if intent.expected_generation > entry.expected_generation => {
+            *entry = intent.clone();
         }
         Some(_) => return Ok(()),
-        None if entries.len() >= MAX_PENDING_RECONCILIATIONS => {
-            return Err(ReconciliationError::Full)
-        }
+        None if full => return Err(ReconciliationError::Full),
         None => entries.push(intent.clone()),
     }
     entries.sort_by_key(|entry| entry.recorded_at);

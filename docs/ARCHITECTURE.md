@@ -212,9 +212,15 @@ their requests as a local administrator.
 - every mutation requires `application/json`, and no permissive CORS is enabled;
 - the source address, canonicalized (`::ffff:a.b.c.d` is its IPv4 address),
   resolves to a WireGuard peer's single `/32` IPv4 VIP, with no proxy header
-  accepted, and mutations require `admin = true`; a native IPv6 source is never
-  a caller;
-- the WebSocket streams state transitions and post-connection telemetry.
+  accepted; a native IPv6 source is never a caller;
+- every route that reads or changes the gateway requires `admin = true`, reads
+  included: the API listens on the tunnel, where every admitted peer reaches
+  it, and `/api/status`, `/api/network`, `/api/certificates` and the WebSocket
+  name every peer with its endpoint and traffic. A peer that is not an
+  administrator reaches only its own routes — provisioning, its key
+  negotiation and certificate renewal, `GET /api/client/dns`, the speedtest;
+- the WebSocket streams state transitions, post-connection telemetry and the
+  daemon's journal.
 
 The HTTP barrier guards against cross-origin forms. The application identity is
 the WireGuard peer's; no separate web login exists.

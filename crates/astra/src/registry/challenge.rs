@@ -37,8 +37,12 @@ impl ChallengeStore {
         if self.issued.len() >= self.capacity {
             return false;
         }
-        self.issued
-            .insert(challenge, now_unix + CHALLENGE_LIFETIME_SECS);
+        // An expiry that overflows cannot be stored truthfully: refuse the
+        // challenge rather than issue one that never expires.
+        let Some(expires_at) = now_unix.checked_add(CHALLENGE_LIFETIME_SECS) else {
+            return false;
+        };
+        self.issued.insert(challenge, expires_at);
         true
     }
 

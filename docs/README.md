@@ -64,6 +64,8 @@ foi en cas de doute (voir [AGENTS.md](../AGENTS.md)).
 
 ## Spécifications
 
+- [Speedtest Orion](specification/SPEEDTEST.md) — protocole brut v3, résultats
+  partiels et validation du moteur intégré.
 - [Négociation v4](specification/NEGOCIATION-DE-CLE-V4.md) — protocole
   historique.
 - [Négociation v5](specification/NEGOCIATION-DE-CLE-V5.md) — protocole servi,

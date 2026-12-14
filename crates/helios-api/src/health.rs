@@ -5,10 +5,10 @@
 //! to tell an overloaded CPU from a thermally throttled board from a full
 //! memory, without opening an SSH session.
 //!
-//! Everything here is read from `/proc` and `/sys` at request time. Each field
-//! is optional and read independently: a kernel that does not publish thermal
-//! zones — which is most virtual machines, and WSL2 — must cost the *other*
-//! readings nothing.
+//! Everything here is read from `/proc` and `/sys` at request time, on a
+//! blocking thread. Each field is optional and read independently: a kernel
+//! that does not publish thermal zones — which is most virtual machines, and
+//! WSL2 — must cost the *other* readings nothing.
 //!
 //! # Limite connue
 //!
@@ -59,11 +59,12 @@ pub struct HealthResponse {
     pub tpm: Option<TpmSummary>,
 }
 
-/// Seconds since boot, from the first field of `/proc/uptime`.
+/// Whole seconds since boot: the integer part of the first field of
+/// `/proc/uptime`, which the kernel always prints with a decimal fraction.
 fn read_uptime() -> Option<u64> {
     let raw = fs::read_to_string("/proc/uptime").ok()?;
-    let seconds: f64 = raw.split_whitespace().next()?.parse().ok()?;
-    Some(seconds as u64)
+    let whole = raw.split_whitespace().next()?.split('.').next()?;
+    whole.parse().ok()
 }
 
 fn read_load() -> Option<[f32; 3]> {
@@ -92,7 +93,8 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
             .nth(1)?
             .parse::<u64>()
             .ok()
-            .map(|kib| kib * 1024)
+            // An unrepresentable size reads as unavailable, like any other unparsable field.
+            .and_then(|kib| kib.checked_mul(1024))
     };
     (field("MemTotal:"), field("MemAvailable:"))
 }
@@ -118,17 +120,38 @@ fn read_temperature() -> Option<f32> {
         })
 }
 
-pub async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
+/// Every reading, taken together off the async runtime.
+fn read_machine(tpm: Option<TpmSummary>) -> HealthResponse {
     let (memory_total_bytes, memory_available_bytes) = read_memory();
-    Json(HealthResponse {
+    HealthResponse {
         uptime_seconds: read_uptime(),
         load: read_load(),
         cpu_count: read_cpu_count(),
         memory_total_bytes,
         memory_available_bytes,
         temperature_celsius: read_temperature(),
-        tpm: s.tpm,
-    })
+        tpm,
+    }
+}
+
+pub async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
+    let tpm = s.tpm;
+    // `/sys/class/thermal` reads go through ACPI or a sensor bus on some
+    // boards and can take milliseconds each: done inline, they held a runtime
+    // worker that the API and the orchestrator share. A reading task that
+    // dies leaves every field unknown, which each one already allows.
+    let readings = tokio::task::spawn_blocking(move || read_machine(tpm))
+        .await
+        .unwrap_or(HealthResponse {
+            uptime_seconds: None,
+            load: None,
+            cpu_count: None,
+            memory_total_bytes: None,
+            memory_available_bytes: None,
+            temperature_celsius: None,
+            tpm,
+        });
+    Json(readings)
 }
 
 /// Formats an uptime the way an operator says it. Exposed for tests.

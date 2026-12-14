@@ -1,0 +1,71 @@
+# Politique des dépendances vérifiée par `cargo deny check`.
+# Voir docs/security/SECURITY.md (« Contrôles automatisés »).
+
+[graph]
+# Le graphe de toutes les features : Orion (Windows), le backend Netlink et
+# les outils de publication tirent des dépendances absentes du build par défaut.
+all-features = true
+
+[advisories]
+# Une crate retirée par son auteur (yanked) bloque : sa version corrigée existe.
+yanked = "deny"
+# Les avis `unmaintained` sur les dépendances directes bloquent ; ceux des
+# dépendances transitives (GTK3 de Tauri Linux, voir SECURITY.md) restent
+# affichés et suivis par `cargo audit`.
+unmaintained = "workspace"
+unsound = "workspace"
+
+[licenses]
+# Licences permissives seulement. Toute nouvelle licence passe par une revue.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.93
+# Le même fichier sert au workspace principal et à fuzz/ : une licence ou une
+# exception utile à l'un seulement n'est pas une anomalie dans l'autre.
+unused-allowed-license = "allow"
+unused-license-exception = "allow"
+exceptions = [
+    # Copie vendorisée (vendor/rustables), backend Netlink de helios-firewall.
+    # GPL-3.0-or-later : voir docs/security/SECURITY.md (« Licences »).
+    { allow = ["GPL-3.0-or-later"], crate = "rustables" },
+    { allow = ["GPL-3.0-or-later"], crate = "rustables-macros" },
+    # Harnais libFuzzer (workspace fuzz/, jamais livré) : licence LLVM, permissive.
+    { allow = ["NCSA"], crate = "libfuzzer-sys" },
+]
+
+[bans]
+# Tauri et windows-rs tirent plusieurs versions de mêmes crates ; un doublon
+# n'est pas une faille, on ne le bloque pas.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# rustables est GPL-3.0-or-later (voir l'exception [licenses]) : il ne doit
+# entrer que dans heliosd, via le backend Netlink de helios-firewall. Toute
+# autre crate qui en dépendrait (Orion notamment) fait échouer la vérification.
+deny = [
+    { crate = "rustables", wrappers = ["helios-firewall"], reason = "GPL-3.0 confinée au backend Netlink de heliosd" },
+    { crate = "rustables-macros", wrappers = ["rustables"], reason = "GPL-3.0 confinée au backend Netlink de heliosd" },
+]
+
+[sources]
+# crates.io uniquement : aucune dépendance Git ni registre inconnu.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

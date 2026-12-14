@@ -721,8 +721,8 @@ pub fn authority_origin(value: &str) -> Result<String> {
 /// inside a bracketed IPv6 address does not.
 fn port_of(authority: &str) -> Option<&str> {
     let after_host = authority
-        .rfind(']')
-        .map_or(authority, |end| &authority[end + 1..]);
+        .rsplit_once(']')
+        .map_or(authority, |(_, after)| after);
     after_host.rsplit_once(':').map(|(_, port)| port)
 }
 

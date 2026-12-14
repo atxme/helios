@@ -3,7 +3,7 @@
 use aether::sig::SignedBinaryRelease;
 use axum::{extract::State, http::StatusCode, Json};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use helios_update::{FinalizedRelease, UpdateStatus};
+use helios_update::{FinalizedRelease, UpdateStatus, UpdateStore};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -51,19 +51,44 @@ pub struct ActivationResponse {
     pub release_sequence: u64,
 }
 
+/// Runs one store operation on a blocking thread.
+///
+/// Every operation reads the manifest, checks signatures and writes, and the
+/// writing ones `sync_data` under the store's lock. Run inline, a fragment on
+/// slow flash held a runtime worker — shared with the API, the negotiation and
+/// the orchestrator — for the whole write, and a second upload waited on the
+/// lock with another. The operation completes even if the client goes away,
+/// as it did when it ran inline: the acknowledgement is the durability point.
+async fn on_store<T: Send + 'static>(
+    state: &AppState,
+    operation: impl FnOnce(&UpdateStore) -> Result<T, aether::HeliosError> + Send + 'static,
+) -> Result<Result<T, aether::HeliosError>, (StatusCode, String)> {
+    let store = state.updates.clone();
+    tokio::task::spawn_blocking(move || operation(&store))
+        .await
+        .map_err(|error| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("update store task failed: {error}"),
+            )
+        })
+}
+
 pub async fn status(
     State(state): State<AppState>,
 ) -> Result<Json<UpdateStatus>, (StatusCode, String)> {
-    state.updates.status().map(Json).map_err(internal_error)
+    on_store(&state, UpdateStore::status)
+        .await?
+        .map(Json)
+        .map_err(internal_error)
 }
 
 pub async fn stage(
     State(state): State<AppState>,
     Json(request): Json<StageRequest>,
 ) -> Result<Json<StageResponse>, (StatusCode, String)> {
-    state
-        .updates
-        .stage_manifest(&request.manifest)
+    on_store(&state, move |store| store.stage_manifest(&request.manifest))
+        .await?
         .map(|release| Json(StageResponse { release }))
         .map_err(rejected)
 }
@@ -78,41 +103,46 @@ pub async fn chunk(
             format!("invalid base64 fragment: {e}"),
         )
     })?;
-    state
-        .updates
-        .append_chunk(request.release_sequence, request.offset, &data)
-        .map(|next_offset| Json(ChunkResponse { next_offset }))
-        .map_err(rejected)
+    let (sequence, offset) = (request.release_sequence, request.offset);
+    on_store(&state, move |store| {
+        store.append_chunk(sequence, offset, &data)
+    })
+    .await?
+    .map(|next_offset| Json(ChunkResponse { next_offset }))
+    .map_err(rejected)
 }
 
 pub async fn finalize(
     State(state): State<AppState>,
     Json(request): Json<SequenceRequest>,
 ) -> Result<Json<StageResponse>, (StatusCode, String)> {
-    state
-        .updates
-        .finalize(request.release_sequence)
-        .map(|release| Json(StageResponse { release }))
-        .map_err(rejected)
+    on_store(&state, move |store| {
+        store.finalize(request.release_sequence)
+    })
+    .await?
+    .map(|release| Json(StageResponse { release }))
+    .map_err(rejected)
 }
 
 pub async fn activate(
     State(state): State<AppState>,
     Json(request): Json<ActivateRequest>,
 ) -> Result<(StatusCode, Json<ActivationResponse>), (StatusCode, String)> {
-    state
-        .updates
-        .request_activation(request.release_sequence, &request.confirmation)
-        .map(|()| {
-            (
-                StatusCode::ACCEPTED,
-                Json(ActivationResponse {
-                    accepted: true,
-                    release_sequence: request.release_sequence,
-                }),
-            )
-        })
-        .map_err(rejected)
+    let sequence = request.release_sequence;
+    on_store(&state, move |store| {
+        store.request_activation(request.release_sequence, &request.confirmation)
+    })
+    .await?
+    .map(|()| {
+        (
+            StatusCode::ACCEPTED,
+            Json(ActivationResponse {
+                accepted: true,
+                release_sequence: sequence,
+            }),
+        )
+    })
+    .map_err(rejected)
 }
 
 fn rejected(error: aether::HeliosError) -> (StatusCode, String) {

@@ -401,8 +401,9 @@ fn network(addr: Ipv6Addr) -> Ipv6Addr {
 }
 
 fn iid(addr: Ipv6Addr) -> u64 {
-    // Truncation is the point: the low 64 bits are the interface identifier.
-    u128::from(addr) as u64
+    // The low 64 bits are the interface identifier: the last eight octets.
+    let [.., a, b, c, d, e, f, g, h] = addr.octets();
+    u64::from_be_bytes([a, b, c, d, e, f, g, h])
 }
 
 #[cfg(test)]

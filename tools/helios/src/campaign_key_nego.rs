@@ -132,10 +132,16 @@ fn scenario_ml_kem_wrong_key() -> Outcome {
     }
 }
 
+/// A valid transcript, its request, its response and the ML-KEM shared secret.
+type Transcript = (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>);
+
 /// Transcription valide : c'est elle que la dérivation lie au PSK.
-fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
-    let (secret, public) = MlKem1024Kem::generate().expect("ML-KEM");
-    let (ciphertext, _) = MlKem1024Kem::encapsulate(&public).expect("ML-KEM");
+///
+/// Fails when the ML-KEM backend does, which the campaign reports as a finding.
+fn transcript() -> Result<Transcript, &'static str> {
+    let (secret, public) = MlKem1024Kem::generate().map_err(|_| "génération ML-KEM impossible")?;
+    let (ciphertext, _) =
+        MlKem1024Kem::encapsulate(&public).map_err(|_| "encapsulation impossible")?;
     let request = KeyNegotiationRequest {
         protocol_version: KEY_NEGOTIATION_VERSION,
         server_challenge: [44; 32],
@@ -162,8 +168,9 @@ fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
         confirmation_timeout_secs: 45,
         psk_lifetime_secs: aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS,
     };
-    let shared = MlKem1024Kem::decapsulate(&secret, &ciphertext).expect("ML-KEM");
-    (request, response, shared.as_slice().to_vec())
+    let shared =
+        MlKem1024Kem::decapsulate(&secret, &ciphertext).map_err(|_| "décapsulation impossible")?;
+    Ok((request, response, shared.as_slice().to_vec()))
 }
 
 /// Le PSK est lié à **toute** la transcription : changer un seul champ
@@ -172,7 +179,10 @@ fn transcript() -> (KeyNegotiationRequest, KeyNegotiationResponse, Vec<u8>) {
 /// Sans cette liaison, une réponse rejouée d'une autre session dériverait le
 /// même PSK — et deux tunnels partageraient un secret.
 fn scenario_psk_binding() -> Outcome {
-    let (request, response, shared) = transcript();
+    let (request, response, shared) = match transcript() {
+        Ok(parts) => parts,
+        Err(reason) => return Outcome::fail(reason),
+    };
     let shared = aether::pq::SharedSecret::new(shared.try_into().unwrap_or([0; 32]));
 
     let reference = match derive_negotiated_psk(&shared, &request, &response) {
@@ -202,7 +212,10 @@ fn scenario_psk_binding() -> Outcome {
 /// Hors ML-KEM, la dérivation doit refuser : un PSK « dérivé » en mode
 /// `static_psk` serait une protection imaginaire.
 fn scenario_psk_outside_ml_kem() -> Outcome {
-    let (mut request, mut response, shared) = transcript();
+    let (mut request, mut response, shared) = match transcript() {
+        Ok(parts) => parts,
+        Err(reason) => return Outcome::fail(reason),
+    };
     let shared = aether::pq::SharedSecret::new(shared.try_into().unwrap_or([0; 32]));
     request.mode = ProtectionMode::StaticPsk;
     request.kem_public_key = None;
@@ -234,8 +247,9 @@ fn scenario_ml_dsa_signature() -> Outcome {
             role: PqCertificateRole::Client,
             wireguard_public_key: client_wg.clone(),
             ml_dsa_87_public_key: b64().encode(&client_public),
-            not_before_unix: now_unix() - 60,
-            not_after_unix: now_unix() + 3600,
+            // Campaign timestamps: a saturated bound changes nothing for a clock past 1970.
+            not_before_unix: now_unix().saturating_sub(60),
+            not_after_unix: now_unix().saturating_add(3600),
             ml_dsa_87_signature: String::new(),
         },
         &ca_private,
@@ -290,7 +304,10 @@ fn scenario_ml_dsa_signature() -> Outcome {
         Ok(raw) => raw,
         Err(_) => return Outcome::fail("signature illisible"),
     };
-    raw[0] ^= 0x01;
+    let Some(first) = raw.first_mut() else {
+        return Outcome::fail("signature vide");
+    };
+    *first ^= 0x01;
     tampered.ml_dsa_87_signature = b64().encode(&raw);
     match tampered.verify(&ca_public, &fingerprint, now_unix()) {
         Err(_) => Outcome::pass("signature valide acceptée, signature altérée refusée"),
@@ -317,8 +334,9 @@ fn scenario_certificate_pinning() -> Outcome {
             role: PqCertificateRole::Gateway,
             wireguard_public_key: gateway_wg.clone(),
             ml_dsa_87_public_key: b64().encode(&public),
-            not_before_unix: now_unix() - 60,
-            not_after_unix: now_unix() + 3600,
+            // Campaign timestamps: a saturated bound changes nothing for a clock past 1970.
+            not_before_unix: now_unix().saturating_sub(60),
+            not_after_unix: now_unix().saturating_add(3600),
             ml_dsa_87_signature: String::new(),
         },
         &private,
@@ -359,7 +377,7 @@ fn scenario_certificate_pinning() -> Outcome {
         PqCertificateRole::Gateway,
         Some("gateway.example"),
         &gateway_wg,
-        certificate.not_after_unix + 1,
+        certificate.not_after_unix.saturating_add(1),
     );
 
     Outcome::check(
@@ -534,25 +552,56 @@ async fn scenario_nominal(enrolled: &Enrolled) -> Outcome {
 
 /// Deux négociations, deux PSK : c'est ce qui distingue un secret négocié
 /// d'un secret partagé une fois pour toutes.
-async fn scenario_fresh_psk(enrolled: &Enrolled) -> Outcome {
-    let mut secrets = Vec::new();
-    for pass in 1..=2 {
-        match prepare_for_profile(&enrolled.profile, enrolled.identities.as_ref()).await {
-            Err(error) => return Outcome::fail(format!("passe {pass} : {error:#}")),
-            Ok(negotiated) => {
-                secrets.push(negotiated.psk.as_ref().map(|psk| psk.expose().to_string()));
-                drop(negotiated);
-            }
-        }
-        // Laisse la gateway défaire la transaction précédente : sans ce
-        // battement, la seconde tentative se heurte au verrou du pair.
-        tokio::time::sleep(Duration::from_secs(1)).await;
+/// What two negotiations' PSKs say about fresh keying.
+#[derive(Debug, PartialEq, Eq)]
+enum FreshPsk {
+    /// Both negotiations produced a PSK, and they differ.
+    Distinct,
+    /// The first pass without a PSK (1 or 2) is the one to report.
+    Missing(u8),
+    /// Both negotiations produced the same PSK.
+    Repeated,
+}
+
+/// Judges the PSKs of two negotiations. Only `(Some, Some)` can pass: a
+/// missing PSK on either side is never a match.
+fn fresh_psk_verdict(first: Option<&str>, second: Option<&str>) -> FreshPsk {
+    match (first, second) {
+        (Some(a), Some(b)) if a == b => FreshPsk::Repeated,
+        (Some(_), Some(_)) => FreshPsk::Distinct,
+        (None, _) => FreshPsk::Missing(1),
+        (Some(_), None) => FreshPsk::Missing(2),
     }
-    Outcome::check(
-        secrets[0].is_some() && secrets[0] != secrets[1],
-        "deux négociations, deux PSK distincts",
-        "deux négociations ont rendu le même PSK",
-    )
+}
+
+/// One negotiation, returning the PSK it produced (`None` when it produced
+/// none), or the failed outcome when the negotiation itself errored.
+async fn negotiated_psk(enrolled: &Enrolled, pass: u8) -> Result<Option<String>, Outcome> {
+    match prepare_for_profile(&enrolled.profile, enrolled.identities.as_ref()).await {
+        Err(error) => Err(Outcome::fail(format!("passe {pass} : {error:#}"))),
+        Ok(negotiated) => Ok(negotiated.psk.as_ref().map(|psk| psk.expose().to_string())),
+    }
+}
+
+async fn scenario_fresh_psk(enrolled: &Enrolled) -> Outcome {
+    let first = match negotiated_psk(enrolled, 1).await {
+        Ok(psk) => psk,
+        Err(outcome) => return outcome,
+    };
+    // Laisse la gateway défaire la transaction précédente : sans ce
+    // battement, la seconde tentative se heurte au verrou du pair.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let second = match negotiated_psk(enrolled, 2).await {
+        Ok(psk) => psk,
+        Err(outcome) => return outcome,
+    };
+    match fresh_psk_verdict(first.as_deref(), second.as_deref()) {
+        FreshPsk::Distinct => Outcome::pass("deux négociations, deux PSK distincts"),
+        FreshPsk::Missing(pass) => Outcome::fail(format!(
+            "passe {pass} : la négociation n'a produit aucun PSK, deux PSK distincts ne sont pas vérifiés"
+        )),
+        FreshPsk::Repeated => Outcome::fail("deux négociations ont rendu le même PSK"),
+    }
 }
 
 /// Une transaction abandonnée libère le pair.
@@ -661,6 +710,17 @@ pub async fn gateway_scenarios(enrolled: &Enrolled, soak: bool) -> Vec<(&'static
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fresh PSK verdict passes only for two distinct PSKs.
+    #[test]
+    fn fresh_psk_verdict_passes_only_two_distinct_psks() {
+        use FreshPsk::*;
+        assert_eq!(fresh_psk_verdict(Some("a"), Some("b")), Distinct);
+        assert_eq!(fresh_psk_verdict(Some("a"), Some("a")), Repeated);
+        assert_eq!(fresh_psk_verdict(Some("a"), None), Missing(2));
+        assert_eq!(fresh_psk_verdict(None, Some("a")), Missing(1));
+        assert_eq!(fresh_psk_verdict(None, None), Missing(1));
+    }
 
     /// La famille crypto doit passer sur n'importe quelle machine.
     ///

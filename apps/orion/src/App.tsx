@@ -10,6 +10,7 @@ import { ChevronDown, Gauge, Radio, Settings2, ShieldCheck, Terminal, X } from '
 import * as api from './api'
 import type { RenewalProgress, VaultPosture } from './types'
 import { useClient } from './hooks/useClient'
+import { useVisibleInterval } from './hooks/useVisibleInterval'
 import { CertificatesView } from './views/CertificatesView'
 import { AstraMark } from './components/AstraMark'
 import { AstraView } from './views/AstraView'
@@ -81,57 +82,42 @@ export default function App() {
   // waiting for the operator. Polled rather than pushed
   // because a ceremony outlives any one view, and an operator who switched
   // away must find it again where they left it.
-  useEffect(() => {
-    let cancelled = false
-    const look = () => {
-      void Promise.allSettled([
-        api.operatorCeremonyStatus(),
-        api.operatorPendingOperations(),
-      ]).then(([operator, pending]) => {
-        if (cancelled) return
-        const live =
-          (operator.status === 'fulfilled' && operatorCeremonyIsLive(operator.value)) ||
-          (pending.status === 'fulfilled' && pending.value.length > 0)
-        if (live) {
-          setAstraPending(true)
-        } else if (
-          operator.status === 'fulfilled' &&
-          pending.status === 'fulfilled'
-        ) {
-          // Only a complete observation may grey the entry. A transient
-          // failure must not hide work whose absence was never established.
-          setAstraPending(false)
-        }
-      })
-    }
-    look()
-    const timer = window.setInterval(look, 3000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
+  const lookForAstraWork = useCallback(() => {
+    void Promise.allSettled([
+      api.operatorCeremonyStatus(),
+      api.operatorPendingOperations(),
+    ]).then(([operator, pending]) => {
+      const live =
+        (operator.status === 'fulfilled' && operatorCeremonyIsLive(operator.value)) ||
+        (pending.status === 'fulfilled' && pending.value.length > 0)
+      if (live) {
+        setAstraPending(true)
+      } else if (
+        operator.status === 'fulfilled' &&
+        pending.status === 'fulfilled'
+      ) {
+        // Only a complete observation may grey the entry. A transient
+        // failure must not hide work whose absence was never established.
+        setAstraPending(false)
+      }
+    })
   }, [])
+  useEffect(lookForAstraWork, [lookForAstraWork])
+  // The badge is only read on screen: no engine round trip every 3 s for a
+  // window in the tray. Back in view, it is refreshed at once.
+  useVisibleInterval(lookForAstraWork, 3000)
 
   // The journal, not the ceremony: a finished session is not live, yet its journal is.
   // A read of files beside the vault: the overview goes through the tunnel and is not for
   // a timer that runs for every user. A failed read keeps what was last known.
-  useEffect(() => {
-    let cancelled = false
-    const look = () => {
-      void api
-        .operatorRotationJournal()
-        .then((found) => {
-          if (!cancelled) setRotationInFlight(found.journal != null || found.resumable)
-        })
-        .catch(() => {})
-    }
-    look()
-    const timer = window.setInterval(look, 60_000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
+  const lookForRotation = useCallback(() => {
+    void api
+      .operatorRotationJournal()
+      .then((found) => setRotationInFlight(found.journal != null || found.resumable))
+      .catch(() => {})
   }, [])
+  useEffect(lookForRotation, [lookForRotation])
+  useVisibleInterval(lookForRotation, 60_000)
 
   /// Opens the §7.5 ceremony for one operation, and goes to where it shows.
   const approveRecovery = async (operationId: string) => {

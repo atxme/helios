@@ -130,7 +130,7 @@ impl RotationState {
             return RotationAction::Nothing;
         };
 
-        *installed_since += elapsed;
+        *installed_since = installed_since.saturating_add(elapsed);
         if *installed_since < REVERT_AFTER {
             return RotationAction::Nothing;
         }

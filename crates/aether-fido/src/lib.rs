@@ -27,8 +27,27 @@
 //! Voir [`authenticator`]. Aucun passthrough USB, et le module `webauthn` ne
 //! s'y compile même pas ; la séquence au-dessus du matériel, elle, est
 //! éprouvée par les essais de l'ancien `astra-signer`.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 pub mod authenticator;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 
 use aether::certificates::approval::{
     AstraCredentialApprovalRequest, AstraCredentialBinding, AstraRenewalApproval,
@@ -129,7 +148,10 @@ impl DomainIdentity {
 /// own value is used and that one check is not performed here — Helios and
 /// Orion each re-run it against their persisted generation, which is where it
 /// actually decides anything.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each input is a separate, separately verified argument of the approval; bundling them into a struct would hide which key or bound each check uses"
+)]
 pub fn approve_renewal(
     key: &dyn Authenticator,
     request: &AstraCredentialApprovalRequest,

@@ -34,6 +34,8 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::deadline;
+
 use anyhow::{Context, Result};
 use futures_util::stream::{FuturesUnordered, StreamExt as _};
 
@@ -45,6 +47,10 @@ use futures_util::stream::{FuturesUnordered, StreamExt as _};
 /// enough that a broken IPv6 path costs a quarter of a second instead of the
 /// ten-second connect timeout it used to cost on its own.
 pub const CONNECTION_ATTEMPT_DELAY: Duration = Duration::from_millis(250);
+
+/// Ceiling `race` applies to its `attempt_delay`: far above any sensible
+/// stagger, far below the range of the monotonic clock.
+pub const MAX_ATTEMPT_DELAY: Duration = Duration::from_secs(60);
 
 /// Address family of a candidate, as written in Orion's logs.
 pub fn family(address: &SocketAddr) -> &'static str {
@@ -87,7 +93,8 @@ pub fn rfc8305_order(resolved: impl IntoIterator<Item = SocketAddr>) -> Vec<Sock
     let (mut leading, mut trailing): (Vec<SocketAddr>, Vec<SocketAddr>) = unique
         .into_iter()
         .partition(|address| address.is_ipv6() == leads_with_v6);
-    let mut ordered = Vec::with_capacity(leading.len() + trailing.len());
+    // A capacity hint: saturating only avoids a wrap, the vector grows as needed.
+    let mut ordered = Vec::with_capacity(leading.len().saturating_add(trailing.len()));
     leading.reverse();
     trailing.reverse();
     loop {
@@ -241,6 +248,9 @@ impl AllFailed {
 /// by racing nothing past the challenge (see `key_negotiation::prepare`).
 ///
 /// Each attempt keeps its own timeouts; this adds none.
+///
+/// `attempt_delay` is clamped to [`MAX_ATTEMPT_DELAY`], so the deadline the
+/// race computes from it can never leave the range of the monotonic clock.
 pub async fn race<T, F, Fut>(
     candidates: &[SocketAddr],
     attempt_delay: Duration,
@@ -262,15 +272,19 @@ where
     let mut started = 0usize;
     let mut last_start = tokio::time::Instant::now();
     let mut start = |started: &mut usize, last_start: &mut tokio::time::Instant| {
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "start runs only while started < candidates.len(): the loop checks it before every call"
+        )]
         let address = candidates[*started];
         tracing::info!(
             %address,
             family = family(&address),
-            rank = *started + 1,
+            rank = started.saturating_add(1),
             candidates = candidates.len(),
             "endpoint candidate: attempt started"
         );
-        *started += 1;
+        *started = started.saturating_add(1);
         *last_start = tokio::time::Instant::now();
         tagged(address, connect(address))
     };
@@ -287,6 +301,7 @@ where
             biased;
             Some((address, outcome)) = in_flight.next() => match outcome {
                 Ok(value) => {
+                    #[expect(clippy::indexing_slicing, reason = "started only grows by start, which is bounded by candidates.len()")]
                     let passed_over = candidates[..started]
                         .iter()
                         .filter(|candidate| **candidate != address)
@@ -315,7 +330,7 @@ where
                     }
                 }
             },
-            () = tokio::time::sleep_until(last_start + attempt_delay), if more => {
+            () = tokio::time::sleep_until(deadline::after(last_start, attempt_delay.min(MAX_ATTEMPT_DELAY))), if more => {
                 in_flight.push(start(&mut started, &mut last_start));
             }
         }

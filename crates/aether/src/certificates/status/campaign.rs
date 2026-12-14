@@ -256,7 +256,7 @@ impl AstraRotationCampaign {
         // row — the first one it meets would silently win over a second that
         // pins other fingerprints.
         for (index, target) in self.targets.iter().enumerate() {
-            if self.targets[..index].iter().any(|earlier| {
+            if self.targets.iter().take(index).any(|earlier| {
                 earlier.certificate_kind == target.certificate_kind
                     && earlier.identity_key == target.identity_key
             }) {

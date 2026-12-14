@@ -410,7 +410,9 @@ fn retained_operator_inventory(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "certificate-signing")]
     use crate::test_domain::{domain, settings, NOW};
+    #[cfg(feature = "certificate-signing")]
     use base64::engine::general_purpose::STANDARD;
 
     fn period(not_before: u64, not_after: u64, now: u64) -> CertificatePhase {
@@ -673,6 +675,7 @@ mod tests {
         assert!(facts.renewal_at > facts.not_before);
     }
 
+    #[cfg(feature = "certificate-signing")]
     #[test]
     fn gateway_inventory_projects_both_valid_pins_without_client_state() {
         let domain = domain();
@@ -705,6 +708,7 @@ mod tests {
     }
 
     /// The installed protected root belongs to the isolated process.
+    #[cfg(feature = "certificate-signing")]
     #[test]
     fn client_inventory_reports_the_protected_slot_for_a_configured_identity() {
         const CHILD: &str = "ORION_CERTIFICATE_INVENTORY_CHILD";
@@ -741,6 +745,7 @@ mod tests {
         assert_sealed_client_inventory(&domain, &mut settings);
     }
 
+    #[cfg(feature = "certificate-signing")]
     #[cfg(windows)]
     fn assert_sealed_client_inventory(
         domain: &crate::test_domain::Domain,
@@ -796,6 +801,7 @@ mod tests {
 
     /// The public entry point assembles independent gateway observations and
     /// the profile's trust floor into one renderable inventory.
+    #[cfg(feature = "certificate-signing")]
     #[test]
     fn inventory_synthesizes_gateway_facts_and_trust_epoch_together() {
         let domain = domain();
@@ -842,6 +848,7 @@ mod tests {
         assert!(found.faults.is_empty());
     }
 
+    #[cfg(feature = "certificate-signing")]
     #[test]
     fn an_unreadable_gateway_pq_pin_does_not_hide_the_valid_tls_anchor() {
         let domain = domain();
@@ -858,6 +865,7 @@ mod tests {
         assert!(inventory.faults[0].contains("PQ de la gateway"));
     }
 
+    #[cfg(feature = "certificate-signing")]
     #[test]
     fn an_incoherent_gateway_pq_period_is_named_as_a_fault() {
         let domain = domain();
@@ -877,6 +885,7 @@ mod tests {
         assert!(inventory.faults[0].contains("période de validité incohérente"));
     }
 
+    #[cfg(feature = "certificate-signing")]
     #[test]
     fn an_unreadable_gateway_tls_anchor_does_not_hide_the_valid_pq_pin() {
         let domain = domain();

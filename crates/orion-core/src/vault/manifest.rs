@@ -280,7 +280,14 @@ impl ProfileManifest {
         // an empty CA followed by a certificate would hash like the reverse.
         let mut input = Zeroizing::new(Vec::with_capacity(512));
         let mut field = |value: &[u8]| {
-            input.extend_from_slice(&(value.len() as u32).to_be_bytes());
+            // The hashed fields are a PSK and a key-negotiation blob, far below 4 GiB.
+            #[expect(
+                clippy::expect_used,
+                reason = "a hashed field is a PSK or a key-negotiation blob, always far below the u32 length limit"
+            )]
+            let length =
+                u32::try_from(value.len()).expect("hashed field exceeds the u32 length prefix");
+            input.extend_from_slice(&length.to_be_bytes());
             input.extend_from_slice(value);
         };
         match &self.preshared_key {

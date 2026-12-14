@@ -55,7 +55,7 @@ impl<K: Hash + Eq> RateLimiter<K> {
         if now.duration_since(entry.0) >= SOURCE_RATE_WINDOW {
             *entry = (now, 0);
         }
-        entry.1 += 1;
+        entry.1 = entry.1.saturating_add(1);
         entry.1 <= self.budget
     }
 }

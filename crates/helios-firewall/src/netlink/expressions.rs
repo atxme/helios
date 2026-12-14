@@ -270,24 +270,24 @@ impl NetlinkBackend {
     /// Expands a `DestPortSet` into a list of single-port match sets.
     /// The resulting filtering is identical.
     pub(super) fn expand_port_sets(matches: &[Match]) -> Vec<Vec<Match>> {
-        let Some(idx) = matches
-            .iter()
-            .position(|m| matches!(m, Match::DestPortSet { .. }))
-        else {
+        let Some((idx, ports, proto)) = matches.iter().enumerate().find_map(|(idx, m)| match m {
+            Match::DestPortSet { ports, proto } => Some((idx, ports, proto)),
+            _ => None,
+        }) else {
             return vec![matches.to_vec()];
-        };
-        let Match::DestPortSet { ports, proto } = &matches[idx] else {
-            unreachable!()
         };
 
         ports
             .iter()
             .map(|port| {
                 let mut copy = matches.to_vec();
-                copy[idx] = Match::DestPort {
-                    port: *port,
-                    proto: *proto,
-                };
+                // `idx` was found in `matches` above, so this slot exists.
+                if let Some(slot) = copy.get_mut(idx) {
+                    *slot = Match::DestPort {
+                        port: *port,
+                        proto: *proto,
+                    };
+                }
                 copy
             })
             .collect()

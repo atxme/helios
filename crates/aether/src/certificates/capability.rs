@@ -193,7 +193,7 @@ impl CapabilityGrant {
             return Err(CertificateError::InvalidCapabilityToken);
         }
         if self.expires_at <= self.issued_at
-            || self.expires_at - self.issued_at > MAX_CAPABILITY_TOKEN_LIFETIME_SECS
+            || self.expires_at.saturating_sub(self.issued_at) > MAX_CAPABILITY_TOKEN_LIFETIME_SECS
         {
             return Err(CertificateError::CapabilityTokenExpired);
         }
@@ -384,18 +384,24 @@ impl<'a> Cursor<'a> {
             .bytes
             .get(self.offset)
             .ok_or(CertificateError::InvalidCapabilityToken)?;
-        self.offset += 1;
+        self.offset = self
+            .offset
+            .checked_add(1)
+            .ok_or(CertificateError::InvalidCapabilityToken)?;
         Ok(byte)
     }
 
     fn array<const N: usize>(&mut self) -> Result<[u8; N], CertificateError> {
-        let end = self.offset + N;
+        let end = self
+            .offset
+            .checked_add(N)
+            .ok_or(CertificateError::InvalidCapabilityToken)?;
         let slice = self
             .bytes
             .get(self.offset..end)
             .ok_or(CertificateError::InvalidCapabilityToken)?;
         self.offset = end;
-        Ok(<[u8; N]>::try_from(slice).expect("slice of exactly N bytes"))
+        <[u8; N]>::try_from(slice).map_err(|_| CertificateError::InvalidCapabilityToken)
     }
 }
 

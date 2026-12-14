@@ -202,14 +202,16 @@ impl ValidityPeriod {
         if now_unix <= self.not_before {
             return Ok(0);
         }
-        let elapsed = now_unix - self.not_before;
+        let elapsed = now_unix.saturating_sub(self.not_before);
         if elapsed >= lifetime {
             return Ok(100);
         }
-        Ok(elapsed
+        let percent = elapsed
             .checked_mul(100)
-            .ok_or(CertificateError::ArithmeticOverflow)?
-            / lifetime)
+            .ok_or(CertificateError::ArithmeticOverflow)?;
+        percent
+            .checked_div(lifetime)
+            .ok_or(CertificateError::InvalidValidityPeriod)
     }
 
     /// Where this certificate sits on the renewal ladder, at one reading of
@@ -330,7 +332,7 @@ pub fn validate_lease(
     if expires_at <= issued_at {
         return Err(CertificateError::InvalidLease);
     }
-    let duration = expires_at - issued_at;
+    let duration = expires_at.saturating_sub(issued_at);
     if duration > maximum_secs {
         return Err(CertificateError::LeaseTooLong {
             duration_secs: duration,

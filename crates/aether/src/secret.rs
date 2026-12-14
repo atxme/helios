@@ -179,7 +179,10 @@ mod tests {
         // The fields are only read by the derived `Debug`, which dead-code
         // analysis does not count as a use.
         #[derive(Debug)]
-        #[allow(dead_code)]
+        #[expect(
+            dead_code,
+            reason = "the fields are read only by the derived Debug, which dead-code analysis ignores"
+        )]
         struct Commande {
             pair: String,
             psk: SecretString,

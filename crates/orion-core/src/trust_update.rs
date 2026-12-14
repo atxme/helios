@@ -297,8 +297,7 @@ impl Collection {
                 {
                     return Err(TrustUpdateError::BaseStateMoved);
                 }
-                self.pending = Some(PendingTrustTransaction::new(manifest));
-                self.pending.as_mut().expect("just set")
+                self.pending.insert(PendingTrustTransaction::new(manifest))
             }
             Some(ref mut accumulator) => {
                 // A manifest comes back with every fragment. A different
@@ -408,7 +407,8 @@ pub async fn refresh(
     session.run(&mut store, now_unix).await
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod tests {
     use super::*;
     use aether::certificates::authority::CaTransition;
@@ -870,6 +870,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 #[path = "trust_update/http_tests.rs"]
 mod http_tests;

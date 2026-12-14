@@ -3,11 +3,32 @@
 //! The crate owns no WireGuard backend and no certificate authority. Callers
 //! provide DER identities and a transaction handler. This separation keeps
 //! the public parser and TLS boundary independently testable.
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 mod client;
 mod endpoint;
 mod error;
 mod framing;
+
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod identity;
 mod rate_limit;
 mod server;

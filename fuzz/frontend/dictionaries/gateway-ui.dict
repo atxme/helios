@@ -1,0 +1,5 @@
+installed="installed"
+unavailable="unavailable"
+status="\"status\""
+reason="\"reason\""
+null="null"

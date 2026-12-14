@@ -220,7 +220,8 @@ mod signing {
     }
 }
 
-#[cfg(all(test, feature = "key-negotiation-signing"))]
+#[cfg(test)]
+#[cfg(feature = "key-negotiation-signing")]
 mod tests {
     use super::*;
     use crate::certificates::encoding::{generate_ml_dsa_87_keypair, sign_ml_dsa_87};

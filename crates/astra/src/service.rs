@@ -188,7 +188,8 @@ fn charge_bounded<K: Copy + Eq + std::hash::Hash>(
     if entry.1 >= budget {
         return false;
     }
-    entry.1 += 1;
+    // Below `budget` (checked above), so the count only ever moves up to it.
+    entry.1 = entry.1.saturating_add(1);
     true
 }
 
@@ -617,7 +618,9 @@ async fn status_query(
     aether::certificates::verify_ml_dsa_87(&public_key, &transcript, &query.signature)
         .map_err(|_| ServiceError::Refused)?;
 
-    let status_epoch = registry.next_status_epoch(&peer.active.pq_certificate_fingerprint);
+    let status_epoch = registry
+        .next_status_epoch(&peer.active.pq_certificate_fingerprint)
+        .map_err(|_| ServiceError::Internal)?;
     let service_key_epoch = registry.state().astra_service_key_epoch;
     let trust_domain_id = registry.state().trust_domain_id;
     // Whether a renewal is open for this peer and has not yet produced a
@@ -629,6 +632,8 @@ async fn status_query(
         .lock()
         .await
         .awaits_operator(&query.client_wg_public_key, now);
+    // A signed expiry that overflows is refused, never wrapped or clamped.
+    let status_expires_at = now.checked_add(3_600).ok_or(ServiceError::Internal)?;
     let status = planner::client_status(
         trust_domain_id,
         &peer,
@@ -636,7 +641,7 @@ async fn status_query(
         status_epoch,
         service_key_epoch,
         now,
-        now + 3_600,
+        status_expires_at,
     )
     .map_err(|_| ServiceError::Internal)?
     .sign(&service.service_private_key)
@@ -718,7 +723,11 @@ async fn mint_view(
 
     let manifest = operation.manifest_fingerprint();
     let vault = operation.vault_fingerprint();
-    let expires_at = (now_unix + MAX_CAPABILITY_TOKEN_LIFETIME_SECS).min(operation.expires_at);
+    // Saturation only matters past u64::MAX, where the `min` below already
+    // selects the operation's own expiry.
+    let expires_at = now_unix
+        .saturating_add(MAX_CAPABILITY_TOKEN_LIFETIME_SECS)
+        .min(operation.expires_at);
     let mut view = crate::signing::SigningOperationView {
         operation_id: operation.operation_id,
         state: operation.state,

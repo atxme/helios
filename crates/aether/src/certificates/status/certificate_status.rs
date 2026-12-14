@@ -279,7 +279,6 @@ impl AstraCertificateStatus {
 /// possession of the PQ key of the exact identity it asks about. Knowing a
 /// fingerprint seen on the wire therefore reveals neither generation, nor
 /// window, nor rotation schedule.
-#[allow(clippy::too_many_arguments)]
 pub fn status_query_signing_bytes(
     trust_domain_id: &TrustDomainId,
     astra_challenge: &[u8; 32],

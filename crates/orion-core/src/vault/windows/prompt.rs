@@ -97,8 +97,16 @@ mod imp {
     pub fn ask_with(caption: &str, message: &str) -> Result<Zeroizing<String>, VaultError> {
         let caption = wide(caption);
         let message = wide(message);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the assertion in the same block proves the struct size fits in u32"
+        )]
+        const INFO_SIZE: u32 = {
+            assert!(std::mem::size_of::<CREDUI_INFOW>() <= u32::MAX as usize);
+            std::mem::size_of::<CREDUI_INFOW>() as u32
+        };
         let info = CREDUI_INFOW {
-            cbSize: std::mem::size_of::<CREDUI_INFOW>() as u32,
+            cbSize: INFO_SIZE,
             hwndParent: std::ptr::null_mut(),
             pszMessageText: message.as_ptr(),
             pszCaptionText: caption.as_ptr(),
@@ -110,6 +118,11 @@ mod imp {
         let mut buffer_len = 0u32;
         let mut save = 0i32;
 
+        // SAFETY: `info` and the two wide strings it points at are NUL-terminated
+        // and live for the call; the optional input buffer is null with length
+        // zero; `package`, `buffer`, `buffer_len` and `save` are valid
+        // out-parameters. On success `buffer` is a CoTaskMem allocation owned
+        // by the guard below.
         let status = unsafe {
             CredUIPromptForWindowsCredentialsW(
                 &info,
@@ -133,22 +146,31 @@ mod imp {
         impl Drop for Buffer {
             fn drop(&mut self) {
                 if !self.0.is_null() {
-                    unsafe {
-                        std::ptr::write_bytes(self.0.cast::<u8>(), 0, self.1 as usize);
-                        CoTaskMemFree(self.0);
-                    }
+                    // SAFETY: the API returned `self.1` writable bytes at `self.0`,
+                    // owned by this guard alone.
+                    unsafe { std::ptr::write_bytes(self.0.cast::<u8>(), 0, self.1 as usize) };
+                    // SAFETY: `self.0` is a CoTaskMem allocation, freed exactly
+                    // once, here.
+                    unsafe { CoTaskMemFree(self.0) };
                 }
             }
         }
         let owned = Buffer(buffer, buffer_len);
 
-        let mut password = vec![0u16; 512];
-        let mut password_len = password.len() as u32;
-        let mut user = vec![0u16; 256];
-        let mut user_len = user.len() as u32;
-        let mut domain = vec![0u16; 256];
-        let mut domain_len = domain.len() as u32;
+        // Capacities in UTF-16 units, as the call takes them.
+        const PASSWORD_UNITS: u32 = 512;
+        const NAME_UNITS: u32 = 256;
+        let mut password = vec![0u16; PASSWORD_UNITS as usize];
+        let mut password_len = PASSWORD_UNITS;
+        let mut user = vec![0u16; NAME_UNITS as usize];
+        let mut user_len = NAME_UNITS;
+        let mut domain = vec![0u16; NAME_UNITS as usize];
+        let mut domain_len = NAME_UNITS;
 
+        // SAFETY: `owned.0` and `owned.1` are the buffer and length the prompt
+        // returned, still allocated; each output buffer is writable for the
+        // number of units passed in its length variable, which the call
+        // updates.
         let unpacked = unsafe {
             CredUnPackAuthenticationBufferW(
                 0,
@@ -169,7 +191,13 @@ mod imp {
 
         // `password_len` counts the terminating NUL.
         let length = (password_len as usize).saturating_sub(1);
-        let secret = Zeroizing::new(String::from_utf16_lossy(&password[..length]));
+        let Some(units) = password.get(..length) else {
+            // The API never reports more units than the buffer holds; refuse
+            // rather than read past it.
+            password.iter_mut().for_each(|unit| *unit = 0);
+            return Err(VaultError::PassphraseCancelled);
+        };
+        let secret = Zeroizing::new(String::from_utf16_lossy(units));
         // The UTF-16 staging buffer is a second copy of the secret; wipe it
         // before it is dropped, since `Vec<u16>` does not.
         password.iter_mut().for_each(|unit| *unit = 0);
@@ -178,7 +206,6 @@ mod imp {
 
     /// Kept referenced so the import stays meaningful to a reader auditing the
     /// packing side of this API.
-    #[allow(dead_code)]
     fn _packing_is_available() {
         let _ = CredPackAuthenticationBufferW;
     }

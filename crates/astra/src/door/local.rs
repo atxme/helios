@@ -103,7 +103,7 @@ pub async fn serve(path: &Path, service: Arc<AstraService>) -> anyhow::Result<()
     }
 }
 
-fn router(service: Arc<AstraService>) -> Router {
+pub(crate) fn router(service: Arc<AstraService>) -> Router {
     Router::new()
         .route(DOOR_ROUTE, post(door))
         .layer(DefaultBodyLimit::max(MAX_DOOR_BODY_BYTES))

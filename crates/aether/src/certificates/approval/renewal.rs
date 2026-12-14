@@ -87,7 +87,10 @@ impl AstraCredentialApprovalRequest {
     /// value read from the request: an approval request that named its own
     /// starting point could ask an operator to approve a renewal of a
     /// generation that is no longer current.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         service_key: &MlDsa87PublicKey,
@@ -140,7 +143,7 @@ impl AstraCredentialApprovalRequest {
         }
         self.validate_credential_list()?;
         if self.expires_at <= self.created_at
-            || self.expires_at - self.created_at > MAX_APPROVAL_LIFETIME_SECS
+            || self.expires_at.saturating_sub(self.created_at) > MAX_APPROVAL_LIFETIME_SECS
         {
             return Err(CertificateError::InvalidLease);
         }
@@ -165,7 +168,12 @@ impl AstraCredentialApprovalRequest {
             // A repeated identifier would let the same credential fill two
             // slots of a list whose length is the only thing bounding how many
             // tokens an operation may be answered by.
-            if self.allowed_credential_ids[..index].contains(credential_id) {
+            if self
+                .allowed_credential_ids
+                .iter()
+                .take(index)
+                .any(|earlier| earlier == credential_id)
+            {
                 return Err(CertificateError::UnknownCredential);
             }
         }
@@ -241,7 +249,10 @@ impl AstraRenewalApproval {
     /// challenge is re-derived from the request — all before Astra's signature
     /// is looked at, so that no step can be satisfied by Astra's assertion
     /// that it happened.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         request: &AstraCredentialApprovalRequest,
@@ -273,7 +284,10 @@ impl AstraRenewalApproval {
     /// fact.  Calling [`Self::verify`] on the placeholder would reject every
     /// legitimate approval; signing first would make the online key sign
     /// attacker-chosen invalid evidence.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify_operator_evidence(
         &self,
         request: &AstraCredentialApprovalRequest,
@@ -397,7 +411,10 @@ impl AstraRenewalApprovalEvidence {
         self.approval.fingerprint()
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is an independent trust input, bound and checked at its own call site; a parameter struct would be a larger refactor"
+    )]
     pub fn verify(
         &self,
         expected_rotation_request: &Fingerprint,

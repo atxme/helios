@@ -13,6 +13,13 @@
 #
 #   bash scripts/netns-bench.sh                # build, run every scenario, tear down
 #   bash scripts/netns-bench.sh --throughput   # plus Orion's speedtest against iperf3
+#   bash scripts/netns-bench.sh --throughput --release   # the same, optimized binaries
+#
+# `--throughput` also prints, for information only, the relayed path (client
+# → tunnel → FORWARD + NAT44 → "Internet" host) and a direct veth link without
+# tunnel or firewall: their gap is what the relay costs on this CPU. Debug
+# binaries measure the speedtest's own code unoptimized; `--release` builds
+# them like the shipped ones, with a throwaway publisher keyring.
 #
 # The namespaces live as long as the unshare process: nothing survives the run.
 # On failure the working directory (daemon log, ruleset) is kept and printed.
@@ -31,6 +38,7 @@ for arg in "$@"; do
     case "$arg" in
         --inner) ;;
         --throughput) export HELIOS_BENCH_THROUGHPUT=1 ;;
+        --release) export HELIOS_BENCH_RELEASE=1 ;;
         *) echo "argument inconnu : $arg" >&2; exit 2 ;;
     esac
 done
@@ -48,13 +56,26 @@ if [ "${1:-}" != "--inner" ]; then
         command -v "$tool" > /dev/null || { echo "outil absent : $tool" >&2; exit 2; }
     done
 
-    echo "==> Construction (heliosd netlink + wireguard, helios)"
-    cargo build --quiet -p heliosd --features netlink,wireguard -p helios
-    if [ -n "${HELIOS_BENCH_THROUGHPUT:-}" ]; then
-        echo "==> Construction (speedtest brut d'Orion)"
-        cargo build --quiet -p orion-core --example raw_speedtest
+    profile=debug
+    build_flags=(--quiet)
+    if [ -n "${HELIOS_BENCH_RELEASE:-}" ]; then
+        # A release build refuses the development publisher keyring
+        # (regression.sh checks it): this one is generated, never shipped.
+        profile=release
+        build_flags+=(--release)
+        KEYS="$(mktemp -d)"
+        cargo run --quiet -p helios-publisher -- keygen \
+            --key-epoch 4294967295 --output-dir "$KEYS/keys"
+        export HELIOS_PUBLISHER_KEYRING_PATH="$KEYS/keys/publisher-keyring.json"
     fi
-    BIN="${CARGO_TARGET_DIR:-$REPO/target}/debug"
+    echo "==> Construction $profile (heliosd netlink + wireguard, helios)"
+    cargo build "${build_flags[@]}" -p heliosd --features netlink,wireguard -p helios
+    if [ -n "${HELIOS_BENCH_THROUGHPUT:-}" ]; then
+        echo "==> Construction $profile (speedtest brut d'Orion)"
+        cargo build "${build_flags[@]}" -p orion-core --example raw_speedtest
+    fi
+    [ -n "${KEYS:-}" ] && rm -rf -- "$KEYS"
+    BIN="${CARGO_TARGET_DIR:-$REPO/target}/$profile"
     export HELIOS_BENCH_SPEEDTEST="$BIN/examples/raw_speedtest"
 
     TMP="$(mktemp -d)"
@@ -400,6 +421,31 @@ PY
     check "débit montant : speedtest à ±15 % d'iperf3" within_tolerance up tcp_upload_mbps
     check "débit descendant : speedtest à ±15 % d'iperf3" within_tolerance down tcp_download_mbps
     cat "$TMP/throughput.txt" 2> /dev/null || echo "      mesures illisibles : $TMP/speedtest.log, $TMP/iperf3.*.json"
+
+    # Information, not a verdict: on veth every path is CPU-bound and shares
+    # the processor, so only the gap between them means something.
+    echo "    Relais (informatif) : tunnel → FORWARD + NAT44 → hôte « Internet », puis veth direct"
+    in_net iperf3 --server --port 5203 > "$TMP/iperf3.relay.server.log" 2>&1 &
+    IPERF_PID=$!
+    sleep 1
+    in_cl iperf3 -c "$INET_V4" -p 5203 -P 4 -O 2 -t 8 -J > "$TMP/iperf3.relay.up.json" || true
+    in_cl iperf3 -c "$INET_V4" -p 5203 -P 4 -O 2 -t 8 -J -R > "$TMP/iperf3.relay.down.json" || true
+    in_cl iperf3 -c 198.51.100.254 -p 5203 -P 4 -O 2 -t 8 -J > "$TMP/iperf3.direct.up.json" || true
+    kill "$IPERF_PID" 2> /dev/null || true
+    IPERF_PID=""
+    python3 - "$TMP" <<'PY' || echo "      mesures de relais illisibles : $TMP/iperf3.relay.*.json"
+import json, sys
+def mbps(name):
+    end = json.load(open(f"{sys.argv[1]}/iperf3.{name}.json"))["end"]
+    return end["sum_received"]["bits_per_second"] / 1e6, end["sum_sent"].get("retransmits")
+for label, name in [
+    ("relais montant (client → Internet)", "relay.up"),
+    ("relais descendant (Internet → client)", "relay.down"),
+    ("veth direct sans tunnel ni pare-feu", "direct.up"),
+]:
+    rate, retransmits = mbps(name)
+    print(f"      {label} : {rate:.0f} Mb/s, {retransmits} retransmissions")
+PY
 fi
 
 echo "==> Endpoint IPv6 (§12.10)"

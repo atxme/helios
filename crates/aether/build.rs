@@ -1,3 +1,10 @@
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "build script: a panic is how a build script reports a failed build to Cargo"
+)]
+
 use std::{collections::HashSet, env, fs, path::PathBuf};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};

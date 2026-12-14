@@ -158,10 +158,10 @@ impl TrustUpdateHandler for CertificateService {
             })?;
 
         let peer = registry.peer(&caller).ok_or(TrustUpdateRefusal::Rejected)?;
-        let current = caller_is_current(state, peer, &request.request)
+        let stale = stale_fields(state, peer, &request.request)
             .map_err(|_| TrustUpdateRefusal::Internal)?;
 
-        if current {
+        if stale.is_empty() {
             return Ok(TrustUpdateResponse {
                 status: None,
                 manifest: None,
@@ -230,6 +230,7 @@ impl TrustUpdateHandler for CertificateService {
                 // stops asking.
                 tracing::warn!(
                     peer = %caller_wg_public_key,
+                    stale = %stale.join(", "),
                     "trust update: the caller is behind and the authority has nothing for it"
                 );
                 Err(TrustUpdateRefusal::Unavailable)

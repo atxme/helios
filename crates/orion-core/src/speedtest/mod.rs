@@ -12,7 +12,6 @@
 //! HTTP adapter remains only for controlled compatibility tests; Orion's
 //! command never selects it.
 
-use aether::speedtest::Pacer;
 use std::{
     io::{Read as _, Write as _},
     net::{Shutdown, SocketAddr, TcpStream, UdpSocket},
@@ -146,6 +145,17 @@ use self::{failure::*, raw::*, udp::*, wire::*};
 #[cfg(test)]
 use self::http::*;
 
+/// Results of one paced UDP direction. Missing receiver evidence stays absent.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct UdpQuality {
+    pub offered_mbps: Option<f64>,
+    pub received_mbps: Option<f64>,
+    pub sent_packets: Option<u64>,
+    pub received_packets: Option<u64>,
+    pub loss_pct: Option<f64>,
+    pub jitter_ms: Option<f64>,
+}
+
 /// Result shown by the Orion speedtest screen.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SpeedTestResult {
@@ -179,8 +189,18 @@ pub struct SpeedTestResult {
     pub udp_upload_mbps: Option<f64>,
     pub udp_loss_pct: Option<f64>,
     pub udp_jitter_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp_download: Option<UdpQuality>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp_upload: Option<UdpQuality>,
     pub tcp_streams: usize,
     pub test_duration_secs: u16,
+    /// Pings answered and lost by the raw latency probe. Absent from the HTTP
+    /// engine and from results recorded before the field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_replies: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latency_lost: Option<u32>,
 }
 
 /// Failures returned to the Tauri shell and rendered by the UI.
@@ -259,8 +279,21 @@ fn percentile_sorted(values: &[f64], percentile: f64) -> f64 {
     if values.is_empty() {
         return 0.0;
     }
-    let rank = ((values.len() - 1) as f64 * percentile.clamp(0.0, 1.0)).round() as usize;
-    values[rank]
+    // `values` is non-empty, checked above.
+    let last = values.len().saturating_sub(1);
+    // `percentile` is clamped to [0, 1], so the product is finite and within 0..=last.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the rounded product lies in 0..=last, so the cast is exact"
+    )]
+    let rank = (last as f64 * percentile.clamp(0.0, 1.0)).round() as usize;
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "rank is at most last, which is len - 1 for a non-empty slice"
+    )]
+    let sample = values[rank];
+    sample
 }
 
 fn coefficient_of_variation_pct(values: &[f64]) -> f64 {
@@ -285,7 +318,7 @@ fn rate_mbps(bytes: u64, elapsed: Duration) -> f64 {
 }
 
 fn saturating_millis(duration: Duration) -> u64 {
-    duration.as_millis().min(u128::from(u64::MAX)) as u64
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

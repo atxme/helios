@@ -19,6 +19,12 @@ impl AstraLifecycleClient {
         }
     }
 
+    /// Records every exchange's outcome on `health`, which the console reads.
+    pub fn with_health(mut self, health: Arc<ChannelHealth>) -> Self {
+        self.http = self.http.with_health(health);
+        self
+    }
+
     pub fn address(&self) -> SocketAddr {
         self.http.address
     }

@@ -13,8 +13,9 @@ use super::*;
 ///
 /// # Order of operations
 ///
-/// The in-memory configuration is updated **first**, then synchronized to
-/// the data plane. On `sync_peers` failure, the modification is rolled back:
+/// The in-memory configuration is updated **first**, then written to that
+/// one peer of the data plane (`configure_peer`, never a full `sync_peers`).
+/// On failure, the modification is rolled back:
 /// the in-memory config must never announce a PSK the interface does not
 /// carry, otherwise a later reconnection would apply a PSK the client has
 /// already forgotten.

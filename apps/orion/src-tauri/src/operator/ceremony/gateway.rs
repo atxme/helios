@@ -80,7 +80,10 @@ const REVOCATION_TO_SIGN: &str =
 ///
 /// Called from the ceremony's own thread, which is what lets the tunnel be used with a
 /// blocking wait: that thread is not a runtime worker.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the gateway gesture takes each collaborator it reaches as its own parameter (session, press channel, status sink, vault, words, chain), so the entry point names what it is given; a parameter struct would only hide them"
+)]
 pub fn run_gateway(
     session_id: Id16,
     gesture: GatewayGesture,
@@ -139,7 +142,10 @@ struct Reach<'a> {
 
 /// [`run_gateway`] with what it reaches named, so a test can stand in for the gateway and for
 /// Astra.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "same shape as run_gateway, with the reach (gateway and Astra) as one more parameter so a test can stand in for both"
+)]
 fn run_with(
     session_id: Id16,
     gesture: GatewayGesture,
@@ -650,7 +656,7 @@ impl<'a> GatewayRun<'a> {
     /// approval: the replacement's, then the revocation's, which names the replacement's
     /// fingerprint on its manifest.
     fn revoke(&mut self, reason: RevocationReasonChoice, with_replacement: bool) -> Step<()> {
-        let mut round = 1;
+        let mut round: u32 = 1;
         loop {
             let now = self.now();
             let opened = gateway_revocation::open_gateway_revocation(
@@ -690,7 +696,7 @@ impl<'a> GatewayRun<'a> {
                 // The replacement is deposited and the revocation still waits for its own approval:
                 // the second round opens it.
                 Err(GatewayRefusal::RevocationToSign) if with_replacement && round == 1 => {
-                    round += 1;
+                    round = round.saturating_add(1);
                     self.ceremony.remote = RemoteState::Deposited;
                     self.ceremony.gesture = GestureState::Idle;
                     self.show();

@@ -25,6 +25,23 @@
 //! 4. `setup` manages the [`AppState`] and only then builds the window. The
 //!    configuration does not create it (`"create": false`), so it does not
 //!    exist before `setup`, and it appears once the engine has answered.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::unwrap_in_result,
+        clippy::indexing_slicing,
+        clippy::string_slice,
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        clippy::cast_sign_loss,
+        reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+    )
+)]
 
 /// The headless test mode never ships: it is refused for Windows release builds.
 ///
@@ -224,7 +241,7 @@ fn ensure_frontend_dev_server() -> anyhow::Result<Option<FrontendDevServer>> {
         .spawn()
         .map_err(|error| anyhow::anyhow!("unable to start Vite with Node.js: {error}"))?;
 
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let started = Instant::now();
     loop {
         if frontend_dev_is_ready() {
             return Ok(Some(FrontendDevServer { child }));
@@ -232,7 +249,7 @@ fn ensure_frontend_dev_server() -> anyhow::Result<Option<FrontendDevServer>> {
         if let Some(status) = child.try_wait()? {
             anyhow::bail!("Vite stopped before serving the Orion UI ({status})");
         }
-        if Instant::now() >= deadline {
+        if started.elapsed() >= Duration::from_secs(15) {
             let _ = child.kill();
             let _ = child.wait();
             anyhow::bail!("Vite did not open port 1420 within the 15-second timeout");
@@ -368,6 +385,11 @@ fn take_tunnel_down(app: &AppHandle) {
     if !first_teardown(&state.tunnel_taken_down) {
         return;
     }
+    // A ten-second grace added to the monotonic clock cannot overflow it.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "Instant plus a fixed ten-second grace cannot overflow the monotonic clock"
+    )]
     let deadline = std::time::Instant::now() + SHUTDOWN_GRACE;
     take_tunnel_down_blocking(&state.client, SHUTDOWN_GRACE);
     wait_for_engine_exit(&state, deadline);
@@ -704,13 +726,21 @@ fn exit_process(code: i32) -> ! {
     unsafe {
         __llvm_profile_write_file();
     }
-    std::process::exit(code)
+    #[expect(
+        clippy::exit,
+        reason = "the status is the engine host's i32, returned verbatim (ExitCode only carries a u8), and no Tauri runtime or Orion state exists yet, so there is nothing left to tear down"
+    )]
+    std::process::exit(code);
 }
 
 /// Outside the coverage build this is `std::process::exit`.
 #[cfg(not(all(windows, coverage)))]
 fn exit_process(code: i32) -> ! {
-    std::process::exit(code)
+    #[expect(
+        clippy::exit,
+        reason = "the status is the engine host's i32, returned verbatim (ExitCode only carries a u8), and no Tauri runtime or Orion state exists yet, so there is nothing left to tear down"
+    )]
+    std::process::exit(code);
 }
 
 fn main() {
@@ -779,10 +809,18 @@ fn main() {
     // unusable provider stops the start-up: a client that cannot draw a
     // transaction identifier cannot negotiate, and failing here says why
     // (NEGOCIATION-DE-CLE-V5 §4.3).
+    #[expect(
+        clippy::expect_used,
+        reason = "deliberate start-up refusal: without a DRBG provider no transaction identifier can be drawn, and nothing is opened yet (NEGOCIATION-DE-CLE-V5 §4.3)"
+    )]
     let drbg = aether::random::configure().expect("no usable DRBG provider for the negotiation");
     tracing::info!(%drbg, "randomness provider");
 
     #[cfg(debug_assertions)]
+    #[expect(
+        clippy::expect_used,
+        reason = "deliberate start-up refusal in debug builds: the window cannot load without its development UI"
+    )]
     let _frontend_dev_server =
         ensure_frontend_dev_server().expect("unable to prepare Orion's development UI");
 
@@ -794,6 +832,10 @@ fn main() {
     // `setup` starts: this process never opens the engine's state.
     #[cfg(not(windows))]
     let engine = {
+        #[expect(
+            clippy::expect_used,
+            reason = "deliberate start-up refusal: Orion never runs with implicit simulation, and nothing is opened yet"
+        )]
         let backend = default_backend().expect(
             "real WireGuard backend unavailable — Orion refuses to start with implicit simulation",
         );
@@ -813,7 +855,7 @@ fn main() {
         )
     };
 
-    tauri::Builder::default()
+    let built = tauri::Builder::default()
         // Must stay the first plugin registered: it intercepts the secondary
         // instance before other plugins can act.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -821,6 +863,10 @@ fn main() {
             if !paths.is_empty() {
                 match app.try_state::<AppState>() {
                     Some(state) => {
+                        #[expect(
+                            clippy::unwrap_used,
+                            reason = "the queue's lock is poisoned only if another thread panicked while holding it; propagating that panic is the intended behaviour"
+                        )]
                         state.pending_profile_paths.lock().unwrap().extend(paths);
                         let _ = app.emit("helios://profile-path", ());
                     }
@@ -972,18 +1018,23 @@ fn main() {
             gateway_recovery_prepare,
             gateway_recovery_assemble,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while launching Tauri")
-        .run(|app, event| match event {
-            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => take_tunnel_down(app),
-            _ => {}
-        });
+        .build(tauri::generate_context!());
+    #[expect(
+        clippy::expect_used,
+        reason = "deliberate start-up refusal: without the Tauri runtime there is no window to show the error in"
+    )]
+    let app = built.expect("error while launching Tauri");
+    app.run(|app, event| match event {
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => take_tunnel_down(app),
+        _ => {}
+    });
 }
 
 #[cfg(test)]
 mod security_tests;
 
-#[cfg(all(test, not(target_os = "windows")))]
+#[cfg(test)]
+#[cfg(not(target_os = "windows"))]
 mod quit_tests;
 
 #[cfg(test)]

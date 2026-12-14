@@ -180,7 +180,7 @@ bundle utilise `--remap-path-prefix`.
 | # | Point | Source | Action | Faisable ici ? |
 | --- | --- | --- | --- | --- |
 | T1 | `glib 0.18.5` / `gtk 0.18.2` via Tauri `2.12.1` : RUSTSEC-2024-0429 et GTK3 non maintenu | security/SECURITY.md, `Cargo.lock` | **décidé le 2026-10-09 : pas de migration GTK4.** Orion reste sur Tauri. L'avis reste suivi comme transitif | Décision prise |
-| T2 | `rustables 0.8.8` vendored conservé ; montée vers `0.9` bloquée par la chaîne bindgen / syn | FIREWALL-V2, manifests amont | reproduire le blocage avec la résolution complète ; reprendre les patches `fib`, `objref`, `exthdr` et leurs tests ABI ; `limit` reste absent (F8 écarté) | **Oui** |
+| T2 | **Fait le 12 décembre 2026** : `rustables` vendu monté en 0.9.0, patch Helios reporté sans changement, blocage bindgen / syn levé par `prettyplease` 0.3 ; tests ABI et banc netns repassés | FIREWALL-V2 « Audit de `rustables` » | `limit` reste absent (F8 écarté) | Fait |
 | T3 | Absence de garantie de reseed avec entropie fraîche avant chaque clé privée ; le binding Rust n'expose pas cette garantie | `aether::random`, v5 §4.3, ROTATION-CERTIFICATS §2.3.2 | obtenir une API fournisseur garantissant le reseed ; ne pas porter d'état DRBG localement | Dépend d'un fournisseur |
 | T4 | Migration `SecretString` écrite pour `StoredChannel`, `ClientProfile`, `ProfileManifest` et `ClientIdentityBundle` | ADR-006 §5, `aether::secret::json`, `orion-core/src/{config,identity_store}.rs` | compiler et exécuter les tests et la régression ; **vérifier DPAPI sur Windows** ; ne clôturer qu'après validation | Compilation et tests : **oui** ; DPAPI : **non** (cible Windows) |
 | T5 | Réorganisation des crates — **découpages faits le 18 octobre 2026** : `orion-core` `backend/mod.rs`, `helios-api` `routes.rs` et `certificates.rs`, `main.rs` Tauri d'Orion, suivi WebSocket de `helios`. Restent : `impl RenewalSession`, qui demande un type `RenewalTransport` (réécriture, pas déplacement), le réalignement de `ruleset/tests/` (renommage de tests) et les renommages de fichiers (`key_nego`, `backend/` du pare-feu et de WireGuard) | CRATE-REORGANIZATION §13 | décision avant chacun des trois restes | Découpages : **oui** ; compilation Windows du `main.rs` Tauri : **non** (CI native) |
@@ -227,4 +227,4 @@ Bloqué par matériel ou cible (hors WSL2)
 - [WireGuard for Windows : attacksurface.md](https://git.zx2c4.com/wireguard-windows/tree/docs/attacksurface.md)
 - [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429)
 - [RFC 3127 : trim-paths](https://rust-lang.github.io/rfcs/3127-trim-paths.html)
-- [rustables 0.8.8](https://docs.rs/crate/rustables/0.8.8)
+- [rustables 0.9.0](https://docs.rs/crate/rustables/0.9.0)

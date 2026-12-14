@@ -76,15 +76,13 @@ pub(crate) fn let_administrators_observe_the_ui() {
 #[cfg(windows)]
 fn grant_on_own_token() -> Result<(), String> {
     let mut raw: HANDLE = std::ptr::null_mut();
-    // SAFETY: the pseudo-handle needs no closing; `raw` is a valid
-    // out-parameter, owned below on success.
-    let opened = unsafe {
-        OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_READ_CONTROL | TOKEN_WRITE_DAC,
-            &mut raw,
-        )
-    };
+    // SAFETY: GetCurrentProcess takes no argument and returns a pseudo-handle
+    // that needs no closing.
+    let process = unsafe { GetCurrentProcess() };
+    // SAFETY: `process` is the pseudo-handle of this process; `raw` is a
+    // valid out-parameter, owned below on success.
+    let opened =
+        unsafe { OpenProcessToken(process, TOKEN_READ_CONTROL | TOKEN_WRITE_DAC, &mut raw) };
     if opened == 0 {
         return Err(format!(
             "jeton de l'IHM inaccessible ({})",

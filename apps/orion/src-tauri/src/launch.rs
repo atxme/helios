@@ -121,9 +121,12 @@ pub fn spawn_ssh_terminal(_target: &str) -> Result<(), String> {
 #[cfg(windows)]
 fn own_token() -> Result<Token, String> {
     let mut raw: HANDLE = std::ptr::null_mut();
-    // SAFETY: writes one handle into `raw`; the pseudo-handle returned by
-    // GetCurrentProcess needs no closing.
-    let opened = unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) };
+    // SAFETY: GetCurrentProcess takes no argument and returns a pseudo-handle
+    // that needs no closing.
+    let process = unsafe { GetCurrentProcess() };
+    // SAFETY: `process` is the pseudo-handle of this process; the call writes
+    // one handle into `raw`, a valid out-parameter.
+    let opened = unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut raw) };
     if opened == 0 {
         return Err(format!(
             "lecture du jeton de l'IHM impossible, lancement refusé ({})",
@@ -138,13 +141,23 @@ fn own_token() -> Result<Token, String> {
 fn is_elevated(token: &Token) -> Result<bool, String> {
     let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
     let mut returned = 0u32;
-    // SAFETY: `TokenElevation` writes exactly one TOKEN_ELEVATION.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const ELEVATION_SIZE: u32 = {
+        assert!(std::mem::size_of::<TOKEN_ELEVATION>() <= u32::MAX as usize);
+        std::mem::size_of::<TOKEN_ELEVATION>() as u32
+    };
+    // SAFETY: `token.0` is an open token handle with TOKEN_QUERY access;
+    // `TokenElevation` writes exactly one TOKEN_ELEVATION into `elevation`,
+    // whose size is passed, and `returned` is a valid out-parameter.
     let ok = unsafe {
         GetTokenInformation(
             token.0,
             TokenElevation,
             (&mut elevation as *mut TOKEN_ELEVATION).cast(),
-            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            ELEVATION_SIZE,
             &mut returned,
         )
     };

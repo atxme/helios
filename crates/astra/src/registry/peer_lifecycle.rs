@@ -228,7 +228,7 @@ impl AstraRegistry {
         if rotation.stage_id != *stage_id || rotation.granted {
             return Err(RegistryError::NoRotation);
         }
-        let rotation = peer.pending.take().expect("checked immediately above");
+        let rotation = peer.pending.take().ok_or(RegistryError::NoRotation)?;
         let name = peer.name.clone();
         self.state.audit.append(
             AuditEvent::ClientStagePurged {
@@ -310,12 +310,10 @@ impl AstraRegistry {
     pub fn purge_expired(&mut self, now_unix: u64) -> Result<Vec<String>, RegistryError> {
         let mut purged = Vec::new();
         for peer in self.state.peers.values_mut() {
-            let expired = peer
+            if let Some(rotation) = peer
                 .pending
-                .as_ref()
-                .is_some_and(|rotation| now_unix >= rotation.stage_expires_at);
-            if expired {
-                let rotation = peer.pending.take().expect("checked");
+                .take_if(|rotation| now_unix >= rotation.stage_expires_at)
+            {
                 purged.push(peer.name.clone());
                 self.state.audit.append(
                     AuditEvent::ClientStagePurged {
@@ -355,13 +353,19 @@ impl AstraRegistry {
     }
 
     /// Next status counter for a target, strictly increasing (spec §4.2).
-    pub fn next_status_epoch(&mut self, fingerprint: &Fingerprint) -> u64 {
+    ///
+    /// The counter is persisted, so a stored value at `u64::MAX` is a corrupt
+    /// registry: it is refused rather than wrapped or repeated.
+    pub fn next_status_epoch(&mut self, fingerprint: &Fingerprint) -> Result<u64, RegistryError> {
         let entry = self
             .state
             .status_epochs
             .entry(fingerprint.to_hex())
             .or_insert(0);
-        *entry += 1;
-        *entry
+        let next = entry.checked_add(1).ok_or_else(|| {
+            RegistryError::Corrupt("the status epoch counter of a target is exhausted".into())
+        })?;
+        *entry = next;
+        Ok(next)
     }
 }

@@ -27,6 +27,8 @@ PRODUCT_CRATES = {"helios": ("heliosd", "helios"), "orion": ("orion",)}
 PRODUCT_PATHS = {"helios": ("web/", "deploy/"), "orion": ("apps/orion/",)}
 # Both products ship what these pin.
 SHARED_FILES = {"Cargo.lock", "Cargo.toml", "rust-toolchain", "rust-toolchain.toml"}
+# Outside the workspace, with its own lockfile that still lists the members.
+FUZZ_LOCKFILE = "fuzz/Cargo.lock"
 # Path -> how many leading "version" keys the file repeats for itself.
 PRODUCT_JSON = {
     "helios": {"web/package.json": 1, "web/package-lock.json": 2},
@@ -209,6 +211,8 @@ def version_files(metadata, levels):
         paths |= set(PRODUCT_JSON.get(target, ()))
     for crate in crates:
         paths.add(directory_of(metadata, packages[crate]) + "Cargo.toml")
+    if (Path(metadata["workspace_root"]) / FUZZ_LOCKFILE).exists():
+        paths.add(FUZZ_LOCKFILE)
     return sorted(paths)
 
 
@@ -228,6 +232,9 @@ def apply(root, metadata, numbers):
         file.write_text(set_manifest_version(file.read_text(), number))
     lock = root / "Cargo.lock"
     lock.write_text(set_lock_versions(lock.read_text(), crates))
+    fuzz_lock = root / FUZZ_LOCKFILE
+    if fuzz_lock.exists():
+        fuzz_lock.write_text(set_lock_versions(fuzz_lock.read_text(), crates))
 
 
 def release_subject(numbers):

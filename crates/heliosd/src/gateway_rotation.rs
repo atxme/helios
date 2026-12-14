@@ -208,6 +208,9 @@ pub(crate) fn prepare_request(
         ),
     };
 
+    let expires_at = now_unix
+        .checked_add(aether::certificates::window::MAX_REQUEST_LIFETIME_SECS)
+        .context("the certificate request's expiry overflows")?;
     let request = GatewayCertificateRequest {
         format_version: CERTIFICATE_FORMAT_VERSION,
         trust_domain_id: gateway.trust_domain_id,
@@ -221,7 +224,7 @@ pub(crate) fn prepare_request(
         )
         .context("drawing the request identifier")?,
         created_at: now_unix,
-        expires_at: now_unix + aether::certificates::window::MAX_REQUEST_LIFETIME_SECS,
+        expires_at,
         new_key_proof: aether::certificates::encoding::MlDsa87Signature::placeholder(),
         current_key_authorization: None,
     };

@@ -19,6 +19,9 @@ impl WireguardBackend for ObservedPeersBackend {
     async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
         Err(WgError::Unavailable("unexpected sync".into()))
     }
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected peer configuration".into()))
+    }
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
         self.peers
             .clone()
@@ -265,6 +268,10 @@ impl WireguardBackend for TeardownProbe<'_> {
 
     async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
         panic!("shutdown must not sync peers");
+    }
+
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        panic!("shutdown must not configure peers");
     }
 
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
@@ -819,7 +826,15 @@ async fn mtu_probe_stays_silent_until_the_tunnel_is_up() {
         TunnelState::CaptivePortal,
     ] {
         *state.write().await = inactive;
-        spawn_mtu_probe_if_up("unused", true, &state, &event_tx, &internal_tx).await;
+        spawn_mtu_probe_if_up(
+            "unused",
+            true,
+            &state,
+            &ConsoleFeeds::default(),
+            &event_tx,
+            &internal_tx,
+        )
+        .await;
     }
     drop(event_tx);
     drop(internal_tx);
@@ -835,7 +850,15 @@ async fn assert_probe_reports_fallback_mtu(iface: &str, dry_run: bool) {
     let (internal_tx, mut commands) = mpsc::channel(2);
     let state = Arc::new(RwLock::new(TunnelState::Up));
 
-    spawn_mtu_probe_if_up(iface, dry_run, &state, &event_tx, &internal_tx).await;
+    spawn_mtu_probe_if_up(
+        iface,
+        dry_run,
+        &state,
+        &ConsoleFeeds::default(),
+        &event_tx,
+        &internal_tx,
+    )
+    .await;
     drop(event_tx);
     drop(internal_tx);
     time::timeout(Duration::from_secs(2), async {
@@ -920,7 +943,15 @@ async fn dry_run_mtu_probe_publishes_matching_event_and_command() {
     let (event_tx, mut events) = broadcast::channel(4);
     let (command_tx, mut commands) = mpsc::channel(4);
 
-    spawn_mtu_probe_if_up("missing", true, &state, &event_tx, &command_tx).await;
+    spawn_mtu_probe_if_up(
+        "missing",
+        true,
+        &state,
+        &ConsoleFeeds::default(),
+        &event_tx,
+        &command_tx,
+    )
+    .await;
 
     let event = time::timeout(Duration::from_secs(1), events.recv())
         .await
@@ -939,10 +970,55 @@ async fn dry_run_mtu_probe_publishes_matching_event_and_command() {
     ));
 
     *state.write().await = TunnelState::Down;
-    spawn_mtu_probe_if_up("missing", true, &state, &event_tx, &command_tx).await;
+    spawn_mtu_probe_if_up(
+        "missing",
+        true,
+        &state,
+        &ConsoleFeeds::default(),
+        &event_tx,
+        &command_tx,
+    )
+    .await;
     tokio::task::yield_now().await;
     assert!(events.try_recv().is_err());
     assert!(commands.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn dry_run_mtu_probe_publishes_the_measurement_to_the_console_feed() {
+    let state = Arc::new(RwLock::new(TunnelState::Up));
+    let feeds = ConsoleFeeds::default();
+    let (event_tx, mut events) = broadcast::channel(4);
+    let (command_tx, _commands) = mpsc::channel(4);
+    assert!(feeds.mtu.read().await.is_none());
+
+    spawn_mtu_probe_if_up("missing", true, &state, &feeds, &event_tx, &command_tx).await;
+
+    // The feed is written before the event, so it is in place once it arrives.
+    time::timeout(Duration::from_secs(1), events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let observed = feeds
+        .mtu
+        .read()
+        .await
+        .clone()
+        .expect("the probe published its measurement");
+    assert_eq!(observed.wan_iface, "missing");
+    assert_eq!(
+        u32::from(observed.transport_mtu),
+        aether::mtu::MTU_TRANSPORT_DEFAUT
+    );
+    assert_eq!(observed.tunnel_mtu, 1420);
+    assert_eq!(observed.mss, 1380);
+
+    // A later simulated bring-up that finds the tunnel down leaves the last
+    // measurement in place.
+    *state.write().await = TunnelState::Down;
+    spawn_mtu_probe_if_up("missing", true, &state, &feeds, &event_tx, &command_tx).await;
+    tokio::task::yield_now().await;
+    assert_eq!(feeds.mtu.read().await.clone(), Some(observed));
 }
 
 #[tokio::test]
@@ -1092,6 +1168,85 @@ async fn provisioned_psk_is_applied_to_the_data_plane() {
     // …and so does the data plane: it is what actually protects it.
     let peers = wireguard.peers().await.unwrap();
     assert_eq!(peers.len(), 1, "the peer must be present on the interface");
+}
+
+/// Counts what `install_peer_psk` asks of the data plane.
+#[derive(Default)]
+struct RecordingWireguard {
+    inner: helios_wireguard::DryRunBackend,
+    syncs: AtomicUsize,
+    configured: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for RecordingWireguard {
+    async fn up(
+        &self,
+        config: &InterfaceConfig,
+        peers: &[PeerConfig],
+    ) -> helios_wireguard::Result<()> {
+        self.inner.up(config, peers).await
+    }
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        self.inner.down().await
+    }
+    async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        self.syncs.fetch_add(1, Ordering::Relaxed);
+        self.inner.sync_peers(peers).await
+    }
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.configured
+            .lock()
+            .expect("recorded peers")
+            .push(peer.public_key.clone());
+        self.inner.configure_peer(peer).await
+    }
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        self.inner.peers().await
+    }
+    fn is_up(&self) -> bool {
+        self.inner.is_up()
+    }
+    fn kind(&self) -> &'static str {
+        "recording-test"
+    }
+}
+
+/// A PSK concerns one peer: the installation writes that peer only, never
+/// the whole interface (audit C1). A full synchronization read every peer
+/// and rewrote each of them.
+#[tokio::test]
+async fn psk_installation_and_clearing_write_only_the_concerned_peer() {
+    let shared = Arc::new(RwLock::new(network_without_psk()));
+    let wireguard = RecordingWireguard::default();
+
+    request_installation(&shared, &wireguard, PEER_KEY)
+        .await
+        .expect("the installation must succeed");
+
+    let (events, _) = broadcast::channel(8);
+    let (reply, response) = tokio::sync::oneshot::channel();
+    install_peer_psk(
+        InstallPskRequest {
+            public_key: PEER_KEY.into(),
+            address: "100.64.1.2/32".into(),
+            psk: None,
+            reply,
+        },
+        &shared,
+        &wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+    response.await.expect("acknowledged").expect("cleared");
+
+    assert_eq!(wireguard.syncs.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        *wireguard.configured.lock().expect("recorded peers"),
+        [PEER_KEY, PEER_KEY]
+    );
+    assert_eq!(shared.read().await.peers[0].preshared_key, None);
 }
 
 /// If the data plane refuses, the in-memory config must not stay ahead
@@ -1267,6 +1422,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .unwrap();
@@ -1309,6 +1465,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
 
@@ -1361,6 +1518,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .expect_err("a failed interface teardown must be reported");
@@ -1400,6 +1558,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .expect_err("both cleanup failures must be reported");
@@ -1440,6 +1599,7 @@ async fn reload(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .unwrap();
@@ -1487,6 +1647,7 @@ async fn reload_on_live_tunnel(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -1871,6 +2032,10 @@ impl WireguardBackend for PartiallyFailingWireguard {
         ))
     }
 
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.inner.configure_peer(peer).await
+    }
+
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
         self.inner.peers().await
     }
@@ -1925,6 +2090,7 @@ async fn run_command_with_mode(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -1965,6 +2131,7 @@ async fn run_observed_command(
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -3032,6 +3199,7 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         &helios_tpm::BootDecision::Disabled,
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
     )
     .await
     .expect("an untrusted internal command is ignored");
@@ -3043,4 +3211,91 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         received.try_recv().is_err(),
         "the ignored internal command emits no state event"
     );
+}
+
+fn new_clock() -> Arc<std::sync::Mutex<Option<(TunnelState, Instant)>>> {
+    Arc::new(std::sync::Mutex::new(None))
+}
+
+fn held_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>) -> Option<TunnelState> {
+    clock.lock().unwrap().map(|(state, _)| state)
+}
+
+async fn settle_until(
+    clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>,
+    expected: TunnelState,
+) {
+    for _ in 0..200 {
+        if held_state(clock) == Some(expected) {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("the clock never held {expected:?}");
+}
+
+#[test]
+fn record_state_stamps_a_change_and_keeps_a_repeat() {
+    let clock = new_clock();
+    record_state(&clock, TunnelState::Down);
+
+    record_state(&clock, TunnelState::Up);
+    let up = clock.lock().unwrap().unwrap().1;
+    assert_eq!(held_state(&clock), Some(TunnelState::Up));
+
+    // Up -> Up: the first stamp of the period is what the uptime counts from.
+    record_state(&clock, TunnelState::Up);
+    assert_eq!(clock.lock().unwrap().unwrap().1, up);
+
+    // Up -> Down restamps.
+    record_state(&clock, TunnelState::Down);
+    assert_eq!(held_state(&clock), Some(TunnelState::Down));
+    assert!(clock.lock().unwrap().unwrap().1 >= up);
+}
+
+#[tokio::test]
+async fn state_clock_follows_the_announced_transitions() {
+    let (event_tx, _) = broadcast::channel::<HeliosEvent>(8);
+    let shared = Arc::new(RwLock::new(TunnelState::Down));
+    let clock = new_clock();
+    spawn_state_clock(&event_tx, Arc::clone(&shared), Arc::clone(&clock));
+
+    event_tx
+        .send(HeliosEvent::StateChanged {
+            state: TunnelState::Down,
+        })
+        .unwrap();
+    settle_until(&clock, TunnelState::Down).await;
+
+    event_tx
+        .send(HeliosEvent::StateChanged {
+            state: TunnelState::Up,
+        })
+        .unwrap();
+    settle_until(&clock, TunnelState::Up).await;
+
+    event_tx
+        .send(HeliosEvent::StateChanged {
+            state: TunnelState::Down,
+        })
+        .unwrap();
+    settle_until(&clock, TunnelState::Down).await;
+}
+
+#[tokio::test]
+async fn state_clock_reads_the_shared_state_after_a_lag() {
+    // Capacity 1: the second send overwrites the first before the task runs,
+    // so the task sees `Lagged` and must take the state from the shared lock.
+    let (event_tx, _) = broadcast::channel::<HeliosEvent>(1);
+    let shared = Arc::new(RwLock::new(TunnelState::Up));
+    let clock = new_clock();
+    spawn_state_clock(&event_tx, Arc::clone(&shared), Arc::clone(&clock));
+
+    for _ in 0..3 {
+        let _ = event_tx.send(HeliosEvent::Log {
+            level: "info".into(),
+            message: "filler".into(),
+        });
+    }
+    settle_until(&clock, TunnelState::Up).await;
 }

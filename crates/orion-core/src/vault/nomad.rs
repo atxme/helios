@@ -24,6 +24,8 @@ pub const NOMAD_INFO: &[u8] = b"orion/profile-nomade/v1";
 
 /// Length of the derived passphrase key.
 const KEY_LEN: usize = 32;
+/// The protected copy did not read back as a whole key.
+const KEY_NOT_READ_BACK: &str = "la clé de passphrase n'a pas pu être relue : taille inattendue";
 
 /// Refusal shown when the passphrase buffer cannot be locked in RAM.
 const LOCK_REFUSED: &str =
@@ -80,7 +82,7 @@ impl PassphraseKey {
             .0
             .expose()
             .try_into()
-            .expect("a passphrase key is always KEY_LEN bytes");
+            .map_err(|_| VaultError::MemoryHygiene(KEY_NOT_READ_BACK))?;
         let mut plain = Zeroizing::new([0u8; KEY_LEN]);
         plain.copy_from_slice(stored);
         protection::unprotect(plain.as_mut())?;
@@ -108,12 +110,14 @@ mod protection {
     /// Protects `bytes` in place, for this process only.
     pub fn protect(bytes: &mut [u8]) -> Result<(), VaultError> {
         check_block_length(bytes, PROTECT_REFUSED)?;
-        // SAFETY: `bytes` is a live, writable buffer of the length passed, and
+        let length =
+            u32::try_from(bytes.len()).map_err(|_| VaultError::MemoryHygiene(PROTECT_REFUSED))?;
+        // SAFETY: `bytes` is a live, writable buffer of `length` bytes, and
         // its length is a whole number of blocks, as the call requires.
         let ok = unsafe {
             CryptProtectMemory(
                 bytes.as_mut_ptr().cast(),
-                bytes.len() as u32,
+                length,
                 CRYPTPROTECTMEMORY_SAME_PROCESS,
             )
         };
@@ -126,11 +130,13 @@ mod protection {
     /// Reverses [`protect`] in place, for the same process.
     pub fn unprotect(bytes: &mut [u8]) -> Result<(), VaultError> {
         check_block_length(bytes, UNPROTECT_REFUSED)?;
+        let length =
+            u32::try_from(bytes.len()).map_err(|_| VaultError::MemoryHygiene(UNPROTECT_REFUSED))?;
         // SAFETY: as in `protect`, on a buffer protected by it.
         let ok = unsafe {
             CryptUnprotectMemory(
                 bytes.as_mut_ptr().cast(),
-                bytes.len() as u32,
+                length,
                 CRYPTPROTECTMEMORY_SAME_PROCESS,
             )
         };

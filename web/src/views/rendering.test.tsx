@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { heliosTheme } from '../theme'
 import { MAX_TELEMETRY } from '../hooks/useHelios'
 import type { GatewayFacts } from '../hooks/useGatewayFacts'
-import type { NetworkConfigView, PeerSummary, Status, TelemetrySample } from '../types'
+import type {
+  NetworkConfigView,
+  PeerSummary,
+  Status,
+  Supervision,
+  TelemetrySample,
+  ThroughputView,
+} from '../types'
 import { ClientsView } from './Clients'
 import { OverviewView } from './Overview'
 import { PkiView } from './Pki'
@@ -106,16 +113,40 @@ const NETWORK = (overrides: Partial<NetworkConfigView> = {}): NetworkConfigView 
   ...overrides,
 })
 
+/** Gateway facts with nothing read yet: every source is missing, so every control is unavailable. */
+const NO_FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null, supervision: null }
+
 /** The checks the shell builds from the same facts, handed to the views that read them. */
 function checksOf(status: Status | null, facts: GatewayFacts, tunnelUpSince: Date | null = null) {
   return buildChecks({
     status,
+    nowUnix: Math.floor(Date.now() / 1000),
     tunnelUpSeconds: tunnelUpSince ? Math.floor((Date.now() - tunnelUpSince.getTime()) / 1000) : null,
     firewall: facts.firewall,
     domain: facts.domain,
     health: facts.health,
     network: facts.network,
+    supervision: facts.supervision,
   })
+}
+
+/** A history with one sample per listed minute, as the gateway serves it. */
+function history(minutes: number[]): ThroughputView {
+  return {
+    interval_seconds: 60,
+    iface: 'helios0',
+    points: minutes.map(minute => ({
+      minute_unix: 1_764_900_000 + minute * 60,
+      rx_bytes: 1_000_000,
+      tx_bytes: 500_000,
+    })),
+    rx_bytes_total: 5_368_709_120,
+    tx_bytes_total: 2_097_152,
+  }
+}
+
+function minuteRange(first: number, last: number): number[] {
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index)
 }
 
 let fetchMock: ReturnType<typeof vi.fn>
@@ -174,7 +205,7 @@ afterEach(() => {
 })
 
 describe('Overview', () => {
-  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null, supervision: null }
 
   it('survives a status the daemon has not sent yet', () => {
     expect(() =>
@@ -185,6 +216,7 @@ describe('Overview', () => {
           checkedAt={new Date()}
 tunnelUpSince={null}
           telemetry={[]}
+          throughput={null}
           onNavigate={vi.fn()}
         />,
       ),
@@ -200,6 +232,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={new Date(Date.now() - 65_000)}
         telemetry={SAMPLES}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -222,6 +255,7 @@ tunnelUpSince={new Date(Date.now() - 65_000)}
           checkedAt={new Date()}
           tunnelUpSince={tunnelUpSince}
           telemetry={[]}
+          throughput={null}
           onNavigate={vi.fn()}
         />,
       )
@@ -248,6 +282,7 @@ tunnelUpSince={new Date(Date.now() - 65_000)}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={[]}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -266,6 +301,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={[]}
+        throughput={null}
         onNavigate={onNavigate}
       />,
     )
@@ -282,6 +318,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={[]}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -296,6 +333,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={SAMPLES.slice(0, 3)}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -309,10 +347,60 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={Array.from({ length: MAX_TELEMETRY }, () => SAMPLES[0])}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
     expect(screen.getByText('Débit · dernière heure')).toBeTruthy()
+  })
+
+  it('titles the 24-hour window only once the history covers a full day', () => {
+    const { unmount } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+        tunnelUpSince={null}
+        telemetry={SAMPLES}
+        throughput={history(minuteRange(0, 29))}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · depuis le démarrage')).toBeTruthy()
+    expect(screen.getByText('Cumul')).toBeTruthy()
+    unmount()
+
+    mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+        tunnelUpSince={null}
+        telemetry={SAMPLES}
+        throughput={history(minuteRange(0, 1_439))}
+        onNavigate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Débit · 24 h')).toBeTruthy()
+  })
+
+  it('cuts the history curve where more than two minutes have no sample', () => {
+    const { container } = mount(
+      <OverviewView
+        status={STATUS}
+        checks={checksOf(STATUS, FACTS, null)}
+        checkedAt={new Date()}
+        tunnelUpSince={null}
+        telemetry={[]}
+        throughput={history([...minuteRange(0, 2), ...minuteRange(10, 12)])}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    const rx = Array.from(container.querySelectorAll('polyline')).filter(line =>
+      (line as SVGElement).style.stroke.includes('traffic-rx'),
+    )
+    expect(rx).toHaveLength(2)
   })
 
   it('draws the RX and TX curves in the traffic pigments of the theme', () => {
@@ -323,6 +411,7 @@ tunnelUpSince={null}
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={SAMPLES}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -493,7 +582,7 @@ describe('Clients', () => {
 
 describe('PKI et confiance', () => {
   it('warns that a development keyring is compiled into this binary', async () => {
-    mount(<PkiView status={STATUS} />)
+    mount(<PkiView status={STATUS} checks={checksOf(STATUS, NO_FACTS)} supervision={null} />)
 
     await waitFor(() =>
       expect(screen.getByText(/Trousseau de développement compilé/)).toBeTruthy(),
@@ -501,28 +590,60 @@ describe('PKI et confiance', () => {
   })
 
   it('keeps the supervision lines whose source is not yet read as unavailable', async () => {
-    mount(<PkiView status={STATUS} />)
+    mount(<PkiView status={STATUS} checks={checksOf(STATUS, NO_FACTS)} supervision={null} />)
 
     await waitFor(() => expect(screen.getByText('Refus de trust update')).toBeTruthy())
     expect(screen.getByText('Canal Astra')).toBeTruthy()
     expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(2)
   })
 
+  it('lists the two latest trust refusals with their class and local time', () => {
+    const supervision: Supervision = {
+      since_start_seconds: 3_600,
+      trust_refusals: {
+        window_seconds: 3_600,
+        count: 2,
+        recent: [
+          { peer: 'site-lyon', public_key: 'kZ8vQ2nR4tLm', class: 'tls', at_unix: 1_764_900_000 },
+          { peer: null, public_key: 'aQ7wS2eD5rF8', class: 'io', at_unix: 1_764_899_000 },
+        ],
+      },
+      rotations: null,
+      astra_channel: {
+        configured: true,
+        address: 'astra.example:443',
+        last_success_unix: 1_764_900_000,
+        last_failure_unix: null,
+        last_failure_class: null,
+        last_outcome: 'success',
+        last_exchange_unix: 1_764_900_000,
+      },
+    }
+    const facts: GatewayFacts = { ...NO_FACTS, supervision }
+    mount(<PkiView status={STATUS} checks={checksOf(STATUS, facts)} supervision={supervision} />)
+
+    expect(screen.getByText('site-lyon')).toBeTruthy()
+    expect(screen.getByText('aQ7wS2eD')).toBeTruthy()
+    expect(screen.getByText(/tls · \d{2}:\d{2}/)).toBeTruthy()
+    expect(screen.getByText(/io · \d{2}:\d{2}/)).toBeTruthy()
+    expect(screen.getByText('2 refus')).toBeTruthy()
+  })
+
   it('still shows the Astra channel when no certificate domain is registered', async () => {
     // The default harness answers 404 on /api/certificates: no trust domain.
-    mount(<PkiView status={null} />)
+    mount(<PkiView status={null} checks={checksOf(null, NO_FACTS)} supervision={null} />)
 
     await waitFor(() => expect(screen.getByText('Aucun domaine de confiance sur cette gateway')).toBeTruthy())
     expect(screen.getByText('Canal Astra')).toBeTruthy()
   })
 
   it('survives a status the daemon has not sent yet', () => {
-    expect(() => mount(<PkiView status={null} />)).not.toThrow()
+    expect(() => mount(<PkiView status={null} checks={checksOf(null, NO_FACTS)} supervision={null} />)).not.toThrow()
   })
 })
 
 describe('Réseau et filtrage', () => {
-  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null }
+  const FACTS: GatewayFacts = { firewall: null, domain: null, health: null, network: null, supervision: null }
 
   it('reports the kill-switch as a consequence of the tunnel state', () => {
     mount(<NetworkView status={STATUS} facts={FACTS} checks={checksOf(STATUS, FACTS)} currentState="up" onSplitTunnelChange={noop} />)
@@ -541,6 +662,7 @@ describe('Réseau et filtrage', () => {
         checkedAt={new Date()}
 tunnelUpSince={null}
         telemetry={SAMPLES}
+        throughput={null}
         onNavigate={vi.fn()}
       />,
     )
@@ -740,12 +862,71 @@ describe('Pairs', () => {
     ).toBeTruthy()
   })
 
-  it('shows the PSK column as a dash that explains the missing telemetry', () => {
+  it('shows an absent PSK as a dash that says no PSK is negotiated', () => {
     mount(
       <ClientsView status={STATUS} refresh={noop} admitOpen={false} onAdmitOpenChange={vi.fn()} />,
     )
 
-    expect(screen.getAllByLabelText('Disponible avec la télémétrie PSK').length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('Aucun PSK négocié').length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText('Disponible avec la télémétrie PSK')).toBeNull()
+  })
+
+  it('shows a negotiated PSK by its generation and age, and its ceilings on hover', () => {
+    mount(
+      <ClientsView
+        status={{
+          ...STATUS,
+          peers: [
+            peer({
+              name: 'poste-lyon',
+              psk: {
+                slot: 'committed',
+                generation: 12,
+                age_seconds: 7_200,
+                lifetime_seconds: 14_400,
+                bytes_carried: 2_500,
+                byte_limit: 10_000,
+              },
+            }),
+          ],
+        }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('g12 · 2 h')).toBeTruthy()
+    expect(screen.getByLabelText('Durée de vie 50 % · volume 25 %')).toBeTruthy()
+  })
+
+  it('shows a static PSK as static, with no age to speak of', () => {
+    mount(
+      <ClientsView
+        status={{
+          ...STATUS,
+          peers: [
+            peer({
+              name: 'site-lyon',
+              minimum_key_negotiation_mode: 'static_psk',
+              psk: {
+                slot: 'static',
+                generation: 0,
+                age_seconds: null,
+                lifetime_seconds: null,
+                bytes_carried: null,
+                byte_limit: null,
+              },
+            }),
+          ],
+        }}
+        refresh={noop}
+        admitOpen={false}
+        onAdmitOpenChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Statique')).toBeTruthy()
   })
 
   it('counts a PQ peer that has not handshaked lately as offline', () => {
@@ -766,14 +947,14 @@ describe('Pairs', () => {
 describe('Négociation PQ', () => {
   it('reports a gateway without a negotiation service as such', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })))
-    mount(<PqView status={{ ...STATUS, key_negotiation_port: null }} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={{ ...STATUS, key_negotiation_port: null }} />)
 
     await waitFor(() => expect(screen.getByText('Service de négociation désactivé')).toBeTruthy())
     expect(screen.getByText('Désactivé')).toBeTruthy()
   })
 
   it('shows the negotiation service and its certificate fingerprint', async () => {
-    mount(<PqView status={STATUS} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={STATUS} />)
 
     await waitFor(() => expect(screen.getByText('helios.gateway.test')).toBeTruthy())
     expect(screen.getByText('UDP 51821')).toBeTruthy()
@@ -781,15 +962,65 @@ describe('Négociation PQ', () => {
   })
 
   it('says the PSK rotation is unavailable', () => {
-    mount(<PqView status={STATUS} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={STATUS} />)
 
     expect(screen.getByText('Rotation PSK')).toBeTruthy()
     expect(screen.getAllByText('Indisponible').length).toBeGreaterThan(0)
   })
 
+  it('reads the PSK rotation from the overview control, not from a placeholder', () => {
+    const facts: GatewayFacts = {
+      ...NO_FACTS,
+      supervision: {
+        since_start_seconds: 600,
+        trust_refusals: { window_seconds: 600, count: 0, recent: [] },
+        rotations: { window_seconds: 600, committed: 2, rolled_back: 1, expired: 0 },
+        astra_channel: {
+          configured: false,
+          address: null,
+          last_success_unix: null,
+          last_failure_unix: null,
+          last_failure_class: null,
+          last_outcome: null,
+          last_exchange_unix: null,
+        },
+      },
+    }
+    mount(<PqView checks={checksOf(STATUS, facts)} status={STATUS} />)
+
+    expect(screen.getByText('2 OK · 1 échec')).toBeTruthy()
+  })
+
+  it('shows the PSK generation and age of a negotiated peer in their own columns', async () => {
+    mount(
+      <PqView
+        checks={checksOf(STATUS, NO_FACTS)}
+        status={{
+          ...STATUS,
+          peers: [
+            peer({
+              name: 'poste-lyon',
+              psk: {
+                slot: 'committed',
+                generation: 12,
+                age_seconds: 7_200,
+                lifetime_seconds: null,
+                bytes_carried: null,
+                byte_limit: null,
+              },
+            }),
+          ],
+        }}
+      />,
+    )
+
+    expect(screen.getByText('g12')).toBeTruthy()
+    expect(screen.getByText('2 h')).toBeTruthy()
+  })
+
   it('reports a failed fetch as unavailable, not as disabled', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response('boom', { status: 500 })))
-    mount(<PqView status={STATUS} />)
+    mount(<PqView checks={checksOf(STATUS, NO_FACTS)} status={STATUS} />)
 
     await waitFor(() => expect(screen.getAllByText('Indisponible').length).toBeGreaterThanOrEqual(3))
     expect(screen.queryByText('Service de négociation désactivé')).toBeNull()
@@ -798,6 +1029,7 @@ describe('Négociation PQ', () => {
   it('lists the peers with a PQ identity, and marks the silent ones as offline', async () => {
     mount(
       <PqView
+        checks={checksOf(STATUS, NO_FACTS)}
         status={{
           ...STATUS,
           peers: [

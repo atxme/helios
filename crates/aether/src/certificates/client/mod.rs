@@ -211,5 +211,6 @@ pub use stage::{ClientCertificateStageAuthorization, GatewayCertificateStageRece
 #[cfg(feature = "key-negotiation-signing")]
 mod signing;
 
-#[cfg(all(test, feature = "key-negotiation-signing"))]
+#[cfg(test)]
+#[cfg(feature = "key-negotiation-signing")]
 mod tests;

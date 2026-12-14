@@ -1121,15 +1121,26 @@ fn slot_table_digest(slots: &[KeySlot]) -> Fingerprint {
     rows.sort_by(|left, right| left.0.cmp(right.0));
 
     let mut buffer = Vec::new();
-    buffer.extend_from_slice(&(rows.len() as u32).to_be_bytes());
+    // The digest format is fixed: its counts are `u32`, which the vault file size
+    // bounds. A row count needs more than 2^32 slots, a field more than 4 GiB.
+    buffer.extend_from_slice(&len_u32(rows.len()).to_be_bytes());
     for (slot_id, credential_id, wrapped_master) in rows {
         buffer.extend_from_slice(slot_id);
         for field in [credential_id, wrapped_master] {
-            buffer.extend_from_slice(&(field.len() as u32).to_be_bytes());
+            buffer.extend_from_slice(&len_u32(field.len()).to_be_bytes());
             buffer.extend_from_slice(field.as_bytes());
         }
     }
     Fingerprint::of(&buffer)
+}
+
+/// A length as the digest's `u32` prefix.
+#[expect(
+    clippy::expect_used,
+    reason = "the vault file holds far fewer than 2^32 slots and fields of a few hundred bytes, so the conversion cannot fail"
+)]
+fn len_u32(len: usize) -> u32 {
+    u32::try_from(len).expect("a vault slot count or field length fits in u32")
 }
 
 fn seal_payload(

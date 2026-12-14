@@ -86,7 +86,10 @@ pub(super) fn plan_window(
 }
 
 /// Builds and signs the request an operator is shown (spec §2.4).
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are the separately signed fields of the approval request, passed one by one so each call site names the value it binds"
+)]
 pub(super) fn build_approval_request(
     service: &Arc<AstraService>,
     operation_id: Id16,
@@ -183,7 +186,11 @@ pub(super) async fn mint_view(
     now_unix: u64,
 ) -> Result<ClientRenewalOperationView, RenewalError> {
     let manifest = operation.manifest_fingerprint();
-    let expires_at = (now_unix + CAPABILITY_TOKEN_LIFETIME_SECS).min(operation.expires_at);
+    // Saturation only matters past u64::MAX, where the `min` below already
+    // selects the operation's own expiry.
+    let expires_at = now_unix
+        .saturating_add(CAPABILITY_TOKEN_LIFETIME_SECS)
+        .min(operation.expires_at);
     if expires_at <= now_unix {
         return Ok(operation.view(None, None));
     }

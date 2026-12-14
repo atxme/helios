@@ -168,7 +168,17 @@ pub(super) async fn scenario_flap(client: &Client, base: &str) -> Result<()> {
         );
     }
 
+    // `cycles` is the constant above and at least 1, so both vectors are
+    // non-empty and the divisions cannot be by zero.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "up_times is non-empty: the loop above runs cycles (>= 1) times"
+    )]
     let avg_up = up_times.iter().sum::<u128>() / up_times.len() as u128;
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "down_times is non-empty: the loop above runs cycles (>= 1) times"
+    )]
     let avg_down = down_times.iter().sum::<u128>() / down_times.len() as u128;
     let max_up = up_times.iter().max().copied().unwrap_or(0);
     let max_down = down_times.iter().max().copied().unwrap_or(0);

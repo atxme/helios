@@ -577,9 +577,20 @@ impl NegotiationHandler for GatewayHandler {
         // turned that race into a rollback of a valid candidate (AUD-08
         // D-21). The deadline is the pose's, on the runtime clock.
         let remaining = DEFAULT_CONFIRMATION_TIMEOUT.saturating_sub(posed_at.elapsed());
+        // `remaining` is at most DEFAULT_CONFIRMATION_TIMEOUT, a 45-second
+        // constant, and no client input reaches it: the sum stays within the
+        // range of the runtime's monotonic clock.
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "remaining <= DEFAULT_CONFIRMATION_TIMEOUT, a 45-second constant; the monotonic clock cannot overflow by that"
+        )]
         let deadline = tokio::time::Instant::now() + remaining;
+        let mut pause = HANDSHAKE_PROOF_POLL_FIRST;
+        // A diagnostic count of the reads made before the proof or the deadline.
+        let mut reads = 0u32;
         let (observed, handshake_proven) = loop {
             let observed = self.observe_peer(&public_key).await?;
+            reads = reads.saturating_add(1);
             let proven = match (before, observed.last_handshake) {
                 (_, None) => false,
                 (None, Some(_)) => true,
@@ -588,8 +599,16 @@ impl NegotiationHandler for GatewayHandler {
             if proven || tokio::time::Instant::now() >= deadline {
                 break (observed, proven);
             }
-            tokio::time::sleep(HANDSHAKE_PROOF_POLL.min(remaining)).await;
+            tokio::time::sleep(pause.min(remaining)).await;
+            pause = pause.saturating_mul(2).min(HANDSHAKE_PROOF_POLL_MAX);
         };
+        tracing::debug!(
+            transaction = %hex_prefix(&transaction_id),
+            reads,
+            waited_ms = u64::try_from(posed_at.elapsed().as_millis()).unwrap_or(u64::MAX),
+            proven = handshake_proven,
+            "handshake proof read from the data plane"
+        );
         if !handshake_proven {
             tracing::warn!(
                 transaction = %hex_prefix(&transaction_id),
@@ -707,6 +726,9 @@ impl NegotiationHandler for GatewayHandler {
             slot.generation = next_generation;
             (commit, transaction, next_generation)
         };
+        // Both modes: a static PSK's commit is a completed negotiation too.
+        self.rotations
+            .record(RotationEvent::Committed, std::time::Instant::now());
         tracing::info!(
             transaction = %hex_prefix(&transaction_id),
             peer = %transaction.public_key,
@@ -733,6 +755,8 @@ impl NegotiationHandler for GatewayHandler {
         // write that would undo a newer negotiation.
         self.abandon(transaction_id, server_challenge, client_wg_public_key)
             .await;
+        self.rotations
+            .record(RotationEvent::RolledBack, std::time::Instant::now());
     }
 }
 

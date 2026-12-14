@@ -51,7 +51,7 @@ pub fn validate_resolvers(servers: &[Ipv4Addr]) -> Result<(), ClientDnsError> {
         if !is_public_unicast(*server) {
             return Err(ClientDnsError::NotPublic(*server));
         }
-        if servers[..index].contains(server) {
+        if servers.iter().take(index).any(|earlier| earlier == server) {
             return Err(ClientDnsError::Duplicate(*server));
         }
     }

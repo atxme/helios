@@ -8,7 +8,7 @@ import { ConnectedPeersCard } from '../overview/ConnectedPeersCard'
 import { ThroughputCard } from '../overview/ThroughputCard'
 import { verdict, withTunnelUptime } from '../overview/checks'
 import type { Check } from '../overview/checks'
-import type { Status, TelemetrySample } from '../types'
+import type { Status, TelemetrySample, ThroughputView } from '../types'
 
 interface Props {
   status: Status | null
@@ -19,13 +19,15 @@ interface Props {
   /** When the tunnel came up, `null` while it is not up. Drives the uptime tick. */
   tunnelUpSince: Date | null
   telemetry: TelemetrySample[]
+  /** The gateway's per-minute history, `null` until it has been read. */
+  throughput: ThroughputView | null
   onNavigate: (id: NavId) => void
 }
 
 const clock = (date: Date) =>
   date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 
-export function OverviewView({ status, checks, checkedAt, tunnelUpSince, telemetry, onNavigate }: Props) {
+export function OverviewView({ status, checks, checkedAt, tunnelUpSince, telemetry, throughput, onNavigate }: Props) {
   // The uptime is the only thing on this page that changes each second, so the
   // tick lives here and re-renders this view alone.
   useSecondTick(tunnelUpSince !== null)
@@ -48,7 +50,7 @@ export function OverviewView({ status, checks, checkedAt, tunnelUpSince, telemet
     >
       <ChecksCard checks={shownChecks} verdict={result} checkedAt={checkedClock} onNavigate={onNavigate} />
       <Stack spacing={2.5}>
-        <ThroughputCard telemetry={telemetry} />
+        <ThroughputCard telemetry={telemetry} throughput={throughput} />
         <ConnectedPeersCard
           peers={status?.peers ?? []}
           staleAfterSeconds={status?.handshake_stale_after_seconds ?? 150}

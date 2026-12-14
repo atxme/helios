@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import InputAdornment from '@mui/material/InputAdornment'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 
 import * as api from '../../api'
+import { InfoHint } from '../../components/InfoHint'
 import type { OperatorStatus } from '../../types'
 
 const field = { '& input': { fontSize: 11.5 }, '& label': { fontSize: 11.5 } } as const
@@ -78,12 +80,17 @@ export function CreateDomainForm({ onCeremony }: { onCeremony: (status: Operator
           label="Nom du domaine (RP ID)"
           value={rpId}
           onChange={(event) => changeRpId(event.target.value)}
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <InfoHint text="Ce nom ne se change plus. Prenez le nom Tailscale de la gateway si elle est dans un tailnet." />
+                </InputAdornment>
+              ),
+            },
+          }}
           sx={field}
         />
-        <Alert severity="warning" variant="outlined" sx={{ fontSize: 11 }}>
-          Ce nom ne se change plus. Prenez le nom Tailscale de la gateway si elle est dans un
-          tailnet.
-        </Alert>
         <TextField
           size="small"
           fullWidth

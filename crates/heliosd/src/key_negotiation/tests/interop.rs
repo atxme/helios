@@ -313,6 +313,9 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         dry_run: true,
         static_psks: RwLock::new(HashMap::new()),
         transactions: Arc::new(Mutex::new(TransactionState::default())),
+        slot_projection: std::sync::Mutex::new(Vec::new()),
+        rotations: RotationLog::default(),
+        started: std::time::Instant::now(),
     });
 
     // The listener `start` opens, not a loopback-only stand-in.

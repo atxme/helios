@@ -279,7 +279,9 @@ impl ChainPlan {
             return Ok(());
         }
         Err(ChainError::StepIncomplete {
-            step: self.current + 1,
+            // Reported in an error message, never used to index: saturating
+            // only avoids a panic on a counter that cannot reach usize::MAX.
+            step: self.current.saturating_add(1),
             scope: step.label(),
             expected: step.effect.expected(),
         })

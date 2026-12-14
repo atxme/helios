@@ -1012,7 +1012,8 @@ fn acceptance_rejects_a_delivery_window_that_overflows_unix_time() {
 fn acceptance_keeps_a_valid_request_when_gateway_material_cannot_be_read() {
     let domain = Domain::new("accept-gateway-read-error").with_ca_tls();
     let enrolment = domain.enrolment("laptop", true);
-    let accept = accept_of(&enrolment.request, Some("https://gateway.invalid"));
+    let request_text = aether::key_negotiation::encode_request_file(&enrolment.request);
+    let accept = accept_of(&request_text, Some("https://gateway.invalid"));
 
     let accepting = prepare_acceptance(
         &domain.vault_path,
@@ -1509,6 +1510,7 @@ fn a_gateway_other_than_the_pinned_one_is_refused_before_the_key() {
     let enrolment = domain.enrolment("laptop", true);
     let other_key = aether::wg::generate_keypair().expect("key").public_key;
     let gateway_key = domain.gateway_key.clone();
+    let request_text = aether::key_negotiation::encode_request_file(&enrolment.request);
     for (name, key) in [
         (SERVER_NAME, other_key.as_str()),
         ("elsewhere.example", gateway_key.as_str()),
@@ -1516,7 +1518,7 @@ fn a_gateway_other_than_the_pinned_one_is_refused_before_the_key() {
         let refused = prepare_acceptance(
             &domain.vault_path,
             &domain.registry,
-            &accept_of(&enrolment.request, Some("http://gateway.invalid")),
+            &accept_of(&request_text, Some("http://gateway.invalid")),
             now_unix(),
             &|_| answer(name, key),
         )
@@ -1535,7 +1537,7 @@ fn a_gateway_other_than_the_pinned_one_is_refused_before_the_key() {
     let accepted = prepare_acceptance(
         &domain.vault_path,
         &domain.registry,
-        &accept_of(&enrolment.request, Some("http://gateway.invalid")),
+        &accept_of(&request_text, Some("http://gateway.invalid")),
         now_unix(),
         &|_| answer(SERVER_NAME, &gateway_key),
     );
@@ -1693,15 +1695,9 @@ fn the_gateway_errors_are_told_apart() {
     );
 }
 
-fn accept_of<'a>(
-    request: &aether::key_negotiation::EnrollmentRequest,
-    gateway: Option<&'a str>,
-) -> Accept<'a> {
-    // Leaked for the test's length: `Accept` borrows the request text.
-    let text: &'static str =
-        Box::leak(aether::key_negotiation::encode_request_file(request).into_boxed_str());
+fn accept_of<'a>(request_text: &'a str, gateway: Option<&'a str>) -> Accept<'a> {
     Accept {
-        request: text,
+        request: request_text,
         validity_days: 365,
         endpoint: "198.51.100.7:51820",
         allowed_ips: None,

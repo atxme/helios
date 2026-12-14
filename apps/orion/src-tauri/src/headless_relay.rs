@@ -34,11 +34,23 @@ use crate::headless_cli::{HeadlessArgs, HEADLESS_SESSION_BROKEN};
 
 /// How long the relay waits for the engine child to exit after the pilot has
 /// closed the session.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "the headless relay runs only on Windows; off Windows the constant is compiled and tested but nothing reads it"
+    )
+)]
 pub const ENGINE_EXIT_WAIT: Duration = Duration::from_secs(60);
 
 /// The message that refuses a campaign while another Orion runs.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(
+    not(windows),
+    allow(
+        dead_code,
+        reason = "the headless relay runs only on Windows; off Windows the message is compiled and tested but nothing reads it"
+    )
+)]
 pub const OTHER_ORION: &str = "un autre Orion tourne sur ce poste : le quitter avant la campagne";
 
 /// The options the real engine refuses on Windows, with the reason. `None`
@@ -249,23 +261,29 @@ fn running_processes() -> Result<Vec<(u32, String)>, String> {
 /// Reads every entry of an open process snapshot.
 #[cfg(windows)]
 fn list_processes(snapshot: HANDLE) -> Result<Vec<(u32, String)>, String> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the assertion in the same block proves the struct size fits in u32"
+    )]
+    const ENTRY_SIZE: u32 = {
+        assert!(std::mem::size_of::<PROCESSENTRY32W>() <= u32::MAX as usize);
+        std::mem::size_of::<PROCESSENTRY32W>() as u32
+    };
     let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        dwSize: ENTRY_SIZE,
         ..Default::default()
     };
     let mut running = Vec::new();
     // SAFETY: `entry` is a valid out-parameter, sized as the call expects.
     let mut more = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
     while more {
-        let length = entry
+        // The name ends at the first NUL, or fills the whole buffer.
+        let name = entry
             .szExeFile
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(entry.szExeFile.len());
-        running.push((
-            entry.th32ProcessID,
-            String::from_utf16_lossy(&entry.szExeFile[..length]),
-        ));
+            .split(|&unit| unit == 0)
+            .next()
+            .unwrap_or_default();
+        running.push((entry.th32ProcessID, String::from_utf16_lossy(name)));
         // SAFETY: as for the first entry.
         more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
     }

@@ -13,6 +13,18 @@ helios_budget_enter "$PWD"
 echo '==> Vérifications rapides communes'
 bash "$repo_root/scripts/check.sh"
 
+echo '==> Verrou du Cargo.lock de fuzz'
+# fuzz/ est hors de l'espace de travail : son lockfile dérive silencieusement
+# quand une version ou une dépendance du workspace change.
+if ! cargo +nightly --version >/dev/null 2>&1; then
+  echo 'ERREUR : toolchain nightly absente (rustup toolchain install nightly), requise pour fuzz/' >&2
+  exit 1
+fi
+if ! (cd fuzz && cargo +nightly metadata --locked --offline --format-version 1 >/dev/null); then
+  echo 'ERREUR : fuzz/Cargo.lock n'"'"'est plus synchronisé avec le workspace ; le régénérer avec : (cd fuzz && cargo +nightly update --workspace --offline) puis le commiter' >&2
+  exit 1
+fi
+
 for app in web apps/orion; do
   echo "==> Audit de sécurité : $app"
   npm audit --prefix "$app" --audit-level=moderate
@@ -55,6 +67,8 @@ PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_orion_headless_wslenv.py'
 PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest discover -s scripts/tests -p 'test_orion_windows.py'
+PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s scripts/tests -p 'test_tunnel_profile.py'
 
 echo '==> Audit des dépendances Rust'
 if ! command -v cargo-audit >/dev/null 2>&1; then
@@ -62,3 +76,13 @@ if ! command -v cargo-audit >/dev/null 2>&1; then
   exit 1
 fi
 cargo audit
+
+echo '==> Politique des dépendances Rust (deny.toml)'
+if ! command -v cargo-deny >/dev/null 2>&1; then
+  echo 'cargo-deny absent : cargo install cargo-deny --locked' >&2
+  exit 1
+fi
+cargo deny --log-level warn check
+# fuzz/ est un workspace à part (toolchain nightly) : même politique. Il ne
+# dépend pas de rustables, d'où les wrappers inutilisés tolérés.
+cargo deny --log-level warn --manifest-path fuzz/Cargo.toml check -A unused-wrapper

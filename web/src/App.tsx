@@ -6,6 +6,7 @@ import { TunnelControls } from './components/TunnelControls'
 import { useGatewayFacts } from './hooks/useGatewayFacts'
 import { useHashNav } from './hooks/useHashNav'
 import { useHelios } from './hooks/useHelios'
+import { useThroughputHistory } from './hooks/useThroughputHistory'
 import { buildChecks, warningsBySection, worstBySection } from './overview/checks'
 import { OverviewView } from './views/Overview'
 
@@ -25,6 +26,7 @@ export default function App() {
   const [admitOpen, setAdmitOpen] = useState(false)
   const helios = useHelios()
   const facts = useGatewayFacts()
+  const throughput = useThroughputHistory()
 
   // Built once per change of status or facts, and read by the shell, the
   // overview and the network view alike. The uptime is not in here: the one
@@ -33,11 +35,13 @@ export default function App() {
     () =>
       buildChecks({
         status: helios.status,
+        nowUnix: Math.floor(Date.now() / 1000),
         tunnelUpSeconds: null,
         firewall: facts.firewall,
         domain: facts.domain,
         health: facts.health,
         network: facts.network,
+        supervision: facts.supervision,
       }),
     [helios.status, facts],
   )
@@ -74,6 +78,7 @@ export default function App() {
           checkedAt={checkedAt}
           tunnelUpSince={helios.tunnelUpSince}
           telemetry={helios.telemetry}
+          throughput={throughput}
           onNavigate={setNav}
         />
       )}
@@ -88,8 +93,10 @@ export default function App() {
               onAdmitOpenChange={setAdmitOpen}
             />
           )}
-          {nav === 'pq' && <PqView status={helios.status} />}
-          {nav === 'pki' && <PkiView status={helios.status} />}
+          {nav === 'pq' && <PqView status={helios.status} checks={checks} />}
+          {nav === 'pki' && (
+            <PkiView status={helios.status} checks={checks} supervision={facts.supervision} />
+          )}
           {nav === 'network' && (
             <NetworkView
               status={helios.status}

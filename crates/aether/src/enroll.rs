@@ -194,8 +194,12 @@ pub fn derive_psk(
     // concatenation can produce two identical contexts.
     let client_id = client_wg_public_key.as_bytes();
     let gateway_id = gateway_wg_public_key.as_bytes();
-    let client_len = (client_id.len() as u16).to_be_bytes();
-    let gateway_len = (gateway_id.len() as u16).to_be_bytes();
+    let client_len = u16::try_from(client_id.len())
+        .map_err(|_| EnrollError::Kdf)?
+        .to_be_bytes();
+    let gateway_len = u16::try_from(gateway_id.len())
+        .map_err(|_| EnrollError::Kdf)?
+        .to_be_bytes();
     let info: [&[u8]; 5] = [PSK_DOMAIN, &client_len, client_id, &gateway_len, gateway_id];
 
     // `HKDF_SHA256` as `KeyType` produces exactly 32 bytes.

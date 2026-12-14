@@ -2,6 +2,20 @@
 //! it is one-shot per process, and the unit tests of `identity_store` rely on
 //! the global `seal` refusing.
 #![cfg(all(feature = "headless", not(windows)))]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::unwrap_in_result,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+)]
 
 use orion_core::identity_store::{install_test_sealing, seal, unseal};
 use zeroize::Zeroizing;

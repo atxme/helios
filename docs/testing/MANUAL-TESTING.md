@@ -299,6 +299,42 @@ indique le résultat attendu.
 La gateway doit être à jour avant Orion : une gateway plus ancienne répond `409`,
 et le journal reprend après la mise à jour (étape 56 de la recette du lot 5b).
 
+## S. Renouvellement sur lien étroit
+
+Recette sur un lien dont la MTU ne porte pas QUIC dans le tunnel : WSL2 à 1280
+par défaut, ou une MTU de lien abaissée sous Windows (un lien sous 1308 octets
+donne une MTU de tunnel sous 1228). Orion sur un profil `ml_kem` monté, gateway
+joignable pendant toute la recette. Le renouvellement passe par le port public,
+et l'adaptateur ne doit jamais être démonté. Chaque étape indique le résultat
+attendu. Sous Windows, la socket de ce port est épinglée hors du tunnel. Sous
+Linux elle ne l'est pas : le profil doit laisser l'adresse publique de la
+gateway hors d'`AllowedIPs` (le profil du banc headless, restreint à
+`100.64.0.1/32`, convient), sinon la renégociation traverse le tunnel et
+bute sur la même MTU. Orion n'est pas livré sous Linux ; ce cas ne sert qu'au
+banc.
+
+1. **Renouvellement manuel sur lien étroit.** Vérifier la MTU du lien, puis
+   « Renouveler la clé post-quantique ». Attendu : le journal d'Orion affiche
+   « renouvellement de la clé post-quantique … par le port public … la MTU du
+   tunnel (1200) ne laisse pas passer la négociation dans le tunnel (1228
+   requis) » (valeurs pour un lien à 1280 ; elles suivent la MTU relevée).
+   L'état passe à `Connecting`, puis revient à `Up`.
+2. **Adaptateur gardé monté.** Pendant l'étape 1, le journal ne signale aucun
+   démontage de l'adaptateur (ni désactivation ni arrêt de l'interface).
+   Attendu : la coupure dure quelques secondes, et l'interface reste présente
+   pendant toute la reprise. Contrôle positif : relever l'index de l'interface
+   avant et après (`ip -o link show orion0` sous Linux, `Get-NetAdapter` sous
+   Windows, colonne `ifIndex`) ; il doit être identique.
+3. **PSK commun.** Sur la gateway, comparer l'empreinte du PSK du pair avant et
+   après (`sudo wg show helios0 preshared-keys | awk '$1=="<clé publique du poste>"{print $2}' | sha256sum`, sans afficher la
+   valeur, comme le fait `target_campaign.py`) : elle doit avoir changé. Le
+   tunnel repasse à `Up` avec un handshake récent : c'est ce qui n'arrive qu'avec
+   un PSK commun aux deux bouts. La valeur côté Orion n'est pas affichée ; ne
+   pas la chercher ailleurs.
+4. **Lien à 1500.** Rétablir la MTU à 1500 et renouveler à nouveau. Attendu :
+   le journal ne mentionne pas le port public ; le renouvellement passe dans le
+   tunnel comme avant.
+
 ## Orion et son IHM Tauri
 
 Un navigateur lancé avec `npm run dev` ne suffit pas pour Orion : les actions
@@ -1809,8 +1845,8 @@ celles de Windows ; leurs légendes sont distinctes d'un geste à l'autre. Un pr
 `service` existant sert de point de départ.
 
 145. **[cible] Les quatre gestes.** Dans *Profils* :
-    1. Nouveau profil, choix « Nomade » : l'avertissement commence par « Le profil nomade
-       protège un portable volé éteint ». Enregistrer : deux boîtes, nouvelle passphrase puis
+    1. Nouveau profil, choix « Nomade » : l'infobulle ⓘ à côté du choix commence par « Le
+       profil nomade protège un portable volé éteint ». Enregistrer : deux boîtes, nouvelle passphrase puis
        confirmation. Attendu : le profil est enregistré, et la liste affiche « Nomade ».
     2. Sur un profil `service`, « Passer en nomade » : nouvelle passphrase, confirmation.
        Attendu : le badge passe à « Nomade ».

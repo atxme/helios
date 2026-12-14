@@ -83,7 +83,11 @@ where
     let mut line = Vec::new();
     // One byte more than the limit, newline included: a frame at the limit
     // passes, and the first byte beyond it is refused without being buffered.
-    let mut window = AsyncReadExt::take(&mut *reader, limit as u64 + 1);
+    // `saturating_add`: a `usize::MAX` limit must not overflow here; the
+    // saturated window then simply reads to the end, and the length check
+    // below still applies.
+    let window_len = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
+    let mut window = AsyncReadExt::take(&mut *reader, window_len);
     let read = window.read_until(b'\n', &mut line).await?;
     if read == 0 {
         return Ok(None);

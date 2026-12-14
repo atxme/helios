@@ -2,12 +2,12 @@
 name = "helios-fuzz"
 version = "0.0.0"
 edition = "2021"
+license = "MIT OR Apache-2.0"
 publish = false
 
 # Deliberately not a workspace member. libFuzzer needs a nightly toolchain, and
 # a nightly requirement inside the workspace would reach every `cargo build`
-# the project runs. What the stable build does compile is
-# `aether::fuzzing`, where all the substance lives.
+# the project runs.
 [workspace]
 
 [package.metadata]
@@ -15,6 +15,25 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+base64 = "0.22"
+aether-fido = { path = "../crates/aether-fido", features = ["fuzzing"] }
+aether-key-negotiation = { path = "../crates/aether-key-negotiation", features = ["fuzzing"] }
+aether-vault = { path = "../crates/aether-vault" }
+astra = { path = "../crates/astra", features = ["fuzzing"] }
+astra-channel = { path = "../crates/astra-channel" }
+astra-operator = { path = "../crates/astra-operator", features = ["fuzzing"] }
+async-trait = "0.1"
+axum = "0.8"
+helios-api = { path = "../crates/helios-api" }
+helios-firewall = { path = "../crates/helios-firewall" }
+helios-update = { path = "../crates/helios-update" }
+orion-core = { path = "../crates/orion-core" }
+orion-engine = { path = "../crates/orion-engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync"] }
+toml = "0.8"
+tower = { version = "0.5", features = ["util"] }
 
 [dependencies.aether]
 path = "../crates/aether"
@@ -54,3 +73,121 @@ path = "fuzz_targets/tunnel_addresses.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "gateway_api"
+path = "fuzz_targets/gateway_api.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gateway_config"
+path = "fuzz_targets/gateway_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "negotiation_messages"
+path = "fuzz_targets/negotiation_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "enrollment_files"
+path = "fuzz_targets/enrollment_files.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "negotiation_material"
+path = "fuzz_targets/negotiation_material.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "orion_ipc"
+path = "fuzz_targets/orion_ipc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "orion_profile"
+path = "fuzz_targets/orion_profile.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "publisher_manifests"
+path = "fuzz_targets/publisher_manifests.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_container"
+path = "fuzz_targets/vault_container.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "astra_channel"
+path = "fuzz_targets/astra_channel.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "astra_public"
+path = "fuzz_targets/astra_public.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "astra_private"
+path = "fuzz_targets/astra_private.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "astra_door"
+path = "fuzz_targets/astra_door.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "operator_campaign"
+path = "fuzz_targets/operator_campaign.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_key"
+path = "fuzz_targets/security_key.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "campaign_approval"
+path = "fuzz_targets/campaign_approval.rs"
+test = false
+doc = false
+bench = false
+
+# ML-DSA-87 verification dominates the targets that check a CA-PQ or service
+# signature; optimizing that one crate keeps every check while letting the
+# fuzzer spend its time on the inputs.
+[profile.dev.package.fips204]
+opt-level = 3

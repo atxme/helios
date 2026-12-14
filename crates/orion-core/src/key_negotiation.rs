@@ -858,11 +858,15 @@ fn parse_prefix(entry: &str) -> Option<(std::net::IpAddr, u32)> {
 fn prefix_contains(network: std::net::IpAddr, prefix: u32, address: std::net::IpAddr) -> bool {
     match (network, address) {
         (std::net::IpAddr::V4(network), std::net::IpAddr::V4(address)) => {
-            let mask = shift_mask::<u32>(prefix);
+            let Some(mask) = shift_mask::<u32>(prefix) else {
+                return false;
+            };
             u32::from(network) & mask == u32::from(address) & mask
         }
         (std::net::IpAddr::V6(network), std::net::IpAddr::V6(address)) => {
-            let mask = shift_mask::<u128>(prefix);
+            let Some(mask) = shift_mask::<u128>(prefix) else {
+                return false;
+            };
             u128::from(network) & mask == u128::from(address) & mask
         }
         _ => false,
@@ -873,12 +877,21 @@ fn prefix_contains(network: std::net::IpAddr, prefix: u32, address: std::net::Ip
 ///
 /// Shifting an integer by its own width is undefined in C and a panic in
 /// debug Rust; `0.0.0.0/0` is a perfectly ordinary `AllowedIPs` entry.
-fn shift_mask<T: PrimitiveMask>(prefix: u32) -> T {
+///
+/// `None` when the prefix is wider than the address: `parse_prefix` refuses
+/// such an entry, so no mask exists for it.
+fn shift_mask<T: PrimitiveMask>(prefix: u32) -> Option<T> {
     if prefix == 0 {
-        T::ZERO
-    } else {
-        T::MAX << (T::WIDTH - prefix)
+        return Some(T::ZERO);
     }
+    let shift = T::WIDTH.checked_sub(prefix)?;
+    // `prefix` is in 1..=WIDTH here, so `shift` is in 0..WIDTH: the shift is in range.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "shift is WIDTH - prefix with 1 <= prefix <= WIDTH, hence below WIDTH"
+    )]
+    let mask = T::MAX << shift;
+    Some(mask)
 }
 
 trait PrimitiveMask: Copy + std::ops::Shl<u32, Output = Self> {

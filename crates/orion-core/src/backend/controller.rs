@@ -2,6 +2,7 @@
 //! data plane to the post-quantum upgrade, and who owns the data plane.
 
 use super::*;
+use crate::deadline;
 
 /// Maximum wait time for the first handshake before attempting
 /// post-quantum provisioning.
@@ -20,7 +21,7 @@ const PROVISION_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// Returns `false` if the timeout expires: the caller must then give up on
 /// provisioning without breaking anything.
 async fn wait_for_handshake(backend: &Arc<dyn VpnBackend>) -> bool {
-    let deadline = tokio::time::Instant::now() + PROVISION_HANDSHAKE_TIMEOUT;
+    let deadline = deadline::after(tokio::time::Instant::now(), PROVISION_HANDSHAKE_TIMEOUT);
     while tokio::time::Instant::now() < deadline {
         if matches!(
             backend.last_handshake_age().await,
@@ -372,6 +373,15 @@ impl InstalledNegotiation {
             expired: self.expired,
         }
     }
+
+    /// Counts a failed renewal and schedules the next attempt after the
+    /// back-off, from `now`. Returns the pause.
+    pub(super) fn defer_next_attempt(&mut self, now: std::time::Instant) -> std::time::Duration {
+        self.failures = self.failures.saturating_add(1);
+        let delay = renewal::retry_delay(self.failures);
+        self.next_attempt = Some(deadline::after(now, delay));
+        delay
+    }
 }
 
 impl VpnController {
@@ -412,7 +422,12 @@ impl VpnController {
 
     /// Current tunnel state.
     pub fn state(&self) -> TunnelState {
-        *self.state.read().unwrap()
+        #[expect(
+            clippy::expect_used,
+            reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+        )]
+        let state = *self.state.read().expect("tunnel state lock poisoned");
+        state
     }
 
     /// Active backend (diagnostics).
@@ -444,7 +459,12 @@ impl VpnController {
         let state = Arc::clone(&self.state);
         Arc::new(move |ev: ClientEvent| {
             if let ClientEvent::StateChanged { state: s } = &ev {
-                *state.write().unwrap() = *s;
+                #[expect(
+                    clippy::expect_used,
+                    reason = "a poisoned state lock means a thread panicked while updating it; propagating that panic is intended"
+                )]
+                let mut guard = state.write().expect("tunnel state lock poisoned");
+                *guard = *s;
             }
             user_sink(ev);
         })
@@ -762,7 +782,11 @@ impl VpnController {
         else {
             return false;
         };
-        let attempt = self.stale_renegotiations.fetch_add(1, Ordering::SeqCst) + 1;
+        // A counter: saturating keeps it from wrapping back below the limit.
+        let attempt = self
+            .stale_renegotiations
+            .fetch_add(1, Ordering::SeqCst)
+            .saturating_add(1);
         if attempt > STALE_RENEGOTIATIONS_ALLOWED {
             sink(ClientEvent::log(
                 "error",
@@ -790,7 +814,8 @@ impl VpnController {
     /// Renews the negotiated PSK through the tunnel once it is due.
     ///
     /// Called by the shell's state loop beside [`Self::poll_handshake`].
-    /// Never touches the adapter beyond re-registering the peer.
+    /// Never unmounts the adapter: a narrow tunnel renews on the public port
+    /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
     pub async fn poll_renewal(&self, user_sink: EventSink) {
         if self.state() != TunnelState::Up {
             return;
@@ -798,7 +823,7 @@ impl VpnController {
         // Read before taking the receipt lock: the counters come from the
         // data plane, and the lock is not held across that call.
         let bytes = self.backend.transfer_bytes().await;
-        let trigger = {
+        let (trigger, path) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed.as_mut() else {
                 return;
@@ -832,11 +857,145 @@ impl VpnController {
                 return;
             }
             match due {
-                Some(trigger) => trigger,
+                Some(trigger) => (
+                    trigger,
+                    renewal::renewal_path(self.backend.tunnel_mtu(), &receipt.profile),
+                ),
                 None => return,
             }
         };
-        self.start_renewal(trigger, user_sink).await;
+        match path {
+            renewal::RenewalPath::InTunnel => {
+                self.start_renewal(trigger, user_sink).await;
+            }
+            renewal::RenewalPath::PublicPort {
+                tunnel_mtu,
+                required,
+            } => {
+                self.renegotiate_on_narrow_link(trigger, tunnel_mtu, required, user_sink)
+                    .await;
+            }
+        }
+    }
+
+    /// Renews the PSK by a full renegotiation on the public port, because the
+    /// tunnel is too narrow to carry the renewal's QUIC datagram.
+    ///
+    /// **The adapter stays mounted.** This is the kill-switch: nothing on this
+    /// path disconnects or calls `down()`. The renegotiation is a connection to
+    /// the same profile run in its own task, which keeps the current receipt
+    /// until a replacement commits. It counts as a renewal in flight (same
+    /// flag and announcement as an in-tunnel one), so neither a click nor the
+    /// next tick starts a second one over it. The failed attempt is counted
+    /// and backed off like any other renewal failure.
+    ///
+    /// The candidate PSK is installed before it is proven. If a candidate
+    /// reached the data plane and the attempts then fail before the
+    /// confirmation was sent, the gateway rolls back to its old slot, so the
+    /// previous data plane is put back — the way `RestorePrevious` does for an
+    /// in-tunnel renewal, surviving cancellation and skipped once a connection
+    /// or a disconnection took the data plane over. A failure before any
+    /// candidate was installed touches nothing. After the confirmation the
+    /// gateway may have committed: the candidate stays and the receipt is
+    /// re-pointed to it, as `settle_renewal` does for an unconfirmed renewal.
+    ///
+    /// Says whether it started; `false` means a renewal or a connection is
+    /// already in flight (nothing is counted then).
+    /// Design: docs/superpowers/specs/2026-12-06-renouvellement-mtu-design.md.
+    async fn renegotiate_on_narrow_link(
+        &self,
+        trigger: renewal::RenewalTrigger,
+        tunnel_mtu: u32,
+        required: u32,
+        user_sink: EventSink,
+    ) -> bool {
+        // A connection still negotiating (a user one, or the §12.5 repair) owns
+        // the data plane: this renewal would race it. Nothing is counted.
+        if self
+            .task
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|task| !task.is_finished())
+        {
+            return false;
+        }
+        if self.renewing.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        let mut flag = ClearOnDrop {
+            flag: Arc::clone(&self.renewing),
+            announce: None,
+        };
+        let identities = self.key_negotiation_identities.clone();
+        let (profile, previous, started_from) = {
+            let mut installed = self.installed.lock().await;
+            let Some(receipt) = installed.as_mut() else {
+                return false;
+            };
+            receipt.defer_next_attempt(std::time::Instant::now());
+            (
+                receipt.profile.duplicate(),
+                receipt.data_plane.duplicate(),
+                receipt.transaction_id,
+            )
+        };
+        let sink = self.wrap_sink(user_sink);
+        sink(ClientEvent::Renewal { in_flight: true });
+        flag.announce = Some(Arc::clone(&sink));
+        sink(ClientEvent::log(
+            "info",
+            format!(
+                "renouvellement de la clé post-quantique ({}) par le port public : la MTU du \
+                 tunnel ({tunnel_mtu}) ne laisse pas passer la négociation dans le tunnel \
+                 ({required} requis). Coupure de quelques secondes.",
+                trigger.describe()
+            ),
+        ));
+        sink(ClientEvent::state(TunnelState::Connecting));
+        let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let backend = Arc::clone(&self.backend);
+        let installed = Arc::clone(&self.installed);
+        let link_lost = Arc::clone(&self.link_lost);
+        let handle = tokio::spawn(async move {
+            let _flag = flag;
+            let progress = Arc::new(NegotiationProgress::renewal());
+            let outcome = restoring_on_failure(
+                &backend,
+                previous,
+                &sink,
+                owner.clone(),
+                Arc::clone(&progress),
+                negotiate_and_mount(
+                    &backend,
+                    &profile,
+                    &sink,
+                    identities.as_deref(),
+                    &installed,
+                    &link_lost,
+                    &progress,
+                ),
+            )
+            .await;
+            if let Err(error) = outcome {
+                if let Some(attempt) = progress.take_confirmed() {
+                    let bytes = backend.transfer_bytes().await;
+                    repoint_to_candidate(
+                        &mut *installed.lock().await,
+                        started_from,
+                        attempt,
+                        bytes,
+                        &owner,
+                    );
+                }
+                sink(ClientEvent::state(TunnelState::Failed));
+                sink(ClientEvent::Error {
+                    message: format!("key negotiation failed: {error}"),
+                });
+            }
+        });
+        *self.renewal_task.lock().await = Some(handle);
+        true
     }
 
     /// Hands the gateway's DNS proposal to the backend, which applies it when
@@ -871,6 +1030,32 @@ impl VpnController {
         }
         if self.key_negotiation_identities.is_none() {
             anyhow::bail!("aucun magasin d'identités protégé : renouvellement impossible");
+        }
+        let road = {
+            let installed = self.installed.lock().await;
+            installed
+                .as_ref()
+                .map(|receipt| renewal::renewal_path(self.backend.tunnel_mtu(), &receipt.profile))
+        };
+        if let Some(renewal::RenewalPath::PublicPort {
+            tunnel_mtu,
+            required,
+        }) = road
+        {
+            if !self
+                .renegotiate_on_narrow_link(
+                    renewal::RenewalTrigger::Manual,
+                    tunnel_mtu,
+                    required,
+                    user_sink,
+                )
+                .await
+            {
+                anyhow::bail!(
+                    "un renouvellement ou une connexion est déjà en cours : attendre son issue, qui est annoncée dans le journal"
+                );
+            }
+            return Ok(());
         }
         // Said, not swallowed: a click during the wait for the renewed
         // handshake otherwise reads as "requested" and does nothing.

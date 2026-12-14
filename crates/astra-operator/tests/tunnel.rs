@@ -4,6 +4,20 @@
 //! run, including the bearer headers, the paths and the answers a real gateway
 //! returns. What the stub does not have is a security key, which is exactly
 //! why every test here is about the transport and none is about the gesture.
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::unwrap_in_result,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "test code: a panic or an overflow fails the test and never reaches a shipped binary"
+)]
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};

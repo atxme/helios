@@ -448,10 +448,18 @@ impl rand_core::RngCore for DrbgRng {
         u64::from_le_bytes(bytes)
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "rand_core's fill_bytes has no error channel; without the approved provider there is no secure randomness, so stopping beats continuing"
+    )]
     fn fill_bytes(&mut self, dest: &mut [u8]) {
         fill_secret(dest).expect("the approved DRBG provider produced no bytes");
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "CUSTOM_START is a non-zero constant of rand_core, so NonZeroU32::new cannot return None"
+    )]
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
         // `rand_core` carries no payload without its `std` feature, and that
         // feature would pull a second entropy path into the tree; the code

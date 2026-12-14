@@ -1,0 +1,170 @@
+# Tokens for the private Astra channel router (astra_channel): the JSON field names of each
+# POST body and of the nested trust objects they carry, and the enum values they accept.
+# Routes, methods and the state identity segment are the harness's own.
+
+# POST /stage: ClientCertificateStageAuthorization
+"format_version"
+"protocol_version"
+"trust_domain_id"
+"ca_epoch"
+"ca_tls_epoch"
+"issuer_kind"
+"issuer_epoch"
+"issuer_authorization_fingerprint"
+"issuer_authorization"
+"stage_id"
+"request_fingerprint"
+"renewal_authorization_fingerprint"
+"renewal_approval"
+"campaign_approval"
+"gateway_wg_public_key"
+"server_name"
+"client_wg_public_key"
+"active_generation"
+"next_generation"
+"active_tls_certificate_fingerprint"
+"active_pq_certificate_fingerprint"
+"next_tls_ca_certificate_fingerprint"
+"next_tls_certificate"
+"next_pq_certificate"
+"issued_at"
+"stage_expires_at"
+"window"
+"reason"
+"signature"
+
+# POST /stage-commit: RelayedStageCommit
+"authorization"
+"commit"
+"grant"
+
+# POST /revoke: EmergencyCertificateRevocation
+"scope"
+"identity_key"
+"revocation_epoch"
+"revoked_tls_fingerprint"
+"revoked_tls_not_after"
+"revoked_pq_fingerprint"
+"revoked_pq_not_after"
+"effective_at"
+"replacement_transition_fingerprint"
+"ca_signature"
+
+# POST /gateway-transition/published: GatewayTransitionPublished
+"gateway_identity_epoch"
+"transition_fingerprint"
+
+# POST /distribution: TrustDistribution
+"manifest"
+"chunks"
+
+# Nested in stage-commit: ClientCertificateStageCommit
+"grant_fingerprint"
+"stage_receipt_fingerprint"
+"staged_generation"
+"staged_tls_certificate_fingerprint"
+"staged_pq_certificate_fingerprint"
+"committed_at"
+"active_pq_signature"
+"staged_pq_signature"
+
+# Nested in stage-commit: ClientCertificateRotationGrant
+"stage_receipt"
+
+# Nested in distribution: TrustUpdateTransactionManifest
+"transaction_id"
+"base_state_fingerprint"
+"created_at"
+"expires_at"
+"minimum_activation_at"
+"chunk_count"
+"objects"
+"manifest_authority_kind"
+"manifest_authority_epoch"
+
+# Nested in distribution: TrustUpdateChunk and TrustUpdateObjectRef
+"manifest_fingerprint"
+"chunk_index"
+"first_object_index"
+"apply_order"
+"object_fingerprint"
+"prerequisite_bitmap"
+
+# Nested in the stage authorization: AstraIssuerAuthorization
+"pq_issuer_public_key"
+"tls_intermediate_certificate"
+"allowed_usage"
+"maximum_leaf_lifetime_secs"
+"policy_fingerprint"
+"not_before"
+"not_after"
+"ca_pq_signature"
+
+# Nested in the stage authorization: approval evidence
+"approval_request"
+"approval"
+"campaign"
+"credential_registry"
+"webauthn_origin"
+"operation_id"
+"credential_binding"
+"credential_fingerprint"
+"assertion_fingerprint"
+"webauthn_assertion"
+"approved_at"
+"approval_request_fingerprint"
+"webauthn_rp_id"
+"allowed_credential_ids"
+"required_credentials"
+"astra_service_key_epoch"
+"astra_signature"
+"credential_registry_epoch"
+"requested_generation"
+"campaign_id"
+"campaign_fingerprint"
+"targets"
+"approvals"
+"requested_by"
+
+# RevocationScope (serde snake_case)
+"gateway"
+"client"
+
+# RevocationReason (serde snake_case)
+"key_compromise"
+"suspected_compromise"
+"cessation"
+"superseded"
+
+# IssuerKind (serde snake_case)
+"master"
+"astra"
+
+# RotationReason (serde snake_case)
+"scheduled"
+"manual_global"
+"key_recovery"
+"expired_recovery"
+"readmission"
+"emergency_replacement"
+
+# ManifestAuthority (serde snake_case)
+"ca_pq"
+"astra_service_key"
+
+# AllowedUsage (serde snake_case)
+"admitted_client_leaf_renewal"
+
+# TrustUpdateObject variants, selected by the "kind" tag (serde snake_case)
+"kind"
+"ca_transition"
+"client_tls_ca_transition"
+"astra_service_key_transition"
+"astra_service_key_emergency_replacement"
+"astra_issuer_authorization"
+"gateway_identity_transition"
+"gateway_transition_abort"
+"client_certificate_stage_authorization"
+"client_certificate_rotation_grant"
+"certificate_revocation"
+"certificate_status"

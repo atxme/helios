@@ -17,6 +17,12 @@
 //! * Cargo ne relance ce script que si un fichier qu'il a **déclaré** a changé.
 //!   Sans les `rerun-if-changed` ci-dessous, remplacer une icône ne reconstruit
 //!   rien et l'ancienne reste embarquée dans l'exécutable.
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "build script: a panic is how a build script reports a failed build to Cargo"
+)]
 
 use std::path::{Path, PathBuf};
 

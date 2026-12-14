@@ -2,7 +2,7 @@
 
 /// The §19 trust block for one peer, from one reading of the registry.
 ///
-/// A free function over the persisted state, like [`caller_is_current`](super::caller_is_current) and
+/// A free function over the persisted state, like [`stale_fields`](super::stale_fields) and
 /// for the same reason: it can then be exercised without a runtime, a lock or
 /// a signer — and the values it copies are exactly the ones a profile pins for
 /// years.

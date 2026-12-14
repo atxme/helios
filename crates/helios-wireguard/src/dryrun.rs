@@ -6,7 +6,7 @@
 //! fully exercisable without a WireGuard kernel or privileges.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use async_trait::async_trait;
@@ -47,7 +47,8 @@ pub struct DryRunBackend {
     /// If `true`, the simulated peers report a recent handshake (useful for
     /// exercising state inference without a data plane).
     simulate_handshakes: bool,
-    /// If `true`, [`WireguardBackend::sync_peers`] systematically fails.
+    /// If `true`, [`WireguardBackend::sync_peers`] and
+    /// [`WireguardBackend::configure_peer`] systematically fail.
     /// Used to exercise the orchestrator's recovery paths — notably the
     /// rollback of a PSK application that the data plane refused.
     fail_sync: bool,
@@ -71,8 +72,8 @@ impl DryRunBackend {
         }
     }
 
-    /// Variant whose `sync_peers` always fails: simulates a data plane that
-    /// refuses a reconfiguration.
+    /// Variant whose `sync_peers` and `configure_peer` always fail: simulates
+    /// a data plane that refuses a reconfiguration.
     pub fn failing_sync() -> Self {
         Self {
             fail_sync: true,
@@ -106,7 +107,7 @@ impl DryRunBackend {
     /// target needs to read the interface back. The simulation exposes it so
     /// that what a caller decided to install can be asserted.
     pub fn interface_addresses(&self) -> Vec<String> {
-        self.addresses.lock().unwrap().clone()
+        locked(&self.addresses).clone()
     }
 
     /// Decodes a 32-byte base64 key, reporting the failure **without** the
@@ -170,7 +171,7 @@ impl WireguardBackend for DryRunBackend {
             Self::decode_public_key(&p.public_key)?;
         }
 
-        *self.iface.lock().unwrap() = Some(config.name.clone());
+        *locked(&self.iface) = Some(config.name.clone());
         if self.refuse_ipv6 {
             if let Some(refused) = config.addresses.iter().find(|a| is_ipv6_cidr(a)) {
                 // Like the kernel backend: the interface exists by the time
@@ -192,8 +193,8 @@ impl WireguardBackend for DryRunBackend {
                 source_msg: "[dry-run] IPv4-only retry refused (simulated)".into(),
             });
         }
-        *self.addresses.lock().unwrap() = config.addresses.clone();
-        *self.peers.lock().unwrap() = peers.iter().map(InstalledPeer::from).collect();
+        *locked(&self.addresses) = config.addresses.clone();
+        *locked(&self.peers) = peers.iter().map(InstalledPeer::from).collect();
         self.up.store(true, Ordering::SeqCst);
 
         info!(
@@ -207,9 +208,9 @@ impl WireguardBackend for DryRunBackend {
     }
 
     async fn down(&self) -> Result<()> {
-        let name = self.iface.lock().unwrap().take();
-        self.addresses.lock().unwrap().clear();
-        self.peers.lock().unwrap().clear();
+        let name = locked(&self.iface).take();
+        locked(&self.addresses).clear();
+        locked(&self.peers).clear();
         self.up.store(false, Ordering::SeqCst);
         info!("[dry-run] interface {} down", name.unwrap_or_default());
         Ok(())
@@ -224,15 +225,32 @@ impl WireguardBackend for DryRunBackend {
         for p in peers {
             Self::decode_public_key(&p.public_key)?;
         }
-        let mut slot = self.peers.lock().unwrap();
+        let mut slot = locked(&self.peers);
         let before = slot.len();
         *slot = peers.iter().map(InstalledPeer::from).collect();
         info!("[dry-run] peers synchronized: {before} -> {}", peers.len());
         Ok(())
     }
 
+    async fn configure_peer(&self, peer: &PeerConfig) -> Result<()> {
+        if self.fail_sync {
+            return Err(WgError::Unavailable(
+                "[dry-run] peer configuration refused (simulated failure)".into(),
+            ));
+        }
+        Self::decode_public_key(&peer.public_key)?;
+        let mut slot = locked(&self.peers);
+        let installed = InstalledPeer::from(peer);
+        match slot.iter_mut().find(|p| p.public_key == peer.public_key) {
+            Some(existing) => *existing = installed,
+            None => slot.push(installed),
+        }
+        info!("[dry-run] peer {} configured", peer.public_key);
+        Ok(())
+    }
+
     async fn peers(&self) -> Result<Vec<PeerStatus>> {
-        let peers = self.peers.lock().unwrap();
+        let peers = locked(&self.peers);
         let now = self.simulate_handshakes.then(SystemTime::now);
         peers
             .iter()
@@ -256,6 +274,19 @@ impl WireguardBackend for DryRunBackend {
     fn kind(&self) -> &'static str {
         "dry-run"
     }
+}
+
+/// Locks one slot of the simulated state.
+///
+/// A poisoned lock means another thread panicked while holding it. The
+/// simulation state is then unreliable, so that panic is propagated on
+/// purpose rather than hidden behind `into_inner`.
+#[expect(
+    clippy::expect_used,
+    reason = "a poisoned lock means another thread panicked mid-update; propagating that panic is the intended behaviour"
+)]
+fn locked<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
+    slot.lock().expect("dry-run state lock poisoned")
 }
 
 /// Whether a CIDR names an IPv6 address. Anything unparsable does not.
@@ -317,6 +348,40 @@ mod tests {
 
         be.sync_peers(&[]).await.unwrap();
         assert!(be.peers().await.unwrap().is_empty(), "revocation applied");
+    }
+
+    #[tokio::test]
+    async fn configure_peer_updates_one_peer_and_leaves_the_others() {
+        const KEY_C: &str = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+        let be = DryRunBackend::new();
+        be.up(
+            &iface(),
+            &[peer(KEY_B, "100.64.1.2/32"), peer(KEY_C, "100.64.1.3/32")],
+        )
+        .await
+        .unwrap();
+
+        be.configure_peer(&peer(KEY_B, "100.64.1.9/32"))
+            .await
+            .unwrap();
+        let peers = be.peers().await.unwrap();
+        assert_eq!(peers.len(), 2, "the other peer stays installed");
+        assert_eq!(peers[0].allowed_ips, ["100.64.1.9/32"]);
+        assert_eq!(peers[1].allowed_ips, ["100.64.1.3/32"]);
+
+        be.configure_peer(&peer(KEY_A, "100.64.1.4/32"))
+            .await
+            .unwrap();
+        assert_eq!(
+            be.peers().await.unwrap().len(),
+            3,
+            "an absent peer is added"
+        );
+
+        assert!(DryRunBackend::failing_sync()
+            .configure_peer(&peer(KEY_B, "100.64.1.2/32"))
+            .await
+            .is_err());
     }
 
     #[tokio::test]

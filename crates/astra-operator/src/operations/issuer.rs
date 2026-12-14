@@ -351,7 +351,10 @@ impl CampaignDelegation {
     /// `approved` receives that label as soon as the key has approved, before
     /// the vault opens and long before the deposit: a failure after the press
     /// still says which key answered.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each input the ceremony signs is its own named argument: a bundling struct would only move the same list into one literal per call site"
+    )]
     pub fn approve_and_sign(
         self,
         vault_path: &Path,

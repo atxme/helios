@@ -41,8 +41,9 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Couche | Contrôles |
 |---|---|
 | Rust | `fmt`, Clippy `--all-targets --all-features`, tests workspace `--all-features`, doc-tests |
-| Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, avis informatifs suivis |
+| Dépendances Rust | `cargo audit` : vulnérabilités bloquantes, avis informatifs suivis ; `cargo deny check` (workspace principal et `fuzz/`) : crates retirées, licences, sources, versions joker |
 | Helios/Orion web | `npm ci`, `npm audit --audit-level=moderate`, Vitest, TypeScript et build Vite |
+| Outils de fuzzing web | Lockfile audité à chaque modification et par la campagne planifiée, niveau `high` bloquant |
 | Signatures | hybride AND, anti-downgrade, époque signée, domaines, JSON strict, Ed25519 faible/non canonique |
 | TPM | anti-rejeu, PCR facultatif, rejet v1, ordre authentification → compteur → PCR |
 | API | routeur complet, absence de secrets, JSON obligatoire pour les mutations, absence de CORS permissif |
@@ -58,36 +59,105 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 
 ## Fuzzing planifié
 
-Le workflow *Fuzzing planifié* s'exécute chaque dimanche à 03:17 UTC et peut
-être lancé manuellement. Il ne s'exécute pas sur les pull requests. Il utilise
-la toolchain nightly uniquement pour `cargo-fuzz`, qui est requis par
-libFuzzer, et conserve le build fuzzing hors de l'espace de travail principal.
+Le workflow *Fuzzing planifié* s’exécute chaque dimanche à 03:17 UTC avec
+180 secondes par cible. Le lancement manuel propose 30 ou 300 secondes par
+cible. Deux jobs jouent la [matrice de fuzzing](../../fuzz/README.md) à partir
+de graines synthétiques versionnées, de dictionnaires protocolaires et du
+dernier corpus synthétique conservé par GitHub Actions. Rust utilise libFuzzer
+et AddressSanitizer en profil `--dev` avec son trousseau de développement.
+Jazzer.js instrumente des modules TypeScript de production de la console et
+d’Orion sur Node.
 
-Toutes les targets retournées par `cargo fuzz list` (`signed_object`,
-`trust_transaction`, `x509_documents`, `gateway_state_machine` et
-`tunnel_addresses`) sont compilées une fois puis exécutées séquentiellement
-avec un budget de 60 secondes chacune. Le profil `--dev` accepte le trousseau
-de développement tout en conservant l'interdiction de ce trousseau dans les
-livraisons release. AddressSanitizer reste actif. Le job est limité à 20 minutes.
-Les corpus générés, les
-artefacts de crash et les logs sont publiés comme un artefact conservé 30 jours,
-y compris lorsqu'une target échoue ; l'échec est ensuite propagé au workflow.
+Le résumé GitHub donne le verdict, les compteurs de couverture libFuzzer
+et les statistiques de chaque cible. Le job Rust conserve ses statistiques
+30 jours. Les corpus de travail et les entrées ayant provoqué un échec restent
+dans l’environnement de la campagne. Les validations des pilotes, du noyau et
+du matériel restent dans les recettes correspondantes ci-dessous.
 
-Cette campagne complète les tests de graines de `aether::fuzzing` et ne remplace
-pas les validations matérielles décrites plus bas. Les corpus et crashes issus
-d'une campagne doivent être examinés avant toute suppression ou régénération.
-
-`cargo-audit` est un prérequis local :
+`cargo-audit` et `cargo-deny` sont des prérequis locaux :
 
 ```sh
 cargo install cargo-audit --locked
+cargo install cargo-deny --locked
 ```
 
-La CI l’installe explicitement. Les vulnérabilités RustSec font échouer la
+La CI installe les deux explicitement, à version épinglée. Les vulnérabilités RustSec font échouer la
 campagne. Les avis informatifs `unmaintained`/`unsound` transitifs sont affichés
 et suivis dans [SECURITY.md](../security/SECURITY.md), car `--deny warnings` rendrait la CI
 inexécutable tant que Tauri Linux dépend de GTK3. Les audits ne détectent pas une
 erreur de conception ; les tests d’invariants restent obligatoires.
+
+## Séquences aléatoires des slots PSK
+
+Le test `random_sequences_keep_the_slot_invariants`
+(`crates/heliosd/src/key_negotiation/tests/sequences.rs`) joue, pour un pair,
+des séquences pseudo-aléatoires reproductibles d’opérations sur le slot PSK :
+préparation (`static_psk` ou `ml_kem`, deux connexions, identifiants neufs ou
+rejoués), handshake observé, confirmation, rollback suivi du repos qu’il arme,
+`release` dans le tunnel, commit en recette (préparation, handshake,
+confirmation, puis `release` pour un `static_psk`), récupération (`reclaimable`
+puis effacement, avec un slot vieilli ou non), retrait et réadmission du pair
+avec balayage des révocations, rejeu, pannes du plan de données et préparation
+interrompue avant ou après son écriture.
+Après chaque opération, les huit invariants suivants sont vérifiés :
+
+1. le plan de données porte le PSK que le slot nomme (candidat, PSK statique,
+   PSK de base ou rien après effacement), et une révocation n’est suivie
+   d’aucune écriture `Some` ;
+2. aucun commit n’est signé si le plan de données ne porte plus
+   le candidat de la transaction ;
+3. un rollback qui aboutit remet exactement le PSK précédent ;
+4. un PSK `ConfiguredStatic` n’est jamais effacé par `release`, récupération
+   ou échéance ;
+5. après révocation, aucun PSK n’est reposé tant que le pair n’est pas réadmis ;
+6. un rejeu refusé n’annule jamais la réservation qu’il rejoue, ni
+   l’enregistrement actif de celle-ci ;
+7. au plus une préparation est en cours par pair ;
+8. le plancher de sécurité du pair ne fait que monter.
+
+Une préparation acceptée qui n’est pas encore réglée garde son enregistrement
+actif, ce qui complète l’invariant 6.
+
+Sous panne injectée, les invariants 1 et 3 ne portent que sur les écritures
+acquittées : le produit ne doit alors écrire aucun PSK `Some` que le slot ne nomme pas.
+
+Par défaut, la passe joue 64 graines (de 0 à 63) de 24 opérations chacune,
+soit une vingtaine de secondes sur WSL. Trois variables la modifient :
+`HELIOS_SEQUENCE_SEEDS=<n>` (nombre de graines, à partir de 0),
+`HELIOS_SEQUENCE_STEPS=<n>` (opérations par graine) et
+`HELIOS_SEQUENCE_SEED=<n>` (une seule graine, à la longueur donnée).
+
+Chaque passe compte les événements, entre autres les commits, les rollbacks
+effectifs, les releases, les récupérations, les révocations, les rejeux refusés,
+les préparations interrompues et les pannes. Lorsque le nombre de graines et la
+longueur valent leurs défauts, elle vérifie aussi des minimums sur ces compteurs
+et l’absence de refus non classé (`refused.other`) : la couverture ne peut ainsi
+pas s’éroder en silence. Ces minimums s’appliquent dès que la passe a ces
+valeurs, y compris si `HELIOS_SEQUENCE_SEEDS=64` est donné explicitement ; ils
+sont ignorés avec `HELIOS_SEQUENCE_SEED`, qui ne joue qu’une graine.
+
+Lancement par défaut :
+
+```sh
+scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
+```
+
+Rejouer une graine précise (la longueur par défaut, ou celle donnée) :
+
+```sh
+HELIOS_SEQUENCE_SEED=<n> scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
+```
+
+Passe longue en local, environ douze minutes pour 2000 graines :
+
+```sh
+HELIOS_SEQUENCE_SEEDS=2000 scripts/wsl-cargo test -p heliosd random_sequences -- --nocapture
+```
+
+Un échec affiche la graine, le pas, la ligne de rejeu (avec
+`HELIOS_SEQUENCE_SEED` et `HELIOS_SEQUENCE_STEPS`), la liste des invariants
+violés et la trace complète des opérations jouées jusqu’à ce pas. Chaque ligne
+de résultat y est préfixée par le pas qui l’a produite.
 
 ## Mesure de couverture
 
@@ -143,6 +213,9 @@ Les crates `aether*` y figurent par ce qu’Orion en exerce : leurs propres
 tests ne sont pas joués. Sous WSL, la MTU d’`eth0` démarre à 1280. Il faut la
 porter à 1500 (`sudo ip link set eth0 mtu 1500`) avant la session réelle,
 sinon le renouvellement reste sans réponse (QUIC ne passe pas dans le tunnel).
+Le renouvellement par le port public, qui sert justement un lien étroit, se
+rejoue par la recette « S. Renouvellement sur lien étroit » de
+[MANUAL-TESTING](MANUAL-TESTING.md#s-renouvellement-sur-lien-étroit).
 Le binaire muni de la capacité est une copie posée au seul chemin que la
 règle sudoers autorise ; elle est retirée en fin de mesure.
 
@@ -382,7 +455,8 @@ Valider avec accès console :
 - provisioning PQ : un client Orion réel obtient son PSK dans le tunnel, le
   handshake suivant (≤ 2 min) réussit avec `PresharedKey` posé des deux côtés,
   et `wg show` confirme le slot renseigné sur la gateway comme sur le client ;
-- provisioning PQ, chemin dégradé : gateway dont `sync_peers` échoue — le client
+- provisioning PQ, chemin dégradé : gateway dont l'écriture du pair
+  (`configure_peer`) échoue — le client
   doit rester en tunnel classique opérationnel, sans PSK orphelin ;
 - key-negotiation : rediriger UDP 51821 et UDP 51820 séparément, vérifier les
   trois modes, un certificat client non lié, un ciphertext altéré, la fermeture
@@ -719,7 +793,8 @@ Verdict **PASS ou FAIL par critère**, pour chaque noyau et chaque chemin :
 | renouvellements consécutifs réussis | 20 sur 20 | événements « clé post-quantique renouvelée » |
 
 Un seul FAIL sur le chemin sain rouvre la politique : le repli est la
-déconnexion puis la reconnexion complètes du §12.3, jamais la suppression de la
+renégociation complète sur le port public du §12.3, adaptateur monté, jamais la
+suppression de la
 preuve par handshake. Sur le chemin dégradé, consigner les écarts même quand le
 verdict reste PASS. Vérifier aussi, sur la gateway, que la règle du port de
 négociation n'existe que sur les WAN et sur `wg_iface` (`nft list ruleset`), et
@@ -755,6 +830,25 @@ d'ADR-004 §6 (`profile emit --with-private-key`) n'y est plus joué : il a ét�
 retiré le 18 octobre 2026, et `profile emit` ne fait plus que réémettre
 l'invitation d'un pair déjà admis.
 
+## Profil du tunnel réel
+
+`scripts/tunnel_profile.py --gateway <hôte SSH>` mesure le tunnel tel qu'il
+est déployé : Orion connecté sur le poste Windows, le speedtest brut part de
+WSL vers `100.64.0.1` et traverse le tunnel. Pendant la mesure, il relève
+chaque seconde la charge et les softirq de chaque cœur de la gateway
+(`mpstat`, par SSH, en lecture seule), les octets et pertes de l'uplink et de
+`helios0`, les erreurs UDP et les compteurs de la carte, et sur le poste la
+charge, les DPC et les interruptions par processeur. Il conclut sur ce qui
+plafonne : un cœur saturé, des pertes locales, ou rien sur les deux machines,
+auquel cas la limite est l'accès Internet ou le trajet. Le trafic de WSL
+traverse le NAT de Hyper-V avant le tunnel : un plafond côté poste peut venir
+de là. Le speedtest s'arrête sur la gateway : le relais FORWARD/NAT n'est pas
+mesuré, le banc netns en donne le coût. Le mode par défaut, `full`, dérive le débit des
+jambes UDP du TCP mesuré ; le mode `udp` seul est refusé, faute de débit
+cible. `raw_speedtest` se compile en release avec un trousseau éditeur
+jetable, comme le banc netns : un binaire plus ancien que main mesure avec
+l'ancien client.
+
 ## Banc netns
 
 `scripts/netns-bench.sh` (ETUDE-IPV6 T22) éprouve le **plan de données réel**
@@ -776,6 +870,12 @@ Constaté le 18 octobre 2026.
 ```sh
 bash scripts/netns-bench.sh
 ```
+
+Le workflow manuel **Banc réseau Linux** installe les outils noyau sur un
+runner GitHub `ubuntu-24.04`, vérifie d’abord que `unshare`, veth, WireGuard et
+nftables fonctionnent réellement dans un namespace utilisateur, puis lance ce
+même script. Une capacité absente fait échouer le job explicitement. Ce runner
+ne remplace pas les validations TPM, WireGuard-NT ou installation sur cible.
 
 Le banc construit les binaires sous le budget Cargo partagé, puis joue, avec
 un verdict PASS ou FAIL par ligne :
@@ -810,6 +910,19 @@ chaque sens : écart toléré de 15 %. Les deux comptent les octets reçus, mise
 en régime exclue ; au-delà, l'un des deux mesure autre chose. Sur veth, les
 deux sont limités par le CPU : ce débit dit si la **mesure** est juste, pas
 ce que porte un lien réel.
+
+Les tests de sockets en boucle locale vérifient séparément le protocole v3,
+le pacing, la perte et la répétition des trames de fin, la déduplication,
+l’admission et l’arrêt du service. La [spécification Speedtest](../specification/SPEEDTEST.md)
+décrit les résultats partiels et la comparaison avant/après. Le Speedtest
+local ne passe pas par le relais FORWARD/NAT44 vers l’hôte « Internet ».
+
+Le mode `--throughput` affiche ensuite, à titre informatif, `iperf3` sur le trajet
+relayé (tunnel, FORWARD et NAT44 vers l'hôte « Internet », dans les deux sens)
+et sur une liaison veth directe sans tunnel ni pare-feu. Seul l'écart entre
+ces chiffres a un sens sur un CPU partagé : c'est le coût du relais sur cette
+machine. `--release` compile les binaires comme ceux livrés, avec un trousseau
+éditeur jetable ; sans lui, le speedtest mesuré est un binaire de debug.
 
 Le pair est **déclaré dans `network.toml`**, pas admis par l'API : l'admission
 exige les certificats de négociation, dont la moitié gateway est scellée dans

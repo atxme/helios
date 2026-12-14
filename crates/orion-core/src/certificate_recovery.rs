@@ -353,7 +353,9 @@ pub async fn resume(
     )
     .await?;
     match session.step_of(&view)? {
-        RecoveryStep::Recovered { .. } => unreachable!("step_of never concludes on its own"),
+        RecoveryStep::Recovered { .. } => Err(RecoveryError::Malformed(
+            "step_of never concludes a recovery on its own".into(),
+        )),
         step @ RecoveryStep::AwaitingOperator { .. } => Ok(step),
         RecoveryStep::Issuing { operation_id } => match view.grant {
             Some(grant) => install(session, settings, *grant, now_unix).await,
@@ -673,7 +675,8 @@ pub fn request_fingerprint(session: &RecoverySession) -> Fingerprint {
     session.request.fingerprint()
 }
 
-#[cfg(all(test, feature = "certificate-signing"))]
+#[cfg(test)]
+#[cfg(feature = "certificate-signing")]
 mod tests {
     use super::*;
     use crate::test_domain::{domain, store, Domain, NOW, SERVER_NAME, SUBJECT};
