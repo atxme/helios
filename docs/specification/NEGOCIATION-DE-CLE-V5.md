@@ -1964,10 +1964,14 @@ bouts de diverger silencieusement sur la politique.
 Orion renégocie également sur événement :
 
 - reconnexion utilisateur ;
-- changement de réseau détecté par le poste ;
-- rotation de l'identité cliente ;
-- échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6) ;
-- incident déclaré par l'opérateur.
+- activation (`activation_at`) d'une identité cliente renouvelée ; en cas
+  d'échec, le renouvellement suit le calendrier des autres (1, 2, 4, 8 puis 15
+  minutes) et le même chemin (port public sur lien étroit, §7.6) ;
+- échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6).
+
+Un changement de réseau ou un incident côté gateway se manifeste par le
+vieillissement du handshake ci-dessous
+([§12.5](#125-redémarrage-de-la-gateway)).
 
 Orion renégocie enfin sur **vieillissement du handshake** : si le backend ne
 rapporte plus de handshake réussi depuis 150 secondes alors que le tunnel est
