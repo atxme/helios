@@ -752,6 +752,8 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | délai de réponse au `challenge_request` | 5 secondes |
 | délai de réponse de préparation | 15 secondes |
 | délai de confirmation WireGuard | 45 secondes, refusé hors borne par Orion |
+| attente du commit par Orion, après l'envoi de sa confirmation | 5 secondes ; au-delà, la négociation échoue |
+| délai laissé au client pour lire le commit, côté gateway | 5 secondes, informatif |
 | durée absolue d'une connexion après Retry | 90 secondes, non renouvelable |
 | idle timeout QUIC | 50 secondes |
 | repos après rollback post-installation | 10 secondes par pair |
