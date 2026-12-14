@@ -456,6 +456,7 @@ pub enum IdentityStoreError {
 /// programs of the account and against non-administrator accounts; the other
 /// administrators of the machine can open it (spec §7 bis). DPAPI also binds
 /// the ciphertext to the account that sealed it.
+#[derive(Clone)]
 pub struct ProtectedIdentityStore {
     directory: PathBuf,
 }
