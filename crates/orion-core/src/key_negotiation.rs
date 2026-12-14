@@ -676,10 +676,13 @@ fn random_identifier() -> Result<[u8; KEY_NEGOTIATION_NONCE_LEN]> {
     Ok(value)
 }
 
-/// Longest Orion waits for the gateway to answer a release.
+/// Longest Orion spends on a release attempt, from the identity load to the
+/// answer of the gateway.
 ///
-/// Two seconds, and the disconnection continues regardless. The request is a
-/// courtesy: it lets the gateway zeroise the secret now instead of at the
+/// Two seconds covers the whole attempt — identity, signature and request —
+/// not only the request, so a slow store or signer cannot delay the
+/// disconnection either. The disconnection continues regardless. The release is
+/// a courtesy: it lets the gateway zeroise the secret now instead of at the
 /// 300-second reclamation, and refusing to disconnect because a courtesy did
 /// not land would be worse than the courtesy. It also cannot be waited on
 /// honestly — clearing the PSK can make the response untransportable on the
@@ -695,11 +698,31 @@ const RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
 /// machine already holding an encrypted, mutually authenticated channel to the
 /// gateway (spec §7.5).
 ///
+/// The attempt as a whole is bounded by [`RELEASE_TIMEOUT`]: the two seconds
+/// cover the identity load, the signature and the request together. Expiry
+/// is an error like any other, so the caller disconnects on time.
+///
 /// There is no fallback: if `heliosd_url` is absent, does not name an address
-/// the tunnel routes, or the request fails, Orion unmounts and lets the
+/// the tunnel routes, or the attempt fails, Orion unmounts and lets the
 /// gateway's data-plane reclamation do the rest. Falling back to the public
 /// port would reintroduce exactly the second listener this removed.
 pub async fn release_for_profile(
+    profile: &ClientProfile,
+    identities: &dyn IdentityProvider,
+    installed_transaction_id: [u8; KEY_NEGOTIATION_NONCE_LEN],
+) -> Result<()> {
+    tokio::time::timeout(
+        RELEASE_TIMEOUT,
+        attempt_release(profile, identities, installed_transaction_id),
+    )
+    .await
+    .map_err(|_| {
+        anyhow::anyhow!("the PSK release attempt exceeded its two-second bound and was abandoned")
+    })?
+}
+
+/// One release attempt, without its time bound: [`release_for_profile`] wraps it.
+async fn attempt_release(
     profile: &ClientProfile,
     identities: &dyn IdentityProvider,
     installed_transaction_id: [u8; KEY_NEGOTIATION_NONCE_LEN],
