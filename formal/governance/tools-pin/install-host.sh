@@ -84,7 +84,7 @@ if [ ! -x "$prefix/proverif/proverif" ]; then
         mkdir -p "$prefix/proverif"
         install -m 0755 "$work/proverif${PROVERIF_VERSION}/proverif" "$prefix/proverif/proverif"
     else
-        missing+=("ocaml (paquet ocaml-nox : construction de ProVerif)")
+        missing+=("ocaml (paquet ocaml, ocaml-nox avant Ubuntu 26.04 : construction de ProVerif)")
     fi
 fi
 [ -x "$prefix/proverif/proverif" ] && ln -sf "$prefix/proverif/proverif" "$bin/proverif"

@@ -295,12 +295,12 @@ La campagne s’exécute désormais sur l’hôte, sans le conteneur. Installati
 mêmes versions et SHA-256 que le `Dockerfile`, qui reste la référence.
 Artefacts : `$A` = `~/.cache/helios-formal/host-pin`.
 
-### 11.1 `verify-tools-host` (`$A/verify-tools-host.out`, `d69d7618…9824`)
+### 11.1 `verify-tools-host` (`$A/verify-tools-host.out`, `31d276de…2947`, code de retour 0)
 
 ```text
 tamarin      tamarin-prover 1.12.0
 maude        3.5.1
-proverif     FAILED: proverif: command not found
+proverif     Proverif 2.05 (construit avec OCaml 5.4.0)
 tlc          TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
 apalache     0.62.4
 java         openjdk version "21.0.13.1" 2026-11-17
@@ -322,7 +322,7 @@ smoke        tamarin proof OK
 | Apalache | rc 0, `The outcome is: NoError` | rc 12, `The outcome is: Error` | `1ecbc233…f21` / `8ce68f5c…bd0` |
 | TChecker | `Syntax OK` ; `REACHABLE true` ; `CYCLE true` | `REACHABLE false` | `bbafef10…4b1a` ; `943e49f2…7f21` ; `7b77a218…5f7d` ; `c3d4b521…ebf7` |
 | Kani | `pos_add_commutes` : `VERIFICATION:- SUCCESSFUL` | `neg_false_assertion` : `VERIFICATION:- FAILED` ; rc 1 attendu | `470bfe27…645b` |
-| ProVerif | non exécuté | non exécuté | — |
+| ProVerif | `RESULT not attacker(s[]) is true.` | `RESULT not attacker(s[]) is false.` | `b178f571…6ef0` / `783177bc…1376` |
 
 `sha256sum -c smoke/SHA256SUMS` : conforme. Résultats identiques au §2.
 
@@ -336,8 +336,8 @@ smoke        tamarin proof OK
   de l’hôte est la 25.
 - Système Ubuntu 26.04 au lieu de 24.04 ; binaires Tamarin, Maude, TChecker et
   bundle Kani identiques aux archives épinglées.
-- **ProVerif absent** : sa construction demande OCaml (`ocaml-nox`), paquet
-  système à installer par le responsable, puis relancer `install-host.sh`.
-  Les lots ProVerif restent bloqués jusque-là.
+- **ProVerif construit avec OCaml 5.4.0** (paquet système `ocaml` sur Ubuntu
+  26.04, `ocaml-nox` avant ; le conteneur avait l’OCaml d’Ubuntu 24.04),
+  installé par le responsable ; même archive source épinglée.
 - Kani passe par `scripts/wsl-cargo` (cache partagé, budget 65 Gio) comme
   dans le conteneur.

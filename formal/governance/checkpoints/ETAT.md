@@ -44,8 +44,8 @@ dans les conditions de
 - **B14 et B46 repris en `partial`** : arrêtés le 2026-12-05 sans point de
   reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` à refaire.
   B46 : aucun livrable commité.
-- **En attente côté responsable** : installer `ocaml-nox` puis relancer
-  `install-host.sh` (ProVerif) ; relecture Fable de cette reprise.
+- **En attente côté responsable** : relecture Fable de cette reprise.
+  ProVerif installé (OCaml 5.4.0), fumée conforme.
 
 ## Corrections : à lire avant de reprendre (2026-12-05)
 
