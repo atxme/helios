@@ -31,6 +31,20 @@ pub fn candidate_identity_of(identity: &str) -> String {
     format!("{}-next", identity.trim())
 }
 
+/// The `(activation_at, retire_at)` of a committed candidate whose activation
+/// instant has come: the one rule that says a promotion is due, shared by the
+/// promotion itself and by the read that predicts it.
+fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u64)> {
+    state
+        .certificates
+        .next
+        .as_ref()
+        .zip(state.certificates.activation_at)
+        .zip(state.certificates.retire_active_at)
+        .map(|((_, activation_at), retire_at)| (activation_at, retire_at))
+        .filter(|(activation_at, _)| now_unix >= *activation_at)
+}
+
 /// Promotes a candidate whose activation instant has come.
 ///
 /// Two things move together, and the order is what matters: the sealed keys
@@ -49,15 +63,7 @@ pub fn promote_due(
     identity: &str,
     now_unix: u64,
 ) -> Result<bool, RenewalError> {
-    let due_window = store
-        .state()
-        .certificates
-        .next
-        .as_ref()
-        .zip(store.state().certificates.activation_at)
-        .zip(store.state().certificates.retire_active_at)
-        .map(|((_, activation_at), retire_at)| (activation_at, retire_at))
-        .filter(|(activation_at, _)| now_unix >= *activation_at);
+    let due_window = due_promotion(store.state(), now_unix);
     let Some((activation_at, retire_at)) = due_window else {
         // Everything else the store promotes on its own schedule — anchors,
         // gateway identity, service key — has no local key material to move.
@@ -156,6 +162,69 @@ pub(crate) fn prepare_identity_for_connection(
         }
     }
     Ok(promoted)
+}
+
+/// Fingerprint of the client PQ leaf a negotiation started at `now_unix` would
+/// present, without promoting or writing anything (D-37).
+///
+/// Follows [`promote_due`]: once a **committed** candidate has reached its
+/// `activation_at`, the connection path promotes it before it loads, so the
+/// candidate's leaf is the one presented; before that, or while the request is
+/// still pending, it is the served one. A profile with no trust block has no
+/// candidate and presents what is sealed.
+pub(crate) fn presented_client_pq_fingerprint(
+    settings: &KeyNegotiationSettings,
+    identities: &ProtectedIdentityStore,
+    now_unix: u64,
+) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+
+    let identity = settings.identity.trim();
+    anyhow::ensure!(
+        !identity.is_empty(),
+        "this profile names no protected identity"
+    );
+    let bundle = identities
+        .load(identity)
+        .context("loading the protected identity")?;
+    if settings.trust.is_none() {
+        return fingerprint_of_bundle(&bundle);
+    }
+    let config = crate::config::ClientConfig::path()?;
+    let store = open_identity_store(
+        config.parent().unwrap_or_else(|| Path::new(".")),
+        settings,
+        &bundle,
+    )?;
+    presented_after_due_promotion(store.state(), &bundle, now_unix, || {
+        identities.load(&candidate_identity_of(identity))
+    })
+}
+
+/// The prediction itself, on an opened state: separate from the store lookup so
+/// it can be exercised on a state built by hand. `candidate` reads the sealed
+/// candidate, and only runs when a promotion is due.
+pub(crate) fn presented_after_due_promotion(
+    state: &TrustState,
+    served: &ClientIdentityBundle,
+    now_unix: u64,
+    candidate: impl FnOnce() -> anyhow::Result<ClientIdentityBundle>,
+) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+
+    if due_promotion(state, now_unix).is_none() {
+        return fingerprint_of_bundle(served);
+    }
+    let candidate = candidate().context("loading the committed candidate identity")?;
+    fingerprint_of_bundle(&candidate)
+}
+
+fn fingerprint_of_bundle(bundle: &ClientIdentityBundle) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+
+    client_pq_leaf(bundle)?
+        .fingerprint()
+        .context("fingerprinting the client PQ leaf")
 }
 
 /// Reads what this machine trusts of the gateway at `now_unix`, after the

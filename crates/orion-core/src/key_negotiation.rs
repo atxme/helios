@@ -73,6 +73,26 @@ pub trait IdentityProvider: Send + Sync {
     ) -> Result<Option<GatewayTrust>> {
         Ok(None)
     }
+
+    /// Fingerprint of the client PQ leaf this provider would present in a
+    /// negotiation started at `now_unix`, without moving anything.
+    ///
+    /// It applies the promotion rule of [`Self::prepare_for_profile`] on
+    /// paper: a **committed** next identity whose `activation_at` has been
+    /// reached is the one presented, a request still pending never is. Nothing
+    /// is promoted and nothing is written, so the answer may be read while a
+    /// tunnel is up. `Ok(None)` means the provider cannot tell, which turns the
+    /// renewal on identity activation off for it.
+    ///
+    /// Called by the renewal poll only, through a cache refreshed at most once a
+    /// minute. The release never calls it.
+    async fn presented_client_pq_fingerprint(
+        &self,
+        _profile: &ClientProfile,
+        _now_unix: u64,
+    ) -> Result<Option<String>> {
+        Ok(None)
+    }
 }
 
 /// Longest clock drift between Orion and the operator workstation that
@@ -439,6 +459,25 @@ impl IdentityProvider for crate::identity_store::ProtectedIdentityStore {
             .context("reading the gateway trust state")
     }
 
+    async fn presented_client_pq_fingerprint(
+        &self,
+        profile: &ClientProfile,
+        now_unix: u64,
+    ) -> Result<Option<String>> {
+        let Some(settings) = profile.key_negotiation.clone() else {
+            return Ok(None);
+        };
+        // Synchronous store I/O, off the async runtime like `load`.
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::certificate_renewal::presented_client_pq_fingerprint(&settings, &store, now_unix)
+        })
+        .await
+        .context("reading the protected identity off the async thread")?
+        .map(Some)
+        .context("reading the client identity that would be presented")
+    }
+
     async fn load(&self, identity: &str) -> Result<ClientIdentity> {
         // The store read is synchronous. Run it on the blocking pool: the release
         // attempt is bounded to two seconds (§12.2), and a synchronous read inside
@@ -544,6 +583,8 @@ pub struct NegotiatedKey {
     gateway_pq_public_key: String,
     /// Fingerprint of the PQ leaf this negotiation targeted and verified.
     accepted_pq_fingerprint: String,
+    /// Fingerprint of the client PQ leaf this negotiation presented.
+    presented_client_pq_fingerprint: String,
     /// Profile under which a verified commit is remembered, if any.
     memo_key: Option<String>,
     /// The candidate address this negotiation was carried by.
@@ -573,6 +614,12 @@ impl NegotiatedKey {
     /// dismantle a tunnel a newer negotiation just built.
     pub fn transaction_id(&self) -> [u8; KEY_NEGOTIATION_NONCE_LEN] {
         self.transaction_id
+    }
+
+    /// Fingerprint of the client PQ leaf this negotiation presented, which the
+    /// receipt of the PSK it installs records (D-37).
+    pub fn presented_client_pq_fingerprint(&self) -> &str {
+        &self.presented_client_pq_fingerprint
     }
 
     /// Commits only after the caller has seen a WireGuard handshake succeed
@@ -816,9 +863,18 @@ pub async fn prepare(
         client_pq_private_key: Zeroizing::new(client.client_pq_private_key),
         gateway_pq_public_key: target.pq_certificate.ml_dsa_87_public_key.clone(),
         accepted_pq_fingerprint: target.fingerprint()?,
+        presented_client_pq_fingerprint: pq_leaf_fingerprint(&client.client_pq_certificate)?,
         memo_key: client.gateway_targets.memo_key.clone(),
         selection,
     })
+}
+
+/// Fingerprint of a client PQ leaf given as the JSON the protected store keeps.
+pub(crate) fn pq_leaf_fingerprint(raw: &[u8]) -> Result<String> {
+    let leaf: PqCertificate =
+        serde_json::from_slice(raw).context("decoding the client PQ certificate")?;
+    leaf.fingerprint()
+        .context("fingerprinting the client PQ certificate")
 }
 
 /// A gateway that answered a request, and what it was answered with.
