@@ -20,6 +20,8 @@ pub enum RenewalTrigger {
     Lifetime,
     Volume,
     Manual,
+    /// A renewed client identity became the one a negotiation presents.
+    IdentityActivation,
 }
 
 impl RenewalTrigger {
@@ -29,6 +31,7 @@ impl RenewalTrigger {
             Self::Lifetime => "durée de vie à 80 %",
             Self::Volume => "volume à 80 %",
             Self::Manual => "demande manuelle",
+            Self::IdentityActivation => "activation d'une identité cliente renouvelée",
         }
     }
 }
