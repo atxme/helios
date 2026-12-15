@@ -119,9 +119,9 @@ les numérote `P02` et `P03` : le dépôt fait foi (arbitrage du coordinateur). 
   `accepté`, `accepté avec réserves`, `accepté sous corrections listées`, `refusé` (`review_verdicts`, vocabulaire des `REVIEW-*.md`) ;
   `reviewer` : distinct du producteur et égal à `status.reviewed_by` ; `reviewed_commit` : SHA de la révision relue. Un résultat `prêt` ne porte
   aucune revue ; un résultat `périmé` peut garder celle qu'il avait. **Lien au contenu relu** : `reviewed_commit` plutôt qu'un `reviewed_sha256`
-  du fichier de résultat, parce qu'une empreinte du fichier ne peut pas figurer dans ce même fichier (circularité) ; le commit relu permet à
-  l'import de comparer le blob du résultat à `reviewed_commit` et à la révision courante (`git rev-parse REV:chemin`) et de déclarer périmée
-  une revue qui ne couvre plus le résultat. Le script de schéma contrôle la forme et l'existence de `ref`, pas le contenu du document ni que
+  du fichier de résultat, parce qu'une empreinte du fichier ne peut pas figurer dans ce même fichier (circularité) ; enregistrer la revue modifie
+  d'ailleurs le bloc `status`, donc le blob du fichier. L'import compare le résultat privé de son bloc `status` à `reviewed_commit` et à la révision
+  courante, et déclare périmée une revue qui ne couvre plus le résultat. Le script de schéma contrôle la forme et l'existence de `ref`, pas le contenu du document ni que
   `verdict` y figure : l'import (`IND-01`) lit l'en-tête du document et compare. L'indépendance réelle du relecteur n'est pas prouvée (§13).
 
 ## 6. Garanties importées (arbitrage B01 N6, `DEC-11`, `DEC-12`)
