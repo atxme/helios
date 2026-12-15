@@ -8,7 +8,7 @@ use aether::certificates::gateway::pq_certificate_fingerprint;
 use aether::certificates::CertificateError;
 
 use crate::certificates::{TrustState, TrustStore};
-use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
+use crate::identity_store::{ClientIdentityBundle, IdentitySnapshot, ProtectedIdentityStore};
 use crate::key_negotiation::GatewayTrust;
 use crate::KeyNegotiationSettings;
 
@@ -184,47 +184,64 @@ pub(crate) fn presented_client_pq_fingerprint(
         !identity.is_empty(),
         "this profile names no protected identity"
     );
-    let bundle = identities
-        .load(identity)
+    let snapshot = identities
+        .snapshot_at(identity, now_unix)
         .context("loading the protected identity")?;
     if settings.trust.is_none() {
-        return fingerprint_of_bundle(&bundle);
+        return fingerprint_of_bundle(&snapshot.served);
     }
     let config = crate::config::ClientConfig::path()?;
     let store = open_identity_store(
         config.parent().unwrap_or_else(|| Path::new(".")),
         settings,
-        &bundle,
+        &snapshot.served,
     )?;
-    presented_after_due_promotion(store.state(), &bundle, now_unix, || {
+    presented_after_due_promotion(store.state(), &snapshot, now_unix, || {
         identities.load(&candidate_identity_of(identity))
     })
 }
 
-/// The prediction itself, on an opened state: separate from the store lookup so
-/// it can be exercised on a state built by hand. `candidate` reads the sealed
-/// candidate, and only runs when a promotion is due.
+/// The prediction itself, on an opened state and one read of the sealed
+/// record: separate from the store lookup so it can be exercised on a state
+/// built by hand. `candidate` reads the sealed candidate, and only runs when a
+/// promotion is due and not yet applied.
+///
+/// The record decides once the promotion has been applied to it: its previous
+/// slot then carries the signed window, and the identity it serves (the
+/// renewed one, or the outgoing one after a rollback) is the one presented.
 pub(crate) fn presented_after_due_promotion(
     state: &TrustState,
-    served: &ClientIdentityBundle,
+    sealed: &IdentitySnapshot,
     now_unix: u64,
     candidate: impl FnOnce() -> anyhow::Result<ClientIdentityBundle>,
 ) -> anyhow::Result<String> {
     use anyhow::Context as _;
 
-    if due_promotion(state, now_unix).is_none() {
-        return fingerprint_of_bundle(served);
+    let Some((activation_at, retire_at)) = due_promotion(state, now_unix) else {
+        return fingerprint_of_bundle(&sealed.served);
+    };
+    let applied = sealed.previous.is_some_and(|previous| {
+        previous.available_from == activation_at && previous.available_until == retire_at
+    });
+    if applied {
+        return fingerprint_of_bundle(&sealed.served);
     }
     let candidate = candidate().context("loading the committed candidate identity")?;
     fingerprint_of_bundle(&candidate)
 }
 
+/// Fingerprint of the client PQ leaf of a sealed bundle, through the same
+/// decoding as the one recorded when a negotiation presents it
+/// ([`crate::key_negotiation::pq_leaf_fingerprint`]): the prediction and the
+/// receipt must never disagree on the same identity.
 fn fingerprint_of_bundle(bundle: &ClientIdentityBundle) -> anyhow::Result<String> {
     use anyhow::Context as _;
+    use base64::Engine as _;
 
-    client_pq_leaf(bundle)?
-        .fingerprint()
-        .context("fingerprinting the client PQ leaf")
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(bundle.pq_certificate.trim())
+        .context("decoding the client PQ certificate")?;
+    crate::key_negotiation::pq_leaf_fingerprint(&raw)
 }
 
 /// Reads what this machine trusts of the gateway at `now_unix`, after the

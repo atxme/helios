@@ -598,9 +598,8 @@ async fn a_response_with_another_leaf_than_the_targeted_one_is_refused() {
 async fn a_leaf_issued_by_the_next_ca_is_accepted_only_with_that_anchor() {
     let tls = gateway_leaf();
     let world = world();
-    let (current_private, current_public) = generate_ml_dsa_87_keypair().unwrap();
+    let (_, current_public) = generate_ml_dsa_87_keypair().unwrap();
     let (next_private, next_public) = generate_ml_dsa_87_keypair().unwrap();
-    let _ = current_private;
     let issued = world.pq_issued_by(next_private.as_slice());
     let scenario = world.serve(&tls, &issued, Behaviour::Honest);
     let pairs = || vec![pair(&tls, &issued)];
