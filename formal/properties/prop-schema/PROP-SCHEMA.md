@@ -52,7 +52,7 @@ verdict : tous les exemples portent `example: true`.
 | [schema.yaml](schema.yaml) | Vocabulaires, champs requis, table des symboles d'outil, familles `DEC-09`, catalogue des règles. |
 | [mutation-lot.yaml](mutation-lot.yaml) | Table mutation vers lot (§9). |
 | [check_prop_schema.py](check_prop_schema.py) | Validateur et API réutilisable par `IND-01` (§11). |
-| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [76 cas invalides](examples/invalid/invalid-cases.yaml). |
+| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [91 cas invalides](examples/invalid/invalid-cases.yaml). |
 
 ## 2. En-tête étendu et migration
 
@@ -121,14 +121,14 @@ Chaque import remplit la fiche de `SPEC-INTERFACES.md` §7 (18 champs, `I-01`) ;
 
 - clause existante (`I-02`), jamais une clause refusée pour circularité (`I-03`, `IFC-04.r1`) ;
 - variante nommée pour `IFC-02`, `IFC-04`, `IFC-06`, `IFC-11`, cohérente avec la variante de la clause (`I-04`) ;
-- héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import (`I-05`, `I-06`) ;
+- héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import ; `transitive_hypotheses` contient au moins les `hypotheses` de la clause dans `interfaces.yaml` (`I-05`, `I-06`) ;
 - les 81 clauses « non justifiée » (39) ou « relayée d'un audit » (42) de B13 (réserve R-1), les clauses « mesure sur cible
   requise » et toute hypothèse « mesure sur cible requise » s'importent avec le verdict `ouverte` ; une composante qui en
   dépend n'est pas établie (`I-07`, `I-08`). Les huit clauses « source tierce à lire » sont traitées comme « non justifiée » : import
   forcé ouvert tant que la source n'est pas lue et que la justification n'a pas changé (`DEC-16`, lecture la plus défavorable au
   protocole ; `SPEC-INTERFACES.md` l. 103). Une clause « lecture du code » reste importable mais figure parmi les hypothèses
   résiduelles du résultat (`residual_assumptions`, `I-13`) ;
-- aucune décharge croisée : une hypothèse n'est déchargée que par une mesure sur cible tracée (`I-09`) ;
+- aucune décharge croisée : une hypothèse n'est déchargée que par une mesure sur cible tracée, et le résultat ne la tient jamais dans un état plus favorable que celui de l'import (échelle `hypothesis_state_rank`, `I-09`) ;
 - sous variante stricte ou d'implémentation, le pendant permissif est non vide et existe (`I-11`, réserve R-3) ;
 - sous la variante d'implémentation, les écarts `D-xx` sont cités (`M-03`).
 
@@ -190,6 +190,11 @@ pas exigé) ; `schema.yaml` et le validateur portent la même table, le script l
 Le script échoue si un exemple valide est refusé, si un cas invalide passe ou déclenche une autre règle que celle qu'il nomme,
 si une règle machine n'a aucun cas, si la table mutation vers lot s'écarte du registre, ou si un en-tête hérité cesse d'être valide.
 
+Couverture : la règle « une règle machine a au moins un cas » n'est pas une couverture de branches. Les branches qui portent un
+contrôle distinct (portée d'une objection, état plus favorable, argument par clause importée, `custom_description`, `allow_example=False`,
+document mal formé) ont chacune leur cas, et le harnais de mutations du script (hors dépôt) les rejoue ; un cas par règle ne suffit pas à le
+démontrer pour une branche nouvelle.
+
 ## 12. Catalogue des règles
 
 | Règle | Énoncé | Source | Contrôle |
@@ -205,7 +210,7 @@ si une règle machine n'a aucun cas, si la table mutation vers lot s'écarte du 
 | `V-05` | Établie exige toutes les composantes établies ; contredite exige une composante contredite. | ACCEPTANCE-CRITERIA.md (obligation agrégée) | script |
 | `V-06` | Contredite rattache la trace, les événements, les hypothèses, les clauses et une qualification. | ACCEPTANCE-CRITERIA.md (Contre-exemples) | script |
 | `V-07` | Établie déclare qu'aucun contre-exemple n'a été trouvé dans la portée. | ACCEPTANCE-CRITERIA.md (Contre-exemples) | script |
-| `N-01` | Établie consigne une atteinte de l'antécédent par mode déclaré (ou une inapplicabilité justifiée). | ACCEPTANCE-CRITERIA.md (Non-vacuité) ; NV-R1 | script |
+| `N-01` | Établie consigne une atteinte de l'antécédent par mode déclaré (ou une inapplicabilité justifiée) ; l'identifiant -Enn relève d'une obligation des property_ids. | ACCEPTANCE-CRITERIA.md (Non-vacuité) ; NV-R1 | script |
 | `N-02` | Établie consigne au moins une mutation avec attendu écrit avant l'exécution, observé, détection ; sans détection, explication revue. | ACCEPTANCE-CRITERIA.md (Sensibilité) ; NV-R3 | script |
 | `N-03` | Établie consigne un argument de circularité par élément examiné : non vide, non creux, nommant l'élément, distinct des autres, rejoué par un tiers. | ACCEPTANCE-CRITERIA.md (Circularité) ; B12 N-4 | script |
 | `N-04` | Établie : relecteur désigné et distinct du producteur ; reproduction par un tiers. | ACCEPTANCE-CRITERIA.md (Revue) | script |
@@ -214,17 +219,17 @@ si une règle machine n'a aucun cas, si la table mutation vers lot s'écarte du 
 | `I-02` | La clause importée existe dans interfaces.yaml. | SPEC-INTERFACES §7 | script |
 | `I-03` | Une clause refusée pour circularité n'est pas importable. | SPEC-INTERFACES §8 | script |
 | `I-04` | Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause. | SPEC-INTERFACES §7 ; DEC-11 ; DEC-12 | script |
-| `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports. | SPEC-INTERFACES §7 ; DEC-12 | script |
+| `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-06` | hypotheses_status couvre chaque hypothèse transitive de l'import. | SPEC-INTERFACES §7 | script |
 | `I-07` | Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte (DEC-16). | SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11 | script |
 | `I-08` | Une composante qui dépend d'un import ouvert n'est pas établie. | DEC-11 | script |
-| `I-09` | Aucune hypothèse n'est déchargée par un import ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée. | SPEC-INTERFACES §7 ; DEC-12 | script |
+| `I-09` | Aucune hypothèse n'est déchargée par un import ni tenue dans un état plus favorable que celui de l'import ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-10` | importing_result de chaque fiche est l'identifiant du résultat. | SPEC-INTERFACES §7 | script |
 | `I-11` | Sous une variante stricte ou d'implémentation, le pendant permissif est non vide et existe. | B13 R-3 ; DEC-12 | script |
 | `I-12` | Un producteur « aucun » ou une révision non SHA ne s'importe pas comme établie. | SPEC-INTERFACES §7 | script |
 | `I-13` | Une clause justifiée par lecture du code reste importable mais figure parmi les hypothèses résiduelles du résultat (residual_assumptions). | SPEC-INTERFACES l.103 (« lecture du code ») | script |
 | `T-01` | Une composante Cible sans trace exécutée sur cible réelle est ouverte. | ACCEPTANCE-CRITERIA.md (Cible) ; TASK-REGISTRY defaults.target | script |
-| `O-01` | Une objection P0 ou P1 non résolue interdit établie sur son périmètre. | DEC-13 | script |
+| `O-01` | Une objection P0 ou P1 non résolue interdit établie sur son périmètre ; la portée est « result » ou une liste non vide de composantes existantes. | DEC-13 | script |
 | `O-02` | Une objection est levée par son auteur ou par un second relecteur indépendant, jamais par le coordinateur seul. | DEC-13 | script |
 | `P-01` | Un livrable EXP sans cible réelle porte l'étiquette protocole et aucun verdict établie. | ARBITRAGE-B01 N11 | script |
 | `S-01` | Le statut opérationnel (prêt, revu, périmé) est distinct du verdict et ne reprend aucune de ses valeurs. | DEC-15 | script |
@@ -247,6 +252,15 @@ si une règle machine n'a aucun cas, si la table mutation vers lot s'écarte du 
 | `L-03` | La propagation automatique de l'état périmé relève d'IND-02 ; ce schéma fournit seulement les empreintes d'entrée. | IND-02 | revue |
 
 ## 13. Limites
+
+- `contract_variant` est obligatoire et non nul dans la fiche d'import ; pour un contrat sans variante (hors `IFC-02`, `IFC-04`, `IFC-06`, `IFC-11`)
+  la valeur attendue est `n/a`.
+- L'héritage des hypothèses est contrôlé contre celles de la **clause** dans `interfaces.yaml`, non contre celles de tout le contrat : les
+  contrats portent presque tous une hypothèse « mesure sur cible requise », ce qui forcerait ouvert chaque import ; le producteur peut en
+  ajouter (`transitive_hypotheses` inclut celles des imports de la clause). À arbitrer par le coordinateur.
+- `DEC-13` : le coordinateur est reconnu par une liste de noms codée en dur et le rôle `second_reviewer` est déclaratif ; le script ne prouve
+  pas l'indépendance réelle du second relecteur.
+- `check_prop_schema.py` lève `RuntimeError` hors dépôt sans `PROP_SCHEMA_ROOT` : `IND-01` doit le fixer ou l'importer depuis le dépôt.
 
 - En-têtes existants non conformes : cinq en-têtes de livrables ne sont pas du YAML valide et dix `REVIEW-*.md` portent un
   autre vocabulaire de verdict ; non modifiés ici, à traiter par l'import d'`IND-01`. Fichiers listés au rapport de tâche.
