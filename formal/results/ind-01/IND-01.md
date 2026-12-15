@@ -60,6 +60,8 @@ python3 -I formal/results/ind-01/check_ind01.py               # fixtures, déter
 python3 -I formal/results/ind-01/mutation_harness.py          # mutations (environ trois minutes)
 ```
 
+Régénération obligatoire : le suivi liste chaque livrable `.md` de `formal/` (importé ou « hérité, non importable »). Tout commit qui ajoute, retire ou modifie l'en-tête d'un fichier `formal/**/*.md` (une revue `REVIEW-*.md`, ce livrable) doit régénérer `tracking.yaml` et `SUIVI.md` dans le même commit ; sinon `--check` et `check_ind01.py` échouent.
+
 Options : `--root DIR` (racine du dépôt, aussi `IND01_ROOT`), `--rev REV` (révision de comparaison des empreintes, `HEAD` par défaut).
 Le script fixe `PROP_SCHEMA_ROOT` et charge `check_prop_schema.py` du dépôt visé : aucune règle n'est recopiée.
 Il lit `git ls-tree -r REV` (équivalent de `git rev-parse REV:chemin` pour tous les fichiers) et n'écrit rien d'autre que les deux fichiers générés.

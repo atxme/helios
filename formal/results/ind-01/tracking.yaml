@@ -45,7 +45,7 @@ counts:
   obligations: 51
   obligations_with_result: 0
   legacy_importable: 24
-  legacy_not_importable: 16
+  legacy_not_importable: 17
 obligations:
   ENR-01:
     natures:
@@ -1103,6 +1103,10 @@ legacy:
       version: 3.12.3 / 6.0.1
   not_importable:
   - path: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/results/ind-01/REVIEW-B14-IND-01.md
     importable: false
     kind: revue
     motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'

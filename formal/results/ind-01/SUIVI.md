@@ -19,7 +19,7 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 | Obligations du catalogue | 51 |
 | Obligations avec au moins un résultat | 0 |
 | Fiches de propriété importées | 0 |
-| Livrables hérités importés / non importables | 24 / 16 |
+| Livrables hérités importés / non importables | 24 / 17 |
 
 ## Obligations du catalogue
 
@@ -103,9 +103,10 @@ Aucune correspondance Rust examinée ou proposée dans les fiches importées.
 
 ## Livrables hérités
 
-24 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 16 non importables :
+24 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
 
 - `formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
+- `formal/results/ind-01/REVIEW-B14-IND-01.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
 - `formal/specification/audit/aud-01/README-11-15.md` : hérité, non importable : en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 28, column 163:      ... ve, aucun build ; auto-contrôle : graine 4011, 60 entrées tirées ...                                           ^)
 - `formal/specification/audit/aud-01/README-16-22.md` : hérité, non importable : en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 36, column 174:      ... ve, aucun build ; auto-contrôle : graine 5021, 60 entrées tirées ...                                           ^)
 - `formal/specification/audit/aud-01/REVIEW-B03.md` : hérité, non importable : en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 5, column 159:      ... dentique au fichier du worktree : `git diff` vide)                                          ^)
