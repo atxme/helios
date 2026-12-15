@@ -6,7 +6,10 @@ use aether::certificates::encoding::WireGuardKey;
 
 use crate::certificate_renewal::promotion::presented_after_due_promotion;
 use crate::certificates::TrustState;
-use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
+use crate::identity_store::{
+    ClientIdentityBundle, IdentitySnapshot, PreviousIdentityPhase, PreviousIdentityStatus,
+    ProtectedIdentityStore,
+};
 use crate::key_negotiation::IdentityProvider as _;
 use crate::test_domain::{bundle, bundle_for_client_key, domain, settings, store, NOW};
 
@@ -62,13 +65,93 @@ fn fixture(commit_next: bool) -> Fixture {
 }
 
 fn presented(fixture: &Fixture, now: u64) -> anyhow::Result<String> {
-    presented_after_due_promotion(&fixture.state, &fixture.served, now, || {
+    let sealed = IdentitySnapshot {
+        served: fixture.served.duplicate(),
+        previous: None,
+    };
+    presented_sealed(fixture, &sealed, now)
+}
+
+fn presented_sealed(
+    fixture: &Fixture,
+    sealed: &IdentitySnapshot,
+    now: u64,
+) -> anyhow::Result<String> {
+    presented_after_due_promotion(&fixture.state, sealed, now, || {
         fixture
             .candidate
             .as_ref()
             .map(ClientIdentityBundle::duplicate)
             .ok_or_else(|| anyhow::anyhow!("no candidate sealed"))
     })
+}
+
+/// The sealed record once the due promotion was applied to it: the renewed
+/// identity is current, the outgoing one sits in the previous slot for the
+/// signed window, and `selected` says which of the two the record serves.
+fn applied_record(fixture: &Fixture, selected: bool, now: u64) -> IdentitySnapshot {
+    let candidate = fixture.candidate.as_ref().expect("candidate");
+    let phase = if now < RETIRE_AT {
+        PreviousIdentityPhase::Available
+    } else {
+        PreviousIdentityPhase::Expired
+    };
+    let selected = selected && phase == PreviousIdentityPhase::Available;
+    IdentitySnapshot {
+        served: if selected {
+            fixture.served.duplicate()
+        } else {
+            candidate.duplicate()
+        },
+        previous: Some(PreviousIdentityStatus {
+            available_from: ACTIVATION_AT,
+            available_until: RETIRE_AT,
+            phase,
+            selected,
+        }),
+    }
+}
+
+/// The identity the sealed record serves decides once the promotion has been
+/// applied to it: a rollback selected during the overlap keeps presenting the
+/// outgoing identity, whatever the trust state still lists as next.
+#[test]
+fn a_rollback_selected_during_the_overlap_predicts_the_outgoing_identity() {
+    let fixture = fixture(true);
+    let now = ACTIVATION_AT + 60;
+
+    // Due and not yet applied: the candidate.
+    let pending = IdentitySnapshot {
+        served: fixture.served.duplicate(),
+        previous: None,
+    };
+    assert_eq!(
+        presented_sealed(&fixture, &pending, now).unwrap(),
+        fixture.candidate_fingerprint
+    );
+    // Applied, no rollback: the renewed identity.
+    assert_eq!(
+        presented_sealed(&fixture, &applied_record(&fixture, false, now), now).unwrap(),
+        fixture.candidate_fingerprint
+    );
+    // Applied and rolled back: the outgoing identity, not the candidate.
+    assert_eq!(
+        presented_sealed(&fixture, &applied_record(&fixture, true, now), now).unwrap(),
+        fixture.active_fingerprint
+    );
+}
+
+/// The record stops serving the outgoing identity at the end of its window,
+/// where the selector lapses and the renewed identity is served again.
+#[test]
+fn a_lapsed_rollback_predicts_the_renewed_identity_again() {
+    let fixture = fixture(true);
+    let after = RETIRE_AT;
+    // The trust state may still list the candidate for an instant at the edge.
+    assert_eq!(
+        presented_sealed(&fixture, &applied_record(&fixture, true, after), after).unwrap(),
+        fixture.candidate_fingerprint
+    );
 }
 
 #[test]
@@ -157,5 +240,22 @@ async fn the_protected_store_method_answers_none_without_settings_and_errs_on_an
     assert!(
         format!("{error:#}").contains("would be presented"),
         "{error:#}"
+    );
+}
+
+/// The prediction and the receipt a negotiation records fingerprint the same
+/// sealed leaf through one pipeline: a drift would read as a changed identity
+/// at every poll.
+#[test]
+fn the_prediction_and_the_recorded_receipt_fingerprint_a_leaf_alike() {
+    use base64::Engine as _;
+
+    let fixture = fixture(false);
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(fixture.served.pq_certificate.trim())
+        .expect("sealed leaf is base64");
+    assert_eq!(
+        presented(&fixture, NOW).unwrap(),
+        crate::key_negotiation::pq_leaf_fingerprint(&raw).unwrap()
     );
 }

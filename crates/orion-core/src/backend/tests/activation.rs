@@ -18,6 +18,8 @@ struct Identities {
     committed: bool,
     /// `activation_at` has been reached.
     active: bool,
+    /// The user selected the outgoing identity back during the overlap.
+    rolled_back: bool,
     /// What each negotiation presented, in order.
     presented: Vec<String>,
 }
@@ -30,7 +32,7 @@ struct ActivationProvider {
 
 impl ActivationProvider {
     fn would_present(state: &Identities) -> String {
-        if state.committed && state.active {
+        if state.committed && state.active && !state.rolled_back {
             NEW_IDENTITY.into()
         } else {
             OLD_IDENTITY.into()
@@ -43,6 +45,10 @@ impl ActivationProvider {
 
     fn reach_activation(&self) {
         self.state.lock().unwrap().active = true;
+    }
+
+    fn roll_back(&self) {
+        self.state.lock().unwrap().rolled_back = true;
     }
 
     fn reads(&self) -> usize {
@@ -145,7 +151,7 @@ fn started(lines: &Arc<std::sync::Mutex<Vec<String>>>) -> usize {
 }
 
 fn by_activation(lines: &Arc<std::sync::Mutex<Vec<String>>>) -> usize {
-    lines_naming(lines, "activation d'une identité cliente renouvelée")
+    lines_naming(lines, "changement de l'identité cliente présentée")
 }
 
 /// The renewed identity is committed after the receipt was installed; once it
@@ -201,6 +207,62 @@ async fn an_identity_committed_after_the_receipt_triggers_one_renewal_at_activat
     }
     assert_eq!(started(&lines), 1, "no further trigger");
     assert!(!tunnel.ctrl.renewing.load(Ordering::SeqCst));
+}
+
+/// A rollback selected during the overlap keeps presenting the outgoing
+/// identity: the receipt that records it is not a stale one, so no renewal
+/// repeats at every tick for the length of the overlap.
+#[tokio::test(start_paused = true)]
+async fn a_rollback_during_the_overlap_triggers_at_most_one_renewal() {
+    let tunnel = tunnel_presenting_the_active_identity(1420).await;
+    tunnel.provider.commit_next();
+    tunnel.provider.reach_activation();
+    let (log, lines) = logging_sink();
+
+    // The receipt names the renewed identity, then the user rolls back.
+    tunnel
+        .ctrl
+        .installed
+        .lock()
+        .await
+        .as_mut()
+        .unwrap()
+        .presented_client_pq = Some(NEW_IDENTITY.into());
+    tunnel.provider.roll_back();
+
+    tick_after_a_minute(&tunnel.ctrl, &log).await;
+    until_idle(&tunnel.ctrl).await;
+    assert_eq!(by_activation(&lines), 1, "{:?}", lines.lock().unwrap());
+    assert_eq!(
+        tunnel.provider.presented().last().map(String::as_str),
+        Some(OLD_IDENTITY),
+        "the renewal presents the outgoing identity"
+    );
+
+    // What the committed renewal leaves: a receipt naming the outgoing one.
+    let current = tunnel.ctrl.installed.lock().await.take().unwrap();
+    let renewed = committed(
+        renew_slot(
+            &tunnel.backend,
+            &current,
+            Box::new(FakePending {
+                psk: aether::SecretString::new(NEW_PSK),
+                presented: Some(OLD_IDENTITY.into()),
+                confirm: Ok(()),
+                hang: false,
+            }),
+            &sink(),
+            owner(),
+        )
+        .await
+        .unwrap(),
+    );
+    *tunnel.ctrl.installed.lock().await = Some(renewed);
+
+    for _ in 0..5 {
+        tick_after_a_minute(&tunnel.ctrl, &log).await;
+    }
+    assert_eq!(started(&lines), 1, "no repeated trigger after the rollback");
 }
 
 /// The receipt is posed after the next identity was committed and before its
