@@ -49,6 +49,9 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-52 | code | `13161e98`, `41c22e26`, `3e8e04a8` | aucune (DEC-21, fusion `1a353976`) | B60a. La libération du PSK (§12.2, §7.5) est bornée à deux secondes en entier : chargement de l’identité, décodage, signature, résolution d’adresse et requête dans une seule enveloppe. La lecture du magasin protégé passe sur le pool bloquant pour que l’enveloppe puisse l’interrompre. Fichiers : `crates/orion-core/src/{key_negotiation,identity_store}.rs`, `crates/orion-core/src/backend/controller.rs`. | `a_release_whose_identity_load_hangs_gives_up_after_two_seconds` |
 | D-47 | code + contrat | `3473b931`, `bde7cfbf`, `eea921f8` | aucune (DEC-21, fusion `1a353976`) | B60a. L’attente du commit par Orion devient la constante `COMMIT_TIMEOUT`, distincte de `COMMIT_DELIVERY_TIMEOUT` (gateway) ; valeurs inchangées (5 s). Le §4.5 liste les deux : l’attente d’Orion renvoie au §11.5 (le PSK posé reste en place), le délai gateway est informatif. Fichiers : `crates/aether-key-negotiation/src/{client,endpoint}.rs`, contrat §4.5. | `commit_delays_match_the_specification_table` |
 | D-41 | code | `5ecc1af6`, `e44a18cc` | aucune (DEC-21, fusion `1a353976`) | B60a. Une connexion qui ne garde pas le reçu installé (autre profil, ou même nom passé en classique) le libère d’abord, borné, dans l’ancien tunnel encore monté, avant toute négociation ou pose du nouveau profil (décision du responsable, §12.2). `connect` reste non bloquant ; `disconnect` et `connect` partagent la même libération. Fichiers : `crates/orion-core/src/backend/controller.rs`. | `connecting_another_profile_releases_the_previous_receipt_first`, `reconnecting_a_profile_turned_classic_releases_its_receipt_first` |
+| D-55 | code + contrat | `c343dfa7`, `31b3bf19`, `16dddec7` | aucune (DEC-21, fusion `23da95b2`) | B60b. Les racines TLS de QUIC sont les feuilles TLS gateway active et suivante autorisées à l’instant par l’état de confiance du profil, et non plus le seul DER d’enrôlement : une rotation de la feuille TLS gateway ne coupe plus les clients. Échec fermé : jamais d’union avec les épingles des réglages quand un état existe ; un refus de certificat n’est relancé que dans la fenêtre de rotation (30 s). Contrat : §3.3. Fichiers : `crates/orion-core/src/key_negotiation.rs`, `crates/orion-core/src/certificate_renewal/`, `crates/aether/src/`. | `the_pins_come_from_the_state_when_there_is_one`, `the_settings_pin_is_never_unioned_with_the_state`, `the_next_pair_is_trusted_from_activation_at_and_not_before`, `a_certificate_refusal_is_retried_only_inside_the_rotation_window` |
+| D-42 | code + contrat | `43d64369`, `95c1a78e`, `c8f553db`, `bce93a2b`, `13967cd1` | aucune (DEC-21, fusion `23da95b2`) | B60b. Orion vise dans sa requête l’empreinte PQ de la paire dont il a observé la feuille TLS ; si les deux paires partagent cette feuille, la dernière acceptée puis l’autre sur `rejected`. La réponse doit porter la feuille PQ visée, appariée à la feuille TLS de la connexion dans une même paire autorisée, signée sous une ancre `CA-PQ` en vigueur. Aucun changement sur le fil. Contrat : §13 étape 7. Fichiers : `crates/orion-core/src/key_negotiation*`, `crates/aether/src/key_negotiation*`, `crates/aether-key-negotiation/src/`. | `a_tls_leaf_of_another_pair_is_refused`, `a_response_leaf_other_than_the_targeted_one_is_refused`, `only_a_rejected_switches_the_target`, `a_leaf_issued_by_the_next_ca_verifies_only_when_that_anchor_is_in_force` |
+| D-37 | code + contrat | `a278e5d5`, `739ff020`, `e688a8b2`, `6e77fdbe` | aucune (DEC-21, fusion `23da95b2`) | B60b. Orion renégocie dans le tunnel quand l’empreinte PQ cliente qu’il présenterait diffère de celle du reçu : activation d’une identité renouvelée, ou retour du service à l’identité précédente (un seul renouvellement). Lecture du magasin au plus une fois par minute, jamais par la libération. Contrat : §12.3 (changement de réseau et incident opérateur retirés des déclencheurs). Fichiers : `crates/orion-core/src/backend/`, `crates/orion-core/src/certificate_renewal/`. | `an_identity_committed_after_the_receipt_triggers_one_renewal_at_activation`, `a_rollback_selected_during_the_overlap_predicts_the_outgoing_identity`, `the_prediction_and_the_recorded_receipt_fingerprint_a_leaf_alike`, `on_a_narrow_link_the_activation_renewal_uses_the_public_port` |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -194,6 +197,24 @@ Intégrées à la branche dédiée par la fusion `1a353976`, sans passer par `ma
 - D-47 : `hypotheses.yaml` `AMB-89`. À réexaminer par B61 ou B15.
 - D-52 : `events.yaml` `ReleaseRequestedByOrion` ; `state.yaml` `TR-A08`.
   À réexaminer par B16.
+
+### D-37, D-42, D-55 (B60b, `DEC-21`)
+
+Intégrées à la branche dédiée par la fusion `23da95b2`, sans passer par `main`.
+
+- D-37 : `gate.yaml` `rust_divergences[D-36,D-37]` (D-37 corrigé) ;
+  `events.yaml` `RenegotiationTriggered` ; `state.yaml` `TR-A07`. `AMB-24`
+  devient sans objet. À réexaminer par B16.
+- D-42 : `gate.yaml` `IMP-17`, `rust_divergences[D-42]` ; `events.yaml`
+  `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ;
+  `state.yaml` `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ;
+  `interfaces.yaml` `IFC-02`, `IFC-02.c3`. À réexaminer par B15 et B16.
+- D-55 : aucune entrée ne la cite ; mêmes entrées de vérification que D-42.
+  À réexaminer par B15.
+- Contrat, pour B61 : paire visée quand aucune n’a été acceptée (§13
+  étape 7) ; profil sans état de confiance (§3.3) ; « `CA-PQ` épinglée » au
+  singulier ; renégociation à l’activation dans `ROTATION-CERTIFICATS` §11.2
+  étape 9.
 
 ### Textes de gouvernance
 

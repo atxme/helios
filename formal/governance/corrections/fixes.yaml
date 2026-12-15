@@ -394,7 +394,7 @@ fixes:
 - id: D-37
   source: AUD-08-orion.md
   nature: absence
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: 'Décision du responsable (2026-12-05) : renégocier dans le tunnel à l’activation (`activation_at`)
@@ -404,6 +404,13 @@ fixes:
   proposition: 'Note hôte (2026-12-14) : la décision cite §12.4 ; la bonne référence pour le vieillissement du handshake côté Orion est §12.5 (décision non réécrite). Conception v2 validée par le responsable : déclencheur par comparaison de l’empreinte PQ présentée, §12.3 reformulé. Limite connue : la libération signe avec l’identité du reçu, sans promotion.'
   weakens_guarantee: false
   batch: B60b
+  branch: fix/formal-lot4
+  commits: [a278e5d5, 739ff020, e688a8b2, 6e77fdbe]
+  tests: [an_identity_committed_after_the_receipt_triggers_one_renewal_at_activation, an_identity_committed_before_the_receipt_triggers_at_its_activation_and_not_before, a_rollback_selected_during_the_overlap_predicts_the_outgoing_identity, a_lapsed_rollback_predicts_the_renewed_identity_again, the_prediction_and_the_recorded_receipt_fingerprint_a_leaf_alike, on_a_narrow_link_the_activation_renewal_uses_the_public_port, the_store_is_read_once_a_minute_at_most_and_never_by_the_release]
+  version: aucune (DEC-21)
+  merged_in: 23da95b2
+  reexamen: >-
+    Entrées touchées : gate.yaml `rust_divergences[D-36,D-37]` (D-37 corrigé) ; events.yaml `RenegotiationTriggered` ; state.yaml `TR-A07`. `AMB-24` (`AUD-05`) devient sans objet. Réexamen par B16 (`PROP-ETAT`) à son ouverture : Orion renégocie quand l’empreinte PQ qu’il présenterait diffère de celle du reçu (activation d’une identité renouvelée, ou retour du service à l’identité précédente) ; §12.3 reformulé. Limites connues : la libération signe avec l’identité du reçu, sans promotion ; le test du contrôleur après retour arrière ne peut pas échouer sur la prédiction (la fonction pure la couvre). `ROTATION-CERTIFICATS` §11.2 étape 9 peut citer cette renégociation (B61).
 - id: D-38
   source: AUD-08-orion.md
   nature: ambigu
@@ -465,7 +472,7 @@ fixes:
 - id: D-42
   source: AUD-08-orion.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: >-
@@ -480,6 +487,13 @@ fixes:
   proposition: null
   weakens_guarantee: false
   batch: B60b
+  branch: fix/formal-lot4
+  commits: [43d64369, 95c1a78e, c8f553db, bce93a2b, 13967cd1]
+  tests: [a_tls_leaf_of_another_pair_is_refused, a_response_leaf_other_than_the_targeted_one_is_refused, only_a_rejected_switches_the_target, a_leaf_issued_by_the_next_ca_verifies_only_when_that_anchor_is_in_force, a_pending_challenge_reports_the_tls_leaf_of_its_own_connection]
+  version: aucune (DEC-21)
+  merged_in: 23da95b2
+  reexamen: >-
+    Entrées touchées : gate.yaml `IMP-17`, `rust_divergences[D-42]` ; events.yaml `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ; state.yaml `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. Réexamen par B15 (`PROP-IDE`) et B16 (`PROP-ETAT`) : la réponse doit porter la feuille PQ visée, appariée à la feuille TLS de la connexion dans une paire autorisée ; ancres `CA-PQ` en vigueur (courante et suivante). Arbitrage : un changement de paire par tentative (au pire 6 poignées de main par séquence). Contrat à préciser en B61 : paire visée quand aucune n’a été acceptée (le code vise la suivante ; mémoire propre au processus) ; « sous la `CA-PQ` épinglée » au singulier.
 - id: D-43
   source: AUD-08-orion.md
   nature: surplus
@@ -704,7 +718,7 @@ fixes:
 - id: D-55
   source: checkpoints/B60a.md (B60b, relevé de faits sur D-42)
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: >-
@@ -724,3 +738,10 @@ fixes:
   adr: []
   weakens_guarantee: false
   batch: B60b
+  branch: fix/formal-lot4
+  commits: [c343dfa7, 31b3bf19, 16dddec7]
+  tests: [the_pins_come_from_the_state_when_there_is_one, the_settings_pin_is_never_unioned_with_the_state, the_next_pair_is_trusted_from_activation_at_and_not_before, a_certificate_refusal_is_retried_only_inside_the_rotation_window]
+  version: aucune (DEC-21)
+  merged_in: 23da95b2
+  reexamen: >-
+    Pas d’entrée formelle citant D-55 (`--impacts` vide) ; mêmes entrées que D-42 pour la vérification (`IMP-17`, `IFC-02.c3`). Réexamen par B15 (`PROP-IDE`). Limites connues : un état dont l’actif est retiré sans suivant ne se promeut pas et chaque lecture échoue (fermé, probablement inatteignable) ; les champs `gateway_ca_der` et `gateway_pq_certificate` des réglages restent anciens après promotion (non lus quand un état existe) ; un seul `now` pour l’instantané mais `verify` relit l’horloge (une paire qui se retire reste visable le temps d’une tentative) ; deux déchiffrements du magasin par tentative, celui de `gateway_trust` synchrone dans une fonction asynchrone. Contrat à préciser en B61 : le §3.3 ne dit plus contre quoi vérifie un profil sans état de confiance (le code garde l’épingle d’enrôlement).

@@ -1,0 +1,5 @@
+# T2 fix round 1 re-review
+
+- I-1: ADDRESSED. Comment added above the `prepare` loop (key_negotiation.rs 662-676). Code check: `targets_for` yields at most 2 pairs sharing the observed leaf; `refused` excludes a pair once refused; the loop issues one request per winning connection and ends when `untried` is empty, so at most 2 winners per call. `KEY_NEGOTIATION_ATTEMPTS = 3` (backend/negotiation.rs:33) gives 6 per sequence. `open_challenge` races candidates up to the challenge, so losers complete mTLS and are charged (comment says so). The limit of 8 per identity/source per 60 s is MAX_NEGOTIATIONS_PER_IDENTITY / SOURCE_RATE_WINDOW (aether lib.rs). The "once per pair per attempt" policy is kept as the controller ruled. Nit (not a finding): "at most 2 handshakes" counts winners; losers are noted separately in the same comment, so it is accurate.
+- I-2: ADDRESSED. §13 step 7 (lines ~2329-2340) diffs identical to the fenced block in t2-review.md section 5 (checked with diff; only my range overshoot differed). Dash dropped, "La" capitalised, sentence whole.
+- New findings: none. Fix diff is 9 comment lines plus a docs reflow; no code change.

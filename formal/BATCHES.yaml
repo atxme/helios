@@ -227,7 +227,7 @@ batches:
     (1a353976), jamais vers main (DEC-21). D-41 décidé par le responsable.
   status: done
 - id: B60b
-  title: Corrections de code (D-37, D-42)
+  title: Corrections de code (D-37, D-42, D-55)
   tasks:
   - FIX-01
   after:
@@ -235,9 +235,9 @@ batches:
   - B10
   - B60a
   agents:
-  - Session hôte Opus (conception, DEC-20)
-  - Implémenteur Haiku par écart ; Sonnet si le relecteur refuse deux fois
-  - Relecteur Sonnet distinct (conception, puis correction)
+  - Session hôte Opus (conception, DEC-20 ; conception v2 validée par le responsable)
+  - Implémenteur Sonnet par tâche (confiance et crypto sur plusieurs crates)
+  - Relecteur Sonnet distinct par tâche ; revue d’ensemble et relecture ciblée Opus
   reads: '`corrections/fixes.yaml` (batch B60b), point de reprise `checkpoints/B60a.md` (état des écarts sur main et
     complications), §12.3, §12.4, §13 étape 7 et §7.6 du contrat, `AGENTS.md` racine (sections « Key negotiation » et
     « Identity, trust and crypto »).'
@@ -246,7 +246,9 @@ batches:
     hors de la tâche par connexion ; empreinte signée de la requête et vérification partagée d’aether pour la feuille
     suivante). Escalade si la conception touche le format sur le fil ou la compatibilité. Branche fix/formal-lot4 depuis
     la branche dédiée, fusionnée dans celle-ci, jamais vers main (DEC-21).
-  status: planned
+    D-55 ajouté par le responsable le 2026-12-14. Fusionnée dans la branche dédiée (23da95b2). Point de reprise
+    checkpoints/B60b.md.
+  status: done
 - id: B61
   title: Corrections du contrat
   tasks:

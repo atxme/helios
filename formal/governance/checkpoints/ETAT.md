@@ -49,9 +49,9 @@ dans les conditions de
 - **Isolement (`DEC-21`)** : rien de la campagne ne fusionne vers `main`
   avant sa fin, corrections comprises. Les branches `fix/formal-<lot>` partent
   de la branche dédiée et y reviennent ; `main` continue d’y être fusionnée.
-  B60a est intégrée ainsi (`1a353976`).
+  B60a est intégrée ainsi (`1a353976`), puis B60b (`23da95b2`).
 - **En attente côté responsable** : lancer la passe hebdomadaire de Fable
-  (file : cette reprise, B60a).
+  (file : cette reprise, B60a, B60b).
   ProVerif installé (OCaml 5.4.0), fumée conforme.
 
 ## Corrections : à lire avant de reprendre (2026-12-05)
@@ -162,9 +162,9 @@ reprises au registre en `fusionne`.
 | **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **partial** (ouvert le 2026-12-05, repris le 2026-12-14 ; `SPEC-GATE` accepté) | |
 | **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **partial** (ouvert le 2026-12-05, aucun livrable) | |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
-| B60b | `FIX-01` : D-37, D-42 | éligible, non ouvert (conception d’abord) | |
+| B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
 | B61 | `FIX-02` (corrections du contrat) | éligible, non ouvert | |
-| B15 et suivants | | non ouverts ; B15 et B16 attendent B60b et B61 | |
+| B15 et suivants | | non ouverts ; B15 et B16 attendent B61 | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
