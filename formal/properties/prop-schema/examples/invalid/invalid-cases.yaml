@@ -566,3 +566,124 @@ cases:
     value: IFC-04.c1
   - set: imports.0.contract_variant
     value: IFC-04-permissive
+- id: INV-77
+  expect: O-01
+  title: objection P1 ouverte sans portée
+  base: result-established.yaml
+  patch:
+  - &id001
+    set: objections.0.status
+    value: open
+  - &id002
+    del: objections.0.resolved_by
+  - del: objections.0.scope
+- id: INV-78
+  expect: O-01
+  title: objection P1 ouverte à portée vide
+  base: result-established.yaml
+  patch:
+  - *id001
+  - *id002
+  - set: objections.0.scope
+    value: []
+- id: INV-79
+  expect: O-01
+  title: objection P1 ouverte à portée inconnue (« autre »)
+  base: result-established.yaml
+  patch:
+  - *id001
+  - *id002
+  - set: objections.0.scope
+    value: autre
+- id: INV-80
+  expect: O-01
+  title: objection P1 ouverte visant une composante inexistante
+  base: result-established.yaml
+  patch:
+  - *id001
+  - *id002
+  - set: objections.0.scope
+    value:
+    - C9
+- id: INV-81
+  expect: O-01
+  title: objection P1 ouverte visant une composante établie d'un résultat non établi
+  base: result-objection-p1.yaml
+  patch:
+  - set: components.0.verdict
+    value: établie sous hypothèses
+  - set: objections.0.scope
+    value:
+    - C1
+- id: INV-82
+  expect: I-05
+  title: transitive_hypotheses omet une hypothèse de la clause (interfaces.yaml)
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.transitive_hypotheses
+    value:
+    - HYP-07
+- id: INV-83
+  expect: I-05
+  title: transitive_hypotheses vide pour une clause qui porte des hypothèses
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.transitive_hypotheses
+    value: []
+  - set: imports.0.hypotheses_status
+    value: []
+- id: INV-84
+  expect: I-09
+  title: état d'hypothèse du résultat plus favorable que celui de l'import (mesure -> écrite)
+  base: result-import-ifc04.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+- id: INV-85
+  expect: I-09
+  title: état d'hypothèse du résultat plus favorable que celui de l'import (non justifiée -> lecture du code)
+  base: result-established-import.yaml
+  patch:
+  - set: hypotheses.1.state
+    value: lecture du code
+- id: INV-86
+  expect: H-04
+  title: exemple refusé à l'import réel (allow_example=False)
+  base: result-established.yaml
+  patch: []
+  allow_example: false
+- id: INV-87
+  expect: H-02
+  title: 'document mal formé (identifiant d''hypothèse non hachable) : constat, pas de plantage'
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.id
+    value:
+    - 1
+- id: INV-88
+  expect: N-03
+  title: argument de circularité absent pour la clause importée
+  base: result-established-import.yaml
+  patch:
+  - del: validity.circularity.2
+- id: INV-89
+  expect: N-02
+  title: mutation hors table sans custom_description
+  base: result-established.yaml
+  patch:
+  - set: validity.sensitivity.0.mutation
+    value: MUT-99
+- id: INV-90
+  expect: P-01
+  title: étiquette protocole avec verdict établi sur un livrable non EXP
+  base: result-established.yaml
+  patch:
+  - set: label
+    value: protocole
+- id: INV-91
+  expect: N-01
+  title: identifiant d'atteignabilité d'une autre obligation que les property_ids
+  base: result-established.yaml
+  patch:
+  - set: validity.nonvacuity.0.reachability_id
+    value: ETAT-03-E01

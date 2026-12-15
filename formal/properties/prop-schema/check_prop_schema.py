@@ -188,6 +188,9 @@ def _check_import(f, res, imp, ref):
         status[s.get("id")] = s.get("state")
         if s.get("state") not in SCHEMA["hypothesis_states"]:
             _add(f, "I-06", f"import {iid}: hypothesis state {s.get('state')!r} unknown")
+    for h in _l(c["hypotheses"] if c else []):
+        if h not in _l(imp.get("transitive_hypotheses")):
+            _add(f, "I-05", f"import {iid}: transitive_hypotheses omits {h}, declared by clause {clause} in interfaces.yaml")
     for h in _l(imp.get("transitive_hypotheses")):
         if h not in status:
             _add(f, "I-06", f"import {iid}: transitive hypothesis {h} has no state in hypotheses_status")
@@ -312,10 +315,13 @@ def _validate_result(f, res, ref, allow_example):
     # imports
     imports = {}
     inherited = set()
+    import_states = {}
     for imp in _l(res.get("imports")):
         status = _check_import(f, res, imp, ref)
         iid = _d(imp).get("import_id")
         imports[iid] = _d(imp)
+        for hid, state in status.items():
+            import_states.setdefault(hid, []).append(state)
         for h in _l(_d(imp).get("transitive_hypotheses")):
             inherited.add(h)
             if h not in hyps:
@@ -325,6 +331,12 @@ def _validate_result(f, res, ref, allow_example):
                 _add(f, "N-05", f"import {iid}: removal not replayed but not flagged in flags")
         elif _blank(_d(imp).get("removal_check")):
             _add(f, "N-05", f"import {iid}: removal_check is empty")
+    rank = SCHEMA["hypothesis_state_rank"]
+    for hid, h in hyps.items():
+        if hid in import_states and h.get("state") in rank:
+            floor = min(rank.get(st, 0) for st in import_states[hid])
+            if rank[h["state"]] > floor:
+                _add(f, "I-09", f"hypothesis {hid}: state {h['state']!r} is more favourable than the imported state (no cross discharge)")
     # components
     comps = _l(res.get("components"))
     if not comps:
@@ -365,9 +377,11 @@ def _validate_result(f, res, ref, allow_example):
             continue
         if o["status"] == "open" and o["severity"] in SCHEMA["blocking_severities"]:
             scope = o.get("scope")
+            valid = scope == "result" or (isinstance(scope, list) and scope and all(x in cids for x in scope))
+            if not valid:
+                _add(f, "O-01", f"objection {o.get('id')}: scope must be 'result' or a non-empty list of existing components")
+                continue
             targets = comps if scope == "result" else [c for c in comps if _d(c).get("id") in _l(scope)]
-            if scope != "result" and not all(s in cids for s in _l(scope)):
-                _add(f, "O-01", f"objection {o.get('id')}: unknown component in scope")
             if scope == "result" and verdict == ESTABLISHED:
                 _add(f, "O-01", f"objection {o.get('id')} ({o['severity']}) open: no 'établie' on its scope")
             for c in targets:
@@ -420,7 +434,8 @@ def _check_established(f, res, val, modes, imports, producer):
             e = _d(e)
             if e.get("mode") == m:
                 reached = e.get("reached") is True and not _blank(e.get("witness")) \
-                    and re.match(r"^[A-Z]+-\d\d-E\d\d$", str(e.get("reachability_id", "")))
+                    and re.match(r"^[A-Z]+-\d\d-E\d\d$", str(e.get("reachability_id", ""))) \
+                    and str(e.get("reachability_id"))[:-4] in {str(x)[:-4] for x in _l(res.get("property_ids"))}
                 na = e.get("not_applicable") is True and not _blank(e.get("justification"))
                 ok = ok or bool(reached) or na
         if not ok:
@@ -600,9 +615,9 @@ def _apply(doc, patch):
     return doc
 
 
-def _validate_kind(kind, doc, ref):
+def _validate_kind(kind, doc, ref, allow_example=True):
     if kind == "result":
-        return validate_result(doc, ref)
+        return validate_result(doc, ref, allow_example)
     if kind == "registry":
         return validate_property_registry(doc, ref)
     if kind == "legacy":
@@ -713,7 +728,7 @@ def main():
         except (KeyError, IndexError, TypeError) as exc:
             err(f"{c['id']}: patch does not apply ({exc!r})")
             continue
-        got = {r for r, _ in _validate_kind(kind, doc, ref)}
+        got = {r for r, _ in _validate_kind(kind, doc, ref, c.get("allow_example", True))}
         if c["expect"] not in got:
             err(f"{c['id']}: invalid example accepted or wrong rule (expected {c['expect']}, got {sorted(got)})")
     for r in SCHEMA["rules"]:
