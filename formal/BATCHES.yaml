@@ -208,7 +208,7 @@ batches:
   reads: Livrables B11 à B13.
   runs: Validateur du registre et des batches (graphe, couverture des natures, DEC-09).
   note: PROP-SCHEMA fixe le format machine des résultats avant toute exécution notée.
-  status: partial
+  status: in_progress
 - id: B60a
   title: Corrections de code (D-41, D-45, D-47, D-52)
   tasks:

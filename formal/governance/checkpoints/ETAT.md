@@ -159,7 +159,7 @@ reprises au registre en `fusionne`.
 | B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
 | B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
-| **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **partial** (ouvert le 2026-12-05, repris le 2026-12-14 ; `SPEC-GATE` accepté) | |
+| **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **in_progress** (ouvert le 2026-12-05, repris le 2026-12-14 ; `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` repris le 2026-12-15, même session que B60b sur demande du responsable) | |
 | **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **partial** (ouvert le 2026-12-05, aucun livrable) | |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
