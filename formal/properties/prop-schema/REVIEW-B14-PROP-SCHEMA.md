@@ -9,7 +9,9 @@ method: >-
   du registre (copie) pour le contrôle DEC-09 ; contrôle des blobs d'entrée par git rev-parse contre 33759479 ; lecture
   de schema.yaml, mutation-lot.yaml, PROP-SCHEMA.md et du diff ; vérification des quatre arbitrages du coordinateur.
   Aucun cargo, aucun réseau, aucun outil de preuve.
-verdict: accepté sous corrections listées
+verdict: accepté avec réserves
+verdict_premiere_passe: accepté sous corrections listées
+reviewed_commit_seconde_passe: 07eb72d2
 ---
 
 # REVIEW-B14 : PROP-SCHEMA
@@ -188,3 +190,44 @@ voir P2-3 et P3-4. Utilisabilité par B15+ et lots d'outils : identifiants, symb
 5. P2-5 et P3-3, P3-4 : une phrase dans PROP-SCHEMA.md (§11, §13) sur la couverture d'un cas par règle, la valeur de `contract_variant` hors variante et les limites de DEC-13 (liste de noms, rôle déclaratif).
 
 Le P3-1 et le P3-2 sont facultatifs. Après corrections, une seconde passe suffit (rejeu des validateurs et des mutations de ce document).
+
+## 7. Seconde passe (commits 089007aa et 07eb72d2)
+
+Rejeu : `check_prop_schema.py` donne `rules=51 cases=91 examples=9 mutations=7`, `errors: 0` ; `validate_registry.py` : `errors=0`, DEC-09 112/112 avec la mention « pas une couverture de preuve » ; tous les `check_*.py` passent (dont `check_anchors.py`).
+
+Arbitrage du coordinateur sur P1-2 (héritage contrôlé contre la clause, non contre le contrat, aucun contrat n'ayant d'hypothèse propre) : retenu. Il est cohérent avec SPEC-INTERFACES §7, qui lie l'import à une clause ; il évite d'imposer à un import `IFC-04` linux/ml_kem les fiches H-ETAT03 des autres backends et modes.
+
+### Verdict par correction
+
+| Correction | Verdict | Preuve |
+| --- | --- | --- |
+| 1 (P1-1) portée d'objection | levée | portée absente, `[]`, `"autre"` : constat `O-01` (sondes rejouées) ; `continue` après constat sans conséquence. |
+| 2 (P1-2) héritage contre la clause | levée | `IFC-05.c6` avec `transitive_hypotheses: []` : `I-05 ... omits HYP-05` ; nouvel exemple `result-established-import.yaml` valide. |
+| 3 (P2-1) décharge croisée | levée | échelle `hypothesis_state_rank` ; `HYP-18` relevé côté résultat : `I-09`. |
+| 4 (P2-2, P2-3, P2-4) branches survivantes | levée | les 6 survivantes sont détectées (tableau ci-dessous) ; INV-77 à INV-91 ajoutés. |
+| 5 (P2-5, P3-3, P3-4) documentation | levée | §11 (couverture non exhaustive), §13 (`contract_variant` = `n/a`, liste de noms DEC-13, `RuntimeError` hors dépôt). |
+| P3-1, P3-2 (facultatifs) | levés | P-01 testé ; `reachability_id` rattaché à `property_ids`. |
+
+### Mutations rejouées (même ensemble de 44)
+
+| Mutation | Première passe | Seconde passe |
+| --- | --- | --- |
+| O-01 composantes visées ignorées | survit | détectée |
+| P-01 protocole + établie accepté | survit | détectée |
+| N-03 argument de la clause importée retiré | survit | détectée |
+| H-04 exemple importable | survit | détectée |
+| H-02 gestionnaire d'exception supprimé | survit | détectée (le script plante : code non nul) |
+| `custom_description` ignoré | survit | détectée |
+| 38 autres mutations | détectées | détectées (SKIP identique inchangé) |
+
+Résultat : 43 détectées, 0 survivante, 1 sans objet. Sondes de fond P1-1, P1-2 et P2-1 : rejetées. Le fuzz de types incohérents ne plante pas.
+
+### Nouveaux constats
+
+**P3-5.** PROP-SCHEMA.md §13 garde « À arbitrer par le coordinateur » alors que l'arbitrage est rendu, et motive le choix par « presque tous les contrats portent une hypothèse mesure sur cible requise », au lieu de l'argument vérifié (hypothèses de contrat = union de celles des clauses). Reformuler. Le compte « dix `REVIEW-*.md` » du même paragraphe est désormais onze au script (cette revue incluse). Cosmétique, sans effet sur l'acceptation.
+
+Aucun défaut introduit par les corrections : `I-09` ne s'applique qu'aux hypothèses présentes dans un import (pas de faux positif sur les exemples), les constats `O-01` ne masquent plus l'objection suivante, le rattachement de `reachability_id` compare le préfixe d'obligation.
+
+### Verdict final
+
+**accepté avec réserves** (réserve : P3-5, reformulation de §13). P0 = 0, P1 = 0, P2 = 0, P3 = 1 (P3-5, nouveau ; P3-1 à P3-4 levés).
