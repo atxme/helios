@@ -1,0 +1,546 @@
+# Cas invalides de PROP-SCHEMA (voir check_prop_schema.py).
+description: 'Cas invalides : chacun applique un correctif à un exemple valide ; le script échoue si le cas passe
+  ou si la règle citée ne se déclenche pas.'
+cases:
+- id: INV-01
+  expect: V-01
+  title: quatrième verdict (« partielle »)
+  base: result-established.yaml
+  patch:
+  - set: verdict
+    value: partielle
+- id: INV-02
+  expect: V-02
+  title: verdict ouvert sans ce qui a été essayé
+  base: result-open.yaml
+  patch:
+  - del: open.tried
+- id: INV-03
+  expect: V-03
+  title: établie sans hypothèses nommées
+  base: result-established.yaml
+  patch:
+  - set: hypotheses
+    value: []
+- id: INV-04
+  expect: V-04
+  title: portée hors des cinq natures
+  base: result-established.yaml
+  patch:
+  - set: scope.kind
+    value: estimation
+- id: INV-05
+  expect: V-05
+  title: établie avec une composante ouverte
+  base: result-established.yaml
+  patch:
+  - set: components.0.verdict
+    value: ouverte
+- id: INV-06
+  expect: V-06
+  title: contredite sans qualification du contre-exemple
+  base: result-contradicted.yaml
+  patch:
+  - del: validity.counterexample.qualification
+- id: INV-07
+  expect: V-07
+  title: établie avec un contre-exemple trouvé
+  base: result-established.yaml
+  patch:
+  - set: validity.counterexample.found
+    value: true
+- id: INV-08
+  expect: N-01
+  title: établie sans non-vacuité
+  base: result-established.yaml
+  patch:
+  - set: validity.nonvacuity
+    value: []
+- id: INV-09
+  expect: N-02
+  title: établie sans mutation de sensibilité
+  base: result-established.yaml
+  patch:
+  - set: validity.sensitivity
+    value: []
+- id: INV-10
+  expect: N-03
+  title: argument de circularité creux (« n/a »)
+  base: result-established.yaml
+  patch:
+  - set: validity.circularity.0.argument
+    value: n/a
+- id: INV-11
+  expect: N-04
+  title: établie avec relecteur « à désigner »
+  base: result-established.yaml
+  patch:
+  - set: reviewer
+    value: à désigner
+- id: INV-12
+  expect: N-05
+  title: import sans mutation rejouée et non signalé
+  base: result-import-ifc04.yaml
+  patch:
+  - set: flags
+    value: []
+- id: INV-13
+  expect: I-01
+  title: import sans le champ configuration
+  base: result-import-ifc04.yaml
+  patch:
+  - del: imports.0.configuration
+- id: INV-14
+  expect: I-02
+  title: import d'une clause inexistante
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c99
+- id: INV-15
+  expect: I-03
+  title: import d'une clause refusée pour circularité
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.r1
+- id: INV-16
+  expect: I-04
+  title: import d'IFC-04 sans variante nommée
+  base: result-import-ifc04.yaml
+  patch:
+  - del: imports.0.contract_variant
+- id: INV-17
+  expect: I-05
+  title: hypothèses transitives non héritées
+  base: result-import-ifc04.yaml
+  patch:
+  - set: hypotheses
+    value:
+    - id: HYP-18
+      state: mesure sur cible requise
+      conditions_result: true
+      discharged_by: null
+- id: INV-18
+  expect: I-06
+  title: hypotheses_status ne couvre pas les hypothèses transitives
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.hypotheses_status
+    value: []
+- id: INV-19
+  expect: I-07
+  title: clause « mesure sur cible requise » importée comme établie
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.verdict
+    value: établie sous hypothèses
+- id: INV-20
+  expect: I-08
+  title: composante établie qui dépend d'un import ouvert
+  base: result-import-ifc04.yaml
+  patch:
+  - set: components.0.verdict
+    value: établie sous hypothèses
+- id: INV-21
+  expect: I-09
+  title: hypothèse déchargée par un import (décharge croisée)
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.discharged_by
+    value:
+      kind: import
+      import_id: IMP-1
+- id: INV-22
+  expect: H-03
+  title: entrée sans empreinte
+  base: result-established.yaml
+  patch:
+  - set: inputs.0.git_blob_or_sha256
+    value: ''
+- id: INV-23
+  expect: H-02
+  title: clé requise omise (producer)
+  base: result-established.yaml
+  patch:
+  - del: producer
+- id: INV-24
+  expect: H-01
+  title: en-tête hérité sans la clé limits
+  base: legacy-header.yaml
+  patch:
+  - del: limits
+  validator: legacy
+- id: INV-25
+  expect: H-04
+  title: champ example non booléen
+  base: result-established.yaml
+  patch:
+  - set: example
+    value: oui
+- id: INV-26
+  expect: I-10
+  title: importing_result différent du résultat
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.importing_result
+    value: EX-RES-99
+- id: INV-27
+  expect: I-11
+  title: variante stricte sans pendant permissif (B13 R-3)
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.permissive_counterpart
+    value: []
+- id: INV-28
+  expect: I-12
+  title: révision du producteur qui n'est pas un SHA
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.producer_revision
+    value: tip
+- id: INV-29
+  expect: T-01
+  title: composante Cible établie sans trace sur cible réelle
+  base: result-import-ifc04.yaml
+  patch:
+  - set: components.1.verdict
+    value: établie sous hypothèses
+- id: INV-30
+  expect: O-01
+  title: objection P1 non résolue et verdict établi
+  base: result-objection-p1.yaml
+  patch:
+  - set: verdict
+    value: établie sous hypothèses
+- id: INV-31
+  expect: O-02
+  title: objection levée par le coordinateur seul
+  base: result-established.yaml
+  patch:
+  - set: objections.0.resolved_by.who
+    value: coordinateur
+- id: INV-32
+  expect: P-01
+  title: livrable EXP sans cible et sans étiquette protocole
+  base: result-protocol.yaml
+  patch:
+  - set: label
+    value: null
+- id: INV-33
+  expect: S-01
+  title: statut opérationnel qui reprend une valeur de verdict
+  base: result-established.yaml
+  patch:
+  - set: status.operational
+    value: établie sous hypothèses
+- id: INV-34
+  expect: S-02
+  title: statut périmé sans motif ni entrée changée
+  base: result-established.yaml
+  patch:
+  - set: status.operational
+    value: périmé
+- id: INV-35
+  expect: M-01
+  title: mode static_psk sans NV-01, NV-02 ni population vide
+  base: result-established.yaml
+  patch:
+  - set: modes
+    value:
+    - static_psk
+- id: INV-36
+  expect: M-02
+  title: nature Vivacité sans hypothèses d'équité
+  base: result-established.yaml
+  patch:
+  - set: natures
+    value:
+    - Vivacité
+- id: INV-37
+  expect: M-03
+  title: variante implémentation sans écarts D-xx
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+- id: INV-38
+  expect: M-04
+  title: backend hors vocabulaire
+  base: result-established.yaml
+  patch:
+  - set: backend
+    value: macos
+- id: INV-39
+  expect: C-01
+  title: identifiant mal formé
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.id
+    value: FRA02-P1
+- id: INV-40
+  expect: C-02
+  title: fiche sans énoncé formel
+  base: property-FRA-02.yaml
+  patch:
+  - del: properties.0.formal.statement
+- id: INV-41
+  expect: C-03
+  title: implication sans atteignabilité
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.reachability
+    value: []
+- id: INV-42
+  expect: C-04
+  title: symbole d'outil différent de la table
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.tool_symbols.tamarin
+    value: FRA-02-P01
+- id: INV-43
+  expect: C-05
+  title: fiche static_psk sans NV-01 ni NV-02
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.modes
+    value:
+    - static_psk
+- id: INV-44
+  expect: C-06
+  title: correspondance Rust examinée sans révision propre
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.rust.status
+    value: examinée
+- id: INV-45
+  expect: C-07
+  title: menace inexistante
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.threats
+    value:
+    - MEN-99
+- id: INV-46
+  expect: C-08
+  title: identifiant de propriété en double
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.1.id
+    value: FRA-02-P01
+- id: INV-47
+  expect: C-09
+  title: résultat établi sans renvoi à un résultat
+  base: property-FRA-02.yaml
+  patch:
+  - set: properties.0.current_result
+    value:
+      verdict: établie sous hypothèses
+- id: INV-48
+  expect: O-01
+  title: établie avec objection P1 ouverte
+  base: result-established.yaml
+  patch:
+  - set: objections.0.status
+    value: open
+- id: INV-49
+  expect: T-01
+  title: établie avec composante Cible sans trace
+  base: result-established.yaml
+  patch:
+  - set: components.0.nature
+    value: Cible
+- id: INV-50
+  expect: V-05
+  title: 'composants mal formés : le script signale sans planter'
+  base: result-established.yaml
+  patch:
+  - set: components
+    value: x
+- id: INV-51
+  expect: N-03
+  title: argument de circularité qui ne nomme pas son élément
+  base: result-established.yaml
+  patch:
+  - set: validity.circularity.0.argument
+    value: Cet argument est assez long mais ne nomme pas du tout l'élément examiné ici.
+- id: INV-52
+  expect: N-03
+  title: deux arguments de circularité identiques
+  base: result-established.yaml
+  patch:
+  - set: validity.circularity.1.argument
+    value: 'La restriction SingleConsume ne mentionne que la consommation locale et pas l''acceptation : retirée,
+      FRA-02-P02 reste formulable.'
+  - set: validity.circularity.1.subject
+    value: restriction SingleConsume
+- id: INV-53
+  expect: N-03
+  title: argument de circularité rejoué par le producteur lui-même
+  base: result-established.yaml
+  patch:
+  - set: validity.circularity.0.replayed_by
+    value: exemple-producteur
+- id: INV-54
+  expect: N-03
+  title: argument de circularité trop court
+  base: result-established.yaml
+  patch:
+  - set: validity.circularity.0.argument
+    value: restriction SingleConsume ok
+- id: INV-55
+  expect: O-02
+  title: objection levée par un second relecteur qui est son auteur
+  base: result-established.yaml
+  patch:
+  - set: objections.0.resolved_by.who
+    value: exemple-relecteur
+- id: INV-56
+  expect: O-02
+  title: objection levée « par l'auteur » mais par une autre personne
+  base: result-established.yaml
+  patch:
+  - set: objections.0.resolved_by
+    value:
+      role: author
+      who: exemple-second-relecteur
+- id: INV-57
+  expect: I-04
+  title: variante nommée incohérente avec la variante de la clause
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.contract_variant
+    value: IFC-04-permissive
+- id: INV-58
+  expect: I-11
+  title: pendant permissif qui n'est pas une clause permissive
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.permissive_counterpart
+    value:
+    - IFC-04.c3
+- id: INV-59
+  expect: N-01
+  title: non-vacuité sans identifiant d'atteignabilité
+  base: result-established.yaml
+  patch:
+  - set: validity.nonvacuity.0.reachability_id
+    value: x
+- id: INV-60
+  expect: N-01
+  title: non-vacuité dont l'antécédent n'est pas atteint
+  base: result-established.yaml
+  patch:
+  - set: validity.nonvacuity.0.reached
+    value: false
+- id: INV-61
+  expect: N-02
+  title: mutation non détectée sans explication revue
+  base: result-established.yaml
+  patch:
+  - set: validity.sensitivity.0.detected
+    value: false
+- id: INV-62
+  expect: N-02
+  title: attendu de la mutation non écrit avant l'exécution
+  base: result-established.yaml
+  patch:
+  - set: validity.sensitivity.0.expected_before_run
+    value: false
+- id: INV-63
+  expect: N-04
+  title: reproduction faite par le producteur
+  base: result-established.yaml
+  patch:
+  - set: validity.reproduction.by
+    value: exemple-producteur
+- id: INV-64
+  expect: S-02
+  title: statut revu par le producteur lui-même
+  base: result-established.yaml
+  patch:
+  - set: status.reviewed_by
+    value: exemple-producteur
+- id: INV-65
+  expect: I-05
+  title: composante qui n'hérite pas des hypothèses de son import
+  base: result-import-ifc04.yaml
+  patch:
+  - set: components.0.hypotheses
+    value: []
+- id: INV-66
+  expect: I-09
+  title: fiche H-ETAT03 déchargée sans mesure sur cible réelle
+  base: result-import-ifc04.yaml
+  patch:
+  - set: hypotheses.2.discharged_by
+    value:
+      kind: measurement
+      target_trace: exemple/trace.json
+      target_real: false
+- id: INV-67
+  expect: V-06
+  title: contredite sans contre-exemple trouvé
+  base: result-contradicted.yaml
+  patch:
+  - set: validity.counterexample.found
+    value: false
+- id: INV-68
+  expect: V-05
+  title: contredite sans composante contredite
+  base: result-contradicted.yaml
+  patch:
+  - set: components.0.verdict
+    value: ouverte
+- id: INV-69
+  expect: V-01
+  title: quatrième verdict sur une composante
+  base: result-established.yaml
+  patch:
+  - set: components.0.verdict
+    value: partielle
+- id: INV-70
+  expect: P-01
+  title: protocole portant un verdict établi
+  base: result-protocol.yaml
+  patch:
+  - set: verdict
+    value: établie sous hypothèses
+- id: INV-71
+  expect: V-01
+  title: quatrième verdict sur un import
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.verdict
+    value: partielle
+- id: INV-72
+  expect: I-07
+  title: clause « lecture du code » importée établie alors qu'une hypothèse est à mesurer
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c1
+  - set: imports.0.verdict
+    value: établie sous hypothèses
+- id: INV-73
+  expect: I-07
+  title: clause non justifiée importée comme établie (hypothèses sans mesure requise)
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c2
+  - set: imports.0.contract_variant
+    value: IFC-04-permissive
+  - set: imports.0.verdict
+    value: établie sous hypothèses
+  - set: imports.0.hypotheses_status.0.state
+    value: non justifiée
+- id: INV-74
+  expect: T-01
+  title: composante Cible établie avec une trace non exécutée sur cible réelle
+  base: result-import-ifc04.yaml
+  patch:
+  - set: components.1.verdict
+    value: établie sous hypothèses
+  - set: components.1.target_trace.ref
+    value: exemple/trace-simulee.json

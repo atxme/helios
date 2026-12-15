@@ -1,0 +1,131 @@
+# EXEMPLE : fiche FRA-02 du catalogue (l.314-362), mise au format du registre. Aucun verdict réel.
+# Noms et énoncés proposés par le catalogue ; P01 reprend MODEL-SEMANTICS.md l.79 (proposé).
+schema_version: 1
+kind: property_registry
+example: true
+task: PROP-SCHEMA
+batch: B14
+properties:
+- id: FRA-02-P01
+  kind: elementary
+  summary: Au plus une consommation de l'autorisation du challenge par émission honnête (MODEL-SEMANTICS.md l.79, proposé).
+  normative_spec: {document: docs/specification/NEGOCIATION-DE-CLE-V5.md, section: "§6.1 règles 3 à 7", clause: "règle de consommation unique ; §7.1 ; §8.2"}
+  threats: [MEN-09, MEN-08]
+  obligation:
+    id: FRA-02
+    objective: "Un challenge ne permet qu'une acceptation ; l'acceptation reste dans la connexion et la gateway visées."
+    natures: [Unicité, État]
+  hypotheses:
+  - {id: HYP-04, parameters: "émissions honnêtes distinctes entre connexions et redémarrages", conditions_result: true}
+  - {id: HYP-07, parameters: "adversaire actif du scénario", conditions_result: true}
+  modes: [ml_kem]
+  formal:
+    form: implication
+    events: [ChallengeIssued, ChallengeConsumed]
+    scope: "une gateway, au plus deux connexions, une transaction par connexion ; redémarrage compris (bornes à fixer par le lot)"
+    quantifiers: "universel sur connexions, challenges et transactions"
+    statement: "∀ s,c,t,t',i,j. ChallengeConsumed(s,c,t)@i ∧ ChallengeConsumed(s,c,t')@j ⇒ i = j ∧ t = t'"
+    nominal_trace: "Une émission suivie d'une consommation par la transaction de la même connexion."
+  reachability: [FRA-02-E01]
+  tool_symbols: {tamarin: FRA_02_P01, tla: FRA_02_P01, rust: fra_02_p01}
+  current_result: {verdict: ouverte, reason: "Fiche proposée ; aucun modèle exécuté."}
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: "handle_connection porte l'état du challenge ; consume_challenge le retire (crates/aether-key-negotiation/src/server.rs)."
+    tests: [a_challenge_cannot_be_replayed_on_another_connection]
+    gaps: "Distinguer consume_challenge de l'acceptation applicative handler.prepare au raccordement aux événements."
+    validations_remaining: "Révision à fixer par RUST-08."
+- id: FRA-02-P02
+  kind: elementary
+  summary: Unicité d'acceptation pour le couple gateway-challenge.
+  legacy_symbols: [FRA_02_unique_acceptance]
+  normative_spec: {document: docs/specification/NEGOCIATION-DE-CLE-V5.md, section: "§6.1 règles 3 à 7", clause: "§7.1 et §8.2"}
+  threats: [MEN-09, MEN-08]
+  obligation:
+    id: FRA-02
+    objective: "Un challenge ne permet qu'une acceptation."
+    natures: [Unicité, Accord injectif]
+  hypotheses:
+  - {id: HYP-04, parameters: "émissions honnêtes distinctes", conditions_result: true}
+  - {id: HYP-07, parameters: "adversaire actif", conditions_result: true}
+  - {id: HYP-01, parameters: "liaison authentifiée au canal : distincte de la consommation locale", conditions_result: false}
+  - {id: HYP-02, parameters: "liaison au transcript : distincte de la consommation locale", conditions_result: false}
+  modes: [ml_kem]
+  formal:
+    form: implication
+    events: [RequestAccepted]
+    scope: "mêmes bornes que FRA-02-P01"
+    quantifiers: "universel sur gateways, connexions, challenges et transactions"
+    statement: "∀ g,s,s',c,r,r',i,j. Accept(g,s,c,r)@i ∧ Accept(g,s',c,r')@j ⇒ i = j ∧ s = s' ∧ r = r'"
+    nominal_trace: "Une demande valide est acceptée une fois (FRA-02-E01)."
+  reachability: [FRA-02-E01]
+  tool_symbols: {tamarin: FRA_02_P02, tla: FRA_02_P02, rust: fra_02_p02}
+  current_result: {verdict: ouverte, reason: "Noms et énoncés proposés ; aucun modèle exécuté (catalogue l.314-362)."}
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: "consume_challenge puis handler.prepare ; transport.rs a_challenge_cannot_be_replayed_on_another_connection."
+    tests: [a_challenge_cannot_be_replayed_on_another_connection]
+    gaps: "Acceptation applicative et consommation sont deux événements distincts (SPEC-EVENTS LIN-01)."
+    validations_remaining: "Révision à fixer par RUST-08."
+- id: FRA-02-P03
+  kind: elementary
+  summary: Liaison de l'acceptation à la connexion et à la gateway.
+  legacy_symbols: [FRA_02_connection_binding]
+  normative_spec: {document: docs/specification/NEGOCIATION-DE-CLE-V5.md, section: "§6.1 règles 3 à 7", clause: "§7.1 et §8.2"}
+  threats: [MEN-09, MEN-08]
+  obligation:
+    id: FRA-02
+    objective: "L'acceptation reste dans la connexion et la gateway visées."
+    natures: [Accord injectif, État]
+  hypotheses:
+  - {id: HYP-04, parameters: "émissions honnêtes distinctes", conditions_result: true}
+  - {id: HYP-07, parameters: "adversaire actif", conditions_result: true}
+  modes: [ml_kem]
+  formal:
+    form: implication
+    events: [ChallengeIssued, RequestAccepted]
+    scope: "mêmes bornes que FRA-02-P01"
+    quantifiers: "universel sur gateways, connexions, challenges, transactions et instants"
+    statement: "∀ g,s,c,r,i. Accept(g,s,c,r)@i ⇒ ∃ j. Issue(g,s,c)@j ∧ j < i"
+    nominal_trace: "Émission puis acceptation sur la même connexion et la même gateway."
+  reachability: [FRA-02-E01]
+  tool_symbols: {tamarin: FRA_02_P03, tla: FRA_02_P03, rust: fra_02_p03}
+  current_result: {verdict: ouverte, reason: "Noms et énoncés proposés ; la liaison de la requête à la gateway visée relève d'AUT-01."}
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: "À établir."
+    tests: []
+    gaps: "Aucun examiné."
+    validations_remaining: "Toute la correspondance."
+- id: FRA-02-E01
+  kind: reachability
+  summary: "Une demande valide peut être acceptée (non-vacuité de FRA-02-P01 à P03)."
+  normative_spec: {document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, section: "Exemple FRA-02", clause: "« Vérifier qu'une demande valide peut être acceptée »"}
+  threats: [MEN-09]
+  obligation:
+    id: FRA-02
+    objective: "Atteignabilité de l'antécédent des propriétés FRA-02-Pnn."
+    natures: [Atteignabilité]
+  hypotheses:
+  - {id: HYP-04, parameters: "émissions honnêtes distinctes", conditions_result: true}
+  modes: [ml_kem]
+  formal:
+    form: exists-trace
+    events: [ChallengeIssued, ChallengeConsumed, RequestAccepted]
+    scope: "une connexion, une transaction"
+    quantifiers: "existentiel sur une trace"
+    statement: "∃ g,s,c,r,i,j. Issue(g,s,c)@j ∧ Accept(g,s,c,r)@i ∧ j < i"
+    nominal_trace: "Trace nominale elle-même."
+  antecedent_of: [FRA-02-P01, FRA-02-P02, FRA-02-P03]
+  tool_symbols: {tamarin: FRA_02_E01, tla: FRA_02_E01}
+  current_result: {verdict: ouverte, reason: "Aucun modèle exécuté."}
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: "Sans objet : atteignabilité du modèle."
+    tests: []
+    gaps: "n/a"
+    validations_remaining: "n/a"

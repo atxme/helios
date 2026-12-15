@@ -1,0 +1,206 @@
+# Machine schema of the property registry and of results (PROP-SCHEMA, batch B14).
+# Read by check_prop_schema.py. Every rule below is emitted by the validator under
+# the same id; `covered_by` names the invalid case of examples/invalid/invalid-cases.yaml
+# that must trigger it. A rule marked machine: false is a review rule (not checked by script).
+schema_version: 1
+task: PROP-SCHEMA
+batch: B14
+sources:
+  header: formal/governance/tools-pin/RESULT-HEADER.md
+  acceptance: formal/ACCEPTANCE-CRITERIA.md
+  catalogue: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  semantics: formal/specification/reference/spec-semantics/SPEC-SEMANTICS.md
+  interfaces: formal/specification/reference/spec-interfaces/SPEC-INTERFACES.md
+  hypotheses: formal/specification/reference/spec-hypotheses/hypotheses.yaml
+  gate: formal/specification/reference/spec-gate/SPEC-GATE.md
+
+verdicts:  # ACCEPTANCE-CRITERIA.md, "Interprétation des verdicts" ; no fourth value
+- établie sous hypothèses
+- contredite dans le modèle
+- ouverte
+scope_kinds: [symbolique, exploration finie, argument computationnel, test, mesure]
+operational_statuses: [prêt, revu, périmé]   # DEC-15: distinct from the verdict
+object_kinds: [result, property_registry]
+labels: [protocole]
+natures: [Secret, Authentification, Accord, Accord injectif, Unicité, Équivalence, État, Vivacité,
+  Atteignabilité, Persistance, Temps, Fonctions, Composition, Audit, Cible]
+modes: [ml_kem, static_psk]
+backends: [linux, wgnt, n/a]
+hypothesis_states:   # SPEC-HYPOTHESES justification states, H-ETAT03 state, IFC justification states
+- écrite dans le texte
+- relayée d'un audit
+- lecture du code
+- mesure sur cible requise
+- source tierce à lire
+- non justifiée
+- décision d'exploitation
+- non déchargée
+forced_open_justifications:   # B13 R-1: the 81 clauses (42 relayed + 39 unjustified) plus target measurement (SPEC-INTERFACES §7)
+- non justifiée
+- relayée d'un audit
+- mesure sur cible requise
+contracts_requiring_variant: [IFC-02, IFC-04, IFC-06, IFC-11]   # SPEC-INTERFACES §7
+variants_needing_permissive_counterpart: [strict, implementation]
+objection_severities: [P0, P1, P2, P3]
+blocking_severities: [P0, P1]
+objection_resolver_roles: [author, second_reviewer]   # DEC-13: never the coordinator alone
+counterexample_qualifications:
+- divergence du modèle
+- ambiguïté normative
+- écart d'implémentation confirmé
+circularity_kinds: [restriction, fait initial, garantie supposée, abstraction]
+circularity_min_chars: 40
+placeholder_texts: ['', n/a, na, tbd, aucun, none, '-', '...', à compléter, a completer, idem, voir ci-dessus]
+reviewer_placeholder: à désigner
+rust_statuses: [non_examinée, correspondance_proposée, examinée]
+nv_ids: [NV-01, NV-02]   # static_psk preconditions (NV-R2, SG-8)
+id_pattern: '^(ENR|IDE|FIL|AUT|FRA|CLE|ETAT|VIE|OBS)-[0-9]{2}-[PE][0-9]{2}$'   # DEC-02
+sha_pattern: '^[0-9a-f]{7,40}$'
+
+# Header: RESULT-HEADER.md is extended, never broken. The eleven legacy keys keep their meaning.
+legacy_header_keys: [task, batch, repo_sha, inputs, tool, command, bounds, verdict, limits, reviewer, artifacts]
+result_required_keys:   # legacy keys plus the extension
+- schema_version
+- kind
+- example
+- result_id
+- task
+- batch
+- repo_sha
+- inputs
+- tool
+- command
+- bounds
+- verdict
+- limits
+- reviewer
+- artifacts
+- producer
+- label
+- target_real
+- status
+- property_ids
+- natures
+- modes
+- backend
+- model
+- scope
+- gate_readings
+- fairness
+- deviations
+- hypotheses
+- imports
+- components
+- objections
+- validity
+import_card_fields:   # SPEC-INTERFACES §7, one card per imported clause
+- import_id
+- clause
+- contract_variant
+- producer
+- producer_revision
+- verdict
+- transitive_hypotheses
+- backend
+- mode
+- gate_readings
+- event_mapping
+- circularity_test
+- removal_check
+- importing_result
+- tool
+- bounds
+- configuration
+- hypotheses_status
+property_required_keys:
+- id
+- kind
+- normative_spec
+- threats
+- obligation
+- hypotheses
+- formal
+- modes
+- current_result
+- rust
+formal_required_keys: [events, scope, quantifiers, statement, nominal_trace, form]
+tool_symbols:   # SPEC-SEMANTICS naming (DEC-02); '-' becomes '_' ; rust lowercase
+  registre: '{id}'
+  tamarin: '{us}'
+  tla: '{us}'
+  timed: '{us}'
+  rust: '{us_lower}'
+  target: '{id}'
+legacy_symbols:   # SPEC-SEMANTICS l.509, semantics.yaml naming.existing
+  FRA_02_unique_acceptance: FRA-02-P02
+  FRA_02_connection_binding: FRA-02-P03
+
+# DEC-09 (validate_registry.py): nature of an obligation -> task families of the method
+dec09_nature_families:
+  Secret: [TAM]
+  Authentification: [TAM]
+  Accord: [TAM]
+  Accord injectif: [TAM]
+  Unicité: [TAM, TLA]
+  Équivalence: [TAM]
+  État: [TLA]
+  Vivacité: [TLA]
+  Atteignabilité: [TLA]
+  Persistance: [TLA]
+  Temps: [TIM]
+  Fonctions: [RUST]
+  Composition: [CMP]
+  Audit: [RUST]
+  Cible: [EXP]
+
+rules:
+- {id: H-01, machine: true, source: RESULT-HEADER.md, text: "Un en-tête hérité porte les onze clés du bloc provisoire et un verdict parmi les trois valeurs.", covered_by: INV-24}
+- {id: H-02, machine: true, source: RESULT-HEADER.md ; DEC-05, text: "Un résultat porte schema_version 1, kind result et toutes les clés requises (aucune omise).", covered_by: INV-23}
+- {id: H-03, machine: true, source: ACCEPTANCE-CRITERIA.md (lot livrable), text: "Les entrées (inputs) portent chacune une empreinte ; les artefacts un sha256.", covered_by: INV-22}
+- {id: H-04, machine: true, source: PROP-SCHEMA, text: "Un exemple est marqué example: true ; un import réel (IND-01) refuse les exemples.", covered_by: INV-25}
+- {id: V-01, machine: true, source: ACCEPTANCE-CRITERIA.md, text: "Le verdict est l'une des trois valeurs ; pas de quatrième.", covered_by: INV-01}
+- {id: V-02, machine: true, source: ACCEPTANCE-CRITERIA.md (lot ouvert), text: "Un verdict ouvert porte ce qui a été essayé, le motif et la reprise.", covered_by: INV-02}
+- {id: V-03, machine: true, source: ACCEPTANCE-CRITERIA.md (résultat conditionnel), text: "Un résultat établie nomme ses hypothèses avec leur état de justification, ou justifie leur absence.", covered_by: INV-03}
+- {id: V-04, machine: true, source: ACCEPTANCE-CRITERIA.md (Portée), text: "Portée déclarée parmi cinq natures, bornes, états exclus et cause d'interruption.", covered_by: INV-04}
+- {id: V-05, machine: true, source: ACCEPTANCE-CRITERIA.md (obligation agrégée), text: "Établie exige toutes les composantes établies ; contredite exige une composante contredite.", covered_by: INV-05}
+- {id: V-06, machine: true, source: ACCEPTANCE-CRITERIA.md (Contre-exemples), text: "Contredite rattache la trace, les événements, les hypothèses, les clauses et une qualification.", covered_by: INV-06}
+- {id: V-07, machine: true, source: ACCEPTANCE-CRITERIA.md (Contre-exemples), text: "Établie déclare qu'aucun contre-exemple n'a été trouvé dans la portée.", covered_by: INV-07}
+- {id: N-01, machine: true, source: ACCEPTANCE-CRITERIA.md (Non-vacuité) ; NV-R1, text: "Établie consigne une atteinte de l'antécédent par mode déclaré (ou une inapplicabilité justifiée).", covered_by: INV-08}
+- {id: N-02, machine: true, source: ACCEPTANCE-CRITERIA.md (Sensibilité) ; NV-R3, text: "Établie consigne au moins une mutation avec attendu écrit avant l'exécution, observé, détection ; sans détection, explication revue.", covered_by: INV-09}
+- {id: N-03, machine: true, source: ACCEPTANCE-CRITERIA.md (Circularité) ; B12 N-4, text: "Établie consigne un argument de circularité par élément examiné : non vide, non creux, nommant l'élément, distinct des autres, rejoué par un tiers.", covered_by: INV-10}
+- {id: N-04, machine: true, source: ACCEPTANCE-CRITERIA.md (Revue), text: "Établie : relecteur désigné et distinct du producteur ; reproduction par un tiers.", covered_by: INV-11}
+- {id: N-05, machine: true, source: NV-R3, text: "Un import dont la clause n'a pas de mutation rejouée est signalé dans flags.", covered_by: INV-12}
+- {id: I-01, machine: true, source: SPEC-INTERFACES §7, text: "Chaque import remplit les dix-huit champs de la fiche.", covered_by: INV-13}
+- {id: I-02, machine: true, source: SPEC-INTERFACES §7, text: "La clause importée existe dans interfaces.yaml.", covered_by: INV-14}
+- {id: I-03, machine: true, source: SPEC-INTERFACES §8, text: "Une clause refusée pour circularité n'est pas importable.", covered_by: INV-15}
+- {id: I-04, machine: true, source: SPEC-INTERFACES §7 ; DEC-11 ; DEC-12, text: "Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause.", covered_by: INV-16}
+- {id: I-05, machine: true, source: SPEC-INTERFACES §7 ; DEC-12, text: "Le résultat hérite des hypothèses transitives de chacun de ses imports.", covered_by: INV-17}
+- {id: I-06, machine: true, source: SPEC-INTERFACES §7, text: "hypotheses_status couvre chaque hypothèse transitive de l'import.", covered_by: INV-18}
+- {id: I-07, machine: true, source: SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11, text: "Une clause non justifiée, relayée ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte.", covered_by: INV-19}
+- {id: I-08, machine: true, source: DEC-11, text: "Une composante qui dépend d'un import ouvert n'est pas établie.", covered_by: INV-20}
+- {id: I-09, machine: true, source: SPEC-INTERFACES §7 ; DEC-12, text: "Aucune hypothèse n'est déchargée par un import ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée.", covered_by: INV-21}
+- {id: I-10, machine: true, source: SPEC-INTERFACES §7, text: "importing_result de chaque fiche est l'identifiant du résultat.", covered_by: INV-26}
+- {id: I-11, machine: true, source: B13 R-3 ; DEC-12, text: "Sous une variante stricte ou d'implémentation, le pendant permissif est non vide et existe.", covered_by: INV-27}
+- {id: I-12, machine: true, source: SPEC-INTERFACES §7, text: "Un producteur « aucun » ou une révision non SHA ne s'importe pas comme établie.", covered_by: INV-28}
+- {id: T-01, machine: true, source: ACCEPTANCE-CRITERIA.md (Cible) ; TASK-REGISTRY defaults.target, text: "Une composante Cible sans trace exécutée sur cible réelle est ouverte.", covered_by: INV-29}
+- {id: O-01, machine: true, source: DEC-13, text: "Une objection P0 ou P1 non résolue interdit établie sur son périmètre.", covered_by: INV-30}
+- {id: O-02, machine: true, source: DEC-13, text: "Une objection est levée par son auteur ou par un second relecteur indépendant, jamais par le coordinateur seul.", covered_by: INV-31}
+- {id: P-01, machine: true, source: ARBITRAGE-B01 N11, text: "Un livrable EXP sans cible réelle porte l'étiquette protocole et aucun verdict établie.", covered_by: INV-32}
+- {id: S-01, machine: true, source: DEC-15, text: "Le statut opérationnel (prêt, revu, périmé) est distinct du verdict et ne reprend aucune de ses valeurs.", covered_by: INV-33}
+- {id: S-02, machine: true, source: DEC-15 ; IND-01, text: "Revu exige un relecteur distinct du producteur ; périmé exige le motif et l'entrée changée.", covered_by: INV-34}
+- {id: M-01, machine: true, source: NV-R2 ; SG-8 ; DEC-17, text: "Un résultat static_psk cite NV-01 et NV-02, dit que la population peut être vide et, sans atteinte, n'est pas établie.", covered_by: INV-35}
+- {id: M-02, machine: true, source: SPEC-SEMANTICS SR-06, text: "Une nature Vivacité nomme ses hypothèses d'équité.", covered_by: INV-36}
+- {id: M-03, machine: true, source: SPEC-SEMANTICS SR-07 ; DEC-16, text: "Un résultat sous la variante implémentation cite les écarts D-xx.", covered_by: INV-37}
+- {id: M-04, machine: true, source: SPEC-SEMANTICS SR-05, text: "Modes et backends appartiennent aux vocabulaires du référentiel.", covered_by: INV-38}
+- {id: C-01, machine: true, source: DEC-02, text: "Identifiant <obligation>-Pnn ou -Enn, obligation du catalogue.", covered_by: INV-39}
+- {id: C-02, machine: true, source: catalogue l.314-362, text: "La fiche porte tous les champs du catalogue.", covered_by: INV-40}
+- {id: C-03, machine: true, source: SPEC-SEMANTICS NV-R1, text: "Une propriété en forme d'implication cite une atteignabilité -Enn du même registre et de la même obligation.", covered_by: INV-41}
+- {id: C-04, machine: true, source: SPEC-SEMANTICS naming, text: "Les symboles d'outil et les symboles hérités sont ceux de la table de correspondance.", covered_by: INV-42}
+- {id: C-05, machine: true, source: NV-R2 ; SG-8, text: "Une fiche static_psk cite NV-01, NV-02 et la population possiblement vide.", covered_by: INV-43}
+- {id: C-06, machine: true, source: ACCEPTANCE-CRITERIA.md l.14-15, text: "La correspondance Rust porte sa propre révision quand elle est examinée.", covered_by: INV-44}
+- {id: C-07, machine: true, source: catalogue l.314-362, text: "Menaces, hypothèses, événements et natures existent au référentiel ; les natures sont celles du catalogue pour l'obligation.", covered_by: INV-45}
+- {id: C-08, machine: true, source: DEC-02, text: "Les identifiants d'un registre sont uniques.", covered_by: INV-46}
+- {id: C-09, machine: true, source: ACCEPTANCE-CRITERIA.md, text: "Le résultat résumé d'une fiche est l'un des trois verdicts ; établie renvoie à un résultat.", covered_by: INV-47}
+- {id: L-01, machine: false, source: B12 R-5 ; B13 R-5, text: "Une circularité reformulée ou un test creux n'est pas détecté par script : relève de la revue."}
+- {id: L-02, machine: false, source: ACCEPTANCE-CRITERIA.md (Fidélité normative), text: "Un changement de quantificateur, de population, d'observable ou de condition est une révision de propriété approuvée par le relecteur du lot (DEC-13, SG-7)."}
+- {id: L-03, machine: false, source: IND-02, text: "La propagation automatique de l'état périmé relève d'IND-02 ; ce schéma fournit seulement les empreintes d'entrée."}

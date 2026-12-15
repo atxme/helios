@@ -1,0 +1,16 @@
+# EXEMPLE : en-tête provisoire de RESULT-HEADER.md (B02 à B13), toujours valide (règle de migration MIG-1).
+task: TOOLS-PIN
+batch: B02
+repo_sha: 37594792c700330263dfc2bb2161bcb481e9745
+inputs:
+- path: formal/ACCEPTANCE-CRITERIA.md
+  git_blob_or_sha256: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf
+tool:
+  name: tamarin-prover
+  version: 1.12.0
+command: tamarin-prover --version
+bounds: n/a
+verdict: ouverte
+limits: Exemple d'en-tête provisoire B02 à B13, inchangé.
+reviewer: à désigner
+artifacts: []
