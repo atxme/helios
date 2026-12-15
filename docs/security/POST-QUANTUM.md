@@ -68,7 +68,7 @@ compteur obligatoire et un digest PCR optionnel. Les formats `helios-tpm-reseal-
 
 ## Backends et contrôles Ed25519 stricts
 
-- ML-DSA-65 : `fips204` 0.4.6 épinglé ; signature seulement dans l’outil
+- ML-DSA-65 : `fips204` 0.5.1 épinglé ; signature seulement dans l’outil
   éditeur, vérification dans la gateway ;
 - Ed25519 : `aws-lc-rs` ;
 - contrôles stricts : décompression, rejet des points de petit ordre et scalaire

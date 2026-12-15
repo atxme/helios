@@ -348,6 +348,7 @@ mod tests {
 
     #[test]
     fn a_hash_ml_dsa_signature_is_refused_by_the_pure_verifier() {
+        use aws_lc_rs::digest::{digest, SHA256};
         use fips204::traits::{SerDes as _, Signer as _};
 
         let (private, public) = generate_keypair().expect("keys");
@@ -356,8 +357,9 @@ mod tests {
             <[u8; PRIVATE_KEY_LEN]>::try_from(private.as_slice()).expect("length"),
         )
         .expect("private key");
+        let prehash = digest(&SHA256, &message);
         let signature = key
-            .try_hash_sign(&message, DOMAIN, &fips204::Ph::SHA256)
+            .try_hash_sign(prehash.as_ref(), DOMAIN, &fips204::pre_hash::SHA2_256)
             .expect("prehashed signature");
         assert_eq!(
             verify(&public, context(DOMAIN), &message, &signature).err(),
