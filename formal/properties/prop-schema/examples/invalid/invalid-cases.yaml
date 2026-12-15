@@ -544,3 +544,25 @@ cases:
     value: établie sous hypothèses
   - set: components.1.target_trace.ref
     value: exemple/trace-simulee.json
+- id: INV-75
+  expect: I-07
+  title: clause « source tierce à lire » importée comme établie (DEC-16)
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c17
+  - set: imports.0.contract_variant
+    value: IFC-04-permissive
+  - set: imports.0.verdict
+    value: établie sous hypothèses
+  - set: imports.0.hypotheses_status.0.state
+    value: non justifiée
+- id: INV-76
+  expect: I-13
+  title: clause « lecture du code » absente des hypothèses résiduelles
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c1
+  - set: imports.0.contract_variant
+    value: IFC-04-permissive

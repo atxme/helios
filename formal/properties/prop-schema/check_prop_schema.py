@@ -196,6 +196,8 @@ def _check_import(f, res, imp, ref):
         (_d(imp).get("producer") in ("aucun", None))
     if forced and verdict != OPEN:
         _add(f, "I-07", f"import {iid}: clause {clause} (unjustified, relayed, to be measured or without producer) must be imported 'ouverte'")
+    if c is not None and c["justification"] == "lecture du code" and clause not in _l(res.get("residual_assumptions")):
+        _add(f, "I-13", f"import {iid}: clause {clause} (lecture du code) must be listed in residual_assumptions")
     rev = imp.get("producer_revision")
     if imp.get("producer") == "aucun":
         if verdict != OPEN:

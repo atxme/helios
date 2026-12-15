@@ -52,7 +52,7 @@ verdict : tous les exemples portent `example: true`.
 | [schema.yaml](schema.yaml) | Vocabulaires, champs requis, table des symboles d'outil, familles `DEC-09`, catalogue des règles. |
 | [mutation-lot.yaml](mutation-lot.yaml) | Table mutation vers lot (§9). |
 | [check_prop_schema.py](check_prop_schema.py) | Validateur et API réutilisable par `IND-01` (§11). |
-| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [74 cas invalides](examples/invalid/invalid-cases.yaml). |
+| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [76 cas invalides](examples/invalid/invalid-cases.yaml). |
 
 ## 2. En-tête étendu et migration
 
@@ -95,7 +95,9 @@ Les natures d'une fiche sont un sous-ensemble de celles du catalogue pour l'obli
 Symboles hérités (liste fermée) : `FRA_02_unique_acceptance` pour `FRA-02-P02`, `FRA_02_connection_binding` pour `FRA-02-P03`.
 `FRA-02-P01` reprend `MODEL-SEMANTICS.md` l. 79 (au plus une consommation par émission), proposé. La consigne de ce lot
 citait `P01` et `P02` pour les deux énoncés du catalogue ; le dépôt (`SPEC-SEMANTICS` l. 509, `MODEL-SEMANTICS` l. 79-83)
-les numérote `P02` et `P03` : la fiche d'exemple suit le dépôt et ajoute `P01`, `E01` (point soumis au coordinateur).
+les numérote `P02` et `P03` : le dépôt fait foi (arbitrage du coordinateur). Les deux énoncés nommés du catalogue sont
+`FRA_02_unique_acceptance` pour `FRA-02-P02` et `FRA_02_connection_binding` pour `FRA-02-P03` (`SPEC-SEMANTICS.md` l. 509,
+`MODEL-SEMANTICS.md` l. 79-83) ; la fiche d'exemple ajoute `P01` et `E01`.
 
 ## 5. Résultat : verdict, portée, statut
 
@@ -122,8 +124,10 @@ Chaque import remplit la fiche de `SPEC-INTERFACES.md` §7 (18 champs, `I-01`) ;
 - héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import (`I-05`, `I-06`) ;
 - les 81 clauses « non justifiée » (39) ou « relayée d'un audit » (42) de B13 (réserve R-1), les clauses « mesure sur cible
   requise » et toute hypothèse « mesure sur cible requise » s'importent avec le verdict `ouverte` ; une composante qui en
-  dépend n'est pas établie (`I-07`, `I-08`). Les huit clauses « source tierce à lire » ne sont pas forcées ouvertes : décision
-  laissée au coordinateur ;
+  dépend n'est pas établie (`I-07`, `I-08`). Les huit clauses « source tierce à lire » sont traitées comme « non justifiée » : import
+  forcé ouvert tant que la source n'est pas lue et que la justification n'a pas changé (`DEC-16`, lecture la plus défavorable au
+  protocole ; `SPEC-INTERFACES.md` l. 103). Une clause « lecture du code » reste importable mais figure parmi les hypothèses
+  résiduelles du résultat (`residual_assumptions`, `I-13`) ;
 - aucune décharge croisée : une hypothèse n'est déchargée que par une mesure sur cible tracée (`I-09`) ;
 - sous variante stricte ou d'implémentation, le pendant permissif est non vide et existe (`I-11`, réserve R-3) ;
 - sous la variante d'implémentation, les écarts `D-xx` sont cités (`M-03`).
@@ -212,12 +216,13 @@ si une règle machine n'a aucun cas, si la table mutation vers lot s'écarte du 
 | `I-04` | Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause. | SPEC-INTERFACES §7 ; DEC-11 ; DEC-12 | script |
 | `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-06` | hypotheses_status couvre chaque hypothèse transitive de l'import. | SPEC-INTERFACES §7 | script |
-| `I-07` | Une clause non justifiée, relayée ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte. | SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11 | script |
+| `I-07` | Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte (DEC-16). | SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11 | script |
 | `I-08` | Une composante qui dépend d'un import ouvert n'est pas établie. | DEC-11 | script |
 | `I-09` | Aucune hypothèse n'est déchargée par un import ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-10` | importing_result de chaque fiche est l'identifiant du résultat. | SPEC-INTERFACES §7 | script |
 | `I-11` | Sous une variante stricte ou d'implémentation, le pendant permissif est non vide et existe. | B13 R-3 ; DEC-12 | script |
 | `I-12` | Un producteur « aucun » ou une révision non SHA ne s'importe pas comme établie. | SPEC-INTERFACES §7 | script |
+| `I-13` | Une clause justifiée par lecture du code reste importable mais figure parmi les hypothèses résiduelles du résultat (residual_assumptions). | SPEC-INTERFACES l.103 (« lecture du code ») | script |
 | `T-01` | Une composante Cible sans trace exécutée sur cible réelle est ouverte. | ACCEPTANCE-CRITERIA.md (Cible) ; TASK-REGISTRY defaults.target | script |
 | `O-01` | Une objection P0 ou P1 non résolue interdit établie sur son périmètre. | DEC-13 | script |
 | `O-02` | Une objection est levée par son auteur ou par un second relecteur indépendant, jamais par le coordinateur seul. | DEC-13 | script |
@@ -243,6 +248,8 @@ si une règle machine n'a aucun cas, si la table mutation vers lot s'écarte du 
 
 ## 13. Limites
 
+- En-têtes existants non conformes : cinq en-têtes de livrables ne sont pas du YAML valide et dix `REVIEW-*.md` portent un
+  autre vocabulaire de verdict ; non modifiés ici, à traiter par l'import d'`IND-01`. Fichiers listés au rapport de tâche.
 - Aucun résultat réel : les exemples sont fictifs (`example: true`) ; SG-5 reste en vigueur jusqu'à l'acceptation.
 - Le script ne vérifie ni qu'un témoin de trace existe, ni qu'un modèle tourne, ni la fidélité d'un énoncé (`L-02`, `SG-7`).
 - Les empreintes des `inputs` sont recopiées, non recalculées par le script (`IND-01`/`IND-02`).

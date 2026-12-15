@@ -35,9 +35,10 @@ hypothesis_states:   # SPEC-HYPOTHESES justification states, H-ETAT03 state, IFC
 - non justifiée
 - décision d'exploitation
 - non déchargée
-forced_open_justifications:   # B13 R-1: the 81 clauses (42 relayed + 39 unjustified) plus target measurement (SPEC-INTERFACES §7)
+forced_open_justifications:   # B13 R-1: 81 clauses (42 relayed + 39 unjustified), 8 third-party-source clauses (DEC-16, SPEC-INTERFACES l.103), target measurement (§7)
 - non justifiée
 - relayée d'un audit
+- source tierce à lire
 - mesure sur cible requise
 contracts_requiring_variant: [IFC-02, IFC-04, IFC-06, IFC-11]   # SPEC-INTERFACES §7
 variants_needing_permissive_counterpart: [strict, implementation]
@@ -176,12 +177,13 @@ rules:
 - {id: I-04, machine: true, source: SPEC-INTERFACES §7 ; DEC-11 ; DEC-12, text: "Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause.", covered_by: INV-16}
 - {id: I-05, machine: true, source: SPEC-INTERFACES §7 ; DEC-12, text: "Le résultat hérite des hypothèses transitives de chacun de ses imports.", covered_by: INV-17}
 - {id: I-06, machine: true, source: SPEC-INTERFACES §7, text: "hypotheses_status couvre chaque hypothèse transitive de l'import.", covered_by: INV-18}
-- {id: I-07, machine: true, source: SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11, text: "Une clause non justifiée, relayée ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte.", covered_by: INV-19}
+- {id: I-07, machine: true, source: SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11, text: "Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte (DEC-16).", covered_by: INV-19}
 - {id: I-08, machine: true, source: DEC-11, text: "Une composante qui dépend d'un import ouvert n'est pas établie.", covered_by: INV-20}
 - {id: I-09, machine: true, source: SPEC-INTERFACES §7 ; DEC-12, text: "Aucune hypothèse n'est déchargée par un import ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée.", covered_by: INV-21}
 - {id: I-10, machine: true, source: SPEC-INTERFACES §7, text: "importing_result de chaque fiche est l'identifiant du résultat.", covered_by: INV-26}
 - {id: I-11, machine: true, source: B13 R-3 ; DEC-12, text: "Sous une variante stricte ou d'implémentation, le pendant permissif est non vide et existe.", covered_by: INV-27}
 - {id: I-12, machine: true, source: SPEC-INTERFACES §7, text: "Un producteur « aucun » ou une révision non SHA ne s'importe pas comme établie.", covered_by: INV-28}
+- {id: I-13, machine: true, source: SPEC-INTERFACES l.103 (« lecture du code »), text: "Une clause justifiée par lecture du code reste importable mais figure parmi les hypothèses résiduelles du résultat (residual_assumptions).", covered_by: INV-76}
 - {id: T-01, machine: true, source: ACCEPTANCE-CRITERIA.md (Cible) ; TASK-REGISTRY defaults.target, text: "Une composante Cible sans trace exécutée sur cible réelle est ouverte.", covered_by: INV-29}
 - {id: O-01, machine: true, source: DEC-13, text: "Une objection P0 ou P1 non résolue interdit établie sur son périmètre.", covered_by: INV-30}
 - {id: O-02, machine: true, source: DEC-13, text: "Une objection est levée par son auteur ou par un second relecteur indépendant, jamais par le coordinateur seul.", covered_by: INV-31}

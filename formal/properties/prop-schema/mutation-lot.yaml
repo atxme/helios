@@ -60,7 +60,7 @@ mutations:
   lots:
   - {id: TLA-04, why: "obligations ETAT-03, ETAT-04, ETAT-06 ; « transitions de la confirmation au point de non-retour »"}
   - {id: TLA-03, why: "obligations ETAT-02, ETAT-03 ; « effets et retours backend séparés »"}
-  - {id: CMP-05, why: "obligations ETAT-03 ; « preuve de handshake d'ETAT-03 » (argument, mutation sur le modèle d'état qu'il relie)"}
+  - {id: CMP-05, why: "obligations ETAT-03 ; « preuve de handshake d'ETAT-03 » (argument, mutation sur le modèle d'état qu'il relie) ; rattaché par son obligation ETAT-03, pas parce qu'il livre une mutation"}
   expected_negative: >-
     ETAT-03 est contredite : un commit signé sans confirmation valide ni observation d'un handshake du pair
     avec le candidat de la transaction courante. Sous IFC-04-permissive le contre-exemple se rapporte
