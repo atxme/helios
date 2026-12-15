@@ -52,7 +52,7 @@ verdict : tous les exemples portent `example: true`.
 | [schema.yaml](schema.yaml) | Vocabulaires, champs requis, table des symboles d'outil, familles `DEC-09`, catalogue des règles. |
 | [mutation-lot.yaml](mutation-lot.yaml) | Table mutation vers lot (§9). |
 | [check_prop_schema.py](check_prop_schema.py) | Validateur et API réutilisable par `IND-01` (§11). |
-| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [91 cas invalides](examples/invalid/invalid-cases.yaml). |
+| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [102 cas invalides](examples/invalid/invalid-cases.yaml). |
 
 ## 2. En-tête étendu et migration
 
@@ -114,6 +114,15 @@ les numérote `P02` et `P03` : le dépôt fait foi (arbitrage du coordinateur). 
   de tâche du registre. `revu` exige un relecteur distinct du producteur ; `périmé` exige le motif et les entrées changées
   (`S-02`). Les `inputs` portent leur empreinte : `stale_inputs(result, current)` détecte une entrée modifiée. La propagation
   automatique aux résultats dépendants relève d'`IND-02` et n'est pas faite ici.
+- **Revue consignée** (`S-03`, amendement de la ronde 1 d'`IND-01`) : un résultat `revu` porte `status.review` = `{ref, verdict, reviewer,
+  reviewed_commit}`. `ref` : chemin relatif à la racine du dépôt, sans `..`, d'un fichier existant (le document de revue) ; `verdict` : l'un de
+  `accepté`, `accepté avec réserves`, `accepté sous corrections listées`, `refusé` (`review_verdicts`, vocabulaire des `REVIEW-*.md`) ;
+  `reviewer` : distinct du producteur et égal à `status.reviewed_by` ; `reviewed_commit` : SHA de la révision relue. Un résultat `prêt` ne porte
+  aucune revue ; un résultat `périmé` peut garder celle qu'il avait. **Lien au contenu relu** : `reviewed_commit` plutôt qu'un `reviewed_sha256`
+  du fichier de résultat, parce qu'une empreinte du fichier ne peut pas figurer dans ce même fichier (circularité) ; le commit relu permet à
+  l'import de comparer le blob du résultat à `reviewed_commit` et à la révision courante (`git rev-parse REV:chemin`) et de déclarer périmée
+  une revue qui ne couvre plus le résultat. Le script de schéma contrôle la forme et l'existence de `ref`, pas le contenu du document ni que
+  `verdict` y figure : l'import (`IND-01`) lit l'en-tête du document et compare. L'indépendance réelle du relecteur n'est pas prouvée (§13).
 
 ## 6. Garanties importées (arbitrage B01 N6, `DEC-11`, `DEC-12`)
 
@@ -234,6 +243,7 @@ démontrer pour une branche nouvelle.
 | `P-01` | Un livrable EXP sans cible réelle porte l'étiquette protocole et aucun verdict établie. | ARBITRAGE-B01 N11 | script |
 | `S-01` | Le statut opérationnel (prêt, revu, périmé) est distinct du verdict et ne reprend aucune de ses valeurs. | DEC-15 | script |
 | `S-02` | Revu exige un relecteur distinct du producteur ; périmé exige le motif et l'entrée changée. | DEC-15 ; IND-01 | script |
+| `S-03` | Revu exige status.review {ref, verdict, reviewer, reviewed_commit} : ref est un chemin relatif d'un fichier existant, verdict du vocabulaire d'acceptation, reviewer distinct du producteur et égal à reviewed_by, reviewed_commit un SHA du dépôt ; prêt ne porte aucune revue. | DEC-13 ; DEC-15 ; IND-01 | script |
 | `M-01` | Un résultat static_psk cite NV-01 et NV-02, dit que la population peut être vide et, sans atteinte, n'est pas établie. | NV-R2 ; SG-8 ; DEC-17 | script |
 | `M-02` | Une nature Vivacité nomme ses hypothèses d'équité. | SPEC-SEMANTICS SR-06 | script |
 | `M-03` | Un résultat sous la variante implémentation cite les écarts D-xx. | SPEC-SEMANTICS SR-07 ; DEC-16 | script |
@@ -261,6 +271,9 @@ démontrer pour une branche nouvelle.
   et `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
 - `DEC-13` : le coordinateur est reconnu par une liste de noms codée en dur et le rôle `second_reviewer` est déclaratif ; le script ne prouve
   pas l'indépendance réelle du second relecteur.
+- `S-03` ne lit pas le document de revue : ni son verdict, ni son auteur, ni le commit qu'il relit. Le relecteur est distinct du producteur par nom
+  déclaré ; l'indépendance réelle n'est pas prouvée. `ref` est résolu contre `PROP_SCHEMA_ROOT` (ou la racine du dépôt) à l'exécution, pas contre
+  une révision Git.
 - `check_prop_schema.py` lève `RuntimeError` hors dépôt sans `PROP_SCHEMA_ROOT` : `IND-01` doit le fixer ou l'importer depuis le dépôt.
 
 - En-têtes existants non conformes : cinq en-têtes de livrables ne sont pas du YAML valide et les `REVIEW-*.md` (onze au commit `9537a99c`) portent un

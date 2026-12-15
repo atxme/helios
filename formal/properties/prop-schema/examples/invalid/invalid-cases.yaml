@@ -687,3 +687,85 @@ cases:
   patch:
   - set: validity.nonvacuity.0.reachability_id
     value: ETAT-03-E01
+- id: INV-92
+  expect: S-03
+  title: statut revu sans revue consignée
+  base: result-established.yaml
+  patch:
+  - del: status.review
+- id: INV-93
+  expect: S-03
+  title: verdict de revue hors du vocabulaire d'acceptation
+  base: result-established.yaml
+  patch:
+  - set: status.review.verdict
+    value: ouverte
+- id: INV-94
+  expect: S-03
+  title: document de revue inexistant
+  base: result-established.yaml
+  patch:
+  - set: status.review.ref
+    value: formal/reviews/REVIEW-INEXISTANT.md
+- id: INV-95
+  expect: S-03
+  title: relecteur de la revue identique au producteur (reviewed_by aligné, seule la distinction au producteur échoue)
+  base: result-established.yaml
+  patch:
+  - set: status.review.reviewer
+    value: exemple-producteur
+  - set: status.reviewed_by
+    value: exemple-producteur
+- id: INV-96
+  expect: S-03
+  title: commit relu qui n'est pas un SHA
+  base: result-established.yaml
+  patch:
+  - set: status.review.reviewed_commit
+    value: HEAD
+- id: INV-97
+  expect: S-03
+  title: résultat prêt qui porte une revue
+  base: result-open.yaml
+  patch:
+  - set: status
+    value:
+      operational: prêt
+      reviewed_by: null
+      stale_reason: null
+      stale_inputs: []
+      review: {ref: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md, verdict: accepté, reviewer: x, reviewed_commit: 37594792c700330263dfc2bb2161bcb481e9745}
+- id: INV-98
+  expect: S-03
+  title: chemin de revue absolu ou sortant du dépôt
+  base: result-established.yaml
+  patch:
+  - set: status.review.ref
+    value: ../../../etc/passwd
+- id: INV-99
+  expect: S-03
+  title: relecteur de la revue différent de reviewed_by
+  base: result-established.yaml
+  patch:
+  - set: status.review.reviewer
+    value: autre-relecteur
+- id: INV-100
+  expect: S-03
+  title: revue sans reviewed_commit
+  base: result-established.yaml
+  patch:
+  - del: status.review.reviewed_commit
+- id: INV-101
+  expect: S-03
+  title: chemin de revue existant mais qui passe par ..
+  base: result-established.yaml
+  patch:
+  - set: status.review.ref
+    value: formal/../formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md
+- id: INV-102
+  expect: S-03
+  title: chemin de revue absolu
+  base: result-established.yaml
+  patch:
+  - set: status.review.ref
+    value: /etc/passwd

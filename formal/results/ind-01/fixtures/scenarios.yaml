@@ -9,6 +9,7 @@ files:
 untracked:
   formal/fixture-inputs/ext-ok.txt: "x1\n"
   formal/fixture-inputs/ext-changed.txt: "y1\n"
+  formal/reviews/REVIEW-UNTRACKED.md: "# Revue non suivie\n"
 changes_after:
   formal/fixture-inputs/a.txt: "a2\n"
   formal/fixture-inputs/ext-changed.txt: "y2\n"
@@ -24,39 +25,35 @@ results:
   inputs: [{path: formal/fixture-inputs/b.txt}, {path: formal/fixture-inputs/ext-ok.txt, fp: sha256}]
   patch:
   - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
-      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté avec réserves}}}
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté avec réserves, reviewer: exemple-relecteur, reviewed_commit: $BASE}}}
   expect: {state: revu, instruite: true}
 - id: R-REVIEWED-OPEN
   base: result-open.yaml
   inputs: [{path: formal/fixture-inputs/b.txt}]
   patch:
   - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
-      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté}}}
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté, reviewer: exemple-relecteur, reviewed_commit: $BASE}}}
   expect: {state: revu, instruite: true}
 - id: R-REVIEW-REFUSED
   base: result-open.yaml
   inputs: [{path: formal/fixture-inputs/b.txt}]
   patch:
   - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
-      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: refusé}}}
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: refusé, reviewer: exemple-relecteur, reviewed_commit: $BASE}}}
   expect: {state: revu, instruite: false}
 - id: R-REVIEWED-P1
   base: result-objection-p1.yaml
   inputs: [{path: formal/fixture-inputs/b.txt}]
   patch:
   - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
-      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté avec réserves}}}
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté avec réserves, reviewer: exemple-relecteur, reviewed_commit: $BASE}}}
   expect: {state: revu, instruite: false}
-- id: R-REVU-NO-EVIDENCE
-  base: result-established.yaml
-  inputs: [{path: formal/fixture-inputs/b.txt}]
-  expect: {state: prêt, instruite: false, anomaly: true}
 - id: R-REVU-REVIEW-MISSING
   base: result-open.yaml
   inputs: [{path: formal/fixture-inputs/b.txt}]
   patch:
   - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
-      review: {ref: formal/reviews/ABSENT.md, verdict: accepté}}}
+      review: {ref: formal/reviews/REVIEW-UNTRACKED.md, verdict: accepté, reviewer: exemple-relecteur, reviewed_commit: $BASE}}}
   expect: {state: prêt, instruite: false, anomaly: true}
 - id: R-STALE-INPUT
   base: result-open.yaml

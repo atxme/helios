@@ -33,6 +33,11 @@ status:
   reviewed_by: exemple-relecteur
   stale_reason: null
   stale_inputs: []
+  review:
+    ref: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md   # exemple : un document de revue existant
+    verdict: accepté avec réserves
+    reviewer: exemple-relecteur
+    reviewed_commit: 37594792c700330263dfc2bb2161bcb481e9745
 property_ids:
 - FRA-02-P01
 natures:

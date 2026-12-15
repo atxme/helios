@@ -221,6 +221,34 @@ def _check_import(f, res, imp, ref):
     return status
 
 
+def _check_review(f, st, producer):
+    """status.review: the recorded review of a 'revu' result (S-03). The content of the review is not read here."""
+    op, rv = st.get("operational"), st.get("review")
+    if op == "prêt" and rv is not None:
+        _add(f, "S-03", "a 'prêt' result carries no review")
+    if op == "revu" and not isinstance(rv, dict):
+        _add(f, "S-03", "status 'revu' needs status.review {ref, verdict, reviewer, reviewed_commit}")
+    if not isinstance(rv, dict):
+        return
+    for k in SCHEMA["review_required_keys"]:
+        if _blank(rv.get(k)):
+            _add(f, "S-03", f"status.review.{k} is required")
+    ref = rv.get("ref")
+    if isinstance(ref, str) and ref.strip():
+        if os.path.isabs(ref) or ".." in ref.replace("\\", "/").split("/"):
+            _add(f, "S-03", "status.review.ref must be a path relative to the repository root, without '..'")
+        elif not os.path.isfile(os.path.join(ROOT, ref)):
+            _add(f, "S-03", f"status.review.ref {ref!r} is not an existing file")
+    if not _blank(rv.get("verdict")) and rv.get("verdict") not in SCHEMA["review_verdicts"]:
+        _add(f, "S-03", f"status.review.verdict {rv.get('verdict')!r} is not one of {SCHEMA['review_verdicts']}")
+    who = rv.get("reviewer")
+    if not _blank(who) and (who == producer or (op == "revu" and who != st.get("reviewed_by"))):
+        _add(f, "S-03", "status.review.reviewer must be distinct from the producer and equal to status.reviewed_by")
+    rc = rv.get("reviewed_commit")
+    if not _blank(rc) and not (isinstance(rc, str) and SHA.match(rc)):
+        _add(f, "S-03", "status.review.reviewed_commit is not a repository SHA")
+
+
 def validate_result(res, ref=None, allow_example=True):
     """Validate one result document; return a list of (rule, message)."""
     f = []
@@ -289,6 +317,7 @@ def _validate_result(f, res, ref, allow_example):
     elif st["operational"] == "périmé":
         if _blank(st.get("stale_reason")) or _blank(st.get("stale_inputs")):
             _add(f, "S-02", "status 'périmé' needs stale_reason and stale_inputs")
+    _check_review(f, st, producer)
     # label
     task = res.get("task") if isinstance(res.get("task"), str) else ""
     if task.startswith("EXP-") and res.get("target_real") is not True:

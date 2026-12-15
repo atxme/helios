@@ -94,6 +94,14 @@ def apply_patch(doc, patch):
     return doc
 
 
+def subst(obj, base):
+    if isinstance(obj, dict):
+        return {k: subst(v, base) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [subst(v, base) for v in obj]
+    return base if obj == "$BASE" else obj
+
+
 def build_repo(tmp, sc):
     root = os.path.join(tmp, "repo")
     os.makedirs(root)
@@ -105,6 +113,7 @@ def build_repo(tmp, sc):
         write(root, rel, text)
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "base")
+    base = git(root, "rev-parse", "HEAD")
     for rel, text in sc["untracked"].items():
         write(root, rel, text)
     for item in sc["results"]:
@@ -122,7 +131,7 @@ def build_repo(tmp, sc):
             else:
                 fp = git(root, "rev-parse", "HEAD:" + p)
             doc["inputs"].append({"path": p, "git_blob_or_sha256": fp})
-        apply_patch(doc, item.get("patch"))
+        apply_patch(doc, subst(item.get("patch"), base))
         write(root, f"formal/results/fixt/result-{item['id']}.yaml", yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
     for rel, text in sc["changes_after"].items():
         write(root, rel, text)

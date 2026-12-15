@@ -20,6 +20,12 @@ verdicts:  # ACCEPTANCE-CRITERIA.md, "Interprétation des verdicts" ; no fourth 
 - ouverte
 scope_kinds: [symbolique, exploration finie, argument computationnel, test, mesure]
 operational_statuses: [prêt, revu, périmé]   # DEC-15: distinct from the verdict
+review_verdicts:   # vocabulary of the REVIEW-*.md headers (acceptance verdicts); status.review.verdict (S-03)
+- accepté
+- accepté avec réserves
+- accepté sous corrections listées
+- refusé
+review_required_keys: [ref, verdict, reviewer, reviewed_commit]   # status.review (S-03)
 object_kinds: [result, property_registry]
 labels: [protocole]
 natures: [Secret, Authentification, Accord, Accord injectif, Unicité, Équivalence, État, Vivacité,
@@ -199,6 +205,7 @@ rules:
 - {id: P-01, machine: true, source: ARBITRAGE-B01 N11, text: "Un livrable EXP sans cible réelle porte l'étiquette protocole et aucun verdict établie.", covered_by: INV-32}
 - {id: S-01, machine: true, source: DEC-15, text: "Le statut opérationnel (prêt, revu, périmé) est distinct du verdict et ne reprend aucune de ses valeurs.", covered_by: INV-33}
 - {id: S-02, machine: true, source: DEC-15 ; IND-01, text: "Revu exige un relecteur distinct du producteur ; périmé exige le motif et l'entrée changée.", covered_by: INV-34}
+- {id: S-03, machine: true, source: DEC-13 ; DEC-15 ; IND-01, text: "Revu exige status.review {ref, verdict, reviewer, reviewed_commit} : ref est un chemin relatif d'un fichier existant, verdict du vocabulaire d'acceptation, reviewer distinct du producteur et égal à reviewed_by, reviewed_commit un SHA du dépôt ; prêt ne porte aucune revue.", covered_by: INV-92}
 - {id: M-01, machine: true, source: NV-R2 ; SG-8 ; DEC-17, text: "Un résultat static_psk cite NV-01 et NV-02, dit que la population peut être vide et, sans atteinte, n'est pas établie.", covered_by: INV-35}
 - {id: M-02, machine: true, source: SPEC-SEMANTICS SR-06, text: "Une nature Vivacité nomme ses hypothèses d'équité.", covered_by: INV-36}
 - {id: M-03, machine: true, source: SPEC-SEMANTICS SR-07 ; DEC-16, text: "Un résultat sous la variante implémentation cite les écarts D-xx.", covered_by: INV-37}
