@@ -36,7 +36,6 @@ TRACKING = "tracking.yaml"
 SUIVI = "SUIVI.md"
 EXCLUDED_DIRS = {"examples", "fixtures", "invalid", "__pycache__"}
 RESULT_ROOTS = ("properties", "models", "implementation", "validation", "results")
-REVIEW_VERDICTS = ("accepté", "refusé", "ouverte")  # prefixes: "accepté avec réserves", "accepté sous corrections listées"
 ABSENT = "absente"
 VERSION = re.compile(r"\d+(?:\.\d+)+")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -83,7 +82,7 @@ def tree_blobs(root, rev):
     for ent in git(root, "ls-tree", "-r", "-z", rev).split(b"\0"):
         if ent:
             meta, path = ent.split(b"\t", 1)
-            blobs[path.decode("utf-8")] = meta.split()[2].decode()
+            blobs[path.decode("utf-8", "replace")] = meta.split()[2].decode()
     return blobs
 
 
@@ -192,38 +191,99 @@ def current_fingerprints(root, blobs, inputs):
     return cur
 
 
-def review_evidence(doc, blobs):
-    """(info, ok): the review consigned in status.review, verified against the revision."""
+def git_text(root, spec):
+    """Content of `spec` (REV:path or a blob) as text, None when Git does not know it."""
+    run = subprocess.run(["git", "-C", root, "cat-file", "blob" if re.match(r"^[0-9a-f]{40}$", spec) else "-p", spec],
+                         capture_output=True, check=False)
+    return run.stdout.decode("utf-8", "replace") if run.returncode == 0 else None
+
+
+def result_content_digest(text):
+    """sha256 of a result document without its `status` block (the review is recorded in `status`, so the
+    file itself cannot be fingerprinted by a value stored in that file)."""
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(doc, dict):
+        return None
+    doc = {k: v for k, v in doc.items() if k != "status"}
+    return hashlib.sha256(yaml.safe_dump(doc, sort_keys=True, allow_unicode=True).encode("utf-8")).hexdigest()
+
+
+def review_header_verdict(text):
+    """(verdict, reviewed_commit) of the YAML header of a review document, normalised, or (None, None)."""
+    m = HEADER.match(text or "")
+    try:
+        h = yaml.safe_load(m[1]) if m else None
+    except yaml.YAMLError:
+        h = None
+    if not isinstance(h, dict) or not isinstance(h.get("verdict"), str):
+        return None, None
+    return re.sub(r"\s*\(.*\)\s*$", "", h["verdict"]).strip(), (str(h["reviewed_commit"]).split()[0] if h.get("reviewed_commit") else None)
+
+
+def review_evidence(root, mod, doc, path, blobs, rev):
+    """(info, ok, stale): the review recorded in status.review, checked against the revision.
+
+    Checked: reviewer distinct from the producer, verdict in the vocabulary, review document present in the revision
+    with a YAML header whose verdict equals the declared one (and whose reviewed_commit, if any, agrees), reviewed
+    commit known to Git, and the result without its `status` block identical at reviewed_commit and at the revision
+    (`stale` otherwise). NOT checked: the content of the review, the independence of the reviewer.
+    """
     st = doc.get("status") if isinstance(doc.get("status"), dict) else {}
     rv = st.get("review") if isinstance(st.get("review"), dict) else None
-    info = {"reviewed_by": st.get("reviewed_by"), "ref": None, "verdict": None, "ref_blob": None, "problem": None}
+    info = {"reviewed_by": st.get("reviewed_by"), "ref": None, "verdict": None, "reviewed_commit": None, "ref_blob": None,
+            "header_verdict": None, "problem": None}
     if rv is None:
         info["problem"] = "aucune revue consignée (status.review absent)"
-        return info, False
-    info["ref"], info["verdict"] = rv.get("ref"), rv.get("verdict")
+        return info, False, False
+    info["ref"], info["verdict"], info["reviewed_commit"] = rv.get("ref"), rv.get("verdict"), rv.get("reviewed_commit")
     info["ref_blob"] = blobs.get(rv.get("ref")) if isinstance(rv.get("ref"), str) else None
     rb = st.get("reviewed_by")
-    if not isinstance(rb, str) or not rb.strip() or rb == doc.get("producer"):
-        info["problem"] = "relecteur absent ou identique au producteur"
+    if not isinstance(rb, str) or not rb.strip() or rb == doc.get("producer") or rv.get("reviewer") != rb:
+        info["problem"] = "relecteur absent, identique au producteur ou différent de reviewed_by"
+    elif rv.get("verdict") not in mod.SCHEMA["review_verdicts"]:
+        info["problem"] = "verdict de revue hors vocabulaire"
     elif info["ref_blob"] is None:
         info["problem"] = "document de revue absent de la révision"
-    elif not (isinstance(rv.get("verdict"), str) and rv["verdict"].startswith(REVIEW_VERDICTS)):
-        info["problem"] = "verdict de revue hors vocabulaire"
-    return info, info["problem"] is None
+    else:
+        header, header_commit = review_header_verdict(git_text(root, info["ref_blob"]))
+        info["header_verdict"] = header
+        rc = str(rv.get("reviewed_commit") or "")
+        if header != rv.get("verdict"):
+            info["problem"] = "le verdict déclaré diffère de l'en-tête du document de revue"
+        elif header_commit and not (len(header_commit) >= 7 and rc.startswith(header_commit) or header_commit.startswith(rc) and len(rc) >= 7):
+            info["problem"] = "le commit relu déclaré diffère de celui de l'en-tête du document de revue"
+    if info["problem"]:
+        return info, False, False
+    run = subprocess.run(["git", "-C", root, "rev-parse", "--verify", "-q", rc + "^{commit}"], capture_output=True, check=False)
+    if run.returncode != 0:
+        info["problem"] = "commit relu inconnu de Git"
+        return info, False, False
+    then = git_text(root, run.stdout.decode().strip() + ":" + path)
+    now = git_text(root, rev + ":" + path)
+    d_then = result_content_digest(then) if then is not None else None
+    d_now = result_content_digest(now) if now is not None else None
+    if d_then is None or d_now is None:
+        info["problem"] = "résultat absent de la révision relue ou de la révision courante : revue non liée au contenu"
+        return info, False, False
+    return info, True, d_then != d_now
 
 
 def _blank(x):
     return x is None or not str(x).strip()
 
 
-def result_record(root, blobs, pins, mod, doc, path):
+def result_record(root, blobs, pins, mod, doc, path, rev):
     d = doc
     inputs = [i for i in (d.get("inputs") or []) if isinstance(i, dict)]
     cur = current_fingerprints(root, blobs, inputs)
     stale_in = sorted(set(mod.stale_inputs(d, cur)))
     stale_tl = stale_tools(d, pins)
     declared = (d.get("status") or {}).get("operational")
-    rev_info, rev_ok = review_evidence(d, blobs)
+    rev_info, rev_ok, stale_rev = review_evidence(root, mod, d, path, blobs, rev) if (declared == "revu" or "review" in (d.get("status") or {})) else (None, False, False)
+    stale_rev = bool(stale_rev and declared == "revu")
     objs = [o for o in (d.get("objections") or []) if isinstance(o, dict)]
     open_pp = sorted(str(o.get("id")) for o in objs if o.get("status") == "open" and o.get("severity") in ("P0", "P1"))
     open_other = sum(1 for o in objs if o.get("status") == "open" and o.get("severity") not in ("P0", "P1"))
@@ -239,8 +299,8 @@ def result_record(root, blobs, pins, mod, doc, path):
         "property_ids": pids, "obligations": sorted({p[:-4] for p in pids if re.match(r"^[A-Z]+-\d\d-[PE]\d\d$", p)}),
         "natures": [n for n in (d.get("natures") or [])], "modes": [m for m in (d.get("modes") or [])],
         "declared_status": declared, "state": None, "state_reasons": [],
-        "stale": {"inputs": stale_in, "tools": stale_tl, "producers": []},
-        "review": rev_info if (declared == "revu" or "review" in (d.get("status") or {})) else None,
+        "stale": {"inputs": stale_in, "tools": stale_tl, "producers": [], "review": stale_rev},
+        "review": rev_info,
         "objections": {"open_p0_p1": open_pp, "open_other": open_other,
                        "resolved": sum(1 for o in objs if o.get("status") == "resolved")},
         "open": {"tried": op.get("tried"), "reason": op.get("reason"), "resume": op.get("resume")} if d["verdict"] == "ouverte" else None,
@@ -254,7 +314,7 @@ def result_record(root, blobs, pins, mod, doc, path):
                             "qualification": ce.get("qualification")} if d["verdict"] == "contredite dans le modèle" and isinstance(ce, dict) else None),
         "flags": [f for f in (d.get("flags") or [])],
     }
-    rec["_direct_stale"] = bool(stale_in or stale_tl or declared == "périmé")
+    rec["_direct_stale"] = bool(stale_in or stale_tl or stale_rev or declared == "périmé")
     rec["_review_ok"] = rev_ok
     return rec
 
@@ -280,6 +340,8 @@ def settle_states(records):
         reasons = [f"entrée modifiée : {p}" for p in st["inputs"]]
         reasons += [f"version d'outil {t['name']} : {t['recorded']} au lieu de {t['pinned']} (TOOLS-PIN)" for t in st["tools"]]
         reasons += [f"producteur périmé : {p}" for p in st["producers"]]
+        if st["review"]:
+            reasons.append("résultat modifié depuis le commit relu (reviewed_commit) : la revue ne le couvre plus")
         if r["declared_status"] == "périmé":
             reasons.append("péremption déclarée par le résultat")
         if reasons:
@@ -363,7 +425,7 @@ def import_all(root, rev="HEAD"):
             errors.append(f"{p}: result_id {doc['result_id']} already used by {seen[doc['result_id']]}")
             continue
         seen[doc["result_id"]] = p
-        records.append(result_record(root, blobs, pins, mod, doc, p))
+        records.append(result_record(root, blobs, pins, mod, doc, p, rev))
     for p in reg_paths:
         try:
             doc = yaml.safe_load(open(os.path.join(root, p), encoding="utf-8"))
@@ -533,7 +595,7 @@ def main(argv=None):
     root = find_root(a.root)
     try:
         tracking, errors = import_all(root, a.rev)
-    except RuntimeError as exc:
+    except (RuntimeError, UnicodeError) as exc:
         print(f"ERROR {exc}")
         return 2
     for e in errors:

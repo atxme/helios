@@ -27,7 +27,8 @@ bounds: n/a (format et import par lecture des fichiers du dépôt ; aucun outil 
 verdict: ouverte
 limits: >-
   Aucun résultat au format PROP-SCHEMA n'existe (SG-5) : l'import n'a été exercé que sur des fixtures et sur les en-têtes hérités.
-  Les états prêt, revu et périmé sont définis ici ; la revue consignée (status.review) est une convention d'IND-01 que PROP-SCHEMA ne valide pas.
+  Les états prêt, revu et périmé sont définis ici ; la revue consignée (status.review) est définie par PROP-SCHEMA (règle S-03) et vérifiée ici par
+  existence, forme, correspondance du verdict avec l'en-tête du document et lien au contenu relu : ni le contenu de la revue ni l'indépendance réelle du relecteur ne sont prouvés.
   Péremption directe seulement, plus un niveau pour les producteurs ; propagation transitive, contrôles de PR et CI : IND-02.
   Relecteur non désigné ; livrable non revu.
 reviewer: à désigner
@@ -93,11 +94,20 @@ L'état opérationnel est distinct du verdict (règle `S-01`) et du statut de t�
 
 | État | Définition | Source |
 | --- | --- | --- |
-| `périmé` | Au moins une cause directe : (1) une entrée `inputs` dont l'empreinte enregistrée diffère de la révision courante (blob Git de `REV:chemin` ; sha256 du fichier pour une empreinte de 64 caractères, hors Git ; fichier absent : `absente`) ; (2) une version d'outil différente de `TOOLS-PIN` ; (3) un import dont le résultat producteur est périmé directement (un niveau) ; (4) péremption déclarée. | `DEC-15`, `S-02`, `stale_inputs()`, §1.2 de `TOOLS-PIN.md` |
-| `revu` | Déclaré `revu`, relecteur distinct du producteur, et une revue consignée et vérifiée : `status.review = {ref, verdict}`, `ref` présent dans la révision, verdict `accepté…`, `refusé` ou `ouverte`. Les objections P0/P1 ouvertes sont rapportées sans changer l'état (`DEC-13`). | `DEC-13`, `DEC-15`, `S-02`, `O-01`, `O-02` |
-| `prêt` | Résultat valide, verdict posé, sans péremption ni revue vérifiée. Un `revu` déclaré sans revue vérifiée devient `prêt` et figure aux anomalies. | `DEC-15` |
+| `périmé` | Au moins une cause directe : (1) une entrée `inputs` dont l'empreinte enregistrée diffère de la révision courante (blob Git de `REV:chemin` ; sha256 du fichier pour une empreinte de 64 caractères, hors Git ; fichier absent : `absente`) ; (2) une version d'outil différente de `TOOLS-PIN` ; (3) un import dont le résultat producteur est périmé directement (un niveau) ; (4) péremption déclarée ; (5) pour un résultat `revu`, un résultat modifié depuis `reviewed_commit` (§ suivant). | `DEC-15`, `S-02`, `stale_inputs()`, §1.2 de `TOOLS-PIN.md` |
+| `revu` | Déclaré `revu` et revue consignée **vérifiée** au sens ci-dessous. Les objections P0/P1 ouvertes sont rapportées sans changer l'état (`DEC-13`). | `DEC-13`, `DEC-15`, `S-02`, `S-03`, `O-01`, `O-02` |
+| `prêt` | Résultat valide, verdict posé, sans péremption ni revue vérifiée. Un `revu` déclaré dont la revue n'est pas vérifiée devient `prêt` et figure aux anomalies ; une revue qui ne couvre plus le résultat le rend `périmé`. | `DEC-15` |
 
 Priorité : `périmé` l'emporte sur `revu` ; la revue reste consignée. Les relecteurs distincts et la levée des objections par un auteur ou un second relecteur indépendant sont contrôlés par `PROP-SCHEMA` (`S-02`, `O-02`), pas par l'import.
+
+### Revue consignée : ce qui est vérifié, ce qui ne l'est pas
+
+`status.review = {ref, verdict, reviewer, reviewed_commit}` est défini par `PROP-SCHEMA` (règle `S-03`, qui contrôle la forme, le vocabulaire `accepté` / `accepté avec réserves` / `accepté sous corrections listées` / `refusé`, l'existence de `ref` et la distinction du relecteur et du producteur). L'import ajoute, sur la révision comparée (Git) :
+
+- le document `ref` existe dans la révision ; son en-tête YAML porte un `verdict` égal à `status.review.verdict` (un suffixe entre parenthèses est ignoré) ; son `reviewed_commit`, s'il en porte un, est compatible avec celui du résultat ;
+- `reviewed_commit` existe dans Git ; le résultat **privé de son bloc `status`** est identique à `reviewed_commit` et à la révision courante (empreinte sha256 du document canonique). Le bloc `status` est exclu parce que l'enregistrement de la revue le modifie : une empreinte du fichier ne peut pas figurer dans ce même fichier. Si le résultat a changé, il est `périmé` (« la revue ne le couvre plus ») et non `revu` ; si l'un des deux états est introuvable, la revue n'est pas liée au contenu et le résultat reste `prêt` avec une anomalie.
+
+**Non vérifié** : le contenu de la revue (ses constats, sa portée, ce qu'elle a effectivement relu), l'identité réelle de son auteur (`reviewer` est un nom déclaré, comparé au producteur et à `reviewed_by`), l'indépendance du relecteur, le fait que le document de revue relise bien ce résultat. Cette vérification n'est pas une preuve d'indépendance (`DEC-13`, §13 de `PROP-SCHEMA`) ; elle élimine seulement une revue absente, d'un autre verdict, d'une autre révision ou antérieure à une modification du résultat.
 
 **Instruit et revu** (compté au suivi) : état `revu`, verdict de revue `accepté…`, aucune objection P0/P1 ouverte et, pour un verdict `ouverte`, une investigation (`open.tried`) et un motif (`open.reason`) non vides. Règle de `MASTER-PLAN.md` (phase 11) : un verdict ouvert n'est compté que s'il contient une investigation et un motif revus. Ce n'est pas le comptage `DEC-09`.
 
@@ -115,15 +125,22 @@ Priorité : `périmé` l'emporte sur `revu` ; la revue reste consignée. Les rel
 
 ## 6. Contrôles
 
-`check_ind01.py` construit hors du dépôt un dépôt Git temporaire (registres copiés, entrées d'essai, résultats dérivés des exemples `PROP-SCHEMA` avec `example: false`) et vérifie : résultat prêt, revu (verdicts établie et ouverte), revue refusée, revue absente, objection P1 ouverte, `revu` sans revue, périmé par blob modifié, par sha256 modifié, par fichier absent, par version d'outil, par déclaration, import dont le producteur est périmé, import dont le producteur est lui-même importateur d'un périmé (non marqué), import frais ; échec sur verdict inconnu, exemple, clé manquante, YAML illisible, doublon ; en-tête hérité lisible, illisible, revue, incomplet, fichier sans en-tête ; déterminisme (deux imports, deux dépôts neufs) ; `--check` ; puis `tracking.yaml` et `SUIVI.md` commités contre une régénération sur le dépôt courant, 51 obligations, absence de chemin personnel.
+`check_ind01.py` construit hors du dépôt un dépôt Git temporaire (registres copiés, entrées d'essai, résultats dérivés des exemples `PROP-SCHEMA` avec `example: false`) et vérifie : résultat prêt, revu (verdicts établie et ouverte), revue refusée, objection P1 ouverte, revue absente de la révision, verdict déclaré différent de l'en-tête, document sans en-tête, commit relu incompatible ou inconnu, résultat modifié après la revue (périmé), revu et entrée périmée (périmé l'emporte), empreinte courte, hypothèse déchargée, producteur déclaré périmé, producteur par tâche (unique et ambigu), fiches de propriété valides et invalides, périmé par blob modifié, par sha256 modifié, par fichier absent, par version d'outil, par déclaration, import dont le producteur est périmé, import dont le producteur est lui-même importateur d'un périmé (non marqué), import frais ; échec sur verdict inconnu, exemple, clé manquante, YAML illisible, doublon ; en-tête hérité lisible, illisible, revue, incomplet, fichier sans en-tête ; déterminisme (deux imports, deux dépôts neufs) ; `--check` ; puis `tracking.yaml` et `SUIVI.md` commités contre une régénération sur le dépôt courant, 51 obligations, absence de chemin personnel.
 
-Mutations (`mutation_harness.py`) : 24 remplacements de texte dans une copie de `import_results.py` hors dépôt ; chacun doit faire échouer `check_ind01.py`. Résultat consigné à la livraison : 24 appliquées, 24 détectées, aucune survivante (une première passe a laissé survivre la mutation « fichier sha256 absent », corrigée par le scénario `R-STALE-SHA256-ABSENT`).
+Mutations (`mutation_harness.py`) : 40 remplacements de texte dans une copie de `import_results.py` hors dépôt ; chacun doit faire échouer `check_ind01.py`. Résultats : voir §8. Les 29 mutations du relecteur (`REVIEW-B14-IND-01.md` §4) ont été rejouées ; deux (S10, S11) restent des mutants équivalents, car `V-02` de `PROP-SCHEMA` refuse déjà un verdict ouvert sans essai ni motif.
 
 ## 7. Dépendance à `TOOLS-PIN` et limites
 
 - Les versions épinglées sont lues dans `TOOLS-PIN.md` (§1.2) à chaque import ; un changement de cette table périme les résultats dont la version diffère. Le format de ce tableau est une dépendance : si `TOOLS-PIN.md` change de structure, le script échoue (`2`) plutôt que de supposer.
-- `PROP-SCHEMA` ne définit pas la revue consignée : `status.review` (`ref`, `verdict`) est une convention d'`IND-01`, non validée par `check_prop_schema.py`. Si le schéma l'intègre, l'import suivra. Besoin signalé, `PROP-SCHEMA` non modifié.
+- La revue consignée est définie par `PROP-SCHEMA` (`S-03`, amendement de la ronde 1) ; voir le paragraphe « ce qui est vérifié, ce qui ne l'est pas » du §4. Le lien au contenu relu repose sur `reviewed_commit` et exclut `status` ; il ne dit rien de la qualité de la revue.
+- Un résultat `revu` doit être suivi par Git à la révision comparée et à `reviewed_commit` ; un résultat non commité n'a pas de revue liée.
 - Les empreintes des entrées sont comparées à la révision `HEAD` (ou `--rev`), pas à l'arbre de travail pour les fichiers suivis : une modification non commitée n'est vue qu'une fois commitée.
 - Hors périmètre, à `IND-02` (B55) : propagation transitive de la péremption, périmètre des résultats lisant une part modifiée (`SG-6`), contrôles de PR, intégration continue, nombre de niveaux au-delà de un.
 - Les empreintes de producteur (`producer_revision`) ne sont pas recomparées ; l'identification du producteur par tâche ou identifiant de résultat est une lecture proposée.
 - Le suivi ne juge ni la fidélité d'un énoncé (`L-02`) ni le fond d'une circularité (`L-01`).
+
+## 8. Résultats des mutations
+
+- `mutation_harness.py` : 40 mutations appliquées, 40 détectées, aucune survivante (dernier rejeu, ronde 1 ; la mutation « revue qui périme un producteur » a d'abord survécu et a motivé `R-IMPORTER-REVIEWSTALE`).
+- Mutations S1 à S29 de `REVIEW-B14-IND-01.md` §4 rejouées sur le code corrigé : 27 détectées ; S10 et S11 survivent (mutants équivalents, `V-02` de `PROP-SCHEMA`). S8 survivait aussi (le schéma refuse déjà un `revu` sans revue) : un test unitaire de `review_evidence` la détecte désormais, comme S6 et S7.
+- Mutations de la règle `S-03` de `check_prop_schema.py` : voir le rapport de tâche.
