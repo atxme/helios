@@ -1,0 +1,122 @@
+# Fixture scenarios of check_ind01.py. The script builds a temporary Git repository outside the working tree,
+# copies the reference registers it needs, writes `files`, derives each result from a valid PROP-SCHEMA example
+# (`base`, with example: false), commits, then applies `changes_after` and commits again. Results are written
+# uncommitted under formal/results/fixt/. `patch` uses dotted paths (digits index lists).
+files:
+  formal/fixture-inputs/a.txt: "a1\n"
+  formal/fixture-inputs/b.txt: "b1\n"
+  formal/reviews/REVIEW-FIX.md: "# Revue de fixture\n"
+untracked:
+  formal/fixture-inputs/ext-ok.txt: "x1\n"
+  formal/fixture-inputs/ext-changed.txt: "y1\n"
+changes_after:
+  formal/fixture-inputs/a.txt: "a2\n"
+  formal/fixture-inputs/ext-changed.txt: "y2\n"
+results:
+- id: R-READY
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: status, value: {operational: prêt, reviewed_by: null, stale_reason: null, stale_inputs: []}}
+  expect: {state: prêt, instruite: false}
+- id: R-REVIEWED
+  base: result-established.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}, {path: formal/fixture-inputs/ext-ok.txt, fp: sha256}]
+  patch:
+  - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté avec réserves}}}
+  expect: {state: revu, instruite: true}
+- id: R-REVIEWED-OPEN
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté}}}
+  expect: {state: revu, instruite: true}
+- id: R-REVIEW-REFUSED
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: refusé}}}
+  expect: {state: revu, instruite: false}
+- id: R-REVIEWED-P1
+  base: result-objection-p1.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
+      review: {ref: formal/reviews/REVIEW-FIX.md, verdict: accepté avec réserves}}}
+  expect: {state: revu, instruite: false}
+- id: R-REVU-NO-EVIDENCE
+  base: result-established.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  expect: {state: prêt, instruite: false, anomaly: true}
+- id: R-REVU-REVIEW-MISSING
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: status, value: {operational: revu, reviewed_by: exemple-relecteur, stale_reason: null, stale_inputs: [],
+      review: {ref: formal/reviews/ABSENT.md, verdict: accepté}}}
+  expect: {state: prêt, instruite: false, anomaly: true}
+- id: R-STALE-INPUT
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/a.txt}, {path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: status, value: {operational: prêt, reviewed_by: null, stale_reason: null, stale_inputs: []}}
+  expect: {state: périmé, stale_inputs: [formal/fixture-inputs/a.txt]}
+- id: R-STALE-SHA256
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/ext-changed.txt, fp: sha256}]
+  patch:
+  - {set: status, value: {operational: prêt, reviewed_by: null, stale_reason: null, stale_inputs: []}}
+  expect: {state: périmé, stale_inputs: [formal/fixture-inputs/ext-changed.txt]}
+- id: R-STALE-SHA256-ABSENT
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/ext-gone.txt, fp: "0000000000000000000000000000000000000000000000000000000000000000"}]
+  patch:
+  - {set: status, value: {operational: prêt, reviewed_by: null, stale_reason: null, stale_inputs: []}}
+  expect: {state: périmé, stale_inputs: [formal/fixture-inputs/ext-gone.txt]}
+- id: R-STALE-ABSENT
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/gone.txt, fp: fake}]
+  patch:
+  - {set: status, value: {operational: prêt, reviewed_by: null, stale_reason: null, stale_inputs: []}}
+  expect: {state: périmé, stale_inputs: [formal/fixture-inputs/gone.txt]}
+- id: R-STALE-TOOL
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  tool_version: "1.11.0"
+  patch:
+  - {set: status, value: {operational: prêt, reviewed_by: null, stale_reason: null, stale_inputs: []}}
+  expect: {state: périmé, stale_tools: [tamarin-prover]}
+- id: R-STALE-DECLARED
+  base: result-open.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  expect: {state: périmé}
+- id: R-IMPORTER
+  base: result-import-ifc04.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: imports.0.producer, value: R-STALE-INPUT}
+  - {set: imports.0.importing_result, value: R-IMPORTER}
+  expect: {state: périmé, stale_producers: [R-STALE-INPUT]}
+- id: R-IMPORTER-2
+  base: result-import-ifc04.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: imports.0.producer, value: R-IMPORTER}
+  - {set: imports.0.importing_result, value: R-IMPORTER-2}
+  expect: {state: prêt, stale_producers: []}
+- id: R-IMPORTER-FRESH
+  base: result-import-ifc04.yaml
+  inputs: [{path: formal/fixture-inputs/b.txt}]
+  patch:
+  - {set: imports.0.producer, value: R-READY}
+  - {set: imports.0.importing_result, value: R-IMPORTER-FRESH}
+  expect: {state: prêt, stale_producers: []}
+legacy:
+  legacy-ok.md.fixture: {as: formal/legacy/OK.md, classification: importable}
+  legacy-unreadable.md.fixture: {as: formal/legacy/BAD.md, classification: en-tête illisible}
+  legacy-review.md.fixture: {as: formal/legacy/REVIEW-X.md, classification: revue}
+  legacy-incomplete.md.fixture: {as: formal/legacy/INCOMPLETE.md, classification: en-tête incomplet}
+  legacy-nohead.md.fixture: {as: formal/legacy/NOHEAD.md, classification: ignoré}

@@ -1,0 +1,17 @@
+---
+task: OLD-1
+batch: B05
+repo_sha: 0123456789abcdef0123456789abcdef01234567
+inputs:
+  - path: formal/AGENTS.md
+    git_blob_or_sha256: 0123456789abcdef0123456789abcdef01234567
+tool: {name: python3, version: "3.12.3"}
+command: python3 x.py
+bounds: n/a
+verdict: ouverte
+limits: fixture
+reviewer: à désigner
+artifacts: []
+---
+
+Corps.
