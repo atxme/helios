@@ -15,7 +15,8 @@ use super::fixtures::{
 use crate::framing::{read_frame, write_frame, ServerMessage};
 use crate::{
     certificate_fingerprint_der, client_endpoint, negotiate, request_challenge, serve,
-    server_endpoint, NegotiationHandler, PendingChallenge, PublicError, TransportError,
+    server_endpoint, NegotiationHandler, PendingChallenge, PublicError, TlsIdentity,
+    TransportError,
 };
 
 /// The mTLS boundary must accept a renewed client whose chain ends at the
@@ -375,4 +376,127 @@ async fn a_commit_that_does_not_verify_is_refused_before_the_hang_up() {
     );
     client.close(0u32.into(), b"test complete");
     task.abort();
+}
+
+/// A self-signed server leaf, as the gateway serves one: it is its own root.
+fn self_signed_gateway_leaf() -> TlsIdentity {
+    let mut params = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap();
+    params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    let key = rcgen::KeyPair::generate().unwrap();
+    let certificate = params.self_signed(&key).unwrap();
+    TlsIdentity {
+        certificate_chain: vec![certificate.der().to_vec()],
+        private_key: key.serialize_der(),
+    }
+}
+
+/// Whether a client trusting `roots` authenticates a gateway serving `served`.
+async fn connects_with_roots(served: &TlsIdentity, roots: Vec<Vec<u8>>) -> bool {
+    let pki = test_pki();
+    let server = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        served,
+        std::slice::from_ref(&pki.ca_der),
+    )
+    .unwrap();
+    let server_addr = server.local_addr().unwrap();
+    let handler = Arc::new(Handler::new(&pki));
+    let task = tokio::spawn(serve(
+        server,
+        Arc::clone(&handler) as Arc<dyn NegotiationHandler>,
+    ));
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let client = crate::client_endpoint_on_socket(socket, &pki.client, roots).unwrap();
+    let outcome = request_challenge(&client, server_addr, "localhost", GATEWAY_WG_KEY).await;
+    client.close(0u32.into(), b"test complete");
+    task.abort();
+    outcome.is_ok()
+}
+
+/// The next gateway leaf is trusted next to the active one, and a leaf outside
+/// the list is not: the root list is the whole of the trust.
+#[tokio::test]
+async fn every_listed_gateway_root_can_authenticate_the_server_and_no_other() {
+    let active = self_signed_gateway_leaf();
+    let next = self_signed_gateway_leaf();
+    let roots = vec![
+        active.certificate_chain[0].clone(),
+        next.certificate_chain[0].clone(),
+    ];
+    assert!(connects_with_roots(&active, roots.clone()).await);
+    assert!(connects_with_roots(&next, roots.clone()).await);
+    assert!(
+        !connects_with_roots(&next, vec![active.certificate_chain[0].clone()]).await,
+        "a leaf outside the roots is refused"
+    );
+}
+
+/// A client with no root cannot authenticate anything: refused at build time.
+#[tokio::test]
+async fn a_client_endpoint_without_any_gateway_root_is_refused() {
+    let pki = test_pki();
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let outcome = crate::client_endpoint_on_socket(socket, &pki.client, Vec::new());
+    assert!(matches!(outcome, Err(TransportError::InvalidCertificate)));
+}
+
+/// The leaf a pending challenge reports is the one its own connection was
+/// authenticated with, not another candidate's: two gateways serving two leaves
+/// are reached from one endpoint, and each challenge names its own.
+#[tokio::test]
+async fn a_pending_challenge_reports_the_tls_leaf_of_its_own_connection() {
+    let pki = test_pki();
+    let first = self_signed_gateway_leaf();
+    let second = self_signed_gateway_leaf();
+    let mut tasks = Vec::new();
+    let mut addresses = Vec::new();
+    for served in [&first, &second] {
+        let server = server_endpoint(
+            "127.0.0.1:0".parse().unwrap(),
+            served,
+            std::slice::from_ref(&pki.ca_der),
+        )
+        .unwrap();
+        addresses.push(server.local_addr().unwrap());
+        let handler = Arc::new(Handler::new(&pki));
+        tasks.push(tokio::spawn(serve(
+            server,
+            handler as Arc<dyn NegotiationHandler>,
+        )));
+    }
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let client = crate::client_endpoint_on_socket(
+        socket,
+        &pki.client,
+        vec![
+            first.certificate_chain[0].clone(),
+            second.certificate_chain[0].clone(),
+        ],
+    )
+    .unwrap();
+
+    let on_first = request_challenge(&client, addresses[0], "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    let on_second = request_challenge(&client, addresses[1], "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    assert_eq!(
+        on_first.gateway_tls_leaf().unwrap(),
+        first.certificate_chain[0]
+    );
+    assert_eq!(
+        on_second.gateway_tls_leaf().unwrap(),
+        second.certificate_chain[0]
+    );
+    assert_ne!(
+        on_first.gateway_tls_leaf().unwrap(),
+        on_second.gateway_tls_leaf().unwrap()
+    );
+
+    client.close(0u32.into(), b"test complete");
+    for task in tasks {
+        task.abort();
+    }
 }

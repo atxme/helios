@@ -196,7 +196,8 @@ binaire livré.
 - Preuve par handshake avant commit des deux côtés.
 - Vivacité lue sur le plan de données ; QUIC n'est pas un canal de vivacité.
 - `release` sur l'API interne, récupération à 300 s, renégociation sur
-  événement (reconnexion, changement de réseau, rotation d'identité).
+  événement (reconnexion, activation d'une identité cliente renouvelée,
+  échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC).
 
 ## 6. Tests
 

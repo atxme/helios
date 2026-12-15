@@ -8,7 +8,8 @@ use aether::certificates::gateway::pq_certificate_fingerprint;
 use aether::certificates::CertificateError;
 
 use crate::certificates::{TrustState, TrustStore};
-use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
+use crate::identity_store::{ClientIdentityBundle, IdentitySnapshot, ProtectedIdentityStore};
+use crate::key_negotiation::GatewayTrust;
 use crate::KeyNegotiationSettings;
 
 use super::trust_store::{client_pq_leaf, client_tls_leaf, open_identity_store};
@@ -30,6 +31,20 @@ pub fn candidate_identity_of(identity: &str) -> String {
     format!("{}-next", identity.trim())
 }
 
+/// The `(activation_at, retire_at)` of a committed candidate whose activation
+/// instant has come: the one rule that says a promotion is due, shared by the
+/// promotion itself and by the read that predicts it.
+fn due_promotion(state: &TrustState, now_unix: u64) -> Option<(u64, u64)> {
+    state
+        .certificates
+        .next
+        .as_ref()
+        .zip(state.certificates.activation_at)
+        .zip(state.certificates.retire_active_at)
+        .map(|((_, activation_at), retire_at)| (activation_at, retire_at))
+        .filter(|(activation_at, _)| now_unix >= *activation_at)
+}
+
 /// Promotes a candidate whose activation instant has come.
 ///
 /// Two things move together, and the order is what matters: the sealed keys
@@ -48,15 +63,7 @@ pub fn promote_due(
     identity: &str,
     now_unix: u64,
 ) -> Result<bool, RenewalError> {
-    let due_window = store
-        .state()
-        .certificates
-        .next
-        .as_ref()
-        .zip(store.state().certificates.activation_at)
-        .zip(store.state().certificates.retire_active_at)
-        .map(|((_, activation_at), retire_at)| (activation_at, retire_at))
-        .filter(|(activation_at, _)| now_unix >= *activation_at);
+    let due_window = due_promotion(store.state(), now_unix);
     let Some((activation_at, retire_at)) = due_window else {
         // Everything else the store promotes on its own schedule — anchors,
         // gateway identity, service key — has no local key material to move.
@@ -155,6 +162,133 @@ pub(crate) fn prepare_identity_for_connection(
         }
     }
     Ok(promoted)
+}
+
+/// Fingerprint of the client PQ leaf a negotiation started at `now_unix` would
+/// present, without promoting or writing anything (D-37).
+///
+/// Follows [`promote_due`]: once a **committed** candidate has reached its
+/// `activation_at`, the connection path promotes it before it loads, so the
+/// candidate's leaf is the one presented; before that, or while the request is
+/// still pending, it is the served one. A profile with no trust block has no
+/// candidate and presents what is sealed.
+pub(crate) fn presented_client_pq_fingerprint(
+    settings: &KeyNegotiationSettings,
+    identities: &ProtectedIdentityStore,
+    now_unix: u64,
+) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+
+    let identity = settings.identity.trim();
+    anyhow::ensure!(
+        !identity.is_empty(),
+        "this profile names no protected identity"
+    );
+    let snapshot = identities
+        .snapshot_at(identity, now_unix)
+        .context("loading the protected identity")?;
+    if settings.trust.is_none() {
+        return fingerprint_of_bundle(&snapshot.served);
+    }
+    let config = crate::config::ClientConfig::path()?;
+    let store = open_identity_store(
+        config.parent().unwrap_or_else(|| Path::new(".")),
+        settings,
+        &snapshot.served,
+    )?;
+    presented_after_due_promotion(store.state(), &snapshot, now_unix, || {
+        identities.load(&candidate_identity_of(identity))
+    })
+}
+
+/// The prediction itself, on an opened state and one read of the sealed
+/// record: separate from the store lookup so it can be exercised on a state
+/// built by hand. `candidate` reads the sealed candidate, and only runs when a
+/// promotion is due and not yet applied.
+///
+/// The record decides once the promotion has been applied to it: its previous
+/// slot then carries the signed window, and the identity it serves (the
+/// renewed one, or the outgoing one after a rollback) is the one presented.
+pub(crate) fn presented_after_due_promotion(
+    state: &TrustState,
+    sealed: &IdentitySnapshot,
+    now_unix: u64,
+    candidate: impl FnOnce() -> anyhow::Result<ClientIdentityBundle>,
+) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+
+    let Some((activation_at, retire_at)) = due_promotion(state, now_unix) else {
+        return fingerprint_of_bundle(&sealed.served);
+    };
+    let applied = sealed.previous.is_some_and(|previous| {
+        previous.available_from == activation_at && previous.available_until == retire_at
+    });
+    if applied {
+        return fingerprint_of_bundle(&sealed.served);
+    }
+    let candidate = candidate().context("loading the committed candidate identity")?;
+    fingerprint_of_bundle(&candidate)
+}
+
+/// Fingerprint of the client PQ leaf of a sealed bundle, through the same
+/// decoding as the one recorded when a negotiation presents it
+/// ([`crate::key_negotiation::pq_leaf_fingerprint`]): the prediction and the
+/// receipt must never disagree on the same identity.
+fn fingerprint_of_bundle(bundle: &ClientIdentityBundle) -> anyhow::Result<String> {
+    use anyhow::Context as _;
+    use base64::Engine as _;
+
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(bundle.pq_certificate.trim())
+        .context("decoding the client PQ certificate")?;
+    crate::key_negotiation::pq_leaf_fingerprint(&raw)
+}
+
+/// Reads what this machine trusts of the gateway at `now_unix`, after the
+/// promotion due at that same instant.
+///
+/// `None` when the profile carries no trust block: only then do the enrolment
+/// pins stand. A store that cannot be opened or read is an error, never a
+/// reason to fall back to them.
+pub(crate) fn read_gateway_trust(
+    settings: &KeyNegotiationSettings,
+    identities: &ProtectedIdentityStore,
+    now_unix: u64,
+) -> anyhow::Result<Option<GatewayTrust>> {
+    use anyhow::Context as _;
+
+    if settings.trust.is_none() {
+        return Ok(None);
+    }
+    let identity = settings.identity.trim();
+    anyhow::ensure!(
+        !identity.is_empty(),
+        "this profile names no protected identity"
+    );
+    let bundle = identities
+        .load(identity)
+        .context("loading the protected identity that scopes the trust store")?;
+    let config = crate::config::ClientConfig::path()?;
+    let mut store = open_identity_store(
+        config.parent().unwrap_or_else(|| Path::new(".")),
+        settings,
+        &bundle,
+    )?;
+    gateway_trust_after_refresh(&mut store, now_unix).map(Some)
+}
+
+/// Brings `store` up to date at `now_unix` and reads the gateway trust from
+/// the result.
+///
+/// The refresh is the promotion of the gateway slots (`next` becomes `active`
+/// at `retire_active_at`) and the application of due revocations: reading
+/// first would keep an ended identity trusted for one more attempt.
+pub(crate) fn gateway_trust_after_refresh(
+    store: &mut TrustStore,
+    now_unix: u64,
+) -> anyhow::Result<GatewayTrust> {
+    store.refresh(now_unix)?;
+    GatewayTrust::from_state(&store.state().gateway, now_unix)
 }
 
 /// Result of selecting the outgoing identity for service.

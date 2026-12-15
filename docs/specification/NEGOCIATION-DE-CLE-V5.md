@@ -471,8 +471,12 @@ n'entrait pas dans la requête : c'était le défaut n° 8.
 
 QUIC utilise TLS 1.3 avec authentification mutuelle.
 
-La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec le
-certificat public épinglé dans le profil et avec `server_name`.
+La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec
+`server_name` et contre les certificats TLS que son état de confiance autorise à
+l'instant : celui de la paire active et, à partir de `activation_at`, celui de la
+paire suivante ([spécification de rotation](ROTATION-CERTIFICATS.md)). Un état de
+confiance révoqué ou illisible fait refuser la connexion ; Orion ne retombe
+jamais sur le certificat d'enrôlement.
 
 Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante
 autorisée par la [spécification de rotation](ROTATION-CERTIFICATS.md). Helios
@@ -1931,10 +1935,14 @@ bouts de diverger silencieusement sur la politique.
 Orion renégocie également sur événement :
 
 - reconnexion utilisateur ;
-- changement de réseau détecté par le poste ;
-- rotation de l'identité cliente ;
-- échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6) ;
-- incident déclaré par l'opérateur.
+- activation (`activation_at`) d'une identité cliente renouvelée ; en cas
+  d'échec, le renouvellement suit le calendrier des autres (1, 2, 4, 8 puis 15
+  minutes) et le même chemin (port public sur lien étroit, §7.6) ;
+- échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6).
+
+Un changement de réseau ou un incident côté gateway se manifeste par le
+vieillissement du handshake ci-dessous
+([§12.5](#125-redémarrage-de-la-gateway)).
 
 Orion renégocie enfin sur **vieillissement du handshake** : si le backend ne
 rapporte plus de handshake réussi depuis 150 secondes alors que le tunnel est
@@ -2325,7 +2333,11 @@ réponse de succès.
 Orion vérifie la version, la transaction, le challenge, le mode, la clé
 WireGuard gateway, la chaîne du certificat PQ gateway sous la `CA-PQ` épinglée,
 l'autorisation de son empreinte dans l'état actif/suivant du profil et la
-signature ML-DSA-87 gateway. Il exige ensuite
+signature ML-DSA-87 gateway. La feuille PQ de la réponse doit être celle que la
+requête a visée, et appartenir, avec la feuille TLS présentée par la connexion,
+à une même paire autorisée. Orion vise la paire dont il a observé la feuille
+TLS ; si les deux paires partagent cette feuille, il vise d'abord la dernière
+acceptée puis l'autre, sur `rejected`, sans attendre. Il exige ensuite
 `confirmation_timeout_secs` dans `[1, 45]` et `psk_lifetime_secs = 86400` en
 `ml_kem` ou `0` en `static_psk` ; une valeur hors borne est refusée, jamais
 corrigée.

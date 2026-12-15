@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::deadline;
+use crate::key_negotiation::{GatewayRotationWindow, GatewayTrustRevoked};
 
 /// Handshake polling period while a negotiation waits to be confirmed.
 ///
@@ -57,10 +58,23 @@ pub(super) fn is_terminal_negotiation_error(error: &anyhow::Error) -> bool {
     }) {
         return true;
     }
+    if error
+        .chain()
+        .any(|cause| cause.downcast_ref::<GatewayTrustRevoked>().is_some())
+    {
+        return true;
+    }
     let rendered = format!("{error:#}");
-    rendered.contains("invalid peer certificate")
-        || rendered.contains("BadSignature")
-        || rendered.contains("invalid certificate")
+    // The gateway may have switched to its next certificate a moment before
+    // this clock reached `activation_at`: while the attempt is flagged with
+    // that window, a refused peer certificate is retried like a network error.
+    // Every other terminal cause stays terminal, and outside the window the
+    // refusal is final.
+    let in_rotation_window = error.downcast_ref::<GatewayRotationWindow>().is_some();
+    (!in_rotation_window
+        && (rendered.contains("invalid peer certificate")
+            || rendered.contains("BadSignature")
+            || rendered.contains("invalid certificate")))
         || rendered.contains("TLS configuration failed")
         || rendered.contains("invalid PKCS#8 private key")
         || rendered.contains("peer did not present a certificate")
@@ -134,6 +148,8 @@ pub(super) struct ConfirmedAttempt {
     pub(super) transaction_id: [u8; 16],
     pub(super) data_plane: ClientProfile,
     pub(super) pose: Pose,
+    /// Fingerprint of the client PQ leaf the attempt presented.
+    pub(super) presented_client_pq: String,
 }
 
 impl NegotiationProgress {
@@ -302,7 +318,7 @@ pub(super) async fn negotiate_and_mount(
         )
         .await
         {
-            Ok((transaction_id, pose)) => {
+            Ok((transaction_id, pose, presented_client_pq)) => {
                 // The receipt the gateway will require to accept a release.
                 // It replaces any previous one: the slot has a single owner,
                 // and a renegotiation is precisely a change of owner.
@@ -324,6 +340,7 @@ pub(super) async fn negotiate_and_mount(
                             negotiated_profile.duplicate(),
                             bytes,
                             pose,
+                            Some(presented_client_pq),
                         )
                     });
                 link_lost.store(false, Ordering::SeqCst);
@@ -555,7 +572,7 @@ async fn commit_negotiated_slot(
     prepared_at: tokio::time::Instant,
     confirmation_timeout: Duration,
     progress: &NegotiationProgress,
-) -> anyhow::Result<([u8; 16], Pose)> {
+) -> anyhow::Result<([u8; 16], Pose, String)> {
     // The reference is read just before the pose. The gateway posed the
     // candidate before answering, so from here no handshake can complete with
     // the previous PSK: a strictly later value was made with the candidate.
@@ -591,15 +608,17 @@ async fn commit_negotiated_slot(
         ),
     ));
     let transaction_id = negotiated.transaction_id();
+    let presented_client_pq = negotiated.presented_client_pq_fingerprint().to_owned();
     // Raised before the message leaves: a cancellation during the send must
     // still read as "the gateway may have committed".
     progress.confirmation_leaving(ConfirmedAttempt {
         transaction_id,
         data_plane: negotiated_profile.duplicate(),
         pose,
+        presented_client_pq: presented_client_pq.clone(),
     });
     negotiated.confirm().await.context(ConfirmationSent)?;
-    Ok((transaction_id, pose))
+    Ok((transaction_id, pose, presented_client_pq))
 }
 
 /// Marks a failure that happened once the confirmation was on its way.

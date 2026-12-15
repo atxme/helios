@@ -283,10 +283,12 @@ pub async fn run(command: KeyNegoCmd) -> Result<()> {
                     client_private_key: read(&client_private_key)?,
                     client_pq_certificate: read(&client_pq_certificate)?,
                     client_pq_private_key: read(&client_pq_private_key)?,
-                    gateway_ca: read(&gateway_certificate)?,
-                    gateway_pq_certificate: serde_json::from_slice(&read(&gateway_pq_certificate)?)
-                        .context("parsing the gateway PQ certificate")?,
-                    gateway_ca_pq_public_key: ca_pq_anchor,
+                    gateway_tls_roots: vec![read(&gateway_certificate)?],
+                    gateway_targets: orion_core::key_negotiation::GatewayTargets::enrolment_pin(
+                        serde_json::from_slice(&read(&gateway_pq_certificate)?)
+                            .context("parsing the gateway PQ certificate")?,
+                        ca_pq_anchor,
+                    ),
                     minimum_mode: mode.into(),
                     route: orion_core::key_negotiation::NegotiationRoute::OffTunnel,
                 },

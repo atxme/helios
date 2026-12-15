@@ -11,7 +11,7 @@ use crate::{
     endpoint::{CHALLENGE_TIMEOUT, COMMIT_TIMEOUT, CONNECT_TIMEOUT, RESPONSE_TIMEOUT},
     error::TransportError,
     framing::{read_frame, write_frame, ClientMessage, ServerMessage},
-    identity::peer_certificate_sha256,
+    identity::{peer_certificate_der, peer_certificate_sha256},
 };
 
 /// Active client session. Confirmation consumes it to prevent duplicate commit.
@@ -220,6 +220,18 @@ pub struct PendingChallenge {
 impl PendingChallenge {
     pub fn server_challenge(&self) -> [u8; SERVER_CHALLENGE_LEN] {
         self.challenge.server_challenge
+    }
+
+    /// DER of the gateway TLS leaf presented on **this** connection.
+    ///
+    /// The connection that carries the request is the one whose challenge it
+    /// answers (see [`negotiate`]), and when several candidate addresses race
+    /// up to the challenge, only the winner's pending challenge survives. Reading
+    /// the leaf here, and not from the endpoint or from another candidate,
+    /// ties the gateway identity the request targets to the connection that
+    /// delivers it.
+    pub fn gateway_tls_leaf(&self) -> Result<Vec<u8>, TransportError> {
+        peer_certificate_der(&self.connection)
     }
 }
 

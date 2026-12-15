@@ -151,3 +151,47 @@ async fn wireguard_endpoint_errors_precede_identity_access() {
     }
     assert!(identities.calls.lock().unwrap().is_empty());
 }
+
+/// An unknown gateway certificate is final, except while the gateway may have
+/// switched to its next one ahead of this clock: that window is retried like a
+/// network error.
+#[test]
+fn a_certificate_refusal_is_retried_only_inside_the_rotation_window() {
+    use crate::key_negotiation::{GatewayRotationWindow, GatewayTrustRevoked};
+
+    for refusal in [
+        "invalid peer certificate: UnknownIssuer",
+        "received fatal alert: BadSignature",
+        "invalid certificate",
+    ] {
+        let plain = anyhow::anyhow!(refusal.to_string());
+        assert!(is_terminal_negotiation_error(&plain), "{refusal}");
+
+        let inside = anyhow::anyhow!(refusal.to_string()).context(GatewayRotationWindow {
+            activation_at: 1_000,
+        });
+        assert!(!is_terminal_negotiation_error(&inside), "{refusal}");
+    }
+
+    // The window excuses a refused certificate and nothing else.
+    for cause in [
+        "invalid PKCS#8 private key",
+        "TLS configuration failed: bad client key",
+        "peer did not present a certificate",
+    ] {
+        let flagged = anyhow::anyhow!(cause.to_string()).context(GatewayRotationWindow {
+            activation_at: 1_000,
+        });
+        assert!(is_terminal_negotiation_error(&flagged), "{cause}");
+    }
+
+    // A revoked gateway is final whatever the window says.
+    let revoked = anyhow::Error::new(GatewayTrustRevoked).context(GatewayRotationWindow {
+        activation_at: 1_000,
+    });
+    assert!(is_terminal_negotiation_error(&revoked));
+    // A network error stays retryable.
+    assert!(!is_terminal_negotiation_error(&anyhow::anyhow!(
+        "connection timed out"
+    )));
+}
