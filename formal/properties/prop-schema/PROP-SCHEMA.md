@@ -255,14 +255,15 @@ démontrer pour une branche nouvelle.
 
 - `contract_variant` est obligatoire et non nul dans la fiche d'import ; pour un contrat sans variante (hors `IFC-02`, `IFC-04`, `IFC-06`, `IFC-11`)
   la valeur attendue est `n/a`.
-- L'héritage des hypothèses est contrôlé contre celles de la **clause** dans `interfaces.yaml`, non contre celles de tout le contrat : les
-  contrats portent presque tous une hypothèse « mesure sur cible requise », ce qui forcerait ouvert chaque import ; le producteur peut en
-  ajouter (`transitive_hypotheses` inclut celles des imports de la clause). À arbitrer par le coordinateur.
+- L'héritage des hypothèses est contrôlé contre celles de la **clause** dans `interfaces.yaml`, non contre celles de tout le contrat
+  (arbitrage du coordinateur, B14) : la liste d'un contrat est exactement l'union des listes de ses clauses (vérifié sur les onze
+  contrats), l'exiger entière surapproximerait l'héritage (un import `IFC-04` Linux `ml_kem` hériterait des fiches `H-ETAT03` `wgnt`
+  et `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
 - `DEC-13` : le coordinateur est reconnu par une liste de noms codée en dur et le rôle `second_reviewer` est déclaratif ; le script ne prouve
   pas l'indépendance réelle du second relecteur.
 - `check_prop_schema.py` lève `RuntimeError` hors dépôt sans `PROP_SCHEMA_ROOT` : `IND-01` doit le fixer ou l'importer depuis le dépôt.
 
-- En-têtes existants non conformes : cinq en-têtes de livrables ne sont pas du YAML valide et dix `REVIEW-*.md` portent un
+- En-têtes existants non conformes : cinq en-têtes de livrables ne sont pas du YAML valide et les `REVIEW-*.md` (onze au commit `9537a99c`) portent un
   autre vocabulaire de verdict ; non modifiés ici, à traiter par l'import d'`IND-01`. Fichiers listés au rapport de tâche.
 - Aucun résultat réel : les exemples sont fictifs (`example: true`) ; SG-5 reste en vigueur jusqu'à l'acceptation.
 - Le script ne vérifie ni qu'un témoin de trace existe, ni qu'un modèle tourne, ni la fidélité d'un énoncé (`L-02`, `SG-7`).
