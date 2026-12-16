@@ -1,0 +1,1180 @@
+# Généré par formal/results/ind-01/import_results.py : ne pas modifier à la main.
+kind: results_tracking
+schema_version: 1
+generator: formal/results/ind-01/import_results.py
+sources:
+  revision: HEAD
+  prop_schema: formal/properties/prop-schema/check_prop_schema.py
+  tools_pin: formal/governance/tools-pin/TOOLS-PIN.md
+  catalogue: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+tools_pin:
+  apalache-mc: 0.62.4
+  cargo: 1.100.0
+  cargo-audit: 0.22.2
+  cargo-fuzz: 0.13.2
+  cargo-kani: 0.68.0
+  cargo-kani / kani: 0.68.0
+  claude: 2.1.332
+  git: 2.51.1
+  java: 21.0.13.1
+  maude: 3.5.1
+  node: 26.13.1
+  npm: 11.20.0
+  proverif: '2.05'
+  python3: 3.12.3
+  python3 / pyyaml: 3.12.3
+  rustc nightly: 1.102.0
+  rustc stable: 1.100.0
+  tamarin-prover: 1.12.0
+  tck-reach: '0.8'
+  tck-reach / liveness / syntax / simulate: '0.8'
+  tlc: '2.19'
+  tlc (tla2tools.jar): '2.19'
+counts:
+  results: 0
+  states:
+    prêt: 0
+    revu: 0
+    périmé: 0
+  verdicts:
+    établie sous hypothèses: 0
+    contredite dans le modèle: 0
+    ouverte: 0
+  instruite_et_revue: 0
+  property_cards: 0
+  obligations: 51
+  obligations_with_result: 0
+  legacy_importable: 24
+  legacy_not_importable: 17
+obligations:
+  ENR-01:
+    natures:
+    - Authentification
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-02:
+    natures:
+    - Authentification
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-03:
+    natures:
+    - Accord
+    - Fonctions
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-04:
+    natures:
+    - État
+    - Persistance
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-05:
+    natures:
+    - État
+    - Authentification
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-06:
+    natures:
+    - Authentification
+    - Accord
+    - Fonctions
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-07:
+    natures:
+    - Secret
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ENR-08:
+    natures:
+    - Authentification
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  IDE-01:
+    natures:
+    - Authentification
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  IDE-02:
+    natures:
+    - Authentification
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  IDE-03:
+    natures:
+    - Authentification
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  IDE-04:
+    natures:
+    - Authentification
+    - Fonctions
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FIL-01:
+    natures:
+    - Fonctions
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FIL-02:
+    natures:
+    - Fonctions
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FIL-03:
+    natures:
+    - Fonctions
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  AUT-01:
+    natures:
+    - Accord injectif
+    - Fonctions
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  AUT-02:
+    natures:
+    - Authentification
+    - Accord
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  AUT-03:
+    natures:
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FRA-01:
+    natures:
+    - État
+    - Temps
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FRA-02:
+    natures:
+    - Unicité
+    - Accord injectif
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FRA-03:
+    natures:
+    - Accord injectif
+    - Authentification
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  FRA-04:
+    natures:
+    - Fonctions
+    - Temps
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  CLE-01:
+    natures:
+    - Accord
+    - Fonctions
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  CLE-02:
+    natures:
+    - Secret
+    - Composition
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  CLE-03:
+    natures:
+    - Équivalence
+    - Secret
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  CLE-04:
+    natures:
+    - Composition
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  CLE-05:
+    natures:
+    - Secret
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  CLE-06:
+    natures:
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-01:
+    natures:
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-02:
+    natures:
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-03:
+    natures:
+    - Composition
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-04:
+    natures:
+    - Persistance
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-05:
+    natures:
+    - État
+    - Vivacité
+    - Audit
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-06:
+    natures:
+    - État
+    - Accord
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-07:
+    natures:
+    - État
+    - Persistance
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-08:
+    natures:
+    - Persistance
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  ETAT-09:
+    natures:
+    - État
+    - Persistance
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-01:
+    natures:
+    - Authentification
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-02:
+    natures:
+    - Accord
+    - Secret
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-03:
+    natures:
+    - Temps
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-04:
+    natures:
+    - Authentification
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-05:
+    natures:
+    - État
+    - Vivacité
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-06:
+    natures:
+    - État
+    - Temps
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-07:
+    natures:
+    - Vivacité
+    - Temps
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-08:
+    natures:
+    - Vivacité
+    - Atteignabilité
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  VIE-09:
+    natures:
+    - État
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  OBS-01:
+    natures:
+    - Équivalence
+    - Audit
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  OBS-02:
+    natures:
+    - Équivalence
+    - État
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  OBS-03:
+    natures:
+    - État
+    - Temps
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  OBS-04:
+    natures:
+    - Fonctions
+    - Audit
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+  OBS-05:
+    natures:
+    - Audit
+    - Cible
+    properties: []
+    results: []
+    verdicts:
+      établie sous hypothèses: 0
+      contredite dans le modèle: 0
+      ouverte: 0
+    states:
+      prêt: 0
+      revu: 0
+      périmé: 0
+    instruite_et_revue: 0
+    all_properties_reviewed: null
+properties: []
+results: []
+residual_hypotheses: []
+counterexamples: []
+open_imports: []
+rust: []
+legacy:
+  importable:
+  - path: formal/governance/tools-pin/TOOLS-PIN.md
+    importable: true
+    task: TOOLS-PIN
+    batch: B02
+    verdict: établie sous hypothèses
+    reviewer: Fable (reproduction des commandes)
+    tools:
+    - name: verify-tools + smoke
+      version: voir §1
+  - path: formal/models/composition/cmp-01/CORPUS.md
+    importable: true
+    task: CMP-01
+    batch: B50
+    verdict: ouverte
+    reviewer: Fable (coordinateur), à venir
+    tools:
+    - name: n/a
+      version: n/a
+  - path: formal/properties/prop-schema/PROP-SCHEMA.md
+    importable: true
+    task: PROP-SCHEMA
+    batch: B14
+    verdict: ouverte
+    reviewer: Relecteur Sonnet distinct du producteur (B14) ; verdict de revue « accepté avec réserves », REVIEW-B14-PROP-SCHEMA.md
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3
+  - path: formal/results/ind-01/IND-01.md
+    importable: true
+    task: IND-01
+    batch: B14
+    verdict: ouverte
+    reviewer: Relecteurs Sonnet distincts du producteur (B14 ; seconde passe par un second relecteur, le premier ayant été
+      interrompu) ; verdict de revue « accepté avec réserves », REVIEW-B14-IND-01.md
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3
+  - path: formal/specification/audit/aud-01/README.md
+    importable: true
+    task: AUD-01
+    batch: B03
+    verdict: ouverte
+    reviewer: relecteur indépendant de REVIEW-B03.md (distinct du producteur) ; re-vérification des corrections à demander
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-02/AUD-02.md
+    importable: true
+    task: AUD-02
+    batch: B05
+    verdict: ouverte
+    reviewer: REVIEW-B05-AUD-02.md (relecteur indépendant Claude Sonnet 5.5, distinct du producteur) ; corrections appliquées,
+      non re-vérifiées par le relecteur
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-04/AUD-04.md
+    importable: true
+    task: AUD-04
+    batch: B09
+    verdict: ouverte
+    reviewer: relecteur indépendant de REVIEW-B09-AUD-04.md (1f91f7a0, distinct du producteur) ; corrections à re-vérifier
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-04/REVIEW-B09-AUD-04.md
+    importable: true
+    task: AUD-04
+    batch: B09
+    verdict: ouverte
+    reviewer: relecteur indépendant du lot AUD-04 (agent distinct du producteur)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-05/AUD-05.md
+    importable: true
+    task: AUD-05
+    batch: B09
+    verdict: ouverte
+    reviewer: relecteur indépendant du lot (REVIEW-B09-AUD-05.md, cb40efc6 ; avis « accepté sous corrections », corrections
+      appliquées dans cette version et non re-vérifiées par lui) ; aucune objection P1 levée par le seul producteur
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-05/REVIEW-B09-AUD-05.md
+    importable: true
+    task: AUD-05
+    batch: B09
+    verdict: ouverte
+    reviewer: relecteur indépendant du lot AUD-05 (agent distinct du producteur) ; aucune levée d'objection par le producteur
+      à ce stade
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-06/AUD-06.md
+    importable: true
+    task: AUD-06
+    batch: B09
+    verdict: ouverte
+    reviewer: relecteur indépendant de B09 (Claude Sonnet 5.5), distinct du producteur ; revue REVIEW-B09-AUD-06.md à 1d477fd9
+      (accepté sous corrections) ; objections P1 non levées par un second relecteur
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-06/REVIEW-B09-AUD-06.md
+    importable: true
+    task: AUD-06
+    batch: B09
+    verdict: ouverte
+    reviewer: relecteur indépendant de B09 (Claude Sonnet 5.5), distinct du producteur
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-07/AUD-07.md
+    importable: true
+    task: AUD-07
+    batch: B06
+    verdict: ouverte
+    reviewer: 'relecteur indépendant B06 (formal/specification/audit/aud-07/REVIEW-B06.md) ; producteur : Claude Sonnet 5.5'
+    tools:
+    - name: 'n/a pour l''analyse (lecture manuelle) ; contrôle d''ancres : python3 + PyYAML'
+      version: python 3.12.3, PyYAML 6.0.1
+  - path: formal/specification/audit/aud-08/AUD-08-gateway.md
+    importable: true
+    task: AUD-08
+    batch: B07
+    verdict: ouverte
+    reviewer: relecteur de REVIEW-B07 (accepté sous corrections ; corrections appliquées, re-vérification à demander)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-08/AUD-08-orion.md
+    importable: true
+    task: AUD-08
+    batch: B08
+    verdict: ouverte
+    reviewer: relecteur de REVIEW-B08 (accepté sous corrections ; corrections appliquées, re-vérification à demander)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-09/AUD-09.md
+    importable: true
+    task: AUD-09
+    batch: B10
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B10 (REVIEW-B10.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/audit/aud-gate/AUD-GATE.md
+    importable: true
+    task: AUD-GATE
+    batch: B10
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B10 (REVIEW-B10.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/reference/spec-adversary/SPEC-ADVERSARY.md
+    importable: true
+    task: SPEC-ADVERSARY
+    batch: B12
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B12, deux passes, accepté avec réserves (REVIEW-B12.md)
+    tools:
+    - name: 'n/a pour l''analyse (lecture documentaire) ; contrôle : python3 + PyYAML'
+      version: python 3.12.3, PyYAML 6.0.1
+  - path: formal/specification/reference/spec-events/SPEC-EVENTS.md
+    importable: true
+    task: SPEC-EVENTS
+    batch: B11
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B11, deux passes, accepté avec réserves (REVIEW-B11.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/reference/spec-gate/SPEC-GATE.md
+    importable: true
+    task: SPEC-GATE
+    batch: B14
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B14, deux passes, accepté avec réserves (REVIEW-B14-SPEC-GATE.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/reference/spec-hypotheses/SPEC-HYPOTHESES.md
+    importable: true
+    task: SPEC-HYPOTHESES
+    batch: B12
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B12, deux passes, accepté avec réserves (REVIEW-B12.md)
+    tools:
+    - name: 'n/a pour l''analyse (lecture documentaire) ; contrôle : python3 + PyYAML'
+      version: python 3.12.3, PyYAML 6.0.1
+  - path: formal/specification/reference/spec-interfaces/SPEC-INTERFACES.md
+    importable: true
+    task: SPEC-INTERFACES
+    batch: B13
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B13, deux passes, accepté avec réserves (REVIEW-B13.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/reference/spec-semantics/SPEC-SEMANTICS.md
+    importable: true
+    task: SPEC-SEMANTICS
+    batch: B13
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B13, deux passes, accepté avec réserves (REVIEW-B13.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  - path: formal/specification/reference/spec-state/SPEC-STATE.md
+    importable: true
+    task: SPEC-STATE
+    batch: B11
+    verdict: ouverte
+    reviewer: relecteur Sonnet indépendant de B11 puis B13, deux passes, accepté avec réserves (REVIEW-B11.md, REVIEW-B13.md)
+    tools:
+    - name: python3 + PyYAML
+      version: 3.12.3 / 6.0.1
+  not_importable:
+  - path: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/results/ind-01/REVIEW-B14-IND-01.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/specification/audit/aud-01/README-11-15.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 28, column 163:      ...
+      ve, aucun build ; auto-contrôle : graine 4011, 60 entrées tirées ...                                           ^)'
+  - path: formal/specification/audit/aud-01/README-16-22.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 36, column 174:      ...
+      ve, aucun build ; auto-contrôle : graine 5021, 60 entrées tirées ...                                           ^)'
+  - path: formal/specification/audit/aud-01/REVIEW-B03.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 5, column 159:      ...
+      dentique au fichier du worktree : `git diff` vide)                                          ^)'
+  - path: formal/specification/audit/aud-01/REVIEW-B04a.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 5, column 162:      ...
+      t diff fced071d -- ` du contrat : vide)                                          ^)'
+  - path: formal/specification/audit/aud-01/REVIEW-B04b.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté sous corrections listées)'
+  - path: formal/specification/audit/aud-02/REVIEW-B05-AUD-02.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté sous corrections listées
+      (5 bloquants à lever avant tout usage aval des statuts du corps v4))'
+  - path: formal/specification/audit/aud-03/AUD-03.md
+    importable: false
+    kind: en-tête illisible
+    motif: 'en-tête YAML illisible (mapping values are not allowed here,   in "<unicode string>", line 36, column 84:      ...
+      ve, aucun build ; auto-contrôle : graine 7041, 12 obligations fi ...                                           ^)'
+  - path: formal/specification/audit/aud-03/REVIEW-B05-AUD-03.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté sous corrections listées)'
+  - path: formal/specification/audit/aud-08/REVIEW-B07.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté sous corrections listées)'
+  - path: formal/specification/audit/aud-08/REVIEW-B08.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté sous corrections listées)'
+  - path: formal/specification/audit/aud-gate/REVIEW-B10.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/specification/reference/REVIEW-B11.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/specification/reference/REVIEW-B12.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/specification/reference/REVIEW-B13.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+  - path: formal/specification/reference/spec-gate/REVIEW-B14-SPEC-GATE.md
+    importable: false
+    kind: revue
+    motif: 'revue à vocabulaire de verdict d''acceptation, hors format de résultat (verdict : accepté avec réserves)'
+anomalies: []

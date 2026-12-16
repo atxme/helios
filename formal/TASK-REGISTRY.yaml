@@ -378,7 +378,7 @@ tasks:
   - SPEC-HYPOTHESES
   deliverable: Schéma, identifiants, exemples et critères de non-vacuité
   write_scope: formal/properties/prop-schema/
-  status: in_progress
+  status: accepted
 - id: PROP-ENR
   phase: '03'
   title: Décomposer enrôlement et confiance
@@ -1425,7 +1425,7 @@ tasks:
   - TOOLS-PIN
   deliverable: Import et suivi des résultats au format versionné de PROP-SCHEMA
   write_scope: formal/results/ind-01/
-  status: in_progress
+  status: accepted
 - id: IND-02
   phase: '11'
   title: Intégrer les vérifications continues

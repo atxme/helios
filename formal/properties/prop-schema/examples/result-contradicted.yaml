@@ -1,0 +1,98 @@
+# EXEMPLE de résultat au format PROP-SCHEMA. Marqué example: true : aucun verdict réel n'est rendu.
+# Verdict « contredite dans le modèle » : contre-exemple rattaché aux événements, hypothèses et clauses.
+schema_version: 1
+kind: result
+example: true
+result_id: EX-RES-02
+task: EXEMPLE
+batch: B14
+repo_sha: 37594792c700330263dfc2bb2161bcb481e9745
+inputs:
+- path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
+- path: formal/ACCEPTANCE-CRITERIA.md
+  git_blob_or_sha256: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf
+- path: formal/specification/reference/spec-events/events.yaml
+  git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
+- path: formal/specification/reference/spec-hypotheses/hypotheses.yaml
+  git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
+tool:
+  name: tamarin-prover
+  version: exemple (aucune exécution)
+command: 'exemple : aucune commande rejouable, aucun outil lancé'
+bounds: 'exemple : une gateway, deux connexions, une transaction par connexion'
+verdict: contredite dans le modèle
+limits: EXEMPLE de format. Aucun modèle n'a été exécuté ; aucun verdict réel n'est rendu.
+reviewer: exemple-relecteur
+artifacts: []
+producer: exemple-producteur
+label: null
+target_real: false
+status:
+  operational: prêt
+  reviewed_by: null
+  stale_reason: null
+  stale_inputs: []
+property_ids:
+- FRA-02-P02
+natures:
+- Unicité
+modes:
+- ml_kem
+backend: n/a
+model:
+  path: exemple/modele.spthy
+  revision: 37594792c700330263dfc2bb2161bcb481e9745
+  configuration: exemple
+scope:
+  kind: symbolique
+  bounds_detail:
+    gateways: 1
+    connexions: 2
+    transactions: 1
+    graine: n/a
+  excluded_states:
+  - redémarrage de la gateway
+  interruption_cause: aucune
+gate_readings:
+- CT-01
+fairness: []
+deviations: []
+hypotheses:
+- id: HYP-04
+  state: non justifiée
+  conditions_result: true
+  discharged_by: null
+- id: HYP-07
+  state: non justifiée
+  conditions_result: true
+  discharged_by: null
+imports: []
+components:
+- id: C1
+  nature: Unicité
+  verdict: contredite dans le modèle
+  depends_on_imports: []
+  hypotheses:
+  - HYP-04
+  - HYP-07
+objections: []
+flags: []
+validity:
+  counterexample:
+    found: true
+    trace_ref: exemple/trace-fra02-p02.json
+    events:
+    - ChallengeIssued
+    - RequestAccepted
+    - RequestAccepted
+    hypotheses:
+    - HYP-04
+    - HYP-07
+    clauses:
+    - C-06.1-13
+    qualification: divergence du modèle
+  nonvacuity: []
+  sensitivity: []
+  circularity: []
+  reproduction: {}

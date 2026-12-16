@@ -2,16 +2,28 @@
 """Minimal validator for formal/TASK-REGISTRY.yaml and formal/BATCHES.yaml.
 
 Run from the repository root:
-    python3 formal/governance/tools-pin/validate_registry.py [--registry F] [--batches F]
+    python3 formal/governance/tools-pin/validate_registry.py [--registry F] [--batches F] [--catalogue F]
+DEC-09 check: each nature the catalogue declares for an obligation must be carried by at least
+one task of the matching method family. The count is NOT proof coverage (arbitrage B01 N9).
 Exit code 0 when no error is found, 1 otherwise. Needs python3 and PyYAML only.
 """
 import argparse
+import re
 import sys
 
 import yaml
 
 TASK_STATUS = {"planned", "in_progress", "delivered", "accepted", "blocked"}
 BATCH_STATUS = {"planned", "in_progress", "partial", "done"}
+# DEC-09: nature declared by the catalogue -> task id prefixes of the method (catalogue, "Natures de
+# propriété et méthodes envisagées"). Kept equal to dec09_nature_families of
+# formal/properties/prop-schema/schema.yaml, which check_prop_schema.py verifies.
+NATURE_FAMILIES = {
+    "Secret": {"TAM"}, "Authentification": {"TAM"}, "Accord": {"TAM"}, "Accord injectif": {"TAM"},
+    "Unicité": {"TAM", "TLA"}, "Équivalence": {"TAM"},
+    "État": {"TLA"}, "Vivacité": {"TLA"}, "Atteignabilité": {"TLA"}, "Persistance": {"TLA"},
+    "Temps": {"TIM"}, "Fonctions": {"RUST"}, "Composition": {"CMP"}, "Audit": {"RUST"}, "Cible": {"EXP"},
+}
 errors = []
 
 
@@ -50,10 +62,41 @@ def ancestors(graph, node, seen=None):
     return seen
 
 
+def catalogue_natures(path):
+    """Return {obligation id: [natures]} read from the "Obligations" tables of the catalogue."""
+    lines = open(path, encoding="utf-8").read().split("\n")
+    start = next(i for i, l in enumerate(lines) if l.startswith("## Obligations"))
+    stop = next(i for i, l in enumerate(lines) if l.startswith("## Traçabilité"))
+    out = {}
+    for line in lines[start:stop]:
+        m = re.match(r"^\| ([A-Z]+-\d\d) \|.*\| ([^|]+) \|$", line)
+        if m:
+            out[m[1]] = [n.strip() for n in m[2].split(",")]
+    return out
+
+
+def check_dec09(tasks, natures):
+    """Report each (obligation, nature) pair that no task of the method family carries."""
+    pairs = carried = 0
+    for obl, nats in natures.items():
+        for nat in nats:
+            pairs += 1
+            families = NATURE_FAMILIES.get(nat)
+            if families is None:
+                err(f"DEC-09: {obl}: nature {nat!r} has no method family")
+                continue
+            if any(obl in (t.get("obligations") or []) and t["id"].split("-")[0] in families for t in tasks):
+                carried += 1
+            else:
+                err(f"DEC-09: {obl} nature {nat!r} is carried by no task of family {sorted(families)}")
+    return len(natures), pairs, carried
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--registry", default="formal/TASK-REGISTRY.yaml")
     ap.add_argument("--batches", default="formal/BATCHES.yaml")
+    ap.add_argument("--catalogue", default="docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md")
     args = ap.parse_args()
     try:
         reg = yaml.safe_load(open(args.registry, encoding="utf-8"))
@@ -129,7 +172,16 @@ def main():
                 if bad:
                     err(f"{b['id']} is {b['status']} but after {bad} is not done")
 
+    try:
+        dec09 = check_dec09(tasks, catalogue_natures(args.catalogue))
+    except (OSError, StopIteration) as exc:
+        dec09 = None
+        err(f"DEC-09: cannot read the catalogue obligations: {exc}")
+
     print(f"tasks={len(tasks)} batches={len(batches)} errors={len(errors)}")
+    if dec09:
+        print(f"DEC-09: {dec09[0]} obligations, {dec09[1]} (obligation, nature) pairs, {dec09[2]} carried by a task "
+              "of the matching method family; this count is not a proof coverage (arbitrage B01 N9)")
     for e in errors:
         print(f"ERROR {e}")
     if not errors:

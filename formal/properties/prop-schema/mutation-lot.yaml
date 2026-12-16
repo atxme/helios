@@ -1,0 +1,108 @@
+# Table mutation -> lot (arbitrage B01 N10 ; ACCEPTANCE-CRITERIA.md l.33-38).
+# Sources of the deduction: `obligations` and `deliverable` of the tasks of TASK-REGISTRY.yaml.
+# Every attachment is "proposé" (a deduction), not a decision: the owner of each lot confirms it
+# when the model exists. Mutations apply to verification models only (AGENTS.md), never to the
+# Rust code, so no RUST-* lot appears as a mutation carrier.
+schema_version: 1
+task: PROP-SCHEMA
+status: proposé
+rule: >-
+  Le résultat attendu est négatif sur la copie mutée : la propriété visée est contredite
+  (contre-exemple) ou la fiche de non-vacuité échoue. Si la propriété tient encore, le lot explique
+  le mécanisme redondant ou l'abstraction qui masque l'effet et fait revoir la conclusion
+  (ACCEPTANCE-CRITERIA.md, Sensibilité). L'attendu est écrit avant l'exécution (NV-R3).
+mutations:
+- id: MUT-01
+  label: Retirer la consommation du challenge
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.33-34"
+  obligations: [FRA-02]
+  carrier: TAM-FRA-02
+  lots:
+  - {id: TAM-FRA-02, why: "deliverable : « Lemmes, trace nominale, mutation, verdict et correspondance Rust » ; obligations : FRA-02"}
+  - {id: TAM-05, why: "obligations FRA-01 à FRA-04 ; couverture multi-session"}
+  - {id: TLA-02, why: "obligations ETAT-01, FRA-01, FRA-02 ; « entrelacements entre transactions et consommations »"}
+  expected_negative: >-
+    FRA-02-P01 et FRA-02-P02 (au plus une consommation, unicité de l'acceptation) sont contredites : deux
+    RequestAccepted portent le même couple gateway-challenge sur des instants ou des transactions distincts
+    (rejeu, MEN-09 ; MEN-03 pour la concurrence en TLA+). La non-vacuité FRA-02-E01 reste atteinte.
+- id: MUT-02
+  label: Retirer la liaison à la gateway
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.33-34"
+  obligations: [FRA-02, AUT-01]
+  carrier: TAM-FRA-02
+  lots:
+  - {id: TAM-FRA-02, why: "obligations : FRA-02 ; le challenge est lié à la gateway et à la connexion"}
+  - {id: TAM-05, why: "« couverture multi-session et multi-gateway » (FRA-01 à FRA-04)"}
+  - {id: TAM-04, why: "obligations AUT-01, AUT-02 ; la requête engage la gateway attendue (accord injectif)"}
+  expected_negative: >-
+    FRA-02-P03 (liaison à la connexion et à la gateway) est contredite : une acceptation sur la gateway g'
+    d'un challenge émis par g (MEN-08, rejeu vers une autre gateway) ; l'accord d'AUT-01 sur la gateway
+    attendue est contredit dans TAM-04.
+- id: MUT-03
+  label: Ajouter une divulgation du PSK
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.33-35"
+  obligations: [CLE-02, CLE-05, CLE-03]
+  carrier: TAM-06
+  lots:
+  - {id: TAM-06, why: "obligations CLE-01, CLE-02, CLE-05 ; « propriétés de secret et portée par session »"}
+  - {id: TAM-07, why: "obligations CLE-02 ; « matrice de divulgation, exceptions »"}
+  - {id: TAM-08, why: "obligations CLE-03 ; « divulgations » du mode PSK statique"}
+  expected_negative: >-
+    La propriété de secret du PSK (CLE-02, CLE-05 pour la sortie du protocole) est contredite sous la
+    divulgation ajoutée : le PSK est dans la connaissance de l'adversaire après l'instant de divulgation
+    (trace attendue) ; hors divulgation, le résultat nominal est inchangé. En static_psk la
+    conséquence de la divulgation du PSK statique (CLE-03) est rapportée, NV-01 et NV-02 cités.
+- id: MUT-04
+  label: Rendre la signature possible sans handshake correspondant
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.35-36"
+  obligations: [ETAT-03]
+  carrier: TLA-04
+  lots:
+  - {id: TLA-04, why: "obligations ETAT-03, ETAT-04, ETAT-06 ; « transitions de la confirmation au point de non-retour »"}
+  - {id: TLA-03, why: "obligations ETAT-02, ETAT-03 ; « effets et retours backend séparés »"}
+  - {id: CMP-05, why: "obligations ETAT-03 ; « preuve de handshake d'ETAT-03 » (argument, mutation sur le modèle d'état qu'il relie) ; rattaché par son obligation ETAT-03, pas parce qu'il livre une mutation"}
+  expected_negative: >-
+    ETAT-03 est contredite : un commit signé sans confirmation valide ni observation d'un handshake du pair
+    avec le candidat de la transaction courante. Sous IFC-04-permissive le contre-exemple se rapporte
+    « contredite dans le modèle » ; le résultat sous contrat restreint est donné à côté (DEC-11, DEC-12).
+- id: MUT-05
+  label: Autoriser un rollback après la signature
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.36"
+  obligations: [ETAT-06, ETAT-05]
+  carrier: TLA-04
+  lots:
+  - {id: TLA-04, why: "obligations ETAT-06 ; point de non-retour"}
+  - {id: TLA-05, why: "obligations ETAT-05 ; « restaurations, pannes et justice d'ordonnancement »"}
+  - {id: TAM-04, why: "obligations ETAT-06 ; côté Orion, acceptation du commit pour la transaction courante"}
+  expected_negative: >-
+    ETAT-06 est contredite : une trace où le slot est restauré après la signature du commit (perte du
+    commit, erreur d'envoi ou fermeture QUIC) ; ETAT-05 reste établie dans la portée avant le point de
+    non-retour.
+- id: MUT-06
+  label: Retirer la persistance préalable du plancher
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.36-37"
+  obligations: [ETAT-04, ETAT-08]
+  carrier: TLA-06
+  lots:
+  - {id: TLA-06, why: "obligations ETAT-04, ETAT-09 ; « états durables, synchronisation, ... monotonie »"}
+  - {id: TLA-04, why: "obligations ETAT-04 ; commit signé après plancher durable"}
+  - {id: TLA-07, why: "obligations ETAT-08 ; « reprise et invariants au redémarrage »"}
+  - {id: EXP-06, why: "obligations ETAT-04, ETAT-08 ; « tests de l'état durable » : protocole seulement, sans cible réelle (verdict ouverte)"}
+  expected_negative: >-
+    ETAT-04 est contredite : une panne entre la signature et la synchronisation laisse un commit signé dont
+    le plancher manque après redémarrage. Dans EXP-06 aucun résultat négatif n'est observé : le livrable
+    est un protocole, verdict ouverte.
+- id: MUT-07
+  label: Laisser agir un propriétaire obsolète
+  acceptance_line: "ACCEPTANCE-CRITERIA.md l.37-38"
+  obligations: [ETAT-01, ETAT-07]
+  carrier: TLA-01
+  lots:
+  - {id: TLA-01, why: "obligations ETAT-01 ; « noyau d'état et invariants de propriété »"}
+  - {id: TLA-08, why: "obligations ETAT-07 ; « générations obsolètes », révocation et rechargement"}
+  - {id: TLA-02, why: "obligations ETAT-01 ; entrelacements entre transactions"}
+  - {id: TAM-09, why: "obligations ETAT-07 ; « aspects symboliques de la rotation et de l'admission courante »"}
+  expected_negative: >-
+    ETAT-01 et ETAT-07 sont contredites : une écriture d'un propriétaire de génération antérieure modifie le
+    slot courant, ou restaure un pair retiré, son ancien PSK ou un état moins protecteur (MEN de
+    révocation et de réadmission).

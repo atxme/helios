@@ -1,0 +1,9 @@
+---
+task: OLD-3
+batch: B05
+reviewed_commit: abcdef01
+verdict: accepté avec réserves
+reviewer: relecteur
+---
+
+Revue.

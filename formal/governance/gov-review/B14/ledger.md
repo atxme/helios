@@ -1,0 +1,35 @@
+# B14 ledger — PROP-SCHEMA (T1), IND-01 (T2)
+Base: 33759479 (B14 in_progress on dedicated branch). Worktree ~/helios-wt/formal-b14, branch formal-v5/B14.
+- Ruling: B14 run in the same session as B60b — owner asked to continue ("vasi continue") after being told of the one-batch-per-session rule — cost if wrong: heavier context, noted in checkpoint.
+- Ruling: Sonnet producer and Sonnet reviewer as BATCHES.yaml lists — cost if wrong: weaker schema design, caught by Fable weekly.
+- T1 PROP-SCHEMA dispatched (Sonnet) -> t1-report.md.
+- T1 DONE_WITH_CONCERNS: 85b217e2 (DEC-09 in validate_registry, 112/112 pairs carried, no gap), 0dde73be (prop-schema). 80/80 script mutations caught.
+- Ruling: FRA-02 numbering follows SPEC-SEMANTICS l.509 (P01 consumption, P02 unique acceptance, P03 connection binding) — the brief was wrong, the repo is authoritative — cost if wrong: renaming in one example.
+- Ruling: "source tierce à lire" clauses forced to open import like "non justifiée" — DEC-16 least favourable reading — cost if wrong: 8 clauses open longer than needed, lifted by reading the source.
+- Ruling: "lecture du code" stays importable but listed as residual hypothesis — cost if wrong: a code-read clause carries weight until RUST lots.
+- Ruling: 5 unparseable headers + 10 REVIEW verdict vocab left as-is, limit handed to IND-01 import — out of write scope.
+- T1 round 0 edits sent to producer (pre-review).
+- T1 round 0 applied: 099bf00d. Review (Sonnet, distinct): accepté sous corrections listées — P1 2, P2 5, P3 4; 37/44 mutations caught, 6 survivors. Review committed 89dc1710.
+- T1 fix round 1 sent to producer (§6 corrections 1-5).
+- T1 fix round 1: 089007aa, 07eb72d2; 95/95 producer mutations caught.
+- Ruling: P1-2 transitive hypotheses checked per clause, not per contract — contract lists are exactly the union of clause lists (verified on all 11 contracts), so contract-level would over-approximate (e.g. IFC-04 linux import inheriting wgnt cards) — cost if wrong: none found; reviewer re-checks.
+- T1 second pass dispatched to same reviewer.
+- T1 second pass: accepté avec réserves (P3-5 only) — review committed 9537a99c. P3-5 closed by host text edit ef049d71 (unreviewed, weekly pass).
+- T1 PROP-SCHEMA: complete (33759479..ef049d71).
+- T2 IND-01 dispatched (Sonnet) -> t2-report.md.
+- T2 DONE_WITH_CONCERNS: 25ab8eb4. 24/24 mutations caught. Concerns: review location not in PROP-SCHEMA (IND-01 uses status.review {ref, verdict}); staleness vs HEAD only; producer match by result_id; TOOLS-PIN aliases heuristic.
+- Ruling: staleness vs HEAD / --rev, producer match by result_id, TOOLS-PIN alias heuristic accepted as IND-01 proposals — direct detection only per brief; IND-02 hardens — cost if wrong: a stale result shown ready until committed.
+- T2 review (same Sonnet reviewer, distinct from T2 producer): accepté avec réserves — P2 3, P3 4; 11/29 mutations survived.
+- Ruling: P2-1 PROP-SCHEMA amended in this batch (status.review with binding to reviewed content), done by T2 producer with write scope extended to prop-schema for that field only — SG-5 makes the schema the gate for first results, leaving the hole would push it onto B15 — cost if wrong: an accepted schema changes after its review; the second pass covers it.
+- Ruling: P2-2 strengthened beyond wording (verdict read from review header, stale when binding mismatches) — cost if wrong: extra scope in the fix round.
+- T2 fix round 1 sent.
+- T2 fix round 1: 38e008ec, 11124d67, 8ef7e4b0, 49fa05a6. Binding = reviewed_commit (result minus status compared at reviewed_commit vs current). 40/40 + 10/10 + 27/29 reviewer mutations (S10/S11 equivalent, V-02).
+- Ruling: accept reviewed_commit binding — a file cannot carry its own fingerprint and recording the review edits status — cost if wrong: uncommitted reviewed results stay "prêt".
+- T2 second pass dispatched.
+- T2 second pass: first reviewer agent killed before writing anything (worktree clean). Re-dispatched to a fresh Sonnet reviewer (distinct from T2 producer) with a standalone brief t2-pass2-brief.md.
+- Ruling: fresh reviewer instead of the first-pass one — the killed agent cannot be resumed reliably; the brief carries the first-pass §6 and the coordinator's rulings — cost if wrong: the second pass re-learns context (more tokens), no loss of rigor.
+- T2 second pass: accepté avec réserves (IND-01 and status.review amendment), P3 3 optional; committed 5dd657f5.
+- Ruling: P3-5..P3-7 (missing fixture branches of review_evidence, two S-03 invalid cases, S-03 mutation count not in IND-01.md) parked to IND-02 / weekly Fable pass — optional per reviewer, no P0-P2 open, DEC-13 satisfied — cost if wrong: two malformed status.review shapes accepted until IND-02.
+- T2 IND-01: complete (25ab8eb4..5dd657f5).
+- Closing: PROP-SCHEMA.md header repo_sha was truncated (39 hex, leading 3 dropped); fixed to 337594792c… by the coordinator at closing. Headers: reviewer set, limits updated; verdict stays "ouverte" (format deliverables carry no proof).
+- Ruling: archive briefs, reports and ledger under formal/governance/gov-review/B14/ — B14 is not a correction batch, so not under corrections/reviews/ — cost if wrong: a moved folder.

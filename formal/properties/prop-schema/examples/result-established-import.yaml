@@ -1,0 +1,161 @@
+# EXEMPLE de résultat au format PROP-SCHEMA. Marqué example: true : aucun verdict réel n'est rendu.
+# Établie avec une garantie importée établie (clause écrite dans le texte) : héritage des hypothèses, argument de circularité par clause.
+schema_version: 1
+kind: result
+example: true
+result_id: EX-RES-07
+task: EXEMPLE
+batch: B14
+repo_sha: 37594792c700330263dfc2bb2161bcb481e9745
+inputs:
+- path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
+- path: formal/ACCEPTANCE-CRITERIA.md
+  git_blob_or_sha256: 8c04caa25a645c7a1f40e8697da6e886ad7d48cf
+- path: formal/specification/reference/spec-events/events.yaml
+  git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
+- path: formal/specification/reference/spec-hypotheses/hypotheses.yaml
+  git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
+tool:
+  name: tamarin-prover
+  version: exemple (aucune exécution)
+command: 'exemple : aucune commande rejouable, aucun outil lancé'
+bounds: 'exemple : une gateway, deux connexions, une transaction par connexion'
+verdict: établie sous hypothèses
+limits: EXEMPLE de format. Aucun modèle n'a été exécuté ; aucun verdict réel n'est rendu.
+reviewer: exemple-relecteur
+artifacts: []
+producer: exemple-producteur
+label: null
+target_real: false
+status:
+  operational: revu
+  reviewed_by: exemple-relecteur
+  stale_reason: null
+  stale_inputs: []
+  review:
+    ref: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md   # exemple : un document de revue existant
+    verdict: accepté avec réserves
+    reviewer: exemple-relecteur
+    reviewed_commit: 37594792c700330263dfc2bb2161bcb481e9745
+property_ids:
+- FRA-02-P01
+natures:
+- Unicité
+modes:
+- ml_kem
+backend: n/a
+model:
+  path: exemple/modele.spthy
+  revision: 37594792c700330263dfc2bb2161bcb481e9745
+  configuration: exemple
+scope:
+  kind: symbolique
+  bounds_detail:
+    gateways: 1
+    connexions: 2
+    transactions: 1
+    graine: n/a
+  excluded_states:
+  - redémarrage de la gateway
+  interruption_cause: aucune
+gate_readings:
+- CT-01
+fairness: []
+deviations: []
+hypotheses:
+- id: HYP-04
+  state: non justifiée
+  conditions_result: true
+  discharged_by: null
+- id: HYP-07
+  state: non justifiée
+  conditions_result: true
+  discharged_by: null
+- id: HYP-16
+  state: non justifiée
+  conditions_result: true
+  discharged_by: null
+imports:
+- import_id: IMP-1
+  clause: IFC-01.c6
+  contract_variant: n/a
+  producer: SPEC-INTERFACES
+  producer_revision: 37594792c700330263dfc2bb2161bcb481e9745
+  verdict: établie sous hypothèses
+  transitive_hypotheses:
+  - HYP-16
+  - HYP-07
+  backend: n/a
+  mode: ml_kem
+  gate_readings:
+  - CT-01
+  event_mapping: SPEC-SEMANTICS, table des événements par outil
+  circularity_test: Énoncé sur la pile de transport ; FRA-02-P01 reste formulable sans la clause.
+  removal_check: 'copie sans IFC-01.c6 : attendu à vérifier, jamais un résultat'
+  importing_result: EX-RES-07
+  tool: n/a (aucune exécution)
+  bounds: n/a
+  configuration: n/a
+  hypotheses_status:
+  - id: HYP-16
+    state: non justifiée
+  - id: HYP-07
+    state: non justifiée
+components:
+- id: C1
+  nature: Unicité
+  verdict: établie sous hypothèses
+  depends_on_imports:
+  - IMP-1
+  hypotheses:
+  - HYP-04
+  - HYP-07
+  - HYP-16
+objections:
+- id: OBJ-1
+  severity: P1
+  author: exemple-relecteur
+  scope: result
+  status: resolved
+  text: Quantificateur sur les connexions à confirmer.
+  resolved_by:
+    role: second_reviewer
+    who: exemple-second-relecteur
+flags: []
+validity:
+  counterexample:
+    found: false
+    search_scope: bornes de scope.bounds_detail
+  nonvacuity:
+  - mode: ml_kem
+    profile: ADV-OBS
+    reachability_id: FRA-02-E01
+    reached: true
+    witness: trace nominale exemple-E01
+  sensitivity:
+  - mutation: MUT-01
+    model_copy: exemple/modele-mut01.spthy
+    expected_before_run: true
+    expected: 'FRA-02-P01 contredite : deux acceptations pour le même couple gateway-challenge'
+    observed: contre-exemple de rejeu trouvé (exemple)
+    detected: true
+  circularity:
+  - subject: restriction SingleConsume
+    kind: restriction
+    argument: 'La restriction SingleConsume ne mentionne que la consommation locale et pas l''acceptation
+      : retirée, FRA-02-P02 reste formulable.'
+    replayed_by: exemple-relecteur
+  - subject: fait initial ChallengeFresh
+    kind: fait initial
+    argument: Le fait initial ChallengeFresh pose la fraîcheur des émissions (HYP-04), non l'unicité de
+      l'acceptation qui est la propriété vérifiée.
+    replayed_by: exemple-relecteur
+  - subject: IFC-01.c6
+    kind: garantie supposée
+    argument: 'La clause IFC-01.c6 porte sur la pile de transport et non sur l''unicité de l''acceptation
+      que FRA-02-P01 vérifie : retirée, la propriété reste formulable.'
+    replayed_by: exemple-relecteur
+  reproduction:
+    by: exemple-relecteur
+    hypotheses_reviewed_by: exemple-relecteur
