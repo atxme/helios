@@ -51,6 +51,13 @@ dans les conditions de
   de la branche dédiée et y reviennent ; `main` continue d’y être fusionnée.
   B60a est intégrée ainsi (`1a353976`), puis B60b (`23da95b2`) ; B14 suit la même voie
   (`formal-v5/B14`).
+- **Régression après la fusion de `main` (`358d2e44`, 2026-12-16)** : 90 suites
+  `test result: ok`, aucune en échec ; `cargo audit` et `cargo deny` (fuzz compris)
+  conformes, RUSTSEC-2026-0682 levé par `fips204` 0.5.1. Arrêt à l’audit npm :
+  `vite` 8.3.4 (`web`, `apps/orion`) sous GHSA-p4f5-76q4-ffq7 (critique, serveur
+  de développement exposé), **aussi sur `main`** (verrous identiques). Les étapes
+  suivantes (campagne de provisioning, trousseau éditeur, Orion headless) n’ont
+  pas tourné. Correctif attendu sur `main`, puis fusion et régression rejouée.
 - **En attente côté responsable** : lancer la passe hebdomadaire de Fable
   (file : cette reprise, B60a, B60b, B14).
   ProVerif installé (OCaml 5.4.0), fumée conforme.
