@@ -30,8 +30,8 @@ limits: >-
   Les états prêt, revu et périmé sont définis ici ; la revue consignée (status.review) est définie par PROP-SCHEMA (règle S-03) et vérifiée ici par
   existence, forme, correspondance du verdict avec l'en-tête du document et lien au contenu relu : ni le contenu de la revue ni l'indépendance réelle du relecteur ne sont prouvés.
   Péremption directe seulement, plus un niveau pour les producteurs ; propagation transitive, contrôles de PR et CI : IND-02.
-  Relecteur non désigné ; livrable non revu.
-reviewer: à désigner
+  Accepté avec réserves en seconde passe ; réserves P3-5 à P3-7 de REVIEW-B14-IND-01.md reportées à IND-02 et à la passe hebdomadaire.
+reviewer: Relecteurs Sonnet distincts du producteur (B14 ; seconde passe par un second relecteur, le premier ayant été interrompu) ; verdict de revue « accepté avec réserves », REVIEW-B14-IND-01.md
 artifacts: []
 ---
 

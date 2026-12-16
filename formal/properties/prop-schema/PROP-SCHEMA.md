@@ -1,7 +1,7 @@
 ---
 task: PROP-SCHEMA
 batch: B14
-repo_sha: 37594792c700330263dfc2bb2161bcb481e9745   # tête de la branche formal-v5/B14 à l'ouverture (parent 33759479)
+repo_sha: 337594792c700330263dfc2bb2161bcb481e9745   # tête de la branche formal-v5/B14 à l'ouverture (commit 33759479 ; SHA tronqué corrigé à la clôture)
 inputs:
   - {path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f}
   - {path: formal/AGENTS.md, git_blob_or_sha256: 93136df5036fa34335962e7c012eae2f5864120e}
@@ -30,11 +30,12 @@ command: >-
 bounds: n/a (format et contrôles par lecture des registres ; aucun outil de preuve, aucun build, aucune cible)
 verdict: ouverte
 limits: >-
-  Format proposé, non encore revu : le relecteur du lot n'est pas désigné et SG-5 n'est levée qu'à l'acceptation.
-  Les exemples ne sont pas des résultats. Le script contrôle la forme et les liens entre champs, pas la justesse
+  Format accepté avec réserves par le relecteur du lot (REVIEW-B14-PROP-SCHEMA.md, deux passes et une note sur
+  l'amendement status.review) ; SG-5 est levée à la clôture de B14. Le texte du §13 (P3-5) a été écrit par le
+  coordinateur après la seconde passe, sans relecture : à la passe hebdomadaire. Les exemples ne sont pas des résultats. Le script contrôle la forme et les liens entre champs, pas la justesse
   d'une preuve ni le fond d'un argument de circularité (L-01). Les rattachements mutation vers lot sont des
-  déductions proposées. Reprise : revue de PROP-SCHEMA, puis acceptation par le coordinateur.
-reviewer: à désigner
+  déductions proposées.
+reviewer: Relecteur Sonnet distinct du producteur (B14) ; verdict de revue « accepté avec réserves », REVIEW-B14-PROP-SCHEMA.md
 artifacts: []
 ---
 

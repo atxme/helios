@@ -904,7 +904,7 @@ legacy:
     task: PROP-SCHEMA
     batch: B14
     verdict: ouverte
-    reviewer: à désigner
+    reviewer: Relecteur Sonnet distinct du producteur (B14) ; verdict de revue « accepté avec réserves », REVIEW-B14-PROP-SCHEMA.md
     tools:
     - name: python3 + PyYAML
       version: 3.14.4 / 6.0.3
@@ -913,7 +913,8 @@ legacy:
     task: IND-01
     batch: B14
     verdict: ouverte
-    reviewer: à désigner
+    reviewer: Relecteurs Sonnet distincts du producteur (B14 ; seconde passe par un second relecteur, le premier ayant été
+      interrompu) ; verdict de revue « accepté avec réserves », REVIEW-B14-IND-01.md
     tools:
     - name: python3 + PyYAML
       version: 3.14.4 / 6.0.3

@@ -1,7 +1,7 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-16 (clôture de B14) ; auparavant 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
 
@@ -44,14 +44,15 @@ dans les conditions de
   public, §12 ; pose du PSK par pair) : tout lot qui ouvre ces zones part de
   la nouvelle base et le note à son point de reprise.
 - **B14 et B46 repris en `partial`** : arrêtés le 2026-12-05 sans point de
-  reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` à refaire.
+  reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` refaits, B14 clos le 2026-12-16.
   B46 : aucun livrable commité.
 - **Isolement (`DEC-21`)** : rien de la campagne ne fusionne vers `main`
   avant sa fin, corrections comprises. Les branches `fix/formal-<lot>` partent
   de la branche dédiée et y reviennent ; `main` continue d’y être fusionnée.
-  B60a est intégrée ainsi (`1a353976`), puis B60b (`23da95b2`).
+  B60a est intégrée ainsi (`1a353976`), puis B60b (`23da95b2`) ; B14 suit la même voie
+  (`formal-v5/B14`).
 - **En attente côté responsable** : lancer la passe hebdomadaire de Fable
-  (file : cette reprise, B60a, B60b).
+  (file : cette reprise, B60a, B60b, B14).
   ProVerif installé (OCaml 5.4.0), fumée conforme.
 
 ## Corrections : à lire avant de reprendre (2026-12-05)
@@ -94,7 +95,7 @@ reprises au registre en `fusionne`.
   des livrables à venir à la nouvelle base. Les livrables clos restent des
   constats à `fced071d` et ne sont pas réécrits ; leurs ancres restent
   épinglées.
-- **B14 et B46 en cours** : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
+- **B14 clos le 2026-12-16** ([B14.md](B14.md)) : format des résultats fixé, SG-5 levée, suivi `IND-01` en place (régénérer `tracking.yaml` et `SUIVI.md` à chaque ajout ou retrait d’un `formal/**/*.md`). **B46 en cours** : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
   du handshake, la zone la plus changée (référence prise après la pose côté
   gateway, relecture jusqu’à la fin du délai, valeurs brutes côté Orion).
   Reprendre ces lots à la lumière de `CORRECTIONS.md` §2 et §4.
@@ -159,7 +160,7 @@ reprises au registre en `fusionne`.
 | B11 | `SPEC-EVENTS`, `SPEC-STATE` | clos | [B11.md](B11.md) |
 | B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
-| **B14** | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | **in_progress** (ouvert le 2026-12-05, repris le 2026-12-14 ; `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` repris le 2026-12-15, même session que B60b sur demande du responsable) | |
+| B14 | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | clos (2026-12-16) ; intégré à la branche dédiée ; SG-5 levée | [B14.md](B14.md) |
 | **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **partial** (ouvert le 2026-12-05, aucun livrable) | |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
