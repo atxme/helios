@@ -231,3 +231,22 @@ Aucun défaut introduit par les corrections : `I-09` ne s'applique qu'aux hypoth
 ### Verdict final
 
 **accepté avec réserves** (réserve : P3-5, reformulation de §13). P0 = 0, P1 = 0, P2 = 0, P3 = 1 (P3-5, nouveau ; P3-1 à P3-4 levés).
+
+## Amendement status.review (B14, IND-01 tour 1)
+
+Relu comme une modification d'un livrable accepté (commits `11124d67` et `8ef7e4b0`, relus à `49fa05a6`). Lecture du diff de `check_prop_schema.py`, `schema.yaml`, `PROP-SCHEMA.md`, des cas `INV-92` à `INV-102` et des exemples ; rejeu de `check_prop_schema.py` (rules=52 cases=102, errors 0) ; 10 mutations du producteur et 5 de moi sur `_check_review` (copie hors dépôt) ; 12 sondes directes de `validate_result` sur des documents forgés.
+
+**Cohérence avec le reste du schéma.** Conforme. `S-03` complète `S-02` sans le contredire (`S-02` : relecteur distinct et motif de péremption ; `S-03` : la revue consignée) ; le catalogue (52 règles), `covered_by: INV-92`, la table de §13 (limites) et le texte de §5 disent la même chose. `review_verdicts` et `review_required_keys` sont dans `schema.yaml`, aucune règle n'est recopiée dans l'import (`IND-01` appelle `validate_result` et lit `SCHEMA["review_verdicts"]`). Les exemples `revu` portent `example: true` et la revue (SG-5 : aucun résultat réel, aucun verdict revendiqué).
+
+**DEC-13.** Conforme : `S-03` ne lève aucune objection et n'autorise rien de plus qu'avant ; `O-01` et `O-02` restent inchangés. **DEC-15.** Conforme : le vocabulaire de verdict de revue (`accepté`, `accepté avec réserves`, `accepté sous corrections listées`, `refusé`) est disjoint des statuts `prêt` / `revu` / `périmé`, donc `S-01` tient ; un résultat `revu` avec une revue `refusé` reste `revu` (le statut dit qu'une revue existe, pas qu'elle est favorable) et n'est pas compté « instruit et revu » par l'import.
+
+**Choix `reviewed_commit` plutôt qu'une empreinte.** Fondé : une empreinte du fichier ne peut pas figurer dans ce fichier, et consigner la revue modifie `status`. Le texte de §5 le dit. Le lien effectif est fait par l'import (résultat privé de `status` comparé entre `reviewed_commit` et la révision), non par le schéma ; §5 et §13 le disent aussi, sans prétendre à une preuve d'indépendance.
+
+**Mutations.** 10 mutations de `S-03` du producteur : 10 détectées. Mes 5 : 2 survivantes réelles, voir P3-a et P3-b.
+
+**Constats (P3, facultatifs).**
+- P3-a : pas de cas invalide pour un `status.review` non mapping sur un `revu` (le code le refuse, aucun `INV` ne le prouve) ; un `status.review` non mapping sur un résultat `périmé` n'est pas refusé (`_check_review` retourne sans erreur) ; `ref` non chaîne (liste) n'est pas refusé par `S-03` (l'import le traite alors comme « document de revue absent »).
+- P3-b : `..` écrit avec des barres obliques inverses (`a\..\b`) : le code le normalise, aucun cas ne le protège (`INV-98`, `INV-101` couvrent `/`).
+- P3-c : les exemples valides pointent `REVIEW-B14-PROP-SCHEMA.md` ; `S-03` exige l'existence de `ref`, donc renommer ce fichier casse les exemples. Fragile, sans effet aujourd'hui.
+
+**Verdict sur l'amendement : accepté avec réserves** (P0 = 0, P1 = 0, P2 = 0, P3 = 3, facultatifs). Le verdict du livrable PROP-SCHEMA (`accepté avec réserves`) est inchangé.
