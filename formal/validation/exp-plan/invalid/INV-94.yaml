@@ -1,0 +1,8 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-17.
+id: INV-94
+expect: R-17
+document: markdown
+description: EXP-PLAN.md ne dit plus le mot protocole.
+replace:
+- old: protocole
+  new: essai

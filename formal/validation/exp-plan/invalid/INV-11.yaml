@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-06.
+id: INV-11
+expect: R-06
+document: plan
+description: Une grandeur mélange deux genres d'instants.
+patch:
+- op: set
+  path: quantities[id=Q-02].kind
+  value:
+  - pose_effect
+  - handshake_complete

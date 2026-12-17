@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-39
+expect: R-04
+document: plan
+description: Un contrat est remplacé par un identifiant d'hypothèse.
+patch:
+- op: set
+  path: lots[id=EXP-01].contracts
+  value:
+  - HYP-09

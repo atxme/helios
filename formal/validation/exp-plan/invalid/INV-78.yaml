@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-13.
+id: INV-78
+expect: R-13
+document: plan
+description: Une plateforme cite une source tierce inconnue.
+patch:
+- op: append
+  path: platforms[id=PLT-LINUX].third_party
+  value: TP-99

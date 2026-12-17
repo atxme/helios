@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-07.
+id: INV-59
+expect: R-07
+document: plan
+description: Le pont d'horloge d'un intervalle n'est pas une hypothèse de mesure.
+patch:
+- op: set
+  path: intervals[id=INT-02].clock_bridge
+  value: MH-99

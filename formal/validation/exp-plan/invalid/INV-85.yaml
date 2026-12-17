@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-18.
+id: INV-85
+expect: R-18
+document: plan
+description: Aucun banc existant n'est décrit.
+patch:
+- op: set
+  path: access.existing_instruments
+  value: []

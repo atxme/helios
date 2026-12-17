@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-03.
+id: INV-36
+expect: R-03
+document: plan
+description: Le plan porte un verdict établi.
+patch:
+- op: set
+  path: verdict
+  value: établie sous hypothèses

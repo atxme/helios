@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-01.
+id: INV-97
+expect: R-01
+document: plan
+description: Une ligne de lot n'est pas un mapping.
+patch:
+- op: append
+  path: lots
+  value: texte

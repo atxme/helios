@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-69
+expect: R-08
+document: plan
+description: Un instrument n'a pas de source.
+patch:
+- op: set
+  path: instruments[id=INS-01].source
+  value: ''

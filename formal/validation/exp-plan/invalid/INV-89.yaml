@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-14.
+id: INV-89
+expect: R-14
+document: result
+description: Le résultat contient un chemin personnel.
+patch:
+- op: set
+  path: open.resume
+  value: "Rejouer depuis @HOME@/exemple/travail."

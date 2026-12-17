@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-11.
+id: INV-74
+expect: R-11
+document: plan
+description: Le plan n'a aucune hypothèse de mesure.
+patch:
+- op: set
+  path: measurement_hypotheses
+  value: []

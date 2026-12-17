@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-98
+expect: R-04
+document: plan
+description: Un genre d'instant cite un événement qui n'existe pas.
+patch:
+- op: append
+  path: instant_kinds.pose_call.events
+  value: EvenementInexistant

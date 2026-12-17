@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-13.
+id: INV-82
+expect: R-13
+document: plan
+description: Une plateforme a un backend hors vocabulaire.
+patch:
+- op: set
+  path: platforms[id=PLT-WGNT].backend
+  value: macos

@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-07
+expect: R-04
+document: plan
+description: Une hypothèse inexistante est citée.
+patch:
+- op: append
+  path: lots[id=EXP-04].hypotheses
+  value: HYP-99

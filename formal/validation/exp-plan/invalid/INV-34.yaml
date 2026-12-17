@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-01.
+id: INV-34
+expect: R-01
+document: plan
+description: Une ligne de lot supplémentaire, hors registre.
+patch:
+- op: append
+  path: lots
+  value:
+    id: EXP-13
+    title: lot inventé
+    obligations: []
+    depends_on:
+    - EXP-PLAN

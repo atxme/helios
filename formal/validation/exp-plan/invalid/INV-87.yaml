@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-20.
+id: INV-87
+expect: R-20
+document: result
+description: Le statut opérationnel du résultat sort du vocabulaire de PROP-SCHEMA.
+patch:
+- op: set
+  path: status.operational
+  value: validé

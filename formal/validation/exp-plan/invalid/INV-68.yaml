@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-68
+expect: R-08
+document: plan
+description: Un instrument déclare la grandeur d'un autre instrument.
+patch:
+- op: append
+  path: instruments[id=INS-04].quantities
+  value: Q-12

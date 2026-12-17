@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-44
+expect: R-04
+document: plan
+description: La table des événements cite un événement qui n'existe pas.
+patch:
+- op: set
+  path: events[id=InstallCallIssued].id
+  value: InstallCallImaginary

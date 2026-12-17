@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-13.
+id: INV-77
+expect: R-13
+document: plan
+description: Une source non lue n'est pas marquée à lire.
+patch:
+- op: set
+  path: third_party_sources[id=TP-04].to_read
+  value: false

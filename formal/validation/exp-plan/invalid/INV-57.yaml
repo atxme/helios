@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-07.
+id: INV-57
+expect: R-07
+document: plan
+description: Un intervalle a une borne inconnue.
+patch:
+- op: set
+  path: intervals[id=INT-01].from
+  value: Q-99

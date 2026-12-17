@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-03.
+id: INV-35
+expect: R-03
+document: plan
+description: Le plan porte l'étiquette mesure.
+patch:
+- op: set
+  path: label
+  value: mesure

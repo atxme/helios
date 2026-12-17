@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-70
+expect: R-08
+document: plan
+description: Un instrument ne dit pas s'il existe dans le dépôt.
+patch:
+- op: set
+  path: instruments[id=INS-01].exists_in_repo
+  value: oui

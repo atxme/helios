@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-06.
+id: INV-12
+expect: R-06
+document: plan
+description: L'événement d'une grandeur n'est pas du genre déclaré.
+patch:
+- op: set
+  path: quantities[id=Q-05].event
+  value: HandshakePublished

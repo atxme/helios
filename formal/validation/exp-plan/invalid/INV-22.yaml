@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-16.
+id: INV-22
+expect: R-16
+document: plan
+description: EXP-04 ne cite plus un événement que events.yaml lui confie.
+patch:
+- op: remove_item
+  path: lots[id=EXP-04].events
+  value: WallClockStepped

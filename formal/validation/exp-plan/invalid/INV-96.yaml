@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-14.
+# Le marqueur est écrit en échappement YAML pour que ce fichier ne le porte pas en clair.
+id: INV-96
+expect: R-14
+document: markdown
+description: Un marqueur de reste à faire dans EXP-PLAN.md.
+replace:
+- old: "## 9. Limites"
+  new: "## 9. Limites \x54ODO"

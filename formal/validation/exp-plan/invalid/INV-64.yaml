@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-64
+expect: R-08
+document: plan
+description: Un instrument ne couvre plus la plateforme de sa grandeur.
+patch:
+- op: set
+  path: instruments[id=INS-09].platforms
+  value:
+  - PLT-LINUX
