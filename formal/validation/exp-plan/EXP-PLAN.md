@@ -26,13 +26,6 @@ inputs:
   - {path: scripts/target_campaign.py, git_blob_or_sha256: 6b0d50649f3054538c2fdedde9dc9dceb16385a4}
   - {path: scripts/netns-bench.sh, git_blob_or_sha256: 46acfe25eef73f92b5f89d0a60af30c7bc2a8cb9}
   - {path: Cargo.lock, git_blob_or_sha256: d082cd071462859b4dffd56a66d8537d19573d9b}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/wgapi_linux.rs, git_blob_or_sha256: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/netlink.rs, git_blob_or_sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/peer.rs, git_blob_or_sha256: e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/wgapi_windows.rs, git_blob_or_sha256: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/netlink-packet-wireguard-0.5.1/src/peer.rs, git_blob_or_sha256: 3d44d3c71d6ddaddb272a6e085d72a2c87e210496786aeef874939606b319777}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0/src/adapter.rs, git_blob_or_sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15}
-  - {path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0/src/wireguard_nt_raw.rs, git_blob_or_sha256: 04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9}
 tool:
   name: python3 + PyYAML
   version: "3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)"
@@ -47,7 +40,7 @@ limits: >-
   WireGuard, le pilote WireGuardNT 1.1, wireguard.dll, wireguard-tools et la pile QUIC sont des sources tierces non lues
   (TP-04, TP-05, TP-06). Les crates defguard_wireguard_rs 0.12.6, netlink-packet-wireguard 0.5.1 et wireguard-nt 0.5.0 sont
   lus localement, aux fichiers cités seulement. Le validateur contrôle la forme et les liens entre registres, pas la
-  justesse physique d'un instrument. Revue indépendante à venir.
+  justesse physique d'un instrument. Revue indépendante à venir. Le suivi (importeur IND-01) signale l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) tant que TOOLS-PIN §11 n'épingle pas les versions de l'hôte ; hors du périmètre de cette tâche.
 reviewer: à désigner
 artifacts: []
 label: protocole
@@ -165,6 +158,18 @@ Manque à `TOOLS-PIN` pour cette plateforme :
 | `TP-05` | pilote WireGuardNT 1.1 et wireguard.dll | 1.1 | non lu | le pilote n'est pas disponible ; l'en-tête wireguard.h du crate wireguard-nt est présent localement et n'a pas été lu par ce lot |
 | `TP-06` | wireguard-tools (wg) | v1.0.20250521 (hôte) | non lu | source non lue ; le format de latest-handshakes est déduit du script scripts/target_campaign.py (clé, tabulation, entier epoch) |
 | `TP-07` | pile QUIC et TLS (quinn et rustls ou équivalent) | non relevée | non lu | EXP-07 : reprise de session, 0-RTT, Retry, fenêtres ; IFC-01.c2 à c5 sont des sources tierces à lire |
+
+Empreintes des sources Cargo locales lues (registre `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`, SHA-256 ; hors dépôt, donc hors `inputs` du résultat, qui n'admet que des chemins du dépôt) :
+
+| Source | Fichier | SHA-256 |
+| --- | --- | --- |
+| `TP-01` defguard_wireguard_rs-0.12.6 | `src/wgapi_linux.rs` | `0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f` |
+| `TP-01` defguard_wireguard_rs-0.12.6 | `src/netlink.rs` | `a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60` |
+| `TP-01` defguard_wireguard_rs-0.12.6 | `src/peer.rs` | `e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf` |
+| `TP-01` defguard_wireguard_rs-0.12.6 | `src/wgapi_windows.rs` | `8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f` |
+| `TP-02` netlink-packet-wireguard-0.5.1 | `src/peer.rs` | `3d44d3c71d6ddaddb272a6e085d72a2c87e210496786aeef874939606b319777` |
+| `TP-03` wireguard-nt-0.5.0 | `src/adapter.rs` | `b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15` |
+| `TP-03` wireguard-nt-0.5.0 | `src/wireguard_nt_raw.rs` | `04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9` |
 
 ### 2.4 Plateforme exigée par lot
 
@@ -298,7 +303,7 @@ la réfute et ce que devient la mesure si elle est fausse ; aucune n'énonce le 
 
 | Id | Énoncé | Rattachée à | Réfutable par | Si fausse |
 | --- | --- | --- | --- | --- |
-| `MH-01` | Les horloges de l'instrument, de la capture et de la cible sont sur le même hôte, ou leur écart est mesuré et borné par moins que la résolution cherchée. | `HYP-15`, `IFC-04.c15` | mesure de l'écart d'horloge avant et après l'essai, sur la même trace | les durées D-02 et D-03 ne sont pas interprétables ; aucune conclusion sur le délai de publication |
+| `MH-01` | Les horloges de l'instrument, de la capture et de la cible sont sur le même hôte, ou leur écart est mesuré et borné par moins que la résolution cherchée. | `HYP-15`, `IFC-04.c15` | mesure de l'écart d'horloge avant et après l'essai, sur la même trace | les durées INT-02 et INT-03 ne sont pas interprétables ; aucune conclusion sur le délai de publication |
 | `MH-02` | La lecture seule de la valeur du handshake (netlink, lecteur WireGuard-NT, wg show) ne modifie ni la valeur publiée ni la session du pair. | `HYP-18`, `IFC-04.c17`, `IFC-04.c18` | deux exécutions identiques, avec et sans lecteur, dont les séries de valeurs sont comparées | l'instrument perturbe l'objet : la trace n'est pas recevable pour HC-01 ni pour H-ETAT03 |
 | `MH-03` | La période d'échantillonnage de l'instrument est plus fine que la résolution et que le délai cherchés. | `HC-01`, `IFC-04.c15` | réduction de la période : le résultat ne change pas en deçà d'un seuil | deux handshakes proches se confondent par l'instrument et non par le backend |
 | `MH-04` | Une lecture rend un instantané cohérent pour le pair : la valeur du handshake et les compteurs viennent du même état. | `HYP-18`, `IFC-04.c1` | lectures répétées à très courte période pendant un handshake provoqué | les corrélations entre compteurs et horodatage ne sont pas interprétables |
@@ -374,7 +379,7 @@ conditions reste `ouverte` ; un lot qui les remplit sans cible autorisée reste 
 ## 7. Table par lot
 
 Une ligne par lot ; les protocoles détaillés appartiennent à chaque lot. Les clauses citées sont celles du contrat que la
-mesure doit confirmer ou réfuter (« mesure sur cible requise » ou « source tierce à lire » dans `interfaces.yaml`) ; pour
+mesure doit confirmer ou réfuter (« mesure sur cible requise » ou « source tierce à lire » dans `interfaces.yaml` ; font exception `IFC-04.c18` et `IFC-04.c20`, de justification « non justifiée » dans `interfaces.yaml`, dont la note dit que le comportement du noyau ou de WireGuard-NT est inconnu ; le plan les rattache à `EXP-02` et `EXP-04`, choix du plan et non du registre) ; pour
 les lots hors `IFC-04`, le lot choisit ses clauses dans les contrats nommés. Tous les lots sont `protocole`, `ouverte`.
 
 | Lot | Titre | Obligations | Contrat et clauses | Grandeur mesurée | Plateformes | Hypothèses | Reste ouvert |
@@ -432,7 +437,7 @@ pas que les sources Cargo locales existent sur la machine du relecteur.
 
 Ces écarts ont été relevés en lisant les sources ; aucun fichier hors de `formal/validation/exp-plan/` n'a été modifié.
 
-1. `interfaces.yaml`, `IFC-04.c12` et `IFC-04-implementation` (et la carte du code `code-map-gateway.yaml`) décrivent une pose par `sync_peers` ; le code actuel pose le seul pair par `configure_peer` (commit `320e328e`). La clause « implémentation » est à réexaminer ; `CORRECTIONS.md` §4 ne la liste pas.
+1. `interfaces.yaml`, `IFC-04.c7` (« puis pose le candidat (`sync_peers`) »), `IFC-04.c12` et `IFC-04-implementation` (et la carte du code `code-map-gateway.yaml`) décrivent une pose par `sync_peers` ; le code actuel pose le seul pair par `configure_peer` (commit `320e328e`). La clause « implémentation » est à réexaminer ; `CORRECTIONS.md` §4 ne la liste pas.
 2. `IFC-04.c18` (« Backend WireGuard-NT », sans source propre) et les fiches `H-ETAT03-wgnt-*` parlent d'un backend WireGuard-NT sans dire de quel rôle ; le dépôt n'a pas de gateway Windows (README : passerelle Linux), donc seul le client Orion Windows l'emploie. À trancher par le coordinateur : la fiche vise-t-elle la lecture d'Orion seule ?
 3. Le contrat §11.2 parle encore d'un *watcher* qui attribue une séquence monotone ; le code compare deux valeurs brutes (reste de `D-01`, déjà noté dans `CORRECTIONS.md`).
 4. `APPROVAL.md` et `TESTING.md` ne disent pas la même chose du noyau de WSL2 (§5).

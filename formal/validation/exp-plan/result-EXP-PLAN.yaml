@@ -53,20 +53,6 @@ inputs:
   git_blob_or_sha256: 46acfe25eef73f92b5f89d0a60af30c7bc2a8cb9
 - path: Cargo.lock
   git_blob_or_sha256: d082cd071462859b4dffd56a66d8537d19573d9b
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/wgapi_linux.rs
-  git_blob_or_sha256: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/netlink.rs
-  git_blob_or_sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/peer.rs
-  git_blob_or_sha256: e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6/src/wgapi_windows.rs
-  git_blob_or_sha256: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/netlink-packet-wireguard-0.5.1/src/peer.rs
-  git_blob_or_sha256: 3d44d3c71d6ddaddb272a6e085d72a2c87e210496786aeef874939606b319777
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0/src/adapter.rs
-  git_blob_or_sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15
-- path: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0/src/wireguard_nt_raw.rs
-  git_blob_or_sha256: 04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9
 tool:
   name: python3 + PyYAML
   version: 3.14.4 / 6.0.3
@@ -77,7 +63,10 @@ limits: >-
   Protocole : aucune trace sur cible, aucune mesure. Résolution, délai de publication et domaine temporel des valeurs du
   noyau Linux et de WireGuard-NT inconnus ; module noyau, pilote WireGuardNT 1.1, wireguard.dll, wireguard-tools et pile
   QUIC non lus. Les crates defguard_wireguard_rs 0.12.6, netlink-packet-wireguard 0.5.1 et wireguard-nt 0.5.0 sont lus
-  aux fichiers cités. Revue indépendante à venir.
+  aux fichiers cités (leurs SHA-256 sont dans EXP-PLAN.md, section 2.3 : les sources Cargo sont hors dépôt, donc hors
+  inputs). Le suivi signale l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1
+  épinglés par TOOLS-PIN pour le conteneur) tant que TOOLS-PIN §11 n'épingle pas les versions de l'hôte ; hors du
+  périmètre de cette tâche. Revue indépendante à venir.
 reviewer: à désigner
 artifacts: []
 producer: Claude Sonnet 5.5 (B46, EXP-PLAN)

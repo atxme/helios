@@ -1,0 +1,8 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-12.
+id: INV-105
+expect: R-12
+document: plan
+description: Une condition de validation perd son champ links.
+patch:
+- op: delete
+  path: validation_conditions[id=VC-01].links

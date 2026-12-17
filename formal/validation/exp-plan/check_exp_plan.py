@@ -165,7 +165,7 @@ def load_reference():
         "contracts": {c["id"] for c in ifc["contracts"]},
         "imp": {x["imp"] for x in ifc.get("imp_directed") or []} | set(re.findall(r"IMP-\d\d", sem_text + gate_text)),
         "events": set(base["events"]),
-        "devs": {f["id"] for f in fixes["fixes"]},
+        "devs": {f["id"] for f in fixes["fixes"] if f.get("disposition") != "retire"},  # une fiche retirée ne se cite pas
         "ct": set(re.findall(r"CT-\d\d", sem_text)) | set(re.findall(r"CT-\d\d", gate_text)),
         "measure": measure,
         "consumers": consumers,

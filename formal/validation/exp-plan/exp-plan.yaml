@@ -99,9 +99,9 @@ platforms:
   - toute chaîne de build Windows (rustc cible, MSVC) : TOOLS-PIN ne couvre que l'hôte Linux
 
 third_party_sources:
-- {id: TP-01, name: defguard_wireguard_rs, version: "0.12.6", status: lu localement, scope: "wgapi_linux.rs (read_interface_data), netlink.rs (get_host, set_peer, delete_peer), peer.rs (from_nlas), wgapi_windows.rs (read_interface_data, configure_peer, remove_peer, conversion de Peer)", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6"}
-- {id: TP-02, name: netlink-packet-wireguard, version: "0.5.1", status: lu localement, scope: "peer.rs : WireguardTimeSpec (secondes et nanosecondes), WGPEER_A_LAST_HANDSHAKE_TIME", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/netlink-packet-wireguard-0.5.1"}
-- {id: TP-03, name: wireguard-nt, version: "0.5.0", status: lu localement, scope: "adapter.rs (conversion de LastHandshake), wireguard_nt_raw.rs (unité du champ)", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0"}
+- {id: TP-01, name: defguard_wireguard_rs, version: "0.12.6", status: lu localement, scope: "wgapi_linux.rs (read_interface_data), netlink.rs (get_host, set_peer, delete_peer), peer.rs (from_nlas), wgapi_windows.rs (read_interface_data, configure_peer, remove_peer, conversion de Peer)", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6", files_sha256: {wgapi_linux.rs: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f, netlink.rs: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, peer.rs: e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf, wgapi_windows.rs: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f}}
+- {id: TP-02, name: netlink-packet-wireguard, version: "0.5.1", status: lu localement, scope: "peer.rs : WireguardTimeSpec (secondes et nanosecondes), WGPEER_A_LAST_HANDSHAKE_TIME", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/netlink-packet-wireguard-0.5.1", files_sha256: {peer.rs: 3d44d3c71d6ddaddb272a6e085d72a2c87e210496786aeef874939606b319777}}
+- {id: TP-03, name: wireguard-nt, version: "0.5.0", status: lu localement, scope: "adapter.rs (conversion de LastHandshake), wireguard_nt_raw.rs (unité du champ)", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0", files_sha256: {adapter.rs: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, wireguard_nt_raw.rs: 04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9}}
 - {id: TP-04, name: "module noyau WireGuard (Linux)", version: "à relever", status: non lu, scope: "aucune source disponible : horloge, résolution, domaine temporel du horodatage, effet de configure_peer sur la session", to_read: true}
 - {id: TP-05, name: "pilote WireGuardNT 1.1 et wireguard.dll", version: "1.1", status: non lu, scope: "le pilote n'est pas disponible ; l'en-tête wireguard.h du crate wireguard-nt est présent localement et n'a pas été lu par ce lot", to_read: true}
 - {id: TP-06, name: "wireguard-tools (wg)", version: "v1.0.20250521 (hôte)", status: non lu, scope: "source non lue ; le format de latest-handshakes est déduit du script scripts/target_campaign.py (clé, tabulation, entier epoch)", to_read: true}
@@ -295,7 +295,7 @@ measurement_hypotheses:
   relates_to: [HYP-15, IFC-04.c15]
   imposes_result: false
   refutable_by: "mesure de l'écart d'horloge avant et après l'essai, sur la même trace"
-  if_false: "les durées D-02 et D-03 ne sont pas interprétables ; aucune conclusion sur le délai de publication"
+  if_false: "les durées INT-02 et INT-03 ne sont pas interprétables ; aucune conclusion sur le délai de publication"
 - id: MH-02
   statement: "La lecture seule de la valeur du handshake (netlink, lecteur WireGuard-NT, wg show) ne modifie ni la valeur publiée ni la session du pair."
   relates_to: [HYP-18, IFC-04.c17, IFC-04.c18]
