@@ -390,7 +390,8 @@ Le protocole suit cette règle d'ordre :
 
 1. authentifier le transport ;
 2. obtenir un challenge gateway lié à la connexion ;
-3. authentifier l'identité applicative et consommer le challenge ;
+3. consommer le challenge à la lecture de la première requête, puis
+   authentifier l'identité applicative ;
 4. préparer le slot gateway ;
 5. répondre au client ;
 6. poser le même slot côté Orion ;
