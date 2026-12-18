@@ -1,0 +1,8 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-01.
+id: INV-01
+expect: R-01
+document: plan
+description: Le lot EXP-07 n'a plus de ligne.
+patch:
+- op: delete
+  path: lots[id=EXP-07]

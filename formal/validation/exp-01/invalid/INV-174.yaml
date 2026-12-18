@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-174
+expect: E-16
+document: result
+description: Un marqueur de reste à faire apparaît dans le résultat.
+patch:
+- op: set
+  path: producer
+  value: '@RESTE@'
+expect_messages:
+- marqueur de reste à faire dans le résultat

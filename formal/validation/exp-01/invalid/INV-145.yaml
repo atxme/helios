@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-145
+expect: E-09
+document: lot
+description: Une contre-épreuve n'a pas de mutation.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].mutation
+  value: ''
+expect_messages:
+- contre-épreuve CE-01 incomplète (mutation, instrument, grandeurs, échec attendu)

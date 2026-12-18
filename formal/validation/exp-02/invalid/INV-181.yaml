@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-181
+expect: E-15
+document: markdown
+description: Une obligation n'est plus mentionnée.
+replace:
+- old: AUT-03
+  new: AUT-0X
+expect_messages:
+- l'obligation AUT-03 n'est pas mentionnée

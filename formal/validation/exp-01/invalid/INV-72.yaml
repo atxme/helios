@@ -1,0 +1,17 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-72
+expect: E-18
+document: lot
+description: Plus aucun manque d'EXP-PLAN n'est déclaré.
+patch:
+- op: set
+  path: gaps_in_exp_plan
+  value: []
+expect_messages:
+- genre local gw_commit non cité dans les manques d'EXP-PLAN
+- genre local orion_confirm_sent non cité dans les manques d'EXP-PLAN
+- genre local orion_declared non cité dans les manques d'EXP-PLAN
+- grandeur locale LQ-01-03 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-01-04 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-01-05 non couverte par les manques d'EXP-PLAN
+- grandeurs locales sans manque d'EXP-PLAN déclaré

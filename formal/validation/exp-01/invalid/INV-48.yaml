@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-48
+expect: E-09
+document: lot
+description: Plus aucun critère d'échec.
+patch:
+- op: set
+  path: protocol.criteria.failure
+  value: []
+expect_messages:
+- critères d'échec absents ou incomplets

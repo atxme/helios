@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-194
+expect: E-06
+document: lot
+description: Le pont d'horloge local n'a pas de portée.
+patch:
+- op: set
+  path: local_bridges[id=LMH-01-01].scope
+  value: ''
+expect_messages:
+- 'pont local LMH-01-01 : énoncé ou portée vide'

@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-188
+expect: E-11
+document: markdown
+description: La section 5.1 de l'exemple est absente du .md.
+replace:
+- old: '### 5.1 Exemple synthétique'
+  new: '### 5.2 Exemple'
+expect_messages:
+- la section 5.1 de l'exemple synthétique est absente du .md

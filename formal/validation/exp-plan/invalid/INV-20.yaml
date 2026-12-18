@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-14.
+id: INV-20
+expect: R-14
+document: plan
+description: Un chemin personnel dans le plan.
+patch:
+- op: set
+  path: third_party_sources[id=TP-01].location
+  value: "@HOME@/exemple/.cargo/registry/src/x"

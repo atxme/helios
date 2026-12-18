@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-199
+expect: E-06
+document: lot
+description: Le pont d'horloge local n'est pas déclaré manque d'EXP-PLAN.
+patch:
+- op: set
+  path: local_bridges[id=LMH-02-01].exp_plan_gap
+  value: false
+expect_messages:
+- 'pont local LMH-02-01 : défini localement sans exp_plan_gap vrai'

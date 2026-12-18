@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-03.
+id: INV-04
+expect: R-03
+document: plan
+description: Une ligne porte l'étiquette mesure au lieu de protocole.
+patch:
+- op: set
+  path: lots[id=EXP-03].label
+  value: mesure

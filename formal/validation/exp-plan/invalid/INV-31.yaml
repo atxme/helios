@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-20.
+id: INV-31
+expect: R-20
+document: result
+description: Le résultat est marqué exemple.
+patch:
+- op: set
+  path: example
+  value: true

@@ -1,0 +1,25 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-184
+expect: E-15
+document: markdown
+description: Le corps ne cite plus ni grandeur ni instrument.
+replace:
+- old: Q-
+  new: Z-
+expect_messages:
+- LQ-02-01 n'est pas mentionné dans le .md
+- LQ-02-02 n'est pas mentionné dans le .md
+- LQ-02-03 n'est pas mentionné dans le .md
+- LQ-02-04 n'est pas mentionné dans le .md
+- LQ-02-05 n'est pas mentionné dans le .md
+- LQ-02-06 n'est pas mentionné dans le .md
+- LQ-02-07 n'est pas mentionné dans le .md
+- Q-03 n'est pas mentionné dans le .md
+- Q-05 n'est pas mentionné dans le .md
+- Q-06 n'est pas mentionné dans le .md
+- Q-07 n'est pas mentionné dans le .md
+- Q-09 n'est pas mentionné dans le .md
+- Q-12 n'est pas mentionné dans le .md
+- Q-13 n'est pas mentionné dans le .md
+- Q-14 n'est pas mentionné dans le .md
+- le corps ne cite aucune grandeur ou instrument (Q-)

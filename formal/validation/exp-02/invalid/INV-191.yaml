@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-191
+expect: E-11
+document: markdown
+description: Une ligne JSON de l'exemple du .md est illisible.
+replace:
+- old: '{"run_id": "SYNTH-02"'
+  new: '{run_id: "SYNTH-02"'
+expect_messages:
+- les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine
+- 'ligne JSON illisible dans l''exemple du .md : ''{run_id: "SYNTH-02", "trial": 1, "origin'''

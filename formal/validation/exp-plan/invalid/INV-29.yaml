@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-20.
+id: INV-29
+expect: R-20
+document: result
+description: Le résultat porte l'étiquette mesure.
+patch:
+- op: set
+  path: label
+  value: mesure

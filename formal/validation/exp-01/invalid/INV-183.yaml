@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-183
+expect: E-11
+document: markdown
+description: Le .md affirme que la trace a été mesurée sur la cible.
+replace:
+- old: '## 6. Ce qui reste ouvert
+
+    '
+  new: 'La trace a été mesurée sur la cible le 3 décembre.
+
+
+    ## 6. Ce qui reste ouvert
+
+    '
+expect_messages:
+- le .md présente une trace comme mesurée
+- le .md présente une trace comme mesurée
+- le .md présente une trace comme mesurée

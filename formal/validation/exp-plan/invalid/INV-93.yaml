@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-17.
+id: INV-93
+expect: R-17
+document: markdown
+description: L'en-tête de EXP-PLAN.md porte un verdict établi.
+replace:
+- old: 'verdict: ouverte
+
+    limits'
+  new: 'verdict: établie sous hypothèses
+
+    limits'

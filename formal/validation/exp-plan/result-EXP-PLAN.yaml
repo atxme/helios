@@ -1,0 +1,168 @@
+# Résultat de EXP-PLAN au format PROP-SCHEMA. Protocole : aucune cible réelle, aucune mesure, verdict ouverte.
+schema_version: 1
+kind: result
+example: false
+result_id: RES-EXP-PLAN-01
+task: EXP-PLAN
+batch: B46
+repo_sha: c35dc041142b639b4e16a60e16d916d7c4b93a25
+inputs:
+- path: formal/TASK-REGISTRY.yaml
+  git_blob_or_sha256: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
+- path: formal/governance/CORRECTIONS.md
+  git_blob_or_sha256: 23b0859f6efc27d8cc06d36d7806b5d4becb338b
+- path: formal/governance/checkpoints/ETAT.md
+  git_blob_or_sha256: 6370e44c2dd93e3109cf8c6d10b1d8023aa71a87
+- path: formal/governance/gov-approval/APPROVAL.md
+  git_blob_or_sha256: 479ff2f48f8a96947388de4b5f28189df9dc8172
+- path: formal/governance/tools-pin/TOOLS-PIN.md
+  git_blob_or_sha256: 0d9963cb6dd5bdc056f2a9b58403a8ad8f71fa02
+- path: formal/properties/prop-schema/PROP-SCHEMA.md
+  git_blob_or_sha256: bd4f6d101201d9f8dcd77f0f571c0cca10bfede1
+- path: formal/specification/reference/spec-interfaces/interfaces.yaml
+  git_blob_or_sha256: 9e38b2cacac666fbf82622618dcb1abe8be0eade
+- path: formal/specification/reference/spec-hypotheses/hypotheses.yaml
+  git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
+- path: formal/specification/reference/spec-events/events.yaml
+  git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
+- path: formal/specification/reference/spec-semantics/semantics.yaml
+  git_blob_or_sha256: df152b4ea59ced5693817a3527105e7f0e5a314a
+- path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
+- path: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  git_blob_or_sha256: 4a281cb7721775e47bda83a25ae65e52468b897b
+- path: docs/testing/TESTING.md
+  git_blob_or_sha256: 6ca81984e093cfcafb963035323810746d4f3652
+- path: crates/heliosd/src/key_negotiation/transaction.rs
+  git_blob_or_sha256: 33019aba7c8558fb7f0dc612943a6d4e069e3689
+- path: crates/heliosd/src/key_negotiation/protocol.rs
+  git_blob_or_sha256: a37f4b769a159f58172ac79c3a470fb2ad662adb
+- path: crates/heliosd/src/orchestrator/data_plane.rs
+  git_blob_or_sha256: 8636b9f36a4470f854a5e32df18e5c0cae8915e7
+- path: crates/helios-wireguard/src/kernel.rs
+  git_blob_or_sha256: 790577213e098b46ec2922f66a0db1f1f975e69d
+- path: crates/orion-core/src/backend/negotiation.rs
+  git_blob_or_sha256: d6231b97af273657cdc1e06bb055a7268ae86fa9
+- path: crates/orion-core/src/backend/wireguard.rs
+  git_blob_or_sha256: e1c894bfda8ffdf627859064989fbe03ff107527
+- path: tools/xtask/src/orion_deps.rs
+  git_blob_or_sha256: 139460370aee5a96b8d251609002b3ffaa4a2af2
+- path: scripts/target_campaign.py
+  git_blob_or_sha256: 6b0d50649f3054538c2fdedde9dc9dceb16385a4
+- path: scripts/netns-bench.sh
+  git_blob_or_sha256: 46acfe25eef73f92b5f89d0a60af30c7bc2a8cb9
+- path: Cargo.lock
+  git_blob_or_sha256: d082cd071462859b4dffd56a66d8537d19573d9b
+tool:
+  name: python3 + PyYAML
+  version: 3.14.4 / 6.0.3
+command: python3 -I formal/validation/exp-plan/check_exp_plan.py
+bounds: n/a (plan de protocoles ; aucune mesure, aucun build, aucune cible)
+verdict: ouverte
+limits: >-
+  Protocole : aucune trace sur cible, aucune mesure. Résolution, délai de publication et domaine temporel des valeurs du
+  noyau Linux et de WireGuard-NT inconnus ; module noyau, pilote WireGuardNT 1.1, wireguard.dll, wireguard-tools et pile
+  QUIC non lus. Les crates defguard_wireguard_rs 0.12.6, netlink-packet-wireguard 0.5.1 et wireguard-nt 0.5.0 sont lus
+  aux fichiers cités (leurs SHA-256 sont dans EXP-PLAN.md, section 2.3 : les sources Cargo sont hors dépôt, donc hors
+  inputs). Le suivi signale l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1
+  épinglés par TOOLS-PIN pour le conteneur) tant que TOOLS-PIN §11 n'épingle pas les versions de l'hôte ; hors du
+  périmètre de cette tâche. Revue indépendante à venir.
+reviewer: à désigner
+artifacts: []
+producer: Claude Sonnet 5.5 (B46, EXP-PLAN)
+label: protocole
+target_real: false
+status:
+  operational: prêt
+  reviewed_by: null
+  stale_reason: null
+  stale_inputs: []
+property_ids: []
+natures:
+- Cible
+modes:
+- ml_kem
+- static_psk
+backend: n/a
+model:
+  path: formal/validation/exp-plan/exp-plan.yaml
+  revision: c35dc041142b639b4e16a60e16d916d7c4b93a25
+  configuration: plan de protocoles de mesure, aucun modèle exécuté
+scope:
+  kind: mesure
+  bounds_detail:
+    mesures: 0
+    lots_decrits: 12
+    plateformes: 2
+  excluded_states:
+  - toute exécution sur cible
+  - tout protocole détaillé de lot (propre à EXP-01 à EXP-12)
+  interruption_cause: cible absente
+gate_readings: []
+fairness: []
+deviations: []
+hypotheses:
+- id: HYP-09
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
+- id: HYP-15
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
+- id: HYP-18
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
+- id: HC-01
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
+- id: H-ETAT03-linux-ml_kem
+  state: non déchargée
+  conditions_result: true
+  discharged_by: null
+- id: H-ETAT03-linux-static_psk
+  state: non déchargée
+  conditions_result: true
+  discharged_by: null
+- id: H-ETAT03-wgnt-ml_kem
+  state: non déchargée
+  conditions_result: true
+  discharged_by: null
+- id: H-ETAT03-wgnt-static_psk
+  state: non déchargée
+  conditions_result: true
+  discharged_by: null
+imports: []
+static_psk:
+  preconditions:
+  - NV-01
+  - NV-02
+  population_may_be_empty: true
+components:
+- id: C1
+  nature: Cible
+  verdict: ouverte
+  depends_on_imports: []
+  hypotheses:
+  - HYP-09
+  - HYP-15
+  - HYP-18
+  - HC-01
+  target_trace:
+    executed_on_real_target: false
+    ref: null
+objections: []
+flags: []
+validity:
+  counterexample:
+    found: null
+  nonvacuity: []
+  sensitivity: []
+  circularity: []
+  reproduction: {}
+open:
+  tried: Lecture du contrat et du code actuels aux points d'observation, des trois crates WireGuard locaux et des bancs de TESTING.md ; rédaction du plan, de son fichier machine et de son validateur.
+  reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard et pilote WireGuardNT non disponibles.
+  resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml, platforms), écrire les instruments INS-02 et INS-09, puis exécuter les protocoles de EXP-01 et EXP-02 avec les conditions VC-01 à VC-10.

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-140
+expect: E-09
+document: lot
+description: L'action d'une étape est vide.
+patch:
+- op: set
+  path: protocol.steps[id=S-02].action
+  value: ''
+expect_messages:
+- 'S-02 : action vide'

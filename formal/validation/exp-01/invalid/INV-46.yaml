@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-46
+expect: E-09
+document: lot
+description: 'L''étape de handshake devient une étape de pose : plus de phase handshake.'
+patch:
+- op: set
+  path: protocol.steps[id=S-04].phase
+  value: pose
+expect_messages:
+- aucune étape de la phase handshake

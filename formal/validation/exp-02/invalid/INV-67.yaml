@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-67
+expect: E-16
+document: lot
+description: Un marqueur de reste à faire apparaît.
+patch:
+- op: set
+  path: open
+  value: 'À finir : @RESTE@ plus tard.'
+expect_messages:
+- marqueur de reste à faire

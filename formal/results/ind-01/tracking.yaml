@@ -31,20 +31,20 @@ tools_pin:
   tlc: '2.19'
   tlc (tla2tools.jar): '2.19'
 counts:
-  results: 0
+  results: 3
   states:
     prêt: 0
     revu: 0
-    périmé: 0
+    périmé: 3
   verdicts:
     établie sous hypothèses: 0
     contredite dans le modèle: 0
-    ouverte: 0
+    ouverte: 3
   instruite_et_revue: 0
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 24
+  legacy_importable: 27
   legacy_not_importable: 17
 obligations:
   ENR-01:
@@ -874,8 +874,285 @@ obligations:
     instruite_et_revue: 0
     all_properties_reviewed: null
 properties: []
-results: []
-residual_hypotheses: []
+results:
+- result_id: RES-EXP-01-01
+  path: formal/validation/exp-01/result-EXP-01.yaml
+  task: EXP-01
+  batch: B46
+  verdict: ouverte
+  scope_kind: mesure
+  interruption_cause: cible absente
+  producer: Claude Sonnet 5.5 (B46, EXP-01)
+  reviewer: à désigner
+  property_ids: []
+  obligations: []
+  natures:
+  - Cible
+  modes:
+  - ml_kem
+  - static_psk
+  declared_status: prêt
+  state: périmé
+  state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
+  stale:
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    tools:
+    - name: python3 + PyYAML
+      recorded: 3.14.4
+      pinned: 3.12.3
+    producers: []
+    review: false
+  review: null
+  objections:
+    open_p0_p1: []
+    open_other: 0
+    resolved: 0
+  open:
+    tried: Lecture du contrat IFC-04, du code actuel aux points de pose, de handshake et de confirmation, des sources Cargo
+      locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun.
+    reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard non lu.
+    resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml,
+      platforms), écrire le lecteur INS-02, puis exécuter formal/validation/exp-01/exp-01.yaml avec les conditions VC-01 à
+      VC-10.
+  hypotheses:
+  - id: HYP-09
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-18
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HC-01
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  residual_assumptions: []
+  imports: []
+  counterexample: null
+  flags: []
+  instruite_et_revue: false
+- result_id: RES-EXP-02-01
+  path: formal/validation/exp-02/result-EXP-02.yaml
+  task: EXP-02
+  batch: B46
+  verdict: ouverte
+  scope_kind: mesure
+  interruption_cause: cible absente
+  producer: Claude Sonnet 5.5 (B46, EXP-02)
+  reviewer: à désigner
+  property_ids: []
+  obligations: []
+  natures:
+  - Cible
+  modes:
+  - ml_kem
+  - static_psk
+  declared_status: prêt
+  state: périmé
+  state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
+  stale:
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    tools:
+    - name: python3 + PyYAML
+      recorded: 3.14.4
+      pinned: 3.12.3
+    producers: []
+    review: false
+  review: null
+  objections:
+    open_p0_p1: []
+    open_other: 0
+    resolved: 0
+  open:
+    tried: Lecture du contrat IFC-04, du code actuel aux points de pose, de handshake et de confirmation, des sources Cargo
+      locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun.
+    reason: Aucune cible réelle autorisée (APPROVAL.md) ; pilote WireGuardNT 1.1 et wireguard.dll non lus ; aucune gateway
+      Windows dans le dépôt.
+    resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml,
+      platforms), écrire le lecteur INS-09, puis exécuter formal/validation/exp-02/exp-02.yaml avec les conditions VC-01 à
+      VC-10.
+  hypotheses:
+  - id: HYP-09
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-18
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HC-01
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  residual_assumptions: []
+  imports: []
+  counterexample: null
+  flags: []
+  instruite_et_revue: false
+- result_id: RES-EXP-PLAN-01
+  path: formal/validation/exp-plan/result-EXP-PLAN.yaml
+  task: EXP-PLAN
+  batch: B46
+  verdict: ouverte
+  scope_kind: mesure
+  interruption_cause: cible absente
+  producer: Claude Sonnet 5.5 (B46, EXP-PLAN)
+  reviewer: à désigner
+  property_ids: []
+  obligations: []
+  natures:
+  - Cible
+  modes:
+  - ml_kem
+  - static_psk
+  declared_status: prêt
+  state: périmé
+  state_reasons:
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/checkpoints/ETAT.md'
+  - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
+  stale:
+    inputs:
+    - formal/TASK-REGISTRY.yaml
+    - formal/governance/checkpoints/ETAT.md
+    tools:
+    - name: python3 + PyYAML
+      recorded: 3.14.4
+      pinned: 3.12.3
+    producers: []
+    review: false
+  review: null
+  objections:
+    open_p0_p1: []
+    open_other: 0
+    resolved: 0
+  open:
+    tried: Lecture du contrat et du code actuels aux points d'observation, des trois crates WireGuard locaux et des bancs
+      de TESTING.md ; rédaction du plan, de son fichier machine et de son validateur.
+    reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard et pilote WireGuardNT non disponibles.
+    resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml,
+      platforms), écrire les instruments INS-02 et INS-09, puis exécuter les protocoles de EXP-01 et EXP-02 avec les conditions
+      VC-01 à VC-10.
+  hypotheses:
+  - id: HYP-09
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-15
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-18
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HC-01
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  residual_assumptions: []
+  imports: []
+  counterexample: null
+  flags: []
+  instruite_et_revue: false
+residual_hypotheses:
+- result_id: RES-EXP-01-01
+  id: H-ETAT03-linux-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-01-01
+  id: H-ETAT03-linux-static_psk
+  state: non déchargée
+- result_id: RES-EXP-01-01
+  id: HC-01
+  state: mesure sur cible requise
+- result_id: RES-EXP-01-01
+  id: HYP-09
+  state: mesure sur cible requise
+- result_id: RES-EXP-01-01
+  id: HYP-18
+  state: mesure sur cible requise
+- result_id: RES-EXP-02-01
+  id: H-ETAT03-wgnt-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-02-01
+  id: H-ETAT03-wgnt-static_psk
+  state: non déchargée
+- result_id: RES-EXP-02-01
+  id: HC-01
+  state: mesure sur cible requise
+- result_id: RES-EXP-02-01
+  id: HYP-09
+  state: mesure sur cible requise
+- result_id: RES-EXP-02-01
+  id: HYP-18
+  state: mesure sur cible requise
+- result_id: RES-EXP-PLAN-01
+  id: H-ETAT03-linux-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-PLAN-01
+  id: H-ETAT03-linux-static_psk
+  state: non déchargée
+- result_id: RES-EXP-PLAN-01
+  id: H-ETAT03-wgnt-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-PLAN-01
+  id: H-ETAT03-wgnt-static_psk
+  state: non déchargée
+- result_id: RES-EXP-PLAN-01
+  id: HC-01
+  state: mesure sur cible requise
+- result_id: RES-EXP-PLAN-01
+  id: HYP-09
+  state: mesure sur cible requise
+- result_id: RES-EXP-PLAN-01
+  id: HYP-15
+  state: mesure sur cible requise
+- result_id: RES-EXP-PLAN-01
+  id: HYP-18
+  state: mesure sur cible requise
 counterexamples: []
 open_imports: []
 rust: []
@@ -1102,6 +1379,33 @@ legacy:
     tools:
     - name: python3 + PyYAML
       version: 3.12.3 / 6.0.1
+  - path: formal/validation/exp-01/EXP-01.md
+    importable: true
+    task: EXP-01
+    batch: B46
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
+  - path: formal/validation/exp-02/EXP-02.md
+    importable: true
+    task: EXP-02
+    batch: B46
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
+  - path: formal/validation/exp-plan/EXP-PLAN.md
+    importable: true
+    task: EXP-PLAN
+    batch: B46
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
   not_importable:
   - path: formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md
     importable: false

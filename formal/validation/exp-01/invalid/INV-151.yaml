@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-151
+expect: E-11
+document: lot
+description: Une ligne de l'exemple a un champ hors du schéma.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].extra
+  value: x
+expect_messages:
+- 'ligne synthetique:1 : champ extra hors du schéma'

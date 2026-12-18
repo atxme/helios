@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-11
+expect: E-02
+document: lot
+description: Une hypothèse de la ligne du lot disparaît.
+patch:
+- op: remove_item
+  path: hypotheses
+  value: HC-01
+expect_messages:
+- hypotheses ['H-ETAT03-linux-ml_kem', 'H-ETAT03-linux-static_psk', 'HYP-08', 'HYP-09', 'HYP-18'] ≠ ligne du lot dans EXP-PLAN ['H-ETAT03-linux-ml_kem',
+  'H-ETAT03-linux-static_psk', 'HC-01', 'HYP-08', 'HYP-09', 'HYP-18']

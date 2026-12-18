@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-62
+expect: R-08
+document: plan
+description: Une ligne cite une grandeur inconnue.
+patch:
+- op: append
+  path: lots[id=EXP-01].quantities
+  value: Q-99

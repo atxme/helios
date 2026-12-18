@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-06
+expect: E-01
+document: lot
+description: depends_on ne reprend plus le registre.
+patch:
+- op: set
+  path: depends_on
+  value: []
+expect_messages:
+- depends_on [] ≠ registre ['EXP-PLAN']

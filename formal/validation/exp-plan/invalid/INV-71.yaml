@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-11.
+id: INV-71
+expect: R-11
+document: plan
+description: Une hypothèse de mesure n'a aucun rattachement.
+patch:
+- op: set
+  path: measurement_hypotheses[id=MH-01].relates_to
+  value: []

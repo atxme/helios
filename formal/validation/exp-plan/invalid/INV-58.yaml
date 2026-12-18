@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-07.
+id: INV-58
+expect: R-07
+document: plan
+description: Un intervalle relie une grandeur à elle-même.
+patch:
+- op: set
+  path: intervals[id=INT-01].to
+  value: Q-01

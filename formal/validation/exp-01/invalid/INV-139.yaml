@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-139
+expect: E-09
+document: lot
+description: Une étape a une phase inconnue.
+patch:
+- op: set
+  path: protocol.steps[id=S-02].phase
+  value: phase_x
+expect_messages:
+- 'S-02 : phase ''phase_x'' inconnue'

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-31
+expect: E-06
+document: lot
+description: Un intervalle local n'a pas de pont d'horloge connu.
+patch:
+- op: set
+  path: local_intervals[id=LINT-02-01].clock_bridge
+  value: MH-99
+expect_messages:
+- 'durée DD-01 : horloges ou familles différentes sans pont d''horloge MH déclaré'
+- 'intervalle LINT-02-01 : pont d''horloge ''MH-99'' inconnu'

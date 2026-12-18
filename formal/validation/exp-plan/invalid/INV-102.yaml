@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-102
+expect: R-04
+document: plan
+description: Un écart D-xx retiré (D-02, fusionné dans D-01) est cité.
+patch:
+- op: set
+  path: measurement_hypotheses[id=MH-01].if_false
+  value: "les durées D-02 ne sont pas interprétables"

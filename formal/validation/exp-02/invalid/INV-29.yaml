@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-29
+expect: E-06
+document: lot
+description: L'horloge de trace d'une grandeur diffère de la sienne.
+patch:
+- op: set
+  path: trace_schema.event_types[quantity=Q-05].clock
+  value: CK-OBS
+expect_messages:
+- 'Q-05 : horloge ''CK-OBS'' ≠ horloge de la grandeur ''CK-CAP'''

@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-60
+expect: R-08
+document: plan
+description: Une ligne n'a aucune plateforme.
+patch:
+- op: set
+  path: lots[id=EXP-10].platforms
+  value: []

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-12
+expect: E-03
+document: lot
+description: Une hypothèse inexistante est citée dans open.
+patch:
+- op: set
+  path: open
+  value: À mesurer selon HYP-99.
+expect_messages:
+- 'identifiant cité inconnu : HYP-99'

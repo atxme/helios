@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-05.
+id: INV-193
+expect: E-05
+document: lot
+description: Une grandeur du contrat d'observation n'a pas de résolution.
+patch:
+- op: set
+  path: observation_contract[quantity=Q-05].resolution
+  value: ''
+expect_messages:
+- 'Q-05 : champ resolution vide'

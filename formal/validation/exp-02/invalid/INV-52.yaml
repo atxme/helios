@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-52
+expect: E-10
+document: lot
+description: Le champ run_id disparaît du schéma de trace.
+patch:
+- op: delete
+  path: trace_schema.fields[name=run_id]
+expect_messages:
+- 'champ de trace obligatoire absent : run_id'

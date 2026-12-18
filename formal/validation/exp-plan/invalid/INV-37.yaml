@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-03.
+id: INV-37
+expect: R-03
+document: plan
+description: Une ligne déclare une cible réelle.
+patch:
+- op: set
+  path: lots[id=EXP-02].target_real
+  value: true

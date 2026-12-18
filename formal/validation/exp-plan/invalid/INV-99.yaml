@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-09.
+id: INV-99
+expect: R-09
+document: plan
+description: EXP-01 ne cite plus la fiche H-ETAT03 que le référentiel lui confie.
+patch:
+- op: remove_item
+  path: lots[id=EXP-01].hypotheses
+  value: H-ETAT03-linux-ml_kem

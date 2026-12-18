@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-15.
+id: INV-21
+expect: R-15
+document: plan
+description: Les dépendances d'EXP-03 s'écartent du registre.
+patch:
+- op: set
+  path: lots[id=EXP-03].depends_on
+  value:
+  - EXP-PLAN

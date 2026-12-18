@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-45
+expect: R-04
+document: plan
+description: Une hypothèse de mesure se rattache à un identifiant qui n'est ni hypothèse ni clause.
+patch:
+- op: append
+  path: measurement_hypotheses[id=MH-01].relates_to
+  value: MH-99

@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-05.
+id: INV-10
+expect: R-05
+document: plan
+description: Une clause refusée d'IFC-04 est citée comme appui.
+patch:
+- op: append
+  path: lots[id=EXP-01].clauses
+  value: IFC-04.r1

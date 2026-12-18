@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-09
+expect: R-04
+document: plan
+description: Un identifiant inconnu dans un texte libre.
+patch:
+- op: set
+  path: lots[id=EXP-05].open
+  value: Voir HYP-77 pour la suite.

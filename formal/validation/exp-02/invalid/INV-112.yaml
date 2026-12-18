@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-112
+expect: E-04
+document: lot
+description: Un genre local n'a pas de famille.
+patch:
+- op: set
+  path: local_instant_kinds.gw_commit.family
+  value: ''
+expect_messages:
+- genre local gw_commit sans famille ou sans événement

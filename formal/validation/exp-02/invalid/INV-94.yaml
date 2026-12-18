@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-94
+expect: E-15
+document: markdown
+description: Une grandeur n'est plus mentionnée.
+replace:
+- old: Q-14
+  new: Q-1X
+expect_messages:
+- Q-14 n'est pas mentionné dans le .md

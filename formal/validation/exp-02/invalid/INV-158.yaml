@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-158
+expect: E-11
+document: lot
+description: La plateforme d'une ligne est hors du lot.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].platform
+  value: PLT-INCONNUE
+expect_messages:
+- 'ligne synthetique:1 : plateforme hors du lot'

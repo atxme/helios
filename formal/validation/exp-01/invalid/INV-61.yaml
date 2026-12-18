@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-12.
+id: INV-61
+expect: E-12
+document: lot
+description: Une valeur en base 64 de la forme d'une clé apparaît.
+patch:
+- op: set
+  path: protocol.steps[id=S-03].action
+  value: Poser la clé AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+expect_messages:
+- 'valeur ressemblant à une clé en base 64 : AQEBAQEBAQ…'

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-171
+expect: E-14
+document: result
+description: Le modèle du résultat n'est pas le fichier machine du lot.
+patch:
+- op: set
+  path: model.path
+  value: x/y.yaml
+expect_messages:
+- model.path doit nommer le fichier machine du lot

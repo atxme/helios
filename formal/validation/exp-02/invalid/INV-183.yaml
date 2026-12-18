@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-183
+expect: E-15
+document: markdown
+description: Les limites ne disent plus « non lu ».
+replace:
+- old: non lu
+  new: ignoré
+expect_messages:
+- 'limits : « non lu » absent'

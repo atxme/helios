@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-47
+expect: E-09
+document: lot
+description: Plus aucune contre-épreuve.
+patch:
+- op: set
+  path: protocol.counter_tests
+  value: []
+expect_messages:
+- aucune contre-épreuve

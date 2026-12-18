@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-00.
+id: INV-33
+expect: R-00
+document: plan
+description: 'L''identifiant d''une ligne est une liste : le plan est mal formé et le script ne doit pas
+  s''interrompre.'
+patch:
+- op: set
+  path: lots[id=EXP-01].id
+  value:
+  - EXP-01

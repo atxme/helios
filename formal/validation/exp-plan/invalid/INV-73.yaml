@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-11.
+id: INV-73
+expect: R-11
+document: plan
+description: Une hypothèse de mesure reprend l'énoncé d'une clause refusée.
+patch:
+- op: set
+  path: measurement_hypotheses[id=MH-01].statement
+  value: Une observation postérieure à la référence provient d'un handshake fait avec le PSK candidat.

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-07
+expect: E-02
+document: lot
+description: L'obligation AUT-03 disparaît du rattachement.
+patch:
+- op: remove_item
+  path: obligations
+  value: AUT-03
+expect_messages:
+- obligations ['ETAT-03'] ≠ ligne du lot dans EXP-PLAN ['AUT-03', 'ETAT-03']
+- obligations ['ETAT-03'] ≠ registre ['AUT-03', 'ETAT-03']

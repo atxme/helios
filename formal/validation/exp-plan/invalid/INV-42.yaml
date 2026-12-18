@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-04.
+id: INV-42
+expect: R-04
+document: plan
+description: Une hypothèse est remplacée par un identifiant de clause.
+patch:
+- op: append
+  path: lots[id=EXP-01].hypotheses
+  value: IFC-04.c3

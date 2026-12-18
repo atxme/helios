@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-165
+expect: E-17
+document: lot
+description: Le nombre de contre-épreuves diffère de l'autre lot.
+patch:
+- op: append
+  path: protocol.counter_tests
+  value:
+    id: CE-05
+    mutation: x
+    instrument:
+    - INS-06
+    records:
+    - Q-05
+    expected_failure: x
+expect_messages:
+- le nombre de contre-épreuves diffère entre EXP-01 et EXP-02

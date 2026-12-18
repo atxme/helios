@@ -1,0 +1,32 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-131
+expect: E-08
+document: lot
+description: Le chemin du code ne couvre plus Orion.
+patch:
+- op: set
+  path: code_path[id=CP-05].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-06].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-07].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-08].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-09].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-10].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-11].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-12].side
+  value: gateway
+expect_messages:
+- le chemin du code doit couvrir la gateway et Orion

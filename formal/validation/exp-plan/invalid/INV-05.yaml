@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-03.
+id: INV-05
+expect: R-03
+document: plan
+description: Un verdict établi sur un livrable sans cible réelle.
+patch:
+- op: set
+  path: lots[id=EXP-01].verdict
+  value: établie sous hypothèses

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-94
+expect: E-01
+document: lot
+description: Le batch n'est pas B46.
+patch:
+- op: set
+  path: batch
+  value: B47
+expect_messages:
+- batch doit être B46

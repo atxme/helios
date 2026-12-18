@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-49
+expect: E-09
+document: lot
+description: 'La dernière étape devient une étape d''instrument : ordre des phases rompu.'
+patch:
+- op: set
+  path: protocol.steps[id=S-06].phase
+  value: instrument
+expect_messages:
+- 'S-06 : la phase instrument suit une phase plus tardive (ordre instrument, pose, handshake, observation, confirmation)'
+- aucune étape de la phase confirmation

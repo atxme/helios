@@ -1,0 +1,15 @@
+# Cas valide au sens de la péremption : une entrée modifiée depuis la production est une note, jamais une erreur.
+id: INV-75
+expect: N-14
+document: result
+description: "Le blob d'une entrée n'est plus celui du dépôt (péremption suivie par IND-01) : note, pas d'erreur."
+patch:
+- op: set
+  path: inputs[0].git_blob_or_sha256
+  value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+md_replace:
+- old: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
+  new: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+expect_messages:
+- 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production'
+- 'blob consigné aaaaaaaaaa, courant '

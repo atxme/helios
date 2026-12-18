@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-122
+expect: E-06
+document: lot
+description: L'identifiant d'un intervalle local porte un mauvais numéro de lot.
+patch:
+- op: set
+  path: local_intervals[id=LINT-02-01].id
+  value: LINT-01-01
+expect_messages:
+- 'durée DD-01 : intervalle ''LINT-02-01'' non déclaré'
+- 'intervalle ''LINT-01-01'' : identifiant attendu LINT-02-xx'

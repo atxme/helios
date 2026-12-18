@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-27
+expect: E-06
+document: lot
+description: Une famille de trace mêle deux familles d'instants.
+patch:
+- op: set
+  path: trace_schema.event_types[quantity=Q-05].family
+  value: pose,handshake
+expect_messages:
+- 'Q-05 : famille ''pose,handshake'' ≠ famille du genre d''instant ''handshake'''
+- 'Q-05 : la famille doit être un seul mot, obtenu ''pose,handshake'''

@@ -1,0 +1,8 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-19.
+id: INV-24
+expect: R-19
+document: plan
+description: La règle d'instrumentation IR-01 est absente.
+patch:
+- op: delete
+  path: instrumentation_rules[id=IR-01]

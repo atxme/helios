@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-61
+expect: R-08
+document: plan
+description: Une ligne cite une grandeur d'une plateforme qu'elle n'utilise pas.
+patch:
+- op: append
+  path: lots[id=EXP-01].quantities
+  value: Q-12

@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-06.
+id: INV-51
+expect: R-06
+document: plan
+description: 'Une grandeur change de genre : l''événement n''est plus de ce genre (table des événements cohérente).'
+patch:
+- op: set
+  path: quantities[id=Q-05].kind
+  value: publication

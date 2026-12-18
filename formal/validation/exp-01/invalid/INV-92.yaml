@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-92
+expect: E-03
+document: markdown
+description: Une hypothèse inexistante est citée dans le .md.
+replace:
+- old: '## 8. Limites'
+  new: '## 8. Limites (HYP-99)'
+expect_messages:
+- 'identifiant cité inconnu : HYP-99'

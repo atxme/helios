@@ -1,0 +1,596 @@
+# EXP-PLAN / B46 : protocoles de mesure sur cible (cadre commun des lots EXP-01 à EXP-12).
+# Fichier machine. Contrôle : python3 -I formal/validation/exp-plan/check_exp_plan.py
+# Étiquette « protocole », verdict « ouverte » : aucune cible réelle (APPROVAL.md, defaults.target du registre).
+# Aucune mesure n'a été exécutée ; aucune valeur de ce fichier n'est un résultat de mesure.
+task: EXP-PLAN
+batch: B46
+label: protocole
+verdict: ouverte
+target_real: false
+baseline:
+  repo_sha: c35dc041142b639b4e16a60e16d916d7c4b93a25
+  note: >-
+    Tête de formal-v5/B46 à l'ouverture de la tâche (Helios 6.7.15, Orion 7.7.11). Le contrat et le code sont lus à
+    cette révision, après les corrections de CORRECTIONS.md §2 (référence prise après la pose côté gateway, valeurs
+    brutes côté Orion, relecture jusqu'à la fin du délai). Les cartes du code d'AUD-08 sont à fced071d : elles
+    sont recoupées avec le code actuel aux points d'observation seulement.
+
+# ---------------------------------------------------------------------------------------------------------------
+# Plateformes
+# ---------------------------------------------------------------------------------------------------------------
+platforms:
+- id: PLT-LINUX
+  backend: linux
+  title: Linux, module noyau WireGuard
+  roles:
+  - gateway heliosd (le seul rôle gateway du dépôt : README, « passerelle VPN pour Linux » ; aucun code Windows dans heliosd)
+  - client Orion Linux headless (build de test, jamais livrée : TESTING.md, « Orion headless »)
+  data_plane: >-
+    Module noyau WireGuard, piloté par netlink via defguard_wireguard_rs 0.12.6 (WGApi<Kernel>). Gateway :
+    crates/helios-wireguard/src/kernel.rs, lecture par read_interface_data puis filtre contre l'époque Unix
+    (l. 275). Orion : crates/orion-core/src/backend/wireguard.rs, last_handshake (l. 1247).
+  observation_chain: >-
+    read_interface_data -> netlink::get_host -> WireguardPeerAttribute::LastHandshake(WireguardTimeSpec) de
+    netlink-packet-wireguard 0.5.1 (secondes et nanosecondes, i64 chacune) -> SystemTime = UNIX_EPOCH + durée
+    (defguard peer.rs, from_nlas). La valeur est celle du noyau ; l'époque vaut « jamais ».
+  pose_gateway: >-
+    Code actuel : install_peer_psk (orchestrator/data_plane.rs) met à jour le PSK en mémoire puis écrit ce seul pair
+    par configure_peer (commit 320e328e, depuis fced071d), sans sync_peers. L'acquittement suit le retour de
+    configure_peer. L'effet réel dans le noyau n'est pas lu par le Rust.
+  pose_orion: >-
+    up (configure_interface puis configure_peer_routing) ; au renouvellement, rekey_peer : remove_peer puis
+    configure_peer (la session est réinitialisée, le keep-alive provoque le handshake d'épreuve).
+  third_party: [TP-01, TP-02, TP-04, TP-06]
+  pins:
+  - {item: "noyau Linux de la cible (uname -r)", value: "à relever sur la cible", status: to_pin, source: "aucun pin de TOOLS-PIN"}
+  - {item: "module WireGuard (version, intégré ou module chargé)", value: "à relever sur la cible", status: to_pin, source: "aucun pin de TOOLS-PIN ; source du module non lue"}
+  - {item: "distribution et noyau de l'hôte de campagne WSL2 (hors cible)", value: "6.18.58.1-microsoft-standard-WSL2", status: observed_host, source: "uname -r sur l'hôte ; TOOLS-PIN §1 consigne 6.6.87.2 pour le conteneur, TOOLS-PIN §11 ne consigne pas le noyau de l'hôte"}
+  - {item: defguard_wireguard_rs, value: "0.12.6", status: pinned_in_repo, source: "Cargo.lock"}
+  - {item: netlink-packet-wireguard, value: "0.5.1", status: pinned_in_repo, source: "Cargo.lock"}
+  - {item: netlink-packet-generic, value: "0.5.0", status: pinned_in_repo, source: "Cargo.lock (source non lue)"}
+  - {item: netlink-sys, value: "0.9.0", status: pinned_in_repo, source: "Cargo.lock (source non lue)"}
+  - {item: "wireguard-tools (wg)", value: "v1.0.20250521 sur l'hôte de campagne", status: observed_host, source: "wg --version sur l'hôte ; version de la cible à relever"}
+  - {item: iproute2, value: "6.19.0 sur l'hôte de campagne", status: observed_host, source: "ip -V sur l'hôte"}
+  - {item: "capture de paquets (tcpdump ou équivalent)", value: "absent de l'hôte de campagne", status: to_pin, source: "which tcpdump sur l'hôte : aucune réponse"}
+  - {item: iperf3, value: "présent sur l'hôte, version non relevée", status: to_pin, source: "which iperf3 sur l'hôte"}
+  - {item: "Helios et Orion (révision et version)", value: "6.7.15 / 7.7.11 à c35dc041", status: pinned_in_repo, source: "Cargo.toml de heliosd, package.json d'Orion"}
+  - {item: "rustc stable", value: "1.100.0", status: pinned_in_tools_pin, source: "TOOLS-PIN §1.2 et §11.1"}
+  - {item: "Orion headless (client Linux de test)", value: "feature headless de orion-core et orion-engine, jointe à la feature wireguard, build debug ; Linux seulement", status: pinned_in_repo, source: "crates/orion-core/Cargo.toml (feature headless) ; TESTING.md, Orion headless : le scénario compile « orion --features headless,wireguard » en debug"}
+  - {item: "droit de capacité sur le binaire d'essai (setcap cap_net_admin+ep) et règle sudo locale", value: "à poser sur la cible de test ; une recompilation retire la capacité", status: to_pin, source: "TESTING.md, Orion headless, « Règle sudo locale » ; non couvert par TOOLS-PIN"}
+  missing_in_tools_pin:
+  - noyau et module WireGuard de la cible
+  - build de test d'Orion headless (features, binaire, capacité setcap) et outils de la campagne Orion (scripts/orion_headless.py)
+  - wireguard-tools, iproute2, iperf3, outil de capture
+  - "version de Python et de PyYAML de l'hôte (TOOLS-PIN §1.2 : 3.12.3 et 6.0.1 dans le conteneur ; relevé local : 3.14.4 et 6.0.3)"
+  - outil de saut d'horloge et de suspension (EXP-04, EXP-12)
+- id: PLT-WGNT
+  backend: wgnt
+  title: Windows, WireGuard-NT
+  roles:
+  - client Orion Windows (moteur élevé par l'UAC)
+  - aucun rôle gateway : heliosd n'a pas de code Windows ; la gateway d'un essai Windows reste PLT-LINUX
+  data_plane: >-
+    Pilote WireGuardNT 1.1 chargé par wireguard.dll (wireguard-amd64.dll ou wireguard-arm64.dll sous
+    resources-windows/binaries), via defguard_wireguard_rs 0.12.6 et wireguard-nt 0.5.0.
+  observation_chain: >-
+    read_interface_data -> adapter.get_config() (wireguard-nt) -> champ LastHandshake de WIREGUARD_PEER, en
+    intervalles de 100 ns depuis 1601-01-01 UTC (commentaire de wireguard_nt_raw.rs), converti en ns depuis
+    l'époque Unix, 0 valant « aucun handshake » (wireguard-nt adapter.rs l. 585-593) ; defguard le recopie tel quel
+    (wgapi_windows.rs l. 246). Orion applique ensuite le filtre contre l'époque Unix.
+  pose_gateway: sans objet (pas de gateway Windows).
+  pose_orion: >-
+    up pour la première pose. Au renouvellement, replace_peer_on_adapter (wireguard_nt::Adapter::set_config) : dans
+    defguard 0.12.6, configure_peer et remove_peer sont vides sous Windows (wgapi_windows.rs l. 808-819), donc le
+    renouvellement ne passe pas par eux.
+  third_party: [TP-03, TP-05, TP-01]
+  pins:
+  - {item: "version de Windows (build)", value: "à relever sur la cible", status: to_pin, source: "aucun pin de TOOLS-PIN"}
+  - {item: "pilote WireGuardNT", value: "1.1", status: pinned_in_repo, source: "tools/xtask/src/orion_deps.rs, WIREGUARD_NT_VERSION"}
+  - {item: "archive wireguard-nt-1.1.zip (SHA-256)", value: "dceb30a9bc4be48cce0f74160fc88a585a2c2627366e8f846fc6658f9038dace", status: pinned_in_repo, source: "tools/xtask/src/orion_deps.rs, WIREGUARD_NT_SHA256"}
+  - {item: "wireguard-amd64.dll et wireguard-arm64.dll extraites (SHA-256)", value: "à relever sur la cible", status: to_pin, source: "le dépôt épingle l'archive, pas les DLL extraites"}
+  - {item: wireguard-nt (crate), value: "0.5.0", status: pinned_in_repo, source: "Cargo.lock ; le README du crate parle encore de 0.4"}
+  - {item: defguard_wireguard_rs, value: "0.12.6", status: pinned_in_repo, source: "Cargo.lock"}
+  - {item: "Helios et Orion (révision et version)", value: "6.7.15 / 7.7.11 à c35dc041", status: pinned_in_repo, source: "Cargo.toml de heliosd, package.json d'Orion"}
+  - {item: "outil de capture réseau et de saut d'horloge Windows", value: "non choisi", status: to_pin, source: "aucune source lue pour Windows"}
+  missing_in_tools_pin:
+  - version de Windows de la cible
+  - SHA-256 des DLL extraites
+  - outils de capture et de saut d'horloge Windows
+  - toute chaîne de build Windows (rustc cible, MSVC) : TOOLS-PIN ne couvre que l'hôte Linux
+
+third_party_sources:
+- {id: TP-01, name: defguard_wireguard_rs, version: "0.12.6", status: lu localement, scope: "wgapi_linux.rs (read_interface_data), netlink.rs (get_host, set_peer, delete_peer), peer.rs (from_nlas), wgapi_windows.rs (read_interface_data, configure_peer, remove_peer, conversion de Peer)", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/defguard_wireguard_rs-0.12.6", files_sha256: {wgapi_linux.rs: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f, netlink.rs: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, peer.rs: e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf, wgapi_windows.rs: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f}}
+- {id: TP-02, name: netlink-packet-wireguard, version: "0.5.1", status: lu localement, scope: "peer.rs : WireguardTimeSpec (secondes et nanosecondes), WGPEER_A_LAST_HANDSHAKE_TIME", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/netlink-packet-wireguard-0.5.1", files_sha256: {peer.rs: 3d44d3c71d6ddaddb272a6e085d72a2c87e210496786aeef874939606b319777}}
+- {id: TP-03, name: wireguard-nt, version: "0.5.0", status: lu localement, scope: "adapter.rs (conversion de LastHandshake), wireguard_nt_raw.rs (unité du champ)", location: "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wireguard-nt-0.5.0", files_sha256: {adapter.rs: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, wireguard_nt_raw.rs: 04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9}}
+- {id: TP-04, name: "module noyau WireGuard (Linux)", version: "à relever", status: non lu, scope: "aucune source disponible : horloge, résolution, domaine temporel du horodatage, effet de configure_peer sur la session", to_read: true}
+- {id: TP-05, name: "pilote WireGuardNT 1.1 et wireguard.dll", version: "1.1", status: non lu, scope: "le pilote n'est pas disponible ; l'en-tête wireguard.h du crate wireguard-nt est présent localement et n'a pas été lu par ce lot", to_read: true}
+- {id: TP-06, name: "wireguard-tools (wg)", version: "v1.0.20250521 (hôte)", status: non lu, scope: "source non lue ; le format de latest-handshakes est déduit du script scripts/target_campaign.py (clé, tabulation, entier epoch)", to_read: true}
+- {id: TP-07, name: "pile QUIC et TLS (quinn et rustls ou équivalent)", version: "non relevée", status: non lu, scope: "EXP-07 : reprise de session, 0-RTT, Retry, fenêtres ; IFC-01.c2 à c5 sont des sources tierces à lire", to_read: true}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Horloges, familles d'instants, grandeurs
+# ---------------------------------------------------------------------------------------------------------------
+clocks:
+- {id: CK-GW-WALL, owner: gateway, kind: murale, note: "horodatage des journaux de heliosd ; résolution et format du journal à relever (non lus)"}
+- {id: CK-GW-MONO, owner: gateway, kind: monotone, note: "Instant de tokio : échéance de 45 s depuis la pose (protocol.rs) ; non journalisée telle quelle"}
+- {id: CK-OR-WALL, owner: orion, kind: murale, note: "horloge murale locale d'Orion ; l'âge d'un handshake est calculé dessus (IFC-04.c20)"}
+- {id: CK-OR-MONO, owner: orion, kind: monotone, note: "Instant de tokio : échéance et cadence de 250 ms (negotiation.rs)"}
+- {id: CK-CAP, owner: instrument, kind: murale, note: "horloge de l'hôte qui capture les paquets"}
+- {id: CK-OBS, owner: instrument, kind: murale, note: "horloge de l'hôte qui exécute le lecteur de valeurs"}
+- {id: CK-DRV-LINUX, owner: noyau, kind: inconnue, note: "domaine temporel de la valeur publiée par le noyau (réel ou depuis le démarrage) : non lu, à déterminer par EXP-04"}
+- {id: CK-DRV-NT, owner: pilote, kind: FILETIME, note: "intervalles de 100 ns depuis 1601-01-01 UTC (commentaire de wireguard_nt_raw.rs) ; domaine réel du pilote non lu"}
+
+instant_kinds:
+  # Une grandeur atomique porte exactement un genre. Les familles reprennent la distinction exigée par ETAT-03
+  # (moment du handshake, instant de pose, instant d'observation) et celle de HYP-18 (publication, lecture).
+  pose_call: {family: pose, events: [InstallCallIssued, OrionInstallCallIssued]}
+  pose_effect: {family: pose, events: [InstallEffectApplied, OrionProfileInstalled]}
+  pose_ack: {family: pose, events: [InstallAcknowledged, OrionInstallReturned]}
+  session_reset: {family: pose, events: [OrionPeerSessionReset]}
+  handshake_start: {family: handshake, events: [HandshakeStarted]}
+  handshake_complete: {family: handshake, events: [HandshakeCompleted]}
+  publication: {family: publication, events: [HandshakePublished]}
+  reference_read: {family: observation, events: [ReferenceObservationRead, OrionPoseReferenceTaken]}
+  proof_read: {family: observation, events: [HandshakeReadByGateway, HandshakeReadByOrion]}
+  clock_step: {family: injection, events: [WallClockStepped]}
+
+quantities:
+- {id: Q-01, name: instant de l'appel de pose gateway, event: InstallCallIssued, kind: pose_call, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: direct, note: "le journal ne porte pas, dans le code actuel, un message dédié à l'émission de l'appel : à vérifier à la première lecture du journal réel"}
+- {id: Q-02, name: première lecture montrant le PSK candidat dans le noyau (borne haute de l'effet de la pose), event: InstallEffectApplied, kind: pose_effect, clock: CK-OBS, unit: horodatage de l'instrument, instrument: INS-03, platform: PLT-LINUX, observability: bracket, note: "l'effet réel n'est pas lu par le Rust (IFC-04.c12) ; il est encadré entre Q-01 et cette première lecture ; l'empreinte du PSK sort, jamais le PSK"}
+- {id: Q-03, name: instant de l'acquittement de la pose gateway, event: InstallAcknowledged, kind: pose_ack, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: direct, note: "message « peer PSK slot installed » d'install_peer_psk, émis après le retour de configure_peer"}
+- {id: Q-04, name: valeur brute de référence lue après la pose (gateway), event: ReferenceObservationRead, kind: reference_read, clock: CK-DRV-LINUX, unit: secondes et nanosecondes, instrument: INS-02, platform: PLT-LINUX, observability: bracket, note: "le code garde la valeur dans l'enregistrement de transaction (handshake_at_pose) sans la journaliser ; elle est reconstituée comme la dernière valeur de la série lue avant le premier test de preuve ; journaliser la valeur exigerait de modifier le code, hors périmètre"}
+- {id: Q-05, name: instant du message d'initiation du handshake, event: HandshakeStarted, kind: handshake_start, clock: CK-CAP, unit: horodatage de capture, instrument: INS-06, platform: PLT-LINUX, observability: wire, note: "type de message 1 ; l'instant de capture est celui du point de capture, pas celui de l'émetteur"}
+- {id: Q-06, name: instant du message de réponse du handshake, event: HandshakeCompleted, kind: handshake_complete, clock: CK-CAP, unit: horodatage de capture, instrument: INS-06, platform: PLT-LINUX, observability: wire, note: "type de message 2 ; l'achèvement côté répondeur (la gateway) ne se voit pas sur le fil : le code note que la gateway l'enregistre à l'arrivée du premier paquet de données de la nouvelle session (protocol.rs), d'où un encadrement"}
+- {id: Q-07, name: série des valeurs brutes publiées pour le pair, event: HandshakePublished, kind: publication, clock: CK-DRV-LINUX, unit: secondes et nanosecondes, instrument: INS-02, platform: PLT-LINUX, observability: direct, note: "toutes les valeurs lues sont consignées, sans filtre ni dédoublonnage ni hypothèse de monotonie (IR-01)"}
+- {id: Q-08, name: instant de première lecture d'une valeur nouvelle, event: HandshakePublished, kind: publication, clock: CK-OBS, unit: horodatage de l'instrument, instrument: INS-02, platform: PLT-LINUX, observability: bracket, note: "borné par la période d'échantillonnage de l'instrument (MH-03)"}
+- {id: Q-09, name: lecture du test de preuve par la gateway, event: HandshakeReadByGateway, kind: proof_read, clock: CK-GW-MONO, unit: durée depuis la pose et nombre de lectures, instrument: INS-04, platform: PLT-LINUX, observability: direct, note: "journal de niveau debug « handshake proof read from the data plane » : reads, waited_ms, proven ; la valeur lue n'y figure pas ; cadence de relecture de 10 ms doublant jusqu'à 200 ms (key_negotiation/mod.rs)"}
+- {id: Q-10, name: valeur brute de référence prise par Orion avant la pose, event: OrionPoseReferenceTaken, kind: reference_read, clock: CK-OR-WALL, unit: secondes et nanosecondes, instrument: INS-02, platform: PLT-LINUX, observability: bracket, note: "relevée juste avant backend.up (negotiation.rs l. 579) ; non journalisée : reconstituée comme la dernière valeur de la série avant le début de up"}
+- {id: Q-11, name: lecture du test de preuve par Orion, event: HandshakeReadByOrion, kind: proof_read, clock: CK-OR-MONO, unit: durée depuis la pose, instrument: INS-05, platform: PLT-LINUX, observability: bracket, note: "relecture toutes les 250 ms (NEGOTIATION_POLL_INTERVAL) ; le journal d'Orion dit « handshake WireGuard obtenu en N s » avec N entier (granularité de 1 s)"}
+- {id: Q-12, name: série des valeurs brutes publiées pour le pair sous WireGuard-NT, event: HandshakePublished, kind: publication, clock: CK-DRV-NT, unit: intervalle de 100 ns depuis 1601, instrument: INS-09, platform: PLT-WGNT, observability: direct, note: "même règle que Q-07 ; conversion vers l'époque Unix à reporter dans la trace brute"}
+- {id: Q-13, name: valeur brute de référence prise par Orion avant la pose sous WireGuard-NT, event: OrionPoseReferenceTaken, kind: reference_read, clock: CK-OR-WALL, unit: secondes et nanosecondes, instrument: INS-09, platform: PLT-WGNT, observability: bracket, note: "comme Q-10"}
+- {id: Q-14, name: instant d'effet de la réinscription du pair côté Orion sous WireGuard-NT, event: OrionProfileInstalled, kind: pose_effect, clock: CK-OBS, unit: horodatage de l'instrument, instrument: INS-09, platform: PLT-WGNT, observability: bracket, note: "set_config remplace le pair ; l'effet se voit par la première lecture montrant le nouveau PSK ou la session réinitialisée"}
+- {id: Q-15, name: instant d'un saut d'horloge murale injecté, event: WallClockStepped, kind: clock_step, clock: CK-OBS, unit: horodatage de l'instrument, instrument: INS-11, platform: PLT-LINUX, observability: direct, note: "injection propre à EXP-04 et EXP-12 ; l'outil de saut reste à choisir (aucune source lue)"}
+
+intervals:
+- {id: INT-01, name: latence de pose bornée, from: Q-01, to: Q-02, clock_bridge: MH-01, note: "Q-01 sur CK-GW-WALL et Q-02 sur CK-OBS : même hôte exigé, sinon pont MH-01"}
+- {id: INT-02, name: délai de publication d'un handshake, from: Q-06, to: Q-08, clock_bridge: MH-01, note: "HC-01 (b) : borne à comparer à la marge du délai de confirmation de 45 s ; capture et lecteur sur le même hôte ou pont mesuré"}
+- {id: INT-03, name: délai entre l'acquittement de la pose et la première lecture d'une valeur nouvelle, from: Q-03, to: Q-08, clock_bridge: MH-01, note: "borne le temps pendant lequel une valeur publiée peut précéder ou suivre l'acquittement ; deux familles distinctes (pose, publication), donc intervalle déclaré"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Instruments
+# ---------------------------------------------------------------------------------------------------------------
+instruments:
+- id: INS-01
+  name: wg show <iface> latest-handshakes
+  platforms: [PLT-LINUX]
+  interface: ligne « <clé publique> TAB <entier epoch> », lue par scripts/target_campaign.py (poignee_depuis)
+  quantities: []
+  resolution: la seconde (entier), déduite du format lu dans le script ; wireguard-tools non lu
+  perturbs: lecture ; exige les droits de CAP_NET_ADMIN ou sudo ; le script compare avec >= depuis, la gateway avec > strict (écart de sens à la seconde)
+  exists_in_repo: true
+  source: scripts/target_campaign.py, scripts/netns-bench.sh (handshake_seen)
+- id: INS-02
+  name: lecteur netlink en lecture seule, en série temporelle
+  platforms: [PLT-LINUX]
+  interface: GET_DEVICE WireGuard par netlink (même chemin que read_interface_data), un échantillon par période choisie, valeur brute en secondes et nanosecondes
+  quantities: [Q-04, Q-07, Q-08, Q-10]
+  resolution: la nanoseconde dans le message (WireguardTimeSpec) ; résolution effective du noyau à mesurer (HC-01 a, IFC-04.c15) ; période d'échantillonnage à fixer plus fine que l'objet (MH-03)
+  perturbs: ajoute des lectures concurrentes du plan de données ; l'absence d'effet sur la valeur publiée et sur la session est une hypothèse (MH-02), à réfuter par une exécution sans lecteur
+  exists_in_repo: false
+  source: à écrire ; types de netlink-packet-wireguard 0.5.1
+- id: INS-03
+  name: lecture de l'empreinte du PSK du pair dans le noyau
+  platforms: [PLT-LINUX]
+  interface: wg show <iface> preshared-keys, empreinte SHA-256 tronquée à 12 caractères, comme la campagne
+  quantities: [Q-02]
+  resolution: période de la boucle de lecture
+  perturbs: lecture d'un secret de test avec privilège ; seule l'empreinte sort de la machine ; données d'essai uniquement (APPROVAL.md)
+  exists_in_repo: true
+  source: scripts/target_campaign.py (empreintes des PSK, catégorie orion)
+- id: INS-04
+  name: journal de heliosd
+  platforms: [PLT-LINUX]
+  interface: tracing (info pour la pose, debug pour la preuve)
+  quantities: [Q-01, Q-03, Q-09]
+  resolution: horodatage du journal, format à relever ; le niveau debug alourdit légèrement le chemin de commit
+  perturbs: le niveau debug change le débit du journal, pas la logique ; à mesurer par une exécution à niveau info
+  exists_in_repo: true
+  source: crates/heliosd/src/key_negotiation/protocol.rs, orchestrator/data_plane.rs
+- id: INS-05
+  name: journal et événements d'Orion
+  platforms: [PLT-LINUX, PLT-WGNT]
+  interface: orion.log du coffre d'essai et événements du canal headless (protection, renewal)
+  quantities: [Q-11]
+  resolution: la seconde pour « handshake WireGuard obtenu en N s » ; autres horodatages à relever
+  perturbs: aucune connue ; build de test headless sur Linux, moteur élevé sur Windows
+  exists_in_repo: true
+  source: crates/orion-core/src/backend/negotiation.rs ; TESTING.md (Orion headless, Orion sous Windows)
+- id: INS-06
+  name: capture des messages d'initiation et de réponse WireGuard
+  platforms: [PLT-LINUX]
+  interface: "capture de paquets avec filtre sur le premier octet du datagramme (1 et 2), filtre de TESTING.md ; le texte de TESTING parle d'un port de négociation sans le définir davantage : à confirmer avec le port d'écoute WireGuard"
+  quantities: [Q-05, Q-06]
+  resolution: horodatage du point de capture ; non lu
+  perturbs: passif ; l'outil est absent de l'hôte de campagne ; une capture sur le chemin de la gateway n'est pas sur celui du client
+  exists_in_repo: false
+  source: TESTING.md, renouvellement du PSK à chaud, étape 4 ; outil à choisir
+- id: INS-07
+  name: continuité applicative (ping horodaté, iperf3 unique)
+  platforms: [PLT-LINUX, PLT-WGNT]
+  interface: ping -D -i 0.01 et iperf3 -J, comme le renouvellement à chaud
+  quantities: []
+  resolution: 10 ms (intervalle de ping)
+  perturbs: "ajoute du trafic de données, donc des rekeys et des handshakes de routine : à journaliser (MH-07)"
+  exists_in_repo: true
+  source: TESTING.md, renouvellement du PSK à chaud
+- id: INS-08
+  name: jeu de règles du pare-feu
+  platforms: [PLT-LINUX]
+  interface: nft list ruleset
+  quantities: []
+  resolution: instantané
+  perturbs: lecture
+  exists_in_repo: true
+  source: TESTING.md, renouvellement du PSK à chaud
+- id: INS-09
+  name: lecteur de configuration WireGuard-NT en série temporelle
+  platforms: [PLT-WGNT]
+  interface: Adapter::get_config de wireguard-nt (ou read_interface_data de defguard), valeur brute en intervalles de 100 ns
+  quantities: [Q-12, Q-13, Q-14]
+  resolution: 100 ns dans le champ ; résolution effective du pilote non lue
+  perturbs: ouverture de l'adaptateur existant ; privilèges élevés ; effet sur la session non lu (MH-02)
+  exists_in_repo: false
+  source: à écrire ; wireguard-nt 0.5.0 lu
+- id: INS-10
+  name: orchestrateur de campagne existant
+  platforms: [PLT-LINUX, PLT-WGNT]
+  interface: scripts/target_campaign.py (catégories tunnel, orion, orion-windows), scripts/orion_headless.py
+  quantities: []
+  resolution: la seconde (poignee_depuis), empreintes de 12 caractères
+  perturbs: pose sudo et setcap sur des cibles accessibles par SSH ; instrument possible, pas cible autorisée
+  exists_in_repo: true
+  source: TESTING.md, « Campagne matérielle automatisée »
+- id: INS-11
+  name: injection de saut d'horloge et de suspension
+  platforms: [PLT-LINUX, PLT-WGNT]
+  interface: non choisie
+  quantities: [Q-15]
+  resolution: à définir
+  perturbs: modifie l'horloge de la cible ; restauration obligatoire ; aucune source lue pour l'outil
+  exists_in_repo: false
+  source: à choisir par EXP-04 et EXP-12
+
+instrumentation_rules:
+- {id: IR-01, text: "Toute valeur lue est consignée telle quelle, avec l'instant de lecture sur l'horloge de l'instrument ; aucun filtre, dédoublonnage, tri ni hypothèse de monotonie (IFC-04.c2 admet une valeur plus ancienne)."}
+- {id: IR-02, text: "Chaque ligne de trace porte la plateforme, le pair (clé publique abrégée), l'identifiant de transaction abrégé quand le journal le donne, la famille d'instant et l'horloge."}
+- {id: IR-03, text: "Un instant de pose, un instant de handshake et un instant de lecture ne sont jamais fusionnés dans une même colonne ou une même durée sans l'intervalle déclaré (INT-xx) et son pont d'horloge."}
+- {id: IR-04, text: "Aucun PSK, aucune clé privée ni donnée de production dans les traces : empreintes de 12 caractères, données d'essai (APPROVAL.md)."}
+- {id: IR-05, text: "L'instrument est lui-même éprouvé avant la mesure : il doit voir un handshake provoqué à un instant connu et en voir zéro quand aucun n'a lieu."}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Événements du handshake : ce que chaque instrument peut en dire
+# ---------------------------------------------------------------------------------------------------------------
+events:
+- {id: InstallCallIssued, mode: direct, quantities: [Q-01], note: "journal de heliosd"}
+- {id: InstallEffectApplied, mode: bracket, quantities: [Q-02], note: "encadré entre l'appel et la première lecture du PSK dans le noyau"}
+- {id: InstallAcknowledged, mode: direct, quantities: [Q-03], note: "journal de heliosd"}
+- {id: ReferenceObservationRead, mode: bracket, quantities: [Q-04], note: "valeur non journalisée par le code ; reconstituée par INS-02"}
+- {id: OrionPoseReferenceTaken, mode: bracket, quantities: [Q-10, Q-13], note: "valeur non journalisée par le code ; reconstituée par INS-02 ou INS-09"}
+- {id: OrionInstallCallIssued, mode: none, quantities: [], note: "aucun instrument propre ; à définir par EXP-01 et EXP-02 (journal d'Orion à relire)"}
+- {id: OrionProfileInstalled, mode: bracket, quantities: [Q-14], note: "sous WireGuard-NT ; sous Linux, journal d'Orion à relire"}
+- {id: HandshakeStarted, mode: wire, quantities: [Q-05], note: "capture du message 1"}
+- {id: HandshakeCompleted, mode: wire, quantities: [Q-06], note: "message 2 ; achèvement répondeur encadré"}
+- {id: HandshakePublished, mode: direct, quantities: [Q-07, Q-08, Q-12], note: "série brute par INS-02 ou INS-09"}
+- {id: HandshakeReadByGateway, mode: direct, quantities: [Q-09], note: "journal debug, sans la valeur"}
+- {id: HandshakeReadByOrion, mode: bracket, quantities: [Q-11], note: "granularité de 1 s dans le journal"}
+- {id: HandshakeProofEvaluated, mode: none, quantities: [], note: "décision interne : visible par le refus journalisé ou le commit, pas par une mesure propre"}
+- {id: OrionHandshakeProofEvaluated, mode: none, quantities: [], note: "décision interne"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Hypothèses de mesure (locales à EXP-PLAN, non ajoutées au référentiel)
+# ---------------------------------------------------------------------------------------------------------------
+measurement_hypotheses:
+- id: MH-01
+  statement: "Les horloges de l'instrument, de la capture et de la cible sont sur le même hôte, ou leur écart est mesuré et borné par moins que la résolution cherchée."
+  relates_to: [HYP-15, IFC-04.c15]
+  imposes_result: false
+  refutable_by: "mesure de l'écart d'horloge avant et après l'essai, sur la même trace"
+  if_false: "les durées INT-02 et INT-03 ne sont pas interprétables ; aucune conclusion sur le délai de publication"
+- id: MH-02
+  statement: "La lecture seule de la valeur du handshake (netlink, lecteur WireGuard-NT, wg show) ne modifie ni la valeur publiée ni la session du pair."
+  relates_to: [HYP-18, IFC-04.c17, IFC-04.c18]
+  imposes_result: false
+  refutable_by: "deux exécutions identiques, avec et sans lecteur, dont les séries de valeurs sont comparées"
+  if_false: "l'instrument perturbe l'objet : la trace n'est pas recevable pour HC-01 ni pour H-ETAT03"
+- id: MH-03
+  statement: "La période d'échantillonnage de l'instrument est plus fine que la résolution et que le délai cherchés."
+  relates_to: [HC-01, IFC-04.c15]
+  imposes_result: false
+  refutable_by: "réduction de la période : le résultat ne change pas en deçà d'un seuil"
+  if_false: "deux handshakes proches se confondent par l'instrument et non par le backend"
+- id: MH-04
+  statement: "Une lecture rend un instantané cohérent pour le pair : la valeur du handshake et les compteurs viennent du même état."
+  relates_to: [HYP-18, IFC-04.c1]
+  imposes_result: false
+  refutable_by: "lectures répétées à très courte période pendant un handshake provoqué"
+  if_false: "les corrélations entre compteurs et horodatage ne sont pas interprétables"
+- id: MH-05
+  statement: "La jointure entre une transaction (journal de heliosd) et un pair (clé publique) est celle de l'instrument : l'interface du backend n'expose aucune provenance (IFC-04.c1)."
+  relates_to: [IFC-04.c1, HYP-09]
+  imposes_result: false
+  refutable_by: "essais avec deux pairs et deux transactions concurrentes, jointure vérifiée à la main"
+  if_false: "une valeur lue ne peut pas être attribuée à une transaction ; ETAT-03 reste non instruite par la trace"
+- id: MH-06
+  statement: "En mode static_psk, le candidat égale le PSK déjà configuré : aucune mesure ne distingue la pose d'une absence de pose ; seule la fraîcheur est mesurable."
+  relates_to: [IFC-04.c16, HYP-19]
+  imposes_result: false
+  refutable_by: "il suffit d'observer une différence entre un essai avec pose et un essai sans pose en static_psk"
+  if_false: "le protocole static_psk peut viser davantage que la fraîcheur"
+- id: MH-07
+  statement: "Le trafic de fond du pair (keep-alive de 25 s, rekey environ 120 s sous charge) est connu et journalisé : un handshake de routine est identifiable comme tel."
+  relates_to: [HC-02, IFC-04.c15]
+  imposes_result: false
+  refutable_by: "capture des messages 1 et 2 sur la fenêtre complète de l'essai"
+  if_false: "un handshake de routine passe pour la preuve du candidat dans la trace, et inversement"
+- id: MH-08
+  statement: "Les versions épinglées (noyau, module, pilote, DLL, crates, révision Helios et Orion) ne changent pas entre la mesure et sa reproduction."
+  relates_to: [HYP-18, HYP-09]
+  imposes_result: false
+  refutable_by: "relevé des versions au début et à la fin de chaque exécution"
+  if_false: "la reproduction par un tiers n'est pas une reproduction"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Accès : ce qu'il faut pour une cible autorisée, ce que les bancs existants couvrent
+# ---------------------------------------------------------------------------------------------------------------
+access:
+  current_status: "Aucune cible réelle (APPROVAL.md, « Cibles de validation » ; defaults.target du registre)."
+  requirements:
+  - {id: AC-01, text: "Décision écrite du responsable humain modifiant APPROVAL.md : toute modification de ce document passe par lui."}
+  - {id: AC-02, text: "Identification de la cible : machine, propriétaire, système, rôle (gateway Linux, client Linux, client Windows), accès SSH ou console."}
+  - {id: AC-03, text: "Droits : CAP_NET_ADMIN ou sudo limité sur Linux (règles de TESTING.md, --bootstrap) ; élévation UAC sur Windows."}
+  - {id: AC-04, text: "Données d'essai seulement : pair, PSK et identité de test, jamais de secret de production (APPROVAL.md)."}
+  - {id: AC-05, text: "Survie de l'accès de gestion : kill-switch engagé, allow_ssh_from, connexion SSH multiplexée (TESTING.md, « Survie de la session SSH »)."}
+  - {id: AC-06, text: "Restauration : retrait de l'interface, du jeu de règles et des règles d'essai ; horloge remise à l'heure après un saut."}
+  - {id: AC-07, text: "Autorisation d'injection : saut d'horloge, suspension, coupure d'alimentation ou arrêt brutal ne se font que sur une cible dédiée."}
+  - {id: AC-08, text: "Archivage hors Git des traces, versions et empreintes (artifacts du résultat)."}
+  existing_instruments:
+  - id: BANC-NETNS
+    name: scripts/netns-bench.sh
+    covers: "noyau WireGuard réel sous WSL2 (6.18, module), pair déclaré dans network.toml, handshake sur IPv4 et IPv6, passage en Up sur preuve de handshake, pare-feu en politique drop"
+    does_not_cover: "admission et négociation ml_kem (pair déclaré, pas admis, TPM désactivé) ; WireGuard-NT ; Orion ; matériel ; le client est un wg nu"
+    why_not_target: "APPROVAL.md ne reconnaît aucune cible réelle et exclut les conclusions sur le noyau ou le matériel depuis WSL2 ; le banc peut servir à éprouver un instrument (IR-05), jamais à rendre un verdict de mesure sur cible"
+  - id: CAMPAGNE-MATERIELLE
+    name: scripts/target_campaign.py (tunnel, orion, orion-windows)
+    covers: "un tunnel réel, le PSK posé sur les deux slots, un renouvellement, une poignée de main après renouvellement (à la seconde)"
+    does_not_cover: "valeurs brutes, résolution, délai de publication, ancien PSK, saut d'horloge ; TESTING.md dit que rien n'a encore été joué contre la gateway réelle pour Orion headless"
+    why_not_target: "exige une cible accessible par SSH et des règles sudo : ce sont des machines du responsable, non autorisées au titre d'APPROVAL.md"
+  - id: ORION-HEADLESS
+    name: orion --headless et scripts/orion_headless.py
+    covers: "piloter Orion sans fenêtre (canal du moteur sur stdin et stdout) ; hors --dry-run, build avec la feature wireguard, setcap, interface orion0 : lire les événements protection et renewal, l'empreinte SHA-256 du PSK du slot client (wg show orion0 preshared-keys) et celle du slot gateway, comparées ; journal orion.log du coffre d'essai (avertissement « COFFRE DE TEST »)"
+    does_not_cover: "plan de données en mode --dry-run (backend simulé) ; valeurs brutes de l'horodatage de handshake (le scénario compare des empreintes de PSK et attend des événements, il ne consigne pas la série du handshake) ; Linux seulement (build de test) ; TESTING.md : aucune validation sur cible, rien joué contre la gateway réelle ; DNS à confirmer sur cible"
+    why_not_target: "outil de test non livré (ADR-006, amendement du 1er décembre 2026, d'après TESTING.md) ; une session dry-run ne prouve rien du plan de données ; hors dry-run il exige une gateway déployée avec un pair d'essai dédié, des règles sudo locales et une identité de test, qui sont des moyens du responsable, non autorisés au titre d'APPROVAL.md"
+  - id: ORION-WINDOWS
+    name: scripts/orion_windows.py et catégorie orion-windows
+    covers: "moteur Orion Windows réel contre une gateway déployée, avec UAC"
+    does_not_cover: "valeurs brutes de handshake ; rien joué à ce jour dans la campagne formelle"
+    why_not_target: "poste Windows et gateway déployée du responsable : non autorisés"
+  open_question: >-
+    APPROVAL.md dit que TESTING.md exclut toute conclusion sur le noyau, WireGuard-NT ou le matériel depuis WSL2 ;
+    TESTING.md (« Banc netns ») constate depuis le 18 octobre 2026 que le noyau WSL2 fait tourner un vrai module
+    WireGuard dans un espace de noms utilisateur. La décision de reconnaître ou non ce banc comme cible Linux
+    limitée appartient au responsable (AC-01) ; ce plan ne la prend pas.
+
+# ---------------------------------------------------------------------------------------------------------------
+# Conditions de validation communes (PROP-SCHEMA §8, T-01, P-01)
+# ---------------------------------------------------------------------------------------------------------------
+validation_conditions:
+- {id: VC-01, title: critères écrits avant l'exécution, text: "Le seuil, la règle de décision, l'attendu et la population des essais sont consignés et commités avant la première exécution ; la trace cite le commit des critères.", links: [PROP-SCHEMA N-02]}
+- {id: VC-02, title: identité de la cible, text: "La trace porte la plateforme, les versions épinglées de la section platforms, le SHA du dépôt et l'empreinte des binaires Helios et Orion.", links: [PROP-SCHEMA H-03, MH-08]}
+- {id: VC-03, title: contenu de la trace, text: "Événements bruts horodatés selon IR-01 à IR-03 : valeurs brutes, instants de pose, de handshake, de publication et de lecture dans des colonnes distinctes, horloges déclarées.", links: [IR-01, IR-02, IR-03]}
+- {id: VC-04, title: attendu, observé, écart, text: "Pour chaque critère : attendu écrit en VC-01, observé issu de la trace, écart, et qualification (conforme au contrat permissif, strict, implémentation, ou aucun).", links: [IFC-04]}
+- {id: VC-05, title: mutation ou contre-épreuve, text: "Un essai où la propriété doit échouer : handshake provoqué avec l'ancien PSK avant la pose, pose supprimée, saut d'horloge. L'instrument doit le voir (IR-05) ; sinon la mesure n'est pas recevable.", links: [PROP-SCHEMA N-02, H-ETAT03]}
+- {id: VC-06, title: non-vacuité, text: "L'antécédent est atteint : un handshake a eu lieu après la pose dans l'essai nominal, et un handshake de routine a été identifié comme tel dans la contre-épreuve.", links: [PROP-SCHEMA N-01]}
+- {id: VC-07, title: reproduction par un tiers, text: "Commandes, versions, graines et nombre d'essais permettent à une autre personne de rejouer ; traces et journaux archivés hors Git avec SHA-256.", links: [PROP-SCHEMA N-04, H-03]}
+- {id: VC-08, title: portée d'une mesure, text: "Une mesure peut réfuter une hypothèse, elle n'établit pas une propriété de course (IMP-01) ; le texte du résultat le dit, avec le nombre d'essais et l'absence de couverture des entrelacements.", links: [semantics.yaml target]}
+- {id: VC-09, title: verdict, text: "Sans cible réelle autorisée et trace exécutée, le verdict reste ouverte et l'étiquette protocole (T-01, P-01). Une composante Cible ne passe à un autre verdict qu'avec target_real vrai et une trace datée.", links: [PROP-SCHEMA T-01, PROP-SCHEMA P-01]}
+- {id: VC-10, title: hygiène des données, text: "AC-04 et IR-04 : aucune donnée de production, aucun secret dans les traces.", links: [AC-04, IR-04]}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Table par lot (une ligne par lot ; le détail des protocoles appartient à chaque lot)
+# ---------------------------------------------------------------------------------------------------------------
+lots:
+- id: EXP-01
+  title: Handshake WireGuard Linux
+  obligations: [AUT-03, ETAT-03]
+  contracts: [IFC-04]
+  variants: [IFC-04-permissive, IFC-04-strict, IFC-04-implementation, IFC-04-linux]
+  clauses: [IFC-04.c3, IFC-04.c6, IFC-04.c9, IFC-04.c11, IFC-04.c14, IFC-04.c15, IFC-04.c17]
+  hypotheses: [HYP-08, HYP-09, HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk]
+  platforms: [PLT-LINUX]
+  quantities: [Q-01, Q-02, Q-03, Q-04, Q-05, Q-06, Q-07, Q-08, Q-09, Q-10, Q-11]
+  required_families: [pose, handshake, observation]
+  events: [ReferenceObservationRead, InstallEffectApplied, OrionPoseReferenceTaken, OrionInstallCallIssued, OrionProfileInstalled, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByGateway, HandshakeReadByOrion, HandshakeProofEvaluated, OrionHandshakeProofEvaluated]
+  measured: "ordre pose, handshake, publication, lecture côté gateway ; ordre référence, pose, handshake, confirmation côté Orion ; résolution et délai de publication de la valeur du noyau"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. À mesurer : HC-01 (a) et (b), effet réel de la pose par rapport au retour de l'appel, publication tardive d'un handshake à l'ancien PSK (D-03), domaine temporel de la valeur du noyau. Module noyau non lu."
+- id: EXP-02
+  title: Handshake WireGuard-NT
+  obligations: [AUT-03, ETAT-03]
+  contracts: [IFC-04]
+  variants: [IFC-04-permissive, IFC-04-strict, IFC-04-implementation, IFC-04-wgnt]
+  clauses: [IFC-04.c3, IFC-04.c6, IFC-04.c9, IFC-04.c11, IFC-04.c14, IFC-04.c15, IFC-04.c18]
+  hypotheses: [HYP-08, HYP-09, HYP-18, HC-01, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  platforms: [PLT-WGNT, PLT-LINUX]
+  quantities: [Q-12, Q-13, Q-14, Q-03, Q-05, Q-06, Q-07, Q-09]
+  required_families: [pose, handshake, observation]
+  events: [ReferenceObservationRead, InstallEffectApplied, OrionPoseReferenceTaken, OrionInstallCallIssued, OrionProfileInstalled, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByGateway, HandshakeReadByOrion, HandshakeProofEvaluated, OrionHandshakeProofEvaluated]
+  measured: "lecture d'Orion sous WireGuard-NT (unité de 100 ns depuis 1601, réinscription par set_config) ; la lecture de la gateway reste celle du noyau Linux, donc commune avec EXP-01"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. La fiche H-ETAT03 wgnt et la clause IFC-04.c18 parlent d'un backend WireGuard-NT sans en dire le rôle ; le dépôt n'a pas de gateway Windows (README : passerelle Linux) : à trancher par le coordinateur ; en attendant, ce lot ne mesure que la lecture d'Orion. Pilote non lu."
+- id: EXP-03
+  title: Effet du changement de PSK
+  obligations: [ETAT-03, VIE-09]
+  contracts: [IFC-04, IFC-11]
+  variants: [IFC-04-permissive, IFC-04-strict, IFC-04-implementation]
+  clauses: [IFC-04.c9, IFC-04.c14, IFC-11.c1, IFC-11.c6]
+  hypotheses: [HYP-08, HYP-09, HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  platforms: [PLT-LINUX, PLT-WGNT]
+  quantities: [Q-02, Q-07, Q-12, Q-14]
+  events: [OrionPeerSessionReset, OrionRollbackTriggered, OrionPreviousPskReinscribed]
+  measured: "survie de la session de transport au changement de PSK sur place ou par retrait et réinscription, valeur publiée avant et après, interruption applicative"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-01, EXP-02]
+  open: "Aucune trace. Dépend des protocoles EXP-01 et EXP-02 (instrument et horloges) ; le commentaire du code gateway affirme que le nouveau PSK ne sert qu'au prochain handshake, à mesurer."
+- id: EXP-04
+  title: Observations anciennes ou retardées
+  obligations: [ETAT-03, VIE-06]
+  contracts: [IFC-04]
+  variants: [IFC-04-permissive, IFC-04-strict]
+  clauses: [IFC-04.c3, IFC-04.c15, IFC-04.c20]
+  hypotheses: [HYP-08, HYP-09, HYP-15, HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  platforms: [PLT-LINUX, PLT-WGNT]
+  quantities: [Q-06, Q-07, Q-08, Q-12, Q-15]
+  required_families: [handshake, publication]
+  events: [ReferenceObservationRead, HandshakeStarted, HandshakeCompleted, HandshakePublished, HandshakeReadByGateway, HandshakeProofEvaluated, WallClockStepped]
+  measured: "délai de publication, valeur publiée après un saut d'horloge murale, remise à zéro, provenance d'une valeur ancienne"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-01, EXP-02]
+  open: "Aucune trace. Outil de saut d'horloge à choisir (INS-11) ; restauration de l'horloge exigée (AC-06)."
+- id: EXP-05
+  title: Annulation après effet backend
+  obligations: [ETAT-02, ETAT-05]
+  contracts: [IFC-04, IFC-11]
+  variants: [IFC-04-permissive, IFC-04-strict, IFC-04-implementation]
+  clauses: [IFC-04.c11, IFC-11.c6]
+  hypotheses: [HYP-18]
+  platforms: [PLT-LINUX]
+  quantities: [Q-01, Q-02, Q-03]
+  events: [InstallCallIssued, InstallEffectApplied, InstallAcknowledged, TransactionTaskCancelled, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreFailed, SlotClearEffectApplied]
+  measured: "ordre appel, effet réel, acquittement, annulation de la tâche, restauration ; effet de la pose après l'échec ou l'annulation de l'appel"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. Injection d'interruption à concevoir par le lot ; Q-01 à Q-03 fournissent le jeu d'instants de pose."
+- id: EXP-06
+  title: Persistance après crash
+  obligations: [ENR-04, ETAT-04, ETAT-08]
+  contracts: [IFC-05, IFC-11]
+  variants: []
+  clauses: [IFC-05.c2, IFC-05.c3, IFC-05.c4, IFC-11.c9]
+  hypotheses: [HYP-05, HYP-11, HYP-18]
+  platforms: [PLT-LINUX]
+  quantities: []
+  events: [InvitationConsumeSyncReturned, InvitationConsumeDurable, FloorWriteRequested, FloorSyncCallReturned, FloorDurabilityEffective, ProcessStopped, PowerLost, StartupSyncPeersCalled, StartupSyncPeersEffectApplied]
+  measured: "contenu des fichiers du plancher et de l'invitation après arrêt du processus et coupure d'alimentation ; resynchronisation du démarrage sur une interface qui a survécu"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. Une coupure d'alimentation exige une cible dédiée (AC-07) ; la restauration d'instantané est une autre injection (IFC-05.c5)."
+- id: EXP-07
+  title: Limites QUIC et mTLS
+  obligations: [IDE-01, OBS-04]
+  contracts: [IFC-01, IFC-07]
+  variants: []
+  clauses: [IFC-01.c2, IFC-01.c3, IFC-01.c4, IFC-01.c5]
+  hypotheses: []
+  platforms: [PLT-LINUX, PLT-WGNT]
+  quantities: []
+  events: [QuicAddressValidated, ChannelAuthenticatedAtGateway, ChallengeConsumed]
+  measured: "reprise de session, 0-RTT, validation d'adresse, durée absolue de 90 s, flux et fenêtres du transport"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. La pile QUIC est une source tierce à lire (IFC-01.c2 à c5) ; aucune hypothèse du référentiel ne nomme ce lot en mesure."
+- id: EXP-08
+  title: Protection des secrets en mémoire
+  obligations: [CLE-05, OBS-05]
+  contracts: [IFC-10]
+  variants: []
+  clauses: [IFC-10.c1, IFC-10.c2]
+  hypotheses: [HYP-08, HYP-11]
+  platforms: [PLT-LINUX, PLT-WGNT]
+  quantities: []
+  events: [GatewaySecretZeroized, OrionSecretZeroized]
+  measured: "copies résiduelles des secrets en mémoire et sur disque, comportement du TPM et de DPAPI"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. TPM réel (gateway) et stockage protégé Windows (client) requis ; l'inspection mémoire est un instrument à choisir par le lot."
+- id: EXP-09
+  title: Pare-feu et routage IPv4/IPv6
+  obligations: [VIE-01, VIE-04, VIE-09]
+  contracts: [IFC-07]
+  variants: []
+  clauses: [IFC-07.c1, IFC-07.c2, IFC-07.c3, IFC-07.c4]
+  hypotheses: [HYP-08, HYP-18]
+  platforms: [PLT-LINUX, PLT-WGNT]
+  quantities: []
+  events: [TunnelConnectionClassified, ReleaseRequestedByOrion]
+  measured: "provenance des paquets, règles du pare-feu sur les interfaces autorisées, routage IPv4 et IPv6, durée et effet de la coupure au renouvellement"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. Le banc netns couvre une partie du plan de données Linux sans être une cible ; Windows (routes, NRPT) non couvert."
+- id: EXP-10
+  title: Temps de rejet
+  obligations: [OBS-01]
+  contracts: [IFC-06]
+  variants: []
+  clauses: []
+  hypotheses: []
+  platforms: [PLT-LINUX]
+  quantities: []
+  events: [RequestRejected, InternalErrorEmitted, ReleaseResponded]
+  measured: "durée entre requête et réponse ou fermeture, comparée par paires d'exécutions fixées par PROP-OBS ; observables CT-36, CT-37, CT-56"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN, PROP-OBS]
+  open: "Aucune trace. Dépend de PROP-OBS pour les paires ; la seule mesure du temps du référentiel (semantics.yaml, outil target)."
+- id: EXP-11
+  title: Ressources sous charge
+  obligations: [OBS-03, OBS-04]
+  contracts: []
+  variants: []
+  clauses: []
+  hypotheses: [HYP-15]
+  platforms: [PLT-LINUX]
+  quantities: []
+  events: [NegotiationPermitAcquired, NegotiationPermitReleased]
+  measured: "budgets par source et par identité, plafond global, libération du permis à l'échéance absolue, ressources consommées"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN]
+  open: "Aucune trace. Aucun contrat IFC du référentiel ne nomme ce lot ; les cibles de validation autorisées restent à désigner."
+- id: EXP-12
+  title: Seuils de durée et de volume sur cible
+  obligations: [VIE-03]
+  contracts: [IFC-06]
+  variants: []
+  clauses: [IFC-06.c1]
+  hypotheses: [HYP-15]
+  platforms: [PLT-LINUX, PLT-WGNT]
+  quantities: [Q-15]
+  events: [OrionPeerSessionReset, StaleHandshakeDetectedByOrion, LifetimeClockStarted, LifetimeDeadlineReached, AgingThresholdCrossed, HostSuspended]
+  measured: "suspension, recul d'horloge, remise à zéro des compteurs, latence de la boucle d'observation"
+  label: protocole
+  verdict: ouverte
+  target_real: false
+  depends_on: [EXP-PLAN, PROP-VIE]
+  open: "Aucune trace. Dépend de PROP-VIE ; la suspension de l'hôte et son effet sur l'horloge monotone du Rust ne sont pas déterminables par lecture (HYP-15)."

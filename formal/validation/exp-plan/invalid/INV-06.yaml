@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-03.
+id: INV-06
+expect: R-03
+document: plan
+description: Le plan déclare une cible réelle.
+patch:
+- op: set
+  path: target_real
+  value: true

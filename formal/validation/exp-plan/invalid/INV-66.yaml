@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-08.
+id: INV-66
+expect: R-08
+document: plan
+description: Un instrument ne déclare plus une grandeur qui le déclare.
+patch:
+- op: remove_item
+  path: instruments[id=INS-04].quantities
+  value: Q-01

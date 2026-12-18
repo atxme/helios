@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-10.
+id: INV-16
+expect: R-10
+document: plan
+description: EXP-03 ne cite plus IFC-11, dont il est consommateur.
+patch:
+- op: remove_item
+  path: lots[id=EXP-03].contracts
+  value: IFC-11

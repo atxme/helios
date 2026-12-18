@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-11.
+id: INV-72
+expect: R-11
+document: plan
+description: Une hypothèse de mesure n'indique pas comment la réfuter.
+patch:
+- op: set
+  path: measurement_hypotheses[id=MH-01].refutable_by
+  value: ''

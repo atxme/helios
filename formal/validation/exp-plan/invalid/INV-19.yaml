@@ -1,0 +1,9 @@
+# Cas invalide : le validateur doit le refuser pour la règle R-13.
+id: INV-19
+expect: R-13
+document: plan
+description: Une épingle porte un état hors vocabulaire.
+patch:
+- op: set
+  path: platforms[id=PLT-LINUX].pins[0].status
+  value: à voir

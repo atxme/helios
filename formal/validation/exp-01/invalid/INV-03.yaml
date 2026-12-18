@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-03
+expect: E-01
+document: lot
+description: Le verdict devient « satisfaite » alors qu'aucune cible n'existe.
+patch:
+- op: set
+  path: verdict
+  value: satisfaite
+expect_messages:
+- verdict 'satisfaite', attendu 'ouverte'
