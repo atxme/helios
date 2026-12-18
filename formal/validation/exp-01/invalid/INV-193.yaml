@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-193
+expect: E-06
+document: lot
+description: Le pont d'horloge local d'un intervalle n'est déclaré nulle part.
+patch:
+- op: set
+  path: local_intervals[id=LINT-01-02].clock_bridge
+  value: LMH-01-09
+expect_messages:
+- 'intervalle LINT-01-02 : pont d''horloge ''LMH-01-09'' inconnu'

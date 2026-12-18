@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-195
+expect: E-18
+document: lot
+description: Une quantité locale se dit déléguée par une délégation inconnue.
+patch:
+- op: set
+  path: local_quantities[id=LQ-02-01].delegated_by
+  value: DL-99
+expect_messages:
+- 'LQ-02-01 : définie localement sans exp_plan_gap vrai ni délégation d''EXP-PLAN'

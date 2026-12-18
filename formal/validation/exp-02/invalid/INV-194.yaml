@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-194
+expect: E-16
+document: lot
+description: Un chemin personnel de poste Windows apparaît dans une étape.
+patch:
+- op: set
+  path: protocol.steps[id=S-03].action
+  value: Relever le journal dans @WINHOME@\journal.log
+expect_messages:
+- chemin personnel

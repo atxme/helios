@@ -5,7 +5,7 @@ document: lot
 description: Une grandeur locale n'est pas déclarée manque d'EXP-PLAN.
 patch:
 - op: set
-  path: local_quantities[id=LQ-02-01].exp_plan_gap
+  path: local_quantities[id=LQ-02-03].exp_plan_gap
   value: false
 expect_messages:
-- 'LQ-02-01 : définie localement sans exp_plan_gap vrai'
+- "LQ-02-03 : définie localement sans exp_plan_gap vrai ni délégation d'EXP-PLAN"

@@ -16,6 +16,7 @@ import glob
 import hashlib
 import importlib.util
 import os
+import json
 import re
 import sys
 
@@ -63,6 +64,14 @@ REQUIRED_REPRO = {"versions", "commit-des-criteres", "sha256-des-traces"}
 UNIX_FROM_1601_100NS = 11644473600 * 10**7
 B64_KEY = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])")
 PERSONAL = re.compile(r"/ho" + r"me/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|[A-Za-z]:\\Users\\")
+MEASURED_PHRASES = [
+    re.compile(r"(?i)\b(?:trace|exemple|ligne|essai)s?\s+(?:a été |ont été |est |sont )?(?:mesuré|tiré)"),
+    re.compile(r"(?i)\b(?:a|ont) été mesuré"),
+    re.compile(r"(?i)mesuré[es]?s? sur (?:la |une )?cible"),
+    re.compile(r"(?i)origin[\"']?\s*[:=]\s*[\"']?measured"),
+    re.compile(r"(?i)measured[\"']?\s*[:=]\s*true"),
+    re.compile(r"(?i)\bmesuré le\b"),
+]
 RESTE_RE = re.compile(r"\b(?:" + "TO" + "DO|FIX" + r"ME)\b")
 LOCAL_ID = {
     "q": re.compile(r"(?<![A-Za-z])Q-\d\d\b"),
@@ -331,6 +340,7 @@ def _validate_lot(lot, doc, ref, P, all_docs):
             add("E-06", f"{qid} : horloge {e.get('clock')!r} ≠ horloge de la grandeur {q.get('clock')!r}")
         if e.get("event") != q.get("event"):
             add("E-06", f"{qid} : événement {e.get('event')!r} ≠ celui de la grandeur {q.get('event')!r}")
+    local_bridges = {_dct(b).get("id") for b in _lst(doc.get("local_bridges"))}
     all_int = dict(P["intervals"])
     for i in _lst(doc.get("local_intervals")):
         if isinstance(i, dict):
@@ -350,13 +360,21 @@ def _validate_lot(lot, doc, ref, P, all_docs):
         ca, cb = quantities[a].get("clock"), quantities[b].get("clock")
         fa = family_of_kind(kinds, quantities[a].get("kind"))
         fb = family_of_kind(kinds, quantities[b].get("kind"))
-        if (ca != cb or fa != fb) and iv.get("clock_bridge") not in P["mh"]:
+        if (ca != cb or fa != fb) and iv.get("clock_bridge") not in P["mh"] and iv.get("clock_bridge") not in local_bridges:
             add("E-06", f"durée {d.get('id')} : horloges ou familles différentes sans pont d'horloge MH déclaré")
+    for b in _lst(doc.get("local_bridges")):
+        b = _dct(b)
+        if not re.fullmatch(rf"LMH-{n}-\d\d", str(b.get("id"))):
+            add("E-06", f"pont local {b.get('id')!r} : identifiant attendu LMH-{n}-xx")
+        if _blank(b.get("statement")) or _blank(b.get("scope")):
+            add("E-06", f"pont local {b.get('id')} : énoncé ou portée vide")
+        if b.get("exp_plan_gap") is not True:
+            add("E-06", f"pont local {b.get('id')} : défini localement sans exp_plan_gap vrai")
     for i in _lst(doc.get("local_intervals")):
         i = _dct(i)
         if i.get("from") not in quantities or i.get("to") not in quantities or i.get("from") == i.get("to"):
             add("E-06", f"intervalle {i.get('id')} : extrémités invalides")
-        if i.get("clock_bridge") not in P["mh"]:
+        if i.get("clock_bridge") not in P["mh"] and i.get("clock_bridge") not in local_bridges:
             add("E-06", f"intervalle {i.get('id')} : pont d'horloge {i.get('clock_bridge')!r} inconnu")
         if not re.fullmatch(rf"LINT-{n}-\d\d", str(i.get("id"))):
             add("E-06", f"intervalle {i.get('id')!r} : identifiant attendu LINT-{n}-xx")
@@ -586,7 +604,7 @@ def _validate_lot(lot, doc, ref, P, all_docs):
         if rows and need not in row_fams:
             add("E-11", f"l'exemple ne couvre pas la famille {need}")
     for s in _strings(doc):
-        if re.search(r"mesuré le|measured: true|origin: measured", s):
+        if any(rx.search(s) for rx in MEASURED_PHRASES):
             add("E-11", f"texte présentant une trace comme mesurée : {s[:60]!r}")
 
     # E-12 secrets
@@ -614,15 +632,25 @@ def _validate_lot(lot, doc, ref, P, all_docs):
     gaps = [g for g in _lst(doc.get("gaps_in_exp_plan")) if isinstance(g, dict)]
     if len({g.get("id") for g in gaps}) != len(gaps) or any(_blank(g.get("id")) or _blank(g.get("text")) for g in gaps):
         add("E-18", "manques d'EXP-PLAN : identifiants en double ou texte vide")
-    gtext = " ".join(str(g.get("text")) for g in gaps)
+    dels = [g for g in _lst(doc.get("delegations")) if isinstance(g, dict)]
+    del_ids = {g.get("id") for g in dels}
+    for g in dels:
+        if _blank(g.get("id")) or _blank(g.get("text")) or "exp-plan.yaml" not in str(g.get("source")):
+            add("E-18", f"délégation {g.get('id')} : texte vide ou source d'exp-plan.yaml absente")
+    gtext = " ".join(str(g.get("text")) for g in gaps + dels)
     for q in _lst(doc.get("local_quantities")) + _lst(doc.get("local_intervals")):
-        if isinstance(q, dict) and q.get("exp_plan_gap") is not True:
-            add("E-18", f"{q.get('id')} : définie localement sans exp_plan_gap vrai")
+        if not isinstance(q, dict):
+            continue
+        if q.get("exp_plan_gap") is True:
+            continue
+        if q.get("exp_plan_gap") is False and q.get("delegated_by") in del_ids and q.get("delegated_by"):
+            continue
+        add("E-18", f"{q.get('id')} : définie localement sans exp_plan_gap vrai ni délégation d'EXP-PLAN")
     for name in _dct(doc.get("local_instant_kinds")):
         if name not in gtext:
             add("E-18", f"genre local {name} non cité dans les manques d'EXP-PLAN")
     for q in _lst(doc.get("local_quantities")):
-        if isinstance(q, dict) and q.get("id") and q.get("id") not in gtext and "LQ-" not in gtext:
+        if isinstance(q, dict) and q.get("id") and q.get("id") not in gtext:
             add("E-18", f"grandeur locale {q.get('id')} non couverte par les manques d'EXP-PLAN")
     if _lst(doc.get("local_quantities")) and not gaps:
         add("E-18", "grandeurs locales sans manque d'EXP-PLAN déclaré")
@@ -734,7 +762,7 @@ def validate_markdown(lot, text, doc, ref, P, all_docs):
             add(f"le mot « {w} » n'apparaît pas dans le corps")
     d = _dct(doc)
     want = list(quantity_table(d, P))
-    for k in ("local_intervals", "orderings", "code_path", "third_party_reads", "gaps_in_exp_plan", "conversions"):
+    for k in ("local_intervals", "local_bridges", "delegations", "orderings", "code_path", "third_party_reads", "gaps_in_exp_plan", "conversions"):
         want += [x.get("id") for x in _lst(d.get(k)) if isinstance(x, dict)]
     pr = _dct(d.get("protocol"))
     for k in ("preconditions", "steps", "counter_tests"):
@@ -758,6 +786,37 @@ def validate_markdown(lot, text, doc, ref, P, all_docs):
     for kw in ("Q-", "INS-"):
         if kw not in body:
             add(f"le corps ne cite aucune grandeur ou instrument ({kw})")
+    # E-11 dans le .md : bannière, lignes JSON et phrases
+    ex = _dct(_dct(d.get("trace_schema")).get("synthetic_example"))
+    sec = re.search(r"^### 5\.1 .*?(?=^## |\Z)", body, re.S | re.M)
+    if not sec:
+        f.append(("E-11", f"{lot} : la section 5.1 de l'exemple synthétique est absente du .md"))
+    else:
+        sec = sec[0]
+        banner = str(ex.get("banner", ""))
+        if _blank(banner) or "EXEMPLE SYNTHÉTIQUE" not in banner or f"**{banner}**" not in sec:
+            f.append(("E-11", f"{lot} : la bannière de l'exemple du .md n'est pas celle, synthétique, du fichier machine"))
+        blocks = re.findall(r"```json\n(.*?)```", sec, re.S)
+        if len(blocks) != 1:
+            f.append(("E-11", f"{lot} : la section 5.1 doit porter un seul bloc json, obtenu {len(blocks)}"))
+        else:
+            md_rows = []
+            for ln in blocks[0].splitlines():
+                if not ln.strip():
+                    continue
+                try:
+                    md_rows.append(json.loads(ln))
+                except ValueError:
+                    f.append(("E-11", f"{lot} : ligne JSON illisible dans l'exemple du .md : {ln[:40]!r}"))
+            for rw in md_rows:
+                if not isinstance(rw, dict) or rw.get("origin") != "synthetic" or rw.get("measured"):
+                    f.append(("E-11", f"{lot} : une ligne de l'exemple du .md n'est pas d'origine synthetic"))
+            if md_rows != [x for x in _lst(ex.get("rows"))]:
+                f.append(("E-11", f"{lot} : les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine"))
+    for rx in MEASURED_PHRASES:
+        mm = rx.search(text)
+        if mm:
+            f.append(("E-11", f"{lot} : le .md présente une trace comme mesurée : {text[max(0, mm.start() - 20):mm.end() + 20]!r}"))
     for rule, msg in sweep_text(lot, [text], ref, P, all_docs, doc, "le .md"):
         f.append((rule, msg))
     return f
@@ -860,7 +919,7 @@ def validate_result(lot, res, doc, md_text, ref, P, all_docs):
 def _expand_reste(node):
     """Les cas invalides écrivent @RESTE@ pour un marqueur de reste à faire : le dépôt n'en porte aucun."""
     if isinstance(node, str):
-        return node.replace("@RESTE@", "TO" + "DO")
+        return node.replace("@RESTE@", "TO" + "DO").replace("@WINHOME@", "C:" + "\\Us" + "ers\\bob")
     if isinstance(node, dict):
         return {k: _expand_reste(v) for k, v in node.items()}
     if isinstance(node, list):

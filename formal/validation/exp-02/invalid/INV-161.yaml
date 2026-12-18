@@ -8,11 +8,6 @@ patch:
   path: gaps_in_exp_plan[0].text
   value: ''
 expect_messages:
-- grandeur locale LQ-02-01 non couverte par les manques d'EXP-PLAN
-- grandeur locale LQ-02-02 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-02-03 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-02-04 non couverte par les manques d'EXP-PLAN
-- grandeur locale LQ-02-05 non couverte par les manques d'EXP-PLAN
-- grandeur locale LQ-02-06 non couverte par les manques d'EXP-PLAN
-- grandeur locale LQ-02-07 non couverte par les manques d'EXP-PLAN
 - 'manques d''EXP-PLAN : identifiants en double ou texte vide'

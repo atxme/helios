@@ -7,7 +7,7 @@ patch:
 - op: append
   path: protocol.counter_tests
   value:
-    id: CE-04
+    id: CE-05
     mutation: x
     instrument:
     - INS-06

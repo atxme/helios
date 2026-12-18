@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-184
+expect: E-11
+document: markdown
+description: La bannière du .md est remplacée par une bannière de mesure.
+replace:
+- old: '**EXEMPLE SYNTHÉTIQUE : valeurs inventées pour illustrer le schéma ; aucune ligne n''est une mesure, aucune exécution
+    n''a eu lieu.**'
+  new: '**Exemple tiré de la campagne du 3 décembre, mesuré sur cible.**'
+expect_messages:
+- la bannière de l'exemple du .md n'est pas celle, synthétique, du fichier machine
+- le .md présente une trace comme mesurée
+- le .md présente une trace comme mesurée

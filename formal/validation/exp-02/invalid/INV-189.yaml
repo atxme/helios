@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-189
+expect: E-11
+document: markdown
+description: L'en-tête du .md dit que l'exemple de trace est mesuré.
+replace:
+- old: le seul exemple de trace est SYNTHÉTIQUE
+  new: le seul exemple de trace est MESURÉE
+expect_messages:
+- le .md présente une trace comme mesurée

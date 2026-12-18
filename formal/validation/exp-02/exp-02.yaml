@@ -30,10 +30,11 @@ measurement_hypotheses: [MH-01, MH-02, MH-03, MH-04, MH-05, MH-06, MH-07, MH-08]
 
 gaps_in_exp_plan:
 - {id: G-01, text: "EXP-PLAN ne définit, sous WireGuard-NT, que la série brute Q-12, la référence Q-13 et l'instant de réinscription Q-14. Il manque : la valeur convertie en époque Unix telle que l'expose wireguard-nt 0.5.0 (LQ-02-03, conversion CV-01), la lecture de la preuve par Orion sous Windows (LQ-02-04, Q-11 est sur PLT-LINUX seulement) et les instants de confirmation. Définis ici localement."}
-- {id: G-02, text: "EXP-PLAN ne connaît pas la famille d'instants « confirmation » (même manque qu'EXP-01, G-01) : genres locaux orion_confirm_sent, gw_commit, orion_declared, définis à l'identique dans les deux lots."}
+- {id: G-02, text: "EXP-PLAN ne connaît pas la famille d'instants « confirmation » (même manque qu'EXP-01, G-01) : genres locaux orion_confirm_sent, gw_commit, orion_declared, définis à l'identique dans les deux lots, avec les grandeurs locales LQ-02-05, LQ-02-06 et LQ-02-07."}
 - {id: G-03, text: "Aucun instrument de capture ni de saut d'horloge n'existe pour Windows dans EXP-PLAN (INS-06 est PLT-LINUX). Les messages 1 et 2 du handshake d'Orion Windows se capturent au point de la gateway Linux ; un point de capture côté Windows reste à choisir."}
 - {id: G-04, text: "Aucun intervalle d'EXP-PLAN ne relie pose, handshake et confirmation sous Windows : trois intervalles locaux LINT-02-01 à LINT-02-03."}
 - {id: G-05, text: "Le crate wireguard-nt 0.5.0 (adapter.rs, wireguard_nt_raw.rs) est lu ; le pilote WireGuardNT 1.1 et wireguard.dll (TP-05) ne le sont pas. Le commentaire du crate parle de 1-1-1600 pour le décalage 116444736000000000, qui vaut les 100 ns entre 1601 et 1970 : le validateur recalcule la constante."}
+- {id: G-06, text: "MH-01 d'EXP-PLAN ne couvre que l'écart d'horloge entre hôtes ; aucune hypothèse de mesure d'EXP-PLAN ne relie l'horloge monotone d'Orion (CK-OR-MONO) à son horloge murale (CK-OR-WALL) sur un même hôte. Pont local LMH-02-01 défini ici ; à signaler au coordinateur."}
 
 local_instant_kinds:
   orion_confirm_sent: {family: confirmation, events: [ConfirmationSent]}
@@ -41,17 +42,21 @@ local_instant_kinds:
   orion_declared: {family: confirmation, events: [OrionDeclaredUp]}
 
 local_quantities:
-- {id: LQ-02-01, name: instant de l'appel de pose côté Orion sous Windows (up puis set_config), event: OrionInstallCallIssued, kind: pose_call, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "borne basse : journal de négociation (negotiation.rs l. 287) ; aucune trace propre de l'appel de set_config"}
-- {id: LQ-02-02, name: instant du retour de up côté Orion sous Windows, event: OrionInstallReturned, kind: pose_ack, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "borne haute : journal « handshake WireGuard obtenu » ; aucun message ne marque le retour"}
+- {id: LQ-02-01, name: instant de l'appel de pose côté Orion sous Windows (up puis set_config), event: OrionInstallCallIssued, kind: pose_call, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: false, delegated_by: DL-01, note: "borne basse : journal de négociation (negotiation.rs l. 287) ; aucune trace propre de l'appel de set_config"}
+- {id: LQ-02-02, name: instant du retour de up côté Orion sous Windows, event: OrionInstallReturned, kind: pose_ack, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: false, delegated_by: DL-01, note: "borne haute : journal « handshake WireGuard obtenu » ; aucun message ne marque le retour"}
 - {id: LQ-02-03, name: valeur du dernier handshake convertie en nanosecondes depuis l'époque Unix par wireguard-nt, event: HandshakePublished, kind: publication, clock: CK-DRV-NT, unit: nanosecondes depuis 1970-01-01 UTC (entier), instrument: INS-09, platform: PLT-WGNT, observability: direct, exp_plan_gap: true, derived_from: Q-12, conversion: CV-01, note: "ns = (brut - 116444736000000000) * 100 avec soustraction saturante ; brut = 0 vaut « aucun handshake » ; la valeur brute Q-12 reste la grandeur de référence de la trace (IR-01), cette valeur n'en est que la lecture d'Orion"}
 - {id: LQ-02-04, name: lecture du test de preuve par Orion sous Windows, event: HandshakeReadByOrion, kind: proof_read, clock: CK-OR-MONO, unit: durée depuis la pose, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "relecture toutes les 250 ms (negotiation.rs l. 16) ; journal « handshake WireGuard obtenu en N s », granularité de 1 s ; même code que Q-11 sur Linux"}
 - {id: LQ-02-05, name: instant de l'envoi de la confirmation par Orion sous Windows, event: ConfirmationSent, kind: orion_confirm_sent, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "borne basse : journal avant l'envoi (negotiation.rs l. 606 à 620) ; borne haute par Q-09 sur la gateway"}
 - {id: LQ-02-06, name: instant où Orion sous Windows déclare la négociation terminée, event: OrionDeclaredUp, kind: orion_declared, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: direct, exp_plan_gap: true, note: "journal « négociation confirmée … tunnel établi » puis état Up (negotiation.rs l. 355 à 364)"}
 - {id: LQ-02-07, name: instant de la validation du commit par la gateway Linux, event: SlotCommittedLogically, kind: gw_commit, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: direct, exp_plan_gap: true, note: "journal info « key negotiation committed » (protocol.rs l. 737) ; commun avec LQ-01-05"}
 
+delegations:
+- {id: DL-01, source: "exp-plan.yaml l. 279", text: "EXP-PLAN délègue explicitement à EXP-01 et EXP-02 la définition des événements d'Orion OrionInstallCallIssued (mode none, « à définir par EXP-01 et EXP-02 », journal d'Orion à relire) ; ce n'est pas un manque d'EXP-PLAN. Définis ici par LQ-02-01 et LQ-02-02, encadrés par le journal d'Orion."}
+local_bridges:
+- {id: LMH-02-01, name: pont local entre l'horloge monotone d'Orion et son horloge murale, statement: "dans un même processus Orion, une paire de lectures rapprochées (Instant::now puis SystemTime::now) relevée au début de l'essai et à sa fin, journalisée ; l'écart entre les deux lectures de la paire borne l'erreur de rapprochement, et la dérive entre les deux paires est consignée", scope: "un seul hôte ; MH-01 ne couvre que les écarts entre hôtes", exp_plan_gap: true}
 local_intervals:
 - {id: LINT-02-01, name: délai entre la fin de la pose d'Orion et la première valeur nouvelle lue sous WireGuard-NT, from: LQ-02-02, to: LQ-02-03, clock_bridge: MH-01, exp_plan_gap: true, note: "pose puis publication, même hôte Windows pour l'horloge murale d'Orion et le lecteur INS-09 ; CK-DRV-NT est le domaine de la valeur, non lu"}
-- {id: LINT-02-02, name: délai entre la lecture de la preuve par Orion et l'envoi de la confirmation, from: LQ-02-04, to: LQ-02-05, clock_bridge: MH-01, exp_plan_gap: true, note: "observation puis confirmation ; durée monotone contre instant mural, même processus"}
+- {id: LINT-02-02, name: délai entre la lecture de la preuve par Orion et l'envoi de la confirmation, from: LQ-02-04, to: LQ-02-05, clock_bridge: LMH-02-01, exp_plan_gap: true, note: "observation puis confirmation ; durée monotone contre instant mural, même processus"}
 - {id: LINT-02-03, name: délai entre l'envoi de la confirmation par Orion Windows et le commit de la gateway Linux, from: LQ-02-05, to: LQ-02-07, clock_bridge: MH-01, exp_plan_gap: true, note: "deux hôtes : écart d'horloge entre le poste Windows et la gateway mesuré avant et après chaque essai"}
 
 conversions:
@@ -66,7 +71,7 @@ observation_contract:
 - quantity: Q-13
   instrument: INS-09
   resolution: 100 ns dans le champ ; valeur reconstituée comme la dernière avant le début de up
-  allows: "valeur de référence d'Orion sous Windows ; référence absente (None) à la première pose (interface non montée)"
+  allows: "valeur de référence d'Orion sous Windows ; référence None tant que le pair n'est pas fixé en mémoire du processus (interface absente ou déjà montée)"
   forbids: "affirmer que le code a lu cette valeur : le code ne la journalise pas (negotiation.rs l. 579)"
 - quantity: Q-14
   instrument: INS-09
@@ -176,7 +181,7 @@ code_path:
 - {id: CP-02, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 837, symbol: "let handshake_at_pose", role: "lecture de référence gateway juste après la pose"}
 - {id: CP-03, side: gateway, file: crates/heliosd/src/key_negotiation/protocol.rs, line: 594, symbol: "let proven = match", role: "test de progression de la gateway, relecture jusqu'à 45 s"}
 - {id: CP-04, side: gateway, file: crates/heliosd/src/key_negotiation/protocol.rs, line: 737, symbol: "key negotiation committed", role: "journal du commit (LQ-02-07)"}
-- {id: CP-05, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 579, symbol: "let reference =", role: "référence d'Orion (Q-13) avant up ; None si le pair n'a jamais été fixé"}
+- {id: CP-05, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 579, symbol: "let reference =", role: "référence d'Orion (Q-13) avant up ; None tant que le pair n'est pas fixé en mémoire du processus (wireguard.rs l. 1248 à 1250)"}
 - {id: CP-06, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 586, symbol: ".up(negotiated_profile", role: "pose d'Orion : up, pas rekey_peer"}
 - {id: CP-07, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 656, symbol: "pub(super) async fn wait_for_new_handshake", role: "attente d'une valeur strictement supérieure, toutes les 250 ms, jusqu'à 45 s"}
 - {id: CP-08, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 620, symbol: "negotiated.confirm()", role: "envoi de la confirmation"}
@@ -192,7 +197,7 @@ third_party_reads:
 - {id: TPR-04, tp: TP-01, file: wgapi_windows.rs, line: 808, symbol: "fn configure_peer", version: "0.12.6", sha256: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f, reads: "configure_peer et remove_peer (l. 813) sont vides sous Windows : un renouvellement qui s'y fierait ne poserait rien"}
 - {id: TPR-05, tp: TP-03, file: adapter.rs, line: 585, symbol: "let last_handshake = if peer.LastHandshake == 0", version: "0.5.0", sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, reads: "0 vaut None ; sinon soustraction saturante de 116444736000000000 puis facteur 100 en nanosecondes depuis l'époque Unix"}
 - {id: TPR-06, tp: TP-03, file: adapter.rs, line: 231, symbol: "let mut flags = InterfaceFlags::REPLACE_PEERS", version: "0.5.0", sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, reads: "set_config remplace toujours les pairs : le pair est recréé, sa session abandonnée selon le commentaire d'Orion (wireguard.rs l. 310), effet du pilote non lu"}
-- {id: TPR-07, tp: TP-03, file: adapter.rs, line: 582, symbol: 'panic!("Illegal address family', version: "0.5.0", sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, reads: "get_config panique sur une famille d'adresse inconnue : un lecteur INS-09 doit se protéger, et l'essai consigner toute panique comme anomalie d'instrument"}
+- {id: TPR-07, tp: TP-03, file: adapter.rs, line: 582, symbol: 'panic!("Illegal address family', version: "0.5.0", sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, reads: "get_config panique sur une famille d'adresse inconnue : un lecteur INS-09 doit se protéger, et l'essai consigner toute panique comme anomalie d'instrument ; la lecture de preuve d'Orion (last_handshake puis read_interface_data) passe par le même get_config : une panique y touche aussi la preuve d'Orion, effet exact à vérifier"}
 - {id: TPR-08, tp: TP-03, file: wireguard_nt_raw.rs, line: 1057, symbol: "Time of the last handshake, in 100ns intervals since 1601-01-01 UTC", version: "0.5.0", sha256: 04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9, reads: "unité et origine du champ LastHandshake de WIREGUARD_PEER (doc de l'en-tête)"}
 - {id: TPR-09, tp: TP-01, file: wgapi_linux.rs, line: 163, symbol: "fn read_interface_data", version: "0.12.6", sha256: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f, reads: "lecture côté gateway Linux, commune avec EXP-01"}
 unread_sources:
@@ -209,7 +214,7 @@ protocol:
   - {id: PC-02, text: "Versions relevées avant le premier essai : build de Windows, pilote WireGuardNT 1.1 et SHA-256 des DLL extraites, archive wireguard-nt-1.1.zip (dceb30a9…), crates defguard 0.12.6 et wireguard-nt 0.5.0, révision Helios et Orion (VC-02, MH-08)."}
   - {id: PC-03, text: "Critères, population et règles de décision commités avant la première exécution (VC-01)."}
   - {id: PC-04, text: "Écart d'horloge entre le poste Windows et la gateway mesuré avant et après chaque essai (MH-01) ; sinon aucune durée entre les deux hôtes n'est interprétée."}
-  - {id: PC-05, text: "Lecteur INS-09 écrit et éprouvé (IR-05), protégé contre la panique de get_config (adapter.rs l. 582), période d'échantillonnage plus fine que la résolution (MH-03)."}
+  - {id: PC-05, text: "Lecteur INS-09 écrit et éprouvé (IR-05), protégé contre la panique de get_config (adapter.rs l. 582), qui atteint aussi la lecture de preuve d'Orion, période d'échantillonnage plus fine que la résolution (MH-03)."}
   - {id: PC-06, text: "Élévation UAC et survie de l'accès de gestion prévues ; restauration de l'adaptateur et des routes (AC-03, AC-05, AC-06)."}
   - {id: PC-07, text: "Journal d'Orion Windows relevé : format et résolution de l'horodatage (non lus)."}
   population:
@@ -233,10 +238,10 @@ protocol:
     expected_written_before: true
   - id: S-03
     phase: pose
-    action: "Déclencher une négociation depuis Orion Windows (mode ml_kem, puis static_psk). Relever la référence d'Orion, l'appel de pose et son retour ; côté gateway, l'acquittement de la pose. Variantes : interface absente (première pose, référence None) et interface déjà montée (reprise)."
+    action: "Déclencher une négociation depuis Orion Windows (mode ml_kem, puis static_psk). Relever la référence d'Orion, l'appel de pose et son retour ; côté gateway, l'acquittement de la pose. Variantes : (a) première pose, interface absente ; (b) reprise dans le même processus Orion ; (c) processus Orion neuf sur un adaptateur déjà monté qui porte un handshake antérieur (référence Orion None alors que le pilote publie une valeur non nulle)."
     instrument: [INS-09, INS-05, INS-04]
     records: [Q-13, LQ-02-01, LQ-02-02, Q-14, Q-03]
-    expected: "Q-13 précède LQ-02-01 ; Q-14 ne précède pas LQ-02-01 ; Q-03 précède la réponse à Orion ; sur interface montée, une première lecture montre l'empreinte du nouveau PSK ou une session réinitialisée."
+    expected: "Q-13 précède LQ-02-01 ; Q-14 ne précède pas LQ-02-01 ; Q-03 précède la réponse à Orion ; sur interface montée, une première lecture montre l'empreinte du nouveau PSK ou une session réinitialisée. Pour (c), attendu d'ETAT-03 : un handshake antérieur à la pose n'est jamais une preuve ; voir CE-04."
     expected_written_before: true
   - id: S-04
     phase: handshake
@@ -274,9 +279,9 @@ protocol:
     mutation: "Mode static_psk avec un PSK de profil différent de celui du pair déclaré sur la gateway (données d'essai, configuration seule, aucune modification du code)."
     instrument: [INS-06, INS-09, INS-04, INS-05]
     records: [Q-05, Q-06, Q-12, Q-09, LQ-02-04]
-    expected_failure: "Aucun message 2 ne répond, aucune valeur nouvelle n'est lue par INS-09, la gateway refuse la confirmation, Orion échoue après 45 s. L'instrument doit voir les messages 1 sans réponse (IR-05) ; sinon l'essai n'est pas recevable."
+    expected_failure: "Sous Noise IKpsk2 le PSK n'est mélangé qu'à la fin du message 2 : le répondeur ne peut pas détecter la divergence en recevant le message 1 et peut donc émettre un message 2 ; l'apparition d'un message 2 ne rend pas l'essai irrecevable. Attendu : l'initiateur (Orion) ne peut pas authentifier ce message 2 et le rejette ; aucune donnée de transport n'est échangée ; aucune confirmation n'est envoyée (la gateway n'a donc rien à refuser) et aucun commit n'a lieu ; Orion échoue après 45 s. Hypothèse à vérifier, non un fait : le répondeur n'enregistre un handshake qu'à la réception de données de transport, de sorte qu'aucune valeur nouvelle n'est lue par INS-09 ; la valeur de dernier handshake de chaque côté est à vérifier et à consigner telle que lue (IR-01), sans trancher d'avance. L'essai est irrecevable seulement si l'instrument ne voit pas le message 1 (IR-05)."
   - id: CE-02
-    mutation: "Réinscrire le pair par un chemin qui ne remet pas la session à zéro (un set_config qui conserverait la session) si le pilote le permet : à vérifier ; sinon, rejouer un essai sans pose (aucune négociation) et vérifier que le lecteur ne voit aucune valeur nouvelle."
+    mutation: "Branche 1, qui éprouve la logique de preuve d'Orion : réinscrire le pair par un chemin qui ne remet pas la session à zéro (un set_config qui conserverait la session) si le pilote le permet : à vérifier ; la logique est aussi éprouvée par CE-04. Branche 2, de repli, qui éprouve l'instrument et non la logique de preuve d'Orion : rejouer un essai sans pose (aucune négociation) et vérifier que le lecteur INS-09 ne voit aucune valeur nouvelle ; elle ne dit rien d'Orion."
     instrument: [INS-09, INS-06]
     records: [Q-12, Q-14, Q-05]
     expected_failure: "Sans pose, aucune valeur nouvelle au-delà du keep-alive connu ; avec une session conservée, aucune valeur nouvelle ni message 1 : Orion n'obtiendrait pas la preuve et échouerait après 45 s (le code attend une valeur strictement supérieure)."
@@ -285,6 +290,11 @@ protocol:
     instrument: [INS-06, INS-05]
     records: [Q-05, Q-06, LQ-02-04]
     expected_failure: "Les messages 1 et 2 capturés et les secondes du journal d'Orion sont les mêmes à la période près ; une différence invalide la mesure avec lecteur."
+  - id: CE-04
+    mutation: "Processus Orion neuf sur une adaptateur déjà monté qui porte un handshake antérieur à la pose : arrêter le processus Orion sans démonter l'interface, laisser le handshake antérieur en place, relancer Orion et négocier en static_psk avec un PSK de profil différent de celui du pair, de sorte qu'aucun handshake neuf ne puisse aboutir."
+    instrument: [INS-06, INS-09, INS-05, INS-04]
+    records: [Q-13, Q-12, LQ-02-04, LQ-02-05]
+    expected_failure: "Attendu exigé par ETAT-03 : une valeur de handshake antérieure à la pose n'est jamais une preuve ; Orion échoue après 45 s, sans confirmation ni commit. Écart attendu du code actuel, à constater et non à corriger ici : last_handshake() renvoie Ok(None) tant que le pair n'est pas fixé en mémoire (wireguard.rs l. 1248 à 1250, fixé seulement par up, l. 991), donc la référence d'Orion est None ; wait_for_new_handshake accepte alors toute valeur non nulle (negotiation.rs l. 664, reference.is_none_or) : si le handshake antérieur survit à up, Orion le prendrait pour la preuve et le code actuel est attendu en échec de cette contre-épreuve. Hypothèse à vérifier (TP-04 non lu) : sous Windows, le set_config de up remplace les pairs (adapter.rs l. 231) et réinitialise probablement la session (Q-14), auquel cas le risque est théorique ; le même code Orion s'applique (un seul wireguard.rs pour les deux plateformes). Le motif côté gateway (protocol.rs l. 596) est hors de la lecture de ce lot. Constat de code et de contrat, signalé au coordinateur."
   reproduction:
     text: "Un tiers rejoue avec : la liste des versions de PC-02, le commit des critères (PC-03), le code du lecteur INS-09 et son empreinte, les commandes de capture, le nombre d'essais, la période d'échantillonnage. Traces, journaux et captures archivés hors dépôt avec leur SHA-256 (VC-07, AC-08)."
     artifacts_required: [versions, commit-des-criteres, code-du-lecteur, commandes, population, periode, sha256-des-traces]
@@ -346,6 +356,6 @@ trace_schema:
 open: >-
   Aucune trace. À mesurer : le domaine temporel, la résolution et l'instant de publication de LastHandshake dans le
   pilote WireGuardNT 1.1 (HC-01 a et b), l'effet de la réinscription du pair par set_config sur la session et sur la
-  valeur publiée (IFC-04.c18, IMP-02), l'absence de handshake à la première pose (référence None), le comportement de la
+  valeur publiée (IFC-04.c18, IMP-02), la variante (c) de S-03 : adaptateur déjà monté avec un handshake antérieur et référence None (CE-04), le comportement de la
   conversion saturante. Le rôle visé par IFC-04.c18 et les fiches H-ETAT03-wgnt-* reste à trancher par le coordinateur
   (le dépôt n'a pas de gateway Windows) ; ce lot ne mesure que le client Orion Windows. Pilote non lu.

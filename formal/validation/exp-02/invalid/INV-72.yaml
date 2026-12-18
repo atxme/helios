@@ -11,8 +11,6 @@ expect_messages:
 - genre local gw_commit non cité dans les manques d'EXP-PLAN
 - genre local orion_confirm_sent non cité dans les manques d'EXP-PLAN
 - genre local orion_declared non cité dans les manques d'EXP-PLAN
-- grandeur locale LQ-02-01 non couverte par les manques d'EXP-PLAN
-- grandeur locale LQ-02-02 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-02-03 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-02-04 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-02-05 non couverte par les manques d'EXP-PLAN
