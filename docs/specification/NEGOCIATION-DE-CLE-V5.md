@@ -1693,9 +1693,9 @@ aussi la clé privée WireGuard et le candidat.
 
 Tout échec avant que l'étape 5 ait produit une signature valide — y compris
 l'échec de signature lui-même — déclenche le rollback conditionnel : le slot
-précédent est restauré seulement si la génération est toujours courante. Un
-échec **après la signature réussie de l'étape 5** ne retombe jamais sur le slot. Le tunnel
-reste armé côté gateway ; le client renégociera si le commit ne lui parvient
+précédent est restauré seulement si la génération et la transaction sont
+toujours courantes. Un échec **après la signature réussie de l'étape 5** ne
+retombe jamais sur le slot. Le tunnel reste armé côté gateway ; le client renégociera si le commit ne lui parvient
 pas, et le remplacement atomique de [§12.2](#122-cycle-de-vie-du-psk) remettra
 les deux bouts en phase.
 
@@ -1713,17 +1713,27 @@ sous silence.
 
 ### 11.3 Causes de rollback
 
-Helios restaure le slot précédent si, et seulement si, l'un de ces événements
-survient **avant** la signature du commit :
+Helios restaure le slot précédent sur tout échec qui survient **avant** la
+signature du commit, y compris l'échec de cette signature, et jamais après
+([§11.2](#112-ordre-des-opérations-au-commit)). La liste suivante est
+indicative, non limitative :
 
+- la préparation échoue : tirage aléatoire, dérivation du matériau, signature
+  de la réponse ou pose du candidat ;
 - la réponse préparée ne peut pas être envoyée ;
 - la lecture de la confirmation échoue ou la connexion se ferme ;
+- la tâche de la connexion est détruite avant la signature du commit ;
 - le délai de confirmation expire ;
 - la transaction ou le challenge est invalide ;
 - la signature de confirmation échoue ;
-- aucun nouveau handshake n'est observé par la gateway dans le délai ;
+- le backend ne peut pas être lu, ou aucun nouveau handshake n'est observé par
+  la gateway dans le délai ;
 - la persistance du plancher échoue ;
 - le commit ne peut pas être signé.
+
+La restauration reste conditionnelle : si le slot a changé de génération ou de
+transaction entre-temps, le rollback est un no-op
+([§11.1](#111-états-gateway), priorité 5).
 
 La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
