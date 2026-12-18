@@ -1644,9 +1644,9 @@ L'ordre est normatif :
 2. vérifier la signature de la confirmation, le challenge et la transaction,
    puis relire la confiance du client : validité du certificat à l'instant,
    révocation, épingles et ancres en vigueur ;
-3. interroger le backend gateway et exiger une observation de handshake
-   WireGuard postérieure à la référence relevée dès la prise d'effet de la
-   pose du candidat, avant la réponse au client ;
+3. interroger le backend gateway et exiger une valeur brute de dernier
+   handshake WireGuard strictement postérieure à la référence relevée une fois
+   la pose du candidat acquittée, avant la réponse au client ;
 4. élever le plancher si le mode est plus fort, puis **persister le plancher et
    attendre la synchronisation disque** ;
 5. signer le commit — point de non-retour ;
@@ -1655,20 +1655,21 @@ L'ordre est normatif :
 7. envoyer le commit ;
 8. fermer la connexion QUIC après la fin d'écriture du flux.
 
-L'observation WireGuard n'est pas comparée à l'horloge système. Le contrôleur
-mémorise la valeur brute du dernier handshake une fois la pose acquittée par le
-plan de données, sous le verrou du slot et avant de répondre au client. Une
-référence relevée avant la pose laissait une fenêtre — dérivation, signature,
-attente du plan de données — où un handshake de routine fait avec l'**ancien**
-PSK passait pour la preuve du candidat (constat `ETAT-03` de la vérification
-formelle, 5 décembre 2026). Relevée après la pose, la référence ne peut plus
-être dépassée que par un handshake fait avec le candidat : l'ancien PSK n'est
-plus dans le slot, et le client ne connaît pas le candidat avant la réponse.
-Si cette lecture échoue, la pose est défaite. Le watcher lui
-attribue une séquence monotone chaque fois que le backend publie une nouvelle
-valeur non nulle. Le commit exige une séquence strictement supérieure. Une
-correction d'horloge peut provoquer un faux négatif et donc un rollback sûr ;
-elle ne peut pas fabriquer une preuve.
+L'observation WireGuard n'est pas comparée à l'horloge système : elle compare
+deux valeurs brutes du dernier handshake, lues au backend, sans séquence ni
+compteur supplémentaire. Côté gateway, le contrôleur mémorise la valeur brute
+du dernier handshake une fois la pose acquittée par le plan de données, sous le
+verrou du slot et avant de répondre au client. Une référence relevée avant la
+pose laissait une fenêtre — dérivation, signature, attente du plan de
+données — où un handshake de routine fait avec l'**ancien** PSK passait pour la
+preuve du candidat (constat `ETAT-03` de la vérification formelle, 5 décembre
+2026). Relevée après la pose, la référence ne peut plus être dépassée que par un
+handshake fait avec le candidat : l'ancien PSK n'est plus dans le slot, et le
+client ne connaît pas le candidat avant la réponse. Si cette lecture échoue, la pose est défaite. Le commit exige une valeur brute
+strictement supérieure à cette référence. Une correction d'horloge peut
+provoquer un faux négatif et donc un rollback sûr ; elle ne peut pas fabriquer
+une preuve. Côté Orion, la même comparaison porte sur la référence qu'Orion
+relève lui-même, selon la règle de l'état initial ci-dessous.
 
 **Règle de l'état initial.** La référence prend l'une de deux valeurs qui ne se
 confondent jamais : « aucun handshake », quand le backend rapporte pour ce pair
@@ -2413,13 +2414,18 @@ signature du commit.
 
 ### Étape 6 — pose gateway
 
-Immédiatement avant la mutation, Helios mémorise l'observation de handshake du
-backend dans l'état `preparing`. Il envoie ensuite une `InstallPskRequest` au
-contrôleur du plan de données. La pose
+Helios envoie une `InstallPskRequest` au contrôleur du plan de données. La pose
 modifie la configuration runtime en mémoire, le pair WireGuard du backend et le
 slot PSK du noyau.
 
-La réponse de préparation ne part qu'après l'acquittement du plan de données.
+Une fois la pose acquittée, sous le verrou du slot et avant de répondre, Helios
+mémorise dans l'état `preparing` la valeur brute du dernier handshake rapportée
+par le backend : c'est la référence de la preuve
+([§11.2](#112-ordre-des-opérations-au-commit)). Si cette lecture échoue, la pose
+est défaite.
+
+La réponse de préparation ne part qu'après l'acquittement du plan de données et
+la lecture de la référence.
 Une erreur de pose refuse la négociation avec `internal` et ne produit aucune
 réponse de succès.
 
@@ -2454,14 +2460,16 @@ PSK d'exécution qui ne porte pas le drapeau.
 ### Étape 8 — preuve par WireGuard
 
 Orion installe le profil temporaire sans démonter l'adaptateur et interroge le
-backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence
-d'observation WireGuard a progressé depuis la pose. La référence d'Orion suit la
-règle de l'état initial du [§11.2](#112-ordre-des-opérations-au-commit) : une
-référence inconnue fait échouer la preuve.
+backend toutes les 250 ms. La confirmation n'est autorisée que si la valeur brute
+du dernier handshake est strictement postérieure à la référence d'Orion. Cette
+référence suit la règle de l'état initial du
+[§11.2](#112-ordre-des-opérations-au-commit) : relevée une fois le pair fixé,
+une référence inconnue fait échouer la preuve.
 
 Après réception de la confirmation, Helios interroge à son tour le backend. Il
-ne poursuit le commit que si la séquence mémorisée à l'étape 6 a progressé dans
-le même délai. La signature du client autorise le commit mais ne vaut pas preuve
+ne poursuit le commit que si la valeur brute du dernier handshake est
+strictement postérieure à la référence mémorisée à l'étape 6, dans le même
+délai. La signature du client autorise le commit mais ne vaut pas preuve
 du plan de données ; la seconde observation, locale à la gateway, apporte cette
 preuve. Une identité TLS/ML-DSA privée de la clé WireGuard peut encore provoquer
 une pose candidate, mais jamais la committer ni relever le plancher.
@@ -3267,7 +3275,7 @@ courant détaillé en tête de note.
 | configuration Orion | union explicite `ClassicWireGuard` / `HeliosKeyNegotiation`, migration des profils génériques hérités et refus des changements de variante implicites |
 | [`orion-core::backend`](../../crates/orion-core/src/backend/mod.rs) | chemin WireGuard direct pour `classic` sans ouvrir QUIC ; pose client, preuve WireGuard, renouvellement à chaud et `release` HTTP borné avant `down()` pour Helios |
 | [`aether::config`](../../crates/aether/src/config.rs) | ports, pairs, secrets runtime, planchers, longueur des PSK statiques, **keep-alive de `WgPeer`** |
-| [`helios-wireguard`](../../crates/helios-wireguard/src/lib.rs) | **keep-alive de `PeerConfig`**, séquence monotone d'observation du handshake, `HANDSHAKE_STALE_AFTER_SECS` et récupération à 300 s |
+| [`helios-wireguard`](../../crates/helios-wireguard/src/lib.rs) | **keep-alive de `PeerConfig`**, dernier handshake brut par pair, `HANDSHAKE_STALE_AFTER_SECS` et récupération à 300 s |
 | [`helios-provisioning::admission`](../../crates/helios-provisioning/src/admission.rs) | unicité des empreintes TLS/PQ, refus d'un pair négocié sans keep-alive, plancher `ml_kem` par défaut |
 | [`aether::key_negotiation::enrollment`](../../crates/aether/src/key_negotiation/enrollment.rs) | invitation, demande, preuve WireGuard, octets signés et empreintes ; document `.orion` v5 et sa forme JCS |
 | [`astra-operator::enrollment`](../../crates/astra-operator/src/enrollment.rs) | registre des invitations à usage unique, verrou par invitation, consommation avant émission, réadmission |
