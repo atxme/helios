@@ -1743,6 +1743,15 @@ backend restaure aussi son état en cas d'échec de cette écriture. Après un r
 installation du candidat, le pair entre dans la période de repos de dix
 secondes de §4.5 avant d'accepter une nouvelle pose.
 
+Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
+au plan de données est incertain, car il peut porter le candidat ou le
+précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
+fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
+pose, ni commit, ni récupération — et le journal nomme la cause. Il n'y a pas
+de reprise automatique. Les sorties sont le retrait du pair suivi de sa
+réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
+`heliosd`.
+
 ### 11.4 Désynchronisation client/gateway
 
 Un échec après la pose locale peut laisser le nouveau PSK côté Orion et le slot
