@@ -165,7 +165,10 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > préparation, pose du candidat, confirmation, commit, rollback, `release`,
 > récupération — confronte d'abord ce slot à l'admission courante, et le
 > balayage de récupération, toutes les 10 s, fait de même pour les slots que
-> rien ne touche. Un pair qui n'est plus admis passe en `revoked` : génération
+> rien ne touche. Ces deux contrôles complètent la révocation faite par la
+> publication de la configuration qui retire le pair
+> ([§11.1](#111-états-gateway), priorité 1). Un pair qui n'est plus admis passe
+> en `revoked` : génération
 > incrémentée, transactions et réservation abandonnées, candidat et données de
 > rollback détruits, PSK statique de référence oublié. Aucun rollback, aucune
 > confirmation et aucun `release` décidés auparavant ne peuvent plus écrire :
@@ -1552,9 +1555,13 @@ les autres pairs après avoir rapporté cette erreur.
 La transition de révocation et l'effacement du cache PSK runtime sont une seule
 étape sans point d'annulation intermédiaire : les verrous nécessaires sont
 acquis avant la mutation. Une réadmission ne réutilise jamais la baseline de
-l'ancienne admission. À la réservation d'une préparation, le mode minimal et
-les PSK courants sont relus sous le sérialiseur du slot ; les attentes de
-verrous précèdent la prise de propriété et l'enregistrement anti-rejeu.
+l'ancienne admission : le slot d'un pair retiré est révoqué, et son cache PSK
+effacé, au plus tard à la publication de la configuration qui le retire, de
+sorte qu'un retrait suivi d'une réadmission repart d'un slot vide même sans
+négociation ni balayage entre les deux. À la réservation d'une préparation, le
+mode minimal et les PSK courants sont relus sous le sérialiseur du slot ; les
+attentes de verrous précèdent la prise de propriété et l'enregistrement
+anti-rejeu.
 
 | État | Données minimales | Slot |
 | --- | --- | --- |
@@ -1578,9 +1585,12 @@ génération réservée. Une opération devenue obsolète ne touche plus le back
 
 Les priorités sont normatives :
 
-1. `peer remove` incrémente la génération, passe en `revoked`, détruit candidat
-   et précédent, puis retire le pair. Aucun rollback antérieur ne peut le
-   recréer.
+1. `peer remove` retire le pair du plan de données, puis révoque son slot : il
+   incrémente la génération, passe en `revoked`, détruit candidat et précédent
+   et efface le cache PSK runtime. Cette révocation a lieu à la publication de
+   la configuration qui retire le pair, donc avant toute réadmission ; une
+   section ou un balayage qui constate ensuite le retrait n'a plus rien à
+   révoquer. Aucun rollback antérieur ne peut recréer le pair.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
