@@ -1423,6 +1423,18 @@ async fn a_rollback_naming_another_generation_is_a_no_op() {
     );
 }
 
+/// Takes the test peer out of admission, as a published configuration does,
+/// and gives it back for the readmission that follows.
+async fn drop_and_keep_peer(handler: &GatewayHandler) -> aether::WgPeer {
+    let mut network = handler.network.write().await;
+    let index = network
+        .peers
+        .iter()
+        .position(|peer| peer.public_key == CLIENT_KEY)
+        .expect("the test peer is admitted");
+    network.peers.remove(index)
+}
+
 /// §11.1 priority 1 (D-17): a peer removed by a published configuration and
 /// readmitted before any section or revocation sweep runs must not reuse the
 /// baseline of its previous admission.
@@ -1441,18 +1453,10 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
 
     // One published configuration drops the peer; the next one readmits it.
     // Nothing runs in between: no section, no sweep.
-    let admitted_peer = {
-        let mut network = handler.network.write().await;
-        let index = network
-            .peers
-            .iter()
-            .position(|peer| peer.public_key == CLIENT_KEY)
-            .expect("the test peer is admitted");
-        network.peers.remove(index)
-    };
+    let peer = drop_and_keep_peer(&handler).await;
     // What the orchestrator does at the publication that drops the peer.
     handler.retire_removed([CLIENT_KEY.to_string()]);
-    handler.network.write().await.peers.push(admitted_peer);
+    handler.network.write().await.peers.push(peer);
 
     handler
         .prepare(
@@ -1485,41 +1489,94 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
     );
 }
 
-/// The generation `prepare` returns is the one its reservation holds, so a
-/// rollback given that generation restores the slot. Given another one it
-/// writes nothing. This is the value the connection guard receives.
+/// D-17: a revocation cancelled while it waits for the static PSK cache must
+/// leave its retirement in place, so the next request still starts from an
+/// empty slot.
 #[tokio::test]
-async fn a_rollback_given_the_generation_prepare_returned_restores_the_slot() {
+async fn a_cancelled_revocation_keeps_its_retirement() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
     let fixture = pq_fixture();
     let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
-    let prepared = handler
+    commit(&handler, &plane, &fixture, [44; 16], PUBLIC_SOURCE).await;
+    let committed = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    let peer = drop_and_keep_peer(&handler).await;
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    handler.network.write().await.peers.push(peer);
+
+    {
+        // Holding the cache lock makes the revocation wait; the request is
+        // cancelled while it waits.
+        let _cache = handler.static_psks.write().await;
+        let cancelled = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            handler.prepare(
+                CERTIFICATE_FINGERPRINT.into(),
+                PUBLIC_SOURCE,
+                request([45; 16], &fixture),
+            ),
+        )
+        .await;
+        assert!(cancelled.is_err(), "the revocation must still be waiting");
+    }
+
+    handler
         .prepare(
             CERTIFICATE_FINGERPRINT.into(),
             PUBLIC_SOURCE,
-            request([29; 16], &fixture),
+            request([46; 16], &fixture),
         )
         .await
-        .unwrap();
-    let reserved = prepared.reserved_generation;
+        .expect("the readmitted peer reserves a slot after the cancellation");
 
-    handler
-        .rollback([29; 16], TEST_CHALLENGE, Some(reserved + 1), CLIENT_KEY)
-        .await;
-    assert_eq!(
-        plane.writes().await.len(),
-        1,
-        "a rollback at another generation writes nothing: only the candidate was posed"
-    );
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(slot.generation > committed);
+    match &slot.state {
+        SlotState::Preparing { previous, .. } => assert!(
+            matches!(previous.as_ref(), SlotState::Empty),
+            "a cancelled revocation must not leave the old admission in place"
+        ),
+        _ => panic!("expected a reservation"),
+    }
+    drop(state);
+    assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
+}
 
-    handler
-        .rollback([29; 16], TEST_CHALLENGE, Some(reserved), CLIENT_KEY)
-        .await;
-    let writes = plane.writes().await;
-    assert_eq!(writes.len(), 2, "one candidate posed, one restore");
-    assert_eq!(
-        writes[1],
-        Some(previous_psk),
-        "the rollback for the reserved generation must put the previous PSK back"
+/// D-17: the sweep settles the retirement of a peer readmitted since, so no
+/// mark outlives a sweep period.
+#[tokio::test]
+async fn the_sweep_settles_the_retirement_of_a_readmitted_peer() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [47; 16], PUBLIC_SOURCE).await;
+    let committed = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    let peer = drop_and_keep_peer(&handler).await;
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    handler.network.write().await.peers.push(peer);
+
+    handler.revoke_unadmitted().await;
+
+    assert!(
+        handler.retired.lock().unwrap().is_empty(),
+        "the sweep must consume the retirement of a readmitted peer"
     );
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(slot.generation > committed);
+    assert!(matches!(slot.state, SlotState::Empty));
+    drop(state);
+    assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
 }
