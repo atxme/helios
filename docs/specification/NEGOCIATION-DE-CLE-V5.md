@@ -2462,7 +2462,14 @@ signature ML-DSA-87 gateway. La feuille PQ de la réponse doit être celle que l
 requête a visée, et appartenir, avec la feuille TLS présentée par la connexion,
 à une même paire autorisée. Orion vise la paire dont il a observé la feuille
 TLS ; si les deux paires partagent cette feuille, il vise d'abord la dernière
-acceptée puis l'autre, sur `rejected`, sans attendre. Il exige ensuite
+acceptée puis l'autre, sur `rejected`, sans attendre. Quand aucune paire n'a
+encore été acceptée par le processus — au premier essai, et après tout
+redémarrage qui efface cette mémoire —, il vise d'abord la paire suivante, puis
+l'autre sur `rejected`. Cet ordre d'essai n'élargit aucune confiance : chaque
+cible reste vérifiée contre la feuille TLS de la connexion, la paire autorisée
+et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus, soit six
+négociations au plus par fenêtre de 60 secondes, sous la limite de huit du
+[§4.5](#45-délais-et-limites). Il exige ensuite
 `confirmation_timeout_secs` dans `[1, 45]` et `psk_lifetime_secs = 86400` en
 `ml_kem` ou `0` en `static_psk` ; une valeur hors borne est refusée, jamais
 corrigée.
