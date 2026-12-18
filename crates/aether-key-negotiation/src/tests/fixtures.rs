@@ -300,6 +300,7 @@ impl NegotiationHandler for Handler {
             return Err(PublicError::Rejected);
         }
         Ok(PreparedNegotiation {
+            reserved_generation: 1,
             response: authenticate_response(
                 KeyNegotiationResponse {
                     protocol_version: KEY_NEGOTIATION_VERSION,
@@ -358,6 +359,7 @@ impl NegotiationHandler for Handler {
         &self,
         transaction_id: [u8; 16],
         _server_challenge: [u8; aether::key_negotiation::SERVER_CHALLENGE_LEN],
+        _reserved_generation: Option<u64>,
         public_key: &str,
     ) {
         self.rollback_events

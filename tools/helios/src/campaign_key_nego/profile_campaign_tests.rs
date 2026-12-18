@@ -123,6 +123,7 @@ impl NegotiationHandler for MockGateway {
         Ok(PreparedNegotiation {
             response,
             confirmation_timeout,
+            reserved_generation: 1,
         })
     }
 
@@ -137,6 +138,7 @@ impl NegotiationHandler for MockGateway {
         &self,
         _: [u8; 16],
         _: [u8; aether::key_negotiation::SERVER_CHALLENGE_LEN],
+        _: Option<u64>,
         _: &str,
     ) {
     }

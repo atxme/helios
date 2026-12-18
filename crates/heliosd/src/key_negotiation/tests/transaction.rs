@@ -17,7 +17,9 @@ async fn unconfirmed_transaction_restores_the_previous_slot() {
         )
         .await
         .unwrap();
-    handler.rollback([1; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([1; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "one candidate posed, one restore");
@@ -62,7 +64,9 @@ async fn undelivered_commit_restores_the_previous_slot() {
     // holding a valid, verifiable commit against a gateway that had undone
     // everything. Choosing one semantics is the whole point of v5's point
     // of no return.
-    handler.rollback([2; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([2; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     assert_eq!(
         plane.writes().await.len(),
@@ -113,7 +117,9 @@ async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
 
     // The restore is refused by the data plane: the rollback cannot finish.
     plane.start_failing().await;
-    handler.rollback([30; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([30; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     {
         let writes = plane.writes().await;
@@ -761,7 +767,9 @@ async fn a_transaction_that_was_never_recorded_is_still_undone() {
     // behind: a posed candidate and no record of it.
     handler.transactions.lock().await.active.remove(&[23; 16]);
 
-    handler.rollback([23; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([23; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     assert_eq!(
         plane.writes().await.last().cloned().flatten(),
@@ -868,7 +876,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
 
     // The rollback wins while the original preparation is suspended.
     handler
-        .abandon(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .abandon(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     let writes_after_rollback = plane.writes().await.len();
 
@@ -971,7 +979,9 @@ async fn a_rolled_back_candidate_rests_the_peer() {
         )
         .await
         .unwrap();
-    handler.rollback([24; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([24; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     let refusal = handler
         .prepare(
@@ -1028,7 +1038,9 @@ async fn a_rollback_after_removal_restores_nothing() {
         .slot(CLIENT_KEY)
         .generation;
     remove_from_admission(&handler).await;
-    handler.rollback([40; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([40; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     assert_eq!(
         plane.writes().await.len(),
@@ -1222,7 +1234,7 @@ async fn a_refused_replay_cannot_roll_back_the_reservation_it_replayed() {
 
     // What the refused connection's guard does next.
     handler
-        .rollback(transaction_id, replay_challenge, CLIENT_KEY)
+        .rollback(transaction_id, replay_challenge, None, CLIENT_KEY)
         .await;
 
     assert_eq!(plane.writes().await.len(), 1, "the candidate stays posed");
@@ -1353,4 +1365,60 @@ async fn a_handshake_the_gateway_records_after_the_confirmation_still_proves() {
         .await
         .expect("confirm task")
         .expect("the late record still proves the handshake");
+}
+
+/// A rollback undoes the reservation it names by transaction, challenge and
+/// generation (contract §11.1: only while the slot is still `preparing` with
+/// the same generation and the same transaction). A slot that is `preparing`
+/// for the same transaction at another generation is not that reservation,
+/// so the rollback must change nothing.
+#[tokio::test]
+async fn a_rollback_naming_another_generation_is_a_no_op() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [28; 16];
+    let reserved = {
+        let mut state = handler.transactions.lock().await;
+        state.peers.insert(CLIENT_KEY.into());
+        let slot = state.slot(CLIENT_KEY);
+        slot.generation += 1;
+        slot.state = SlotState::Preparing {
+            transaction_id,
+            server_challenge: TEST_CHALLENGE,
+            previous: Box::new(SlotState::Empty),
+            address: "100.64.1.2/32".into(),
+            previous_psk: Some(SecretString::new(&previous_psk)),
+            install_attempted: false,
+        };
+        slot.generation
+    };
+    let writes_before = plane.writes().await.len();
+
+    // The generation the rollback names is not the one the slot holds.
+    handler
+        .abandon(
+            transaction_id,
+            TEST_CHALLENGE,
+            Some(reserved + 1),
+            CLIENT_KEY,
+        )
+        .await;
+
+    let mut state = handler.transactions.lock().await;
+    assert!(
+        matches!(
+            &state.slot(CLIENT_KEY).state,
+            SlotState::Preparing { transaction_id: owner, .. } if *owner == transaction_id
+        ),
+        "a rollback at another generation must leave the reservation in place"
+    );
+    assert_eq!(state.slot(CLIENT_KEY).generation, reserved);
+    assert!(state.peers.contains(CLIENT_KEY));
+    drop(state);
+    assert_eq!(
+        plane.writes().await.len(),
+        writes_before,
+        "a rollback at another generation must not touch the data plane"
+    );
 }
