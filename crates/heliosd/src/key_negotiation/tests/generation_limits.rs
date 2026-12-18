@@ -165,7 +165,7 @@ async fn rollback_at_max_remains_owned_without_restoring_the_backend() {
     let rollback_handler = Arc::clone(&handler);
     let rollback = tokio::spawn(async move {
         rollback_handler
-            .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+            .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
             .await;
     });
     finish_without_panic(rollback, "rollback at generation MAX").await;
@@ -289,7 +289,7 @@ async fn max_minus_two_allows_the_terminal_commit_or_rollback_transition() {
         .await
         .expect("prepare with one terminal generation available");
     handler
-        .rollback(rollback_id, TEST_CHALLENGE, CLIENT_KEY)
+        .rollback(rollback_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     let mut state = handler.transactions.lock().await;
     let slot = state.slot(CLIENT_KEY);

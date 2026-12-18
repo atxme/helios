@@ -65,6 +65,10 @@ pub(crate) struct RollbackGuard {
     /// reservation, which the client-chosen identifier cannot.
     server_challenge: [u8; SERVER_CHALLENGE_LEN],
     public_key: String,
+    /// Known once `prepare` has returned: until then the reservation's
+    /// generation is not known to this guard, and the rollback is bound by
+    /// transaction and challenge alone.
+    reserved_generation: Option<u64>,
     armed: bool,
 }
 
@@ -80,8 +84,14 @@ impl RollbackGuard {
             transaction_id,
             server_challenge,
             public_key,
+            reserved_generation: None,
             armed: true,
         }
+    }
+
+    /// Records the generation `prepare` reserved, once it has returned it.
+    pub(crate) fn set_reserved_generation(&mut self, generation: u64) {
+        self.reserved_generation = Some(generation);
     }
 
     /// Rolls back now, waiting for it, and disarms **once it has returned**.
@@ -100,7 +110,12 @@ impl RollbackGuard {
             return;
         }
         self.handler
-            .rollback(self.transaction_id, self.server_challenge, &self.public_key)
+            .rollback(
+                self.transaction_id,
+                self.server_challenge,
+                self.reserved_generation,
+                &self.public_key,
+            )
             .await;
         self.armed = false;
     }
@@ -124,6 +139,7 @@ impl Drop for RollbackGuard {
         let handler = Arc::clone(&self.handler);
         let transaction_id = self.transaction_id;
         let server_challenge = self.server_challenge;
+        let reserved_generation = self.reserved_generation;
         let public_key = std::mem::take(&mut self.public_key);
         // `Handle::try_current` rather than `tokio::spawn`, which panics with
         // no runtime. There is one here in every case that matters; during
@@ -132,7 +148,12 @@ impl Drop for RollbackGuard {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
                 handler
-                    .rollback(transaction_id, server_challenge, &public_key)
+                    .rollback(
+                        transaction_id,
+                        server_challenge,
+                        reserved_generation,
+                        &public_key,
+                    )
                     .await
             });
         }

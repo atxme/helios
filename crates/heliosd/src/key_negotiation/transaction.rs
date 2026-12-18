@@ -680,6 +680,7 @@ impl GatewayHandler {
         &self,
         transaction_id: [u8; 16],
         server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        reserved_generation: Option<u64>,
         public_key: &str,
     ) {
         let mut state = Arc::clone(&self.transactions).lock_owned().await;
@@ -691,6 +692,20 @@ impl GatewayHandler {
                 peer = %public_key,
                 ?error,
                 "rollback stopped: admission settlement failed; peer remains fail-closed"
+            );
+            return;
+        }
+        // A reservation known by its generation is undone only while the slot
+        // still holds that generation: another one means the slot has moved
+        // on, and nothing of this rollback's may be written (contract §11.1).
+        // Checked before the ownership match, so the stale-record removal
+        // below cannot touch a slot at another generation either.
+        let slot_generation = state.slot(public_key).generation;
+        if reserved_generation.is_some_and(|expected| expected != slot_generation) {
+            tracing::debug!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                "rollback ignored: the slot no longer holds the reserved generation"
             );
             return;
         }

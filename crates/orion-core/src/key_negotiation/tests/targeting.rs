@@ -164,6 +164,7 @@ impl NegotiationHandler for FakeGateway {
         Ok(PreparedNegotiation {
             response,
             confirmation_timeout: std::time::Duration::from_secs(45),
+            reserved_generation: 1,
         })
     }
 
@@ -179,7 +180,7 @@ impl NegotiationHandler for FakeGateway {
         .map_err(|_| PublicError::Internal)
     }
 
-    async fn rollback(&self, _: [u8; 16], _: [u8; 32], _: &str) {}
+    async fn rollback(&self, _: [u8; 16], _: [u8; 32], _: Option<u64>, _: &str) {}
 }
 
 /// What the fake provider answers to `gateway_trust`.

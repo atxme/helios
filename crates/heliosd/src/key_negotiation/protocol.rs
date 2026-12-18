@@ -359,6 +359,7 @@ impl NegotiationHandler for GatewayHandler {
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
+                    Some(generation),
                     &request.client_wg_public_key,
                 )
                 .await;
@@ -383,6 +384,7 @@ impl NegotiationHandler for GatewayHandler {
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
+                    Some(generation),
                     &request.client_wg_public_key,
                 )
                 .await;
@@ -400,6 +402,7 @@ impl NegotiationHandler for GatewayHandler {
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
+                    Some(generation),
                     &request.client_wg_public_key,
                 )
                 .await;
@@ -454,6 +457,7 @@ impl NegotiationHandler for GatewayHandler {
             self.abandon(
                 request.transaction_id,
                 request.server_challenge,
+                Some(generation),
                 &request.client_wg_public_key,
             )
             .await;
@@ -469,6 +473,7 @@ impl NegotiationHandler for GatewayHandler {
         Ok(PreparedNegotiation {
             response,
             confirmation_timeout: DEFAULT_CONFIRMATION_TIMEOUT,
+            reserved_generation: generation,
         })
     }
 
@@ -743,6 +748,7 @@ impl NegotiationHandler for GatewayHandler {
         &self,
         transaction_id: [u8; 16],
         server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        reserved_generation: Option<u64>,
         client_wg_public_key: &str,
     ) {
         tracing::info!(
@@ -753,8 +759,13 @@ impl NegotiationHandler for GatewayHandler {
         // Ownership-guarded: if anything has touched this peer's slot since
         // the transaction reserved it, the restore is a no-op rather than a
         // write that would undo a newer negotiation.
-        self.abandon(transaction_id, server_challenge, client_wg_public_key)
-            .await;
+        self.abandon(
+            transaction_id,
+            server_challenge,
+            reserved_generation,
+            client_wg_public_key,
+        )
+        .await;
         self.rotations
             .record(RotationEvent::RolledBack, std::time::Instant::now());
     }

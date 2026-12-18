@@ -46,7 +46,7 @@ async fn cancelled_prepare_after_backend_write_can_be_rolled_back() {
     gate.open();
 
     handler
-        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "candidate install and rollback restore");
@@ -112,7 +112,7 @@ async fn a_cancelled_rollback_still_completes_once_the_backend_acknowledges() {
     let rollback_handler = Arc::clone(&handler);
     let rollback = tokio::spawn(async move {
         rollback_handler
-            .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+            .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
             .await;
     });
     tokio::time::timeout(
@@ -150,7 +150,7 @@ async fn a_cancelled_rollback_still_completes_once_the_backend_acknowledges() {
     }
 
     handler
-        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     assert_eq!(
         plane.writes().await.len(),
@@ -255,7 +255,7 @@ async fn stale_rollback_cannot_undo_a_newer_preparation() {
         .generation;
 
     handler
-        .rollback(old_transaction, TEST_CHALLENGE, CLIENT_KEY)
+        .rollback(old_transaction, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
 
     assert_eq!(plane.writes().await.len(), writes_before_stale_cleanup);
@@ -290,7 +290,7 @@ async fn failed_restore_keeps_preparing_ownership_and_can_be_retried() {
 
     plane.start_failing().await;
     handler
-        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     let writes_after_refused_restore = plane.writes().await;
     assert_eq!(writes_after_refused_restore.len(), 2);
@@ -314,7 +314,7 @@ async fn failed_restore_keeps_preparing_ownership_and_can_be_retried() {
 
     plane.stop_failing().await;
     handler
-        .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     let writes_after_retry = plane.writes().await;
     assert_eq!(writes_after_retry.len(), 3);
@@ -385,7 +385,9 @@ async fn rolling_back_renewal_restores_the_committed_ml_kem_psk_and_owner() {
         )
         .await
         .expect("renewal candidate prepared");
-    handler.rollback(renewal, TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback(renewal, TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 3);

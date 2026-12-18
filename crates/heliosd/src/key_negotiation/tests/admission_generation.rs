@@ -375,7 +375,7 @@ async fn static_psk_cache_learns_under_the_slot_transaction_lock() {
 
     if prepare_succeeded {
         handler
-            .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+            .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
             .await;
     }
     let slot_released = {
