@@ -65,9 +65,14 @@ pub(crate) struct RollbackGuard {
     /// reservation, which the client-chosen identifier cannot.
     server_challenge: [u8; SERVER_CHALLENGE_LEN],
     public_key: String,
-    /// Known once `prepare` has returned: until then the reservation's
-    /// generation is not known to this guard, and the rollback is bound by
-    /// transaction and challenge alone.
+    /// The generation `prepare` reserved, known once it has returned. While it
+    /// is `None` the rollback is bound by transaction and challenge alone.
+    /// That is safe in the one window where `prepare` is destroyed after
+    /// reserving and before returning: this gateway draws the challenge per
+    /// connection, so the pair names this reservation uniquely, and the
+    /// generation cannot move while the slot stays `preparing` for that
+    /// transaction (settlement, commit, restore and release all leave
+    /// `preparing`). No other generation can be wrongly undone.
     reserved_generation: Option<u64>,
     armed: bool,
 }

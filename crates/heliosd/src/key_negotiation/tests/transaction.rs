@@ -1484,3 +1484,42 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
         "the static PSK cache must not keep the old baseline across a removal"
     );
 }
+
+/// The generation `prepare` returns is the one its reservation holds, so a
+/// rollback given that generation restores the slot. Given another one it
+/// writes nothing. This is the value the connection guard receives.
+#[tokio::test]
+async fn a_rollback_given_the_generation_prepare_returned_restores_the_slot() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([29; 16], &fixture),
+        )
+        .await
+        .unwrap();
+    let reserved = prepared.reserved_generation;
+
+    handler
+        .rollback([29; 16], TEST_CHALLENGE, Some(reserved + 1), CLIENT_KEY)
+        .await;
+    assert_eq!(
+        plane.writes().await.len(),
+        1,
+        "a rollback at another generation writes nothing: only the candidate was posed"
+    );
+
+    handler
+        .rollback([29; 16], TEST_CHALLENGE, Some(reserved), CLIENT_KEY)
+        .await;
+    let writes = plane.writes().await;
+    assert_eq!(writes.len(), 2, "one candidate posed, one restore");
+    assert_eq!(
+        writes[1],
+        Some(previous_psk),
+        "the rollback for the reserved generation must put the previous PSK back"
+    );
+}

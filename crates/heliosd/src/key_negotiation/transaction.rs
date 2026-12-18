@@ -739,6 +739,12 @@ impl GatewayHandler {
         // on, and nothing of this rollback's may be written (contract §11.1).
         // Checked before the ownership match, so the stale-record removal
         // below cannot touch a slot at another generation either.
+        //
+        // `None` means the caller never received the generation (its `prepare`
+        // was destroyed after reserving; see `RollbackGuard`). Then only the
+        // transaction and challenge below identify the reservation. That is
+        // enough: the challenge is drawn per connection, and the generation
+        // cannot move while the slot stays `preparing` for this transaction.
         let slot_generation = state.slot(public_key).generation;
         if reserved_generation.is_some_and(|expected| expected != slot_generation) {
             tracing::debug!(
