@@ -213,7 +213,8 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > écriture backend, installation et enregistrement du candidat atomiques
 > vis-à-vis d'un `release`, classification et application du `release` dans la
 > même transition, rollback garanti même quand la tâche est détruite, période
-> de repos après rollback dès que l'installation est tentée, PSK statique hors du cycle
+> de repos après rollback dès que l'installation est tentée, PSK statique hors
+> du cycle
 > transactionnel, `psk_lifetime_secs` signé et contrôlé, récupération par
 > vieillissement, keep-alive posé par la gateway, plancher `ml_kem` à
 > l'admission, résolution de l'empreinte TLS vers son unique pair admis avant
@@ -1565,10 +1566,10 @@ après son émission.
 
 Chaque pair possède une génération runtime `u64`, incrémentée avant toute
 mutation logique de son slot : la réservation d'une préparation et le commit
-sont chacun une mutation et chacun l'incrémente. Son débordement est une
-erreur ferme de service, jamais un retour à zéro. La génération n'a pas besoin de survivre au
-redémarrage : celui-ci vide tous les slots négociés et annule toutes les
-transactions.
+sont chacun une mutation et chacun l'incrémente. Son débordement est une erreur
+ferme de service, jamais un retour à zéro. La génération n'a pas besoin de
+survivre au redémarrage : celui-ci vide tous les slots négociés et annule toutes
+les transactions.
 
 Si le compteur est épuisé au moment d'une révocation, le retrait reste
 prioritaire : l'état devient terminal `revoked` sans retour à zéro, le candidat,
@@ -1672,19 +1673,20 @@ L'ordre est normatif :
 
 L'observation WireGuard n'est pas comparée à l'horloge système : elle compare
 deux valeurs brutes du dernier handshake, lues au backend, sans séquence ni
-compteur supplémentaire. Côté gateway, le contrôleur mémorise la valeur brute
-du dernier handshake une fois la pose acquittée par le plan de données, sous le
+compteur supplémentaire. Côté gateway, le contrôleur mémorise la valeur brute du
+dernier handshake une fois la pose acquittée par le plan de données, sous le
 verrou du slot et avant de répondre au client. Une référence relevée avant la
-pose laissait une fenêtre — dérivation, signature, attente du plan de
-données — où un handshake de routine fait avec l'**ancien** PSK passait pour la
-preuve du candidat (constat `ETAT-03` de la vérification formelle, 5 décembre
-2026). Relevée après la pose, la référence ne peut plus être dépassée que par un
+pose laissait une fenêtre — dérivation, signature, attente du plan de données —
+où un handshake de routine fait avec l'**ancien** PSK passait pour la preuve du
+candidat (constat `ETAT-03` de la vérification formelle, 5 décembre 2026).
+Relevée après la pose, la référence ne peut plus être dépassée que par un
 handshake fait avec le candidat : l'ancien PSK n'est plus dans le slot, et le
-client ne connaît pas le candidat avant la réponse. Si cette lecture échoue, la pose est défaite. Le commit exige une valeur brute
-strictement supérieure à cette référence. Une correction d'horloge peut
-provoquer un faux négatif et donc un rollback sûr ; elle ne peut pas fabriquer
-une preuve. Côté Orion, la même comparaison porte sur la référence qu'Orion
-relève lui-même, selon la règle de l'état initial ci-dessous.
+client ne connaît pas le candidat avant la réponse. Si cette lecture échoue, la
+pose est défaite. Le commit exige une valeur brute strictement supérieure à
+cette référence. Une correction d'horloge peut provoquer un faux négatif et donc
+un rollback sûr ; elle ne peut pas fabriquer une preuve. Côté Orion, la même
+comparaison porte sur la référence qu'Orion relève lui-même, selon la règle de
+l'état initial ci-dessous.
 
 **Règle de l'état initial.** La référence prend l'une de deux valeurs qui ne se
 confondent jamais : « aucun handshake », quand le backend rapporte pour ce pair
@@ -1726,9 +1728,9 @@ Tout échec avant que l'étape 5 ait produit une signature valide — y compris
 l'échec de signature lui-même — déclenche le rollback conditionnel : le slot
 précédent est restauré seulement si la génération et la transaction sont
 toujours courantes. Un échec **après la signature réussie de l'étape 5** ne
-retombe jamais sur le slot. Le tunnel reste armé côté gateway ; le client renégociera si le commit ne lui parvient
-pas, et le remplacement atomique de [§12.2](#122-cycle-de-vie-du-psk) remettra
-les deux bouts en phase.
+retombe jamais sur le slot. Le tunnel reste armé côté gateway ; le client
+renégociera si le commit ne lui parvient pas, et le remplacement atomique de
+[§12.2](#122-cycle-de-vie-du-psk) remettra les deux bouts en phase.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
@@ -1797,7 +1799,8 @@ Orion tente trois négociations complètes, avec onze secondes entre les
 tentatives : le repos de dix secondes armé après un rollback
 ([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) refuse une
 reprise plus précoce, et l'écart est celui du
-[§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau PSK des deux côtés.
+[§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau
+PSK des deux côtés.
 
 Après trois échecs, le tunnel reste en erreur et l'utilisateur doit se
 déconnecter puis se reconnecter.
@@ -2472,8 +2475,8 @@ réponse de succès.
 
 Orion vérifie la version, la transaction, le challenge, le mode, la clé
 WireGuard gateway, la chaîne du certificat PQ gateway sous une ancre `CA-PQ` en
-vigueur à l'instant (l'ancre épinglée ou, pendant un chevauchement, l'ancre suivante
-authentifiée par la transition signée de la
+vigueur à l'instant (l'ancre épinglée ou, pendant un chevauchement, l'ancre
+suivante authentifiée par la transition signée de la
 [rotation](ROTATION-CERTIFICATS.md#92-état-et-émission), sans autre ancre),
 l'autorisation de son empreinte dans l'état actif/suivant du profil et la
 signature ML-DSA-87 gateway. La feuille PQ de la réponse doit être celle que la
@@ -2487,10 +2490,9 @@ l'autre sur `rejected`. Cet ordre d'essai n'élargit aucune confiance : chaque
 cible reste vérifiée contre la feuille TLS de la connexion, la paire autorisée
 et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus, soit six
 négociations au plus par fenêtre de 60 secondes, sous la limite de huit du
-[§4.5](#45-délais-et-limites). Il exige ensuite
-`confirmation_timeout_secs` dans `[1, 45]` et `psk_lifetime_secs = 86400` en
-`ml_kem` ou `0` en `static_psk` ; une valeur hors borne est refusée, jamais
-corrigée.
+[§4.5](#45-délais-et-limites). Il exige ensuite `confirmation_timeout_secs` dans
+`[1, 45]` et `psk_lifetime_secs = 86400` en `ml_kem` ou `0` en `static_psk` ;
+une valeur hors borne est refusée, jamais corrigée.
 
 En `ml_kem`, Orion décapsule le ciphertext, zéroïse la clé privée éphémère et
 dérive le PSK.

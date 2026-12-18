@@ -3846,10 +3846,11 @@ contournés :
   renouvellement dans le tunnel présenterait encore l'ancienne feuille. Cette
   lecture précède le chargement de l'identité TLS/PQ : une génération récupérée
   pendant que le tunnel est absent ne dépend donc pas d'une mise à jour de
-  confiance dans ce même tunnel pour devenir la génération servie. Avant `activation_at`, la connexion est refusée localement
-  avec cette heure plutôt que tentée avec la leaf expirée. L'écran
-  *Certificats* programme la même relecture à cette échéance afin de remplacer
-  la leaf expirée affichée par la génération effectivement promue.
+  confiance dans ce même tunnel pour devenir la génération servie. Avant
+  `activation_at`, la connexion est refusée localement avec cette heure plutôt
+  que tentée avec la leaf expirée. L'écran *Certificats* programme la même
+  relecture à cette échéance afin de remplacer la leaf expirée affichée par la
+  génération effectivement promue.
   `RollbackToPrevious` **agit** pendant le chevauchement : l'écriture qui sert
   le candidat conserve dans la même enveloppe protégée l'identité sortante et
   l'échéance `not_after`; l'action ne change que le sélecteur de service. Le
