@@ -1423,6 +1423,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await
     .unwrap();
@@ -1466,6 +1467,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await;
 
@@ -1519,6 +1521,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await
     .expect_err("a failed interface teardown must be reported");
@@ -1559,6 +1562,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await
     .expect_err("both cleanup failures must be reported");
@@ -1600,6 +1604,7 @@ async fn reload(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await
     .unwrap();
@@ -1648,6 +1653,7 @@ async fn reload_on_live_tunnel(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await;
     let mut emitted = Vec::new();
@@ -2091,6 +2097,7 @@ async fn run_command_with_mode(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await;
     let mut emitted = Vec::new();
@@ -2132,6 +2139,7 @@ async fn run_observed_command(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await;
     let mut emitted = Vec::new();
@@ -3200,6 +3208,7 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        None,
     )
     .await
     .expect("an untrusted internal command is ignored");

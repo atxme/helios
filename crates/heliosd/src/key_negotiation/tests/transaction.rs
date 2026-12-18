@@ -1422,3 +1422,65 @@ async fn a_rollback_naming_another_generation_is_a_no_op() {
         "a rollback at another generation must not touch the data plane"
     );
 }
+
+/// §11.1 priority 1 (D-17): a peer removed by a published configuration and
+/// readmitted before any section or revocation sweep runs must not reuse the
+/// baseline of its previous admission.
+#[tokio::test]
+async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [42; 16], PUBLIC_SOURCE).await;
+    let committed = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    // One published configuration drops the peer; the next one readmits it.
+    // Nothing runs in between: no section, no sweep.
+    let admitted_peer = {
+        let mut network = handler.network.write().await;
+        let index = network
+            .peers
+            .iter()
+            .position(|peer| peer.public_key == CLIENT_KEY)
+            .expect("the test peer is admitted");
+        network.peers.remove(index)
+    };
+    // What the orchestrator does at the publication that drops the peer.
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    handler.network.write().await.peers.push(admitted_peer);
+
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([43; 16], &fixture),
+        )
+        .await
+        .expect("the readmitted peer reserves a slot");
+
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(
+        slot.generation > committed,
+        "the readmission must start a new generation"
+    );
+    match &slot.state {
+        SlotState::Preparing { previous, .. } => {
+            assert!(
+                matches!(previous.as_ref(), SlotState::Empty),
+                "the readmitted slot must not keep the old committed admission"
+            );
+        }
+        _ => panic!("expected a reservation"),
+    }
+    drop(state);
+    assert!(
+        !handler.static_psks.read().await.contains_key(CLIENT_KEY),
+        "the static PSK cache must not keep the old baseline across a removal"
+    );
+}

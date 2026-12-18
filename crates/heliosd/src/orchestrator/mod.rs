@@ -189,6 +189,9 @@ pub async fn run(
     shared_ipv6: Arc<RwLock<Ipv6TunnelStatus>>,
     // Console measurements (MTU), written by the probes and read by the API.
     feeds: ConsoleFeeds,
+    // The key-negotiation service, when this gateway runs one: told when a
+    // published configuration drops a peer.
+    negotiation: Option<Arc<crate::key_negotiation::GatewayHandler>>,
     // Held here and nowhere else: the TPM sealing secret must not transit
     // through the API crate. Only the orchestrator can seal.
     boot: helios_tpm::BootDecision,
@@ -328,7 +331,7 @@ pub async fn run(
                         handle_external_cmd(
                             c, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6, &feeds,
+                            &shared_ipv6, &feeds, negotiation.as_deref(),
                         ).await?;
                     }
                 }
@@ -412,7 +415,7 @@ pub async fn run(
                         handle_external_cmd(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6, &feeds,
+                            &shared_ipv6, &feeds, negotiation.as_deref(),
                         ).await?;
                     }
                     // The kernel's uplinks moved under `wan_iface = "auto"`.
