@@ -2364,8 +2364,9 @@ sequenceDiagram
     H->>H: élever et persister le plancher
     H->>H: signer le commit — point de non-retour
     H-->>O: commit signé
-    O->>O: vérifier le commit, TunnelState::Up
+    O->>O: vérifier le commit
     O->>Q: fermeture explicite de la connexion
+    O->>O: TunnelState::Up
 ```
 
 ### Étape 1 — préparation côté Orion
@@ -2514,7 +2515,9 @@ une pose candidate, mais jamais la committer ni relever le plancher.
 ### Étape 9 — commit et fermeture
 
 Helios suit l'ordre normatif de [§11.2](#112-ordre-des-opérations-au-commit).
-Orion vérifie le commit, déclare `TunnelState::Up`, puis ferme la connexion.
+Orion vérifie le commit, ferme la connexion, puis déclare `TunnelState::Up`.
+`Up` reste conditionné au commit vérifié ; la fermeture n'a aucun effet sur le
+slot.
 
 ## 14. Plancher anti-downgrade
 
