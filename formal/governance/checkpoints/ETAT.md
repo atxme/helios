@@ -169,6 +169,7 @@ reprises au registre en `fusionne`.
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
 | B14 | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | clos (2026-12-16) ; intégré à la branche dédiée ; SG-5 levée | [B14.md](B14.md) |
 | B46 | `EXP-PLAN`, `EXP-01`, `EXP-02` | clos (2026-12-18) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible | [B46.md](B46.md) |
+| **B61** | `FIX-02` | **in_progress** (ouvert le 2026-12-18 dans la session de B46, sur demande du responsable ; classement par la session hôte, `DEC-20`) | |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
 | B61 | `FIX-02` (corrections du contrat) | éligible, non ouvert | |

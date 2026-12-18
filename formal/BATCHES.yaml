@@ -265,7 +265,7 @@ batches:
   runs: check_corrections.py et les validateurs de la campagne.
   note: Une correction de contrat n’affaiblit jamais une propriété sans le responsable (escalade). Peut tourner en parallèle de
     B60. Peut se scinder si la fenêtre ne suffit pas.
-  status: planned
+  status: in_progress
 - id: B15
   title: Propriétés fraîcheur et identité
   tasks:
