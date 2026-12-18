@@ -1774,8 +1774,11 @@ précédent côté gateway. Les handshakes WireGuard échouent alors. Orion cons
 l'adaptateur monté ; les paquets sont rejetés par WireGuard ; il n'y a pas de
 fuite vers l'interface physique.
 
-Orion tente trois négociations complètes, avec deux secondes entre les
-tentatives. Une tentative complète pose un nouveau PSK des deux côtés.
+Orion tente trois négociations complètes, avec onze secondes entre les
+tentatives : le repos de dix secondes armé après un rollback
+([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) refuse une
+reprise plus précoce, et l'écart est celui du
+[§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau PSK des deux côtés.
 
 Après trois échecs, le tunnel reste en erreur et l'utilisateur doit se
 déconnecter puis se reconnecter.
