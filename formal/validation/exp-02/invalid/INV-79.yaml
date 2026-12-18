@@ -1,12 +1,12 @@
-# Cas invalide : le validateur doit le refuser pour la règle E-14.
+# Cas valide au sens de la péremption : une entrée modifiée depuis la production est une note, jamais une erreur.
 id: INV-79
-expect: E-14
+expect: N-14
 document: result
-description: Le blob d'une entrée n'est plus celui du dépôt.
+description: "Le blob d'une entrée n'est plus celui du dépôt (péremption suivie par IND-01) : note, pas d'erreur."
 patch:
 - op: set
   path: inputs[0].git_blob_or_sha256
-  value: '0000000000000000000000000000000000000000'
-expect_messages:
-- 'inputs : formal/TASK-REGISTRY.yaml a changé'
-- les entrées de l'en-tête du .md diffèrent de celles du résultat
+  value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+md_replace:
+- old: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
+  new: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
