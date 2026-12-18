@@ -1807,7 +1807,7 @@ Limite connue : si l'écriture de restauration elle-même échoue, l'état du PS
 au plan de données est incertain, car il peut porter le candidat ou le
 précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
 fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
-pose, ni commit, ni récupération — et le journal nomme la cause. Il n'y a pas
+pose, ni commit — et le journal nomme la cause. Il n'y a pas
 de reprise automatique. Les sorties sont le retrait du pair suivi de sa
 réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
 `heliosd`.
