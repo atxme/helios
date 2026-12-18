@@ -1564,8 +1564,9 @@ après son émission.
 ### 11.1 États gateway
 
 Chaque pair possède une génération runtime `u64`, incrémentée avant toute
-mutation logique de son slot. Son débordement est une erreur ferme de service,
-jamais un retour à zéro. La génération n'a pas besoin de survivre au
+mutation logique de son slot : la réservation d'une préparation et le commit
+sont chacun une mutation et chacun l'incrémente. Son débordement est une
+erreur ferme de service, jamais un retour à zéro. La génération n'a pas besoin de survivre au
 redémarrage : celui-ci vide tous les slots négociés et annule toutes les
 transactions.
 
@@ -1638,8 +1639,8 @@ L'ordre est normatif :
 4. élever le plancher si le mode est plus fort, puis **persister le plancher et
    attendre la synchronisation disque** ;
 5. signer le commit — point de non-retour ;
-6. détruire les données de restauration et, sans changer la génération, passer
-   en `committed` pour `ml_kem` ou `configured_static` pour `static_psk` ;
+6. détruire les données de restauration et, en incrémentant la génération,
+   passer en `committed` pour `ml_kem` ou `configured_static` pour `static_psk` ;
 7. envoyer le commit ;
 8. fermer la connexion QUIC après la fin d'écriture du flux.
 
