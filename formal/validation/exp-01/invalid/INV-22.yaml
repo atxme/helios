@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-22
+expect: E-04
+document: lot
+description: Une grandeur locale est sur une plateforme hors du lot.
+patch:
+- op: set
+  path: local_quantities[id=LQ-01-03].platform
+  value: PLT-WGNT
+expect_messages:
+- 'LQ-01-03 : plateforme ''PLT-WGNT'' hors des plateformes du lot'

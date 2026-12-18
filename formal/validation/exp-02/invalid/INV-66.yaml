@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-66
+expect: E-16
+document: lot
+description: Un chemin personnel apparaît dans une note.
+patch:
+- op: set
+  path: code_path[id=CP-01].role
+  value: voir @HOME@/x
+expect_messages:
+- 'chemin personnel : @HOME@/x'

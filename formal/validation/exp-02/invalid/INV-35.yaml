@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-35
+expect: E-07
+document: lot
+description: Un ordre ne dit pas ce qu'il ne conclut pas.
+patch:
+- op: set
+  path: orderings[id=OR-03].cannot_conclude
+  value: ''
+expect_messages:
+- 'OR-03 : champ cannot_conclude vide'

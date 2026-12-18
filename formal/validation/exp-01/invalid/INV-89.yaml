@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-89
+expect: E-15
+document: markdown
+description: Le mot synthétique disparaît du corps.
+replace:
+- old: synthétique
+  new: factice
+expect_messages:
+- le mot « synthétique » n'apparaît pas dans le corps

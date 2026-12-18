@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-182
+expect: E-15
+document: markdown
+description: Les limites ne parlent plus de l'outil.
+replace:
+- old: PyYAML
+  new: YAMLpy
+expect_messages:
+- 'limits : l''écart d''outil python3 et PyYAML (hôte contre TOOLS-PIN) n''est pas consigné'

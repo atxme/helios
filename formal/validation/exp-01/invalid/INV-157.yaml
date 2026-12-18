@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-157
+expect: E-18
+document: lot
+description: Un manque d'EXP-PLAN n'a pas de texte.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: ''
+expect_messages:
+- genre local gw_commit non cité dans les manques d'EXP-PLAN
+- genre local orion_confirm_sent non cité dans les manques d'EXP-PLAN
+- genre local orion_declared non cité dans les manques d'EXP-PLAN
+- 'manques d''EXP-PLAN : identifiants en double ou texte vide'

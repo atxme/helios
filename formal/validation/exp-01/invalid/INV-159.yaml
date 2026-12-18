@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-159
+expect: E-17
+document: lot
+description: Un genre d'instant local diffère de l'autre lot.
+patch:
+- op: set
+  path: local_instant_kinds.gw_commit.family
+  value: handshake
+expect_messages:
+- les genres d'instant locaux diffèrent entre EXP-01 et EXP-02

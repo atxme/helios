@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-135
+expect: E-08
+document: lot
+description: Une lecture tierce nomme une source inconnue d'EXP-PLAN.
+patch:
+- op: set
+  path: third_party_reads[id=TPR-01].tp
+  value: TP-99
+expect_messages:
+- 'TPR-01 : source ''TP-99'' inconnue d''EXP-PLAN'

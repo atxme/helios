@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-136
+expect: E-08
+document: lot
+description: Un fichier tiers absent d'EXP-PLAN n'est pas marqué additionnel.
+patch:
+- op: set
+  path: third_party_reads[id=TPR-01].file
+  value: autre.rs
+expect_messages:
+- 'TPR-01 : fichier autre.rs absent d''EXP-PLAN sans marque additional ni sha256'

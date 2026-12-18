@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-97
+expect: E-02
+document: lot
+description: La famille handshake n'est plus requise.
+patch:
+- op: remove_item
+  path: required_families
+  value: handshake
+expect_messages:
+- famille requise handshake absente
+- required_families doit contenir handshake

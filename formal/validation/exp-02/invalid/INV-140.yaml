@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-140
+expect: E-09
+document: lot
+description: Le protocole n'a plus de préconditions.
+patch:
+- op: set
+  path: protocol.preconditions
+  value: []
+expect_messages:
+- au moins quatre préconditions, chacune avec identifiant et texte

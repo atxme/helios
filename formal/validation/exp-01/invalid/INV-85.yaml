@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-85
+expect: E-03
+document: result
+description: Une grandeur inexistante est citée dans open.
+patch:
+- op: set
+  path: open.resume
+  value: Mesurer Q-99.
+expect_messages:
+- 'identifiant cité inconnu : Q-99'

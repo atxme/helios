@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-17
+expect: E-03
+document: lot
+description: Une grandeur locale inexistante est citée.
+patch:
+- op: set
+  path: orderings[id=OR-01].cannot_conclude
+  value: LQ-02-99 reste à définir
+expect_messages:
+- 'identifiant cité inconnu : LQ-02-99'

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-20
+expect: E-04
+document: lot
+description: L'instrument d'une grandeur locale n'existe pas sur sa plateforme.
+patch:
+- op: set
+  path: local_quantities[id=LQ-01-05].instrument
+  value: INS-09
+expect_messages:
+- 'LQ-01-05 : l''instrument INS-09 n''existe pas sur PLT-LINUX'

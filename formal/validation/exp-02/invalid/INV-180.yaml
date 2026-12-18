@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-180
+expect: E-15
+document: markdown
+description: L'en-tête nomme un autre lot.
+replace:
+- old: 'task: EXP-02
+
+    '
+  new: 'task: EXP-09
+
+    '
+expect_messages:
+- task et batch de l'en-tête doivent être EXP-02 et B46

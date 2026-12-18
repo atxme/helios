@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-13
+expect: E-03
+document: lot
+description: Une grandeur inexistante est citée dans un attendu.
+patch:
+- op: set
+  path: protocol.steps[id=S-03].expected
+  value: Q-99 précède Q-03.
+expect_messages:
+- 'identifiant cité inconnu : Q-99'

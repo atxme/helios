@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-147
+expect: E-09
+document: lot
+description: Une étape relève une grandeur hors du lot.
+patch:
+- op: append
+  path: protocol.steps[id=S-02].records
+  value: Q-11
+expect_messages:
+- 'S-02 : grandeur relevée ''Q-11'' hors du lot'

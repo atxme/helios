@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-148
+expect: E-09
+document: lot
+description: La qualification des écarts est vide.
+patch:
+- op: set
+  path: protocol.criteria.qualification
+  value: ''
+expect_messages:
+- qualification des écarts (VC-04) absente

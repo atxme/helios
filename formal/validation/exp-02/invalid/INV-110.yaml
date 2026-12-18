@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-110
+expect: E-04
+document: lot
+description: La note d'une grandeur locale est vide.
+patch:
+- op: set
+  path: local_quantities[id=LQ-02-01].note
+  value: ''
+expect_messages:
+- 'LQ-02-01 : champ note vide'

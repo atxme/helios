@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-10
+expect: E-02
+document: lot
+description: La famille confirmation n'est plus requise.
+patch:
+- op: remove_item
+  path: required_families
+  value: confirmation
+expect_messages:
+- required_families doit contenir confirmation

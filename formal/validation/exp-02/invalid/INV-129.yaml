@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-129
+expect: E-07
+document: lot
+description: Un ordre exact croise deux familles d'une même horloge.
+patch:
+- op: set
+  path: orderings[id=OR-01].kind
+  value: exact
+- op: set
+  path: orderings[id=OR-01].chain
+  value:
+  - LQ-02-01
+  - LQ-02-05
+expect_messages:
+- 'OR-01 : un ordre exact ne croise ni familles ni horloges'

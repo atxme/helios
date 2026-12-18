@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-40
+expect: E-08
+document: lot
+description: Le sha256 d'une source tierce diffère de celui d'EXP-PLAN.
+patch:
+- op: set
+  path: third_party_reads[id=TPR-05].sha256
+  value: '0000000000000000000000000000000000000000000000000000000000000000'
+expect_messages:
+- 'TPR-05 : sha256 de adapter.rs ≠ celui d''EXP-PLAN'

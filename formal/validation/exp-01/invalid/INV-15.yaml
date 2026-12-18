@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-15
+expect: E-03
+document: lot
+description: Une clause inexistante est citée dans un ordre.
+patch:
+- op: set
+  path: orderings[id=OR-01].concludes
+  value: conforme à IFC-04.c99
+expect_messages:
+- 'identifiant cité inconnu : IFC-04.c99'

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-45
+expect: E-09
+document: lot
+description: L'attendu n'est pas écrit avant l'exécution.
+patch:
+- op: set
+  path: protocol.steps[id=S-03].expected_written_before
+  value: false
+expect_messages:
+- 'S-03 : l''attendu doit être écrit avant l''exécution (expected non vide, expected_written_before vrai)'

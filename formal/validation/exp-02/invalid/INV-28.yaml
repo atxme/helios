@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-28
+expect: E-06
+document: lot
+description: La famille de trace d'une grandeur diffère de celle de son genre.
+patch:
+- op: set
+  path: trace_schema.event_types[quantity=Q-05].family
+  value: pose
+expect_messages:
+- 'Q-05 : famille ''pose'' ≠ famille du genre d''instant ''handshake'''

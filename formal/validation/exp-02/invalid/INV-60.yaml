@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-60
+expect: E-11
+document: lot
+description: Un texte présente une trace comme mesurée.
+patch:
+- op: set
+  path: open
+  value: Trace mesuré le 3 mars sur la cible.
+expect_messages:
+- 'texte présentant une trace comme mesurée : ''Trace mesuré le 3 mars sur la cible.'''

@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-88
+expect: E-15
+document: markdown
+description: Le verdict de l'en-tête devient confirmée.
+replace:
+- old: 'verdict: ouverte'
+  new: 'verdict: confirmée'
+expect_messages:
+- l'en-tête doit porter label protocole et verdict ouverte

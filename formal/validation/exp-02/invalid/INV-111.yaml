@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-111
+expect: E-04
+document: lot
+description: Un genre local reprend le nom d'un genre d'EXP-PLAN.
+patch:
+- op: set
+  path: local_instant_kinds.pose_call
+  value:
+    family: pose
+    events:
+    - InstallCallIssued
+expect_messages:
+- 'LQ-02-01 : l''événement ''OrionInstallCallIssued'' n''est pas un événement du genre pose_call'
+- genre local pose_call concurrent d'un genre d'EXP-PLAN

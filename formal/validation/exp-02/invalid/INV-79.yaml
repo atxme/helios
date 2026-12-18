@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-79
+expect: E-14
+document: result
+description: Le blob d'une entrée n'est plus celui du dépôt.
+patch:
+- op: set
+  path: inputs[0].git_blob_or_sha256
+  value: '0000000000000000000000000000000000000000'
+expect_messages:
+- 'inputs : formal/TASK-REGISTRY.yaml a changé'
+- les entrées de l'en-tête du .md diffèrent de celles du résultat

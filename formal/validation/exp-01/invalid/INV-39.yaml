@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-39
+expect: E-08
+document: lot
+description: Un point du chemin du code nomme un fichier absent.
+patch:
+- op: set
+  path: code_path[id=CP-03].file
+  value: crates/heliosd/src/absent.rs
+expect_messages:
+- 'CP-03 : fichier crates/heliosd/src/absent.rs absent du dépôt'

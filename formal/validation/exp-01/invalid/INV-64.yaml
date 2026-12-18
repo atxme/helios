@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-64
+expect: E-13
+document: lot
+description: Le décalage d'une conversion n'est ni 0 ni celui de 1601 vers 1970.
+patch:
+- op: set
+  path: conversions[id=CV-01].offset_100ns
+  value: 116444736000000001
+expect_messages:
+- 'CV-01 : décalage 116444736000000001 ≠ 0 ni 116444736000000000 (1601 vers 1970, en intervalles de 100 ns)'

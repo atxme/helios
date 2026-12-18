@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-86
+expect: E-15
+document: markdown
+description: Une section obligatoire est renommée.
+replace:
+- old: '## 3. Chemin dans le code'
+  new: '## 3. Code'
+expect_messages:
+- 'section absente : Chemin dans le code'

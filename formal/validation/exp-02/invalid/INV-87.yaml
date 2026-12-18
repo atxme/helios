@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-87
+expect: E-16
+document: result
+description: Un chemin personnel apparaît dans le producteur.
+patch:
+- op: set
+  path: producer
+  value: '@HOME@/x'
+expect_messages:
+- 'chemin personnel dans le résultat : @HOME@/x'

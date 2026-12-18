@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-117
+expect: E-06
+document: lot
+description: Un type d'événement de trace nomme une grandeur hors du lot.
+patch:
+- op: append
+  path: trace_schema.event_types
+  value:
+    quantity: Q-11
+    event: x
+    family: pose
+    clock: CK-OBS
+expect_messages:
+- 'type d''événement : grandeur ''Q-11'' hors du lot'

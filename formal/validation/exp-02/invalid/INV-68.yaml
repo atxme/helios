@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-68
+expect: E-17
+document: lot
+description: Un identifiant d'étape diffère de l'autre lot.
+patch:
+- op: set
+  path: protocol.steps[id=S-06].id
+  value: S-07
+expect_messages:
+- les identifiants d'étape diffèrent entre EXP-01 et EXP-02

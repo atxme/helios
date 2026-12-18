@@ -1,0 +1,28 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-124
+expect: E-06
+document: lot
+description: Une durée entre deux familles d'une même horloge sans pont d'horloge.
+patch:
+- op: append
+  path: local_intervals
+  value:
+    id: LINT-02-09
+    name: x
+    from: LQ-02-01
+    to: LQ-02-05
+    clock_bridge: MH-99
+    exp_plan_gap: true
+    note: x
+- op: append
+  path: trace_schema.derived_durations
+  value:
+    id: DD-09
+    interval: LINT-02-09
+    from: LQ-02-01
+    to: LQ-02-05
+    unit: ns
+    note: x
+expect_messages:
+- 'durée DD-09 : horloges ou familles différentes sans pont d''horloge MH déclaré'
+- 'intervalle LINT-02-09 : pont d''horloge ''MH-99'' inconnu'
