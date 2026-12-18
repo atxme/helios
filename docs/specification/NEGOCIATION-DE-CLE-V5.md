@@ -556,7 +556,7 @@ La vérification du certificat contrôle :
 Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
 révocation et les épingles et ancres en vigueur, puis les refait au commit :
 un certificat devenu expiré ou révoqué pendant la transaction ne peut pas
-committer ([§11.2](#112-ordre-des-opérations-au-commit), étape 2).
+committer ([§11.2](#112-ordre-des-opérations-au-commit), étape 4).
 
 L'empreinte d'un certificat PQ est le SHA-256 d'une sérialisation binaire
 canonique : les octets signés définis au [§8.1](#81-certificat), puis la
@@ -1682,14 +1682,14 @@ livraison qu'on ne peut de toute façon pas garantir.
 L'ordre est normatif :
 
 1. retrouver la transaction `preparing` et vérifier sa génération ;
-2. vérifier la signature de la confirmation, le challenge et la transaction,
-   puis relire la confiance du client : validité du certificat à l'instant,
-   révocation, épingles et ancres en vigueur ;
+2. vérifier la signature de la confirmation, le challenge et la transaction ;
 3. interroger le backend gateway et exiger une valeur brute de dernier
    handshake WireGuard strictement postérieure à la référence relevée une fois
    la pose du candidat acquittée, avant la réponse au client ;
-4. élever le plancher si le mode est plus fort, puis **persister le plancher et
-   attendre la synchronisation disque** ;
+4. relire la confiance du client (validité du certificat à l'instant,
+   révocation, épingles et ancres en vigueur), puis élever le plancher si le
+   mode est plus fort, et **persister le plancher et attendre la
+   synchronisation disque** ;
 5. signer le commit — point de non-retour ;
 6. détruire les données de restauration et, en incrémentant la génération,
    passer en `committed` pour `ml_kem` ou `configured_static` pour `static_psk` ;
@@ -1737,12 +1737,13 @@ signée autorise la transition ; l'observation locale prouve que le pair détien
 aussi la clé privée WireGuard et le candidat.
 
 La confiance du client est évaluée une première fois à la requête
-([§13](#13-déroulement-nominal), étape 4), puis relue à l'étape 2, car la
-confirmation peut arriver jusqu'à 45 secondes plus tard : un certificat client
-expiré ou révoqué entre-temps fait refuser le commit, avec le rollback
-conditionnel ci-dessous, et ne peut pas committer. La relecture ne dépend pas
-de l'admission du pair, qui est confrontée au slot séparément
-([§11.1](#111-états-gateway)).
+([§13](#13-déroulement-nominal), étape 4), puis relue à l'étape 4 ci-dessus,
+après l'attente de la preuve de handshake et immédiatement avant tout effet
+durable, car la confirmation peut arriver jusqu'à 45 secondes plus tard et la
+preuve peut en attendre autant : un certificat client expiré ou révoqué
+entre-temps fait refuser le commit, avec le rollback conditionnel ci-dessous, et
+ne peut pas committer. La relecture ne dépend pas de l'admission du pair, qui
+est confrontée au slot séparément ([§11.1](#111-états-gateway)).
 
 Tout échec avant que l'étape 5 ait produit une signature valide — y compris
 l'échec de signature lui-même — déclenche le rollback conditionnel : le slot
