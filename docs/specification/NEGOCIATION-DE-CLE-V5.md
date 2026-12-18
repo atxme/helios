@@ -1655,7 +1655,8 @@ Les priorités sont normatives :
    et efface le cache PSK runtime. Cette révocation a lieu à la publication de
    la configuration qui retire le pair, donc avant toute réadmission ; une
    section ou un balayage qui constate ensuite le retrait n'a plus rien à
-   révoquer. Aucun rollback antérieur ne peut recréer le pair.
+   révoquer. Aucun rollback antérieur ne peut recréer le pair : la génération a
+   été incrémentée, et la garde de la priorité 5 en fait un no-op.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
