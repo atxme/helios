@@ -544,15 +544,33 @@ impl GatewayHandler {
             .peers
             .iter()
             .any(|peer| peer.public_key == public_key);
-        let retired = self
-            .retired
+        if self.is_retired(public_key) {
+            // The mark goes only once its revocation has completed. A
+            // settlement cancelled while it waits for the cache lock leaves
+            // the mark for the next one, and a readmission can then never
+            // see the old slot without it.
+            let outcome = self.settle_slot(state, public_key, false).await;
+            self.clear_retirement(public_key);
+            outcome?;
+            if !admitted {
+                return Ok(());
+            }
+        }
+        self.settle_slot(state, public_key, admitted).await
+    }
+
+    fn is_retired(&self, public_key: &str) -> bool {
+        self.retired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains(public_key)
+    }
+
+    fn clear_retirement(&self, public_key: &str) {
+        self.retired
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(public_key);
-        if retired && admitted {
-            self.settle_slot(state, public_key, false).await?;
-        }
-        self.settle_slot(state, public_key, admitted).await
     }
 
     async fn settle_slot(
@@ -1055,13 +1073,24 @@ impl GatewayHandler {
             .iter()
             .map(|peer| peer.public_key.clone())
             .collect();
-        let removed: Vec<String> = state
+        // Slots of peers that left admission, and every peer a publication
+        // retired: a peer readmitted since then, or one with no slot yet,
+        // still has its mark settled here, so no mark outlives a sweep. A
+        // peer with no slot gets a revoked one, which is harmless.
+        let mut settle: HashSet<String> = state
             .slots
             .keys()
             .filter(|key| !admitted.contains(*key))
             .cloned()
             .collect();
-        for public_key in removed {
+        settle.extend(
+            self.retired
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .iter()
+                .cloned(),
+        );
+        for public_key in settle {
             match self.settle_admission(&mut state, &public_key).await {
                 Ok(()) => {}
                 Err(error) => {

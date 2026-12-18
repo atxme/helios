@@ -3308,3 +3308,25 @@ async fn state_clock_reads_the_shared_state_after_a_lag() {
     }
     settle_until(&clock, TunnelState::Up).await;
 }
+
+/// D-17: a publication retires exactly the peers it takes off the data plane.
+#[test]
+fn a_publication_retires_only_the_peers_it_drops() {
+    let running = configured_network();
+    let mut without = configured_network();
+    without.peers.clear();
+
+    assert_eq!(
+        commands::dropped_peers(&running, &without),
+        vec![PEER_KEY.to_string()],
+        "a removal retires the peer"
+    );
+    assert!(
+        commands::dropped_peers(&without, &running).is_empty(),
+        "a readmission retires nothing"
+    );
+    assert!(
+        commands::dropped_peers(&running, &running).is_empty(),
+        "an unchanged configuration retires nothing"
+    );
+}
