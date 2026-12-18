@@ -1693,11 +1693,14 @@ ne peut pas la rapporter. Elle est relevée ainsi des deux côtés.
   qu'aucun handshake n'était enregistré pour ce pair à cet instant : tout
   handshake non nul observé ensuite est postérieur à la pose et a utilisé le
   candidat.
-- Orion : la référence est lue sur le backend une fois le pair fixé, avant
-  d'attendre le handshake de preuve. Tant que le pair n'est pas fixé, elle est
-  inconnue, et une référence inconnue fait échouer la preuve : Orion ne prend
-  jamais une valeur non nulle quelconque pour la preuve, car elle pourrait
-  venir d'un handshake antérieur sur une interface déjà montée. « Aucun
+- Orion : la référence est lue sur le backend une fois le pair fixé **avec le
+  PSK candidat posé**, avant d'attendre le handshake de preuve. Un pair déjà
+  fixé avec l'ancien PSK (renouvellement) ne suffit pas : tant que le candidat
+  n'est pas posé, la référence est inconnue. Tant que le pair n'est pas fixé,
+  elle est inconnue aussi, et une référence inconnue fait échouer la preuve :
+  Orion ne prend jamais une valeur non nulle quelconque pour la preuve, car
+  elle pourrait venir d'un handshake antérieur sur une interface déjà montée
+  ou fait avec l'ancien PSK. « Aucun
   handshake », pair fixé et aucune valeur enregistrée, admet le premier
   handshake non nul.
 
@@ -2506,8 +2509,8 @@ Orion installe le profil temporaire sans démonter l'adaptateur et interroge le
 backend toutes les 250 ms. La confirmation n'est autorisée que si la valeur brute
 du dernier handshake est strictement postérieure à la référence d'Orion. Cette
 référence suit la règle de l'état initial du
-[§11.2](#112-ordre-des-opérations-au-commit) : relevée une fois le pair fixé,
-une référence inconnue fait échouer la preuve.
+[§11.2](#112-ordre-des-opérations-au-commit) : relevée une fois le pair fixé
+avec le candidat posé, une référence inconnue fait échouer la preuve.
 
 Après réception de la confirmation, Helios interroge à son tour le backend. Il
 ne poursuit le commit que si la valeur brute du dernier handshake est
