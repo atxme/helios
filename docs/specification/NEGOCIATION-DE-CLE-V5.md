@@ -1109,9 +1109,13 @@ Content-Type: application/json
 
 L'adresse vient de `heliosd_url`, doit être une adresse de la gateway routée
 par le tunnel déjà monté et ne déclenche aucune résolution DNS. Si elle est
-absente, hors des `AllowedIPs`, ou si le tunnel ne transporte déjà plus de
-trafic, Orion n'essaie jamais le port QUIC public en repli : il démonte
-l'adaptateur et laisse la récupération de §12.4 agir.
+absente ou hors des `AllowedIPs`, Orion ne signe ni n'envoie aucun `release`.
+Orion ne cherche pas à savoir d'avance si le tunnel transporte encore du
+trafic : aucun seuil de fraîcheur du handshake n'est défini, et il tente le
+`release` dans le tunnel, borné à deux secondes. Dans tous les cas il
+n'essaie jamais le port QUIC public en repli : si la tentative échoue ou expire,
+il démonte l'adaptateur sans attendre davantage et laisse la récupération de
+§12.4 agir.
 
 Le corps, borné à 32 Kio avant désérialisation, est :
 
@@ -1979,8 +1983,9 @@ les cas suivants, et seulement ceux-là :
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
 interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
-l'adaptateur. La tentative est bornée à deux secondes et son échec ne retarde
-jamais davantage la déconnexion. La désinstallation d'un profil fait de même si le tunnel, le
+l'adaptateur. La tentative est faite dans le tunnel, bornée à deux secondes,
+sans repli vers le port public, et son échec ne retarde jamais davantage la
+déconnexion. La désinstallation d'un profil fait de même si le tunnel, le
 reçu de commit et une identité utilisable sont encore disponibles : la
 suppression déconnecte d'abord, puis retire, parce que le `release` voyage dans
 ce tunnel et est signé par l'identité de ce profil. Si le démontage de
