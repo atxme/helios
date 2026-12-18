@@ -766,7 +766,7 @@ batches:
   reads: IFC-04, `TESTING.md`, sources du backend WireGuard Linux et WireGuard-NT utiles à l’observation
     du handshake.
   note: 'Sans cible : protocoles, analyse des sources et limites documentées.'
-  status: in_progress
+  status: done
 - id: B47
   title: Changement de PSK, observations et annulation
   tasks:

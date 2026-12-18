@@ -1208,7 +1208,7 @@ tasks:
   - TOOLS-PIN
   deliverable: Plateformes, instrumentation, hypothèses, accès et conditions de validation
   write_scope: formal/validation/exp-plan/
-  status: in_progress
+  status: accepted
 - id: EXP-01
   phase: '09'
   title: Handshake WireGuard Linux
@@ -1219,7 +1219,7 @@ tasks:
   - AUT-03
   - ETAT-03
   write_scope: formal/validation/exp-01/
-  status: in_progress
+  status: accepted
 - id: EXP-02
   phase: '09'
   title: Handshake WireGuard-NT
@@ -1230,7 +1230,7 @@ tasks:
   - AUT-03
   - ETAT-03
   write_scope: formal/validation/exp-02/
-  status: in_progress
+  status: accepted
 - id: EXP-03
   phase: '09'
   title: Effet du changement de PSK

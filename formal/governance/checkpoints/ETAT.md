@@ -1,7 +1,7 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-16 (clôture de B14) ; auparavant 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-18 (clôture de B46) ; auparavant 2026-12-16 (clôture de B14), 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
 
@@ -102,7 +102,7 @@ reprises au registre en `fusionne`.
   des livrables à venir à la nouvelle base. Les livrables clos restent des
   constats à `fced071d` et ne sont pas réécrits ; leurs ancres restent
   épinglées.
-- **B14 clos le 2026-12-16** ([B14.md](B14.md)) : format des résultats fixé, SG-5 levée, suivi `IND-01` en place (régénérer `tracking.yaml` et `SUIVI.md` à chaque ajout ou retrait d’un `formal/**/*.md`). **B46 en cours** : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
+- **B14 clos le 2026-12-16** ([B14.md](B14.md)) : format des résultats fixé, SG-5 levée, suivi `IND-01` en place (régénérer `tracking.yaml` et `SUIVI.md` à chaque ajout ou retrait d’un `formal/**/*.md`). **B46 clos le 2026-12-18** ([B46.md](B46.md)) : cadre `EXP-PLAN` et protocoles `EXP-01`/`EXP-02` (étiquette `protocole`, verdict `ouverte`) ; réserve transmise à B61 : une référence absente côté Orion et gateway accepte tout handshake antérieur comme preuve (`ETAT-03`, contre-épreuve `CE-04`) ; tout résultat produit sur l’hôte naît `périmé` tant que `TOOLS-PIN` §11 n’épingle pas Python et PyYAML de l’hôte. Prochain batch : B61 ; B47 et B48 éligibles. Historique : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
   du handshake, la zone la plus changée (référence prise après la pose côté
   gateway, relecture jusqu’à la fin du délai, valeurs brutes côté Orion).
   Reprendre ces lots à la lumière de `CORRECTIONS.md` §2 et §4.
@@ -168,7 +168,7 @@ reprises au registre en `fusionne`.
 | B12 | `SPEC-ADVERSARY`, `SPEC-HYPOTHESES` | clos | [B12.md](B12.md) |
 | B13 | `SPEC-INTERFACES`, `SPEC-SEMANTICS` | clos | [B13.md](B13.md) |
 | B14 | `SPEC-GATE`, `PROP-SCHEMA`, `IND-01` | clos (2026-12-16) ; intégré à la branche dédiée ; SG-5 levée | [B14.md](B14.md) |
-| **B46** | `EXP-PLAN`, `EXP-01`, `EXP-02` | **in_progress** (ouvert le 2026-12-05, aucun livrable ; repris de zéro le 2026-12-16, même session que B14 sur demande du responsable) | |
+| B46 | `EXP-PLAN`, `EXP-01`, `EXP-02` | clos (2026-12-18) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible | [B46.md](B46.md) |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
 | B61 | `FIX-02` (corrections du contrat) | éligible, non ouvert | |

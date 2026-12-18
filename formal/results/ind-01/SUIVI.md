@@ -4,7 +4,7 @@ Généré par `formal/results/ind-01/import_results.py` depuis `tracking.yaml` :
 
 ## Lecture
 
-**Aucun résultat au format `PROP-SCHEMA` n'est enregistré.** `SPEC-GATE` SG-5 : aucun résultat n'est noté tant que `PROP-SCHEMA` n'est pas accepté. Aucune obligation n'est donc instruite, et aucun verdict n'est rapporté ci-dessous.
+3 résultat(s) importé(s) ; 0 instruit(s) et revu(s). Un verdict ouvert n'est compté que s'il porte une investigation et un motif, et si le résultat est revu (`MASTER-PLAN.md`, phase 11).
 
 Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registre, pas une couverture : il n'apparaît pas ici comme telle. Les livrables hérités de B02 à B13 ne sont pas des résultats notés.
 
@@ -12,14 +12,14 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 
 | Mesure | Valeur |
 | --- | --- |
-| Résultats importés | 0 |
-| États prêt / revu / périmé | 0 / 0 / 0 |
-| Verdicts établie / contredite / ouverte | 0 / 0 / 0 |
+| Résultats importés | 3 |
+| États prêt / revu / périmé | 0 / 0 / 3 |
+| Verdicts établie / contredite / ouverte | 0 / 0 / 3 |
 | Résultats instruits et revus | 0 |
 | Obligations du catalogue | 51 |
 | Obligations avec au moins un résultat | 0 |
 | Fiches de propriété importées | 0 |
-| Livrables hérités importés / non importables | 24 / 17 |
+| Livrables hérités importés / non importables | 27 / 17 |
 
 ## Obligations du catalogue
 
@@ -79,15 +79,38 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 
 ## Résultats
 
-Aucun.
+| Résultat | Tâche | Verdict | Portée | État | Revue | Objections P0/P1 ouvertes | Instruit et revu |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RES-EXP-01-01 | EXP-01 | ouverte | mesure | périmé | aucune | aucune | non |
+| RES-EXP-02-01 | EXP-02 | ouverte | mesure | périmé | aucune | aucune | non |
+| RES-EXP-PLAN-01 | EXP-PLAN | ouverte | mesure | périmé | aucune | aucune | non |
 
 ## Résultats périmés
 
-Aucun.
+- `RES-EXP-01-01` : entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-02-01` : entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-PLAN-01` : entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/checkpoints/ETAT.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
 
 ## Hypothèses résiduelles
 
-Aucune.
+- `H-ETAT03-linux-ml_kem` (RES-EXP-01-01) : non déchargée
+- `H-ETAT03-linux-static_psk` (RES-EXP-01-01) : non déchargée
+- `HC-01` (RES-EXP-01-01) : mesure sur cible requise
+- `HYP-09` (RES-EXP-01-01) : mesure sur cible requise
+- `HYP-18` (RES-EXP-01-01) : mesure sur cible requise
+- `H-ETAT03-wgnt-ml_kem` (RES-EXP-02-01) : non déchargée
+- `H-ETAT03-wgnt-static_psk` (RES-EXP-02-01) : non déchargée
+- `HC-01` (RES-EXP-02-01) : mesure sur cible requise
+- `HYP-09` (RES-EXP-02-01) : mesure sur cible requise
+- `HYP-18` (RES-EXP-02-01) : mesure sur cible requise
+- `H-ETAT03-linux-ml_kem` (RES-EXP-PLAN-01) : non déchargée
+- `H-ETAT03-linux-static_psk` (RES-EXP-PLAN-01) : non déchargée
+- `H-ETAT03-wgnt-ml_kem` (RES-EXP-PLAN-01) : non déchargée
+- `H-ETAT03-wgnt-static_psk` (RES-EXP-PLAN-01) : non déchargée
+- `HC-01` (RES-EXP-PLAN-01) : mesure sur cible requise
+- `HYP-09` (RES-EXP-PLAN-01) : mesure sur cible requise
+- `HYP-15` (RES-EXP-PLAN-01) : mesure sur cible requise
+- `HYP-18` (RES-EXP-PLAN-01) : mesure sur cible requise
 
 ## Contre-exemples
 
@@ -103,7 +126,7 @@ Aucune correspondance Rust examinée ou proposée dans les fiches importées.
 
 ## Livrables hérités
 
-24 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
+27 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
 
 - `formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
 - `formal/results/ind-01/REVIEW-B14-IND-01.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
