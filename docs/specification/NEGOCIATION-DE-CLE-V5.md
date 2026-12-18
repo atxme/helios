@@ -1594,11 +1594,17 @@ anti-rejeu.
 
 | État | Données minimales | Slot |
 | --- | --- | --- |
-| `empty` | `generation` | vide |
-| `configured_static` | `generation` | PSK statique de configuration, sans propriétaire transactionnel |
+| `empty` | `generation` | aucun propriétaire transactionnel ni PSK `ml_kem` |
+| `configured_static` | `generation` | PSK statique de configuration, sans propriétaire transactionnel ; atteint au commit d'une négociation `static_psk` |
 | `committed` | `generation`, `transaction_id`, instant de pose | PSK `ml_kem` propriétaire et définitif |
 | `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale | candidat réservé, puis posé ; précédent conservé seulement pour rollback |
 | `revoked` | `generation` | pair retiré ; état terminal jusqu'à une nouvelle admission locale |
+
+Tout slot naît `empty`, y compris celui d'un pair `static_psk` : son PSK
+statique de configuration est tenu comme baseline et posé au plan de données
+sans transaction. Le slot ne devient `configured_static` qu'au commit d'une
+négociation `static_psk`. Un slot `empty` n'implique donc pas l'absence de PSK
+au plan de données.
 
 `preparing` remplace l'ancien nom `active`. Dès la réservation, avant toute
 écriture backend, le candidat est le propriétaire logique du slot ;
@@ -1890,7 +1896,7 @@ Cette section gouverne le PSK frais du mode `ml_kem`. Le PSK de `static_psk`
 reste une donnée de configuration des deux pairs : il n'expire pas, n'est pas
 remplacé par une transaction fraîche et n'est pas retiré par `release`. Une
 négociation statique vérifie l'engagement, pose la valeur configurée et prouve
-le handshake, mais le commit revient ensuite à l'état `configured_static` sans
+le handshake, puis le commit place le slot dans l'état `configured_static`, sans
 propriétaire transactionnel.
 
 Le PSK `ml_kem` est conservé des deux côtés après le commit. Il est retiré dans
@@ -1922,7 +1928,8 @@ et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
 aucun `release` n'est envoyé sans commit vérifié et sans tunnel établi. Si le
 commit gagne la course mais que son reçu n'atteint pas l'état d'Orion, le slot
 reste committé jusqu'à son remplacement ou à la récupération de §12.4. En
-`static_psk`, la fermeture rollbacke vers `configured_static` et aucun
+`static_psk`, la fermeture rollbacke le slot à son état précédent (`empty` ou
+`configured_static`), réécrit le PSK statique au plan de données et aucun
 `release` n'est envoyé.
 
 Une seule forme de silence est interprétée : celle du **plan de données**. Le
