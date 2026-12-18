@@ -1561,12 +1561,13 @@ verrous précèdent la prise de propriété et l'enregistrement anti-rejeu.
 | `empty` | `generation` | vide |
 | `configured_static` | `generation` | PSK statique de configuration, sans propriétaire transactionnel |
 | `committed` | `generation`, `transaction_id`, instant de pose | PSK `ml_kem` propriétaire et définitif |
-| `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale, délai, événement différé éventuel | candidat posé ; précédent conservé seulement pour rollback |
+| `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale, délai, événement différé éventuel | candidat réservé, puis posé ; précédent conservé seulement pour rollback |
 | `revoked` | `generation` | pair retiré ; état terminal jusqu'à une nouvelle admission locale |
 
-`preparing` remplace l'ancien nom `active`. Dès l'installation, le candidat est
-le propriétaire logique du slot ; l'identifiant précédent ne désigne plus que
-la donnée de rollback. Une seule transaction peut être `preparing` par pair.
+`preparing` remplace l'ancien nom `active`. Dès la réservation, avant toute
+écriture backend, le candidat est le propriétaire logique du slot ;
+l'identifiant précédent ne désigne plus que la donnée de rollback. Une seule
+transaction peut être `preparing` par pair.
 
 Toutes les opérations qui peuvent modifier le pair passent par **le même
 sérialiseur par clé WireGuard** : nouvelle négociation, confirmation, timeout,
@@ -1670,7 +1671,8 @@ survient **avant** la signature du commit :
 - la persistance du plancher échoue ;
 - le commit ne peut pas être signé.
 
-La restauration réinstalle le PSK précédent ou vide le slot. La pose comme la
+La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
+PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
 vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
 backend restaure aussi son état en cas d'échec de cette écriture. Après un rollback survenu après
