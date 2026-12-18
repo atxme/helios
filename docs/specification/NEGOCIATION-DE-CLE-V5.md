@@ -937,15 +937,19 @@ Règles normatives :
    challenge ni l'échéance absolue.
 4. Il expire au bout de 45 secondes, ou avec la connexion si elle se ferme
    avant.
-5. Il est **consommé atomiquement** au moment où la gateway accepte la requête
-   qui le porte : la consommation et la décision d'acceptation sont la même
-   opération, sous le même verrou. Deux requêtes concurrentes portant le même
-   challenge ne peuvent pas être acceptées toutes les deux.
+5. Il est **consommé atomiquement** à la lecture de la première requête
+   applicative qui le porte, avant tout contrôle de cette requête. La
+   connexion est son seul porteur : deux requêtes concurrentes portant le même
+   challenge ne peuvent pas être acceptées toutes les deux. La consommation
+   précède donc toute acceptation ; elle ne dépend pas du sérialiseur du pair,
+   sous lequel seule la réservation de génération est faite
+   ([§11.1](#111-états-gateway)).
 6. Il entre dans le message signé de la requête, dans celui de la réponse, de
    la confirmation et du commit, ainsi que dans le sel HKDF. Le `release`
    circule plus tard dans WireGuard et ne consomme aucun challenge QUIC.
 7. La première requête applicative portant ce challenge termine sa phase : un
-   succès le consomme, un refus ferme la connexion et détruit le challenge.
+   succès comme un refus le laissent consommé, et un refus ferme en outre la
+   connexion, ce qui détruit le challenge.
 
 Le challenge n'est **pas signé** par la gateway. C'est délibéré : signer
 imposerait une opération ML-DSA-87 à chaque connexion entrante, avant toute
@@ -2379,11 +2383,13 @@ Orion vérifie que l'identité annoncée correspond à ce que son profil épingl
 
 Le code gateway effectue ces contrôles, dans cet ordre :
 
-1. version, représentations canoniques, formes, matériaux de mode, exclusivité
+1. challenge présent dans l'état de la connexion, non expiré, non consommé, puis
+   **consommation atomique** : le challenge est consommé à ce contrôle, avant
+   tous les suivants ;
+2. version, représentations canoniques, formes, matériaux de mode, exclusivité
    et contrôles d'entrée FIPS 203/FIPS 204 ;
-2. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
+3. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
    cryptographie — aucune soustraction susceptible de déborder ;
-3. challenge présent dans l'état de la connexion, non expiré, non consommé ;
 4. `gateway_wg_public_key`, `server_name` et `gateway_certificate_fingerprint`
    égaux à l'identité effectivement servie ;
 5. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
@@ -2393,11 +2399,13 @@ Le code gateway effectue ces contrôles, dans cet ordre :
 9. signature ML-DSA-87 de la requête ;
 10. identifiant absent du cache de défense en profondeur ;
 11. absence de transaction concurrente et de période de repos pour ce pair ;
-12. **consommation atomique du challenge** et réservation de la génération,
-    sous le même sérialiseur que la décision.
+12. réservation de la génération, sous le sérialiseur du pair.
 
-Le sérialiseur couvre au moins la clé publique WireGuard du pair authentifié
-par TLS ; cette clé n'est jamais une valeur choisie avant authentification.
+Le challenge n'a que la connexion pour porteur : sa consommation est locale à
+la connexion et ne passe pas par le sérialiseur du pair, sous lequel se fait la
+réservation de la génération. Ce sérialiseur couvre au moins la clé publique
+WireGuard du pair authentifié par TLS ; cette clé n'est jamais une valeur
+choisie avant authentification.
 
 Tout échec produit un unique `rejected`, puis ferme la connexion et détruit le
 challenge. Un client légitime rouvre une connexion et obtient une autorisation
