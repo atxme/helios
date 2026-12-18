@@ -488,7 +488,9 @@ pour la clé WireGuard. Une empreinte TLS et une empreinte PQ clientes ne peuven
 chacune appartenir qu'à un seul pair, génération active et suivante comprises.
 L'admission, le chargement initial et le hot-reload refusent les doublons en
 nommant les deux clés WireGuard concernées ; c'est ce qui rend totale la
-résolution mTLS vers un pair avant le challenge.
+résolution mTLS vers un pair avant le challenge. La gateway évalue la confiance
+du client à la requête et la relit au commit
+([§11.2](#112-ordre-des-opérations-au-commit)).
 
 TLS protège le transport et réduit l'exposition du parseur. TLS n'est pas
 l'ancre post-quantique du protocole.
@@ -536,6 +538,11 @@ La vérification du certificat contrôle :
   période de validité courante, par comparaisons vérifiées sans soustraction ;
 - la longueur et la forme des clés ML-DSA-87 ;
 - la signature de l'émetteur.
+
+Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
+révocation et les épingles et ancres en vigueur, puis les refait au commit :
+un certificat devenu expiré ou révoqué pendant la transaction ne peut pas
+committer ([§11.2](#112-ordre-des-opérations-au-commit), étape 2).
 
 L'empreinte d'un certificat PQ est le SHA-256 d'une sérialisation binaire
 canonique : les octets signés définis au [§8.1](#81-certificat), puis la
@@ -1630,7 +1637,9 @@ livraison qu'on ne peut de toute façon pas garantir.
 L'ordre est normatif :
 
 1. retrouver la transaction `preparing` et vérifier sa génération ;
-2. vérifier la signature de la confirmation, le challenge et la transaction ;
+2. vérifier la signature de la confirmation, le challenge et la transaction,
+   puis relire la confiance du client : validité du certificat à l'instant,
+   révocation, épingles et ancres en vigueur ;
 3. interroger le backend gateway et exiger une observation de handshake
    WireGuard postérieure à la référence relevée dès la prise d'effet de la
    pose du candidat, avant la réponse au client ;
@@ -1662,6 +1671,14 @@ WireGuard mélange le PSK configuré dans chaque nouveau handshake. La gateway
 ne fait donc plus confiance à la seule affirmation du client. La confirmation
 signée autorise la transition ; l'observation locale prouve que le pair détient
 aussi la clé privée WireGuard et le candidat.
+
+La confiance du client est évaluée une première fois à la requête
+([§13](#13-déroulement-nominal), étape 4), puis relue à l'étape 2, car la
+confirmation peut arriver jusqu'à 45 secondes plus tard : un certificat client
+expiré ou révoqué entre-temps fait refuser le commit, avec le rollback
+conditionnel ci-dessous, et ne peut pas committer. La relecture ne dépend pas
+de l'admission du pair, qui est confrontée au slot séparément
+([§11.1](#111-états-gateway)).
 
 Tout échec avant que l'étape 5 ait produit une signature valide — y compris
 l'échec de signature lui-même — déclenche le rollback conditionnel : le slot
@@ -1698,6 +1715,8 @@ indicative, non limitative :
 - le délai de confirmation expire ;
 - la transaction ou le challenge est invalide ;
 - la signature de confirmation échoue ;
+- la confiance du client ne tient plus au commit (certificat expiré ou
+  révoqué, épingle ou ancre qui n'est plus en vigueur) ;
 - le backend ne peut pas être lu, ou aucun nouveau handshake n'est observé par
   la gateway dans le délai ;
 - la persistance du plancher échoue ;
