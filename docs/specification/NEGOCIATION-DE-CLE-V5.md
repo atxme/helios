@@ -1949,9 +1949,9 @@ les cas suivants, et seulement ceux-là :
 | redémarrage de `heliosd` ([§12.5](#125-redémarrage-de-la-gateway)) | tous les slots vidés | PSK conservé jusqu'à renégociation |
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
-interne **avant** le démontage de l'adaptateur, puis la zéroïsation locale. La
-tentative est bornée à deux secondes et son échec ne retarde jamais davantage
-la déconnexion. La désinstallation d'un profil fait de même si le tunnel, le
+interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
+l'adaptateur. La tentative est bornée à deux secondes et son échec ne retarde
+jamais davantage la déconnexion. La désinstallation d'un profil fait de même si le tunnel, le
 reçu de commit et une identité utilisable sont encore disponibles : la
 suppression déconnecte d'abord, puis retire, parce que le `release` voyage dans
 ce tunnel et est signé par l'identité de ce profil. Si le démontage de
@@ -3087,7 +3087,8 @@ déclarer la v5 implémentée.
   propriétaire `committed`, idempotence et no-op pour un identifiant périmé,
   un slot statique ou un état `preparing` ;
 - déconnexion Orion : aucun socket QUIC nouveau, tentative HTTP bornée à deux
-  secondes avant `down()`, puis démontage et zéroïsation même sans réponse ;
+  secondes avant `down()`, puis zéroïsation de sa copie et démontage même sans
+  réponse ;
 - durée de vie du PSK : renouvellement déclenché à 80 % de la durée ou du
   plafond de 100 Gio, retrait ferme à 24 h ou 100 Gio, sans extension après
   recul d'horloge ou suspension simulée ;
