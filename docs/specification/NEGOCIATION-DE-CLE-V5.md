@@ -478,8 +478,12 @@ La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec
 `server_name` et contre les certificats TLS que son état de confiance autorise à
 l'instant : celui de la paire active et, à partir de `activation_at`, celui de la
 paire suivante ([spécification de rotation](ROTATION-CERTIFICATS.md)). Un état de
-confiance révoqué ou illisible fait refuser la connexion ; Orion ne retombe
-jamais sur le certificat d'enrôlement.
+confiance révoqué ou illisible fait refuser la connexion. Pour tout profil qui
+porte un état de confiance, Orion ne retombe jamais sur le certificat
+d'enrôlement. Seule exception : un profil sans bloc de confiance, antérieur au
+[§19](#19-fin-des-chemins-hérités), est vérifié contre son épingle d'enrôlement,
+qui est sa seule racine ; il ne peut pas pivoter. Cette exception ne couvre
+jamais un état de confiance présent mais révoqué ou illisible.
 
 Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante
 autorisée par la [spécification de rotation](ROTATION-CERTIFICATS.md). Helios
