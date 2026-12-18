@@ -55,7 +55,8 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > aujourd'hui.
 >
 > Sont posés au passage : la période de repos de dix secondes après rollback
-> post-installation ([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) ;
+> une fois l'installation du candidat tentée
+> ([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) ;
 > les paramètres de transport normatifs — idle timeout de 50 s, fenêtres de
 > `196620` octets, reprise TLS et 0-RTT explicitement désactivés des deux
 > côtés, limites de flux annoncées des deux côtés ; la **priorité 2 du
@@ -212,7 +213,7 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > écriture backend, installation et enregistrement du candidat atomiques
 > vis-à-vis d'un `release`, classification et application du `release` dans la
 > même transition, rollback garanti même quand la tâche est détruite, période
-> de repos après rollback post-installation, PSK statique hors du cycle
+> de repos après rollback dès que l'installation est tentée, PSK statique hors du cycle
 > transactionnel, `psk_lifetime_secs` signé et contrôlé, récupération par
 > vieillissement, keep-alive posé par la gateway, plancher `ml_kem` à
 > l'admission, résolution de l'empreinte TLS vers son unique pair admis avant
