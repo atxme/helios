@@ -528,7 +528,11 @@ gateway auto-signée.
 
 Le profil épingle la CA déjà confirmée hors bande et conserve au plus une leaf
 gateway active et une suivante, conformément à la
-[spécification de rotation](ROTATION-CERTIFICATS.md). L'empreinte singulière
+[spécification de rotation](ROTATION-CERTIFICATS.md). Pendant un chevauchement,
+l'ancre suivante n'est pas épinglée hors bande : elle est authentifiée par la
+transition signée par l'ancre sortante, et deux ancres au plus sont en vigueur
+à l'instant ([§9.2 de la rotation](ROTATION-CERTIFICATS.md#92-état-et-émission)).
+Une leaf gateway est vérifiée sous l'une de ces ancres. L'empreinte singulière
 d'une requête reste celle de la leaf exactement utilisée par cette transaction.
 
 La vérification du certificat contrôle :
@@ -2485,7 +2489,10 @@ réponse de succès.
 ### Étape 7 — réponse et pose Orion
 
 Orion vérifie la version, la transaction, le challenge, le mode, la clé
-WireGuard gateway, la chaîne du certificat PQ gateway sous la `CA-PQ` épinglée,
+WireGuard gateway, la chaîne du certificat PQ gateway sous une ancre `CA-PQ` en
+vigueur à l'instant (l'ancre épinglée ou, pendant un chevauchement, l'ancre suivante
+authentifiée par la transition signée de la
+[rotation](ROTATION-CERTIFICATS.md#92-état-et-émission), sans autre ancre),
 l'autorisation de son empreinte dans l'état actif/suivant du profil et la
 signature ML-DSA-87 gateway. La feuille PQ de la réponse doit être celle que la
 requête a visée, et appartenir, avec la feuille TLS présentée par la connexion,
