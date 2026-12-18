@@ -2122,6 +2122,19 @@ rollback de [§11.3](#113-causes-de-rollback) restaure le PSK précédent côté
 gateway et Orion restaure le sien. Le tunnel se rétablit sur l'ancien secret, au
 prix de la même micro-coupure ; le renouvellement est retenté.
 
+**Confirmation en échec après la preuve.** La restauration de l'ancien PSK côté
+Orion ne vaut qu'avant la preuve : elle est désarmée dès qu'Orion a observé le
+handshake, avant d'envoyer la confirmation. Si la confirmation échoue ensuite,
+Orion garde le nouveau PSK et planifie un nouveau renouvellement. Deux issues
+sont possibles, et le texte ne présente pas la première comme la seule :
+
+- la gateway a commité ([§11.5](#115-perte-du-commit--divergence-tolérée)) : les
+  deux PSK sont identiques, le tunnel fonctionne et la renégociation suivante
+  remet les deux verdicts en phase ;
+- la gateway a restauré son PSK précédent ([§11.3](#113-causes-de-rollback)) :
+  les deux PSK divergent jusqu'à ce que le handshake vieillisse, puis la
+  renégociation du [§12.5](#125-redémarrage-de-la-gateway) rétablit le tunnel.
+
 **Garde de rollback côté Orion.** Si la réinscription du pair échoue, Orion
 réinscrit le pair avec l'**ancien** PSK. Cette restauration est portée par une
 garde qui survit à l'annulation de la tâche : un retour asynchrone ordinaire ne
