@@ -1561,7 +1561,7 @@ verrous précèdent la prise de propriété et l'enregistrement anti-rejeu.
 | `empty` | `generation` | vide |
 | `configured_static` | `generation` | PSK statique de configuration, sans propriétaire transactionnel |
 | `committed` | `generation`, `transaction_id`, instant de pose | PSK `ml_kem` propriétaire et définitif |
-| `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale, délai, événement différé éventuel | candidat réservé, puis posé ; précédent conservé seulement pour rollback |
+| `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale | candidat réservé, puis posé ; précédent conservé seulement pour rollback |
 | `revoked` | `generation` | pair retiré ; état terminal jusqu'à une nouvelle admission locale |
 
 `preparing` remplace l'ancien nom `active`. Dès la réservation, avant toute
@@ -1586,9 +1586,14 @@ Les priorités sont normatives :
    un no-op : seule la garde de rollback de la transaction peut restaurer
    l'état précédent. Un identifiant périmé, tout autre identifiant et tout
    `release` en `configured_static` sont également des no-op idempotents.
-3. Échéance et récupération constatées pendant `preparing` sont mémorisées.
-   Après commit, elles sont annulées par la preuve et le nouvel instant de pose ;
-   après rollback, elles s'appliquent immédiatement à l'état restauré.
+3. Une échéance ou une récupération ne s'applique jamais à un candidat
+   `preparing`. Après commit, la preuve de handshake et l'instant de pose du
+   candidat annulent toute échéance ou récupération en cours : les 24 heures et
+   le volume se mesurent depuis cet instant ([§12.3](#123-politique-de-renouvellement)).
+   Après rollback, l'âge et le volume de l'état restauré sont évalués dès la
+   fin de la restauration, sans attendre un sondage : si l'échéance de 24
+   heures, le plafond d'octets ou la récupération sont dus pour cet état, ils
+   s'appliquent immédiatement.
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
