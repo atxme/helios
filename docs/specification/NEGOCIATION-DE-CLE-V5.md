@@ -1670,6 +1670,24 @@ valeur non nulle. Le commit exige une séquence strictement supérieure. Une
 correction d'horloge peut provoquer un faux négatif et donc un rollback sûr ;
 elle ne peut pas fabriquer une preuve.
 
+**Règle de l'état initial.** La référence prend l'une de deux valeurs qui ne se
+confondent jamais : « aucun handshake », quand le backend rapporte pour ce pair
+qu'aucun handshake non nul n'est enregistré, et « inconnue », quand le backend
+ne peut pas la rapporter. Elle est relevée ainsi des deux côtés.
+
+- Gateway : la référence est lue en direct sur le backend, après
+  l'acquittement de la pose et avant de répondre. « Aucun handshake » signifie
+  qu'aucun handshake n'était enregistré pour ce pair à cet instant : tout
+  handshake non nul observé ensuite est postérieur à la pose et a utilisé le
+  candidat.
+- Orion : la référence est lue sur le backend une fois le pair fixé, avant
+  d'attendre le handshake de preuve. Tant que le pair n'est pas fixé, elle est
+  inconnue, et une référence inconnue fait échouer la preuve : Orion ne prend
+  jamais une valeur non nulle quelconque pour la preuve, car elle pourrait
+  venir d'un handshake antérieur sur une interface déjà montée. « Aucun
+  handshake », pair fixé et aucune valeur enregistrée, admet le premier
+  handshake non nul.
+
 Un handshake apparu après la pose a nécessairement utilisé le candidat :
 WireGuard mélange le PSK configuré dans chaque nouveau handshake. La gateway
 ne fait donc plus confiance à la seule affirmation du client. La confirmation
@@ -2437,7 +2455,9 @@ PSK d'exécution qui ne porte pas le drapeau.
 
 Orion installe le profil temporaire sans démonter l'adaptateur et interroge le
 backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence
-d'observation WireGuard a progressé depuis la pose.
+d'observation WireGuard a progressé depuis la pose. La référence d'Orion suit la
+règle de l'état initial du [§11.2](#112-ordre-des-opérations-au-commit) : une
+référence inconnue fait échouer la preuve.
 
 Après réception de la confirmation, Helios interroge à son tour le backend. Il
 ne poursuit le commit que si la séquence mémorisée à l'étape 6 a progressé dans
