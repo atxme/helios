@@ -328,6 +328,9 @@ pub(crate) async fn run(
     if let Some(status) = astra_channel::console_status() {
         state = state.with_astra_channel(Arc::new(status));
     }
+    // The orchestrator tells the negotiation service which peers a published
+    // configuration drops, so their slots are revoked before a readmission.
+    let mut negotiation: Option<Arc<key_negotiation::GatewayHandler>> = None;
     if let Some(handler) = key_negotiation::start(
         Arc::clone(&shared_network),
         psk_tx.clone(),
@@ -339,6 +342,7 @@ pub(crate) async fn run(
     )
     .await?
     {
+        negotiation = Some(Arc::clone(&handler));
         // The certificate lifecycle, when this gateway has a trust domain. It
         // signs its receipts through the negotiation handler — the same leaf
         // the client already pins, unsealed once — and it is the single owner
@@ -491,6 +495,7 @@ pub(crate) async fn run(
         peer_runtime,
         ipv6,
         state.feeds.clone(),
+        negotiation,
         boot,
         tpm,
         api_ready,

@@ -313,9 +313,11 @@ impl TransactionState {
     ///
     /// Removal reaches the gateway as a new `network.toml`, applied by the
     /// orchestrator, which drops the peer from the data plane and refuses any
-    /// later PSK write for it. The slot learns it here, under the lock every
-    /// slot transition holds, so that no actor decides on a slot that still
-    /// describes a peer nobody admits.
+    /// later PSK write for it. The orchestrator also records the removal at
+    /// the publication ([`GatewayHandler::retire_removed`]), so a readmission
+    /// that follows cannot skip it. The slot settles it here, under the lock
+    /// every slot transition holds, so that no actor decides on a slot that
+    /// still describes a peer nobody admits.
     pub(super) fn settle_admission(
         &mut self,
         public_key: &str,
@@ -380,6 +382,14 @@ pub struct GatewayHandler {
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
+    /// Peers a published configuration dropped, not yet settled by a slot.
+    ///
+    /// Written synchronously by the orchestrator at the publication, which
+    /// cannot wait for the transaction lock: a backend write holds that lock
+    /// while the orchestrator answers its PSK request. Read and cleared under
+    /// the lock by [`GatewayHandler::settle_admission`], before the readmission
+    /// of the same peer is looked at.
+    pub(super) retired: std::sync::Mutex<HashSet<String>>,
     /// Shared so a backend write and the table update recording it can run
     /// in a task of their own, out of reach of the caller's cancellation.
     pub(super) transactions: Arc<Mutex<TransactionState>>,
@@ -499,11 +509,29 @@ impl GatewayHandler {
         issuers
     }
 
+    /// Records the peers a published configuration dropped.
+    ///
+    /// Synchronous and never awaited with the transaction lock, so the
+    /// orchestrator can call it at the publication. The revocation itself
+    /// happens in the next settlement of each peer, which runs before any
+    /// readmission of that peer is looked at.
+    pub fn retire_removed(&self, removed: impl IntoIterator<Item = String>) {
+        let mut retired = self
+            .retired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        retired.extend(removed);
+    }
+
     /// [`TransactionState::settle_admission`] against the live configuration.
     ///
     /// Called with the transaction lock held, first thing in every section
     /// that acts on a slot. The configuration guard is released before this
     /// returns: callers go on to the data plane, whose writer takes it.
+    ///
+    /// A peer that a published configuration dropped is revoked first, even
+    /// when a later configuration admits it again: its readmission starts
+    /// from an empty slot.
     pub(super) async fn settle_admission(
         &self,
         state: &mut TransactionState,
@@ -516,6 +544,23 @@ impl GatewayHandler {
             .peers
             .iter()
             .any(|peer| peer.public_key == public_key);
+        let retired = self
+            .retired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(public_key);
+        if retired && admitted {
+            self.settle_slot(state, public_key, false).await?;
+        }
+        self.settle_slot(state, public_key, admitted).await
+    }
+
+    async fn settle_slot(
+        &self,
+        state: &mut TransactionState,
+        public_key: &str,
+        admitted: bool,
+    ) -> Result<(), PublicError> {
         let was_revoked = matches!(&state.slot(public_key).state, SlotState::Revoked);
         let newly_revoked = !admitted && !was_revoked;
         let (result, removed_static_psk) = if !admitted || was_revoked {
