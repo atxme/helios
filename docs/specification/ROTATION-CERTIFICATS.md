@@ -3853,11 +3853,14 @@ contournés :
   récupération n'est requis. Elle n'est proposée que si une feuille
   **cliente** est expirée : un certificat gateway périmé est le côté opérateur
   du domaine, qu'aucun credential client ne déplace.
-  Avant chaque négociation pré-WireGuard, Orion applique aussi toute promotion
-  locale arrivée à échéance. Cette lecture précède le chargement de l'identité
-  TLS/PQ : une génération récupérée pendant que le tunnel est absent ne dépend
-  donc pas d'une mise à jour de confiance dans ce même tunnel pour devenir la
-  génération servie. Avant `activation_at`, la connexion est refusée localement
+  Avant chaque négociation, qu'elle soit pré-WireGuard ou faite dans le tunnel
+  (renouvellement exigé à `activation_at` par la
+  [spécification de négociation](NEGOCIATION-DE-CLE-V5.md#123-politique-de-renouvellement)),
+  Orion applique aussi toute promotion locale arrivée à échéance : sans elle, le
+  renouvellement dans le tunnel présenterait encore l'ancienne feuille. Cette
+  lecture précède le chargement de l'identité TLS/PQ : une génération récupérée
+  pendant que le tunnel est absent ne dépend donc pas d'une mise à jour de
+  confiance dans ce même tunnel pour devenir la génération servie. Avant `activation_at`, la connexion est refusée localement
   avec cette heure plutôt que tentée avec la leaf expirée. L'écran
   *Certificats* programme la même relecture à cette échéance afin de remplacer
   la leaf expirée affichée par la génération effectivement promue.

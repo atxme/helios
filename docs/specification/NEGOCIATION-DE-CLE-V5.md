@@ -2064,9 +2064,11 @@ bouts de diverger silencieusement sur la politique.
 Orion renégocie également sur événement :
 
 - reconnexion utilisateur ;
-- activation (`activation_at`) d'une identité cliente renouvelée ; en cas
-  d'échec, le renouvellement suit le calendrier des autres (1, 2, 4, 8 puis 15
-  minutes) et le même chemin (port public sur lien étroit, §7.6) ;
+- activation (`activation_at`) d'une identité cliente renouvelée, après que
+  la promotion échue a été appliquée, comme avant toute négociation
+  ([ROTATION-CERTIFICATS](ROTATION-CERTIFICATS.md)) ; en cas d'échec, le
+  renouvellement suit le calendrier des autres (1, 2, 4, 8 puis 15 minutes) et
+  le même chemin (port public sur lien étroit, §7.6) ;
 - échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6).
 
 Un changement de réseau ou un incident côté gateway se manifeste par le
