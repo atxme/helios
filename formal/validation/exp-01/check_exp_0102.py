@@ -43,7 +43,7 @@ RULES = {
     "E-11": "L'exemple de trace est marqué synthétique, jamais mesuré, et conforme au schéma.",
     "E-12": "Aucun secret dans les fichiers : empreintes de 12 caractères seulement, aucune clé en base 64, aucun champ de clé.",
     "E-13": "Les conversions d'unité sont déclarées et leurs constantes recalculées.",
-    "E-14": "result-EXP-0N.yaml est valide pour PROP-SCHEMA, protocole ouverte, entrées du dépôt existantes aux empreintes bien formées, limites et outil honnêtes ; une entrée modifiée depuis la production est une note de péremption (suivie par IND-01), jamais une erreur.",
+    "E-14": "result-EXP-0N.yaml est valide pour PROP-SCHEMA, protocole ouverte, entrées du dépôt existantes aux empreintes bien formées (hexadécimal minuscule, 40 ou 64 caractères), limites et outil honnêtes ; une entrée modifiée depuis la production est une note de péremption (suivie par IND-01), jamais une erreur.",
     "E-15": "EXP-0N.md : en-tête étendu, sections, mention de chaque élément du fichier machine.",
     "E-16": "Aucun chemin personnel ni marqueur de reste à faire dans les livrables.",
     "E-17": "Symétrie Linux et Windows : mêmes phases, mêmes étapes, mêmes champs de trace, mêmes genres locaux.",
@@ -880,8 +880,16 @@ def validate_result(lot, res, doc, md_text, ref, P, all_docs):
         if not os.path.isfile(full):
             add(f"inputs : {p} absent du dépôt")
             continue
-        data = open(full, "rb").read()
         want = str(i.get("git_blob_or_sha256"))
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", want):
+            add(f"inputs : {p} : empreinte mal formée (40 ou 64 caractères hexadécimaux en minuscules attendus)")
+            continue
+        try:
+            with open(full, "rb") as fh:
+                data = fh.read()
+        except OSError as exc:
+            add(f"inputs : {p} illisible ({type(exc).__name__})")
+            continue
         got = git_blob_sha(data) if len(want) == 40 else hashlib.sha256(data).hexdigest()
         if want != got:
             f.append(("N-14", f"{lot} : inputs : {p} : entrée modifiée depuis la production (péremption suivie par IND-01), blob consigné {want[:10]}, courant {got[:10]}"))
@@ -968,6 +976,9 @@ def verdict_case(case, rules, anomaly, found):
         hard = sorted(x for x in rules if not x.startswith("N-"))
         if hard or "N-14" not in rules:
             return f"{cid} : la péremption doit rester une note sans erreur (règles obtenues {sorted(rules)})"
+        for want in _lst(case.get("expect_messages")):
+            if not any(want in m for r, m in found if r == "N-14"):
+                return f"{cid} : la note attendue manque : {want!r}"
         return None
     if case.get("expect") not in rules:
         return f"{cid} : cas invalide accepté ou mauvaise règle (attendu {case.get('expect')}, obtenu {sorted(rules)})"

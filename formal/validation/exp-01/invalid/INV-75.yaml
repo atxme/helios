@@ -10,3 +10,6 @@ patch:
 md_replace:
 - old: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
   new: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+expect_messages:
+- 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production'
+- 'blob consigné aaaaaaaaaa, courant '
