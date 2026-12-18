@@ -164,6 +164,11 @@ async fn closing_an_unconfirmed_session_requests_rollback() {
         &[(transaction_id, CLIENT_WG_KEY.to_string())],
         "the real connection handler rolls back only its prepared peer and transaction"
     );
+    assert_eq!(
+        handler.rollback_generations.lock().unwrap().as_slice(),
+        &[Some(1)],
+        "the guard must carry the generation prepare returned, not None"
+    );
     client.close(0u32.into(), b"test complete");
     task.abort();
 }
