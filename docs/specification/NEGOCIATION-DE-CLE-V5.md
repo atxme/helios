@@ -1606,11 +1606,15 @@ l'identifiant précédent ne désigne plus que la donnée de rollback. Une seule
 transaction peut être `preparing` par pair.
 
 Toutes les opérations qui peuvent modifier le pair passent par **le même
-sérialiseur par clé WireGuard** : nouvelle négociation, confirmation, timeout,
-fermeture QUIC, `release` reçu dans le tunnel, échéance, récupération par vieillissement,
-hot-reload et révocation. Une implémentation peut employer un acteur ou un
-verrou, mais toute écriture backend est validée par un compare-and-swap sur la
-génération réservée. Une opération devenue obsolète ne touche plus le backend.
+sérialiseur, qui couvre au moins la clé WireGuard du pair** : nouvelle
+négociation, confirmation, timeout, fermeture QUIC, `release` reçu dans le
+tunnel, échéance, récupération par vieillissement, hot-reload et révocation.
+La clé de sérialisation est celle du pair authentifié par TLS, jamais une
+valeur choisie avant authentification. Une implémentation peut employer un
+acteur ou un verrou, par pair ou commun à tous les pairs (une exclusion plus
+large que la clé est admise), mais toute écriture backend est validée par un
+compare-and-swap sur la génération réservée. Une opération devenue obsolète ne
+touche plus le backend.
 
 Les priorités sont normatives :
 
@@ -2345,8 +2349,8 @@ Le code gateway effectue ces contrôles, dans cet ordre :
 12. **consommation atomique du challenge** et réservation de la génération,
     sous le même sérialiseur que la décision.
 
-Le sérialiseur est indexé par la clé publique WireGuard du pair authentifié par
-TLS, jamais par une valeur choisie avant authentification.
+Le sérialiseur couvre au moins la clé publique WireGuard du pair authentifié
+par TLS ; cette clé n'est jamais une valeur choisie avant authentification.
 
 Tout échec produit un unique `rejected`, puis ferme la connexion et détruit le
 challenge. Un client légitime rouvre une connexion et obtient une autorisation
