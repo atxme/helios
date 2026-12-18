@@ -757,7 +757,7 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | délai laissé au client pour lire le commit, côté gateway | 5 secondes, informatif |
 | durée absolue d'une connexion après Retry | 90 secondes, non renouvelable |
 | idle timeout QUIC | 50 secondes |
-| repos après rollback post-installation | 10 secondes par pair |
+| repos après un rollback survenu une fois l'installation tentée | 10 secondes par pair |
 | durée de vie maximale d'un PSK `ml_kem` | 24 heures |
 | plafond d'octets d'un PSK `ml_kem` | 100 Gio, constante non signée ([§12.3](#123-politique-de-renouvellement)) |
 | déclenchement du renouvellement | à 80 % de la durée de vie ou du plafond, le premier atteint (90 % de la durée avant le 2026-10-09) |
@@ -793,10 +793,11 @@ des événements suivants : fermeture, erreur, fin de transaction ou échéance
 absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
 progrès partiel ne repoussent cette échéance. Après authentification TLS, une
 seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment
-des adresses qu'il utilise. Un rollback survenu après la pose d'un candidat
-arme en outre dix secondes de repos pour ce pair : une identité de négociation
-volée mais privée de la clé WireGuard ne peut pas maintenir le slot en
-oscillation continue.
+des adresses qu'il utilise. Un rollback survenu une fois l'installation d'un
+candidat tentée arme en outre dix secondes de repos pour ce pair, que la pose
+ait abouti, échoué ou été annulée, l'état du plan de données pouvant alors être
+inconnu : une identité de négociation volée mais privée de la clé WireGuard ne
+peut pas maintenir le slot en oscillation continue.
 
 L'ALPN est versionné avec le format filaire. Une modification incompatible des
 octets signés, des messages ou de la dérivation incrémente la version
@@ -1710,8 +1711,9 @@ La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit 
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
 vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
-backend restaure aussi son état en cas d'échec de cette écriture. Après un rollback survenu après
-installation du candidat, le pair entre dans la période de repos de dix
+backend restaure aussi son état en cas d'échec de cette écriture. Après un
+rollback survenu une fois l'installation du candidat tentée, que la pose ait
+abouti, échoué ou été annulée, le pair entre dans la période de repos de dix
 secondes de §4.5 avant d'accepter une nouvelle pose.
 
 Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
