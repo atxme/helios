@@ -1728,15 +1728,20 @@ ne peut pas la rapporter. Elle est relevée ainsi des deux côtés.
   qu'aucun handshake n'était enregistré pour ce pair à cet instant : tout
   handshake non nul observé ensuite est postérieur à la pose et a utilisé le
   candidat.
-- Orion : la référence est lue sur le backend une fois le pair fixé **avec le
-  PSK candidat posé**, avant d'attendre le handshake de preuve. Un pair déjà
-  fixé avec l'ancien PSK (renouvellement) ne suffit pas : tant que le candidat
-  n'est pas posé, la référence est inconnue. Tant que le pair n'est pas fixé,
-  elle est inconnue aussi, et une référence inconnue fait échouer la preuve :
-  Orion ne prend jamais une valeur non nulle quelconque pour la preuve, car
-  elle pourrait venir d'un handshake antérieur sur une interface déjà montée
-  ou fait avec l'ancien PSK. « Aucun handshake », pair fixé avec le candidat
-  posé, admet le premier handshake non nul.
+- Orion : la référence est établie à la pose du candidat, jamais ailleurs. Quand
+  la pose (re)crée le pair avec le PSK candidat, le pair neuf n'a aucun
+  handshake : la référence est « aucun handshake » à cet instant, sans relevé
+  ultérieur. Sinon (pair mis à jour en place), elle est lue sur le backend
+  juste après la pose, pair fixé **avec le PSK candidat posé**, avant d'attendre
+  le handshake de preuve. Il en va de même pour le renouvellement de slot :
+  le renouvellement recrée le pair, la référence est « aucun handshake » à la
+  pose. Un pair déjà fixé avec l'ancien PSK ne suffit pas : tant que le
+  candidat n'est pas posé, la référence est inconnue. Tant que le pair n'est
+  pas fixé, elle est inconnue aussi, et une référence inconnue fait échouer la
+  preuve : Orion ne prend jamais une valeur non nulle quelconque pour la
+  preuve, car elle pourrait venir d'un handshake antérieur à la pose ou fait
+  avec l'ancien PSK. « Aucun handshake », pair fixé avec le candidat posé,
+  admet le premier handshake non nul.
 
 Un handshake apparu après la pose a nécessairement utilisé le candidat :
 WireGuard mélange le PSK configuré dans chaque nouveau handshake. La gateway
@@ -2543,8 +2548,9 @@ Orion installe le profil temporaire sans démonter l'adaptateur et interroge le
 backend toutes les 250 ms. La confirmation n'est autorisée que si la valeur brute
 du dernier handshake est strictement postérieure à la référence d'Orion. Cette
 référence suit la règle de l'état initial du
-[§11.2](#112-ordre-des-opérations-au-commit) : relevée une fois le pair fixé
-avec le candidat posé, une référence inconnue fait échouer la preuve.
+[§11.2](#112-ordre-des-opérations-au-commit) : établie à la pose du candidat
+(« aucun handshake » si la pose recrée le pair, sinon relevée juste après la
+pose), une référence inconnue fait échouer la preuve.
 
 Après réception de la confirmation, Helios interroge à son tour le backend. Il
 ne poursuit le commit que si la valeur brute du dernier handshake est
