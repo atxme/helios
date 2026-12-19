@@ -898,6 +898,8 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
                 handshake_at_pose,
                 posed_at: std::time::Instant::now(),
                 posed_wall: std::time::SystemTime::now(),
+                client_certificate: fixture.client_certificate.clone(),
+                certificate_sha256: CERTIFICATE_FINGERPRINT.into(),
             },
         )
         .await;
@@ -1625,4 +1627,80 @@ async fn the_sweep_settles_the_retirement_of_a_readmitted_peer() {
     assert!(matches!(slot.state, SlotState::Empty));
     drop(state);
     assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
+}
+
+/// D-12: the client's certificate expires while its transaction is preparing.
+/// The commit re-reads the client's trust at the instant it is made, refuses
+/// it, and the slot comes back to the previous PSK.
+#[tokio::test]
+async fn a_client_certificate_that_expires_while_preparing_does_not_commit() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture_expiring_after(test_now() + 1);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([40; 16], &fixture),
+        )
+        .await
+        .expect("the certificate is valid when the request is made");
+    plane.handshake_happens().await;
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+
+    let refusal = handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [40; 16], &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await;
+
+    assert!(
+        matches!(refusal, Err(PublicError::Rejected)),
+        "an expired client certificate must not commit"
+    );
+    assert!(
+        matches!(
+            handler.transactions.lock().await.slot(CLIENT_KEY).state,
+            SlotState::Preparing { .. }
+        ),
+        "a refused commit leaves the candidate for its caller to roll back"
+    );
+    // The connection guard rolls back on a refused confirmation, with the
+    // generation prepare reserved.
+    handler
+        .rollback(
+            [40; 16],
+            TEST_CHALLENGE,
+            Some(prepared.reserved_generation),
+            CLIENT_KEY,
+        )
+        .await;
+    assert_eq!(
+        plane.writes().await.last(),
+        Some(&Some(previous_psk)),
+        "the rollback restores the previous PSK"
+    );
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Empty
+    ));
+}
+
+/// D-12, the other side: a client whose certificate is still valid at the
+/// commit commits as before.
+#[tokio::test]
+async fn a_client_still_valid_at_the_commit_commits() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture_expiring_after(test_now() + 3600);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+
+    commit(&handler, &plane, &fixture, [41; 16], PUBLIC_SOURCE).await;
+
+    let mut state = handler.transactions.lock().await;
+    assert!(matches!(
+        state.slot(CLIENT_KEY).state,
+        SlotState::Committed(_)
+    ));
 }

@@ -35,6 +35,11 @@ pub(super) struct Transaction {
     /// confirmation delay (AUD-08 D-14).
     pub(super) posed_at: std::time::Instant,
     pub(super) posed_wall: std::time::SystemTime,
+    /// The client's certificate as the request presented it, and the TLS
+    /// fingerprint it was presented under. The commit re-reads the client's
+    /// trust from these, at the instant it is made (spec §11.2, step 4).
+    pub(super) client_certificate: PqCertificate,
+    pub(super) certificate_sha256: String,
 }
 
 /// What the gateway currently holds in a peer's WireGuard PSK slot.

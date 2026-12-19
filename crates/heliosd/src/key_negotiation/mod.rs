@@ -9,9 +9,10 @@ use std::{
 use aether::{
     key_negotiation::{
         authenticate_commit, authenticate_response, generate_ml_dsa_87_keypair,
-        AuthenticatedKeyNegotiationCommit, AuthenticatedKeyNegotiationConfirmation,
-        AuthenticatedKeyNegotiationRequest, AuthenticatedPskRelease, PqCertificate,
-        PqCertificateRole, ProtectionMode, KEY_NEGOTIATION_VERSION, SERVER_CHALLENGE_LEN,
+        verify_client_certificate_trust, AuthenticatedKeyNegotiationCommit,
+        AuthenticatedKeyNegotiationConfirmation, AuthenticatedKeyNegotiationRequest,
+        AuthenticatedPskRelease, PqCertificate, PqCertificateRole, ProtectionMode,
+        KEY_NEGOTIATION_VERSION, SERVER_CHALLENGE_LEN,
     },
     InstallPskRequest, NetworkConfig, SecretString,
 };

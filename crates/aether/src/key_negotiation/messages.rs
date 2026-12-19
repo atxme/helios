@@ -271,36 +271,13 @@ impl AuthenticatedKeyNegotiationRequest {
         // Freshness first: it costs a subtraction, while everything below is
         // an ML-DSA verification. A stale request must not buy that work.
         self.request.assert_fresh(now_unix)?;
-        let presented = self.certificate.fingerprint()?;
-        if !acceptable_certificate_fingerprints
-            .iter()
-            .any(|acceptable| *acceptable == presented)
-        {
-            return Err(KeyNegotiationError::PqCertificateFingerprintMismatch);
-        }
-        let mut refusal = KeyNegotiationError::InvalidPqCertificate;
-        let accepted = issuer_public_keys.iter().any(|issuer| {
-            match self.certificate.verify(
-                issuer,
-                PqCertificateRole::Client,
-                None,
-                &self.request.client_wg_public_key,
-                now_unix,
-            ) {
-                Ok(()) => true,
-                Err(error) => {
-                    // The last refusal is kept rather than the first: a
-                    // signature that failed under the real issuer is a more
-                    // useful diagnosis than a malformed-key complaint from an
-                    // anchor this leaf was never meant to chain to.
-                    refusal = error;
-                    false
-                }
-            }
-        });
-        if !accepted {
-            return Err(refusal);
-        }
+        verify_client_certificate_trust(
+            &self.certificate,
+            &self.request.client_wg_public_key,
+            issuer_public_keys,
+            acceptable_certificate_fingerprints,
+            now_unix,
+        )?;
         verify_protocol_signature(
             &self.certificate.ml_dsa_87_public_key,
             PQ_REQUEST_DOMAIN,
@@ -568,6 +545,54 @@ impl KeyNegotiationRequest {
             });
         }
         Ok(())
+    }
+}
+
+/// The trust a client certificate must hold at `now_unix`: its fingerprint is
+/// one the gateway accepts for the peer, and it chains to one of the issuers
+/// the gateway admits for client leaves, for `client_wg_public_key`.
+///
+/// Shared by the request and by the commit, which re-reads the client's trust
+/// at the instant it commits (spec §11.2, step 4): both must apply the same
+/// rule. Empty sets refuse everything.
+pub fn verify_client_certificate_trust(
+    certificate: &PqCertificate,
+    client_wg_public_key: &str,
+    issuer_public_keys: &[&[u8]],
+    acceptable_certificate_fingerprints: &[&str],
+    now_unix: u64,
+) -> Result<(), KeyNegotiationError> {
+    let presented = certificate.fingerprint()?;
+    if !acceptable_certificate_fingerprints
+        .iter()
+        .any(|acceptable| *acceptable == presented)
+    {
+        return Err(KeyNegotiationError::PqCertificateFingerprintMismatch);
+    }
+    let mut refusal = KeyNegotiationError::InvalidPqCertificate;
+    let accepted = issuer_public_keys.iter().any(|issuer| {
+        match certificate.verify(
+            issuer,
+            PqCertificateRole::Client,
+            None,
+            client_wg_public_key,
+            now_unix,
+        ) {
+            Ok(()) => true,
+            Err(error) => {
+                // The last refusal is kept rather than the first: a
+                // signature that failed under the real issuer is a more
+                // useful diagnosis than a malformed-key complaint from an
+                // anchor this leaf was never meant to chain to.
+                refusal = error;
+                false
+            }
+        }
+    });
+    if accepted {
+        Ok(())
+    } else {
+        Err(refusal)
     }
 }
 
