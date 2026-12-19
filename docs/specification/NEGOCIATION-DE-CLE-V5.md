@@ -1715,27 +1715,27 @@ client ne connaît pas le candidat avant la réponse. Si cette lecture échoue, 
 pose est défaite. Le commit exige une valeur brute strictement supérieure à
 cette référence. Une correction d'horloge peut provoquer un faux négatif et donc
 un rollback sûr ; elle ne peut pas fabriquer une preuve. Côté Orion, la même
-comparaison porte sur la référence qu'Orion relève lui-même, selon la règle de
+comparaison porte sur la référence qu'Orion établit lui-même, selon la règle de
 l'état initial ci-dessous.
 
 **Règle de l'état initial.** La référence prend l'une de deux valeurs qui ne se
 confondent jamais : « aucun handshake », quand le backend rapporte pour ce pair
 qu'aucun handshake non nul n'est enregistré, et « inconnue », quand le backend
-ne peut pas la rapporter. Elle est relevée ainsi des deux côtés.
+ne peut pas la rapporter. Elle est fixée ainsi des deux côtés.
 
 - Gateway : la référence est lue en direct sur le backend, après
   l'acquittement de la pose et avant de répondre. « Aucun handshake » signifie
   qu'aucun handshake n'était enregistré pour ce pair à cet instant : tout
   handshake non nul observé ensuite est postérieur à la pose et a utilisé le
   candidat.
-- Orion : la référence est établie à la pose du candidat, jamais ailleurs. Quand
+- Orion : la référence est établie à la pose du candidat, et pas plus tard. Quand
   la pose (re)crée le pair avec le PSK candidat, le pair neuf n'a aucun
   handshake : la référence est « aucun handshake » à cet instant, sans relevé
   ultérieur. Sinon (pair mis à jour en place), elle est lue sur le backend
   juste après la pose, pair fixé **avec le PSK candidat posé**, avant d'attendre
-  le handshake de preuve. Il en va de même pour le renouvellement de slot :
-  le renouvellement recrée le pair, la référence est « aucun handshake » à la
-  pose. Un pair déjà fixé avec l'ancien PSK ne suffit pas : tant que le
+  le handshake de preuve. Le renouvellement de slot suit le cas du pair
+  recréé : il recrée le pair, la référence est « aucun handshake » à la pose.
+  Un pair déjà fixé avec l'ancien PSK ne suffit pas : tant que le
   candidat n'est pas posé, la référence est inconnue. Tant que le pair n'est
   pas fixé, elle est inconnue aussi, et une référence inconnue fait échouer la
   preuve : Orion ne prend jamais une valeur non nulle quelconque pour la
