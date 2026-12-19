@@ -476,3 +476,42 @@ async fn a_re_registered_peer_commits_on_its_own_handshake() {
 
     assert!(proof.is_ok(), "{proof:?}");
 }
+
+/// D-56 (renewal): the reference re-registration records is `Never`, exactly,
+/// whatever handshake the peer had before it.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_re_registration_records_a_never_reference() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let sink: EventSink = Arc::new(|_| {});
+
+    backend
+        .rekey_peer(&profile(), &sink)
+        .await
+        .expect("the fixture re-registers");
+
+    assert_eq!(backend.take_pose_reference(), HandshakeReading::Never);
+}
+
+/// D-56 (renewal): with the reference `Never`, a handshake older than the
+/// one the peer held before the re-registration still proves the renewed PSK.
+/// Against `At(previous)` it would not, so this tells the two apart.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_re_registered_peer_proves_with_a_handshake_older_than_the_previous_one() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let older = previous - Duration::from_secs(10);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *backend.candidate_handshake.lock().unwrap() = Some(older);
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+
+    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}

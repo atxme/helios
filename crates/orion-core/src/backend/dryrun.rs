@@ -310,7 +310,9 @@ impl VpnBackend for DryRunBackend {
             anyhow::bail!("[dry-run] handshake impossible (UDP 51820 bloqué ?)");
         }
 
-        // The simulated pose creates a fresh peer, which has no handshake yet.
+        // The simulated pose creates a fresh peer, as the real one does: any
+        // earlier handshake is gone, so the reference is `Never`.
+        *self.handshake_slot() = None;
         self.record_pose_reference(HandshakeReading::Never);
         self.handshake_now();
         sink(ClientEvent::state(TunnelState::Up));
