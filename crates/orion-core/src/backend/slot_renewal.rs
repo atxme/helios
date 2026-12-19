@@ -180,12 +180,6 @@ pub(super) async fn renew_slot(
     let timeout = pending.confirmation_timeout();
     let transaction_id = pending.transaction_id();
     let presented = pending.presented_client_pq_fingerprint();
-    // Read before the peer is re-registered: the gateway already holds the
-    // renewed PSK, so a strictly later handshake was made with it.
-    let reference = backend
-        .handshake_reference()
-        .await
-        .context("reading the WireGuard handshake before the renewal")?;
     let restore = RestorePrevious {
         backend: Arc::clone(backend),
         previous: Some(current.data_plane.duplicate()),
@@ -193,17 +187,7 @@ pub(super) async fn renew_slot(
         owner,
         progress: None,
     };
-    backend
-        .rekey_peer(&renewed, sink)
-        .await
-        .context("re-registering the peer with the renewed PSK")?;
-    let pose = Pose::now();
-    if !wait_for_new_handshake(backend, reference, timeout).await {
-        anyhow::bail!(
-            "no WireGuard handshake with the renewed PSK within {} s",
-            timeout.as_secs()
-        );
-    }
+    let pose = rekey_and_await_proof(backend, &renewed, sink, timeout).await?;
     restore.disarm();
     let confirmed = pending.confirm().await.context("confirming the renewal");
     let receipt = InstalledNegotiation::posed(
@@ -218,6 +202,33 @@ pub(super) async fn renew_slot(
         Ok(()) => Renewed::Committed(receipt),
         Err(error) => Renewed::Unconfirmed { receipt, error },
     })
+}
+
+/// Re-registers the peer with the renewed PSK, then waits for a handshake that
+/// proves it. Returns the instant of the pose.
+///
+/// The reference is the one `rekey_peer` recorded: re-registering the peer
+/// drops its session, so no handshake made with the previous PSK can stand as
+/// proof (spec §12.3, §11.2).
+pub(super) async fn rekey_and_await_proof(
+    backend: &Arc<dyn VpnBackend>,
+    renewed: &ClientProfile,
+    sink: &EventSink,
+    timeout: Duration,
+) -> anyhow::Result<Pose> {
+    backend
+        .rekey_peer(renewed, sink)
+        .await
+        .context("re-registering the peer with the renewed PSK")?;
+    let reference = backend.take_pose_reference();
+    let pose = Pose::now();
+    if !wait_for_new_handshake(backend, reference, timeout).await {
+        anyhow::bail!(
+            "no WireGuard handshake with the renewed PSK within {} s",
+            timeout.as_secs()
+        );
+    }
+    Ok(pose)
 }
 
 /// How a renewal that reached the data plane ended.

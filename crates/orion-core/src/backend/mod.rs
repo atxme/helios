@@ -144,18 +144,17 @@ pub trait VpnBackend: Send + Sync {
     /// not the same answer.
     async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>>;
 
-    /// The reference a proof of a new handshake is measured against (spec
-    /// §11.2, §13). Unlike [`VpnBackend::last_handshake`], it tells an unknown
-    /// peer apart from a peer with no handshake yet: an unknown reference
-    /// proves nothing, since an earlier handshake may be hidden behind it.
+    /// The reference a proof of a new handshake is measured against, as the
+    /// pose established it (spec §11.2, §13 étape 8).
     ///
-    /// The default is for a data plane that always knows its peer, so `None`
-    /// there can only mean that no handshake was made.
-    async fn handshake_reference(&self) -> anyhow::Result<HandshakeReading> {
-        Ok(match self.last_handshake().await? {
-            Some(at) => HandshakeReading::At(at),
-            None => HandshakeReading::Never,
-        })
+    /// `up` and `rekey_peer` record it while they (re)create the peer with the
+    /// candidate PSK; the caller takes it once, right after the pose, and then
+    /// waits on live reads. A backend that updates the peer in place records a
+    /// live reading inside the pose call instead. No pose recorded means
+    /// `Unknown`, which fails the proof: an earlier handshake may be hidden
+    /// behind it. The default is therefore fail-closed.
+    fn take_pose_reference(&self) -> HandshakeReading {
+        HandshakeReading::Unknown
     }
 
     /// Is the adapter currently mounted? Used to check the invariant.
