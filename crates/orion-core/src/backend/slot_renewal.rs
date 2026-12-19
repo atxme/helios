@@ -183,7 +183,7 @@ pub(super) async fn renew_slot(
     // Read before the peer is re-registered: the gateway already holds the
     // renewed PSK, so a strictly later handshake was made with it.
     let reference = backend
-        .last_handshake()
+        .handshake_reference()
         .await
         .context("reading the WireGuard handshake before the renewal")?;
     let restore = RestorePrevious {

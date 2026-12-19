@@ -62,6 +62,18 @@ pub const HANDSHAKE_STALE_AFTER: Duration = Duration::from_secs(150);
 /// The Tauri shell provides an implementation that relays to the frontend.
 pub type EventSink = Arc<dyn Fn(ClientEvent) + Send + Sync>;
 
+/// What the data plane says about the handshake a proof is measured against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandshakeReading {
+    /// The data plane does not know the peer yet (its key is not pinned), so
+    /// it cannot say whether a handshake it may hold predates the pose.
+    Unknown,
+    /// The peer is known and has completed no handshake.
+    Never,
+    /// The last handshake, as the data plane reports it.
+    At(std::time::SystemTime),
+}
+
 /// A WireGuard stack capable of mounting/unmounting a tunnel to a gateway.
 #[async_trait]
 pub trait VpnBackend: Send + Sync {
@@ -131,6 +143,20 @@ pub trait VpnBackend: Send + Sync {
     /// handshake; `Err` means the data plane could not be read, which is
     /// not the same answer.
     async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>>;
+
+    /// The reference a proof of a new handshake is measured against (spec
+    /// §11.2, §13). Unlike [`VpnBackend::last_handshake`], it tells an unknown
+    /// peer apart from a peer with no handshake yet: an unknown reference
+    /// proves nothing, since an earlier handshake may be hidden behind it.
+    ///
+    /// The default is for a data plane that always knows its peer, so `None`
+    /// there can only mean that no handshake was made.
+    async fn handshake_reference(&self) -> anyhow::Result<HandshakeReading> {
+        Ok(match self.last_handshake().await? {
+            Some(at) => HandshakeReading::At(at),
+            None => HandshakeReading::Never,
+        })
+    }
 
     /// Is the adapter currently mounted? Used to check the invariant.
     fn adapter_is_up(&self) -> bool;

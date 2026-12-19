@@ -195,3 +195,187 @@ fn a_certificate_refusal_is_retried_only_inside_the_rotation_window() {
         "connection timed out"
     )));
 }
+
+/// A data plane whose WireGuard peer is known to the process only once `up`
+/// has pinned its key, as the real backend does. The interface may already
+/// carry a handshake from an earlier run (`prior`). A candidate handshake,
+/// when there is one, completes only after the caller's first read following
+/// `up`: the gateway holds the PSK before the client's handshake can use it.
+#[derive(Default)]
+struct PinnedPeerBackend {
+    pinned: std::sync::atomic::AtomicBool,
+    /// `true` = `up` leaves the peer unpinned (a data plane that refuses it).
+    refuse_pin: std::sync::atomic::AtomicBool,
+    reads_after_up: std::sync::atomic::AtomicUsize,
+    handshake: StdMutex<Option<std::time::SystemTime>>,
+    candidate_handshake: StdMutex<Option<std::time::SystemTime>>,
+}
+
+impl PinnedPeerBackend {
+    fn with_prior_handshake(prior: std::time::SystemTime) -> Self {
+        Self {
+            handshake: StdMutex::new(Some(prior)),
+            ..Self::default()
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl VpnBackend for PinnedPeerBackend {
+    async fn up(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
+        if !self.refuse_pin.load(std::sync::atomic::Ordering::SeqCst) {
+            self.pinned.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        self.reads_after_up
+            .store(0, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    async fn down(&self, _sink: &EventSink) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn rekey_peer(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn transfer_bytes(&self) -> Option<u64> {
+        None
+    }
+
+    async fn last_handshake_age(&self) -> Option<Duration> {
+        None
+    }
+
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        Ok(match self.handshake_reference().await? {
+            HandshakeReading::At(at) => Some(at),
+            HandshakeReading::Unknown | HandshakeReading::Never => None,
+        })
+    }
+
+    async fn handshake_reference(&self) -> anyhow::Result<HandshakeReading> {
+        if !self.pinned.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(HandshakeReading::Unknown);
+        }
+        let reads = self
+            .reads_after_up
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if reads >= 1 {
+            if let Some(candidate) = self.candidate_handshake.lock().unwrap().take() {
+                *self.handshake.lock().unwrap() = Some(candidate);
+            }
+        }
+        Ok(match *self.handshake.lock().unwrap() {
+            Some(at) => HandshakeReading::At(at),
+            None => HandshakeReading::Never,
+        })
+    }
+
+    fn adapter_is_up(&self) -> bool {
+        true
+    }
+
+    fn kind(&self) -> &'static str {
+        "pinned-peer"
+    }
+}
+
+/// D-56: an already-up interface carries a handshake from before this
+/// process. Nothing pinned its peer when the reference was read, so that
+/// handshake must not stand as proof of the pose.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_prior_handshake_on_an_up_interface_does_not_prove_the_pose() {
+    let prior = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend: Arc<dyn VpnBackend> = Arc::new(PinnedPeerBackend::with_prior_handshake(prior));
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(
+        proof.is_err(),
+        "the handshake from before the pose proved the candidate"
+    );
+}
+
+/// D-56 (c): a first connection has no handshake before the pose, and the
+/// candidate's own handshake, once it completes, proves the pose.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_first_connection_commits_on_the_candidate_handshake() {
+    let backend = PinnedPeerBackend::default();
+    *backend.candidate_handshake.lock().unwrap() = Some(std::time::SystemTime::now());
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}
+
+/// D-56 (d): a renewal, the peer already pinned with the previous PSK, proves
+/// the candidate with a handshake strictly later than the one it had.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_renewal_commits_on_a_handshake_later_than_the_previous_one() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *backend.candidate_handshake.lock().unwrap() = Some(std::time::SystemTime::now());
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::renewal();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}
+
+/// D-56 (b): when `up` leaves the peer unpinned, the reference after the pose
+/// is unknown, and a handshake the data plane then reports must not prove
+/// the pose: it cannot be told from an earlier one.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn an_unknown_reference_fails_the_proof() {
+    let backend = PinnedPeerBackend {
+        refuse_pin: std::sync::atomic::AtomicBool::new(true),
+        ..PinnedPeerBackend::default()
+    };
+    *backend.candidate_handshake.lock().unwrap() = Some(std::time::SystemTime::now());
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(proof.is_err(), "an unknown reference proved the pose");
+}
