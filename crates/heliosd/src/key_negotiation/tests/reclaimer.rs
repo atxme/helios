@@ -339,3 +339,105 @@ async fn a_rollback_restoring_a_fresh_psk_keeps_it() {
         "a restored PSK inside its lifetime stays committed"
     );
 }
+
+/// AUD-08 D-16 (review I1): a rollback's reclamation check applies only to the
+/// state the rollback restored. If the slot has moved on since, the reading
+/// belongs to a state that no longer exists, and nothing may change: neither
+/// the newer PSK nor its byte baseline.
+#[tokio::test]
+async fn a_reclamation_check_for_a_superseded_restore_changes_nothing() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    plane.report_transfer(40 * GIB).await;
+    commit(&handler, &plane, &fixture, [74; 16], PUBLIC_SOURCE).await;
+
+    // The reading is lower than the baseline of the newer PSK: a counter that
+    // "went backwards" as far as a stale check can tell. Applied to the newer
+    // PSK it would move the baseline back.
+    let superseded = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation
+        - 1;
+    plane.report_transfer(0).await;
+    let writes_before = plane.writes().await.len();
+
+    handler.reclaim_restored(CLIENT_KEY, superseded).await;
+
+    assert_eq!(
+        plane.writes().await.len(),
+        writes_before,
+        "nothing is written"
+    );
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    let SlotState::Committed(installed) = &slot.state else {
+        panic!("the newer committed PSK must survive a superseded check");
+    };
+    assert_eq!(
+        installed.bytes_baseline,
+        Some(40 * GIB),
+        "the baseline of the newer PSK must not move back"
+    );
+}
+
+/// AUD-08 D-16 (review M3): a restored PSK whose peer has been silent for
+/// longer than the reclamation threshold is reclaimed at once, by the
+/// rollback, as the reclaimer would do at its next poll.
+#[tokio::test]
+async fn a_rollback_restoring_a_silent_peers_psk_reclaims_it_at_once() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [75; 16], PUBLIC_SOURCE).await;
+
+    // The peer last handshook ten minutes ago, and the committed PSK is
+    // older than that: silence, not expiry, is what is due.
+    let silent_for = Duration::from_secs(600);
+    plane
+        .report_last_handshake(SystemTime::now() - silent_for)
+        .await;
+
+    let transaction_id = [76; 16];
+    let generation = {
+        let mut state = handler.transactions.lock().await;
+        state.peers.insert(CLIENT_KEY.into());
+        let slot = state.slot(CLIENT_KEY);
+        let SlotState::Committed(mut installed) =
+            std::mem::replace(&mut slot.state, SlotState::Empty)
+        else {
+            panic!("the commit left a committed slot");
+        };
+        installed.installed_at -= silent_for;
+        installed.installed_wall -= silent_for;
+        slot.generation += 1;
+        slot.state = SlotState::Preparing {
+            transaction_id,
+            server_challenge: TEST_CHALLENGE,
+            previous: Box::new(SlotState::Committed(installed)),
+            address: "100.64.1.2/32".into(),
+            previous_psk: Some(SecretString::new(&previous_psk)),
+            install_attempted: false,
+        };
+        slot.generation
+    };
+
+    handler
+        .abandon(transaction_id, TEST_CHALLENGE, Some(generation), CLIENT_KEY)
+        .await;
+
+    let writes = plane.writes().await;
+    assert_eq!(
+        writes.last(),
+        Some(&None),
+        "the silent peer's PSK is cleared"
+    );
+    let mut state = handler.transactions.lock().await;
+    assert!(
+        matches!(state.slot(CLIENT_KEY).state, SlotState::Empty),
+        "silence is reclaimed by the rollback, without waiting for a poll"
+    );
+}

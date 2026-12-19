@@ -431,6 +431,12 @@ impl TestDataPlane {
         *self.transfer.lock().await = Some(bytes);
     }
 
+    /// Reports the peer's last handshake as `at`, for a test that needs a peer
+    /// silent since then.
+    pub(super) async fn report_last_handshake(&self, at: std::time::SystemTime) {
+        *self.handshake.lock().await = Some(at);
+    }
+
     pub(super) async fn fail_observations(&self) {
         *self.observation_failing.lock().await = true;
     }
