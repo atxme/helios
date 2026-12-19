@@ -86,7 +86,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{CaptureCheck, ClientEvent, DnsCheck};
 
-use super::{EventSink, VpnBackend};
+use super::{EventSink, HandshakeReading, VpnBackend};
 
 /// `defguard` implementation chosen for the current platform (see table
 /// at the top of the module).
@@ -1245,8 +1245,17 @@ impl VpnBackend for WireGuardBackend {
     }
 
     async fn last_handshake(&self) -> anyhow::Result<Option<SystemTime>> {
+        Ok(match self.handshake_reference().await? {
+            HandshakeReading::At(at) => Some(at),
+            HandshakeReading::Unknown | HandshakeReading::Never => None,
+        })
+    }
+
+    async fn handshake_reference(&self) -> anyhow::Result<HandshakeReading> {
+        // Until `up` has pinned the peer's key, this process cannot tell which
+        // handshake the interface holds: it may predate the pose.
         let Some(peer_key) = self.peer_key().clone() else {
-            return Ok(None);
+            return Ok(HandshakeReading::Unknown);
         };
         let host = self
             .api()?
@@ -1254,11 +1263,17 @@ impl VpnBackend for WireGuardBackend {
             .map_err(|error| anyhow::anyhow!("reading the WireGuard interface: {error}"))?;
         // A peer absent from the interface has no handshake; WireGuard
         // reports the epoch as long as none has happened.
-        Ok(host
-            .peers
-            .get(&peer_key)
-            .and_then(|peer| peer.last_handshake)
-            .filter(|last| *last != UNIX_EPOCH))
+        Ok(
+            match host
+                .peers
+                .get(&peer_key)
+                .and_then(|peer| peer.last_handshake)
+                .filter(|last| *last != UNIX_EPOCH)
+            {
+                Some(at) => HandshakeReading::At(at),
+                None => HandshakeReading::Never,
+            },
+        )
     }
 
     fn adapter_is_up(&self) -> bool {

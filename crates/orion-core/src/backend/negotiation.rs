@@ -573,33 +573,14 @@ async fn commit_negotiated_slot(
     confirmation_timeout: Duration,
     progress: &NegotiationProgress,
 ) -> anyhow::Result<([u8; 16], Pose, String)> {
-    // The reference is read just before the pose. The gateway posed the
-    // candidate before answering, so from here no handshake can complete with
-    // the previous PSK: a strictly later value was made with the candidate.
-    let reference = backend
-        .last_handshake()
-        .await
-        .context("reading the WireGuard handshake before posing the negotiated PSK")?;
-    // Raised before the call: a failing `up` may have applied it in part.
-    progress.candidate_going_up();
-    backend
-        .up(negotiated_profile, sink)
-        .await
-        .context("installing the negotiated PSK on the data plane")?;
-    let pose = Pose::now();
-    if !wait_for_new_handshake(backend, reference, confirmation_timeout).await {
-        anyhow::bail!(
-            "no WireGuard handshake succeeded with the negotiated PSK within {} s: the gateway \
-             either did not receive the client's handshakes, or answered with a PSK that does \
-             not match — check UDP {} reaches the gateway",
-            confirmation_timeout.as_secs(),
-            negotiated_profile
-                .endpoint
-                .rsplit_once(':')
-                .map(|(_, port)| port)
-                .unwrap_or("51820")
-        );
-    }
+    let pose = pose_and_await_proof(
+        backend,
+        negotiated_profile,
+        sink,
+        progress,
+        confirmation_timeout,
+    )
+    .await?;
     sink(ClientEvent::log(
         "info",
         format!(
@@ -619,6 +600,47 @@ async fn commit_negotiated_slot(
     });
     negotiated.confirm().await.context(ConfirmationSent)?;
     Ok((transaction_id, pose, presented_client_pq))
+}
+
+/// Poses the negotiated PSK on the data plane, then waits for a handshake
+/// that proves it. Returns the instant of the pose.
+pub(super) async fn pose_and_await_proof(
+    backend: &Arc<dyn VpnBackend>,
+    negotiated_profile: &ClientProfile,
+    sink: &EventSink,
+    progress: &NegotiationProgress,
+    confirmation_timeout: Duration,
+) -> anyhow::Result<Pose> {
+    // Raised before the call: a failing `up` may have applied it in part.
+    progress.candidate_going_up();
+    backend
+        .up(negotiated_profile, sink)
+        .await
+        .context("installing the negotiated PSK on the data plane")?;
+    // The reference is read once `up` has pinned the peer with the candidate
+    // posed, never before: a peer pinned with the previous PSK (a renewal), or
+    // an interface already up with an earlier handshake, would otherwise give
+    // a reference that proves nothing. Until the candidate is posed the
+    // reference is unknown, and an unknown one fails the proof (spec §11.2).
+    let reference = backend
+        .handshake_reference()
+        .await
+        .context("reading the WireGuard handshake after posing the negotiated PSK")?;
+    let pose = Pose::now();
+    if !wait_for_new_handshake(backend, reference, confirmation_timeout).await {
+        anyhow::bail!(
+            "no WireGuard handshake succeeded with the negotiated PSK within {} s: the gateway \
+             either did not receive the client's handshakes, or answered with a PSK that does \
+             not match — check UDP {} reaches the gateway",
+            confirmation_timeout.as_secs(),
+            negotiated_profile
+                .endpoint
+                .rsplit_once(':')
+                .map(|(_, port)| port)
+                .unwrap_or("51820")
+        );
+    }
+    Ok(pose)
 }
 
 /// Marks a failure that happened once the confirmation was on its way.
@@ -653,15 +675,26 @@ pub(super) fn gateway_slot_after(error: &anyhow::Error) -> &'static str {
 /// the age is read on the wall clock and the wait on a monotonic one, so a
 /// clock step back made an earlier handshake look like the awaited one
 /// (AUD-08 D-33). A read that fails proves nothing and the wait goes on.
+///
+/// An unknown reference proves nothing at all (D-56): the handshake that
+/// would be awaited cannot be told from one that predates the pose.
 pub(super) async fn wait_for_new_handshake(
     backend: &Arc<dyn VpnBackend>,
-    reference: Option<std::time::SystemTime>,
+    reference: HandshakeReading,
     confirmation_timeout: Duration,
 ) -> bool {
+    if reference == HandshakeReading::Unknown {
+        return false;
+    }
     let deadline = deadline::after(tokio::time::Instant::now(), confirmation_timeout);
     while tokio::time::Instant::now() < deadline {
-        if let Ok(Some(observed)) = backend.last_handshake().await {
-            if reference.is_none_or(|reference| observed > reference) {
+        if let Ok(HandshakeReading::At(observed)) = backend.handshake_reference().await {
+            let proven = match reference {
+                HandshakeReading::Never => true,
+                HandshakeReading::At(previous) => observed > previous,
+                HandshakeReading::Unknown => false,
+            };
+            if proven {
                 return true;
             }
         }
