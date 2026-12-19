@@ -617,15 +617,12 @@ pub(super) async fn pose_and_await_proof(
         .up(negotiated_profile, sink)
         .await
         .context("installing the negotiated PSK on the data plane")?;
-    // The reference is read once `up` has pinned the peer with the candidate
-    // posed, never before: a peer pinned with the previous PSK (a renewal), or
-    // an interface already up with an earlier handshake, would otherwise give
-    // a reference that proves nothing. Until the candidate is posed the
-    // reference is unknown, and an unknown one fails the proof (spec §11.2).
-    let reference = backend
-        .handshake_reference()
-        .await
-        .context("reading the WireGuard handshake after posing the negotiated PSK")?;
+    // The reference was recorded by the pose itself: `up` (re)creates the peer
+    // with the candidate, or reads it in place, before any routing or DNS
+    // work. No read happens here, so no handshake of an earlier PSK can stand
+    // in for it, and a pose that recorded nothing gives `Unknown`, which fails
+    // the proof (spec §11.2, §13 étape 8).
+    let reference = backend.take_pose_reference();
     let pose = Pose::now();
     if !wait_for_new_handshake(backend, reference, confirmation_timeout).await {
         anyhow::bail!(
@@ -688,7 +685,7 @@ pub(super) async fn wait_for_new_handshake(
     }
     let deadline = deadline::after(tokio::time::Instant::now(), confirmation_timeout);
     while tokio::time::Instant::now() < deadline {
-        if let Ok(HandshakeReading::At(observed)) = backend.handshake_reference().await {
+        if let Ok(Some(observed)) = backend.last_handshake().await {
             let proven = match reference {
                 HandshakeReading::Never => true,
                 HandshakeReading::At(previous) => observed > previous,

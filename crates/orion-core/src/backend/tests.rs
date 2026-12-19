@@ -1597,7 +1597,7 @@ async fn only_a_handshake_later_than_the_reference_confirms_negotiation() {
     let backend_trait: Arc<dyn VpnBackend> = backend.clone();
 
     backend.set_handshake_age(Some(Duration::from_secs(10)));
-    let reference = backend_trait.handshake_reference().await.unwrap();
+    let reference = live_reference(&backend_trait).await;
     assert!(
         !wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await,
         "the handshake the reference already holds proves nothing"
@@ -1617,6 +1617,14 @@ async fn only_a_handshake_later_than_the_reference_confirms_negotiation() {
     );
 }
 
+/// The reference a live reading gives, for tests of the proof's wait.
+async fn live_reference(backend: &Arc<dyn VpnBackend>) -> HandshakeReading {
+    match backend.last_handshake().await.unwrap() {
+        Some(at) => HandshakeReading::At(at),
+        None => HandshakeReading::Never,
+    }
+}
+
 /// AUD-08 D-33: the proof compared the handshake age, read on the wall
 /// clock, with the time elapsed since the negotiation, read on a monotonic
 /// one. A handshake completed just before the pose then passed for the
@@ -1626,7 +1634,7 @@ async fn a_recent_handshake_from_before_the_pose_does_not_confirm() {
     let backend = Arc::new(DryRunBackend::default());
     let backend_trait: Arc<dyn VpnBackend> = backend.clone();
     backend.set_handshake_age(Some(Duration::ZERO));
-    let reference = backend_trait.handshake_reference().await.unwrap();
+    let reference = live_reference(&backend_trait).await;
 
     assert!(!wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
 }
