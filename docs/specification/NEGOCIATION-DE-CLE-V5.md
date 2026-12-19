@@ -1706,9 +1706,8 @@ ne peut pas la rapporter. Elle est relevée ainsi des deux côtés.
   elle est inconnue aussi, et une référence inconnue fait échouer la preuve :
   Orion ne prend jamais une valeur non nulle quelconque pour la preuve, car
   elle pourrait venir d'un handshake antérieur sur une interface déjà montée
-  ou fait avec l'ancien PSK. « Aucun
-  handshake », pair fixé et aucune valeur enregistrée, admet le premier
-  handshake non nul.
+  ou fait avec l'ancien PSK. « Aucun handshake », pair fixé avec le candidat
+  posé, admet le premier handshake non nul.
 
 Un handshake apparu après la pose a nécessairement utilisé le candidat :
 WireGuard mélange le PSK configuré dans chaque nouveau handshake. La gateway
