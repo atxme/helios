@@ -136,6 +136,7 @@ pub async fn start(
         gateway_pq_private_key: identity.pq_private_key,
         dry_run,
         static_psks: RwLock::new(static_psks),
+        retired: std::sync::Mutex::default(),
         transactions: Arc::new(Mutex::new(TransactionState::default())),
         slot_projection: std::sync::Mutex::new(Vec::new()),
         rotations: RotationLog::default(),
@@ -201,32 +202,12 @@ pub(super) fn spawn_psk_reclaimer(
             handler.revoke_unadmitted().await;
             let observed = peer_runtime.read().await.clone();
             for (public_key, generation, reason) in handler.reclaimable(&observed).await {
-                tracing::warn!(
-                    peer = %public_key,
-                    %reason,
-                    "reclaiming a negotiated PSK"
-                );
                 // The snapshot this decision came from is up to ten seconds
                 // old, so a negotiation may have committed in between.
                 // `reclaimable` counts silence from the commit at the
                 // earliest, which covers a commit before the decision; the
                 // generation covers one between the decision and this clear.
-                if handler.clear_slot(&public_key, generation).await.is_err() {
-                    tracing::error!("could not clear a reclaimed PSK slot");
-                    continue;
-                }
-                // Only an aged or over-carried PSK is a rotation that did not
-                // happen. A silent peer is gone, and counts for nothing here.
-                // Recorded only once the clear took effect: a slot that was
-                // not cleared is not an expiry.
-                if matches!(
-                    reason,
-                    ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
-                ) {
-                    handler
-                        .rotations
-                        .record(RotationEvent::Expired, std::time::Instant::now());
-                }
+                handler.reclaim(&public_key, generation, reason).await;
             }
         }
     })

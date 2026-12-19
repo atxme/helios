@@ -86,7 +86,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{CaptureCheck, ClientEvent, DnsCheck};
 
-use super::{EventSink, VpnBackend};
+use super::{EventSink, HandshakeReading, VpnBackend};
 
 /// `defguard` implementation chosen for the current platform (see table
 /// at the top of the module).
@@ -124,6 +124,9 @@ pub struct WireGuardBackend {
     /// The MTU the last `up` passed to the interface, `None` when the link's
     /// MTU could not be read. Kept for the renewal path choice.
     tunnel_mtu: Mutex<Option<u32>>,
+    /// The handshake reference of the last pose, until it is taken or `down`
+    /// forgets it (see `take_pose_reference`).
+    pose_reference: Mutex<Option<HandshakeReading>>,
 }
 
 impl WireGuardBackend {
@@ -143,6 +146,7 @@ impl WireGuardBackend {
             gateway_dns: Mutex::new(None),
             dns_applied: Mutex::new(None),
             tunnel_mtu: Mutex::new(None),
+            pose_reference: Mutex::new(None),
         })
     }
 
@@ -172,6 +176,12 @@ impl WireGuardBackend {
     /// Same reasoning for the retained proposal: an `Option`, nothing to corrupt.
     fn gateway_dns(&self) -> std::sync::MutexGuard<'_, Option<(String, ClientDnsProposal)>> {
         self.gateway_dns
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn pose_reference(&self) -> std::sync::MutexGuard<'_, Option<HandshakeReading>> {
+        self.pose_reference
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -1051,6 +1061,12 @@ impl VpnBackend for WireGuardBackend {
             .tunnel_mtu
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = tunnel_mtu;
+        // The pose re-creates the peer on every platform: `set_host` carries
+        // `ReplacePeers` (defguard 0.12.6 `host.rs` l. 239-241), and the
+        // userspace and wireguard-nt writers replace the peer list too. The new
+        // peer has no handshake, so the reference is `Never` by construction,
+        // and nothing is read here (see `take_pose_reference`).
+        *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(&config.peers))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
 
@@ -1121,6 +1137,7 @@ impl VpnBackend for WireGuardBackend {
         let result = linux_link::finish_removal(&self.ifname, result, dns_was_set, sink);
         self.adapter_up.store(false, Ordering::SeqCst);
         *self.peer_key() = None;
+        *self.pose_reference() = None;
         *self.gateway_dns() = None;
         *self.dns_applied() = None;
         drop(api);
@@ -1165,6 +1182,10 @@ impl VpnBackend for WireGuardBackend {
             api.configure_peer(&peer)
                 .map_err(|e| anyhow::anyhow!("réinscription du pair : {e}"))?;
         }
+        // The peer is new on every platform: removed and added on Linux and
+        // userspace, replaced on Windows (`REPLACE_PEERS`, wireguard-nt
+        // `adapter.rs` l. 231). A new peer has no handshake, so `Never` holds.
+        *self.pose_reference() = Some(HandshakeReading::Never);
         api.configure_peer_routing(&routing_peers(std::slice::from_ref(&peer)))
             .map_err(|e| anyhow::anyhow!("routage du pair : {e}"))?;
         let observed = self.observe_capture(&api, &peer.public_key);
@@ -1259,6 +1280,12 @@ impl VpnBackend for WireGuardBackend {
             .get(&peer_key)
             .and_then(|peer| peer.last_handshake)
             .filter(|last| *last != UNIX_EPOCH))
+    }
+
+    fn take_pose_reference(&self) -> HandshakeReading {
+        self.pose_reference()
+            .take()
+            .unwrap_or(HandshakeReading::Unknown)
     }
 
     fn adapter_is_up(&self) -> bool {

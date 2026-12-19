@@ -219,6 +219,8 @@ pub(crate) struct Handler {
     pub(crate) rollback_completed: tokio::sync::Semaphore,
     /// Exact ownership claims passed by the real connection handler.
     pub(crate) rollback_events: std::sync::Mutex<Vec<([u8; 16], String)>>,
+    /// The reserved generation each rollback was given, in call order.
+    pub(crate) rollback_generations: std::sync::Mutex<Vec<Option<u64>>>,
     /// Held open by default; a test can close it to park a rollback on an
     /// `await` and then destroy the task sitting there.
     pub(crate) rollback_gate: tokio::sync::Semaphore,
@@ -263,6 +265,7 @@ impl Handler {
             rollback_started: tokio::sync::Semaphore::new(0),
             rollback_completed: tokio::sync::Semaphore::new(0),
             rollback_events: std::sync::Mutex::new(Vec::new()),
+            rollback_generations: std::sync::Mutex::new(Vec::new()),
             rollback_gate: tokio::sync::Semaphore::new(rollback_permits),
             confirm_started: tokio::sync::Semaphore::new(0),
             confirm_returned: tokio::sync::Semaphore::new(0),
@@ -300,6 +303,7 @@ impl NegotiationHandler for Handler {
             return Err(PublicError::Rejected);
         }
         Ok(PreparedNegotiation {
+            reserved_generation: 1,
             response: authenticate_response(
                 KeyNegotiationResponse {
                     protocol_version: KEY_NEGOTIATION_VERSION,
@@ -358,12 +362,17 @@ impl NegotiationHandler for Handler {
         &self,
         transaction_id: [u8; 16],
         _server_challenge: [u8; aether::key_negotiation::SERVER_CHALLENGE_LEN],
+        reserved_generation: Option<u64>,
         public_key: &str,
     ) {
         self.rollback_events
             .lock()
             .unwrap()
             .push((transaction_id, public_key.to_string()));
+        self.rollback_generations
+            .lock()
+            .unwrap()
+            .push(reserved_generation);
         self.rollback_started.add_permits(1);
         // The suspension point a real rollback has — it writes to the
         // data plane — and the one a cancelled task can be destroyed in.

@@ -7,10 +7,35 @@ fixes:
 - id: D-01
   source: AUD-08-gateway.md
   nature: écart
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : partie code faite par ETAT-03 (voir D-03) ; reste à remplacer
     au §11.2 la séquence monotone attribuée par un *watcher*, inobservable, par la comparaison de valeurs
     brutes lues après la pose, au moins aussi forte.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'La séquence monotone qu’un *watcher* attribuerait aux handshakes (§11.2 l. 1626-1630, reprise
+    au §13 étape 8 l. 2362-2367 et au tableau des crates l. 3173) n’existe pas et n’est pas observable :
+    le backend publie une valeur brute de dernier handshake. Exemple même de la méthode (exigence inobservable).
+    On la remplace par l’exigence vérifiable : valeur brute strictement postérieure à une référence lue
+    après l’acquittement de la pose, sous le verrou du slot, avant de répondre (déjà écrite l. 1606-1625
+    par ETAT-03). Sécurité inchangée (rien ne fabrique une valeur postérieure sans handshake ; recul d’horloge
+    = faux négatif et rollback sûr, déjà admis l. 1629-1630). Le §13 étape 6 (l. 2321-2322, « immédiatement
+    avant la mutation ») est périmé depuis ETAT-03 : aligné sur la référence prise après la pose. Le cas
+    d’une référence absente n’est **pas** tranché ici : il relève de D-56 (escalade) ; le texte corrigé
+    ne doit pas écrire qu’une valeur non nulle quelconque prouve. Réserves de la revue : la rédaction porte
+    sur les deux côtés séparément (gateway : référence lue après l’acquittement de la pose ; Orion : son
+    propre point de lecture, réglé par D-56) ; la ligne du tableau des crates est au §22 ; D-01 se rédige
+    après la décision sur D-56.'
+  clauses:
+  - §11.2:1606-1608
+  - §11.2:1617-1630
+  - §13:2321-2322
+  - §13:2362-2367
+  - §22:3173
+  adr:
+  - ADR-005 §5 (amendement du 6 août 2026, l. 892-897)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
   commits: &id001
   - dc997386
@@ -61,9 +86,26 @@ fixes:
 - id: D-05
   source: AUD-08-gateway.md
   nature: écart + ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : le commit incrémente la génération ; aligner le §11.2
     étape 6 (tension l. 1521 / l. 1596).'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Le contrat se contredit : §11.1 l. 1537-1538 incrémente la génération avant toute mutation
+    logique du slot, §11.2 étape 6 l. 1612-1613 passe en `committed` « sans changer la génération ». Le
+    code et son test (génération 2 après réservation puis commit) suivent §11.1 et l’invariant des jetons
+    de propriété (AGENTS.md « Key negotiation »). On corrige l’étape 6 : le commit incrémente la génération.
+    Le jeton de propriété n’est pas touché, il est appliqué au texte ; rien n’est affaibli, rien sur le
+    fil.'
+  clauses:
+  - §11.1:1537-1538
+  - §11.2:1612-1613
+  - §11.2:1604
+  - §11.1:1593-1594
+  adr:
+  - ADR-005 §5 (l. 899-904)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-06
   source: AUD-08-gateway.md
@@ -88,8 +130,28 @@ fixes:
 - id: D-08
   source: AUD-08-gateway.md
   nature: écart (resserré)
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: code
+  decided_by: hote
+  rationale: 'Le contrat est clair et cohérent avec l’ADR et l’invariant des jetons de propriété : un rollback
+    n’agit que si le slot est encore `preparing` « avec la même génération et la même transaction » (§11.1
+    l. 1593-1594 ; ADR-005 l. 901-904 ; AGENTS.md « stale generations must not mutate newer state »). Le
+    code compare transaction et challenge mais aucune génération ; l’équivalence par construction n’est
+    qu’une lecture, sans test. Réécrire le contrat sur l’identité pour coller au code est le biais que la
+    méthode écarte. Correction de code : le garde de rollback porte la génération réservée et `abandon`
+    la compare, avec un test où une génération différente rend le rollback no-op. Interne, rien sur le fil.
+    Réserve de la revue : la garde de rollback est armée avant `prepare`, la génération n’y est pas encore
+    connue. La correction passe par une cellule partagée entre la garde et la transaction, remplie par `prepare`,
+    un changement du trait `NegotiationHandler::rollback` (et de ses implémentations) pour la transmettre,
+    et un traitement explicite de la fenêtre où la génération n’est pas encore réservée (rollback alors
+    no-op ou limité à la transaction).'
+  clauses:
+  - §11.1:1593-1594
+  adr:
+  - ADR-005 §5 (l. 899-904)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-09
   source: AUD-08-gateway.md
@@ -111,8 +173,32 @@ fixes:
 - id: D-10
   source: AUD-08-gateway.md
   nature: écart (resserré)
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Le contrat se lit en tension : règle 5 du §6.1 (l. 923-926, consommé « au moment où la gateway
+    accepte », même opération que la décision) contre règle 7 (l. 930-931, tout refus détruit le challenge)
+    ; §13 étape 4 point 12 (l. 2298-2299). Le code consomme le challenge à la lecture de la première requête
+    applicative, avant tout contrôle, dans la seule tâche de connexion : usage unique et atomicité tenus,
+    et le challenge est détruit même sur refus (règle 7). C’est plus strict que la règle 5, et l’ADR («
+    consommés atomiquement à l’acceptation », l. 816-819) est satisfait a fortiori : la consommation précède
+    l’acceptation et aucun second porteur n’existe. On réécrit la règle 5 et le point 12 : consommé à la
+    lecture de la première requête, avant tout contrôle ; succès comme refus le détruisent. Garantie anti-rejeu
+    (§17.1 l. 2698) inchangée ; seul effet visible : l’ordre des codes d’erreur sur une requête qui cumule
+    deux défauts. Réserves de la revue : l’écart avec la lettre de l’ADR (« à l’acceptation ») est signalé
+    au responsable, l’ADR n’est pas modifié ; le §13 étape 4 est réordonné (contrôle du challenge avant
+    les contrôles de forme) ; le sérialiseur par pair (réservation de génération) n’est pas attribué à la
+    consommation du challenge.'
+  clauses:
+  - §6.1:923-931
+  - §13:2288
+  - §13:2298-2299
+  - §17.1:2698
+  adr:
+  - ADR-005 §2 (l. 816-819, lettre « à l’acceptation » signalée)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-11
   source: AUD-08-gateway.md
@@ -134,8 +220,26 @@ fixes:
 - id: D-12
   source: AUD-08-gateway.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: 'Décision du responsable le 2026-12-18 (escalade du classement B61) : relire la confiance au
+    commit. Le contrat est muet sur l’instant où la confiance du client est évaluée ; le code l’évalue une
+    fois à la requête et ne relit que l’admission du pair au commit, si bien qu’un certificat client expiré
+    ou révoqué pendant la transaction peut encore committer. Code : au commit, la gateway relit la confiance
+    du client (validité du certificat à l’instant, révocation, épingles et ancres en vigueur) et refuse
+    si elle ne tient plus, avec rollback conditionnel ; test qui révoque ou fait expirer pendant `preparing`.
+    Contrat : le §11.2 dit que la confiance est vérifiée à la requête et de nouveau au commit. Garantie
+    renforcée.'
+  clauses:
+  - §3.3:470-486
+  - §3.4:497-545
+  - §11.1:1570-1581
+  - §11.2:1604-1608
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-13
   source: AUD-08-gateway.md
@@ -180,32 +284,122 @@ fixes:
 - id: D-16
   source: AUD-08-gateway.md
   nature: absence
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: code+contrat
+  decided_by: hote
+  rationale: 'Le tableau des états (§11.1 l. 1563) prescrit des champs (« délai », « événement différé »)
+    qu’on ne peut pas observer, et la priorité 3 (l. 1587-1589) dit qu’échéance et récupération constatées
+    pendant `preparing` sont mémorisées puis, après rollback, « s’appliquent immédiatement ». Le code n’a
+    pas ces champs et ré-évalue au sondage suivant (≤ 10 s). Contrat : ramener la colonne « données minimales
+    » à ce qui est observable et remplacer « nouvel instant de pose » par « instant de pose du candidat
+    » (cohérent avec §12.2 l. 1927-1928 et le code). Code : après un rollback, appliquer immédiatement au
+    slot restauré l’échéance et la récupération dues (au lieu d’attendre le sondage), avec un test ; ne
+    pas écrire un délai de 10 s au contrat, ce qui relâcherait « immédiatement ».'
+  clauses:
+  - §11.1:1563
+  - §11.1:1587-1589
+  - §12.3:1923
+  - §12.3:1927-1928
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-17
   source: AUD-08-gateway.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: code+contrat
+  decided_by: hote
+  rationale: 'Le contrat (§11.1 priorité 1, l. 1579-1581) ordonne « incrémente, `revoked`, détruit, puis
+    retire le pair » sans dire quand la gateway apprend la commande ; le code retire d’abord le pair du
+    plan de données puis le slot apprend le retrait à la section suivante ou au balayage de 10 s. La revue
+    du classement a vérifié la fenêtre au code : un retrait suivi d’une réadmission avant le balayage, sans
+    section intermédiaire, ne passe jamais par la révocation du slot (`settle_admission` n’est appelé qu’en
+    tête de section ou au balayage ; la publication de la configuration ne notifie pas le slot) ; la réadmission
+    réutilise alors l’ancienne baseline (slot `Committed`, cache `static_psks`), contre §11.1 l. 1553-1554
+    (« une réadmission ne réutilise jamais la baseline de l’ancienne admission »). Code : la publication
+    d’une configuration qui retire un pair révoque son slot (génération, `revoked`, effacement du cache)
+    avant toute réadmission, avec un test retrait puis réadmission immédiate. Contrat : écrire l’ordre réel
+    (retrait du plan de données, puis révocation du slot avant toute réadmission) et l’invariant.'
+  clauses:
+  - §11.1:1543-1554
+  - §11.1:1579-1581
+  adr:
+  - ADR-005 §5 (l. 901-904)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-18
   source: AUD-08-gateway.md
   nature: surplus (requalifié)
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Le contrat admet « un acteur ou un verrou » (§11.1 l. 1573-1574) mais dit « par clé WireGuard
+    » (l. 1570, §13 l. 2301-2302). Le code tient un verrou unique pour tous les pairs : exclusion plus forte,
+    indexée par la clé du pair authentifié par TLS, jamais par une valeur choisie avant authentification.
+    On précise : un sérialiseur couvrant au moins la clé du pair. Aucun affaiblissement (§17.1 l. 2710)
+    ; on ne touche pas au code (passer à un verrou par pair toucherait la sérialisation existante, AGENTS.md).
+    Réserve de la revue : la formulation garde la contrainte d’indexation par la clé du pair authentifié
+    par TLS (§13 l. 2301-2302).'
+  clauses:
+  - §11.1:1570-1575
+  - §13:2301-2302
+  - §17.1:2710
+  adr:
+  - ADR-005 §5 (l. 899-901)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-19
   source: AUD-08-gateway.md
   nature: surplus
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Le contrat se contredit sur le début de `preparing` : l. 1566-1568 et la colonne « Slot »
+    (« candidat posé ») contre l. 1553-1556, l. 1203 et l. 205-209 (préparation dès la réservation), et
+    AGENTS.md (« Reserve generation + `preparing` atomically before candidate installation »). Le code applique
+    l’invariant. On aligne l. 1563 et l. 1566-1568 : `preparing` dès la réservation ; la restauration réécrit
+    le PSK précédent que la pose ait commencé ou non (écriture idempotente). Rien d’affaibli.'
+  clauses:
+  - §11.1:1553-1556
+  - §11.1:1563
+  - §11.1:1566-1568
+  - §11.3:1672-1677
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-20
   source: AUD-08-gateway.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Le contrat suppose qu’un pair à PSK statique est en `configured_static` avant toute transaction
+    (l. 1561, 1586, et la fermeture en `static_psk` qui « rollbacke vers `configured_static` », l. 1873-1875)
+    sans dire comment cet état initial est posé. Le code fait naître tout slot vide, tient le PSK statique
+    dans le cache de baseline et ne passe en `configured_static` qu’au premier commit statique ; un rollback
+    restaure l’état précédent et réécrit le PSK statique au plan de données. Aucune différence de sécurité.
+    On décrit l’état initial réel et la fermeture (retour à l’état précédent, PSK statique rétabli). Pas
+    de changement de code (la projection de la console resterait sinon modifiée). Réserves de la revue :
+    reformuler aussi le §12.2 l. 1842-1843 ; ne pas laisser croire qu’un slot `empty` implique l’absence
+    de PSK au plan de données (le PSK statique de configuration y est posé).'
+  clauses:
+  - §11.1:1561
+  - §11.1:1586
+  - §11.2:1613
+  - §12.2:1842-1843
+  - §12.2:1873-1875
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-21
   source: AUD-08-gateway.md
@@ -226,15 +420,42 @@ fixes:
 - id: D-22
   source: AUD-08-gateway.md
   nature: ambigu
-  status: a_classer
+  status: clos
   proposition: 'Proposition (hôte, non relue) : écrire que le mode dry-run ne rapporte jamais de handshake
     et ne commit donc jamais.'
+  disposition: pas_un_ecart
+  decided_by: hote
+  rationale: 'Le contrat ne traite pas le mode de développement : aucune mention de dry-run ou de simulation.
+    AGENTS.md cantonne ce mode au développement explicite et interdit tout repli silencieux en production.
+    En dry-run, le backend de production ne rapporte jamais de handshake, donc aucune confirmation ne commit
+    : la garantie « jamais de commit sans preuve » est même renforcée. Écrire un comportement de développement
+    dans la spécification de production n’apporte rien aux preuves. Pas un écart ; `TESTING.md` dit déjà
+    que le dry-run ne prouve rien du plan de données.'
+  clauses: []
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-24
   source: AUD-08-gateway.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Contradiction interne : §11.2 l. 1638-1644 (« tout échec avant que l’étape 5 ait produit une
+    signature valide » déclenche le rollback) contre §11.3 l. 1660-1670 (« si, et seulement si » suivi d’une
+    liste fermée de huit causes). Le code rollbacke sur tout échec avant la signature (RNG, matériau, signature
+    de réponse, pose, lecture backend, slot déplacé, destruction de la future) et jamais après (D-25). Restreindre
+    le code à la liste laisserait un candidat posé sans rollback, contraire à AGENTS.md. On réécrit le §11.3
+    : tout échec avant la signature, liste indicative. Garantie renforcée.'
+  clauses:
+  - §11.2:1638-1644
+  - §11.3:1660-1670
+  - §11.1:1593-1594
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-25
   source: AUD-08-gateway.md
@@ -254,8 +475,23 @@ fixes:
 - id: D-26
   source: AUD-08-gateway.md
   nature: surplus / ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Contrat muet sur un rollback dont l’écriture de restauration échoue. Le code laisse le slot
+    `preparing` et le pair réservé, fermé (« fail-closed ») : aucune nouvelle pose ni commit pour ce pair,
+    sortie par retrait, réadmission ou redémarrage, journal explicite. `CORRECTIONS.md` (l. 131) demandait
+    de l’écrire au contrat comme choix prudent. L’état du PSK au plan de données est alors incertain (écriture
+    échouée) : le texte le dit, et dit que la gateway ne s’appuie plus sur ce pair tant que l’état n’est
+    pas rétabli. Ajouter une reprise automatique serait un changement de comportement non requis ; la garde
+    de rollback reste robuste à l’annulation.'
+  clauses:
+  - §11.3:1672-1677
+  - §12.3:1923
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-27
   source: AUD-08-gateway.md
@@ -301,15 +537,46 @@ fixes:
 - id: D-30
   source: AUD-08-gateway.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Deux lectures de « après installation / après la pose » (§11.3 l. 1675-1677, §4.5 l. 757)
+    : dès que l’installation est tentée, ou seulement après l’acquittement du plan de données. L’ADR est
+    muet. La raison écrite du repos (§4.5 l. 793-796 : une identité volée ne doit pas maintenir le slot
+    en oscillation) vaut aussi quand la pose échoue ou est annulée, l’état du plan de données étant alors
+    inconnu ; le code arme le repos dès la tentative. On écrit cette lecture ; l’autre affaiblirait §4.5,
+    ce que la règle dure interdit sans le responsable.'
+  clauses:
+  - §11.3:1675-1677
+  - §4.5:757
+  - §4.5:793-796
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-31
   source: AUD-08-orion.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : le §11.4 (deux secondes) est périmé par le §12.5 (onze
     secondes) ; corriger le §11.4.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Contradiction interne : §11.4 l. 1686-1687 (« deux secondes » entre les trois tentatives)
+    contre §12.5 l. 2191-2196, qui amende explicitement en onze secondes parce que le §4.5 et le §11.3 arment
+    dix secondes de repos après un rollback (une reprise plus tôt est refusée par construction). Le code
+    applique onze secondes. On corrige le §11.4. L’ADR-005 (l. 377-378) porte le même chiffre périmé : signalé
+    au responsable, non modifié ici (pas un invariant ; un ADR ne se réécrit pas dans un lot de contrat).'
+  clauses:
+  - §11.4:1686-1687
+  - §12.5:2191-2196
+  - §4.5:757
+  - §11.3:1676-1678
+  adr:
+  - ADR-005 l. 377-378 (chiffre périmé, signalé)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-32
   source: AUD-08-orion.md
@@ -448,8 +715,25 @@ fixes:
 - id: D-40
   source: AUD-08-orion.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Trois formulations, deux ordres : §7.5 l. 1134-1135 (« zéroïse sa copie et démonte »), §12.2
+    l. 1857-1860 (release avant démontage « puis » zéroïsation, ambigu) et §17 l. 2981-2982 (« démontage
+    et zéroïsation »). L’ADR (amendement du 8 août 2026, l. 1061-1063 : « zéroïse et démonte ») tranche
+    dans le sens du code, qui zéroïse sa copie avant de démonter. On aligne §12.2 et §17 sur cet ordre ;
+    l’effacement plus tôt n’affaiblit pas §16. L’effacement des copies tenues par la bibliothèque WireGuard
+    n’est pas en cause ici.'
+  clauses:
+  - §7.5:1134-1135
+  - §12.2:1857-1860
+  - §17:2981-2982
+  - §16:2670
+  adr:
+  - ADR-005 amendement du 8 août 2026 (l. 1061-1063)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-41
   source: AUD-08-orion.md
@@ -497,8 +781,24 @@ fixes:
 - id: D-43
   source: AUD-08-orion.md
   nature: surplus
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Comportement non décrit (surplus) : Orion applique la promotion d’identité échue avant un
+    renouvellement dans le tunnel, alors que `ROTATION-CERTIFICATS` l. 3842-3849 ne le dit que de la négociation
+    pré-WireGuard. Ce comportement est la condition pour que le renouvellement exigé à `activation_at` (§12.3
+    l. 1938-1941, 1955-1957) présente la nouvelle identité. Précision de contrat : la règle vaut avant toute
+    négociation, pré-WireGuard ou dans le tunnel ; `ROTATION-CERTIFICATS` §11.2 étape 9 cite la renégociation
+    à l’activation (B60b). Rien d’affaibli.'
+  clauses:
+  - ROT:3842-3849
+  - §12.3:1938-1941
+  - §12.3:1955-1957
+  - ROT:3061-3062
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-44
   source: AUD-08-orion.md
@@ -638,8 +938,23 @@ fixes:
 - id: D-51
   source: AUD-08-orion.md
   nature: ambigu
-  status: a_classer
+  status: classe
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Le §7.5 l. 1090-1093 se lit de deux façons : Orion détecte d’avance un tunnel qui « ne transporte
+    déjà plus de trafic » et ne tente rien, ou il ne fait jamais de repli vers le port public. Le contrat
+    ne donne aucun seuil de fraîcheur : la première lecture exige une détection inobservable telle qu’écrite.
+    L’ADR (amendement du 8 août 2026, l. 1064-1066) est compatible avec les deux et n’impose que l’absence
+    de repli et de blocage. Le code tente le `release` dans le tunnel, borné à deux secondes, sans repli.
+    On précise le §7.5 dans ce sens.'
+  clauses:
+  - §7.5:1090-1093
+  - §12.2:1858-1860
+  adr:
+  - ADR-005 amendement du 8 août 2026 (l. 1064-1066)
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-52
   source: AUD-08-orion.md
@@ -704,16 +1019,48 @@ fixes:
 - id: D-32-contrat
   source: CORRECTIONS.md
   nature: suite de contrat
-  status: a_classer
+  status: classe
   proposition: 'Suite de D-32 (code corrigé : vérification avant fermeture). Proposition (hôte, non relue)
     : au §13, l’annonce de `Up` vient après la vérification du commit et la fermeture de la connexion.'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Suite de D-32 (code corrigé : vérification du commit avant fermeture). Seul le §13 étape 9
+    (l. 2375-2376) et son diagramme (l. 2238-2239) placent `TunnelState::Up` avant la fermeture QUIC ; le
+    §7.4 (l. 1070-1071), le §12.1 (l. 1771-1772) et l’ADR (l. 763-764) ferment juste après la vérification.
+    Le code vérifie, ferme, puis annonce `Up`. On aligne le §13 et le diagramme. `Up` reste conditionné
+    au commit vérifié ; la fermeture n’a aucun effet sur le slot.'
+  clauses:
+  - §13:2375-2376
+  - §13:2238-2239
+  - §7.4:1070-1071
+  - §12.1:1771-1772
+  adr:
+  - ADR-005 l. 763-764
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-39-contrat
   source: CORRECTIONS.md
   nature: suite de contrat
-  status: a_classer
+  status: classe
   proposition: 'Suite de D-39 (code corrigé). Proposition (hôte, non relue) : au §12.3, une confirmation
     en échec pendant un renouvellement, après preuve du handshake, suit le §11.5 (le nouveau PSK reste).'
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Suite de D-39 (code corrigé). Le §12.3 (l. 2019-2030) ne dit que le cas sans handshake (rollback
+    vers le PSK précédent) ; le cas « handshake prouvé puis confirmation en échec » pendant un renouvellement
+    est couvert par le §11.5 (l. 1692-1735 : le nouveau PSK reste et Orion renégocie) mais le §12.3 ne le
+    renvoie pas. Le code suit le §11.5 (restauration désarmée à la preuve, nouveau renouvellement planifié).
+    On ajoute la phrase de renvoi au §12.3 ; la restauration ne vaut qu’avant la preuve. Rien d’affaibli.
+    Réserve de la revue : le §11.5 ne couvre que la perte du commit ; si la gateway a restauré son PSK (rollback),
+    les deux bouts divergent. Le texte du §12.3 couvre les deux issues : PSK identiques (le tunnel fonctionne,
+    Orion renégocie) ou divergents (le handshake vieillit et la récupération du §12.5 renégocie).'
+  clauses:
+  - §12.3:2019-2030
+  - §11.5:1692-1735
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
   batch: B61
 - id: D-55
   source: checkpoints/B60a.md (B60b, relevé de faits sur D-42)
@@ -745,3 +1092,96 @@ fixes:
   merged_in: 23da95b2
   reexamen: >-
     Pas d’entrée formelle citant D-55 (`--impacts` vide) ; mêmes entrées que D-42 pour la vérification (`IMP-17`, `IFC-02.c3`). Réexamen par B15 (`PROP-IDE`). Limites connues : un état dont l’actif est retiré sans suivant ne se promeut pas et chaque lecture échoue (fermé, probablement inatteignable) ; les champs `gateway_ca_der` et `gateway_pq_certificate` des réglages restent anciens après promotion (non lus quand un état existe) ; un seul `now` pour l’instantané mais `verify` relit l’horloge (une paire qui se retire reste visable le temps d’une tentative) ; deux déchiffrements du magasin par tentative, celui de `gateway_trust` synchrone dans une fonction asynchrone. Contrat à préciser en B61 : le §3.3 ne dit plus contre quoi vérifie un profil sans état de confiance (le code garde l’épingle d’enrôlement).
+- id: D-55-contrat
+  source: checkpoints/B60b.md
+  nature: suite de contrat
+  status: classe
+  disposition: contrat
+  decided_by: responsable
+  rationale: 'Décision du responsable le 2026-12-18 (escalade du classement B61) : exception écrite. Suite
+    de D-55 (B60b). Le §3.3 réécrit (l. 473-480) dit qu’Orion vérifie la gateway contre les certificats
+    que son état de confiance autorise et « ne retombe jamais sur le certificat d’enrôlement ». Pour un
+    profil sans bloc de confiance (antérieur au §19, qui ne peut pas pivoter), le code vérifie contre
+    l’épingle d’enrôlement, sa seule racine. Écrire cette exception relâche un « jamais » de la section
+    « Identity, trust and crypto » ; refuser ces profils change la compatibilité. Décision du responsable.
+    Correction : le « jamais » vaut pour tout profil qui a un état de confiance ; un profil sans bloc
+    de confiance est vérifié contre son épingle d’enrôlement, sa seule racine, et ne pivote pas. Relâchement
+    d’un « jamais » approuvé par le responsable, sans changement de compatibilité.'
+  proposition: null
+  clauses:
+  - §3.3:473-480
+  adr: []
+  weakens_guarantee: true
+  classification_review: corrections/reviews/B61-classement.md
+  batch: B61
+- id: D-42-contrat
+  source: checkpoints/B60b.md
+  nature: suite de contrat
+  status: classe
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Suite de D-42 (B60b). Le §13 étape 7 (l. 2338-2342) vise d’abord « la dernière acceptée
+    » quand les deux paires partagent la feuille TLS observée ; ce cas n’existe ni au premier essai ni
+    après redémarrage du processus, et le texte ne dit rien. Le code vise alors la paire suivante d’abord,
+    puis l’autre sur `rejected`. Ordre d’essai seulement : chaque cible reste vérifiée (feuille TLS de
+    la connexion, paire autorisée, ancre en vigueur) ; au pire une requête refusée de plus, dans la marge
+    du §4.5. On comble la lacune.'
+  proposition: null
+  clauses:
+  - §13:2338-2342
+  - §4.5:745-746
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
+  batch: B61
+- id: D-42-contrat-ancres
+  source: checkpoints/B60b.md
+  nature: suite de contrat
+  status: classe
+  disposition: contrat
+  decided_by: hote
+  rationale: 'Suite de D-42 (B60b). « sous la `CA-PQ` épinglée » (§13 étape 7, l. 2334) et « la CA » (§3.4,
+    l. 518-519) restent au singulier alors que `ROTATION-CERTIFICATS` §9.2 (l. 2730-2743) admet deux ancres
+    pendant le chevauchement, comme le code. Périmé par omission ; on écrit « une ancre `CA-PQ` en vigueur
+    à l’instant (courante ou suivante) ». Aucune ancre nouvelle, garantie inchangée. Réserve de la revue
+    : garder la provenance de l’ancre suivante (`next_ca` publiée par l’état de confiance, ROT §9.2),
+    pas seulement « en vigueur ».'
+  proposition: null
+  clauses:
+  - §13:2334
+  - §3.4:518-519
+  - ROT:2730-2743
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
+  batch: B61
+- id: D-56
+  source: checkpoints/B46.md
+  nature: écart
+  status: classe
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: 'Décision du responsable le 2026-12-18 (escalade du classement B61) : corriger Orion. Constat
+    de B46 (`EXP-01`/`EXP-02`, contre-épreuve `CE-04`). Orion : la référence de handshake vaut `None`
+    tant que la clé du pair n’est pas fixée en mémoire (`wireguard.rs`), et la preuve accepte alors toute
+    valeur non nulle (`negotiation.rs`, `reference.is_none_or`). Gateway : `(None, Some(_)) => true` (`heliosd/src/key_negotiation/protocol.rs`),
+    la référence étant `None` quand le backend ne rapporte aucun handshake non nul. Le contrat exige un
+    handshake « depuis la pose » (§13 étape 8) et AGENTS.md une preuve « observed after candidate installation
+    » ; il ne dit pas ce que vaut une référence absente. Sur une interface déjà montée portant un handshake
+    antérieur, un handshake ancien pourrait passer pour la preuve ; risque peut-être théorique si la pose
+    réinitialise la session (module noyau non lu). La correction (code : échec fermé ou référence relue
+    après avoir fixé le pair ; contrat : règle de l’état initial) touche l’invariant de preuve de la section
+    « Key negotiation » : décision du responsable. Réserve de la revue : côté gateway la référence est
+    lue après la pose et `None` signifie qu’aucun handshake n’est enregistré pour le pair (argument d’ETAT-03),
+    donc rien ne change. Code (Orion) : distinguer « référence inconnue » de « aucun handshake » ; la
+    référence est lue au backend une fois le pair fixé, et une référence inconnue fait échouer la preuve
+    (échec fermé) ; test « interface déjà montée portant un handshake antérieur ». Contrat : la règle
+    de l’état initial des deux côtés.'
+  proposition: null
+  clauses:
+  - §13:2362-2363
+  - §11.2:1606-1630
+  adr: []
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B61-classement.md
+  batch: B61

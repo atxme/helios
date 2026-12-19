@@ -17,7 +17,9 @@ async fn unconfirmed_transaction_restores_the_previous_slot() {
         )
         .await
         .unwrap();
-    handler.rollback([1; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([1; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "one candidate posed, one restore");
@@ -62,7 +64,9 @@ async fn undelivered_commit_restores_the_previous_slot() {
     // holding a valid, verifiable commit against a gateway that had undone
     // everything. Choosing one semantics is the whole point of v5's point
     // of no return.
-    handler.rollback([2; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([2; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     assert_eq!(
         plane.writes().await.len(),
@@ -113,7 +117,9 @@ async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
 
     // The restore is refused by the data plane: the rollback cannot finish.
     plane.start_failing().await;
-    handler.rollback([30; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([30; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     {
         let writes = plane.writes().await;
@@ -761,7 +767,9 @@ async fn a_transaction_that_was_never_recorded_is_still_undone() {
     // behind: a posed candidate and no record of it.
     handler.transactions.lock().await.active.remove(&[23; 16]);
 
-    handler.rollback([23; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([23; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     assert_eq!(
         plane.writes().await.last().cloned().flatten(),
@@ -868,7 +876,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
 
     // The rollback wins while the original preparation is suspended.
     handler
-        .abandon(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+        .abandon(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
         .await;
     let writes_after_rollback = plane.writes().await.len();
 
@@ -890,6 +898,8 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
                 handshake_at_pose,
                 posed_at: std::time::Instant::now(),
                 posed_wall: std::time::SystemTime::now(),
+                client_certificate: fixture.client_certificate.clone(),
+                certificate_sha256: CERTIFICATE_FINGERPRINT.into(),
             },
         )
         .await;
@@ -971,7 +981,9 @@ async fn a_rolled_back_candidate_rests_the_peer() {
         )
         .await
         .unwrap();
-    handler.rollback([24; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([24; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     let refusal = handler
         .prepare(
@@ -1028,7 +1040,9 @@ async fn a_rollback_after_removal_restores_nothing() {
         .slot(CLIENT_KEY)
         .generation;
     remove_from_admission(&handler).await;
-    handler.rollback([40; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([40; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 
     assert_eq!(
         plane.writes().await.len(),
@@ -1222,7 +1236,7 @@ async fn a_refused_replay_cannot_roll_back_the_reservation_it_replayed() {
 
     // What the refused connection's guard does next.
     handler
-        .rollback(transaction_id, replay_challenge, CLIENT_KEY)
+        .rollback(transaction_id, replay_challenge, None, CLIENT_KEY)
         .await;
 
     assert_eq!(plane.writes().await.len(), 1, "the candidate stays posed");
@@ -1353,4 +1367,403 @@ async fn a_handshake_the_gateway_records_after_the_confirmation_still_proves() {
         .await
         .expect("confirm task")
         .expect("the late record still proves the handshake");
+}
+
+/// A rollback undoes the reservation it names by transaction, challenge and
+/// generation (contract §11.1: only while the slot is still `preparing` with
+/// the same generation and the same transaction). A slot that is `preparing`
+/// for the same transaction at another generation is not that reservation,
+/// so the rollback must change nothing.
+#[tokio::test]
+async fn a_rollback_naming_another_generation_is_a_no_op() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let transaction_id = [28; 16];
+    let reserved = {
+        let mut state = handler.transactions.lock().await;
+        state.peers.insert(CLIENT_KEY.into());
+        let slot = state.slot(CLIENT_KEY);
+        slot.generation += 1;
+        slot.state = SlotState::Preparing {
+            transaction_id,
+            server_challenge: TEST_CHALLENGE,
+            previous: Box::new(SlotState::Empty),
+            address: "100.64.1.2/32".into(),
+            previous_psk: Some(SecretString::new(&previous_psk)),
+            install_attempted: false,
+        };
+        slot.generation
+    };
+    let writes_before = plane.writes().await.len();
+
+    // The generation the rollback names is not the one the slot holds.
+    handler
+        .abandon(
+            transaction_id,
+            TEST_CHALLENGE,
+            Some(reserved + 1),
+            CLIENT_KEY,
+        )
+        .await;
+
+    let mut state = handler.transactions.lock().await;
+    assert!(
+        matches!(
+            &state.slot(CLIENT_KEY).state,
+            SlotState::Preparing { transaction_id: owner, .. } if *owner == transaction_id
+        ),
+        "a rollback at another generation must leave the reservation in place"
+    );
+    assert_eq!(state.slot(CLIENT_KEY).generation, reserved);
+    assert!(state.peers.contains(CLIENT_KEY));
+    drop(state);
+    assert_eq!(
+        plane.writes().await.len(),
+        writes_before,
+        "a rollback at another generation must not touch the data plane"
+    );
+}
+
+/// The generation `prepare` returns is the one its reservation holds, so a
+/// rollback given that generation restores the slot. Given another one it
+/// writes nothing. This is the value the connection guard receives.
+#[tokio::test]
+async fn a_rollback_given_the_generation_prepare_returned_restores_the_slot() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([29; 16], &fixture),
+        )
+        .await
+        .unwrap();
+    let reserved = prepared.reserved_generation;
+
+    handler
+        .rollback([29; 16], TEST_CHALLENGE, Some(reserved + 1), CLIENT_KEY)
+        .await;
+    assert_eq!(
+        plane.writes().await.len(),
+        1,
+        "a rollback at another generation writes nothing: only the candidate was posed"
+    );
+
+    handler
+        .rollback([29; 16], TEST_CHALLENGE, Some(reserved), CLIENT_KEY)
+        .await;
+    let writes = plane.writes().await;
+    assert_eq!(writes.len(), 2, "one candidate posed, one restore");
+    assert_eq!(
+        writes[1],
+        Some(previous_psk),
+        "the rollback for the reserved generation must put the previous PSK back"
+    );
+}
+
+/// Takes the test peer out of admission, as a published configuration does,
+/// and gives it back for the readmission that follows.
+async fn drop_and_keep_peer(handler: &GatewayHandler) -> aether::WgPeer {
+    let mut network = handler.network.write().await;
+    let index = network
+        .peers
+        .iter()
+        .position(|peer| peer.public_key == CLIENT_KEY)
+        .expect("the test peer is admitted");
+    network.peers.remove(index)
+}
+
+/// §11.1 priority 1 (D-17): a peer removed by a published configuration and
+/// readmitted before any section or revocation sweep runs must not reuse the
+/// baseline of its previous admission.
+#[tokio::test]
+async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [42; 16], PUBLIC_SOURCE).await;
+    let committed = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    // One published configuration drops the peer; the next one readmits it.
+    // Nothing runs in between: no section, no sweep.
+    let peer = drop_and_keep_peer(&handler).await;
+    // What the orchestrator does at the publication that drops the peer.
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    handler.network.write().await.peers.push(peer);
+
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([43; 16], &fixture),
+        )
+        .await
+        .expect("the readmitted peer reserves a slot");
+
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(
+        slot.generation > committed,
+        "the readmission must start a new generation"
+    );
+    match &slot.state {
+        SlotState::Preparing { previous, .. } => {
+            assert!(
+                matches!(previous.as_ref(), SlotState::Empty),
+                "the readmitted slot must not keep the old committed admission"
+            );
+        }
+        _ => panic!("expected a reservation"),
+    }
+    drop(state);
+    assert!(
+        !handler.static_psks.read().await.contains_key(CLIENT_KEY),
+        "the static PSK cache must not keep the old baseline across a removal"
+    );
+}
+
+/// D-17: a revocation cancelled while it waits for the static PSK cache must
+/// leave its retirement in place. The next settlement, here the sweep, then
+/// revokes the slot and clears the cache: the old admission must not survive
+/// the cancellation.
+#[tokio::test]
+async fn a_cancelled_revocation_keeps_its_retirement() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [44; 16], PUBLIC_SOURCE).await;
+    let committed = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    let peer = drop_and_keep_peer(&handler).await;
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    handler.network.write().await.peers.push(peer);
+
+    {
+        // Holding the cache lock makes the revocation wait; the request is
+        // cancelled while it waits.
+        let _cache = handler.static_psks.write().await;
+        let cancelled = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            handler.prepare(
+                CERTIFICATE_FINGERPRINT.into(),
+                PUBLIC_SOURCE,
+                request([45; 16], &fixture),
+            ),
+        )
+        .await;
+        assert!(cancelled.is_err(), "the revocation must still be waiting");
+    }
+    // The next settlement of the peer revokes the old admission.
+    handler.revoke_unadmitted().await;
+
+    {
+        let mut state = handler.transactions.lock().await;
+        let slot = state.slot(CLIENT_KEY);
+        assert!(
+            slot.generation > committed,
+            "the revocation after a cancellation must advance the generation"
+        );
+        assert!(
+            !matches!(slot.state, SlotState::Committed(_)),
+            "the old committed admission must not survive a cancelled revocation"
+        );
+    }
+    assert!(
+        !handler.static_psks.read().await.contains_key(CLIENT_KEY),
+        "the cached PSK baseline must be cleared by the revocation"
+    );
+
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([46; 16], &fixture),
+        )
+        .await
+        .expect("the readmitted peer reserves a slot after the cancellation");
+}
+
+/// D-17: the sweep settles the retirement of a peer readmitted since, so no
+/// mark outlives a sweep period.
+#[tokio::test]
+async fn the_sweep_settles_the_retirement_of_a_readmitted_peer() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [47; 16], PUBLIC_SOURCE).await;
+    let committed = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    let peer = drop_and_keep_peer(&handler).await;
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    handler.network.write().await.peers.push(peer);
+
+    handler.revoke_unadmitted().await;
+
+    assert!(
+        handler.retired.lock().unwrap().is_empty(),
+        "the sweep must consume the retirement of a readmitted peer"
+    );
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(slot.generation > committed);
+    assert!(matches!(slot.state, SlotState::Empty));
+    drop(state);
+    assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
+}
+
+/// D-12: the client's certificate expires while its transaction is preparing.
+/// The commit re-reads the client's trust at the instant it is made, refuses
+/// it, and the slot comes back to the previous PSK.
+#[tokio::test]
+async fn a_client_certificate_that_expires_while_preparing_does_not_commit() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture_expiring_after(test_now() + 2);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::StaticPsk);
+
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([40; 16], &fixture),
+        )
+        .await
+        .expect("the certificate is valid when the request is made");
+    plane.handshake_happens().await;
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+
+    let refusal = handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [40; 16], &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await;
+
+    assert!(
+        matches!(refusal, Err(PublicError::Rejected)),
+        "an expired client certificate must not commit"
+    );
+    assert!(
+        matches!(
+            handler.transactions.lock().await.slot(CLIENT_KEY).state,
+            SlotState::Preparing { .. }
+        ),
+        "a refused commit leaves the candidate for its caller to roll back"
+    );
+    // The connection guard rolls back on a refused confirmation, with the
+    // generation prepare reserved.
+    handler
+        .rollback(
+            [40; 16],
+            TEST_CHALLENGE,
+            Some(prepared.reserved_generation),
+            CLIENT_KEY,
+        )
+        .await;
+    assert_eq!(
+        plane.writes().await.last(),
+        Some(&Some(previous_psk)),
+        "the rollback restores the previous PSK"
+    );
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Empty
+    ));
+    assert_eq!(
+        handler.network.read().await.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::StaticPsk),
+        "a refused commit must not raise the security floor"
+    );
+}
+
+/// D-12, the pinned identity: the client's PQ pin is replaced while its
+/// transaction is preparing, and the peer stays admitted. The commit reads
+/// the pin again, refuses it, and the slot comes back to the previous PSK.
+#[tokio::test]
+async fn a_client_whose_pinned_identity_changes_while_preparing_does_not_commit() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([42; 16], &fixture),
+        )
+        .await
+        .expect("the pin matches when the request is made");
+    plane.handshake_happens().await;
+    handler
+        .network
+        .write()
+        .await
+        .peers
+        .iter_mut()
+        .find(|peer| peer.public_key == CLIENT_KEY)
+        .expect("the peer stays admitted")
+        .key_negotiation_pq_certificate_sha256 = Some("00".repeat(32));
+
+    let refusal = handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [42; 16], &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await;
+
+    assert!(
+        matches!(refusal, Err(PublicError::Rejected)),
+        "a client whose pinned identity changed must not commit"
+    );
+    handler
+        .rollback(
+            [42; 16],
+            TEST_CHALLENGE,
+            Some(prepared.reserved_generation),
+            CLIENT_KEY,
+        )
+        .await;
+    assert_eq!(
+        plane.writes().await.last(),
+        Some(&Some(previous_psk)),
+        "the rollback restores the previous PSK"
+    );
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Empty
+    ));
+}
+
+/// D-12, the other side: a client whose certificate is still valid at the
+/// commit commits as before.
+#[tokio::test]
+async fn a_client_still_valid_at_the_commit_commits() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture_expiring_after(test_now() + 3600);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+
+    commit(&handler, &plane, &fixture, [41; 16], PUBLIC_SOURCE).await;
+
+    let mut state = handler.transactions.lock().await;
+    assert!(matches!(
+        state.slot(CLIENT_KEY).state,
+        SlotState::Committed(_)
+    ));
 }

@@ -2,6 +2,17 @@
 
 use super::*;
 
+/// The public keys admitted by `running` and not by `published`: the peers a
+/// publication takes off the data plane.
+pub(super) fn dropped_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
+    running
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .filter(|key| !published.peers.iter().any(|peer| peer.public_key == *key))
+        .collect()
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "the arguments are distinct handles injected once each by the caller; a struct would only repackage the wiring"
@@ -21,6 +32,10 @@ pub(super) async fn handle_external_cmd(
     tpm: &helios_tpm::TpmSettings,
     shared_ipv6: &Arc<RwLock<Ipv6TunnelStatus>>,
     feeds: &ConsoleFeeds,
+    // The key-negotiation service, when this gateway runs one. Told which
+    // peers a published configuration drops, so their slots are revoked
+    // before any readmission (spec §11.1, priority 1).
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
 ) -> anyhow::Result<()> {
     match cmd {
         OrchestratorCmd::Connect => {
@@ -338,7 +353,11 @@ pub(super) async fn handle_external_cmd(
             }
 
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
+            let removed = dropped_peers(&*shared_network.read().await, &new_cfg);
             *shared_network.write().await = *new_cfg;
+            if let Some(negotiation) = negotiation {
+                negotiation.retire_removed(removed);
+            }
             *policy = candidate_policy;
             sync_policy(shared_policy, policy).await;
             emit_log(event_tx, "info", "Network configuration applied");

@@ -16,7 +16,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{ClientEvent, DnsCheck};
 
-use super::{EventSink, VpnBackend};
+use super::{EventSink, HandshakeReading, VpnBackend};
 
 /// Sentinel: "transfer counter unreadable".
 const NO_COUNTER: u64 = u64::MAX;
@@ -32,6 +32,8 @@ pub struct DryRunBackend {
     /// Instant of the last simulated handshake, as a data plane reports it:
     /// a raw value, not an age, so that proof compares two of them.
     last_handshake: std::sync::Mutex<Option<std::time::SystemTime>>,
+    /// The handshake reference of the last simulated pose, until it is taken.
+    pose_reference: std::sync::Mutex<Option<HandshakeReading>>,
     /// `true` = reading the handshake fails (tests only).
     #[cfg(test)]
     fail_handshake_read: AtomicBool,
@@ -67,6 +69,7 @@ impl Default for DryRunBackend {
             fail_after_adapter: false,
             adapter_up: AtomicBool::new(false),
             last_handshake: std::sync::Mutex::new(None),
+            pose_reference: std::sync::Mutex::new(None),
             #[cfg(test)]
             fail_handshake_read: AtomicBool::new(false),
             #[cfg(test)]
@@ -118,6 +121,13 @@ impl DryRunBackend {
     #[cfg(test)]
     pub(crate) fn hold_handshakes(&self) {
         self.hold_handshakes.store(true, Ordering::SeqCst);
+    }
+
+    fn record_pose_reference(&self, reference: HandshakeReading) {
+        *self
+            .pose_reference
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reference);
     }
 
     fn handshake_slot(&self) -> std::sync::MutexGuard<'_, Option<std::time::SystemTime>> {
@@ -300,6 +310,10 @@ impl VpnBackend for DryRunBackend {
             anyhow::bail!("[dry-run] handshake impossible (UDP 51820 bloqué ?)");
         }
 
+        // The simulated pose creates a fresh peer, as the real one does: any
+        // earlier handshake is gone, so the reference is `Never`.
+        *self.handshake_slot() = None;
+        self.record_pose_reference(HandshakeReading::Never);
         self.handshake_now();
         sink(ClientEvent::state(TunnelState::Up));
         let pq = if profile.has_preshared_key() {
@@ -373,6 +387,10 @@ impl VpnBackend for DryRunBackend {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(profile.preshared_key.as_ref().map(SecretString::duplicate));
         self.transfer.store(0, Ordering::SeqCst);
+        // Re-registering the peer drops its session: the new peer has no
+        // handshake until one is made with the renewed PSK.
+        *self.handshake_slot() = None;
+        self.record_pose_reference(HandshakeReading::Never);
         self.handshake_now();
         sink(ClientEvent::log(
             "info",
@@ -395,6 +413,14 @@ impl VpnBackend for DryRunBackend {
             .duration_since(last)
             .unwrap_or_default();
         Some(Duration::from_secs(age.as_secs()))
+    }
+
+    fn take_pose_reference(&self) -> HandshakeReading {
+        self.pose_reference
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+            .unwrap_or(HandshakeReading::Unknown)
     }
 
     async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {

@@ -55,7 +55,8 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > aujourd'hui.
 >
 > Sont posés au passage : la période de repos de dix secondes après rollback
-> post-installation ([§4.5](#45-délais-et-limites), [§11.3](#113-rollback)) ;
+> une fois l'installation du candidat tentée
+> ([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) ;
 > les paramètres de transport normatifs — idle timeout de 50 s, fenêtres de
 > `196620` octets, reprise TLS et 0-RTT explicitement désactivés des deux
 > côtés, limites de flux annoncées des deux côtés ; la **priorité 2 du
@@ -165,7 +166,10 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > préparation, pose du candidat, confirmation, commit, rollback, `release`,
 > récupération — confronte d'abord ce slot à l'admission courante, et le
 > balayage de récupération, toutes les 10 s, fait de même pour les slots que
-> rien ne touche. Un pair qui n'est plus admis passe en `revoked` : génération
+> rien ne touche. Ces deux contrôles réalisent la révocation que la publication
+> de la configuration qui retire le pair enregistre
+> ([§11.1](#111-états-gateway), priorité 1). Un pair qui n'est plus admis passe
+> en `revoked` : génération
 > incrémentée, transactions et réservation abandonnées, candidat et données de
 > rollback détruits, PSK statique de référence oublié. Aucun rollback, aucune
 > confirmation et aucun `release` décidés auparavant ne peuvent plus écrire :
@@ -209,7 +213,8 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > écriture backend, installation et enregistrement du candidat atomiques
 > vis-à-vis d'un `release`, classification et application du `release` dans la
 > même transition, rollback garanti même quand la tâche est détruite, période
-> de repos après rollback post-installation, PSK statique hors du cycle
+> de repos après rollback dès que l'installation est tentée, PSK statique hors
+> du cycle
 > transactionnel, `psk_lifetime_secs` signé et contrôlé, récupération par
 > vieillissement, keep-alive posé par la gateway, plancher `ml_kem` à
 > l'admission, résolution de l'empreinte TLS vers son unique pair admis avant
@@ -386,7 +391,8 @@ Le protocole suit cette règle d'ordre :
 
 1. authentifier le transport ;
 2. obtenir un challenge gateway lié à la connexion ;
-3. authentifier l'identité applicative et consommer le challenge ;
+3. consommer le challenge à la lecture de la première requête, puis
+   authentifier l'identité applicative ;
 4. préparer le slot gateway ;
 5. répondre au client ;
 6. poser le même slot côté Orion ;
@@ -475,8 +481,12 @@ La gateway présente un certificat X.509 auto-signé. Orion le vérifie avec
 `server_name` et contre les certificats TLS que son état de confiance autorise à
 l'instant : celui de la paire active et, à partir de `activation_at`, celui de la
 paire suivante ([spécification de rotation](ROTATION-CERTIFICATS.md)). Un état de
-confiance révoqué ou illisible fait refuser la connexion ; Orion ne retombe
-jamais sur le certificat d'enrôlement.
+confiance révoqué ou illisible fait refuser la connexion. Pour tout profil qui
+porte un état de confiance, Orion ne retombe jamais sur le certificat
+d'enrôlement. Seule exception : un profil sans bloc de confiance, antérieur au
+[§19](#19-fin-des-chemins-hérités), est vérifié contre son épingle d'enrôlement,
+qui est sa seule racine ; il ne peut pas pivoter. Cette exception ne couvre
+jamais un état de confiance présent mais révoqué ou illisible.
 
 Orion présente un certificat X.509 signé par la `CA-TLS` active ou suivante
 autorisée par la [spécification de rotation](ROTATION-CERTIFICATS.md). Helios
@@ -485,7 +495,9 @@ pour la clé WireGuard. Une empreinte TLS et une empreinte PQ clientes ne peuven
 chacune appartenir qu'à un seul pair, génération active et suivante comprises.
 L'admission, le chargement initial et le hot-reload refusent les doublons en
 nommant les deux clés WireGuard concernées ; c'est ce qui rend totale la
-résolution mTLS vers un pair avant le challenge.
+résolution mTLS vers un pair avant le challenge. La gateway évalue la confiance
+du client à la requête et la relit au commit
+([§11.2](#112-ordre-des-opérations-au-commit)).
 
 TLS protège le transport et réduit l'exposition du parseur. TLS n'est pas
 l'ancre post-quantique du protocole.
@@ -517,7 +529,11 @@ gateway auto-signée.
 
 Le profil épingle la CA déjà confirmée hors bande et conserve au plus une leaf
 gateway active et une suivante, conformément à la
-[spécification de rotation](ROTATION-CERTIFICATS.md). L'empreinte singulière
+[spécification de rotation](ROTATION-CERTIFICATS.md). Pendant un chevauchement,
+l'ancre suivante n'est pas épinglée hors bande : elle est authentifiée par la
+transition signée par l'ancre sortante, et deux ancres au plus sont en vigueur
+à l'instant ([§9.2 de la rotation](ROTATION-CERTIFICATS.md#92-état-et-émission)).
+Une leaf gateway est vérifiée sous l'une de ces ancres. L'empreinte singulière
 d'une requête reste celle de la leaf exactement utilisée par cette transaction.
 
 La vérification du certificat contrôle :
@@ -533,6 +549,11 @@ La vérification du certificat contrôle :
   période de validité courante, par comparaisons vérifiées sans soustraction ;
 - la longueur et la forme des clés ML-DSA-87 ;
 - la signature de l'émetteur.
+
+Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
+révocation et les épingles et ancres en vigueur, puis les refait au commit :
+un certificat devenu expiré ou révoqué pendant la transaction ne peut pas
+committer ([§11.2](#112-ordre-des-opérations-au-commit), étape 4).
 
 L'empreinte d'un certificat PQ est le SHA-256 d'une sérialisation binaire
 canonique : les octets signés définis au [§8.1](#81-certificat), puis la
@@ -754,7 +775,7 @@ casserait `aether::sig` et donc toute la chaîne de livraison.
 | délai laissé au client pour lire le commit, côté gateway | 5 secondes, informatif |
 | durée absolue d'une connexion après Retry | 90 secondes, non renouvelable |
 | idle timeout QUIC | 50 secondes |
-| repos après rollback post-installation | 10 secondes par pair |
+| repos après un rollback survenu une fois l'installation tentée | 10 secondes par pair |
 | durée de vie maximale d'un PSK `ml_kem` | 24 heures |
 | plafond d'octets d'un PSK `ml_kem` | 100 Gio, constante non signée ([§12.3](#123-politique-de-renouvellement)) |
 | déclenchement du renouvellement | à 80 % de la durée de vie ou du plafond, le premier atteint (90 % de la durée avant le 2026-10-09) |
@@ -790,10 +811,11 @@ des événements suivants : fermeture, erreur, fin de transaction ou échéance
 absolue de 90 secondes. Aucun nouveau challenge, aucune nouvelle trame et aucun
 progrès partiel ne repoussent cette échéance. Après authentification TLS, une
 seconde limite porte sur l'empreinte admise et donc sur le pair, indépendamment
-des adresses qu'il utilise. Un rollback survenu après la pose d'un candidat
-arme en outre dix secondes de repos pour ce pair : une identité de négociation
-volée mais privée de la clé WireGuard ne peut pas maintenir le slot en
-oscillation continue.
+des adresses qu'il utilise. Un rollback survenu une fois l'installation d'un
+candidat tentée arme en outre dix secondes de repos pour ce pair, que la pose
+ait abouti, échoué ou été annulée, l'état du plan de données pouvant alors être
+inconnu : une identité de négociation volée mais privée de la clé WireGuard ne
+peut pas maintenir le slot en oscillation continue.
 
 L'ALPN est versionné avec le format filaire. Une modification incompatible des
 octets signés, des messages ou de la dérivation incrémente la version
@@ -920,15 +942,19 @@ Règles normatives :
    challenge ni l'échéance absolue.
 4. Il expire au bout de 45 secondes, ou avec la connexion si elle se ferme
    avant.
-5. Il est **consommé atomiquement** au moment où la gateway accepte la requête
-   qui le porte : la consommation et la décision d'acceptation sont la même
-   opération, sous le même verrou. Deux requêtes concurrentes portant le même
-   challenge ne peuvent pas être acceptées toutes les deux.
+5. Il est **consommé atomiquement** à la lecture de la première requête
+   applicative qui le porte, avant tout contrôle de cette requête. La
+   connexion est son seul porteur : deux requêtes concurrentes portant le même
+   challenge ne peuvent pas être acceptées toutes les deux. La consommation
+   précède donc toute acceptation ; elle ne dépend pas du sérialiseur du pair,
+   sous lequel seule la réservation de génération est faite
+   ([§11.1](#111-états-gateway)).
 6. Il entre dans le message signé de la requête, dans celui de la réponse, de
    la confirmation et du commit, ainsi que dans le sel HKDF. Le `release`
    circule plus tard dans WireGuard et ne consomme aucun challenge QUIC.
 7. La première requête applicative portant ce challenge termine sa phase : un
-   succès le consomme, un refus ferme la connexion et détruit le challenge.
+   succès comme un refus le laissent consommé, et un refus ferme en outre la
+   connexion, ce qui détruit le challenge.
 
 Le challenge n'est **pas signé** par la gateway. C'est délibéré : signer
 imposerait une opération ML-DSA-87 à chaque connexion entrante, avant toute
@@ -1088,9 +1114,13 @@ Content-Type: application/json
 
 L'adresse vient de `heliosd_url`, doit être une adresse de la gateway routée
 par le tunnel déjà monté et ne déclenche aucune résolution DNS. Si elle est
-absente, hors des `AllowedIPs`, ou si le tunnel ne transporte déjà plus de
-trafic, Orion n'essaie jamais le port QUIC public en repli : il démonte
-l'adaptateur et laisse la récupération de §12.4 agir.
+absente ou hors des `AllowedIPs`, Orion ne signe ni n'envoie aucun `release`.
+Orion ne cherche pas à savoir d'avance si le tunnel transporte encore du
+trafic : aucun seuil de fraîcheur du handshake n'est défini, et il tente le
+`release` dans le tunnel, borné à deux secondes. Dans tous les cas il
+n'essaie jamais le port QUIC public en repli : si la tentative échoue ou expire,
+il démonte l'adaptateur sans attendre davantage et laisse la récupération de
+§12.4 agir.
 
 Le corps, borné à 32 Kio avant désérialisation, est :
 
@@ -1535,10 +1565,11 @@ après son émission.
 ### 11.1 États gateway
 
 Chaque pair possède une génération runtime `u64`, incrémentée avant toute
-mutation logique de son slot. Son débordement est une erreur ferme de service,
-jamais un retour à zéro. La génération n'a pas besoin de survivre au
-redémarrage : celui-ci vide tous les slots négociés et annule toutes les
-transactions.
+mutation logique de son slot : la réservation d'une préparation et le commit
+sont chacun une mutation et chacun l'incrémente. Son débordement est une erreur
+ferme de service, jamais un retour à zéro. La génération n'a pas besoin de
+survivre au redémarrage : celui-ci vide tous les slots négociés et annule toutes
+les transactions.
 
 Si le compteur est épuisé au moment d'une révocation, le retrait reste
 prioritaire : l'état devient terminal `revoked` sans retour à zéro, le candidat,
@@ -1551,42 +1582,67 @@ les autres pairs après avoir rapporté cette erreur.
 La transition de révocation et l'effacement du cache PSK runtime sont une seule
 étape sans point d'annulation intermédiaire : les verrous nécessaires sont
 acquis avant la mutation. Une réadmission ne réutilise jamais la baseline de
-l'ancienne admission. À la réservation d'une préparation, le mode minimal et
-les PSK courants sont relus sous le sérialiseur du slot ; les attentes de
-verrous précèdent la prise de propriété et l'enregistrement anti-rejeu.
+l'ancienne admission : le retrait d'un pair est enregistré à la publication de
+la configuration qui le retire, et son slot est révoqué, son cache PSK effacé,
+avant que toute requête de ce pair soit servie ou, faute de requête, au plus
+tard au balayage de récupération suivant, de sorte qu'un retrait suivi d'une
+réadmission repart d'un slot vide même sans négociation ni balayage entre les
+deux. À la réservation d'une préparation, le mode minimal et les PSK courants
+sont relus sous le sérialiseur du slot ; les attentes de verrous précèdent la
+prise de propriété et l'enregistrement anti-rejeu.
 
 | État | Données minimales | Slot |
 | --- | --- | --- |
-| `empty` | `generation` | vide |
-| `configured_static` | `generation` | PSK statique de configuration, sans propriétaire transactionnel |
+| `empty` | `generation` | aucun propriétaire transactionnel ni PSK `ml_kem` |
+| `configured_static` | `generation` | PSK statique de configuration, sans propriétaire transactionnel ; atteint au commit d'une négociation `static_psk` |
 | `committed` | `generation`, `transaction_id`, instant de pose | PSK `ml_kem` propriétaire et définitif |
-| `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale, délai, événement différé éventuel | candidat posé ; précédent conservé seulement pour rollback |
+| `preparing` | `generation`, transaction candidate, état précédent, observation WireGuard initiale | candidat réservé, puis posé ; précédent conservé seulement pour rollback |
 | `revoked` | `generation` | pair retiré ; état terminal jusqu'à une nouvelle admission locale |
 
-`preparing` remplace l'ancien nom `active`. Dès l'installation, le candidat est
-le propriétaire logique du slot ; l'identifiant précédent ne désigne plus que
-la donnée de rollback. Une seule transaction peut être `preparing` par pair.
+Tout slot naît `empty`, y compris celui d'un pair `static_psk` : son PSK
+statique de configuration est tenu comme baseline et posé au plan de données
+sans transaction. Le slot ne devient `configured_static` qu'au commit d'une
+négociation `static_psk`. Un slot `empty` n'implique donc pas l'absence de PSK
+au plan de données.
+
+`preparing` remplace l'ancien nom `active`. Dès la réservation, avant toute
+écriture backend, le candidat est le propriétaire logique du slot ;
+l'identifiant précédent ne désigne plus que la donnée de rollback. Une seule
+transaction peut être `preparing` par pair.
 
 Toutes les opérations qui peuvent modifier le pair passent par **le même
-sérialiseur par clé WireGuard** : nouvelle négociation, confirmation, timeout,
-fermeture QUIC, `release` reçu dans le tunnel, échéance, récupération par vieillissement,
-hot-reload et révocation. Une implémentation peut employer un acteur ou un
-verrou, mais toute écriture backend est validée par un compare-and-swap sur la
-génération réservée. Une opération devenue obsolète ne touche plus le backend.
+sérialiseur, qui couvre au moins la clé WireGuard du pair** : nouvelle
+négociation, confirmation, timeout, fermeture QUIC, `release` reçu dans le
+tunnel, échéance, récupération par vieillissement, hot-reload et révocation.
+La clé de sérialisation est celle du pair authentifié par TLS, jamais une
+valeur choisie avant authentification. Une implémentation peut employer un
+acteur ou un verrou, par pair ou commun à tous les pairs (une exclusion plus
+large que la clé est admise), mais toute écriture backend est validée par un
+compare-and-swap sur la génération réservée. Une opération devenue obsolète ne
+touche plus le backend.
 
 Les priorités sont normatives :
 
-1. `peer remove` incrémente la génération, passe en `revoked`, détruit candidat
-   et précédent, puis retire le pair. Aucun rollback antérieur ne peut le
-   recréer.
+1. `peer remove` retire le pair du plan de données, puis révoque son slot : il
+   incrémente la génération, passe en `revoked`, détruit candidat et précédent
+   et efface le cache PSK runtime. Le retrait est enregistré à la publication de
+   la configuration qui retire le pair ; la révocation du slot a lieu avant que
+   toute requête de ce pair soit servie, donc avant toute réadmission
+   effective. Aucun rollback antérieur ne peut recréer le pair : la génération a
+   été incrémentée, et la garde de la priorité 5 en fait un no-op.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
    l'état précédent. Un identifiant périmé, tout autre identifiant et tout
    `release` en `configured_static` sont également des no-op idempotents.
-3. Échéance et récupération constatées pendant `preparing` sont mémorisées.
-   Après commit, elles sont annulées par la preuve et le nouvel instant de pose ;
-   après rollback, elles s'appliquent immédiatement à l'état restauré.
+3. Une échéance ou une récupération ne s'applique jamais à un candidat
+   `preparing`. Après commit, la preuve de handshake et l'instant de pose du
+   candidat annulent toute échéance ou récupération en cours : les 24 heures et
+   le volume se mesurent depuis cet instant ([§12.3](#123-politique-de-renouvellement)).
+   Après rollback, l'âge et le volume de l'état restauré sont évalués dès la
+   fin de la restauration, sans attendre un sondage : si l'échéance de 24
+   heures, le plafond d'octets ou la récupération sont dus pour cet état, ils
+   s'appliquent immédiatement.
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
@@ -1603,31 +1659,60 @@ L'ordre est normatif :
 
 1. retrouver la transaction `preparing` et vérifier sa génération ;
 2. vérifier la signature de la confirmation, le challenge et la transaction ;
-3. interroger le backend gateway et exiger une observation de handshake
-   WireGuard postérieure à la référence relevée dès la prise d'effet de la
-   pose du candidat, avant la réponse au client ;
-4. élever le plancher si le mode est plus fort, puis **persister le plancher et
-   attendre la synchronisation disque** ;
+3. interroger le backend gateway et exiger une valeur brute de dernier
+   handshake WireGuard strictement postérieure à la référence relevée une fois
+   la pose du candidat acquittée, avant la réponse au client ;
+4. relire la confiance du client (validité du certificat à l'instant,
+   révocation, épingles et ancres en vigueur), puis élever le plancher si le
+   mode est plus fort, et **persister le plancher et attendre la
+   synchronisation disque** ;
 5. signer le commit — point de non-retour ;
-6. détruire les données de restauration et, sans changer la génération, passer
-   en `committed` pour `ml_kem` ou `configured_static` pour `static_psk` ;
+6. détruire les données de restauration et, en incrémentant la génération,
+   passer en `committed` pour `ml_kem` ou `configured_static` pour `static_psk` ;
 7. envoyer le commit ;
 8. fermer la connexion QUIC après la fin d'écriture du flux.
 
-L'observation WireGuard n'est pas comparée à l'horloge système. Le contrôleur
-mémorise la valeur brute du dernier handshake une fois la pose acquittée par le
-plan de données, sous le verrou du slot et avant de répondre au client. Une
-référence relevée avant la pose laissait une fenêtre — dérivation, signature,
-attente du plan de données — où un handshake de routine fait avec l'**ancien**
-PSK passait pour la preuve du candidat (constat `ETAT-03` de la vérification
-formelle, 5 décembre 2026). Relevée après la pose, la référence ne peut plus
-être dépassée que par un handshake fait avec le candidat : l'ancien PSK n'est
-plus dans le slot, et le client ne connaît pas le candidat avant la réponse.
-Si cette lecture échoue, la pose est défaite. Le watcher lui
-attribue une séquence monotone chaque fois que le backend publie une nouvelle
-valeur non nulle. Le commit exige une séquence strictement supérieure. Une
-correction d'horloge peut provoquer un faux négatif et donc un rollback sûr ;
-elle ne peut pas fabriquer une preuve.
+L'observation WireGuard n'est pas comparée à l'horloge système : elle compare
+deux valeurs brutes du dernier handshake, lues au backend, sans séquence ni
+compteur supplémentaire. Côté gateway, le contrôleur mémorise la valeur brute du
+dernier handshake une fois la pose acquittée par le plan de données, sous le
+verrou du slot et avant de répondre au client. Une référence relevée avant la
+pose laissait une fenêtre — dérivation, signature, attente du plan de données —
+où un handshake de routine fait avec l'**ancien** PSK passait pour la preuve du
+candidat (constat `ETAT-03` de la vérification formelle, 5 décembre 2026).
+Relevée après la pose, la référence ne peut plus être dépassée que par un
+handshake fait avec le candidat : l'ancien PSK n'est plus dans le slot, et le
+client ne connaît pas le candidat avant la réponse. Si cette lecture échoue, la
+pose est défaite. Le commit exige une valeur brute strictement supérieure à
+cette référence. Une correction d'horloge peut provoquer un faux négatif et donc
+un rollback sûr ; elle ne peut pas fabriquer une preuve. Côté Orion, la même
+comparaison porte sur la référence qu'Orion établit lui-même, selon la règle de
+l'état initial ci-dessous.
+
+**Règle de l'état initial.** La référence prend l'une de deux valeurs qui ne se
+confondent jamais : « aucun handshake », quand le backend rapporte pour ce pair
+qu'aucun handshake non nul n'est enregistré, et « inconnue », quand le backend
+ne peut pas la rapporter. Elle est fixée ainsi des deux côtés.
+
+- Gateway : la référence est lue en direct sur le backend, après
+  l'acquittement de la pose et avant de répondre. « Aucun handshake » signifie
+  qu'aucun handshake n'était enregistré pour ce pair à cet instant : tout
+  handshake non nul observé ensuite est postérieur à la pose et a utilisé le
+  candidat.
+- Orion : la référence est établie à la pose du candidat, et pas plus tard. Quand
+  la pose (re)crée le pair avec le PSK candidat, le pair neuf n'a aucun
+  handshake : la référence est « aucun handshake » à cet instant, sans relevé
+  ultérieur. Sinon (pair mis à jour en place), elle est lue sur le backend
+  juste après la pose, pair fixé **avec le PSK candidat posé**, avant d'attendre
+  le handshake de preuve. Le renouvellement de slot suit le cas du pair
+  recréé : il recrée le pair, la référence est « aucun handshake » à la pose.
+  Un pair déjà fixé avec l'ancien PSK ne suffit pas : tant que le
+  candidat n'est pas posé, la référence est inconnue. Tant que le pair n'est
+  pas fixé, elle est inconnue aussi, et une référence inconnue fait échouer la
+  preuve : Orion ne prend jamais une valeur non nulle quelconque pour la
+  preuve, car elle pourrait venir d'un handshake antérieur à la pose ou fait
+  avec l'ancien PSK. « Aucun handshake », pair fixé avec le candidat posé,
+  admet le premier handshake non nul.
 
 Un handshake apparu après la pose a nécessairement utilisé le candidat :
 WireGuard mélange le PSK configuré dans chaque nouveau handshake. La gateway
@@ -1635,13 +1720,22 @@ ne fait donc plus confiance à la seule affirmation du client. La confirmation
 signée autorise la transition ; l'observation locale prouve que le pair détient
 aussi la clé privée WireGuard et le candidat.
 
+La confiance du client est évaluée une première fois à la requête
+([§13](#13-déroulement-nominal), étape 4), puis relue à l'étape 4 ci-dessus,
+après l'attente de la preuve de handshake et immédiatement avant tout effet
+durable, car la confirmation peut arriver jusqu'à 45 secondes plus tard et la
+preuve peut en attendre autant : un certificat client expiré ou révoqué
+entre-temps fait refuser le commit, avec le rollback conditionnel ci-dessous, et
+ne peut pas committer. La relecture ne dépend pas de l'admission du pair, qui
+est confrontée au slot séparément ([§11.1](#111-états-gateway)).
+
 Tout échec avant que l'étape 5 ait produit une signature valide — y compris
 l'échec de signature lui-même — déclenche le rollback conditionnel : le slot
-précédent est restauré seulement si la génération est toujours courante. Un
-échec **après la signature réussie de l'étape 5** ne retombe jamais sur le slot. Le tunnel
-reste armé côté gateway ; le client renégociera si le commit ne lui parvient
-pas, et le remplacement atomique de [§12.2](#122-cycle-de-vie-du-psk) remettra
-les deux bouts en phase.
+précédent est restauré seulement si la génération et la transaction sont
+toujours courantes. Un échec **après la signature réussie de l'étape 5** ne
+retombe jamais sur le slot. Le tunnel reste armé côté gateway ; le client
+renégociera si le commit ne lui parvient pas, et le remplacement atomique de
+[§12.2](#122-cycle-de-vie-du-psk) remettra les deux bouts en phase.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
@@ -1657,24 +1751,47 @@ sous silence.
 
 ### 11.3 Causes de rollback
 
-Helios restaure le slot précédent si, et seulement si, l'un de ces événements
-survient **avant** la signature du commit :
+Helios restaure le slot précédent sur tout échec qui survient **avant** la
+signature du commit, y compris l'échec de cette signature, et jamais après
+([§11.2](#112-ordre-des-opérations-au-commit)). La liste suivante est
+indicative, non limitative :
 
+- la préparation échoue : tirage aléatoire, dérivation du matériau, signature
+  de la réponse ou pose du candidat ;
 - la réponse préparée ne peut pas être envoyée ;
 - la lecture de la confirmation échoue ou la connexion se ferme ;
+- la tâche de la connexion est détruite avant la signature du commit ;
 - le délai de confirmation expire ;
 - la transaction ou le challenge est invalide ;
 - la signature de confirmation échoue ;
-- aucun nouveau handshake n'est observé par la gateway dans le délai ;
+- la confiance du client ne tient plus au commit (certificat expiré ou
+  révoqué, épingle ou ancre qui n'est plus en vigueur) ;
+- le backend ne peut pas être lu, ou aucun nouveau handshake n'est observé par
+  la gateway dans le délai ;
 - la persistance du plancher échoue ;
 - le commit ne peut pas être signé.
 
-La restauration réinstalle le PSK précédent ou vide le slot. La pose comme la
+La restauration reste conditionnelle : si le slot a changé de génération ou de
+transaction entre-temps, le rollback est un no-op
+([§11.1](#111-états-gateway), priorité 5).
+
+La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
+PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
 vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
-backend restaure aussi son état en cas d'échec de cette écriture. Après un rollback survenu après
-installation du candidat, le pair entre dans la période de repos de dix
+backend restaure aussi son état en cas d'échec de cette écriture. Après un
+rollback survenu une fois l'installation du candidat tentée, que la pose ait
+abouti, échoué ou été annulée, le pair entre dans la période de repos de dix
 secondes de §4.5 avant d'accepter une nouvelle pose.
+
+Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
+au plan de données est incertain, car il peut porter le candidat ou le
+précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
+fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
+pose, ni commit — et le journal nomme la cause. Il n'y a pas
+de reprise automatique. Les sorties sont le retrait du pair suivi de sa
+réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
+`heliosd`.
 
 ### 11.4 Désynchronisation client/gateway
 
@@ -1683,8 +1800,12 @@ précédent côté gateway. Les handshakes WireGuard échouent alors. Orion cons
 l'adaptateur monté ; les paquets sont rejetés par WireGuard ; il n'y a pas de
 fuite vers l'interface physique.
 
-Orion tente trois négociations complètes, avec deux secondes entre les
-tentatives. Une tentative complète pose un nouveau PSK des deux côtés.
+Orion tente trois négociations complètes, avec onze secondes entre les
+tentatives : le repos de dix secondes armé après un rollback
+([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) refuse une
+reprise plus précoce, et l'écart est celui du
+[§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau
+PSK des deux côtés.
 
 Après trois échecs, le tunnel reste en erreur et l'utilisateur doit se
 déconnecter puis se reconnecter.
@@ -1839,7 +1960,7 @@ Cette section gouverne le PSK frais du mode `ml_kem`. Le PSK de `static_psk`
 reste une donnée de configuration des deux pairs : il n'expire pas, n'est pas
 remplacé par une transaction fraîche et n'est pas retiré par `release`. Une
 négociation statique vérifie l'engagement, pose la valeur configurée et prouve
-le handshake, mais le commit revient ensuite à l'état `configured_static` sans
+le handshake, puis le commit place le slot dans l'état `configured_static`, sans
 propriétaire transactionnel.
 
 Le PSK `ml_kem` est conservé des deux côtés après le commit. Il est retiré dans
@@ -1855,9 +1976,10 @@ les cas suivants, et seulement ceux-là :
 | redémarrage de `heliosd` ([§12.5](#125-redémarrage-de-la-gateway)) | tous les slots vidés | PSK conservé jusqu'à renégociation |
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
-interne **avant** le démontage de l'adaptateur, puis la zéroïsation locale. La
-tentative est bornée à deux secondes et son échec ne retarde jamais davantage
-la déconnexion. La désinstallation d'un profil fait de même si le tunnel, le
+interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
+l'adaptateur. La tentative est faite dans le tunnel, bornée à deux secondes,
+sans repli vers le port public, et son échec ne retarde jamais davantage la
+déconnexion. La désinstallation d'un profil fait de même si le tunnel, le
 reçu de commit et une identité utilisable sont encore disponibles : la
 suppression déconnecte d'abord, puis retire, parce que le `release` voyage dans
 ce tunnel et est signé par l'identité de ce profil. Si le démontage de
@@ -1871,7 +1993,8 @@ et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
 aucun `release` n'est envoyé sans commit vérifié et sans tunnel établi. Si le
 commit gagne la course mais que son reçu n'atteint pas l'état d'Orion, le slot
 reste committé jusqu'à son remplacement ou à la récupération de §12.4. En
-`static_psk`, la fermeture rollbacke vers `configured_static` et aucun
+`static_psk`, la fermeture rollbacke le slot à son état précédent (`empty` ou
+`configured_static`), réécrit le PSK statique au plan de données et aucun
 `release` n'est envoyé.
 
 Une seule forme de silence est interprétée : celle du **plan de données**. Le
@@ -1935,9 +2058,11 @@ bouts de diverger silencieusement sur la politique.
 Orion renégocie également sur événement :
 
 - reconnexion utilisateur ;
-- activation (`activation_at`) d'une identité cliente renouvelée ; en cas
-  d'échec, le renouvellement suit le calendrier des autres (1, 2, 4, 8 puis 15
-  minutes) et le même chemin (port public sur lien étroit, §7.6) ;
+- activation (`activation_at`) d'une identité cliente renouvelée, après que
+  la promotion échue a été appliquée, comme avant toute négociation
+  ([ROTATION-CERTIFICATS](ROTATION-CERTIFICATS.md)) ; en cas d'échec, le
+  renouvellement suit le calendrier des autres (1, 2, 4, 8 puis 15 minutes) et
+  le même chemin (port public sur lien étroit, §7.6) ;
 - échéance de 80 % sur un tunnel dont la MTU ne porte pas QUIC (§7.6).
 
 Un changement de réseau ou un incident côté gateway se manifeste par le
@@ -2021,6 +2146,19 @@ dans le délai de confirmation, le
 rollback de [§11.3](#113-causes-de-rollback) restaure le PSK précédent côté
 gateway et Orion restaure le sien. Le tunnel se rétablit sur l'ancien secret, au
 prix de la même micro-coupure ; le renouvellement est retenté.
+
+**Confirmation en échec après la preuve.** La restauration de l'ancien PSK côté
+Orion ne vaut qu'avant la preuve : elle est désarmée dès qu'Orion a observé le
+handshake, avant d'envoyer la confirmation. Si la confirmation échoue ensuite,
+Orion garde le nouveau PSK et planifie un nouveau renouvellement. Deux issues
+sont possibles, et le texte ne présente pas la première comme la seule :
+
+- la gateway a commité ([§11.5](#115-perte-du-commit--divergence-tolérée)) : les
+  deux PSK sont identiques, le tunnel fonctionne et la renégociation suivante
+  remet les deux verdicts en phase ;
+- la gateway a restauré son PSK précédent ([§11.3](#113-causes-de-rollback)) :
+  les deux PSK divergent jusqu'à ce que le handshake vieillisse, puis la
+  renégociation du [§12.5](#125-redémarrage-de-la-gateway) rétablit le tunnel.
 
 **Garde de rollback côté Orion.** Si la réinscription du pair échoue, Orion
 réinscrit le pair avec l'**ancien** PSK. Cette restauration est portée par une
@@ -2235,8 +2373,9 @@ sequenceDiagram
     H->>H: élever et persister le plancher
     H->>H: signer le commit — point de non-retour
     H-->>O: commit signé
-    O->>O: vérifier le commit, TunnelState::Up
+    O->>O: vérifier le commit
     O->>Q: fermeture explicite de la connexion
+    O->>O: TunnelState::Up
 ```
 
 ### Étape 1 — préparation côté Orion
@@ -2281,11 +2420,13 @@ Orion vérifie que l'identité annoncée correspond à ce que son profil épingl
 
 Le code gateway effectue ces contrôles, dans cet ordre :
 
-1. version, représentations canoniques, formes, matériaux de mode, exclusivité
+1. challenge présent dans l'état de la connexion, non expiré, non consommé, puis
+   **consommation atomique** : le challenge est consommé à ce contrôle, avant
+   tous les suivants ;
+2. version, représentations canoniques, formes, matériaux de mode, exclusivité
    et contrôles d'entrée FIPS 203/FIPS 204 ;
-2. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
+3. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
    cryptographie — aucune soustraction susceptible de déborder ;
-3. challenge présent dans l'état de la connexion, non expiré, non consommé ;
 4. `gateway_wg_public_key`, `server_name` et `gateway_certificate_fingerprint`
    égaux à l'identité effectivement servie ;
 5. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
@@ -2295,11 +2436,13 @@ Le code gateway effectue ces contrôles, dans cet ordre :
 9. signature ML-DSA-87 de la requête ;
 10. identifiant absent du cache de défense en profondeur ;
 11. absence de transaction concurrente et de période de repos pour ce pair ;
-12. **consommation atomique du challenge** et réservation de la génération,
-    sous le même sérialiseur que la décision.
+12. réservation de la génération, sous le sérialiseur du pair.
 
-Le sérialiseur est indexé par la clé publique WireGuard du pair authentifié par
-TLS, jamais par une valeur choisie avant authentification.
+Le challenge n'a que la connexion pour porteur : sa consommation est locale à
+la connexion et ne passe pas par le sérialiseur du pair, sous lequel se fait la
+réservation de la génération. Ce sérialiseur couvre au moins la clé publique
+WireGuard du pair authentifié par TLS ; cette clé n'est jamais une valeur
+choisie avant authentification.
 
 Tout échec produit un unique `rejected`, puis ferme la connexion et détruit le
 challenge. Un client légitime rouvre une connexion et obtient une autorisation
@@ -2318,29 +2461,43 @@ signature du commit.
 
 ### Étape 6 — pose gateway
 
-Immédiatement avant la mutation, Helios mémorise l'observation de handshake du
-backend dans l'état `preparing`. Il envoie ensuite une `InstallPskRequest` au
-contrôleur du plan de données. La pose
+Helios envoie une `InstallPskRequest` au contrôleur du plan de données. La pose
 modifie la configuration runtime en mémoire, le pair WireGuard du backend et le
 slot PSK du noyau.
 
-La réponse de préparation ne part qu'après l'acquittement du plan de données.
+Une fois la pose acquittée, sous le verrou du slot et avant de répondre, Helios
+mémorise dans l'état `preparing` la valeur brute du dernier handshake rapportée
+par le backend : c'est la référence de la preuve
+([§11.2](#112-ordre-des-opérations-au-commit)). Si cette lecture échoue, la pose
+est défaite.
+
+La réponse de préparation ne part qu'après l'acquittement du plan de données et
+la lecture de la référence.
 Une erreur de pose refuse la négociation avec `internal` et ne produit aucune
 réponse de succès.
 
 ### Étape 7 — réponse et pose Orion
 
 Orion vérifie la version, la transaction, le challenge, le mode, la clé
-WireGuard gateway, la chaîne du certificat PQ gateway sous la `CA-PQ` épinglée,
+WireGuard gateway, la chaîne du certificat PQ gateway sous une ancre `CA-PQ` en
+vigueur à l'instant (l'ancre épinglée ou, pendant un chevauchement, l'ancre
+suivante authentifiée par la transition signée de la
+[rotation](ROTATION-CERTIFICATS.md#92-état-et-émission), sans autre ancre),
 l'autorisation de son empreinte dans l'état actif/suivant du profil et la
 signature ML-DSA-87 gateway. La feuille PQ de la réponse doit être celle que la
 requête a visée, et appartenir, avec la feuille TLS présentée par la connexion,
 à une même paire autorisée. Orion vise la paire dont il a observé la feuille
 TLS ; si les deux paires partagent cette feuille, il vise d'abord la dernière
-acceptée puis l'autre, sur `rejected`, sans attendre. Il exige ensuite
-`confirmation_timeout_secs` dans `[1, 45]` et `psk_lifetime_secs = 86400` en
-`ml_kem` ou `0` en `static_psk` ; une valeur hors borne est refusée, jamais
-corrigée.
+acceptée puis l'autre, sur `rejected`, sans attendre. Quand aucune paire n'a
+encore été acceptée par le processus — au premier essai, et après tout
+redémarrage qui efface cette mémoire —, il vise d'abord la paire suivante, puis
+l'autre sur `rejected`. Cet ordre d'essai n'élargit aucune confiance : chaque
+cible reste vérifiée contre la feuille TLS de la connexion, la paire autorisée
+et l'ancre en vigueur. Au pire, il coûte une requête refusée de plus, soit six
+négociations au plus par fenêtre de 60 secondes, sous la limite de huit du
+[§4.5](#45-délais-et-limites). Il exige ensuite `confirmation_timeout_secs` dans
+`[1, 45]` et `psk_lifetime_secs = 86400` en `ml_kem` ou `0` en `static_psk` ;
+une valeur hors borne est refusée, jamais corrigée.
 
 En `ml_kem`, Orion décapsule le ciphertext, zéroïse la clé privée éphémère et
 dérive le PSK.
@@ -2359,12 +2516,17 @@ PSK d'exécution qui ne porte pas le drapeau.
 ### Étape 8 — preuve par WireGuard
 
 Orion installe le profil temporaire sans démonter l'adaptateur et interroge le
-backend toutes les 250 ms. La confirmation n'est autorisée que si sa séquence
-d'observation WireGuard a progressé depuis la pose.
+backend toutes les 250 ms. La confirmation n'est autorisée que si la valeur brute
+du dernier handshake est strictement postérieure à la référence d'Orion. Cette
+référence suit la règle de l'état initial du
+[§11.2](#112-ordre-des-opérations-au-commit) : établie à la pose du candidat
+(« aucun handshake » si la pose recrée le pair, sinon relevée juste après la
+pose), une référence inconnue fait échouer la preuve.
 
 Après réception de la confirmation, Helios interroge à son tour le backend. Il
-ne poursuit le commit que si la séquence mémorisée à l'étape 6 a progressé dans
-le même délai. La signature du client autorise le commit mais ne vaut pas preuve
+ne poursuit le commit que si la valeur brute du dernier handshake est
+strictement postérieure à la référence mémorisée à l'étape 6, dans le même
+délai. La signature du client autorise le commit mais ne vaut pas preuve
 du plan de données ; la seconde observation, locale à la gateway, apporte cette
 preuve. Une identité TLS/ML-DSA privée de la clé WireGuard peut encore provoquer
 une pose candidate, mais jamais la committer ni relever le plancher.
@@ -2372,7 +2534,9 @@ une pose candidate, mais jamais la committer ni relever le plancher.
 ### Étape 9 — commit et fermeture
 
 Helios suit l'ordre normatif de [§11.2](#112-ordre-des-opérations-au-commit).
-Orion vérifie le commit, déclare `TunnelState::Up`, puis ferme la connexion.
+Orion vérifie le commit, ferme la connexion, puis déclare `TunnelState::Up`.
+`Up` reste conditionné au commit vérifié ; la fermeture n'a aucun effet sur le
+slot.
 
 ## 14. Plancher anti-downgrade
 
@@ -2979,7 +3143,8 @@ déclarer la v5 implémentée.
   propriétaire `committed`, idempotence et no-op pour un identifiant périmé,
   un slot statique ou un état `preparing` ;
 - déconnexion Orion : aucun socket QUIC nouveau, tentative HTTP bornée à deux
-  secondes avant `down()`, puis démontage et zéroïsation même sans réponse ;
+  secondes avant `down()`, puis zéroïsation de sa copie et démontage même sans
+  réponse ;
 - durée de vie du PSK : renouvellement déclenché à 80 % de la durée ou du
   plafond de 100 Gio, retrait ferme à 24 h ou 100 Gio, sans extension après
   recul d'horloge ou suspension simulée ;
@@ -3170,7 +3335,7 @@ courant détaillé en tête de note.
 | configuration Orion | union explicite `ClassicWireGuard` / `HeliosKeyNegotiation`, migration des profils génériques hérités et refus des changements de variante implicites |
 | [`orion-core::backend`](../../crates/orion-core/src/backend/mod.rs) | chemin WireGuard direct pour `classic` sans ouvrir QUIC ; pose client, preuve WireGuard, renouvellement à chaud et `release` HTTP borné avant `down()` pour Helios |
 | [`aether::config`](../../crates/aether/src/config.rs) | ports, pairs, secrets runtime, planchers, longueur des PSK statiques, **keep-alive de `WgPeer`** |
-| [`helios-wireguard`](../../crates/helios-wireguard/src/lib.rs) | **keep-alive de `PeerConfig`**, séquence monotone d'observation du handshake, `HANDSHAKE_STALE_AFTER_SECS` et récupération à 300 s |
+| [`helios-wireguard`](../../crates/helios-wireguard/src/lib.rs) | **keep-alive de `PeerConfig`**, dernier handshake brut par pair, `HANDSHAKE_STALE_AFTER_SECS` et récupération à 300 s |
 | [`helios-provisioning::admission`](../../crates/helios-provisioning/src/admission.rs) | unicité des empreintes TLS/PQ, refus d'un pair négocié sans keep-alive, plancher `ml_kem` par défaut |
 | [`aether::key_negotiation::enrollment`](../../crates/aether/src/key_negotiation/enrollment.rs) | invitation, demande, preuve WireGuard, octets signés et empreintes ; document `.orion` v5 et sa forme JCS |
 | [`astra-operator::enrollment`](../../crates/astra-operator/src/enrollment.rs) | registre des invitations à usage unique, verrou par invitation, consommation avant émission, réadmission |

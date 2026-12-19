@@ -1597,7 +1597,7 @@ async fn only_a_handshake_later_than_the_reference_confirms_negotiation() {
     let backend_trait: Arc<dyn VpnBackend> = backend.clone();
 
     backend.set_handshake_age(Some(Duration::from_secs(10)));
-    let reference = backend_trait.last_handshake().await.unwrap();
+    let reference = live_reference(&backend_trait).await;
     assert!(
         !wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await,
         "the handshake the reference already holds proves nothing"
@@ -1607,7 +1607,22 @@ async fn only_a_handshake_later_than_the_reference_confirms_negotiation() {
     assert!(wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
 
     backend.set_handshake_age(None);
-    assert!(!wait_for_new_handshake(&backend_trait, None, Duration::from_secs(2)).await);
+    assert!(
+        !wait_for_new_handshake(
+            &backend_trait,
+            HandshakeReading::Never,
+            Duration::from_secs(2)
+        )
+        .await
+    );
+}
+
+/// The reference a live reading gives, for tests of the proof's wait.
+async fn live_reference(backend: &Arc<dyn VpnBackend>) -> HandshakeReading {
+    match backend.last_handshake().await.unwrap() {
+        Some(at) => HandshakeReading::At(at),
+        None => HandshakeReading::Never,
+    }
 }
 
 /// AUD-08 D-33: the proof compared the handshake age, read on the wall
@@ -1619,7 +1634,7 @@ async fn a_recent_handshake_from_before_the_pose_does_not_confirm() {
     let backend = Arc::new(DryRunBackend::default());
     let backend_trait: Arc<dyn VpnBackend> = backend.clone();
     backend.set_handshake_age(Some(Duration::ZERO));
-    let reference = backend_trait.last_handshake().await.unwrap();
+    let reference = live_reference(&backend_trait).await;
 
     assert!(!wait_for_new_handshake(&backend_trait, reference, Duration::from_secs(2)).await);
 }
@@ -1632,7 +1647,14 @@ async fn an_unreadable_data_plane_never_confirms() {
     backend.set_handshake_age(Some(Duration::ZERO));
     backend.fail_handshake_reads();
 
-    assert!(!wait_for_new_handshake(&backend_trait, None, Duration::from_secs(2)).await);
+    assert!(
+        !wait_for_new_handshake(
+            &backend_trait,
+            HandshakeReading::Never,
+            Duration::from_secs(2)
+        )
+        .await
+    );
 }
 
 /// AUD-08 D-53: a read error used to read as "no handshake", announcing a

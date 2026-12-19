@@ -132,6 +132,10 @@ pub fn prepare_key_material(
 pub struct PreparedNegotiation {
     pub response: aether::key_negotiation::AuthenticatedKeyNegotiationResponse,
     pub confirmation_timeout: Duration,
+    /// The generation `prepare` reserved for this transaction in the peer's
+    /// slot. The rollback of this connection names it, so a slot that has
+    /// moved to another generation is not undone (contract §11.1).
+    pub reserved_generation: u64,
 }
 
 /// What the gateway announces in a challenge, before anyone is authenticated.
@@ -198,10 +202,16 @@ pub trait NegotiationHandler: Send + Sync + 'static {
     /// (AUD-08 D-09). `server_challenge` is the one this gateway drew for the
     /// calling connection; the slot is undone only if that connection is the
     /// one that reserved it.
+    ///
+    /// `reserved_generation` is the generation `prepare` returned, when it is
+    /// known. The slot is undone only while it still holds that generation
+    /// (contract §11.1). `None` means `prepare` never returned it, so the
+    /// rollback is bound by transaction and challenge alone.
     async fn rollback(
         &self,
         transaction_id: [u8; 16],
         server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        reserved_generation: Option<u64>,
         client_wg_public_key: &str,
     );
 }
@@ -542,7 +552,10 @@ async fn handle_connection(
         request.request.client_wg_public_key.clone(),
     );
     let prepared = match handler.prepare(fingerprint, remote.ip(), request).await {
-        Ok(prepared) => prepared,
+        Ok(prepared) => {
+            guard.set_reserved_generation(prepared.reserved_generation);
+            prepared
+        }
         Err(error) => {
             guard.roll_back().await;
             write_frame(&mut send, &ServerMessage::Error { error }).await?;

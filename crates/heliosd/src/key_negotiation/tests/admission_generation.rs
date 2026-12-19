@@ -33,6 +33,8 @@ fn revocation_at_max_keeps_a_terminal_slot_and_clears_reservation() {
             handshake_at_pose: None,
             posed_at: std::time::Instant::now(),
             posed_wall: std::time::SystemTime::now(),
+            client_certificate: pq_fixture().client_certificate,
+            certificate_sha256: CERTIFICATE_FINGERPRINT.into(),
         },
     );
     state.peers.insert(CLIENT_KEY.into());
@@ -375,7 +377,7 @@ async fn static_psk_cache_learns_under_the_slot_transaction_lock() {
 
     if prepare_succeeded {
         handler
-            .rollback(transaction_id, TEST_CHALLENGE, CLIENT_KEY)
+            .rollback(transaction_id, TEST_CHALLENGE, None, CLIENT_KEY)
             .await;
     }
     let slot_released = {

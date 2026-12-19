@@ -35,6 +35,11 @@ pub(super) struct Transaction {
     /// confirmation delay (AUD-08 D-14).
     pub(super) posed_at: std::time::Instant,
     pub(super) posed_wall: std::time::SystemTime,
+    /// The client's certificate as the request presented it, and the TLS
+    /// fingerprint it was presented under. The commit re-reads the client's
+    /// trust from these, at the instant it is made (spec §11.2, step 4).
+    pub(super) client_certificate: PqCertificate,
+    pub(super) certificate_sha256: String,
 }
 
 /// What the gateway currently holds in a peer's WireGuard PSK slot.
@@ -220,7 +225,52 @@ impl InstalledPsk {
     }
 }
 
+/// What the reclamation rule reads of a peer: one handshake and transfer
+/// observation, from the reclaimer's snapshot or a live read after a rollback.
+#[derive(Clone, Copy)]
+pub(super) struct PeerReading {
+    pub(super) last_handshake: Option<std::time::SystemTime>,
+    pub(super) transfer_bytes: Option<u64>,
+}
+
 impl InstalledPsk {
+    /// The reclamation rule of spec §12.3, shared by the periodic reclaimer and
+    /// the rollback that restores this PSK. `None` reading means the data plane
+    /// did not report the peer; only the lifetime can still apply then.
+    pub(super) fn due_reclamation(
+        &mut self,
+        reading: Option<PeerReading>,
+        now: std::time::Instant,
+        wall: std::time::SystemTime,
+    ) -> Option<ReclaimReason> {
+        let age = self.age(now, wall);
+        if age >= MAX_PSK_LIFETIME {
+            return Some(ReclaimReason::Lifetime);
+        }
+        // A peer the data plane has never reported is not stale — it is one
+        // the snapshot has not caught up with, typically right after the
+        // commit. Only an observed, aged handshake counts.
+        let reading = reading?;
+        if let Some(total) = reading.transfer_bytes {
+            if let Some(reason) = self.charge_transfer(total) {
+                return Some(reason);
+            }
+        }
+        // Silence is counted from the commit at the earliest. The snapshot is
+        // up to ten seconds old and may still carry the handshake of a previous
+        // session, while the commit itself proved a fresh one: without this
+        // bound a slot committed seconds ago reads as abandoned for an hour.
+        let handshake_age = reading
+            .last_handshake
+            .and_then(|at| std::time::SystemTime::now().duration_since(at).ok())?
+            .min(age);
+        (handshake_age.as_secs() >= helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS).then_some(
+            ReclaimReason::Stale {
+                silent_seconds: handshake_age.as_secs(),
+            },
+        )
+    }
+
     /// Counts what this PSK has carried and names the ceiling once reached.
     ///
     /// A counter below the baseline means the peer was re-created (hot
@@ -313,9 +363,11 @@ impl TransactionState {
     ///
     /// Removal reaches the gateway as a new `network.toml`, applied by the
     /// orchestrator, which drops the peer from the data plane and refuses any
-    /// later PSK write for it. The slot learns it here, under the lock every
-    /// slot transition holds, so that no actor decides on a slot that still
-    /// describes a peer nobody admits.
+    /// later PSK write for it. The orchestrator also records the removal at
+    /// the publication ([`GatewayHandler::retire_removed`]), so a readmission
+    /// that follows cannot skip it. The slot settles it here, under the lock
+    /// every slot transition holds, so that no actor decides on a slot that
+    /// still describes a peer nobody admits.
     pub(super) fn settle_admission(
         &mut self,
         public_key: &str,
@@ -388,6 +440,15 @@ pub struct GatewayHandler {
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
+    /// Peers a published configuration dropped, not yet settled by a slot.
+    ///
+    /// Written synchronously by the orchestrator at the publication, which
+    /// cannot wait for the transaction lock: a backend write holds that lock
+    /// while the orchestrator answers its PSK request. Read under the lock by
+    /// [`GatewayHandler::settle_admission`] and by the revocation sweep. A mark
+    /// is cleared only once its revocation has completed, so a settlement
+    /// cancelled midway leaves it for the next one.
+    pub(super) retired: std::sync::Mutex<HashSet<String>>,
     /// Shared so a backend write and the table update recording it can run
     /// in a task of their own, out of reach of the caller's cancellation.
     pub(super) transactions: Arc<Mutex<TransactionState>>,
@@ -505,11 +566,29 @@ impl GatewayHandler {
         issuers
     }
 
+    /// Records the peers a published configuration dropped.
+    ///
+    /// Synchronous and never awaited with the transaction lock, so the
+    /// orchestrator can call it at the publication. The revocation itself
+    /// happens in the next settlement of each peer, which runs before any
+    /// readmission of that peer is looked at.
+    pub fn retire_removed(&self, removed: impl IntoIterator<Item = String>) {
+        let mut retired = self
+            .retired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        retired.extend(removed);
+    }
+
     /// [`TransactionState::settle_admission`] against the live configuration.
     ///
     /// Called with the transaction lock held, first thing in every section
     /// that acts on a slot. The configuration guard is released before this
     /// returns: callers go on to the data plane, whose writer takes it.
+    ///
+    /// A peer that a published configuration dropped is revoked first, even
+    /// when a later configuration admits it again: its readmission starts
+    /// from an empty slot.
     pub(super) async fn settle_admission(
         &self,
         state: &mut TransactionState,
@@ -522,6 +601,41 @@ impl GatewayHandler {
             .peers
             .iter()
             .any(|peer| peer.public_key == public_key);
+        if self.is_retired(public_key) {
+            // The mark goes only once its revocation has completed. A
+            // settlement cancelled while it waits for the cache lock leaves
+            // the mark for the next one, and a readmission can then never
+            // see the old slot without it.
+            let outcome = self.settle_slot(state, public_key, false).await;
+            self.clear_retirement(public_key);
+            outcome?;
+            if !admitted {
+                return Ok(());
+            }
+        }
+        self.settle_slot(state, public_key, admitted).await
+    }
+
+    fn is_retired(&self, public_key: &str) -> bool {
+        self.retired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .contains(public_key)
+    }
+
+    fn clear_retirement(&self, public_key: &str) {
+        self.retired
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(public_key);
+    }
+
+    async fn settle_slot(
+        &self,
+        state: &mut TransactionState,
+        public_key: &str,
+        admitted: bool,
+    ) -> Result<(), PublicError> {
         let was_revoked = matches!(&state.slot(public_key).state, SlotState::Revoked);
         let newly_revoked = !admitted && !was_revoked;
         let (result, removed_static_psk) = if !admitted || was_revoked {
@@ -680,6 +794,7 @@ impl GatewayHandler {
         &self,
         transaction_id: [u8; 16],
         server_challenge: [u8; SERVER_CHALLENGE_LEN],
+        reserved_generation: Option<u64>,
         public_key: &str,
     ) {
         let mut state = Arc::clone(&self.transactions).lock_owned().await;
@@ -691,6 +806,26 @@ impl GatewayHandler {
                 peer = %public_key,
                 ?error,
                 "rollback stopped: admission settlement failed; peer remains fail-closed"
+            );
+            return;
+        }
+        // A reservation known by its generation is undone only while the slot
+        // still holds that generation: another one means the slot has moved
+        // on, and nothing of this rollback's may be written (contract §11.1).
+        // Checked before the ownership match, so the stale-record removal
+        // below cannot touch a slot at another generation either.
+        //
+        // `None` means the caller never received the generation (its `prepare`
+        // was destroyed after reserving; see `RollbackGuard`). Then only the
+        // transaction and challenge below identify the reservation. That is
+        // enough: the challenge is drawn per connection, and the generation
+        // cannot move while the slot stays `preparing` for this transaction.
+        let slot_generation = state.slot(public_key).generation;
+        if reserved_generation.is_some_and(|expected| expected != slot_generation) {
+            tracing::debug!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                "rollback ignored: the slot no longer holds the reserved generation"
             );
             return;
         }
@@ -757,15 +892,17 @@ impl GatewayHandler {
                 slot.resting_until = Some(resting_until);
             }
         };
-        if let Err(error) = self
+        match self
             .write_then_record(state, public_key.to_string(), address, previous_psk, record)
             .await
         {
-            tracing::error!(
+            // The restored state is now the slot's: apply what it already owes.
+            Ok(()) => self.reclaim_restored(public_key, next_generation).await,
+            Err(error) => tracing::error!(
                 peer = %public_key,
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
-            );
+            ),
         }
     }
 
@@ -995,13 +1132,24 @@ impl GatewayHandler {
             .iter()
             .map(|peer| peer.public_key.clone())
             .collect();
-        let removed: Vec<String> = state
+        // Slots of peers that left admission, and every peer a publication
+        // retired: a peer readmitted since then, or one with no slot yet,
+        // still has its mark settled here, so no mark outlives a sweep. A
+        // peer with no slot gets a revoked one, which is harmless.
+        let mut settle: HashSet<String> = state
             .slots
             .keys()
             .filter(|key| !admitted.contains(*key))
             .cloned()
             .collect();
-        for public_key in removed {
+        settle.extend(
+            self.retired
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .iter()
+                .cloned(),
+        );
+        for public_key in settle {
             match self.settle_admission(&mut state, &public_key).await {
                 Ok(()) => {}
                 Err(error) => {
@@ -1049,45 +1197,84 @@ impl GatewayHandler {
                     return None;
                 };
                 let generation = slot.generation;
-                let age = installed.age(now, wall);
-                if age >= MAX_PSK_LIFETIME {
-                    return Some((
-                        installed.public_key.clone(),
-                        generation,
-                        ReclaimReason::Lifetime,
-                    ));
-                }
-                // A peer the data plane has never reported is not stale — it
-                // is one the snapshot has not caught up with, typically right
-                // after the commit. Only an observed, aged handshake counts.
-                let peer = observed_by_key.get(&installed.public_key)?;
-                if let Some(reason) =
-                    installed.charge_transfer(peer.rx_bytes.saturating_add(peer.tx_bytes))
-                {
-                    return Some((installed.public_key.clone(), generation, reason));
-                }
-                // Silence is counted from the commit at the earliest. The
-                // snapshot is up to ten seconds old and may still carry the
-                // handshake of a previous session, while the commit itself
-                // proved a fresh one: without this bound a slot committed
-                // seconds ago reads as abandoned for an hour.
-                let handshake_age = peer
-                    .last_handshake
-                    .and_then(|at| std::time::SystemTime::now().duration_since(at).ok())?
-                    .min(age);
-                (handshake_age.as_secs() >= helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS).then(
-                    || {
-                        (
-                            installed.public_key.clone(),
-                            generation,
-                            ReclaimReason::Stale {
-                                silent_seconds: handshake_age.as_secs(),
-                            },
-                        )
-                    },
-                )
+                let reading = observed_by_key
+                    .get(&installed.public_key)
+                    .map(|peer| PeerReading {
+                        last_handshake: peer.last_handshake,
+                        transfer_bytes: Some(peer.rx_bytes.saturating_add(peer.tx_bytes)),
+                    });
+                installed
+                    .due_reclamation(reading, now, wall)
+                    .map(|reason| (installed.public_key.clone(), generation, reason))
             })
             .collect()
+    }
+
+    /// Applies one reclamation decided by [`Self::reclaimable`] or by
+    /// [`Self::reclaim_restored`], and journals it. The one path for both, so
+    /// a rollback and the periodic reclaimer cannot apply different rules.
+    pub(super) async fn reclaim(&self, public_key: &str, generation: u64, reason: ReclaimReason) {
+        tracing::warn!(
+            peer = %public_key,
+            %reason,
+            "reclaiming a negotiated PSK"
+        );
+        if self.clear_slot(public_key, generation).await.is_err() {
+            tracing::error!("could not clear a reclaimed PSK slot");
+            return;
+        }
+        // Only an aged or over-carried PSK is a rotation that did not
+        // happen. A silent peer is gone, and counts for nothing here.
+        // Recorded only once the clear took effect: a slot that was not
+        // cleared is not an expiry.
+        if matches!(
+            reason,
+            ReclaimReason::Lifetime | ReclaimReason::Bytes { .. }
+        ) {
+            self.rotations
+                .record(RotationEvent::Expired, std::time::Instant::now());
+        }
+    }
+
+    /// Applies at once what a restored slot already owes (AUD-08 D-16).
+    ///
+    /// A rollback puts a `committed` PSK back, and its expiry or reclamation
+    /// may have come due while the slot was `preparing`. §11.1 priority 3
+    /// requires them to apply immediately after the rollback, not at the next
+    /// reclaimer poll. Only a `committed` slot is considered, so a slot that
+    /// is still `preparing` (a failed restore) is never touched here.
+    pub(super) async fn reclaim_restored(&self, public_key: &str, restored_generation: u64) {
+        let reading = match self.observe_peer(public_key).await {
+            Ok(observation) => Some(PeerReading {
+                last_handshake: observation.last_handshake,
+                transfer_bytes: observation.transfer_bytes,
+            }),
+            // Lifetime does not need a reading; the other rules wait for the poll.
+            Err(_) => None,
+        };
+        let due = {
+            let mut state = self.transactions.lock().await;
+            let slot = state.slot(public_key);
+            // The reading was taken before the lock. A negotiation that
+            // committed since the restore holds a newer generation, and the
+            // reading describes the state that restore put back, not this one.
+            if slot.generation != restored_generation {
+                return;
+            }
+            let SlotState::Committed(installed) = &mut slot.state else {
+                return;
+            };
+            installed
+                .due_reclamation(
+                    reading,
+                    std::time::Instant::now(),
+                    std::time::SystemTime::now(),
+                )
+                .map(|reason| (restored_generation, reason))
+        };
+        if let Some((generation, reason)) = due {
+            self.reclaim(public_key, generation, reason).await;
+        }
     }
 
     pub(super) async fn raise_security_floor(

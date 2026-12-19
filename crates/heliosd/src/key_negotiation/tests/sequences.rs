@@ -1762,7 +1762,7 @@ impl Harness {
         let before = self.seen().await;
         let writes_before = self.plane.writes().await.len();
         self.handler
-            .rollback(identifier, challenge, CLIENT_KEY)
+            .rollback(identifier, challenge, None, CLIENT_KEY)
             .await;
         let after = self.seen().await;
         let owned = matches!(

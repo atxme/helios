@@ -1,4 +1,6 @@
 use super::*;
+use crate::backend::dryrun::DryRunBackend;
+use crate::backend::slot_renewal::rekey_and_await_proof;
 use crate::key_negotiation::{ClientIdentity, IdentityProvider};
 use aether::key_negotiation::{
     PqCertificate, PqCertificateRole, ProtectionMode, PQ_CERTIFICATE_VERSION,
@@ -194,4 +196,322 @@ fn a_certificate_refusal_is_retried_only_inside_the_rotation_window() {
     assert!(!is_terminal_negotiation_error(&anyhow::anyhow!(
         "connection timed out"
     )));
+}
+
+/// A data plane whose WireGuard peer is known to the process only once `up`
+/// has pinned its key. The reference is recorded at the pose, as the real
+/// backend does: `up` reads a peer it updates in place, and `rekey_peer`
+/// re-creates the peer, which drops its handshake. A candidate handshake, when
+/// there is one, lands on the first live read after the pose.
+#[derive(Default)]
+struct PinnedPeerBackend {
+    pinned: std::sync::atomic::AtomicBool,
+    /// `true` = `up` leaves the peer unpinned (a data plane that refuses it).
+    refuse_pin: std::sync::atomic::AtomicBool,
+    handshake: StdMutex<Option<std::time::SystemTime>>,
+    candidate_handshake: StdMutex<Option<std::time::SystemTime>>,
+    pose_reference: StdMutex<Option<HandshakeReading>>,
+}
+
+impl PinnedPeerBackend {
+    fn with_prior_handshake(prior: std::time::SystemTime) -> Self {
+        Self {
+            handshake: StdMutex::new(Some(prior)),
+            ..Self::default()
+        }
+    }
+
+    fn with_candidate_handshake(candidate: std::time::SystemTime) -> Self {
+        Self {
+            candidate_handshake: StdMutex::new(Some(candidate)),
+            ..Self::default()
+        }
+    }
+
+    fn reading(&self) -> HandshakeReading {
+        match *self.handshake.lock().unwrap() {
+            Some(at) => HandshakeReading::At(at),
+            None => HandshakeReading::Never,
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl VpnBackend for PinnedPeerBackend {
+    async fn up(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
+        if self.refuse_pin.load(std::sync::atomic::Ordering::SeqCst) {
+            *self.pose_reference.lock().unwrap() = Some(HandshakeReading::Unknown);
+            return Ok(());
+        }
+        self.pinned.store(true, std::sync::atomic::Ordering::SeqCst);
+        *self.pose_reference.lock().unwrap() = Some(self.reading());
+        Ok(())
+    }
+
+    async fn down(&self, _sink: &EventSink) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn rekey_peer(&self, _profile: &ClientProfile, _sink: &EventSink) -> anyhow::Result<()> {
+        // Re-creation: the new peer has no handshake.
+        *self.handshake.lock().unwrap() = None;
+        *self.pose_reference.lock().unwrap() = Some(HandshakeReading::Never);
+        Ok(())
+    }
+
+    async fn transfer_bytes(&self) -> Option<u64> {
+        None
+    }
+
+    async fn last_handshake_age(&self) -> Option<Duration> {
+        None
+    }
+
+    async fn last_handshake(&self) -> anyhow::Result<Option<std::time::SystemTime>> {
+        if let Some(candidate) = self.candidate_handshake.lock().unwrap().take() {
+            *self.handshake.lock().unwrap() = Some(candidate);
+        }
+        Ok(*self.handshake.lock().unwrap())
+    }
+
+    fn take_pose_reference(&self) -> HandshakeReading {
+        self.pose_reference
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap_or(HandshakeReading::Unknown)
+    }
+
+    fn adapter_is_up(&self) -> bool {
+        true
+    }
+
+    fn kind(&self) -> &'static str {
+        "pinned-peer"
+    }
+}
+
+/// D-56: an already-up interface carries a handshake from before this
+/// process, and the peer is unpinned until `up`. The reference recorded at
+/// the pose is that handshake, so it must not stand as proof.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_prior_handshake_on_an_up_interface_does_not_prove_the_pose() {
+    let prior = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend: Arc<dyn VpnBackend> = Arc::new(PinnedPeerBackend::with_prior_handshake(prior));
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(
+        proof.is_err(),
+        "the handshake from before the pose proved the candidate"
+    );
+}
+
+/// D-56 (c): a first connection has no handshake at the pose, and the
+/// candidate's own handshake proves the pose.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_first_connection_commits_on_the_candidate_handshake() {
+    let backend: Arc<dyn VpnBackend> = Arc::new(PinnedPeerBackend::with_candidate_handshake(
+        std::time::SystemTime::now(),
+    ));
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}
+
+/// D-56 (d): an in-place renewal, the peer already pinned with the previous
+/// PSK, proves the candidate with a handshake strictly later than the one the
+/// pose found.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_renewal_commits_on_a_handshake_later_than_the_previous_one() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    *backend.candidate_handshake.lock().unwrap() = Some(std::time::SystemTime::now());
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::renewal();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}
+
+/// D-56 (b): when `up` leaves the peer unpinned, the reference is unknown, and
+/// a handshake reported afterwards must not prove the pose.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn an_unknown_reference_fails_the_proof() {
+    let backend = PinnedPeerBackend {
+        refuse_pin: std::sync::atomic::AtomicBool::new(true),
+        ..PinnedPeerBackend::default()
+    };
+    *backend.candidate_handshake.lock().unwrap() = Some(std::time::SystemTime::now());
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+
+    let proof = pose_and_await_proof(
+        &backend,
+        &profile(),
+        &sink,
+        &progress,
+        Duration::from_secs(2),
+    )
+    .await;
+
+    assert!(proof.is_err(), "an unknown reference proved the pose");
+}
+
+/// D-56: the wait itself refuses an unknown reference, even when the data
+/// plane serves a handshake that a known reference would accept.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn the_wait_refuses_an_unknown_reference_whatever_the_handshake() {
+    let backend = Arc::new(DryRunBackend::default());
+    let backend_trait: Arc<dyn VpnBackend> = backend.clone();
+    backend.set_handshake_age(Some(Duration::ZERO));
+
+    assert!(
+        !wait_for_new_handshake(
+            &backend_trait,
+            HandshakeReading::Unknown,
+            Duration::from_secs(2)
+        )
+        .await,
+        "an unknown reference proved the pose"
+    );
+}
+
+/// D-56: a dry-run negotiation confirms: the simulated pose records a fresh
+/// peer, and the simulated handshake then proves it.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_dry_run_negotiation_confirms_its_pose() {
+    let backend = Arc::new(DryRunBackend::default());
+    backend.set_handshake_age(Some(Duration::from_secs(60)));
+    let backend_trait: Arc<dyn VpnBackend> = backend.clone();
+    let sink: EventSink = Arc::new(|_| {});
+    let progress = NegotiationProgress::default();
+    // The negotiated PSK the data plane must carry (ML-KEM profiles refuse a
+    // pose without one).
+    let negotiated = ClientProfile {
+        preshared_key: Some(aether::SecretString::new("cHNr")),
+        preshared_key_is_negotiated: true,
+        // The dry run ignores the gateway's certificate; the fixture's is invalid.
+        key_negotiation: None,
+        endpoint: "203.0.113.10:51820".into(),
+        ..profile()
+    };
+
+    let proof = pose_and_await_proof(
+        &backend_trait,
+        &negotiated,
+        &sink,
+        &progress,
+        Duration::from_secs(5),
+    )
+    .await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}
+
+/// D-56 (renewal): re-registering the peer drops its handshake, so a
+/// handshake made with the previous PSK, present before the re-registration,
+/// cannot prove the renewed PSK. Only one made after it does.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_re_registered_peer_proves_only_a_handshake_after_the_rekey() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+
+    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+
+    assert!(
+        proof.is_err(),
+        "a handshake from before the re-registration proved the renewed PSK"
+    );
+}
+
+/// D-56 (renewal, nominal): after the re-registration, the renewed PSK's own
+/// handshake proves it.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_re_registered_peer_commits_on_its_own_handshake() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *backend.candidate_handshake.lock().unwrap() = Some(std::time::SystemTime::now());
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+
+    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+
+    assert!(proof.is_ok(), "{proof:?}");
+}
+
+/// D-56 (renewal): the reference re-registration records is `Never`, exactly,
+/// whatever handshake the peer had before it.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_re_registration_records_a_never_reference() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let sink: EventSink = Arc::new(|_| {});
+
+    backend
+        .rekey_peer(&profile(), &sink)
+        .await
+        .expect("the fixture re-registers");
+
+    assert_eq!(backend.take_pose_reference(), HandshakeReading::Never);
+}
+
+/// D-56 (renewal): with the reference `Never`, a handshake older than the
+/// one the peer held before the re-registration still proves the renewed PSK.
+/// Against `At(previous)` it would not, so this tells the two apart.
+#[tokio::test(start_paused = true, flavor = "current_thread")]
+async fn a_re_registered_peer_proves_with_a_handshake_older_than_the_previous_one() {
+    let previous = std::time::SystemTime::now() - Duration::from_secs(30);
+    let older = previous - Duration::from_secs(10);
+    let backend = PinnedPeerBackend::with_prior_handshake(previous);
+    backend
+        .pinned
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    *backend.candidate_handshake.lock().unwrap() = Some(older);
+    let backend: Arc<dyn VpnBackend> = Arc::new(backend);
+    let sink: EventSink = Arc::new(|_| {});
+
+    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+
+    assert!(proof.is_ok(), "{proof:?}");
 }
