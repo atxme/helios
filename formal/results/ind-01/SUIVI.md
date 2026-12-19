@@ -87,9 +87,9 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 
 ## Résultats périmés
 
-- `RES-EXP-01-01` : entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
-- `RES-EXP-02-01` : entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
-- `RES-EXP-PLAN-01` : entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/checkpoints/ETAT.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-01-01` : entrée modifiée : Cargo.lock ; entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs ; entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs ; entrée modifiée : crates/orion-core/src/backend/negotiation.rs ; entrée modifiée : crates/orion-core/src/backend/wireguard.rs ; entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/CORRECTIONS.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-02-01` : entrée modifiée : Cargo.lock ; entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs ; entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs ; entrée modifiée : crates/orion-core/src/backend/negotiation.rs ; entrée modifiée : crates/orion-core/src/backend/wireguard.rs ; entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/CORRECTIONS.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-PLAN-01` : entrée modifiée : Cargo.lock ; entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs ; entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs ; entrée modifiée : crates/orion-core/src/backend/negotiation.rs ; entrée modifiée : crates/orion-core/src/backend/wireguard.rs ; entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md ; entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/CORRECTIONS.md ; entrée modifiée : formal/governance/checkpoints/ETAT.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
 
 ## Hypothèses résiduelles
 

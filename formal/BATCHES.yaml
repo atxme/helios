@@ -265,7 +265,10 @@ batches:
   runs: check_corrections.py et les validateurs de la campagne.
   note: Une correction de contrat n’affaiblit jamais une propriété sans le responsable (escalade). Peut tourner en parallèle de
     B60. Peut se scinder si la fenêtre ne suffit pas.
-  status: in_progress
+    Clos le 2026-12-19. Contrat et cinq points de code (D-08, D-12, D-16, D-17, D-56). Branche fix/formal-lot5 depuis la
+    branche dédiée, fusionnée dans celle-ci (42ab5f0e), jamais vers main (DEC-21). D-57 ouverte par la revue d'ensemble.
+    Point de reprise checkpoints/B61.md.
+  status: done
 - id: B15
   title: Propriétés fraîcheur et identité
   tasks:

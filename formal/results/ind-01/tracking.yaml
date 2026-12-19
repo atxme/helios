@@ -894,13 +894,25 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/orion-core/src/backend/negotiation.rs
+    - crates/orion-core/src/backend/wireguard.rs
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -964,13 +976,25 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/orion-core/src/backend/negotiation.rs
+    - crates/orion-core/src/backend/wireguard.rs
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1035,12 +1059,26 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
+  - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'entrée modifiée : formal/governance/checkpoints/ETAT.md'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/orion-core/src/backend/negotiation.rs
+    - crates/orion-core/src/backend/wireguard.rs
+    - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
     - formal/governance/checkpoints/ETAT.md
     tools:
     - name: python3 + PyYAML

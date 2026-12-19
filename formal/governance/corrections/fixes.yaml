@@ -7,7 +7,7 @@ fixes:
 - id: D-01
   source: AUD-08-gateway.md
   nature: écart
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : partie code faite par ETAT-03 (voir D-03) ; reste à remplacer
     au §11.2 la séquence monotone attribuée par un *watcher*, inobservable, par la comparaison de valeurs
     brutes lues après la pose, au moins aussi forte.'
@@ -37,11 +37,16 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
-  commits: &id001
-  - dc997386
-  - 2e005336
-  - d083b544
-  merged_in: 79d06016
+  branch: fix/formal-lot5
+  commits: [dc997386, 2e005336, d083b544, 2731f505, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.2
+  - NEGOCIATION-DE-CLE-V5 §13
+  - NEGOCIATION-DE-CLE-V5 §22
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `AMB-01`, `rust_divergences[D-01,D-03,D-21,D-33,D-34]` ; events.yaml `HandshakeProofEvaluated`, `HandshakePublished`, `HandshakeReadByGateway`, `LIN-11` ; state.yaml `TR-W07`, `wg_gw.published_observation` ; interfaces.yaml `IFC-04`, `IFC-04.c1`, `IFC-04.c4` ; hypotheses.yaml `H-ETAT03-linux-ml_kem`, `H-ETAT03-linux-static_psk`, `HYP-18`. Limites : reste de D-01 (la séquence de *watcher*) retiré du contrat ; la partie code est D-03 (ETAT-03). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-02
   source: AUD-08-gateway.md
   nature: null
@@ -60,7 +65,7 @@ fixes:
   rationale: Corrigé sur `main` hors campagne (`DEC-18`) ; détail dans CORRECTIONS.md §2.
   weakens_guarantee: false
   branch: fix/formal-gateway-findings
-  commits: *id001
+  commits: [dc997386, 2e005336, d083b544]
   tests:
   - a_handshake_with_the_previous_psk_before_the_pose_is_not_proof
   - an_unreadable_data_plane_after_the_pose_rolls_the_candidate_back
@@ -86,7 +91,7 @@ fixes:
 - id: D-05
   source: AUD-08-gateway.md
   nature: écart + ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : le commit incrémente la génération ; aligner le §11.2
     étape 6 (tension l. 1521 / l. 1596).'
   disposition: contrat
@@ -107,6 +112,15 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [d970c571, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.1
+  - NEGOCIATION-DE-CLE-V5 §11.2
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `rust_divergences[D-05]` ; events.yaml `LIN-09`, `SlotCommittedLogically`, `SlotReserved` ; state.yaml `PRJ-13`, `TR-S04`, `gw.gen_peer_runtime`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-06
   source: AUD-08-gateway.md
   nature: ambigu (effet corrigé)
@@ -130,7 +144,7 @@ fixes:
 - id: D-08
   source: AUD-08-gateway.md
   nature: écart (resserré)
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: code
   decided_by: hote
@@ -153,6 +167,16 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [7bd34cb9, 5e921481]
+  tests:
+  - a_rollback_naming_another_generation_is_a_no_op
+  - closing_an_unconfirmed_session_requests_rollback
+  - a_rollback_given_the_generation_prepare_returned_restores_the_slot
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `LIN-02`, `LIN-04`, `LIN-10`, `RollbackSkippedStale`, `StaleOperationRefused`, `TransactionIdRecorded` ; state.yaml `PRJ-07`, `TR-S01`, `TR-S06`, `gw.replay_cache`, `gw.slot_owner_tx`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-09
   source: AUD-08-gateway.md
   nature: ambigu
@@ -173,7 +197,7 @@ fixes:
 - id: D-10
   source: AUD-08-gateway.md
   nature: écart (resserré)
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -200,6 +224,16 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [6f1abed3, ad81de57]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §1
+  - NEGOCIATION-DE-CLE-V5 §6.1
+  - NEGOCIATION-DE-CLE-V5 §13
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `FRA`, `rust_divergences[D-10]` ; events.yaml `ChallengeConsumed`, `LIN-01`, `RequestAccepted`, `RequestChecksPassed` ; state.yaml `PRJ-02`, `PRJ-13`, `TR-C05`, `gw.connection_challenge`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-11
   source: AUD-08-gateway.md
   nature: ambigu
@@ -220,7 +254,7 @@ fixes:
 - id: D-12
   source: AUD-08-gateway.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: code+contrat
   decided_by: responsable
@@ -241,6 +275,19 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [2d65138f, 71dccb0d, 95f92d19, 7706a897]
+  tests:
+  - a_client_certificate_that_expires_while_preparing_does_not_commit
+  - a_client_whose_pinned_identity_changes_while_preparing_does_not_commit
+  - NEGOCIATION-DE-CLE-V5 §3.3
+  - NEGOCIATION-DE-CLE-V5 §3.4
+  - NEGOCIATION-DE-CLE-V5 §11.2
+  - NEGOCIATION-DE-CLE-V5 §11.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `IMP-17` ; events.yaml `GatewayTrustStateRead`, `OrionTrustStateRead` ; state.yaml `TR-T04a`, `TR-T04b`, `trust.negotiation_snapshot`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. Limite connue : la révocation du certificat client, relue au commit, n’est pas testée (aucun registre signé dans le banc). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-13
   source: AUD-08-gateway.md
   nature: null
@@ -284,7 +331,7 @@ fixes:
 - id: D-16
   source: AUD-08-gateway.md
   nature: absence
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: code+contrat
   decided_by: hote
@@ -305,10 +352,22 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [9cdf766b, 5a524dce, ae1ad8ff]
+  tests:
+  - a_rollback_restoring_an_expired_psk_clears_it_at_once
+  - a_rollback_restoring_a_fresh_psk_keeps_it
+  - a_rollback_restoring_a_silent_peers_psk_reclaims_it_at_once
+  - a_reclamation_check_for_a_superseded_restore_changes_nothing
+  - NEGOCIATION-DE-CLE-V5 §11.1
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `DeferredRemovalAppliedAfterRollback`, `DeferredRemovalCancelledByCommit`, `LifetimeDeadlineReached`, `RemovalDeferredDuringPreparing`, `RuntimeSecretsAdopted` ; state.yaml `TR-S10`, `TR-S10b`, `TR-S11`, `TR-S11b`, `TR-S12`, `gw.deferred_removal`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-17
   source: AUD-08-gateway.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: code+contrat
   decided_by: hote
@@ -322,7 +381,7 @@ fixes:
     (« une réadmission ne réutilise jamais la baseline de l’ancienne admission »). Code : la publication
     d’une configuration qui retire un pair révoque son slot (génération, `revoked`, effacement du cache)
     avant toute réadmission, avec un test retrait puis réadmission immédiate. Contrat : écrire l’ordre réel
-    (retrait du plan de données, puis révocation du slot avant toute réadmission) et l’invariant.'
+    (retrait du plan de données, puis révocation du slot avant toute réadmission) et l’invariant. La partie slot est fusionnée ; le résidu du plan de données relevé par la revue d’ensemble de la branche est D-57.'
   clauses:
   - §11.1:1543-1554
   - §11.1:1579-1581
@@ -331,10 +390,22 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [5eb23560, 5547b146, 17d91b10, 8ec8657f, 6ab5518f, 82a9d2da, 4b8bd098]
+  tests:
+  - a_readmission_after_a_published_removal_reuses_no_baseline
+  - a_cancelled_revocation_keeps_its_retirement
+  - the_sweep_settles_the_retirement_of_a_readmitted_peer
+  - a_publication_retires_only_the_peers_it_drops
+  - NEGOCIATION-DE-CLE-V5 §11.1
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `CT-55`, `rust_divergences[D-17]` ; events.yaml `LIN-03`, `PeerRemovedFromDataPlane`, `SlotAdmissionReconciled`, `SlotRevoked` ; state.yaml `PRJ-13`, `TR-S13`, `TR-W05`, `wg_gw.peer_present`. Le résidu du plan de données (PSK d’une ancienne admission reposé après une réadmission) est D-57. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-18
   source: AUD-08-gateway.md
   nature: surplus (requalifié)
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -354,10 +425,19 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [8cb7b018]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.1
+  - NEGOCIATION-DE-CLE-V5 §13
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `LIN-04`, `LIN-06`, `LIN-13`, `ReleaseApplied` ; state.yaml `PRJ-07`, `TR-S08` ; interfaces.yaml `IFC-11.c1`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-19
   source: AUD-08-gateway.md
   nature: surplus
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -375,10 +455,19 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [14366832]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.1
+  - NEGOCIATION-DE-CLE-V5 §11.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `InstallCallIssued`, `LIN-02`, `RestoreCallIssued`, `SlotReserved` ; state.yaml `TR-S01`, `TR-S05`, `TR-S05a`, `gw.preparing_phase`, `gw.restore_data`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-20
   source: AUD-08-gateway.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -401,6 +490,15 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [2c55c227]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.1
+  - NEGOCIATION-DE-CLE-V5 §12.2
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `GatewaySlotsClearedAtStartup`, `LIN-17` ; state.yaml `IS-3`, `TR-S00b`, `TR-S15`, `gw.slot_state`, `gw.static_psk_cache` ; adversary.yaml `ADV-IMP-04`, `ETAT-05`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-21
   source: AUD-08-gateway.md
   nature: ambigu
@@ -439,7 +537,7 @@ fixes:
 - id: D-24
   source: AUD-08-gateway.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -457,6 +555,15 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [f54e1f0a, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.2
+  - NEGOCIATION-DE-CLE-V5 §11.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `CT-12` ; events.yaml `FloorPersistFailed`, `RollbackTriggered`, `TransactionTaskCancelled` ; state.yaml `TR-S05`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-25
   source: AUD-08-gateway.md
   nature: écart
@@ -475,7 +582,7 @@ fixes:
 - id: D-26
   source: AUD-08-gateway.md
   nature: surplus / ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -493,6 +600,14 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [26d4a78b, 285554a6]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : gate.yaml `IMP-15`, `rust_divergences[D-26,D-27]` ; events.yaml `BackendSyncPeersFailed`, `InstallEffectApplied`, `LIN-10`, `LIN-12`, `RestoreAcknowledged`, `RestoreEffectApplied`, `RestoreFailed`, `TransactionTaskCancelled`, `VIE-08-A`, `VIE-08-I`, `VIE-08-S` ; state.yaml `PRJ-05`, `PRJ-13`, `TR-S05`, `TR-S05b`, `TR-S07`, `TR-W02`, `TR-W03`, `gw.cleanup_responsibility`, `wg_gw.effective_psk` ; interfaces.yaml `IFC-11`, `IFC-11.c7` ; hypotheses.yaml `HYP-06`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-27
   source: AUD-08-gateway.md
   nature: ambigu
@@ -537,7 +652,7 @@ fixes:
 - id: D-30
   source: AUD-08-gateway.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -555,10 +670,20 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [e0447cfd, 667b021d, e7ba85a8]
+  tests:
+  - préambule
+  - NEGOCIATION-DE-CLE-V5 §4.5
+  - NEGOCIATION-DE-CLE-V5 §11.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `RestPeriodStarted` ; state.yaml `TR-S02a`, `TR-S02b`, `TR-S05`, `gw.preparing_phase`, `gw.rest_until`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-31
   source: AUD-08-orion.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : le §11.4 (deux secondes) est périmé par le §12.5 (onze
     secondes) ; corriger le §11.4.'
   disposition: contrat
@@ -578,6 +703,14 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [68a8aa6a, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §11.4
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `NegotiationAttemptFailed`, `RetryScheduled` ; state.yaml `TR-A05`, `TR-A05b`, `orion.retry_state`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-32
   source: AUD-08-orion.md
   nature: écart
@@ -715,7 +848,7 @@ fixes:
 - id: D-40
   source: AUD-08-orion.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -735,6 +868,15 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [26b80d6d]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §12.2
+  - NEGOCIATION-DE-CLE-V5 §20.1
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `OrionAdapterTornDown` ; state.yaml `TR-A08`, `TR-A08b`, `wg_orion.effective_psk`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-41
   source: AUD-08-orion.md
   nature: ambigu
@@ -781,7 +923,7 @@ fixes:
 - id: D-43
   source: AUD-08-orion.md
   nature: surplus
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -800,6 +942,15 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [99ec6ce0, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §12.3
+  - ROTATION-CERTIFICATS §12.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Pas d’entrée formelle citant D-43 (`--impacts` vide). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-44
   source: AUD-08-orion.md
   nature: absence
@@ -938,7 +1089,7 @@ fixes:
 - id: D-51
   source: AUD-08-orion.md
   nature: ambigu
-  status: classe
+  status: fusionne
   proposition: 'Proposition (hôte, non relue) : contrat mal formulé, à corriger ; classement à faire.'
   disposition: contrat
   decided_by: hote
@@ -956,6 +1107,15 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [6ddfbfd6]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §7.5
+  - NEGOCIATION-DE-CLE-V5 §12.2
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Entrées touchées : events.yaml `ReleaseRequestedByOrion` ; state.yaml `TR-A08`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-52
   source: AUD-08-orion.md
   nature: ambigu
@@ -1019,7 +1179,7 @@ fixes:
 - id: D-32-contrat
   source: CORRECTIONS.md
   nature: suite de contrat
-  status: classe
+  status: fusionne
   proposition: 'Suite de D-32 (code corrigé : vérification avant fermeture). Proposition (hôte, non relue)
     : au §13, l’annonce de `Up` vient après la vérification du commit et la fermeture de la connexion.'
   disposition: contrat
@@ -1039,10 +1199,18 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [add0dbfa]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §13
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Mêmes entrées que D-32 : gate.yaml `rust_divergences[D-32,D-39]` ; events.yaml `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `OrionDeclaredUp`, `QuicConnectionClosed` ; state.yaml `TR-A04`, `orion.tunnel_state`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-39-contrat
   source: CORRECTIONS.md
   nature: suite de contrat
-  status: classe
+  status: fusionne
   proposition: 'Suite de D-39 (code corrigé). Proposition (hôte, non relue) : au §12.3, une confirmation
     en échec pendant un renouvellement, après preuve du handshake, suit le §11.5 (le nouveau PSK reste).'
   disposition: contrat
@@ -1062,6 +1230,14 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [d730fa0d]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §12.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Mêmes entrées que D-39 : gate.yaml `rust_divergences[D-32,D-39]` ; events.yaml `LIN-16`, `NegotiationAttemptFailed`, `OrionPreviousPskReinscribed`, `OrionRollbackTriggered` ; state.yaml `INV-C4`, `PRJ-13`, `TR-A09`, `orion.candidate_psk`, `orion.restore_guard` ; hypotheses.yaml `AMB-89`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-55
   source: checkpoints/B60a.md (B60b, relevé de faits sur D-42)
   nature: écart
@@ -1095,7 +1271,7 @@ fixes:
 - id: D-55-contrat
   source: checkpoints/B60b.md
   nature: suite de contrat
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: responsable
   rationale: 'Décision du responsable le 2026-12-18 (escalade du classement B61) : exception écrite. Suite
@@ -1114,10 +1290,18 @@ fixes:
   weakens_guarantee: true
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [ed815262]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §3.3
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Pas d’entrée formelle citant D-55-contrat (`--impacts` vide). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-42-contrat
   source: checkpoints/B60b.md
   nature: suite de contrat
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: hote
   rationale: 'Suite de D-42 (B60b). Le §13 étape 7 (l. 2338-2342) vise d’abord « la dernière acceptée
@@ -1134,10 +1318,18 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [9de3f1b7, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §13
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Mêmes entrées que D-42 : gate.yaml `IMP-17`, `rust_divergences[D-42]` ; events.yaml `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ; state.yaml `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-42-contrat-ancres
   source: checkpoints/B60b.md
   nature: suite de contrat
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: hote
   rationale: 'Suite de D-42 (B60b). « sous la `CA-PQ` épinglée » (§13 étape 7, l. 2334) et « la CA » (§3.4,
@@ -1155,10 +1347,19 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [42d0087a, e7ba85a8]
+  tests:
+  - NEGOCIATION-DE-CLE-V5 §3.4
+  - NEGOCIATION-DE-CLE-V5 §13
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Mêmes entrées que D-42 : gate.yaml `IMP-17`, `rust_divergences[D-42]` ; events.yaml `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ; state.yaml `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
 - id: D-56
   source: checkpoints/B46.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: responsable
   rationale: 'Décision du responsable le 2026-12-18 (escalade du classement B61) : corriger Orion. Constat
@@ -1176,7 +1377,7 @@ fixes:
     donc rien ne change. Code (Orion) : distinguer « référence inconnue » de « aucun handshake » ; la
     référence est lue au backend une fois le pair fixé, et une référence inconnue fait échouer la preuve
     (échec fermé) ; test « interface déjà montée portant un handshake antérieur ». Contrat : la règle
-    de l’état initial des deux côtés.'
+    de l’état initial des deux côtés. Conception finale (B61) : la référence est établie à la pose, par construction : `up` et `rekey_peer` enregistrent `Never` quand ils recréent le pair avec le candidat (un pair neuf n’a aucun handshake) et l’appelant la prend une seule fois ; une référence inconnue fait échouer la preuve (échec fermé).'
   proposition: null
   clauses:
   - §13:2362-2363
@@ -1185,3 +1386,53 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B61-classement.md
   batch: B61
+  branch: fix/formal-lot5
+  commits: [9b3593e0, 208e772b, 19c7dca0, b12dcbca, 27e6b594, 1d6371b0, 22808aa7, fcd55d2f]
+  tests:
+  - a_prior_handshake_on_an_up_interface_does_not_prove_the_pose
+  - an_unknown_reference_fails_the_proof
+  - the_wait_refuses_an_unknown_reference_whatever_the_handshake
+  - a_first_connection_commits_on_the_candidate_handshake
+  - a_renewal_commits_on_a_handshake_later_than_the_previous_one
+  - a_dry_run_negotiation_confirms_its_pose
+  - a_re_registered_peer_proves_only_a_handshake_after_the_rekey
+  - a_re_registered_peer_commits_on_its_own_handshake
+  - a_re_registration_records_a_never_reference
+  - a_re_registered_peer_proves_with_a_handshake_older_than_the_previous_one
+  - NEGOCIATION-DE-CLE-V5 §11.2
+  - NEGOCIATION-DE-CLE-V5 §13
+  version: aucune (DEC-21)
+  merged_in: 42ab5f0e
+  reexamen: >-
+    Pas d’entrée formelle citant D-56 (`--impacts` vide). Entrées voisines de la preuve de handshake, à relire pour la règle de l’état initial : `OrionPoseReferenceTaken`, `orion.pose_reference`, `IFC-04` (voir D-01, D-33). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
+- id: D-57
+  source: checkpoints/B61.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de la revue d’ensemble de B61 (final-review.md, I-1), résidu de D-17 ; Fable classe et range dans un
+    batch FIX. Cas 1 : une préparation, ou une restauration de rollback, d’un pair X tient `transactions`
+    et attend l’accusé de son `InstallPskRequest` ; l’orchestrateur traite d’abord la publication B qui retire X
+    (marque de retrait posée) puis la publication C qui le réadmet (`select!` non biaisé entre `cmd_rx` et
+    `psk_rx`) ; la requête PSK arrive ensuite et `install_peer_psk` pose le candidat ou le PSK restauré de l’ancienne
+    admission sur le pair réadmis, y compris `network.peers[X].preshared_key`. Le règlement suivant consomme la
+    marque (révocation, génération +1, cache statique effacé, slot `empty`) sans toucher au plan de données :
+    PSK orphelin, sans limite de 24 h, hors de portée d’un `release`, relu comme `previous_psk` à la préparation
+    suivante (en `static_psk`, l’engagement du client est vérifié contre l’ancien PSK). Invariants contredits :
+    AGENTS.md « Removal clears the data plane before forgetting state; do not leave orphaned PSKs » et
+    « stale generations must not mutate newer state » ; contrat §11.1 priorité 1, « une réadmission ne réutilise
+    jamais la baseline de l’ancienne admission ». Cas 2, antérieur à B61 : l’adoption des secrets runtime à
+    l’envoi (`routes/network.rs` ~l. 196, `orchestrator/reload.rs` ~l. 81) contre une configuration courante où B
+    n’est pas encore appliquée réinstalle à la réadmission le PSK runtime de l’ancienne admission. Pas une
+    régression : avant B61 le même entrelacement réutilisait tout l’ancien état. Proposition (non contraignante) :
+    époque d’admission portée par `InstallPskRequest`, refusée par l’orchestrateur après un retrait de cette clé
+    (chemin d’erreur existant : pose refusée, slot `preparing` en échec fermé, révocation au règlement suivant) ;
+    adoption des secrets runtime au moment où l’orchestrateur applique la configuration (`handle_external_cmd`,
+    avant `sync_peers`), les émetteurs gardant leur adoption locale pour leurs comparaisons. Test : B puis C en
+    file, puis la requête PSK devant un orchestrateur de test ; le pair réadmis ne porte aucun PSK de l’ancienne
+    admission. Touche l’invariant « Key negotiation » d’AGENTS.md (propriété des jetons) : le classement
+    peut demander une escalade.
+  clauses:
+  - §11.1:1584-1590
+  adr: []
+  batch: null
