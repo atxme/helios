@@ -1635,8 +1635,8 @@ async fn the_sweep_settles_the_retirement_of_a_readmitted_peer() {
 #[tokio::test]
 async fn a_client_certificate_that_expires_while_preparing_does_not_commit() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
-    let fixture = pq_fixture_expiring_after(test_now() + 1);
-    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let fixture = pq_fixture_expiring_after(test_now() + 2);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::StaticPsk);
 
     let prepared = handler
         .prepare(
@@ -1647,7 +1647,7 @@ async fn a_client_certificate_that_expires_while_preparing_does_not_commit() {
         .await
         .expect("the certificate is valid when the request is made");
     plane.handshake_happens().await;
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
 
     let refusal = handler
         .confirm(
@@ -1672,6 +1672,69 @@ async fn a_client_certificate_that_expires_while_preparing_does_not_commit() {
     handler
         .rollback(
             [40; 16],
+            TEST_CHALLENGE,
+            Some(prepared.reserved_generation),
+            CLIENT_KEY,
+        )
+        .await;
+    assert_eq!(
+        plane.writes().await.last(),
+        Some(&Some(previous_psk)),
+        "the rollback restores the previous PSK"
+    );
+    assert!(matches!(
+        handler.transactions.lock().await.slot(CLIENT_KEY).state,
+        SlotState::Empty
+    ));
+    assert_eq!(
+        handler.network.read().await.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::StaticPsk),
+        "a refused commit must not raise the security floor"
+    );
+}
+
+/// D-12, the pinned identity: the client's PQ pin is replaced while its
+/// transaction is preparing, and the peer stays admitted. The commit reads
+/// the pin again, refuses it, and the slot comes back to the previous PSK.
+#[tokio::test]
+async fn a_client_whose_pinned_identity_changes_while_preparing_does_not_commit() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([42; 16], &fixture),
+        )
+        .await
+        .expect("the pin matches when the request is made");
+    plane.handshake_happens().await;
+    handler
+        .network
+        .write()
+        .await
+        .peers
+        .iter_mut()
+        .find(|peer| peer.public_key == CLIENT_KEY)
+        .expect("the peer stays admitted")
+        .key_negotiation_pq_certificate_sha256 = Some("00".repeat(32));
+
+    let refusal = handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [42; 16], &fixture.client_private_key)
+                .expect("confirmation"),
+        )
+        .await;
+
+    assert!(
+        matches!(refusal, Err(PublicError::Rejected)),
+        "a client whose pinned identity changed must not commit"
+    );
+    handler
+        .rollback(
+            [42; 16],
             TEST_CHALLENGE,
             Some(prepared.reserved_generation),
             CLIENT_KEY,
