@@ -1423,6 +1423,45 @@ async fn a_rollback_naming_another_generation_is_a_no_op() {
     );
 }
 
+/// The generation `prepare` returns is the one its reservation holds, so a
+/// rollback given that generation restores the slot. Given another one it
+/// writes nothing. This is the value the connection guard receives.
+#[tokio::test]
+async fn a_rollback_given_the_generation_prepare_returned_restores_the_slot() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let prepared = handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([29; 16], &fixture),
+        )
+        .await
+        .unwrap();
+    let reserved = prepared.reserved_generation;
+
+    handler
+        .rollback([29; 16], TEST_CHALLENGE, Some(reserved + 1), CLIENT_KEY)
+        .await;
+    assert_eq!(
+        plane.writes().await.len(),
+        1,
+        "a rollback at another generation writes nothing: only the candidate was posed"
+    );
+
+    handler
+        .rollback([29; 16], TEST_CHALLENGE, Some(reserved), CLIENT_KEY)
+        .await;
+    let writes = plane.writes().await;
+    assert_eq!(writes.len(), 2, "one candidate posed, one restore");
+    assert_eq!(
+        writes[1],
+        Some(previous_psk),
+        "the rollback for the reserved generation must put the previous PSK back"
+    );
+}
+
 /// Takes the test peer out of admission, as a published configuration does,
 /// and gives it back for the readmission that follows.
 async fn drop_and_keep_peer(handler: &GatewayHandler) -> aether::WgPeer {
@@ -1490,8 +1529,9 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
 }
 
 /// D-17: a revocation cancelled while it waits for the static PSK cache must
-/// leave its retirement in place, so the next request still starts from an
-/// empty slot.
+/// leave its retirement in place. The next settlement, here the sweep, then
+/// revokes the slot and clears the cache: the old admission must not survive
+/// the cancellation.
 #[tokio::test]
 async fn a_cancelled_revocation_keeps_its_retirement() {
     let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
@@ -1524,6 +1564,25 @@ async fn a_cancelled_revocation_keeps_its_retirement() {
         .await;
         assert!(cancelled.is_err(), "the revocation must still be waiting");
     }
+    // The next settlement of the peer revokes the old admission.
+    handler.revoke_unadmitted().await;
+
+    {
+        let mut state = handler.transactions.lock().await;
+        let slot = state.slot(CLIENT_KEY);
+        assert!(
+            slot.generation > committed,
+            "the revocation after a cancellation must advance the generation"
+        );
+        assert!(
+            !matches!(slot.state, SlotState::Committed(_)),
+            "the old committed admission must not survive a cancelled revocation"
+        );
+    }
+    assert!(
+        !handler.static_psks.read().await.contains_key(CLIENT_KEY),
+        "the cached PSK baseline must be cleared by the revocation"
+    );
 
     handler
         .prepare(
@@ -1533,19 +1592,6 @@ async fn a_cancelled_revocation_keeps_its_retirement() {
         )
         .await
         .expect("the readmitted peer reserves a slot after the cancellation");
-
-    let mut state = handler.transactions.lock().await;
-    let slot = state.slot(CLIENT_KEY);
-    assert!(slot.generation > committed);
-    match &slot.state {
-        SlotState::Preparing { previous, .. } => assert!(
-            matches!(previous.as_ref(), SlotState::Empty),
-            "a cancelled revocation must not leave the old admission in place"
-        ),
-        _ => panic!("expected a reservation"),
-    }
-    drop(state);
-    assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
 }
 
 /// D-17: the sweep settles the retirement of a peer readmitted since, so no

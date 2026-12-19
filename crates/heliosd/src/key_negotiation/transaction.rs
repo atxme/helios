@@ -431,9 +431,10 @@ pub struct GatewayHandler {
     ///
     /// Written synchronously by the orchestrator at the publication, which
     /// cannot wait for the transaction lock: a backend write holds that lock
-    /// while the orchestrator answers its PSK request. Read and cleared under
-    /// the lock by [`GatewayHandler::settle_admission`], before the readmission
-    /// of the same peer is looked at.
+    /// while the orchestrator answers its PSK request. Read under the lock by
+    /// [`GatewayHandler::settle_admission`] and by the revocation sweep. A mark
+    /// is cleared only once its revocation has completed, so a settlement
+    /// cancelled midway leaves it for the next one.
     pub(super) retired: std::sync::Mutex<HashSet<String>>,
     /// Shared so a backend write and the table update recording it can run
     /// in a task of their own, out of reach of the caller's cancellation.
