@@ -1611,10 +1611,11 @@ les autres pairs après avoir rapporté cette erreur.
 La transition de révocation et l'effacement du cache PSK runtime sont une seule
 étape sans point d'annulation intermédiaire : les verrous nécessaires sont
 acquis avant la mutation. Une réadmission ne réutilise jamais la baseline de
-l'ancienne admission : le slot d'un pair retiré est révoqué, et son cache PSK
-effacé, au plus tard à la publication de la configuration qui le retire, de
-sorte qu'un retrait suivi d'une réadmission repart d'un slot vide même sans
-négociation ni balayage entre les deux. À la réservation d'une préparation, le
+l'ancienne admission : le retrait d'un pair est enregistré à la publication de
+la configuration qui le retire, et son slot est révoqué, son cache PSK effacé,
+avant que toute requête de ce pair soit servie (au plus tard au balayage
+suivant), de sorte qu'un retrait suivi d'une réadmission repart d'un slot vide
+même sans négociation ni balayage entre les deux. À la réservation d'une préparation, le
 mode minimal et les PSK courants sont relus sous le sérialiseur du slot ; les
 attentes de verrous précèdent la prise de propriété et l'enregistrement
 anti-rejeu.
