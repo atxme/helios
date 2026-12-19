@@ -444,8 +444,14 @@ impl TestDataPlane {
     pub(super) async fn handshake_happens(&self) {
         let mut tick = self.tick.lock().await;
         *tick += 1;
-        *self.handshake.lock().await =
-            Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(*tick));
+        // A handshake that just happened: recent on the same clock the
+        // reclaimer's snapshot uses, so a live read after a rollback does not
+        // see a peer silent since 1970. Nanoseconds keep successive values
+        // strictly increasing.
+        *self.handshake.lock().await = Some(
+            std::time::SystemTime::now() - std::time::Duration::from_secs(1)
+                + std::time::Duration::from_nanos(*tick),
+        );
     }
 
     pub(super) async fn writes(&self) -> Vec<Option<String>> {
