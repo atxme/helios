@@ -886,7 +886,7 @@ impl GatewayHandler {
             .await
         {
             // The restored state is now the slot's: apply what it already owes.
-            Ok(()) => self.reclaim_restored(public_key).await,
+            Ok(()) => self.reclaim_restored(public_key, next_generation).await,
             Err(error) => tracing::error!(
                 peer = %public_key,
                 ?error,
@@ -1232,7 +1232,7 @@ impl GatewayHandler {
     /// requires them to apply immediately after the rollback, not at the next
     /// reclaimer poll. Only a `committed` slot is considered, so a slot that
     /// is still `preparing` (a failed restore) is never touched here.
-    async fn reclaim_restored(&self, public_key: &str) {
+    pub(super) async fn reclaim_restored(&self, public_key: &str, restored_generation: u64) {
         let reading = match self.observe_peer(public_key).await {
             Ok(observation) => Some(PeerReading {
                 last_handshake: observation.last_handshake,
@@ -1244,7 +1244,12 @@ impl GatewayHandler {
         let due = {
             let mut state = self.transactions.lock().await;
             let slot = state.slot(public_key);
-            let generation = slot.generation;
+            // The reading was taken before the lock. A negotiation that
+            // committed since the restore holds a newer generation, and the
+            // reading describes the state that restore put back, not this one.
+            if slot.generation != restored_generation {
+                return;
+            }
             let SlotState::Committed(installed) = &mut slot.state else {
                 return;
             };
@@ -1254,7 +1259,7 @@ impl GatewayHandler {
                     std::time::Instant::now(),
                     std::time::SystemTime::now(),
                 )
-                .map(|reason| (generation, reason))
+                .map(|reason| (restored_generation, reason))
         };
         if let Some((generation, reason)) = due {
             self.reclaim(public_key, generation, reason).await;
