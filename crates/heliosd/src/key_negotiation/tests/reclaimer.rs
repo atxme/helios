@@ -247,3 +247,95 @@ async fn failed_reclamation_write_keeps_the_slot_and_retries_on_the_next_poll() 
     assert_eq!(transactions.slot(CLIENT_KEY).generation, 3);
     assert_eq!(plane.writes().await.last(), Some(&None));
 }
+
+/// AUD-08 D-16: a rollback that restores a `committed` PSK already past its
+/// lifetime clears it at once, not at the reclaimer's next poll. The poll is
+/// never started here: only the rollback can act.
+#[tokio::test]
+async fn a_rollback_restoring_an_expired_psk_clears_it_at_once() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [70; 16], PUBLIC_SOURCE).await;
+
+    // A preparation displaces the committed PSK; the restored state is then
+    // a day past its lifetime, as after a long suspension.
+    let transaction_id = [71; 16];
+    let generation = {
+        let mut state = handler.transactions.lock().await;
+        state.peers.insert(CLIENT_KEY.into());
+        let slot = state.slot(CLIENT_KEY);
+        let SlotState::Committed(mut installed) =
+            std::mem::replace(&mut slot.state, SlotState::Empty)
+        else {
+            panic!("the commit left a committed slot");
+        };
+        installed.installed_wall -= Duration::from_secs(24 * 3600);
+        slot.generation += 1;
+        slot.state = SlotState::Preparing {
+            transaction_id,
+            server_challenge: TEST_CHALLENGE,
+            previous: Box::new(SlotState::Committed(installed)),
+            address: "100.64.1.2/32".into(),
+            previous_psk: Some(SecretString::new(&previous_psk)),
+            install_attempted: false,
+        };
+        slot.generation
+    };
+    let writes_before = plane.writes().await.len();
+
+    handler
+        .abandon(transaction_id, TEST_CHALLENGE, Some(generation), CLIENT_KEY)
+        .await;
+
+    let writes = plane.writes().await;
+    assert_eq!(
+        writes.len(),
+        writes_before + 2,
+        "the rollback restores the displaced PSK, then clears it as expired: {writes:?}"
+    );
+    assert_eq!(writes.last(), Some(&None), "the expired PSK is cleared");
+    let mut state = handler.transactions.lock().await;
+    assert!(
+        matches!(state.slot(CLIENT_KEY).state, SlotState::Empty),
+        "the rollback applies the expiry it found due, without waiting for a poll"
+    );
+}
+
+/// The same rollback with a restored PSK still inside its lifetime keeps it:
+/// the immediate check applies only what is due.
+#[tokio::test]
+async fn a_rollback_restoring_a_fresh_psk_keeps_it() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    commit(&handler, &plane, &fixture, [72; 16], PUBLIC_SOURCE).await;
+
+    let transaction_id = [73; 16];
+    let generation = {
+        let mut state = handler.transactions.lock().await;
+        state.peers.insert(CLIENT_KEY.into());
+        let slot = state.slot(CLIENT_KEY);
+        let previous = std::mem::replace(&mut slot.state, SlotState::Empty);
+        slot.generation += 1;
+        slot.state = SlotState::Preparing {
+            transaction_id,
+            server_challenge: TEST_CHALLENGE,
+            previous: Box::new(previous),
+            address: "100.64.1.2/32".into(),
+            previous_psk: Some(SecretString::new(&previous_psk)),
+            install_attempted: false,
+        };
+        slot.generation
+    };
+
+    handler
+        .abandon(transaction_id, TEST_CHALLENGE, Some(generation), CLIENT_KEY)
+        .await;
+
+    let mut state = handler.transactions.lock().await;
+    assert!(
+        matches!(state.slot(CLIENT_KEY).state, SlotState::Committed(_)),
+        "a restored PSK inside its lifetime stays committed"
+    );
+}
