@@ -166,8 +166,8 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > préparation, pose du candidat, confirmation, commit, rollback, `release`,
 > récupération — confronte d'abord ce slot à l'admission courante, et le
 > balayage de récupération, toutes les 10 s, fait de même pour les slots que
-> rien ne touche. Ces deux contrôles complètent la révocation faite par la
-> publication de la configuration qui retire le pair
+> rien ne touche. Ces deux contrôles réalisent la révocation que la publication
+> de la configuration qui retire le pair enregistre
 > ([§11.1](#111-états-gateway), priorité 1). Un pair qui n'est plus admis passe
 > en `revoked` : génération
 > incrémentée, transactions et réservation abandonnées, candidat et données de
@@ -1584,12 +1584,12 @@ La transition de révocation et l'effacement du cache PSK runtime sont une seule
 acquis avant la mutation. Une réadmission ne réutilise jamais la baseline de
 l'ancienne admission : le retrait d'un pair est enregistré à la publication de
 la configuration qui le retire, et son slot est révoqué, son cache PSK effacé,
-avant que toute requête de ce pair soit servie (au plus tard au balayage
-suivant), de sorte qu'un retrait suivi d'une réadmission repart d'un slot vide
-même sans négociation ni balayage entre les deux. À la réservation d'une préparation, le
-mode minimal et les PSK courants sont relus sous le sérialiseur du slot ; les
-attentes de verrous précèdent la prise de propriété et l'enregistrement
-anti-rejeu.
+avant que toute requête de ce pair soit servie ou, faute de requête, au plus
+tard au balayage de récupération suivant, de sorte qu'un retrait suivi d'une
+réadmission repart d'un slot vide même sans négociation ni balayage entre les
+deux. À la réservation d'une préparation, le mode minimal et les PSK courants
+sont relus sous le sérialiseur du slot ; les attentes de verrous précèdent la
+prise de propriété et l'enregistrement anti-rejeu.
 
 | État | Données minimales | Slot |
 | --- | --- | --- |
@@ -1625,10 +1625,10 @@ Les priorités sont normatives :
 
 1. `peer remove` retire le pair du plan de données, puis révoque son slot : il
    incrémente la génération, passe en `revoked`, détruit candidat et précédent
-   et efface le cache PSK runtime. Cette révocation a lieu à la publication de
-   la configuration qui retire le pair, donc avant toute réadmission ; une
-   section ou un balayage qui constate ensuite le retrait n'a plus rien à
-   révoquer. Aucun rollback antérieur ne peut recréer le pair : la génération a
+   et efface le cache PSK runtime. Le retrait est enregistré à la publication de
+   la configuration qui retire le pair ; la révocation du slot a lieu avant que
+   toute requête de ce pair soit servie, donc avant toute réadmission
+   effective. Aucun rollback antérieur ne peut recréer le pair : la génération a
    été incrémentée, et la garde de la priorité 5 en fait un no-op.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
