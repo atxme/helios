@@ -379,6 +379,8 @@ impl NegotiationHandler for GatewayHandler {
         };
 
         let client_pq_public_key = authenticated.certificate.ml_dsa_87_public_key.clone();
+        let client_certificate = authenticated.certificate.clone();
+        let record_certificate_sha256 = certificate_sha256.clone();
         let (mode, server_challenge) = (request.mode, request.server_challenge);
         let record_key = admitted_public_key.clone();
         let record_address = address.clone();
@@ -395,6 +397,8 @@ impl NegotiationHandler for GatewayHandler {
             handshake_at_pose,
             posed_at: std::time::Instant::now(),
             posed_wall: std::time::SystemTime::now(),
+            client_certificate,
+            certificate_sha256: record_certificate_sha256,
         };
         let learned_static_psk =
             if request.mode == ProtectionMode::StaticPsk && current_matches_static_request {
@@ -630,6 +634,37 @@ impl NegotiationHandler for GatewayHandler {
             }
         }
 
+        // §11.2, step 4: the client's trust is read again at the instant of
+        // the commit, after the proof wait and before any durable effect. The
+        // request evaluated it once, and a certificate that expired or was
+        // revoked while the transaction waited must not commit. A failure is
+        // refused here; the caller rolls the candidate back under the reserved
+        // generation, so the floor and the store are left as they were.
+        let (client_certificate, certificate_sha256) = {
+            let state = self.transactions.lock().await;
+            let transaction = state
+                .active
+                .get(&transaction_id)
+                .ok_or(PublicError::Rejected)?;
+            (
+                transaction.client_certificate.clone(),
+                transaction.certificate_sha256.clone(),
+            )
+        };
+        let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
+        if !self
+            .client_trust_holds(&certificate_sha256, &client_certificate, &public_key, now)
+            .await
+        {
+            tracing::warn!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                "confirmation refused: the client's trust no longer holds at the commit \
+                 (certificate expired or revoked, or its pin or issuer is no longer admitted)"
+            );
+            return Err(PublicError::Rejected);
+        }
+
         self.raise_security_floor(&public_key, mode).await?;
 
         // The signature is the point of no return (§11.2, step 5), so it is
@@ -857,6 +892,51 @@ fn random_nonce() -> Result<[u8; 16]> {
 }
 
 impl GatewayHandler {
+    /// Whether the client's trust holds at `now`, evaluated as the request
+    /// evaluated it: the identity admitted for the TLS fingerprint decides the
+    /// PQ fingerprint, then the certificate is checked against the issuers and
+    /// fingerprint the gateway holds at that instant (D-12).
+    async fn client_trust_holds(
+        &self,
+        certificate_sha256: &str,
+        certificate: &PqCertificate,
+        peer_key: &str,
+        now: u64,
+    ) -> bool {
+        let registered = self.registered_identity(certificate_sha256, now).await;
+        let pq_fingerprint = match &registered {
+            Some(identity) if identity.wg_public_key == peer_key => {
+                Some(identity.pq_certificate_fingerprint.to_hex())
+            }
+            Some(_) => None,
+            None => self
+                .network
+                .read()
+                .await
+                .peers
+                .iter()
+                .find(|peer| {
+                    peer.public_key == peer_key
+                        && peer.key_negotiation_certificate_sha256.as_deref()
+                            == Some(certificate_sha256)
+                })
+                .and_then(|peer| peer.key_negotiation_pq_certificate_sha256.clone()),
+        };
+        let Some(pq_fingerprint) = pq_fingerprint else {
+            return false;
+        };
+        let issuers = self.client_leaf_issuers(now).await;
+        let issuer_refs: Vec<&[u8]> = issuers.iter().map(Vec::as_slice).collect();
+        verify_client_certificate_trust(
+            certificate,
+            peer_key,
+            &issuer_refs,
+            &[pq_fingerprint.as_str()],
+            now,
+        )
+        .is_ok()
+    }
+
     /// The peer a certificate fingerprint is admitted for, ignoring where the
     /// connection comes from.
     async fn certificate_peer(&self, certificate_sha256: &str) -> Option<String> {

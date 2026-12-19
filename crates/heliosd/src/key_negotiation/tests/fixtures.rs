@@ -571,3 +571,40 @@ pub(super) async fn commit(
         .await
         .expect("commit");
 }
+
+/// [`pq_fixture`] whose client leaf is no longer valid after `not_after_unix`.
+pub(super) fn pq_fixture_expiring_after(not_after_unix: u64) -> PqFixture {
+    let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+    let (client_private, client_public) = generate_ml_dsa_87_keypair().unwrap();
+    let client_certificate = issue_pq_certificate(
+        PqCertificate {
+            version: PQ_CERTIFICATE_VERSION,
+            serial: [8; 16],
+            subject: "orion".into(),
+            issuer: "test-ca".into(),
+            role: PqCertificateRole::Client,
+            wireguard_public_key: CLIENT_KEY.into(),
+            ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(&client_public),
+            not_before_unix: 1,
+            not_after_unix,
+            ml_dsa_87_signature: String::new(),
+        },
+        ca_private.as_slice(),
+    )
+    .unwrap();
+    let (gateway_private, gateway_public) = generate_ml_dsa_87_keypair().unwrap();
+    let gateway_certificate = certificate(
+        "gateway",
+        PqCertificateRole::Gateway,
+        GATEWAY_KEY,
+        &gateway_public,
+        gateway_private.as_slice(),
+    );
+    PqFixture {
+        client_ca_public_key: ca_public,
+        client_certificate,
+        client_private_key: client_private.to_vec(),
+        gateway_certificate,
+        gateway_private_key: gateway_private.to_vec(),
+    }
+}
