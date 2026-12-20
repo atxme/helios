@@ -12,3 +12,4 @@ patch:
   value: PLT-LINUX
 expect_messages:
 - 'ligne synthetique:1 : CK-DRV-NT hors de PLT-WGNT'
+expect_count: 1

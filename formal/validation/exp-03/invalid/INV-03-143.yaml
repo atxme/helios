@@ -8,3 +8,4 @@ replace:
   new: Bornes
 expect_messages:
 - 'section absente : Limites'
+expect_count: 1

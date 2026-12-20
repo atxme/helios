@@ -9,3 +9,4 @@ patch:
   value: crates/inexistant.rs
 expect_messages:
 - 'CP-01 : fichier crates/inexistant.rs absent du dépôt'
+expect_count: 1

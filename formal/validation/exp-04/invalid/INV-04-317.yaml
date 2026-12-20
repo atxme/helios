@@ -10,3 +10,4 @@ patch:
   - Q-13
 expect_messages:
 - 'CK-DRV-LINUX : grandeur hors du lot'
+expect_count: 1

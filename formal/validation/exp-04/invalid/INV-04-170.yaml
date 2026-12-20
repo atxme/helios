@@ -9,3 +9,4 @@ patch:
   value: G-01
 expect_messages:
 - 'manques d''EXP-PLAN : identifiants en double ou texte vide'
+expect_count: 1

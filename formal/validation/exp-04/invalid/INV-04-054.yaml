@@ -9,3 +9,4 @@ patch:
   value: CK-GW-WALL
 expect_messages:
 - 'Q-07 : horloge ''CK-GW-WALL'' ≠ horloge de la grandeur ''CK-DRV-LINUX'''
+expect_count: 1

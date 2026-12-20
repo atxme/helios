@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'durée DD-01 : extrémités ≠ celles de l''intervalle LINT-03-01'
 - 'intervalle LINT-03-01 : extrémités invalides'
+expect_count: 2

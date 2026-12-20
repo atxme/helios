@@ -13,3 +13,4 @@ patch:
     clock: CK-DRV-LINUX
 expect_messages:
 - une grandeur a plusieurs types d'événement de trace
+expect_count: 1

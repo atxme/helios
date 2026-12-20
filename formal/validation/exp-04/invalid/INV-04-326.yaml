@@ -47,3 +47,4 @@ patch:
       ; l''effet sur Orion est observé (BO-03)'
 expect_messages:
 - 'scénarios manquants : [''reset_to_zero'']'
+expect_count: 1

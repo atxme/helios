@@ -16,3 +16,4 @@ patch:
     cannot_conclude: b
 expect_messages:
 - aucune chaîne ne suit les familles handshake, puis publication, puis injection
+expect_count: 1

@@ -18,3 +18,4 @@ patch:
   - INS-02
 expect_messages:
 - aucune étape ne relève la série annexe INS-07
+expect_count: 1

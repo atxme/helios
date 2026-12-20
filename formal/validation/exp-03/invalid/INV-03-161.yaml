@@ -16,3 +16,4 @@ expect_messages:
 - la grandeur LQ-03-02 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur LQ-03-03 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur LQ-03-04 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 10

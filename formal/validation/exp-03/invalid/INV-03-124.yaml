@@ -15,3 +15,4 @@ patch:
     zero_means: z
 expect_messages:
 - EXP-03 doit déclarer la conversion de LastHandshake (1601 vers 1970)
+expect_count: 1

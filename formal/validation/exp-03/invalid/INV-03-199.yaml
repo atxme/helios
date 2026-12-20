@@ -10,3 +10,4 @@ patch:
   - CP-99
 expect_messages:
 - 'MD-01 : point du chemin du code ''CP-99'' inconnu'
+expect_count: 1

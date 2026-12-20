@@ -10,3 +10,4 @@ patch:
   - INS-99
 expect_messages:
 - 'contre-épreuve CE-01 : instrument ''INS-99'' inconnu'
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: 3
 expect_messages:
 - les populations diffèrent entre EXP-03 et EXP-04
+expect_count: 1

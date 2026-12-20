@@ -11,3 +11,4 @@ expect_messages:
 - 'CE-01 : champ cannot_detect vide'
 - 'CE-01 : une contre-épreuve de noyau ou de pilote doit dire qu''elle ne garde ni le code de Helios ni la logique d''Orion
   (D-56)'
+expect_count: 2

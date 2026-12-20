@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - Q-07 apparaît dans deux paires
 - Q-12 apparaît dans deux paires
+expect_count: 2

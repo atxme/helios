@@ -13,3 +13,4 @@ patch:
     forbids: clés de transport
 expect_messages:
 - au moins trois inférences sur les clés de transport
+expect_count: 1

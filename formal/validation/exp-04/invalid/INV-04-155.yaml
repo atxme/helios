@@ -9,3 +9,4 @@ patch:
   value: Aucune trace. @RESTE@ plus tard.
 expect_messages:
 - 'EXP-04 (fichier machine) : marqueur de reste à faire'
+expect_count: 1

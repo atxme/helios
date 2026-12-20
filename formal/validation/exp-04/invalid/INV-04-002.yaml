@@ -10,3 +10,4 @@ patch:
   - - 1
 expect_messages:
 - 'le document n''a pas pu être lu (TypeError: cannot use ''list'' as a set element (unhashable type: ''list''))'
+expect_count: 1

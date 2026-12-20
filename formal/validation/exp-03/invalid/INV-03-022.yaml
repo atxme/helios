@@ -11,3 +11,4 @@ patch:
     gap: G-01
 expect_messages:
 - grandeur empruntée 'Q-99' inconnue d'EXP-PLAN
+expect_count: 1

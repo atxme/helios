@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - baseline.repo_sha est vide
+expect_count: 1

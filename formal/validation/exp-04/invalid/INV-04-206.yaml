@@ -10,3 +10,4 @@ patch:
   - Q-07
 expect_messages:
 - 'S-05 : une étape d''injection emploie INS-11 et relève Q-15'
+expect_count: 1

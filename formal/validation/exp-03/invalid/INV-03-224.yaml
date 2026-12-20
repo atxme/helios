@@ -17,3 +17,4 @@ expect_messages:
 - 'LQ-03-05 : genre d''instant ''orion_restored'' inconnu'
 - 'LQ-03-06 : genre d''instant ''orion_restored'' inconnu'
 - genre local genre_local sans famille ou sans événement
+expect_count: 5

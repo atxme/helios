@@ -9,3 +9,4 @@ patch:
   value: 1
 expect_messages:
 - une grandeur locale n'est pas un mapping
+expect_count: 1

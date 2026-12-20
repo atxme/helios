@@ -9,3 +9,4 @@ patch:
   value: formal/validation/exp-01/exp-01.yaml
 expect_messages:
 - model.path doit nommer le fichier machine du lot
+expect_count: 1

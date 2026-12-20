@@ -10,3 +10,4 @@ patch:
   - S-99
 expect_messages:
 - 'SC-01 : étape ''S-99'' inconnue'
+expect_count: 1

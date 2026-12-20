@@ -15,3 +15,4 @@ replace:
 expect_messages:
 - une ligne de l'exemple du .md n'est pas d'origine synthetic
 - les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine
+expect_count: 2

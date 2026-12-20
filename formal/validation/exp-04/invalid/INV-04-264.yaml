@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:1 : marquée mesurée'
 - 'ligne synthetique:1 : champ measured hors du schéma'
+expect_count: 2

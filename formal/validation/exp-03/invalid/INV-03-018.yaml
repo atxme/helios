@@ -9,3 +9,4 @@ patch:
   value: handshake
 expect_messages:
 - required_families doit contenir handshake
+expect_count: 1

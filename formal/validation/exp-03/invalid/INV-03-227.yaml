@@ -13,3 +13,4 @@ patch:
     clock: CK-DRV-NT
 expect_messages:
 - 'type d''événement : grandeur ''Q-13'' hors du lot'
+expect_count: 1

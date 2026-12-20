@@ -15,3 +15,4 @@ replace:
     ## 6. Ce qui reste ouvert'
 expect_messages:
 - la section 5.1 doit porter un seul bloc json, obtenu 2
+expect_count: 1

@@ -8,3 +8,4 @@ patch:
   path: protocol.counter_tests[0].detects
 expect_messages:
 - contre-épreuve CE-01 sans la clé detects
+expect_count: 1

@@ -10,3 +10,4 @@ patch:
   - EXP-01
 expect_messages:
 - depends_on ['EXP-01'] ≠ registre ['EXP-01', 'EXP-02']
+expect_count: 1

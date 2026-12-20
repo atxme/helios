@@ -9,3 +9,4 @@ patch:
   value: 'PyYAML : non lu.'
 expect_messages:
 - 'limits : « Protocole » absent'
+expect_count: 1

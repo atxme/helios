@@ -8,3 +8,4 @@ replace:
   new: 'reviewer: quelqu''un'
 expect_messages:
 - reviewer doit être « à désigner » avant la revue
+expect_count: 1

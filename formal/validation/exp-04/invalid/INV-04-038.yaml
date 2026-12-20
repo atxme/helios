@@ -9,3 +9,4 @@ patch:
   value: CK-INCONNUE
 expect_messages:
 - 'LQ-04-01 : horloge ''CK-INCONNUE'' inconnue'
+expect_count: 1

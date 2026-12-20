@@ -9,3 +9,4 @@ patch:
   value: S-05
 expect_messages:
 - la restauration doit être une étape de la phase restauration
+expect_count: 1

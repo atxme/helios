@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CV-02 : décalage 123 ≠ 0 ni 116444736000000000 (1601 vers 1970, en intervalles de 100 ns)'
 - EXP-03 doit déclarer la conversion de LastHandshake (1601 vers 1970)
+expect_count: 2

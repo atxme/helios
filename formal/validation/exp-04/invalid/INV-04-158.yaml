@@ -9,3 +9,4 @@ patch:
   value: Voir @HOME@/x
 expect_messages:
 - 'chemin personnel dans le résultat : @HOME@/x'
+expect_count: 1

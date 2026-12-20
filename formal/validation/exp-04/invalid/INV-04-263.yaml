@@ -9,3 +9,4 @@ patch:
   value: []
 expect_messages:
 - l'exemple de trace est vide
+expect_count: 1

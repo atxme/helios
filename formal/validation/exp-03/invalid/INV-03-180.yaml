@@ -16,3 +16,4 @@ patch:
     cannot_conclude: b
 expect_messages:
 - l'ordre OR-09 mêle CK-DRV-LINUX et CK-DRV-NT
+expect_count: 1

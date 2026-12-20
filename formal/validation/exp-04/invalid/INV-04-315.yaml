@@ -12,3 +12,4 @@ patch:
   value: 50
 expect_messages:
 - il faut un saut d'au moins 300 s (seuil de récupération de la gateway) et un saut d'au plus 5 s
+expect_count: 1

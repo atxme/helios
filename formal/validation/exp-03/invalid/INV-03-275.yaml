@@ -9,3 +9,4 @@ patch:
   value: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
 expect_messages:
 - valeur ressemblant à une clé dans le résultat
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: INS-02
 expect_messages:
 - 'LQ-03-02 : l''instrument INS-02 n''existe pas sur PLT-WGNT'
+expect_count: 1

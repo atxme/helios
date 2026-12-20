@@ -9,3 +9,4 @@ patch:
   value: CK-DRV-LINUX
 expect_messages:
 - Q-12 porte CK-DRV-LINUX sur la plateforme PLT-WGNT, attendu PLT-LINUX
+expect_count: 1

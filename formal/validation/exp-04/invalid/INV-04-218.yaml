@@ -9,3 +9,4 @@ patch:
   value: false
 expect_messages:
 - 'PV-01 : attendu absent ou non écrit avant l''exécution'
+expect_count: 1

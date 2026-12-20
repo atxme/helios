@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - au moins quatre préconditions, chacune avec identifiant et texte
+expect_count: 1

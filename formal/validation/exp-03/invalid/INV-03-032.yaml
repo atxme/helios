@@ -9,3 +9,4 @@ patch:
   value: Voir PC-99.
 expect_messages:
 - 'EXP-03 (fichier machine) : identifiant local inconnu du lot : PC-99'
+expect_count: 1

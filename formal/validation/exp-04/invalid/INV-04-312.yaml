@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - l'outil doit décrire Linux et Windows et dire qu'aucune source n'est lue (« à vérifier »)
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: B46
 expect_messages:
 - batch doit être B47
+expect_count: 1

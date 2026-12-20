@@ -14,3 +14,4 @@ patch:
 expect_messages:
 - 'PROP-SCHEMA V-03 : hypothesis HYP-01: state and conditions_result are required'
 - hypothèse HYP-01 hors de celles du lot
+expect_count: 2

@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'SS-01 : champ content vide'
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: grandeur LQ-03-99 absente
 expect_messages:
 - 'EXP-03 (fichier machine) : identifiant cité inconnu : LQ-03-99'
+expect_count: 1

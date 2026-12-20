@@ -9,3 +9,4 @@ patch:
   value: quelqu'un
 expect_messages:
 - reviewed_by doit être nul avant la revue
+expect_count: 1

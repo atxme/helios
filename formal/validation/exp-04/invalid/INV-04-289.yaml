@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - "en-tête illisible : while parsing a flow sequence\n  in \"<unicode string>\", line 1, column 7:\n    task: [EXP-04\n  \
   \        ^\nexpected ',' or ']', but go"
+expect_count: 1

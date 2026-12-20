@@ -9,3 +9,4 @@ patch:
   value: INS-06
 expect_messages:
 - 'SS-01 : l''instrument de continuité est INS-07'
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: format du message lu
 expect_messages:
 - 'CK-DRV-LINUX : le noyau est TP-04, non lu'
+expect_count: 1

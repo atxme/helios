@@ -13,3 +13,4 @@ patch:
       - HandshakeStarted
 expect_messages:
 - genre local genre_orphelin non cité dans les manques d'EXP-PLAN
+expect_count: 1

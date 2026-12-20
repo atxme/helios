@@ -10,3 +10,4 @@ patch:
   - PLT-LINUX
 expect_messages:
 - platforms ['PLT-LINUX'] ≠ ligne du lot dans EXP-PLAN ['PLT-LINUX', 'PLT-WGNT']
+expect_count: 1

@@ -8,3 +8,4 @@ patch:
   path: time_domains[clock=CK-DRV-NT]
 expect_messages:
 - domaine temporel de CK-DRV-NT absent
+expect_count: 1

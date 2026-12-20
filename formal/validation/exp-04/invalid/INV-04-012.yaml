@@ -10,3 +10,4 @@ patch:
   - IFC-01
 expect_messages:
 - contracts ['IFC-01'] ≠ ligne du lot dans EXP-PLAN ['IFC-04']
+expect_count: 1

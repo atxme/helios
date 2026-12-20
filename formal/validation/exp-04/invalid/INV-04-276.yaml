@@ -16,3 +16,4 @@ expect_messages:
 - 'PROP-SCHEMA I-09 : hypothesis HC-02 discharged other than by a measurement on a real target'
 - hypothèse HC-02 hors de celles du lot
 - hypothèse HC-02 déclarée déchargée sans mesure sur cible
+expect_count: 4

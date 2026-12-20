@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'inputs : formal/TASK-REGISTRY.yaml : empreinte mal formée (40 ou 64 caractères hexadécimaux en minuscules attendus)'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 2

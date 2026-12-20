@@ -61,3 +61,4 @@ patch:
       : le protocole joue le retrait puis la réadmission en séquence, jamais la course'
 expect_messages:
 - aucun mode de genre replace_peers
+expect_count: 1

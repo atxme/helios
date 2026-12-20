@@ -15,3 +15,4 @@ replace:
 expect_messages:
 - "en-tête illisible : while parsing a block collection\n  in \"<unicode string>\", line 1, column 1:\n    - EXP-04\n    ^\n\
   expected <block end>, but found '?'"
+expect_count: 1

@@ -8,3 +8,4 @@ replace:
   new: PC-XX
 expect_messages:
 - PC-05 n'est pas mentionné dans le .md
+expect_count: 1

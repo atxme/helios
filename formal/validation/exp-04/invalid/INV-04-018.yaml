@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - famille requise handshake absente
 - required_families doit contenir handshake
+expect_count: 2

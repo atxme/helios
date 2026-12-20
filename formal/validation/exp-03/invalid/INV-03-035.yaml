@@ -9,3 +9,4 @@ patch:
   value: LQ-99-01
 expect_messages:
 - 'identifiant de grandeur locale invalide : ''LQ-99-01'' (attendu LQ-03-xx)'
+expect_count: 1

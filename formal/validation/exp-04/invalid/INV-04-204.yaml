@@ -9,3 +9,4 @@ patch:
   value: 0
 expect_messages:
 - tolérance (ms) et référence de la restauration requises
+expect_count: 1

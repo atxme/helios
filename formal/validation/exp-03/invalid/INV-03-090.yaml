@@ -9,3 +9,4 @@ patch:
   value: []
 expect_messages:
 - critères de réussite absents ou incomplets
+expect_count: 1

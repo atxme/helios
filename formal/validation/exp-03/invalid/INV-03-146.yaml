@@ -8,3 +8,4 @@ replace:
   new: 'batch: B46'
 expect_messages:
 - task et batch de l'en-tête doivent être EXP-03 et B47
+expect_count: 1

@@ -11,3 +11,4 @@ patch:
     text: 5 s, 1 s et 20 renouvellements
 expect_messages:
 - les critères de réussite ne reprennent pas le seuil du contrat « iperf3 »
+expect_count: 1

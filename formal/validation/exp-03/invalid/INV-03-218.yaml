@@ -9,3 +9,4 @@ patch:
   value: LQ-03-01
 expect_messages:
 - identifiant LQ-03-01 en double ou concurrent d'EXP-PLAN
+expect_count: 1

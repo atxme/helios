@@ -8,3 +8,4 @@ replace:
   new: '## 7. Limites @HOME@/x'
 expect_messages:
 - 'EXP-04 (le .md) : chemin personnel : @HOME@/x'
+expect_count: 1

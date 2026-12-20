@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - le champ open (mesure requise) est vide
+expect_count: 1

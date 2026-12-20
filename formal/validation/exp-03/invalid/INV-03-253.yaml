@@ -49,3 +49,4 @@ patch:
     clock: CK-OR-WALL
 expect_messages:
 - la trace attendue ne couvre pas la famille restauration
+expect_count: 1

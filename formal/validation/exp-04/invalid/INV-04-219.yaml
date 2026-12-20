@@ -9,3 +9,4 @@ patch:
   value: autre
 expect_messages:
 - 'PV-01 : genre ''autre'' inconnu'
+expect_count: 1

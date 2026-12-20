@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'énoncé donnant un comportement du noyau ou du pilote pour établi : ''Le comportement du noyau est établi par la lecture
   des sourc'''
+expect_count: 1

@@ -50,3 +50,4 @@ patch:
 expect_messages:
 - la trace attendue ne couvre pas la famille observation
 - la trace attendue ne couvre pas la famille injection
+expect_count: 2

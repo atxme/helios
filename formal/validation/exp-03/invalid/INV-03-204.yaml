@@ -10,3 +10,4 @@ patch:
   - TPR-99
 expect_messages:
 - 'MD-01 : lecture tierce ''TPR-99'' inconnue'
+expect_count: 1

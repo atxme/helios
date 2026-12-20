@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'identifiant de grandeur locale invalide : ''Q-01'' (attendu LQ-03-xx)'
 - identifiant Q-01 en double ou concurrent d'EXP-PLAN
+expect_count: 2

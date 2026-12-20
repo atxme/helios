@@ -8,3 +8,4 @@ patch:
   path: observation_contract[quantity=Q-07]
 expect_messages:
 - la grandeur Q-07 n'a pas d'entrée dans le contrat d'observation
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: mesure
 expect_messages:
 - label 'mesure', attendu 'protocole'
+expect_count: 1

@@ -13,3 +13,4 @@ patch:
     exp_plan_gap: true
 expect_messages:
 - 'pont local ''MH-X'' : identifiant attendu LMH-04-xx'
+expect_count: 1

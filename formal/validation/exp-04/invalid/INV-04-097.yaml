@@ -27,3 +27,4 @@ expect_messages:
 - aucune étape de la phase restauration
 - la grandeur Q-08 n'est relevée par aucune étape ni contre-épreuve
 - la grandeur LQ-04-02 n'est relevée par aucune étape ni contre-épreuve
+expect_count: 7

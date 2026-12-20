@@ -9,3 +9,4 @@ patch:
   value: établi
 expect_messages:
 - 'CK-DRV-LINUX : statut ''établi'' hors de (''à vérifier'', ''non lu'', ''lu partiellement'')'
+expect_count: 1

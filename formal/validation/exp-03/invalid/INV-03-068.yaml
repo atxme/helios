@@ -16,3 +16,4 @@ patch:
     cannot_conclude: b
 expect_messages:
 - aucune chaîne ne suit les familles pose, puis handshake, puis publication
+expect_count: 1

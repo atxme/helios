@@ -12,3 +12,4 @@ patch:
   value: CV-99
 expect_messages:
 - 'LQ-04-01 : l''événement diffère de celui de la grandeur d''origine'
+expect_count: 1

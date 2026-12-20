@@ -9,3 +9,4 @@ patch:
   value: Le noyau (TP-04) applique la clé immédiatement.
 expect_messages:
 - 'énoncé citant une source non lue sans « non lu » ni « à vérifier » : ''Le noyau (TP-04) applique la clé immédiatement.'''
+expect_count: 1

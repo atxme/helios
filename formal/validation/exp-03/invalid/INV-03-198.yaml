@@ -11,3 +11,4 @@ patch:
   - PLT-WGNT
 expect_messages:
 - 'MD-01 : l''écriture sur place est propre à la gateway Linux (aucune écriture de pair sans remplacement sous WireGuard-NT)'
+expect_count: 1

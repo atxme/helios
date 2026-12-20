@@ -16,3 +16,4 @@ expect_messages:
 - 'inputs : le fichier de code lu crates/helios-wireguard/src/kernel.rs manque'
 - 'inputs : le fichier de code lu crates/helios-wireguard/src/lib.rs manque'
 - 'inputs : le fichier de code lu crates/heliosd/src/key_negotiation/protocol.rs manque'
+expect_count: 15

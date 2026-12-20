@@ -9,3 +9,4 @@ patch:
   value: La trace a été mesurée sur la cible. Rien n'est ouvert.
 expect_messages:
 - 'texte présentant une trace comme mesurée : "La trace a été mesurée sur la cible. Rien n''est ouvert."'
+expect_count: 1

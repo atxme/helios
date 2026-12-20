@@ -10,3 +10,4 @@ patch:
     repo_sha: 8b55c431acbc8e702c95da3c6c570b643f4efd6b2
 expect_messages:
 - le commit de base diffère entre EXP-03 et EXP-04
+expect_count: 1

@@ -10,3 +10,4 @@ patch:
   - Q-07
 expect_messages:
 - plan_quantities ≠ grandeurs de la ligne du lot dans EXP-PLAN
+expect_count: 1

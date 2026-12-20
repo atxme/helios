@@ -9,3 +9,4 @@ patch:
   value: 99999
 expect_messages:
 - 'TPR-01 : ligne 99999 hors du fichier local'
+expect_count: 1

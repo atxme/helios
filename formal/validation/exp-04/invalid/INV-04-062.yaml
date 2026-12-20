@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'durée DD-02 : intervalle ''LINT-04-01'' non déclaré'
 - 'intervalle ''INT-99'' : identifiant attendu LINT-04-xx'
+expect_count: 2

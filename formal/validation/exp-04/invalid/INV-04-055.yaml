@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'Q-07 : la famille doit être un seul mot, obtenu ''publication, pose'''
 - 'Q-07 : famille ''publication, pose'' ≠ famille du genre d''instant ''publication'''
+expect_count: 2

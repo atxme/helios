@@ -8,3 +8,4 @@ replace:
   new: '## 7. Limites @RESTE@'
 expect_messages:
 - 'EXP-03 (le .md) : marqueur de reste à faire'
+expect_count: 1

@@ -12,3 +12,4 @@ patch:
     reason: x
 expect_messages:
 - 'ZZ-01 : ni grandeur ni mode du lot'
+expect_count: 1

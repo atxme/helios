@@ -14,3 +14,4 @@ expect_messages:
 - 'TPR-01 : fichier host.rs absent d''EXP-PLAN sans marque additional ni sha256'
 - 'TPR-01 : le fichier local defguard_wireguard_rs-0.12.6/host.rs n''a pas le sha256 consigné'
 - 'TPR-01 : le symbole ''WireguardPeerAttribute::LastHandshake'' n''est pas à la ligne 136 (±3) de defguard_wireguard_rs-0.12.6/host.rs'
+expect_count: 3

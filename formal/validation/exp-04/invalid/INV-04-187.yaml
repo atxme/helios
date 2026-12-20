@@ -9,3 +9,4 @@ patch:
   value: Le pilote (TP-05) répond.
 expect_messages:
 - 'énoncé citant une source non lue sans « non lu » ni « à vérifier » : ''Le pilote (TP-05) répond.'''
+expect_count: 1

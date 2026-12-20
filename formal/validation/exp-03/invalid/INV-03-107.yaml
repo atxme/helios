@@ -9,3 +9,4 @@ patch:
   value: valeurs inventées
 expect_messages:
 - la bannière de l'exemple doit dire SYNTHÉTIQUE
+expect_count: 1

@@ -9,3 +9,4 @@ patch:
   value: TP-01
 expect_messages:
 - 'source non lue ''TP-01'' : inconnue ou lue dans EXP-PLAN'
+expect_count: 1

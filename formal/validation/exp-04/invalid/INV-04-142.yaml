@@ -13,3 +13,4 @@ expect_messages:
 - 'PROP-SCHEMA V-04 : bounds and scope.bounds_detail are required'
 - 'PROP-SCHEMA V-04 : scope.excluded_states is required (state what is excluded)'
 - 'PROP-SCHEMA V-04 : scope.interruption_cause is required (''aucune'' when not interrupted)'
+expect_count: 5

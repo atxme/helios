@@ -9,3 +9,4 @@ patch:
   value: TP-04
 expect_messages:
 - 'TPR-01 : TP-04 est « non lu » dans EXP-PLAN, elle ne peut pas être citée comme lue'
+expect_count: 1

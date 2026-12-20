@@ -9,3 +9,4 @@ patch:
   value: Voir CP-99 pour le code.
 expect_messages:
 - 'EXP-04 (fichier machine) : identifiant local inconnu du lot : CP-99'
+expect_count: 1

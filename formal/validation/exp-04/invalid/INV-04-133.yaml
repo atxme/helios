@@ -9,3 +9,4 @@ patch:
   value: python3 -I autre.py
 expect_messages:
 - command doit nommer le validateur commun
+expect_count: 1

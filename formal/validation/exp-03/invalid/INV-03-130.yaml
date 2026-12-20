@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'PROP-SCHEMA I-09 : hypothesis HYP-08 discharged other than by a measurement on a real target'
 - hypothèse HYP-08 déclarée déchargée sans mesure sur cible
+expect_count: 2

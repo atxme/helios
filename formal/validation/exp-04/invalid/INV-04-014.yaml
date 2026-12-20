@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - hypotheses ['H-ETAT03-linux-ml_kem', 'H-ETAT03-linux-static_psk', 'H-ETAT03-wgnt-ml_kem', 'H-ETAT03-wgnt-static_psk', 'HYP-08',
   'HYP-09', 'HYP-15', 'H
+expect_count: 1

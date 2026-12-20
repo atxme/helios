@@ -11,3 +11,4 @@ replace:
 expect_messages:
 - 'clé d''en-tête manquante : reviewer'
 - reviewer doit être « à désigner » avant la revue
+expect_count: 2

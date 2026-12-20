@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'Q-04 : plateforme ''PLT-AUTRE'' hors du lot'
 - 'Q-04 : plateforme déclarée ≠ plateforme de la grandeur'
+expect_count: 2

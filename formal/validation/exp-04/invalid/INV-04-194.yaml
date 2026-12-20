@@ -9,3 +9,4 @@ patch:
   value: détecte la logique d'Orion en défaut
 expect_messages:
 - 'CE-03 : detects prétend détecter la logique d''Orion'
+expect_count: 1

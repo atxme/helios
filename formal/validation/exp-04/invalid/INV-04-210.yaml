@@ -11,3 +11,4 @@ patch:
     statement: 'hypothèse : réel'
 expect_messages:
 - 'CK-DRV-LINUX : au moins deux hypothèses de domaine'
+expect_count: 1

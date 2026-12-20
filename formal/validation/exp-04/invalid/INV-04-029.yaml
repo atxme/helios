@@ -9,3 +9,4 @@ patch:
   value: La source TP-99 est lue.
 expect_messages:
 - 'EXP-04 (fichier machine) : identifiant cité inconnu : TP-99'
+expect_count: 1

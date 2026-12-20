@@ -9,3 +9,4 @@ patch:
   value: 1000
 expect_messages:
 - 'CV-02 : un intervalle de 100 ns vaut 100 ns, facteur 1000'
+expect_count: 1

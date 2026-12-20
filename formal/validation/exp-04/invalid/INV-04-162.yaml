@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'Q-04 : raison de la plateforme unique vide'
+expect_count: 1

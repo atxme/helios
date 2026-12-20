@@ -9,3 +9,4 @@ patch:
   value: 999999
 expect_messages:
 - 'CP-01 : ligne 999999 hors du fichier'
+expect_count: 1

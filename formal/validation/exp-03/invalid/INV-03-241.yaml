@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'TPR-01 : ligne, symbole ou lecture manquant'
 - 'TPR-01 : ligne ''ici'' hors du fichier local'
+expect_count: 2

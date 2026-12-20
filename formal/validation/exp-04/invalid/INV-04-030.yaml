@@ -9,3 +9,4 @@ patch:
   value: La correction D-99 est citée.
 expect_messages:
 - 'EXP-04 (fichier machine) : identifiant cité inconnu : D-99'
+expect_count: 1

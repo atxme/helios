@@ -11,3 +11,4 @@ patch:
   - instrument
 expect_messages:
 - phase_order doit être ['instrument', 'handshake', 'publication', 'injection', 'observation', 'restauration']
+expect_count: 1

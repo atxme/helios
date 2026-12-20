@@ -9,3 +9,4 @@ patch:
   value: 0
 expect_messages:
 - population des essais incomplète
+expect_count: 1

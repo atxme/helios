@@ -8,3 +8,4 @@ patch:
   path: trace_schema.fields[name=instrument]
 expect_messages:
 - 'champ de trace obligatoire absent : instrument'
+expect_count: 1

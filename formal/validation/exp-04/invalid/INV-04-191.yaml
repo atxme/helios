@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'CE-01 : champ cannot_detect vide'
+expect_count: 1

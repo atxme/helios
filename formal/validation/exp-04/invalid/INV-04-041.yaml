@@ -9,3 +9,4 @@ patch:
   value: devine
 expect_messages:
 - 'LQ-04-01 : observabilité ''devine'' hors vocabulaire'
+expect_count: 1

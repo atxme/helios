@@ -9,3 +9,4 @@ patch:
   value: CK-DRV-LINUX2
 expect_messages:
 - domaine temporel de CK-DRV-LINUX absent
+expect_count: 1

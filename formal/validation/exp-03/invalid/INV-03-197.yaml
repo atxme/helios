@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'MD-01 : genre ''autre'' hors de [''in_place'', ''remove_readd'', ''replace_peers'']'
 - aucun mode de genre in_place
+expect_count: 2

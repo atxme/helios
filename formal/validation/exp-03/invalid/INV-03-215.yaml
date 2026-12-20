@@ -9,3 +9,4 @@ patch:
   value: []
 expect_messages:
 - aucune série annexe de continuité applicative
+expect_count: 1

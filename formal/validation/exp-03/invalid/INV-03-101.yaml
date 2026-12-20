@@ -8,3 +8,4 @@ patch:
   path: trace_schema.fields[name=side]
 expect_messages:
 - 'champ de trace obligatoire absent : side'
+expect_count: 1

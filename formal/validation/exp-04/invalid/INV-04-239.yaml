@@ -13,3 +13,4 @@ patch:
     exp_plan_gap: false
 expect_messages:
 - 'pont local LMH-04-01 : défini localement sans exp_plan_gap vrai'
+expect_count: 1

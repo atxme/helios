@@ -45,3 +45,4 @@ patch:
       ; attendu selon l''hypothèse, TD-01 ou TD-02 ; la gateway et Orion sont observés (BO-01 à BO-04), sans verdict'
 expect_messages:
 - 'scénarios manquants : [''step_backward'']'
+expect_count: 1

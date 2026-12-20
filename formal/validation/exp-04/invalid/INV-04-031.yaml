@@ -9,3 +9,4 @@ patch:
   value: horloge CK-INCONNUE de référence
 expect_messages:
 - 'EXP-04 (fichier machine) : identifiant cité inconnu : CK-INCONNUE'
+expect_count: 1

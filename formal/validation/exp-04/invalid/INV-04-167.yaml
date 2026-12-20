@@ -9,3 +9,4 @@ patch:
   value: PLT-WGNT
 expect_messages:
 - 'Q-04 : plateforme déclarée ≠ plateforme de la grandeur'
+expect_count: 1

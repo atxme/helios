@@ -12,3 +12,4 @@ patch:
     note: x
 expect_messages:
 - 'champ de trace private_key : seul psk_fingerprint peut parler d''une clé'
+expect_count: 1

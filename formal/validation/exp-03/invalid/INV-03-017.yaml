@@ -12,3 +12,4 @@ expect_messages:
 - événement OrionPeerSessionReset de la ligne du lot absent
 - événement OrionRollbackTriggered de la ligne du lot absent
 - événement OrionPreviousPskReinscribed de la ligne du lot absent
+expect_count: 3

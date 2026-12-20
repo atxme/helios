@@ -9,3 +9,4 @@ patch:
   value: protège la preuve d'Orion
 expect_messages:
 - 'CE-03 : detects prétend détecter la logique d''Orion'
+expect_count: 1

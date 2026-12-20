@@ -19,3 +19,4 @@ patch:
       l'horloge
 expect_messages:
 - sauts en avant et en arrière tous deux requis
+expect_count: 1

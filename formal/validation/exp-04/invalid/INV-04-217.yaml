@@ -9,3 +9,4 @@ patch:
   value: aucune
 expect_messages:
 - 'PV-02 : une valeur antérieure à la pose renvoie aux gardes de D-56'
+expect_count: 1

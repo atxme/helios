@@ -9,3 +9,4 @@ patch:
   value: INS-07
 expect_messages:
 - l'outil d'injection est INS-11
+expect_count: 1

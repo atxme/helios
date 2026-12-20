@@ -13,3 +13,4 @@ patch:
       - HandshakeStarted
 expect_messages:
 - genre local genre_local sans famille ou sans événement
+expect_count: 1

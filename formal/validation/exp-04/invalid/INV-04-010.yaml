@@ -9,3 +9,4 @@ patch:
   value: EXP-99
 expect_messages:
 - task et lot doivent être EXP-04
+expect_count: 1

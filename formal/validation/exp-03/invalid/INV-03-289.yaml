@@ -13,3 +13,4 @@ expect_messages:
 - 'paire (Q-07, Q-14) : familles différentes'
 - Q-07 apparaît dans deux paires
 - la grandeur Q-02 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 3

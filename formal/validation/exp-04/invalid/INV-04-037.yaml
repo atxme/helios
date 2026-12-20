@@ -9,3 +9,4 @@ patch:
   value: HandshakeStarted
 expect_messages:
 - 'LQ-04-01 : l''événement ''HandshakeStarted'' n''est pas un événement du genre clock_step'
+expect_count: 1

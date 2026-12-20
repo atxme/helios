@@ -9,3 +9,4 @@ patch:
   value: MH-99
 expect_messages:
 - 'SS-01 : pont d''horloge ''MH-99'' inconnu'
+expect_count: 1

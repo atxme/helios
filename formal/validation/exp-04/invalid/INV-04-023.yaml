@@ -11,3 +11,4 @@ patch:
     gap: G-01
 expect_messages:
 - 'grandeur empruntée Q-07 déjà dans la ligne du lot : elle appartient à plan_quantities'
+expect_count: 1

@@ -12,3 +12,4 @@ patch:
     note: durée
 expect_messages:
 - 'le champ de trace delay_ns est une durée : les durées se calculent à l''analyse, jamais dans la trace brute'
+expect_count: 1

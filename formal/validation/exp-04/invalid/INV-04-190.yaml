@@ -9,3 +9,4 @@ patch:
   value: cible_inconnue
 expect_messages:
 - 'CE-01 : cible ''cible_inconnue'' hors de [''contrat'', ''instrument'', ''noyau'', ''noyau_et_pilote'', ''pilote'']'
+expect_count: 1

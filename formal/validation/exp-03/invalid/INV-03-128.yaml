@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'PROP-SCHEMA P-01 : an EXP deliverable without a real target is labelled ''protocole'' and is never ''établie'''
 - le résultat doit porter label protocole, verdict ouverte, target_real faux
+expect_count: 2

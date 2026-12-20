@@ -9,3 +9,4 @@ patch:
   value: 'IFC-99.c1 est citée sans exister : x'
 expect_messages:
 - 'EXP-04 (fichier machine) : identifiant cité inconnu : IFC-99.c1'
+expect_count: 1

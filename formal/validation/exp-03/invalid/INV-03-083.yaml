@@ -9,3 +9,4 @@ patch:
   value: symbole_absent_du_crate
 expect_messages:
 - 'TPR-01 : le symbole ''symbole_absent_du_crate'' n''est pas à la ligne 408 (±3) de defguard_wireguard_rs-0.12.6/netlink.rs'
+expect_count: 1

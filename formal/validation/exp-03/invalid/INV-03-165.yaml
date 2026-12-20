@@ -10,3 +10,4 @@ patch:
     PLT-LINUX: raison
 expect_messages:
 - 'étape S-01 : PLT-LINUX à la fois couverte et sans objet'
+expect_count: 1

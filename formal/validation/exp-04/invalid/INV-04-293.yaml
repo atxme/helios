@@ -8,3 +8,4 @@ replace:
   new: 'label: mesure'
 expect_messages:
 - l'en-tête doit porter label protocole et verdict ouverte
+expect_count: 1

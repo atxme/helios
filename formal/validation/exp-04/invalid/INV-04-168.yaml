@@ -12,3 +12,4 @@ patch:
     reason: x
 expect_messages:
 - Q-07 est à la fois apparié et déclaré d'une seule plateforme
+expect_count: 1

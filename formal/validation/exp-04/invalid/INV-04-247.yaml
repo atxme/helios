@@ -9,3 +9,4 @@ patch:
   value: serveur
 expect_messages:
 - 'CP-01 : côté ou rôle invalide'
+expect_count: 1

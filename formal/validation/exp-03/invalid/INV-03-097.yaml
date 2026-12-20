@@ -25,3 +25,4 @@ expect_messages:
 - aucune étape de la phase observation
 - la grandeur Q-01 n'est relevée par aucune étape ni contre-épreuve
 - la grandeur Q-03 n'est relevée par aucune étape ni contre-épreuve
+expect_count: 5

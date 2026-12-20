@@ -9,3 +9,4 @@ patch:
   value: La commande de TP-06 écrit le pair.
 expect_messages:
 - 'énoncé citant une source non lue sans « non lu » ni « à vérifier » : ''La commande de TP-06 écrit le pair.'''
+expect_count: 1

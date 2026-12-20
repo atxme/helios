@@ -9,3 +9,4 @@ patch:
   value: LINT-03-99
 expect_messages:
 - 'durée DD-01 : intervalle ''LINT-03-99'' non déclaré'
+expect_count: 1

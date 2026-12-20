@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'LQ-03-01 : champ name vide'
+expect_count: 1

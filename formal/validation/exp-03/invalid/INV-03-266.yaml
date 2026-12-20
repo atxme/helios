@@ -9,3 +9,4 @@ patch:
   value: B46
 expect_messages:
 - task et batch du résultat doivent être EXP-03 et B47
+expect_count: 1

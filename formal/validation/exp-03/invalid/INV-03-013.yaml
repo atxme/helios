@@ -10,3 +10,4 @@ patch:
   - IFC-04.c3
 expect_messages:
 - clauses ['IFC-04.c3'] ≠ ligne du lot dans EXP-PLAN ['IFC-04.c14', 'IFC-04.c9', 'IFC-11.c1', 'IFC-11.c6']
+expect_count: 1

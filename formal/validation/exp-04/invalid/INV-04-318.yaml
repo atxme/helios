@@ -9,3 +9,4 @@ patch:
   value: unité lue dans le crate
 expect_messages:
 - 'CK-DRV-NT : le pilote est TP-05, non lu'
+expect_count: 1

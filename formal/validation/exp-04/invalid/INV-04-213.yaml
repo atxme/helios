@@ -9,3 +9,4 @@ patch:
   value: le noyau stocke un instant réel
 expect_messages:
 - 'CK-DRV-LINUX : hypothèse sans identifiant ou sans le mot « hypothèse »'
+expect_count: 1

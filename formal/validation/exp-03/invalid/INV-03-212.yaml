@@ -9,3 +9,4 @@ patch:
   value: Q-99
 expect_messages:
 - 'SS-01 : grandeur de jointure ''Q-99'' hors du lot'
+expect_count: 1

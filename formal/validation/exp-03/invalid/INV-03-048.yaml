@@ -9,3 +9,4 @@ patch:
   value: INS-09
 expect_messages:
 - 'Q-07 : instrument ''INS-09'' ≠ celui de la grandeur ''INS-02'''
+expect_count: 1

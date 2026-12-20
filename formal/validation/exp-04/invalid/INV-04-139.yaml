@@ -69,3 +69,4 @@ expect_messages:
 - 'inputs : le fichier de code lu crates/heliosd/src/orchestrator/observation.rs manque'
 - 'inputs : le fichier de code lu crates/orion-core/src/backend/controller.rs manque'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 5

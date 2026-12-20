@@ -13,3 +13,4 @@ patch:
       - HandshakePublished
 expect_messages:
 - genre local publication concurrent d'un genre d'EXP-PLAN
+expect_count: 1

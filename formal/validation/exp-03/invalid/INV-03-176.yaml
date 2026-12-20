@@ -9,3 +9,4 @@ patch:
   value: run
 expect_messages:
 - les champs de trace communs diffèrent entre EXP-03 et EXP-04
+expect_count: 1

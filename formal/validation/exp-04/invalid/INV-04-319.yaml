@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'CK-DRV-LINUX : hypothèse sans identifiant ou sans le mot « hypothèse »'
+expect_count: 1

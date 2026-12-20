@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'scénarios manquants : [''publication_delay'']'
 - 'SC-01 : genre ''autre'' inconnu'
+expect_count: 2

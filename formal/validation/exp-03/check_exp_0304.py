@@ -773,6 +773,7 @@ def sweep_text(lot, strings, ref, P, all_docs, doc, where):
         "tp": set(P["tps"]), "int": set(P["intervals"]), "lint": lint_pool(all_docs), "vc": P["vc"], "ac": P["ac"],
         "ir": P["ir"], "plt": P["platforms"], "ck": P["clocks"],
     }
+    known_local = ids_of(doc)
     for s in strings:
         for kind, rx in PM.ID_RE.items():
             for tok in rx.findall(s):
@@ -786,7 +787,7 @@ def sweep_text(lot, strings, ref, P, all_docs, doc, where):
             near = s[max(0, mm.start() - 10):mm.start()] + " " + s[mm.end():mm.end() + 32]
             if "EXP-0" in near:
                 continue
-            if mm.group(0) not in ids_of(doc):
+            if mm.group(0) not in known_local:
                 f.append(("E-03", f"{lot} ({where}) : identifiant local inconnu du lot : {mm.group(0)}"))
         if PERSONAL.search(s):
             f.append(("E-16", f"{lot} ({where}) : chemin personnel : {PERSONAL.search(s).group(0)}"))
@@ -1415,6 +1416,8 @@ def verdict_case(case, rules, anomaly, found):
     for want in _lst(case.get("expect_messages")):
         if not any(want in m for m in have):
             return f"{cid} : le constat attendu manque : {want!r}"
+    if "expect_count" in case and len(have) != case["expect_count"]:
+        return f"{cid} : {len(have)} constats pour la règle {case.get('expect')}, {case['expect_count']} attendus"
     return None
 
 

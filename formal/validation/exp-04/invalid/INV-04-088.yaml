@@ -11,3 +11,4 @@ expect_messages:
 - 'S-06 : la phase instrument suit une phase plus tardive (ordre instrument, handshake, publication, injection, observation,
   restauration)'
 - aucune étape de la phase observation
+expect_count: 2

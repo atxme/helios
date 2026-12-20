@@ -13,3 +13,4 @@ expect_messages:
 - 'le .md présente une trace comme mesurée : ''\n\n## 7. Limites\n\nLa trace a été mesurée sur la cible.\n\nPro'''
 - 'le .md présente une trace comme mesurée : ''. Limites\n\nLa trace a été mesurée sur la cible.\n\nPro'''
 - 'le .md présente une trace comme mesurée : ''tes\n\nLa trace a été mesurée sur la cible.\n\nProtocole : aucun'''
+expect_count: 3

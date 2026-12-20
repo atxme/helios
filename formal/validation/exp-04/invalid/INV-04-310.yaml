@@ -10,3 +10,4 @@ patch:
   - PLT-LINUX
 expect_messages:
 - l'outil d'injection doit couvrir les plateformes du lot
+expect_count: 1

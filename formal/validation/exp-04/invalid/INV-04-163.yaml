@@ -11,3 +11,4 @@ patch:
     wgnt: Q-07
 expect_messages:
 - 'paire (Q-12, Q-07) : plateformes attendues PLT-LINUX puis PLT-WGNT'
+expect_count: 1

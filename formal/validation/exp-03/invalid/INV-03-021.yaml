@@ -11,3 +11,4 @@ patch:
     gap: G-99
 expect_messages:
 - 'grandeur empruntée Q-05 : le manque d''EXP-PLAN ''G-99'' n''est pas déclaré'
+expect_count: 1

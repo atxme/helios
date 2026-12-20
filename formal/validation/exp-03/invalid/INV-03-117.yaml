@@ -8,3 +8,4 @@ replace:
   new: '"trial": 7'
 expect_messages:
 - les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine
+expect_count: 1

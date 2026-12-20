@@ -17,3 +17,4 @@ expect_messages:
 - 'LQ-03-05 : genre d''instant ''orion_restored'' inconnu'
 - 'LQ-03-06 : genre d''instant ''orion_restored'' inconnu'
 - genre local publication concurrent d'un genre d'EXP-PLAN
+expect_count: 5

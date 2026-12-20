@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CK-DRV-LINUX : test de départage ou sources vides'
 - 'CK-DRV-LINUX : le noyau est TP-04, non lu'
+expect_count: 2

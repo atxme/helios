@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - 'inputs : chemin en double'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 2

@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'TPR-01 : ligne, symbole ou lecture manquant'
+expect_count: 1

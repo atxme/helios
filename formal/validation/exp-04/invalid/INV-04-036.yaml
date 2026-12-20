@@ -9,3 +9,4 @@ patch:
   value: genre_inconnu
 expect_messages:
 - 'LQ-04-01 : genre d''instant ''genre_inconnu'' inconnu'
+expect_count: 1

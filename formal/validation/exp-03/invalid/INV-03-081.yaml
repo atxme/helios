@@ -93,3 +93,4 @@ patch:
       d''installation (write_then_record, l. 702) ; aucun retrait du pair'
 expect_messages:
 - le chemin du code doit couvrir la gateway et Orion
+expect_count: 1

@@ -39,3 +39,4 @@ patch:
 expect_messages:
 - grandeur locale LQ-04-01 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-04-02 non couverte par les manques d'EXP-PLAN
+expect_count: 2

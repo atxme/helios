@@ -9,3 +9,4 @@ md_replace:
   new: formal/TASK-REGISTRYX.yaml
 expect_messages:
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 1

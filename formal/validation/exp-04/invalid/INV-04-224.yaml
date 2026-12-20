@@ -9,3 +9,4 @@ patch:
   value: []
 expect_messages:
 - 'SC-01 : aucune étape'
+expect_count: 1

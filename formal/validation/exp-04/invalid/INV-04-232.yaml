@@ -13,3 +13,4 @@ patch:
       - EvenementInconnu
 expect_messages:
 - 'genre local genre_local : événement EvenementInconnu inconnu'
+expect_count: 1

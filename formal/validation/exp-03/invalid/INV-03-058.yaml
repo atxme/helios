@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'durée DD-01 : horloges ou familles différentes sans pont d''horloge MH déclaré'
 - 'intervalle LINT-03-01 : pont d''horloge ''MH-99'' inconnu'
+expect_count: 2

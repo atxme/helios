@@ -8,3 +8,4 @@ replace:
   new: XNS-
 expect_messages:
 - le corps ne cite aucune grandeur ou instrument (INS-)
+expect_count: 1

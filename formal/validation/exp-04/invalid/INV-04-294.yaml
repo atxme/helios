@@ -13,3 +13,4 @@ expect_messages:
 - 'paire (Q-13, Q-12) : grandeur hors du lot'
 - la grandeur Q-07 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur Q-12 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 3

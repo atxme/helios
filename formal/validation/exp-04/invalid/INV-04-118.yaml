@@ -9,3 +9,4 @@ patch:
   value: PLT-AUTRE
 expect_messages:
 - 'ligne synthetique:1 : plateforme hors du lot'
+expect_count: 1

@@ -8,3 +8,4 @@ replace:
   new: ETAT-XX
 expect_messages:
 - l'obligation ETAT-03 n'est pas mentionnée
+expect_count: 1

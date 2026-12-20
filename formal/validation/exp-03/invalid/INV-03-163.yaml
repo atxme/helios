@@ -15,3 +15,4 @@ expect_messages:
 - Q-12 apparaît dans deux paires
 - la grandeur Q-02 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur Q-14 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 5

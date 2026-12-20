@@ -12,3 +12,4 @@ patch:
   value: CK-DRV-LINUX
 expect_messages:
 - 'ligne synthetique:1 : CK-DRV-LINUX hors de PLT-LINUX'
+expect_count: 1

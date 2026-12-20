@@ -15,3 +15,4 @@ expect_messages:
 - la grandeur Q-15 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur Q-04 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur Q-05 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 11

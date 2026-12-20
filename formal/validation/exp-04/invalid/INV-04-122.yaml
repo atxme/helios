@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CV-01 : facteur invalide'
 - 'CV-01 : secondes et nanosecondes sans décalage, facteur attendu 1000000000'
+expect_count: 2

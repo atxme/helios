@@ -9,3 +9,4 @@ patch:
   value: x
 expect_messages:
 - 'ligne synthetique:1 : champ inconnu hors du schéma'
+expect_count: 1

@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LQ-04-01 : l''instrument INS-11 n''existe pas sur PLT-AUTRE'
 - 'LQ-04-01 : plateforme ''PLT-AUTRE'' hors des plateformes du lot'
+expect_count: 2

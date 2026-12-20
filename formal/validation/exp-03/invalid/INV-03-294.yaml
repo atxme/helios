@@ -45,3 +45,4 @@ expect_messages:
 - grandeur locale LQ-03-04 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-03-05 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-03-06 non couverte par les manques d'EXP-PLAN
+expect_count: 8

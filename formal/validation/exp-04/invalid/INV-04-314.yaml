@@ -9,3 +9,4 @@ patch:
   value: long
 expect_messages:
 - grandeur d'un saut invalide (entier de secondes positif)
+expect_count: 1

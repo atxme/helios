@@ -11,3 +11,4 @@ patch:
   - PLT-WGNT
 expect_messages:
 - 'MD-02 : Orion Windows remplace les pairs d''un seul set_config, il ne retire pas puis réinscrit'
+expect_count: 1

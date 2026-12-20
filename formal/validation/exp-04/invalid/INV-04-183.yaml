@@ -12,3 +12,4 @@ patch:
   value: Q-12
 expect_messages:
 - l'intervalle LINT-04-01 mêle CK-DRV-LINUX et CK-DRV-NT
+expect_count: 1

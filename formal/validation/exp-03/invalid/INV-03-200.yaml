@@ -9,3 +9,4 @@ patch:
   value: établi
 expect_messages:
 - 'MD-01 : énoncé vide ou statut sans « à vérifier »'
+expect_count: 1

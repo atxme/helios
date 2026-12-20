@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'CK-DRV-LINUX : test de départage ou sources vides'
+expect_count: 1

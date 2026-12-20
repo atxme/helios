@@ -8,3 +8,4 @@ replace:
   new: une cible
 expect_messages:
 - 'limits : « aucune cible » absent'
+expect_count: 1

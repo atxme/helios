@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LQ-03-01 : l''événement ''EvenementInconnu'' n''est pas un événement du genre session_reset'
 - 'LQ-03-01 : événement ''EvenementInconnu'' inconnu du référentiel'
+expect_count: 2

@@ -10,3 +10,4 @@ patch:
   - versions
 expect_messages:
 - 'reproduction : texte et artefacts versions, commit-des-criteres, sha256-des-traces requis'
+expect_count: 1

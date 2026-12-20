@@ -11,3 +11,4 @@ patch:
     definition: a
 expect_messages:
 - value_classes doit définir exactement ['absent_or_zero', 'equal', 'new_with_capture', 'new_without_capture', 'older']
+expect_count: 1

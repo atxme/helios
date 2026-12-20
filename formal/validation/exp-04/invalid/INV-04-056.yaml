@@ -8,3 +8,4 @@ patch:
   path: trace_schema.event_types[quantity=Q-07]
 expect_messages:
 - la grandeur Q-07 n'a pas de type d'événement de trace
+expect_count: 1

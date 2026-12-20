@@ -9,3 +9,4 @@ patch:
   value: CI-99
 expect_messages:
 - 'SC-03 : saut d''injection absent ou de sens contraire'
+expect_count: 1

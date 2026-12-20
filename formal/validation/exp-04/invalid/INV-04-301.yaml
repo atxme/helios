@@ -12,3 +12,4 @@ patch:
     source: ailleurs
 expect_messages:
 - 'délégation DL-01 : texte vide ou source d''exp-plan.yaml absente'
+expect_count: 1

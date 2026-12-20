@@ -9,3 +9,4 @@ patch:
   value: ''
 expect_messages:
 - 'OR-01 : champ concludes vide'
+expect_count: 1

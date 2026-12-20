@@ -9,3 +9,4 @@ patch:
   value: 9.9.9
 expect_messages:
 - 'TPR-01 : version ''9.9.9'' ≠ ''0.12.6'' d''EXP-PLAN'
+expect_count: 1

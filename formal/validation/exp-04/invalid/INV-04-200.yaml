@@ -10,3 +10,4 @@ patch:
   - AC-06
 expect_messages:
 - la restauration doit citer AC-06 et la cible dédiée AC-07
+expect_count: 1

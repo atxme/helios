@@ -9,3 +9,4 @@ patch:
   value: Q-13
 expect_messages:
 - 'ligne synthetique:1 : grandeur ''Q-13'' sans type d''événement'
+expect_count: 1

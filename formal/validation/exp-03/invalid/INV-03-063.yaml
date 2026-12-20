@@ -9,3 +9,4 @@ patch:
   value: HandshakeStarted
 expect_messages:
 - 'Q-07 : événement ''HandshakeStarted'' ≠ celui de la grandeur ''HandshakePublished'''
+expect_count: 1

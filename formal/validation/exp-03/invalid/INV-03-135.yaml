@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'inputs : /etc/passwd n''est pas un chemin du dépôt'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 2

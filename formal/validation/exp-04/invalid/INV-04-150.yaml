@@ -10,3 +10,4 @@ replace:
   new: 'task:'
 expect_messages:
 - le .md n'a pas d'en-tête YAML
+expect_count: 1

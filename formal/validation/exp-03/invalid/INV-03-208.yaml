@@ -9,3 +9,4 @@ patch:
   value: les clés de transport ont été détruites
 expect_messages:
 - 'IN-01 : allows affirme l''état des clés de transport sans « compatible »'
+expect_count: 1

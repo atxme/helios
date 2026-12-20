@@ -9,3 +9,4 @@ patch:
   value: CP-01
 expect_messages:
 - identifiants du chemin du code en double
+expect_count: 1

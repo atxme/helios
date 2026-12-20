@@ -9,3 +9,4 @@ patch:
   value: false
 expect_messages:
 - 'LQ-04-01 : définie localement sans exp_plan_gap vrai ni délégation d''EXP-PLAN'
+expect_count: 1

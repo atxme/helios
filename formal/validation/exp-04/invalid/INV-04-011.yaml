@@ -11,3 +11,4 @@ patch:
 expect_messages:
 - obligations ['AUT-03'] ≠ registre ['ETAT-03', 'VIE-06']
 - obligations ['AUT-03'] ≠ ligne du lot dans EXP-PLAN ['ETAT-03', 'VIE-06']
+expect_count: 2

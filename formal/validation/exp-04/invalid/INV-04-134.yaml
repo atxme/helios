@@ -11,3 +11,4 @@ patch:
 expect_messages:
 - 'PROP-SCHEMA H-03 : artifact without path or sha256: ''trace.json'''
 - 'artifacts doit être vide : aucune trace archivée'
+expect_count: 2

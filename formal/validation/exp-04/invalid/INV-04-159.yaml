@@ -9,3 +9,4 @@ patch:
   value: '@RESTE@'
 expect_messages:
 - marqueur de reste à faire dans le résultat
+expect_count: 1

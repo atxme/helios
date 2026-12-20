@@ -14,3 +14,4 @@ expect_messages:
 - la grandeur Q-15 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur LQ-04-01 n'est ni appariée ni déclarée d'une seule plateforme
 - la grandeur LQ-04-02 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 6

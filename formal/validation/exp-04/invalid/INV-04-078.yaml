@@ -9,3 +9,4 @@ patch:
   value: TP-99
 expect_messages:
 - 'TPR-01 : source ''TP-99'' inconnue d''EXP-PLAN'
+expect_count: 1

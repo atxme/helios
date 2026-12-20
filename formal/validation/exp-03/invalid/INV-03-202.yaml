@@ -14,3 +14,4 @@ expect_messages:
 - 'MD-01 : CP-06 est du côté gateway, l''acteur est orion'
 - 'MD-01 : CP-25 est du côté gateway, l''acteur est orion'
 - 'MD-01 : l''écriture sur place est propre à la gateway Linux (aucune écriture de pair sans remplacement sous WireGuard-NT)'
+expect_count: 6

@@ -9,3 +9,4 @@ patch:
   value: true
 expect_messages:
 - l'exemple doit porter synthetic vrai et measured faux
+expect_count: 1

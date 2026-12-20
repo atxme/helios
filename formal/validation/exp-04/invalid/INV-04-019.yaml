@@ -9,3 +9,4 @@ patch:
   value: MH-99
 expect_messages:
 - hypothèse de mesure MH-99 inconnue d'EXP-PLAN
+expect_count: 1

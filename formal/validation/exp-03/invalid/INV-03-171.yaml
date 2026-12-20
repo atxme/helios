@@ -11,3 +11,4 @@ expect_messages:
 - 'manques d''EXP-PLAN : identifiants en double ou texte vide'
 - grandeur locale LQ-03-01 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-03-02 non couverte par les manques d'EXP-PLAN
+expect_count: 3

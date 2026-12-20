@@ -9,3 +9,4 @@ patch:
   value: instrument
 expect_messages:
 - 'S-06 : la phase instrument suit une phase plus tardive (ordre instrument, pose, handshake, observation)'
+expect_count: 1

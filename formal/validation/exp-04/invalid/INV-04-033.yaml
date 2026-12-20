@@ -9,3 +9,4 @@ patch:
   value: intervalle LINT-04-99 absent
 expect_messages:
 - 'EXP-04 (fichier machine) : identifiant cité inconnu : LINT-04-99'
+expect_count: 1

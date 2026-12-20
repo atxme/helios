@@ -8,3 +8,4 @@ replace:
   new: CE-XX
 expect_messages:
 - CE-02 n'est pas mentionné dans le .md
+expect_count: 1

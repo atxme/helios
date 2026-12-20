@@ -48,3 +48,4 @@ patch:
       de confirmation'
 expect_messages:
 - 'cas de provenance manquants : [''prior_to_pose'']'
+expect_count: 1

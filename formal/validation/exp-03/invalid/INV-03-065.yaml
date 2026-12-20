@@ -14,3 +14,4 @@ patch:
   - Q-06
 expect_messages:
 - 'OR-01 : un ordre exact ne croise ni familles ni horloges'
+expect_count: 1

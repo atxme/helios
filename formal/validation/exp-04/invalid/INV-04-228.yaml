@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LQ-04-01 : l''événement ''EvenementInconnu'' n''est pas un événement du genre clock_step'
 - 'LQ-04-01 : événement ''EvenementInconnu'' inconnu du référentiel'
+expect_count: 2

@@ -9,3 +9,4 @@ patch:
   value: Q-99
 expect_messages:
 - 'durée DD-01 : extrémité inconnue (Q-99, LQ-03-01)'
+expect_count: 1

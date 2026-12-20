@@ -9,3 +9,4 @@ patch:
   value: voir IFC-99.c1
 expect_messages:
 - 'EXP-04 (le résultat) : identifiant cité inconnu : IFC-99.c1'
+expect_count: 1

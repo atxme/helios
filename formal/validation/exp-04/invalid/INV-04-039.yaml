@@ -9,3 +9,4 @@ patch:
   value: INS-99
 expect_messages:
 - 'LQ-04-01 : instrument ''INS-99'' inconnu'
+expect_count: 1

@@ -12,3 +12,4 @@ patch:
   value: Q-12
 expect_messages:
 - la durée DD-01 mêle CK-DRV-LINUX et CK-DRV-NT
+expect_count: 1
