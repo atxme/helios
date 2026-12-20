@@ -207,7 +207,7 @@ reprises au registre en `fusionne`.
 | B61 | `FIX-02` : contrat et cinq points de code (D-08, D-12, D-16, D-17, D-56) | clos (2026-12-19) ; intégré à la branche dédiée (`42ab5f0e`) ; D-57 ouverte (`a_classer`) | [B61.md](B61.md) |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
-| B47 | `EXP-03` à `EXP-05` | éligible (a attendu B61 par décision du responsable) | |
+| **B47** | `EXP-03` à `EXP-05` | **in_progress** (ouvert le 2026-12-20 ; réexamen d’`EXP-01`/`EXP-02` après B61 en tâche 1, `DEC-18` (4)) | |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
 | B15 et suivants | | non ouverts ; B15 et B16 n’attendent plus B61 | |
 
