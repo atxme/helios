@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-04-342
+expect: E-16
+document: result
+description: Un chemin personnel de style Windows dans le résultat.
+patch:
+- op: set
+  path: open.reason
+  value: Voir @WINHOME@
+expect_messages:
+- 'chemin personnel dans le résultat : C:\Users\'
+expect_count: 1

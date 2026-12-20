@@ -89,6 +89,7 @@ RULES = {
     "E-27": "EXP-04 : l'injection de saut d'horloge est une proposition (INS-11), avec sauts en avant et en arrière, restauration (AC-06), cible dédiée (AC-07) et étape de restauration.",
     "E-28": "EXP-04 : le domaine temporel de CK-DRV-LINUX et celui de CK-DRV-NT sont des hypothèses nommées, jamais établies, avec leur test de départage.",
     "E-29": "EXP-04 : la provenance d'une valeur ancienne est classée (routine, antérieure à la pose, après saut, après réinitialisation) avec classes de valeur et lien à D-56.",
+    "E-31": "Le .md est exactement le rendu de son fichier machine par gen_md_0304.py : toute différence, même dans une phrase, est refusée.",
     "E-30": "EXP-04 : les scénarios couvrent le délai de publication, la remise à zéro, le saut en avant et le saut en arrière, avec attendu écrit avant l'exécution.",
 }
 
@@ -1155,6 +1156,33 @@ def rules_exp04(lot, doc, P, steps, quantities):
 
 # --------------------------------------------------------------------------- markdown
 
+_GEN = {}
+
+
+def md_drift(lot, text, doc):
+    """E-31 : rejoue le générateur commité sur le fichier machine et compare au .md."""
+    f = []
+    try:
+        if "mod" not in _GEN:
+            path = os.path.join(ROOT, "formal/validation/exp-03/gen_md_0304.py")
+            spec = importlib.util.spec_from_file_location("gen_md_0304_for_check", path)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod
+            spec.loader.exec_module(mod)
+            _GEN["mod"] = mod
+        m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        hd = yaml.safe_load(m[1]) if m else {}
+        blobs = {i["path"]: i["git_blob_or_sha256"] for i in _lst(_dct(hd).get("inputs")) if isinstance(i, dict)}
+        want, _ = _GEN["mod"].render(lot, copy.deepcopy(doc), blobs)
+    except Exception as exc:
+        return [("E-31", f"{lot} : rendu du .md impossible ({type(exc).__name__}: {exc})")]
+    if want != text:
+        a, b = want.splitlines(), text.splitlines()
+        k = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
+        f.append(("E-31", f"{lot} : le .md diffère du rendu de son fichier machine à la ligne {k + 1} : {(b[k] if k < len(b) else '')[:70]!r}"))
+    return f
+
+
 def validate_markdown(lot, text, doc, ref, P, all_docs):
     f = []
 
@@ -1247,6 +1275,7 @@ def validate_markdown(lot, text, doc, ref, P, all_docs):
             f.append(("E-11", f"{lot} : le .md présente une trace comme mesurée : {text[max(0, mm.start() - 20):mm.end() + 20]!r}"))
     for rule, msg in sweep_text(lot, [text], ref, P, all_docs, doc, "le .md"):
         f.append((rule, msg))
+    f += md_drift(lot, text, doc)
     if B64_KEY.search(text):
         f.append(("E-12", f"{lot} : le .md contient une valeur ressemblant à une clé en base 64 : {B64_KEY.search(text).group(0)[:10]}…"))
     return f
@@ -1357,7 +1386,7 @@ def validate_result(lot, res, doc, md_text, ref, P, all_docs):
 def _expand_reste(node):
     """Les cas invalides écrivent @RESTE@ pour un marqueur de reste à faire : le dépôt n'en porte aucun."""
     if isinstance(node, str):
-        return node.replace("@RESTE@", "TO" + "DO").replace("@WINHOME@", "C:" + "\\Us" + "ers\\bob")
+        return node.replace("@RESTE@", "TO" + "DO").replace("@MACHOME@", "/Us" + "ers/bob").replace("@WINHOME@", "C:" + "\\Us" + "ers\\bob")
     if isinstance(node, dict):
         return {k: _expand_reste(v) for k, v in node.items()}
     if isinstance(node, list):
@@ -1375,6 +1404,7 @@ def judge_case(case, lot, bundle, ref, P):
         if target == "lot":
             docs[lot] = PM.apply_patch(docs[lot], case["patch"])
             got = validate_lot(lot, docs[lot], ref, P, list(docs.values())) + validate_pair(docs)
+            got += md_drift(lot, bundle["mds"][lot], docs[lot])
         elif target == "result":
             res = PM.apply_patch(bundle["results"][lot], case["patch"])
             md_text = bundle["mds"][lot]
@@ -1426,7 +1456,7 @@ def run_cases(bundle, ref, P, errs):
     total = 0
     for lot, d in LOT_DIR.items():
         for path in sorted(glob.glob(os.path.join(ROOT, d, "invalid", "*.yaml"))):
-            case = PM._expand_home(_load(path))
+            case = _expand_reste(PM._expand_home(_load(path)))
             case.setdefault("id", os.path.basename(path))
             rules, anomaly, found = judge_case(case, lot, bundle, ref, P)
             err = verdict_case(case, rules, anomaly, found)

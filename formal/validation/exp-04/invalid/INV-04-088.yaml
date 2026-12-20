@@ -5,10 +5,10 @@ document: lot
 description: 'Une étape de la dernière phase devient une étape d''instrument : ordre rompu.'
 patch:
 - op: set
-  path: protocol.steps[id=S-06].phase
+  path: protocol.steps[id=S-07].phase
   value: instrument
 expect_messages:
-- 'S-06 : la phase instrument suit une phase plus tardive (ordre instrument, handshake, publication, injection, observation,
+- 'S-07 : la phase instrument suit une phase plus tardive (ordre instrument, handshake, publication, injection, observation,
   restauration)'
 - aucune étape de la phase observation
 expect_count: 2

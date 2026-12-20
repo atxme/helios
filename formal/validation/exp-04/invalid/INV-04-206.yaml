@@ -8,6 +8,11 @@ patch:
   path: protocol.steps[id=S-05].records
   value:
   - Q-07
+- op: set
+  path: protocol.steps[id=S-06].records
+  value:
+  - Q-07
 expect_messages:
 - 'S-05 : une étape d''injection emploie INS-11 et relève Q-15'
-expect_count: 1
+- 'S-06 : une étape d''injection emploie INS-11 et relève Q-15'
+expect_count: 2

@@ -36,6 +36,11 @@ patch:
     text: 'Le domaine temporel de CK-DRV-LINUX est « inconnue, à déterminer par EXP-04 » et celui de CK-DRV-NT « non lu »
       dans EXP-PLAN : ce lot ne les établit pas, il en fait des hypothèses nommées (TD-01, TD-02) et un test de départage
       par saut d''horloge.'
+  - id: G-10
+    text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut
+      d''horloge murale (CI-01 à CI-05). La suspension de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste
+      d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 159 à 162), n''a ni outil, ni étape,
+      ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
 expect_messages:
 - grandeur locale LQ-04-01 non couverte par les manques d'EXP-PLAN
 - grandeur locale LQ-04-02 non couverte par les manques d'EXP-PLAN

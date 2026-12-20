@@ -17,6 +17,11 @@ patch:
     magnitude_s: 2
     purpose: saut en avant de quelques secondes, plus fin que tout seuil du code, pour lire si la valeur publiée bouge avec
       l'horloge
+  - id: CI-05
+    direction: forward
+    magnitude_s: 200
+    purpose: 'saut en avant intermédiaire, sous 300 s : franchit le seuil de récupération de la gateway seulement si le dernier
+      handshake a plus de 100 s (J ≥ 300 − s, CP-07, CP-08)'
 expect_messages:
 - sauts en avant et en arrière tous deux requis
 expect_count: 1

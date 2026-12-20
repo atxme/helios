@@ -106,6 +106,10 @@ gaps_in_exp_plan:
 - id: G-08
   text: 'Le domaine temporel de CK-DRV-LINUX est « inconnue, à déterminer par EXP-04 » et celui de CK-DRV-NT « non lu » dans EXP-PLAN : ce lot ne les établit pas,
     il en fait des hypothèses nommées (TD-01, TD-02) et un test de départage par saut d''horloge.'
+- id: G-10
+  text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut d''horloge murale (CI-01 à CI-05). La suspension
+    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 159
+    à 162), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
 - id: G-09
   text: LQ-04-01, LQ-04-02, LINT-04-01 et LINT-04-02 n'ont pas d'équivalent dans EXP-PLAN (voir G-02) ; les durées DD-01 à DD-03 sont calculées à l'analyse, jamais
     écrites dans la trace.
@@ -193,6 +197,11 @@ clock_injection:
     direction: forward
     magnitude_s: 2
     purpose: saut en avant de quelques secondes, plus fin que tout seuil du code, pour lire si la valeur publiée bouge avec l'horloge
+  - id: CI-05
+    direction: forward
+    magnitude_s: 200
+    purpose: 'saut en avant intermédiaire, sous 300 s : franchit le seuil de récupération de la gateway seulement si le dernier handshake a plus de 100 s (J ≥ 300
+      − s, CP-07, CP-08)'
   - id: CI-04
     direction: backward
     magnitude_s: 2
@@ -201,7 +210,7 @@ clock_injection:
     access:
     - AC-06
     - AC-07
-    step: S-07
+    step: S-08
     tolerance_ms: 1000
     reference: 'hôte de référence synchronisé, écart d''horloge relevé avant l''essai (PC-04) et après la restauration : l''essai est écarté si l''écart dépasse la
       tolérance'
@@ -328,6 +337,7 @@ scenarios:
   steps:
   - S-05
   - S-06
+  - S-07
   injection: CI-01
   platforms:
   - PLT-LINUX
@@ -339,7 +349,7 @@ scenarios:
   kind: step_backward
   steps:
   - S-05
-  - S-06
+  - S-07
   injection: CI-02
   platforms:
   - PLT-LINUX
@@ -355,9 +365,11 @@ boundary_observations:
   text: 'Gateway, handshake_is_fresh (CP-03, CP-04) : l''âge vient de t.elapsed() sur l''horloge murale, et une valeur datée du futur donne une erreur, donc un pair
     non frais : relever l''état Up ou Connecting du pair avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01) est consigné, sans verdict (EXP-12).'
 - id: BO-03
-  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : l''âge du PSK retient le plus grand de l''horloge monotone et de l''horloge murale, le silence est borné
-    par cet âge ; hypothèse non confirmée, dépendant de TD-01 : un saut en avant d''au moins 300 s pourrait donner un silence apparent de 300 s à un pair vivant et
-    faire effacer son PSK ; relever le journal « reclaiming a negotiated PSK » après CI-01 (EXP-12 tient les seuils).'
+  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est SystemTime::now() moins la valeur lue, borné par l''âge du PSK (maximum des deux horloges,
+    CP-05) ; hypothèse non confirmée, dépendant de TD-01 : si la valeur est un instant mural réel, un saut en avant J d''un hôte dont le dernier handshake date de
+    s secondes porte le silence à s + J, et le seuil de 300 s (CP-08) est franchi dès J ≥ 300 − s, donc 300 s est une condition suffisante, non nécessaire ; le PSK
+    d''un pair vivant serait alors effacé ; relever, avec un slot commité et un pair vivant (S-06), le journal « reclaiming a negotiated PSK » après CI-05, CI-01
+    et CI-03 (EXP-12 tient les seuils).'
 - id: BO-04
   text: 'Orion, preuve (CP-20) et gateway, preuve (CP-11) : les comparaisons portent sur les valeurs brutes publiées (strictement supérieure) ; relever, après CI-02,
     si la commande de renouvellement refuse bien sans preuve (journal « confirmation refused » ou « no WireGuard handshake observed », G-05) ; aucune proposition
@@ -821,8 +833,9 @@ protocol:
   - id: S-05
     phase: injection
     platforms: *id001
-    action: Sur l'hôte dédié, sans négocier, appliquer CI-01, CI-02, CI-03 et CI-04 un à un, la série étant lue avant, pendant et après chaque saut ; relever le sens,
-      la grandeur et les instants du saut.
+    action: 'Variante sans négociation, sur l''hôte dédié (départage du domaine temporel, TD-01 et TD-02, sans slot commité ni pair vivant : elle ne dit rien de BO-03,
+      voir S-06), appliquer CI-01, CI-02, CI-03 et CI-04 un à un, la série étant lue avant, pendant et après chaque saut ; relever le sens, la grandeur et les instants
+      du saut.'
     instrument:
     - INS-11
     - INS-02
@@ -837,10 +850,32 @@ protocol:
       ou equal.'
     expected_written_before: true
   - id: S-06
+    phase: injection
+    platforms: *id001
+    action: 'Variante avec slot négocié, sur l''hôte gateway dédié : négocier un slot ml_kem jusqu''au commit, laisser le pair vivant (trafic actif, keep-alive),
+      relever l''âge s du dernier handshake (Q-07) puis appliquer CI-05, CI-01 et CI-03 en avant, chacun après un nouveau commit ; relever le journal de récupération
+      de la gateway (« reclaiming a negotiated PSK ») et l''état du slot après chaque saut, jusqu''à la renégociation par Orion ou la restauration.'
+    instrument:
+    - INS-11
+    - INS-02
+    - INS-09
+    - INS-04
+    - INS-05
+    records:
+    - Q-15
+    - LQ-04-01
+    - Q-07
+    - Q-12
+    - Q-09
+    expected: 'Attendu écrit avant exécution : sans domaine mural (H-LX-B, H-NT-B) la valeur lue suit le saut et rien n''est effacé ; avec un domaine mural (H-LX-A,
+      H-NT-A) la récupération peut effacer le PSK du pair vivant dès que J ≥ 300 − s (CP-06, CP-07, CP-08 ; BO-03), donc CI-05 (200 s) l''effacerait seulement si
+      s ≥ 100 s ; sans slot commité ni pair vivant, aucune observation de BO-03 n''est possible et l''essai est écarté ; consigné sans verdict (seuils : EXP-12).'
+    expected_written_before: true
+  - id: S-07
     phase: observation
     platforms: *id001
-    action: Pendant et après chaque saut de S-05, relever sans y toucher l'état du tunnel vu par Orion et par la gateway (BO-01 à BO-04), le journal de récupération
-      de la gateway, et la lecture de la preuve (Q-09, Q-04) d'un renouvellement lancé après le saut.
+    action: Pendant et après chaque saut de S-05 et de S-06, relever sans y toucher l'état du tunnel vu par Orion et par la gateway (BO-01 à BO-04), le journal de
+      récupération de la gateway, et la lecture de la preuve (Q-09, Q-04) d'un renouvellement lancé après le saut.
     instrument:
     - INS-02
     - INS-09
@@ -854,7 +889,7 @@ protocol:
     expected: 'Aucune valeur n''est attendue des seuils du code : les observations sont consignées, sans verdict (seuils : EXP-12) ; un renouvellement lancé après
       CI-02 ne commit pas sans valeur strictement supérieure à la référence (CP-11, BO-04).'
     expected_written_before: true
-  - id: S-07
+  - id: S-08
     phase: restauration
     platforms: *id001
     action: Remettre l'horloge à l'heure (AC-06), relever l'écart contre l'hôte de référence, rétablir la synchronisation, retirer les règles d'essai et rendre la
@@ -877,7 +912,7 @@ protocol:
         avant new_with_capture).
     - id: CR-03
       text: Chaque lecture de la série est classée dans l'une des cinq classes de valeur ; aucune lecture new_without_capture ni older hors des essais de saut d'horloge
-        (S-05).
+        (S-05 et S-06).
     - id: CR-04
       text: Après chaque essai de saut, l'écart d'horloge de la cible contre l'hôte de référence est inférieur à 1 s (restauration, AC-06).
     failure:
@@ -1330,5 +1365,5 @@ trace_schema:
 open: 'Aucune trace. À mesurer : le délai de publication de la valeur du handshake sous Linux et sous WireGuard-NT (HC-01 b) ; la valeur lue après un retrait et une
   réinscription du pair (prémisse de D-56 côté noyau et pilote) ; le domaine temporel de CK-DRV-LINUX et de CK-DRV-NT (TD-01, TD-02) par un saut d''horloge murale
   ; la provenance d''une valeur ancienne ; la restauration de l''horloge. Reste ouvert et non mesuré : les seuils de fraîcheur, d''obsolescence et de récupération
-  sous saut d''horloge (EXP-12), la course D-57, la suspension de la cible (INS-11 ne propose que le saut), l''atomicité d''un saut sur un hôte qui exécute aussi
-  la gateway. Module noyau WireGuard et pilote WireGuardNT non lus. Outil d''injection INS-11, lecteurs INS-02 et INS-09 à écrire. Aucune cible réelle autorisée.'
+  sous saut d''horloge (EXP-12), la course D-57, la suspension de la cible (G-10, INS-11 ne propose ici que le saut), l''atomicité d''un saut sur un hôte qui exécute
+  aussi la gateway. Module noyau WireGuard et pilote WireGuardNT non lus. Outil d''injection INS-11, lecteurs INS-02 et INS-09 à écrire. Aucune cible réelle autorisée.'

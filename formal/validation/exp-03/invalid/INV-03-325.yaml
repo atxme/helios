@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle N-14.
+id: INV-03-325
+expect: N-14
+document: result
+description: 'Une entrée du résultat porte une empreinte bien formée mais périmée : note de péremption, jamais erreur.'
+patch:
+- op: set
+  path: inputs[0].git_blob_or_sha256
+  value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+md_replace:
+- old: 'git_blob_or_sha256: 6e15c497051b5a759cfa01214708c366d19632aa'
+  new: 'git_blob_or_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+expect_messages:
+- 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production (péremption suivie par IND-01), blob consigné
+  aaaaaaaaaa, courant 6e15c49705'
+expect_count: 1

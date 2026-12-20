@@ -25,6 +25,7 @@ patch:
     steps:
     - S-05
     - S-06
+    - S-07
     injection: CI-01
     platforms:
     - PLT-LINUX
@@ -36,7 +37,7 @@ patch:
     kind: step_backward
     steps:
     - S-05
-    - S-06
+    - S-07
     injection: CI-02
     platforms:
     - PLT-LINUX

@@ -36,6 +36,7 @@ patch:
     steps:
     - S-05
     - S-06
+    - S-07
     injection: CI-01
     platforms:
     - PLT-LINUX
