@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-04-273
+expect: E-14
+document: result
+description: 'Le résultat n''est pas un mapping valide : une clé obligatoire change de type.'
+patch:
+- op: set
+  path: inputs
+  value: texte
+expect_messages:
+- 'PROP-SCHEMA H-03 : inputs is empty'
+- 'inputs : formal/validation/exp-plan/exp-plan.yaml manque'
+- 'inputs : formal/properties/prop-schema/PROP-SCHEMA.md manque'
+- 'inputs : docs/testing/TESTING.md manque'
+- 'inputs : formal/specification/reference/spec-interfaces/interfaces.yaml manque'
+- 'inputs : le fichier de code lu crates/helios-wireguard/src/kernel.rs manque'
+- 'inputs : le fichier de code lu crates/helios-wireguard/src/lib.rs manque'
+- 'inputs : le fichier de code lu crates/heliosd/src/key_negotiation/protocol.rs manque'

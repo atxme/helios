@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-04-225
+expect: E-30
+document: lot
+description: Un scénario a un genre inconnu.
+patch:
+- op: set
+  path: scenarios[0].kind
+  value: autre
+expect_messages:
+- 'scénarios manquants : [''publication_delay'']'
+- 'SC-01 : genre ''autre'' inconnu'

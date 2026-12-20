@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-197
+expect: E-24
+document: lot
+description: Un mode a un genre inconnu.
+patch:
+- op: set
+  path: psk_change_modes[0].kind
+  value: autre
+expect_messages:
+- 'MD-01 : genre ''autre'' hors de [''in_place'', ''remove_readd'', ''replace_peers'']'
+- aucun mode de genre in_place

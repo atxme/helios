@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-04-285
+expect: E-03
+document: result
+description: Un identifiant inconnu dans le résultat.
+patch:
+- op: set
+  path: open.reason
+  value: voir IFC-99.c1
+expect_messages:
+- 'EXP-04 (le résultat) : identifiant cité inconnu : IFC-99.c1'

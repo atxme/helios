@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-109
+expect: E-11
+document: lot
+description: Une ligne de l'exemple perd un champ obligatoire.
+patch:
+- op: delete
+  path: trace_schema.synthetic_example.rows[0].instrument
+expect_messages:
+- 'ligne synthetique:1 : champ instrument absent'
+- 'ligne synthetique:1 : instrument ≠ celui de la grandeur'

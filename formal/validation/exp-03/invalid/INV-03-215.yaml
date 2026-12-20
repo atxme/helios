@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-03-215
+expect: E-26
+document: lot
+description: Aucune série annexe.
+patch:
+- op: set
+  path: side_series
+  value: []
+expect_messages:
+- aucune série annexe de continuité applicative

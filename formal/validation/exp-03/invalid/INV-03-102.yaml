@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-03-102
+expect: E-10
+document: lot
+description: L'horloge de référence de la trace n'est pas décrite.
+patch:
+- op: set
+  path: trace_schema.clock_reference
+  value: ''
+expect_messages:
+- horloge de référence ou format de la trace non décrit

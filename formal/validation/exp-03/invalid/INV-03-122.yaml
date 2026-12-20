@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-03-122
+expect: E-13
+document: lot
+description: Le facteur d'une conversion est nul.
+patch:
+- op: set
+  path: conversions[0].factor_ns_per_unit
+  value: 0
+expect_messages:
+- 'CV-01 : facteur invalide'
+- 'CV-01 : secondes et nanosecondes sans décalage, facteur attendu 1000000000'

@@ -1,0 +1,47 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-03-294
+expect: E-18
+document: lot
+description: Une grandeur locale n'est citée dans aucun manque.
+patch:
+- op: set
+  path: gaps_in_exp_plan
+  value:
+  - id: G-01
+    text: 'La ligne EXP-04 d''EXP-PLAN cite les événements ReferenceObservationRead, HandshakeStarted et HandshakeReadByGateway
+      sans que ses grandeurs (Q-06, Q-07, Q-08, Q-12, Q-15) les portent : ce lot emprunte Q-04, Q-05 et Q-09, telles que le
+      plan les définit, et les déclare ici ; la ligne du plan n''est pas modifiée.'
+  - id: G-03
+    text: 'INS-11 a pour interface « non choisie » et aucune source lue : ce lot en propose une (clock_injection), à choisir
+      et à éprouver par EXP-04 puis EXP-12 ; rien n''a été exécuté ni lu pour elle (à vérifier).'
+  - id: G-04
+    text: 'EXP-PLAN n''a pas d''horloge monotone propre à l''instrument pour ordonner des lectures de part et d''autre d''un
+      saut d''horloge murale : la trace porte un champ t_mono_ns, nanosecondes depuis le début de l''essai sur l''horloge
+      monotone de l''hôte de l''instrument, jamais sautée par INS-11 (CLOCK_MONOTONIC sous Linux, compteur de performance
+      sous Windows : à vérifier) ; ce n''est ni une grandeur ni une horloge du plan.'
+  - id: G-05
+    text: 'HandshakeProofEvaluated (ligne EXP-04) n''a ni grandeur ni mode de lecture dans EXP-PLAN (événements du plan :
+      mode none) : il n''est visible que par le journal de refus « no WireGuard handshake observed » ou par la confirmation
+      qui suit ; il n''est relevé ici qu''en observation annexe (BO-01 à BO-04), jamais en grandeur.'
+  - id: G-06
+    text: 'Q-10 et Q-13 d''EXP-PLAN (valeur de référence d''Orion avant la pose) et la ligne « Côté Orion » du tableau des
+      écarts sont périmées depuis B61 (D-56, voir G-05 d''EXP-01 et G-07 d''EXP-02) : ce lot ne s''y appuie pas ; la référence
+      d''Orion à la pose est tenue pour Never à la réinscription et à up (CP-21, CP-22), et la lecture que le lot classe est
+      celle de la série INS-02 ou INS-09.'
+  - id: G-07
+    text: 'EXP-PLAN n''a aucun instrument d''écriture d''essai : les contre-épreuves CE-02 et CE-03 coupent les messages WireGuard
+      du pair (règle de pare-feu d''essai, retirée ensuite : AC-06) ou réinscrivent un pair par un outil d''essai (wg set,
+      non lu, ou petit programme bâti sur defguard 0.12.6 : à vérifier). INS-08 ne fait que lire le jeu de règles.'
+  - id: G-08
+    text: 'Le domaine temporel de CK-DRV-LINUX est « inconnue, à déterminer par EXP-04 » et celui de CK-DRV-NT « non lu »
+      dans EXP-PLAN : ce lot ne les établit pas, il en fait des hypothèses nommées (TD-01, TD-02) et un test de départage
+      par saut d''horloge.'
+expect_messages:
+- genre local orion_rollback non cité dans les manques d'EXP-PLAN
+- genre local orion_restored non cité dans les manques d'EXP-PLAN
+- grandeur locale LQ-03-01 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-03-02 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-03-03 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-03-04 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-03-05 non couverte par les manques d'EXP-PLAN
+- grandeur locale LQ-03-06 non couverte par les manques d'EXP-PLAN

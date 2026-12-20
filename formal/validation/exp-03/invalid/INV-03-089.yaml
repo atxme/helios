@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-03-089
+expect: E-09
+document: lot
+description: Une étape cite un instrument inconnu.
+patch:
+- op: set
+  path: protocol.steps[0].instrument
+  value:
+  - INS-99
+expect_messages:
+- 'S-01 : instrument ''INS-99'' inconnu'

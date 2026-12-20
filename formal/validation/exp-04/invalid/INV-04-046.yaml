@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-04-046
+expect: E-04
+document: lot
+description: La plateforme d'une grandeur locale est hors du lot.
+patch:
+- op: set
+  path: local_quantities[id=LQ-04-01].platform
+  value: PLT-AUTRE
+expect_messages:
+- 'LQ-04-01 : l''instrument INS-11 n''existe pas sur PLT-AUTRE'
+- 'LQ-04-01 : plateforme ''PLT-AUTRE'' hors des plateformes du lot'

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-03-256
+expect: E-11
+document: lot
+description: Une ligne de l'exemple a une grandeur sans type d'événement.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].quantity
+  value: Q-13
+expect_messages:
+- 'ligne synthetique:1 : grandeur ''Q-13'' sans type d''événement'

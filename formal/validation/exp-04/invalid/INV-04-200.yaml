@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-200
+expect: E-27
+document: lot
+description: La restauration ne cite plus AC-07.
+patch:
+- op: set
+  path: clock_injection.restoration.access
+  value:
+  - AC-06
+expect_messages:
+- la restauration doit citer AC-06 et la cible dédiée AC-07

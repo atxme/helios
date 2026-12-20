@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-03-213
+expect: E-26
+document: lot
+description: La série annexe n'a pas de pont d'horloge connu.
+patch:
+- op: set
+  path: side_series[0].join_bridge
+  value: MH-99
+expect_messages:
+- 'SS-01 : pont d''horloge ''MH-99'' inconnu'

@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-04-152
+expect: E-15
+document: markdown
+description: Le .md ne mentionne plus une obligation du lot.
+replace:
+- old: ETAT-03
+  new: ETAT-XX
+expect_messages:
+- l'obligation ETAT-03 n'est pas mentionnée

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-118
+expect: E-11
+document: lot
+description: Une famille du lot n'est plus couverte par l'exemple.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].platform
+  value: PLT-AUTRE
+expect_messages:
+- 'ligne synthetique:1 : plateforme hors du lot'

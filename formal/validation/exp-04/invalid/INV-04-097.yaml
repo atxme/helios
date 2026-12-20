@@ -1,0 +1,29 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-04-097
+expect: E-09
+document: lot
+description: Une grandeur n'est relevée par aucune étape ni contre-épreuve.
+patch:
+- op: set
+  path: protocol.steps
+  value:
+  - id: S-01
+    phase: instrument
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    action: a
+    instrument:
+    - INS-02
+    records:
+    - Q-07
+    expected: e
+    expected_written_before: true
+expect_messages:
+- aucune étape de la phase handshake
+- aucune étape de la phase publication
+- aucune étape de la phase injection
+- aucune étape de la phase observation
+- aucune étape de la phase restauration
+- la grandeur Q-08 n'est relevée par aucune étape ni contre-épreuve
+- la grandeur LQ-04-02 n'est relevée par aucune étape ni contre-épreuve

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-03-059
+expect: E-06
+document: lot
+description: Un intervalle local a ses deux extrémités identiques.
+patch:
+- op: set
+  path: local_intervals[0].to
+  value: LQ-03-01
+- op: set
+  path: local_intervals[0].from
+  value: LQ-03-01
+expect_messages:
+- 'durée DD-01 : extrémités ≠ celles de l''intervalle LINT-03-01'
+- 'intervalle LINT-03-01 : extrémités invalides'

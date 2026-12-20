@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-202
+expect: E-27
+document: lot
+description: Un saut a une grandeur nulle.
+patch:
+- op: set
+  path: clock_injection.steps[0].magnitude_s
+  value: 0
+expect_messages:
+- grandeur d'un saut invalide (entier de secondes positif)

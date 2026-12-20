@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-22.
+id: INV-04-188
+expect: E-22
+document: lot
+description: Un énoncé donne pour vérifié un comportement du pilote.
+patch:
+- op: set
+  path: protocol.steps[0].expected
+  value: Le comportement du pilote est vérifié.
+expect_messages:
+- 'énoncé donnant un comportement du noyau ou du pilote pour établi : ''Le comportement du pilote est vérifié.'''

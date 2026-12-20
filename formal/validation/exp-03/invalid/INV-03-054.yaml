@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-03-054
+expect: E-06
+document: lot
+description: L'horloge d'un type d'événement diffère de celle de la grandeur.
+patch:
+- op: set
+  path: trace_schema.event_types[quantity=Q-07].clock
+  value: CK-GW-WALL
+expect_messages:
+- 'Q-07 : horloge ''CK-GW-WALL'' ≠ horloge de la grandeur ''CK-DRV-LINUX'''

@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-04-156
+expect: E-16
+document: markdown
+description: Un chemin personnel dans le .md.
+replace:
+- old: '## 7. Limites'
+  new: '## 7. Limites @HOME@/x'
+expect_messages:
+- 'EXP-04 (le .md) : chemin personnel : @HOME@/x'

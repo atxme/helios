@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-153
+expect: E-15
+document: markdown
+description: Le .md ne mentionne plus une contre-épreuve.
+replace:
+- old: CE-02
+  new: CE-XX
+expect_messages:
+- CE-02 n'est pas mentionné dans le .md

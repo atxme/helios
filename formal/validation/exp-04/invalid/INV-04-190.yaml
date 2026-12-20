@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-04-190
+expect: E-23
+document: lot
+description: La cible d'une contre-épreuve est hors vocabulaire.
+patch:
+- op: set
+  path: protocol.counter_tests[0].target
+  value: cible_inconnue
+expect_messages:
+- 'CE-01 : cible ''cible_inconnue'' hors de [''contrat'', ''instrument'', ''noyau'', ''noyau_et_pilote'', ''pilote'']'

@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-198
+expect: E-24
+document: lot
+description: Le mode sur place est déclaré aussi sous Windows.
+patch:
+- op: set
+  path: psk_change_modes[0].platforms
+  value:
+  - PLT-LINUX
+  - PLT-WGNT
+expect_messages:
+- 'MD-01 : l''écriture sur place est propre à la gateway Linux (aucune écriture de pair sans remplacement sous WireGuard-NT)'

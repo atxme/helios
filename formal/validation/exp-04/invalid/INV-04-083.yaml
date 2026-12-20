@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-04-083
+expect: E-08
+document: lot
+description: Un symbole de lecture tierce n'est pas à sa ligne.
+patch:
+- op: set
+  path: third_party_reads[0].symbol
+  value: symbole_absent_du_crate
+expect_messages:
+- 'TPR-01 : le symbole ''symbole_absent_du_crate'' n''est pas à la ligne 136 (±3) de defguard_wireguard_rs-0.12.6/peer.rs'

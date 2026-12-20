@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-165
+expect: E-17
+document: lot
+description: Une étape déclare une plateforme à la fois couverte et sans objet.
+patch:
+- op: set
+  path: protocol.steps[0].not_applicable
+  value:
+    PLT-LINUX: raison
+expect_messages:
+- 'étape S-01 : PLT-LINUX à la fois couverte et sans objet'

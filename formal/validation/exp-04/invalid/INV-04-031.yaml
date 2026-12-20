@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-04-031
+expect: E-03
+document: lot
+description: Une horloge inconnue est citée.
+patch:
+- op: set
+  path: trace_schema.clock_reference
+  value: horloge CK-INCONNUE de référence
+expect_messages:
+- 'EXP-04 (fichier machine) : identifiant cité inconnu : CK-INCONNUE'

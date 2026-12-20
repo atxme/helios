@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-177
+expect: E-20
+document: lot
+description: Une contre-épreuve perd la clé « detects » du format commun.
+patch:
+- op: delete
+  path: protocol.counter_tests[0].detects
+expect_messages:
+- contre-épreuve CE-01 sans la clé detects

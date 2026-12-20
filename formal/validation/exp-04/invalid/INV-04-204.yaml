@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-204
+expect: E-27
+document: lot
+description: La tolérance de restauration est absente.
+patch:
+- op: set
+  path: clock_injection.restoration.tolerance_ms
+  value: 0
+expect_messages:
+- tolérance (ms) et référence de la restauration requises

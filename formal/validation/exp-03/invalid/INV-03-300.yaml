@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-300
+expect: E-24
+document: lot
+description: Un mode a un identifiant en double.
+patch:
+- op: set
+  path: psk_change_modes[1].id
+  value: MD-01
+expect_messages:
+- identifiants de mode en double

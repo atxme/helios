@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-205
+expect: E-27
+document: lot
+description: L'outil n'a plus la réserve « à vérifier ».
+patch:
+- op: set
+  path: clock_injection.tool.sources
+  value: sources lues
+expect_messages:
+- l'outil doit décrire Linux et Windows et dire qu'aucune source n'est lue (« à vérifier »)

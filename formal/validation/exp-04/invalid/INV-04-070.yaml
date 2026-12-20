@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-04-070
+expect: E-07
+document: lot
+description: Deux ordres ont le même identifiant.
+patch:
+- op: set
+  path: orderings[1].id
+  value: OR-01
+expect_messages:
+- identifiants d'ordre en double

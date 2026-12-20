@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-03-080
+expect: E-08
+document: lot
+description: Aucune source non lue n'est déclarée.
+patch:
+- op: set
+  path: unread_sources
+  value: []
+expect_messages:
+- aucune source non lue déclarée

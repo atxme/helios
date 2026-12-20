@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-03-193
+expect: E-23
+document: lot
+description: Une contre-épreuve de noyau ne dit pas qu'elle ne garde ni le code de Helios ni D-56.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-03].cannot_detect
+  value: la durée de la coupure
+expect_messages:
+- 'CE-03 : une contre-épreuve de noyau ou de pilote doit dire qu''elle ne garde ni le code de Helios ni la logique d''Orion
+  (D-56)'

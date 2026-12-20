@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-03-293
+expect: E-18
+document: lot
+description: Un genre local n'est cité dans aucun manque.
+patch:
+- op: set
+  path: local_instant_kinds
+  value:
+    genre_orphelin:
+      family: pose
+      events:
+      - HandshakeStarted
+expect_messages:
+- genre local genre_orphelin non cité dans les manques d'EXP-PLAN

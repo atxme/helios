@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-03-103
+expect: E-10
+document: lot
+description: Un champ de trace est en double.
+patch:
+- op: append
+  path: trace_schema.fields
+  value:
+    name: run_id
+    type: texte
+    note: doublon
+expect_messages:
+- champ de trace en double

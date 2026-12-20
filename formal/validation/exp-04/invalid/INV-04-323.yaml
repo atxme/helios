@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-04-323
+expect: E-29
+document: lot
+description: Un cas de provenance a un attendu vide.
+patch:
+- op: set
+  path: provenance_cases[0].expected
+  value: ''
+expect_messages:
+- 'PV-01 : attendu absent ou non écrit avant l''exécution'

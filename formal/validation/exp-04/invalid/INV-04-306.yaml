@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-306
+expect: E-20
+document: lot
+description: Un genre local partagé diffère entre les lots.
+patch:
+- op: set
+  path: local_instant_kinds
+  value:
+    orion_rollback:
+      family: pose
+      events:
+      - OrionRollbackTriggered
+expect_messages:
+- le genre local orion_rollback diffère entre EXP-03 et EXP-04

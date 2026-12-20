@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-280
+expect: E-15
+document: markdown
+description: L'en-tête YAML du .md est illisible.
+replace:
+- old: 'task: EXP-03'
+  new: 'task: [EXP-03'
+expect_messages:
+- "en-tête illisible : while parsing a flow sequence\n  in \"<unicode string>\", line 1, column 7:\n    task: [EXP-03\n  \
+  \        ^\nexpected ',' or ']', but go"

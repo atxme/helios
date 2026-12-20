@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-04-104
+expect: E-10
+document: lot
+description: Le format de la trace n'est pas décrit.
+patch:
+- op: set
+  path: trace_schema.format
+  value: ''
+expect_messages:
+- horloge de référence ou format de la trace non décrit

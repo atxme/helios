@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-04-140
+expect: E-14
+document: result
+description: Les entrées du .md diffèrent de celles du résultat.
+patch: []
+md_replace:
+- old: formal/TASK-REGISTRY.yaml
+  new: formal/TASK-REGISTRYX.yaml
+expect_messages:
+- les entrées de l'en-tête du .md diffèrent de celles du résultat

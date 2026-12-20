@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-04-232
+expect: E-04
+document: lot
+description: Un genre local porte un événement inconnu.
+patch:
+- op: set
+  path: local_instant_kinds
+  value:
+    genre_local:
+      family: pose
+      events:
+      - EvenementInconnu
+expect_messages:
+- 'genre local genre_local : événement EvenementInconnu inconnu'

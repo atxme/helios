@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-04-184
+expect: E-21
+document: lot
+description: Un type d'événement place CK-DRV-LINUX sur une grandeur Windows.
+patch:
+- op: set
+  path: trace_schema.event_types[quantity=Q-12].clock
+  value: CK-DRV-LINUX
+expect_messages:
+- Q-12 porte CK-DRV-LINUX sur la plateforme PLT-WGNT, attendu PLT-LINUX

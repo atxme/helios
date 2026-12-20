@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-202
+expect: E-24
+document: lot
+description: Un mode a un acteur qui n'est pas celui de son code.
+patch:
+- op: set
+  path: psk_change_modes[0].actor
+  value: orion
+expect_messages:
+- 'MD-01 : CP-01 est du côté gateway, l''acteur est orion'
+- 'MD-01 : CP-02 est du côté gateway, l''acteur est orion'
+- 'MD-01 : CP-05 est du côté gateway, l''acteur est orion'
+- 'MD-01 : CP-06 est du côté gateway, l''acteur est orion'
+- 'MD-01 : CP-25 est du côté gateway, l''acteur est orion'
+- 'MD-01 : l''écriture sur place est propre à la gateway Linux (aucune écriture de pair sans remplacement sous WireGuard-NT)'

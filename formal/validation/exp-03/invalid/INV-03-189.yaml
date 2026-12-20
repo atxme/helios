@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-22.
+id: INV-03-189
+expect: E-22
+document: lot
+description: Un énoncé cite wireguard-tools (TP-06) sans réserve.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: La commande de TP-06 écrit le pair.
+expect_messages:
+- 'énoncé citant une source non lue sans « non lu » ni « à vérifier » : ''La commande de TP-06 écrit le pair.'''

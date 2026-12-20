@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-03-091
+expect: E-09
+document: lot
+description: Les critères d'échec sont absents.
+patch:
+- op: set
+  path: protocol.criteria.failure
+  value: []
+expect_messages:
+- critères d'échec absents ou incomplets

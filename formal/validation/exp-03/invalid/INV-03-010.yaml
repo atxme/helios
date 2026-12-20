@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-03-010
+expect: E-01
+document: lot
+description: Le lot porte le nom de l'autre.
+patch:
+- op: set
+  path: lot
+  value: EXP-99
+expect_messages:
+- task et lot doivent être EXP-03

@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-267
+expect: E-11
+document: markdown
+description: Le bloc JSON du .md contient une ligne illisible.
+replace:
+- old: '```json
+
+    '
+  new: '```json
+
+    {pas du json
+
+    '
+expect_messages:
+- 'ligne JSON illisible dans l''exemple du .md : ''{pas du json'''

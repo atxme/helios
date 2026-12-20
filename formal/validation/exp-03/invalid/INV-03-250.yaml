@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-03-250
+expect: E-09
+document: lot
+description: Une contre-épreuve cite un instrument inconnu.
+patch:
+- op: set
+  path: protocol.counter_tests[0].instrument
+  value:
+  - INS-99
+expect_messages:
+- 'contre-épreuve CE-01 : instrument ''INS-99'' inconnu'

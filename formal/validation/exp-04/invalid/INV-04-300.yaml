@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-04-300
+expect: E-18
+document: lot
+description: Un délégué inconnu ne couvre pas une grandeur locale.
+patch:
+- op: set
+  path: local_quantities[id=LQ-04-01].exp_plan_gap
+  value: false
+- op: set
+  path: local_quantities[id=LQ-04-01].delegated_by
+  value: DL-99
+expect_messages:
+- 'LQ-04-01 : définie localement sans exp_plan_gap vrai ni délégation d''EXP-PLAN'

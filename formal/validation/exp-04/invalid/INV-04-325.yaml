@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-04-325
+expect: E-30
+document: lot
+description: Un scénario de saut cite un saut inconnu.
+patch:
+- op: set
+  path: scenarios[id=SC-03].injection
+  value: CI-99
+expect_messages:
+- 'SC-03 : saut d''injection absent ou de sens contraire'

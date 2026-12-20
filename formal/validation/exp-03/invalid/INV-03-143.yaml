@@ -1,0 +1,10 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-143
+expect: E-15
+document: markdown
+description: La section « Limites » disparaît du .md.
+replace:
+- old: Limites
+  new: Bornes
+expect_messages:
+- 'section absente : Limites'

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-04-020
+expect: E-02
+document: lot
+description: Un événement inconnu du référentiel est ajouté.
+patch:
+- op: append
+  path: events
+  value: EventInconnu
+expect_messages:
+- événement EventInconnu inconnu du référentiel

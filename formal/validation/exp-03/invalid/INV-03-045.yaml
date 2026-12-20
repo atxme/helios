@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-03-045
+expect: E-04
+document: lot
+description: Un genre local concurrent d'un genre du plan.
+patch:
+- op: set
+  path: local_instant_kinds
+  value:
+    publication:
+      family: publication
+      events:
+      - HandshakePublished
+expect_messages:
+- 'LQ-03-03 : genre d''instant ''orion_rollback'' inconnu'
+- 'LQ-03-04 : genre d''instant ''orion_rollback'' inconnu'
+- 'LQ-03-05 : genre d''instant ''orion_restored'' inconnu'
+- 'LQ-03-06 : genre d''instant ''orion_restored'' inconnu'
+- genre local publication concurrent d'un genre d'EXP-PLAN

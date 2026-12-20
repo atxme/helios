@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-04-221
+expect: E-30
+document: lot
+description: Un scénario cite une étape inconnue.
+patch:
+- op: set
+  path: scenarios[0].steps
+  value:
+  - S-99
+expect_messages:
+- 'SC-01 : étape ''S-99'' inconnue'

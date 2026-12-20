@@ -1,0 +1,95 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-04-081
+expect: E-08
+document: lot
+description: Le chemin du code n'a plus de point côté Orion.
+patch:
+- op: set
+  path: code_path
+  value:
+  - id: CP-01
+    side: gateway
+    file: crates/heliosd/src/orchestrator/data_plane.rs
+    line: 283
+    symbol: pub(super) async fn install_peer_psk
+    role: 'écriture du PSK d''un pair sur place : met à jour la configuration en mémoire, puis écrit ce seul pair ; sert la
+      pose du candidat, la restauration du slot précédent et l''effacement (psk absent)'
+  - id: CP-02
+    side: gateway
+    file: crates/heliosd/src/orchestrator/data_plane.rs
+    line: 364
+    symbol: wg.configure_peer(peer)
+    role: 'l''appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet
+      le PSK précédent en mémoire'
+  - id: CP-03
+    side: gateway
+    file: crates/heliosd/src/orchestrator/data_plane.rs
+    line: 378
+    symbol: peer PSK slot {action}
+    role: journal info de l'acquittement (Q-03), émis après le retour de configure_peer
+  - id: CP-04
+    side: gateway
+    file: crates/heliosd/src/orchestrator/observation.rs
+    line: 40
+    symbol: On the absence of disruption
+    role: 'le commentaire que EXP-PLAN dit à mesurer : « Changing a live peer''s PSK does not break the current session: the
+      session keys are already derived, the new PSK will only be used on the next handshake (≤ 2 min) ». C''est la documentation
+      d''install_peer_psk, placée dans observation.rs au-dessus de observe_peer_handshake avec deux autres blocs : écart de
+      forme, hors périmètre, signalé au coordinateur'
+  - id: CP-05
+    side: gateway
+    file: crates/helios-wireguard/src/kernel.rs
+    line: 252
+    symbol: async fn configure_peer
+    role: 'KernelBackend::configure_peer : valide la clé avant le verrou, puis defguard configure_peer, donc set_peer (SetDevice
+      sans ReplacePeers)'
+  - id: CP-06
+    side: gateway
+    file: crates/helios-wireguard/src/kernel.rs
+    line: 131
+    symbol: peer.preshared_key = Some(psk)
+    role: l'attribut PSK est toujours écrit ; une clé nulle (NO_PRESHARED_KEY, l. 30 et 129) efface le PSK ; sans cela le
+      noyau gardait l'ancien PSK (commentaire l. 113 à 119, effet du noyau non lu)
+  - id: CP-07
+    side: gateway
+    file: crates/helios-wireguard/src/kernel.rs
+    line: 227
+    symbol: async fn sync_peers
+    role: 'publication de configuration : remove_peer des pairs hors de l''ensemble (l. 239) puis configure_peer de chaque
+      pair : retrait puis réadmission côté gateway (MD-05)'
+  - id: CP-08
+    side: gateway
+    file: crates/heliosd/src/key_negotiation/transaction.rs
+    line: 166
+    symbol: The gateway never re-registers a peer for a new PSK
+    role: 'affirmation du code : les compteurs du pair courent d''un PSK à l''autre côté gateway ; octets reçus et émis lus
+      au commit (D-15)'
+  - id: CP-09
+    side: gateway
+    file: crates/heliosd/src/key_negotiation/transaction.rs
+    line: 279
+    symbol: pub(super) fn charge_transfer
+    role: 'un compteur inférieur à la base vaut « pair recréé » : la gateway repart de la valeur courante ; hypothèse du code
+      sur le noyau (non lue)'
+  - id: CP-10
+    side: gateway
+    file: crates/heliosd/src/key_negotiation/transaction.rs
+    line: 974
+    symbol: let handshake_at_pose
+    role: lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors
+      a été fait avec le candidat (prémisse sur le noyau)
+  - id: CP-23
+    side: gateway
+    file: crates/helios-wireguard/src/kernel.rs
+    line: 275
+    symbol: 'last_handshake: p.last_handshake.filter'
+    role: 'lecture de la gateway : filtre contre l''époque Unix ; le pair absent de l''interface est absent de la liste'
+  - id: CP-25
+    side: gateway
+    file: crates/heliosd/src/key_negotiation/transaction.rs
+    line: 1071
+    symbol: pub(super) async fn clear_slot
+    role: 'effacement d''un slot (release, récupération, échéance) : écriture sur place d''un PSK absent par la même demande
+      d''installation (write_then_record, l. 702) ; aucun retrait du pair'
+expect_messages:
+- le chemin du code doit couvrir la gateway et Orion

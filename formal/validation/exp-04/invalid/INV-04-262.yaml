@@ -1,0 +1,52 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-04-262
+expect: E-10
+document: lot
+description: Une famille du lot n'est plus couverte par les types d'événement.
+patch:
+- op: set
+  path: trace_schema.event_types
+  value:
+  - quantity: Q-01
+    event: InstallCallIssued
+    family: pose
+    clock: CK-GW-WALL
+  - quantity: Q-02
+    event: InstallEffectApplied
+    family: pose
+    clock: CK-OBS
+  - quantity: Q-03
+    event: InstallAcknowledged
+    family: pose
+    clock: CK-GW-WALL
+  - quantity: Q-05
+    event: HandshakeStarted
+    family: handshake
+    clock: CK-CAP
+  - quantity: Q-06
+    event: HandshakeCompleted
+    family: handshake
+    clock: CK-CAP
+  - quantity: Q-07
+    event: HandshakePublished
+    family: publication
+    clock: CK-DRV-LINUX
+  - quantity: Q-12
+    event: HandshakePublished
+    family: publication
+    clock: CK-DRV-NT
+  - quantity: Q-14
+    event: OrionProfileInstalled
+    family: pose
+    clock: CK-OBS
+  - quantity: LQ-03-01
+    event: OrionPeerSessionReset
+    family: pose
+    clock: CK-OR-WALL
+  - quantity: LQ-03-02
+    event: OrionPeerSessionReset
+    family: pose
+    clock: CK-OR-WALL
+expect_messages:
+- la trace attendue ne couvre pas la famille observation
+- la trace attendue ne couvre pas la famille injection

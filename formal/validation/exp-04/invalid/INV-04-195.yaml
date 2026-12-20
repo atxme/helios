@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-04-195
+expect: E-23
+document: lot
+description: L'attendu d'une contre-épreuve n'est pas écrit avant exécution.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-03].expected_failure
+  value: Le résultat sera consigné.
+expect_messages:
+- 'CE-03 : expected_failure doit dire que l''attendu est écrit avant l''exécution'

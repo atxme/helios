@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-04-079
+expect: E-08
+document: lot
+description: Une source non lue perd la mention « non lu ».
+patch:
+- op: set
+  path: unread_sources[0].status
+  value: lu
+expect_messages:
+- 'source non lue ''TP-04'' : le statut doit dire « non lu » et « à vérifier »'

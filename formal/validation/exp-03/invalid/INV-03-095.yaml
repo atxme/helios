@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-03-095
+expect: E-09
+document: lot
+description: La reproduction n'exige plus le commit des critères.
+patch:
+- op: set
+  path: protocol.reproduction.artifacts_required
+  value:
+  - versions
+expect_messages:
+- 'reproduction : texte et artefacts versions, commit-des-criteres, sha256-des-traces requis'

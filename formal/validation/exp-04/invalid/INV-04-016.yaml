@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-04-016
+expect: E-02
+document: lot
+description: Une grandeur de la ligne du plan est retirée de plan_quantities.
+patch:
+- op: set
+  path: plan_quantities
+  value:
+  - Q-07
+expect_messages:
+- plan_quantities ≠ grandeurs de la ligne du lot dans EXP-PLAN

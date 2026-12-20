@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-03-266
+expect: E-14
+document: result
+description: Le résultat porte un batch qui n'est pas B47.
+patch:
+- op: set
+  path: batch
+  value: B46
+expect_messages:
+- task et batch du résultat doivent être EXP-03 et B47

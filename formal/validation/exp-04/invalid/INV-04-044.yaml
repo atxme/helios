@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-04-044
+expect: E-04
+document: lot
+description: Un genre local est défini sans événement.
+patch:
+- op: set
+  path: local_instant_kinds
+  value:
+    genre_local:
+      family: pose
+      events: []
+expect_messages:
+- genre local genre_local sans famille ou sans événement

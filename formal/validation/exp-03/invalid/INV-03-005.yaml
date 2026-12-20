@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-03-005
+expect: E-01
+document: lot
+description: Le verdict n'est plus ouverte.
+patch:
+- op: set
+  path: verdict
+  value: conforme
+expect_messages:
+- verdict 'conforme', attendu 'ouverte'

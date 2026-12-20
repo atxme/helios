@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-199
+expect: E-27
+document: lot
+description: Aucun saut en arrière.
+patch:
+- op: set
+  path: clock_injection.steps
+  value:
+  - id: CI-01
+    direction: forward
+    magnitude_s: 600
+    purpose: saut en avant supérieur au seuil de récupération de la gateway (300 s, CP-08) et au seuil d'obsolescence d'Orion
+      (150 s, CP-19)
+  - id: CI-03
+    direction: forward
+    magnitude_s: 2
+    purpose: saut en avant de quelques secondes, plus fin que tout seuil du code, pour lire si la valeur publiée bouge avec
+      l'horloge
+expect_messages:
+- sauts en avant et en arrière tous deux requis

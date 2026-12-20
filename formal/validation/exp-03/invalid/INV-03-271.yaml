@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-03-271
+expect: E-14
+document: result
+description: Une entrée du résultat est un répertoire.
+patch:
+- op: set
+  path: inputs[0].path
+  value: formal/validation
+expect_messages:
+- 'inputs : formal/validation absent du dépôt'
+- les entrées de l'en-tête du .md diffèrent de celles du résultat

@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-03-069
+expect: E-07
+document: lot
+description: Un ordre cite un intervalle non déclaré.
+patch:
+- op: set
+  path: orderings[0].interval
+  value: LINT-03-99
+expect_messages:
+- 'OR-01 : intervalle ''LINT-03-99'' non déclaré'

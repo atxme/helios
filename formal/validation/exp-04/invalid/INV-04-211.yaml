@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-04-211
+expect: E-28
+document: lot
+description: Le test de départage est vide.
+patch:
+- op: set
+  path: time_domains[0].discriminating_test
+  value: ''
+expect_messages:
+- 'CK-DRV-LINUX : test de départage ou sources vides'

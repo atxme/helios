@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-12.
+id: INV-04-284
+expect: E-12
+document: result
+description: Une clé en base 64 dans le résultat.
+patch:
+- op: set
+  path: open.reason
+  value: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
+expect_messages:
+- valeur ressemblant à une clé dans le résultat

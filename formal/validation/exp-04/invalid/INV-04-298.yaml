@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-04-298
+expect: E-17
+document: lot
+description: Une paire a des familles différentes.
+patch:
+- op: set
+  path: platform_symmetry.pairs[0]
+  value:
+    linux: Q-07
+    wgnt: Q-14
+expect_messages:
+- 'paire (Q-07, Q-14) : grandeur hors du lot'
+- la grandeur Q-07 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-12 n'est ni appariée ni déclarée d'une seule plateforme

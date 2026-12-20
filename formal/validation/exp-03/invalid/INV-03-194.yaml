@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-03-194
+expect: E-23
+document: lot
+description: Une contre-épreuve prétend détecter la logique d'Orion.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-03].detects
+  value: détecte la logique d'Orion en défaut
+expect_messages:
+- 'CE-03 : detects prétend détecter la logique d''Orion'

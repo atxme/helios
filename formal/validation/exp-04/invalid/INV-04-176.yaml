@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-176
+expect: E-20
+document: lot
+description: Un champ de trace commun est renommé.
+patch:
+- op: set
+  path: trace_schema.fields[0].name
+  value: run
+expect_messages:
+- les champs de trace communs diffèrent entre EXP-03 et EXP-04

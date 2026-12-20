@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-04-183
+expect: E-21
+document: lot
+description: Un intervalle local mêle les deux domaines.
+patch:
+- op: set
+  path: local_intervals[0].from
+  value: Q-07
+- op: set
+  path: local_intervals[0].to
+  value: Q-12
+expect_messages:
+- l'intervalle LINT-04-01 mêle CK-DRV-LINUX et CK-DRV-NT

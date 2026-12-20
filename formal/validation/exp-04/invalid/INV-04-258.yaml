@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-04-258
+expect: E-09
+document: lot
+description: Une contre-épreuve relève une grandeur hors du lot.
+patch:
+- op: set
+  path: protocol.counter_tests[0].records
+  value:
+  - Q-13
+expect_messages:
+- 'contre-épreuve CE-01 : grandeur ''Q-13'' hors du lot'

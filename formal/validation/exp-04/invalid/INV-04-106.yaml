@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-106
+expect: E-11
+document: lot
+description: L'exemple est marqué mesuré.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.measured
+  value: true
+expect_messages:
+- l'exemple doit porter synthetic vrai et measured faux

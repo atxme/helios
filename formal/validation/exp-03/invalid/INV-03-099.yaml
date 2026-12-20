@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-03-099
+expect: E-09
+document: lot
+description: Deux contre-épreuves ont le même identifiant.
+patch:
+- op: set
+  path: protocol.counter_tests[1].id
+  value: CE-01
+expect_messages:
+- identifiants de contre-épreuve en double

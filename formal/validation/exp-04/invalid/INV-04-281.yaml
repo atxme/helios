@@ -1,0 +1,71 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-04-281
+expect: E-14
+document: result
+description: Le résultat ne cite plus exp-plan.yaml.
+patch:
+- op: set
+  path: inputs
+  value:
+  - path: formal/TASK-REGISTRY.yaml
+    git_blob_or_sha256: 6e15c497051b5a759cfa01214708c366d19632aa
+  - path: formal/BATCHES.yaml
+    git_blob_or_sha256: 1921a16e5d68e3534fc8f9c897b28a323c1ab5da
+  - path: formal/governance/CORRECTIONS.md
+    git_blob_or_sha256: 437a3c40b875955a511bc3486cd635912ed2f1fe
+  - path: formal/governance/gov-approval/APPROVAL.md
+    git_blob_or_sha256: 479ff2f48f8a96947388de4b5f28189df9dc8172
+  - path: formal/governance/tools-pin/TOOLS-PIN.md
+    git_blob_or_sha256: 0d9963cb6dd5bdc056f2a9b58403a8ad8f71fa02
+  - path: formal/properties/prop-schema/PROP-SCHEMA.md
+    git_blob_or_sha256: bd4f6d101201d9f8dcd77f0f571c0cca10bfede1
+  - path: formal/specification/reference/spec-interfaces/interfaces.yaml
+    git_blob_or_sha256: 9e38b2cacac666fbf82622618dcb1abe8be0eade
+  - path: formal/specification/reference/spec-hypotheses/hypotheses.yaml
+    git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
+  - path: formal/specification/reference/spec-events/events.yaml
+    git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
+  - path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
+  - path: docs/testing/TESTING.md
+    git_blob_or_sha256: 6ca81984e093cfcafb963035323810746d4f3652
+  - path: formal/validation/exp-plan/EXP-PLAN.md
+    git_blob_or_sha256: 5dfbe39882572ece064a3c59ea66c4b3222e55f6
+  - path: Cargo.lock
+    git_blob_or_sha256: a969dbb8797fb231cb6505443b5e60523999fef4
+  - path: formal/governance/corrections/fixes.yaml
+    git_blob_or_sha256: 9b40706912f40196998b57a06f55aafbebbb9cc9
+  - path: formal/governance/checkpoints/B61.md
+    git_blob_or_sha256: bd83d020398d6f8a089afeb5c553ac65f434c7eb
+  - path: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    git_blob_or_sha256: a73f01eb491ff58d6fb36f3b7211c1059c224515
+  - path: formal/validation/exp-01/EXP-01.md
+    git_blob_or_sha256: d566881470d71c25efdce29a3f25ac68cbbeae41
+  - path: formal/validation/exp-01/exp-01.yaml
+    git_blob_or_sha256: 34357516299192b8a7207c84ac9ddf340b20bb43
+  - path: formal/validation/exp-02/EXP-02.md
+    git_blob_or_sha256: e3afe76854a20cff4489ea7f6665f764aad7da9b
+  - path: formal/validation/exp-02/exp-02.yaml
+    git_blob_or_sha256: d6fcff672d444c3267a46143b34726fd2c746b81
+  - path: crates/helios-wireguard/src/kernel.rs
+    git_blob_or_sha256: 790577213e098b46ec2922f66a0db1f1f975e69d
+  - path: crates/heliosd/src/key_negotiation/transaction.rs
+    git_blob_or_sha256: e9f25d1f884584f0204a59eb3d20485653c0b9f8
+  - path: crates/heliosd/src/orchestrator/data_plane.rs
+    git_blob_or_sha256: 8636b9f36a4470f854a5e32df18e5c0cae8915e7
+  - path: crates/heliosd/src/orchestrator/observation.rs
+    git_blob_or_sha256: 708f1d041ee0c64996fe29a05854a4dd60621355
+  - path: crates/orion-core/src/backend/mod.rs
+    git_blob_or_sha256: 88ea4e071134bd4248cf6b0db63b1ed5b3f310f3
+  - path: crates/orion-core/src/backend/negotiation.rs
+    git_blob_or_sha256: 72c22266126dacab87347336705cdfc57b79888e
+  - path: crates/orion-core/src/backend/slot_renewal.rs
+    git_blob_or_sha256: 7c8e41d6ee40f885bb2a44ee734c5814b349f622
+  - path: crates/orion-core/src/backend/wireguard.rs
+    git_blob_or_sha256: 5f3e9f7139c0386ce3fb82009bfdc13a48cf1889
+expect_messages:
+- 'inputs : formal/validation/exp-plan/exp-plan.yaml manque'
+- 'inputs : le fichier de code lu crates/helios-wireguard/src/lib.rs manque'
+- 'inputs : le fichier de code lu crates/heliosd/src/key_negotiation/protocol.rs manque'
+- 'inputs : le fichier de code lu crates/orion-core/src/backend/controller.rs manque'
+- les entrées de l'en-tête du .md diffèrent de celles du résultat

@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-04-161
+expect: E-17
+document: lot
+description: Une grandeur n'est ni appariée ni déclarée d'une seule plateforme.
+patch:
+- op: set
+  path: platform_symmetry.pairs
+  value: []
+expect_messages:
+- la grandeur Q-07 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-08 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-12 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-15 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur LQ-04-01 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur LQ-04-02 n'est ni appariée ni déclarée d'une seule plateforme

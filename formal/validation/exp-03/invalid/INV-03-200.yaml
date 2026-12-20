@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-200
+expect: E-24
+document: lot
+description: L'énoncé d'un mode perd « à vérifier ».
+patch:
+- op: set
+  path: psk_change_modes[0].claim_status
+  value: établi
+expect_messages:
+- 'MD-01 : énoncé vide ou statut sans « à vérifier »'

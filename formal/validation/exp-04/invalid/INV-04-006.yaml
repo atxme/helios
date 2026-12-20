@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-04-006
+expect: E-01
+document: lot
+description: 'target_real devient vrai : aucune cible réelle n''est reconnue.'
+patch:
+- op: set
+  path: target_real
+  value: true
+expect_messages:
+- target_real doit être faux

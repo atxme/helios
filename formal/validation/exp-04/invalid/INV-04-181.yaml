@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-04-181
+expect: E-21
+document: lot
+description: Une durée dérivée mêle les deux domaines.
+patch:
+- op: set
+  path: trace_schema.derived_durations[0].from
+  value: Q-07
+- op: set
+  path: trace_schema.derived_durations[0].to
+  value: Q-12
+expect_messages:
+- la durée DD-01 mêle CK-DRV-LINUX et CK-DRV-NT

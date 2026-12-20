@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-04-217
+expect: E-29
+document: lot
+description: Le cas antérieur à la pose ne renvoie plus à D-56.
+patch:
+- op: set
+  path: provenance_cases[id=PV-02].guarded_by
+  value: aucune
+expect_messages:
+- 'PV-02 : une valeur antérieure à la pose renvoie aux gardes de D-56'
