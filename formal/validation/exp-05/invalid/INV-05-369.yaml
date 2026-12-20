@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-32.
+id: INV-05-369
+expect: E-32
+document: lot
+description: Le chemin du code perd la garde de génération.
+patch:
+- op: set
+  path: code_path[id=CP-16].symbol
+  value: let slot_generation
+expect_messages:
+- le chemin du code ne contient pas le point exigé 'reserved_generation.is_some_and'
+expect_count: 1

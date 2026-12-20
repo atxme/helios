@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-239
+expect: E-20
+document: lot
+description: La note de cible dédiée est vide.
+patch:
+- op: set
+  path: interruption_injection.target_note
+  value: ''
+expect_messages:
+- restauration ou note de cible dédiée vide
+expect_count: 1

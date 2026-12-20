@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-05-045
+expect: E-04
+document: lot
+description: Un identifiant de grandeur locale ne suit pas LQ-05-xx.
+patch:
+- op: set
+  path: local_quantities[0].id
+  value: LQ-99-01
+expect_messages:
+- 'identifiant de grandeur locale invalide : ''LQ-99-01'' (attendu LQ-05-xx)'
+expect_count: 1

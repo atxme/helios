@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-05-130
+expect: E-10
+document: lot
+description: Un champ de trace obligatoire du noyau commun disparaît.
+patch:
+- op: delete
+  path: trace_schema.fields[name=clock]
+expect_messages:
+- 'champ de trace obligatoire absent : clock'
+expect_count: 1

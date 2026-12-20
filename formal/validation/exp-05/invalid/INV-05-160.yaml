@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-05-160
+expect: E-13
+document: lot
+description: Plus aucune conversion n'est déclarée.
+patch:
+- op: set
+  path: conversions
+  value: []
+expect_messages:
+- aucune conversion déclarée (horodatage du témoin d'appels)
+expect_count: 1

@@ -1,0 +1,154 @@
+# Résultat de EXP-05 au format PROP-SCHEMA. Protocole : aucune cible réelle, aucune mesure, verdict ouverte.
+schema_version: 1
+kind: result
+example: false
+result_id: RES-EXP-05-01
+task: EXP-05
+batch: B47
+repo_sha: 97de5da06873c97fc5d131a00e8a29cafe5871d8
+inputs:
+- path: formal/TASK-REGISTRY.yaml
+  git_blob_or_sha256: 6e15c497051b5a759cfa01214708c366d19632aa
+- path: formal/BATCHES.yaml
+  git_blob_or_sha256: 1921a16e5d68e3534fc8f9c897b28a323c1ab5da
+- path: formal/governance/CORRECTIONS.md
+  git_blob_or_sha256: 437a3c40b875955a511bc3486cd635912ed2f1fe
+- path: formal/governance/gov-approval/APPROVAL.md
+  git_blob_or_sha256: 479ff2f48f8a96947388de4b5f28189df9dc8172
+- path: formal/governance/tools-pin/TOOLS-PIN.md
+  git_blob_or_sha256: 0d9963cb6dd5bdc056f2a9b58403a8ad8f71fa02
+- path: formal/properties/prop-schema/PROP-SCHEMA.md
+  git_blob_or_sha256: bd4f6d101201d9f8dcd77f0f571c0cca10bfede1
+- path: formal/specification/reference/spec-interfaces/interfaces.yaml
+  git_blob_or_sha256: 9e38b2cacac666fbf82622618dcb1abe8be0eade
+- path: formal/specification/reference/spec-hypotheses/hypotheses.yaml
+  git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955
+- path: formal/specification/reference/spec-events/events.yaml
+  git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2
+- path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+  git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f
+- path: docs/testing/TESTING.md
+  git_blob_or_sha256: 6ca81984e093cfcafb963035323810746d4f3652
+- path: formal/validation/exp-plan/EXP-PLAN.md
+  git_blob_or_sha256: 5dfbe39882572ece064a3c59ea66c4b3222e55f6
+- path: formal/validation/exp-plan/exp-plan.yaml
+  git_blob_or_sha256: 28c4620bfef85e31d4b131b3e840d26d13ccedcf
+- path: Cargo.lock
+  git_blob_or_sha256: a969dbb8797fb231cb6505443b5e60523999fef4
+- path: formal/governance/corrections/fixes.yaml
+  git_blob_or_sha256: 9b40706912f40196998b57a06f55aafbebbb9cc9
+- path: formal/governance/checkpoints/B61.md
+  git_blob_or_sha256: bd83d020398d6f8a089afeb5c553ac65f434c7eb
+- path: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  git_blob_or_sha256: a73f01eb491ff58d6fb36f3b7211c1059c224515
+- path: crates/aether-key-negotiation/src/server.rs
+  git_blob_or_sha256: ee4437c36a06ee2a0eb7ee7d6075f23a5b4e0e27
+- path: crates/aether-key-negotiation/src/tests/rollback.rs
+  git_blob_or_sha256: b7a98fbebec84f9e521a13cb1f82c75bd0be4070
+- path: crates/aether-key-negotiation/src/transaction.rs
+  git_blob_or_sha256: 04789cd3058a54f32e6658758b653779ae6edfcf
+- path: crates/helios-wireguard/src/kernel.rs
+  git_blob_or_sha256: 790577213e098b46ec2922f66a0db1f1f975e69d
+- path: crates/heliosd/src/key_negotiation/protocol.rs
+  git_blob_or_sha256: 52d761de1f4517feb5782ec987221b03c96cff6a
+- path: crates/heliosd/src/key_negotiation/tests/reclaimer.rs
+  git_blob_or_sha256: 85ff0c1bcc5efd3fb761a74e2b4e1324798768b7
+- path: crates/heliosd/src/key_negotiation/tests/transaction.rs
+  git_blob_or_sha256: 722d55a783aa6ff30cee8fc3062dcd53a1dd6563
+- path: crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs
+  git_blob_or_sha256: 0b151b1236a10306cd62bc7e23d8374e7e5ae9be
+- path: crates/heliosd/src/key_negotiation/transaction.rs
+  git_blob_or_sha256: e9f25d1f884584f0204a59eb3d20485653c0b9f8
+- path: crates/heliosd/src/orchestrator/data_plane.rs
+  git_blob_or_sha256: 8636b9f36a4470f854a5e32df18e5c0cae8915e7
+- path: crates/heliosd/src/orchestrator/mod.rs
+  git_blob_or_sha256: b0655801b83ed71450a8d2401e1cf8081aaa6339
+tool:
+  name: python3 + PyYAML
+  version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
+command: python3 -I formal/validation/exp-05/check_exp_05.py
+bounds: n/a (protocole de mesure ; lecture du dépôt et du registre Cargo local ; aucune mesure, aucun build, aucun réseau,
+  aucune cible)
+verdict: ouverte
+limits: 'Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune mesure ; le seul exemple de trace est SYNTHÉTIQUE.
+  Module noyau WireGuard (TP-04) et wireguard-tools (TP-06) non lu : tout énoncé sur le moment où le noyau applique une écriture
+  de pair, sur son accusé ou sur la clé nulle est « à vérifier ». Ni la disponibilité de strace et de ses options d''injection
+  ni leur comportement sur un fil du runtime de heliosd ne sont lus : l''injecteur est une proposition « à vérifier » sur
+  la cible. La crate defguard_wireguard_rs 0.12.6 est lue aux fichiers cités, leurs SHA-256 sont dans le .md : les sources
+  Cargo sont hors dépôt, donc hors inputs. Le classement « périmé » d''IND-01 (entrée modifiée depuis la production) et l''écart
+  d''outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l''hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur)
+  sont suivis par l''importeur IND-01 ; TOOLS-PIN n''est pas modifié (DEC-20). Les ancres du code sont celles de 97de5da0
+  (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n''est repris des cartes d''AUD-08.
+  Orion, le démarrage de la gateway (EXP-06) et la restauration après arrêt du processus sont hors du lot.'
+reviewer: à désigner
+artifacts: []
+producer: Claude Sonnet 5.5 (B47, tâche 3)
+label: protocole
+target_real: false
+status:
+  operational: prêt
+  reviewed_by: null
+  stale_reason: null
+  stale_inputs: []
+property_ids: []
+natures:
+- Cible
+modes:
+- ml_kem
+- static_psk
+backend: n/a
+model:
+  path: formal/validation/exp-05/exp-05.yaml
+  revision: 97de5da06873c97fc5d131a00e8a29cafe5871d8
+  configuration: protocole de mesure, aucun modèle exécuté
+scope:
+  kind: mesure
+  bounds_detail:
+    mesures: 0
+    plateformes: 1
+    grandeurs: 10
+  excluded_states:
+  - toute exécution sur cible
+  - toute trace mesurée
+  interruption_cause: cible absente
+gate_readings: []
+fairness: []
+deviations: []
+hypotheses:
+- id: HYP-18
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
+imports: []
+static_psk:
+  preconditions:
+  - NV-01
+  - NV-02
+  population_may_be_empty: true
+components:
+- id: C1
+  nature: Cible
+  verdict: ouverte
+  depends_on_imports: []
+  hypotheses:
+  - HYP-18
+  target_trace:
+    executed_on_real_target: false
+    ref: null
+objections: []
+flags: []
+validity:
+  counterexample:
+    found: null
+  nonvacuity: []
+  sensitivity: []
+  circularity: []
+  reproduction: {}
+open:
+  tried: Lecture du contrat IFC-04 et IFC-11, du code de la gateway aux points relevés, des sources Cargo locales du chemin
+    netlink et des fiches D-08, D-16, D-27 ; rédaction du protocole, de son fichier machine et du validateur.
+  reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard non lu ; disponibilité de l'injecteur strace
+    sur la cible non relevée.
+  resume: Obtenir une décision du responsable sur une cible dédiée autorisée (AC-01, AC-07), écrire le lecteur INS-03 et le
+    témoin LINS-05-01, relever les versions (PC-02), puis exécuter formal/validation/exp-05/exp-05.yaml avec les conditions
+    VC-01 à VC-10.

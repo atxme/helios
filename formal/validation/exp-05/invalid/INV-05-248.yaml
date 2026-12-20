@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-248
+expect: E-21
+document: lot
+description: Une fenêtre n'a pas de chemin du code.
+patch:
+- op: set
+  path: cancellation_windows[id=W1].code_path
+  value: []
+expect_messages:
+- 'W1 : chemin du code vide ou point inconnu'
+expect_count: 1

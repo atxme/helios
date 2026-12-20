@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-05-360
+expect: E-29
+document: lot
+description: La perturbation de la mesure n'est pas dite.
+patch:
+- op: set
+  path: local_instruments[0].perturbs
+  value: rien de notable
+expect_messages:
+- 'LINS-05-01 : la perturbation de la mesure par l''instrument (durées) n''est pas dite'
+expect_count: 1

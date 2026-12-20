@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-05-357
+expect: E-28
+document: lot
+description: La contre-épreuve de génération ne relève plus Q-03.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].records
+  value:
+  - Q-02
+  - LQ-05-04
+expect_messages:
+- 'CE-01 : la contre-épreuve relève Q-03'
+expect_count: 1

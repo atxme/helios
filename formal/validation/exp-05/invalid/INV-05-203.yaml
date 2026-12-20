@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-203
+expect: E-17
+document: lot
+description: Ce qui est d'Orion n'est pas dit.
+patch:
+- op: set
+  path: platform_scope.orion_out_of_lot
+  value: ''
+expect_messages:
+- ce qui est d'Orion et hors de la ligne du lot n'est pas dit
+expect_count: 1

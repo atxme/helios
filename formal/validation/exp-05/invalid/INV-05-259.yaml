@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-259
+expect: E-21
+document: lot
+description: Une fenêtre n'est atteinte par aucun point ni scénario.
+patch:
+- op: append
+  path: cancellation_windows
+  value:
+    id: W9
+    name: n
+    guard_generation: named
+    restore_generation: named
+    cancellation: false
+    code_path:
+    - CP-01
+    reachable_how: x
+    generation_note: y
+expect_messages:
+- la fenêtre W9 n'est atteinte par aucun point d'injection ni scénario
+expect_count: 1

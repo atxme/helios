@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-334
+expect: E-30
+document: lot
+description: L'appel de pose suit son acquittement dans l'exemple.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].t
+  value: '2000-01-01T00:03:00.000000000Z'
+expect_messages:
+- 'essai (''SYNTH-05'', 1) : InstallCallIssued (2000-01-01T00:03:00.000000000Z) doit précéder InstallAcknowledged (2000-01-01T00:01:40.000000000Z)
+  sur CK-G'
+- 'essai (''SYNTH-05'', 1) : InstallCallIssued (2000-01-01T00:03:00.000000000Z) doit précéder RollbackTriggered (2000-01-01T00:01:30.001000000Z)
+  sur CK-GW-'
+expect_count: 2

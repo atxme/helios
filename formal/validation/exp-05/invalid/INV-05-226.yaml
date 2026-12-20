@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-226
+expect: E-20
+document: lot
+description: La restauration renvoie à une étape qui ne la joue pas.
+patch:
+- op: set
+  path: interruption_injection.restoration.step
+  value: S-01
+expect_messages:
+- la restauration de l'injection renvoie à une étape du protocole qui la joue (AC-06)
+expect_count: 1

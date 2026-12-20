@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-05-023
+expect: E-02
+document: lot
+description: RestoreAcknowledged n'est plus cité dans un manque d'EXP-PLAN alors qu'il est ajouté hors de la ligne.
+patch:
+- op: set
+  path: gaps_in_exp_plan[id=G-02].text
+  value: Événement ajouté sans le nommer.
+expect_messages:
+- événement RestoreAcknowledged ajouté hors de la ligne du lot sans manque d'EXP-PLAN qui le cite
+expect_count: 1

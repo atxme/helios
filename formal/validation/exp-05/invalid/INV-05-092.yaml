@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-05-092
+expect: E-08
+document: lot
+description: Un point du code est du côté d'Orion.
+patch:
+- op: set
+  path: code_path[0].side
+  value: orion
+expect_messages:
+- le chemin du code est celui de la gateway seule (Orion est hors de la ligne du lot)
+- 'CP-01 : côté ou rôle invalide'
+expect_count: 2

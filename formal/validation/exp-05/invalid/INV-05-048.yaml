@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-05-048
+expect: E-04
+document: lot
+description: L'événement d'une grandeur n'est pas un événement de son genre.
+patch:
+- op: set
+  path: local_quantities[0].event
+  value: RestoreFailed
+expect_messages:
+- 'LQ-05-01 : l''événement ''RestoreFailed'' n''est pas un événement du genre task_cancel'
+expect_count: 1

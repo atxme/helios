@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-185
+expect: E-15
+document: markdown
+description: La section Ce qui reste ouvert est renommée.
+replace:
+- old: '## 6. Ce qui reste ouvert'
+  new: '## 6. Restes'
+expect_messages:
+- 'section absente : Ce qui reste ouvert'
+expect_count: 1

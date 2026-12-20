@@ -1,0 +1,40 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-332
+expect: E-30
+document: lot
+description: Une fenêtre avec destruction de tâche sans injection.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[1].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[2].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[3].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[4].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[5].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[6].injection_id
+  value: none
+- op: set
+  path: trace_schema.synthetic_example.rows[7].injection_id
+  value: none
+expect_messages:
+- 'ligne synthetique:1 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:2 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:3 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:4 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:5 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:6 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:7 : fenêtre avec destruction de tâche sans injection'
+- 'ligne synthetique:8 : fenêtre avec destruction de tâche sans injection'
+expect_count: 8

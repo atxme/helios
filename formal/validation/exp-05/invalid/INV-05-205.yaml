@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-205
+expect: E-17
+document: lot
+description: Une contre-épreuve n'a pas de plateforme.
+patch:
+- op: set
+  path: protocol.counter_tests[0].platforms
+  value: []
+expect_messages:
+- 'contre-épreuve CE-01 : plateformes absentes'
+expect_count: 1

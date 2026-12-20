@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-280
+expect: E-24
+document: lot
+description: La génération d'un scénario n'est pas celle de la fenêtre.
+patch:
+- op: set
+  path: scenarios[id=SC-01].generation
+  value: named
+expect_messages:
+- 'SC-01 : generation ''named'' ≠ restore_generation de la fenêtre ''none'''
+expect_count: 1

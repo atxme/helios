@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-05-193
+expect: E-16
+document: lot
+description: Un marqueur de reste à faire figure dans un texte.
+patch:
+- op: set
+  path: open
+  value: Reste @RESTE@ à compléter.
+expect_messages:
+- 'EXP-05 (fichier machine) : marqueur de reste à faire'
+expect_count: 1

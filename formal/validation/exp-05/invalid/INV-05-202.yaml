@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-202
+expect: E-17
+document: lot
+description: Une plateforme du plan n'est ni couverte ni exclue.
+patch:
+- op: set
+  path: platform_scope.excluded
+  value: []
+expect_messages:
+- la plateforme PLT-WGNT d'EXP-PLAN n'est ni couverte ni exclue avec sa raison
+expect_count: 1

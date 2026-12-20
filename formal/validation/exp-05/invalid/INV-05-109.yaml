@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-05-109
+expect: E-09
+document: lot
+description: L'attendu d'une étape est vide.
+patch:
+- op: set
+  path: protocol.steps[1].expected
+  value: ''
+expect_messages:
+- 'S-02 : l''attendu doit être écrit avant l''exécution (expected non vide, expected_written_before vrai)'
+expect_count: 1

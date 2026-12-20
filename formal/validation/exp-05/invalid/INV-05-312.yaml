@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-25.
+id: INV-05-312
+expect: E-25
+document: lot
+description: Un identifiant d'inférence ne suit pas IN-xx.
+patch:
+- op: set
+  path: peer_state_inferences[id=IN-01].id
+  value: INF-1
+expect_messages:
+- 'inférence ''INF-1'' : identifiant IN-xx attendu'
+expect_count: 1

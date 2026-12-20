@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-285
+expect: E-24
+document: lot
+description: L'attendu d'un scénario n'est pas écrit avant l'exécution.
+patch:
+- op: set
+  path: scenarios[id=SC-01].expected_written_before
+  value: false
+expect_messages:
+- 'SC-01 : l''attendu doit être écrit avant l''exécution'
+expect_count: 1

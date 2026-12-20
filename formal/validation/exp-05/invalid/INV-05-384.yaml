@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-384
+expect: E-33
+document: lot
+description: Une hypothèse locale ne dit pas ce qui se passe si elle est fausse.
+patch:
+- op: set
+  path: local_hypotheses[0].if_false
+  value: ''
+expect_messages:
+- 'LMH-05-01 : champ if_false vide'
+expect_count: 1

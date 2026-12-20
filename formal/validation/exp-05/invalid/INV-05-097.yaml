@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-05-097
+expect: E-08
+document: lot
+description: La version d'une lecture tierce n'est pas celle du plan.
+patch:
+- op: set
+  path: third_party_reads[0].version
+  value: 0.1.0
+expect_messages:
+- 'TPR-01 : version ''0.1.0'' ≠ ''0.12.6'' d''EXP-PLAN'
+expect_count: 1

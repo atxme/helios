@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-344
+expect: E-27
+document: lot
+description: L'observabilité n'est pas expliquée.
+patch:
+- op: set
+  path: correction_expectations[id=CX-02].observable_how
+  value: ''
+expect_messages:
+- 'CX-02 : dire, par un booléen et un texte, ce que le protocole en observe'
+expect_count: 1

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-05-078
+expect: E-06
+document: lot
+description: Un champ de trace est une durée.
+patch:
+- op: append
+  path: trace_schema.fields
+  value:
+    name: duration_ns
+    type: entier
+    note: x
+expect_messages:
+- 'le champ de trace duration_ns est une durée : les durées se calculent à l''analyse, jamais dans la trace brute'
+expect_count: 1

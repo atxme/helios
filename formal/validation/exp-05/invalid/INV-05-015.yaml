@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-05-015
+expect: E-02
+document: lot
+description: Une clause est remplacée par une autre que celle de la ligne du plan.
+patch:
+- op: set
+  path: clauses
+  value:
+  - IFC-04.c10
+  - IFC-11.c6
+expect_messages:
+- clauses ['IFC-04.c10', 'IFC-11.c6'] ≠ ligne du lot dans EXP-PLAN ['IFC-04.c11', 'IFC-11.c6']
+expect_count: 1

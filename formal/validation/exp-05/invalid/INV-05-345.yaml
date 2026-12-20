@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-345
+expect: E-27
+document: lot
+description: Un attendu non observable ne dit pas ce qui ne l'est pas.
+patch:
+- op: set
+  path: correction_expectations[id=CX-01].observable_how
+  value: la comparaison de génération se lit sur le journal debug
+expect_messages:
+- 'CX-01 : un attendu non observable dit ce qui ne l''est pas'
+expect_count: 1

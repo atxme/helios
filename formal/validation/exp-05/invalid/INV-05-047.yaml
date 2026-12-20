@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-05-047
+expect: E-04
+document: lot
+description: Le genre d'instant d'une grandeur locale est inconnu.
+patch:
+- op: set
+  path: local_quantities[0].kind
+  value: inconnu
+expect_messages:
+- 'LQ-05-01 : genre d''instant ''inconnu'' inconnu'
+expect_count: 1

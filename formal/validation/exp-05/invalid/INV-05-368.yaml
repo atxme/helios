@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-32.
+id: INV-05-368
+expect: E-32
+document: lot
+description: Le chemin du code perd le plafond de connexion.
+patch:
+- op: set
+  path: code_path[id=CP-01].symbol
+  value: handle_connection
+expect_messages:
+- le chemin du code ne contient pas le point exigé 'MAX_CONNECTION_LIFETIME'
+expect_count: 1

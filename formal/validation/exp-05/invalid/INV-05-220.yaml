@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-220
+expect: E-20
+document: lot
+description: requires_code_change n'est pas un booléen.
+patch:
+- op: set
+  path: interruption_injection.tool.requires_code_change
+  value: non
+expect_messages:
+- requires_code_change doit dire, par un booléen, si l'injection change le code
+expect_count: 1

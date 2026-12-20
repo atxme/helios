@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-289
+expect: E-24
+document: lot
+description: Un scénario donne une restauration à la fois acquittée et en échec.
+patch:
+- op: set
+  path: scenarios[id=SC-06].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreAcknowledged
+  - RestoreFailed
+expect_messages:
+- 'SC-06 : une restauration ne peut être à la fois acquittée et en échec'
+expect_count: 1

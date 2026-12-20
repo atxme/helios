@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-252
+expect: E-21
+document: lot
+description: Aucune fenêtre dont la garde nomme la génération avec destruction de tâche.
+patch:
+- op: set
+  path: cancellation_windows[id=W3].cancellation
+  value: false
+expect_messages:
+- aucune fenêtre d'annulation dont la garde nomme la génération
+expect_count: 1

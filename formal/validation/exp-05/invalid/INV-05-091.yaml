@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-05-091
+expect: E-08
+document: lot
+description: Le symbole n'est pas à la ligne citée.
+patch:
+- op: set
+  path: code_path[0].line
+  value: 10
+expect_messages:
+- 'CP-01 : le symbole ''MAX_CONNECTION_LIFETIME'' n''est pas à la ligne 10 (±3) de crates/aether-key-negotiation/src/server.rs'
+expect_count: 1

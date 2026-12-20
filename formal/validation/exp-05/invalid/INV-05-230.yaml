@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-230
+expect: E-20
+document: lot
+description: Une erreur injectée a une durée de gel.
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-03].hold_s
+  value: 5
+expect_messages:
+- 'IJ-03 : une erreur injectée n''a pas de durée de gel'
+expect_count: 1

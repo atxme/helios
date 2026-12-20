@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-328
+expect: E-30
+document: lot
+description: Le champ txid change d'une ligne à l'autre d'un essai.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[1].txid
+  value: t9999999
+expect_messages:
+- 'essai (''SYNTH-05'', 1) : le champ txid change d''une ligne à l''autre'
+expect_count: 1

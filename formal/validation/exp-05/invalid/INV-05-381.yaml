@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-381
+expect: E-33
+document: lot
+description: Aucun instrument local.
+patch:
+- op: set
+  path: local_instruments
+  value: []
+expect_messages:
+- aucun instrument local (injecteur d'interruption)
+expect_count: 1

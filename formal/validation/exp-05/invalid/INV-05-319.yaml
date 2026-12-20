@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-05-319
+expect: E-26
+document: lot
+description: La base aucune avec une génération écrite.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[3].generation
+  value: 5
+expect_messages:
+- 'ligne synthetique:4 : base aucune avec une génération écrite'
+expect_count: 1

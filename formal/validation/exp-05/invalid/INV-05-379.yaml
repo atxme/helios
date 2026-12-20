@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-379
+expect: E-33
+document: lot
+description: Un instrument local est d'une plateforme hors du lot.
+patch:
+- op: set
+  path: local_instruments[0].platforms
+  value:
+  - PLT-WGNT
+expect_messages:
+- 'LINS-05-01 : plateformes hors du lot'
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-05-037
+expect: E-03
+document: lot
+description: Une injection inconnue est citée.
+patch:
+- op: set
+  path: protocol.steps[0].expected
+  value: Voir IJ-99.
+expect_messages:
+- 'EXP-05 (fichier machine) : identifiant local inconnu du lot : IJ-99'
+expect_count: 1

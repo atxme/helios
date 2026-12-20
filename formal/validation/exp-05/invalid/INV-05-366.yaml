@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-31.
+id: INV-05-366
+expect: E-31
+document: markdown
+description: Une cellule de tableau du .md est modifiée.
+replace:
+- old: Annulation après effet backend
+  new: Annulation après effet
+expect_messages:
+- 'le .md diffère du rendu de son fichier machine à la ligne 85 : ''# EXP-05 — Annulation après effet'''
+expect_count: 1

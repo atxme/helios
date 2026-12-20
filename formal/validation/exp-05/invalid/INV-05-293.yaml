@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-293
+expect: E-24
+document: lot
+description: Une injection n'est jouée par aucun scénario.
+patch:
+- op: delete
+  path: scenarios[id=SC-08]
+expect_messages:
+- l'injection IJ-06 n'est jouée par aucun scénario
+expect_count: 1

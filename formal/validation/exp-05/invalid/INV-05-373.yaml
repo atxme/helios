@@ -1,0 +1,38 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-32.
+id: INV-05-373
+expect: E-32
+document: lot
+description: Aucune lecture tierce de set_peer.
+patch:
+- op: set
+  path: third_party_reads
+  value:
+  - id: TPR-01
+    tp: TP-01
+    file: netlink.rs
+    line: 117
+    symbol: fn netlink_request_genl
+    version: 0.12.6
+    sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60
+    reads: 'tant que l''identifiant de famille du message est nul, une première requête de résolution de famille précède la
+      requête de l''écriture : deux requêtes netlink par appel de configure_peer (G-08)'
+  - id: TPR-02
+    tp: TP-01
+    file: netlink.rs
+    line: 151
+    symbol: fn netlink_request<I>
+    version: 0.12.6
+    sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60
+    reads: 'un socket neuf par requête ; un envoi (l. 177) puis une boucle de lecture de l''accusé (l. 188) ; une erreur de
+      lecture est rendue en erreur, après l''envoi : l''effet dans le noyau n''est pas défait'
+  - id: TPR-04
+    tp: TP-01
+    file: wgapi_linux.rs
+    line: 143
+    symbol: fn configure_peer
+    version: 0.12.6
+    sha256: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f
+    reads: 'enveloppe de set_peer : aucune autre écriture, aucune relecture'
+expect_messages:
+- les lectures tierces doivent couvrir netlink_request et set_peer (chemin de l'écriture de pair)
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-32.
+id: INV-05-372
+expect: E-32
+document: lot
+description: Le chemin du code perd la destruction de la garde.
+patch:
+- op: set
+  path: code_path[id=CP-04].symbol
+  value: async fn roll_back
+expect_messages:
+- le chemin du code ne contient pas le point exigé 'impl Drop for RollbackGuard'
+expect_count: 1

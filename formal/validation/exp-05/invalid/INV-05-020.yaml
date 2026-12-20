@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-05-020
+expect: E-02
+document: lot
+description: Une famille requise du lot est retirée.
+patch:
+- op: remove_item
+  path: required_families
+  value: annulation
+expect_messages:
+- required_families doit contenir annulation
+expect_count: 1

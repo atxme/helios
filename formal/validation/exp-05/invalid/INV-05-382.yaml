@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-382
+expect: E-33
+document: lot
+description: Une hypothèse locale a un identifiant qui ne suit pas LMH-05-xx.
+patch:
+- op: set
+  path: local_hypotheses[0].id
+  value: LMH-99-01
+expect_messages:
+- 'hypothèse locale ''LMH-99-01'' : identifiant LMH-05-xx attendu'
+expect_count: 1

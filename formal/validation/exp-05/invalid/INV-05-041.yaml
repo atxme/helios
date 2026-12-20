@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-05-041
+expect: E-03
+document: lot
+description: Un point d'injection inconnu est cité.
+patch:
+- op: set
+  path: protocol.steps[0].expected
+  value: Voir IP-99.
+expect_messages:
+- 'EXP-05 (fichier machine) : identifiant local inconnu du lot : IP-99'
+expect_count: 1

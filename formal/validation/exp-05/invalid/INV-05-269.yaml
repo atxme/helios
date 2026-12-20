@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-05-269
+expect: E-23
+document: lot
+description: Une contre-épreuve prétend garder D-08.
+patch:
+- op: set
+  path: protocol.counter_tests[1].detects
+  value: Garde la restauration de D-08 contre une génération fausse.
+expect_messages:
+- 'CE-02 : detects prétend garder D-08 ou D-16, que seuls leurs tests unitaires gardent'
+expect_count: 1

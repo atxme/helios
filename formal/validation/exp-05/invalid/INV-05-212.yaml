@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-05-212
+expect: E-18
+document: lot
+description: Le manque de l'injecteur ne cite plus l'instrument local.
+patch:
+- op: set
+  path: gaps_in_exp_plan[id=G-03].text
+  value: Pas d'instrument d'injection.
+expect_messages:
+- LINS-05-01 définie localement et non couverte par les manques d'EXP-PLAN
+expect_count: 1

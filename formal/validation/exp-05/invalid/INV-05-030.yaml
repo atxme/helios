@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-05-030
+expect: E-03
+document: lot
+description: Un point du chemin du code inconnu est cité.
+patch:
+- op: set
+  path: protocol.steps[0].expected
+  value: Voir CP-99 pour le code.
+expect_messages:
+- 'EXP-05 (fichier machine) : identifiant local inconnu du lot : CP-99'
+expect_count: 1

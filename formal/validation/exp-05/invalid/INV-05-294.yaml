@@ -1,0 +1,20 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-294
+expect: E-24
+document: lot
+description: Aucun scénario ne place l'effet de la pose après l'annulation.
+patch:
+- op: set
+  path: scenarios[id=SC-02].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - TransactionTaskCancelled
+  - RollbackTriggered
+  - InstallAcknowledged
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+expect_messages:
+- aucun scénario ne place l'effet de la pose après l'annulation (IFC-04.c10)
+expect_count: 1

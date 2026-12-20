@@ -1,0 +1,95 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-05-271
+expect: E-23
+document: lot
+description: Aucune contre-épreuve de l'injecteur.
+patch:
+- op: set
+  path: protocol.counter_tests
+  value:
+  - id: CE-01
+    platforms:
+    - PLT-LINUX
+    target: restauration_generation
+    mutation: Annulation en SC-01 (IJ-02) suivie, dès la fin du repos de dix secondes, d'une négociation nominale B du même
+      pair jusqu'à son commit ; lecture de l'empreinte et des lignes « peer PSK slot » après le commit de B.
+    instrument:
+    - LINS-05-01
+    - INS-04
+    - INS-03
+    records:
+    - Q-02
+    - Q-03
+    - LQ-05-04
+    - LQ-05-05
+    expected_written_before: true
+    expected_failure: 'Attendu écrit avant exécution. Après le commit de B l''empreinte est celle de B et aucune écriture
+      du témoin n''a la forme d''une restauration de A (un PSK d''avant) après l''acquittement de la pose de B. L''attendu
+      échoue dans deux sens si la restauration se trompait de génération : trop lâche (la restauration de A écrase B : l''empreinte
+      revient à celle d''avant la réservation de A après le commit de B) ou trop stricte (la restauration est écartée : le
+      candidat de A reste dans le noyau après l''acquittement de la restauration, CR-05).'
+    detects: une restauration de A appliquée sur l'état de B, ou écartée à tort, quelle qu'en soit la cause (garde de génération,
+      garde de propriété, ordre de la file).
+    cannot_detect: 'laquelle des deux gardes (génération de D-08 ou propriété par transaction et défi) a écarté une restauration
+      périmée : la trace ne voit ni la génération numérique ni le propriétaire (IN-06) ; ne produit pas une restauration périmée
+      à la demande : le pair reste réservé jusqu''à la fin de la restauration (§11.1), donc B ne peut pas réserver avant elle
+      ; ne prouve pas la garde de génération de D-08, dont les tests unitaires sont la garde (a_rollback_naming_another_generation_is_a_no_op,
+      a_rollback_given_the_generation_prepare_returned_restores_the_slot, closing_an_unconfirmed_session_requests_rollback)
+      ; ni stale_rollback_cannot_undo_a_newer_preparation (propriété par la transaction).'
+    guard_tests:
+    - name: a_rollback_naming_another_generation_is_a_no_op
+      file: crates/heliosd/src/key_negotiation/tests/transaction.rs
+      fiche: D-08
+    - name: a_rollback_given_the_generation_prepare_returned_restores_the_slot
+      file: crates/heliosd/src/key_negotiation/tests/transaction.rs
+      fiche: D-08
+    - name: closing_an_unconfirmed_session_requests_rollback
+      file: crates/aether-key-negotiation/src/tests/rollback.rs
+      fiche: D-08
+    - name: stale_rollback_cannot_undo_a_newer_preparation
+      file: crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs
+  - id: CE-02
+    platforms:
+    - PLT-LINUX
+    target: instrument
+    mutation: Écriture, par l'outil d'essai et à un instant connu, d'un PSK identique à celui du pair (sans effet), puis d'un
+      PSK différent ; lecture d'INS-03 et du témoin d'appels pendant les deux.
+    instrument:
+    - INS-03
+    - LINS-05-01
+    records:
+    - Q-02
+    - LQ-05-04
+    expected_written_before: true
+    expected_failure: 'Attendu écrit avant exécution (IR-05, VC-05) : le témoin voit les deux écritures, INS-03 ne voit que
+      la seconde. Si INS-03 voit la première, l''instrument invente un changement ; s''il ne voit pas la seconde, il est aveugle
+      : la mesure n''est pas recevable.'
+    detects: 'la cécité d''INS-03 à une écriture d''un PSK identique, donc la limite de IN-02 : une restauration d''un PSK
+      égal à l''état lu avant ne se distingue pas d''une absence de restauration par l''empreinte seule ; et l''invention
+      d''un changement.'
+    cannot_detect: 'le comportement du noyau sur un PSK identique (module noyau non lu : à vérifier) ; la logique de la gateway
+      (la garde de génération, la restauration, D-56 pour Orion).'
+  - id: CE-04
+    platforms:
+    - PLT-LINUX
+    target: restauration_cible
+    mutation: Un PSK d'essai distinct de celui du candidat, du PSK statique de configuration et du PSK d'un commit antérieur
+      est posé comme PSK du pair avant la réservation ; annulation en SC-04 ; lecture de l'empreinte après la restauration.
+    instrument:
+    - INS-03
+    - INS-04
+    records:
+    - Q-02
+    - LQ-05-04
+    - LQ-05-07
+    expected_written_before: true
+    expected_failure: 'Attendu écrit avant exécution : l''empreinte après la restauration est celle de ce PSK d''essai, ni
+      celle du candidat, ni celle du PSK statique, ni l''absence de PSK. Un autre résultat montre que la restauration écrit
+      une autre cible que le PSK d''avant la réservation.'
+    detects: une restauration vers une mauvaise cible (candidat, baseline statique, clé nulle) quand la cible attendue est
+      un PSK distinct des trois.
+    cannot_detect: 'laquelle des gardes de D-08 ou de D-16 l''explique ; la valeur du PSK (seule l''empreinte sort) ; le comportement
+      du noyau sur une clé nulle (module noyau non lu : à vérifier).'
+expect_messages:
+- aucune contre-épreuve de cible injecteur
+expect_count: 1

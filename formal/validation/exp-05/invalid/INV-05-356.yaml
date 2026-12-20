@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-05-356
+expect: E-28
+document: lot
+description: Un test de garde de la contre-épreuve n'est pas dans la fiche citée.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].guard_tests[3].fiche
+  value: D-08
+expect_messages:
+- 'CE-01 : le test ''stale_rollback_cannot_undo_a_newer_preparation'' n''est pas dans la fiche D-08'
+expect_count: 1

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-10.
+id: INV-05-131
+expect: E-10
+document: lot
+description: Deux champs de trace ont le même nom.
+patch:
+- op: append
+  path: trace_schema.fields
+  value:
+    name: run_id
+    type: texte
+    note: x
+expect_messages:
+- champ de trace en double
+expect_count: 1

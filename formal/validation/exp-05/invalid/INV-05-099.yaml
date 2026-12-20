@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-05-099
+expect: E-08
+document: lot
+description: Une lecture tierce a un fichier hors du plan sans marque additional.
+patch:
+- op: set
+  path: third_party_reads[0].file
+  value: autre.rs
+expect_messages:
+- 'TPR-01 : fichier autre.rs absent d''EXP-PLAN sans marque additional ni sha256'
+expect_count: 1

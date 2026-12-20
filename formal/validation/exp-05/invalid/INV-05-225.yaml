@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-225
+expect: E-20
+document: lot
+description: Un accès est inconnu d'EXP-PLAN.
+patch:
+- op: append
+  path: interruption_injection.access
+  value: AC-99
+expect_messages:
+- accès 'AC-99' inconnu d'EXP-PLAN
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-221
+expect: E-20
+document: lot
+description: Sans changement de code, aucune raison n'est donnée.
+patch:
+- op: set
+  path: interruption_injection.tool.why_no_code_change
+  value: ''
+expect_messages:
+- une injection sans changement de code dit pourquoi aucun changement n'est nécessaire
+expect_count: 1

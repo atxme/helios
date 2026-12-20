@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-05-267
+expect: E-23
+document: lot
+description: L'échec attendu ne dit pas que l'attendu est écrit avant l'exécution.
+patch:
+- op: set
+  path: protocol.counter_tests[1].expected_failure
+  value: Échec si invisible.
+expect_messages:
+- 'CE-02 : expected_failure doit dire que l''attendu est écrit avant l''exécution'
+expect_count: 1

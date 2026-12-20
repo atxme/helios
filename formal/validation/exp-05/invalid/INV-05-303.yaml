@@ -1,0 +1,29 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-25.
+id: INV-05-303
+expect: E-25
+document: lot
+description: Moins de quatre inférences.
+patch:
+- op: set
+  path: peer_state_inferences
+  value:
+  - id: IN-01
+    observation: L'empreinte lue par INS-03 est celle du candidat après la destruction de la tâche (LQ-05-01).
+    allows: 'le noyau porte le candidat à cet instant : l''effet de la pose précède cette lecture, et la restauration n''a
+      pas encore pris effet'
+    forbids: dire que l'appel de pose a réussi ou échoué (l'accusé est un autre événement), que la restauration est perdue
+      (elle peut être en file derrière un gel), ou que la session de transport utilise ce PSK (EXP-03)
+  - id: IN-02
+    observation: L'empreinte lue après la restauration est égale à celle lue juste avant la pose.
+    allows: le noyau porte le PSK d'avant la réservation à cet instant
+    forbids: 'dire qu''une écriture de restauration a eu lieu : une pose sans effet donne la même empreinte (IP-05) ; dater
+      l''effet de la restauration ; conclure que la table des slots est restaurée'
+  - id: IN-03
+    observation: L'empreinte réservée de l'absence de PSK est lue pour le pair.
+    allows: le noyau ne porte aucun PSK pour le pair à cet instant
+    forbids: 'dire par quelle voie : slot précédent vide restauré par une clé nulle, ou PSK restauré puis réclamé aussitôt
+      (D-16) ; conclure sur la session de transport'
+expect_messages:
+- au moins quatre inférences d'identifiants distincts
+- 'aucune inférence n''interdit : la génération numérique, non lue'
+expect_count: 2

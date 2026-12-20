@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-250
+expect: E-21
+document: lot
+description: Une fenêtre n'a pas de note de génération.
+patch:
+- op: set
+  path: cancellation_windows[id=W1].generation_note
+  value: ''
+expect_messages:
+- 'W1 : champ generation_note vide'
+expect_count: 1

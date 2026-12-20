@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-377
+expect: E-33
+document: lot
+description: Un instrument local n'est pas une proposition.
+patch:
+- op: set
+  path: local_instruments[0].status
+  value: choisi
+expect_messages:
+- 'LINS-05-01 : un instrument local est une proposition'
+expect_count: 1

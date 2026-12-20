@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-326
+expect: E-30
+document: lot
+description: Une ligne cite une fenêtre inconnue.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].window
+  value: W9
+expect_messages:
+- 'essai (''SYNTH-05'', 1) : le champ window change d''une ligne à l''autre'
+- 'ligne synthetique:1 : fenêtre ''W9'' inconnue'
+- 'ligne synthetique:1 : l''injection IJ-02 n''est pas de la fenêtre W9'
+expect_count: 3

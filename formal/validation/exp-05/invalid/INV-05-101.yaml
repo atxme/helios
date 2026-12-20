@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-05-101
+expect: E-08
+document: lot
+description: Le symbole d'une lecture tierce n'est pas à la ligne citée du fichier local.
+patch:
+- op: set
+  path: third_party_reads[0].line
+  value: 500
+expect_messages:
+- 'TPR-01 : le symbole ''fn netlink_request_genl'' n''est pas à la ligne 500 (±3) de defguard_wireguard_rs-0.12.6/netlink.rs'
+expect_count: 1

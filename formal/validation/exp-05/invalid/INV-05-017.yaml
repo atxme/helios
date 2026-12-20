@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-05-017
+expect: E-02
+document: lot
+description: Une plateforme du plan est ajoutée au lot.
+patch:
+- op: set
+  path: platforms
+  value:
+  - PLT-LINUX
+  - PLT-WGNT
+expect_messages:
+- platforms ['PLT-LINUX', 'PLT-WGNT'] ≠ ligne du lot dans EXP-PLAN ['PLT-LINUX']
+expect_count: 1

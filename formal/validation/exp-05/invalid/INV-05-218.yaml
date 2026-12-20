@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-218
+expect: E-20
+document: lot
+description: L'outil d'injection est un outil choisi.
+patch:
+- op: set
+  path: interruption_injection.tool.status
+  value: choisi
+expect_messages:
+- l'outil d'injection est une proposition, jamais un outil choisi
+expect_count: 1

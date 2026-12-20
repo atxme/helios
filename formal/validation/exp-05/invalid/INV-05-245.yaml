@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-245
+expect: E-21
+document: lot
+description: Une garde qui nomme la génération restaure sans la nommer.
+patch:
+- op: set
+  path: cancellation_windows[id=W3].restore_generation
+  value: none
+expect_messages:
+- 'W3 : une garde qui nomme la génération restaure sous cette génération'
+expect_count: 1

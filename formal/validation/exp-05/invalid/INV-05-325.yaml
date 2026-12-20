@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-325
+expect: E-30
+document: lot
+description: Un instant n'est pas à la nanoseconde.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].t
+  value: '2000-01-01T00:00:00Z'
+expect_messages:
+- 'ligne synthetique:1 : instant ''2000-01-01T00:00:00Z'' ni ISO 8601 UTC ni à la nanoseconde'
+expect_count: 1

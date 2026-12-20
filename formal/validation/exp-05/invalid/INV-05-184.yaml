@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-184
+expect: E-15
+document: markdown
+description: La section Protocole est renommée.
+replace:
+- old: Protocole
+  new: Procédure
+expect_messages:
+- 'section absente : Protocole'
+expect_count: 1

@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-32.
+id: INV-05-375
+expect: E-32
+document: lot
+description: Le module noyau n'est plus déclaré non lu.
+patch:
+- op: set
+  path: unread_sources
+  value:
+  - tp: TP-06
+    what: 'wireguard-tools (wg show preshared-keys) : forme de la sortie d''INS-03, d''après scripts/target_campaign.py, non
+      lu ; l''absence de PSK est écrite « (none) » dans la littérature courante, non vérifiée ici'
+    status: 'non lu : à vérifier'
+expect_messages:
+- le module noyau (TP-04) doit être déclaré non lu
+expect_count: 1

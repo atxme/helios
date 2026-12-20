@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-234
+expect: E-20
+document: lot
+description: Une injection cite un point inconnu.
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-01].point
+  value: IP-99
+expect_messages:
+- 'IJ-01 : point d''injection ''IP-99'' inconnu'
+expect_count: 1

@@ -1,0 +1,40 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-331
+expect: E-30
+document: lot
+description: La destruction de tâche figure dans une fenêtre qui n'en a pas.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[2].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[0].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[1].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[3].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[4].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[5].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[6].window
+  value: W4
+- op: set
+  path: trace_schema.synthetic_example.rows[7].window
+  value: W4
+expect_messages:
+- 'ligne synthetique:1 : l''injection IJ-02 n''est pas de la fenêtre W4'
+- 'ligne synthetique:2 : l''injection IJ-02 n''est pas de la fenêtre W4'
+- 'ligne synthetique:3 : l''injection IJ-02 n''est pas de la fenêtre W4'
+- 'ligne synthetique:3 : destruction de tâche dans une fenêtre qui n''en a pas'
+- 'ligne synthetique:4 : l''injection IJ-02 n''est pas de la fenêtre W4'
+- 'ligne synthetique:5 : l''injection IJ-02 n''est pas de la fenêtre W4'
+- 'ligne synthetique:6 : l''injection IJ-02 n''est pas de la fenêtre W4'
+- 'ligne synthetique:7 : l''injection IJ-02 n''est pas de la fenêtre W4'
+expect_count: 9

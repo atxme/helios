@@ -1,0 +1,17 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-339
+expect: E-27
+document: lot
+description: Une fiche de correction est inconnue.
+patch:
+- op: set
+  path: correction_expectations[id=CX-01].fiche
+  value: D-99
+expect_messages:
+- la fiche D-08 n'a pas d'attendu
+- 'CX-01 : fiche ''D-99'' absente de fixes.yaml'
+- 'CX-01 : le test ''a_rollback_naming_another_generation_is_a_no_op'' n''est pas dans les tests de la fiche D-99'
+- 'CX-01 : le test ''a_rollback_given_the_generation_prepare_returned_restores_the_slot'' n''est pas dans les tests de la
+  fiche D-99'
+- 'CX-01 : le test ''closing_an_unconfirmed_session_requests_rollback'' n''est pas dans les tests de la fiche D-99'
+expect_count: 5

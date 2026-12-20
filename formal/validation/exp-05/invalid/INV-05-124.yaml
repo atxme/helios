@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-05-124
+expect: E-09
+document: lot
+description: Aucune étape ne relève la phase annulation.
+patch:
+- op: set
+  path: protocol.steps[id=S-04].phase
+  value: pose
+expect_messages:
+- aucune étape de la phase annulation
+expect_count: 1

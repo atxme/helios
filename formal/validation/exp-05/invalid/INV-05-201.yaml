@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-201
+expect: E-17
+document: lot
+description: Une plateforme exclue n'a pas de raison.
+patch:
+- op: set
+  path: platform_scope.excluded[0].reason
+  value: ''
+expect_messages:
+- 'plateforme exclue ''PLT-WGNT'' : inconnue d''EXP-PLAN ou sans raison'
+expect_count: 1
