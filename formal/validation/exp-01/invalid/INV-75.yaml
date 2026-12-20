@@ -8,7 +8,7 @@ patch:
   path: inputs[0].git_blob_or_sha256
   value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 md_replace:
-- old: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
+- old: 6e15c497051b5a759cfa01214708c366d19632aa
   new: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 expect_messages:
 - 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production'
