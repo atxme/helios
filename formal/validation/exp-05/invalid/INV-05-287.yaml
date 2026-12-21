@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-287
+expect: E-24
+document: lot
+description: Un scénario répète un événement.
+patch:
+- op: set
+  path: scenarios[id=SC-05].event_order
+  value:
+  - InstallCallIssued
+  - InstallCallIssued
+  - InstallEffectApplied
+expect_messages:
+- 'SC-05 : ordre d''événements vide, répété ou hors des événements du lot'
+expect_count: 1
+expect_only: true

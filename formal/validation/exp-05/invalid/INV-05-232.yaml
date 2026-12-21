@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-232
+expect: E-20
+document: lot
+description: 'Tous les gels dépassent le plafond : aucune contre-épreuve de l''injecteur possible.'
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-06].hold_s
+  value: 100
+- op: set
+  path: interruption_injection.injections[id=IJ-06].expected_lifetime_exceeded
+  value: true
+expect_messages:
+- il faut un gel plus long et un gel plus court que le plafond de 90 s (contre-épreuve de l'injecteur)
+expect_count: 1
+expect_only: true

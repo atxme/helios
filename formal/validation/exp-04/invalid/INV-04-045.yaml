@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-04-045
+expect: E-04
+document: lot
+description: Un genre local concurrent d'un genre du plan.
+patch:
+- op: set
+  path: local_instant_kinds
+  value:
+    publication:
+      family: publication
+      events:
+      - HandshakePublished
+expect_messages:
+- genre local publication concurrent d'un genre d'EXP-PLAN
+expect_count: 1

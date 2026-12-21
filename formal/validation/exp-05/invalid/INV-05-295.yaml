@@ -1,0 +1,33 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-295
+expect: E-24
+document: lot
+description: Aucun scénario ne place l'acquittement de la pose après l'annulation.
+patch:
+- op: set
+  path: scenarios[id=SC-01].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - TransactionTaskCancelled
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+- op: set
+  path: scenarios[id=SC-02].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - TransactionTaskCancelled
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+expect_messages:
+- aucun scénario ne place l'effet de la pose après l'annulation (IFC-04.c10)
+- aucun scénario ne place l'acquittement de la pose après l'annulation
+expect_count: 2
+expect_only: true

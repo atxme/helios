@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-201
+expect: E-27
+document: lot
+description: L'étape de restauration n'est pas de la phase restauration.
+patch:
+- op: set
+  path: clock_injection.restoration.step
+  value: S-05
+expect_messages:
+- la restauration doit être une étape de la phase restauration
+expect_count: 1

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-03-221
+expect: E-04
+document: lot
+description: Une grandeur locale dérive d'une grandeur d'un autre événement.
+patch:
+- op: set
+  path: local_quantities[id=LQ-03-01].derived_from
+  value: Q-05
+- op: set
+  path: local_quantities[id=LQ-03-01].conversion
+  value: CV-01
+expect_messages:
+- 'LQ-03-01 : l''événement diffère de celui de la grandeur d''origine'
+expect_count: 1

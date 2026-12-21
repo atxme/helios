@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-04-301
+expect: E-18
+document: lot
+description: Une délégation n'a pas de source d'EXP-PLAN.
+patch:
+- op: set
+  path: delegations
+  value:
+  - id: DL-01
+    text: x
+    source: ailleurs
+expect_messages:
+- 'délégation DL-01 : texte vide ou source d''exp-plan.yaml absente'
+expect_count: 1

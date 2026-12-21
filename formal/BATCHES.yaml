@@ -782,7 +782,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Livrables B46.
-  status: in_progress
+  status: done
 - id: B48
   title: Persistance, canal, secrets et routage
   tasks:

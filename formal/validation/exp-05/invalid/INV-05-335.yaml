@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-335
+expect: E-30
+document: lot
+description: L'appel de restauration précède l'acquittement de la pose dans l'exemple.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[5].t
+  value: '2000-01-01T00:01:35.000000000Z'
+expect_messages:
+- 'essai (''SYNTH-05'', 1) : InstallAcknowledged (2000-01-01T00:01:40.000000000Z) doit précéder RestoreCallIssued (2000-01-01T00:01:35.000000000Z)
+  sur CK-G'
+expect_count: 1
+expect_only: true

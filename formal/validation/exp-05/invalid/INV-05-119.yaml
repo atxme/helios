@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-05-119
+expect: E-09
+document: lot
+description: L'ordre des phases déclaré n'est pas celui du lot.
+patch:
+- op: set
+  path: protocol.phase_order
+  value:
+  - pose
+  - instrument
+expect_messages:
+- phase_order doit être ['instrument', 'pose', 'annulation', 'restauration', 'observation']
+expect_count: 1
+expect_only: true

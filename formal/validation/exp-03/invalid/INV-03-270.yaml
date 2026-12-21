@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-03-270
+expect: E-14
+document: result
+description: Une entrée du résultat cite le registre Cargo.
+patch:
+- op: set
+  path: inputs[0].path
+  value: .cargo/registry/x.rs
+expect_messages:
+- 'inputs : .cargo/registry/x.rs n''est pas un chemin du dépôt'
+- les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 2

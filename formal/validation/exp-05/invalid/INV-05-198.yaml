@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-198
+expect: E-17
+document: lot
+description: platform_scope est absent.
+patch:
+- op: delete
+  path: platform_scope
+expect_messages:
+- platform_scope absent
+- 'le lot est PLT-LINUX seul (ligne d''EXP-PLAN) : platform_scope.platforms et platforms doivent l''être'
+- raison du périmètre de plateforme vide
+- la plateforme PLT-WGNT d'EXP-PLAN n'est ni couverte ni exclue avec sa raison
+- ce qui est d'Orion et hors de la ligne du lot n'est pas dit
+expect_count: 5
+expect_only: true

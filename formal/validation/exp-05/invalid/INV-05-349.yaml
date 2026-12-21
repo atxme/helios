@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-349
+expect: E-27
+document: lot
+description: Une correction ouverte est déclarée avec un statut qui n'est pas celui de la fiche.
+patch:
+- op: set
+  path: open_corrections[0].status
+  value: fusionne
+expect_messages:
+- 'correction ouverte ''D-57'' : absente, statut différent de la fiche, ou déjà fusionnée'
+expect_count: 1
+expect_only: true

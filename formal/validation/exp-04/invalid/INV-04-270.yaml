@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-270
+expect: E-11
+document: markdown
+description: Le .md n'a plus de bloc JSON.
+replace:
+- old: '```json'
+  new: '```text'
+expect_messages:
+- la section 5.1 doit porter un seul bloc json, obtenu 0
+expect_count: 1

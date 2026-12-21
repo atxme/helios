@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-275
+expect: E-24
+document: lot
+description: L'acquittement de la pose précède son effet dans un scénario.
+patch:
+- op: set
+  path: scenarios[id=SC-01].event_order
+  value:
+  - InstallCallIssued
+  - InstallAcknowledged
+  - InstallEffectApplied
+  - TransactionTaskCancelled
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+expect_messages:
+- 'SC-01 : InstallEffectApplied doit précéder InstallAcknowledged'
+expect_count: 1
+expect_only: true

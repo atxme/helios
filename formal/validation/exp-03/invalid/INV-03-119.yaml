@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-12.
+id: INV-03-119
+expect: E-12
+document: lot
+description: Une clé en base 64 figure dans le texte.
+patch:
+- op: set
+  path: open
+  value: 'Aucune trace. Clé : AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+expect_messages:
+- 'valeur ressemblant à une clé en base 64 : AAAAAAAAAA…'
+expect_count: 1

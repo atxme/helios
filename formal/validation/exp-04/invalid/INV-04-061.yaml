@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-04-061
+expect: E-06
+document: lot
+description: Une durée dérivée a une extrémité inconnue.
+patch:
+- op: set
+  path: trace_schema.derived_durations[0].from
+  value: Q-99
+expect_messages:
+- 'durée DD-01 : extrémité inconnue (Q-99, Q-08)'
+expect_count: 1

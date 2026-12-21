@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-03-211
+expect: E-26
+document: lot
+description: La série annexe ne couvre qu'une plateforme.
+patch:
+- op: set
+  path: side_series[0].platforms
+  value:
+  - PLT-LINUX
+expect_messages:
+- 'SS-01 : INS-07 doit couvrir les deux plateformes du lot'
+expect_count: 1

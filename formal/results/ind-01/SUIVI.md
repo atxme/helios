@@ -4,7 +4,7 @@ Généré par `formal/results/ind-01/import_results.py` depuis `tracking.yaml` :
 
 ## Lecture
 
-3 résultat(s) importé(s) ; 0 instruit(s) et revu(s). Un verdict ouvert n'est compté que s'il porte une investigation et un motif, et si le résultat est revu (`MASTER-PLAN.md`, phase 11).
+6 résultat(s) importé(s) ; 0 instruit(s) et revu(s). Un verdict ouvert n'est compté que s'il porte une investigation et un motif, et si le résultat est revu (`MASTER-PLAN.md`, phase 11).
 
 Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registre, pas une couverture : il n'apparaît pas ici comme telle. Les livrables hérités de B02 à B13 ne sont pas des résultats notés.
 
@@ -12,14 +12,14 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 
 | Mesure | Valeur |
 | --- | --- |
-| Résultats importés | 3 |
-| États prêt / revu / périmé | 0 / 0 / 3 |
-| Verdicts établie / contredite / ouverte | 0 / 0 / 3 |
+| Résultats importés | 6 |
+| États prêt / revu / périmé | 0 / 0 / 6 |
+| Verdicts établie / contredite / ouverte | 0 / 0 / 6 |
 | Résultats instruits et revus | 0 |
 | Obligations du catalogue | 51 |
 | Obligations avec au moins un résultat | 0 |
 | Fiches de propriété importées | 0 |
-| Livrables hérités importés / non importables | 27 / 17 |
+| Livrables hérités importés / non importables | 30 / 17 |
 
 ## Obligations du catalogue
 
@@ -83,12 +83,18 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | RES-EXP-01-01 | EXP-01 | ouverte | mesure | périmé | aucune | aucune | non |
 | RES-EXP-02-01 | EXP-02 | ouverte | mesure | périmé | aucune | aucune | non |
+| RES-EXP-03-01 | EXP-03 | ouverte | mesure | périmé | aucune | aucune | non |
+| RES-EXP-04-01 | EXP-04 | ouverte | mesure | périmé | aucune | aucune | non |
+| RES-EXP-05-01 | EXP-05 | ouverte | mesure | périmé | aucune | aucune | non |
 | RES-EXP-PLAN-01 | EXP-PLAN | ouverte | mesure | périmé | aucune | aucune | non |
 
 ## Résultats périmés
 
-- `RES-EXP-01-01` : entrée modifiée : Cargo.lock ; entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs ; entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs ; entrée modifiée : crates/orion-core/src/backend/negotiation.rs ; entrée modifiée : crates/orion-core/src/backend/wireguard.rs ; entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/CORRECTIONS.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
-- `RES-EXP-02-01` : entrée modifiée : Cargo.lock ; entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs ; entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs ; entrée modifiée : crates/orion-core/src/backend/negotiation.rs ; entrée modifiée : crates/orion-core/src/backend/wireguard.rs ; entrée modifiée : formal/BATCHES.yaml ; entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/CORRECTIONS.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-01-01` : version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-02-01` : version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-03-01` : version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-04-01` : version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
+- `RES-EXP-05-01` : version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
 - `RES-EXP-PLAN-01` : entrée modifiée : Cargo.lock ; entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs ; entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs ; entrée modifiée : crates/orion-core/src/backend/negotiation.rs ; entrée modifiée : crates/orion-core/src/backend/wireguard.rs ; entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md ; entrée modifiée : formal/TASK-REGISTRY.yaml ; entrée modifiée : formal/governance/CORRECTIONS.md ; entrée modifiée : formal/governance/checkpoints/ETAT.md ; version d'outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)
 
 ## Hypothèses résiduelles
@@ -103,6 +109,24 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 - `HC-01` (RES-EXP-02-01) : mesure sur cible requise
 - `HYP-09` (RES-EXP-02-01) : mesure sur cible requise
 - `HYP-18` (RES-EXP-02-01) : mesure sur cible requise
+- `H-ETAT03-linux-ml_kem` (RES-EXP-03-01) : non déchargée
+- `H-ETAT03-linux-static_psk` (RES-EXP-03-01) : non déchargée
+- `H-ETAT03-wgnt-ml_kem` (RES-EXP-03-01) : non déchargée
+- `H-ETAT03-wgnt-static_psk` (RES-EXP-03-01) : non déchargée
+- `HC-01` (RES-EXP-03-01) : mesure sur cible requise
+- `HYP-08` (RES-EXP-03-01) : mesure sur cible requise
+- `HYP-09` (RES-EXP-03-01) : mesure sur cible requise
+- `HYP-18` (RES-EXP-03-01) : mesure sur cible requise
+- `H-ETAT03-linux-ml_kem` (RES-EXP-04-01) : non déchargée
+- `H-ETAT03-linux-static_psk` (RES-EXP-04-01) : non déchargée
+- `H-ETAT03-wgnt-ml_kem` (RES-EXP-04-01) : non déchargée
+- `H-ETAT03-wgnt-static_psk` (RES-EXP-04-01) : non déchargée
+- `HC-01` (RES-EXP-04-01) : mesure sur cible requise
+- `HYP-08` (RES-EXP-04-01) : mesure sur cible requise
+- `HYP-09` (RES-EXP-04-01) : mesure sur cible requise
+- `HYP-15` (RES-EXP-04-01) : mesure sur cible requise
+- `HYP-18` (RES-EXP-04-01) : mesure sur cible requise
+- `HYP-18` (RES-EXP-05-01) : mesure sur cible requise
 - `H-ETAT03-linux-ml_kem` (RES-EXP-PLAN-01) : non déchargée
 - `H-ETAT03-linux-static_psk` (RES-EXP-PLAN-01) : non déchargée
 - `H-ETAT03-wgnt-ml_kem` (RES-EXP-PLAN-01) : non déchargée
@@ -126,7 +150,7 @@ Aucune correspondance Rust examinée ou proposée dans les fiches importées.
 
 ## Livrables hérités
 
-27 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
+30 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
 
 - `formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
 - `formal/results/ind-01/REVIEW-B14-IND-01.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)

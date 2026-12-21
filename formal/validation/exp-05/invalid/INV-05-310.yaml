@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-25.
+id: INV-05-310
+expect: E-25
+document: lot
+description: Plus aucune inférence n'interdit de lire la génération numérique.
+patch:
+- op: set
+  path: peer_state_inferences[id=IN-04].forbids
+  value: x
+- op: set
+  path: peer_state_inferences[id=IN-05].forbids
+  value: x
+- op: set
+  path: peer_state_inferences[id=IN-06].forbids
+  value: x
+expect_messages:
+- 'aucune inférence n''interdit : la génération numérique, non lue'
+expect_count: 1
+expect_only: true

@@ -1,0 +1,51 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-04-215
+expect: E-29
+document: lot
+description: Aucun cas de provenance antérieure à la pose.
+patch:
+- op: set
+  path: provenance_cases
+  value:
+  - id: PV-01
+    kind: routine
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_class: new_with_capture
+    expected_written_before: true
+    expected: un handshake de routine, vu à la capture, est suivi d'une valeur nouvelle classée new_with_capture ; la valeur
+      n'est attribuée à aucun PSK (MH-07)
+  - id: PV-03
+    kind: after_clock_step
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_class: new_without_capture
+    expected_written_before: true
+    expected: après CI-01 ou CI-03 (en avant), si le domaine est celui de H-LX-B ou H-NT-B, la valeur lue bouge du saut sans
+      handshake et se classe new_without_capture ; après CI-02 ou CI-04 (en arrière), elle se classe older ; si le domaine
+      est celui de H-LX-A ou H-NT-A, elle reste equal
+  - id: PV-04
+    kind: after_reset
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_class: absent_or_zero
+    expected_written_before: true
+    expected: 'un pair retiré puis réinscrit par l''outil d''essai est lu absent ou à zéro, jamais nouveau : le noyau ou le
+      pilote n''attribue aucun handshake à un pair recréé ; ce que la lecture de la gateway et d''Orion en fait est borné
+      par D-56 et par IFC-04.c9 (variante stricte) ; ce cas ne mesure pas D-57'
+  - id: PV-05
+    kind: routine
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_class: new_with_capture
+    expected_written_before: true
+    expected: 'publication tardive : la valeur nouvelle est lue après le message 2 de plus que la période d''échantillonnage
+      ; le délai de publication est consigné sans borne a priori (IFC-04.c15, HC-01 b) et comparé à la marge de 45 s du délai
+      de confirmation'
+expect_messages:
+- 'cas de provenance manquants : [''prior_to_pose'']'
+expect_count: 1

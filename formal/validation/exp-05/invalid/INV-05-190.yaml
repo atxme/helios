@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-190
+expect: E-15
+document: markdown
+description: Une fenêtre n'est plus mentionnée dans le .md.
+replace:
+- old: W5
+  new: W-
+expect_messages:
+- W5 n'est pas mentionné dans le .md
+expect_count: 1

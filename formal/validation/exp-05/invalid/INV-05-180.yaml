@@ -1,0 +1,17 @@
+# Cas invalide : le validateur doit le refuser pour la règle N-14.
+id: INV-05-180
+expect: N-14
+document: result
+description: 'Une entrée a changé depuis la production : note de péremption, pas une erreur.'
+patch:
+- op: set
+  path: inputs[0].git_blob_or_sha256
+  value: deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+md_replace:
+- old: 'git_blob_or_sha256: 6e15c497051b5a759cfa01214708c366d19632aa'
+  new: 'git_blob_or_sha256: deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'
+expect_messages:
+- 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production (péremption suivie par IND-01), blob consigné
+  deadbeefde'
+expect_count: 1
+expect_only: true

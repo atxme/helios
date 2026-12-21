@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-235
+expect: E-20
+document: lot
+description: La fenêtre d'une injection n'est pas celle de son point.
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-01].window
+  value: W3
+expect_messages:
+- 'IJ-01 : fenêtre ''W3'' ≠ celle de son point ''W1'''
+expect_count: 1

@@ -1,0 +1,89 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-253
+expect: E-21
+document: lot
+description: Aucune fenêtre sans destruction de tâche.
+patch:
+- op: set
+  path: cancellation_windows
+  value:
+  - id: W1
+    name: tâche détruite pendant prepare, la pose en cours
+    restoration_from: guard
+    guard_generation: none
+    restore_generation: none
+    cancellation: true
+    code_path:
+    - CP-01
+    - CP-02
+    - CP-03
+    - CP-08
+    - CP-10
+    reachable_how: 'la destruction se produit à 90 s (timeout de la connexion) pendant que prepare attend l''acquittement
+      de la pose : atteinte seulement si la pose dure plus que le plafond restant, donc par gel d''un fil (IJ-01, IJ-02)'
+    generation_note: 'set_reserved_generation n''a pas été appelé (prepare n''a pas rendu) : la garde nomme la transaction
+      et le défi, aucune génération ; le rollback est borné par ces deux seuls éléments (D-08, fenêtre où la génération n''est
+      pas encore connue)'
+  - id: W2
+    name: erreur de la pose dans prepare, sans destruction (la restauration vient de prepare)
+    restoration_from: prepare
+    guard_generation: none
+    restore_generation: named
+    cancellation: true
+    code_path:
+    - CP-08
+    - CP-09
+    - CP-10
+    - CP-12
+    reachable_how: 'l''appel de pose revient en erreur après effet (IJ-03) : prepare rend l''erreur après avoir lancé abandon
+      sous la génération réservée ; le rollback de la garde, avec aucune génération, suit et est sans effet'
+    generation_note: 'abandon dans prepare est appelé avec la génération réservée (protocol.rs l. 461) : la restauration de
+      cette fenêtre la nomme (restore_generation named) ; la garde, elle, n''en nomme aucune (prepare n''a pas rendu) et son
+      rollback, qui suit, trouve un slot déjà restauré'
+  - id: W3
+    name: tâche détruite pendant confirm, avant la signature
+    restoration_from: guard
+    guard_generation: named
+    restore_generation: named
+    cancellation: true
+    code_path:
+    - CP-01
+    - CP-02
+    - CP-03
+    - CP-06
+    - CP-04
+    - CP-05
+    reachable_how: 'la destruction se produit à 90 s pendant que confirm attend le backend (lecture de preuve) : confirm n''a
+      pas de délai propre ; atteinte par gel d''un fil (IJ-07)'
+    generation_note: 'prepare a rendu : la garde nomme la génération réservée ; le rollback est sans effet si le slot a changé
+      de génération (D-08)'
+  - id: W4
+    name: attente de la confirmation, échec ordinaire sans destruction
+    restoration_from: guard
+    guard_generation: named
+    restore_generation: named
+    cancellation: true
+    code_path:
+    - CP-07
+    - CP-02
+    - CP-03
+    reachable_how: 'le client reste silencieux jusqu''au délai de 45 s : la garde défait la transaction sur le chemin ordinaire,
+      sans que la tâche soit détruite ; référence sans annulation'
+    generation_note: la garde nomme la génération réservée
+  - id: W5
+    name: restauration en cours
+    restoration_from: guard
+    guard_generation: named
+    restore_generation: named
+    cancellation: true
+    code_path:
+    - CP-15
+    - CP-16
+    - CP-17
+    - CP-12
+    reachable_how: l'écriture de restauration est la cible de l'injection (IJ-04 à IJ-06) ; la restauration tourne dans une
+      tâche détachée que la destruction de l'appelant n'interrompt pas (D-27)
+    generation_note: la restauration nomme la génération que la garde a reçue (aucune pour W1)
+expect_messages:
+- aucune fenêtre sans destruction de tâche (référence)
+expect_count: 1

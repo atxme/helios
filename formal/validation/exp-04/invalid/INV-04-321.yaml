@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-04-321
+expect: E-29
+document: lot
+description: Une définition de classe de valeur est vide.
+patch:
+- op: set
+  path: value_classes[0].definition
+  value: ''
+expect_messages:
+- value_classes doit définir exactement ['absent_or_zero', 'equal', 'new_with_capture', 'new_without_capture', 'older']
+expect_count: 1

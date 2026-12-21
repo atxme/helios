@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-197
+expect: E-27
+document: lot
+description: L'outil d'injection est présenté comme choisi.
+patch:
+- op: set
+  path: clock_injection.tool.status
+  value: choisi
+expect_messages:
+- l'outil d'injection est une proposition, jamais un outil choisi
+expect_count: 1

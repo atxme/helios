@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-03-212
+expect: E-26
+document: lot
+description: La série annexe n'a pas de jointure connue.
+patch:
+- op: set
+  path: side_series[0].join
+  value: Q-99
+expect_messages:
+- 'SS-01 : grandeur de jointure ''Q-99'' hors du lot'
+expect_count: 1

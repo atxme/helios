@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-03-034
+expect: E-03
+document: lot
+description: Une grandeur locale inconnue est citée.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: grandeur LQ-03-99 absente
+expect_messages:
+- 'EXP-03 (fichier machine) : identifiant cité inconnu : LQ-03-99'
+expect_count: 1

@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-04-228
+expect: E-04
+document: lot
+description: L'événement d'une grandeur locale est inconnu du référentiel.
+patch:
+- op: set
+  path: local_quantities[id=LQ-04-01].event
+  value: EvenementInconnu
+expect_messages:
+- 'LQ-04-01 : l''événement ''EvenementInconnu'' n''est pas un événement du genre clock_step'
+- 'LQ-04-01 : événement ''EvenementInconnu'' inconnu du référentiel'
+expect_count: 2

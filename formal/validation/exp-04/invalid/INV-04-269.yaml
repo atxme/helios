@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-269
+expect: E-11
+document: markdown
+description: Le .md présente une trace comme mesurée.
+replace:
+- old: '## 7. Limites'
+  new: '## 7. Limites
+
+
+    La trace a été mesurée sur la cible.'
+expect_messages:
+- 'le .md présente une trace comme mesurée : ''\n\n## 7. Limites\n\nLa trace a été mesurée sur la cible.\n\nPro'''
+- 'le .md présente une trace comme mesurée : ''. Limites\n\nLa trace a été mesurée sur la cible.\n\nPro'''
+- 'le .md présente une trace comme mesurée : ''tes\n\nLa trace a été mesurée sur la cible.\n\nProtocole : aucun'''
+expect_count: 3

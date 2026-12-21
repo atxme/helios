@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-04-017
+expect: E-02
+document: lot
+description: Un événement de la ligne du plan est retiré.
+patch:
+- op: set
+  path: events
+  value:
+  - HandshakeCompleted
+expect_messages:
+- événement ReferenceObservationRead de la ligne du lot absent
+- événement HandshakeStarted de la ligne du lot absent
+- événement HandshakePublished de la ligne du lot absent
+- événement HandshakeReadByGateway de la ligne du lot absent
+- événement HandshakeProofEvaluated de la ligne du lot absent
+- événement WallClockStepped de la ligne du lot absent
+expect_count: 6

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-04-327
+expect: E-13
+document: lot
+description: La conversion d'une grandeur dérivée n'est pas déclarée.
+patch:
+- op: set
+  path: local_quantities[id=LQ-04-01].derived_from
+  value: Q-07
+- op: set
+  path: local_quantities[id=LQ-04-01].conversion
+  value: CV-99
+expect_messages:
+- 'LQ-04-01 : conversion ''CV-99'' non déclarée'
+expect_count: 1

@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-05-266
+expect: E-23
+document: lot
+description: Ce qu'une contre-épreuve ne détecte pas est vide.
+patch:
+- op: set
+  path: protocol.counter_tests[1].cannot_detect
+  value: ''
+expect_messages:
+- 'CE-02 : champ cannot_detect vide'
+expect_count: 1
+expect_only: true

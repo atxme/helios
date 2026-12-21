@@ -1,0 +1,20 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-281
+expect: E-24
+document: lot
+description: Un scénario sans destruction de tâche dans une fenêtre qui l'annonce.
+patch:
+- op: set
+  path: scenarios[id=SC-04].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+expect_messages:
+- 'SC-04 : la destruction de la tâche doit être présente si et seulement si la fenêtre l''annonce'
+expect_count: 1
+expect_only: true

@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-03-068
+expect: E-07
+document: lot
+description: Aucune ordre ne suit la chaîne de familles du lot.
+patch:
+- op: set
+  path: orderings
+  value:
+  - id: OR-01
+    kind: bracket
+    chain:
+    - Q-07
+    - Q-06
+    concludes: a
+    cannot_conclude: b
+expect_messages:
+- aucune chaîne ne suit les familles pose, puis handshake, puis publication
+expect_count: 1

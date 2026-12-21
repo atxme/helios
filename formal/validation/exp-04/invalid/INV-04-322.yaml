@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-04-322
+expect: E-29
+document: lot
+description: Un cas de provenance n'a aucune plateforme.
+patch:
+- op: set
+  path: provenance_cases[0].platforms
+  value: []
+expect_messages:
+- 'PV-01 : plateformes absentes ou hors du lot'
+expect_count: 1

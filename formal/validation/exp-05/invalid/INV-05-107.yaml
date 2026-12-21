@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-05-107
+expect: E-09
+document: lot
+description: La population est incomplète.
+patch:
+- op: set
+  path: protocol.population.nominal_per_mode
+  value: 0
+expect_messages:
+- population des essais incomplète
+expect_count: 1
+expect_only: true

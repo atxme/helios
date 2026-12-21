@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-05-364
+expect: E-29
+document: lot
+description: Les préconditions ne relèvent plus la version de l'injecteur.
+patch:
+- op: set
+  path: protocol.preconditions[id=PC-02].text
+  value: Versions relevées avant le premier essai.
+expect_messages:
+- les préconditions doivent relever la version de l'injecteur et le runtime multi-fil
+expect_count: 1
+expect_only: true

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-187
+expect: E-15
+document: markdown
+description: Une obligation n'est plus mentionnée dans le .md.
+replace:
+- old: ETAT-05
+  new: XXXXXXX
+expect_messages:
+- l'obligation ETAT-05 n'est pas mentionnée
+expect_count: 1
+expect_only: true

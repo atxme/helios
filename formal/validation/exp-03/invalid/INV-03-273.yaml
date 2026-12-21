@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-03-273
+expect: E-14
+document: result
+description: Les limites du résultat ne disent plus non lu.
+patch:
+- op: set
+  path: limits
+  value: 'Protocole : PyYAML.'
+expect_messages:
+- 'limits : « non lu » absent'
+expect_count: 1

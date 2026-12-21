@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-178
+expect: E-20
+document: lot
+description: Une conversion partagée diffère de celle de l'autre lot.
+patch:
+- op: set
+  path: conversions[1].factor_ns_per_unit
+  value: 7
+expect_messages:
+- la conversion CV-02 diffère entre EXP-03 et EXP-04
+expect_count: 1

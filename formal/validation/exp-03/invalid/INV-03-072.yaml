@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-03-072
+expect: E-08
+document: lot
+description: Un symbole n'est pas à la ligne citée.
+patch:
+- op: set
+  path: code_path[0].symbol
+  value: symbole_absent_du_fichier
+expect_messages:
+- 'CP-01 : le symbole ''symbole_absent_du_fichier'' n''est pas à la ligne 283 (±3) de crates/heliosd/src/orchestrator/data_plane.rs'
+expect_count: 1

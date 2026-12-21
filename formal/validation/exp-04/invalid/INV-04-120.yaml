@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-12.
+id: INV-04-120
+expect: E-12
+document: lot
+description: Un champ de trace parle de clé.
+patch:
+- op: append
+  path: trace_schema.fields
+  value:
+    name: private_key
+    type: texte
+    note: x
+expect_messages:
+- 'champ de trace private_key : seul psk_fingerprint peut parler d''une clé'
+expect_count: 1

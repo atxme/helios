@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-05-362
+expect: E-29
+document: lot
+description: L'hypothèse sur le noyau n'est plus à vérifier.
+patch:
+- op: set
+  path: local_hypotheses[id=LMH-05-02].statement
+  value: Le noyau applique la requête avant la lecture de l'accusé.
+expect_messages:
+- aucune hypothèse sur l'application de l'écriture par le noyau marquée « à vérifier »
+expect_count: 1
+expect_only: true

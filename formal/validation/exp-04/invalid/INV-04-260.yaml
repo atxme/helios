@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-09.
+id: INV-04-260
+expect: E-09
+document: lot
+description: Les préconditions ont un texte vide.
+patch:
+- op: set
+  path: protocol.preconditions[0].text
+  value: ''
+expect_messages:
+- au moins quatre préconditions, chacune avec identifiant et texte
+expect_count: 1

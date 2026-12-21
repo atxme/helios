@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-342
+expect: E-27
+document: lot
+description: L'attendu de D-08 disparaît.
+patch:
+- op: delete
+  path: correction_expectations[id=CX-01]
+expect_messages:
+- la fiche D-08 n'a pas d'attendu
+expect_count: 1

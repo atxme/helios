@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-03-125
+expect: E-13
+document: lot
+description: La conversion de 1601 porte un mauvais facteur.
+patch:
+- op: set
+  path: conversions[1].factor_ns_per_unit
+  value: 1000
+expect_messages:
+- 'CV-02 : un intervalle de 100 ns vaut 100 ns, facteur 1000'
+expect_count: 1

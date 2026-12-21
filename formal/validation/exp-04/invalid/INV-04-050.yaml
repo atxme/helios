@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-05.
+id: INV-04-050
+expect: E-05
+document: lot
+description: Le champ « permet » est vide.
+patch:
+- op: set
+  path: observation_contract[quantity=Q-07].allows
+  value: ''
+expect_messages:
+- 'Q-07 : champ allows vide'
+expect_count: 1

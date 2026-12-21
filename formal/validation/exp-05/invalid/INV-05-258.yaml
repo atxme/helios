@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-258
+expect: E-21
+document: lot
+description: Un point d'injection a un identifiant qui ne suit pas IP-xx.
+patch:
+- op: set
+  path: injection_points[id=IP-01].id
+  value: PT-1
+expect_messages:
+- 'point d''injection ''PT-1'' : identifiant, fenêtre, position ou texte invalide'
+expect_count: 1

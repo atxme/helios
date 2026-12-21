@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-04-182
+expect: E-21
+document: lot
+description: Une ligne de l'exemple place CK-DRV-NT sur Linux.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].clock
+  value: CK-DRV-NT
+- op: set
+  path: trace_schema.synthetic_example.rows[0].platform
+  value: PLT-LINUX
+expect_messages:
+- 'ligne synthetique:1 : CK-DRV-NT hors de PLT-WGNT'
+expect_count: 1

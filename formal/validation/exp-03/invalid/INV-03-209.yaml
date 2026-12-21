@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-25.
+id: INV-03-209
+expect: E-25
+document: lot
+description: Une inférence n'a pas de champ « interdit ».
+patch:
+- op: set
+  path: inferences[0].forbids
+  value: ''
+expect_messages:
+- 'IN-01 : champ forbids vide'
+expect_count: 1

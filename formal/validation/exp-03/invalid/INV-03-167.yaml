@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-167
+expect: E-17
+document: lot
+description: Une plateforme unique d'une grandeur ne correspond pas à la grandeur.
+patch:
+- op: set
+  path: platform_symmetry.single_platform[0].platform
+  value: PLT-WGNT
+expect_messages:
+- 'Q-01 : plateforme déclarée ≠ plateforme de la grandeur'
+expect_count: 1

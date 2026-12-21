@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-22.
+id: INV-03-186
+expect: E-22
+document: lot
+description: Un énoncé donne pour établi un comportement du noyau.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: Le comportement du noyau est établi par la lecture des sources.
+expect_messages:
+- 'énoncé donnant un comportement du noyau ou du pilote pour établi : ''Le comportement du noyau est établi par la lecture
+  des sourc'''
+expect_count: 1

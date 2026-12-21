@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-174
+expect: E-20
+document: lot
+description: Le commit de base diffère de celui de l'autre lot.
+patch:
+- op: set
+  path: baseline.repo_sha
+  value: '1111111111111111111111111111111111111111'
+expect_messages:
+- le commit de base diffère entre EXP-03 et EXP-04
+expect_count: 1

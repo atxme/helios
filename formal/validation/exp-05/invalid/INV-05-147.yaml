@@ -1,0 +1,273 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-05-147
+expect: E-11
+document: lot
+description: L'exemple ne couvre plus la famille annulation.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows
+  value:
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: InstallCallIssued
+    quantity: Q-01
+    family: pose
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:00:00.000000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:1
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: ''
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: InstallEffectApplied
+    quantity: Q-02
+    family: pose
+    clock: CK-OBS
+    t: '2000-01-01T00:00:00.050000000Z'
+    unit: empreinte et horodatage de lecture
+    value_raw: ''
+    psk_fingerprint: c0ffee000001
+    instrument: INS-03
+    source_ref: synthetique:2
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: ''
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: RollbackTriggered
+    quantity: LQ-05-02
+    family: rollback
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:01:30.001000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:4
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: aucune
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: InstallAcknowledged
+    quantity: Q-03
+    family: pose
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:01:40.000000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:5
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: ''
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: RestoreCallIssued
+    quantity: LQ-05-03
+    family: restauration
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:01:40.002000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:6
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: aucune
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: RestoreEffectApplied
+    quantity: LQ-05-04
+    family: restauration
+    clock: CK-OBS
+    t: '2000-01-01T00:01:40.060000000Z'
+    unit: empreinte et horodatage de lecture
+    value_raw: ''
+    psk_fingerprint: 0badf00d0002
+    instrument: INS-03
+    source_ref: synthetique:7
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: aucune
+  - run_id: SYNTH-05
+    trial: 1
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000001
+    event: RestoreAcknowledged
+    quantity: LQ-05-05
+    family: restauration
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:01:40.004000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:8
+    window: W1
+    injection_id: IJ-02
+    generation: ''
+    generation_basis: aucune
+  - run_id: SYNTH-05
+    trial: 2
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000002
+    event: RollbackTriggered
+    quantity: LQ-05-02
+    family: rollback
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:10:00.000000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:9
+    window: W5
+    injection_id: IJ-04
+    generation: 7
+    generation_basis: derivee
+  - run_id: SYNTH-05
+    trial: 2
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000002
+    event: RestoreCallIssued
+    quantity: LQ-05-03
+    family: restauration
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:10:00.002000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:10
+    window: W5
+    injection_id: IJ-04
+    generation: 7
+    generation_basis: derivee
+  - run_id: SYNTH-05
+    trial: 2
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000002
+    event: RestoreFailed
+    quantity: LQ-05-06
+    family: restauration
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:10:00.003000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:11
+    window: W5
+    injection_id: IJ-04
+    generation: 7
+    generation_basis: derivee
+  - run_id: SYNTH-05
+    trial: 3
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000003
+    event: SlotClearEffectApplied
+    quantity: LQ-05-07
+    family: restauration
+    clock: CK-OBS
+    t: '2000-01-01T00:20:00.030000000Z'
+    unit: empreinte et horodatage de lecture
+    value_raw: absent
+    psk_fingerprint: '000000000000'
+    instrument: INS-03
+    source_ref: synthetique:12
+    window: W4
+    injection_id: none
+    generation: ''
+    generation_basis: non_observee
+  - run_id: SYNTH-05
+    trial: 4
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000004
+    event: RestoreCallIssued
+    quantity: LQ-05-03
+    family: restauration
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:30:00.002000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:13
+    window: W2
+    injection_id: IJ-03
+    generation: 9
+    generation_basis: journal
+  - run_id: SYNTH-05
+    trial: 4
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000004
+    event: RollbackTriggered
+    quantity: LQ-05-02
+    family: rollback
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:30:00.009000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:14
+    window: W2
+    injection_id: IJ-03
+    generation: ''
+    generation_basis: aucune
+expect_messages:
+- l'exemple ne couvre pas la famille annulation
+expect_count: 1
+expect_only: true

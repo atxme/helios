@@ -8,7 +8,7 @@ patch:
   path: inputs
   value:
     path: formal/TASK-REGISTRY.yaml
-    git_blob_or_sha256: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
+    git_blob_or_sha256: 6e15c497051b5a759cfa01214708c366d19632aa
 expect_messages:
 - 'inputs : chemin en double'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat

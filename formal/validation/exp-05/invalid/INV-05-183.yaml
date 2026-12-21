@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-183
+expect: E-15
+document: markdown
+description: L'en-tête du .md perd la clé command.
+replace:
+- old: 'command:'
+  new: 'commande:'
+expect_messages:
+- 'clé d''en-tête manquante : command'
+expect_count: 1
+expect_only: true

@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-204
+expect: E-17
+document: lot
+description: Une contre-épreuve vise une plateforme hors du lot.
+patch:
+- op: set
+  path: protocol.counter_tests[0].platforms
+  value:
+  - PLT-WGNT
+expect_messages:
+- 'contre-épreuve CE-01 : plateforme hors du lot'
+expect_count: 1
+expect_only: true

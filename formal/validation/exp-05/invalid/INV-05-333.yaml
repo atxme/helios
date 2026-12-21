@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-333
+expect: E-30
+document: lot
+description: Le rollback précède la destruction de la tâche dans l'exemple.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[3].t
+  value: '2000-01-01T00:01:29.000000000Z'
+expect_messages:
+- 'essai (''SYNTH-05'', 1) : TransactionTaskCancelled (2000-01-01T00:01:30.000000000Z) doit précéder RollbackTriggered (2000-01-01T00:01:29.000000000Z)
+  sur'
+expect_count: 1
+expect_only: true

@@ -1,0 +1,64 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-201
+expect: E-24
+document: lot
+description: Le mode de remplacement des pairs disparaît.
+patch:
+- op: set
+  path: psk_change_modes
+  value:
+  - id: MD-01
+    kind: in_place
+    platforms:
+    - PLT-LINUX
+    actor: gateway
+    code_path:
+    - CP-01
+    - CP-02
+    - CP-05
+    - CP-06
+    - CP-25
+    third_party:
+    - TPR-01
+    - TPR-02
+    claim: 'la gateway écrit le PSK du seul pair par configure_peer (SetDevice sans ReplacePeers) ; le commentaire du code
+      (CP-04) et le contrat (§12.3 : « changer la configuration d''un pair ne réinitialise pas sa session ») disent que la
+      session de transport en cours survit et que le nouveau PSK ne sert qu''au prochain handshake'
+    claim_status: 'à vérifier : effet de SetDevice sur la session, module noyau non lu (TP-04)'
+  - id: MD-02
+    kind: remove_readd
+    platforms:
+    - PLT-LINUX
+    actor: orion
+    code_path:
+    - CP-11
+    - CP-12
+    - CP-15
+    - CP-22
+    third_party:
+    - TPR-03
+    - TPR-01
+    claim: 'rekey_peer retire le pair (delete_peer) puis le réinscrit avec le nouveau PSK : le pair est neuf, sa session est
+      abandonnée, le keep-alive provoque un handshake ; le contrat (§12.3) parle de destruction des clés de transport en cours
+      et d''une micro-coupure inférieure à une seconde'
+    claim_status: 'à vérifier : suppression des clés de session par le retrait du pair, module noyau non lu (TP-04) ; deux
+      écritures, donc une fenêtre pendant laquelle le pair est absent'
+  - id: MD-05
+    kind: remove_readd
+    platforms:
+    - PLT-LINUX
+    actor: gateway
+    code_path:
+    - CP-07
+    - CP-25
+    third_party:
+    - TPR-01
+    - TPR-03
+    claim: 'la publication d''une configuration sans le pair le retire du plan de données (sync_peers : remove_peer), la suivante
+      le réadmet (configure_peer) : le pair est neuf côté gateway ; le PSK de l''ancienne admission ne doit pas rester posé
+      (D-17, D-57 ouverte : course entre une préparation en cours et la publication, non exercée par ce lot)'
+    claim_status: 'à vérifier : suppression de la session par le retrait, module noyau non lu (TP-04) ; D-57 est a_classer
+      : le protocole joue le retrait puis la réadmission en séquence, jamais la course'
+expect_messages:
+- aucun mode de genre replace_peers
+expect_count: 1

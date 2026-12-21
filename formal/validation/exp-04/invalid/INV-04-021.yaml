@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-04-021
+expect: E-02
+document: lot
+description: Une grandeur empruntée est déclarée avec un manque d'EXP-PLAN absent.
+patch:
+- op: set
+  path: borrowed_quantities
+  value:
+  - id: Q-05
+    gap: G-99
+expect_messages:
+- 'grandeur empruntée Q-05 : le manque d''EXP-PLAN ''G-99'' n''est pas déclaré'
+expect_count: 1

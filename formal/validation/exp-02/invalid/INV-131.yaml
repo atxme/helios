@@ -28,5 +28,20 @@ patch:
 - op: set
   path: code_path[id=CP-12].side
   value: gateway
+- op: set
+  path: code_path[id=CP-14].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-15].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-16].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-17].side
+  value: gateway
+- op: set
+  path: code_path[id=CP-18].side
+  value: gateway
 expect_messages:
 - le chemin du code doit couvrir la gateway et Orion

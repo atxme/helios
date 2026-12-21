@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-22.
+id: INV-04-187
+expect: E-22
+document: lot
+description: Un énoncé cite le pilote (TP-05) sans « non lu ».
+patch:
+- op: set
+  path: protocol.steps[0].expected
+  value: Le pilote (TP-05) répond.
+expect_messages:
+- 'énoncé citant une source non lue sans « non lu » ni « à vérifier » : ''Le pilote (TP-05) répond.'''
+expect_count: 1

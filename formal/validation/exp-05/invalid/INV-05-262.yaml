@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-22.
+id: INV-05-262
+expect: E-22
+document: lot
+description: Un énoncé donne pour établi un comportement du noyau.
+patch:
+- op: set
+  path: open
+  value: Le comportement du noyau est établi. Reste à mesurer.
+expect_messages:
+- 'énoncé donnant un comportement du noyau pour établi : ''Le comportement du noyau est établi. Reste à mesurer.'''
+expect_count: 1
+expect_only: true

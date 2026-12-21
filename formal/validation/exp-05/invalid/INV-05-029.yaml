@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-05-029
+expect: E-03
+document: lot
+description: Un instrument inconnu est cité.
+patch:
+- op: set
+  path: protocol.steps[0].action
+  value: Lire avec INS-99.
+expect_messages:
+- 'EXP-05 (fichier machine) : identifiant cité inconnu : INS-99'
+expect_count: 1
+expect_only: true

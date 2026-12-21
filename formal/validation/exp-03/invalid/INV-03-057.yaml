@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-03-057
+expect: E-06
+document: lot
+description: Une durée est calculée dans la trace brute.
+patch:
+- op: append
+  path: trace_schema.fields
+  value:
+    name: delay_ns
+    type: entier
+    note: durée
+expect_messages:
+- 'le champ de trace delay_ns est une durée : les durées se calculent à l''analyse, jamais dans la trace brute'
+expect_count: 1

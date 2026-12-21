@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-279
+expect: E-15
+document: markdown
+description: Le .md n'a plus de grandeur ou d'instrument cités.
+replace:
+- old: INS-
+  new: XNS-
+expect_messages:
+- le corps ne cite aucune grandeur ou instrument (INS-)
+expect_count: 1

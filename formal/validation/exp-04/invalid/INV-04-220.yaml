@@ -1,0 +1,49 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-04-220
+expect: E-30
+document: lot
+description: Le scénario de saut en arrière disparaît.
+patch:
+- op: set
+  path: scenarios
+  value:
+  - id: SC-01
+    kind: publication_delay
+    steps:
+    - S-03
+    - S-04
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_written_before: true
+    expected: 'pour chaque handshake provoqué, le délai entre le message 2 capturé (Q-06) et la première lecture de la valeur
+      nouvelle (Q-08 ou LQ-04-02) est consigné par essai, avec sa distribution ; attendu : inférieur à la période d''échantillonnage
+      (HC-01 b) ; une valeur supérieure à la marge de 45 s de la confirmation de la gateway rouvre la politique de preuve
+      du contrat, elle ne se corrige pas en silence'
+  - id: SC-02
+    kind: reset_to_zero
+    steps:
+    - S-04
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_written_before: true
+    expected: 'retrait puis réinscription du pair par l''outil d''essai (CE-03 pour la mutation sur interface montée) : la
+      série lit le pair absent ou à zéro, puis une valeur nouvelle seulement après un handshake capturé ; une valeur non nulle
+      sans message 1 capturé après la réinscription est la prémisse du noyau ou du pilote en défaut (PV-04), consignée'
+  - id: SC-03
+    kind: step_forward
+    steps:
+    - S-05
+    - S-06
+    - S-07
+    injection: CI-01
+    platforms:
+    - PLT-LINUX
+    - PLT-WGNT
+    expected_written_before: true
+    expected: 'saut d''horloge murale de +600 s : la série est lue avant et après sans handshake capturé entre les deux (CE-02)
+      ; attendu selon l''hypothèse, TD-01 ou TD-02 ; la gateway et Orion sont observés (BO-01 à BO-04), sans verdict'
+expect_messages:
+- 'scénarios manquants : [''step_backward'']'
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-03-240
+expect: E-08
+document: lot
+description: Une lecture tierce n'a pas de texte « lu ».
+patch:
+- op: set
+  path: third_party_reads[0].reads
+  value: ''
+expect_messages:
+- 'TPR-01 : ligne, symbole ou lecture manquant'
+expect_count: 1

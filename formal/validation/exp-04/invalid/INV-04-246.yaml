@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-04-246
+expect: E-08
+document: lot
+description: Un point du chemin du code n'a pas de rôle.
+patch:
+- op: set
+  path: code_path[0].role
+  value: ''
+expect_messages:
+- 'CP-01 : côté ou rôle invalide'
+expect_count: 1

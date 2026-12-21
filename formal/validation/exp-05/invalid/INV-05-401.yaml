@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-05.
+id: INV-05-401
+expect: E-05
+document: lot
+description: 'Q-01 du plan est direct : le lot doit dire son observabilité.'
+patch:
+- op: delete
+  path: observation_contract[quantity=Q-01].observability_in_lot
+expect_messages:
+- 'Q-01 : une grandeur du plan « direct » dit son observabilité dans le lot (observability_in_lot)'
+expect_count: 1
+expect_only: true

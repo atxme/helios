@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-05-151
+expect: E-11
+document: markdown
+description: Le bloc JSON du .md diffère du fichier machine.
+replace:
+- old: '"trial": 1'
+  new: '"trial": 7'
+expect_messages:
+- les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine
+expect_count: 1
+expect_only: true

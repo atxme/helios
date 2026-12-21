@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-199
+expect: E-24
+document: lot
+description: Un mode cite un point du chemin du code inconnu.
+patch:
+- op: set
+  path: psk_change_modes[0].code_path
+  value:
+  - CP-99
+expect_messages:
+- 'MD-01 : point du chemin du code ''CP-99'' inconnu'
+expect_count: 1

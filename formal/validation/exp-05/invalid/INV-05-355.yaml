@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-05-355
+expect: E-28
+document: lot
+description: Un test de garde de la contre-épreuve n'existe pas comme fn.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].guard_tests[3].name
+  value: a_test_that_does_not_exist
+expect_messages:
+- 'CE-01 : le test ''a_test_that_does_not_exist'' n''existe pas comme fn dans ''crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs'''
+expect_count: 1
+expect_only: true

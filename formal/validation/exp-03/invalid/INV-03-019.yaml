@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-03-019
+expect: E-02
+document: lot
+description: Une hypothèse de mesure inconnue d'EXP-PLAN est invoquée.
+patch:
+- op: append
+  path: measurement_hypotheses
+  value: MH-99
+expect_messages:
+- hypothèse de mesure MH-99 inconnue d'EXP-PLAN
+expect_count: 1

@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-25.
+id: INV-05-309
+expect: E-25
+document: lot
+description: Plus aucune inférence ne parle de la restauration que D-16 efface.
+patch:
+- op: set
+  path: peer_state_inferences[id=IN-03].forbids
+  value: conclure sur le transport
+- op: set
+  path: peer_state_inferences[id=IN-02].forbids
+  value: dire qu'une écriture de restauration a eu lieu ; la génération n'est pas lue
+expect_messages:
+- 'aucune inférence n''interdit : la restauration invisible que D-16 efface'
+expect_count: 1
+expect_only: true

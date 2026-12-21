@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-387
+expect: E-24
+document: lot
+description: 'En W2 la restauration vient de prepare : la ligne de rollback de la garde ne peut pas la précéder.'
+patch:
+- op: set
+  path: scenarios[id=SC-03].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+expect_messages:
+- 'SC-03 : RestoreCallIssued doit précéder RollbackTriggered'
+expect_count: 1
+expect_only: true

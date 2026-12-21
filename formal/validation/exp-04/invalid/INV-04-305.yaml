@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-305
+expect: E-20
+document: lot
+description: Un genre local partagé diffère entre les lots.
+patch:
+- op: set
+  path: protocol.population.counter_test_each
+  value: 3
+expect_messages:
+- les populations diffèrent entre EXP-03 et EXP-04
+expect_count: 1

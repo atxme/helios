@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-04-268
+expect: E-11
+document: markdown
+description: Le .md a deux blocs JSON dans l'exemple.
+replace:
+- old: '## 6. Ce qui reste ouvert'
+  new: '```json
+
+    {}
+
+    ```
+
+
+    ## 6. Ce qui reste ouvert'
+expect_messages:
+- la section 5.1 doit porter un seul bloc json, obtenu 2
+expect_count: 1

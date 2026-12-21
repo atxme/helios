@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-04-074
+expect: E-08
+document: lot
+description: Une ligne est hors du fichier.
+patch:
+- op: set
+  path: code_path[0].line
+  value: 999999
+expect_messages:
+- 'CP-01 : ligne 999999 hors du fichier'
+expect_count: 1

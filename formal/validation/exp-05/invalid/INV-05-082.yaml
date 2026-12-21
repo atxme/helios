@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-05-082
+expect: E-07
+document: lot
+description: Une chaîne d'ordre n'a qu'un élément.
+patch:
+- op: set
+  path: orderings[0].chain
+  value:
+  - Q-01
+expect_messages:
+- 'OR-01 : chaîne invalide ou grandeur hors du lot'
+expect_count: 1
+expect_only: true

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-03-254
+expect: E-11
+document: lot
+description: L'exemple de trace est vide.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows
+  value: []
+expect_messages:
+- l'exemple de trace est vide
+expect_count: 1

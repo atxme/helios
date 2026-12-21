@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-148
+expect: E-15
+document: markdown
+description: Le .md ne mentionne plus une grandeur locale.
+replace:
+- old: LQ-03-02
+  new: LQ-XX
+expect_messages:
+- LQ-03-02 n'est pas mentionné dans le .md
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-04-213
+expect: E-28
+document: lot
+description: Une hypothèse de domaine n'est pas nommée hypothèse.
+patch:
+- op: set
+  path: time_domains[0].candidates[0].statement
+  value: le noyau stocke un instant réel
+expect_messages:
+- 'CK-DRV-LINUX : hypothèse sans identifiant ou sans le mot « hypothèse »'
+expect_count: 1

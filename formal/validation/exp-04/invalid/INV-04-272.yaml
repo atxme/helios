@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-12.
+id: INV-04-272
+expect: E-12
+document: markdown
+description: Une clé en base 64 figure dans le .md.
+replace:
+- old: '## 7. Limites'
+  new: '## 7. Limites BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB='
+expect_messages:
+- 'le .md contient une valeur ressemblant à une clé en base 64 : BBBBBBBBBB…'
+expect_count: 1

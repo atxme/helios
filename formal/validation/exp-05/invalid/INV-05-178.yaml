@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-05-178
+expect: E-14
+document: result
+description: Deux entrées du résultat ont le même chemin.
+patch:
+- op: set
+  path: inputs[1].path
+  value: formal/TASK-REGISTRY.yaml
+expect_messages:
+- 'inputs : chemin en double'
+- les entrées de l'en-tête du .md diffèrent de celles du résultat
+expect_count: 2

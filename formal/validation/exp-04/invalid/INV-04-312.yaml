@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-312
+expect: E-27
+document: lot
+description: L'outil d'injection n'a pas de description Windows.
+patch:
+- op: set
+  path: clock_injection.tool.windows
+  value: ''
+expect_messages:
+- l'outil doit décrire Linux et Windows et dire qu'aucune source n'est lue (« à vérifier »)
+expect_count: 1

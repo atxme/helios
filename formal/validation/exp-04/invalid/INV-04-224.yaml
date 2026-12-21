@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-04-224
+expect: E-30
+document: lot
+description: Un scénario n'a aucune étape.
+patch:
+- op: set
+  path: scenarios[0].steps
+  value: []
+expect_messages:
+- 'SC-01 : aucune étape'
+expect_count: 1

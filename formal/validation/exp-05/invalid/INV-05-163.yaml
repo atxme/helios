@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-05-163
+expect: E-14
+document: result
+description: Le résultat déclare une exécution sur cible réelle.
+patch:
+- op: set
+  path: components[0].target_trace.executed_on_real_target
+  value: true
+expect_messages:
+- une composante déclare une exécution sur cible réelle
+expect_count: 1
+expect_only: true

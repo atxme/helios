@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-25.
+id: INV-05-311
+expect: E-25
+document: lot
+description: Le vocabulaire de generation_basis n'est pas celui du lot.
+patch:
+- op: set
+  path: generation_basis
+  value:
+  - journal
+  - derivee
+expect_messages:
+- generation_basis doit lister ['aucune', 'derivee', 'journal', 'non_observee']
+expect_count: 1
+expect_only: true

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-303
+expect: E-24
+document: lot
+description: Un mode n'a aucun point du chemin du code.
+patch:
+- op: set
+  path: psk_change_modes[0].code_path
+  value: []
+expect_messages:
+- 'MD-01 : aucun point du chemin du code'
+expect_count: 1

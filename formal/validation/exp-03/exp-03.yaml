@@ -1,0 +1,551 @@
+# EXP-03 / B47 : protocole de mesure de l'effet d'un changement de PSK sur la session de transport (Linux et WireGuard-NT).
+# Fichier machine. Contrôle : python3 -I formal/validation/exp-03/check_exp_0304.py (le même validateur que EXP-04).
+# Étiquette « protocole », verdict « ouverte » : aucune cible réelle (APPROVAL.md). Aucune mesure n'a été exécutée ;
+# aucune valeur de ce fichier n'est un résultat de mesure, et l'exemple de trace est SYNTHÉTIQUE.
+schema_version: 1
+lot: EXP-03
+task: EXP-03
+batch: B47
+label: protocole
+verdict: ouverte
+target_real: false
+depends_on: [EXP-01, EXP-02]
+baseline:
+  repo_sha: 8b55c431acbc8e702c95da3c6c570b643f4efd6b
+  note: >-
+    Tête de formal-v5/B47 à l'ouverture de la tâche 2 (8b55c431, Helios 6.7.16, Orion 7.7.12), après le réexamen
+    d'EXP-01 et d'EXP-02 par la tâche 1 de B47. Le code sous crates/ est identique à celui de 66eac551 (git diff vide) :
+    corrections de B61 comprises (D-56, D-08, D-12, D-16, D-17). Les cartes du code d'AUD-08 (fced071d) ne sont pas
+    reprises : chaque point du chemin du code est relu ici au fichier et à la ligne. EXP-PLAN, EXP-01 et EXP-02 sont lus,
+    jamais modifiés.
+
+# ---------------------------------------------------------------------------------------------------------------
+# Rattachement à EXP-PLAN et au référentiel (égal à la ligne du lot dans exp-plan.yaml)
+# ---------------------------------------------------------------------------------------------------------------
+obligations: [ETAT-03, VIE-09]
+contracts: [IFC-04, IFC-11]
+variants: [IFC-04-permissive, IFC-04-strict, IFC-04-implementation]
+clauses: [IFC-04.c9, IFC-04.c14, IFC-11.c1, IFC-11.c6]
+hypotheses: [HYP-08, HYP-09, HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+platforms: [PLT-LINUX, PLT-WGNT]
+plan_quantities: [Q-02, Q-07, Q-12, Q-14]
+borrowed_quantities:
+- {id: Q-01, gap: G-02}
+- {id: Q-03, gap: G-02}
+- {id: Q-05, gap: G-02}
+- {id: Q-06, gap: G-02}
+events: [OrionPeerSessionReset, OrionRollbackTriggered, OrionPreviousPskReinscribed, InstallCallIssued, InstallAcknowledged, InstallEffectApplied, HandshakeStarted, HandshakeCompleted, HandshakePublished, OrionProfileInstalled]
+required_families: [pose, handshake, publication, restauration]
+measurement_hypotheses: [MH-01, MH-02, MH-03, MH-04, MH-06, MH-07, MH-08]
+
+# ---------------------------------------------------------------------------------------------------------------
+# Ce qu'EXP-PLAN ne définit pas et que ce lot définit localement (manques d'EXP-PLAN, signalés au coordinateur)
+# ---------------------------------------------------------------------------------------------------------------
+gaps_in_exp_plan:
+- {id: G-01, text: "La ligne EXP-03 d'EXP-PLAN cite les événements OrionPeerSessionReset, OrionRollbackTriggered et OrionPreviousPskReinscribed sans qu'aucune grandeur du plan ne les porte : le genre d'instant session_reset existe, aucune grandeur ne l'emploie, et les deux autres événements n'ont pas de genre. Pour la réinitialisation de la session, définie ici par les grandeurs locales LQ-03-01 et LQ-03-02 (une par plateforme) ; le déclenchement du rollback et la réinscription de l'ancien PSK (LQ-03-03 à LQ-03-06 et leurs genres locaux) le sont en G-05 : voir G-05."}
+- {id: G-02, text: "La ligne EXP-03 n'inscrit que Q-02, Q-07, Q-12 et Q-14. Pour situer la réinitialisation par rapport à la pose de la gateway et au handshake qui la suit, ce lot emprunte Q-01, Q-03 (pose gateway, EXP-01) et Q-05, Q-06 (capture du handshake, au point de la gateway pour les deux plateformes, EXP-02 G-03) : empruntées telles quelles, déclarées ici, la ligne du plan n'est pas modifiée."}
+- {id: G-03, text: "Ni EXP-PLAN ni events.yaml ne portent la continuité applicative : INS-07 y a quantities vide et le référentiel n'a aucun événement d'interruption du trafic. L'interruption est lue en série annexe (side_series SS-01), jointe aux instants de la trace par le pont d'horloge MH-01 ; elle n'est ni une grandeur ni un champ de la trace brute, et la durée d'interruption se calcule à l'analyse."}
+- {id: G-04, text: "EXP-PLAN n'a aucun instrument d'écriture d'essai : les contre-épreuves CE-01 à CE-03 posent un PSK en place, retirent et réinscrivent un pair par un outil d'essai (wg set de wireguard-tools, non lu, ou petit programme bâti sur defguard 0.12.6 et wireguard-nt 0.5.0, à écrire). Ce sont des mutations de configuration, jamais des instruments de lecture ; l'équivalence entre le message netlink de wg set et celui de configure_peer (drapeaux) n'est pas établie : à vérifier."}
+- {id: G-05, text: "EXP-PLAN ne connaît pas la famille d'instants « restauration » (déclenchement du rollback d'Orion, réinscription de l'ancien PSK) ; définie ici, et seulement ici (voir G-01 pour les autres événements), par les genres locaux orion_rollback et orion_restored et par les grandeurs LQ-03-03, LQ-03-04, LQ-03-05 et LQ-03-06."}
+- {id: G-06, text: "La lecture d'INS-02 et d'INS-09 restitue aussi les octets reçus et émis du pair (read_interface_data, defguard 0.12.6) ; EXP-PLAN ne les consigne pas. Ils sont portés par la colonne counters_raw de la trace (même lecture que la valeur du handshake : MH-04), sans grandeur propre."}
+- {id: G-07, text: "Q-10 et Q-13 d'EXP-PLAN (valeur de référence d'Orion avant la pose) et la ligne « Côté Orion » du tableau des écarts sont périmées depuis B61 (D-56, voir G-05 d'EXP-01 et G-07 d'EXP-02). Ce lot ne s'y appuie pas : il lit la série INS-02 ou INS-09 après la réinitialisation, jamais une référence d'avant la pose."}
+- {id: G-08, text: "EXP-PLAN place Q-14 sur WireGuard-NT seulement et n'a pas d'homologue Linux pour l'effet de la réinscription d'Orion : Q-02 (empreinte du PSK lue dans le noyau, INS-03) tient ce rôle sur l'interface d'Orion Linux. Appariement déclaré dans platform_symmetry."}
+- {id: G-09, text: "L'atomicité de la réinscription d'Orion Linux en cas d'échec de la seconde écriture (IFC-11.c6, contrat §12.3 : garde de rollback côté Orion) n'est portée par aucun lot de B47 : non couvert par B47 : EXP-03 n'injecte pas l'échec de la seconde écriture, EXP-05 est borné à la gateway. Reste ouvert, à reprendre par la reprise d'EXP-PLAN ou par un lot ultérieur."}
+
+local_instant_kinds:
+  orion_rollback: {family: restauration, events: [OrionRollbackTriggered]}
+  orion_restored: {family: restauration, events: [OrionPreviousPskReinscribed]}
+
+local_quantities:
+- {id: LQ-03-01, name: instant du retrait puis de la réinscription du pair par Orion Linux (rekey_peer), event: OrionPeerSessionReset, kind: session_reset, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "aucun message ne marque le début de rekey_peer ; borne haute = journal « pair réinscrit — session WireGuard réinitialisée sur la nouvelle clé post-quantique » (wireguard.rs, fin de rekey_peer) ; deux écritures successives sous Linux (remove_peer puis configure_peer), l'instant de chacune n'est pas lu"}
+- {id: LQ-03-02, name: instant du remplacement du pair par Orion sous WireGuard-NT (set_config avec REPLACE_PEERS), event: OrionPeerSessionReset, kind: session_reset, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "une seule écriture (replace_peer_on_adapter) ; même journal de fin que sous Linux ; effet sur la session non lu (pilote, TP-05)"}
+- {id: LQ-03-03, name: instant du déclenchement du rollback d'Orion Linux, event: OrionRollbackTriggered, kind: orion_rollback, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "la garde RestorePrevious s'exécute à la sortie de la tâche de renouvellement, sans message au déclenchement ; borne basse = journal d'échec « no WireGuard handshake with the renewed PSK within N s » ; borne haute = journal « l'ancienne clé post-quantique est remise en place »"}
+- {id: LQ-03-04, name: instant du déclenchement du rollback d'Orion sous WireGuard-NT, event: OrionRollbackTriggered, kind: orion_rollback, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "même garde et mêmes journaux que sous Linux ; la restauration passe par replace_peer_on_adapter"}
+- {id: LQ-03-05, name: instant de la réinscription de l'ancien PSK par Orion Linux, event: OrionPreviousPskReinscribed, kind: orion_restored, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "borne haute = journal « renouvellement non abouti : l'ancienne clé post-quantique est remise en place » émis au retour de rekey_peer(previous) ; l'effet réel est encadré par la première lecture de l'empreinte de l'ancien PSK (Q-02)"}
+- {id: LQ-03-06, name: instant de la réinscription de l'ancien PSK par Orion sous WireGuard-NT, event: OrionPreviousPskReinscribed, kind: orion_restored, clock: CK-OR-WALL, unit: horodatage de journal d'Orion, instrument: INS-05, platform: PLT-WGNT, observability: bracket, exp_plan_gap: true, note: "même journal ; l'effet réel est encadré par Q-14 (première lecture montrant l'ancien PSK ou la session réinitialisée)"}
+
+delegations: []
+local_bridges: []
+local_intervals:
+- {id: LINT-03-01, name: fenêtre de désaccord des PSK entre la pose de la gateway et la réinitialisation d'Orion, from: Q-03, to: LQ-03-01, clock_bridge: MH-01, exp_plan_gap: true, note: "§12.3 du contrat : la gateway pose à l'étape 6, Orion à l'étape 7 ; Q-03 sur CK-GW-WALL et LQ-03-01 sur CK-OR-WALL : deux hôtes si la gateway est distante, écart d'horloge mesuré avant et après (MH-01). Le contrat parle de quelques dizaines de millisecondes : à mesurer, non lu"}
+- {id: LINT-03-02, name: délai entre la réinitialisation d'Orion Linux et le message de réponse du handshake, from: LQ-03-01, to: Q-06, clock_bridge: MH-01, exp_plan_gap: true, note: "pose puis handshake : deux familles ; LQ-03-01 sur CK-OR-WALL, Q-06 sur CK-CAP (capture au point de la gateway) ; seuil de 5 s du contrat §12.3 pour le handshake observé après la réinitialisation"}
+- {id: LINT-03-03, name: délai entre le remplacement du pair par Orion Windows et le message de réponse du handshake, from: LQ-03-02, to: Q-06, clock_bridge: MH-01, exp_plan_gap: true, note: "même intervalle que LINT-03-02 sous WireGuard-NT ; la capture reste au point de la gateway Linux (EXP-02 G-03) : deux hôtes, écart d'horloge mesuré"}
+
+conversions:
+- {id: CV-01, from: "secondes (i64) et nanosecondes (i64) du message netlink", to: "nanosecondes depuis 1970-01-01 UTC", factor_ns_per_unit: 1000000000, offset_100ns: 0, zero_means: "pair sans handshake : l'époque Unix, filtrée par la gateway (kernel.rs l. 275) et par Orion (wireguard.rs l. 1268)", note: "peer.rs l. 136 de defguard 0.12.6 : secondes converties en u64 sans contrôle de signe, nanosecondes additionnées avec saturation (lu, non mesuré)"}
+- {id: CV-02, from: "intervalles de 100 ns depuis 1601-01-01 UTC (champ LastHandshake de WIREGUARD_PEER)", to: "nanosecondes depuis 1970-01-01 UTC", factor_ns_per_unit: 100, offset_100ns: 116444736000000000, zero_means: "aucun handshake (valeur 0, adapter.rs l. 585 de wireguard-nt 0.5.0)", note: "soustraction saturante de 116444736000000000 puis facteur 100 (adapter.rs l. 585 à 593) ; le validateur recalcule la constante (11644473600 s en intervalles de 100 ns)"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Modes de changement de PSK étudiés : sur place, retrait puis réinscription, remplacement des pairs
+# ---------------------------------------------------------------------------------------------------------------
+psk_change_modes:
+- id: MD-01
+  kind: in_place
+  platforms: [PLT-LINUX]
+  actor: gateway
+  code_path: [CP-01, CP-02, CP-05, CP-06, CP-25]
+  third_party: [TPR-01, TPR-02]
+  claim: "la gateway écrit le PSK du seul pair par configure_peer (SetDevice sans ReplacePeers) ; le commentaire du code (CP-04) et le contrat (§12.3 : « changer la configuration d'un pair ne réinitialise pas sa session ») disent que la session de transport en cours survit et que le nouveau PSK ne sert qu'au prochain handshake"
+  claim_status: "à vérifier : effet de SetDevice sur la session, module noyau non lu (TP-04)"
+- id: MD-02
+  kind: remove_readd
+  platforms: [PLT-LINUX]
+  actor: orion
+  code_path: [CP-11, CP-12, CP-15, CP-22]
+  third_party: [TPR-03, TPR-01]
+  claim: "rekey_peer retire le pair (delete_peer) puis le réinscrit avec le nouveau PSK : le pair est neuf, sa session est abandonnée, le keep-alive provoque un handshake ; le contrat (§12.3) parle de destruction des clés de transport en cours et d'une micro-coupure inférieure à une seconde"
+  claim_status: "à vérifier : suppression des clés de session par le retrait du pair, module noyau non lu (TP-04) ; deux écritures, donc une fenêtre pendant laquelle le pair est absent"
+- id: MD-03
+  kind: replace_peers
+  platforms: [PLT-WGNT]
+  actor: orion
+  code_path: [CP-11, CP-13, CP-14, CP-15]
+  third_party: [TPR-06, TPR-07, TPR-08]
+  claim: "sous WireGuard-NT, configure_peer et remove_peer de defguard sont vides : rekey_peer passe par replace_peer_on_adapter, un seul set_config qui remplace toujours les pairs (REPLACE_PEERS) ; la session du pair remplacé est abandonnée selon le commentaire d'Orion"
+  claim_status: "à vérifier : effet de REPLACE_PEERS sur la session, pilote WireGuardNT non lu (TP-05) ; le crate wireguard-nt 0.5.0 n'offre aucune écriture sans REPLACE_PEERS : il n'y a pas de mode sur place sous Windows par ce crate"
+- id: MD-04
+  kind: replace_peers
+  platforms: [PLT-LINUX, PLT-WGNT]
+  actor: orion
+  code_path: [CP-21, CP-24]
+  third_party: [TPR-04, TPR-05]
+  claim: "up (pose d'une première négociation, d'une reprise, ou d'une négociation static_psk) remplace les pairs de l'interface (ReplacePeers puis set_peer sous Linux, set_config sous Windows) : le pair est neuf même quand la valeur du PSK ne change pas (static_psk)"
+  claim_status: "à vérifier : prémisse « un pair recréé n'a aucun handshake » du noyau et du pilote, éprouvée sur le chemin de up par CE-04 d'EXP-01 et d'EXP-02, reprise ici sur le chemin du renouvellement par CE-04"
+- id: MD-05
+  kind: remove_readd
+  platforms: [PLT-LINUX]
+  actor: gateway
+  code_path: [CP-07, CP-25]
+  third_party: [TPR-01, TPR-03]
+  claim: "la publication d'une configuration sans le pair le retire du plan de données (sync_peers : remove_peer), la suivante le réadmet (configure_peer) : le pair est neuf côté gateway ; le PSK de l'ancienne admission ne doit pas rester posé (D-17, D-57 ouverte : course entre une préparation en cours et la publication, non exercée par ce lot)"
+  claim_status: "à vérifier : suppression de la session par le retrait, module noyau non lu (TP-04) ; D-57 est a_classer : le protocole joue le retrait puis la réadmission en séquence, jamais la course"
+
+# Ce qu'une observation permet de dire des clés de transport, qu'on ne lit pas directement
+inferences:
+- id: IN-01
+  observation: "valeur publiée inchangée, octets du pair continus et trafic continu après une écriture sur place"
+  allows: "compatible avec une session de transport qui a survécu à l'écriture du PSK"
+  forbids: "établir que les clés de transport sont les mêmes (aucune clé n'est lue) ni que le nouveau PSK n'a pas été utilisé : un handshake à l'ancien PSK en vol ou un handshake non vu par l'instrument reste possible"
+- id: IN-02
+  observation: "valeur publiée absente ou remise à zéro et octets du pair remis à zéro après la réinscription d'Orion"
+  allows: "compatible avec un pair recréé, donc sans session héritée ; seul état que le noyau expose du pair (EXP-01 §3, lecture par GET_DEVICE)"
+  forbids: "établir que les clés de transport ont été détruites (la structure du pair est recréée, aucune clé n'est lue) ; attribuer la réinitialisation au changement de PSK plutôt qu'au retrait et à la réinscription eux-mêmes (CE-02 le sépare)"
+- id: IN-03
+  observation: "trafic applicatif interrompu moins d'une seconde puis repris après la réinscription"
+  allows: "compatible avec un handshake de remplacement réussi après la réinitialisation"
+  forbids: "dire avec quel PSK ce handshake a été fait (HYP-09, IFC-04.c14 : la capture ne voit pas le contenu chiffré ; MH-07) ni que les anciennes clés de transport n'ont plus servi après LQ-03-01"
+- id: IN-04
+  observation: "valeur publiée supérieure à la précédente après la réinitialisation, message 1 capturé après LQ-03-01"
+  allows: "un handshake postérieur à la réinscription a été publié"
+  forbids: "attribuer ce handshake au PSK candidat : un handshake de routine ou en vol ressemble à celui d'épreuve (MH-07) ; seule la contre-épreuve CE-04 (aucun handshake possible) met à l'épreuve la prémisse du pilote ou du noyau"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Série annexe : continuité applicative (INS-07), jointe à la trace par l'horloge murale
+# ---------------------------------------------------------------------------------------------------------------
+side_series:
+- id: SS-01
+  name: continuité applicative autour de la réinitialisation
+  instrument: INS-07
+  platforms: [PLT-LINUX, PLT-WGNT]
+  content: "ping horodaté à 10 ms depuis la gateway vers l'adresse du client (TESTING.md, renouvellement du PSK à chaud, étape 2) et une seule connexion iperf3 (étape 3) ; un fichier par essai, archivé hors dépôt avec son SHA-256"
+  join: LQ-03-01
+  join_bridge: MH-01
+  derived: "plus long trou de réponses du ping autour de LQ-03-01 ou LQ-03-02, calculé à l'analyse ; état de la connexion iperf3 (rompue ou non)"
+  forbids: "tirer de la durée du trou la durée de la coupure de la session de transport : le ping dépend aussi du chemin, de la file et du keep-alive ; INS-07 ajoute du trafic et donc des rekeys (EXP-PLAN, MH-07)"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Symétrie Linux et Windows à l'intérieur du lot
+# ---------------------------------------------------------------------------------------------------------------
+platform_symmetry:
+  pairs:
+  - {linux: Q-02, wgnt: Q-14}
+  - {linux: Q-07, wgnt: Q-12}
+  - {linux: LQ-03-01, wgnt: LQ-03-02}
+  - {linux: LQ-03-03, wgnt: LQ-03-04}
+  - {linux: LQ-03-05, wgnt: LQ-03-06}
+  single_platform:
+  - {id: Q-01, platform: PLT-LINUX, reason: "pose de la gateway : la gateway est Linux dans tous les essais, y compris ceux d'Orion Windows (EXP-PLAN, PLT-WGNT : aucun rôle gateway)"}
+  - {id: Q-03, platform: PLT-LINUX, reason: "acquittement de la pose de la gateway Linux"}
+  - {id: Q-05, platform: PLT-LINUX, reason: "capture au point de la gateway Linux pour les deux plateformes d'Orion (EXP-02 G-03) ; un point de capture côté Windows reste à choisir"}
+  - {id: Q-06, platform: PLT-LINUX, reason: "capture au point de la gateway Linux pour les deux plateformes d'Orion (EXP-02 G-03)"}
+  - {id: MD-01, platform: PLT-LINUX, reason: "écriture sur place : defguard 0.12.6 et wireguard-nt 0.5.0 n'offrent, sous Windows, aucune écriture de pair sans REPLACE_PEERS ; la gateway n'existe que sous Linux"}
+  - {id: MD-05, platform: PLT-LINUX, reason: "retrait puis réadmission par publication de configuration : gateway Linux seulement"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Contrat d'observation : par grandeur, instrument, résolution, ce que la mesure permet et ne permet pas
+# ---------------------------------------------------------------------------------------------------------------
+observation_contract:
+- quantity: Q-01
+  instrument: INS-04
+  resolution: horodatage du journal de heliosd ; format et résolution à relever (non lus)
+  allows: "borne basse de l'écriture sur place du PSK (début de configure_peer, reconstitué : data_plane.rs l. 364)"
+  forbids: "dire que le noyau a appliqué le PSK ; l'appel n'a pas de message dédié (EXP-PLAN, note de Q-01)"
+- quantity: Q-03
+  instrument: INS-04
+  resolution: horodatage du journal ; message « peer PSK slot installed » (data_plane.rs l. 378)
+  allows: "ordre : le retour de configure_peer précède la lecture de référence et la réponse à Orion ; borne basse de la fenêtre de désaccord (LINT-03-01)"
+  forbids: "conclure que le noyau applique déjà le PSK ou que la session de transport est restée intacte"
+- quantity: Q-02
+  instrument: INS-03
+  resolution: période de la boucle de lecture de l'empreinte ; l'empreinte est tronquée à 12 caractères, jamais le PSK
+  allows: "borne haute de l'effet d'une écriture : première lecture montrant l'empreinte du nouveau PSK dans le noyau, sur l'interface de la gateway ou sur celle d'Orion Linux"
+  forbids: "dater l'effet ; dire que la session de transport a changé ; la lecture d'un secret de test exige un privilège (données d'essai seulement)"
+- quantity: Q-14
+  instrument: INS-09
+  resolution: "période de la boucle de lecture ; le PSK lu par get_config est toujours renseigné (une clé nulle vaut absence) : seule l'empreinte sort"
+  allows: "borne haute de l'effet de la réinscription sous WireGuard-NT : première lecture montrant l'empreinte du nouveau PSK ou une session réinitialisée (set_config remplace les pairs)"
+  forbids: "dater l'effet ; dire que le pilote a abandonné la session (TP-05 non lu)"
+- quantity: Q-05
+  instrument: INS-06
+  resolution: horodatage du point de capture ; non lu
+  allows: "dater l'initiation (message type 1) vue au point de capture de la gateway, donc situer un handshake par rapport à LQ-03-01 ou LQ-03-02"
+  forbids: "dire quel PSK l'a produit ; la capture ne voit pas le contenu chiffré ; un handshake de routine ressemble à un handshake de remplacement (MH-07)"
+- quantity: Q-06
+  instrument: INS-06
+  resolution: horodatage du point de capture ; non lu
+  allows: "dater la réponse (message type 2), borne de l'achèvement du handshake ; extrémité de LINT-03-02 et de LINT-03-03 (seuil de 5 s du contrat)"
+  forbids: "dater l'achèvement côté répondeur : la gateway l'enregistre à l'arrivée du premier paquet de données (commentaire de protocol.rs l. 583 à 585)"
+- quantity: Q-07
+  instrument: INS-02
+  resolution: la nanoseconde dans le message ; période d'échantillonnage à fixer plus fine que l'objet (MH-03) ; chaque lecture consigne aussi les octets du pair (counters_raw, MH-04)
+  allows: "série brute sur l'interface de la gateway ou d'Orion Linux, sans filtre (IR-01) : valeur avant l'écriture ou la réinscription, absente ou remise à zéro après, première valeur nouvelle ; octets continus ou remis à zéro (IN-01, IN-02)"
+  forbids: "dire quand le handshake a eu lieu : domaine temporel inconnu (CK-DRV-LINUX, EXP-04) ; établir que les clés de transport ont changé (IN-02)"
+- quantity: Q-12
+  instrument: INS-09
+  resolution: 100 ns dans le champ ; résolution effective du pilote non lue ; chaque lecture consigne aussi les octets du pair (counters_raw)
+  allows: "série brute sur l'interface d'Orion Windows, sans filtre : valeur avant le remplacement du pair, absente (0) ou nouvelle après, avec la conversion CV-02 reportée dans la trace"
+  forbids: "dire quand le handshake a eu lieu : domaine temporel du pilote non lu (CK-DRV-NT) ; établir que le pilote a détruit les clés de transport (IN-02)"
+- quantity: LQ-03-01
+  instrument: INS-05
+  resolution: horodatage du journal d'Orion (format à relever) ; borne haute seulement
+  allows: "borne haute de la réinscription d'Orion Linux ; ordre avec Q-03 (au pont d'horloge près) et avec Q-02"
+  forbids: "dater le retrait ni la réinscription séparément : aucun message ne les marque ; dater la destruction de la session"
+- quantity: LQ-03-02
+  instrument: INS-05
+  resolution: horodatage du journal d'Orion Windows (format à relever) ; borne haute seulement
+  allows: "borne haute du remplacement du pair d'Orion Windows ; ordre avec Q-03 (au pont d'horloge près)"
+  forbids: "dater l'effet de set_config : le pilote n'est pas lu (TP-05)"
+- quantity: LQ-03-03
+  instrument: INS-05
+  resolution: horodatage du journal d'Orion ; borne seulement
+  allows: "ordre : le rollback d'Orion suit l'échec de la preuve et précède la réinscription de l'ancien PSK"
+  forbids: "dater le déclenchement de la garde : la garde est un Drop sans message ; dire que la gateway a restauré son slot au même moment"
+- quantity: LQ-03-04
+  instrument: INS-05
+  resolution: horodatage du journal d'Orion Windows ; borne seulement
+  allows: "même ordre que LQ-03-03 sous WireGuard-NT"
+  forbids: "mêmes limites que LQ-03-03 ; effet de la restauration non lu (TP-05)"
+- quantity: LQ-03-05
+  instrument: INS-05
+  resolution: horodatage du journal d'Orion ; borne haute seulement
+  allows: "borne haute de la réinscription de l'ancien PSK par Orion Linux ; ordre avec Q-02 (empreinte de l'ancien PSK relue)"
+  forbids: "dater l'effet ; dire que le tunnel s'est rétabli : seul un handshake suivant le dit (Q-05, Q-06)"
+- quantity: LQ-03-06
+  instrument: INS-05
+  resolution: horodatage du journal d'Orion Windows ; borne haute seulement
+  allows: "borne haute de la réinscription de l'ancien PSK par Orion Windows ; ordre avec Q-14"
+  forbids: "dater l'effet ; dire que le tunnel s'est rétabli"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Ordres que la trace peut ou ne peut pas établir
+# ---------------------------------------------------------------------------------------------------------------
+orderings:
+- id: OR-01
+  kind: exact
+  chain: [Q-01, Q-03]
+  concludes: "l'appel d'écriture sur place précède son acquittement (même hôte, même horloge CK-GW-WALL)"
+  cannot_conclude: "que le noyau applique le PSK entre les deux, ni que la session est intacte (IN-01)"
+- id: OR-02
+  kind: bracket
+  chain: [Q-03, LQ-03-01]
+  concludes: "côté Linux, la gateway a acquitté sa pose avant la réinscription d'Orion, ou ne l'a pas fait (fenêtre de désaccord, à lire)"
+  cannot_conclude: "l'ordre entre hôtes sans le pont d'horloge MH-01 ; que les deux PSK ont réellement été en désaccord pendant l'intervalle"
+  interval: LINT-03-01
+- id: OR-03
+  kind: bracket
+  chain: [LQ-03-01, Q-02, Q-05, Q-06]
+  concludes: "côté Linux : réinscription d'Orion, première lecture de l'empreinte du nouveau PSK, initiation puis réponse du handshake vues à la capture de la gateway"
+  cannot_conclude: "que le handshake est celui du nouveau PSK (MH-07) ; la distance entre l'effet réel de la réinscription et le premier message 1"
+  interval: LINT-03-02
+- id: OR-04
+  kind: bracket
+  chain: [Q-03, LQ-03-01, Q-05, Q-06, Q-07]
+  concludes: "chaîne attendue côté Linux : pose gateway acquittée, réinscription d'Orion, handshake vu à la capture, valeur publiée après la réinitialisation"
+  cannot_conclude: "que la valeur publiée vient d'un handshake avec le nouveau PSK ; l'ordre entre hôtes sans MH-01 ; le domaine temporel de la valeur (CK-DRV-LINUX)"
+  interval: LINT-03-02
+- id: OR-05
+  kind: bracket
+  chain: [LQ-03-02, Q-14, Q-05, Q-06, Q-12]
+  concludes: "côté Windows : remplacement du pair, première lecture du nouveau PSK ou de la session réinitialisée, handshake vu à la capture de la gateway, valeur publiée par le pilote"
+  cannot_conclude: "que le pilote a abandonné la session ; le domaine temporel du pilote (CK-DRV-NT) ; l'ordre entre le poste Windows et la gateway sans MH-01"
+  interval: LINT-03-03
+- id: OR-06
+  kind: exact
+  chain: [LQ-03-03, LQ-03-05]
+  concludes: "côté Linux, le rollback d'Orion précède la réinscription de l'ancien PSK (même processus, même horloge CK-OR-WALL)"
+  cannot_conclude: "que la gateway a restauré son slot ; l'ordre avec le journal de la gateway"
+- id: OR-07
+  kind: exact
+  chain: [LQ-03-04, LQ-03-06]
+  concludes: "côté Windows, le rollback d'Orion précède la réinscription de l'ancien PSK (même processus, même horloge CK-OR-WALL)"
+  cannot_conclude: "l'effet de la restauration dans le pilote (TP-05 non lu)"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Chemin dans le code (relu au SHA de la baseline) et sources tierces
+# ---------------------------------------------------------------------------------------------------------------
+code_path:
+- {id: CP-01, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 283, symbol: "pub(super) async fn install_peer_psk", role: "écriture du PSK d'un pair sur place : met à jour la configuration en mémoire, puis écrit ce seul pair ; sert la pose du candidat, la restauration du slot précédent et l'effacement (psk absent)"}
+- {id: CP-02, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 364, symbol: "wg.configure_peer(peer)", role: "l'appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet le PSK précédent en mémoire"}
+- {id: CP-03, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 378, symbol: "peer PSK slot {action}", role: "journal info de l'acquittement (Q-03), émis après le retour de configure_peer"}
+- {id: CP-04, side: gateway, file: crates/heliosd/src/orchestrator/observation.rs, line: 40, symbol: "On the absence of disruption", role: "le commentaire que EXP-PLAN dit à mesurer : « Changing a live peer's PSK does not break the current session: the session keys are already derived, the new PSK will only be used on the next handshake (≤ 2 min) ». C'est la documentation d'install_peer_psk, placée dans observation.rs au-dessus de observe_peer_handshake avec deux autres blocs : écart de forme, hors périmètre, signalé au coordinateur"}
+- {id: CP-05, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 252, symbol: "async fn configure_peer", role: "KernelBackend::configure_peer : valide la clé avant le verrou, puis defguard configure_peer, donc set_peer (SetDevice sans ReplacePeers)"}
+- {id: CP-06, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 131, symbol: "peer.preshared_key = Some(psk)", role: "l'attribut PSK est toujours écrit ; une clé nulle (NO_PRESHARED_KEY, l. 30 et 129) efface le PSK ; sans cela le noyau gardait l'ancien PSK (commentaire l. 114 à 119, effet du noyau non lu)"}
+- {id: CP-07, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 227, symbol: "async fn sync_peers", role: "publication de configuration : remove_peer des pairs hors de l'ensemble (l. 239) puis configure_peer de chaque pair : retrait puis réadmission côté gateway (MD-05)"}
+- {id: CP-08, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 166, symbol: "The gateway never re-registers a peer for a new PSK", role: "affirmation du code : les compteurs du pair courent d'un PSK à l'autre côté gateway ; octets reçus et émis lus au commit (D-15)"}
+- {id: CP-09, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 279, symbol: "pub(super) fn charge_transfer", role: "un compteur inférieur à la base vaut « pair recréé » : la gateway repart de la valeur courante ; hypothèse du code sur le noyau (non lue)"}
+- {id: CP-10, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 974, symbol: "let handshake_at_pose", role: "lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors a été fait avec le candidat (prémisse sur le noyau)"}
+- {id: CP-11, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1154, symbol: "async fn rekey_peer", role: "réinscription du pair avec le PSK renouvelé : jamais de démontage de l'adaptateur ; le commentaire dit que mettre le PSK à jour sur place garderait la session"}
+- {id: CP-12, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1180, symbol: "api.remove_peer(&peer.public_key)", role: "sous Linux : remove_peer (netlink delete_peer) puis configure_peer (l. 1182) : deux écritures, le pair est absent entre elles"}
+- {id: CP-13, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1177, symbol: "replace_peer_on_adapter(&self.ifname, &peer)?", role: "sous Windows : un seul set_config (replace_peer_on_adapter), car configure_peer et remove_peer de defguard sont vides"}
+- {id: CP-14, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 324, symbol: "fn replace_peer_on_adapter", role: "set_config sans clé privée ni port : le pilote garde les siens ; REPLACE_PEERS toujours posé par le crate (adapter.rs l. 231)"}
+- {id: CP-15, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1188, symbol: "*self.pose_reference() = Some(HandshakeReading::Never)", role: "rekey_peer enregistre « aucun handshake » (un pair neuf n'en a aucun) : référence prise une fois par l'appelant ; toute valeur non nulle lue ensuite vaut preuve, d'où la prémisse du noyau et du pilote (CE-04)"}
+- {id: CP-16, side: orion, file: crates/orion-core/src/backend/slot_renewal.rs, line: 213, symbol: "pub(super) async fn rekey_and_await_proof", role: "renouvellement : rekey_peer, prise de la référence, instant de pose, attente du handshake ; le commentaire dit que réinscrire le pair abandonne sa session, de sorte qu'aucun handshake de l'ancien PSK ne tient lieu de preuve"}
+- {id: CP-17, side: orion, file: crates/orion-core/src/backend/slot_renewal.rs, line: 111, symbol: "impl Drop for RestorePrevious", role: "garde de rollback d'Orion : survit à l'annulation de la tâche ; réinscrit l'ancien PSK par rekey_peer si le renouvellement n'a pas abouti avant la preuve"}
+- {id: CP-18, side: orion, file: crates/orion-core/src/backend/slot_renewal.rs, line: 136, symbol: "backend.rekey_peer(&previous, &sink)", role: "restauration de l'ancien PSK : une seconde réinscription du pair, donc une seconde réinitialisation de session"}
+- {id: CP-19, side: orion, file: crates/orion-core/src/backend/slot_renewal.rs, line: 191, symbol: "restore.disarm()", role: "la garde est désarmée dès la preuve observée, avant la confirmation : aucune restauration d'Orion après la preuve (contrat §12.3, « Confirmation en échec après la preuve »)"}
+- {id: CP-20, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 678, symbol: "pub(super) async fn wait_for_new_handshake", role: "attente, toutes les 250 ms et jusqu'au délai de confirmation, d'une lecture Some : preuve si la référence est Never (toute valeur non nulle) ou At(précédente) et la valeur strictement supérieure ; une référence Unknown échoue aussitôt"}
+- {id: CP-21, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1056, symbol: "api.configure_interface(&config)", role: "up remplace les pairs de l'interface (ReplacePeers sous Linux, set_config sous Windows) ; chemin de la première négociation, d'une reprise et de static_psk (PSK inchangé, pair recréé)"}
+- {id: CP-22, side: orion, file: crates/orion-core/src/backend/mod.rs, line: 128, symbol: "async fn rekey_peer", role: "contrat du trait VpnBackend : « changing a peer's configuration does not reset its session ... Removing then re-adding the peer does. Costs one handshake of interruption »"}
+- {id: CP-23, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 275, symbol: "last_handshake: p.last_handshake.filter", role: "lecture de la gateway : filtre contre l'époque Unix ; le pair absent de l'interface est absent de la liste"}
+- {id: CP-24, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1069, symbol: "*self.pose_reference() = Some(HandshakeReading::Never)", role: "up enregistre « aucun handshake » après configure_interface, sans lecture (D-56) ; même prémisse que CP-15 sur le chemin de up"}
+- {id: CP-25, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1071, symbol: "pub(super) async fn clear_slot", role: "effacement d'un slot (release, récupération, échéance) : écriture sur place d'un PSK absent par la même demande d'installation (write_then_record, l. 702) ; aucun retrait du pair"}
+
+third_party_reads:
+- {id: TPR-01, tp: TP-01, file: netlink.rs, line: 408, symbol: "pub(crate) fn set_peer", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "SetDevice sur un pair, sans ReplacePeers : l'écriture sur place du PSK de la gateway et le configure_peer de la réinscription ; l'effet sur la session est dans le noyau, non lu"}
+- {id: TPR-02, tp: TP-01, file: peer.rs, line: 174, symbol: "pub(crate) fn as_nlas_peer", version: "0.12.6", sha256: e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf, reads: "le message d'écriture d'un pair : clé publique, keep-alive et point d'extrémité s'ils sont connus, PSK seulement s'il est Some (l. 187), puis le drapeau ReplaceAllowedIps (l. 192) : jamais RemoveMe ni UpdateOnly"}
+- {id: TPR-03, tp: TP-01, file: netlink.rs, line: 418, symbol: "pub(crate) fn delete_peer", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "SetDevice de retrait d'un pair (remove_peer de wgapi_linux.rs l. 150) : le retrait de rekey_peer et de sync_peers ; l'effet sur la session est dans le noyau, non lu"}
+- {id: TPR-04, tp: TP-01, file: netlink.rs, line: 393, symbol: "pub(crate) fn set_host", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "SetDevice de l'interface puis set_peer pour chaque pair : la pose d'Orion par up remplace les pairs (indicateur ReplacePeers de host.rs l. 240)"}
+- {id: TPR-05, tp: TP-01, file: host.rs, line: 240, symbol: "WireguardDeviceFlags::ReplacePeers", version: "0.12.6", sha256: 79c05e6906702d07e79971372aca1f49cd521da5a7736b8b83bb3741636e4067, additional: true, reads: "le message d'interface de set_host porte toujours ReplacePeers ; les pairs ne sont pas dans ce message, ils sont ajoutés un par un (commentaire l. 243)"}
+- {id: TPR-06, tp: TP-01, file: wgapi_windows.rs, line: 808, symbol: "fn configure_peer", version: "0.12.6", sha256: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f, reads: "configure_peer (l. 808) et remove_peer (l. 813) ne font rien sous Windows : un renouvellement qui s'y fierait ne poserait rien, d'où replace_peer_on_adapter"}
+- {id: TPR-07, tp: TP-01, file: wgapi_windows.rs, line: 652, symbol: "adapter.set_config(&interface)", version: "0.12.6", sha256: 8b73eba92399b8191f51d2ba4e7316f8d6c0a8220d41889c19646654d9d29a1f, reads: "configure_interface pose clé privée, port et pairs d'un seul set_config"}
+- {id: TPR-08, tp: TP-03, file: adapter.rs, line: 231, symbol: "let mut flags = InterfaceFlags::REPLACE_PEERS", version: "0.5.0", sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, reads: "set_config pose toujours REPLACE_PEERS ; aucune autre voie d'écriture n'est exposée par ce crate (l. 194, drapeau défini) : sous Windows, il n'y a pas d'écriture de PSK sur place par ce crate ; effet de l'indicateur sur la session : pilote non lu"}
+- {id: TPR-09, tp: TP-03, file: adapter.rs, line: 585, symbol: "let last_handshake = if peer.LastHandshake == 0", version: "0.5.0", sha256: b91aa5a2eabcd240a9a69664ec9f1d410406811acecdf224b77361495f7c6a15, reads: "0 vaut None ; sinon soustraction saturante de 116444736000000000 puis facteur 100 en nanosecondes depuis l'époque Unix ; les octets reçus et émis sont recopiés du pilote (l. 601 et 602)"}
+- {id: TPR-10, tp: TP-01, file: peer.rs, line: 136, symbol: "WireguardPeerAttribute::LastHandshake", version: "0.12.6", sha256: e8393298950434a749d30b39b9424e3e8ca0618fcbdf0f469a004c4d62d0debf, reads: "secondes (i64 converti en u64) et nanosecondes ajoutées à l'époque Unix ; octets reçus et émis recopiés tels quels (l. 141 et 142) : les compteurs du pair sont ceux du noyau"}
+- {id: TPR-11, tp: TP-02, file: peer.rs, line: 88, symbol: "pub struct WireguardTimeSpec", version: "0.5.1", sha256: 3d44d3c71d6ddaddb272a6e085d72a2c87e210496786aeef874939606b319777, reads: "deux i64 : secondes et nanosecondes (attribut WGPEER_A_LAST_HANDSHAKE_TIME)"}
+- {id: TPR-12, tp: TP-03, file: wireguard_nt_raw.rs, line: 1057, symbol: "Time of the last handshake, in 100ns intervals since 1601-01-01 UTC", version: "0.5.0", sha256: 04bfdb2cc28e4e114fc55ca0ba07210c405fd3011a0f9c517ea153321a12dbb9, reads: "unité et origine du champ LastHandshake de WIREGUARD_PEER (documentation de l'en-tête, non vérifiée contre le pilote)"}
+- {id: TPR-13, tp: TP-01, file: host.rs, line: 196, symbol: "existing_peer.last_handshake =", version: "0.12.6", sha256: 79c05e6906702d07e79971372aca1f49cd521da5a7736b8b83bb3741636e4067, additional: true, reads: "si l'entrée d'un pair est coupée en plusieurs messages, le dernier handshake retenu est le maximum et les compteurs s'additionnent (EXP-01 G-04)"}
+unread_sources:
+- {tp: TP-04, what: "module noyau WireGuard : effet de SetDevice sur la session (sur place, retrait, ReplacePeers), conservation ou remise à zéro des compteurs, domaine temporel et résolution de la valeur publiée", status: "non lu : à vérifier sur la cible"}
+- {tp: TP-05, what: "pilote WireGuardNT 1.1 et wireguard.dll : effet de REPLACE_PEERS sur la session, sur les compteurs et sur la valeur publiée ; wireguard.h du crate présent localement et non lu par ce lot", status: "non lu : à vérifier sur la cible"}
+- {tp: TP-06, what: "wireguard-tools (wg set, wg show) : drapeaux du message de wg set, format de latest-handshakes déduit de scripts/target_campaign.py", status: "non lu : à vérifier"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Protocole
+# ---------------------------------------------------------------------------------------------------------------
+protocol:
+  scope: >-
+    Une gateway heliosd sur Linux et un client Orion, d'abord Linux (build de test headless, jamais livré), puis Windows
+    (moteur élevé), sur une cible autorisée (AC-01 à AC-08). La gateway est Linux dans les deux cas. Modes ml_kem
+    (renouvellement forcé par l'action manuelle d'Orion, TESTING.md, V1) et static_psk (négociation statique répétée). Rien ne
+    peut être joué tant qu'APPROVAL.md ne reconnaît aucune cible réelle : le banc netns (BANC-NETNS) peut éprouver un
+    instrument (IR-05), jamais rendre un verdict.
+  phase_order: [instrument, pose, handshake, observation]
+  preconditions:
+  - {id: PC-01, text: "Décision écrite du responsable reconnaissant la cible (AC-01) ; données d'essai seulement (AC-04, IR-04)."}
+  - {id: PC-02, text: "Versions relevées et consignées avant le premier essai : noyau, module WireGuard, wireguard-tools, pilote WireGuardNT et empreintes des DLL extraites, version de Windows, defguard 0.12.6, wireguard-nt 0.5.0, netlink-packet-wireguard 0.5.1, révision Helios et Orion, empreinte des binaires (VC-02, MH-08)."}
+  - {id: PC-03, text: "Critères de réussite et d'échec, population des essais et règles de décision commités avant la première exécution ; la trace cite ce commit (VC-01)."}
+  - {id: PC-04, text: "Gateway, lecteurs (INS-02, INS-03, INS-09) et capture (INS-06) sur le même hôte quand c'est possible, sinon écart d'horloge mesuré avant et après chaque essai entre la gateway, le client et le point de capture (MH-01)."}
+  - {id: PC-05, text: "Un lecteur de série (INS-02 sur la gateway et sur Orion Linux, INS-09 sur Orion Windows) écrit avant la première exécution (il n'existe pas dans le dépôt) ; période d'échantillonnage fixée plus fine que la durée de la réinitialisation cherchée (MH-03)."}
+  - {id: PC-06, text: "Survie de l'accès de gestion et restauration prévues : kill-switch engagé, allow_ssh_from, retrait des règles d'essai (AC-05, AC-06)."}
+  - {id: PC-07, text: "Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair, hors l'étape S-07 qui la joue en séquence. D-57 est ouverte : un PSK d'une ancienne admission peut atteindre le plan de données d'un pair réadmis par une course ; un essai pendant lequel une publication non prévue a eu lieu est écarté de la population nominale et consigné."}
+  - {id: PC-08, text: "Outil d'écriture d'essai choisi et éprouvé pour les contre-épreuves CE-01 à CE-03 (G-04) ; une trace ne cite que l'outil et sa version, jamais une valeur de PSK."}
+  population:
+    nominal_per_mode: 20
+    counter_test_each: 10
+    note: "Choix de protocole : 20 renouvellements consécutifs par plateforme, comme le critère du contrat §12.3 et l'essai V1 de TESTING.md ; 20 négociations static_psk ; 10 par contre-épreuve. Il n'est pas dérivé d'un calcul de puissance. Une exécution réfute une hypothèse, elle n'établit pas une propriété de course (VC-08, IMP-01)."
+  steps:
+  - id: S-01
+    phase: instrument
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Éprouver les instruments (IR-05) : provoquer un handshake et une réinitialisation de session connus par l'outil d'essai (PC-08), et vérifier que INS-02 (Linux) ou INS-09 (Windows), INS-03 et INS-06 les voient ; n'en provoquer aucun et vérifier qu'ils en voient zéro ; vérifier que INS-07 voit une coupure provoquée à un instant connu."
+    instrument: [INS-02, INS-03, INS-06, INS-09, INS-07]
+    records: [Q-05, Q-06, Q-07, Q-12]
+    expected: "Chaque instrument voit l'événement provoqué dans une fenêtre inférieure à la période d'échantillonnage ; aucune réinitialisation ni nouveau handshake sans provocation, hors keep-alive connu (MH-07) ; la lecture seule ne modifie ni la valeur ni les octets du pair (MH-02)."
+    expected_written_before: true
+  - id: S-02
+    phase: instrument
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Relever la ligne de base : versions (PC-02), écart d'horloge entre hôtes, série Q-07 ou Q-12 avec octets pendant au moins deux périodes de keep-alive sans négociation, handshakes de routine identifiés par capture (MH-07), continuité de SS-01 sans négociation."
+    instrument: [INS-02, INS-09, INS-06, INS-07]
+    records: [Q-07, Q-12, Q-05, Q-06]
+    expected: "Une série brute par pair, croissante hors remise à zéro ; octets croissants ; chaque nouvelle valeur correspond à un message 1 capturé ; aucun trou de réponses du ping supérieur au seuil de SS-01."
+    expected_written_before: true
+  - id: S-03
+    phase: pose
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Mode ml_kem, tunnel monté, trafic actif (SS-01) : déclencher 20 renouvellements consécutifs par l'action manuelle d'Orion. Côté gateway, relever l'appel d'écriture sur place, son acquittement, la première lecture de l'empreinte du nouveau PSK et la série Q-07 de l'interface de la gateway avec les octets du pair (MD-01). La gateway est Linux pour les deux plateformes d'Orion."
+    instrument: [INS-04, INS-03, INS-02]
+    records: [Q-01, Q-03, Q-02, Q-07]
+    expected: "Attendu du code et du contrat, écrit avant exécution : Q-01 précède Q-03 ; la série de la gateway ne montre ni remise à zéro ni valeur absente à l'écriture sur place, et ses octets continuent (CP-08), jusqu'au handshake qui suit la réinscription d'Orion ; le trafic applicatif n'est pas interrompu par l'écriture de la gateway seule, ce qui n'établit rien sur les clés de transport (IN-01). L'écriture sur place est un SetDevice sans retrait : un recul des octets ou une valeur absente à ce moment contredit le commentaire du code (CP-04)."
+    expected_written_before: true
+  - id: S-04
+    phase: pose
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Même renouvellement, côté Orion : relever l'instant de la réinscription (LQ-03-01 sous Linux, LQ-03-02 sous Windows), la première lecture montrant le nouveau PSK (Q-02 sur l'interface d'Orion Linux, Q-14 sous Windows) et la série Q-07 ou Q-12 de l'interface d'Orion avec les octets. Sous Linux, relever aussi si le pair est absent de la lecture entre le retrait et la réinscription (deux écritures)."
+    instrument: [INS-05, INS-03, INS-02, INS-09]
+    records: [LQ-03-01, LQ-03-02, Q-02, Q-14, Q-07, Q-12]
+    expected: "Attendu du code et du contrat, écrit avant exécution : après la réinscription, la série d'Orion n'a plus la valeur antérieure (absente ou remise à zéro) et ses octets repartent de zéro, parce que le pair est neuf (MD-02, MD-03) ; la fenêtre d'absence du pair, si elle est vue, est propre à Linux (deux écritures) et absente sous Windows (un seul set_config). Une valeur antérieure conservée après LQ-03-01 contredit la prémisse du code (CP-15, CP-16) : consignée telle quelle (IR-01) et qualifiée, voir CE-04."
+    expected_written_before: true
+  - id: S-05
+    phase: handshake
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Capturer les messages 1 et 2 pendant toute la fenêtre qui suit la réinscription et relire la série d'Orion jusqu'à la première valeur non nulle."
+    instrument: [INS-06, INS-02, INS-09]
+    records: [Q-05, Q-06, Q-07, Q-12]
+    expected: "Au moins un message 1 suivi d'un message 2 après LQ-03-01 ou LQ-03-02 ; le message 2 vient moins de 5 s après la réinscription (seuil du contrat §12.3, DD-02) ; une valeur non nulle apparaît dans la série d'Orion après ce message 2, avec un délai de publication à consigner sans borne a priori (HC-01 b, EXP-04)."
+    expected_written_before: true
+  - id: S-06
+    phase: observation
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Relever, pour chacun des 20 renouvellements, le plus long trou de réponses du ping autour de la réinscription et l'état de l'unique connexion iperf3 (SS-01)."
+    instrument: [INS-07]
+    records: [Q-07, Q-12]
+    expected: "Plus long trou inférieur à 1 s ; aucune connexion TCP rompue ; 20 renouvellements sur 20 réussis. Le trou n'est pas la durée de la coupure de la session de transport (IN-03)."
+    expected_written_before: true
+  - id: S-07
+    phase: observation
+    platforms: [PLT-LINUX, PLT-WGNT]
+    action: "Mode static_psk : répéter 20 négociations statiques (le PSK posé est celui déjà configuré, MH-06) et relever, comme en S-04, la réinscription et la série d'Orion ; sous Linux seulement, jouer en séquence un retrait puis une réadmission du pair par deux publications de configuration (MD-05) et lire l'empreinte du PSK du pair réadmis (INS-03)."
+    instrument: [INS-05, INS-02, INS-09, INS-03, INS-04]
+    records: [LQ-03-01, LQ-03-02, Q-02, Q-14, Q-07, Q-12]
+    expected: "Attendu écrit avant exécution : une négociation static_psk passe par up, qui remplace les pairs (MD-04) : la série d'Orion se comporte comme en S-04 bien que la valeur du PSK ne change pas, ce qui isole l'effet du remplacement de celui du PSK (IN-02). Après la réadmission séquentielle, trois issues se distinguent par la comparaison de l'empreinte lue (INS-03) avec l'état déclaré du pair avant l'essai : (a) empreinte égale à celle du PSK déclaré pour le pair, issue attendue de la réadmission de D-17 ; (b) PSK absent : conforme seulement si le pair est déclaré sans PSK dans la configuration publiée, sinon le PSK déclaré n'a pas été appliqué à la réadmission, régression à consigner ; (c) toute empreinte d'une ancienne admission : résidu du plan de données que D-57 décrit, échec consigné. Ceci ne mesure pas D-57 (course) : la réadmission est jouée en séquence."
+    expected_written_before: true
+  criteria:
+    success:
+    - {id: CR-01, text: "Dans chaque renouvellement nominal, le message 2 du handshake qui suit la réinscription est capturé moins de 5 s après LQ-03-01 ou LQ-03-02 (DD-02, DD-03), au pont d'horloge près (seuil du contrat §12.3, TESTING.md V1)."}
+    - {id: CR-02, text: "Dans chaque renouvellement nominal, le plus long trou de réponses du ping autour de la réinscription est inférieur à 1 s (SS-01, seuil du contrat §12.3)."}
+    - {id: CR-03, text: "Pendant les 20 renouvellements consécutifs, la connexion iperf3 unique n'est ni rompue ni relancée (seuil du contrat §12.3)."}
+    - {id: CR-04, text: "20 renouvellements consécutifs sur 20 réussissent, par plateforme (seuil du contrat §12.3)."}
+    - {id: CR-05, text: "Dans chaque renouvellement nominal, la série de la gateway et ses octets ne reculent pas entre Q-01 et la réinscription d'Orion, et la série d'Orion n'a plus sa valeur antérieure après LQ-03-01 ou LQ-03-02 : attendu du code et du contrat, consigné tel quel s'il est contredit (IR-01)."}
+    failure:
+    - {id: CR-06, text: "Un seul renouvellement hors seuil (CR-01 à CR-04) sur le chemin sain rouvre la politique de renouvellement du contrat §12.3 : le repli est la renégociation complète sur le port public, jamais la suppression de la preuve par handshake. Un échec n'est pas corrigé en silence."}
+    - {id: CR-07, text: "Une valeur antérieure à la réinscription conservée dans la série d'Orion après LQ-03-01 ou LQ-03-02, ou des octets d'Orion qui ne repartent pas de zéro, contredit la prémisse « un pair recréé n'a aucun handshake » (CP-15) sur le chemin du renouvellement : consigné, qualifié (VC-04), signalé (CE-04). Orion n'est pas défaillant pour autant : la garde de la logique de preuve est celle de D-56."}
+    - {id: CR-08, text: "Un recul des octets du pair ou une valeur absente dans la série de la gateway à l'écriture sur place (S-03) contredit le commentaire de la gateway (CP-04) et l'affirmation du code que ses compteurs courent d'un PSK à l'autre (CP-08) : consigné, qualifié."}
+    qualification: "Chaque écart est qualifié conforme au contrat permissif, strict, implémentation, ou aucun (VC-04) ; un résultat favorable ne décharge pas H-ETAT03 sans mesure sur cible (DEC-12) ; les seuils de 5 s, 1 s, zéro rupture et 20 sur 20 sont ceux du contrat §12.3, pas des seuils choisis par ce lot."
+  counter_tests:
+  - id: CE-01
+    platforms: [PLT-LINUX]
+    not_applicable: {PLT-WGNT: "aucune écriture de PSK sur place sous Windows par wireguard-nt 0.5.0 (TPR-08) : set_config remplace toujours les pairs ; une écriture directe par l'API brute du pilote n'est pas lue (TP-05)"}
+    target: noyau
+    mutation: "Écriture sur place d'un autre PSK de test dans le noyau de la gateway par l'outil d'essai (PC-08), le client gardant l'ancien : les deux PSK divergent sans réinscription d'Orion, en static_psk, tunnel monté et trafic actif."
+    instrument: [INS-02, INS-03, INS-06, INS-07]
+    records: [Q-02, Q-05, Q-06, Q-07]
+    expected_failure: "Attendu écrit avant exécution : tant que la session de transport en cours dure, la série, les octets et le trafic ne changent pas à l'écriture ; l'empreinte lue (Q-02) change ; au handshake suivant (rekey après 120 s d'usage ou keep-alive, valeurs du contrat §12.3, non lues dans le noyau) le message 1 de l'initiateur reste sans réponse acceptée ou le message 2 n'est pas authentifié : aucune nouvelle valeur n'est publiée, puis le trafic s'arrête quand la session expire. Si le trafic s'arrête ou si la série recule à l'écriture même, le noyau réinitialise la session sur place et le commentaire de la gateway (CP-04) est faux sur cette cible."
+    detects: "que l'écriture sur place d'un PSK, par le même type de message netlink, réinitialise ou non la session dans le noyau ; que l'instrument voit une divergence de PSK"
+    cannot_detect: "une régression de install_peer_psk ou de configure_peer : l'outil d'essai ne passe pas par le code de Helios ; que le message de wg set égale celui de configure_peer (drapeaux, G-04) ; la logique de preuve d'Orion, gardée par les tests unitaires de D-56 (a_prior_handshake_on_an_up_interface_does_not_prove_the_pose, an_unknown_reference_fails_the_proof, the_wait_refuses_an_unknown_reference_whatever_the_handshake)"
+  - id: CE-02
+    platforms: [PLT-LINUX, PLT-WGNT]
+    target: instrument
+    mutation: "Réinitialisation connue sans changement de PSK : retrait puis réinscription du même pair avec le même PSK de test par l'outil d'essai (Linux : retrait puis ajout ; Windows : set_config avec le même contenu), tunnel monté et trafic actif."
+    instrument: [INS-02, INS-09, INS-03, INS-06, INS-07]
+    records: [Q-02, Q-14, Q-05, Q-06, Q-07, Q-12]
+    expected_failure: "Attendu écrit avant exécution, contre-épreuve de l'instrument (IR-05, VC-05) : l'instrument doit voir la réinitialisation provoquée, même PSK : valeur antérieure absente ou remise à zéro, octets remis à zéro, trou de SS-01, nouveau handshake capturé, empreinte inchangée. Si l'instrument ne voit rien, la mesure de S-04 est irrecevable. Si la signature est la même que celle d'un renouvellement nominal, la réinitialisation vient du retrait et de la réinscription, non du changement de PSK (IN-02)."
+    detects: "que l'instrument voit une réinitialisation de session ; que la signature d'une réinitialisation ne dépend pas du changement de PSK"
+    cannot_detect: "que le renouvellement d'Orion produit la même réinitialisation par le code de Helios : l'outil d'essai ne passe pas par rekey_peer ; que les clés de transport sont détruites (IN-02)"
+  - id: CE-03
+    platforms: [PLT-LINUX]
+    not_applicable: {PLT-WGNT: "aucune écriture sur place sous Windows (TPR-08) ; la réécriture d'un PSK identique est jouée par CE-02 (set_config avec le même contenu)"}
+    target: noyau
+    mutation: "Écriture sur place du même PSK de test dans le noyau de la gateway par l'outil d'essai, puis d'un PSK différent (CE-01), tunnel monté et trafic actif : comparer les deux séries."
+    instrument: [INS-02, INS-03, INS-07]
+    records: [Q-02, Q-07]
+    expected_failure: "Attendu écrit avant exécution : les deux écritures laissent la même signature observable jusqu'au handshake suivant (valeur, octets et trafic inchangés) ; seule l'empreinte lue après l'écriture d'un PSK différent change. Une différence avant le handshake suivant montre que l'appel lui-même, et non le contenu du PSK, agit sur la session."
+    detects: "que l'effet éventuel d'une écriture sur place tient à l'appel et non à la valeur du PSK"
+    cannot_detect: "ce que la session fait au handshake suivant (CE-01) ; une régression du code de Helios ; la destruction éventuelle de clés de transport (IN-01)"
+  - id: CE-04
+    platforms: [PLT-LINUX, PLT-WGNT]
+    target: noyau
+    mutation: "Renouvellement sans handshake possible : perte volontaire des messages WireGuard du pair (règle de pare-feu d'essai sur la gateway, retirée ensuite : AC-06) dès avant le renouvellement et pendant plus que le délai de confirmation, en conservant le trafic de négociation."
+    instrument: [INS-02, INS-09, INS-05, INS-04, INS-06, INS-07]
+    records: [LQ-03-01, LQ-03-02, LQ-03-03, LQ-03-04, LQ-03-05, LQ-03-06, Q-02, Q-14, Q-05, Q-07, Q-12]
+    expected_failure: "Attendu écrit avant exécution, tiré du code et du contrat ; rien n'est observé. Orion réinscrit le pair avec le nouveau PSK, aucune valeur ne revient, aucun message 2 n'est vu ; Orion échoue après le délai de confirmation (« no WireGuard handshake with the renewed PSK within N s »), sans confirmation envoyée ; sa garde réinscrit l'ancien PSK (LQ-03-03 puis LQ-03-05 ou LQ-03-04 puis LQ-03-06), seconde réinitialisation de session ; la gateway ne commit pas et restaure son slot ; le tunnel se rétablit sur l'ancien PSK quand la règle d'essai est retirée. Une valeur non nulle apparue dans la série d'Orion pendant la perte, sans message 1 capturé, montre qu'une session antérieure a survécu à la réinscription : la référence Never accepterait alors cette valeur comme preuve (CP-15, CP-20), la prémisse du noyau ou du pilote est fausse sur cette cible et l'essai échoue cette contre-épreuve, fait à qualifier."
+    detects: "la prémisse du noyau (TP-04, non lu) ou du pilote (TP-05, non lu) selon laquelle un pair réinscrit n'a aucun handshake, sur le chemin du renouvellement (rekey_peer), l'effet et la durée de la coupure au rollback (VIE-09), l'ordre rollback puis réinscription de l'ancien PSK"
+    cannot_detect: "la logique de preuve d'Orion : une régression (référence Unknown acceptée, référence lue avant la pose) ne change aucune sortie observable ici, ses gardes sont les tests unitaires de D-56 (a_re_registration_records_a_never_reference, a_re_registered_peer_proves_only_a_handshake_after_the_rekey) ; la protection de routage annoncée (VIE-09) au-delà de ce que montrent INS-08 et le journal d'Orion : aucune capture de fuite hors du tunnel n'est définie par EXP-PLAN"
+  reproduction:
+    text: "Un tiers rejoue avec : la liste des versions de PC-02, le commit des critères (PC-03), les commandes de capture, de lecture et d'écriture d'essai, le nombre d'essais de population, la période d'échantillonnage, la graine éventuelle des délais. Traces, journaux, séries de SS-01 et captures archivés hors dépôt avec leur SHA-256 (VC-07, AC-08). Artefacts requis : versions, commit-des-criteres, commandes, population, periode, sha256-des-traces."
+    artifacts_required: [versions, commit-des-criteres, commandes, population, periode, sha256-des-traces]
+
+# ---------------------------------------------------------------------------------------------------------------
+# Trace attendue
+# ---------------------------------------------------------------------------------------------------------------
+trace_schema:
+  format: "une ligne JSON par événement, UTF-8, un fichier par essai"
+  clock_reference: "chaque ligne porte l'horloge de sa grandeur (champ clock) ; aucun instant n'est converti vers une autre horloge dans la trace brute ; le pont d'horloge MH-01 est consigné à part ; l'horloge de référence de la lecture d'une série est CK-OBS ; une durée se calcule à l'analyse, jamais dans la trace"
+  fields:
+  - {name: run_id, type: texte, note: "identifiant de l'exécution"}
+  - {name: trial, type: entier, note: "numéro d'essai dans la population"}
+  - {name: origin, type: "mesuré ou synthétique", note: "« measured » seulement pour une trace issue d'une exécution ; « synthetic » pour tout exemple"}
+  - {name: platform, type: texte, note: "PLT-LINUX ou PLT-WGNT"}
+  - {name: peer, type: texte, note: "clé publique abrégée (8 caractères)"}
+  - {name: txid, type: texte, note: "identifiant de transaction abrégé quand le journal le donne"}
+  - {name: event, type: texte, note: "identifiant d'événement du référentiel"}
+  - {name: quantity, type: texte, note: "Q-xx ou LQ-03-xx ; une ligne ne porte qu'une grandeur"}
+  - {name: family, type: texte, note: "une famille : pose, handshake, publication ou restauration ; celle de la grandeur"}
+  - {name: clock, type: texte, note: "CK-xx de la grandeur"}
+  - {name: t, type: texte, note: "instant sur l'horloge déclarée (ISO 8601 UTC avec nanosecondes pour une horloge murale, nanosecondes depuis le début de l'essai pour une horloge monotone)"}
+  - {name: unit, type: texte, note: "unité de value_raw"}
+  - {name: value_raw, type: texte, note: "valeur brute telle que lue (secondes et nanosecondes, ou intervalles de 100 ns, sans filtre ; « absent » si le pair manque à la lecture) ; vide pour un événement sans valeur"}
+  - {name: psk_fingerprint, type: texte, note: "12 caractères de SHA-256 ; jamais le PSK (IR-04)"}
+  - {name: instrument, type: texte, note: "INS-xx"}
+  - {name: source_ref, type: texte, note: "ligne de journal ou numéro de trame"}
+  - {name: side, type: texte, note: "gateway ou orion : interface lue ou journal émetteur"}
+  - {name: change_mode, type: texte, note: "MD-xx du mode de changement de PSK en cours, vide hors changement"}
+  - {name: counters_raw, type: texte, note: "octets reçus puis émis du pair lus avec la valeur (rx;tx), sans filtre ; vide pour un événement sans lecture de série (G-06)"}
+  event_types:
+  - {quantity: Q-01, event: InstallCallIssued, family: pose, clock: CK-GW-WALL}
+  - {quantity: Q-02, event: InstallEffectApplied, family: pose, clock: CK-OBS}
+  - {quantity: Q-03, event: InstallAcknowledged, family: pose, clock: CK-GW-WALL}
+  - {quantity: Q-05, event: HandshakeStarted, family: handshake, clock: CK-CAP}
+  - {quantity: Q-06, event: HandshakeCompleted, family: handshake, clock: CK-CAP}
+  - {quantity: Q-07, event: HandshakePublished, family: publication, clock: CK-DRV-LINUX}
+  - {quantity: Q-12, event: HandshakePublished, family: publication, clock: CK-DRV-NT}
+  - {quantity: Q-14, event: OrionProfileInstalled, family: pose, clock: CK-OBS}
+  - {quantity: LQ-03-01, event: OrionPeerSessionReset, family: pose, clock: CK-OR-WALL}
+  - {quantity: LQ-03-02, event: OrionPeerSessionReset, family: pose, clock: CK-OR-WALL}
+  - {quantity: LQ-03-03, event: OrionRollbackTriggered, family: restauration, clock: CK-OR-WALL}
+  - {quantity: LQ-03-04, event: OrionRollbackTriggered, family: restauration, clock: CK-OR-WALL}
+  - {quantity: LQ-03-05, event: OrionPreviousPskReinscribed, family: restauration, clock: CK-OR-WALL}
+  - {quantity: LQ-03-06, event: OrionPreviousPskReinscribed, family: restauration, clock: CK-OR-WALL}
+  derived_durations:
+  - {id: DD-01, interval: LINT-03-01, from: Q-03, to: LQ-03-01, unit: ns, note: "fenêtre de désaccord des PSK ; calculée à l'analyse, jamais écrite dans la trace brute ; exige le pont d'horloge"}
+  - {id: DD-02, interval: LINT-03-02, from: LQ-03-01, to: Q-06, unit: ns, note: "délai jusqu'au message 2 après la réinscription sous Linux, à comparer au seuil de 5 s du contrat"}
+  - {id: DD-03, interval: LINT-03-03, from: LQ-03-02, to: Q-06, unit: ns, note: "même délai sous WireGuard-NT, capture au point de la gateway"}
+  synthetic_example:
+    synthetic: true
+    measured: false
+    banner: "EXEMPLE SYNTHÉTIQUE : valeurs inventées pour illustrer le schéma ; aucune ligne n'est une mesure, aucune exécution n'a eu lieu."
+    rows:
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: InstallCallIssued, quantity: Q-01, family: pose, clock: CK-GW-WALL, t: "2000-01-01T00:00:00.000000000Z", unit: horodatage de journal, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-04, source_ref: "synthetique:1", side: gateway, change_mode: MD-01, counters_raw: ""}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: InstallAcknowledged, quantity: Q-03, family: pose, clock: CK-GW-WALL, t: "2000-01-01T00:00:00.004000000Z", unit: horodatage de journal, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-04, source_ref: "synthetique:2", side: gateway, change_mode: MD-01, counters_raw: ""}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: HandshakePublished, quantity: Q-07, family: publication, clock: CK-DRV-LINUX, t: "2000-01-01T00:00:00.005000000Z", unit: secondes et nanosecondes, value_raw: "100,000000001", psk_fingerprint: "000000000000", instrument: INS-02, source_ref: "synthetique:3", side: gateway, change_mode: MD-01, counters_raw: "5000;4000"}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: OrionPeerSessionReset, quantity: LQ-03-01, family: pose, clock: CK-OR-WALL, t: "2000-01-01T00:00:00.030000000Z", unit: horodatage de journal d'Orion, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-05, source_ref: "synthetique:4", side: orion, change_mode: MD-02, counters_raw: ""}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: HandshakePublished, quantity: Q-07, family: publication, clock: CK-DRV-LINUX, t: "2000-01-01T00:00:00.040000000Z", unit: secondes et nanosecondes, value_raw: absent, psk_fingerprint: "000000000000", instrument: INS-02, source_ref: "synthetique:5", side: orion, change_mode: MD-02, counters_raw: "0;0"}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: HandshakeStarted, quantity: Q-05, family: handshake, clock: CK-CAP, t: "2000-01-01T00:00:00.300000000Z", unit: horodatage de capture, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-06, source_ref: "synthetique:6", side: gateway, change_mode: MD-02, counters_raw: ""}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: HandshakeCompleted, quantity: Q-06, family: handshake, clock: CK-CAP, t: "2000-01-01T00:00:00.310000000Z", unit: horodatage de capture, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-06, source_ref: "synthetique:7", side: gateway, change_mode: MD-02, counters_raw: ""}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000001, event: HandshakePublished, quantity: Q-07, family: publication, clock: CK-DRV-LINUX, t: "2000-01-01T00:00:00.330000000Z", unit: secondes et nanosecondes, value_raw: "200,000000002", psk_fingerprint: "000000000000", instrument: INS-02, source_ref: "synthetique:8", side: orion, change_mode: MD-02, counters_raw: "148;92"}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-WGNT, peer: AAAAAAAA, txid: t0000001, event: OrionPeerSessionReset, quantity: LQ-03-02, family: pose, clock: CK-OR-WALL, t: "2000-01-01T00:00:01.030000000Z", unit: horodatage de journal d'Orion, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-05, source_ref: "synthetique:9", side: orion, change_mode: MD-03, counters_raw: ""}
+    - {run_id: SYNTH-03, trial: 1, origin: synthetic, platform: PLT-WGNT, peer: AAAAAAAA, txid: t0000001, event: HandshakePublished, quantity: Q-12, family: publication, clock: CK-DRV-NT, t: "2000-01-01T00:00:01.340000000Z", unit: intervalles de 100 ns depuis 1601, value_raw: "125911584000000000", psk_fingerprint: "000000000000", instrument: INS-09, source_ref: "synthetique:10", side: orion, change_mode: MD-03, counters_raw: "148;92"}
+    - {run_id: SYNTH-03, trial: 2, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000002, event: OrionRollbackTriggered, quantity: LQ-03-03, family: restauration, clock: CK-OR-WALL, t: "2000-01-01T00:01:00.000000000Z", unit: horodatage de journal d'Orion, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-05, source_ref: "synthetique:11", side: orion, change_mode: MD-02, counters_raw: ""}
+
+open: >-
+  Aucune trace. À mesurer : l'effet réel d'une écriture de PSK sur place sur la session dans le noyau (MD-01, IN-01) ;
+  l'effet d'un retrait puis d'une réinscription, et celui de REPLACE_PEERS, sur la session, la valeur publiée et les
+  octets du pair (MD-02 à MD-04, IN-02) ; la prémisse « un pair réinscrit n'a aucun handshake » sur le chemin du
+  renouvellement, qui est celle de D-56 et que CE-04 met à l'épreuve ; la durée de la coupure applicative et le handshake
+  de remplacement par rapport aux seuils du contrat §12.3 ; l'effet et la durée du rollback d'Orion (VIE-09). Reste
+  ouvert et non mesuré : D-57 (course entre une préparation et une publication, PSK d'une ancienne admission), la
+  protection de routage annoncée pendant un échec (VIE-09, aucune capture de fuite définie), l'atomicité de la
+  réinscription en cas d'échec de la seconde écriture sous Linux (IFC-11.c6 : non couvert par B47, voir G-09) et l'effet d'une écriture de pair
+  sur un autre pair (IFC-11.c1 : un seul pair est écrit, aucun essai à deux pairs n'est prévu ici). Module noyau
+  WireGuard et pilote WireGuardNT non lus. Instruments INS-02, INS-09 et outil d'écriture d'essai à écrire. Aucune cible
+  réelle autorisée.

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-315
+expect: E-27
+document: lot
+description: Aucun saut d'au plus 5 s.
+patch:
+- op: set
+  path: clock_injection.steps[id=CI-03].magnitude_s
+  value: 50
+- op: set
+  path: clock_injection.steps[id=CI-04].magnitude_s
+  value: 50
+expect_messages:
+- il faut un saut d'au moins 300 s (seuil de récupération de la gateway) et un saut d'au plus 5 s
+expect_count: 1

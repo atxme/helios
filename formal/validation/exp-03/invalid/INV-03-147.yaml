@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-147
+expect: E-15
+document: markdown
+description: Le .md ne mentionne plus une précondition.
+replace:
+- old: PC-05
+  new: PC-XX
+expect_messages:
+- PC-05 n'est pas mentionné dans le .md
+expect_count: 1

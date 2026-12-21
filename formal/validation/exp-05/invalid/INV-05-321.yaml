@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-05-321
+expect: E-26
+document: lot
+description: Une ligne d'une fenêtre qui nomme la génération avec la base aucune.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[8].generation_basis
+  value: aucune
+- op: set
+  path: trace_schema.synthetic_example.rows[8].generation
+  value: ''
+expect_messages:
+- 'ligne synthetique:9 : fenêtre W5 qui nomme une génération pour RollbackTriggered, base aucune'
+expect_count: 1
+expect_only: true

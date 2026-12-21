@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-04-162
+expect: E-17
+document: lot
+description: Une plateforme unique est déclarée sans raison.
+patch:
+- op: set
+  path: platform_symmetry.single_platform[0].reason
+  value: ''
+expect_messages:
+- 'Q-04 : raison de la plateforme unique vide'
+expect_count: 1

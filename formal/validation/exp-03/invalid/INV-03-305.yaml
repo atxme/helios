@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-03-305
+expect: E-24
+document: lot
+description: Un mode sur place a pour acteur Orion.
+patch:
+- op: set
+  path: psk_change_modes[0].actor
+  value: orion
+- op: set
+  path: psk_change_modes[0].code_path
+  value:
+  - CP-11
+expect_messages:
+- 'MD-01 : l''écriture sur place est propre à la gateway Linux (aucune écriture de pair sans remplacement sous WireGuard-NT)'
+expect_count: 1

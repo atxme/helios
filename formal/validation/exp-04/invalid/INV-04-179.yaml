@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-179
+expect: E-20
+document: lot
+description: Un genre local partagé diffère.
+patch:
+- op: set
+  path: conversions[0].offset_100ns
+  value: 116444736000000000
+expect_messages:
+- la conversion CV-01 diffère entre EXP-03 et EXP-04
+expect_count: 1

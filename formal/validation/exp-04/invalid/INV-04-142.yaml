@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-04-142
+expect: E-14
+document: result
+description: Le résultat n'est plus valide pour PROP-SCHEMA (clé obligatoire retirée).
+patch:
+- op: delete
+  path: scope
+expect_messages:
+- 'PROP-SCHEMA H-02 : missing key scope'
+- 'PROP-SCHEMA V-04 : scope.kind None is not one of [''symbolique'', ''exploration finie'', ''argument computationnel'', ''test'',
+  ''mesure'']'
+- 'PROP-SCHEMA V-04 : bounds and scope.bounds_detail are required'
+- 'PROP-SCHEMA V-04 : scope.excluded_states is required (state what is excluded)'
+- 'PROP-SCHEMA V-04 : scope.interruption_cause is required (''aucune'' when not interrupted)'
+expect_count: 5

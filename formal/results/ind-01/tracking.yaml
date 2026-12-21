@@ -31,20 +31,20 @@ tools_pin:
   tlc: '2.19'
   tlc (tla2tools.jar): '2.19'
 counts:
-  results: 3
+  results: 6
   states:
     prêt: 0
     revu: 0
-    périmé: 3
+    périmé: 6
   verdicts:
     établie sous hypothèses: 0
     contredite dans le modèle: 0
-    ouverte: 3
+    ouverte: 6
   instruite_et_revue: 0
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 27
+  legacy_importable: 30
   legacy_not_importable: 17
 obligations:
   ENR-01:
@@ -882,7 +882,7 @@ results:
   verdict: ouverte
   scope_kind: mesure
   interruption_cause: cible absente
-  producer: Claude Sonnet 5.5 (B46, EXP-01)
+  producer: Claude Sonnet 5.5 (B46, EXP-01 ; réexamen B47)
   reviewer: à désigner
   property_ids: []
   obligations: []
@@ -894,25 +894,9 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
-  - 'entrée modifiée : Cargo.lock'
-  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
-  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
-  - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
-  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
-  - 'entrée modifiée : formal/BATCHES.yaml'
-  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
-  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs:
-    - Cargo.lock
-    - crates/heliosd/src/key_negotiation/protocol.rs
-    - crates/heliosd/src/key_negotiation/transaction.rs
-    - crates/orion-core/src/backend/negotiation.rs
-    - crates/orion-core/src/backend/wireguard.rs
-    - formal/BATCHES.yaml
-    - formal/TASK-REGISTRY.yaml
-    - formal/governance/CORRECTIONS.md
+    inputs: []
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -926,7 +910,9 @@ results:
     resolved: 0
   open:
     tried: Lecture du contrat IFC-04, du code actuel aux points de pose, de handshake et de confirmation, des sources Cargo
-      locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun.
+      locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun. Réexamen
+      de B47 après B61 (relecture du code et du contrat corrigés (D-56, D-12, D-08, D-16, D-17), recalage des ancres du chemin
+      du code, réécriture de la contre-épreuve CE-04).
     reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard non lu.
     resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml,
       platforms), écrire le lecteur INS-02, puis exécuter formal/validation/exp-01/exp-01.yaml avec les conditions VC-01 à
@@ -964,7 +950,7 @@ results:
   verdict: ouverte
   scope_kind: mesure
   interruption_cause: cible absente
-  producer: Claude Sonnet 5.5 (B46, EXP-02)
+  producer: Claude Sonnet 5.5 (B46, EXP-02 ; réexamen B47)
   reviewer: à désigner
   property_ids: []
   obligations: []
@@ -976,25 +962,9 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
-  - 'entrée modifiée : Cargo.lock'
-  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
-  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
-  - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
-  - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
-  - 'entrée modifiée : formal/BATCHES.yaml'
-  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
-  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs:
-    - Cargo.lock
-    - crates/heliosd/src/key_negotiation/protocol.rs
-    - crates/heliosd/src/key_negotiation/transaction.rs
-    - crates/orion-core/src/backend/negotiation.rs
-    - crates/orion-core/src/backend/wireguard.rs
-    - formal/BATCHES.yaml
-    - formal/TASK-REGISTRY.yaml
-    - formal/governance/CORRECTIONS.md
+    inputs: []
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1008,7 +978,9 @@ results:
     resolved: 0
   open:
     tried: Lecture du contrat IFC-04, du code actuel aux points de pose, de handshake et de confirmation, des sources Cargo
-      locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun.
+      locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun. Réexamen
+      de B47 après B61 (relecture du code et du contrat corrigés (D-56, D-12, D-08, D-16, D-17), recalage des ancres du chemin
+      du code, réécriture de la contre-épreuve CE-04 et de CE-02 (branche 1)).
     reason: Aucune cible réelle autorisée (APPROVAL.md) ; pilote WireGuardNT 1.1 et wireguard.dll non lus ; aucune gateway
       Windows dans le dépôt.
     resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml,
@@ -1033,6 +1005,215 @@ results:
     discharged: false
   - id: H-ETAT03-wgnt-static_psk
     state: non déchargée
+    conditions_result: true
+    discharged: false
+  residual_assumptions: []
+  imports: []
+  counterexample: null
+  flags: []
+  instruite_et_revue: false
+- result_id: RES-EXP-03-01
+  path: formal/validation/exp-03/result-EXP-03.yaml
+  task: EXP-03
+  batch: B47
+  verdict: ouverte
+  scope_kind: mesure
+  interruption_cause: cible absente
+  producer: Claude Sonnet 5.5 (B47, tâche 2)
+  reviewer: à désigner
+  property_ids: []
+  obligations: []
+  natures:
+  - Cible
+  modes:
+  - ml_kem
+  - static_psk
+  declared_status: prêt
+  state: périmé
+  state_reasons:
+  - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
+  stale:
+    inputs: []
+    tools:
+    - name: python3 + PyYAML
+      recorded: 3.14.4
+      pinned: 3.12.3
+    producers: []
+    review: false
+  review: null
+  objections:
+    open_p0_p1: []
+    open_other: 0
+    resolved: 0
+  open:
+    tried: Lecture du contrat IFC-04, du code actuel aux points relevés, des sources Cargo locales du backend et de TESTING.md
+      ; rédaction du protocole, de son fichier machine et du validateur commun.
+    reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard et pilote WireGuardNT non lu.
+    resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), écrire les lecteurs INS-02 et INS-09 et l'outil
+      d'écriture d'essai, puis exécuter formal/validation/exp-03/exp-03.yaml avec les conditions VC-01 à VC-10.
+  hypotheses:
+  - id: HYP-08
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-09
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-18
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HC-01
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  residual_assumptions: []
+  imports: []
+  counterexample: null
+  flags: []
+  instruite_et_revue: false
+- result_id: RES-EXP-04-01
+  path: formal/validation/exp-04/result-EXP-04.yaml
+  task: EXP-04
+  batch: B47
+  verdict: ouverte
+  scope_kind: mesure
+  interruption_cause: cible absente
+  producer: Claude Sonnet 5.5 (B47, tâche 2)
+  reviewer: à désigner
+  property_ids: []
+  obligations: []
+  natures:
+  - Cible
+  modes:
+  - ml_kem
+  - static_psk
+  declared_status: prêt
+  state: périmé
+  state_reasons:
+  - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
+  stale:
+    inputs: []
+    tools:
+    - name: python3 + PyYAML
+      recorded: 3.14.4
+      pinned: 3.12.3
+    producers: []
+    review: false
+  review: null
+  objections:
+    open_p0_p1: []
+    open_other: 0
+    resolved: 0
+  open:
+    tried: Lecture du contrat IFC-04, du code actuel aux points relevés, des sources Cargo locales du backend et de TESTING.md
+      ; rédaction du protocole, de son fichier machine et du validateur commun.
+    reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard et pilote WireGuardNT non lu.
+    resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), écrire les lecteurs INS-02 et INS-09 et l'outil
+      d'écriture d'essai, puis exécuter formal/validation/exp-04/exp-04.yaml avec les conditions VC-01 à VC-10.
+  hypotheses:
+  - id: HYP-08
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-09
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-15
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HYP-18
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: HC-01
+    state: mesure sur cible requise
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-linux-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-ml_kem
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  - id: H-ETAT03-wgnt-static_psk
+    state: non déchargée
+    conditions_result: true
+    discharged: false
+  residual_assumptions: []
+  imports: []
+  counterexample: null
+  flags: []
+  instruite_et_revue: false
+- result_id: RES-EXP-05-01
+  path: formal/validation/exp-05/result-EXP-05.yaml
+  task: EXP-05
+  batch: B47
+  verdict: ouverte
+  scope_kind: mesure
+  interruption_cause: cible absente
+  producer: Claude Sonnet 5.5 (B47, tâche 3)
+  reviewer: à désigner
+  property_ids: []
+  obligations: []
+  natures:
+  - Cible
+  modes:
+  - ml_kem
+  - static_psk
+  declared_status: prêt
+  state: périmé
+  state_reasons:
+  - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
+  stale:
+    inputs: []
+    tools:
+    - name: python3 + PyYAML
+      recorded: 3.14.4
+      pinned: 3.12.3
+    producers: []
+    review: false
+  review: null
+  objections:
+    open_p0_p1: []
+    open_other: 0
+    resolved: 0
+  open:
+    tried: Lecture du contrat IFC-04 et IFC-11, du code de la gateway aux points relevés, des sources Cargo locales du chemin
+      netlink et des fiches D-08, D-16, D-27 ; rédaction du protocole, de son fichier machine et du validateur.
+    reason: Aucune cible réelle autorisée (APPROVAL.md) ; module noyau WireGuard non lu ; disponibilité de l'injecteur strace
+      sur la cible non relevée.
+    resume: Obtenir une décision du responsable sur une cible dédiée autorisée (AC-01, AC-07), écrire le lecteur INS-03 et
+      le témoin LINS-05-01, relever les versions (PC-02), puis exécuter formal/validation/exp-05/exp-05.yaml avec les conditions
+      VC-01 à VC-10.
+  hypotheses:
+  - id: HYP-18
+    state: mesure sur cible requise
     conditions_result: true
     discharged: false
   residual_assumptions: []
@@ -1165,6 +1346,60 @@ residual_hypotheses:
   id: HYP-09
   state: mesure sur cible requise
 - result_id: RES-EXP-02-01
+  id: HYP-18
+  state: mesure sur cible requise
+- result_id: RES-EXP-03-01
+  id: H-ETAT03-linux-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-03-01
+  id: H-ETAT03-linux-static_psk
+  state: non déchargée
+- result_id: RES-EXP-03-01
+  id: H-ETAT03-wgnt-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-03-01
+  id: H-ETAT03-wgnt-static_psk
+  state: non déchargée
+- result_id: RES-EXP-03-01
+  id: HC-01
+  state: mesure sur cible requise
+- result_id: RES-EXP-03-01
+  id: HYP-08
+  state: mesure sur cible requise
+- result_id: RES-EXP-03-01
+  id: HYP-09
+  state: mesure sur cible requise
+- result_id: RES-EXP-03-01
+  id: HYP-18
+  state: mesure sur cible requise
+- result_id: RES-EXP-04-01
+  id: H-ETAT03-linux-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-04-01
+  id: H-ETAT03-linux-static_psk
+  state: non déchargée
+- result_id: RES-EXP-04-01
+  id: H-ETAT03-wgnt-ml_kem
+  state: non déchargée
+- result_id: RES-EXP-04-01
+  id: H-ETAT03-wgnt-static_psk
+  state: non déchargée
+- result_id: RES-EXP-04-01
+  id: HC-01
+  state: mesure sur cible requise
+- result_id: RES-EXP-04-01
+  id: HYP-08
+  state: mesure sur cible requise
+- result_id: RES-EXP-04-01
+  id: HYP-09
+  state: mesure sur cible requise
+- result_id: RES-EXP-04-01
+  id: HYP-15
+  state: mesure sur cible requise
+- result_id: RES-EXP-04-01
+  id: HYP-18
+  state: mesure sur cible requise
+- result_id: RES-EXP-05-01
   id: HYP-18
   state: mesure sur cible requise
 - result_id: RES-EXP-PLAN-01
@@ -1430,6 +1665,33 @@ legacy:
     importable: true
     task: EXP-02
     batch: B46
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
+  - path: formal/validation/exp-03/EXP-03.md
+    importable: true
+    task: EXP-03
+    batch: B47
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
+  - path: formal/validation/exp-04/EXP-04.md
+    importable: true
+    task: EXP-04
+    batch: B47
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3 (relevé sur l'hôte ; TOOLS-PIN §1.2 consigne 3.12.3 / 6.0.1 pour le conteneur)
+  - path: formal/validation/exp-05/EXP-05.md
+    importable: true
+    task: EXP-05
+    batch: B47
     verdict: ouverte
     reviewer: à désigner
     tools:

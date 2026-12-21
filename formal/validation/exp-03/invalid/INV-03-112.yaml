@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-03-112
+expect: E-11
+document: lot
+description: Une ligne de l'exemple a une horloge qui n'est pas celle de son type.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].clock
+  value: CK-CAP
+expect_messages:
+- 'ligne synthetique:1 : clock ''CK-CAP'' ≠ ''CK-GW-WALL'' du type d''événement'
+expect_count: 1

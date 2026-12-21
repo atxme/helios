@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-376
+expect: E-33
+document: lot
+description: Un instrument local a un identifiant qui ne suit pas LINS-05-xx.
+patch:
+- op: set
+  path: local_instruments[0].id
+  value: LINS-99-01
+expect_messages:
+- 'instrument local ''LINS-99-01'' : identifiant LINS-05-xx attendu'
+expect_count: 1

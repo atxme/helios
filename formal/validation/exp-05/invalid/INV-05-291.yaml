@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-291
+expect: E-24
+document: lot
+description: Un échec de restauration sans appel de restauration.
+patch:
+- op: set
+  path: scenarios[id=SC-06].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreFailed
+expect_messages:
+- 'SC-06 : un échec de restauration suppose un appel de restauration'
+expect_count: 1
+expect_only: true

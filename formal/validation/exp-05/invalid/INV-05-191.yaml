@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-191
+expect: E-15
+document: markdown
+description: Un scénario n'est plus mentionné dans le .md.
+replace:
+- old: SC-09
+  new: SC-XX
+expect_messages:
+- SC-09 n'est pas mentionné dans le .md
+expect_count: 1
+expect_only: true

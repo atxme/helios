@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-03-241
+expect: E-08
+document: lot
+description: Une lecture tierce n'a pas de ligne entière.
+patch:
+- op: set
+  path: third_party_reads[0].line
+  value: ici
+expect_messages:
+- 'TPR-01 : ligne, symbole ou lecture manquant'
+- 'TPR-01 : ligne ''ici'' hors du fichier local'
+expect_count: 2

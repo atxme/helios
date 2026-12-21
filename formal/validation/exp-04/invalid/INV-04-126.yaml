@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-04-126
+expect: E-13
+document: lot
+description: Une conversion perd sa description du zéro.
+patch:
+- op: set
+  path: conversions[0].zero_means
+  value: ''
+expect_messages:
+- 'CV-01 : description incomplète'
+expect_count: 1

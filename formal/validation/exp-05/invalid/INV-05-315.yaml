@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-05-315
+expect: E-26
+document: lot
+description: Un événement de pose porte la génération.
+patch:
+- op: set
+  path: trace_schema.event_types[quantity=Q-01].carries_generation
+  value: true
+expect_messages:
+- 'Q-01 : carries_generation doit être vrai pour les familles [''restauration'', ''rollback''] et pour elles seules'
+- 'ligne synthetique:1 : un événement de pose porte generation_basis dans [''aucune'', ''derivee'', ''journal'', ''non_observee''],
+  obtenu '''''
+- 'ligne synthetique:1 : fenêtre W1 sans génération nommée pour InstallCallIssued, base '''' au lieu de aucune'
+expect_count: 3
+expect_only: true

@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-04-295
+expect: E-17
+document: lot
+description: Une grandeur apparaît dans deux paires.
+patch:
+- op: append
+  path: platform_symmetry.pairs
+  value:
+    linux: Q-07
+    wgnt: Q-12
+expect_messages:
+- Q-07 apparaît dans deux paires
+- Q-12 apparaît dans deux paires
+expect_count: 2

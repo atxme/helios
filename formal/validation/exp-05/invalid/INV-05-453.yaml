@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-33.
+id: INV-05-453
+expect: E-33
+document: lot
+description: La source d'un instrument local dit à vérifier sans non lu.
+patch:
+- op: set
+  path: local_instruments[0].source
+  value: à vérifier
+expect_messages:
+- 'LINS-05-01 : source non lue et à vérifier à dire'
+expect_count: 1
+expect_only: true

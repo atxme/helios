@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-05-210
+expect: E-18
+document: lot
+description: Aucun manque d'EXP-PLAN n'est déclaré.
+patch:
+- op: set
+  path: gaps_in_exp_plan
+  value: []
+expect_messages:
+- genre local task_cancel non cité dans les manques d'EXP-PLAN
+- genre local rollback_trigger non cité dans les manques d'EXP-PLAN
+- genre local restore_call non cité dans les manques d'EXP-PLAN
+- genre local restore_effect non cité dans les manques d'EXP-PLAN
+- genre local restore_ack non cité dans les manques d'EXP-PLAN
+- genre local restore_failure non cité dans les manques d'EXP-PLAN
+- genre local slot_clear_effect non cité dans les manques d'EXP-PLAN
+- LQ-05-01 définie localement et non couverte par les manques d'EXP-PLAN
+expect_count: 22

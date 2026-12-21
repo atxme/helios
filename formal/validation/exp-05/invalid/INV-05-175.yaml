@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-05-175
+expect: E-14
+document: result
+description: Une hypothèse du résultat n'est pas celle du lot.
+patch:
+- op: set
+  path: hypotheses[0].id
+  value: HYP-05
+expect_messages:
+- hypothèse HYP-05 hors de celles du lot
+expect_count: 1
+expect_only: true

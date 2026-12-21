@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-05-042
+expect: E-03
+document: lot
+description: Une grandeur locale inconnue est citée.
+patch:
+- op: set
+  path: gaps_in_exp_plan[id=G-01].text
+  value: 'La ligne EXP-05 d''EXP-PLAN ne donne que Q-01 à Q-03 (la pose) et cite neuf événements, dont l''annulation de la
+    tâche, le déclenchement du rollback, l''appel, l''effet et l''échec de la restauration et l''effacement du slot : EXP-PLAN
+    n''a ni famille d''instants ni grandeur pour eux. Définis ici : les genres locaux task_cancel, rollback_trigger, restore_call,
+    restore_effect, restore_ack, restore_failure et slot_clear_effect, et les grandeurs locales LQ-05-01 (destruction de la
+    tâche), LQ-05-02 (décision de rollback), LQ-05-03 (appel de restauration), LQ-05-04 (effet de la restauration), LQ-05-05
+    (acquittement de la restauration), LQ-05-06 (échec de la restauration) et LQ-05-07 (effacement du slot). Voir LQ-05-99.'
+expect_messages:
+- 'EXP-05 (fichier machine) : identifiant cité inconnu : LQ-05-99'
+expect_count: 1
+expect_only: true

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-04-340
+expect: E-16
+document: lot
+description: Un chemin personnel de style Windows dans le fichier machine.
+patch:
+- op: set
+  path: open
+  value: Aucune trace. Voir @WINHOME@.
+expect_messages:
+- 'EXP-04 (fichier machine) : chemin personnel : C:\Users\'
+expect_count: 1

@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-03-216
+expect: E-26
+document: lot
+description: Aucune étape ne relève INS-07.
+patch:
+- op: set
+  path: protocol.steps[id=S-06].instrument
+  value:
+  - INS-02
+- op: set
+  path: protocol.steps[id=S-01].instrument
+  value:
+  - INS-02
+- op: set
+  path: protocol.steps[id=S-02].instrument
+  value:
+  - INS-02
+expect_messages:
+- aucune étape ne relève la série annexe INS-07
+expect_count: 1

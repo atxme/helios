@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-160
+expect: E-17
+document: lot
+description: La symétrie de plateformes est absente.
+patch:
+- op: delete
+  path: platform_symmetry
+expect_messages:
+- platform_symmetry absent
+- la grandeur Q-02 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-07 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-12 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-14 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-01 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-03 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-05 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 15

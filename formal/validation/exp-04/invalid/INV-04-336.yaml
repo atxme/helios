@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-31.
+id: INV-04-336
+expect: E-31
+document: markdown
+description: Une phrase du .md est modifiée sans toucher au fichier machine.
+replace:
+- old: le validateur vérifie que le symbole figure à la ligne (à trois lignes près).
+  new: le validateur vérifie le symbole.
+expect_messages:
+- 'le .md diffère du rendu de son fichier machine à la ligne 241 : ''Chaque point est relu au fichier et à la ligne de la
+  base de code ; le'''
+expect_count: 1

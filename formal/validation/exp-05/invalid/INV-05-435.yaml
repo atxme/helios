@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-05-435
+expect: E-11
+document: lot
+description: Une ligne de l'exemple est marquée mesurée.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].measured
+  value: true
+expect_messages:
+- 'ligne synthetique:1 : marquée mesurée'
+- 'ligne synthetique:1 : champ measured hors du schéma'
+expect_count: 2
+expect_only: true

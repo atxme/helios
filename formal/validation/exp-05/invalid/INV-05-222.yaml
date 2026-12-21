@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-222
+expect: E-20
+document: lot
+description: L'alternative avec changement de code est absente.
+patch:
+- op: delete
+  path: interruption_injection.tool.alternative_with_code_change
+expect_messages:
+- l'alternative avec changement de code est décrite (texte et statut)
+expect_count: 1
+expect_only: true

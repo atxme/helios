@@ -1436,3 +1436,51 @@ fixes:
   - §11.1:1584-1590
   adr: []
   batch: null
+- id: D-58
+  source: checkpoints/B47.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de B47 (`EXP-04`, relevé par le producteur, raisonnement confirmé par le relecteur sur le code ;
+    hypothèse non confirmée sur cible : le noyau publie `last_handshake` sur l’horloge murale, module non lu).
+    Un saut avant de l’horloge murale de la gateway fait passer un pair vivant pour silencieux.
+    `due_reclamation` (`heliosd/src/key_negotiation/transaction.rs` l. 240-272) compte le silence par
+    `SystemTime::now().duration_since(last_handshake)` ; la borne `.min(age)` ne protège pas, car l’âge
+    du slot inclut lui-même le saut. Un pair dont le dernier handshake date de s secondes voit son PSK
+    `ml_kem` retiré et zéroïsé dès que s + J ≥ 300 (J : amplitude du saut), par les deux appelants :
+    le récupérateur périodique (`reclaimable`, `server.rs` l. 204) et la restauration de rollback
+    (`reclaim_restored`, D-16). Un recul est sans effet (âge négatif ignoré). Asymétrie : Orion tient
+    un handshake daté dans le futur pour récent (`orion-core/src/backend/controller.rs` l. 784-792), la
+    gateway le tient pour non frais (`handshake_is_fresh`, `orchestrator/observation.rs` l. 72-76 : Up
+    puis Connecting). Contredit §12.4 « à 300 secondes, la gateway ne détruit jamais quelque chose qui
+    fonctionnait encore ». Gravité modérée : disponibilité seule (le tunnel tombe, le renouvellement
+    suivant est refusé faute de slot validé), aucune perte de confidentialité. Proposition (non
+    contraignante) : compter le silence sur l’horloge monotone depuis la dernière lecture qui a vu
+    changer `last_handshake`, ou borner la lecture murale par l’âge monotone. Cas d’essai : `EXP-04`
+    BO-03 / S-06 (saut avant sur la gateway, slot `ml_kem` validé, pair vivant), puis `EXP-12`.
+  clauses:
+  - §12.4:2235-2237
+  - §12.4:2248-2250
+  adr: []
+  batch: null
+- id: D-59
+  source: checkpoints/B47.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de B47 (`EXP-05`, relevé par le producteur, confirmé par le relecteur sur le code). Le
+    contrat dit « Le backend restaure aussi son état en cas d’échec de cette écriture » (§11.3 l.
+    1781-1782) et `IFC-11.c6` rend la synchronisation « tout-ou-rien du point de vue du pair visé »,
+    sans dire quel état est restauré. Le code (`heliosd/src/orchestrator/data_plane.rs` l. 386-398), sur
+    une erreur de `configure_peer`, ne restaure que le PSK de la configuration en mémoire
+    (`network.peers[].preshared_key = previous`), sans seconde écriture au plan de données ; l’état
+    du noyau reste incertain et le slot reste `preparing`, en échec fermé (D-26, limite connue du
+    §11.3). Le code est sûr ; le texte promet plus que ce qui est fait. Proposition (non contraignante) :
+    correction de contrat seule — le §11.3 et `IFC-11.c6` disent que le backend rétablit son état en
+    mémoire, que le plan de données n’est pas réécrit et que le pair reste réservé jusqu’à la
+    libération. Observable côté gateway par `EXP-05` SC-07.
+  clauses:
+  - §11.3:1781-1782
+  - IFC-11.c6
+  adr: []
+  batch: null

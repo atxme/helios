@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-03-218
+expect: E-04
+document: lot
+description: Deux grandeurs locales ont le même identifiant.
+patch:
+- op: set
+  path: local_quantities[1].id
+  value: LQ-03-01
+expect_messages:
+- identifiant LQ-03-01 en double ou concurrent d'EXP-PLAN
+expect_count: 1

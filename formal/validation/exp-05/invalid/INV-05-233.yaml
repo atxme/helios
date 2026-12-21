@@ -1,0 +1,45 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-233
+expect: E-20
+document: lot
+description: Aucune injection d'erreur.
+patch:
+- op: set
+  path: interruption_injection.injections
+  value:
+  - id: IJ-01
+    name: gel avant l'effet
+    point: IP-01
+    window: W1
+    method: delay_enter sur l'appel système d'envoi de la requête SetDevice de la pose
+    hold_s: 100
+    direction: retard
+    expected_lifetime_exceeded: true
+  - id: IJ-02
+    name: gel après l'effet
+    avant l'accusé: null
+    point: IP-02
+    window: W1
+    method: delay_enter sur l'appel système de lecture qui suit l'envoi de la requête SetDevice de la pose
+    hold_s: 100
+    direction: retard
+    expected_lifetime_exceeded: true
+  - id: IJ-06
+    name: gel de la restauration
+    point: IP-07
+    window: W5
+    method: delay_exit sur l'envoi de la requête de restauration, gel plus court que le plafond
+    hold_s: 20
+    direction: retard
+    expected_lifetime_exceeded: false
+  - id: IJ-07
+    name: gel pendant la lecture de preuve de confirm
+    point: IP-04
+    window: W3
+    method: delay_enter sur la lecture de l'état du pair (lecture de preuve au commit)
+    hold_s: 100
+    direction: retard
+    expected_lifetime_exceeded: true
+expect_messages:
+- aucune injection d'erreur
+expect_count: 1

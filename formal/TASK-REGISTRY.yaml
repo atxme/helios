@@ -1242,6 +1242,7 @@ tasks:
   - ETAT-03
   - VIE-09
   write_scope: formal/validation/exp-03/
+  status: accepted
 - id: EXP-04
   phase: '09'
   title: Observations anciennes ou retardées
@@ -1253,6 +1254,7 @@ tasks:
   - ETAT-03
   - VIE-06
   write_scope: formal/validation/exp-04/
+  status: accepted
 - id: EXP-05
   phase: '09'
   title: Annulation après effet backend
@@ -1263,6 +1265,7 @@ tasks:
   - ETAT-02
   - ETAT-05
   write_scope: formal/validation/exp-05/
+  status: accepted
 - id: EXP-06
   phase: '09'
   title: Persistance après crash

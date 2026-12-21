@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-207
+expect: E-27
+document: lot
+description: Aucune étape d'injection.
+patch:
+- op: set
+  path: protocol.steps[id=S-05].phase
+  value: observation
+- op: set
+  path: protocol.steps[id=S-06].phase
+  value: observation
+expect_messages:
+- aucune étape d'injection
+expect_count: 1

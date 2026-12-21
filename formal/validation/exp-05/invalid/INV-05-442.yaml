@@ -1,0 +1,28 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-442
+expect: E-20
+document: lot
+description: 'Aucun gel plus long que le plafond : tous valent 90 s.'
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-01].hold_s
+  value: 90
+- op: set
+  path: interruption_injection.injections[id=IJ-02].hold_s
+  value: 90
+- op: set
+  path: interruption_injection.injections[id=IJ-07].hold_s
+  value: 90
+- op: set
+  path: interruption_injection.injections[id=IJ-01].expected_lifetime_exceeded
+  value: false
+- op: set
+  path: interruption_injection.injections[id=IJ-02].expected_lifetime_exceeded
+  value: false
+- op: set
+  path: interruption_injection.injections[id=IJ-07].expected_lifetime_exceeded
+  value: false
+expect_messages:
+- il faut un gel plus long et un gel plus court que le plafond de 90 s (contre-épreuve de l'injecteur)
+expect_count: 1
+expect_only: true

@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-04-144
+expect: E-15
+document: markdown
+description: La clé reviewer disparaît de l'en-tête.
+replace:
+- old: 'reviewer: à désigner
+
+    '
+  new: ''
+expect_messages:
+- 'clé d''en-tête manquante : reviewer'
+- reviewer doit être « à désigner » avant la revue
+expect_count: 2

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-459
+expect: E-15
+document: markdown
+description: Les limites de l'en-tête ne disent plus aucune cible.
+replace:
+- old: aucune cible
+  new: pas de cible
+expect_messages:
+- 'limits : « aucune cible » absent'
+expect_count: 1
+expect_only: true

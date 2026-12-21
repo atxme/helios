@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-04-032
+expect: E-03
+document: lot
+description: Une précondition inconnue est citée.
+patch:
+- op: set
+  path: protocol.steps[0].expected
+  value: Voir PC-99.
+expect_messages:
+- 'EXP-04 (fichier machine) : identifiant local inconnu du lot : PC-99'
+expect_count: 1

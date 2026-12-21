@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-14.
+id: INV-04-283
+expect: E-14
+document: result
+description: Les limites du résultat ne disent plus Protocole.
+patch:
+- op: set
+  path: limits
+  value: 'PyYAML : non lu.'
+expect_messages:
+- 'limits : « Protocole » absent'
+expect_count: 1

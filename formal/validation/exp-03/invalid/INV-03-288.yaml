@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-288
+expect: E-17
+document: lot
+description: Un identifiant de plateforme unique n'est ni grandeur ni mode.
+patch:
+- op: append
+  path: platform_symmetry.single_platform
+  value:
+    id: ZZ-01
+    platform: PLT-LINUX
+    reason: x
+expect_messages:
+- 'ZZ-01 : ni grandeur ni mode du lot'
+expect_count: 1

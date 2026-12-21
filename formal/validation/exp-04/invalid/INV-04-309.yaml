@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-04-309
+expect: E-23
+document: lot
+description: Une contre-épreuve prétend protéger la preuve d'Orion.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-03].detects
+  value: protège la preuve d'Orion
+expect_messages:
+- 'CE-03 : detects prétend détecter la logique d''Orion'
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-198
+expect: E-27
+document: lot
+description: L'outil d'injection n'est plus INS-11.
+patch:
+- op: set
+  path: clock_injection.tool.id
+  value: INS-07
+expect_messages:
+- l'outil d'injection est INS-11
+expect_count: 1

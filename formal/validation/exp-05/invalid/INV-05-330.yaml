@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-05-330
+expect: E-30
+document: lot
+description: L'injection d'une ligne n'est pas de sa fenêtre.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[9].injection_id
+  value: IJ-01
+- op: set
+  path: trace_schema.synthetic_example.rows[10].injection_id
+  value: IJ-01
+- op: set
+  path: trace_schema.synthetic_example.rows[8].injection_id
+  value: IJ-01
+expect_messages:
+- 'ligne synthetique:9 : l''injection IJ-01 n''est pas de la fenêtre W5'
+- 'ligne synthetique:10 : l''injection IJ-01 n''est pas de la fenêtre W5'
+- 'ligne synthetique:11 : l''injection IJ-01 n''est pas de la fenêtre W5'
+expect_count: 3
+expect_only: true

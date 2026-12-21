@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-04-341
+expect: E-16
+document: result
+description: Un chemin personnel de style macOS dans le résultat.
+patch:
+- op: set
+  path: open.reason
+  value: Voir @MACHOME@/x
+expect_messages:
+- 'chemin personnel dans le résultat : @MACHOME@'
+expect_count: 1

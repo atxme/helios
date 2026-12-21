@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-336
+expect: E-27
+document: lot
+description: Un test de garde n'est pas dans la fiche.
+patch:
+- op: set
+  path: correction_expectations[id=CX-01].guard_tests[0].name
+  value: a_rollback_naming_another_generation_is_a_noop
+expect_messages:
+- 'CX-01 : le test ''a_rollback_naming_another_generation_is_a_noop'' n''est pas dans les tests de la fiche D-08'
+- 'CX-01 : le test ''a_rollback_naming_another_generation_is_a_noop'' n''existe pas comme fn dans ''crates/heliosd/src/key_negotiation/tests/transaction.rs'''
+expect_count: 2
+expect_only: true

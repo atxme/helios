@@ -1,0 +1,20 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-298
+expect: E-24
+document: lot
+description: Aucun scénario d'effacement du slot.
+patch:
+- op: set
+  path: scenarios[id=SC-09].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+expect_messages:
+- aucun scénario d'effacement du slot (D-16)
+expect_count: 1
+expect_only: true

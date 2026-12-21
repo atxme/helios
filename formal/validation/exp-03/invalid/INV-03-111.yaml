@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-03-111
+expect: E-11
+document: lot
+description: L'empreinte de PSK d'une ligne n'a pas 12 caractères.
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[0].psk_fingerprint
+  value: abc
+expect_messages:
+- 'ligne synthetique:1 : psk_fingerprint doit avoir 12 caractères hexadécimaux'
+expect_count: 1

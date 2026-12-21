@@ -1,0 +1,27 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-04-329
+expect: E-06
+document: lot
+description: Une durée dérivée croise des horloges sans pont d'horloge connu.
+patch:
+- op: append
+  path: local_intervals
+  value:
+    id: LINT-04-09
+    from: Q-05
+    to: Q-07
+    clock_bridge: MH-99
+    exp_plan_gap: true
+- op: append
+  path: trace_schema.derived_durations
+  value:
+    id: DD-09
+    interval: LINT-04-09
+    from: Q-05
+    to: Q-07
+    unit: ns
+    note: x
+expect_messages:
+- 'durée DD-09 : horloges ou familles différentes sans pont d''horloge MH déclaré'
+- 'intervalle LINT-04-09 : pont d''horloge ''MH-99'' inconnu'
+expect_count: 2

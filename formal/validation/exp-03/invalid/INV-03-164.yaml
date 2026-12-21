@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-164
+expect: E-17
+document: lot
+description: Une étape ne couvre qu'une plateforme sans raison.
+patch:
+- op: set
+  path: protocol.steps[0].platforms
+  value:
+  - PLT-LINUX
+expect_messages:
+- 'étape S-01 : PLT-WGNT sans objet sans raison écrite'
+expect_count: 1

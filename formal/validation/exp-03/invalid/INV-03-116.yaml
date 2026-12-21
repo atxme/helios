@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-11.
+id: INV-03-116
+expect: E-11
+document: markdown
+description: Une ligne du bloc JSON du .md devient measured.
+replace:
+- old: '"origin": "synthetic"'
+  new: '"origin": "measured"'
+expect_messages:
+- une ligne de l'exemple du .md n'est pas d'origine synthetic
+- les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine
+- 'le .md présente une trace comme mesurée : ''H-03", "trial": 1, "origin": "measured", "platform": "PLT-'''
+expect_count: 3

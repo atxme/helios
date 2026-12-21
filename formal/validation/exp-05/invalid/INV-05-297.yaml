@@ -1,0 +1,28 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-297
+expect: E-24
+document: lot
+description: Aucun scénario d'échec de la restauration.
+patch:
+- op: set
+  path: scenarios[id=SC-06].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreCallIssued
+- op: set
+  path: scenarios[id=SC-07].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreEffectApplied
+expect_messages:
+- aucun scénario d'échec de la restauration
+- aucun scénario de restauration faite dont l'accusé est perdu
+expect_count: 2
+expect_only: true

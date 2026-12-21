@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-02.
+id: INV-05-014
+expect: E-02
+document: lot
+description: Les contrats ne sont plus ceux de la ligne du plan.
+patch:
+- op: set
+  path: contracts
+  value:
+  - IFC-01
+expect_messages:
+- contracts ['IFC-01'] ≠ ligne du lot dans EXP-PLAN ['IFC-04', 'IFC-11']
+expect_count: 1
+expect_only: true

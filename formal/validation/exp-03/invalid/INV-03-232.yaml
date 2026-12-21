@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-03-232
+expect: E-06
+document: lot
+description: Une durée dérivée a des extrémités qui ne sont pas celles de son intervalle.
+patch:
+- op: set
+  path: trace_schema.derived_durations[0].to
+  value: Q-07
+expect_messages:
+- 'durée DD-01 : extrémités ≠ celles de l''intervalle LINT-03-01'
+expect_count: 1

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-04-175
+expect: E-20
+document: lot
+description: La population diffère de celle de l'autre lot.
+patch:
+- op: set
+  path: protocol.population.nominal_per_mode
+  value: 7
+expect_messages:
+- les populations diffèrent entre EXP-03 et EXP-04
+expect_count: 1

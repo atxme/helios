@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-168
+expect: E-17
+document: lot
+description: Un identifiant apparié est aussi déclaré seul.
+patch:
+- op: append
+  path: platform_symmetry.single_platform
+  value:
+    id: Q-07
+    platform: PLT-LINUX
+    reason: x
+expect_messages:
+- Q-07 est à la fois apparié et déclaré d'une seule plateforme
+expect_count: 1

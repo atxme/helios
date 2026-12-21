@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-290
+expect: E-24
+document: lot
+description: Un acquittement de la pose sans effet de la pose.
+patch:
+- op: set
+  path: scenarios[id=SC-05].event_order
+  value:
+  - InstallCallIssued
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreCallIssued
+  - RestoreAcknowledged
+expect_messages:
+- 'SC-05 : un acquittement de la pose sans effet de la pose'
+expect_count: 1
+expect_only: true

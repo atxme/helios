@@ -1,0 +1,20 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-296
+expect: E-24
+document: lot
+description: Aucun scénario d'échec de la pose après effet.
+patch:
+- op: set
+  path: scenarios[id=SC-03].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RestoreCallIssued
+  - RestoreEffectApplied
+  - RestoreAcknowledged
+  - RollbackTriggered
+expect_messages:
+- aucun scénario d'échec de la pose après effet (effet sans acquittement)
+expect_count: 1
+expect_only: true

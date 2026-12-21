@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-05-055
+expect: E-04
+document: lot
+description: Un genre local concurrence un genre d'EXP-PLAN.
+patch:
+- op: set
+  path: local_instant_kinds.pose_call
+  value:
+    family: pose
+    events:
+    - InstallCallIssued
+expect_messages:
+- genre local pose_call concurrent d'un genre d'EXP-PLAN
+expect_count: 1

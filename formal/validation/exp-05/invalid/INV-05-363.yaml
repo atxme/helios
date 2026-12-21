@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-05-363
+expect: E-29
+document: lot
+description: Les préconditions ne parlent plus du runtime multi-fil.
+patch:
+- op: set
+  path: protocol.preconditions[id=PC-04].text
+  value: Même hôte pour tous les instruments.
+expect_messages:
+- les préconditions doivent relever la version de l'injecteur et le runtime multi-fil
+expect_count: 1
+expect_only: true

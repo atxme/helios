@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-30.
+id: INV-04-222
+expect: E-30
+document: lot
+description: Un scénario n'écrit pas son attendu avant exécution.
+patch:
+- op: set
+  path: scenarios[0].expected_written_before
+  value: false
+expect_messages:
+- 'SC-01 : attendu absent ou non écrit avant l''exécution'
+expect_count: 1

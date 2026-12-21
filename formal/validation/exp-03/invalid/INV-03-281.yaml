@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-281
+expect: E-15
+document: markdown
+description: L'en-tête YAML du .md n'est pas un mapping.
+replace:
+- old: '---
+
+    task: EXP-03'
+  new: '---
+
+    - EXP-03
+
+    _x: EXP-03'
+expect_messages:
+- "en-tête illisible : while parsing a block collection\n  in \"<unicode string>\", line 1, column 1:\n    - EXP-03\n    ^\n\
+  expected <block end>, but found '?'"
+expect_count: 1

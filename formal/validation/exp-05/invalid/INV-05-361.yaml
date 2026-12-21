@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-05-361
+expect: E-29
+document: lot
+description: Aucune hypothèse de non-perturbation de l'ordre.
+patch:
+- op: delete
+  path: local_hypotheses[id=LMH-05-01]
+expect_messages:
+- aucune hypothèse de non-perturbation de l'ordre par le témoin d'appels
+expect_count: 1

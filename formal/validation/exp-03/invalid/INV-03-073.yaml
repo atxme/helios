@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-03-073
+expect: E-08
+document: lot
+description: Un fichier du chemin du code n'existe pas.
+patch:
+- op: set
+  path: code_path[0].file
+  value: crates/inexistant.rs
+expect_messages:
+- 'CP-01 : fichier crates/inexistant.rs absent du dépôt'
+expect_count: 1

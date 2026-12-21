@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-05-446
+expect: E-28
+document: lot
+description: cannot_detect ne parle plus de propriété ni de défi.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].cannot_detect
+  value: génération, D-08, trop lâche, CR-08
+expect_messages:
+- 'CE-01 : cannot_detect doit dire que la génération et la propriété ne se distinguent pas dans la trace et renvoyer aux tests
+  de D-08'
+expect_count: 1
+expect_only: true

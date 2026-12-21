@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-05-010
+expect: E-01
+document: lot
+description: La baseline n'a plus de commit.
+patch:
+- op: set
+  path: baseline.repo_sha
+  value: ''
+expect_messages:
+- baseline.repo_sha est vide
+expect_count: 1
+expect_only: true

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-04-170
+expect: E-18
+document: lot
+description: Les manques d'EXP-PLAN ont un identifiant en double.
+patch:
+- op: set
+  path: gaps_in_exp_plan[1].id
+  value: G-01
+expect_messages:
+- 'manques d''EXP-PLAN : identifiants en double ou texte vide'
+expect_count: 1

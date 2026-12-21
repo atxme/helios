@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-29.
+id: INV-05-414
+expect: E-29
+document: lot
+description: Aucune précondition ne relève la portée de ptrace.
+patch:
+- op: delete
+  path: protocol.preconditions[id=PC-09]
+expect_messages:
+- les préconditions doivent relever la portée de ptrace (ptrace_scope, durcissement de l'unité)
+expect_count: 1
+expect_only: true

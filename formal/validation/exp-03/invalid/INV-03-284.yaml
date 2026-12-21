@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-284
+expect: E-15
+document: markdown
+description: L'en-tête du .md n'a plus le label protocole.
+replace:
+- old: 'label: protocole'
+  new: 'label: mesure'
+expect_messages:
+- l'en-tête doit porter label protocole et verdict ouverte
+expect_count: 1

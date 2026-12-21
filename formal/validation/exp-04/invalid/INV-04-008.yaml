@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-01.
+id: INV-04-008
+expect: E-01
+document: lot
+description: Le champ open (mesure requise) est vide.
+patch:
+- op: set
+  path: open
+  value: ''
+expect_messages:
+- le champ open (mesure requise) est vide
+expect_count: 1

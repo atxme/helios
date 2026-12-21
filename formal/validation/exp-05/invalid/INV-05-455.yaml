@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-455
+expect: E-15
+document: markdown
+description: L'en-tête du .md porte un autre batch.
+replace:
+- old: 'batch: B47'
+  new: 'batch: B46'
+expect_messages:
+- task et batch de l'en-tête doivent être EXP-05 et B47
+expect_count: 1
+expect_only: true

@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-05-206
+expect: E-17
+document: lot
+description: Une étape vise une plateforme hors du lot.
+patch:
+- op: set
+  path: protocol.steps[0].platforms
+  value:
+  - PLT-WGNT
+expect_messages:
+- 'étape S-01 : plateforme hors du lot'
+expect_count: 1
+expect_only: true

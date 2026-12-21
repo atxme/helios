@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-31.
+id: INV-03-319
+expect: E-31
+document: markdown
+description: Une grandeur est ajoutée au tableau du .md à la main.
+replace:
+- old: '## 3. Chemin dans le code'
+  new: 'Ligne ajoutée à la main.
+
+
+    ## 3. Chemin dans le code'
+expect_messages:
+- 'le .md diffère du rendu de son fichier machine à la ligne 225 : ''Ligne ajoutée à la main.'''
+expect_count: 1

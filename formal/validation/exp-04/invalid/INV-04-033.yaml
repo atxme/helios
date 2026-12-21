@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-04-033
+expect: E-03
+document: lot
+description: Un intervalle local inconnu est cité.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: intervalle LINT-04-99 absent
+expect_messages:
+- 'EXP-04 (fichier machine) : identifiant cité inconnu : LINT-04-99'
+expect_count: 1

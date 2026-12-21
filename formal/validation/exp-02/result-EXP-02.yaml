@@ -5,14 +5,14 @@ example: false
 result_id: RES-EXP-02-01
 task: EXP-02
 batch: B46
-repo_sha: 2e6ebf2e911cb02c13198b58d7a60903491ce747
+repo_sha: 66eac551d6ee4f4933dc7bbb74f1e8fdbccaa7d3
 inputs:
 - path: formal/TASK-REGISTRY.yaml
-  git_blob_or_sha256: b2d08d252436154ec1b730ecf9cc82b9d8f99dd6
+  git_blob_or_sha256: 6e15c497051b5a759cfa01214708c366d19632aa
 - path: formal/BATCHES.yaml
-  git_blob_or_sha256: 4bea483c9da34cf2f48a3fc985f62a6c7bb1f5ed
+  git_blob_or_sha256: 1921a16e5d68e3534fc8f9c897b28a323c1ab5da
 - path: formal/governance/CORRECTIONS.md
-  git_blob_or_sha256: 23b0859f6efc27d8cc06d36d7806b5d4becb338b
+  git_blob_or_sha256: 437a3c40b875955a511bc3486cd635912ed2f1fe
 - path: formal/governance/gov-approval/APPROVAL.md
   git_blob_or_sha256: 479ff2f48f8a96947388de4b5f28189df9dc8172
 - path: formal/governance/tools-pin/TOOLS-PIN.md
@@ -34,17 +34,27 @@ inputs:
 - path: formal/validation/exp-plan/exp-plan.yaml
   git_blob_or_sha256: 28c4620bfef85e31d4b131b3e840d26d13ccedcf
 - path: Cargo.lock
-  git_blob_or_sha256: d082cd071462859b4dffd56a66d8537d19573d9b
+  git_blob_or_sha256: a969dbb8797fb231cb6505443b5e60523999fef4
 - path: crates/heliosd/src/key_negotiation/protocol.rs
-  git_blob_or_sha256: a37f4b769a159f58172ac79c3a470fb2ad662adb
+  git_blob_or_sha256: 52d761de1f4517feb5782ec987221b03c96cff6a
 - path: crates/heliosd/src/key_negotiation/transaction.rs
-  git_blob_or_sha256: 33019aba7c8558fb7f0dc612943a6d4e069e3689
+  git_blob_or_sha256: e9f25d1f884584f0204a59eb3d20485653c0b9f8
 - path: crates/heliosd/src/orchestrator/data_plane.rs
   git_blob_or_sha256: 8636b9f36a4470f854a5e32df18e5c0cae8915e7
 - path: crates/orion-core/src/backend/negotiation.rs
-  git_blob_or_sha256: d6231b97af273657cdc1e06bb055a7268ae86fa9
+  git_blob_or_sha256: 72c22266126dacab87347336705cdfc57b79888e
 - path: crates/orion-core/src/backend/wireguard.rs
-  git_blob_or_sha256: e1c894bfda8ffdf627859064989fbe03ff107527
+  git_blob_or_sha256: 5f3e9f7139c0386ce3fb82009bfdc13a48cf1889
+- path: formal/governance/corrections/fixes.yaml
+  git_blob_or_sha256: 9b40706912f40196998b57a06f55aafbebbb9cc9
+- path: formal/governance/checkpoints/B61.md
+  git_blob_or_sha256: bd83d020398d6f8a089afeb5c553ac65f434c7eb
+- path: docs/specification/NEGOCIATION-DE-CLE-V5.md
+  git_blob_or_sha256: a73f01eb491ff58d6fb36f3b7211c1059c224515
+- path: crates/orion-core/src/backend/mod.rs
+  git_blob_or_sha256: 88ea4e071134bd4248cf6b0db63b1ed5b3f310f3
+- path: crates/orion-core/src/backend/slot_renewal.rs
+  git_blob_or_sha256: 7c8e41d6ee40f885bb2a44ee734c5814b349f622
 tool:
   name: python3 + PyYAML
   version: 3.14.4 / 6.0.3
@@ -58,10 +68,10 @@ limits: 'Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune me
   dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. Aucune source Windows côté gateway : le dépôt n''a pas
   de gateway Windows. Le suivi (importeur IND-01) signale l''écart d''outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur
   l''hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) tant que TOOLS-PIN §11 n''épingle pas les versions de
-  l''hôte ; hors du périmètre de cette tâche. Revue indépendante à venir.'
+  l''hôte ; hors du périmètre de cette tâche. Réexamen de B47 (tâche 1) après B61 : chemin du code et contre-épreuve CE-04 repris à 66eac551, toujours sans mesure ; les corrections de B61 ne sont validées sur aucune cible (pilote WireGuardNT non lu). Revue indépendante à venir.'
 reviewer: à désigner
 artifacts: []
-producer: Claude Sonnet 5.5 (B46, EXP-02)
+producer: Claude Sonnet 5.5 (B46, EXP-02 ; réexamen B47)
 label: protocole
 target_real: false
 status:
@@ -78,7 +88,7 @@ modes:
 backend: wgnt
 model:
   path: formal/validation/exp-02/exp-02.yaml
-  revision: 2e6ebf2e911cb02c13198b58d7a60903491ce747
+  revision: 66eac551d6ee4f4933dc7bbb74f1e8fdbccaa7d3
   configuration: protocole de mesure, aucun modèle exécuté
 scope:
   kind: mesure
@@ -143,7 +153,7 @@ validity:
   reproduction: {}
 open:
   tried: Lecture du contrat IFC-04, du code actuel aux points de pose, de handshake et de confirmation, des sources Cargo
-    locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun.
+    locales du backend et de TESTING.md ; rédaction du protocole, de son fichier machine et du validateur commun. Réexamen de B47 après B61 (relecture du code et du contrat corrigés (D-56, D-12, D-08, D-16, D-17), recalage des ancres du chemin du code, réécriture de la contre-épreuve CE-04 et de CE-02 (branche 1)).
   reason: Aucune cible réelle autorisée (APPROVAL.md) ; pilote WireGuardNT 1.1 et wireguard.dll non lus ; aucune gateway Windows
     dans le dépôt.
   resume: Obtenir une décision du responsable sur une cible autorisée (AC-01), épingler les versions manquantes (formal/validation/exp-plan/exp-plan.yaml,

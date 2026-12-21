@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-16.
+id: INV-04-155
+expect: E-16
+document: lot
+description: Un marqueur de reste à faire dans le fichier machine.
+patch:
+- op: set
+  path: open
+  value: Aucune trace. @RESTE@ plus tard.
+expect_messages:
+- 'EXP-04 (fichier machine) : marqueur de reste à faire'
+expect_count: 1

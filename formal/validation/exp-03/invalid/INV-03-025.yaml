@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-03-025
+expect: E-03
+document: lot
+description: Une clause d'IFC inconnue est citée dans un manque.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: 'IFC-99.c1 est citée sans exister : x'
+expect_messages:
+- 'EXP-03 (fichier machine) : identifiant cité inconnu : IFC-99.c1'
+expect_count: 1

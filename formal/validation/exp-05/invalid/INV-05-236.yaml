@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-236
+expect: E-20
+document: lot
+description: Une injection a un identifiant qui ne suit pas IJ-xx.
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-01].id
+  value: INJ-1
+expect_messages:
+- 'injection ''INJ-1'' : identifiant, nom ou méthode invalide'
+expect_count: 1

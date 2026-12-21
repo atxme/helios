@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-05.
+id: INV-05-064
+expect: E-05
+document: lot
+description: Le contrat porte une grandeur hors du lot.
+patch:
+- op: append
+  path: observation_contract
+  value:
+    quantity: Q-07
+    instrument: INS-04
+    resolution: r
+    allows: a
+    forbids: f
+expect_messages:
+- 'contrat d''observation : grandeur ''Q-07'' hors du lot'
+expect_count: 1
+expect_only: true

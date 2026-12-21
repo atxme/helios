@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-03-314
+expect: E-08
+document: lot
+description: La ligne d'un point du chemin du code n'est pas un entier.
+patch:
+- op: set
+  path: code_path[0].line
+  value: ici
+expect_messages:
+- 'CP-01 : ligne ''ici'' hors du fichier'
+expect_count: 1

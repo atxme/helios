@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-17.
+id: INV-03-163
+expect: E-17
+document: lot
+description: Une paire inverse les plateformes.
+patch:
+- op: set
+  path: platform_symmetry.pairs[0]
+  value:
+    linux: Q-12
+    wgnt: Q-07
+expect_messages:
+- 'paire (Q-12, Q-07) : plateformes attendues PLT-LINUX puis PLT-WGNT'
+- Q-07 apparaît dans deux paires
+- Q-12 apparaît dans deux paires
+- la grandeur Q-02 n'est ni appariée ni déclarée d'une seule plateforme
+- la grandeur Q-14 n'est ni appariée ni déclarée d'une seule plateforme
+expect_count: 5

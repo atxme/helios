@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-07.
+id: INV-05-087
+expect: E-07
+document: lot
+description: Une chaîne cite une grandeur hors du lot.
+patch:
+- op: set
+  path: orderings[2].chain
+  value:
+  - Q-01
+  - Q-07
+expect_messages:
+- 'OR-03 : chaîne invalide ou grandeur hors du lot'
+expect_count: 1
+expect_only: true

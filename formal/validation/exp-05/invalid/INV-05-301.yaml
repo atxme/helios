@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-301
+expect: E-24
+document: lot
+description: Un identifiant de scénario ne suit pas SC-xx.
+patch:
+- op: set
+  path: scenarios[id=SC-05].id
+  value: SCN-5
+expect_messages:
+- 'scénario ''SCN-5'' : identifiant SC-xx attendu'
+expect_count: 1

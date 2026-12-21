@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-04-146
+expect: E-15
+document: markdown
+description: Le batch de l'en-tête n'est pas B47.
+replace:
+- old: 'batch: B47'
+  new: 'batch: B46'
+expect_messages:
+- task et batch de l'en-tête doivent être EXP-04 et B47
+expect_count: 1

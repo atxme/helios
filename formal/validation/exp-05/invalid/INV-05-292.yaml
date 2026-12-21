@@ -1,0 +1,18 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-24.
+id: INV-05-292
+expect: E-24
+document: lot
+description: Un effet de restauration sans appel de restauration.
+patch:
+- op: set
+  path: scenarios[id=SC-05].event_order
+  value:
+  - InstallCallIssued
+  - InstallEffectApplied
+  - InstallAcknowledged
+  - RollbackTriggered
+  - RestoreEffectApplied
+expect_messages:
+- 'SC-05 : un effet de restauration suppose son appel'
+expect_count: 1
+expect_only: true

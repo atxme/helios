@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-03-150
+expect: E-15
+document: markdown
+description: L'en-tête YAML du .md disparaît.
+replace:
+- old: '---
+
+    task:'
+  new: 'task:'
+expect_messages:
+- le .md n'a pas d'en-tête YAML
+expect_count: 1

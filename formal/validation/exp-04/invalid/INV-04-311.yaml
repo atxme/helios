@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-04-311
+expect: E-27
+document: lot
+description: Deux sauts ont le même identifiant.
+patch:
+- op: set
+  path: clock_injection.steps[1].id
+  value: CI-01
+expect_messages:
+- identifiants de saut en double
+expect_count: 1

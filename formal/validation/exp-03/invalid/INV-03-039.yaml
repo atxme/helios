@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-03-039
+expect: E-04
+document: lot
+description: Un instrument inconnu.
+patch:
+- op: set
+  path: local_quantities[id=LQ-03-01].instrument
+  value: INS-99
+expect_messages:
+- 'LQ-03-01 : instrument ''INS-99'' inconnu'
+expect_count: 1

@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-04-180
+expect: E-21
+document: lot
+description: Un ordre mêle CK-DRV-LINUX et CK-DRV-NT.
+patch:
+- op: append
+  path: orderings
+  value:
+    id: OR-09
+    kind: bracket
+    chain:
+    - Q-07
+    - Q-12
+    concludes: a
+    cannot_conclude: b
+expect_messages:
+- l'ordre OR-09 mêle CK-DRV-LINUX et CK-DRV-NT
+expect_count: 1

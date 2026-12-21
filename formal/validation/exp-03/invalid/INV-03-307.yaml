@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-03-307
+expect: E-26
+document: lot
+description: Les critères ne reprennent plus le seuil de 1 s.
+patch:
+- op: set
+  path: protocol.criteria.success
+  value:
+  - id: CR-01
+    text: 5 s, iperf3 et 20 renouvellements
+expect_messages:
+- les critères de réussite ne reprennent pas le seuil du contrat « 1 s »
+expect_count: 1

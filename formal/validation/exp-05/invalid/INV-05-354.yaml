@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-05-354
+expect: E-28
+document: lot
+description: Un test de D-08 manque dans les gardes de la contre-épreuve.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].guard_tests
+  value:
+  - name: a_rollback_given_the_generation_prepare_returned_restores_the_slot
+    file: crates/heliosd/src/key_negotiation/tests/transaction.rs
+    fiche: D-08
+  - name: closing_an_unconfirmed_session_requests_rollback
+    file: crates/aether-key-negotiation/src/tests/rollback.rs
+    fiche: D-08
+  - name: stale_rollback_cannot_undo_a_newer_preparation
+    file: crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs
+expect_messages:
+- 'CE-01 : guard_tests doit nommer tous les tests de la fiche D-08 [''a_rollback_naming_another_generation_is_a_no_op'']'
+expect_count: 1
+expect_only: true

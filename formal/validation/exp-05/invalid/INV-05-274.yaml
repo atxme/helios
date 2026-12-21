@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-23.
+id: INV-05-274
+expect: E-23
+document: lot
+description: Une contre-épreuve n'a plus d'instrument.
+patch:
+- op: set
+  path: protocol.counter_tests[1].instrument
+  value: []
+expect_messages:
+- 'CE-02 : clé instrument absente'
+expect_count: 1

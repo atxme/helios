@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-04-030
+expect: E-03
+document: lot
+description: Une correction D-99 inconnue est citée.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: La correction D-99 est citée.
+expect_messages:
+- 'EXP-04 (fichier machine) : identifiant cité inconnu : D-99'
+expect_count: 1

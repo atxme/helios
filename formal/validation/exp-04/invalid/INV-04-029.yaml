@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-03.
+id: INV-04-029
+expect: E-03
+document: lot
+description: Une source tierce inconnue est citée.
+patch:
+- op: set
+  path: gaps_in_exp_plan[0].text
+  value: La source TP-99 est lue.
+expect_messages:
+- 'EXP-04 (fichier machine) : identifiant cité inconnu : TP-99'
+expect_count: 1
