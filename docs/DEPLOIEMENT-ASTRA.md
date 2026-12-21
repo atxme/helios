@@ -5,6 +5,14 @@ décrit ce qui existe aujourd'hui et **nomme ce qui manque encore**, parce qu'un
 guide qui laisse croire que la rotation fonctionne coûte une journée à celui
 qui le suit.
 
+| Repère | Accès direct |
+| --- | --- |
+| Déploiement | [Amorçage en deux passages](#amorçage-en-deux-passages) · [Périmètre du lot](#ce-que-ce-lot-livre-et-ce-quil-ne-livre-pas) |
+| Opérations | [Ouvrir une campagne](#ouvrir-une-campagne--la-porte-dastra) · [Identité expirée](#récupérer-une-identité-expirée) · [Rotation CA-PQ](#faire-tourner-lancre-ca-pq) |
+| Préparation | [Choix du RP ID WebAuthn](#le-choix-quon-ne-refait-pas) · [Prérequis](#prérequis) |
+| Exploitation | [Dépannage](#le-détail-si-quelque-chose-casse) · [Sauvegardes](#sauvegardes) · [Limite du retrait d’une clé](#limite-connue--retirer-une-clé-ne-rattrape-pas-les-sauvegardes) |
+| Suivi | [Notes de version](#notes-de-version--lot-5c-de-f14) · [Essais sur cible](#essais-sur-cible) |
+
 ## Amorçage en deux passages
 
 Les gestes du coffre et du domaine se jouent **dans Orion**, onglet *Astra*

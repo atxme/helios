@@ -4,6 +4,11 @@
 signature de `aether`. Il doit être construit et exécuté sur le poste éditeur,
 jamais sur une gateway.
 
+| Repère | Accès direct |
+| --- | --- |
+| Clés et récupération | [Créer une époque](#créer-une-époque-de-clés) · [Billet de rescellement v3](#signer-un-billet-de-rescellement-v3) · [Récupération WireGuard](#signer-une-récupération-wireguard) |
+| Livraison | [Release applicative](#signer-une-release-applicative) · [Bundle d’installation](#signer-un-bundle-dinstallation) · [Fichier de récupération WireGuard](#fichier-de-récupération-wireguard) |
+
 ## Créer une époque de clés
 
 ```sh

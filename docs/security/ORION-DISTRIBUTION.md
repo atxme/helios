@@ -6,6 +6,12 @@ Ed25519 + ML-DSA-65 de l'ADR-002 autorisent le contenu Helios. Une clé de l'une
 ne doit jamais servir à l'autre et `helios-publisher` ne manipule aucun
 certificat X.509.
 
+| Repère | Accès direct |
+| --- | --- |
+| Installation | [WireGuardNT](#dépendance-wireguardnt) · [Association .orion et icône](#association-orion-et-icône-de-document) |
+| Signature | [Autorité Authenticode](#autorité-interne-authenticode) · [Build et horodatage](#build-et-horodatage-obligatoires) · [Station privée](#fabrication-et-signature-sur-la-station-privée) |
+| Déploiement | [Amorçage circulaire](#amorçage-circulaire) · [Privilèges des paquets](#privilèges-des-paquets) |
+
 ## Dépendance WireGuardNT
 
 `defguard_wireguard_rs` 0.12 ouvre, sur Windows x86-64,

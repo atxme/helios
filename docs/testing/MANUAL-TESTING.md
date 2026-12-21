@@ -31,6 +31,13 @@ de niveau modéré ou supérieur.
 Installer aussi `cargo-audit` une fois (`cargo install cargo-audit --locked`) :
 la campagne refuse les avis de sécurité Rust connus.
 
+| Repère | Accès direct |
+| --- | --- |
+| Préparation | [Prérequis](#prérequis) · [Helios en simulation](#helios-et-son-ihm-en-simulation) |
+| Signatures et renouvellement | [Billets éditeur](#billets-éditeur-hybrides) · [Q. Compteur NV](#q-f5--compteur-nv-et-récupération-signée) · [R. Rotation en retard](#r-f14-a--installer-une-rotation-en-retard) · [S. Lien étroit](#s-renouvellement-sur-lien-étroit) |
+| Client et tunnel | [Orion et Tauri](#orion-et-son-ihm-tauri) · [WireGuard sur Linux](#test-réel-wireguard-sur-linux) |
+| Débit | [Speedtest sans réponse](#le-speedtest-ne-répond-pas) · [Comparaison avec iperf3](#recouper-le-speedtest-avec-iperf3) |
+
 ## Helios et son IHM en simulation
 
 ### 1. Préparer une configuration jetable
@@ -350,6 +357,12 @@ ORION_CONFIG=/tmp/orion-manual/profiles.toml npm run tauri dev
 lue qu'en build de développement (`cfg(debug_assertions)`) : un binaire de
 release l'ignore, et sous Windows le moteur élevé ne reçoit aucun chemin de
 l'IHM (voir « Séparation des privilèges (F11) »).
+
+| Repère | Accès direct |
+| --- | --- |
+| Interface | [Accessibilité](#accessibilité-et-interactions) · [Installateurs](#installateurs-orion) · [Séparation des privilèges](#séparation-des-privilèges-f11) |
+| Connexion | [Négociation PQC](#négociation-de-clé-pqc-de-bout-en-bout) · [Profil de la gateway](#le-chemin-court--un-profil-venu-dune-vraie-gateway) · [Enrôlement v5 sur Windows](#enrôlement-v5-de-bout-en-bout-vm-windows) · [Chemin manuel](#le-chemin-manuel) |
+| Réseau | [Capture](#capture-réellement-appliquée-vm-windows) · [Repli IPv4](#endpoint-en-fqdn-double-pile--repli-ipv4-visible-vm-windows) · [Profil double pile](#profil-dual-stack--deux-adresses-sur-ladaptateur-vm-windows) · [Sortie IPv6](#sortie-internet-ipv6-refusée-gateway-linux-et-client-dual-stack) |
 
 ### Accessibilité et interactions
 
@@ -807,7 +820,14 @@ réadmission), Orion installé sur une VM Windows 11 pour l'opérateur et sur un
 seconde pour le client (ou deux comptes). Le parcours est décrit dans
 [OPERATOR-TOOLING §6](../security/OPERATOR-TOOLING.md#6-profil-client).
 
-**A. Lot 1 : espace opérateur (sans enrôlement)**
+| Repère | Accès direct |
+| --- | --- |
+| Prise en main | [A. Espace opérateur](#a-lot-1--espace-opérateur-sans-enrôlement) · [B. Enrôlement](#b-lot-2--enrôlement) · [C. Coffre et clés](#c-lot-3--coffre-clés-et-domaine) · [D. Amorçage](#d-f14-lot-6a--amorcer-la-gateway) |
+| Campagnes | [E. Approbations](#e-lot-4--approbations-dans-orion) · [F. Porte d’Astra](#f-lot-5a--la-porte-unique-dastra) · [G. Rotations](#g-lot-5b--les-rotations-dans-orion) · [H. Révocation](#h-lot-5c--révoquer-un-poste-depuis-orion) |
+| Identités | [I. Identité gateway](#i-lot-6b--lidentité-de-la-gateway-depuis-orion) · [J. Suivi](#j-lot-6c--suivis-de-lidentité-de-la-gateway) · [K. Tout renouveler](#k-f14-g---tout-renouveler--depuis-orion) · [L. Remplacer la CA-PQ](#l-f14-e---remplacer-la-ca-pq-sans-campagne--depuis-orion) |
+| Postes et coffre | [M. Copie du coffre](#m-f14-f--copie-du-coffre-depuis-orion) · [N. Premier administrateur](#n-lot-7--retrait-dastra-signer-premier-administrateur-sans-tunnel) · [O. Profil nomade](#o-f6--profil-nomade) · [P. DNS](#p-f7--dns-des-postes) |
+
+#### A. Lot 1 : espace opérateur (sans enrôlement)
 
 1. Orion, onglet *Astra* : six sous-onglets, « Enrôlement » ouvert par défaut
    (« Gateways » n'affiche qu'un texte d'attente). Aucune clé n'est demandée à
@@ -822,7 +842,7 @@ seconde pour le client (ou deux comptes). Le parcours est décrit dans
 4. « Domaine » : le domaine de confiance affiché (identifiant, empreinte
    `CA-PQ`) est celui du relais de la gateway.
 
-**B. Lot 2 : enrôlement**
+#### B. Lot 2 : enrôlement
 
 5. Orion opérateur, « Enrôlement » → « Inviter un poste… » : nom, durée par
    défaut 24 h. Gateway connectée : la feuille PQ est lue d'elle, aucun fichier
@@ -899,7 +919,7 @@ seconde pour le client (ou deux comptes). Le parcours est décrit dans
 - « Abandonner » une demande, puis importer son document signé : brouillon non
   connectable, plus aucune clé de cette demande sur le disque.
 
-**C. Lot 3 : coffre, clés et domaine**
+#### C. Lot 3 : coffre, clés et domaine
 
 Rien de ce qui suit n'a été constaté sous Windows : la création, l'ajout, le
 retrait et la finalisation passent par WebAuthn, et le sélecteur de fichier est
@@ -977,7 +997,7 @@ domaine », jamais « Emplacement introuvable », et le dossier est créé ; un 
 le support du coffre choisi s'éjecte encore (Orion n'y garde pas son dossier
 courant).
 
-**D. F14 lot 6a : amorcer la gateway**
+#### D. F14 lot 6a : amorcer la gateway
 
 Rien de ce qui suit n'a été constaté sous Windows : les deux ouvertures du coffre
 passent par WebAuthn et le sélecteur de fichier est une boîte Windows ; tout cela
@@ -1018,7 +1038,7 @@ d'amorçage de gateway (`gateway-bootstrap-request.json`, rapatrié par
     disponible ; le manifeste n'annonce ni CA-TLS ni document de credentials ; deux
     dialogues ; seule la feuille est réécrite.
 
-**E. Lot 4 : approbations dans Orion**
+#### E. Lot 4 : approbations dans Orion
 
 Rien de ce qui suit n'a été constaté sous Windows : le dialogue WebAuthn rattaché
 à la fenêtre d'Orion, la récupération depuis un second poste et la délégation
@@ -1088,7 +1108,7 @@ enrôlée dans le coffre d'essai.
     d'Astra. Sur un domaine dont le relais **nomme** une origine, le bloc dit
     qu'une délégation passe par une campagne et ne propose pas le bouton.
 
-**F. Lot 5a : la porte unique d'Astra**
+#### F. Lot 5a : la porte unique d'Astra
 
 Rien de ce qui suit n'a été constaté sur une vraie gateway : le socket local
 dans le conteneur, le verrou du volume entre deux conteneurs, le relais du
@@ -1165,7 +1185,7 @@ astra_exec='sudo docker compose -f deploy/astra/compose.yaml
     service arrêté, lit le registre sans le modifier (la date de modification
     de `registry.json` ne bouge pas).
 
-**G. Lot 5b : les rotations dans Orion**
+#### G. Lot 5b : les rotations dans Orion
 
 Rien de ce qui suit ne se valide sous WSL2 : la cérémonie touche de vraies clés,
 le tunnel monte vers une vraie gateway et Astra tourne dans son conteneur. Les
@@ -1341,7 +1361,7 @@ Chaque étape : action, puis état attendu. Onglet *Astra* › *Rotations*.
     `not_after` : « Document ancien », « Envoyer » porte le document, et la clé
     est refusée.
 
-**H. Lot 5c : révoquer un poste depuis Orion**
+#### H. Lot 5c : révoquer un poste depuis Orion
 
 Les tests Rust et Vitest couvrent la logique (`apps/orion/src/views/astra/peerRows.test.ts`,
 `PeersPanel.test.tsx`, `crates/astra/src/door/tests/overlap_revocation.rs`). Les
@@ -1401,7 +1421,7 @@ attendu.
     Attendu : la révocation de ce poste aboutit, Astra l'ayant inscrit à l'ouverture.
     **[cible]** (gateway cible).
 
-**I. Lot 6b : l'identité de la gateway depuis Orion**
+#### I. Lot 6b : l'identité de la gateway depuis Orion
 
 Les tests Rust et Vitest couvrent la logique (`apps/orion/src/views/astra/gatewayRows.test.ts`,
 `GatewayIdentityBlock.test.tsx`, `apps/orion/src-tauri/src/operator/ceremony/gateway/tests.rs`,
@@ -1514,7 +1534,7 @@ attendu.
     dans l'onglet ; le plan se joue sur la console d'Astra (`astra chain open`, voir
     RENOUVELLEMENT-CERTIFICATS.md, §10).
 
-**J. Lot 6c : suivis de l'identité de la gateway**
+#### J. Lot 6c : suivis de l'identité de la gateway
 
 Les tests Rust et Vitest couvrent la logique (`apps/orion/src/views/astra/gatewayRows.test.ts`,
 `GatewayIdentityBlock.test.tsx`, `OperatorCeremony.reuse.test.tsx`,
@@ -1599,7 +1619,7 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
     décision » n'apparaît que sur une gateway révoquée avec un registre (étapes 106 et 108) et
     dans l'impasse B (étapes 110-111).
 
-**K. F14-g : « Tout renouveler » depuis Orion**
+#### K. F14-g : « Tout renouveler » depuis Orion
 
 Les tests Rust et Vitest couvrent la logique (`apps/orion/src/views/astra/chainRow.test.ts`,
 `RenewAllBlock.test.tsx`, `crates/astra/src/door/tests.rs`, `crates/astra-operator/tests/tunnel.rs`,
@@ -1673,7 +1693,7 @@ deux clés dans le coffre pour les étapes **[cible]**. Onglet *Astra* › *Rota
     « Étape k sur 4 » progresse ; la ligne ne lance jamais l'étape suivante seule ; à la fin, le
     message « Parc autorisé ; … » s'affiche, et la ligne revient à « Tout renouveler » sans plan.
 
-**L. F14-e : « Remplacer la CA-PQ sans campagne » depuis Orion**
+#### L. F14-e : « Remplacer la CA-PQ sans campagne » depuis Orion
 
 Les étapes marquées **[cible]** demandent de vraies clés, une gateway cible ou un vrai
 journal d'un ancien `astra-signer`. Les autres se jouent sans clé, tunnel monté. Onglet *Astra* ›
@@ -1714,7 +1734,7 @@ action, puis état attendu.
     reprise. Attendu : la ligne lit « Domaine en désaccord. Intervention manuelle requise. », sans rien poser ; et
     avant cela, ajouter une origine pendant le journal est refusé.
 
-**M. F14-f : copie du coffre depuis Orion**
+#### M. F14-f : copie du coffre depuis Orion
 
 Les tests Rust et Vitest couvrent la logique (`apps/orion/src/views/astra/VaultCopy.test.tsx`,
 `VaultPanel.test.tsx`, `rotationRows.test.ts`, et les tests inline de
@@ -1781,7 +1801,7 @@ action, puis état attendu.
     d’Astra sera remplacée par ce coffre. À ne faire que si vous savez que la copie d’Astra
     est fausse. ». Ouvrir ensuite *Rotations* : le refus seul, sans bouton.
 
-**N. Lot 7 : retrait d'`astra-signer`, premier administrateur sans tunnel**
+#### N. Lot 7 : retrait d'`astra-signer`, premier administrateur sans tunnel
 
 Le premier administrateur n'a pas de tunnel avant son admission : la gateway est
 jouée en console, et le poste client est un vrai poste Windows. Chaque étape :
@@ -1836,7 +1856,7 @@ action, puis état attendu. Les écrans sont nommés à chaque étape.
     d'un autre `format` que `helios-enrolment-export-v1`. Attendu : « Ce fichier n'est pas un
     export d'enrôlement de `heliosd export-enrolment`. », avant toute clé.
 
-**O. F6 : profil nomade**
+#### O. F6 : profil nomade
 
 Le code Windows du profil `nomade` (surveillance de verrouillage, `CryptProtectMemory`,
 boîtes natives, `AllowSetForegroundWindow`) n'a jamais été compilé localement : cette
@@ -1897,7 +1917,7 @@ celles de Windows ; leurs légendes sont distinctes d'un geste à l'autre. Un pr
     observer les commandes Tauri et les charges JSON. Attendu : aucune passphrase, ni clé qui
     en dérive, n'apparaît dans une commande, une charge ou une chaîne JavaScript.
 
-**P. F7 : DNS des postes**
+#### P. F7 : DNS des postes
 
 Le DNS d'un poste en tunnel complet passe par le tunnel (ADR-001, amendement « DNS
 des postes »). Le code Windows (`defguard_wireguard_rs` : règle NRPT `.` et DNS de

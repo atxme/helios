@@ -11,6 +11,11 @@ un autre disque chiffré, une partition `/boot` séparée et une récupération
 Helios préparée. Sans ces prérequis, il refuse explicitement l'opération.
 Les partitions Windows ne sont ni reformatées ni supprimées.
 
+| Repère | Accès direct |
+| --- | --- |
+| Préparation | [État initial](#état-initial-et-décisions-dexploitation) · [Compte et sudo](#authentification-du-compte-et-de-sudo) · [Sauvegarde et récupération](#sauvegarde-et-récupération-obligatoires) |
+| Intervention | [Conversion Linux](#conversion-linux-lors-dune-intervention-locale) · [GRUB et firmware](#authentification-grub-et-firmware) · [Windows et validation](#windows-et-validation) |
+
 ## État initial et décisions d'exploitation
 
 Sur la gateway examinée le 30 septembre 2026, Linux occupe une partition ext4,

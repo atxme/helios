@@ -17,8 +17,8 @@ leur exécution réelle.
 | activation systemd et rollback du service | oui | non sans gateway installée |
 | shell Tauri Orion | oui avec WebKitGTK 4.1 | oui avec WSLg, sinon build seulement |
 
-Un build vert d’une feature matérielle prouve donc que l’API utilisée compile,
-pas que l’effet noyau, TPM ou bootloader fonctionne.
+> Un build vert d’une feature matérielle prouve donc que l’API utilisée compile,
+> pas que l’effet noyau, TPM ou bootloader fonctionne.
 
 ## Installation
 

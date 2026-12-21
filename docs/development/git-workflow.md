@@ -24,7 +24,7 @@ git diff --name-only
 
 ## Commits et pull requests
 
-Les commits suivent le style Conventional Commits observé dans l'historique :
+Les commits suivent le style **Conventional Commits** observé dans l'historique :
 `type(scope): message`. Les types courants sont `feat`, `fix`, `docs`, `test`,
 `refactor` et `chore`. Les commits doivent rester atomiques et ne contenir ni
 artefacts générés ni secrets.
@@ -32,6 +32,8 @@ artefacts générés ni secrets.
 Une pull request cible `main`, décrit son périmètre et indique les vérifications
 exécutées. Les changements de sécurité, protocole, release ou plusieurs crates
 doivent passer `bash scripts/regression.sh` lorsque l'environnement le permet.
+
+### Livraison
 
 Les pushes et tags de release sont opérés selon les workflows GitHub existants.
 La CI de release produit des artefacts non signés ; la signature reste une

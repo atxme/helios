@@ -31,6 +31,7 @@ ni couverture. Le détail du découpage est dans
 
 Les features noyau, TPM et certaines intégrations WireGuard sont compilées ou
 testées sans effet matériel dans la CI. Les validations réelles doivent suivre
-la matrice de [`docs/testing/TESTING.md`](../testing/TESTING.md). Ne pas déduire
-une validation du noyau, du TPM, de WireGuard-NT ou de l'installation à partir
-d'un test WSL2 ou dry-run.
+la matrice de [`docs/testing/TESTING.md`](../testing/TESTING.md).
+
+> Ne pas déduire une validation du noyau, du TPM, de WireGuard-NT ou de l'installation à partir
+> d'un test WSL2 ou dry-run.

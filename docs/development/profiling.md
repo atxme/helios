@@ -6,6 +6,8 @@ phases de charge comparables. Les mesures faites dans WSL2 ou avec `--dev`
 servent au développement ; elles ne représentent ni le noyau WireGuard réel,
 ni le matériel de production.
 
+[Préparer une campagne](#préparer-une-campagne) · [Passerelle Linux](#passerelle-linux) · [Client Orion](#client-orion) · [Lire les résultats](#lire-les-résultats)
+
 ## Préparer une campagne
 
 Choisir une durée (par exemple 5 minutes par phase), garder les mêmes postes,
@@ -103,10 +105,12 @@ transfert). Une moyenne seule masque les pointes et les ralentissements.
 
 La latence de `/api/status` est une mesure de bout en bout de cette route. Elle
 ne donne pas une distribution par endpoint ni une latence interne du serveur.
+
 Le speedtest intégré mesure le trajet entre Orion et une socket de la
 passerelle. Pour mesurer le relais IP et le NAT, placer le récepteur sur un
-hôte distinct derrière le WAN. Pour
-les watts de la machine entière, utiliser un wattmètre à la prise ; les
+hôte distinct derrière le WAN.
+
+Pour les watts de la machine entière, utiliser un wattmètre à la prise ; les
 estimations CPU, la charge moyenne et la température ne se convertissent pas
 fiablement en watts.
 

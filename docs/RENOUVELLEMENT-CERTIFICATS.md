@@ -6,6 +6,14 @@ rien. La référence normative reste
 [ROTATION-CERTIFICATS.md](specification/ROTATION-CERTIFICATS.md) ; ce document
 ne décide rien, il ordonne des gestes.
 
+| Repère | Accès direct |
+| --- | --- |
+| Avant de commencer | [Sans commande](#ce-qui-na-besoin-daucune-commande) · [Orion](#le-chemin-par-défaut--orion-f14-lots-5b-6b-et-6c) · [Commandes astra](#les-commandes-astra-de-ce-document) |
+| Renouvellement | [1. Poste](#1-renouveler-la-feuille-dun-poste-71--73) · [2. Parc](#2-renouveler-tout-un-parc-en-une-fois-76) · [3. Ancre CA-PQ](#3-faire-tourner-lancre-ca-pq-91) · [4. Délégation Astra](#4-renouveler-la-délégation-démission-astra-95) |
+| Incidents | [5. Identité expirée](#5-récupérer-une-identité-expirée-75) · [6. Clé de sécurité perdue](#6-marquer-une-clé-de-sécurité-perdue-ou-la-réactiver-24) · [7. Identité compromise](#7-révoquer-une-identité-compromise-10) |
+| Rotations | [8. Identité gateway](#8-préparer-le-renouvellement-de-lidentité-gateway-5) · [9. CA TLS cliente](#9-faire-tourner-la-ca-tls-cliente-94) · [10. Chaîne complète](#10-renouveler-toute-la-chaîne-76) |
+| Contrôles | [11. Opérations sans commande](#11-ce-qui-na-pas-de-commande-par-décision) · [Limites dans Orion](#limites-connues-des-rotations-dans-orion) · [État du domaine](#vérifier-où-en-est-le-domaine) |
+
 ## Ce qui n'a besoin d'aucune commande
 
 Quatre choses tournent sans qu'un opérateur intervienne, et c'est voulu :

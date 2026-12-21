@@ -7,6 +7,11 @@ les hérite par `[lints] workspace = true`. Les options de Clippy sont dans
 `clippy.toml`. Tous les lints listés ici sont **bloquants** : `scripts/check.sh`,
 `scripts/audit-rust.sh` et la CI lancent Clippy avec `-D warnings`.
 
+| Repère | Accès direct |
+| --- | --- |
+| Périmètre | [Vérification](#vérification) · [Sources](#sources) · [Crates sans unsafe](#crates-sans-unsafe) · [Code de test](#code-de-test) |
+| Diagnostic | [Corriger un défaut](#corriger-un-défaut) · [Macros d’attribut](#code-généré-par-une-macro-dattribut) · [Limites connues](#limites-connues) |
+
 ## Vérification
 
 Les scripts locaux lancent Clippy dans **deux configurations** :

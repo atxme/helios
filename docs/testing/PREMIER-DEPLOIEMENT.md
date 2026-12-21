@@ -86,6 +86,13 @@ Deux protections, à mettre en place **avant** le premier démarrage :
 S'assurer d'avoir un moyen de redémarrer la machine — bouton, console, panneau
 d'hébergeur — avant de commencer.
 
+| Repère | Accès direct |
+| --- | --- |
+| Avant de commencer | [Risque et protections](#le-seul-vrai-risque-et-le-filet) · [0. Reconnaissance](#étape-0--reconnaissance-de-la-gateway) · [1. Époque éditeur](#étape-1--époque-éditeur-une-seule-fois) · [Raccourci après l’étape 1](#le-raccourci-une-fois-létape-1-faite) |
+| Installation | [2. Bundle](#étape-2--fabriquer-le-bundle) · [3. Installation](#étape-3--installer-sans-rien-démarrer) · [4. Configuration](#étape-4--configurer-avant-tout-démarrage) · [5. Identité scellée](#étape-5--identité-scellée) |
+| Mise en service | [6. Démarrage](#étape-6--premier-démarrage-surveillé) · [7. Admission](#étape-7--admettre-le-client-et-émettre-son-profil) · [8. Orion sur Windows](#étape-8--orion-sur-windows) |
+| Exploitation | [Administration](#par-où-la-gateway-sadministre) · [Perte d’accès](#si-vous-perdez-laccès) · [Validation restante](#ce-qui-reste-à-valider-ensuite) |
+
 ## Étape 0 — Reconnaissance de la gateway
 
 En SSH, relever ce dont dépendent les étapes suivantes :

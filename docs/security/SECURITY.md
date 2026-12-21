@@ -3,6 +3,11 @@
 Ce document complète les ADR et la stratégie de test. Il ne remplace pas un
 audit externe.
 
+| Repère | Accès direct |
+| --- | --- |
+| Dépendances | [Contrôles automatisés](#contrôles-automatisés) · [Avis non résolus](#avis-informatifs-non-résolus) · [Licences](#licences) |
+| Exploitation | [Surface réseau](#surface-réseau) · [Secrets et racines de confiance](#secrets-et-racines-de-confiance) · [Signalement](#signalement) |
+
 ## Contrôles automatisés
 
 - RustSec via `cargo audit` ; toute vulnérabilité fait échouer la CI ;

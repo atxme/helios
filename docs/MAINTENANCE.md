@@ -1,5 +1,12 @@
 # Terminal Helios et maintenance
 
+| Repère | Accès direct |
+| --- | --- |
+| Terminal | [Administration interactive](#administration-interactive) · [Cible de la maintenance](#cible-de-la-maintenance) |
+| Identité | [Rescellement et récupération](#billet-de-rescellement-et-récupération-wireguard) · [Compteur NV](#passage-au-compteur-nv) |
+| Firmware | [Préparation et installation](#firmware--préparation-installation-et-redémarrage) · [Reprise après interruption](#reprise-après-interruption) · [Validation avant production](#validation-avant-production) |
+| Livraison | [Vérifier un bundle](#vérifier-un-bundle) |
+
 ## Administration interactive
 
 L'exécutable opérateur s'appelle `helios`. Sans sous-commande, ou avec `shell`,
@@ -79,15 +86,23 @@ Commandes d'inspection, en lecture seule, servies par l'API (aucun secret) :
 le socket d'administration locale `/run/helios/admin.sock` s'il existe (ADR-003,
 amendement du 3 octobre 2026) : sur la gateway, toutes les commandes répondent,
 pour root et les membres du groupe `sudo`, sans tunnel. L'accueil affiche
-`local socket /run/helios/admin.sock` et la ligne d'état `local`. Un socket qui
+`local socket /run/helios/admin.sock` et la ligne d'état `local`.
+
+Un socket qui
 n'appartient pas à root, ou dont le répertoire est inscriptible par d'autres,
-est refusé : jamais de repli silencieux vers le TCP. Sans socket, `helios` vise
+est refusé : jamais de repli silencieux vers le TCP.
+
+Sans socket, `helios` vise
 `http://100.64.0.1:8080` (`aether::DEFAULT_WG_API_URL`), l'API dans le tunnel ;
 un daemon en simulation (`heliosd run --dev`) écoute sur `http://127.0.0.1:8080`,
 à passer avec `--url`. Le port TCP de l'API reste fermé à toute interface autre
-que celle du tunnel, boucle locale comprise. Les campagnes opérateur Astra, liées
+que celle du tunnel, boucle locale comprise.
+
+Les campagnes opérateur Astra, liées
 à une identité WireGuard, refusent le socket local (403) : elles passent par le
-tunnel. `update` et `update --check` agissent sur la machine
+tunnel.
+
+`update` et `update --check` agissent sur la machine
 qui exécute le terminal. `firmware list` est local par défaut ; `--ssh-target`
 le dirige vers une gateway. L'inventaire utilise les métadonnées déjà présentes,
 sans rafraîchissement ni installation. Un échec d'inventaire est une erreur,
