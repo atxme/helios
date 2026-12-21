@@ -1,5 +1,5 @@
 # EXP-04 / B47 : protocole de mesure des observations anciennes ou retardées (Linux et WireGuard-NT).
-# Fichier machine, engendré puis relu à la main. Contrôle : python3 -I formal/validation/exp-03/check_exp_0304.py (le même validateur qu'EXP-03).
+# Fichier machine, source tenue à la main (comme exp-03.yaml et exp-05.yaml) ; le .md et le résultat en sont engendrés par gen_md_0304.py. Contrôle : python3 -I formal/validation/exp-03/check_exp_0304.py (le même validateur qu'EXP-03).
 # Étiquette « protocole », verdict « ouverte » : aucune cible réelle (APPROVAL.md). Aucune mesure n'a été exécutée ;
 # aucune valeur de ce fichier n'est un résultat de mesure, et l'exemple de trace est SYNTHÉTIQUE.
 schema_version: 1
@@ -106,13 +106,12 @@ gaps_in_exp_plan:
 - id: G-08
   text: 'Le domaine temporel de CK-DRV-LINUX est « inconnue, à déterminer par EXP-04 » et celui de CK-DRV-NT « non lu » dans EXP-PLAN : ce lot ne les établit pas,
     il en fait des hypothèses nommées (TD-01, TD-02) et un test de départage par saut d''horloge.'
+- id: G-09
+  text: 'Suite de G-02 (voir G-02) : LINT-04-01 et LINT-04-02, les intervalles de LQ-04-01 et LQ-04-02, n''ont pas non plus d''équivalent dans EXP-PLAN ; les durées DD-01 à DD-03 sont calculées à l''analyse, jamais écrites dans la trace.'
 - id: G-10
   text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut d''horloge murale (CI-01 à CI-05). La suspension
     de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 159
     à 162), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
-- id: G-09
-  text: LQ-04-01, LQ-04-02, LINT-04-01 et LINT-04-02 n'ont pas d'équivalent dans EXP-PLAN (voir G-02) ; les durées DD-01 à DD-03 sont calculées à l'analyse, jamais
-    écrites dans la trace.
 local_instant_kinds: {}
 local_quantities:
 - id: LQ-04-01
@@ -197,15 +196,15 @@ clock_injection:
     direction: forward
     magnitude_s: 2
     purpose: saut en avant de quelques secondes, plus fin que tout seuil du code, pour lire si la valeur publiée bouge avec l'horloge
+  - id: CI-04
+    direction: backward
+    magnitude_s: 2
+    purpose: saut en arrière de quelques secondes, jamais supérieur à l'écart attendu entre handshakes
   - id: CI-05
     direction: forward
     magnitude_s: 200
     purpose: 'saut en avant intermédiaire, sous 300 s : franchit le seuil de récupération de la gateway seulement si le dernier handshake a plus de 100 s (J ≥ 300
       − s, CP-07, CP-08)'
-  - id: CI-04
-    direction: backward
-    magnitude_s: 2
-    purpose: saut en arrière de quelques secondes, jamais supérieur à l'écart attendu entre handshakes
   restoration:
     access:
     - AC-06
@@ -457,7 +456,7 @@ observation_contract:
   instrument: INS-04
   resolution: durée depuis la pose et nombre de lectures, d'après le journal de la gateway ; format à relever (non lu)
   allows: 'ordre : la lecture de preuve de la gateway précède ou suit la valeur nouvelle ; nombre de lectures avant la preuve'
-  forbids: dire quelle valeur la gateway a lue ; dater la lecture sur l'horloge murale (CK-GW-MONO)
+  forbids: dire quelle valeur la gateway a lue ; dater la lecture sur l'horloge murale de la gateway (Q-09 est une durée sur l'horloge monotone CK-GW-MONO)
 - quantity: Q-12
   instrument: INS-09
   resolution: 100 ns dans le champ ; résolution du pilote non lue ; octets du pair consignés à chaque lecture
@@ -467,7 +466,7 @@ observation_contract:
   instrument: INS-11
   resolution: résolution de l'outil d'injection, à relever (proposition, non lue)
   allows: instants avant et après le saut d'horloge murale de l'hôte Linux du lecteur, sens et grandeur du saut
-  forbids: 'dire que l''horloge est restaurée : seule l''étape S-07 le dit, avec l''écart relevé (AC-06)'
+  forbids: 'dire que l''horloge est restaurée : seule l''étape S-08 le dit, avec l''écart relevé (AC-06)'
 - quantity: LQ-04-01
   instrument: INS-11
   resolution: résolution de l'outil d'injection, à relever (proposition, non lue)
@@ -1052,10 +1051,10 @@ trace_schema:
     note: identifiant d'événement du référentiel
   - name: quantity
     type: texte
-    note: Q-xx ou LQ-03-xx ; une ligne ne porte qu'une grandeur
+    note: Q-xx ou LQ-04-xx ; une ligne ne porte qu'une grandeur
   - name: family
     type: texte
-    note: 'une famille : pose, handshake, publication ou restauration ; celle de la grandeur'
+    note: 'une famille : handshake, publication, observation ou injection ; celle de la grandeur'
   - name: clock
     type: texte
     note: CK-xx de la grandeur

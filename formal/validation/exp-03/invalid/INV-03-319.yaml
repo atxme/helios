@@ -10,5 +10,5 @@ replace:
 
     ## 3. Chemin dans le code'
 expect_messages:
-- 'le .md diffère du rendu de son fichier machine à la ligne 224 : ''Ligne ajoutée à la main.'''
+- 'le .md diffère du rendu de son fichier machine à la ligne 225 : ''Ligne ajoutée à la main.'''
 expect_count: 1

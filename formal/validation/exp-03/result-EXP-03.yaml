@@ -76,10 +76,10 @@ limits: 'Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune me
   Module noyau WireGuard (TP-04), pilote WireGuardNT et wireguard.dll (TP-05) et wireguard-tools (TP-06) non lu : tout énoncé
   sur leur comportement est « à vérifier ». Les crates defguard_wireguard_rs 0.12.6, wireguard-nt 0.5.0 et netlink-packet-wireguard
   0.5.1 sont lus aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs.
-  Le classement « périmé » d''IND-01 (entrée modifiée depuis la production) et l''écart d''outil python3 et PyYAML (3.14.4
-  et 6.0.3 relevés sur l''hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l''importeur IND-01
-  ; TOOLS-PIN n''est pas modifié (DEC-20). Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code
-  sous crates/ est identique à 66eac551 : rien n''est repris des cartes d''AUD-08.'
+  Le classement « périmé » d''IND-01 pour l''écart d''outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l''hôte, 3.12.3
+  et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l''importeur IND-01 ; TOOLS-PIN n''est pas modifié (DEC-20).
+  Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551
+  : rien n''est repris des cartes d''AUD-08.'
 reviewer: à désigner
 artifacts: []
 producer: Claude Sonnet 5.5 (B47, tâche 2)

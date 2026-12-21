@@ -74,10 +74,10 @@ limits: 'Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune me
   Module noyau WireGuard (TP-04), pilote WireGuardNT et wireguard.dll (TP-05) et wireguard-tools (TP-06) non lu : tout énoncé
   sur leur comportement est « à vérifier ». Les crates defguard_wireguard_rs 0.12.6, wireguard-nt 0.5.0 et netlink-packet-wireguard
   0.5.1 sont lus aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs.
-  Le classement « périmé » d''IND-01 (entrée modifiée depuis la production) et l''écart d''outil python3 et PyYAML (3.14.4
-  et 6.0.3 relevés sur l''hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l''importeur IND-01
-  ; TOOLS-PIN n''est pas modifié (DEC-20). Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code
-  sous crates/ est identique à 66eac551 : rien n''est repris des cartes d''AUD-08.'
+  Le classement « périmé » d''IND-01 pour l''écart d''outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l''hôte, 3.12.3
+  et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l''importeur IND-01 ; TOOLS-PIN n''est pas modifié (DEC-20).
+  Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551
+  : rien n''est repris des cartes d''AUD-08.'
 reviewer: à désigner
 artifacts: []
 producer: Claude Sonnet 5.5 (B47, tâche 2)
@@ -124,9 +124,9 @@ Obligations : ETAT-03 (distinguer l'instant du handshake, de la pose et de l'obs
 | Q-06 | INS-06 | horodatage de capture ; non lu | dater la réponse (message type 2) : borne basse de la publication (INT-02) et critère new_with_capture | dater l'achèvement côté répondeur ; dire que la valeur a été publiée |
 | Q-07 | INS-02 | la nanoseconde dans le message ; période d'échantillonnage fixée plus fine que l'objet (MH-03) ; octets du pair consignés à chaque lecture | série brute sans filtre (IR-01) de la valeur publiée par le noyau : classes new_with_capture, new_without_capture, equal, older, absent_or_zero, délai de publication, effet d'un saut | dater le handshake (domaine inconnu, TD-01) ; dire que la valeur vient du handshake de ce PSK |
 | Q-08 | INS-02 | période d'échantillonnage du lecteur ; borne haute seulement | première lecture d'une valeur nouvelle : borne haute de la publication, extrémité d'INT-02 et de LINT-04-02 | dater la publication elle-même ; dire que la valeur a été publiée à cet instant |
-| Q-09 | INS-04 | durée depuis la pose et nombre de lectures, d'après le journal de la gateway ; format à relever (non lu) | ordre : la lecture de preuve de la gateway précède ou suit la valeur nouvelle ; nombre de lectures avant la preuve | dire quelle valeur la gateway a lue ; dater la lecture sur l'horloge murale (CK-GW-MONO) |
+| Q-09 | INS-04 | durée depuis la pose et nombre de lectures, d'après le journal de la gateway ; format à relever (non lu) | ordre : la lecture de preuve de la gateway précède ou suit la valeur nouvelle ; nombre de lectures avant la preuve | dire quelle valeur la gateway a lue ; dater la lecture sur l'horloge murale de la gateway (Q-09 est une durée sur l'horloge monotone CK-GW-MONO) |
 | Q-12 | INS-09 | 100 ns dans le champ ; résolution du pilote non lue ; octets du pair consignés à chaque lecture | série brute sans filtre de la valeur publiée par le pilote avec la conversion CV-02 reportée dans la trace | dater le handshake (domaine du pilote non lu, TD-02) |
-| Q-15 | INS-11 | résolution de l'outil d'injection, à relever (proposition, non lue) | instants avant et après le saut d'horloge murale de l'hôte Linux du lecteur, sens et grandeur du saut | dire que l'horloge est restaurée : seule l'étape S-07 le dit, avec l'écart relevé (AC-06) |
+| Q-15 | INS-11 | résolution de l'outil d'injection, à relever (proposition, non lue) | instants avant et après le saut d'horloge murale de l'hôte Linux du lecteur, sens et grandeur du saut | dire que l'horloge est restaurée : seule l'étape S-08 le dit, avec l'écart relevé (AC-06) |
 | LQ-04-01 | INS-11 | résolution de l'outil d'injection, à relever (proposition, non lue) | instants avant et après le saut d'horloge murale de l'hôte Windows du lecteur | dire que l'horloge est restaurée ; transposer au pilote le comportement du noyau |
 | LQ-04-02 | INS-09 | période d'échantillonnage du lecteur ; borne haute seulement | première lecture d'une valeur nouvelle sous WireGuard-NT : extrémité de LINT-04-01 | dater la publication ou le handshake dans le pilote |
 
@@ -134,8 +134,8 @@ Obligations : ETAT-03 (distinguer l'instant du handshake, de la pose et de l'obs
 
 | Intervalle | De | À | Pont | Note |
 |---|---|---|---|---|
-| LINT-04-01 | Q-06 | LQ-04-02 | MH-01 | homologue de INT-02 : Q-06 sur CK-CAP au point de la gateway Linux et LQ-04-02 sur CK-OBS du poste Windows : deux hôtes, écart d'horloge mesuré avant et après (MH-01) délai de publication d'un handshake sous WireGuard-NT |
-| LINT-04-02 | Q-15 | Q-08 | MH-01 | même hôte pour l'injection et le lecteur INS-02 : le saut lui-même fausse CK-OBS ; l'ordre est tenu par t_mono_ns, la durée est calculée à l'analyse sur t_mono_ns, jamais sur t délai entre le saut d'horloge et la première lecture qui le suit |
+| LINT-04-01 | Q-06 | LQ-04-02 | MH-01 | délai de publication d'un handshake sous WireGuard-NT : homologue de INT-02 : Q-06 sur CK-CAP au point de la gateway Linux et LQ-04-02 sur CK-OBS du poste Windows : deux hôtes, écart d'horloge mesuré avant et après (MH-01) |
+| LINT-04-02 | Q-15 | Q-08 | MH-01 | délai entre le saut d'horloge et la première lecture qui le suit : même hôte pour l'injection et le lecteur INS-02 : le saut lui-même fausse CK-OBS ; l'ordre est tenu par t_mono_ns, la durée est calculée à l'analyse sur t_mono_ns, jamais sur t |
 
 | Conversion | De | Vers | Facteur (ns par unité) | Décalage (100 ns) | Zéro signifie |
 |---|---|---|---|---|---|
@@ -178,8 +178,8 @@ Obligations : ETAT-03 (distinguer l'instant du handshake, de la pose et de l'obs
 - **G-06** : Q-10 et Q-13 d'EXP-PLAN (valeur de référence d'Orion avant la pose) et la ligne « Côté Orion » du tableau des écarts sont périmées depuis B61 (D-56, voir G-05 d'EXP-01 et G-07 d'EXP-02) : ce lot ne s'y appuie pas ; la référence d'Orion à la pose est tenue pour Never à la réinscription et à up (CP-21, CP-22), et la lecture que le lot classe est celle de la série INS-02 ou INS-09.
 - **G-07** : EXP-PLAN n'a aucun instrument d'écriture d'essai : les contre-épreuves CE-02 et CE-03 coupent les messages WireGuard du pair (règle de pare-feu d'essai, retirée ensuite : AC-06) ou réinscrivent un pair par un outil d'essai (wg set, non lu, ou petit programme bâti sur defguard 0.12.6 : à vérifier). INS-08 ne fait que lire le jeu de règles.
 - **G-08** : Le domaine temporel de CK-DRV-LINUX est « inconnue, à déterminer par EXP-04 » et celui de CK-DRV-NT « non lu » dans EXP-PLAN : ce lot ne les établit pas, il en fait des hypothèses nommées (TD-01, TD-02) et un test de départage par saut d'horloge.
+- **G-09** : Suite de G-02 (voir G-02) : LINT-04-01 et LINT-04-02, les intervalles de LQ-04-01 et LQ-04-02, n'ont pas non plus d'équivalent dans EXP-PLAN ; les durées DD-01 à DD-03 sont calculées à l'analyse, jamais écrites dans la trace.
 - **G-10** : INS-11 s'appelle « injection de saut d'horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut d'horloge murale (CI-01 à CI-05). La suspension de l'hôte (veille, reprise de machine virtuelle), déclencheur réaliste d'un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 159 à 162), n'a ni outil, ni étape, ni grandeur ici : c'est un manque d'EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).
-- **G-09** : LQ-04-01, LQ-04-02, LINT-04-01 et LINT-04-02 n'ont pas d'équivalent dans EXP-PLAN (voir G-02) ; les durées DD-01 à DD-03 sont calculées à l'analyse, jamais écrites dans la trace.
 
 ### 2.7 Injection de saut d'horloge (INS-11, proposition)
 
@@ -190,8 +190,8 @@ L'outil INS-11 est une **proposition**, jamais un outil choisi : Linux, petit pr
 | CI-01 | forward | 600 | saut en avant supérieur au seuil de récupération de la gateway (300 s, CP-08) et au seuil d'obsolescence d'Orion (150 s, CP-19) |
 | CI-02 | backward | 600 | saut en arrière de même grandeur : une valeur datée du futur (CP-17) ; masque d'un tunnel mort côté Orion tant que l'horloge n'a pas rattrapé |
 | CI-03 | forward | 2 | saut en avant de quelques secondes, plus fin que tout seuil du code, pour lire si la valeur publiée bouge avec l'horloge |
-| CI-05 | forward | 200 | saut en avant intermédiaire, sous 300 s : franchit le seuil de récupération de la gateway seulement si le dernier handshake a plus de 100 s (J ≥ 300 − s, CP-07, CP-08) |
 | CI-04 | backward | 2 | saut en arrière de quelques secondes, jamais supérieur à l'écart attendu entre handshakes |
+| CI-05 | forward | 200 | saut en avant intermédiaire, sous 300 s : franchit le seuil de récupération de la gateway seulement si le dernier handshake a plus de 100 s (J ≥ 300 − s, CP-07, CP-08) |
 
 Restauration : accès AC-06, AC-07 ; étape S-08 ; tolérance 1000 ms ; référence : hôte de référence synchronisé, écart d'horloge relevé avant l'essai (PC-04) et après la restauration : l'essai est écarté si l'écart dépasse la tolérance.
 
@@ -368,8 +368,8 @@ Format : une ligne JSON par événement, UTF-8, un fichier par essai. Horloge de
 | peer | texte | clé publique abrégée (8 caractères) |
 | txid | texte | identifiant de transaction abrégé quand le journal le donne |
 | event | texte | identifiant d'événement du référentiel |
-| quantity | texte | Q-xx ou LQ-03-xx ; une ligne ne porte qu'une grandeur |
-| family | texte | une famille : pose, handshake, publication ou restauration ; celle de la grandeur |
+| quantity | texte | Q-xx ou LQ-04-xx ; une ligne ne porte qu'une grandeur |
+| family | texte | une famille : handshake, publication, observation ou injection ; celle de la grandeur |
 | clock | texte | CK-xx de la grandeur |
 | t | texte | instant sur l'horloge déclarée (ISO 8601 UTC avec nanosecondes pour une horloge murale, nanosecondes depuis le début de l'essai pour une horloge monotone) |
 | unit | texte | unité de value_raw |
@@ -428,6 +428,6 @@ Hypothèse non confirmée, dépendant du domaine temporel du noyau (TD-01) : un 
 
 ## 7. Limites
 
-Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune mesure ; le seul exemple de trace est SYNTHÉTIQUE. Module noyau WireGuard (TP-04), pilote WireGuardNT et wireguard.dll (TP-05) et wireguard-tools (TP-06) non lu : tout énoncé sur leur comportement est « à vérifier ». Les crates defguard_wireguard_rs 0.12.6, wireguard-nt 0.5.0 et netlink-packet-wireguard 0.5.1 sont lus aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. Le classement « périmé » d'IND-01 (entrée modifiée depuis la production) et l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n'est repris des cartes d'AUD-08.
+Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune mesure ; le seul exemple de trace est SYNTHÉTIQUE. Module noyau WireGuard (TP-04), pilote WireGuardNT et wireguard.dll (TP-05) et wireguard-tools (TP-06) non lu : tout énoncé sur leur comportement est « à vérifier ». Les crates defguard_wireguard_rs 0.12.6, wireguard-nt 0.5.0 et netlink-packet-wireguard 0.5.1 sont lus aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. Le classement « périmé » d'IND-01 pour l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n'est repris des cartes d'AUD-08.
 
 Aucune exécution n'a eu lieu : aucune valeur de ce document n'est un résultat, la vérification porte sur la cohérence du protocole avec le plan, le référentiel et le code relu, pas sur le comportement du noyau ou du pilote.

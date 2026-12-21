@@ -38,12 +38,13 @@ BASE_INPUTS = ["formal/TASK-REGISTRY.yaml", "formal/BATCHES.yaml", "formal/gover
                "formal/specification/reference/spec-interfaces/interfaces.yaml", "formal/specification/reference/spec-hypotheses/hypotheses.yaml",
                "formal/specification/reference/spec-events/events.yaml", "docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md",
                "docs/testing/TESTING.md", "formal/validation/exp-plan/EXP-PLAN.md", "formal/validation/exp-plan/exp-plan.yaml", "Cargo.lock",
-               "formal/governance/corrections/fixes.yaml", "formal/governance/checkpoints/B61.md", "docs/specification/NEGOCIATION-DE-CLE-V5.md"]
+               "formal/governance/corrections/fixes.yaml", "formal/governance/checkpoints/B61.md", "docs/specification/NEGOCIATION-DE-CLE-V5.md",
+               "formal/validation/exp-02/EXP-02.md", "formal/validation/exp-02/exp-02.yaml", "formal/validation/exp-03/EXP-03.md", "formal/validation/exp-03/exp-03.yaml"]
 LIMITS = ("Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune mesure ; le seul exemple de trace est SYNTHÉTIQUE. "
           "Module noyau WireGuard (TP-04) et wireguard-tools (TP-06) non lu : tout énoncé sur le moment où le noyau applique une écriture de pair, sur son accusé ou sur la clé nulle est « à vérifier ». "
           "Ni la disponibilité de strace et de ses options d'injection ni leur comportement sur un fil du runtime de heliosd ne sont lus : l'injecteur est une proposition « à vérifier » sur la cible. "
           "La crate defguard_wireguard_rs 0.12.6 est lue aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. "
-          "Le classement « périmé » d'IND-01 (entrée modifiée depuis la production) et l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). "
+          "Le classement « périmé » d'IND-01 pour l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). "
           "Les ancres du code sont celles de 97de5da0 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n'est repris des cartes d'AUD-08. "
           "Orion, le démarrage de la gateway (EXP-06) et la restauration après arrêt du processus sont hors du lot.")
 TITLE = "EXP-05 — Annulation après effet backend"
@@ -99,7 +100,7 @@ def render(lot, d=None, blobs=None):
     md += table(["Grandeur", "Plateforme", "Genre", "Événement", "Horloge", "Instrument", "Observabilité", "Origine"],
                 [[k, v.get("platform", "PLT-LINUX"), v.get("kind"), v.get("event"), v.get("clock"), v.get("instrument"), v.get("observability", ""), v["origin"]] for k, v in qs.items()])
     md += "\n### 2.2 Ce que chaque mesure permet et interdit\n\n"
-    md += table(["Grandeur", "Instrument", "Observabilité dans le lot", "Résolution", "Permet", "Interdit"], [[o["quantity"], o["instrument"], o.get("observability_in_lot", "") + (" : " + o["observability_reason"] if o.get("observability_reason") else ""), o["resolution"], o["allows"], o["forbids"]] for o in d["observation_contract"]])
+    md += table(["Grandeur", "Instrument", "Observabilité dans le lot", "Résolution", "Permet", "Interdit"], [[o["quantity"], o["instrument"], (o.get("observability_in_lot") or "comme au plan") + (" : " + o["observability_reason"] if o.get("observability_reason") else ""), o["resolution"], o["allows"], o["forbids"]] for o in d["observation_contract"]])
     md += "\n### 2.3 Intervalles, conversions, instrument et hypothèses locaux\n\n"
     md += table(["Intervalle", "De", "À", "Pont", "Note"], [[i["id"], i["from"], i["to"], i["clock_bridge"], i["name"] + " : " + i.get("note", "")] for i in d["local_intervals"]])
     md += "\n" + table(["Conversion", "De", "Vers", "Facteur (ns par unité)", "Décalage (100 ns)", "Zéro signifie"], [[c["id"], c["from"], c["to"], c["factor_ns_per_unit"], c["offset_100ns"], c["zero_means"]] for c in d["conversions"]])
@@ -156,7 +157,7 @@ def render(lot, d=None, blobs=None):
     res = {"schema_version": 1, "kind": "result", "example": False, "result_id": f"RES-{lot}-01", "task": lot, "batch": "B47", "repo_sha": d["baseline"]["repo_sha"], "inputs": inp,
            "tool": hdr["tool"], "command": "python3 -I formal/validation/exp-05/check_exp_05.py", "bounds": hdr["bounds"], "verdict": "ouverte", "limits": LIMITS, "reviewer": "à désigner",
            "artifacts": [], "producer": hdr["producer"], "label": "protocole", "target_real": False,
-           "status": {"operational": "prêt", "reviewed_by": None, "stale_reason": None, "stale_inputs": []}, "property_ids": [], "natures": ["Cible"], "modes": ["ml_kem", "static_psk"], "backend": "n/a",
+           "status": {"operational": "prêt", "reviewed_by": None, "stale_reason": None, "stale_inputs": []}, "property_ids": [], "natures": ["Cible"], "modes": ["ml_kem", "static_psk"], "backend": "linux",
            "model": {"path": f"formal/validation/exp-{n}/exp-{n}.yaml", "revision": d["baseline"]["repo_sha"], "configuration": "protocole de mesure, aucun modèle exécuté"},
            "scope": {"kind": "mesure", "bounds_detail": {"mesures": 0, "plateformes": 1, "grandeurs": len(qs)}, "excluded_states": ["toute exécution sur cible", "toute trace mesurée"], "interruption_cause": "cible absente"},
            "gate_readings": [], "fairness": [], "deviations": [], "hypotheses": hyps, "imports": [], "static_psk": {"preconditions": ["NV-01", "NV-02"], "population_may_be_empty": True},

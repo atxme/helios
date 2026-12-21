@@ -22,7 +22,7 @@ BASE_INPUTS=['formal/TASK-REGISTRY.yaml','formal/BATCHES.yaml','formal/governanc
 LIMITS_COMMON=("Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune mesure ; le seul exemple de trace est SYNTHÉTIQUE. "
  "Module noyau WireGuard (TP-04), pilote WireGuardNT et wireguard.dll (TP-05) et wireguard-tools (TP-06) non lu : tout énoncé sur leur comportement est « à vérifier ». "
  "Les crates defguard_wireguard_rs 0.12.6, wireguard-nt 0.5.0 et netlink-packet-wireguard 0.5.1 sont lus aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. "
- "Le classement « périmé » d'IND-01 (entrée modifiée depuis la production) et l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). "
+ "Le classement « périmé » d'IND-01 pour l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). "
  "Les ancres du code sont celles de 8b55c431 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n'est repris des cartes d'AUD-08.")
 PROSE={
 'EXP-03':{
@@ -74,7 +74,7 @@ def render(lot,d=None,blobs=None):
     md+="\n### 2.2 Ce que chaque mesure permet et interdit\n\n"
     md+=table(['Grandeur','Instrument','Résolution','Permet','Interdit'],[[o['quantity'],o['instrument'],o['resolution'],o['allows'],o['forbids']] for o in d['observation_contract']])
     md+="\n### 2.3 Intervalles locaux, ponts d'horloge et conversions\n\n"
-    md+=table(['Intervalle','De','À','Pont','Note'],[[i['id'],i['from'],i['to'],i['clock_bridge'],i.get('note','')+' '+i.get('name','')] for i in d['local_intervals']])
+    md+=table(['Intervalle','De','À','Pont','Note'],[[i['id'],i['from'],i['to'],i['clock_bridge'],i.get('name','')+' : '+i.get('note','')] for i in d['local_intervals']])
     md+="\n"+table(['Conversion','De','Vers','Facteur (ns par unité)','Décalage (100 ns)','Zéro signifie'],[[c['id'],c['from'],c['to'],c['factor_ns_per_unit'],c['offset_100ns'],c['zero_means']] for c in d['conversions']])
     if d.get('local_bridges'): md+="\n"+table(['Pont','Énoncé','Portée'],[[b['id'],b['statement'],b['scope']] for b in d['local_bridges']])
     md+="\n### 2.4 Ordres\n\n"+table(['Ordre','Genre','Chaîne','Conclut','Ne conclut pas'],[[o['id'],o['kind'],' < '.join(o['chain']),o['concludes'],o['cannot_conclude']] for o in d['orderings']])

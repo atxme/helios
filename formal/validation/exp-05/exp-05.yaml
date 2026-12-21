@@ -52,7 +52,7 @@ gaps_in_exp_plan:
 - {id: G-05, text: "Aucune hypothèse de mesure d'EXP-PLAN ne couvre un observateur qui gèle un fil d'exécution de la gateway pendant une durée choisie ; LMH-05-01 (le témoin d'appels ne change que les durées) et LMH-05-02 (l'effet d'une écriture de pair précède la lecture de son accusé) sont définies localement, avec leur réfutation."}
 - {id: G-06, text: "IR-02 d'EXP-PLAN liste les champs d'une ligne de trace sans la génération ni la fenêtre d'annulation ni l'injection : le schéma de ce lot ajoute les champs window, injection_id, generation et generation_basis ; chaque événement de rollback et de restauration porte sa génération (ou dit pourquoi elle n'est pas lue)."}
 - {id: G-07, text: "Q-01 et Q-03 sont des instants du journal de heliosd (INS-04) : le journal ne distingue pas la pose de la restauration (même message « peer PSK slot installed » ou « cleared », ni transaction ni génération). EXP-PLAN n'en dit rien ; la distinction se fait par l'ordre et par l'empreinte (INS-03) et se déclare comme limite du contrat d'observation (IN-04)."}
-- {id: G-08, text: "Le récupérateur et les lectures de preuve de heliosd émettent eux aussi des requêtes netlink : le comptage des appels d'un témoin d'appels n'est pas celui des seules poses ; EXP-PLAN ne le dit pas. L'étalonnage (S-02) identifie l'appel visé par le contenu de la requête et le comptage est écarté d'un essai si l'appel injecté n'est pas la pose. La lecture observe_peer de reclaim_restored après chaque restauration réussie (CP-18) est une requête netlink de plus à compter, et la lecture observe_handshake de install_candidate après l'acquittement de la pose en est une autre (transaction.rs l. 974)."}
+- {id: G-08, text: "Le récupérateur et les lectures de preuve de heliosd émettent eux aussi des requêtes netlink : le comptage des appels d'un témoin d'appels n'est pas celui des seules poses ; EXP-PLAN ne le dit pas. L'étalonnage (S-02) relève le rang de l'appel visé (il lit le contenu des requêtes pour le trouver ; l'injection, elle, choisit par rang) et le comptage est écarté d'un essai si l'appel injecté n'est pas la pose. La lecture observe_peer de reclaim_restored après chaque restauration réussie (CP-18) est une requête netlink de plus à compter, et la lecture observe_handshake de install_candidate après l'acquittement de la pose en est une autre (transaction.rs l. 974)."}
 - {id: G-09, text: "Le critère CR-08 (restauration périmée qui écrase une négociation plus récente) n'est atteint par aucune épreuve du protocole : le pair reste réservé pendant la restauration (§11.1), aucune négociation ne peut se produire entre les deux ; il n'est gardé que par les tests unitaires nommés de D-08 et, pour la réadmission du pair, ouvert avec D-57. Déclaré non atteint, jamais crédité à CE-01."}
 
 local_instant_kinds:
@@ -86,7 +86,7 @@ local_intervals:
 - {id: LINT-05-01, name: durée pendant laquelle l'effet de la pose précède la destruction de la tâche, from: Q-02, to: LQ-05-01, clock_bridge: MH-01, exp_plan_gap: true, note: "signée : négative si l'effet suit l'annulation (IJ-01) ; Q-02 sur CK-OBS et LQ-05-01 sur CK-GW-WALL, même hôte exigé (PC-04)"}
 - {id: LINT-05-02, name: durée pendant laquelle le candidat survit à la destruction de la tâche, from: LQ-05-01, to: LQ-05-04, clock_bridge: MH-01, exp_plan_gap: true, note: "de la destruction de la tâche à la première lecture du PSK restauré ; bornée par la file des écritures (consommateur unique) et par le gel éventuel ; aucune borne a priori : c'est le résultat cherché"}
 - {id: LINT-05-03, name: durée entre l'acquittement de la pose et la destruction de la tâche, from: Q-03, to: LQ-05-01, clock_bridge: MH-01, exp_plan_gap: true, note: "signée : négative quand l'acquittement de la pose suit l'annulation (IJ-02) ; deux familles (pose, annulation), donc intervalle déclaré"}
-- {id: LINT-05-04, name: durée entre la décision de rollback et l'acquittement de la restauration, from: LQ-05-02, to: LQ-05-05, clock_bridge: MH-01, exp_plan_gap: true, note: "rollback puis restauration : deux familles, une horloge ; inclut l'attente du verrou du slot, la file des écritures et l'appel du backend"}
+- {id: LINT-05-04, name: durée entre la décision de rollback et l'acquittement de la restauration, from: LQ-05-02, to: LQ-05-05, clock_bridge: MH-01, exp_plan_gap: true, note: "rollback puis restauration : deux familles, une horloge ; inclut l'attente du verrou global `transactions` (transaction.rs l. 454), que la tâche de restauration garde pendant toute l'écriture (write_then_record, l. 702 à 711), la file des écritures et l'appel du backend"}
 
 delegations: []
 
@@ -158,7 +158,7 @@ orderings:
 - id: OR-01
   kind: exact
   chain: [Q-01, Q-03]
-  concludes: "l'appel de pose précède son acquittement (même hôte, même horloge CK-GW-WALL) : clause stricte IFC-04.c11, ordre total de l'appel, de l'effet et de l'acquittement pour un pair, dans sa partie appel et acquittement"
+  concludes: "l'appel de pose précède son acquittement (même hôte, même horloge CK-GW-WALL ; exact seulement sur les horodatages du journal : Q-01 est encadré par le témoin d'appels dans le lot) : clause stricte IFC-04.c11, ordre total de l'appel, de l'effet et de l'acquittement pour un pair, dans sa partie appel et acquittement"
   cannot_conclude: "que le noyau applique le PSK entre les deux (IFC-04.c11 non établie par le journal) ni que l'effet précède l'acquittement : cela exige Q-02 (OR-02)"
 - id: OR-02
   kind: bracket
@@ -187,7 +187,7 @@ orderings:
   kind: bracket
   chain: [Q-03, LQ-05-03, LQ-05-05]
   concludes: "l'appel de restauration suit l'acquittement de la pose qui le précède dans la file : les écritures de la gateway ont un consommateur unique (psk_rx), donc la restauration ne passe pas devant une pose déjà envoyée"
-  cannot_conclude: "qu'une pose non encore envoyée au backend (demande jamais émise) n'est pas suivie d'une restauration : D-19, la restauration réécrit le précédent même si la pose n'a pas eu lieu"
+  cannot_conclude: "qu'une pose non encore envoyée au backend (demande jamais émise) n'est pas suivie d'une restauration : D-19, la restauration réécrit le précédent même si la pose n'a pas eu lieu ; en W2 (SC-03), où la pose n'est jamais acquittée, la restauration précède la décision de rollback de la garde et ne suit aucun acquittement : Q-03 n'existe pas et l'ordre ne s'y applique pas"
   interval: LINT-05-04
 - id: OR-07
   kind: bracket
@@ -347,14 +347,14 @@ scenarios:
   injection: IJ-06
   event_order: [InstallCallIssued, InstallEffectApplied, InstallAcknowledged, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreAcknowledged]
   expected_written_before: true
-  expected: "Restauration gelée plus courte que le plafond pendant qu'une nouvelle négociation du même pair arrive : la nouvelle préparation attend le verrou du slot, aucune pose n'est émise entre LQ-05-03 et LQ-05-05, puis la préparation est refusée par la période de repos."
+  expected: "Restauration gelée plus courte que le plafond pendant qu'une nouvelle négociation du même pair arrive : la nouvelle préparation attend le verrou global `transactions` (transaction.rs l. 454, gardé par write_then_record, l. 702 à 711 ; PC-08), aucune pose n'est émise entre LQ-05-03 et LQ-05-05, puis la préparation est refusée par la période de repos."
   generation: named
 - id: SC-09
   window: W4
   injection: none
   event_order: [InstallCallIssued, InstallEffectApplied, InstallAcknowledged, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreAcknowledged, SlotClearEffectApplied]
   expected_written_before: true
-  expected: "D-16 : le slot précédent est un PSK négocié dû à la réclamation (pair silencieux depuis plus de 300 s, ou échéance de 24 h) ; après l'acquittement de la restauration le PSK restauré est réclamé dans le même rollback : une seconde écriture efface le slot. L'état restauré peut ne jamais être lu par INS-03 ; la ligne « reclaiming a negotiated PSK » et deux lignes d'acquittement consécutives en sont la trace."
+  expected: "D-16 : le slot précédent est un PSK négocié dû à la réclamation (échéance de 24 h franchie pendant que le slot est preparing ; la voie du silence de plus de 300 s n'est pas atteinte par l'arrangement ci-dessous) ; après l'acquittement de la restauration le PSK restauré est réclamé dans le même rollback : une seconde écriture efface le slot. L'état restauré peut ne jamais être lu par INS-03 ; la ligne « reclaiming a negotiated PSK » et deux lignes d'acquittement consécutives en sont la trace."
   generation: named
 
 correction_expectations:
@@ -370,10 +370,10 @@ correction_expectations:
   - {name: closing_an_unconfirmed_session_requests_rollback, file: crates/aether-key-negotiation/src/tests/rollback.rs}
 - id: CX-02
   fiche: D-16
-  expected: "Après un rollback, l'échéance, la réclamation par silence ou par volume dues à l'état restauré s'appliquent aussitôt, dans le même rollback : deux écritures (restauration puis effacement), sans attendre le sondage de dix secondes."
+  expected: "Après un rollback, l'échéance, la réclamation par silence ou par volume dues à l'état restauré s'appliquent aussitôt, dans le même rollback : deux écritures (restauration puis effacement), sans attendre le sondage de dix secondes (RECLAIM_POLL, server.rs l. 170)."
   expected_written_before: true
   observable_by_protocol: true
-  observable_how: "journal « reclaiming a negotiated PSK » après la ligne de la restauration, deux écritures acquittées consécutives, effacement vu par INS-03 (LQ-05-07) ; le PSK restauré peut n'être jamais lu (LQ-05-04 invisible) ; la règle qui réclame (échéance, silence, volume) ne se lit pas dans la trace"
+  observable_how: "seulement sous l'arrangement de S-05 (SC-09) : le PSK précédent doit devenir dû pendant que le slot est preparing ; un PSK déjà dû avant la réservation est effacé par le réclamateur périodique en moins de dix secondes (transaction.rs l. 1177 à 1210, seuls les slots committed) et la préparation trouve un slot vide ; sous cet arrangement, journal « reclaiming a negotiated PSK » après la ligne de la restauration, deux écritures acquittées consécutives, effacement vu par INS-03 (LQ-05-07) ; le PSK restauré peut n'être jamais lu (LQ-05-04 invisible) ; la règle qui réclame (échéance, silence, volume) ne se lit pas dans la trace"
   guard_tests:
   - {name: a_rollback_restoring_an_expired_psk_clears_it_at_once, file: crates/heliosd/src/key_negotiation/tests/reclaimer.rs}
   - {name: a_rollback_restoring_a_fresh_psk_keeps_it, file: crates/heliosd/src/key_negotiation/tests/reclaimer.rs}
@@ -481,12 +481,12 @@ protocol:
   - {id: PC-05, text: "Journal de heliosd au niveau debug pour les lignes « rollback ignored » et « cancelled before the candidate reached the data plane » ; au moins un essai à niveau info pour en mesurer l'effet (INS-04)."}
   - {id: PC-06, text: "Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair (D-17 par le slot, D-57 ouverte pour le plan de données) ; un essai pendant lequel une telle publication a eu lieu est écarté et consigné."}
   - {id: PC-07, text: "Survie de l'accès de gestion et restauration prévues (AC-05, AC-06) ; le témoin est détaché et le pair d'essai retiré à la fin de chaque série."}
+  - {id: PC-08, text: "Un seul pair d'essai et un seul client à la fois ; le récupérateur et les lectures de preuve de heliosd émettent aussi des requêtes netlink : le comptage de l'étalonnage (S-02) en tient compte (G-08) ; la restauration garde le verrou global `transactions` (transaction.rs l. 454 ; write_then_record, l. 702 à 711) : sous IJ-06 la préparation d'un autre pair et le réclamateur attendraient aussi, d'où un seul pair d'essai (SC-08)."}
   - {id: PC-09, text: "Portée de ptrace relevée avant le premier essai : valeur de ptrace_scope (Yama), capacité CAP_SYS_PTRACE (AC-03), durcissement de l'unité systemd de heliosd qui interdit ou restreint ptrace : à relever sur la cible, non lu ici."}
-  - {id: PC-08, text: "Un seul pair d'essai et un seul client à la fois ; le récupérateur et les lectures de preuve de heliosd émettent aussi des requêtes netlink : le comptage de l'étalonnage (S-02) en tient compte (G-08)."}
   population:
     nominal_per_mode: 10
     counter_test_each: 5
-    note: "Choix de protocole : dix essais par scénario et par mode, cinq par contre-épreuve ; il n'est pas dérivé d'un calcul de puissance. Chaque essai injecté dure plus de 100 s, soit quelques heures pour la population ; le plafond de 90 s est une constante du code. Une exécution réfute une hypothèse, elle n'établit pas une propriété de course (VC-08, IMP-01)."
+    note: "Choix de protocole : dix essais par scénario et par mode, cinq par contre-épreuve ; il n'est pas dérivé d'un calcul de puissance. Chaque essai qui dépasse le plafond dure plus de 100 s (gels de 100 s d'IJ-01, IJ-02 et IJ-07 ; IJ-03 à IJ-06 ne le dépassent pas), soit quelques heures pour la population ; le plafond de 90 s est une constante du code. Une exécution réfute une hypothèse, elle n'établit pas une propriété de course (VC-08, IMP-01)."
   phase_order: [instrument, pose, annulation, restauration, observation]
   steps:
   - id: S-01
@@ -498,7 +498,7 @@ protocol:
     expected_written_before: true
   - id: S-02
     phase: instrument
-    action: "Étalonnage sans injection : une négociation nominale avec le témoin passif (LMH-05-01) ; relever la séquence des appels réseau d'une pose (résolution de famille, écriture, lecture de l'accusé), le nombre d'appels des lectures périodiques du récupérateur et de la preuve, et les lignes du journal ; choisir l'occurrence visée par chaque injection d'après le contenu de la requête."
+    action: "Étalonnage sans injection : une négociation nominale avec le témoin passif (LMH-05-01) ; relever la séquence des appels réseau d'une pose (résolution de famille, écriture, lecture de l'accusé), le nombre d'appels des lectures périodiques du récupérateur et de la preuve, et les lignes du journal ; lire le contenu des requêtes pour trouver le rang de l'écriture parmi les appels, et fixer par ce rang (when=) l'occurrence visée par chaque injection."
     instrument: [INS-04, INS-03]
     records: [Q-01, Q-02, Q-03]
     expected: "Q-01 précède Q-02, Q-02 précède ou égale Q-03 (OR-01, OR-02) ; la pose émet deux requêtes (TPR-01) dont la seconde est l'écriture ; l'occurrence visée par chaque injection est identifiée sans ambiguïté ; sinon l'essai est irrecevable."
@@ -519,10 +519,10 @@ protocol:
     expected_written_before: true
   - id: S-05
     phase: restauration
-    action: "Relever, après chaque annulation ou échec, l'appel, l'effet, l'acquittement de la restauration et l'effacement du slot ; jouer les échecs de la restauration (IJ-04, IJ-05), le gel de la restauration avec une négociation concurrente (IJ-06) et la restauration d'un PSK dû (SC-09)."
+    action: "Relever, après chaque annulation ou échec, l'appel, l'effet, l'acquittement de la restauration et l'effacement du slot ; jouer les échecs de la restauration (IJ-04, IJ-05), le gel de la restauration avec une négociation concurrente (IJ-06) et la restauration d'un PSK dû (SC-09), avec l'arrangement suivant : le PSK précédent doit devenir dû pendant que le slot est preparing (transaction.rs l. 1242), car un PSK déjà dû avant la réservation est effacé par le réclamateur périodique (RECLAIM_POLL de dix secondes, server.rs l. 170 ; il ne parcourt que les slots committed, transaction.rs l. 1177 à 1210) et la préparation trouve alors un slot vide, hors D-16. Voie de l'échéance : un client d'essai (non le renouvellement d'Orion, qui part à 80 %) lance une négociation dont la pose tombe dans les 45 s qui précèdent les 24 h du PSK précédent (fenêtre : de 24 h moins 45 s à 24 h après son commit, visée au milieu), puis reste silencieux jusqu'au délai de 45 s (W4) : l'échéance est franchie pendant preparing. Voie du silence : conditionnelle, non atteinte par ce protocole (un pair qui renouvelle par un tunnel vivant n'est pas silencieux, et un pair silencieux depuis plus de 300 s est déjà effacé par le réclamateur). Trace attendue : trois écritures de pair acquittées, la pose du candidat, la restauration, puis l'effacement, et la ligne « reclaiming a negotiated PSK » après la ligne de la restauration ; si le slot précédent est trouvé vide, l'essai est écarté et consigné, sans conclusion sur D-16."
     instrument: [LINS-05-01, INS-04, INS-03]
     records: [LQ-05-02, LQ-05-03, LQ-05-04, LQ-05-05, LQ-05-06, LQ-05-07]
-    expected: "Attendus de SC-06 à SC-09 : échec visible au journal avec le noyau resté au candidat (SC-06) ; échec visible avec le noyau déjà restauré (SC-07) ; aucune pose entre l'appel et l'acquittement de la restauration gelée (SC-08) ; effacement dans le même rollback pour un PSK dû (SC-09, CX-02)."
+    expected: "Attendus de SC-06 à SC-09 : échec visible au journal avec le noyau resté au candidat (SC-06) ; échec visible avec le noyau déjà restauré (SC-07) ; aucune pose entre l'appel et l'acquittement de la restauration gelée (SC-08) ; effacement dans le même rollback pour un PSK dû (SC-09, CX-02), seulement si l'arrangement de l'action est atteint ; sinon essai écarté."
     expected_written_before: true
   - id: S-06
     phase: observation
@@ -534,7 +534,7 @@ protocol:
   criteria:
     success:
     - {id: CR-01, text: "Sous IJ-02 (SC-01), l'ordre est Q-01, Q-02, LQ-05-01 puis Q-03 sur l'horloge de la gateway : l'effet précède la destruction de la tâche et l'acquittement la suit (OR-03), au pont d'horloge près."}
-    - {id: CR-02, text: "Dans chaque essai avec annulation ou échec, la décision de rollback suit la destruction de la tâche ou l'échec de la pose, l'appel de restauration suit l'acquittement de la pose et précède son propre acquittement (OR-05, OR-06)."}
+    - {id: CR-02, text: "Dans chaque essai avec annulation ou échec, la décision de rollback suit la destruction de la tâche ou l'échec de la pose, l'appel de restauration suit l'acquittement de la pose quand la pose a été acquittée, et précède son propre acquittement (OR-05, OR-06) ; en W2 (SC-03) la pose n'est jamais acquittée et la restauration, lancée par prepare, précède la décision de rollback de la garde."}
     - {id: CR-03, text: "Après chaque restauration, l'empreinte lue par INS-03 est celle d'avant la réservation, ou l'absence de PSK si le slot précédent était vide ; jamais celle du candidat (LQ-05-04, LQ-05-07)."}
     - {id: CR-04, text: "Chaque événement de rollback et de restauration porte sa génération ou l'absence de génération, avec sa base (generation_basis) : aucune ligne de ces familles sans cette information (E-25)."}
     failure:

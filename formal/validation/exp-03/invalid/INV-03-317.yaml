@@ -7,6 +7,6 @@ replace:
 - old: le validateur vérifie que le symbole figure à la ligne (à trois lignes près).
   new: le validateur vérifie le symbole.
 expect_messages:
-- 'le .md diffère du rendu de son fichier machine à la ligne 226 : ''Chaque point est relu au fichier et à la ligne de la
+- 'le .md diffère du rendu de son fichier machine à la ligne 227 : ''Chaque point est relu au fichier et à la ligne de la
   base de code ; le'''
 expect_count: 1
