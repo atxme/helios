@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'S-02 : l''attendu doit être écrit avant l''exécution (expected non vide, expected_written_before vrai)'
 expect_count: 1
+expect_only: true

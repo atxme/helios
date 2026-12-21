@@ -11,3 +11,4 @@ expect_messages:
 - 'durée DD-02 : extrémités ≠ celles de l''intervalle LINT-05-01'
 - 'intervalle LINT-05-01 : extrémités invalides'
 expect_count: 2
+expect_only: true

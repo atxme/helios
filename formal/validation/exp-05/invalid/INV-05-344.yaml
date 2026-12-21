@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CX-02 : dire, par un booléen et un texte, ce que le protocole en observe'
 expect_count: 1
+expect_only: true

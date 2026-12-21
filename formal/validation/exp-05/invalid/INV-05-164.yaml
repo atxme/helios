@@ -11,3 +11,4 @@ expect_messages:
 - 'PROP-SCHEMA I-09 : hypothesis HYP-18 discharged other than by a measurement on a real target'
 - hypothèse HYP-18 déclarée déchargée sans mesure sur cible
 expect_count: 2
+expect_only: true

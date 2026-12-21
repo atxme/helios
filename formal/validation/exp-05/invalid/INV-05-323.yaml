@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:1 : un événement hors rollback et restauration ne porte pas de génération'
 expect_count: 1
+expect_only: true

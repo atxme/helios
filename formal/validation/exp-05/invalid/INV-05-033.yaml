@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'EXP-05 (fichier machine) : identifiant cité inconnu : CK-INCONNUE'
 expect_count: 1
+expect_only: true

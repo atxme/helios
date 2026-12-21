@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - la section 5.1 de l'exemple synthétique est absente du .md
 expect_count: 1
+expect_only: true

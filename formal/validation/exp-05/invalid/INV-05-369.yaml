@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - le chemin du code ne contient pas le point exigé 'reserved_generation.is_some_and'
 expect_count: 1
+expect_only: true

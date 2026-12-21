@@ -17,3 +17,4 @@ patch:
 expect_messages:
 - 'SC-05 : RestoreCallIssued doit précéder RestoreEffectApplied'
 expect_count: 1
+expect_only: true

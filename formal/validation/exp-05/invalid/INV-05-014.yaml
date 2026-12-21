@@ -11,3 +11,4 @@ patch:
 expect_messages:
 - contracts ['IFC-01'] ≠ ligne du lot dans EXP-PLAN ['IFC-04', 'IFC-11']
 expect_count: 1
+expect_only: true

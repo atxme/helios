@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LINS-05-01 : un instrument local est une proposition'
 expect_count: 1
+expect_only: true

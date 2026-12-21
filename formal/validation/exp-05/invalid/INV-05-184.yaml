@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - 'section absente : Protocole'
 expect_count: 1
+expect_only: true

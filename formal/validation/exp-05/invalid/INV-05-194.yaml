@@ -12,3 +12,4 @@ replace:
 expect_messages:
 - 'EXP-05 (le .md) : chemin personnel : @HOME@/bob'
 expect_count: 1
+expect_only: true

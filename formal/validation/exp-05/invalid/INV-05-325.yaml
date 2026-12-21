@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:1 : instant ''2000-01-01T00:00:00Z'' ni ISO 8601 UTC ni à la nanoseconde'
 expect_count: 1
+expect_only: true

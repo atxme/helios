@@ -17,3 +17,4 @@ expect_messages:
 - 'énoncé citant une source non lue sans « non lu » ni « à vérifier » : "La ligne EXP-05 d''EXP-PLAN ne donne que Q-01 à Q-03
   (la pose"'
 expect_count: 1
+expect_only: true

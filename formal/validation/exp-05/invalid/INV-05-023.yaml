@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - événement RestoreAcknowledged ajouté hors de la ligne du lot sans manque d'EXP-PLAN qui le cite
 expect_count: 1
+expect_only: true

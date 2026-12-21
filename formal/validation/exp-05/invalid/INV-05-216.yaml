@@ -13,3 +13,4 @@ expect_messages:
 - LINT-05-03 définie localement et non couverte par les manques d'EXP-PLAN
 - LINT-05-04 définie localement et non couverte par les manques d'EXP-PLAN
 expect_count: 4
+expect_only: true

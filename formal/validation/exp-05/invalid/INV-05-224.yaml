@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - accès AC-06 requis par l'injection
 expect_count: 1
+expect_only: true

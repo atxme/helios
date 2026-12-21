@@ -9,3 +9,4 @@ patch:
 expect_messages:
 - la grandeur Q-01 n'a pas d'entrée dans le contrat d'observation
 expect_count: 1
+expect_only: true

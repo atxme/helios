@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CE-01 : le test ''a_test_that_does_not_exist'' n''existe pas comme fn dans ''crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs'''
 expect_count: 1
+expect_only: true

@@ -15,3 +15,4 @@ patch:
 expect_messages:
 - 'SC-06 : un échec de restauration suppose un appel de restauration'
 expect_count: 1
+expect_only: true

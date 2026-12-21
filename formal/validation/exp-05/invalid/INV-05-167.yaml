@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - command doit nommer le validateur commun
 expect_count: 1
+expect_only: true

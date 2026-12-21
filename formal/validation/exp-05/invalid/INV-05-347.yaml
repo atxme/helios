@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CX-01 : aucun test de garde nommé'
 expect_count: 1
+expect_only: true

@@ -11,3 +11,4 @@ expect_messages:
 - les lignes de l'exemple du .md diffèrent de synthetic_example du fichier machine
 - 'le .md présente une trace comme mesurée : ''H-05", "trial": 1, "origin": "measured", "platform": "PLT-'''
 expect_count: 3
+expect_only: true

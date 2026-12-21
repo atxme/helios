@@ -1,0 +1,22 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-05-424
+expect: E-06
+document: lot
+description: Une durée de même famille sur deux horloges n'a pas de pont déclaré.
+patch:
+- op: append
+  path: local_intervals
+  value:
+    id: LINT-05-09
+    name: n
+    from: Q-01
+    to: Q-02
+    clock_bridge: MH-99
+    exp_plan_gap: true
+- op: set
+  path: trace_schema.derived_durations[id=DD-01].interval
+  value: LINT-05-09
+expect_messages:
+- 'durée DD-01 : horloges ou familles différentes sans pont d''horloge MH déclaré'
+- 'intervalle LINT-05-09 : pont d''horloge ''MH-99'' inconnu'
+expect_count: 2

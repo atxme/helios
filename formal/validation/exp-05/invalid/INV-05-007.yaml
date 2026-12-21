@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - target_real doit être faux
 expect_count: 1
+expect_only: true

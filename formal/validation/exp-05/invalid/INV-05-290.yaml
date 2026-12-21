@@ -15,3 +15,4 @@ patch:
 expect_messages:
 - 'SC-05 : un acquittement de la pose sans effet de la pose'
 expect_count: 1
+expect_only: true

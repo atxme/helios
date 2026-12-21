@@ -26,4 +26,5 @@ patch:
     reads: 'enveloppe de set_peer : aucune autre écriture, aucune relecture'
 expect_messages:
 - les lectures tierces doivent couvrir netlink_request et set_peer (chemin de l'écriture de pair)
-expect_count: 1
+- TPR-01 doit dire que la valeur initiale nulle de l'identifiant de famille vient de netlink-packet-generic, non lu, à vérifier
+expect_count: 2

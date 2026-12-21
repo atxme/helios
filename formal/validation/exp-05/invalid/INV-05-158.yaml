@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CV-01 : décalage 5 ; les horodatages du lot sont absolus depuis 1970, décalage 0 attendu'
 expect_count: 1
+expect_only: true

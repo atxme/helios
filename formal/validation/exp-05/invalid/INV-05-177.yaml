@@ -10,3 +10,4 @@ md_replace:
 expect_messages:
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
 expect_count: 1
+expect_only: true

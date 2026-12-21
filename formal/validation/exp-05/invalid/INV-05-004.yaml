@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - batch doit être B47
 expect_count: 1
+expect_only: true

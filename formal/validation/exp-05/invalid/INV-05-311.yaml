@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - generation_basis doit lister ['aucune', 'derivee', 'journal', 'non_observee']
 expect_count: 1
+expect_only: true

@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-04.
+id: INV-05-419
+expect: E-04
+document: lot
+description: Une grandeur locale dérivée d'une grandeur d'EXP-PLAN inconnue.
+patch:
+- op: set
+  path: local_quantities[0].derived_from
+  value: Q-99
+expect_messages:
+- 'LQ-05-01 : derived_from ''Q-99'' n''est pas une grandeur d''EXP-PLAN'
+expect_count: 1

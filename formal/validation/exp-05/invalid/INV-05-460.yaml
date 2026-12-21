@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-460
+expect: E-15
+document: markdown
+description: Le corps du .md ne cite plus d'instrument INS-.
+replace:
+- old: INS-
+  new: IN5-
+expect_messages:
+- LINS-05-01 n'est pas mentionné dans le .md
+- le corps ne cite aucune grandeur ou instrument (INS-)
+expect_count: 2

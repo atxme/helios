@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - ce qui est d'Orion et hors de la ligne du lot n'est pas dit
 expect_count: 1
+expect_only: true

@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - la plateforme PLT-WGNT d'EXP-PLAN n'est ni couverte ni exclue avec sa raison
 expect_count: 1
+expect_only: true

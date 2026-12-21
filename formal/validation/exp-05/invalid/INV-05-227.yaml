@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'IJ-01 : sens ''panne'' hors de [''erreur'', ''retard'']'
 expect_count: 1
+expect_only: true

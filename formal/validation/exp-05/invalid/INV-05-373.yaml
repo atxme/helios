@@ -15,7 +15,9 @@ patch:
     version: 0.12.6
     sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60
     reads: 'tant que l''identifiant de famille du message est nul, une première requête de résolution de famille précède la
-      requête de l''écriture : deux requêtes netlink par appel de configure_peer (G-08)'
+      requête de l''écriture : deux requêtes netlink par appel de configure_peer (G-08) ; la valeur initiale nulle de cet
+      identifiant vient de netlink-packet-generic 0.5.0, crate non listée ni hachée dans EXP-PLAN : non lu, à vérifier ; defguard
+      seul n''établit que la condition de la requête de résolution'
   - id: TPR-02
     tp: TP-01
     file: netlink.rs
@@ -36,3 +38,4 @@ patch:
 expect_messages:
 - les lectures tierces doivent couvrir netlink_request et set_peer (chemin de l'écriture de pair)
 expect_count: 1
+expect_only: true

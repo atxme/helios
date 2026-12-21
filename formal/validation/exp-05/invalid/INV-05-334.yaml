@@ -13,3 +13,4 @@ expect_messages:
 - 'essai (''SYNTH-05'', 1) : InstallCallIssued (2000-01-01T00:03:00.000000000Z) doit précéder RollbackTriggered (2000-01-01T00:01:30.001000000Z)
   sur CK-GW-'
 expect_count: 2
+expect_only: true

@@ -13,3 +13,4 @@ patch:
 expect_messages:
 - 'aucune inférence n''interdit : la restauration invisible que D-16 efface'
 expect_count: 1
+expect_only: true

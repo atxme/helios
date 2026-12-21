@@ -52,7 +52,8 @@ gaps_in_exp_plan:
 - {id: G-05, text: "Aucune hypothèse de mesure d'EXP-PLAN ne couvre un observateur qui gèle un fil d'exécution de la gateway pendant une durée choisie ; LMH-05-01 (le témoin d'appels ne change que les durées) et LMH-05-02 (l'effet d'une écriture de pair précède la lecture de son accusé) sont définies localement, avec leur réfutation."}
 - {id: G-06, text: "IR-02 d'EXP-PLAN liste les champs d'une ligne de trace sans la génération ni la fenêtre d'annulation ni l'injection : le schéma de ce lot ajoute les champs window, injection_id, generation et generation_basis ; chaque événement de rollback et de restauration porte sa génération (ou dit pourquoi elle n'est pas lue)."}
 - {id: G-07, text: "Q-01 et Q-03 sont des instants du journal de heliosd (INS-04) : le journal ne distingue pas la pose de la restauration (même message « peer PSK slot installed » ou « cleared », ni transaction ni génération). EXP-PLAN n'en dit rien ; la distinction se fait par l'ordre et par l'empreinte (INS-03) et se déclare comme limite du contrat d'observation (IN-04)."}
-- {id: G-08, text: "Le récupérateur et les lectures de preuve de heliosd émettent eux aussi des requêtes netlink : le comptage des appels d'un témoin d'appels n'est pas celui des seules poses ; EXP-PLAN ne le dit pas. L'étalonnage (S-02) identifie l'appel visé par le contenu de la requête et le comptage est écarté d'un essai si l'appel injecté n'est pas la pose."}
+- {id: G-08, text: "Le récupérateur et les lectures de preuve de heliosd émettent eux aussi des requêtes netlink : le comptage des appels d'un témoin d'appels n'est pas celui des seules poses ; EXP-PLAN ne le dit pas. L'étalonnage (S-02) identifie l'appel visé par le contenu de la requête et le comptage est écarté d'un essai si l'appel injecté n'est pas la pose. La lecture observe_peer de reclaim_restored après chaque restauration réussie (CP-18) est une requête netlink de plus à compter, et la lecture observe_handshake de install_candidate après l'acquittement de la pose en est une autre (transaction.rs l. 974)."}
+- {id: G-09, text: "Le critère CR-08 (restauration périmée qui écrase une négociation plus récente) n'est atteint par aucune épreuve du protocole : le pair reste réservé pendant la restauration (§11.1), aucune négociation ne peut se produire entre les deux ; il n'est gardé que par les tests unitaires nommés de D-08 et, pour la réadmission du pair, ouvert avec D-57. Déclaré non atteint, jamais crédité à CE-01."}
 
 local_instant_kinds:
   task_cancel: {family: annulation, events: [TransactionTaskCancelled]}
@@ -65,8 +66,8 @@ local_instant_kinds:
 
 local_quantities:
 - {id: LQ-05-01, name: instant de la destruction de la tâche de la connexion, event: TransactionTaskCancelled, kind: task_cancel, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: direct, exp_plan_gap: true, note: "journal warn « connection destroyed with a candidate PSK posed; rolling back out of band », émis par Drop de RollbackGuard (aether-key-negotiation transaction.rs l. 142), donc à la destruction même quand la garde est armée ; aucune ligne si la tâche est détruite hors des fenêtres où la garde est armée (non atteint ici) ; la ligne « exceeded its 90 s absolute lifetime » (server.rs, après le timeout) la suit et n'est qu'une borne haute"}
-- {id: LQ-05-02, name: instant de la décision de rollback, event: RollbackTriggered, kind: rollback_trigger, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "deux lignes selon le chemin : « key negotiation rolled back: the peer's previous PSK slot is restored » (protocol.rs l. 792, émise à l'entrée de rollback, avant toute écriture, et aussi quand le rollback est sans effet) pour la garde ; « key negotiation refused: installing the PSK on the data plane failed » (protocol.rs, avant abandon dans prepare) pour un échec de la pose ; la première ligne ne dit pas que le slot est restauré, elle précède la restauration"}
-- {id: LQ-05-03, name: instant de l'appel d'écriture de la restauration au backend, event: RestoreCallIssued, kind: restore_call, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "aucun message ne marque l'appel de restauration ; borne basse = LQ-05-02 et l'acquittement de la pose précédente (Q-03, même consommateur unique), borne haute = LQ-05-05 ; l'appel de configure_peer de la restauration est visible au témoin d'appels (LINS-05-01), non au journal"}
+- {id: LQ-05-02, name: instant de la décision de rollback, event: RollbackTriggered, kind: rollback_trigger, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "deux lignes selon le chemin : « key negotiation rolled back: the peer's previous PSK slot is restored » (protocol.rs l. 792, émise à l'entrée de rollback, avant toute écriture, et aussi quand le rollback est sans effet) pour la garde ; « key negotiation refused: installing the PSK on the data plane failed » (protocol.rs, avant abandon dans prepare) pour un échec de la pose ; la première ligne ne dit pas que le slot est restauré, elle précède la restauration sauf en W2, où la restauration vient de prepare et la ligne de la garde la suit"}
+- {id: LQ-05-03, name: instant de l'appel d'écriture de la restauration au backend, event: RestoreCallIssued, kind: restore_call, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "aucun message ne marque l'appel de restauration ; borne basse = LQ-05-02 (sauf en W2, où l'appel vient de prepare et précède la ligne de la garde) et l'acquittement de la pose précédente (Q-03, même consommateur unique), borne haute = LQ-05-05 ; l'appel de configure_peer de la restauration est visible au témoin d'appels (LINS-05-01), non au journal"}
 - {id: LQ-05-04, name: première lecture montrant l'état restauré du PSK dans le noyau, event: RestoreEffectApplied, kind: restore_effect, clock: CK-OBS, unit: empreinte de 12 caractères et horodatage de lecture, instrument: INS-03, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "borne haute de l'effet de la restauration : première lecture dont l'empreinte est celle du PSK d'avant la réservation ; invisible si l'état restauré est égal à l'état lu juste avant (pose sans effet, IN-02) ou s'il est effacé aussitôt (D-16, LQ-05-07)"}
 - {id: LQ-05-05, name: instant de l'acquittement de la restauration par le backend, event: RestoreAcknowledged, kind: restore_ack, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: bracket, exp_plan_gap: true, note: "journal info « peer PSK slot installed » (ou « cleared » si le slot précédent était vide : data_plane.rs l. 378), émis après le retour de configure_peer même quand personne n'attend la réponse ; même texte que Q-03 : attribué par l'ordre (la ligne qui suit LQ-05-03) et par l'empreinte, jamais par le texte (G-07)"}
 - {id: LQ-05-06, name: instant de l'échec de la restauration, event: RestoreFailed, kind: restore_failure, clock: CK-GW-WALL, unit: horodatage de journal, instrument: INS-04, platform: PLT-LINUX, observability: direct, exp_plan_gap: true, note: "journal error « key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts » (transaction.rs l. 904), précédé du journal warn « could not install the PSK » (data_plane.rs) ; l'effet réel du noyau peut être appliqué ou non (IJ-04, IJ-05)"}
@@ -97,6 +98,8 @@ conversions:
 # ---------------------------------------------------------------------------------------------------------------
 observation_contract:
 - quantity: Q-01
+  observability_in_lot: bracket
+  observability_reason: "aucune ligne de journal ne marque l'appel de pose : il est reconstitué par le témoin d'appels (LINS-05-01) et encadré par la ligne qui précède la pose, donc encadré dans le lot, direct dans le plan"
   instrument: INS-04
   resolution: horodatage du journal de heliosd ; l'appel de pose n'a pas de message propre, il est reconstitué comme le début de l'appel de configure_peer (data_plane.rs l. 364)
   allows: "borne basse de l'effet de la pose ; ordre : l'appel précède l'effet et son acquittement (même hôte, même horloge)"
@@ -107,6 +110,7 @@ observation_contract:
   allows: "borne haute de l'effet de la pose : première lecture montrant l'empreinte du candidat dans le noyau ; ordre de cette lecture avec la destruction de la tâche (LINT-05-01)"
   forbids: "dater l'effet : il est seulement encadré ; dire que le candidat a servi à un handshake ; conclure sur la session de transport (EXP-03) ; distinguer une pose sans effet d'une absence de pose"
 - quantity: Q-03
+  observability_in_lot: direct
   instrument: INS-04
   resolution: horodatage du journal ; message « peer PSK slot installed » (data_plane.rs l. 378), émis après le retour de configure_peer que la tâche demandeuse existe encore ou non
   allows: "ordre : l'acquittement suit l'effet ; il peut suivre la destruction de la tâche (LINT-05-03 négative), cas où personne ne reçoit la réponse"
@@ -202,6 +206,7 @@ orderings:
 cancellation_windows:
 - id: W1
   name: tâche détruite pendant prepare, la pose en cours
+  restoration_from: guard
   guard_generation: none
   restore_generation: none
   cancellation: true
@@ -210,6 +215,7 @@ cancellation_windows:
   generation_note: "set_reserved_generation n'a pas été appelé (prepare n'a pas rendu) : la garde nomme la transaction et le défi, aucune génération ; le rollback est borné par ces deux seuls éléments (D-08, fenêtre où la génération n'est pas encore connue)"
 - id: W2
   name: erreur de la pose dans prepare, sans destruction (la restauration vient de prepare)
+  restoration_from: prepare
   guard_generation: none
   restore_generation: named
   cancellation: false
@@ -218,6 +224,7 @@ cancellation_windows:
   generation_note: "abandon dans prepare est appelé avec la génération réservée (protocol.rs l. 461) : la restauration de cette fenêtre la nomme (restore_generation named) ; la garde, elle, n'en nomme aucune (prepare n'a pas rendu) et son rollback, qui suit, trouve un slot déjà restauré"
 - id: W3
   name: tâche détruite pendant confirm, avant la signature
+  restoration_from: guard
   guard_generation: named
   restore_generation: named
   cancellation: true
@@ -226,6 +233,7 @@ cancellation_windows:
   generation_note: "prepare a rendu : la garde nomme la génération réservée ; le rollback est sans effet si le slot a changé de génération (D-08)"
 - id: W4
   name: attente de la confirmation, échec ordinaire sans destruction
+  restoration_from: guard
   guard_generation: named
   restore_generation: named
   cancellation: false
@@ -234,12 +242,18 @@ cancellation_windows:
   generation_note: "la garde nomme la génération réservée"
 - id: W5
   name: restauration en cours
+  restoration_from: guard
   guard_generation: named
   restore_generation: named
   cancellation: false
   code_path: [CP-15, CP-16, CP-17, CP-12]
   reachable_how: "l'écriture de restauration est la cible de l'injection (IJ-04 à IJ-06) ; la restauration tourne dans une tâche détachée que la destruction de l'appelant n'interrompt pas (D-27)"
   generation_note: "la restauration nomme la génération que la garde a reçue (aucune pour W1)"
+
+window_remainders:
+- {id: WR-01, covered: false, text: "Lecture observe_handshake de install_candidate après l'acquittement de la pose (transaction.rs l. 974) : fenêtre où la garde ne nomme encore aucune génération, non énumérée parmi W1 à W5 ni injectée."}
+- {id: WR-02, covered: false, text: "Destruction de la tâche pendant guard.roll_back().await, la garde étant encore armée : Drop relance un second rollback, sans effet par propriété ; non injecté."}
+- {id: WR-03, covered: false, text: "Lecture observe_peer de reclaim_restored après chaque restauration réussie (CP-18) : requête netlink de plus, point de comptage de l'étalonnage S-02 et fenêtre d'annulation possible non injectée."}
 
 injection_points:
 - {id: IP-01, window: W1, position: avant_effet, relative_to: [Q-01, Q-02], text: "appel émis, effet non appliqué : le fil du backend est gelé à l'entrée de l'appel système d'envoi de la requête de pose"}
@@ -254,7 +268,7 @@ interruption_injection:
   tool:
     id: LINS-05-01
     status: proposition
-    mechanism: "strace attaché au processus heliosd déjà lancé (-p) avec suivi des fils, un filtre sur les appels réseau, et des règles --inject par appel : retard à l'entrée (delay_enter), retard à la sortie (delay_exit), erreur (error) ; l'occurrence visée est choisie par le comptage de l'étalonnage (S-02)"
+    mechanism: "strace attaché au processus heliosd déjà lancé (-p) avec suivi des fils, un filtre sur les appels réseau, et des règles --inject par appel : retard à l'entrée (delay_enter), retard à la sortie (delay_exit), erreur (error) ; l'occurrence visée est choisie par rang (when=), jamais par le contenu de la requête : l'étalonnage (S-02) relève le rang de l'écriture parmi les appels sendto et recvfrom du socket netlink (noms à confirmer par l'étalonnage) et un essai est écarté si l'appel injecté n'est pas la pose"
     requires_code_change: false
     why_no_code_change: "le plafond de 90 s ne se règle pas (constante MAX_CONNECTION_LIFETIME) : la tâche n'est détruite que si une attente dépasse le plafond ; geler le fil du backend sans toucher au code est la seule voie lue qui ne modifie ni le binaire ni sa configuration"
     sources: "non lu : options --inject et version de strace sur la cible ; comportement de ptrace sur un fil du runtime tokio ; à vérifier"
@@ -296,9 +310,9 @@ scenarios:
 - id: SC-03
   window: W2
   injection: IJ-03
-  event_order: [InstallCallIssued, InstallEffectApplied, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreAcknowledged]
+  event_order: [InstallCallIssued, InstallEffectApplied, RestoreCallIssued, RestoreEffectApplied, RestoreAcknowledged, RollbackTriggered]
   expected_written_before: true
-  expected: "Erreur de l'appel après effet : la pose n'est jamais acquittée (aucune ligne « peer PSK slot installed » : l'appel revient en erreur, journal « could not install the PSK ») alors que le noyau porte le candidat (Q-02) ; prepare lance la restauration sous la génération réservée ; le noyau revient au PSK d'avant ; la ligne « key negotiation rolled back » de la garde suit ensuite sans écriture (rollback sans effet : le slot a déjà été restauré)."
+  expected: "Erreur de l'appel après effet : la pose n'est jamais acquittée (aucune ligne « peer PSK slot installed » : l'appel revient en erreur, journal « could not install the PSK ») alors que le noyau porte le candidat (Q-02) ; prepare lance la restauration sous la génération réservée (journal « key negotiation refused: installing the PSK on the data plane failed », avant abandon) ; le noyau revient au PSK d'avant ; la seule ligne « key negotiation rolled back » est celle de la garde, émise après le retour d'erreur de prepare, sans écriture (rollback sans effet : le slot a déjà été restauré) : en W2 RollbackTriggered suit donc la restauration et porte la génération de la garde, aucune."
   generation: named
 - id: SC-04
   window: W3
@@ -442,7 +456,7 @@ code_path:
 - {id: CP-20, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 330, symbol: "POST_INSTALL_REST", role: "repos de dix secondes après un rollback dont l'installation a été tentée : le pair refuse une nouvelle pose avant son terme (protocol.rs l. 219)"}
 
 third_party_reads:
-- {id: TPR-01, tp: TP-01, file: netlink.rs, line: 117, symbol: "fn netlink_request_genl", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "tant que l'identifiant de famille du message est nul, une première requête de résolution de famille précède la requête de l'écriture : deux requêtes netlink par appel de configure_peer (G-08)"}
+- {id: TPR-01, tp: TP-01, file: netlink.rs, line: 117, symbol: "fn netlink_request_genl", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "tant que l'identifiant de famille du message est nul, une première requête de résolution de famille précède la requête de l'écriture : deux requêtes netlink par appel de configure_peer (G-08) ; la valeur initiale nulle de cet identifiant vient de netlink-packet-generic 0.5.0, crate non listée ni hachée dans EXP-PLAN : non lu, à vérifier ; defguard seul n'établit que la condition de la requête de résolution"}
 - {id: TPR-02, tp: TP-01, file: netlink.rs, line: 151, symbol: "fn netlink_request<I>", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "un socket neuf par requête ; un envoi (l. 177) puis une boucle de lecture de l'accusé (l. 188) ; une erreur de lecture est rendue en erreur, après l'envoi : l'effet dans le noyau n'est pas défait"}
 - {id: TPR-03, tp: TP-01, file: netlink.rs, line: 408, symbol: "pub(crate) fn set_peer", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "une seule requête SetDevice avec accusé demandé (NLM_F_ACK), sans ReplacePeers : la pose et la restauration de la gateway écrivent un pair par une requête"}
 - {id: TPR-04, tp: TP-01, file: wgapi_linux.rs, line: 143, symbol: "fn configure_peer", version: "0.12.6", sha256: 0a4c052ab0546ded3166f637993f4d7652add7f30782701b8aef8ca10189f98f, reads: "enveloppe de set_peer : aucune autre écriture, aucune relecture"}
@@ -467,6 +481,7 @@ protocol:
   - {id: PC-05, text: "Journal de heliosd au niveau debug pour les lignes « rollback ignored » et « cancelled before the candidate reached the data plane » ; au moins un essai à niveau info pour en mesurer l'effet (INS-04)."}
   - {id: PC-06, text: "Configuration du réseau figée pendant chaque essai : aucune publication qui retire ou réadmet le pair (D-17 par le slot, D-57 ouverte pour le plan de données) ; un essai pendant lequel une telle publication a eu lieu est écarté et consigné."}
   - {id: PC-07, text: "Survie de l'accès de gestion et restauration prévues (AC-05, AC-06) ; le témoin est détaché et le pair d'essai retiré à la fin de chaque série."}
+  - {id: PC-09, text: "Portée de ptrace relevée avant le premier essai : valeur de ptrace_scope (Yama), capacité CAP_SYS_PTRACE (AC-03), durcissement de l'unité systemd de heliosd qui interdit ou restreint ptrace : à relever sur la cible, non lu ici."}
   - {id: PC-08, text: "Un seul pair d'essai et un seul client à la fois ; le récupérateur et les lectures de preuve de heliosd émettent aussi des requêtes netlink : le comptage de l'étalonnage (S-02) en tient compte (G-08)."}
   population:
     nominal_per_mode: 10
@@ -526,7 +541,7 @@ protocol:
     - {id: CR-05, text: "Une destruction de la tâche sans ligne de rollback dans le délai de la file des écritures, ou un candidat resté dans le noyau après l'acquittement de la restauration, est un échec de ETAT-05 : consigné tel quel (IR-01) et qualifié (VC-04)."}
     - {id: CR-06, text: "Une restauration dont l'effet précède l'effet de la pose en file (la restauration passe devant la pose, le candidat reste) contredit l'ordre à consommateur unique : échec de OR-06, qualifié (VC-04) ; sous IJ-01 c'est l'ordre attendu de SC-02 qui est mis à l'épreuve."}
     - {id: CR-07, text: "Un échec de la restauration sans ligne de journal distincte (LQ-05-06 absent alors que le noyau garde le candidat), ou une nouvelle pose servie sur un pair en échec fermé, contredit IFC-11.c6 et D-26 : consigné, qualifié."}
-    - {id: CR-08, text: "Une restauration périmée qui écrase l'état d'une négociation plus récente (CE-01) est un échec de ETAT-02 : l'état du noyau suit la dernière transaction qui a possédé le slot."}
+    - {id: CR-08, text: "Une restauration périmée qui écrase l'état d'une négociation plus récente (CE-01) est un échec de ETAT-02 : l'état du noyau suit la dernière transaction qui a possédé le slot. Critère non atteint par le protocole (G-09) : gardé par les tests unitaires de D-08 et, pour la réadmission d'un pair, ouvert avec D-57."}
     qualification: "Chaque écart est qualifié conforme au contrat permissif, strict, implémentation, ou aucun (VC-04) ; un résultat favorable ne décharge pas HYP-18 sans mesure sur cible (DEC-12) ; le plafond de 90 s, le délai de 45 s et le repos de dix secondes sont des constantes du code, non des seuils choisis par ce lot."
   counter_tests:
   - id: CE-01
@@ -536,9 +551,9 @@ protocol:
     instrument: [LINS-05-01, INS-04, INS-03]
     records: [Q-02, Q-03, LQ-05-04, LQ-05-05]
     expected_written_before: true
-    expected_failure: "Attendu écrit avant exécution. Après le commit de B l'empreinte est celle de B et aucune écriture du témoin n'a la forme d'une restauration de A (un PSK d'avant) après l'acquittement de la pose de B. L'attendu échoue dans deux sens si la restauration se trompait de génération : trop lâche (la restauration de A écrase B : l'empreinte revient à celle d'avant la réservation de A après le commit de B) ou trop stricte (la restauration est écartée : le candidat de A reste dans le noyau après l'acquittement de la restauration, CR-05)."
-    detects: "une restauration de A appliquée sur l'état de B, ou écartée à tort, quelle qu'en soit la cause (garde de génération, garde de propriété, ordre de la file)."
-    cannot_detect: "laquelle des deux gardes (génération de D-08 ou propriété par transaction et défi) a écarté une restauration périmée : la trace ne voit ni la génération numérique ni le propriétaire (IN-06) ; ne produit pas une restauration périmée à la demande : le pair reste réservé jusqu'à la fin de la restauration (§11.1), donc B ne peut pas réserver avant elle ; ne prouve pas la garde de génération de D-08, dont les tests unitaires sont la garde (a_rollback_naming_another_generation_is_a_no_op, a_rollback_given_the_generation_prepare_returned_restores_the_slot, closing_an_unconfirmed_session_requests_rollback) ; ni stale_rollback_cannot_undo_a_newer_preparation (propriété par la transaction)."
+    expected_failure: "Attendu écrit avant exécution. Après le commit de B l'empreinte est celle de B et aucune écriture du témoin n'a la forme d'une restauration de A (un PSK d'avant) après l'acquittement de la pose de B. Si la restauration se trompait de génération, un seul sens est observable : trop stricte (la restauration de A est écartée à tort : le candidat de A reste dans le noyau après l'acquittement de la restauration, CR-05). Le sens trop lâche (la restauration de A écraserait B) est non observable ici : le pair reste réservé jusqu'à la fin de la restauration, B ne peut pas être préparé avant elle ; la vérification que l'état de B survit n'est qu'un contrôle de cohérence qui n'exerce aucune garde."
+    detects: "une restauration de A écartée à tort, de sorte que le candidat de A reste dans le noyau, quelle qu'en soit la cause (garde de génération, garde de propriété, ordre de la file) ; la survie de l'état de B est lue comme contrôle de cohérence, sans exercer de garde."
+    cannot_detect: "laquelle des deux gardes (génération de D-08 ou propriété par transaction et défi) a écarté une restauration périmée : la trace ne voit ni la génération numérique ni le propriétaire (IN-06) ; ne produit pas une restauration périmée à la demande : le pair reste réservé jusqu'à la fin de la restauration (§11.1), donc B ne peut pas réserver avant elle et le sens trop lâche (une restauration périmée qui écrase B, CR-08) n'est atteint par aucune épreuve du protocole ; ne prouve pas la garde de génération de D-08, dont les tests unitaires sont la garde (a_rollback_naming_another_generation_is_a_no_op, a_rollback_given_the_generation_prepare_returned_restores_the_slot, closing_an_unconfirmed_session_requests_rollback) ; ni stale_rollback_cannot_undo_a_newer_preparation (propriété par la transaction)."
     guard_tests:
     - {name: a_rollback_naming_another_generation_is_a_no_op, file: crates/heliosd/src/key_negotiation/tests/transaction.rs, fiche: D-08}
     - {name: a_rollback_given_the_generation_prepare_returned_restores_the_slot, file: crates/heliosd/src/key_negotiation/tests/transaction.rs, fiche: D-08}
@@ -639,6 +654,8 @@ trace_schema:
     - {run_id: SYNTH-05, trial: 2, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000002, event: RestoreCallIssued, quantity: LQ-05-03, family: restauration, clock: CK-GW-WALL, t: "2000-01-01T00:10:00.002000000Z", unit: horodatage de journal, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-04, source_ref: "synthetique:10", window: W5, injection_id: IJ-04, generation: 7, generation_basis: derivee}
     - {run_id: SYNTH-05, trial: 2, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000002, event: RestoreFailed, quantity: LQ-05-06, family: restauration, clock: CK-GW-WALL, t: "2000-01-01T00:10:00.003000000Z", unit: horodatage de journal, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-04, source_ref: "synthetique:11", window: W5, injection_id: IJ-04, generation: 7, generation_basis: derivee}
     - {run_id: SYNTH-05, trial: 3, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000003, event: SlotClearEffectApplied, quantity: LQ-05-07, family: restauration, clock: CK-OBS, t: "2000-01-01T00:20:00.030000000Z", unit: empreinte et horodatage de lecture, value_raw: absent, psk_fingerprint: "000000000000", instrument: INS-03, source_ref: "synthetique:12", window: W4, injection_id: none, generation: "", generation_basis: non_observee}
+    - {run_id: SYNTH-05, trial: 4, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000004, event: RestoreCallIssued, quantity: LQ-05-03, family: restauration, clock: CK-GW-WALL, t: "2000-01-01T00:30:00.002000000Z", unit: horodatage de journal, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-04, source_ref: "synthetique:13", window: W2, injection_id: IJ-03, generation: 9, generation_basis: journal}
+    - {run_id: SYNTH-05, trial: 4, origin: synthetic, platform: PLT-LINUX, peer: AAAAAAAA, txid: t0000004, event: RollbackTriggered, quantity: LQ-05-02, family: rollback, clock: CK-GW-WALL, t: "2000-01-01T00:30:00.009000000Z", unit: horodatage de journal, value_raw: "", psk_fingerprint: "000000000000", instrument: INS-04, source_ref: "synthetique:14", window: W2, injection_id: IJ-03, generation: "", generation_basis: aucune}
 
 open: >-
   Aucune trace. À mesurer : l'effet réel de la pose par rapport à la destruction de la tâche et à l'acquittement (IFC-04.c11,

@@ -11,3 +11,4 @@ expect_messages:
 - 'W1 : guard_generation et restore_generation hors de [''named'', ''none'']'
 - aucune fenêtre d'annulation dont la garde ne nomme aucune génération
 expect_count: 2
+expect_only: true

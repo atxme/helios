@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - les sources de l'injecteur doivent dire « non lu » et « à vérifier »
 expect_count: 1
+expect_only: true

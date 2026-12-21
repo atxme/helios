@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - événement EventInconnu inconnu du référentiel
 expect_count: 1
+expect_only: true

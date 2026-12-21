@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'durée DD-02 : extrémités ≠ celles de l''intervalle LINT-05-01'
 expect_count: 1
+expect_only: true

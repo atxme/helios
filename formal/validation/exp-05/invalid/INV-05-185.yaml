@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - 'section absente : Ce qui reste ouvert'
 expect_count: 1
+expect_only: true

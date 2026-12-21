@@ -17,3 +17,4 @@ patch:
 expect_messages:
 - 'SC-06 : une restauration ne peut être à la fois acquittée et en échec'
 expect_count: 1
+expect_only: true

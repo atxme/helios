@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'plateforme exclue ''PLT-WGNT'' : inconnue d''EXP-PLAN ou sans raison'
 expect_count: 1
+expect_only: true

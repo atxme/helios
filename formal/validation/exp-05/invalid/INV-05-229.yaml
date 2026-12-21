@@ -11,3 +11,4 @@ expect_messages:
 - 'IJ-01 : un retard a une durée de gel positive'
 - 'IJ-01 : expected_lifetime_exceeded incohérent avec le gel de 0 s et le plafond de 90 s'
 expect_count: 2
+expect_only: true

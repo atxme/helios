@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-05.
+id: INV-05-402
+expect: E-05
+document: lot
+description: L'observabilité du lot est hors vocabulaire.
+patch:
+- op: set
+  path: observation_contract[quantity=Q-01].observability_in_lot
+  value: magique
+expect_messages:
+- 'Q-01 : observability_in_lot ''magique'' hors vocabulaire'
+expect_count: 1
+expect_only: true

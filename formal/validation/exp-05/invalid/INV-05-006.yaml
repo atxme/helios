@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - verdict 'conforme', attendu 'ouverte'
 expect_count: 1
+expect_only: true

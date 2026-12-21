@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - requires_code_change doit dire, par un booléen, si l'injection change le code
 expect_count: 1
+expect_only: true

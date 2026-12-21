@@ -11,3 +11,4 @@ expect_messages:
 - 'inputs : .cargo/registry/x.rs n''est pas un chemin du dépôt'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
 expect_count: 2
+expect_only: true

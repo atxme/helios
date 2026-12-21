@@ -1,0 +1,12 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-15.
+id: INV-05-457
+expect: E-15
+document: markdown
+description: Le mot synthétique n'apparaît plus dans le corps du .md.
+replace:
+- old: synthétique
+  new: inventé
+expect_messages:
+- le mot « synthétique » n'apparaît pas dans le corps
+expect_count: 1
+expect_only: true

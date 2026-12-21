@@ -227,6 +227,47 @@ patch:
     injection_id: none
     generation: ''
     generation_basis: non_observee
+  - run_id: SYNTH-05
+    trial: 4
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000004
+    event: RestoreCallIssued
+    quantity: LQ-05-03
+    family: restauration
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:30:00.002000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:13
+    window: W2
+    injection_id: IJ-03
+    generation: 9
+    generation_basis: journal
+  - run_id: SYNTH-05
+    trial: 4
+    origin: synthetic
+    platform: PLT-LINUX
+    peer: AAAAAAAA
+    txid: t0000004
+    event: RollbackTriggered
+    quantity: LQ-05-02
+    family: rollback
+    clock: CK-GW-WALL
+    t: '2000-01-01T00:30:00.009000000Z'
+    unit: horodatage de journal
+    value_raw: ''
+    psk_fingerprint: '000000000000'
+    instrument: INS-04
+    source_ref: synthetique:14
+    window: W2
+    injection_id: IJ-03
+    generation: ''
+    generation_basis: aucune
 expect_messages:
 - l'exemple ne couvre pas la famille annulation
 expect_count: 1
+expect_only: true

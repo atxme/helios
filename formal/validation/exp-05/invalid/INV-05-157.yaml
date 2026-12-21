@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CV-01 : secondes décimales vers nanosecondes, facteur attendu 1000000000, obtenu 1000'
 expect_count: 1
+expect_only: true

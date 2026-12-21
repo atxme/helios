@@ -11,3 +11,4 @@ expect_messages:
 - le chemin du code est celui de la gateway seule (Orion est hors de la ligne du lot)
 - 'CP-01 : côté ou rôle invalide'
 expect_count: 2
+expect_only: true

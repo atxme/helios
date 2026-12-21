@@ -65,3 +65,4 @@ expect_messages:
 - 'inputs : le fichier de code lu crates/heliosd/src/orchestrator/data_plane.rs manque'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
 expect_count: 2
+expect_only: true

@@ -11,3 +11,4 @@ expect_messages:
 - 'PROP-SCHEMA H-04 : an example is not importable as a real result'
 - example doit être faux
 expect_count: 2
+expect_only: true

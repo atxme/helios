@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - l'en-tête doit porter label protocole et verdict ouverte
 expect_count: 1
+expect_only: true

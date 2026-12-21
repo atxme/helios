@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'source non lue ''TP-04'' : le statut doit dire « non lu » et « à vérifier »'
 expect_count: 1
+expect_only: true

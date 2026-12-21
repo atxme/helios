@@ -12,3 +12,4 @@ expect_messages:
 - 'ligne synthetique:1 : fenêtre ''W9'' inconnue'
 - 'ligne synthetique:1 : l''injection IJ-02 n''est pas de la fenêtre W9'
 expect_count: 3
+expect_only: true

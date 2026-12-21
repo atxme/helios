@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - aucune hypothèse sur l'application de l'écriture par le noyau marquée « à vérifier »
 expect_count: 1
+expect_only: true

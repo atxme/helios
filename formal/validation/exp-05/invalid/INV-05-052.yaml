@@ -11,3 +11,4 @@ expect_messages:
 - 'LQ-05-01 : l''instrument INS-04 n''existe pas sur PLT-WGNT'
 - 'LQ-05-01 : plateforme ''PLT-WGNT'' hors des plateformes du lot'
 expect_count: 2
+expect_only: true

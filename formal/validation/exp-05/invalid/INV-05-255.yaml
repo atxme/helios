@@ -11,3 +11,4 @@ patch:
 expect_messages:
 - 'point d''injection ''IP-01'' : relatif à une grandeur hors du lot ou à rien'
 expect_count: 1
+expect_only: true

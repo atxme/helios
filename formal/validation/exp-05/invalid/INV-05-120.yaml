@@ -11,3 +11,4 @@ expect_messages:
 - la grandeur LQ-05-03 n'est relevée par aucune étape ni contre-épreuve
 - la grandeur LQ-05-06 n'est relevée par aucune étape ni contre-épreuve
 expect_count: 2
+expect_only: true

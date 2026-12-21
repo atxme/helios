@@ -1,0 +1,17 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-05-425
+expect: E-06
+document: lot
+description: Un pont local a un identifiant invalide.
+patch:
+- op: set
+  path: local_bridges
+  value:
+  - id: X
+    statement: s
+    scope: p
+    exp_plan_gap: true
+expect_messages:
+- 'pont local ''X'' : identifiant attendu LMH-05-xx'
+expect_count: 1
+expect_only: true

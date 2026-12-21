@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - aucune contre-épreuve de cible instrument
 expect_count: 1
+expect_only: true

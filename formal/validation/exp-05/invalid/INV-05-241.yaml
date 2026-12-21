@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'IJ-01 : expected_lifetime_exceeded incohérent avec le gel de 100 s et le plafond de 90 s'
 expect_count: 1
+expect_only: true

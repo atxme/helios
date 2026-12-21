@@ -11,5 +11,6 @@ patch:
   path: trace_schema.synthetic_example.rows[8].generation
   value: ''
 expect_messages:
-- 'ligne synthetique:9 : fenêtre W5 qui nomme une génération, base aucune'
+- 'ligne synthetique:9 : fenêtre W5 qui nomme une génération pour RollbackTriggered, base aucune'
 expect_count: 1
+expect_only: true

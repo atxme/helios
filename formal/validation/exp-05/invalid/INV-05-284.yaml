@@ -11,3 +11,4 @@ expect_messages:
 - 'SC-01 : une fenêtre avec destruction de tâche n''est atteinte que par une injection'
 - l'injection IJ-02 n'est jouée par aucun scénario
 expect_count: 2
+expect_only: true

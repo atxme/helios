@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CE-01 : detects prétend prouver ou garantir ce que seul un test unitaire garde'
 expect_count: 1
+expect_only: true

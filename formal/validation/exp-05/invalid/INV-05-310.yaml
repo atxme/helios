@@ -16,3 +16,4 @@ patch:
 expect_messages:
 - 'aucune inférence n''interdit : la génération numérique, non lue'
 expect_count: 1
+expect_only: true

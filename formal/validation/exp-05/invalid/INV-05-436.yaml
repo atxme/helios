@@ -1,0 +1,22 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-18.
+id: INV-05-436
+expect: E-18
+document: lot
+description: Une grandeur locale invoque une délégation inconnue.
+patch:
+- op: set
+  path: local_quantities[0].exp_plan_gap
+  value: false
+- op: set
+  path: local_quantities[0].delegated_by
+  value: DL-99
+- op: append
+  path: delegations
+  value:
+    id: DL-01
+    text: t
+    source: exp-plan.yaml
+expect_messages:
+- 'LQ-05-01 : définie localement sans exp_plan_gap vrai ni délégation d''EXP-PLAN'
+expect_count: 1
+expect_only: true

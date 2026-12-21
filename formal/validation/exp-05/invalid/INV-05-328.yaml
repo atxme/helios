@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'essai (''SYNTH-05'', 1) : le champ txid change d''une ligne à l''autre'
 expect_count: 1
+expect_only: true

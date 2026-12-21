@@ -13,3 +13,4 @@ patch:
 expect_messages:
 - il faut un gel plus long et un gel plus court que le plafond de 90 s (contre-épreuve de l'injecteur)
 expect_count: 1
+expect_only: true

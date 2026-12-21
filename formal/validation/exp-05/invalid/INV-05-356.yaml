@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CE-01 : le test ''stale_rollback_cannot_undo_a_newer_preparation'' n''est pas dans la fiche D-08'
 expect_count: 1
+expect_only: true

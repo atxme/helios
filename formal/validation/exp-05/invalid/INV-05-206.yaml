@@ -11,3 +11,4 @@ patch:
 expect_messages:
 - 'étape S-01 : plateforme hors du lot'
 expect_count: 1
+expect_only: true

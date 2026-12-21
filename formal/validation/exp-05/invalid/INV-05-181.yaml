@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - reviewer doit être « à désigner » avant la revue
 expect_count: 1
+expect_only: true

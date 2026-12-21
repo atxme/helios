@@ -1,0 +1,11 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-31.
+id: INV-05-416
+expect: E-31
+document: result
+description: Le résultat perd une clé de son rendu.
+patch:
+- op: delete
+  path: scope
+expect_messages:
+- le résultat diffère du rendu de son fichier machine (clés ['scope'])
+expect_count: 1

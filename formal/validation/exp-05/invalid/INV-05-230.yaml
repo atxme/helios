@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'IJ-03 : une erreur injectée n''a pas de durée de gel'
 expect_count: 1
+expect_only: true

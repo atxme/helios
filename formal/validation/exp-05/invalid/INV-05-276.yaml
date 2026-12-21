@@ -17,3 +17,4 @@ patch:
 expect_messages:
 - 'SC-05 : RollbackTriggered doit précéder RestoreCallIssued'
 expect_count: 1
+expect_only: true

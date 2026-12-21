@@ -18,3 +18,4 @@ patch:
 expect_messages:
 - aucun scénario ne place l'effet de la pose après l'annulation (IFC-04.c10)
 expect_count: 1
+expect_only: true

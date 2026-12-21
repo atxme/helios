@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-26.
+id: INV-05-393
+expect: E-26
+document: lot
+description: 'En W2 la ligne de restauration nomme la génération : la base aucune est refusée.'
+patch:
+- op: set
+  path: trace_schema.synthetic_example.rows[12].generation_basis
+  value: aucune
+- op: set
+  path: trace_schema.synthetic_example.rows[12].generation
+  value: ''
+expect_messages:
+- 'ligne synthetique:13 : fenêtre W2 qui nomme une génération pour RestoreCallIssued, base aucune'
+expect_count: 1
+expect_only: true

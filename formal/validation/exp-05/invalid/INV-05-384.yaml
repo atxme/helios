@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LMH-05-01 : champ if_false vide'
 expect_count: 1
+expect_only: true

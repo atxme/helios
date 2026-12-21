@@ -12,3 +12,4 @@ expect_messages:
 - obligations ['ETAT-03'] ≠ registre ['ETAT-02', 'ETAT-05']
 - obligations ['ETAT-03'] ≠ ligne du lot dans EXP-PLAN ['ETAT-02', 'ETAT-05']
 expect_count: 2
+expect_only: true

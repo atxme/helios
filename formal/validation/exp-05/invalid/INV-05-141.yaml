@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:1 : psk_fingerprint doit avoir 12 caractères hexadécimaux'
 expect_count: 1
+expect_only: true

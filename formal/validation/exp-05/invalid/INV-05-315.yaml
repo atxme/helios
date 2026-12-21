@@ -11,5 +11,6 @@ expect_messages:
 - 'Q-01 : carries_generation doit être vrai pour les familles [''restauration'', ''rollback''] et pour elles seules'
 - 'ligne synthetique:1 : un événement de pose porte generation_basis dans [''aucune'', ''derivee'', ''journal'', ''non_observee''],
   obtenu '''''
-- 'ligne synthetique:1 : fenêtre W1 sans génération nommée, base '''' au lieu de aucune'
+- 'ligne synthetique:1 : fenêtre W1 sans génération nommée pour InstallCallIssued, base '''' au lieu de aucune'
 expect_count: 3
+expect_only: true

@@ -10,3 +10,4 @@ expect_messages:
 - 'ligne synthetique:1 : champ instrument absent'
 - 'ligne synthetique:1 : instrument ≠ celui de la grandeur'
 expect_count: 2
+expect_only: true

@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'IN-01 : allows affirme l''état du slot logique, que le journal ne dit pas'
 expect_count: 1
+expect_only: true

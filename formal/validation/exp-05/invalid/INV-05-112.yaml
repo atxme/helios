@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'S-01 : aucun instrument'
 expect_count: 1
+expect_only: true

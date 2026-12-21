@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:4 : base aucune avec une génération écrite'
 expect_count: 1
+expect_only: true

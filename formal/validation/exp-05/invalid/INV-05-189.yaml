@@ -11,3 +11,4 @@ replace:
 expect_messages:
 - le .md n'a pas d'en-tête YAML
 expect_count: 1
+expect_only: true

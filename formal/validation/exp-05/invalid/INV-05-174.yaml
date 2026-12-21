@@ -65,3 +65,4 @@ expect_messages:
 - 'inputs : formal/governance/corrections/fixes.yaml manque'
 - les entrées de l'en-tête du .md diffèrent de celles du résultat
 expect_count: 2
+expect_only: true

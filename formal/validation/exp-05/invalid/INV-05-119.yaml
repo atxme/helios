@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - phase_order doit être ['instrument', 'pose', 'annulation', 'restauration', 'observation']
 expect_count: 1
+expect_only: true

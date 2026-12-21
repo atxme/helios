@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - LINS-05-01 définie localement et non couverte par les manques d'EXP-PLAN
 expect_count: 1
+expect_only: true

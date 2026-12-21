@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - l'outil d'injection est une proposition, jamais un outil choisi
 expect_count: 1
+expect_only: true

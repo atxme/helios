@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'W1 : champ reachable_how vide'
 expect_count: 1
+expect_only: true

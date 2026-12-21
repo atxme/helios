@@ -13,3 +13,4 @@ patch:
 expect_messages:
 - aucune chaîne ne suit les familles pose, puis annulation, puis rollback, puis restauration
 expect_count: 1
+expect_only: true

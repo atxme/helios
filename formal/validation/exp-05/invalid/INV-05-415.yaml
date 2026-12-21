@@ -1,0 +1,13 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-31.
+id: INV-05-415
+expect: E-31
+document: result
+description: Le résultat diffère de son rendu.
+patch:
+- op: set
+  path: bounds
+  value: autre borne
+expect_messages:
+- le résultat diffère du rendu de son fichier machine (clés ['bounds'])
+expect_count: 1
+expect_only: true

@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'TPR-01 : le symbole ''fn netlink_request_genl'' n''est pas à la ligne 500 (±3) de defguard_wireguard_rs-0.12.6/netlink.rs'
 expect_count: 1
+expect_only: true

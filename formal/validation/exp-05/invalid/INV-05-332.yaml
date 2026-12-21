@@ -38,3 +38,4 @@ expect_messages:
 - 'ligne synthetique:7 : fenêtre avec destruction de tâche sans injection'
 - 'ligne synthetique:8 : fenêtre avec destruction de tâche sans injection'
 expect_count: 8
+expect_only: true

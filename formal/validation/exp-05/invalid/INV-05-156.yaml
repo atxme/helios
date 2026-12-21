@@ -11,3 +11,4 @@ expect_messages:
 - 'CV-01 : facteur invalide'
 - 'CV-01 : secondes décimales vers nanosecondes, facteur attendu 1000000000, obtenu 0'
 expect_count: 2
+expect_only: true

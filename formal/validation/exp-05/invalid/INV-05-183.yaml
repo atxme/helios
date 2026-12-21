@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - 'clé d''en-tête manquante : command'
 expect_count: 1
+expect_only: true

@@ -15,3 +15,4 @@ patch:
 expect_messages:
 - 'SC-05 : un effet de restauration suppose son appel'
 expect_count: 1
+expect_only: true

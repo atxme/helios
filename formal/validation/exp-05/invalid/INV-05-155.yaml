@@ -12,3 +12,4 @@ replace:
 expect_messages:
 - 'le .md contient une valeur ressemblant à une clé en base 64 : BBBBBBBBBB…'
 expect_count: 1
+expect_only: true

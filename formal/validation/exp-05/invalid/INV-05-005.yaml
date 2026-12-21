@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - label 'mesure', attendu 'protocole'
 expect_count: 1
+expect_only: true

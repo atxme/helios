@@ -11,3 +11,4 @@ expect_messages:
 - 'S-06 : la phase instrument suit une phase plus tardive (ordre instrument, pose, annulation, restauration, observation)'
 - aucune étape de la phase observation
 expect_count: 2
+expect_only: true

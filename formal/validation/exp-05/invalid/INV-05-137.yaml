@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - la bannière de l'exemple doit dire SYNTHÉTIQUE
 expect_count: 1
+expect_only: true

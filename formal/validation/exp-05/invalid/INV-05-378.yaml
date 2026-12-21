@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LINS-05-01 : source non lue et à vérifier à dire'
 expect_count: 1
+expect_only: true

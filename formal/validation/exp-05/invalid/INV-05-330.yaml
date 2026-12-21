@@ -18,3 +18,4 @@ expect_messages:
 - 'ligne synthetique:10 : l''injection IJ-01 n''est pas de la fenêtre W5'
 - 'ligne synthetique:11 : l''injection IJ-01 n''est pas de la fenêtre W5'
 expect_count: 3
+expect_only: true

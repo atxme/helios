@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - 'grandeur empruntée Q-01 déjà dans la ligne du lot : elle appartient à plan_quantities'
 expect_count: 1
+expect_only: true

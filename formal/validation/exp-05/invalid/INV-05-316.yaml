@@ -10,5 +10,6 @@ patch:
 expect_messages:
 - 'ligne synthetique:4 : un événement de rollback porte generation_basis dans [''aucune'', ''derivee'', ''journal'', ''non_observee''],
   obtenu '''''
-- 'ligne synthetique:4 : fenêtre W1 sans génération nommée, base '''' au lieu de aucune'
+- 'ligne synthetique:4 : fenêtre W1 sans génération nommée pour RollbackTriggered, base '''' au lieu de aucune'
 expect_count: 2
+expect_only: true

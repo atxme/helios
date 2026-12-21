@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'aucune inférence n''interdit : l''identité d''empreinte ne prouve aucune écriture de restauration'
 expect_count: 1
+expect_only: true

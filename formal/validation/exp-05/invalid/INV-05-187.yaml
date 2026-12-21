@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - l'obligation ETAT-05 n'est pas mentionnée
 expect_count: 1
+expect_only: true

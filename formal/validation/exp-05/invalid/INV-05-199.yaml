@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - 'le lot est PLT-LINUX seul (ligne d''EXP-PLAN) : platform_scope.platforms et platforms doivent l''être'
 expect_count: 1
+expect_only: true

@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'TPR-01 : fichier autre.rs absent d''EXP-PLAN sans marque additional ni sha256'
 expect_count: 1
+expect_only: true

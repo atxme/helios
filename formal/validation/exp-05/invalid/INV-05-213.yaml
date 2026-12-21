@@ -11,3 +11,4 @@ expect_messages:
 - LMH-05-01 définie localement et non couverte par les manques d'EXP-PLAN
 - LMH-05-02 définie localement et non couverte par les manques d'EXP-PLAN
 expect_count: 2
+expect_only: true

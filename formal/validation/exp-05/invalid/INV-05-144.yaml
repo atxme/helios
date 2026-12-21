@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:1 : grandeur ''Q-07'' sans type d''événement'
 expect_count: 1
+expect_only: true

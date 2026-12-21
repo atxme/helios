@@ -12,3 +12,4 @@ expect_messages:
 - 'LQ-05-01 : l''événement ''TransactionTaskCancelled'' n''est pas un événement du genre task_cancel'
 - 'genre local task_cancel : événement EventInconnu inconnu'
 expect_count: 2
+expect_only: true

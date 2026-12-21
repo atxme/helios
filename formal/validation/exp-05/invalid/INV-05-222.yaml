@@ -9,3 +9,4 @@ patch:
 expect_messages:
 - l'alternative avec changement de code est décrite (texte et statut)
 expect_count: 1
+expect_only: true

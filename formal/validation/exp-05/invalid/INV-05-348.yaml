@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - aucune correction ouverte déclarée (D-57)
 expect_count: 1
+expect_only: true

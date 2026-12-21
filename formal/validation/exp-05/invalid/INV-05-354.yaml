@@ -18,3 +18,4 @@ patch:
 expect_messages:
 - 'CE-01 : guard_tests doit nommer tous les tests de la fiche D-08 [''a_rollback_naming_another_generation_is_a_no_op'']'
 expect_count: 1
+expect_only: true

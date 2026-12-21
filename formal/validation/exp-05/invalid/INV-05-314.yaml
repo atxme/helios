@@ -11,4 +11,6 @@ expect_messages:
 - 'LQ-05-03 : carries_generation doit être vrai pour les familles [''restauration'', ''rollback''] et pour elles seules'
 - 'ligne synthetique:6 : un événement hors rollback et restauration ne porte pas de génération'
 - 'ligne synthetique:10 : un événement hors rollback et restauration ne porte pas de génération'
-expect_count: 3
+- 'ligne synthetique:13 : un événement hors rollback et restauration ne porte pas de génération'
+expect_count: 4
+expect_only: true

@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-28.
+id: INV-05-398
+expect: E-28
+document: lot
+description: CE-01 ne dit plus que le sens trop lâche n'est pas atteint.
+patch:
+- op: set
+  path: protocol.counter_tests[id=CE-01].cannot_detect
+  value: 'laquelle des deux gardes (génération de D-08 ou propriété par transaction et défi) a écarté une restauration : tests
+    unitaires de D-08.'
+expect_messages:
+- 'CE-01 : cannot_detect doit dire que le sens « trop lâche » et CR-08 ne sont pas atteints'
+expect_count: 1
+expect_only: true

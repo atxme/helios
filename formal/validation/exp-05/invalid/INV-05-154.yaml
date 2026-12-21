@@ -13,3 +13,4 @@ patch:
 expect_messages:
 - 'champ de trace secret_value : seul psk_fingerprint peut parler d''une clé'
 expect_count: 1
+expect_only: true

@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - SC-09 n'est pas mentionné dans le .md
 expect_count: 1
+expect_only: true

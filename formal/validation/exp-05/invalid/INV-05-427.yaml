@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-06.
+id: INV-05-427
+expect: E-06
+document: lot
+description: Un pont local n'a pas de portée.
+patch:
+- op: set
+  path: local_bridges
+  value:
+  - id: LMH-05-09
+    statement: s
+    scope: ''
+    exp_plan_gap: true
+expect_messages:
+- 'pont local LMH-05-09 : énoncé ou portée vide'
+expect_count: 1

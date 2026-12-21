@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-20.
+id: INV-05-441
+expect: E-20
+document: lot
+description: Un gel d'exactement 90 s déclaré dépassant le plafond.
+patch:
+- op: set
+  path: interruption_injection.injections[id=IJ-06].hold_s
+  value: 90
+- op: set
+  path: interruption_injection.injections[id=IJ-06].expected_lifetime_exceeded
+  value: true
+expect_messages:
+- 'IJ-06 : expected_lifetime_exceeded incohérent avec le gel de 90 s et le plafond de 90 s'
+expect_count: 1
+expect_only: true

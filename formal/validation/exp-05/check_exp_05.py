@@ -58,10 +58,21 @@ ORDER_PAIRS = [
     ("RestoreCallIssued", "RestoreEffectApplied"), ("RestoreEffectApplied", "RestoreAcknowledged"),
     ("RestoreCallIssued", "RestoreAcknowledged"), ("RestoreCallIssued", "RestoreFailed"),
     ("RestoreAcknowledged", "SlotClearEffectApplied"),
-    ("TransactionTaskCancelled", "RollbackTriggered"), ("RollbackTriggered", "RestoreCallIssued"),
+    ("TransactionTaskCancelled", "RollbackTriggered"),
     ("InstallAcknowledged", "RestoreCallIssued"), ("InstallCallIssued", "RollbackTriggered"),
 ]
 # Le scénario SC-02 place l'effet de la pose après l'annulation (IFC-04.c10) : ces paires ne sont pas imposées.
+RESTORE_FROM = {"guard", "prepare"}
+
+
+def pairs_for(w):
+    """Paires d'ordre d'une fenêtre : la ligne de rollback précède la restauration quand celle-ci vient de la garde, la suit quand
+    elle vient de prepare (W2 : abandon dans prepare, puis ligne de la garde)."""
+    if _dct(w).get("restoration_from") == "prepare":
+        return ORDER_PAIRS + [("InstallEffectApplied", "RestoreCallIssued"), ("RestoreCallIssued", "RollbackTriggered")]
+    return ORDER_PAIRS + [("RollbackTriggered", "RestoreCallIssued")]
+
+
 DOMAIN_STATUS = ("à vérifier", "non lu", "lu partiellement")
 
 RULES = {
@@ -110,7 +121,7 @@ TRACE_FIELDS = ["run_id", "trial", "origin", "platform", "peer", "event", "quant
 FORBIDDEN_FIELD = re.compile(r"(psk|key|secret|private|cle)", re.I)
 DURATION_FIELD = re.compile(r"(duration|delta|latency|delay|duree|delai|elapsed)", re.I)
 REQUIRED_REPRO = {"versions", "commit-des-criteres", "sha256-des-traces"}
-LOCAL_REF = re.compile(r"(?<![A-Za-z0-9-])(?:CP|TPR|CE|CR|PC|IN|DD|OR|CV|G|S|SC|CX|IJ|IP)-\d\d\b(?!-\d)")
+LOCAL_REF = re.compile(r"(?<![A-Za-z0-9-])(?:CP|TPR|CE|CR|PC|IN|DD|OR|CV|G|S|SC|CX|IJ|IP|WR)-\d\d\b(?!-\d)")
 UNIX_FROM_1601_100NS = 11644473600 * 10**7
 B64_KEY = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])")
 PERSONAL = re.compile(r"/ho" + r"me/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|[A-Za-z]:\\Users\\")
@@ -399,6 +410,13 @@ def _validate_lot(lot, doc, ref, P, all_docs):
         for k in ("resolution", "allows", "forbids"):
             if _blank(x.get(k)):
                 add("E-05", f"{qid} : champ {k} vide")
+        if "observability_in_lot" in x:
+            if x.get("observability_in_lot") not in OBSERVABILITY:
+                add("E-05", f"{qid} : observability_in_lot {x.get('observability_in_lot')!r} hors vocabulaire")
+            if x.get("observability_in_lot") != quantities[qid].get("observability") and _blank(x.get("observability_reason")):
+                add("E-05", f"{qid} : observabilité du lot différente de celle du plan sans raison écrite")
+        elif quantities[qid].get("observability") == "direct" and qid in P["quantities"]:
+            add("E-05", f"{qid} : une grandeur du plan « direct » dit son observabilité dans le lot (observability_in_lot)")
 
     # E-06 trois instants
     ts = _dct(doc.get("trace_schema"))
@@ -956,6 +974,10 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
             add("E-21", f"{wid} : guard_generation et restore_generation hors de {sorted(GUARD_GEN)}")
         elif w.get("guard_generation") == "named" and w.get("restore_generation") != "named":
             add("E-21", f"{wid} : une garde qui nomme la génération restaure sous cette génération")
+        if w.get("restoration_from") not in RESTORE_FROM:
+            add("E-21", f"{wid} : restoration_from hors de {sorted(RESTORE_FROM)}")
+        elif (w.get("restoration_from") == "prepare") != (w.get("guard_generation") == "none" and w.get("restore_generation") == "named"):
+            add("E-21", f"{wid} : une restauration venue de prepare est celle d'une garde sans génération dont la restauration nomme la génération, et inversement")
         if not isinstance(w.get("cancellation"), bool):
             add("E-21", f"{wid} : cancellation doit être un booléen")
         for k in ("name", "reachable_how", "generation_note"):
@@ -971,6 +993,12 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
         add("E-21", "aucune fenêtre d'annulation dont la garde nomme la génération")
     if not any(w.get("cancellation") is False for w in ws):
         add("E-21", "aucune fenêtre sans destruction de tâche (référence)")
+    rems = [x for x in _lst(doc.get("window_remainders")) if isinstance(x, dict)]
+    if len(rems) < 3 or not _uniq(rems):
+        add("E-21", "au moins trois fenêtres non couvertes déclarées comme restes, d'identifiants distincts")
+    for x in rems:
+        if not re.fullmatch(r"WR-\d\d", str(x.get("id"))) or _blank(x.get("text")) or x.get("covered") is not False:
+            add("E-21", f"reste {x.get('id')!r} : identifiant WR-xx, texte non vide et covered faux attendus")
     for wid in windows:
         if wid not in {pt.get("window") for pt in points.values()} and wid not in {s.get("window") for s in _lst(doc.get("scenarios")) if isinstance(s, dict)}:
             add("E-21", f"la fenêtre {wid} n'est atteinte par aucun point d'injection ni scénario")
@@ -1006,7 +1034,7 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
         elif injections[inj].get("window") != sc.get("window"):
             add("E-24", f"{sid} : l'injection {inj} est de la fenêtre {injections[inj].get('window')}, le scénario de {sc.get('window')}")
         pos = {e: k for k, e in enumerate(order)}
-        for a, b in ORDER_PAIRS:
+        for a, b in pairs_for(w):
             if a in pos and b in pos and pos[a] > pos[b]:
                 add("E-24", f"{sid} : {a} doit précéder {b}")
         if "InstallAcknowledged" in pos and "InstallEffectApplied" not in pos:
@@ -1079,10 +1107,12 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
             elif gen not in ("", None):
                 add("E-26", f"ligne {r.get('source_ref')} : base {basis} avec une génération écrite")
             if w is not None:
-                if w.get("restore_generation") == "none" and basis != "aucune":
-                    add("E-26", f"ligne {r.get('source_ref')} : fenêtre {r.get('window')} sans génération nommée, base {basis!r} au lieu de aucune")
-                if w.get("restore_generation") == "named" and basis == "aucune":
-                    add("E-26", f"ligne {r.get('source_ref')} : fenêtre {r.get('window')} qui nomme une génération, base aucune")
+                # la ligne RollbackTriggered est celle de la garde ; les événements de restauration portent la génération de la restauration
+                named = w.get("guard_generation") if r.get("event") == "RollbackTriggered" else w.get("restore_generation")
+                if named == "none" and basis != "aucune":
+                    add("E-26", f"ligne {r.get('source_ref')} : fenêtre {r.get('window')} sans génération nommée pour {r.get('event')}, base {basis!r} au lieu de aucune")
+                if named == "named" and basis == "aucune":
+                    add("E-26", f"ligne {r.get('source_ref')} : fenêtre {r.get('window')} qui nomme une génération pour {r.get('event')}, base aucune")
             bytrial.setdefault((r.get("run_id"), r.get("trial")), []).append(r)
         elif gen not in ("", None) or basis not in ("", None):
             add("E-26", f"ligne {r.get('source_ref')} : un événement hors rollback et restauration ne porte pas de génération")
@@ -1117,7 +1147,7 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
         by_ev = {}
         for r in rows:
             by_ev.setdefault(r.get("event"), []).append(r)
-        for a, b in ORDER_PAIRS:
+        for a, b in pairs_for(windows.get(rows[0].get("window"))):
             for ra in by_ev.get(a, []):
                 for rb in by_ev.get(b, []):
                     if ra.get("clock") == rb.get("clock") and str(ra.get("t")) > str(rb.get("t")):
@@ -1197,6 +1227,12 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
             add("E-28", f"{cid} : detects prétend prouver ou garantir ce que seul un test unitaire garde")
         if "génération" not in str(c.get("expected_failure")):
             add("E-28", f"{cid} : l'échec attendu ne nomme pas la génération")
+        if "trop lâche" in str(c.get("detects")):
+            add("E-28", f"{cid} : detects crédite le sens « trop lâche », que le pair réservé rend inobservable")
+        if "trop lâche" in str(c.get("expected_failure")) and "non observable" not in str(c.get("expected_failure")):
+            add("E-28", f"{cid} : l'échec attendu cite le sens « trop lâche » sans dire qu'il n'est pas observable")
+        if "trop lâche" not in cd or "CR-08" not in cd:
+            add("E-28", f"{cid} : cannot_detect doit dire que le sens « trop lâche » et CR-08 ne sont pas atteints")
         gts = [g for g in _lst(c.get("guard_tests")) if isinstance(g, dict)]
         names = {g.get("name") for g in gts}
         d08 = set(_lst(fixes.get("D-08", {}).get("tests")))
@@ -1211,6 +1247,12 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
             if rq not in _lst(c.get("records")):
                 add("E-28", f"{cid} : la contre-épreuve relève {rq}")
 
+    cr08 = [x for x in _lst(_dct(_dct(doc.get("protocol")).get("criteria")).get("failure")) if isinstance(x, dict) and x.get("id") == "CR-08"]
+    if not cr08 or "non atteint" not in str(cr08[0].get("text")):
+        add("E-28", "CR-08 doit dire qu'il n'est atteint par aucune épreuve du protocole (gardé par les tests unitaires de D-08)")
+    if not any("CR-08" in str(_dct(g).get("text")) for g in _lst(doc.get("gaps_in_exp_plan"))):
+        add("E-28", "CR-08 non atteint doit être déclaré dans les manques")
+
     # E-29 honnêteté de l'injecteur
     if "non lu" not in str(tool.get("sources")) or "vérifier" not in str(tool.get("sources")):
         add("E-29", "les sources de l'injecteur doivent dire « non lu » et « à vérifier »")
@@ -1222,7 +1264,13 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
         add("E-29", "aucune hypothèse de non-perturbation de l'ordre par le témoin d'appels")
     if not any(re.search(r"(?i)noyau", str(h.get("statement"))) and "à vérifier" in str(h.get("statement")) for h in lmh):
         add("E-29", "aucune hypothèse sur l'application de l'écriture par le noyau marquée « à vérifier »")
+    mech = str(tool.get("mechanism"))
+    for kw in ("when=", "sendto", "recvfrom", "rang"):
+        if kw not in mech:
+            add("E-29", f"le mécanisme de l'injecteur doit dire {kw!r} (occurrence choisie par rang, appels du socket netlink)")
     pc_text = " ".join(str(_dct(p).get("text")) for p in _lst(_dct(doc.get("protocol")).get("preconditions")))
+    if "ptrace_scope" not in pc_text:
+        add("E-29", "les préconditions doivent relever la portée de ptrace (ptrace_scope, durcissement de l'unité)")
     if "strace" not in pc_text or "multi-fil" not in pc_text:
         add("E-29", "les préconditions doivent relever la version de l'injecteur et le runtime multi-fil")
 
@@ -1234,6 +1282,9 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
     reads = [t for t in _lst(doc.get("third_party_reads")) if isinstance(t, dict)]
     if not any("netlink_request" in str(t.get("symbol")) for t in reads) or not any("set_peer" in str(t.get("symbol")) for t in reads):
         add("E-32", "les lectures tierces doivent couvrir netlink_request et set_peer (chemin de l'écriture de pair)")
+    t1 = [t for t in reads if t.get("id") == "TPR-01"]
+    if not t1 or "netlink-packet-generic" not in str(t1[0].get("reads")) or "à vérifier" not in str(t1[0].get("reads")):
+        add("E-32", "TPR-01 doit dire que la valeur initiale nulle de l'identifiant de famille vient de netlink-packet-generic, non lu, à vérifier")
     if "TP-04" not in {u.get("tp") for u in _lst(doc.get("unread_sources")) if isinstance(u, dict)}:
         add("E-32", "le module noyau (TP-04) doit être déclaré non lu")
 
@@ -1300,6 +1351,22 @@ def md_drift(lot, text, doc):
         k = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
         f.append(("E-31", f"{lot} : le .md diffère du rendu de son fichier machine à la ligne {k + 1} : {(b[k] if k < len(b) else '')[:70]!r}"))
     return f
+
+
+def result_drift(lot, res, doc, md_text):
+    """E-31 : le résultat est aussi le rendu du générateur commité (entrées prises dans l'en-tête du .md)."""
+    try:
+        md_drift(lot, md_text, doc)  # charge le générateur
+        m = re.match(r"---\n(.*?)\n---\n", md_text or "", re.S)
+        hd = yaml.safe_load(m[1]) if m else {}
+        blobs = {i["path"]: i["git_blob_or_sha256"] for i in _lst(_dct(hd).get("inputs")) if isinstance(i, dict)}
+        _, want = _GEN["mod"].render(lot, copy.deepcopy(doc), blobs)
+    except Exception as exc:
+        return [("E-31", f"{lot} : rendu du résultat impossible ({type(exc).__name__}: {exc})")]
+    if want != res:
+        keys = [k for k in sorted(set(want) | set(_dct(res))) if want.get(k) != _dct(res).get(k)]
+        return [("E-31", f"{lot} : le résultat diffère du rendu de son fichier machine (clés {keys})")]
+    return []
 
 
 def validate_markdown(lot, text, doc, ref, P, all_docs):
@@ -1501,6 +1568,7 @@ def validate_result(lot, res, doc, md_text, ref, P, all_docs):
         if B64_KEY.search(s):
             f.append(("E-12", f"{lot} : valeur ressemblant à une clé dans le résultat"))
     f += [r for r in sweep_text(lot, list(_strings(res)), ref, P, all_docs, doc, "le résultat") if r[0] == "E-03"]
+    f += result_drift(lot, res, doc, md_text)
     return f
 
 
@@ -1569,6 +1637,8 @@ def verdict_case(case, rules, anomaly, found):
     for want in _lst(case.get("expect_messages")):
         if not any(want in m for m in have):
             return f"{cid} : le constat attendu manque : {want!r}"
+    if case.get("expect_only") is True and sorted(r for r in rules if r != "E-31" or case.get("expect") == "E-31") != [case.get("expect")]:
+        return f"{cid} : règles obtenues {sorted(rules)}, la seule règle {case.get('expect')} était attendue (expect_only)"
     if "expect_count" in case and len(have) != case["expect_count"]:
         return f"{cid} : {len(have)} constats pour la règle {case.get('expect')}, {case['expect_count']} attendus"
     return None

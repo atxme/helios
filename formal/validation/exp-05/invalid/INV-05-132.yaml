@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - horloge de référence ou format de la trace non décrit
 expect_count: 1
+expect_only: true

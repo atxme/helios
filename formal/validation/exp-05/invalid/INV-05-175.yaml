@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - hypothèse HYP-05 hors de celles du lot
 expect_count: 1
+expect_only: true

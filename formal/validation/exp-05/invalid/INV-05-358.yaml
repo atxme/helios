@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CE-01 : l''échec attendu ne nomme pas la génération'
 expect_count: 1
+expect_only: true

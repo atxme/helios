@@ -25,3 +25,4 @@ expect_messages:
 - aucun scénario d'échec de la restauration
 - aucun scénario de restauration faite dont l'accusé est perdu
 expect_count: 2
+expect_only: true

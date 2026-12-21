@@ -14,4 +14,6 @@ patch:
     forbids: f
 expect_messages:
 - une grandeur a plusieurs entrées dans le contrat d'observation
-expect_count: 1
+- 'Q-01 : une grandeur du plan « direct » dit son observabilité dans le lot (observability_in_lot)'
+expect_count: 2
+expect_only: true

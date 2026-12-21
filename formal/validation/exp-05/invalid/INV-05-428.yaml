@@ -1,0 +1,19 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-08.
+id: INV-05-428
+expect: E-08
+document: lot
+description: Une lecture tierce additional avec un sha256 mal formé.
+patch:
+- op: set
+  path: third_party_reads[0].file
+  value: autre.rs
+- op: set
+  path: third_party_reads[0].additional
+  value: true
+- op: set
+  path: third_party_reads[0].sha256
+  value: zz
+expect_messages:
+- 'TPR-01 : fichier autre.rs absent d''EXP-PLAN sans marque additional ni sha256'
+expect_count: 1
+expect_only: true

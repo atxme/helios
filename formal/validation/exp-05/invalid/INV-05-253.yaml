@@ -9,6 +9,7 @@ patch:
   value:
   - id: W1
     name: tâche détruite pendant prepare, la pose en cours
+    restoration_from: guard
     guard_generation: none
     restore_generation: none
     cancellation: true
@@ -25,6 +26,7 @@ patch:
       pas encore connue)'
   - id: W2
     name: erreur de la pose dans prepare, sans destruction (la restauration vient de prepare)
+    restoration_from: prepare
     guard_generation: none
     restore_generation: named
     cancellation: true
@@ -40,6 +42,7 @@ patch:
       rollback, qui suit, trouve un slot déjà restauré'
   - id: W3
     name: tâche détruite pendant confirm, avant la signature
+    restoration_from: guard
     guard_generation: named
     restore_generation: named
     cancellation: true
@@ -56,6 +59,7 @@ patch:
       de génération (D-08)'
   - id: W4
     name: attente de la confirmation, échec ordinaire sans destruction
+    restoration_from: guard
     guard_generation: named
     restore_generation: named
     cancellation: true
@@ -68,6 +72,7 @@ patch:
     generation_note: la garde nomme la génération réservée
   - id: W5
     name: restauration en cours
+    restoration_from: guard
     guard_generation: named
     restore_generation: named
     cancellation: true

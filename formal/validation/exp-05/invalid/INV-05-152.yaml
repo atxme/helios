@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'valeur ressemblant à une clé en base 64 : AAAAAAAAAA…'
 expect_count: 1
+expect_only: true

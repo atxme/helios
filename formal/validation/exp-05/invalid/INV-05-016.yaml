@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - hypotheses [] ≠ ligne du lot dans EXP-PLAN ['HYP-18']
 expect_count: 1
+expect_only: true

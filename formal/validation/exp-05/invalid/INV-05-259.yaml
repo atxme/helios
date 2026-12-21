@@ -17,5 +17,6 @@ patch:
     reachable_how: x
     generation_note: y
 expect_messages:
+- 'W9 : restoration_from hors de [''guard'', ''prepare'']'
 - la fenêtre W9 n'est atteinte par aucun point d'injection ni scénario
-expect_count: 1
+expect_count: 2

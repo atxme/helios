@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CP-01 : ligne 999999 hors du fichier'
 expect_count: 1
+expect_only: true

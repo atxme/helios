@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CX-01 : le test ''a_rollback_naming_another_generation_is_a_no_op'' n''existe pas comme fn dans ''formal/validation/exp-05/exp-05.yaml'''
 expect_count: 1
+expect_only: true

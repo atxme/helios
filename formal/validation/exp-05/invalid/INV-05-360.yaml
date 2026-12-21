@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'LINS-05-01 : la perturbation de la mesure par l''instrument (durées) n''est pas dite'
 expect_count: 1
+expect_only: true

@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - 'le .md diffère du rendu de son fichier machine à la ligne 85 : ''# EXP-05 — Annulation après effet'''
 expect_count: 1
+expect_only: true

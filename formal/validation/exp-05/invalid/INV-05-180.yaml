@@ -14,3 +14,4 @@ expect_messages:
 - 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production (péremption suivie par IND-01), blob consigné
   deadbeefde, courant 6e15c49705'
 expect_count: 1
+expect_only: true

@@ -1,0 +1,25 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-13.
+id: INV-05-420
+expect: E-13
+document: lot
+description: Une grandeur locale dérivée cite une conversion non déclarée.
+patch:
+- op: append
+  path: local_quantities
+  value:
+    id: LQ-05-08
+    name: n
+    event: InstallCallIssued
+    kind: pose_call
+    clock: CK-GW-WALL
+    unit: u
+    instrument: INS-04
+    platform: PLT-LINUX
+    observability: direct
+    exp_plan_gap: true
+    note: n
+    derived_from: Q-01
+    conversion: CV-99
+expect_messages:
+- 'LQ-05-08 : conversion ''CV-99'' non déclarée'
+expect_count: 1

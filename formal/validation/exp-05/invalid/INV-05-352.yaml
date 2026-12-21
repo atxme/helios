@@ -10,4 +10,6 @@ patch:
 expect_messages:
 - 'CE-01 : cannot_detect doit dire que la génération et la propriété ne se distinguent pas dans la trace et renvoyer aux tests
   de D-08'
-expect_count: 1
+- 'CE-01 : cannot_detect doit dire que le sens « trop lâche » et CR-08 ne sont pas atteints'
+expect_count: 2
+expect_only: true

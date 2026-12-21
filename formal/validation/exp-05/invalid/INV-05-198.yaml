@@ -13,3 +13,4 @@ expect_messages:
 - la plateforme PLT-WGNT d'EXP-PLAN n'est ni couverte ni exclue avec sa raison
 - ce qui est d'Orion et hors de la ligne du lot n'est pas dit
 expect_count: 5
+expect_only: true

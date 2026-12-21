@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - l'outil d'injection 'INS-11' n'est pas un instrument local déclaré
 expect_count: 1
+expect_only: true

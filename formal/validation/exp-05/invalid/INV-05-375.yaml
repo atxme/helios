@@ -14,3 +14,4 @@ patch:
 expect_messages:
 - le module noyau (TP-04) doit être déclaré non lu
 expect_count: 1
+expect_only: true

@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - required_families doit contenir annulation
 expect_count: 1
+expect_only: true

@@ -10,3 +10,4 @@ replace:
 expect_messages:
 - la bannière de l'exemple du .md n'est pas celle, synthétique, du fichier machine
 expect_count: 1
+expect_only: true

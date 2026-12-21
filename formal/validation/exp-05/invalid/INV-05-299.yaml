@@ -16,3 +16,4 @@ patch:
 expect_messages:
 - aucun scénario de restauration faite dont l'accusé est perdu
 expect_count: 1
+expect_only: true

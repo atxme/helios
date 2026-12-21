@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - 'CE-01 : la contre-épreuve relève Q-03'
 expect_count: 1
+expect_only: true

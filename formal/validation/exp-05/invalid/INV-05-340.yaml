@@ -14,3 +14,4 @@ expect_messages:
 - 'CX-04 : le test ''a_client_whose_pinned_identity_changes_while_preparing_does_not_commit'' n''est pas dans les tests de
   la fiche D-57'
 expect_count: 3
+expect_only: true

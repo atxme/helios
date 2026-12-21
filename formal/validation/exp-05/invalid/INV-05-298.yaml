@@ -17,3 +17,4 @@ patch:
 expect_messages:
 - aucun scénario d'effacement du slot (D-16)
 expect_count: 1
+expect_only: true

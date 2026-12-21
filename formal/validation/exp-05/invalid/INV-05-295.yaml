@@ -30,3 +30,4 @@ expect_messages:
 - aucun scénario ne place l'effet de la pose après l'annulation (IFC-04.c10)
 - aucun scénario ne place l'acquittement de la pose après l'annulation
 expect_count: 2
+expect_only: true

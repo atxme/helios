@@ -11,3 +11,4 @@ expect_messages:
 - 'essai (''SYNTH-05'', 1) : TransactionTaskCancelled (2000-01-01T00:01:30.000000000Z) doit précéder RollbackTriggered (2000-01-01T00:01:29.000000000Z)
   sur'
 expect_count: 1
+expect_only: true

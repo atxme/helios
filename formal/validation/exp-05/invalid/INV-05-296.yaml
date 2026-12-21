@@ -10,10 +10,11 @@ patch:
   - InstallCallIssued
   - InstallEffectApplied
   - InstallAcknowledged
-  - RollbackTriggered
   - RestoreCallIssued
   - RestoreEffectApplied
   - RestoreAcknowledged
+  - RollbackTriggered
 expect_messages:
 - aucun scénario d'échec de la pose après effet (effet sans acquittement)
 expect_count: 1
+expect_only: true

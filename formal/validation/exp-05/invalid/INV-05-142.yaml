@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:1 : clock ''CK-CAP'' ≠ ''CK-GW-WALL'' du type d''événement'
 expect_count: 1
+expect_only: true

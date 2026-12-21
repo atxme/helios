@@ -99,7 +99,7 @@ def render(lot, d=None, blobs=None):
     md += table(["Grandeur", "Plateforme", "Genre", "Événement", "Horloge", "Instrument", "Observabilité", "Origine"],
                 [[k, v.get("platform", "PLT-LINUX"), v.get("kind"), v.get("event"), v.get("clock"), v.get("instrument"), v.get("observability", ""), v["origin"]] for k, v in qs.items()])
     md += "\n### 2.2 Ce que chaque mesure permet et interdit\n\n"
-    md += table(["Grandeur", "Instrument", "Résolution", "Permet", "Interdit"], [[o["quantity"], o["instrument"], o["resolution"], o["allows"], o["forbids"]] for o in d["observation_contract"]])
+    md += table(["Grandeur", "Instrument", "Observabilité dans le lot", "Résolution", "Permet", "Interdit"], [[o["quantity"], o["instrument"], o.get("observability_in_lot", "") + (" : " + o["observability_reason"] if o.get("observability_reason") else ""), o["resolution"], o["allows"], o["forbids"]] for o in d["observation_contract"]])
     md += "\n### 2.3 Intervalles, conversions, instrument et hypothèses locaux\n\n"
     md += table(["Intervalle", "De", "À", "Pont", "Note"], [[i["id"], i["from"], i["to"], i["clock_bridge"], i["name"] + " : " + i.get("note", "")] for i in d["local_intervals"]])
     md += "\n" + table(["Conversion", "De", "Vers", "Facteur (ns par unité)", "Décalage (100 ns)", "Zéro signifie"], [[c["id"], c["from"], c["to"], c["factor_ns_per_unit"], c["offset_100ns"], c["zero_means"]] for c in d["conversions"]])
@@ -107,8 +107,9 @@ def render(lot, d=None, blobs=None):
     md += "\n" + table(["Hypothèse locale", "Énoncé", "Réfutable par", "Si fausse"], [[h["id"], h["statement"], h["refutable_by"], h["if_false"]] for h in d["local_hypotheses"]])
     md += "\n### 2.4 Ordres\n\n" + table(["Ordre", "Genre", "Chaîne", "Conclut", "Ne conclut pas"], [[o["id"], o["kind"], " < ".join(o["chain"]), o["concludes"], o["cannot_conclude"]] for o in d["orderings"]])
     md += "\n### 2.5 Fenêtres d'annulation\n\nLa tâche d'une négociation n'est détruite que par le plafond de 90 s (ou l'arrêt du runtime) : les fenêtres disent où se trouve la négociation quand elle l'est, et si la garde de rollback connaît la génération réservée.\n\n"
-    md += table(["Fenêtre", "Nom", "Génération de la garde", "Génération de la restauration", "Destruction de la tâche", "Code", "Comment l'atteindre", "Note de génération"],
-                [[w["id"], w["name"], w["guard_generation"], w["restore_generation"], "oui" if w["cancellation"] else "non", ", ".join(w["code_path"]), w["reachable_how"], w["generation_note"]] for w in d["cancellation_windows"]])
+    md += table(["Fenêtre", "Nom", "Restauration venue de", "Génération de la garde", "Génération de la restauration", "Destruction de la tâche", "Code", "Comment l'atteindre", "Note de génération"],
+                [[w["id"], w["name"], w["restoration_from"], w["guard_generation"], w["restore_generation"], "oui" if w["cancellation"] else "non", ", ".join(w["code_path"]), w["reachable_how"], w["generation_note"]] for w in d["cancellation_windows"]])
+    md += "\nFenêtres non couvertes, déclarées comme restes :\n\n" + "\n".join(f"- **{x['id']}** : {x['text']}" for x in d["window_remainders"]) + "\n"
     ij = d["interruption_injection"]
     t = ij["tool"]
     md += "\n### 2.6 Injection d'interruption (proposition)\n\n"

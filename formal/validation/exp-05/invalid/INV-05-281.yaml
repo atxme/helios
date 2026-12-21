@@ -17,3 +17,4 @@ patch:
 expect_messages:
 - 'SC-04 : la destruction de la tâche doit être présente si et seulement si la fenêtre l''annonce'
 expect_count: 1
+expect_only: true

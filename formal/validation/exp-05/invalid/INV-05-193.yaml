@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'EXP-05 (fichier machine) : marqueur de reste à faire'
 expect_count: 1
+expect_only: true

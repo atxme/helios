@@ -11,3 +11,4 @@ expect_messages:
 - 'SC-01 : l''injection IJ-03 est de la fenêtre W2, le scénario de W1'
 - l'injection IJ-02 n'est jouée par aucun scénario
 expect_count: 2
+expect_only: true

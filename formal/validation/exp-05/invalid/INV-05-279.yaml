@@ -13,3 +13,4 @@ expect_messages:
 - 'SC-01 : la destruction de la tâche doit être présente si et seulement si la fenêtre l''annonce'
 - 'SC-01 : l''injection IJ-02 est de la fenêtre W1, le scénario de W9'
 expect_count: 4
+expect_only: true

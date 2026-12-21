@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - depends_on [] ≠ registre ['EXP-PLAN']
 expect_count: 1
+expect_only: true

@@ -13,3 +13,4 @@ patch:
 expect_messages:
 - 'ligne synthetique:9 : base journal sans génération entière'
 expect_count: 1
+expect_only: true

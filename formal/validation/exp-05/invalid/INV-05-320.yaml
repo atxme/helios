@@ -8,5 +8,6 @@ patch:
   path: trace_schema.synthetic_example.rows[3].generation_basis
   value: non_observee
 expect_messages:
-- 'ligne synthetique:4 : fenêtre W1 sans génération nommée, base ''non_observee'' au lieu de aucune'
+- 'ligne synthetique:4 : fenêtre W1 sans génération nommée pour RollbackTriggered, base ''non_observee'' au lieu de aucune'
 expect_count: 1
+expect_only: true

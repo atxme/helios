@@ -14,3 +14,4 @@ patch:
 expect_messages:
 - 'type d''événement : grandeur ''Q-07'' hors du lot'
 expect_count: 1
+expect_only: true

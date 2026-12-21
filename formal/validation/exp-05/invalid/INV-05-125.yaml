@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'S-01 : phase ''inconnue'' inconnue'
 expect_count: 1
+expect_only: true

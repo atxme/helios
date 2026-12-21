@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CX-01 : un attendu non observable dit ce qui ne l''est pas'
 expect_count: 1
+expect_only: true

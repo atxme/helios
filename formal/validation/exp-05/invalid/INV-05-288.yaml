@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - 'SC-05 : ordre d''événements vide, répété ou hors des événements du lot'
 expect_count: 1
+expect_only: true

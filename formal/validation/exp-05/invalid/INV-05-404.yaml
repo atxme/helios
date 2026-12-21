@@ -1,0 +1,21 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-21.
+id: INV-05-404
+expect: E-21
+document: lot
+description: Moins de trois restes de fenêtres.
+patch:
+- op: set
+  path: window_remainders
+  value:
+  - id: WR-01
+    covered: false
+    text: 'Lecture observe_handshake de install_candidate après l''acquittement de la pose (transaction.rs l. 974) : fenêtre
+      où la garde ne nomme encore aucune génération, non énumérée parmi W1 à W5 ni injectée.'
+  - id: WR-02
+    covered: false
+    text: 'Destruction de la tâche pendant guard.roll_back().await, la garde étant encore armée : Drop relance un second rollback,
+      sans effet par propriété ; non injecté.'
+expect_messages:
+- au moins trois fenêtres non couvertes déclarées comme restes, d'identifiants distincts
+expect_count: 1
+expect_only: true

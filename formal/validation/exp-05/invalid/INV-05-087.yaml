@@ -12,3 +12,4 @@ patch:
 expect_messages:
 - 'OR-03 : chaîne invalide ou grandeur hors du lot'
 expect_count: 1
+expect_only: true

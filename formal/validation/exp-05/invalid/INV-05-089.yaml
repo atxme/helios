@@ -10,3 +10,4 @@ patch:
 expect_messages:
 - 'CP-01 : fichier crates/absent/src/lib.rs absent du dépôt'
 expect_count: 1
+expect_only: true

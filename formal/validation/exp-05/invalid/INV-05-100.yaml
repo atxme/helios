@@ -11,3 +11,4 @@ expect_messages:
 - 'TPR-01 : ligne, symbole ou lecture manquant'
 - 'TPR-01 : ligne ''x'' hors du fichier local'
 expect_count: 2
+expect_only: true

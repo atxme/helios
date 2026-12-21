@@ -9,3 +9,4 @@ replace:
 expect_messages:
 - 'limits : l''écart d''outil python3 et PyYAML (hôte contre TOOLS-PIN) n''est pas consigné'
 expect_count: 1
+expect_only: true
