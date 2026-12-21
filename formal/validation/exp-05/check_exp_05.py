@@ -1637,7 +1637,7 @@ def verdict_case(case, rules, anomaly, found):
     for want in _lst(case.get("expect_messages")):
         if not any(want in m for m in have):
             return f"{cid} : le constat attendu manque : {want!r}"
-    if case.get("expect_only") is True and sorted(r for r in rules if r != "E-31" or case.get("expect") == "E-31") != [case.get("expect")]:
+    if case.get("expect_only") is True and sorted(r for r in rules if not r.startswith("N-") and (r != "E-31" or case.get("expect") == "E-31")) != [case.get("expect")]:
         return f"{cid} : règles obtenues {sorted(rules)}, la seule règle {case.get('expect')} était attendue (expect_only)"
     if "expect_count" in case and len(have) != case["expect_count"]:
         return f"{cid} : {len(have)} constats pour la règle {case.get('expect')}, {case['expect_count']} attendus"

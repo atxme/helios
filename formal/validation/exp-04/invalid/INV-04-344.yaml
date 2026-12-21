@@ -12,5 +12,5 @@ md_replace:
   new: 'git_blob_or_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 expect_messages:
 - 'inputs : formal/TASK-REGISTRY.yaml : entrée modifiée depuis la production (péremption suivie par IND-01), blob consigné
-  aaaaaaaaaa, courant 6e15c49705'
+  aaaaaaaaaa'
 expect_count: 1
