@@ -2,37 +2,83 @@ theory HeliosChallenge
 begin
 
 /*
-  Exploratory channel fragment, dbfaba89. One gateway, one boot, one
-  admitted adversarial client (subset of ADV-PEER), unbounded connections.
-  In/Out model the client's application interface, not QUIC packets.
-  Successful mTLS and fixed admission are premises. No restart, expiry,
-  signatures, request acceptance, reservation or cryptographic claims.
+  Exploratory projection of server.rs handle_connection / consume_challenge
+  (B61 D-10, v5 sections 5.3, 6.1 and 13). One gateway and boot. Fr(c)
+  names a task instance, not a random wire identifier. HYP-07: the client
+  controls application inputs on all its connections, including replays.
+  Start after mTLS. Resolution outcomes are inputs, not proofs of HYP-01,
+  admission correctness, fingerprint uniqueness or identity stability.
 
-  v5 sections 5.3, 6.1 and 13 after B61 (D-10), server.rs consume_challenge.
-  Keep SPEC-EVENTS arities but use the current Option::take instant, even
-  on mismatch. ADR-005 lines 816-819 still say "at acceptance".
+  FRA-01/02, MEN-09/12: default to arbitrary challenge values, even equal
+  ones. FRESH imports only HYP-04 between draws here. RETRY deliberately
+  breaks Option::take on mismatch. No liveness or clock assumption: branch
+  on the deadline check's result (Q-10), never infer elapsed time from '45'.
+  Receipt and take share one model step. ChallengeConsumed refers to the
+  stored value even on refusal (SPEC-EVENTS arities, D-10 supersedes the
+  old LIN-01 ordering; ADR-005 lines 816-819 still say "at acceptance").
+  Match ends at the local comparison, before handler.prepare. No claims
+  about signatures, transaction acceptance, restarts or the data plane.
 */
 
-rule Authenticate:
-  [ Fr(~c) ]
-  --[ ChannelAuthenticatedAtGateway(~c,'client_fp','gateway') ]->
-  [ Authenticated(~c), Out(~c) ]
+rule AuthenticatedChannel:
+  [ Fr(~c), In(<'channel',f>) ]
+  --[ ChannelAuthenticatedAtGateway(~c,f,'gateway') ]->
+  [ Authenticated(~c,f), Out(~c) ]
 
+// Abstract the lookup, including failure. No request fields are in scope.
 rule Resolve:
-  [ Authenticated(c) ]
-  --[ TlsFingerprintResolved(c,'client_fp','peer') ]->
-  [ Ready(c,'peer') ]
+  [ Authenticated(c,f) ]
+  --[ TlsFingerprintResolved(c,f,<'peer',$id>) ]->
+  [ Ready(c,<'peer',$id>) ]
+
+rule Unknown:
+  [ Authenticated(c,f) ]
+  --[ TlsFingerprintResolved(c,f,'none'), Stopped(c,'unknown') ]->
+  []
+
+#ifdef FRESH
+rule Draw:
+  [ Fr(~h) ] --> [ Sample(~h) ]
+#else
+rule Draw:
+  [ In(h) ] --> [ Sample(h) ]
+#endif
 
 rule Issue:
-  [ Ready(c,p), In(<'challenge_request',c>), Fr(~h) ]
-  --[ ChallengeIssued(c,~h,'boot',p,'45') ]->
-  [ Live(c,~h), Out(<c,~h>) ]
+  [ Ready(c,p), In(<'challenge_request',c>), Sample(h) ]
+  --[ ChallengeIssued(c,h,'boot',p,'45') ]->
+  [ Live(c,h), Out(<c,h>) ]
 
-// Spend the stored value, not the value supplied by the client.
+rule DrawFailed:
+  [ Ready(c,p), In(<'challenge_request',c>) ]
+  --[ Stopped(c,'rng') ]->
+  []
+
+rule Missing:
+  [ Ready(c,p), In(<'request',c,t,x>) ]
+  --[ RequestReceived(c,t), Stopped(c,'missing') ]->
+  []
+
+rule Duplicate:
+  [ Live(c,h), In(<'challenge_request',c>) ]
+  --[ ChallengeDestroyed(c,h,'duplicate'), Stopped(c,'duplicate') ]->
+  []
+
+rule DropConnection:
+  [ Live(c,h) ]
+  --[ ChallengeDestroyed(c,h,'close'), Stopped(c,'close') ]->
+  []
+
 rule ReadFirstRequest:
   [ Live(c,h), In(<'request',c,t,x>) ]
-  --[ RequestReceived(c,t), ChallengeConsumed(c,h,t) ]->
+  --[ RequestReceived(c,t), Presented(c,t,x), ChallengeConsumed(c,h,t),
+      ChallengeDestroyed(c,h,'consumed') ]->
   [ Taken(c,h,t,x) ]
+
+rule ExpiredAtCheck:
+  [ Taken(c,h,t,x) ]
+  --[ Expired(c,h,t), Stopped(c,'expired') ]->
+  []
 
 rule Match:
   [ Taken(c,h,t,h) ]
@@ -42,43 +88,87 @@ rule Match:
 restriction DifferentValues:
   "All x y #i. Neq(x,y) @ i ==> not (x = y)"
 
+rule Mismatch:
+  [ Taken(c,h,t,x) ]
+  --[ Neq(h,x), ChallengeMismatch(c,h,t,x), Stopped(c,'mismatch') ]->
+  [ Refused(c,h) ]
+
 #ifdef RETRY
-rule Mismatch:
-  [ Taken(c,h,t,x) ]
-  --[ Neq(h,x), ChallengeMismatch(c,h,t,x) ]->
-  // Negative control: erroneously restore the authorization on rejection.
-  [ Live(c,h) ]
-#else
-rule Mismatch:
-  [ Taken(c,h,t,x) ]
-  --[ Neq(h,x), ChallengeMismatch(c,h,t,x) ]->
-  []
+rule RestoreAfterRefusal:
+  [ Refused(c,h) ] --> [ Live(c,h) ]
 #endif
 
 lemma reachable_match: exists-trace
   "Ex c h t #i. ChallengeMatched(c,h,t) @ i"
 
 lemma reachable_cross_connection_rejection: exists-trace
-  "Ex c d h x t #i #j #k.
-     ChallengeIssued(d,x,'boot','peer','45') @ i &
+  "Ex c d h x t p #i #j #k.
+     ChallengeIssued(d,x,'boot',p,'45') @ i &
      ChallengeConsumed(c,h,t) @ j & ChallengeMismatch(c,h,t,x) @ k &
      not (c = d) & i < j & j < k"
 
 lemma resolved_before_issue:
   "All c h p #i. ChallengeIssued(c,h,'boot',p,'45') @ i ==>
      (Ex f #a #b. ChannelAuthenticatedAtGateway(c,f,'gateway') @ a &
-       TlsFingerprintResolved(c,f,p) @ b & a < b & b < i)"
+       TlsFingerprintResolved(c,f,p) @ b & not (p = 'none') & a < b & b < i)"
+
+lemma consumed_only_if_issued [use_induction, reuse]:
+  "All c h t #i. ChallengeConsumed(c,h,t) @ i ==>
+     (Ex p #j. ChallengeIssued(c,h,'boot',p,'45') @ j & j < i)"
 
 lemma first_read_spends_local_value [use_induction]:
   "All c t #i. RequestReceived(c,t) @ i ==>
-     (Ex h #j. ChallengeIssued(c,h,'boot','peer','45') @ j &
+     Stopped(c,'missing') @ i |
+     (Ex h p #j. ChallengeIssued(c,h,'boot',p,'45') @ j &
        j < i & ChallengeConsumed(c,h,t) @ i)"
 
+lemma issued_once:
+  "All c h x p q #i #j.
+     ChallengeIssued(c,h,'boot',p,'45') @ i &
+     ChallengeIssued(c,x,'boot',q,'45') @ j ==> #i = #j"
+
 lemma spent_once:
-  "All c h t u #i #j.
-     ChallengeConsumed(c,h,t) @ i & ChallengeConsumed(c,h,u) @ j ==> #i = #j"
+  "All c h x t u #i #j.
+     ChallengeConsumed(c,h,t) @ i & ChallengeConsumed(c,x,u) @ j ==> #i = #j"
 
 lemma no_match_after_mismatch:
   "All c h t u x #i #j.
      ChallengeMismatch(c,h,t,x) @ i & ChallengeMatched(c,h,u) @ j ==> not (i < j)"
+
+lemma terminal:
+  "All c r #i. Stopped(c,r) @ i ==>
+    not (Ex h p #j. ChallengeIssued(c,h,'boot',p,'45') @ j & i < j) &
+    not (Ex h t #j. ChallengeConsumed(c,h,t) @ j & i < j) &
+    not (Ex h t #j. ChallengeMatched(c,h,t) @ j & i < j)"
+
+lemma match_uses_presented_value [reuse]:
+  "All c h t #i. ChallengeMatched(c,h,t) @ i ==>
+     (Ex #j. Presented(c,t,h) @ j & ChallengeConsumed(c,h,t) @ j & j < i)"
+
+lemma distinct_values_across_connections:
+  "All c d h p q #i #j. ChallengeIssued(c,h,'boot',p,'45') @ i &
+     ChallengeIssued(d,h,'boot',q,'45') @ j ==> c = d"
+
+lemma reachable_unknown: exists-trace
+  "Ex c #i. Stopped(c,'unknown') @ i"
+
+lemma reachable_rng: exists-trace
+  "Ex c #i. Stopped(c,'rng') @ i"
+
+lemma reachable_missing: exists-trace
+  "Ex c #i. Stopped(c,'missing') @ i"
+
+lemma reachable_duplicate: exists-trace
+  "Ex c #i. Stopped(c,'duplicate') @ i"
+
+lemma reachable_close: exists-trace
+  "Ex c #i. Stopped(c,'close') @ i"
+
+lemma reachable_expired: exists-trace
+  "Ex c #i. Stopped(c,'expired') @ i"
+
+// Same transaction and challenge, not necessarily the same signed frame.
+lemma no_repeated_pair_across_connections:
+  "All c d h t #i #j. ChallengeMatched(c,h,t) @ i &
+     ChallengeMatched(d,h,t) @ j ==> c = d"
 end
