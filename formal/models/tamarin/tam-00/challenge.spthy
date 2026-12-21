@@ -1,0 +1,84 @@
+theory HeliosChallenge
+begin
+
+/*
+  Exploratory channel fragment, dbfaba89. One gateway, one boot, one
+  admitted adversarial client (subset of ADV-PEER), unbounded connections.
+  In/Out model the client's application interface, not QUIC packets.
+  Successful mTLS and fixed admission are premises. No restart, expiry,
+  signatures, request acceptance, reservation or cryptographic claims.
+
+  v5 sections 5.3, 6.1 and 13 after B61 (D-10), server.rs consume_challenge.
+  Keep SPEC-EVENTS arities but use the current Option::take instant, even
+  on mismatch. ADR-005 lines 816-819 still say "at acceptance".
+*/
+
+rule Authenticate:
+  [ Fr(~c) ]
+  --[ ChannelAuthenticatedAtGateway(~c,'client_fp','gateway') ]->
+  [ Authenticated(~c), Out(~c) ]
+
+rule Resolve:
+  [ Authenticated(c) ]
+  --[ TlsFingerprintResolved(c,'client_fp','peer') ]->
+  [ Ready(c,'peer') ]
+
+rule Issue:
+  [ Ready(c,p), In(<'challenge_request',c>), Fr(~h) ]
+  --[ ChallengeIssued(c,~h,'boot',p,'45') ]->
+  [ Live(c,~h), Out(<c,~h>) ]
+
+// Spend the stored value, not the value supplied by the client.
+rule ReadFirstRequest:
+  [ Live(c,h), In(<'request',c,t,x>) ]
+  --[ RequestReceived(c,t), ChallengeConsumed(c,h,t) ]->
+  [ Taken(c,h,t,x) ]
+
+rule Match:
+  [ Taken(c,h,t,h) ]
+  --[ ChallengeMatched(c,h,t) ]->
+  []
+
+restriction DifferentValues:
+  "All x y #i. Neq(x,y) @ i ==> not (x = y)"
+
+#ifdef RETRY
+rule Mismatch:
+  [ Taken(c,h,t,x) ]
+  --[ Neq(h,x), ChallengeMismatch(c,h,t,x) ]->
+  // Negative control: erroneously restore the authorization on rejection.
+  [ Live(c,h) ]
+#else
+rule Mismatch:
+  [ Taken(c,h,t,x) ]
+  --[ Neq(h,x), ChallengeMismatch(c,h,t,x) ]->
+  []
+#endif
+
+lemma reachable_match: exists-trace
+  "Ex c h t #i. ChallengeMatched(c,h,t) @ i"
+
+lemma reachable_cross_connection_rejection: exists-trace
+  "Ex c d h x t #i #j #k.
+     ChallengeIssued(d,x,'boot','peer','45') @ i &
+     ChallengeConsumed(c,h,t) @ j & ChallengeMismatch(c,h,t,x) @ k &
+     not (c = d) & i < j & j < k"
+
+lemma resolved_before_issue:
+  "All c h p #i. ChallengeIssued(c,h,'boot',p,'45') @ i ==>
+     (Ex f #a #b. ChannelAuthenticatedAtGateway(c,f,'gateway') @ a &
+       TlsFingerprintResolved(c,f,p) @ b & a < b & b < i)"
+
+lemma first_read_spends_local_value [use_induction]:
+  "All c t #i. RequestReceived(c,t) @ i ==>
+     (Ex h #j. ChallengeIssued(c,h,'boot','peer','45') @ j &
+       j < i & ChallengeConsumed(c,h,t) @ i)"
+
+lemma spent_once:
+  "All c h t u #i #j.
+     ChallengeConsumed(c,h,t) @ i & ChallengeConsumed(c,h,u) @ j ==> #i = #j"
+
+lemma no_match_after_mismatch:
+  "All c h t u x #i #j.
+     ChallengeMismatch(c,h,t,x) @ i & ChallengeMatched(c,h,u) @ j ==> not (i < j)"
+end
