@@ -1,7 +1,7 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-19 (clôture de B61) ; auparavant 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-21 (clôture de B47) ; auparavant 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
 
@@ -63,8 +63,23 @@ dans les conditions de
   (`3be02901`) ; régression complète verte sur `26ed00d1` (code de retour 0,
   `npm audit` propre, 90 suites `ok` : [B61.md](B61.md) §7).
 - **En attente côté responsable** : lancer la passe hebdomadaire de Fable
-  (file : cette reprise, B60a, B60b, B14, B46, B61).
+  (file : cette reprise, B60a, B60b, B14, B46, B61, B47).
   ProVerif installé (OCaml 5.4.0), fumée conforme.
+
+## Pour Fable (2026-12-21, clôture de B47)
+
+À relire en priorité, dans [RELECTURE-HEBDO.md](../gov-review/RELECTURE-HEBDO.md)
+§4 (ligne B47) et [B47.md](B47.md) :
+
+- **D-58** et **D-59** (`a_classer`) : à classer et à ranger dans un batch `FIX`
+  (D-58 : disponibilité seule, hypothèse sur l’horloge du noyau à vérifier ;
+  D-59 : correction de contrat proposée).
+- **Validateur EXP-01/EXP-02** : recalé par le réexamen de B47 (le point
+  « rouge » ci-dessous est levé).
+- **`IFC-11.c6` côté Orion** non couvert par B47 (`EXP-03` G-09) ; reprise
+  d’`EXP-PLAN` à prévoir avant B49 (taxonomie de trace, Q-01, Q-10, Q-13).
+- Revue d’ensemble Opus « avec corrections », une vague unique ; arbitrages
+  listés dans B47.md §3.
 
 ## Pour Fable (2026-12-19, clôture de B61)
 
@@ -137,7 +152,7 @@ reprises au registre en `fusionne`.
   des livrables à venir à la nouvelle base. Les livrables clos restent des
   constats à `fced071d` et ne sont pas réécrits ; leurs ancres restent
   épinglées.
-- **B14 clos le 2026-12-16** ([B14.md](B14.md)) : format des résultats fixé, SG-5 levée, suivi `IND-01` en place (régénérer `tracking.yaml` et `SUIVI.md` à chaque ajout ou retrait d’un `formal/**/*.md`). **B46 clos le 2026-12-18** ([B46.md](B46.md)) : cadre `EXP-PLAN` et protocoles `EXP-01`/`EXP-02` (étiquette `protocole`, verdict `ouverte`) ; réserve transmise à B61 : une référence absente côté Orion et gateway accepte tout handshake antérieur comme preuve (`ETAT-03`, contre-épreuve `CE-04`) ; tout résultat produit sur l’hôte naît `périmé` tant que `TOOLS-PIN` §11 n’épingle pas Python et PyYAML de l’hôte. **B61 clos le 2026-12-19** ([B61.md](B61.md)). Prochain batch : B47 puis B48 (éligibles ; B47 a attendu B61). Historique : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
+- **B14 clos le 2026-12-16** ([B14.md](B14.md)) : format des résultats fixé, SG-5 levée, suivi `IND-01` en place (régénérer `tracking.yaml` et `SUIVI.md` à chaque ajout ou retrait d’un `formal/**/*.md`). **B46 clos le 2026-12-18** ([B46.md](B46.md)) : cadre `EXP-PLAN` et protocoles `EXP-01`/`EXP-02` (étiquette `protocole`, verdict `ouverte`) ; réserve transmise à B61 : une référence absente côté Orion et gateway accepte tout handshake antérieur comme preuve (`ETAT-03`, contre-épreuve `CE-04`) ; tout résultat produit sur l’hôte naît `périmé` tant que `TOOLS-PIN` §11 n’épingle pas Python et PyYAML de l’hôte. **B61 clos le 2026-12-19** ([B61.md](B61.md)). **B47 clos le 2026-12-21** ([B47.md](B47.md)) : protocoles `EXP-03`, `EXP-04`, `EXP-05` (`protocole`, `ouverte`) et réexamen d’`EXP-01`/`EXP-02` après B61 ; fiches D-58 (saut d’horloge murale de la gateway) et D-59 (état restauré par le backend) `a_classer`. Prochain batch : B15 selon `validate_registry.py` ; B48 éligible. Historique : `B46` (`EXP-01`, `EXP-02`) conçoit les mesures
   du handshake, la zone la plus changée (référence prise après la pose côté
   gateway, relecture jusqu’à la fin du délai, valeurs brutes côté Orion).
   Reprendre ces lots à la lumière de `CORRECTIONS.md` §2 et §4.
@@ -207,7 +222,7 @@ reprises au registre en `fusionne`.
 | B61 | `FIX-02` : contrat et cinq points de code (D-08, D-12, D-16, D-17, D-56) | clos (2026-12-19) ; intégré à la branche dédiée (`42ab5f0e`) ; D-57 ouverte (`a_classer`) | [B61.md](B61.md) |
 | B60a | `FIX-01` : D-41, D-45, D-47, D-52 | clos (2026-12-14) ; intégré à la branche dédiée (`1a353976`) | [B60a.md](B60a.md) |
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
-| **B47** | `EXP-03` à `EXP-05` | **in_progress** (ouvert le 2026-12-20 ; réexamen d’`EXP-01`/`EXP-02` après B61 en tâche 1, `DEC-18` (4)) | |
+| B47 | `EXP-03` à `EXP-05` (et réexamen d’`EXP-01`/`EXP-02`) | clos (2026-12-21) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible ; D-58, D-59 `a_classer` | [B47.md](B47.md) |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
 | B15 et suivants | | non ouverts ; B15 et B16 n’attendent plus B61 | |
 

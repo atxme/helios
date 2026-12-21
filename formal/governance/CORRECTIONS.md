@@ -261,10 +261,13 @@ Intégrées à la branche dédiée par la fusion `42ab5f0e`, sans passer par `ma
 
 ## 5. Restant à traiter
 
-L'état à jour est dans [`corrections/fixes.yaml`](corrections/fixes.yaml) (`check_corrections.py` en donne le décompte). Au 2026-12-19, après la clôture de B61 :
+L'état à jour est dans [`corrections/fixes.yaml`](corrections/fixes.yaml) (`check_corrections.py` en donne le décompte). Au 2026-12-19, après la clôture de B61 (complété le 2026-12-21 à la clôture de B47) :
 
 - **B60** et **B61** sont faits : toutes les fiches de leurs batches sont `fusionne` (ou `clos` pour D-22, pas un écart), sauf celles de la liste ci-dessous. Aucun écart d'`AUD-08` ne reste à classer.
 - **D-57** (`a_classer`, source [`checkpoints/B61.md`](checkpoints/B61.md)) : un PSK d'une ancienne admission peut rester posé au plan de données d'un pair retiré puis réadmis (résidu de D-17, relevé par la revue d'ensemble de B61). Fable le classe et le range dans un batch `FIX`.
+- **D-58** (`a_classer`, source [`checkpoints/B47.md`](checkpoints/B47.md)) : un saut avant de l'horloge murale de la gateway fait retirer le PSK `ml_kem` d'un pair vivant dès que silence + saut ≥ 300 s (`due_reclamation`, par le récupérateur et par la restauration de D-16) ; Orion et la gateway lisent différemment un handshake daté dans le futur. Disponibilité seule. Fable le classe et le range dans un batch `FIX` ; cas d'essai `EXP-04` BO-03 / S-06, puis `EXP-12`.
+- **D-59** (`a_classer`, source [`checkpoints/B47.md`](checkpoints/B47.md)) : le §11.3 (l. 1781-1782) et `IFC-11.c6` ne disent pas quel état le backend restaure quand l'écriture échoue ; le code ne rétablit que le PSK en mémoire, sans réécrire le plan de données (échec fermé). Correction proposée : contrat seul.
+- **Dérives du référentiel sur `IFC-04.c7` et `IFC-04.c12`** (relevées par B46, confirmées par B47) : les clauses citent encore `sync_peers` alors que la pose et la restauration n'écrivent que le pair concerné (`configure_peer`, `320e328e`). Aucune fiche ne porte ce changement ; à corriger dans le référentiel formel au réexamen d'`IFC-04` (les deux clauses figurent déjà au §4 sous D-01, D-03 et D-33).
 - **Mineurs reportés de B61** (listés dans [`checkpoints/B61.md`](checkpoints/B61.md), §5) : D-08 M-2 et M-4 ; D-17 M-3 ; D-16 M1, M2 et le reste de M3 ; D-12 M3 et M4 ; contrat : une ligne de 81 colonnes, « et pas plus tard » à lire « ni avant ni après » ; revue d'ensemble M-1 à M-3.
 - **Signalé au responsable, non modifié** : ADR-005 l. 377-378 (« deux secondes », D-31) ; ADR-005 l. 816-819 (« à l'acceptation », D-10) ; la lecture de « touche un invariant » comme « modifie ou relâche » (arbitrage de méthode, pas de fiche).
 
