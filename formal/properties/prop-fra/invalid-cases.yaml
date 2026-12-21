@@ -1,0 +1,59 @@
+# One invalid case per rule of check_props.py and per distinct branch. Patches apply to prop-fra.yaml
+# (path segments separated by "/", list items chosen by id or index); md_replace applies to PROP-FRA.md.
+cases:
+- {id: INV-01, expect: C-04, message: "tool symbol", patch: [{set: properties/FRA-01-P01/tool_symbols/tla, value: WRONG}]}
+- {id: INV-02, expect: X-01, message: "obligations of the registry", patch: [{set: obligations, value: [FRA-01, FRA-02, FRA-03]}]}
+- {id: INV-03, expect: X-01, message: "obligation outside", patch: [{set: properties/FRA-01-P01/obligation/id, value: IDE-01}]}
+- {id: INV-04, expect: X-02, message: "not a remaining part", patch: [{set: coverage/FRA-01/C01/text, value: "Le challenge est neuf"}]}
+- {id: INV-05, expect: X-02, message: "in no clause", patch: [{del: coverage/FRA-02/C06}]}
+- {id: INV-06, expect: X-03, message: "either properties or not_covered", patch: [{set: coverage/FRA-01/C01/not_covered, value: {reason: r, owner: PROP-CLE}}]}
+- {id: INV-07, expect: X-03, message: "not_covered needs", patch: [{set: coverage/FRA-01/C01/properties, value: []}, {set: coverage/FRA-01/C01/not_covered, value: {reason: r, owner: NOBODY}}]}
+- {id: INV-08, expect: X-03, message: "not an elementary property", patch: [{append: coverage/FRA-01/C01/properties, value: FRA-01-E01}]}
+- {id: INV-09, expect: X-03, message: "differ from the coverage table", patch: [{set: properties/FRA-01-P01/clauses, value: [C02]}]}
+- {id: INV-10, expect: X-04, message: "catalogue nature Temps", patch: [{set: properties/FRA-04-P01/obligation/natures, value: [Fonctions]}, {set: properties/FRA-04-P04/obligation/natures, value: [Fonctions]}]}
+- {id: INV-11, expect: X-05, message: "antecedent must be", patch: [{set: properties/FRA-01-P01/antecedent, value: [RequestAccepted]}]}
+- {id: INV-12, expect: X-05, message: ": no reachability", patch: [{set: properties/FRA-04-P02/reachability, value: []}]}
+- {id: INV-13, expect: X-05, message: "does not reach", patch: [{set: properties/FRA-01-P04/reachability, value: [FRA-01-E01]}]}
+- {id: INV-14, expect: X-05, message: "a mode of the property", patch: [{set: properties/FRA-04-E02/modes, value: [ml_kem]}]}
+- {id: INV-15, expect: X-06, message: "differ", patch: [{set: properties/FRA-01-P01/formal/statement, value: "∀ c. ChallengeForged(c)@i ∧ ChallengeIssued(g,s,c,b,p)@j ⇒ i = j"}]}
+- {id: INV-16, expect: X-06, message: "differ", patch: [{append: properties/FRA-01-P01/formal/events, value: RequestAccepted}]}
+- {id: INV-17, expect: X-07, message: "nominal trace", patch: [{set: properties/FRA-01-E01/formal/nominal_trace, value: "Une émission."}]}
+- {id: INV-18, expect: X-08, message: "no refutation", patch: [{set: properties/FRA-01-P01/refutation, value: " "}]}
+- {id: INV-19, expect: X-08, message: "unknown or not about", patch: [{set: properties/FRA-02-P01/mutation/ref, value: MUT-05}]}
+- {id: INV-20, expect: X-08, message: "no mutation", patch: [{del: properties/FRA-01-P01/mutation/custom}]}
+- {id: INV-21, expect: X-08, message: "does not name", patch: [{set: properties/FRA-01-P01/mutation/expected, value: "contredite"}]}
+- {id: INV-22, expect: X-09, message: "is not a task", patch: [{append: properties/FRA-01-P01/carriers, value: TAM-99}]}
+- {id: INV-23, expect: X-09, message: "does not carry FRA-03", patch: [{append: properties/FRA-03-P01/carriers, value: TLA-02}]}
+- {id: INV-24, expect: X-09, message: "no carrier of family", patch: [{set: properties/FRA-01-P01/carriers, value: [TAM-05]}]}
+- {id: INV-25, expect: X-09, message: "non-vacuity not carried", patch: [{set: properties/FRA-01-E01/carriers, value: [TLA-02]}]}
+- {id: INV-26, expect: X-10, message: "no tool symbol", patch: [{del: properties/FRA-01-P01/tool_symbols/tamarin}]}
+- {id: INV-27, expect: X-11, message: "goes with status", patch: [{set: properties/FRA-01-P02/rust/status, value: correspondance_proposée}]}
+- {id: INV-28, expect: X-11, message: "does not contain", patch: [{set: properties/FRA-01-P02/rust/anchors/0/line, value: 1}]}
+- {id: INV-29, expect: X-12, message: "identifier invalid or repeated", patch: [{set: replay_cases/RPL-02/id, value: RPL-01}]}
+- {id: INV-30, expect: X-12, message: "missing field", patch: [{del: replay_cases/RPL-01/phase}]}
+- {id: INV-31, expect: X-12, message: "unknown expected event", patch: [{set: replay_cases/RPL-01/expected_event, value: Nothing}]}
+- {id: INV-32, expect: X-12, message: "unknown threat", patch: [{set: replay_cases/RPL-01/threats, value: [MEN-99]}]}
+- {id: INV-33, expect: X-12, message: "either excluded_by or not_excluded", patch: [{del: replay_cases/RPL-01/excluded_by}]}
+- {id: INV-34, expect: X-12, message: "not_excluded needs", patch: [{set: replay_cases/RPL-09/not_excluded/owner, value: NOBODY}]}
+- {id: INV-35, expect: X-12, message: "is not an elementary property", patch: [{set: replay_cases/RPL-01/excluded_by, value: [FRA-02-P99]}]}
+- {id: INV-36, expect: X-13, message: "in the registry", patch: [{set: limits/0, value: "voir /home/someone/notes"}]}
+- {id: INV-37, expect: X-13, message: "in the .md", md_replace: ["Ce lot énonce", "TODO Ce lot énonce"]}
+- {id: INV-38, expect: X-14, message: "are required", patch: [{del: revisions/R-01/reason}]}
+- {id: INV-39, expect: X-14, message: "no revisions section", patch: [{set: revisions, value: []}]}
+- {id: INV-40, expect: X-14, message: "is not a task", patch: [{set: transmitted/0/to, value: NOBODY}]}
+- {id: INV-41, expect: X-15, message: "no YAML header", md_replace: ["---\n", ""]}
+- {id: INV-42, expect: H-01, message: "missing key", md_replace: ["artifacts: []\n", ""]}
+- {id: INV-43, expect: X-15, message: "verdict ouverte", md_replace: ["reviewer: à désigner", "reviewer: moi"]}
+- {id: INV-44, expect: X-15, message: "blob unknown", md_replace: ["git_blob_or_sha256: ", "git_blob_or_sha256: 0000"]}
+- {id: INV-45, expect: X-16, message: "differs from the registry", md_replace: ["| RPL-01 |", "| RPL-XX |"]}
+# added after the mutation run: one case for each branch that survived it
+- {id: INV-46, expect: X-01, message: "obligations of the registry", patch: [{set: task, value: PROP-IDE}]}
+- {id: INV-47, expect: X-01, message: "obligations of the registry", patch: [{del: coverage/FRA-04}]}
+- {id: INV-48, expect: X-03, message: "not an elementary property", patch: [{append: coverage/FRA-01/C01/properties, value: FRA-01-P99}]}
+- {id: INV-49, expect: X-03, message: "not an elementary property", patch: [{append: coverage/FRA-01/C01/properties, value: FRA-02-P01}]}
+- {id: INV-50, expect: X-03, message: "differ from the coverage table", patch: [{set: coverage/FRA-02/C04/properties, value: [FRA-02-P07]}, {set: properties/FRA-02-P04/clauses, value: []}]}
+- {id: INV-51, expect: X-05, message: "antecedent must be", patch: [{set: properties/FRA-01-P01/antecedent, value: []}]}
+- {id: INV-52, expect: X-08, message: "unknown or not about", patch: [{set: properties/FRA-02-P01/mutation/ref, value: MUT-99}]}
+- {id: INV-53, expect: X-14, message: "item is empty", patch: [{set: transmitted/0/item, value: ""}]}
+- {id: INV-54, expect: X-12, message: "identifier invalid or repeated", patch: [{set: replay_cases/RPL-02/id, value: CAS-02}]}
+- {id: INV-55, expect: X-16, message: "block limites", md_replace: ["<!-- BEGIN:limites -->", ""]}

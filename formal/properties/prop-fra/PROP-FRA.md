@@ -1,0 +1,778 @@
+---
+task: PROP-FRA
+batch: B15
+repo_sha: f9555c87b8919d4e8501dc6d81796dda72ae5380
+inputs:
+  - {path: docs/specification/NEGOCIATION-DE-CLE-V5.md, git_blob_or_sha256: a73f01eb491ff58d6fb36f3b7211c1059c224515}
+  - {path: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md, git_blob_or_sha256: d23fc20fe759ae1b4e53a98f20eabcbac26fc08f}
+  - {path: formal/specification/MODEL-SEMANTICS.md, git_blob_or_sha256: 48687c4d602eba04f0573ab38ab853d1ce89b1a0}
+  - {path: formal/specification/reference/spec-events/events.yaml, git_blob_or_sha256: 3b7eb7e511ddadfad12f4ee34cd03c42a24ebca2}
+  - {path: formal/specification/reference/spec-hypotheses/hypotheses.yaml, git_blob_or_sha256: 786b6c60a98d4cefe8688d263a1853783a333955}
+  - {path: formal/specification/reference/spec-gate/spec-gate.yaml, git_blob_or_sha256: 65a6a932c5647198e0881002705f7a655187e000}
+  - {path: formal/specification/audit/aud-gate/gate.yaml, git_blob_or_sha256: 32e560172e0a6ab23ff7d4ecad28721b74fd112d}
+  - {path: formal/specification/audit/aud-05/ambiguities.yaml, git_blob_or_sha256: e13269000774f3537ba8c8baaba67d973a25991d}
+  - {path: formal/properties/prop-schema/schema.yaml, git_blob_or_sha256: 79e8031e9fbb38b41fa738730a757b6f1c32cbe4}
+  - {path: formal/properties/prop-schema/mutation-lot.yaml, git_blob_or_sha256: 9d2c0f05d27aa80b170c9ce5f8339b318983128e}
+  - {path: formal/TASK-REGISTRY.yaml, git_blob_or_sha256: 8ea742f24081963318f667a6fa828315ee53bdee}
+  - {path: formal/governance/CORRECTIONS.md, git_blob_or_sha256: da4add76381e04372d5f948eee1ec88853f4ac21}
+  - {path: formal/specification/reference/spec-state/state.yaml, git_blob_or_sha256: c44c4718ead899e3e7e22f7e77c50fbe8e9d8651}
+  - {path: formal/specification/reference/spec-semantics/semantics.yaml, git_blob_or_sha256: df152b4ea59ced5693817a3527105e7f0e5a314a}
+  - {path: formal/specification/reference/spec-adversary/adversary.yaml, git_blob_or_sha256: 4055e130b0d369cda668ba2c9e8fd8c81f512a27}
+  - {path: formal/specification/reference/spec-interfaces/interfaces.yaml, git_blob_or_sha256: 9e38b2cacac666fbf82622618dcb1abe8be0eade}
+tool:
+  name: python3 + PyYAML
+  version: "3.14.4 / 6.0.3"
+command: python3 -B -I formal/properties/prop-fra/check_props.py
+bounds: n/a (énoncés de propriétés ; aucun outil de preuve, aucun build, aucun test Rust)
+verdict: ouverte
+limits: >-
+  Aucun modèle exécuté. Le validateur ne contrôle ni la logique des énoncés ni l'effet réel des mutations.
+  Contrat lu par sections (§4.5, §5.3, §6, §7, §8, §9.1, §11, §12.3, §12.5, §13, §17) et non en entier.
+  Rust lu seulement aux ancres citées.
+reviewer: à désigner
+artifacts: []
+---
+
+# PROP-FRA : propriétés élémentaires de fraîcheur et de rejeu (B15)
+
+Décomposition de `FRA-01` à `FRA-04`. Le registre qui fait foi est
+[`prop-fra.yaml`](prop-fra.yaml) ; les blocs ci-dessous en sont engendrés par
+`check_props.py --write`, qui les compare à chaque contrôle. Ce lot énonce :
+il n'établit rien.
+
+Lecture des énoncés : `Evenement(args)@i` est un événement d'`events.yaml` à
+l'instant `i` ; les arguments après `;` sont ajoutés au fait de modèle
+(révision R-02) ; dans un fait de vérification, `(t,c)` sont ceux que porte
+l'objet signé reçu ; `g` gateway, `p` pair, `s` connexion, `c` challenge, `t`
+transaction, `m` mode, `b` démarrage, `req` terme signé de la requête,
+`tgt` gateway désignée, `ts` horodatage signé, `τ` temps monotone de la
+gateway.
+
+## Couverture clause par clause
+
+<!-- BEGIN:couverture -->
+| Obligation | Clause | Texte du catalogue | Propriétés | Note |
+| --- | --- | --- | --- | --- |
+| FRA-01 | C01 | Le challenge est frais | FRA-01-P01 |  |
+| FRA-01 | C02 | spécifique à la connexion | FRA-01-P02 |  |
+| FRA-01 | C03 | unique pour elle | FRA-01-P03 |  |
+| FRA-01 | C04 | détruit à expiration, au refus ou à la fermeture selon la phase | FRA-01-P04, FRA-01-P05, FRA-01-P06, FRA-01-P07 | Après consommation, la fermeture ou l'échéance ne porte plus sur le challenge mais sur la transaction : rollback (ETAT-05, PROP-ETAT). |
+| FRA-01 | C05 | Une nouvelle demande ne rafraîchit ni le challenge ni l'échéance absolue | FRA-01-P03, FRA-01-P08 |  |
+| FRA-02 | C01 | Chaque challenge autorise au plus une acceptation | FRA-02-P02 |  |
+| FRA-02 | C02 | La consommation est atomique même sous concurrence | FRA-02-P01, FRA-02-P06 |  |
+| FRA-02 | C03 | Une requête enregistrée reste inutilisable sur une autre connexion | FRA-02-P03, FRA-02-P07 |  |
+| FRA-02 | C04 | sur une autre gateway | FRA-02-P04, FRA-02-P07 | L'égalité de la gateway désignée avec celle qu'Orion a choisie relève d'AUT-01 (PROP-IDE). |
+| FRA-02 | C05 | ou après redémarrage | FRA-02-P05, FRA-02-P07 |  |
+| FRA-02 | C06 | indépendamment du cache secondaire | FRA-02-P07 | Aussi porté par la portée « cache absent » de P01, P02 et P04. |
+| FRA-03 | C01 | Une réponse | FRA-03-P01 |  |
+| FRA-03 | C02 | une confirmation | FRA-03-P02 |  |
+| FRA-03 | C03 | un commit ne peut servir dans une autre transaction | FRA-03-P04 |  |
+| FRA-03 | C04 | Vérifier les liaisons à chaque réception | FRA-03-P01, FRA-03-P02, FRA-03-P03, FRA-03-P04, FRA-03-P05, FRA-03-P06 | Réception de la requête par la gateway : FRA-02. |
+| FRA-03 | C05 | y compris à travers une rotation ou un renouvellement | FRA-03-P02, FRA-03-P04 | Portées à rotation et renouvellement ; atteignabilité FRA-03-E02. |
+| FRA-04 | C01 | Les horodatages signés restent soumis à la fenêtre et aux bornes arithmétiques de la v5 | FRA-04-P01, FRA-04-P02, FRA-04-P03 | Seule la requête de négociation porte un horodatage ; les horodatages d'enrôlement relèvent d'ENR. |
+| FRA-04 | C02 | L'anti-rejeu dépend du challenge | FRA-04-P04 |  |
+| FRA-04 | C03 | y compris lorsque plusieurs messages sont encore dans la fenêtre temporelle | FRA-04-P04 |  |
+<!-- END:couverture -->
+
+## Propriétés et atteignabilités
+
+<!-- BEGIN:proprietes -->
+### FRA-01
+
+#### FRA-01-P01 : Chaque émission tire un challenge neuf.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-12, MEN-09. Lots porteurs : TLA-02, TAM-05.
+Contrat : §6.1 règle 1.
+
+```text
+∀ g,g',s,s',b,b',p,p',c,i,j. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g',s',c,b',p')@j ⇒ i = j
+```
+
+- Portée : deux gateways, deux connexions par gateway, un redémarrage.
+- Trace nominale : Deux ChallengeIssued sur deux connexions, avec deux valeurs distinctes.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)) ; HC-10 (l'état du DRBG n'est pas dupliqué par une restauration d'instantané).
+- Atteignabilité : FRA-01-E01.
+- Réfutation : Deux ChallengeIssued à des instants distincts portent la même valeur : valeur mise en cache par pair ou par démarrage, ou compteur remis à zéro au redémarrage.
+- Mutation : La gateway émet la valeur tirée au démarrage (ou par pair) au lieu de tirer à chaque émission. Attendu : FRA-01-P01 contredite ; FRA-01-E01 reste atteinte.
+- Rust : non_examinée. À établir (random_challenge, fournisseur d'aléa).
+
+#### FRA-01-P02 : Un challenge n'est consommé que sur la connexion qui l'a émis.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TLA-02, TAM-05.
+Contrat : §6.1 règle 3.
+
+```text
+∀ s,c,t,i. ChallengeConsumed(s,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i
+```
+
+- Portée : deux gateways, deux connexions par gateway.
+- Trace nominale : ChallengeIssued puis ChallengeConsumed sur la même connexion.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-01-E01.
+- Réfutation : Un ChallengeConsumed sur s d'un challenge émis seulement sur une autre connexion s'.
+- Mutation : Table de challenges globale à la gateway au lieu d'un état de connexion. Attendu : FRA-01-P02 contredite par une consommation sur une connexion étrangère.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:409`, `crates/aether-key-negotiation/src/server.rs:703`). L'attente est une Option locale à la tâche de la connexion, lue par consume_challenge.
+
+#### FRA-01-P03 : Une connexion reçoit un seul challenge ; une seconde demande n'en émet pas.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23, MEN-09. Lots porteurs : TLA-02, TAM-05.
+Contrat : §6.1 règle 3.
+
+```text
+∀ g,s,c,c',b,b',p,p',i,j. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s,c',b',p')@j ⇒ i = j ∧ c = c'
+```
+
+- Portée : une connexion, deux demandes de challenge.
+- Trace nominale : Une connexion, une demande, une émission ; la seconde demande est refusée (FRA-01-E03).
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-01-E03.
+- Réfutation : Deux ChallengeIssued sur la même connexion.
+- Mutation : La seconde demande remplace le challenge vivant au lieu de fermer la connexion (comportement v4). Attendu : FRA-01-P03 contredite.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:433`). Compteur challenge_requests ; la seconde demande reçoit protocol.
+
+#### FRA-01-P04 : Une requête acceptée a consommé son challenge avant l'expiration.
+
+Natures : État, Temps. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TLA-02, TIM-01.
+Contrat : §6.1 règle 4, §13 étape 4.
+
+```text
+∀ g,p,s,c,t,m,i,k,e. RequestAccepted(g,p,s,c,t,m)@i ∧ ChallengeConsumed(s,c,t)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ⇒ k < e
+```
+
+- Portée : une connexion, une transaction, minuterie de validité du challenge libre de tirer à tout instant après sa borne.
+- Trace nominale : ChallengeConsumed puis RequestAccepted ; TimerExpired, s'il tire, tire ensuite.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)) ; HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Atteignabilité : FRA-01-E02.
+- Réfutation : TimerExpired(challenge_validity) précède la consommation d'une requête ensuite acceptée.
+- Mutation : Retirer le contrôle d'échéance à la consommation. Attendu : FRA-01-P04 contredite ; FRA-01-P05 aussi dans le modèle temporel.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:411`, `crates/aether-key-negotiation/src/server.rs:703`). consume_challenge retire la valeur puis refuse si l'échéance est passée ; l'échéance est armée avant la boucle de lecture, donc avant l'émission (plus strict).
+
+#### FRA-01-P05 : Au plus 45 secondes entre l'émission du challenge et la consommation d'une requête acceptée.
+
+Natures : Temps. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TIM-01.
+Contrat : §4.5, §6.1 règle 4.
+
+```text
+∀ g,p,s,c,t,m,b,i,j,k. RequestAccepted(g,p,s,c,t,m)@i ∧ ChallengeConsumed(s,c,t)@k ∧ ChallengeIssued(g,s,c,b,p)@j ⇒ τ(k) - τ(j) ≤ 45 s
+```
+
+- Portée : une connexion ; horloge monotone de la gateway, suspension comprise.
+- Trace nominale : ChallengeIssued, ChallengeConsumed après moins de 45 s, RequestAccepted.
+- Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Atteignabilité : FRA-01-E02.
+- Réfutation : Une trace temporisée où la consommation d'une requête acceptée suit l'émission de plus de 45 s.
+- Mutation : Retirer l'invariant de localité de 45 s, ou faire repartir l'échéance à la réception de la requête. Attendu : FRA-01-P05 contredite.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/lib.rs:85`). CHALLENGE_VALIDITY = 45 s ; comparaison Instant::now() > deadline.
+
+#### FRA-01-P06 : Après un refus sur une connexion, aucune requête n'y est acceptée.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-23. Lots porteurs : TLA-02, TAM-05.
+Contrat : §6.1 règle 7, §13 étape 4.
+
+```text
+∀ g,p,s,c,t,m,st,code,why,i,j. RequestRejected(s,st,code,why)@i ∧ RequestAccepted(g,p,s,c,t,m)@j ⇒ j < i
+```
+
+- Portée : une connexion, deux messages de requête, un refus à n'importe quel rang (dont second challenge_request et mauvais challenge).
+- Trace nominale : RequestRejected puis une seconde requête présentée et non acceptée (FRA-01-E03).
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-01-E03.
+- Réfutation : RequestRejected(s) suivi de RequestAccepted sur la même connexion.
+- Mutation : Le refus laisse la connexion ouverte et le challenge vivant. Attendu : FRA-01-P06 contredite.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`). Refus de consume_challenge suivi de drain_then_close.
+
+#### FRA-01-P07 : Après la fermeture de la connexion, son challenge n'est plus consommé.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TLA-02.
+Contrat : §6.1 règle 4.
+
+```text
+∀ s,by,kind,c,t,i,j. QuicConnectionClosed(s,by,kind)@i ∧ ChallengeConsumed(s,c,t)@j ⇒ j < i
+```
+
+- Portée : une connexion, fermeture par l'un des bouts ou par perte, requête encore en vol à la fermeture.
+- Trace nominale : Émission, fermeture avant la requête, requête en vol non consommée (FRA-01-E04).
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-01-E04.
+- Réfutation : Une requête en vol est consommée après la fermeture observée par la gateway.
+- Mutation : Le challenge survit à la fermeture dans une table indexée par connexion. Attendu : FRA-01-P07 contredite.
+- Rust : correspondance_proposée. La tâche handle_connection se termine avec la connexion et détruit l'Option.
+
+#### FRA-01-P08 : Aucune demande ne repousse l'échéance absolue de 90 secondes.
+
+Natures : Temps. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23. Lots porteurs : TIM-01.
+Contrat : §4.5, §6.1 règle 3.
+
+```text
+∀ g,p,s,c,t,m,i,j. NegotiationPermitAcquired(s)@j ∧ (RequestAccepted(g,p,s,c,t,m)@i ∨ ConfirmationReceived(s,t)@i) ⇒ τ(i) - τ(j) ≤ 90 s
+```
+
+- Portée : une connexion, demandes de challenge répétées et trames partielles admises.
+- Trace nominale : NegotiationPermitAcquired, RequestAccepted puis ConfirmationReceived en moins de 90 s.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)) ; HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Atteignabilité : FRA-01-E05.
+- Réfutation : Une acceptation ou une confirmation lue plus de 90 s après l'acquisition du permis.
+- Mutation : Réarmer l'échéance absolue à chaque trame reçue. Attendu : FRA-01-P08 contredite.
+- Rust : correspondance_proposée. Deadline::starting_now et MAX_CONNECTION_LIFETIME = 90 s (server.rs, transaction.rs, lib.rs).
+
+#### FRA-01-E01 : Deux connexions émettent un challenge et l'une aboutit à une acceptation.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TLA-02, TAM-05.
+Contrat : §13 étapes 3 et 4.
+
+```text
+∃ g,s,s',c,c',b,p,p',t,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s',c',b,p')@l ∧ s ≠ s' ∧ c ≠ c' ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m)@k ∧ i < j ∧ j ≤ k
+```
+
+- Portée : deux connexions.
+- Trace nominale : 1. ChallengeIssued sur s ; 2. ChallengeIssued sur s' ; 3. ChallengeConsumed sur s ; 4. RequestAccepted sur s en mode m.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-01-E02 : Acceptation dans le délai, expiration ensuite, et tentative après expiration sur une autre connexion.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TLA-02, TIM-01.
+Contrat : §6.1 règle 4.
+
+```text
+∃ g,p,s,s',c,c',b,p',t,m,i,j,k,e,x,o. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ∧ ChallengeIssued(g,s',c',b,p')@x ∧ TimerExpired(challenge_validity,gateway,s')@o ∧ AdversaryMessageInjected(quic,request,s') ∧ j ≤ k ∧ k < e ∧ x < o
+```
+
+- Portée : deux connexions.
+- Trace nominale : 1. ChallengeIssued sur s ; 2. ChallengeConsumed ; 3. RequestAccepted ; 4. TimerExpired sur s (sans effet sur la transaction) ; 5. ChallengeIssued sur s' ; 6. TimerExpired sur s' ; 7. AdversaryMessageInjected d'une requête sur s', qui reste sans acceptation.
+- Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-01-E03 : Une émission, puis un refus, puis un nouveau message sur la même connexion.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23, MEN-09. Lots porteurs : TLA-02, TAM-05.
+Contrat : §6.1 règles 3 et 7.
+
+```text
+∃ g,s,c,b,p,st,code,why,i,j,k. ChallengeIssued(g,s,c,b,p)@i ∧ RequestRejected(s,st,code,why)@j ∧ AdversaryMessageInjected(quic,request,s)@k ∧ i < j ∧ j < k
+```
+
+- Portée : une connexion.
+- Trace nominale : 1. ChallengeIssued ; 2. RequestRejected (second challenge_request ou requête invalide) ; 3. AdversaryMessageInjected d'une requête valide sur la même connexion.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-01-E04 : Une connexion se ferme avec une requête en vol.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TLA-02.
+Contrat : §6.1 règle 4.
+
+```text
+∃ g,s,c,b,p,t,by,kind,tgt,ts,req,i,j,k. ChallengeIssued(g,s,c,b,p)@i ∧ RequestSent(s,t;c,tgt,ts,m,req)@j ∧ QuicConnectionClosed(s,by,kind)@k ∧ i < j ∧ j < k
+```
+
+- Portée : une connexion.
+- Trace nominale : 1. ChallengeIssued ; 2. RequestSent ; 3. QuicConnectionClosed avant la réception de la requête.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-01-E05 : Une négociation complète tient sous 90 secondes, avec une demande de challenge et une trame partielle.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23. Lots porteurs : TIM-01.
+Contrat : §4.5.
+
+```text
+∃ g,p,s,c,t,i,j,k. NegotiationPermitAcquired(s)@i ∧ RequestAccepted(g,p,s,c,t,m)@j ∧ ConfirmationReceived(s,t)@k ∧ i < j ∧ j < k ∧ τ(k) - τ(i) ≤ 90 s
+```
+
+- Portée : une connexion.
+- Trace nominale : 1. NegotiationPermitAcquired ; 2. RequestAccepted ; 3. ConfirmationReceived.
+- Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+### FRA-02
+
+#### FRA-02-P01 : Au plus une consommation de l'autorisation du challenge par émission honnête.
+
+Natures : Unicité, État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
+Contrat : §6.1 règles 2 et 5.
+
+```text
+∀ s,c,t,t',i,j. ChallengeConsumed(s,c,t)@i ∧ ChallengeConsumed(s,c,t')@j ⇒ i = j ∧ t = t'
+```
+
+- Portée : une connexion, deux requêtes concurrentes portant le même challenge (contrôle et retrait entrelaçables) ; cache anti-rejeu absent du modèle.
+- Trace nominale : Une émission suivie d'une consommation par la requête de la même connexion.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-02-E01.
+- Réfutation : Deux ChallengeConsumed du même challenge sur la même connexion (deux requêtes passées avant le retrait).
+- Mutation : MUT-01 Attendu : FRA-02-P01 contredite ; FRA-02-E01 reste atteinte.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:703`). Option::take dans la tâche unique de la connexion.
+
+#### FRA-02-P02 : Au plus une acceptation applicative par couple gateway-challenge.
+
+Natures : Unicité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
+Contrat : Exemple FRA-02.
+
+```text
+∀ g,p,p',s,s',c,t,t',m,m',i,j. RequestAccepted(g,p,s,c,t,m)@i ∧ RequestAccepted(g,p',s',c,t',m')@j ⇒ i = j ∧ s = s' ∧ t = t'
+```
+
+- Portée : deux gateways, deux connexions chacune, un redémarrage ; cache anti-rejeu absent du modèle.
+- Trace nominale : Une demande valide est acceptée une fois.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-02-E01.
+- Réfutation : Deux RequestAccepted à des instants distincts pour le même couple gateway-challenge.
+- Mutation : MUT-01 Attendu : FRA-02-P02 contredite par deux acceptations sur le même challenge.
+- Rust : correspondance_proposée. consume_challenge puis handler.prepare ; l'acceptation applicative est la réservation sous le verrou.
+
+#### FRA-02-P03 : Toute acceptation suit une émission du même challenge par cette gateway sur cette connexion.
+
+Natures : Accord injectif, État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
+Contrat : §6.1 (dernier alinéa).
+
+```text
+∀ g,p,s,c,t,m,i. RequestAccepted(g,p,s,c,t,m)@i ⇒ ∃ b,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i
+```
+
+- Portée : deux gateways, deux connexions chacune, un redémarrage.
+- Trace nominale : Émission puis acceptation sur la même connexion et la même gateway, pour le même pair.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-02-E01.
+- Réfutation : Une acceptation sur (g,s) d'un challenge jamais émis par g sur s, ou émis pour un autre pair.
+- Mutation : Accepter tout challenge connu d'une table partagée entre gateways ou connexions. Attendu : FRA-02-P03 et FRA-02-P07 contredites.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`). La valeur attendue est celle que cette tâche a tirée.
+
+#### FRA-02-P04 : La gateway qui accepte est celle que la requête acceptée désigne.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-08. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
+Contrat : §7.1, §13 étape 4 rang 4.
+
+```text
+∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ tgt = ident(g)
+```
+
+- Portée : deux gateways d'identités distinctes sous la même CA ; adversaire relais disposant des clés TLS de la gateway visée et du client (ADV-G-TLS, ADV-C-TLS) ; même pair admis sur les deux gateways ; cache absent.
+- Trace nominale : Requête désignant g, acceptée par g.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-02-E01.
+- Réfutation : Trace relais : l'adversaire termine la connexion d'Orion avec la clé TLS de g1, obtient un challenge c2 de g2 avec la clé TLS du client, le présente à Orion comme venant de g1, et g2 accepte la requête qui désigne g1.
+- Mutation : MUT-02 Attendu : FRA-02-P04 contredite sous le profil relais. Sans ce profil, le challenge propre à la connexion masque la mutation.
+- Rust : examinée à `f9555c87` (`crates/heliosd/src/key_negotiation/protocol.rs:65`). assert_addressed_to avant toute consultation de la table des pairs.
+
+#### FRA-02-P05 : Après un redémarrage, seule une émission du nouveau démarrage permet une acceptation.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TLA-02.
+Contrat : §6, §6.2.
+
+```text
+∀ g,p,s,c,t,m,b,i,k. RequestAccepted(g,p,s,c,t,m)@i ∧ ProcessStarted(g,b)@k ∧ k < i ⇒ ∃ b',j. ChallengeIssued(g,s,c,b',p)@j ∧ k < j ∧ j < i
+```
+
+- Portée : une gateway, un redémarrage, requête enregistrée avant et rejouée après ; cache vidé par le redémarrage.
+- Trace nominale : Redémarrage, puis émission et acceptation dans le nouveau démarrage.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)) ; HC-10 (l'état du DRBG n'est pas dupliqué par une restauration d'instantané).
+- Atteignabilité : FRA-02-E03.
+- Réfutation : Une acceptation après ProcessStarted d'un challenge émis avant lui.
+- Mutation : Le challenge (et l'état de connexion) est persisté et relu au démarrage. Attendu : FRA-02-P05 contredite.
+- Rust : correspondance_proposée. Le challenge n'est écrit nulle part ; il disparaît avec le processus.
+
+#### FRA-02-P06 : Émission, puis consommation par la transaction, puis acceptation.
+
+Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TLA-02.
+Contrat : §6.1 règle 5, §13 étape 4 rang 1.
+
+```text
+∀ g,p,s,c,t,m,i. RequestAccepted(g,p,s,c,t,m)@i ⇒ ∃ b,j,k. ChallengeIssued(g,s,c,b,p)@j ∧ ChallengeConsumed(s,c,t)@k ∧ j < k ∧ k ≤ i
+```
+
+- Portée : une connexion, deux requêtes concurrentes, transitions non atomiques admises ; k = i permis si les deux événements partagent une transition.
+- Trace nominale : ChallengeIssued, ChallengeConsumed, RequestAccepted.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-02-E01.
+- Réfutation : Une acceptation sans consommation par la même transaction, ou avant elle.
+- Mutation : Déplacer la consommation après l'acceptation (contrôle de présence au rang 1, retrait à la réservation). Attendu : FRA-02-P06 contredite ; FRA-02-P02 aussi avec deux requêtes concurrentes.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`). consume_challenge précède validate et prepare.
+
+#### FRA-02-P07 : Une requête signée donnée est acceptée au plus une fois, tous domaines confondus.
+
+Natures : Accord injectif. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-FRA-02, TAM-05.
+Contrat : §6, §6.2, §8.2.
+
+```text
+∀ s0,t,c0,tgt,ts,m,req,g,g',p,p',s,s',c,c',i,j,k. RequestSent(s0,t;c0,tgt,ts,m,req)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ RequestAccepted(g',p',s',c',t,m;tgt,ts,req)@j ⇒ i = j ∧ s = s' ∧ g = g'
+```
+
+- Portée : deux gateways, deux connexions chacune, un redémarrage, rejeu à tout instant ; cache anti-rejeu absent du modèle ou vidé à un instant libre ; req est le terme signé complet.
+- Trace nominale : Une requête émise, acceptée une fois ; son rejeu atteint la gateway et échoue (FRA-02-E02).
+- Hypothèses : HYP-02 (clé ML-DSA du client non divulguée (profil ADV-C-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)) ; HC-10 (l'état du DRBG n'est pas dupliqué par une restauration d'instantané).
+- Atteignabilité : FRA-02-E01, FRA-02-E02.
+- Réfutation : La même requête signée acceptée sur deux connexions (l'une après éviction du cache ou redémarrage).
+- Mutation : La gateway ne compare plus le challenge présenté à celui de la connexion (défense réduite au cache et à l'horodatage, comme en v4). Attendu : FRA-02-P07 contredite dans la fenêtre de ±30 s ; FRA-02-P02 reste établie.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`, `crates/heliosd/src/key_negotiation/protocol.rs:202`). La comparaison du challenge précède toute consultation du cache replay_set.
+
+#### FRA-02-E01 : Une exécution honnête atteint la consommation et l'acceptation dans chaque mode.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
+Contrat : Exemple de décomposition FRA-02.
+
+```text
+∃ g,p,s,c,b,t,tgt,ts,req,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ RequestSent(s,t;c,tgt,ts,m,req)@j ∧ ChallengeConsumed(s,c,t)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@l ∧ tgt = ident(g) ∧ i < j ∧ j < k ∧ k ≤ l
+```
+
+- Portée : une connexion, une transaction, aucune action adverse.
+- Trace nominale : 1. ChallengeIssued ; 2. RequestSent ; 3. ChallengeConsumed ; 4. RequestAccepted.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-02-E02 : Une requête déjà acceptée est réinjectée sur une autre connexion et refusée.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TAM-05.
+Contrat : MEN-09.
+
+```text
+∃ g,p,s,s',c,t,tgt,ts,req,st,code,why,i,j,k,l. RequestSent(s,t;c,tgt,ts,m,req)@i ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@j ∧ AdversaryMessageInjected(quic,request,s)@k ∧ RequestRejected(s',st,code,why)@l ∧ s ≠ s' ∧ i < j ∧ j < k ∧ k < l
+```
+
+- Portée : deux connexions.
+- Trace nominale : 1. RequestSent sur s ; 2. RequestAccepted ; 3. AdversaryMessageInjected de la même requête sur s' ; 4. RequestRejected sur s'.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-02-E03 : Une acceptation a lieu après un redémarrage de la gateway.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TLA-02.
+Contrat : §12.5.
+
+```text
+∃ g,p,s,s',c,c',b,b',t,t',i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ RequestAccepted(g,p,s,c,t,m)@j ∧ ProcessStarted(g,b')@k ∧ ChallengeIssued(g,s',c',b',p)@l ∧ RequestAccepted(g,p,s',c',t',m)@o ∧ i < j ∧ j < k ∧ k < l ∧ l < o ∧ b ≠ b'
+```
+
+- Portée : une gateway, un redémarrage, une transaction avant et une après.
+- Trace nominale : 1. ChallengeIssued ; 2. RequestAccepted ; 3. ProcessStarted ; 4. ChallengeIssued ; 5. RequestAccepted.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+### FRA-03
+
+#### FRA-03-P01 : Une réponse acceptée par Orion a été signée par la gateway pour cette transaction, et n'est acceptée qu'une fois.
+
+Natures : Accord injectif. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-05, TAM-09.
+Contrat : §7.2, §8.3, §13 étape 7.
+
+```text
+∀ t,c,g,s0,s0',to,to',i,i'. ResponseVerifiedByOrion(t,accepted,to;s0,c,g)@i ⇒ (∃ md,cto,life,j. ResponseSigned(t,md,cto,life;g,c)@j ∧ j < i) ∧ (ResponseVerifiedByOrion(t,accepted,to';s0',c,g)@i' ⇒ i = i')
+```
+
+- Portée : deux gateways, plusieurs transactions dont un renouvellement et une rotation d'identité gateway et client.
+- Trace nominale : ResponseSigned puis ResponseVerifiedByOrion acceptée, une fois.
+- Hypothèses : HYP-02 (clé ML-DSA de la gateway non divulguée (profil ADV-G-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-03-E01.
+- Réfutation : Orion accepte une réponse signée pour (t',c') dans la transaction (t,c), ou la même réponse deux fois.
+- Mutation : Retirer transaction_id et server_challenge des octets signés de la réponse et de la comparaison. Attendu : FRA-03-P01 contredite (et FRA-03-P06).
+- Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/authentication.rs:65`). Les octets signés couvrent transaction_id et challenge.
+
+#### FRA-03-P02 : Une confirmation acceptée a été émise par Orion pour cette transaction, et n'est acceptée qu'une fois.
+
+Natures : Accord injectif, Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-07. Lots porteurs : TAM-05, TAM-09.
+Contrat : §7.3, §8.4.
+
+```text
+∀ p,p',t,c,gen,gen',i,i'. ConfirmationAccepted(p,t,c,gen)@i ⇒ (∃ j. ConfirmationSent(t,c)@j ∧ j < i) ∧ (ConfirmationAccepted(p',t,c,gen')@i' ⇒ i = i')
+```
+
+- Portée : deux transactions concurrentes, un renouvellement avec rotation de l'identité cliente.
+- Trace nominale : ConfirmationSent puis ConfirmationAccepted.
+- Hypothèses : HYP-02 (clé ML-DSA du client non divulguée (profil ADV-C-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-03-E01, FRA-03-E02.
+- Réfutation : Une confirmation d'une transaction antérieure (avant renouvellement ou rotation) est acceptée dans une autre, ou acceptée deux fois.
+- Mutation : La confirmation est signée sur le seul domaine et la version, sans challenge ni transaction_id. Attendu : FRA-03-P02 contredite.
+- Rust : examinée à `f9555c87` (`crates/heliosd/src/key_negotiation/protocol.rs:499`). Signature vérifiée avec la clé PQ de la transaction.
+
+#### FRA-03-P03 : La gateway n'accepte une confirmation que sur la connexion et la réservation de sa propre transaction.
+
+Natures : Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-17. Lots porteurs : TAM-05, TAM-09.
+Contrat : §11.2 étapes 1 et 2.
+
+```text
+∀ p,t,c,gen,i. ConfirmationAccepted(p,t,c,gen)@i ⇒ ∃ g,s,m,gb,prev,j,l,k. RequestAccepted(g,p,s,c,t,m)@j ∧ SlotReserved(p,t,gb,gen,prev,m)@l ∧ ConfirmationReceived(s,t)@k ∧ j ≤ l ∧ l < k ∧ k < i
+```
+
+- Portée : deux connexions, deux transactions dont une rollbackée ; clé ML-DSA du client divulguée admise (aucune hypothèse de signature).
+- Trace nominale : RequestAccepted, SlotReserved, ConfirmationReceived sur la même connexion, ConfirmationAccepted.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-03-E01, FRA-03-E02.
+- Réfutation : Une confirmation lue sur la connexion s' est acceptée pour la réservation faite sur s, ou pour une génération qui n'est plus la sienne.
+- Mutation : Chercher la transaction par transaction_id sans lier la connexion ni comparer le challenge et la génération. Attendu : FRA-03-P03 contredite par une confirmation forgée avec la clé ML-DSA divulguée, sur une autre connexion.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:595`, `crates/heliosd/src/key_negotiation/protocol.rs:499`). server.rs compare transaction et challenge de la connexion ; confirm vérifie génération et propriété.
+
+#### FRA-03-P04 : Un commit accepté par Orion a été signé par la gateway pour cette transaction, et n'est accepté qu'une fois.
+
+Natures : Accord injectif, Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-25. Lots porteurs : TAM-05, TAM-09.
+Contrat : §7.4, §8.4.
+
+```text
+∀ t,c,g,s0,s0',i,i'. CommitVerifiedByOrion(t,accepted;s0,c,g)@i ⇒ (∃ p,gen,m,j. CommitSigned(p,t,c,gen,m;g)@j ∧ j < i) ∧ (CommitVerifiedByOrion(t,accepted;s0',c,g)@i' ⇒ i = i')
+```
+
+- Portée : un renouvellement, une rotation de l'identité gateway, commit précédent réinjecté.
+- Trace nominale : CommitSigned puis CommitVerifiedByOrion acceptée.
+- Hypothèses : HYP-02 (clé ML-DSA de la gateway non divulguée (profil ADV-G-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-03-E01, FRA-03-E02.
+- Réfutation : Le commit de la transaction précédente est accepté par la transaction de renouvellement.
+- Mutation : Le commit est signé sans challenge ni transaction_id et Orion ne les compare pas. Attendu : FRA-03-P04 contredite.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/client.rs:65`). Comparaison de transaction et challenge, puis signature.
+
+#### FRA-03-P05 : Orion n'accepte un commit que reçu sur la connexion de sa propre transaction.
+
+Natures : Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-25. Lots porteurs : TAM-05, TAM-09.
+Contrat : §7.4, §11.4, §12.1.
+
+```text
+∀ t,c,g,s0,i. CommitVerifiedByOrion(t,accepted;s0,c,g)@i ⇒ ∃ tgt,ts,m,req,j,k. RequestSent(s0,t;c,tgt,ts,m,req)@j ∧ CommitReceivedByOrion(s0,t)@k ∧ j < k ∧ k < i
+```
+
+- Portée : deux transactions successives d'Orion ; clé ML-DSA de la gateway divulguée admise.
+- Trace nominale : RequestSent, CommitReceivedByOrion sur la même connexion, CommitVerifiedByOrion.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-03-E01.
+- Réfutation : Orion déclare terminée une transaction avec un commit portant le (t,c) d'une autre.
+- Mutation : Orion ne compare plus transaction_id et server_challenge du commit à ceux de sa transaction courante. Attendu : FRA-03-P05 contredite sous la clé de signature gateway divulguée.
+- Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/client.rs:40`, `crates/aether-key-negotiation/src/client.rs:65`). Le commit est lu sur le flux de la connexion de la transaction et comparé.
+
+#### FRA-03-P06 : Orion n'accepte une réponse que pour la transaction et le challenge de la requête qu'il a envoyée sur cette connexion.
+
+Natures : Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-05, TAM-09.
+Contrat : §7.2, §13 étape 7.
+
+```text
+∀ t,to,s0,c,g,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g)@i ⇒ ∃ tgt,ts,m,req,j. RequestSent(s0,t;c,tgt,ts,m,req)@j ∧ j < i
+```
+
+- Portée : deux transactions ; clé ML-DSA de la gateway divulguée admise.
+- Trace nominale : RequestSent puis ResponseVerifiedByOrion acceptée sur la même connexion.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-03-E01.
+- Réfutation : Orion accepte une réponse portant le (t,c) d'une autre requête que la sienne.
+- Mutation : Retirer la comparaison de transaction_id et server_challenge dans la vérification de la réponse. Attendu : FRA-03-P06 contredite sous la clé de signature gateway divulguée.
+- Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:632`). validate_for compare transaction_id puis server_challenge.
+
+#### FRA-03-E01 : Une transaction complète, de la requête au commit vérifié.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-05, TAM-09.
+Contrat : §13.
+
+```text
+∃ g,p,s,c,t,gb,gen,prev,md,cto,life,to,tgt,ts,req,i1,i2,i3,i4,i5,i6,i7,i8,i9,i10,i11. RequestSent(s,t;c,tgt,ts,m,req)@i1 ∧ RequestAccepted(g,p,s,c,t,m)@i2 ∧ SlotReserved(p,t,gb,gen,prev,m)@i3 ∧ ResponseSigned(t,md,cto,life;g,c)@i4 ∧ ResponseVerifiedByOrion(t,accepted,to;s,c,g)@i5 ∧ ConfirmationSent(t,c)@i6 ∧ ConfirmationReceived(s,t)@i7 ∧ ConfirmationAccepted(p,t,c,gen)@i8 ∧ CommitSigned(p,t,c,gen,m;g)@i9 ∧ CommitReceivedByOrion(s,t)@i10 ∧ CommitVerifiedByOrion(t,accepted;s,c,g)@i11 ∧ i1 < i2 ∧ i2 ≤ i3 ∧ i3 < i4 ∧ i4 < i5 ∧ i5 < i6 ∧ i6 < i7 ∧ i7 < i8 ∧ i8 < i9 ∧ i9 < i10 ∧ i10 < i11
+```
+
+- Portée : une transaction honnête.
+- Trace nominale : RequestSent, RequestAccepted, SlotReserved, ResponseSigned, ResponseVerifiedByOrion, ConfirmationSent, ConfirmationReceived, ConfirmationAccepted, CommitSigned, CommitReceivedByOrion, CommitVerifiedByOrion.
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-03-E02 : Renouvellement avec rotation ; les messages de la première transaction sont réinjectés pendant la seconde.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-07, MEN-09. Lots porteurs : TAM-05, TAM-09.
+Contrat : §12.3.
+
+```text
+∃ p,t1,t2,c1,c2,gen1,gen2,g,s1,s2,gc,at,tgt,ts,req,a..h. ConfirmationAccepted(p,t1,c1,gen1)@a ∧ CommitVerifiedByOrion(t1,accepted;s1,c1,g)@b ∧ ClientGenerationCommitted(p,gc,at)@d ∧ RequestSent(s2,t2;c2,tgt,ts,m,req)@e ∧ AdversaryMessageInjected(quic,confirmation,s1)@f ∧ ConfirmationAccepted(p,t2,c2,gen2)@h ∧ c1 ≠ c2 ∧ a < b ∧ b < d ∧ d < e ∧ e < f ∧ f < h
+```
+
+- Portée : deux transactions successives du même pair, la seconde sous une génération cliente suivante.
+- Trace nominale : ConfirmationAccepted (t1), CommitVerifiedByOrion (t1), ClientGenerationCommitted, RequestSent (t2), AdversaryMessageInjected (confirmation de t1), ConfirmationAccepted (t2).
+- Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+### FRA-04
+
+#### FRA-04-P01 : Une requête acceptée porte un horodatage à 30 secondes au plus de l'horloge de la gateway.
+
+Natures : Temps. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-19, MEN-09. Lots porteurs : TIM-01, TIM-09.
+Contrat : §4.5, §7.1, §17.2.
+
+```text
+∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ now,k. ClockRead(gateway,wall,now,freshness_of_t)@k ∧ k < i ∧ |now - ts| ≤ 30
+```
+
+- Portée : horloge murale de la gateway lue au contrôle de fraîcheur ; sauts d'horloge admis entre les lectures.
+- Trace nominale : ClockRead au contrôle, écart ≤ 30, RequestAccepted.
+- Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Atteignabilité : FRA-04-E01.
+- Réfutation : Une requête dont l'horodatage s'écarte de plus de 30 s (passé ou futur) est acceptée.
+- Mutation : Contrôle unilatéral (now - ts ≤ 30) qui admet un horodatage futur. Attendu : FRA-04-P01 contredite.
+- Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:539`). assert_fresh, abs_diff symétrique.
+
+#### FRA-04-P02 : Le contrôle de fraîcheur est total et exact sur tout u64.
+
+Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-19. Lots porteurs : RUST-02.
+Contrat : §7.1, §13 étape 4 rang 3, §17.2.
+
+```text
+∀ ts,now ∈ u64. décision(ts,now) termine sans débordement, et RequestChecksPassed(s,t,freshness) est possible ⇔ ts ≠ 0 ∧ max(ts,now) - min(ts,now) ≤ 30, sinon RequestRejected(s,freshness,code,why)
+```
+
+- Portée : tout couple (ts, now) de u64, dont 0, 1, u64::MAX, now ± 30 et now ± 31.
+- Trace nominale : ts = now donne RequestChecksPassed ; ts = now + 31 donne RequestRejected.
+- Atteignabilité : FRA-04-E01.
+- Réfutation : Un couple (ts, now) provoque une panique ou un résultat différent de la formule.
+- Mutation : Soustraction signée ou non vérifiée (now - ts) au lieu d'abs_diff. Attendu : FRA-04-P02 contredite par ts = u64::MAX.
+- Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:539`, `crates/aether/src/key_negotiation/messages.rs:478`). abs_diff ; ts = 0 refusé par validate.
+
+#### FRA-04-P03 : Une requête hors fenêtre est refusée sur l'horodatage, avant toute vérification de signature, de certificat ou de MAC.
+
+Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23, MEN-10. Lots porteurs : RUST-02.
+Contrat : §13 étape 4 rang 3, §17.2.
+
+```text
+∀ s,t,c,tgt,ts,m,req,i,r. RequestSent(s,t;c,tgt,ts,m,req)@i ∧ RequestReceived(s,t)@r ∧ |wall(r) - ts| > 30 ⇒ ∃ code,j. RequestRejected(s,freshness,code,horodatage)@j ∧ r < j
+```
+
+- Portée : requête hors fenêtre et de signature, certificat ou engagement invalides ; challenge et formes valides ; cible et plancher corrects ; pas de saut d'horloge entre réception et contrôle ; wall(r) est l'heure murale de la gateway à la réception.
+- Trace nominale : Requête hors fenêtre à signature fausse : RequestRejected au stade horodatage.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-04-E03.
+- Réfutation : Le motif journalisé est la signature ou le certificat : la cryptographie a précédé la fenêtre.
+- Mutation : Permuter le contrôle d'horodatage et la vérification de signature. Attendu : FRA-04-P03 contredite.
+- Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:273`). verify_against appelle assert_fresh avant le certificat et la signature.
+
+#### FRA-04-P04 : Une requête n'est acceptée que si elle a été signée après l'émission du challenge qu'elle consomme, quel que soit son horodatage.
+
+Natures : Temps. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TIM-01, TAM-05.
+Contrat : §6, §17.2.
+
+```text
+∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ b,s0,j,k. ChallengeIssued(g,s,c,b,p)@j ∧ RequestSent(s0,t;c,tgt,ts,m,req)@k ∧ j < k ∧ k < i
+```
+
+- Portée : au moins deux requêtes signées dans la même fenêtre de ±30 s ; le contrôle d'horodatage peut réussir pour toutes ; cache absent ; une requête peut être retenue sans jamais être livrée.
+- Trace nominale : ChallengeIssued, RequestSent, RequestAccepted.
+- Hypothèses : HYP-02 (clé ML-DSA du client non divulguée (profil ADV-C-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Atteignabilité : FRA-04-E02.
+- Réfutation : Une requête signée avant l'émission du challenge de la connexion (retenue ou enregistrée ailleurs, encore dans la fenêtre) est acceptée.
+- Mutation : Retirer le challenge des octets signés de la requête (ou de la comparaison). Attendu : FRA-04-P04 contredite alors que FRA-04-P01 reste établie.
+- Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/authentication.rs:36`, `crates/aether-key-negotiation/src/server.rs:480`). Le challenge entre dans les octets signés de la requête et est comparé à celui de la connexion.
+
+#### FRA-04-E01 : Une requête dans la fenêtre est acceptée, une requête à 31 s est refusée.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-19. Lots porteurs : TIM-01, TIM-09, RUST-02.
+Contrat : §20.1.
+
+```text
+∃ g,p,s,s',c,t,t',tgt,ts,ts',req,now,now',code,why,a,b,d,e. ClockRead(gateway,wall,now,freshness_of_t)@a ∧ RequestChecksPassed(s,t,freshness)@b ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@d ∧ ClockRead(gateway,wall,now',freshness_of_t')@e ∧ RequestRejected(s',freshness,code,why)@o ∧ e < o ∧ |now - ts| ≤ 30 ∧ |now' - ts'| > 30 ∧ a < b ∧ b < d
+```
+
+- Portée : deux connexions.
+- Trace nominale : ClockRead, RequestChecksPassed, RequestAccepted ; sur une autre connexion, ClockRead puis RequestRejected.
+- Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-04-E02 : Deux requêtes dans la même fenêtre ; l'ancienne est présentée sur une nouvelle connexion.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TIM-01, TAM-05.
+Contrat : Obligation FRA-04.
+
+```text
+∃ g,p,s,s',c,c',b,t,t',tgt,ts,ts',req,req',a,d,e,f,h. ChallengeIssued(g,s,c,b,p)@a ∧ RequestSent(s,t;c,tgt,ts,m,req)@d ∧ ChallengeIssued(g,s',c',b,p)@e ∧ AdversaryMessageInjected(quic,request,s)@f ∧ RequestSent(s',t';c',tgt,ts',m,req')@h ∧ RequestAccepted(g,p,s',c',t',m;tgt,ts',req')@o ∧ |ts' - ts| ≤ 30 ∧ s ≠ s' ∧ a < d ∧ d < e ∧ e < f ∧ f < h ∧ h < o
+```
+
+- Portée : deux connexions, deux requêtes à moins de 30 s l'une de l'autre.
+- Trace nominale : ChallengeIssued (s), RequestSent (s, retenue), ChallengeIssued (s'), AdversaryMessageInjected de la requête de s sur s', RequestSent (s'), RequestAccepted (s').
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-04-E03 : Une requête hors fenêtre à signature invalide atteint la gateway.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23. Lots porteurs : RUST-02.
+Contrat : §17.2.
+
+```text
+∃ s,t,c,tgt,ts,req,i,r. RequestSent(s,t;c,tgt,ts,m,req)@i ∧ RequestReceived(s,t)@r ∧ |wall(r) - ts| > 30 ∧ i < r
+```
+
+- Portée : une connexion.
+- Trace nominale : RequestSent (signature invalide), RequestReceived.
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+<!-- END:proprietes -->
+
+## Cas de rejeu
+
+<!-- BEGIN:rejeux -->
+| Cas | Message | D'où | Vers où | Phase | Cache | Redémarrage | Divulgation | Exclu par | Événement attendu | Menaces | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| RPL-01 | request | connexion s (acceptée) | même connexion s | après consommation, avant confirmation | intact | non | aucune | FRA-02-P01, FRA-02-P02 | RequestRejected | MEN-09 | La trame tombe dans l'attente de confirmation : refus et rollback conditionnel. |
+| RPL-02 | request | deux copies concurrentes | même connexion s | avant consommation | intact | non | aucune | FRA-02-P01, FRA-02-P06, FRA-02-P02 | RequestRejected | MEN-09 |  |
+| RPL-03 | request | connexion s | autre connexion s' de la même gateway | après acceptation | intact | non | aucune | FRA-02-P07, FRA-04-P04 | RequestRejected | MEN-09 |  |
+| RPL-04 | request | connexion s | autre connexion s' de la même gateway | après acceptation | évincé ou vide | non | aucune | FRA-02-P07, FRA-04-P04 | RequestRejected | MEN-09 |  |
+| RPL-05 | request | gateway g1 | gateway g2 de la même CA | après acceptation | vide chez g2 | non | aucune | FRA-02-P07, FRA-02-P04 | RequestRejected | MEN-08 |  |
+| RPL-06 | request | démarrage b | démarrage b' de la même gateway | après redémarrage | vide | oui | aucune | FRA-02-P07, FRA-04-P04, FRA-02-P05 | RequestRejected | MEN-09 | FRA-02-P05 n'exclut que la variante où l'état du challenge survivrait au redémarrage. |
+| RPL-07 | request | connexion s (requête retenue, jamais livrée) | connexion s' ultérieure | dans la fenêtre de ±30 s | vide pour ce transaction_id | non | aucune | FRA-04-P04 | RequestRejected | MEN-09 |  |
+| RPL-08 | request | connexion d'Orion terminée par un relais, challenge de g2 présenté comme celui de g1 | gateway g2 | temps réel | intact | non | clé TLS de g1 et clé TLS du client | FRA-02-P04 | RequestRejected | MEN-08 | Seul cas où la comparaison de la gateway désignée porte seule la garantie. |
+| RPL-09 | request | connexion d'Orion terminée par un relais | autre connexion de la gateway désignée | temps réel, requête jamais acceptée auparavant | intact | non | clé TLS de la gateway et clé TLS du client | **non exclu** : Ce n'est pas un rejeu : la requête signée n'est acceptée qu'une fois, avec le challenge de la connexion d'arrivée. Le protocole ne lie pas la requête au canal TLS d'Orion. (PROP-IDE) | RequestAccepted | MEN-08 |  |
+| RPL-10 | request | connexion s | même connexion s | après expiration du challenge | intact | non | aucune | FRA-01-P04, FRA-01-P05 | RequestRejected | MEN-09 |  |
+| RPL-11 | request | connexion s après un refus | même connexion s | après RequestRejected | intact | non | aucune | FRA-01-P06 | RequestRejected | MEN-09 |  |
+| RPL-12 | request | connexion s fermée | même connexion s (trame en vol) | après fermeture | intact | non | aucune | FRA-01-P07 | QuicConnectionClosed | MEN-09 |  |
+| RPL-13 | response | transaction antérieure (t',c') | transaction courante d'Orion | attente de la réponse | sans objet | non | aucune | FRA-03-P01, FRA-03-P06 | ResponseVerifiedByOrion | MEN-09 | Issue refusée. |
+| RPL-14 | confirmation | transaction antérieure du même pair (avant renouvellement ou rotation) | transaction preparing courante | attente de la confirmation | sans objet | non | aucune | FRA-03-P02, FRA-03-P03 | RollbackTriggered | MEN-09, MEN-07 |  |
+| RPL-15 | confirmation | transaction concurrente d'un autre pair ou connexion | transaction preparing | attente de la confirmation | sans objet | non | clé ML-DSA du client | FRA-03-P03 | RollbackTriggered | MEN-09 |  |
+| RPL-16 | commit | transaction précédente | transaction de renouvellement d'Orion | attente du commit | sans objet | non | aucune | FRA-03-P04, FRA-03-P05 | CommitVerifiedByOrion | MEN-09, MEN-25 | Issue refusée. |
+| RPL-17 | réponse, confirmation ou commit | démarrage b | démarrage b' | après redémarrage | sans objet | oui | aucune | FRA-03-P01, FRA-03-P02, FRA-03-P04 | RollbackTriggered | MEN-09 | Aucune transaction preparing ne survit au redémarrage. |
+| RPL-18 | confirmation présentée comme commit, ou inversement | même transaction | même transaction | réflexion | sans objet | non | aucune | **non exclu** : Les deux objets ont la même forme et ne diffèrent que par le domaine : séparation des domaines. (PROP-IDE) | AdversaryMessageInjected | MEN-10 |  |
+| RPL-19 | release | tunnel antérieur | tunnel courant | après commit | sans objet | non | aucune | **non exclu** : Le release ne consomme aucun challenge et n'a pas d'horodatage ; son propriétaire est installed_transaction_id (VIE-04). (PROP-VIE) | ReleaseNoOp | MEN-20 |  |
+| RPL-20 | request | gateway avant instantané | gateway restaurée depuis un instantané (DRBG dupliqué) | après restauration | vide | oui | aucune | **non exclu** : Si le DRBG rejoue son état, le même challenge peut être réémis : hypothèse HC-10. (PROP-CLE) | ChallengeIssued | MEN-26, MEN-12 |  |
+| RPL-21 | request | connexion s (transaction en cours) | autre connexion s' (copie refusée) | pendant preparing | intact | non | aucune | FRA-02-P07 | RequestRejected | MEN-09 | L'absence d'effet du refus sur la transaction en cours (D-09) relève d'ETAT-05 (PROP-ETAT). |
+<!-- END:rejeux -->
+
+## Révisions (SG-7, à approuver par le relecteur)
+
+<!-- BEGIN:revisions -->
+| Révision | Changement | Motif |
+| --- | --- | --- |
+| R-01 | FRA-02-P01 à P06 suivent la numérotation de MODEL-SEMANTICS.md (l. 79-85) et non le seul exemple du schéma ; P07 et E02, E03 sont ajoutés. | Le rejeu d'une même requête signée et l'indépendance du cache n'étaient portés par aucun énoncé. |
+| R-02 | Arguments de modèle ajoutés aux faits, après « ; » : gateway et démarrage dans ChallengeIssued (la gateway s'écrit en premier argument) ; challenge, cible, horodatage et terme signé dans RequestSent et RequestAccepted ; challenge, gateway et connexion dans ResponseSigned, ResponseVerifiedByOrion, CommitSigned et CommitVerifiedByOrion. | events.yaml ne porte pas ces paramètres ; sans eux les liaisons de FRA-02 et FRA-03 ne sont pas énonçables. Proposition SG-3 à SPEC-EVENTS. Convention : dans ResponseVerifiedByOrion, ConfirmationAccepted et CommitVerifiedByOrion, (t,c) sont ceux que porte l'objet signé reçu, non ceux que le vérificateur attendait ; sinon les mutations de liaison passeraient inaperçues. |
+| R-03 | Observable de FRA-02-P04 : la gateway désignée par la requête acceptée ; condition de compromission : relais avec les clés TLS de la gateway et du client. | Sans ce profil la propriété tient par la localité du challenge et la mutation n'est pas détectée. |
+| R-04 | La « connexion » de « inutilisable sur une autre connexion » est celle du challenge côté gateway, pas le canal TLS d'Orion (RPL-09 non exclu). | Le challenge n'est pas signé par la gateway et la requête n'est pas liée au canal TLS. |
+| R-05 | FRA-04 « anti-rejeu dépend du challenge » est énoncé comme « signée après l'émission du challenge consommé » (P04) et non comme une métapropriété sur le modèle sans horodatage. | Forme falsifiable sur une trace. |
+| R-06 | FRA-01-P04 borne l'expiration à la consommation, pas à l'acceptation. | Texte du §13 après B61 : le challenge est consommé au rang 1 ; AMB-92 L1 et L2 ne se distinguent plus sur le challenge. |
+<!-- END:revisions -->
+
+## Ambiguïtés et lectures retenues
+
+<!-- BEGIN:ambiguites -->
+| Ambiguïté | Lecture retenue |
+| --- | --- |
+| AMB-36 | Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle. |
+| AMB-92 | Consommation au rang 1 (texte courant). Origine des 45 s : l'émission par la gateway (seule mesurable par elle) ; les autres origines (réception par Orion, fin de validation d'adresse) restent non instruites. |
+| AMB-37 | Portée de l'élimination du rejeu : connexion, gateway, démarrage, sans le cache (FRA-02-P07). |
+| AMB-21 | Horloge murale de la gateway contre timestamp_unix d'Orion ; la dérive entre les deux est libre, la borne porte sur la lecture de la gateway. |
+| CT-52 | Lecture A : les contrôles FIPS 203 et 204 du rang 1 sont des contrôles de forme ; sous la lecture B, FRA-04-P03 est rapportée avec réserve. |
+| AMB-91 | Sans effet sur ces énoncés : la concurrence entre transactions d'un même pair relève d'ETAT-01. |
+| AMB-45 | Même question que CT-52, même lecture. |
+| AMB-38 | Aucun énoncé ne dépend du code public d'un refus. |
+| AMB-18 | Seules les bornes de 45 s et 90 s sont énoncées ; leur somme avec les autres délais n'est pas dite. |
+| AMB-81 | FRA-03 ne porte que la liaison à la transaction (t,c) ; gateway et identités relèvent d'AUT-01 et AUT-02. |
+<!-- END:ambiguites -->
+
+## Limites et écarts relevés
+
+<!-- BEGIN:limites -->
+- Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n'est pas vérifiée par exécution.
+- Le texte des statements n'est pas analysé par un outil logique : le validateur contrôle les noms d'événements, pas la correction des formules.
+- Écart constaté et non corrigé : le §13 étape 4 ordonne horodatage (rang 3), cible (4), clé WireGuard (5), plancher (6) ; le code vérifie la clé WireGuard dans server.rs avant prepare, puis la cible et le plancher avant l'horodatage (protocol.rs, messages.rs). Même code public ; le motif journalisé peut différer.
+- Écart constaté : mutation-lot.yaml MUT-02 attend la contradiction de FRA-02-P03 ; retirer la comparaison de la gateway désignée contredit FRA-02-P04, pas P03.
+- Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté.
+- Corrections relues sur le texte courant : D-10 (FRA-02-P01 et P06, révision R-06), D-11 et D-29 (FRA-01-P06), D-18 (la consommation est locale à la connexion, hors sérialiseur : FRA-02-P01), D-08 (FRA-03-P03), D-09 (RPL-21) ; D-12 et D-56 ne touchent pas FRA (PROP-IDE, ETAT-03) ; D-07 et D-13 sont retirées.
+- La fraîcheur au sens d'imprévisibilité et la qualité de l'aléa ne sont pas énoncées ici (CLE-04, CLE-06).
+<!-- END:limites -->
+
+## Réserves transmises
+
+<!-- BEGIN:reserves -->
+| Destinataire | Réserve transmise |
+| --- | --- |
+| PROP-IDE | AUT-01 : la gateway désignée (tgt) par la requête acceptée est celle qu'Orion a choisie ; FRA-02-P04 ne porte que la comparaison locale. |
+| PROP-IDE | AUT-01, AUT-02 : liaison au canal ou relais en temps réel (RPL-09). |
+| PROP-IDE | FIL-02 : séparation des domaines entre confirmation et commit (RPL-18). |
+| PROP-IDE | AUT-02 : un commit signé implique une confirmation acceptée de la même transaction. |
+| PROP-ETAT | ETAT-05 : effet d'un rejeu refusé sur la transaction en cours (RPL-21, D-09) ; ETAT-06 : pas de rollback après signature. |
+| PROP-VIE | VIE-04 : rejeu du release (RPL-19). |
+| PROP-CLE | CLE-04, CLE-06 : aléa du challenge, HC-10 (RPL-20). |
+| PROP-OBS | OBS-03 : permis et budgets ; OBS-01 : codes des refus. |
+<!-- END:reserves -->
