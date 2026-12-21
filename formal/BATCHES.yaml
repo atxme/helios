@@ -283,7 +283,7 @@ batches:
   - Producteur Sonnet
   - Relecteur Sonnet indépendant
   reads: Schéma PROP-SCHEMA, fiches catalogue des obligations concernées.
-  status: planned
+  status: in_progress
 - id: B16
   title: Propriétés état et enrôlement
   tasks:

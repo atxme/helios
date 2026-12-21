@@ -224,7 +224,8 @@ reprises au registre en `fusionne`.
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
 | B47 | `EXP-03` à `EXP-05` (et réexamen d’`EXP-01`/`EXP-02`) | clos (2026-12-21) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible ; D-58, D-59 `a_classer` | [B47.md](B47.md) |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
-| B15 et suivants | | non ouverts ; B15 et B16 n’attendent plus B61 | |
+| **B15** | `PROP-FRA`, `PROP-IDE` | **in_progress** (ouvert le 2026-12-21, même session que B47 sur demande du responsable) | |
+| B16 et suivants | | non ouverts ; B19 (`TAM-00`) préparé par Codex sur `formal/tamarin-local` | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 
