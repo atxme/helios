@@ -894,9 +894,17 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
+  - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs: []
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
+    - formal/governance/corrections/fixes.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -962,9 +970,17 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
+  - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs: []
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
+    - formal/governance/corrections/fixes.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1031,9 +1047,17 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
+  - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs: []
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
+    - formal/governance/corrections/fixes.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1108,9 +1132,17 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
+  - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs: []
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
+    - formal/governance/corrections/fixes.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1189,9 +1221,17 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : formal/BATCHES.yaml'
+  - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
+  - 'entrée modifiée : formal/governance/CORRECTIONS.md'
+  - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
-    inputs: []
+    inputs:
+    - formal/BATCHES.yaml
+    - formal/TASK-REGISTRY.yaml
+    - formal/governance/CORRECTIONS.md
+    - formal/governance/corrections/fixes.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
