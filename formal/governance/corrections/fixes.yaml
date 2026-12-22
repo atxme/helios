@@ -1484,3 +1484,24 @@ fixes:
   - IFC-11.c6
   adr: []
   batch: null
+- id: D-60
+  source: checkpoints/B19.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    À soumettre au responsable avant toute modification de compatibilité. Le contrat impose
+    les clés WireGuard décodées sur 32 octets. Dans crates/aether/src/key_negotiation/,
+    authentication.rs:31-54 signe le texte canonique préfixé par u32 (aussi pour les
+    empreintes, voir le commentaire lignes 77-87 sur les quatre messages historiques
+    et l'exception release). derivation.rs:128-132 engage le texte des clés préfixé
+    par u32 (append_bytes dans mod.rs) et :44-70 l'inclut préfixé par u16 dans
+    l'info HKDF. Écart de représentation invisible dans les tuples de TAM-00.
+    Comparer des vecteurs d'octets du contrat et du Rust avant arbitrage. Ne pas
+    changer silencieusement les signatures, l'engagement ou la dérivation déployés.
+  clauses:
+  - §8:1295-1298
+  - §9.1:1448-1457
+  - §10:1504-1505
+  - §10.2:1521-1530
+  adr: []
+  batch: null

@@ -508,7 +508,7 @@ tasks:
   write_scope: formal/properties/prop-gate/
   owner: Fable
 - id: TAM-00
-  status: in_progress
+  status: delivered
   phase: '04'
   title: Noyau cryptographique et canaux
   depends_on:

@@ -1,7 +1,7 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-21 (clôture de B47) ; auparavant 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-22 (remise de B19), 2026-12-21 (clôture de B47) ; auparavant 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
 
@@ -225,7 +225,7 @@ reprises au registre en `fusionne`.
 | B47 | `EXP-03` à `EXP-05` (et réexamen d’`EXP-01`/`EXP-02`) | clos (2026-12-21) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible ; D-58, D-59 `a_classer` | [B47.md](B47.md) |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
 | **B15** | `PROP-FRA`, `PROP-IDE` | **in_progress** (ouvert le 2026-12-21, même session que B47 sur demande du responsable) | |
-| B16 et suivants | | non ouverts ; B19 (`TAM-00`) préparé par Codex sur `formal/tamarin-local` | |
+| B19 | `TAM-00` | remis sur `formal-v5/B19` après revue indépendante, intégration par Fable en attente. D-60 à classer avant décision de compatibilité. | [B19.md](B19.md) |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 

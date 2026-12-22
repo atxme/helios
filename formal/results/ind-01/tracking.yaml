@@ -44,7 +44,7 @@ counts:
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 30
+  legacy_importable: 31
   legacy_not_importable: 17
 obligations:
   ENR-01:
@@ -1551,6 +1551,15 @@ legacy:
     tools:
     - name: n/a
       version: n/a
+  - path: formal/models/tamarin/tam-00/TAM-00.md
+    importable: true
+    task: TAM-00
+    batch: B19
+    verdict: ouverte
+    reviewer: Codex review_b19
+    tools:
+    - name: tamarin-prover
+      version: 1.12.0
   - path: formal/properties/prop-schema/PROP-SCHEMA.md
     importable: true
     task: PROP-SCHEMA
