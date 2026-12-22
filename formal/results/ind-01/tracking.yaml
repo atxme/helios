@@ -894,6 +894,10 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -901,6 +905,10 @@ results:
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -970,6 +978,10 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -977,6 +989,10 @@ results:
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -1047,17 +1063,31 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
+  - 'entrée modifiée : formal/validation/exp-01/EXP-01.md'
+  - 'entrée modifiée : formal/validation/exp-01/exp-01.yaml'
+  - 'entrée modifiée : formal/validation/exp-02/EXP-02.md'
+  - 'entrée modifiée : formal/validation/exp-02/exp-02.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
     - formal/governance/corrections/fixes.yaml
+    - formal/validation/exp-01/EXP-01.md
+    - formal/validation/exp-01/exp-01.yaml
+    - formal/validation/exp-02/EXP-02.md
+    - formal/validation/exp-02/exp-02.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1132,17 +1162,33 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
+  - 'entrée modifiée : formal/validation/exp-01/EXP-01.md'
+  - 'entrée modifiée : formal/validation/exp-01/exp-01.yaml'
+  - 'entrée modifiée : formal/validation/exp-02/EXP-02.md'
+  - 'entrée modifiée : formal/validation/exp-02/exp-02.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
     - formal/governance/corrections/fixes.yaml
+    - formal/validation/exp-01/EXP-01.md
+    - formal/validation/exp-01/exp-01.yaml
+    - formal/validation/exp-02/EXP-02.md
+    - formal/validation/exp-02/exp-02.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
@@ -1221,17 +1267,33 @@ results:
   declared_status: prêt
   state: périmé
   state_reasons:
+  - 'entrée modifiée : Cargo.lock'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'entrée modifiée : formal/governance/corrections/fixes.yaml'
+  - 'entrée modifiée : formal/validation/exp-02/EXP-02.md'
+  - 'entrée modifiée : formal/validation/exp-02/exp-02.yaml'
+  - 'entrée modifiée : formal/validation/exp-03/EXP-03.md'
+  - 'entrée modifiée : formal/validation/exp-03/exp-03.yaml'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
+    - Cargo.lock
+    - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/transaction.rs
+    - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
     - formal/governance/corrections/fixes.yaml
+    - formal/validation/exp-02/EXP-02.md
+    - formal/validation/exp-02/exp-02.yaml
+    - formal/validation/exp-03/EXP-03.md
+    - formal/validation/exp-03/exp-03.yaml
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
