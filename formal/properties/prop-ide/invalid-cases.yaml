@@ -44,3 +44,4 @@ cases:
 - {id: INV-Y13c, expect: Y-13, message: "is listed twice", patch: [{append: lemma_groups/0/properties, value: IDE-02-P01}]}
 - {id: INV-Y13d, expect: Y-13, message: "status must be one of", patch: [{set: lemma_groups/0/status, value: plus_tard}]}
 - {id: INV-Y13e, expect: Y-13, message: "gives its reason", patch: [{set: lemma_groups/0/status, value: differee}, {set: lemma_groups/0/note, value: " "}]}
+- {id: INV-Y10c, expect: Y-10, message: "block definitions differs", md_replace: ["<!-- BEGIN:definitions -->", "<!-- definitions -->"]}
