@@ -26,7 +26,7 @@ command: python3 -B -I formal/properties/prop-fra/check_props.py
 bounds: n/a (énoncés de propriétés ; aucun outil de preuve, aucun build, aucun test Rust)
 verdict: ouverte
 limits: >-
-  Aucun modèle exécuté. Le validateur ne contrôle ni la logique des énoncés ni l'effet réel des mutations.
+  Aucun modèle exécuté. Un évaluateur fini contrôle les énoncés sur des traces d'exemple (X-23 à X-25) ; il ne prouve rien sur le modèle complet et ne contrôle pas l'effet réel des mutations.
   Contrat lu par sections (§4.5, §5.3, §6, §7, §8, §9.1, §11, §12.3, §12.5, §13, §17) et non en entier.
   Rust lu seulement aux ancres citées.
 reviewer: à désigner
@@ -47,6 +47,36 @@ l'objet signé reçu ; `g` gateway, `p` pair, `s` connexion, `c` challenge, `t`
 transaction, `m` mode, `b` démarrage, `req` terme signé de la requête,
 `tgt` gateway désignée, `ts` horodatage signé, `τ` temps monotone de la
 gateway.
+
+## Conventions du registre (clé `conventions`)
+
+<!-- BEGIN:conventions -->
+- `honnete(p)` : le poste d'Orion du pair p exécute le protocole sans corruption : ni son hôte ni sa clé ML-DSA ne sont à l'adversaire. Les événements d'Orion de la liste ci-dessous ne sont émis que pour un pair honnête. Ce qu'un pair corrompu, ou un adversaire qui détient la clé ML-DSA de p, signe n'émet aucun événement d'Orion : cela n'apparaît que comme AdversaryMessageInjected ou comme message reçu par la gateway (RequestReceived, ConfirmationReceived). Un énoncé qui exige un événement d'Orion est restreint à honnete(p), ou a un événement d'Orion dans son antécédent.
+- Profils exclus (p n'est pas honnête) : ADV-PEER, ADV-C-MLDSA, ADV-C-TLS-MLDSA, ADV-IMP-04.
+- Profils conservés (p reste honnête) : ADV-NET, ADV-NET-L, ADV-FAULT, ADV-TRUST, ADV-C-TLS, ADV-C-WG, ADV-G-TLS, ADV-G-MLDSA, ADV-GW-ALT, ADV-HNDL, ADV-KEM-SS, ADV-PSK-NEG, ADV-PSK-STATIC, ADV-REQ, ADV-ENR.
+- Événements d'Orion : AttemptBudgetExhausted, AttemptBudgetRestored, CandidateDerivedAtOrion, ChallengeRequested, ChallengeVerifiedByOrion, ChannelAuthenticatedAtOrion, CommitReceivedByOrion, CommitVerifiedByOrion, ConfirmationSent, EnrollmentDocumentImported, EnrollmentRequestCreated, HandshakeReadByOrion, NegotiationAttemptFailed, OperatorAnchorPinned, OrionDeclaredUp, OrionDisconnectRequested, OrionFloorElevationDispatched, OrionGenerationSwitched, OrionHandshakeProofEvaluated, OrionInstallCallIssued, OrionInstallReturned, OrionNegotiationEnded, OrionNegotiationStarted, OrionPoseReferenceTaken, OrionPskExpired, OrionReceiptStored, OrionReleaseOutcomeUnknown, OrionRestoreFailed, OrionRollbackTriggered, OrionSecretZeroized, OrionTrustStateRead, OrionTrustStateUpdated, ReleaseRequestedByOrion, RenegotiationTriggered, RequestSent, ResponseVerifiedByOrion, RetryScheduled, StaleHandshakeDetectedByOrion.
+- Variable libre déclarée : m. Fonctions de modèle : ident, chal, ts_of, fresh, τ, wall, freshness.
+- Constantes littérales admises : quic, request, response, confirmation, commit, challenge_request, gateway, wall, challenge_validity, accepted, rejected, u64.
+
+| Étage de refus | Source | Citation du contrat |
+| --- | --- | --- |
+| challenge | §13 étape 4 rang 1 ; §5.3 (challenge absent, expiré ou déjà consommé : un challenge expiré est refusé à ce rang, étage challenge) | challenge présent dans l'état de la connexion, non expiré, non consommé, puis |
+| forms | §13 étape 4 rang 2 | version, représentations canoniques, formes, matériaux de mode, exclusivité |
+| freshness | §13 étape 4 rang 3 | fraîcheur de l'horodatage avec abs_diff ou calcul vérifié, avant toute |
+| target | §13 étape 4 rang 4 | égaux à l'identité effectivement servie |
+| wireguard_key | §13 étape 4 rang 5 | client_wg_public_key égale à celle du pair déjà lié par l'empreinte TLS |
+| floor | §13 étape 4 rang 6 | vérification du plancher du pair |
+| certificate | §13 étape 4 rang 7 | certificat PQ client signé par CA-PQ |
+| fingerprint | §13 étape 4 rang 8 | empreinte du certificat PQ admise pour le pair |
+| signature | §13 étape 4 rang 9 | signature ML-DSA-87 de la requête |
+| cache | §13 étape 4 rang 10 | identifiant absent du cache de défense en profondeur |
+| concurrency | §13 étape 4 rang 11 | absence de transaction concurrente et de période de repos pour ce pair |
+| reservation | §13 étape 4 rang 12 | réservation de la génération, sous le sérialiseur du pair |
+| protocol | §5.3 ; §6.1 règle 3 (hors étape 4) | trame, encodage ou version invalides |
+| peer | §5.3 (hors étape 4) | Une empreinte inconnue est refusée avant émission d'un challenge |
+| confirmation | §11.3 (hors étape 4) | la signature de confirmation échoue |
+| internal | §5.3 (hors étape 4) | échec après authentification |
+<!-- END:conventions -->
 
 ## Couverture clause par clause
 
@@ -126,7 +156,7 @@ Adversaire : ADV-PEER. Obtient : rien : il n'a pas besoin de requête. Présente
 ```
 
 - Portée : une connexion, deux demandes de challenge.
-- Trace nominale : Une connexion, une demande, une émission ; la seconde demande est refusée (FRA-01-E03).
+- Trace nominale : x
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Atteignabilité : FRA-01-E03.
 - Réfutation : Deux ChallengeIssued sur la même connexion.
@@ -182,7 +212,7 @@ Adversaire : ADV-PEER. Obtient : une requête invalide, puis une requête valide
 - Portée : une connexion, deux messages de requête, un refus à n'importe quel rang (dont second challenge_request et mauvais challenge).
 - Trace nominale : RequestRejected puis une seconde requête présentée et non acceptée (FRA-01-E03).
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
-- Atteignabilité : FRA-01-E03.
+- Atteignabilité : FRA-01-E03, FRA-01-E06.
 - Réfutation : RequestRejected(s) suivi de RequestAccepted sur la même connexion.
 - Mutation : Le refus laisse la connexion ouverte et le challenge vivant. Attendu : FRA-01-P06 contredite.
 - Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`). Refus de consume_challenge suivi de drain_then_close.
@@ -230,41 +260,41 @@ Contrat : §13 étapes 3 et 4.
 Adversaire : ADV-NET, ADV-PEER. Obtient : rien (adversaire inactif). Présente : rien.
 
 ```text
-∃ g,s,s',c,c',b,p,p',t,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s',c',b,p')@l ∧ s ≠ s' ∧ c ≠ c' ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ i < j ∧ j ≤ k
+∃ g,p,s,s',c,c',b,t,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s',c',b,p)@l ∧ s ≠ s' ∧ c ≠ c' ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ i < j ∧ j ≤ k
 ```
 
 - Portée : deux connexions.
-- Trace nominale : 1. ChallengeIssued sur s ; 2. ChallengeIssued sur s' ; 3. ChallengeConsumed sur s ; 4. RequestAccepted sur s en mode m.
+- Trace nominale : 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 5. RequestReceived(s1,t1;r1) ; 6. ChallengeConsumed(s1,c1,t1) ; 7. ClockRead(gateway,wall,1002,freshness(s1)) ; 8. RequestChecksPassed(s1,t1,ranks_1_11) ; 9. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 10. QuicConnectionClosed(s1,orion,clean) ; 11. QuicConnectionClosed(s2,gateway,idle)
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### FRA-01-E02 : Acceptation dans le délai ; sur une autre connexion, expiration puis requête présentée et refusée.
+#### FRA-01-E02 : Acceptation dans le délai ; sur une autre connexion, expiration du challenge, requête enregistrée présentée puis refusée au rang 1 (étage challenge).
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TLA-02, TIM-01.
 Contrat : §6.1 règle 4.
-Adversaire : ADV-PEER. Obtient : sa propre requête, qu'il garde pendant plus de 45 s. Présente : la requête sur la connexion dont le challenge a expiré (origine : sa propre session).
+Adversaire : ADV-PEER. Obtient : sa propre requête, qu'il garde pendant plus de 45 s. Présente : la requête sur une seconde connexion dont le challenge a expiré (origine : sa propre session).
 
 ```text
-∃ code,why,g,p,s,s',s0,c,c',b,p',t,t',m,i,j,k,e,x,o,y,r,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ∧ ChallengeIssued(g,s',c',b,p')@x ∧ TimerExpired(challenge_validity,gateway,s')@o ∧ AdversaryMessageInjected(quic,request,s0)@y ∧ RequestReceived(s',t')@r ∧ RequestRejected(s',timeout,code,why)@l ∧ j ≤ k ∧ k < e ∧ x < o ∧ o < y ∧ y < r ∧ r < l
+∃ code,why,g,p,s,s',c,c',b,t,i,j,k,e,x,o,y,r,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ∧ ChallengeIssued(g,s',c',b,p)@x ∧ TimerExpired(challenge_validity,gateway,s')@o ∧ AdversaryMessageInjected(quic,request,s)@y ∧ RequestReceived(s',t;_)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ j ≤ k ∧ k < e ∧ x < o ∧ o < y ∧ y < r ∧ r < l
 ```
 
 - Portée : deux connexions.
-- Trace nominale : 1. ChallengeIssued sur s ; 2. ChallengeConsumed ; 3. RequestAccepted ; 4. TimerExpired sur s (sans effet sur la transaction) ; 5. ChallengeIssued sur s' ; 6. TimerExpired sur s' ; 7. AdversaryMessageInjected d'une requête (origine : sa propre session s0) ; 8. RequestReceived sur s' ; 9. RequestRejected sur s'.
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) tau=0 ; 2. RequestReceived(s1,t1;r1) tau=1 ; 3. ChallengeConsumed(s1,c1,t1) tau=1 ; 4. ClockRead(gateway,wall,1002,freshness(s1)) tau=1 ; 5. RequestChecksPassed(s1,t1,ranks_1_11) tau=1 ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) tau=1 ; 7. TimerExpired(challenge_validity,gateway,s1) tau=46 ; 8. ChallengeIssued(g1,s2,c2,b1,p1) tau=47 ; 9. TimerExpired(challenge_validity,gateway,s2) tau=92 ; 10. AdversaryMessageInjected(quic,request,s1) tau=93 ; 11. RequestReceived(s2,t1;r1) tau=93 ; 12. RequestRejected(s2,challenge,none,expired) tau=93 ; 13. QuicConnectionClosed(s2,gateway,rejected) tau=93
 - Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### FRA-01-E03 : Une émission, une seconde demande de challenge refusée, puis une requête présentée sur la même connexion et refusée.
+#### FRA-01-E03 : Un pair malveillant émet une seconde demande de challenge, refusée ; une requête injectée après le refus n'est pas reçue.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23, MEN-09. Lots porteurs : TLA-02, TAM-05.
 Contrat : §6.1 règles 3 et 7.
-Adversaire : ADV-PEER. Obtient : rien. Présente : un second challenge_request puis une requête valide sur la même connexion.
+Adversaire : ADV-PEER. Obtient : rien. Présente : une seconde demande de challenge, puis une requête, sur la même connexion (origine : sa propre session).
 
 ```text
-∃ g,s,s0,c,b,p,t,st,code,why,a,i,a2,j,k,r. ChallengeRequested(s)@a ∧ ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeRequested(s)@a2 ∧ RequestRejected(s,protocol,code,why)@j ∧ AdversaryMessageInjected(quic,request,s0)@k ∧ RequestReceived(s,t)@r ∧ a < i ∧ i < a2 ∧ a2 < j ∧ j < k ∧ k < r
+∃ g,p,s,c,b,code,why,a,i,a2,j,k. AdversaryMessageInjected(quic,challenge_request,s)@a ∧ ChallengeIssued(g,s,c,b,p)@i ∧ AdversaryMessageInjected(quic,challenge_request,s)@a2 ∧ RequestRejected(s,protocol,code,why)@j ∧ AdversaryMessageInjected(quic,request,s)@k ∧ a < i ∧ i < a2 ∧ a2 < j ∧ j < k
 ```
 
 - Portée : une connexion.
-- Trace nominale : 1. ChallengeRequested ; 2. ChallengeIssued ; 3. seconde ChallengeRequested ; 4. RequestRejected (protocol) ; 5. AdversaryMessageInjected d'une requête valide (origine : sa propre session s0) ; 6. RequestReceived sur s, sans acceptation.
+- Trace nominale : 1. AdversaryMessageInjected(quic,challenge_request,s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. AdversaryMessageInjected(quic,challenge_request,s1) ; 4. RequestRejected(s1,protocol,none,second_challenge_request) ; 5. QuicConnectionClosed(s1,gateway,rejected) ; 6. AdversaryMessageInjected(quic,request,s1)
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -275,11 +305,11 @@ Contrat : §6.1 règle 4.
 Adversaire : ADV-NET. Obtient : rien. Présente : aucune présentation : la connexion se ferme avant la lecture de la requête.
 
 ```text
-∃ g,s,c,b,p,t,by,kind,k0,j,k. ChallengeIssued(g,s,c,b,p)@k0 ∧ RequestSent(s,t;c,_,_,m,_)@j ∧ QuicConnectionClosed(s,by,kind)@k ∧ k0 < j ∧ j < k
+∃ g,p,s,s0,c,b,t,by,kind,k0,j,k. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@k0 ∧ RequestSent(s0,t;c,_,_,m,_)@j ∧ QuicConnectionClosed(s,by,kind)@k ∧ k0 < j ∧ j < k
 ```
 
 - Portée : une connexion.
-- Trace nominale : 1. ChallengeIssued ; 2. RequestSent ; 3. QuicConnectionClosed avant la réception de la requête.
+- Trace nominale : 1. ChallengeRequested(o1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 4. QuicConnectionClosed(s1,network,lost)
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -294,8 +324,23 @@ Adversaire : ADV-PEER. Obtient : rien. Présente : rien.
 ```
 
 - Portée : une connexion ; les trames partielles et les demandes répétées n'ont pas d'événement dans events.yaml : le temps de modèle qui s'écoule entre deux événements les représente (limite déclarée).
-- Trace nominale : 1. NegotiationPermitAcquired ; 2. RequestAccepted ; 3. ConfirmationReceived.
+- Trace nominale : 1. NegotiationPermitAcquired(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_11) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 9. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 10. ConfirmationReceived(s1,t1) ; 11. ConfirmationAccepted(p1,t1,c1,1) ; 12. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 13. QuicConnectionClosed(s1,gateway,clean)
 - Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
+- Rust : non_examinée. Sans objet : atteignabilité du modèle.
+
+#### FRA-01-E06 : Une requête acceptée, puis une seconde requête sur la même connexion, refusée.
+
+Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23, MEN-09. Lots porteurs : TLA-02, TAM-05.
+Contrat : §6.1 règles 3 et 7.
+Adversaire : ADV-PEER. Obtient : sa propre requête acceptée. Présente : une seconde requête sur la même connexion.
+
+```text
+∃ g,p,s,c,b,t,t2,m,req,req2,code,why,i,r,j,k,r2,l. ChallengeIssued(g,s,c,b,p)@i ∧ RequestReceived(s,t;req)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,req)@k ∧ RequestReceived(s,t2;req2)@r2 ∧ RequestRejected(s,confirmation,code,why)@l ∧ i < r ∧ r ≤ j ∧ j < k ∧ k < r2 ∧ r2 < l
+```
+
+- Portée : une connexion, deux requêtes ; la seconde est une copie ou une autre requête signée sur la même connexion pendant l'attente de confirmation.
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. RequestReceived(s1,t2;r2) ; 8. RequestRejected(s1,confirmation,none,unexpected_frame) ; 9. QuicConnectionClosed(s1,gateway,rejected)
+- Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
 ### FRA-02
@@ -351,7 +396,7 @@ Adversaire : ADV-PEER, ADV-GW-ALT. Obtient : un challenge tiré par une autre co
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Atteignabilité : FRA-02-E01.
 - Réfutation : Une acceptation sur (g,s) d'un challenge jamais émis par g sur s, ou émis pour un autre pair.
-- Mutation : Accepter tout challenge connu d'une table partagée entre gateways ou connexions. Attendu : FRA-02-P03 et FRA-02-P08 contredites.
+- Mutation : Accepter tout challenge connu d'une table partagée entre gateways ou connexions. Attendu : FRA-02-P03 contredite (aucune émission de ce challenge par g sur la connexion de l'acceptation) ; FRA-02-P08 reste établie si le c du fait accepté est le challenge consommé, égal à chal(req) : une seule des deux tombe.
 - Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`). La valeur attendue est celle que cette tâche a tirée.
 
 #### FRA-02-P04 : La gateway qui accepte est celle que la requête acceptée désigne.
@@ -408,21 +453,21 @@ Adversaire : ADV-PEER. Obtient : sa propre requête. Présente : deux requêtes 
 - Mutation : Déplacer la consommation après l'acceptation (contrôle de présence au rang 1, retrait à la réservation). Attendu : FRA-02-P06 contredite ; FRA-02-P02 aussi avec deux requêtes concurrentes.
 - Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`). consume_challenge précède validate et prepare.
 
-#### FRA-02-P07 : Une requête signée donnée est acceptée au plus une fois, tous domaines confondus.
+#### FRA-02-P07 : Un terme de requête signé donné est accepté au plus une fois, tous domaines confondus.
 
 Natures : Accord injectif. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-FRA-02, TAM-05.
 Contrat : §6, §6.2, §8.2.
 Adversaire : ADV-PEER, ADV-FAULT. Obtient : sa propre requête signée req (il connaît les octets qu'il signe). Présente : req sur une autre connexion, cache évincé ou vidé à un instant libre (ADV-FAULT).
 
 ```text
-∀ s0,t,c0,tgt,ts,m,req,g,g',p,p',s,s',c,c',i,j,k. RequestSent(s0,t;c0,tgt,ts,m,req)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ RequestAccepted(g',p',s',c',t,m;tgt,ts,req)@j ⇒ i = j ∧ s = s' ∧ g = g'
+∀ g,g',p,p',s,s',c,c',t,t',m,m',tgt,ts,req,i,j. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ RequestAccepted(g',p',s',c',t',m';tgt,ts,req)@j ⇒ i = j
 ```
 
-- Portée : deux gateways, deux connexions chacune, un redémarrage, rejeu à tout instant ; cache anti-rejeu absent du modèle ou vidé à un instant libre ; req est le terme signé complet.
+- Portée : deux gateways, deux connexions chacune, un redémarrage, rejeu à tout instant ; cache anti-rejeu absent du modèle ou vidé à un instant libre ; req est le terme signé complet ; aucun événement d'Orion requis : le cas d'un client honnête dont la requête est relayée est FRA-02-P08 et FRA-04-P04.
 - Trace nominale : Une requête émise, acceptée une fois ; son rejeu atteint la gateway et échoue (FRA-02-E02).
 - Hypothèses : HYP-02 (clé ML-DSA du client non divulguée (profil ADV-C-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)) ; HC-10 (l'état du DRBG n'est pas dupliqué par une restauration d'instantané).
 - Atteignabilité : FRA-02-E01, FRA-02-E02.
-- Réfutation : La même requête signée acceptée sur deux connexions (l'une après éviction du cache ou redémarrage).
+- Réfutation : La même requête signée est acceptée deux fois : sur une autre connexion, une autre gateway ou après un redémarrage, y compris par un pair malveillant qui rejoue sa propre requête (aucun événement d'Orion n'est requis).
 - Mutation : La gateway ne compare plus le challenge présenté à celui de la connexion (défense réduite au cache et à l'horodatage, comme en v4). Attendu : FRA-02-P07 et FRA-02-P08 contredites dans la fenêtre de ±30 s ; FRA-02-P02 reste établie (le c des faits gateway est le challenge de la connexion, distinct d'une connexion à l'autre).
 - Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`, `crates/heliosd/src/key_negotiation/protocol.rs:202`). La comparaison du challenge précède toute consultation du cache replay_set.
 
@@ -433,26 +478,26 @@ Contrat : Exemple de décomposition FRA-02.
 Adversaire : ADV-C-TLS, ADV-FAULT, ADV-G-TLS, ADV-GW-ALT, ADV-PEER. Obtient : rien (adversaire inactif). Présente : rien.
 
 ```text
-∃ g,p,s,c,b,t,tgt,ts,req,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ RequestSent(s,t;c,tgt,ts,m,req)@j ∧ ChallengeConsumed(s,c,t)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@l ∧ tgt = ident(g) ∧ i < j ∧ j < k ∧ k ≤ l
+∃ g,p,s,c,b,t,tgt,ts,req,i,j,k,l. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@i ∧ RequestSent(s,t;c,tgt,ts,m,req)@j ∧ ChallengeConsumed(s,c,t)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@l ∧ tgt = ident(g) ∧ i < j ∧ j < k ∧ k ≤ l
 ```
 
 - Portée : une connexion, une transaction, aucune action adverse.
-- Trace nominale : 1. ChallengeIssued ; 2. RequestSent ; 3. ChallengeConsumed ; 4. RequestAccepted.
+- Trace nominale : 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. QuicConnectionClosed(s1,orion,clean)
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### FRA-02-E02 : Une requête déjà acceptée est réinjectée sur une autre connexion et refusée.
+#### FRA-02-E02 : Une requête déjà acceptée est réinjectée sur une autre connexion et refusée au rang 1.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
 Contrat : MEN-09.
 Adversaire : ADV-FAULT, ADV-PEER. Obtient : la requête acceptée sur s, qu'il a signée lui-même. Présente : cette requête sur une autre connexion s' de sa propre clé TLS.
 
 ```text
-∃ g,p,s,s',s0,c,t,tgt,ts,req,st,code,why,i,j,k,r,l. RequestSent(s,t;c,tgt,ts,m,req)@i ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@j ∧ AdversaryMessageInjected(quic,request,s)@k ∧ RequestReceived(s',t)@r ∧ RequestRejected(s',st,code,why)@l ∧ s ≠ s' ∧ i < j ∧ j < k ∧ k < r ∧ r < l
+∃ g,p,s,s',c,c',b,t,tgt,ts,req,code,why,i,j,k,r,l,x. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@j ∧ ChallengeIssued(g,s',c',b,p)@x ∧ AdversaryMessageInjected(quic,request,s)@k ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ s ≠ s' ∧ c ≠ c' ∧ j < x ∧ x < k ∧ k < r ∧ r < l
 ```
 
 - Portée : deux connexions de la même gateway ; l'origine du message injecté est la connexion s, sa destination est celle de RequestReceived.
-- Trace nominale : 1. RequestSent sur s ; 2. RequestAccepted ; 3. AdversaryMessageInjected de la même requête (origine s) ; 4. RequestReceived sur s' ; 5. RequestRejected sur s'.
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. ChallengeIssued(g1,s2,c2,b1,p1) ; 8. AdversaryMessageInjected(quic,request,s1) ; 9. RequestReceived(s2,t1;r1) ; 10. RequestRejected(s2,challenge,none,other_challenge) ; 11. QuicConnectionClosed(s2,gateway,rejected) ; 12. QuicConnectionClosed(s1,gateway,clean)
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -467,7 +512,7 @@ Adversaire : ADV-FAULT, ADV-PEER. Obtient : rien. Présente : rien : le redémar
 ```
 
 - Portée : une gateway, un redémarrage, une transaction avant et une après.
-- Trace nominale : 1. ChallengeIssued ; 2. RequestAccepted ; 3. ProcessStarted ; 4. ChallengeIssued ; 5. RequestAccepted.
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ProcessStarted(g1,b2) ; 9. ChallengeIssued(g1,s2,c2,b2,p1) ; 10. RequestReceived(s2,t2;r2) ; 11. ChallengeConsumed(s2,c2,t2) ; 12. ClockRead(gateway,wall,1102,freshness(s2)) ; 13. RequestChecksPassed(s2,t2,ranks_1_11) ; 14. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 15. QuicConnectionClosed(s2,gateway,clean)
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -489,17 +534,17 @@ Adversaire : ADV-PEER. Obtient : sa propre requête, signée sur le challenge d'
 - Mutation : La gateway ne compare plus le challenge présenté à celui de la connexion. Attendu : FRA-02-P08 contredite par une requête jamais acceptée auparavant, présentée sur une autre connexion ; FRA-02-P02 reste établie.
 - Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:703`, `crates/aether-key-negotiation/src/server.rs:716`). consume_challenge compare la valeur présentée à celle que cette tâche a tirée.
 
-#### FRA-02-P09 : Aucun contrôle de la requête ne précède la consommation du challenge.
+#### FRA-02-P09 : Aucun contrôle de la première requête reçue sur une connexion ne précède la consommation du challenge.
 
 Natures : État. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-FRA-02, TLA-02.
 Contrat : §6.1 règles 5 et 7, §13 étape 4 rang 1.
 Adversaire : ADV-PEER. Obtient : rien. Présente : une requête invalide à chaque rang de 2 à 11, sur sa propre connexion.
 
 ```text
-∀ s,t,r,i,k,st,code,why. RequestReceived(s,t)@r ∧ r < i ∧ (RequestChecksPassed(s,t,k)@i ∨ (RequestRejected(s,st,code,why)@i ∧ st ≠ challenge)) ⇒ ∃ c,j. ChallengeConsumed(s,c,t)@j ∧ r ≤ j ∧ j < i
+∀ s,t,r,i,ck,st,code,why,req. RequestReceived(s,t;req)@r ∧ (∄ t',r',req'. RequestReceived(s,t';req')@r' ∧ r' < r) ∧ r < i ∧ (RequestChecksPassed(s,t,ck)@i ∨ (RequestRejected(s,st,code,why)@i ∧ st ≠ challenge)) ⇒ ∃ c,j. ChallengeConsumed(s,c,t)@j ∧ r ≤ j ∧ j < i
 ```
 
-- Portée : une connexion, une requête reçue, refus à chaque rang de 2 à 11 ; st vaut challenge pour le refus du rang 1 lui-même (challenge absent, expiré ou inconnu), seul refus exempté.
+- Portée : une connexion ; la première requête reçue sur cette connexion (les suivantes relèvent de FRA-01-P06) ; refus à chaque rang de 2 à 12 et hors étape 4 ; seul le refus du rang 1 (étage challenge) est exempté.
 - Trace nominale : RequestReceived, ChallengeConsumed, RequestChecksPassed ; sur une autre connexion, RequestReceived, ChallengeConsumed, RequestRejected (signature).
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Atteignabilité : FRA-02-E05.
@@ -507,18 +552,18 @@ Adversaire : ADV-PEER. Obtient : rien. Présente : une requête invalide à chaq
 - Mutation : Consommer le challenge au rang 12 (réservation) au lieu du rang 1 : contrôle de présence au rang 1, retrait à la réservation. Attendu : FRA-02-P09 contredite ; FRA-02-P01, P02 et P06 restent établies (la consommation reste atomique et précède l'acceptation) : c'est la lecture de D-10 que seule P09 porte.
 - Rust : examinée à `f9555c87` (`crates/aether-key-negotiation/src/server.rs:480`, `crates/aether-key-negotiation/src/server.rs:509`). consume_challenge est appelé à la lecture de la requête, avant validate().
 
-#### FRA-02-E04 : Une requête désignant g1 est présentée à g2 (relais, pair malveillant, rotation) et refusée.
+#### FRA-02-E04 : Relais : Orion vise g1, l'adversaire lui livre le challenge de g2 ; g2 refuse la requête qui désigne g1 (étage target).
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-08. Lots porteurs : TAM-FRA-02, TAM-05, TLA-02.
 Contrat : §7.1, §17.1.
 Adversaire : ADV-C-TLS, ADV-G-TLS, ADV-PEER. Obtient : par relais : la requête signée par Orion sur un challenge de g2 ; par pair malveillant : la sienne. Présente : cette requête, qui désigne g1, sur la connexion de g2.
 
 ```text
-∃ g1,g2,s0,s2,c2,t,tgt,ts,req,st,code,why,i,j,r,l. RequestSent(s0,t;c2,tgt,ts,m,req)@i ∧ tgt = ident(g1) ∧ AdversaryMessageInjected(quic,request,s0)@j ∧ RequestReceived(s2,t)@r ∧ RequestRejected(s2,st,code,why)@l ∧ g1 ≠ g2 ∧ i < j ∧ j < r ∧ r < l
+∃ g1,g2,p,s0,s2,c2,b,t,tgt,ts,req,code,why,a,i,j,r,k,l. honnete(p) ∧ ChallengeIssued(g2,s2,c2,b,p)@a ∧ RequestSent(s0,t;c2,tgt,ts,m,req)@i ∧ tgt = ident(g1) ∧ g1 ≠ g2 ∧ s0 ≠ s2 ∧ AdversaryMessageInjected(quic,request,s0)@j ∧ RequestReceived(s2,t;req)@r ∧ ChallengeConsumed(s2,c2,t)@k ∧ RequestRejected(s2,target,code,why)@l ∧ a < i ∧ i < j ∧ j < r ∧ r ≤ k ∧ k < l
 ```
 
-- Portée : deux gateways sous la même CA, une connexion chacune ; adversaire relais.
-- Trace nominale : 1. RequestSent par Orion (challenge de g2 présenté par le relais, requête désignant g1) ; 2. AdversaryMessageInjected ; 3. RequestReceived par g2 ; 4. RequestRejected par g2.
+- Portée : deux gateways sous la même CA, Orion honnête, l'adversaire termine la connexion d'Orion avec la clé TLS de g1 et ouvre une connexion vers g2 avec la clé TLS du client.
+- Trace nominale : 1. ChallengeIssued(g2,s2,c2,b1,p1) ; 2. RequestSent(o1,t1;c2,G1,1000,ml_kem,r1) ; 3. AdversaryMessageInjected(quic,request,o1) ; 4. RequestReceived(s2,t1;r1) ; 5. ChallengeConsumed(s2,c2,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s2)) ; 7. RequestRejected(s2,target,none,wrong_gateway) ; 8. QuicConnectionClosed(s2,gateway,rejected)
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -529,11 +574,11 @@ Contrat : §6.1 règle 7, §13 étape 4.
 Adversaire : ADV-PEER. Obtient : rien. Présente : une requête à signature invalide sur une seconde connexion.
 
 ```text
-∃ s,s',c,c',t,t',k,code,why,r,j,i,r',j',i'. RequestReceived(s,t)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestChecksPassed(s,t,k)@i ∧ RequestReceived(s',t')@r' ∧ ChallengeConsumed(s',c',t')@j' ∧ RequestRejected(s',signature,code,why)@i' ∧ r ≤ j ∧ j < i ∧ r' ≤ j' ∧ j' < i'
+∃ s,s',c,c',t,t',ck,code,why,r,j,i,r',j',i'. RequestReceived(s,t;_)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestChecksPassed(s,t,ck)@i ∧ RequestReceived(s',t';_)@r' ∧ ChallengeConsumed(s',c',t')@j' ∧ RequestRejected(s',signature,code,why)@i' ∧ r ≤ j ∧ j < i ∧ r' ≤ j' ∧ j' < i'
 ```
 
 - Portée : deux connexions.
-- Trace nominale : Sur s : RequestReceived, ChallengeConsumed, RequestChecksPassed ; sur s' : RequestReceived, ChallengeConsumed, RequestRejected (signature invalide).
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1002,freshness(s2)) ; 12. RequestRejected(s2,signature,none,bad_signature) ; 13. QuicConnectionClosed(s2,gateway,rejected)
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -543,7 +588,7 @@ Adversaire : ADV-PEER. Obtient : rien. Présente : une requête à signature inv
 
 Natures : Accord injectif. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-08. Lots porteurs : TAM-05, TAM-09.
 Contrat : §7.2, §8.3, §13 étape 7.
-Adversaire : ADV-G-TLS. Obtient : la réponse d'une transaction antérieure, vue en terminant la connexion d'Orion avec la clé TLS de la gateway. Présente : cette réponse sur la connexion de la transaction courante d'Orion.
+Adversaire : ADV-G-TLS, ADV-C-TLS. Obtient : par relais : la réponse d'une transaction antérieure d'Orion (clé TLS de la gateway pour terminer la connexion d'Orion, clé TLS du client pour joindre la gateway) ; ou, pour un pair malveillant, un objet de sa propre transaction. Présente : cette réponse sur la connexion de la transaction courante d'Orion.
 
 ```text
 ∀ t,c,g,s0,s0',to,to',i,i'. ResponseVerifiedByOrion(t,accepted,to;s0,c,g)@i ⇒ (∃ md,cto,life,j. ResponseSigned(t,md,cto,life;g,c)@j ∧ j < i) ∧ (ResponseVerifiedByOrion(t,accepted,to';s0',c,g)@i' ⇒ i = i')
@@ -557,14 +602,14 @@ Adversaire : ADV-G-TLS. Obtient : la réponse d'une transaction antérieure, vue
 - Mutation : Retirer transaction_id et server_challenge des octets signés de la réponse et de la comparaison. Attendu : FRA-03-P01 contredite (et FRA-03-P06).
 - Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/authentication.rs:65`). Les octets signés couvrent transaction_id et challenge.
 
-#### FRA-03-P02 : Une confirmation acceptée a été émise par Orion pour cette transaction, et n'est acceptée qu'une fois.
+#### FRA-03-P02 : Une confirmation acceptée pour un pair honnête a été émise par Orion pour cette transaction, et n'est acceptée qu'une fois (pour tout pair).
 
 Natures : Accord injectif, Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-07. Lots porteurs : TAM-05, TAM-09.
 Contrat : §7.3, §8.4.
 Adversaire : ADV-PEER. Obtient : sa propre confirmation d'une transaction antérieure. Présente : cette confirmation dans une autre transaction, sur sa propre connexion.
 
 ```text
-∀ p,p',t,c,gen,gen',i,i'. ConfirmationAccepted(p,t,c,gen)@i ⇒ (∃ j. ConfirmationSent(t,c)@j ∧ j < i) ∧ (ConfirmationAccepted(p',t,c,gen')@i' ⇒ i = i')
+∀ p,p',t,c,gen,gen',i,i'. ConfirmationAccepted(p,t,c,gen)@i ⇒ (honnete(p) ⇒ ∃ j. ConfirmationSent(t,c)@j ∧ j < i) ∧ (ConfirmationAccepted(p',t,c,gen')@i' ⇒ i = i')
 ```
 
 - Portée : deux transactions concurrentes, un renouvellement avec rotation de l'identité cliente.
@@ -597,7 +642,7 @@ Adversaire : ADV-C-TLS-MLDSA. Obtient : une confirmation qu'il signe avec la cl�
 
 Natures : Accord injectif, Authentification. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09, MEN-25. Lots porteurs : TAM-05, TAM-09.
 Contrat : §7.4, §8.4.
-Adversaire : ADV-G-TLS. Obtient : le commit d'une transaction antérieure, vu en terminant la connexion d'Orion. Présente : ce commit sur la connexion de la transaction courante d'Orion.
+Adversaire : ADV-G-TLS, ADV-C-TLS. Obtient : par relais : le commit d'une transaction antérieure d'Orion ; ou, pour un pair malveillant, un objet de sa propre transaction. Présente : ce commit sur la connexion de la transaction courante d'Orion.
 
 ```text
 ∀ t,c,g,s0,s0',i,i'. CommitVerifiedByOrion(t,accepted;s0,c,g)@i ⇒ (∃ p,gen,m,j. CommitSigned(p,t,c,gen,m;g)@j ∧ j < i) ∧ (CommitVerifiedByOrion(t,accepted;s0',c,g)@i' ⇒ i = i')
@@ -651,29 +696,29 @@ Adversaire : ADV-G-TLS, ADV-G-MLDSA. Obtient : une réponse qu'il signe avec la 
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TAM-05, TAM-09.
 Contrat : §13.
-Adversaire : ADV-C-TLS-MLDSA, ADV-G-MLDSA, ADV-G-TLS, ADV-PEER. Obtient : rien (adversaire inactif). Présente : rien.
+Adversaire : ADV-C-TLS, ADV-C-TLS-MLDSA, ADV-G-MLDSA, ADV-G-TLS, ADV-PEER. Obtient : rien (adversaire inactif). Présente : rien.
 
 ```text
-∃ g,p,s,c,t,gb,gen,prev,md,cto,life,to,tgt,ts,req,i1,i2,i3,i4,i5,i6,i7,i8,i9,i10,i11. RequestSent(s,t;c,tgt,ts,m,req)@i1 ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i2 ∧ SlotReserved(p,t,gb,gen,prev,m)@i3 ∧ ResponseSigned(t,md,cto,life;g,c)@i4 ∧ ResponseVerifiedByOrion(t,accepted,to;s,c,g)@i5 ∧ ConfirmationSent(t,c)@i6 ∧ ConfirmationReceived(s,t)@i7 ∧ ConfirmationAccepted(p,t,c,gen)@i8 ∧ CommitSigned(p,t,c,gen,m;g)@i9 ∧ CommitReceivedByOrion(s,t)@i10 ∧ CommitVerifiedByOrion(t,accepted;s,c,g)@i11 ∧ i1 < i2 ∧ i2 ≤ i3 ∧ i3 < i4 ∧ i4 < i5 ∧ i5 < i6 ∧ i6 < i7 ∧ i7 < i8 ∧ i8 < i9 ∧ i9 < i10 ∧ i10 < i11
+∃ g,p,s,c,t,gb,gen,prev,md,cto,life,to,tgt,ts,req,i1,i2,i3,i4,i5,i6,i7,i8,i9,i10,i11. honnete(p) ∧ RequestSent(s,t;c,tgt,ts,m,req)@i1 ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i2 ∧ SlotReserved(p,t,gb,gen,prev,m)@i3 ∧ ResponseSigned(t,md,cto,life;g,c)@i4 ∧ ResponseVerifiedByOrion(t,accepted,to;s,c,g)@i5 ∧ ConfirmationSent(t,c)@i6 ∧ ConfirmationReceived(s,t)@i7 ∧ ConfirmationAccepted(p,t,c,gen)@i8 ∧ CommitSigned(p,t,c,gen,m;g)@i9 ∧ CommitReceivedByOrion(s,t)@i10 ∧ CommitVerifiedByOrion(t,accepted;s,c,g)@i11 ∧ i1 < i2 ∧ i2 ≤ i3 ∧ i3 < i4 ∧ i4 < i5 ∧ i5 < i6 ∧ i6 < i7 ∧ i7 < i8 ∧ i8 < i9 ∧ i9 < i10 ∧ i10 < i11
 ```
 
 - Portée : une transaction honnête.
-- Trace nominale : RequestSent, RequestAccepted, SlotReserved, ResponseSigned, ResponseVerifiedByOrion, ConfirmationSent, ConfirmationReceived, ConfirmationAccepted, CommitSigned, CommitReceivedByOrion, CommitVerifiedByOrion.
+- Trace nominale : 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean)
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### FRA-03-E02 : Renouvellement avec rotation ; les messages de la première transaction sont réinjectés pendant la seconde.
+#### FRA-03-E02 : Renouvellement avec rotation : la confirmation de la transaction précédente, injectée sur une troisième connexion, est refusée et la transaction courante aboutit.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-07, MEN-09. Lots porteurs : TAM-05, TAM-09.
 Contrat : §12.3.
-Adversaire : ADV-C-TLS-MLDSA, ADV-G-TLS, ADV-PEER. Obtient : la confirmation de t1, qu'il a signée lui-même. Présente : cette confirmation dans la transaction t2, sur sa propre connexion.
+Adversaire : ADV-C-TLS, ADV-C-TLS-MLDSA, ADV-G-TLS, ADV-PEER. Obtient : la confirmation de t1, qu'il a observée par relais ou signée lui-même. Présente : cette confirmation sur une troisième connexion.
 
 ```text
-∃ p,t1,t2,c1,c2,gen1,gen2,g,s1,s2,gc,at,tgt,ts,m,req,a,b,d,e,f,h. ConfirmationAccepted(p,t1,c1,gen1)@a ∧ CommitVerifiedByOrion(t1,accepted;s1,c1,g)@b ∧ ClientGenerationCommitted(p,gc,at)@d ∧ RequestSent(s2,t2;c2,tgt,ts,m,req)@e ∧ AdversaryMessageInjected(quic,confirmation,s1)@f ∧ ConfirmationAccepted(p,t2,c2,gen2)@h ∧ c1 ≠ c2 ∧ a < b ∧ b < d ∧ d < e ∧ e < f ∧ f < h
+∃ p,t1,t2,c1,c2,gen1,gen2,g,s1,s2,s3,gc,at,tgt,ts,m,req,code,why,a,b,d,e,f,x,h. honnete(p) ∧ ConfirmationAccepted(p,t1,c1,gen1)@a ∧ CommitVerifiedByOrion(t1,accepted;s1,c1,g)@b ∧ ClientGenerationCommitted(p,gc,at)@d ∧ RequestSent(s2,t2;c2,tgt,ts,m,req)@e ∧ AdversaryMessageInjected(quic,confirmation,s1)@f ∧ RequestRejected(s3,protocol,code,why)@x ∧ ConfirmationAccepted(p,t2,c2,gen2)@h ∧ c1 ≠ c2 ∧ s2 ≠ s3 ∧ a < b ∧ b < d ∧ d < e ∧ e < f ∧ f < x ∧ x < h
 ```
 
 - Portée : deux transactions successives du même pair, la seconde sous une génération cliente suivante.
-- Trace nominale : ConfirmationAccepted (t1), CommitVerifiedByOrion (t1), ClientGenerationCommitted, RequestSent (t2), AdversaryMessageInjected (confirmation de t1, origine s1), ConfirmationAccepted (t2) ; la confirmation de t1 est refusée dans la transaction t2.
+- Trace nominale : 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean) ; 19. ClientGenerationCommitted(p1,1,40) ; 20. ChallengeRequested(s2) ; 21. ChallengeIssued(g1,s2,c2,b1,p1) ; 22. RequestSent(s2,t2;c2,G1,1100,ml_kem,r2) ; 23. RequestReceived(s2,t2;r2) ; 24. ChallengeConsumed(s2,c2,t2) ; 25. ClockRead(gateway,wall,1102,freshness(s2)) ; 26. RequestChecksPassed(s2,t2,ranks_1_11) ; 27. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 28. SlotReserved(p1,t2,1,2,active,ml_kem) ; 29. ResponseSigned(t2,ml_kem,30,86400;g1,c2) ; 30. ResponseVerifiedByOrion(t2,accepted,30;s2,c2,g1) ; 31. AdversaryMessageInjected(quic,confirmation,s1) ; 32. RequestRejected(s3,protocol,none,confirmation_before_request) ; 33. ConfirmationSent(t2,c2) ; 34. ConfirmationReceived(s2,t2) ; 35. ConfirmationAccepted(p1,t2,c2,2) ; 36. CommitSigned(p1,t2,c2,2,ml_kem;g1) ; 37. CommitReceivedByOrion(s2,t2) ; 38. CommitVerifiedByOrion(t2,accepted;s2,c2,g1) ; 39. QuicConnectionClosed(s2,orion,clean)
 - Hypothèses : HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -686,10 +731,10 @@ Contrat : §4.5, §7.1, §17.2.
 Adversaire : ADV-PEER, ADV-FAULT. Obtient : un horodatage choisi par lui dans sa propre requête ; sauts d'horloge ordinaires (CAP-TIME-04). Présente : la requête sur sa propre connexion.
 
 ```text
-∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ now,k. ClockRead(gateway,wall,now,freshness_of_t)@k ∧ k < i ∧ |now - ts| ≤ 30
+∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ now,k. ClockRead(gateway,wall,now,freshness(s))@k ∧ k < i ∧ |now - ts| ≤ 30
 ```
 
-- Portée : horloge murale de la gateway lue au contrôle de fraîcheur ; sauts d'horloge admis entre les lectures.
+- Portée : horloge murale de la gateway lue au contrôle de fraîcheur de la connexion s (point freshness(s)) ; sauts d'horloge admis entre les lectures ; toute acceptation lit l'horloge avant d'être acceptée.
 - Trace nominale : ClockRead au contrôle, écart ≤ 30, RequestAccepted.
 - Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
 - Atteignabilité : FRA-04-E01.
@@ -697,14 +742,14 @@ Adversaire : ADV-PEER, ADV-FAULT. Obtient : un horodatage choisi par lui dans sa
 - Mutation : Contrôle unilatéral (now - ts ≤ 30) qui admet un horodatage futur. Attendu : FRA-04-P01 contredite.
 - Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:539`). assert_fresh, abs_diff symétrique.
 
-#### FRA-04-P02 : Le contrôle de fraîcheur est total et exact sur tout u64, et un succès des contrôles l'implique.
+#### FRA-04-P02 : Le contrôle de fraîcheur est total et exact sur tout u64, et un succès des contrôles l'implique à l'instant de la lecture de l'horloge.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-19. Lots porteurs : RUST-02.
 Contrat : §7.1, §13 étape 4 rang 3, §17.2.
 Adversaire : ADV-PEER. Obtient : un horodatage quelconque dans sa propre requête. Présente : la requête sur sa propre connexion.
 
 ```text
-(∀ ts,now ∈ u64. fresh(ts,now) se calcule sans débordement et fresh(ts,now) ⇔ ts ≠ 0 ∧ max(ts,now) - min(ts,now) ≤ 30) ∧ (∀ s,t,r,i,k. RequestReceived(s,t)@r ∧ RequestChecksPassed(s,t,k)@i ⇒ fresh(ts(t), wall(r)))
+(∀ ts,now ∈ u64. fresh(ts,now) se calcule sans débordement et fresh(ts,now) ⇔ ts ≠ 0 ∧ max(ts,now) - min(ts,now) ≤ 30) ∧ (∀ s,t,r,i,k,ck,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ RequestChecksPassed(s,t,ck)@i ∧ r < k ∧ k < i ⇒ fresh(ts_of(req), now))
 ```
 
 - Portée : tout couple (ts, now) de u64, dont 0, 1, u64::MAX, now ± 30 et now ± 31 ; le contrôle d'horodatage seul.
@@ -714,84 +759,84 @@ Adversaire : ADV-PEER. Obtient : un horodatage quelconque dans sa propre requêt
 - Mutation : Soustraction signée ou non vérifiée (now - ts) au lieu d'abs_diff. Attendu : FRA-04-P02 contredite par ts = u64::MAX.
 - Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:539`, `crates/aether/src/key_negotiation/messages.rs:478`). abs_diff ; ts = 0 refusé par validate.
 
-#### FRA-04-P03 : Une requête hors fenêtre est refusée sur l'horodatage, avant toute vérification de signature, de certificat ou de MAC.
+#### FRA-04-P03 : Une requête hors fenêtre à l'instant de la lecture de l'horloge est refusée à l'étage freshness, avant toute cryptographie.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23, MEN-10. Lots porteurs : RUST-02.
 Contrat : §13 étape 4 rang 3, §17.2.
 Adversaire : ADV-PEER. Obtient : une requête hors fenêtre à signature invalide. Présente : la requête sur sa propre connexion.
 
 ```text
-∀ s,t,c,tgt,ts,m,req,i,r. RequestSent(s,t;c,tgt,ts,m,req)@i ∧ RequestReceived(s,t)@r ∧ |wall(r) - ts| > 30 ⇒ ∃ code,why,j. RequestRejected(s,freshness,code,why)@j ∧ r < j
+∀ s,t,r,k,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ r < k ∧ ¬fresh(ts_of(req), now) ⇒ ∃ code,why,j. RequestRejected(s,freshness,code,why)@j ∧ k < j
 ```
 
-- Portée : requête hors fenêtre et de signature, certificat ou engagement invalides ; challenge et formes valides ; cible et plancher corrects ; pas de saut d'horloge entre réception et contrôle ; wall(r) est l'heure murale de la gateway à la réception.
+- Portée : requête dont l'horodatage est hors fenêtre ou nul ; la lecture de l'horloge du point freshness(s) existe seulement si les rangs 1 et 2 ont réussi ; signature, certificat ou engagement invalides admis.
 - Trace nominale : Requête hors fenêtre à signature fausse : RequestRejected au stade horodatage.
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Atteignabilité : FRA-04-E03.
-- Réfutation : Le motif journalisé est la signature ou le certificat : la cryptographie a précédé la fenêtre.
+- Réfutation : Une requête hors fenêtre à l'instant de la lecture passe l'étage freshness, ou le refus ne vient qu'après un contrôle cryptographique.
 - Mutation : Permuter le contrôle d'horodatage et la vérification de signature. Attendu : FRA-04-P03 contredite.
 - Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/messages.rs:273`). verify_against appelle assert_fresh avant le certificat et la signature.
 
-#### FRA-04-P04 : Une requête n'est acceptée que si elle a été signée après l'émission du challenge qu'elle consomme, quel que soit son horodatage.
+#### FRA-04-P04 : Une requête acceptée d'un pair honnête a été signée par Orion sur le challenge émis par cette connexion, après son émission.
 
 Natures : Temps. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TIM-01, TAM-05.
 Contrat : §6, §17.2.
-Adversaire : ADV-PEER, ADV-G-TLS, ADV-C-TLS. Obtient : ADV-PEER : sa propre requête ; retenue : la requête qu'Orion signe sur un challenge qu'il relaie (clé TLS de la gateway), jamais livrée à la connexion d'origine. Présente : la requête retenue sur une connexion ultérieure, encore dans la fenêtre.
+Adversaire : ADV-G-TLS, ADV-C-TLS. Obtient : par relais (clé TLS de la gateway pour terminer la connexion d'Orion, clé TLS du client pour joindre la gateway) : la requête qu'Orion signe sur un challenge relayé, retenue et jamais livrée à sa connexion d'origine. Présente : la requête retenue sur une connexion ultérieure, encore dans la fenêtre de ±30 s.
 
 ```text
-∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ b,s0,j,k. ChallengeIssued(g,s,chal(req),b,p)@j ∧ RequestSent(s0,t;chal(req),tgt,ts,m,req)@k ∧ j < k ∧ k < i
+∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ honnete(p) ⇒ ∃ b,s0,j,k. ChallengeIssued(g,s,chal(req),b,p)@j ∧ RequestSent(s0,t;chal(req),tgt,ts,m,req)@k ∧ j < k ∧ k < i
 ```
 
-- Portée : au moins deux requêtes signées dans la même fenêtre de ±30 s ; le contrôle d'horodatage peut réussir pour toutes ; cache absent ; une requête peut être retenue sans jamais être livrée ; s0 est la connexion sur laquelle Orion a signé (relais admis).
+- Portée : pair p honnête ; au moins deux requêtes signées dans la même fenêtre de ±30 s ; le contrôle d'horodatage peut réussir pour toutes ; cache absent ; une requête peut être retenue sans jamais être livrée ; s0 est la connexion d'Orion (relais admis).
 - Trace nominale : ChallengeIssued, RequestSent, RequestAccepted.
 - Hypothèses : HYP-02 (clé ML-DSA du client non divulguée (profil ADV-C-MLDSA exclu)) ; HYP-04 (deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve) ; HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Atteignabilité : FRA-04-E02.
-- Réfutation : Une requête signée sur un challenge déjà consommé ou émis ailleurs, ou avant l'émission du challenge de s, est acceptée alors que son horodatage est dans la fenêtre.
+- Réfutation : Une requête signée par Orion sur un challenge déjà consommé, émis ailleurs, ou avant l'émission du challenge de s, est acceptée alors que son horodatage est dans la fenêtre.
 - Mutation : Retirer le challenge des octets signés de la requête (ou de la comparaison). Attendu : FRA-04-P04 contredite alors que FRA-04-P01 reste établie.
 - Rust : examinée à `f9555c87` (`crates/aether/src/key_negotiation/authentication.rs:36`, `crates/aether-key-negotiation/src/server.rs:480`). Le challenge entre dans les octets signés de la requête et est comparé à celui de la connexion.
 
-#### FRA-04-E01 : Une requête dans la fenêtre est acceptée, une requête à 31 s est refusée.
+#### FRA-04-E01 : Une requête dans la fenêtre est acceptée, une requête hors fenêtre est refusée à l'étage freshness.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-19. Lots porteurs : TIM-01, TIM-09, RUST-02.
 Contrat : §20.1.
 Adversaire : ADV-FAULT, ADV-PEER. Obtient : rien. Présente : une requête à horodatage hors fenêtre sur une seconde connexion.
 
 ```text
-∃ g,p,s,s',c,t,t',tgt,ts,ts',req,now,now',code,why,a,b,d,e,o,r,r'. RequestReceived(s,t)@r ∧ ClockRead(gateway,wall,now,freshness_of_t)@a ∧ RequestChecksPassed(s,t,freshness)@b ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@d ∧ RequestReceived(s',t')@r' ∧ ClockRead(gateway,wall,now',freshness_of_t')@e ∧ RequestRejected(s',freshness,code,why)@o ∧ |now - ts| ≤ 30 ∧ |now' - ts'| > 30 ∧ r < a ∧ a < b ∧ b < d ∧ r' < e ∧ e < o
+∃ g,p,s,s',c,c',t,t',tgt,ts,req,req',now,now',ck,code,why,a,b,d,e,o,r,r'. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@a ∧ RequestChecksPassed(s,t,ck)@b ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@d ∧ RequestReceived(s',t';req')@r' ∧ ClockRead(gateway,wall,now',freshness(s'))@e ∧ RequestRejected(s',freshness,code,why)@o ∧ |now - ts| ≤ 30 ∧ |now' - ts_of(req')| > 30 ∧ r < a ∧ a < b ∧ b < d ∧ d < r' ∧ r' < e ∧ e < o
 ```
 
 - Portée : deux connexions.
-- Trace nominale : Sur s : RequestReceived, ClockRead, RequestChecksPassed, RequestAccepted ; sur s' : RequestReceived, ClockRead, RequestRejected (horodatage).
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1102,freshness(s2)) ; 12. RequestRejected(s2,freshness,none,out_of_window) ; 13. QuicConnectionClosed(s2,gateway,rejected)
 - Hypothèses : HYP-15 (horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### FRA-04-E02 : Deux requêtes dans la même fenêtre ; l'ancienne est présentée sur une nouvelle connexion.
+#### FRA-04-E02 : Relais : la requête retenue est présentée sur une seconde connexion et refusée ; une nouvelle requête honnête est acceptée sur une troisième.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-09. Lots porteurs : TIM-01, TAM-05.
 Contrat : Obligation FRA-04.
-Adversaire : ADV-C-TLS, ADV-G-TLS, ADV-PEER. Obtient : la requête retenue d'Orion (relais) ou la sienne. Présente : la requête retenue sur la connexion s', puis une nouvelle requête honnête.
+Adversaire : ADV-C-TLS, ADV-G-TLS. Obtient : par relais : la requête retenue d'Orion. Présente : la requête retenue sur la connexion s', puis la nouvelle requête honnête sur s''.
 
 ```text
-∃ g,p,s,s',s0,c,c',b,t,t',tgt,ts,ts',req,req',st,code,why,a,d,e,f,r,l,h,o. ChallengeIssued(g,s,c,b,p)@a ∧ RequestSent(s0,t;c,tgt,ts,m,req)@d ∧ ChallengeIssued(g,s',c',b,p)@e ∧ AdversaryMessageInjected(quic,request,s0)@f ∧ RequestReceived(s',t)@r ∧ RequestRejected(s',st,code,why)@l ∧ RequestSent(s',t';c',tgt,ts',m,req')@h ∧ RequestAccepted(g,p,s',c',t',m;tgt,ts',req')@o ∧ |ts' - ts| ≤ 30 ∧ s ≠ s' ∧ a < d ∧ d < e ∧ e < f ∧ f < r ∧ r < l ∧ l < h ∧ h < o
+∃ g,p,s,s',s'',s0,s0'',c,c',c'',b,t,t'',tgt,ts,ts'',req,req'',code,why,a,d,e,f,r,l,x,h,o. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@a ∧ RequestSent(s0,t;c,tgt,ts,m,req)@d ∧ ChallengeIssued(g,s',c',b,p)@e ∧ AdversaryMessageInjected(quic,request,s0)@f ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ ChallengeIssued(g,s'',c'',b,p)@x ∧ RequestSent(s0'',t'';c'',tgt,ts'',m,req'')@h ∧ RequestAccepted(g,p,s'',c'',t'',m;tgt,ts'',req'')@o ∧ |ts'' - ts| ≤ 30 ∧ s ≠ s' ∧ s' ≠ s'' ∧ a < d ∧ d < e ∧ e < f ∧ f < r ∧ r < l ∧ l < x ∧ x < h ∧ h < o
 ```
 
 - Portée : deux connexions, deux requêtes à moins de 30 s l'une de l'autre.
-- Trace nominale : 1. ChallengeIssued (s) ; 2. RequestSent (retenue) ; 3. ChallengeIssued (s') ; 4. AdversaryMessageInjected de la requête retenue (origine s0) ; 5. RequestReceived sur s' ; 6. RequestRejected sur s' ; 7. RequestSent (s', nouvelle requête) ; 8. RequestAccepted (s').
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. AdversaryMessageInjected(quic,request,o1) ; 5. RequestReceived(s2,t1;r1) ; 6. RequestRejected(s2,challenge,none,other_challenge) ; 7. QuicConnectionClosed(s2,gateway,rejected) ; 8. ChallengeIssued(g1,s3,c3,b1,p1) ; 9. RequestSent(o3,t3;c3,G1,1010,ml_kem,r3) ; 10. RequestReceived(s3,t3;r3) ; 11. ChallengeConsumed(s3,c3,t3) ; 12. ClockRead(gateway,wall,1012,freshness(s3)) ; 13. RequestChecksPassed(s3,t3,ranks_1_11) ; 14. RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3) ; 15. QuicConnectionClosed(s3,orion,clean) ; 16. QuicConnectionClosed(s1,network,idle)
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### FRA-04-E03 : Une requête hors fenêtre à signature invalide atteint la gateway.
+#### FRA-04-E03 : Une requête hors fenêtre atteint la gateway et est refusée à l'étage freshness.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-23. Lots porteurs : RUST-02.
 Contrat : §17.2.
 Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêtre. Présente : cette requête sur sa propre connexion.
 
 ```text
-∃ s,t,c,tgt,ts,req,i,r. RequestSent(s,t;c,tgt,ts,m,req)@i ∧ RequestReceived(s,t)@r ∧ |wall(r) - ts| > 30 ∧ i < r
+∃ s,t,req,now,code,why,r,k,j. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ RequestRejected(s,freshness,code,why)@j ∧ |now - ts_of(req)| > 30 ∧ r < k ∧ k < j
 ```
 
 - Portée : une connexion.
-- Trace nominale : RequestSent (signature invalide), RequestReceived.
+- Trace nominale : 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1102,freshness(s1)) ; 5. RequestRejected(s1,freshness,none,out_of_window) ; 6. QuicConnectionClosed(s1,gateway,rejected)
 - Hypothèses : HYP-07 (adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 <!-- END:proprietes -->
@@ -810,21 +855,42 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 | RPL-07 | request | connexion s (requête retenue, jamais livrée) | connexion s' ultérieure | dans la fenêtre de ±30 s | vide pour ce transaction_id | non | clé TLS de la gateway et clé TLS du client | ADV-G-TLS, ADV-C-TLS | la requête qu'Orion signe sur un challenge relayé, retenue et jamais livrée à sa connexion d'origine | sur une connexion ultérieure s', dans la fenêtre de ±30 s | FRA-02-P08, FRA-04-P04 | RequestRejected | MEN-09 |  |
 | RPL-08 | request | connexion d'Orion terminée par un relais, challenge de g2 présenté comme celui de g1 | gateway g2 | temps réel | intact | non | clé TLS de g1 et clé TLS du client | ADV-G-TLS, ADV-C-TLS | la requête signée par Orion sur un challenge de g2, désignant g1 | sur la connexion de g2 | FRA-02-P04 | RequestRejected | MEN-08 | Trace de relais de FRA-02-P04 : celle qui nuit à un client honnête ; le pair malveillant (RPL-05) et la rotation sont les autres traces qui contredisent P04 sous la mutation. |
 | RPL-09 | request | connexion d'Orion terminée par un relais | autre connexion de la gateway désignée | temps réel, requête jamais acceptée auparavant | intact | non | clé TLS de la gateway et clé TLS du client | ADV-G-TLS, ADV-C-TLS | la requête signée par Orion sur un challenge relayé de la gateway désignée | sur la connexion de cette gateway qui a émis le challenge | **non exclu** : Ce n'est pas un rejeu : la requête signée n'est acceptée qu'une fois, avec le challenge de la connexion d'arrivée. Le protocole ne lie pas la requête au canal TLS d'Orion. (PROP-IDE) | RequestAccepted | MEN-08 |  |
-| RPL-10 | request | connexion s | même connexion s | après expiration du challenge | intact | non | aucune | ADV-PEER | sa propre requête | la requête après 45 s sur s | FRA-01-P04, FRA-01-P05 | RequestRejected | MEN-09 |  |
+| RPL-10 | request | connexion s | même connexion s | après expiration du challenge | intact | non | aucune | ADV-PEER | sa propre requête | la requête après 45 s sur s ; refus au rang 1 (étage challenge, §5.3 : challenge expiré) | FRA-01-P04, FRA-01-P05 | RequestRejected | MEN-09 |  |
 | RPL-11 | request | connexion s après un refus | même connexion s | après RequestRejected | intact | non | aucune | ADV-PEER | sa propre requête | sur s après un refus | FRA-01-P06 | RequestRejected | MEN-09 |  |
 | RPL-12 | request | connexion s fermée | même connexion s (trame en vol) | après fermeture | intact | non | aucune | ADV-NET | aucun objet : il coupe la connexion (CAP-NET-01) | la trame en vol à la fermeture | FRA-01-P07 | QuicConnectionClosed | MEN-09 |  |
-| RPL-13 | response | transaction antérieure (t',c') | transaction courante d'Orion | attente de la réponse | sans objet | non | clé TLS de la gateway | ADV-G-TLS | la réponse d'une transaction antérieure, vue en terminant une ancienne connexion d'Orion | sur la connexion de la transaction courante | FRA-03-P01, FRA-03-P06 | ResponseVerifiedByOrion | MEN-09 | Issue refusée. |
+| RPL-13 | response | transaction antérieure (t',c') | transaction courante d'Orion | attente de la réponse | sans objet | non | clé TLS de la gateway et clé TLS du client | ADV-G-TLS, ADV-C-TLS | par relais : la réponse d'une transaction antérieure d'Orion (il termine la connexion d'Orion avec la clé TLS de la gateway et joint la gateway avec la clé TLS du client) ; ou, pour un pair malveillant, un objet de sa propre transaction | cette réponse sur la connexion de la transaction courante | FRA-03-P01, FRA-03-P06 | ResponseVerifiedByOrion | MEN-09 | Issue refusée. |
 | RPL-14 | confirmation | transaction antérieure du même pair (avant renouvellement ou rotation) | transaction preparing courante | attente de la confirmation | sans objet | non | aucune | ADV-PEER | sa propre confirmation antérieure | dans la transaction preparing courante, sur sa connexion | FRA-03-P02, FRA-03-P03 | RollbackTriggered | MEN-09, MEN-07 |  |
 | RPL-15 | confirmation | transaction concurrente d'un autre pair ou connexion | transaction preparing | attente de la confirmation | sans objet | non | clé ML-DSA du client | ADV-C-TLS-MLDSA | une confirmation qu'il forge | sur une autre connexion de ce client | FRA-03-P03 | RollbackTriggered | MEN-09 |  |
-| RPL-16 | commit | transaction précédente | transaction de renouvellement d'Orion | attente du commit | sans objet | non | clé TLS de la gateway | ADV-G-TLS | le commit d'une transaction antérieure, vu en terminant une ancienne connexion d'Orion | sur la connexion de la transaction de renouvellement | FRA-03-P04, FRA-03-P05 | CommitVerifiedByOrion | MEN-09, MEN-25 | Issue refusée. |
-| RPL-17 | réponse, confirmation ou commit | démarrage b | démarrage b' | après redémarrage | sans objet | oui | clé TLS de la gateway | ADV-G-TLS, ADV-FAULT | une réponse d'un démarrage antérieur de la gateway | sur la connexion d'Orion après redémarrage | FRA-03-P01, FRA-03-P04 | ResponseVerifiedByOrion | MEN-09 | Réponse reçue par Orion : issue refusée. Aucune transaction preparing ne survit au redémarrage de la gateway ; la confirmation après redémarrage est RPL-22. |
+| RPL-16 | commit | transaction précédente | transaction de renouvellement d'Orion | attente du commit | sans objet | non | clé TLS de la gateway et clé TLS du client | ADV-G-TLS, ADV-C-TLS | par relais : le commit d'une transaction antérieure d'Orion ; ou, pour un pair malveillant, un objet de sa propre transaction | ce commit sur la connexion de la transaction de renouvellement | FRA-03-P04, FRA-03-P05 | CommitVerifiedByOrion | MEN-09, MEN-25 | Issue refusée. |
+| RPL-17 | réponse, confirmation ou commit | démarrage b | démarrage b' | après redémarrage | sans objet | oui | clé TLS de la gateway et clé TLS du client | ADV-G-TLS, ADV-C-TLS, ADV-FAULT | par relais : une réponse d'un démarrage antérieur de la gateway | sur la connexion d'Orion après redémarrage (instant libre) | FRA-03-P01, FRA-03-P04 | ResponseVerifiedByOrion | MEN-09 | Réponse reçue par Orion : issue refusée. Aucune transaction preparing ne survit au redémarrage de la gateway ; la confirmation après redémarrage est RPL-22. |
 | RPL-18 | confirmation présentée comme commit, ou inversement | même transaction | même transaction | réflexion | sans objet | non | aucune | ADV-PEER | sa propre confirmation ou commit | comme l'autre objet, sur la même transaction | **non exclu** : Les deux objets ont la même forme et ne diffèrent que par le domaine : séparation des domaines. (PROP-IDE) | AdversaryMessageInjected | MEN-10 |  |
 | RPL-19 | release | tunnel antérieur | tunnel courant | après commit | sans objet | non | aucune | ADV-NET | paquets du tunnel capturés (CAP-NET-02) : l'injection de données authentifiées dans le tunnel n'est pas accordée tant que WireGuard tient (HYP-08) | le release capturé dans un tunnel ultérieur | **non exclu** : Le release ne consomme aucun challenge et n'a pas d'horodatage ; son propriétaire est installed_transaction_id (VIE-04). (PROP-VIE) | ReleaseNoOp | MEN-20 |  |
 | RPL-20 | request | gateway avant instantané | gateway restaurée depuis un instantané (DRBG dupliqué) | après restauration | vide | oui | aucune | ADV-FAULT | une restauration d'instantané de la gateway (hors noyau : ligne MEN-26 du catalogue) | la requête après restauration | **non exclu** : Si le DRBG rejoue son état, le même challenge peut être réémis : hypothèse HC-10. (PROP-CLE) | ChallengeIssued | MEN-26, MEN-12 |  |
 | RPL-21 | request | connexion s (transaction en cours) | autre connexion s' (copie refusée) | pendant preparing | intact | non | aucune | ADV-PEER | sa propre requête (copie refusée) | sur s' pendant que la transaction de s est preparing | FRA-02-P08, FRA-02-P07 | RequestRejected | MEN-09 | L'absence d'effet du refus sur la transaction en cours (D-09) relève d'ETAT-05 (PROP-ETAT). |
 | RPL-22 | confirmation | transaction preparing d'un démarrage antérieur | gateway après redémarrage | après redémarrage | sans objet | oui | aucune | ADV-PEER, ADV-FAULT | sa propre confirmation antérieure | sur une connexion du nouveau démarrage | FRA-03-P02, FRA-03-P03 | RequestRejected | MEN-09 | Aucune transaction preparing ne survit au redémarrage (§11.1) : la confirmation ne trouve pas sa réservation et reçoit rejected. |
-| RPL-23 | request | valeur de challenge d'une autre connexion, d'un autre démarrage ou devinée | connexion s | première requête | intact | non | aucune | ADV-PEER | une valeur de 32 octets quelconque | dans une requête signée par lui sur s | FRA-02-P03, FRA-02-P08 | RequestRejected | MEN-09 | Cas du test a_wrong_challenge_is_refused_then_the_connection_is_closed (challenge inconnu écrit directement sur le flux). |
+| RPL-23 | request | valeur de challenge d'une autre connexion, d'un autre démarrage ou devinée | connexion s | première requête | intact | non | aucune | ADV-PEER | une valeur de 32 octets quelconque | dans une requête signée par lui sur s ; refus au rang 1 (étage challenge) | FRA-02-P03, FRA-02-P08 | RequestRejected | MEN-09 | Cas du test a_wrong_challenge_is_refused_then_the_connection_is_closed (challenge inconnu écrit directement sur le flux). |
 <!-- END:rejeux -->
+
+## Traces par profil d'adversaire
+
+<!-- BEGIN:profils -->
+| Trace | Profils | Propriétés visées | Résumé | Événements |
+| --- | --- | --- | --- | --- |
+| PT-NET-01 | ADV-NET | FRA-01-P01, FRA-01-P07 | Livraison perdue : la requête d'Orion ne parvient pas, la connexion est perdue ; chaque émission porte un challenge distinct, sur deux gateways. | 1. ChallengeRequested(o1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 5. QuicConnectionClosed(s1,network,lost) ; 6. ChallengeRequested(o2) ; 7. ChallengeIssued(g1,s2,c2,b1,p1) ; 8. ChallengeIssued(g2,s3,c3,b9,p1) |
+| PT-PEER-01 | ADV-PEER | FRA-01-P02, FRA-01-P06, FRA-02-P01, FRA-02-P02, FRA-02-P03, FRA-02-P06, FRA-02-P07, FRA-02-P08, FRA-02-P09 | Pair malveillant : sa requête est acceptée, une seconde requête sur la même connexion est refusée, la même requête présentée sur une autre connexion est refusée au rang 1. | 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. RequestReceived(s1,t2;r2) ; 8. RequestRejected(s1,confirmation,none,unexpected_frame) ; 9. QuicConnectionClosed(s1,gateway,rejected) ; 10. ChallengeIssued(g1,s2,c2,b1,p1) ; 11. AdversaryMessageInjected(quic,request,s1) ; 12. RequestReceived(s2,t1;r1) ; 13. RequestRejected(s2,challenge,none,other_challenge) ; 14. QuicConnectionClosed(s2,gateway,rejected) |
+| PT-PEER-02 | ADV-PEER | FRA-01-P03, FRA-01-P06 | Pair malveillant : seconde demande de challenge refusée (protocol), requête injectée ensuite. | 1. AdversaryMessageInjected(quic,challenge_request,s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. AdversaryMessageInjected(quic,challenge_request,s1) ; 4. RequestRejected(s1,protocol,none,second_challenge_request) ; 5. QuicConnectionClosed(s1,gateway,rejected) ; 6. AdversaryMessageInjected(quic,request,s1) |
+| PT-PEER-03 | ADV-PEER | FRA-01-P04, FRA-01-P05 | Pair malveillant : requête après 45 s refusée au rang 1 ; requête consommée à 44 s de l'émission acceptée. | 1. ChallengeIssued(g1,s1,c1,b1,p1) tau=0 ; 2. TimerExpired(challenge_validity,gateway,s1) tau=45 ; 3. RequestReceived(s1,t1;r1) tau=50 ; 4. RequestRejected(s1,challenge,none,expired) tau=50 ; 5. QuicConnectionClosed(s1,gateway,rejected) tau=50 ; 6. ChallengeIssued(g1,s2,c2,b1,p1) tau=5 ; 7. RequestReceived(s2,t2;r2) tau=49 ; 8. ChallengeConsumed(s2,c2,t2) tau=49 ; 9. ClockRead(gateway,wall,1002,freshness(s2)) tau=49 ; 10. RequestChecksPassed(s2,t2,ranks_1_11) tau=49 ; 11. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1000,r2) tau=49 ; 12. TimerExpired(challenge_validity,gateway,s2) tau=50 |
+| PT-PEER-04 | ADV-PEER | FRA-01-P08, FRA-03-P02 | Pair malveillant : négociation complète sous 90 s avec ses propres clés, aucun événement d'Orion. | 1. NegotiationPermitAcquired(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_11) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 9. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 10. ConfirmationReceived(s1,t1) ; 11. ConfirmationAccepted(p1,t1,c1,1) ; 12. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 13. QuicConnectionClosed(s1,gateway,clean) |
+| PT-PEER-05 | ADV-PEER | FRA-04-P02, FRA-04-P03 | Pair malveillant : requête à 30 s de la lecture acceptée, requête à 31 s refusée à l'étage freshness. | 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1030,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1031,freshness(s2)) ; 12. RequestRejected(s2,freshness,none,out_of_window) ; 13. QuicConnectionClosed(s2,gateway,rejected) |
+| PT-PEER-06 | ADV-PEER | FRA-02-P04 | Pair malveillant : requête signée sur le challenge de g2 et désignant g1 ; g2 refuse à l'étage target. | 1. ChallengeIssued(g2,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestRejected(s1,target,none,wrong_gateway) ; 6. QuicConnectionClosed(s1,gateway,rejected) |
+| PT-GWALT-01 | ADV-GW-ALT | FRA-02-P03 | Gateway alternative : un challenge émis par g2 présenté à g1 est refusé au rang 1. | 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. ChallengeIssued(g2,s9,c2,b2,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. RequestRejected(s1,challenge,none,other_challenge) ; 5. QuicConnectionClosed(s1,gateway,rejected) |
+| PT-FAULT-01 | ADV-FAULT, ADV-PEER | FRA-02-P05, FRA-02-P07, FRA-04-P01 | Redémarrage à instant libre : la requête enregistrée avant le redémarrage est refusée après ; la lecture d'horloge précède l'acceptation. | 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ProcessStarted(g1,b2) ; 9. ChallengeIssued(g1,s2,c2,b2,p1) ; 10. AdversaryMessageInjected(quic,request,s1) ; 11. RequestReceived(s2,t1;r1) ; 12. RequestRejected(s2,challenge,none,other_challenge) ; 13. QuicConnectionClosed(s2,gateway,rejected) |
+| PT-RELAY-01 | ADV-G-TLS, ADV-C-TLS | FRA-04-P04 | Relais : la requête retenue d'Orion est refusée sur une seconde connexion, la nouvelle requête honnête est acceptée. | 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. AdversaryMessageInjected(quic,request,o1) ; 5. RequestReceived(s2,t1;r1) ; 6. RequestRejected(s2,challenge,none,other_challenge) ; 7. QuicConnectionClosed(s2,gateway,rejected) ; 8. ChallengeIssued(g1,s3,c3,b1,p1) ; 9. RequestSent(o3,t3;c3,G1,1010,ml_kem,r3) ; 10. RequestReceived(s3,t3;r3) ; 11. ChallengeConsumed(s3,c3,t3) ; 12. ClockRead(gateway,wall,1012,freshness(s3)) ; 13. RequestChecksPassed(s3,t3,ranks_1_11) ; 14. RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3) ; 15. QuicConnectionClosed(s3,orion,clean) ; 16. QuicConnectionClosed(s1,network,idle) |
+| PT-RELAY-02 | ADV-PEER, ADV-G-TLS, ADV-C-TLS | FRA-02-P04 | Relais : Orion vise g1, g2 refuse la requête qui désigne g1. | 1. ChallengeIssued(g2,s2,c2,b1,p1) ; 2. RequestSent(o1,t1;c2,G1,1000,ml_kem,r1) ; 3. AdversaryMessageInjected(quic,request,o1) ; 4. RequestReceived(s2,t1;r1) ; 5. ChallengeConsumed(s2,c2,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s2)) ; 7. RequestRejected(s2,target,none,wrong_gateway) ; 8. QuicConnectionClosed(s2,gateway,rejected) |
+| PT-RELAY-03 | ADV-G-TLS, ADV-C-TLS | FRA-03-P01, FRA-03-P04 | Relais : la réponse et le commit d'une transaction précédente, présentés à Orion dans la transaction suivante, sont refusés. | 1. ChallengeRequested(o1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;o1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(o1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;o1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean) ; 19. ChallengeRequested(o2) ; 20. ChallengeIssued(g1,s2,c2,b1,p1) ; 21. RequestSent(o2,t2;c2,G1,1100,ml_kem,r2) ; 22. AdversaryMessageInjected(quic,response,o1) ; 23. ResponseVerifiedByOrion(t1,rejected,0;o2,c1,g1) ; 24. AdversaryMessageInjected(quic,commit,o1) ; 25. CommitVerifiedByOrion(t1,rejected;o2,c1,g1) ; 26. QuicConnectionClosed(s2,network,lost) |
+| PT-FORGE-01 | ADV-G-TLS, ADV-G-MLDSA | FRA-03-P05, FRA-03-P06 | Gateway usurpée avec sa clé ML-DSA : réponse et commit signés par l'adversaire sur la requête réelle d'Orion ; chacun s'appuie sur un RequestSent. | 1. ChallengeRequested(o1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ResponseVerifiedByOrion(t1,accepted,30;o1,c1,g1) ; 4. ConfirmationSent(t1,c1) ; 5. CommitReceivedByOrion(o1,t1) ; 6. CommitVerifiedByOrion(t1,accepted;o1,c1,g1) |
+| PT-CTLSMLDSA-01 | ADV-C-TLS-MLDSA | FRA-03-P03 | Clés TLS et ML-DSA du client : l'adversaire signe requête et confirmation sur s1 ; la confirmation présentée sur s2 n'est pas acceptée. | 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 8. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 9. ConfirmationReceived(s1,t1) ; 10. ConfirmationAccepted(p1,t1,c1,1) ; 11. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 12. ChallengeIssued(g1,s2,c2,b1,p1) ; 13. AdversaryMessageInjected(quic,confirmation,s1) ; 14. ConfirmationReceived(s2,t1) ; 15. RequestRejected(s2,protocol,none,confirmation_before_request) ; 16. QuicConnectionClosed(s2,gateway,rejected) |
+<!-- END:profils -->
 
 ## Révisions (SG-7, à approuver par le relecteur)
 
@@ -832,12 +898,13 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 | Révision | Changement | Motif |
 | --- | --- | --- |
 | R-01 | FRA-02-P01 à P06 suivent la numérotation de MODEL-SEMANTICS.md (l. 79-85) et non le seul exemple du schéma ; P07 à P09 et E02 à E05 sont ajoutés. | Le rejeu d'une même requête signée, l'indépendance du cache, la liaison du challenge de la requête à la connexion et la consommation avant tout contrôle n'étaient portés par aucun énoncé. |
-| R-02 | Arguments de modèle ajoutés ou retirés (table event_additions du registre, contrôlée contre events.yaml). Ajoutés : gateway g en tête de ChallengeIssued ; après « ; », cible tgt, horodatage ts et terme signé req dans RequestAccepted ; challenge, tgt, ts, req dans RequestSent ; gateway et challenge dans ResponseSigned ; connexion, challenge et gateway dans ResponseVerifiedByOrion et CommitVerifiedByOrion ; gateway dans CommitSigned. Retirés : expires_in_secs de ChallengeIssued ; client_nonce et candidate_id_model de RequestSent. Le c des faits gateway (ChallengeIssued, ChallengeConsumed, RequestAccepted) est le challenge de la connexion (challenge_id), chal(req) est le challenge que porte la requête signée ; dans ResponseVerifiedByOrion, ConfirmationAccepted et CommitVerifiedByOrion, (t,c) sont ceux que porte l'objet signé reçu, non ceux que le vérificateur attendait. | events.yaml ne distingue pas le challenge de la connexion de celui de la requête, ni la gateway visée de la gateway servante ; sans ces arguments les liaisons de FRA-02 et FRA-03 ne sont pas énonçables (I-1 de la revue). Proposition SG-3 à SPEC-EVENTS. |
+| R-02 | Arguments de modèle ajoutés ou retirés (table event_additions du registre, contrôlée contre events.yaml). Ajoutés : gateway g en tête de ChallengeIssued ; après « ; », cible tgt, horodatage ts et terme signé req dans RequestAccepted ; challenge, tgt, ts, req dans RequestSent ; gateway et challenge dans ResponseSigned ; connexion, challenge et gateway dans ResponseVerifiedByOrion et CommitVerifiedByOrion ; gateway dans CommitSigned. Retirés : expires_in_secs de ChallengeIssued ; client_nonce et candidate_id_model de RequestSent. Le c des faits gateway (ChallengeIssued, ChallengeConsumed, RequestAccepted) est le challenge de la connexion (challenge_id), chal(req) est le challenge que porte la requête signée ; dans ResponseVerifiedByOrion, ConfirmationAccepted et CommitVerifiedByOrion, (t,c) sont ceux que porte l'objet signé reçu, non ceux que le vérificateur attendait. Ronde 2 : RequestReceived gagne l'argument req (terme reçu, après le point-virgule) ; le point de ClockRead s'écrit freshness(s) (la lecture de l'horloge au contrôle de fraîcheur de la connexion s). | events.yaml ne distingue pas le challenge de la connexion de celui de la requête, ni la gateway visée de la gateway servante ; sans ces arguments les liaisons de FRA-02 et FRA-03 ne sont pas énonçables (I-1 de la revue). Proposition SG-3 à SPEC-EVENTS. |
 | R-03 | Observable de FRA-02-P04 : la gateway désignée tgt par la requête acceptée, comparée à l'identité servie ident(g). Condition de compromission : aucune capacité spécifique n'est requise pour contredire P04 sous la mutation (le pair malveillant ADV-PEER ou la rotation suffisent) ; le relais ADV-G-TLS cumulé à ADV-C-TLS est la trace qui nuit à un client honnête, portée par FRA-02-E04. Aucun profil du noyau n'est ajouté ni retiré. | Le catalogue dit « sur une autre gateway » sans observable ; l'hypothèse « seul le relais contredit P04 » de la première version était fausse (revue I-3). |
 | R-04 | La « connexion » de « inutilisable sur une autre connexion » est celle du challenge côté gateway, pas le canal TLS d'Orion (RPL-09 non exclu). | Le challenge n'est pas signé par la gateway et la requête n'est pas liée au canal TLS. |
 | R-05 | FRA-04 « anti-rejeu dépend du challenge » est énoncé comme « signée après l'émission du challenge consommé » (P04), sur le challenge que porte la requête, et non comme une métapropriété sur le modèle sans horodatage. | Forme falsifiable sur une trace. |
 | R-06 | FRA-01-P04 borne l'expiration à la consommation, pas à l'acceptation. | Texte du §13 après B61 : le challenge est consommé au rang 1 ; AMB-92 L1 et L2 ne se distinguent plus sur le challenge. |
-| R-07 | Autres changements d'observable, listés pour approbation : (a) RequestChecksPassed n'est employé que dans le sens « succès ⇒ horodatage dans la fenêtre » (FRA-04-P02) et comme garde de consommation (FRA-02-P09), jamais comme équivalence ; (b) le troisième argument d'AdversaryMessageInjected est l'origine ; la destination est donnée par RequestReceived ; (c) les arguments littéraux challenge_validity, gateway, wall, freshness_of_t, challenge, signature, freshness, protocol, timeout sont des noms de modèle, non des valeurs d'events.yaml ; (d) les fonctions ident, chal, ts, wall, fresh et τ sont des fonctions de modèle ; (e) FRA-04-P02 est de forme fonction (nature Fonctions). | Relevés de la revue (I-4, I-6) et des conventions de notation ; aucun n'est une condition de compromission ni une population. |
+| R-07 | Autres changements d'observable, listés pour approbation : (a) RequestChecksPassed n'est employé que comme garde de consommation (FRA-02-P09) et dans le sens « succès ⇒ horodatage dans la fenêtre à l'instant de la lecture » (FRA-04-P02), jamais en équivalence ; (b) le troisième argument d'AdversaryMessageInjected est l'origine ; la destination est donnée par RequestReceived ; (c) les valeurs de stage de RequestRejected forment une liste fermée, conventions.stages, tirée du §13 étape 4 (rangs 1 à 12) et des refus hors étape 4 ; un challenge expiré est refusé à l'étage challenge ; (d) fonctions de modèle : ident, chal, ts_of, fresh, τ, wall, freshness ; (e) FRA-04-P02 est de forme fonction (nature Fonctions) ; (f) honnete(p) (conventions.honnete) restreint les énoncés qui exigent un événement d'Orion ; (g) le c des faits gateway est le challenge de la connexion, chal(req) celui de la requête signée. | Relevés de la revue (I-4, I-6) et des conventions de notation ; aucun n'est une condition de compromission ni une population. |
+| R-08 | Ronde 2 : événements d'Orion émis seulement pour un pair honnête (honnete(p)) ; FRA-02-P07 et FRA-02-E02 sans RequestSent ; FRA-04-P04 et FRA-03-P02 restreintes à honnete(p) ; FRA-02-P09 porte sur la première requête reçue ; FRA-01-E06 ajoutée ; chaque -Enn porte une trace ordonnée (formal.trace), évaluée contre toutes les propriétés ; chaque couple (propriété, profil) a une trace de profil (profile_traces). | Contradictions entre énoncés relevées par la re-relecture (C-1, N-1, N-2, N-3) : un modèle fidèle à events.yaml doit satisfaire toutes les propriétés sur toute trace atteignable. |
 
 | Événement | Arguments ajoutés | Arguments retirés |
 | --- | --- | --- |
@@ -848,6 +915,7 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 | ResponseVerifiedByOrion | connection, challenge, gateway |  |
 | CommitSigned | gateway |  |
 | CommitVerifiedByOrion | connection, challenge, gateway |  |
+| RequestReceived | req |  |
 <!-- END:revisions -->
 
 ## Ambiguïtés et lectures retenues
@@ -856,7 +924,7 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 | Ambiguïté | Lecture retenue |
 | --- | --- |
 | AMB-36 | Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle. |
-| AMB-92 | Consommation au rang 1 (texte courant, B61) : la fenêtre du rang 3 au rang 12 n'existe plus et les lectures L1 et L2 coïncident sur le challenge. Origine des 45 s : l'émission par la gateway, seule mesurable par la gateway. Cette lecture n'est pas la plus défavorable au protocole (R-G2) : mesurer depuis la réception par Orion allonge la fenêtre du délai réseau. Elle est retenue pour FRA-01-P05 et déclarée ; la marge de latence est à instruire par TIM-01. |
+| AMB-92 | Consommation au rang 1 (texte courant, B61) : la fenêtre du rang 3 au rang 12 n'existe plus et les lectures L1 et L2 coïncident sur le challenge. Origine des 45 s : l'émission par la gateway, seule mesurable par la gateway. Cette lecture n'est pas la plus défavorable au protocole (R-G2) : mesurer depuis la réception par Orion allonge la fenêtre du délai réseau. Elle est retenue pour FRA-01-P05 et déclarée ; la marge de latence est à instruire par TIM-01. TIM-01 reçoit la question de l'origine des 45 s. |
 | AMB-37 | Portée de l'élimination du rejeu : connexion, gateway, démarrage, sans le cache (FRA-02-P07). |
 | AMB-21 | Horloge murale de la gateway contre timestamp_unix d'Orion ; la dérive entre les deux est libre, la borne porte sur la lecture de la gateway. |
 | CT-52 | Lecture A : les contrôles FIPS 203 et 204 du rang 1 sont des contrôles de forme ; sous la lecture B, FRA-04-P03 est rapportée avec réserve. |
@@ -871,7 +939,6 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 
 <!-- BEGIN:limites -->
 - Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n'est pas vérifiée par exécution.
-- Le texte des statements n'est pas analysé par un outil logique : le validateur contrôle les noms d'événements et le nombre d'arguments de chacun (X-17), pas la correction des formules ni l'identité des variables.
 - Écart constaté et non corrigé : le §13 étape 4 ordonne horodatage (rang 3), cible (4), clé WireGuard (5), plancher (6) ; le code vérifie la clé WireGuard dans server.rs avant prepare, puis la cible et le plancher avant l'horodatage (protocol.rs, messages.rs). Même code public ; le motif journalisé peut différer.
 - Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté.
 - La fraîcheur au sens d'imprévisibilité et la qualité de l'aléa ne sont pas énoncées ici (CLE-04, CLE-06).
@@ -881,6 +948,9 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 - Les trames partielles et les demandes répétées n'ont pas d'événement dans events.yaml : FRA-01-E05 ne les énonce pas.
 - events.yaml (définition de RequestChecksPassed, LIN-01, state.yaml) porte encore l'ancien ordre (consommation au rang 12), périmé depuis B61 : à signaler à l'hôte.
 - RPL-09 (relais en temps réel vers la gateway désignée) n'est exclu par aucune propriété de FRA : limite déclarée de FRA-02, transmise à PROP-IDE (AUT-01, AUT-02) comme énoncé à porter ou limite à son tour.
+- Les énoncés sont analysés et évalués par un évaluateur fini intégré à check_props.py (X-23 à X-25) sur des traces ordonnées de quelques dizaines d'événements : il détecte une contradiction entre un énoncé et une trace, il ne prouve rien sur l'ensemble des traces du modèle.
+- Le code répond protocol à une requête mal formée (rang 2 du contrat : étage forms), après consommation du challenge (server.rs:509-520) : écart contrat et code transmis à FIX-02, non corrigé ici.
+- La lecture d'horloge est nommée freshness(s) : une seule lecture par connexion au contrôle de fraîcheur ; events.yaml nomme le point sans connexion.
 <!-- END:limites -->
 
 ## Réserves transmises
@@ -900,4 +970,6 @@ Adversaire : ADV-PEER. Obtient : une requête à signature invalide, hors fenêt
 | FIX-01 | Test à écrire : un rejeu du challenge d'une autre connexion qui atteint la gateway (écrire la trame avec write_frame, comme connection_lifecycle.rs:348), car a_challenge_cannot_be_replayed_on_another_connection est refusé côté client avant l'envoi (client.rs:258-262). Fiche à ouvrir par la session hôte. |
 | FIX-02 | Écart à fiche : server.rs:509-520 répond protocol à une requête mal formée après consommation du challenge, alors que le §13 dit « tout échec produit un unique rejected » et que le §5.3 réserve protocol à « avant toute authentification ». Contrat ou code à trancher par la session hôte. |
 | FIX-02 | events.yaml, LIN-01 et state.yaml portent l'ancien ordre de consommation (rang 12) ; définition de RequestChecksPassed (« rangs 1 à 11 ») périmée depuis B61 (D-10). |
+| TIM-01 | AMB-92 : origine des 45 s du challenge (émission par la gateway, lecture retenue par FRA-01-P05) ; marge de latence réseau entre l'émission et la réception par Orion à instruire. |
+| PROP-IDE | Conventions communes dans la clé `conventions` du registre PROP-FRA : honnete(p) et sa partition des profils, liste fermée des étages de refus, fonctions et littéraux admis ; règles de check_props.py X-19 à X-25, actives pour un registre qui déclare `conventions`. |
 <!-- END:reserves -->
