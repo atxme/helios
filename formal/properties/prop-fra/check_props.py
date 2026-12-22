@@ -57,7 +57,10 @@ def context():
     cat = open(os.path.join(ROOT, schema.SCHEMA["sources"]["catalogue"]), encoding="utf-8").read()
     texts = {m[1]: m[2].strip() for m in re.finditer(r"^\| ([A-Z]+-\d\d) \| (.*?) \| [^|]+ \| [^|]+ \|$", cat, re.M)}
     mt = yaml.safe_load(open(os.path.join(ROOT, "formal/properties/prop-schema/mutation-lot.yaml"), encoding="utf-8"))
-    return {"ref": ref, "texts": texts, "mutations": {m["id"]: m for m in mt["mutations"]}}
+    evs = yaml.safe_load(open(os.path.join(ROOT, "formal/specification/reference/spec-events/events.yaml"), encoding="utf-8"))["events"]
+    adv = yaml.safe_load(open(os.path.join(ROOT, "formal/specification/reference/spec-adversary/adversary.yaml"), encoding="utf-8"))
+    return {"params": {e["id"]: list(e["params"]) for e in evs}, "profiles": set(adv["core_profiles"]["names"]),
+            "ref": ref, "texts": texts, "mutations": {m["id"]: m for m in mt["mutations"]}}
 
 
 def family(task_id):
@@ -180,6 +183,8 @@ def check_registry(doc, ctx):
         if lack:
             err("X-09", f"{r}: non-vacuity not carried by {sorted(lack)}")
     _check_replays(err, doc, cards, ref)
+    _check_arguments(err, doc, cards, ctx)
+    _check_adversary(err, doc, cards, ctx)
     for r in doc.get("revisions") or []:
         if not (r.get("id") and r.get("change") and r.get("reason")):
             err("X-14", f"revision {r.get('id')}: id, change and reason are required")
@@ -191,6 +196,70 @@ def check_registry(doc, ctx):
     if PERSONAL.search(json.dumps(doc, ensure_ascii=False, default=str)):
         err("X-13", "personal path or placeholder in the registry")
     return f
+
+
+def _args(text):
+    """Top-level argument count of every Event(...) call of a statement: list of (event, count)."""
+    out = []
+    for m in CALL.finditer(text):
+        depth, n, j, seen = 1, 1, m.end(), False
+        while j < len(text) and depth:
+            ch = text[j]
+            depth += (ch in "([") - (ch in ")]")
+            if depth == 1 and ch in ",;":
+                n += 1
+            seen = seen or not ch.isspace()
+            j += 1
+        out.append((m[1], n if seen else 0))
+    return out
+
+
+def _check_arguments(err, doc, cards, ctx):
+    """X-17: arguments of an event used in a statement = events.yaml parameters, minus the dropped, plus the added of event_additions.
+    Applies to a registry that declares event_additions."""
+    if "event_additions" not in doc:
+        return
+    params, adds = ctx["params"], doc.get("event_additions") or {}
+    for ev, a in adds.items():
+        if ev not in params or not isinstance(a, dict):
+            err("X-17", f"event_additions: {ev} is not an event of events.yaml")
+            continue
+        added, dropped = a.get("added") or [], a.get("dropped") or []
+        if not set(dropped) <= set(params[ev]) or set(added) & set(params[ev]) or len(set(added)) != len(added) \
+                or not (added or dropped):
+            err("X-17", f"event_additions: {ev} drops a parameter that does not exist or adds a duplicate")
+    for pid, c in cards.items():
+        for ev, n in _args(str((c.get("formal") or {}).get("statement", ""))):
+            if ev not in params:
+                continue
+            a = adds.get(ev) if isinstance(adds.get(ev), dict) else {}
+            want = len(params[ev]) - len(a.get("dropped") or []) + len(a.get("added") or [])
+            if n != want:
+                err("X-17", f"{pid}: {ev} is used with {n} arguments, events.yaml and event_additions give {want}")
+
+
+def _check_adversary(err, doc, cards, ctx):
+    """X-18: each property and replay case names profiles of adversary.yaml, how the object is obtained and presented.
+    Applies to a registry in which at least one card or replay case does it; a reachability names every profile of the properties citing it."""
+    items = list(cards.items()) + [(r.get("id"), r) for r in doc.get("replay_cases") or []]
+    if not any("adversary" in x or "profiles" in x for _, x in items):
+        return
+    def box(x):
+        return x.get("adversary") if "adversary" in x else x
+    for pid, x in items:
+        b = box(x) or {}
+        prof = b.get("profiles") or []
+        if not prof or not set(prof) <= ctx["profiles"]:
+            err("X-18", f"{pid}: profiles must be a non-empty subset of the core profiles of adversary.yaml")
+        if not str(b.get("obtains", "")).strip() or not str(b.get("presents", "")).strip():
+            err("X-18", f"{pid}: say how the adversary obtains and how it presents the object")
+    for pid, c in cards.items():
+        if c.get("kind") != "elementary":
+            continue
+        for r in c.get("reachability") or []:
+            lack = set((c.get("adversary") or {}).get("profiles") or []) - set(((cards.get(r) or {}).get("adversary") or {}).get("profiles") or [])
+            if lack:
+                err("X-18", f"{r}: reachability does not name profile {sorted(lack)} of {pid}")
 
 
 def _check_rust(err, pid, rs):
@@ -260,7 +329,11 @@ def render(doc):
                      f"Natures : {', '.join(c['obligation']['natures'])}. Modes : {', '.join(c['modes'])}"
                      + (" (static_psk : NV-01, NV-02, population possiblement vide)" if "static_psk" in c["modes"] else "")
                      + f". Menaces : {', '.join(c['threats'])}. Lots porteurs : {', '.join(c['carriers'])}.",
-                     f"Contrat : {c['normative_spec']['section']}.", "",
+                     f"Contrat : {c['normative_spec']['section']}."]
+            if c.get("adversary"):
+                ad = c["adversary"]
+                lines.append(f"Adversaire : {', '.join(ad['profiles'])}. Obtient : {ad['obtains']}. Présente : {ad['presents']}.")
+            lines += ["",
                      "```text", fm["statement"], "```", "",
                      f"- Portée : {fm['scope']}.",
                      f"- Trace nominale : {fm['nominal_trace']}"]
@@ -277,15 +350,18 @@ def render(doc):
                          + f". {rs['correspondence']}")
             props.append("\n".join(lines))
     rpl = [[r["id"], r["message"], r["from"], r["to"], r["phase"], r["cache"], "oui" if r["restart"] else "non",
-            r["disclosure"],
+            r["disclosure"], ", ".join(r.get("profiles") or []), r.get("obtains", ""), r.get("presents", ""),
             ", ".join(r.get("excluded_by") or []) or f"**non exclu** : {r['not_excluded']['reason']} ({r['not_excluded']['owner']})",
             r["expected_event"], ", ".join(r["threats"]), r.get("note", "")] for r in doc.get("replay_cases") or []]
     return {
         "couverture": table(["Obligation", "Clause", "Texte du catalogue", "Propriétés", "Note"], cov),
         "proprietes": "\n\n".join(props),
         "rejeux": table(["Cas", "Message", "D'où", "Vers où", "Phase", "Cache", "Redémarrage", "Divulgation",
-                         "Exclu par", "Événement attendu", "Menaces", "Note"], rpl),
-        "revisions": table(["Révision", "Changement", "Motif"], [[r["id"], r["change"], r["reason"]] for r in doc["revisions"]]),
+                         "Profils", "Obtient", "Présente", "Exclu par", "Événement attendu", "Menaces", "Note"], rpl),
+        "revisions": table(["Révision", "Changement", "Motif"], [[r["id"], r["change"], r["reason"]] for r in doc["revisions"]])
+        + (("\n\n" + table(["Événement", "Arguments ajoutés", "Arguments retirés"],
+                             [[e, ", ".join(a.get("added") or []), ", ".join(a.get("dropped") or [])]
+                              for e, a in doc["event_additions"].items()])) if doc.get("event_additions") else ""),
         "ambiguites": table(["Ambiguïté", "Lecture retenue"], [[a["id"], a["reading"]] for a in doc.get("ambiguities") or []]),
         "limites": "\n".join(f"- {x}" for x in doc.get("limits") or []),
         "reserves": table(["Destinataire", "Réserve transmise"], [[t["to"], t["item"]] for t in doc.get("transmitted") or []]),

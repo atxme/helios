@@ -57,3 +57,15 @@ cases:
 - {id: INV-53, expect: X-14, message: "item is empty", patch: [{set: transmitted/0/item, value: ""}]}
 - {id: INV-54, expect: X-12, message: "identifier invalid or repeated", patch: [{set: replay_cases/RPL-02/id, value: CAS-02}]}
 - {id: INV-55, expect: X-16, message: "block limites", md_replace: ["<!-- BEGIN:limites -->", ""]}
+- {id: INV-56, expect: X-17, message: "RequestAccepted is used with 8 arguments", patch: [{set: properties/FRA-02-P04/formal/statement, value: "∀ g,p,s,c,t,m,tgt,ts,i. RequestAccepted(g,p,s,c,t,m;tgt,ts)@i ⇒ tgt = ident(g)"}]}
+- {id: INV-57, expect: X-17, message: "Nope is not an event", patch: [{set: event_additions/Nope, value: {added: [x]}}]}
+- {id: INV-58, expect: X-17, message: "drops a parameter that does not exist", patch: [{set: event_additions/RequestSent/dropped, value: [nope]}]}
+- {id: INV-59, expect: X-18, message: "FRA-02-P02: profiles must be", patch: [{set: properties/FRA-02-P02/adversary/profiles, value: [ADV-XXX]}]}
+- {id: INV-60, expect: X-18, message: "FRA-02-P02: say how", patch: [{set: properties/FRA-02-P02/adversary/presents, value: ""}]}
+- {id: INV-61, expect: X-18, message: "reachability does not name profile", patch: [{set: properties/FRA-02-E01/adversary/profiles, value: [ADV-NET]}]}
+- {id: INV-62, expect: X-18, message: "RPL-01: profiles must be", patch: [{set: replay_cases/RPL-01/profiles, value: []}]}
+- {id: INV-63, expect: X-05, message: "FRA-02-P09: no reachability", patch: [{set: properties/FRA-02-P09/reachability, value: []}]}
+- {id: INV-64, expect: X-03, message: "FRA-02-P09: clauses", patch: [{set: coverage/FRA-02/C02/properties, value: [FRA-02-P01, FRA-02-P06]}]}
+- {id: INV-65, expect: X-09, message: "no carrier of family", patch: [{set: properties/FRA-02-P08/carriers, value: [TAM-FRA-02]}]}
+- {id: INV-66, expect: X-17, message: "RequestSent is not an event", patch: [{set: event_additions/RequestSent, value: oops}]}
+- {id: INV-67, expect: X-18, message: "FRA-02-P02: say how", patch: [{set: properties/FRA-02-P02/adversary/obtains, value: ""}]}
