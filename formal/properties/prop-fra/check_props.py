@@ -462,7 +462,7 @@ def eval_text(card):
 
 
 def parse_event_line(line, events, params):
-    """'Name(a,b;c) tau=3 wall=1000' -> dict."""
+    """'Name(a,b;c) tau=3 wall=1000 same=1' -> dict; same=1 puts the event at the instant of the line above."""
     m = re.match(r"^\s*([A-Z][A-Za-z]+)\((.*)\)((?:\s+\w+=\d+)*)\s*$", line)
     if not m or m[1] not in events:
         raise ValueError(f"not an event line: {line!r}")
@@ -503,6 +503,11 @@ class Trace:
         for k, e in enumerate(self.ev):
             e["tau"] = e["attrs"].get("tau", k)
             e["wall"] = e["attrs"].get("wall", base + e["tau"])
+            e["at"] = k
+            if e["attrs"].get("same"):
+                if k == 0:
+                    raise ValueError("same=1 on the first line")
+                e.update({f: self.ev[k - 1][f] for f in ("at", "tau", "wall")})
 
 
 class Evaluator:
@@ -584,7 +589,8 @@ class Evaluator:
     # -- atoms
     def matches(self, f, env):
         _, name, args, inst = f
-        for idx, e in enumerate(self.tr.ev):
+        for e in self.tr.ev:
+            idx = e["at"]
             if e["name"] != name or len(e["args"]) != len(args):
                 continue
             new = dict(env)

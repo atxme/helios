@@ -102,3 +102,5 @@ cases:
 - {id: INV-X26d, expect: X-24, message: "cannot be evaluated", patch: [{set: conventions/predicates, value: [ident]}]}
 - {id: INV-X21-first-arg, expect: X-21, message: "zzz_first", patch: [{set: "properties/FRA-01-P02/formal/statement", value: "∀ s,c,t,i. ChallengeConsumed(zzz_first,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i"}]}
 - {id: INV-X21-first-fn, expect: X-21, message: "zzz_fn", patch: [{set: "properties/FRA-01-P02/formal/statement", value: "∀ s,c,t,i. ChallengeConsumed(s,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i ∧ zzz_fn(s) = s"}]}
+- {id: INV-X23same-a, expect: X-23, message: "FRA-02-E01: trace line unreadable (same=1 on the first line)", patch: [{set: properties/FRA-02-E01/formal/trace/0, value: "ChallengeRequested(s1) same=1"}]}
+- {id: INV-X23same-b, expect: X-24, message: "FRA-02-E01: its own statement is false on its own trace", patch: [{set: properties/FRA-02-E01/formal/trace/2, value: "RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) same=1"}]}
