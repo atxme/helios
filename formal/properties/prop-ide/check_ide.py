@@ -90,7 +90,7 @@ def check_ide(doc, ctx, frapath=None):
             if not str(x.get("reason", "")).strip():
                 err("Y-01", f"{pid}: not_claimed profile {x.get('profile')} has no reason")
         for n in names:
-            if not n or any(part not in advs for part in str(n).split("+")):
+            if any(part not in advs for part in str(n).split("+")):
                 err("Y-01", f"{pid}: profile {n} is not in adversary.yaml")
         if set(c["obligation"]["natures"]) & AUTH_NATURES:
             lack = [p for p in REQ7 if p not in names]

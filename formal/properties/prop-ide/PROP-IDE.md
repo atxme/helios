@@ -48,6 +48,10 @@ registre hors noyau n'apparaissent que dans la table des compromissions.
 
 Un énoncé est une implication ou une atteignabilité ; chaque obligation est couverte clause par clause ; chaque nature du catalogue est portée.
 
+<!-- BEGIN:conventions -->
+
+<!-- END:conventions -->
+
 ## Couverture
 
 <!-- BEGIN:couverture -->
@@ -564,7 +568,7 @@ Contrat : §5.3, §3.3.
 Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-FAULT, ADV-C-WG. Obtient : aucun objet adverse : trace nominale. Présente : aucun.
 
 ```text
-∃ g,s,c,b,p,fp,sd,q,gn,fl,ka,re,t,m,tgt,ts,req,gen,rv,rm,ad,sr,r2,pa,w,pt,a,r,h,d,e,f,z,y,x,v. ChallengeIssued(g,s,c,b,p)@a ∧ TlsFingerprintResolved(s,fp,p)@r ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@h ∧ PeerAdmitted(p,fp,q,gn,fl,ka,re)@d ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@e ∧ CommitSigned(p,t,c,gen,m;g)@f ∧ ProcessStarted(gateway_proc,b)@z ∧ NetworkConfigReloaded(rv,rm,ad,sr)@y ∧ NetworkConfigReloadFailed(r2,pa)@x ∧ PeerRemoveIssued(w,pt)@v ∧ z < d ∧ d < r ∧ r < a ∧ a < e ∧ e < f
+∃ g,s,c,b,p,fp,sd,q,gn,fl,ka,re,t,m,tgt,ts,req,gen,rv,rm,ad,sr,r2,pa,w,pt,a,r,h,d,e,f,z,y,x,v. ChallengeIssued(g,s,c,b,p)@a ∧ TlsFingerprintResolved(s,fp,p)@r ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@h ∧ PeerAdmitted(p,fp,q,gn,fl,ka,re)@d ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@e ∧ CommitSigned(p,t,c,gen,m;g)@f ∧ ProcessStarted(gateway_proc,b)@z ∧ NetworkConfigReloaded(rv,rm,ad,sr)@y ∧ NetworkConfigReloadFailed(r2,pa)@x ∧ PeerRemoveIssued(w,pt)@v ∧ w ≠ p ∧ z < d ∧ d < r ∧ r < a ∧ a < e ∧ e < f
 ```
 
 - Portée : une gateway, deux pairs.
@@ -594,7 +598,7 @@ Contrat : §5.3.
 Adversaire : ADV-PEER, ADV-C-TLS. Obtient : ADV-PEER : sa requête déclarant la clé d'un autre pair. Présente : sur sa propre connexion.
 
 ```text
-∃ s,t,fp,pr,st,code,why,r,l,j. TlsFingerprintResolved(s,fp,pr)@j ∧ RequestReceived(s,t)@r ∧ RequestRejected(s,st,code,why)@l ∧ j < r ∧ r < l ∧ declared_wg(s,t) ≠ pr
+∃ s,t,fp,pr,code,why,r,l,j. TlsFingerprintResolved(s,fp,pr)@j ∧ RequestReceived(s,t)@r ∧ RequestRejected(s,wireguard_key,code,why)@l ∧ j < r ∧ r < l ∧ declared_wg(s,t) ≠ pr
 ```
 
 - Portée : une gateway, deux pairs.
@@ -689,7 +693,7 @@ Adversaire : ADV-C-TLS. Obtient : ADV-C-TLS : la clé TLS de l'identité révoqu
 - Portée : une gateway, un pair révoqué entre requête et commit.
 - Trace nominale : Lecture de l'état de confiance au commit, confiance du client vérifiée sur cet instantané.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
-- Atteignabilité : IDE-03-E03.
+- Atteignabilité : IDE-03-E01, IDE-03-E03.
 - Réfutation : Un commit signé sans nouvelle lecture entre la requête et la signature : la confiance du client n'est évaluée qu'à la requête.
 - Mutation : La gateway ne relit pas la confiance du client au commit. Attendu : IDE-03-P05 contredite si la révocation tombe entre requête et commit ; IDE-03-E03 reste atteinte.
 - Rust : examinée à `f9555c87` (`crates/heliosd/src/key_negotiation/protocol.rs:688`, `crates/heliosd/src/key_negotiation/protocol.rs:700`). La confirmation relit la confiance du client avant le plancher et la signature du commit.
@@ -707,7 +711,7 @@ Adversaire : ADV-C-TLS. Obtient : ADV-C-TLS : la clé de l'ancienne génération
 - Portée : une gateway, un pair, une rotation franchie entre requête et commit.
 - Trace nominale : Aucune trace : la génération retirée n'obtient pas de commit.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
-- Atteignabilité : IDE-03-E03.
+- Atteignabilité : IDE-03-E01, IDE-03-E03.
 - Réfutation : Un commit signé après le retrait définitif de la génération de la requête.
 - Mutation : La relecture au commit ne vérifie pas le retrait, seulement la révocation. Attendu : IDE-03-P06 contredite ; IDE-03-E03 reste atteinte.
 - Rust : non_examinée. À établir.
@@ -725,7 +729,7 @@ Adversaire : ADV-C-TLS. Obtient : ADV-C-TLS : la clé TLS de l'identité révoqu
 - Portée : une gateway, une révocation entre requête et commit.
 - Trace nominale : Aucune trace : la révocation avant le commit refuse le commit.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
-- Atteignabilité : IDE-03-E03.
+- Atteignabilité : IDE-03-E01, IDE-03-E03.
 - Réfutation : Un commit signé après l'effet d'une révocation de l'empreinte TLS ou PQ.
 - Mutation : La relecture au commit ne consulte pas les révocations. Attendu : IDE-03-P07 contredite ; IDE-03-P05 reste établie ; IDE-03-E03 reste atteinte.
 - Rust : non_examinée. À établir.
@@ -881,7 +885,7 @@ Contrat : §3.3, §3.4, §7.1.
 Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Obtient : aucun objet adverse : trace nominale. Présente : aucun.
 
 ```text
-∃ g,p,s,c,t,m,tgt,ts,req,fp,sd,gn,fl,ka,re,s0,c0,tgt0,ts0,req0,gfp,a,to,resp,pr,gn2,act,ca,fam,ep,ls,snap,sn2,i,k,j,l,u,v,w,x,y,z,q,b2. PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ RequestSent(s0,t,m;c0,tgt0,ts0,req0)@u ∧ ChannelAuthenticatedAtOrion(s0,gfp,a)@v ∧ OrionTrustStateRead(pr,pt_response,sn2)@w ∧ ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@x ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ GatewayTrustStateRead(s,pt_commit,snap)@l ∧ CommitSigned(p,t,c,gn,m;g)@y ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ OrionGenerationSwitched(pr,gn2,act)@q ∧ OrionTrustStateUpdated(fam,ep,ls)@b2 ∧ j < i ∧ u < i ∧ i < l ∧ l < y ∧ z < q
+∃ g,p,s,c,t,m,tgt,ts,req,fp,sd,gn,fl,ka,re,s0,c0,tgt0,ts0,req0,gfp,a,to,resp,pr,gn2,act,ca,fam,ep,ls,snap,sn2,i,k,j,l,u,v,w,x,y,z,q,b2. PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ RequestSent(s0,t,m;c0,tgt0,ts0,req0)@u ∧ ChannelAuthenticatedAtOrion(s0,gfp,a)@v ∧ OrionTrustStateRead(pr,pt_response,sn2)@w ∧ ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@x ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ GatewayTrustStateRead(s,pt_commit,snap)@l ∧ CommitSigned(p,t,c,gn,m;g)@y ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ OrionGenerationSwitched(pr,gn2,act)@q ∧ OrionTrustStateUpdated(fam,ep,ls)@b2 ∧ wgkey(pr) = p ∧ j < i ∧ k < i ∧ u < i ∧ w < x ∧ i < l ∧ l < y ∧ z < q
 ```
 
 - Portée : un profil, une gateway, un pair.
@@ -896,7 +900,7 @@ Contrat : §4.1 de ROTATION-CERTIFICATS.
 Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Obtient : ADV-C-TLS : la clé TLS de chaque génération. Présente : requêtes sous N puis N+1 autour de l'activation.
 
 ```text
-∃ g,p,s,s2,c,c2,t,t2,m,tgt,tgt2,ts,ts2,req,req2,fp,fp2,sd,sd2,gn,gn2,fl,ka,re,act,ca,pr,i,i2,a,u,z,q,j,k,k2,s0,c0,tgt0,ts0,req0. PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ ClientGenerationAdmissionActivated(p,gn2,act)@a ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ ChannelAuthenticatedAtGateway(s2,fp2,sd2)@k2 ∧ RequestAccepted(g,p,s2,c2,t2,m;tgt2,ts2,req2)@i2 ∧ OrionGenerationSwitched(pr,gn2,act)@q ∧ RequestSent(s0,t2,m;c0,tgt0,ts0,req0)@u ∧ gn ≠ gn2 ∧ z < a ∧ i < a ∧ a < i2 ∧ z < q
+∃ g,p,s,s2,c,c2,t,t2,m,tgt,tgt2,ts,ts2,req,req2,fp,fp2,sd,sd2,gn,gn2,fl,ka,re,act,ca,pr,i,i2,a,u,z,q,j,k,k2,s0,c0,tgt0,ts0,req0. PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ ClientGenerationAdmissionActivated(p,gn2,act)@a ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ ChannelAuthenticatedAtGateway(s2,fp2,sd2)@k2 ∧ RequestAccepted(g,p,s2,c2,t2,m;tgt2,ts2,req2)@i2 ∧ OrionGenerationSwitched(pr,gn2,act)@q ∧ RequestSent(s0,t2,m;c0,tgt0,ts0,req0)@u ∧ wgkey(pr) = p ∧ gn ≠ gn2 ∧ z < a ∧ i < a ∧ a < i2 ∧ z < q
 ```
 
 - Portée : une gateway, un pair, deux générations.
@@ -904,18 +908,18 @@ Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Ob
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### IDE-03-E03 : Une révocation et un retrait tombent entre la requête et le commit ; le commit est refusé.
+#### IDE-03-E03 : Une révocation et un retrait tombent entre la requête et le commit ; la confirmation est reçue et aucun commit n'est signé.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-07, MEN-28. Lots porteurs : TAM-02, TAM-07, TAM-09, TLA-08.
 Contrat : §3.4, §11.2.
-Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Obtient : ADV-C-TLS : la clé de l'identité révoquée. Présente : la confirmation après la révocation.
+Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Obtient : ADV-C-TLS : la clé de l'identité révoquée. Présente : la confirmation après la révocation, sur la connexion déjà authentifiée.
 
 ```text
-∃ g,p,s,c,t,m,tgt,ts,req,fp,sd,e,x,na,l,st,code,why,snap,i,j,k,r,v,y,gn0,m0,c9,t9,g9. ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ TrustRevocationDecided(fp,e,x)@j ∧ TrustGenerationRetired(client,gen_of(cfp(req)),na)@v ∧ GatewayTrustStateRead(s,pt_commit,snap)@l ∧ RequestRejected(s,st,code,why)@r ∧ CommitSigned(p,t9,c9,gn0,m0;g9)@y ∧ i < j ∧ j < l ∧ l < r ∧ x ≤ τ(l) ∧ i < y ∧ ¬client_trusted(snap,p,fp,cfp(req))
+∃ g,p,s,c,t,m,tgt,ts,req,fp,sd,e,x,na,l,r,snap,i,j,k,v. ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ TrustRevocationDecided(fp,e,x)@j ∧ TrustGenerationRetired(client,gen_of(cfp(req)),na)@v ∧ ConfirmationReceived(s,t)@r ∧ GatewayTrustStateRead(s,pt_commit,snap)@l ∧ k < i ∧ i < j ∧ j < r ∧ r < l ∧ x ≤ τ(l) ∧ ¬client_trusted(snap,p,fp,cfp(req)) ∧ ¬(∃ y,c9,gn0,m0,g9. CommitSigned(p,t,c9,gn0,m0;g9)@y)
 ```
 
 - Portée : une gateway, un pair, une révocation entre requête et commit.
-- Trace nominale : 1. RequestAccepted ; 2. TrustRevocationDecided ; 3. GatewayTrustStateRead au commit ; 4. RequestRejected au commit ; TrustGenerationRetired ; CommitSigned d'une autre transaction. Autres événements de l'énoncé : ChannelAuthenticatedAtGateway.
+- Trace nominale : 1. ChannelAuthenticatedAtGateway ; 2. RequestAccepted ; 3. TrustRevocationDecided (identité du client) ; TrustGenerationRetired ; 4. ConfirmationReceived ; 5. GatewayTrustStateRead au commit ; aucun CommitSigned de cette transaction : le refus du commit ne passe pas par RequestRejected, qui est un refus de requête.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -926,7 +930,7 @@ Contrat : §13 étape 7.
 Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Obtient : ADV-TRUST : l'état de confiance en chevauchement. Présente : sans objet : parcours d'Orion honnête.
 
 ```text
-∃ s0,s1,t,t2,m,c0,c2,tgt1,tgt2,ts0,ts2,req1,req2,gfp,a,pr,sn,sn2,to,c,g,resp,fam,ep,ls,st,code,why,na,i,j,k,l,u,v,w,x,y. ChannelAuthenticatedAtOrion(s0,gfp,a)@j ∧ OrionTrustStateRead(pr,pt_request,sn)@k ∧ RequestSent(s0,t,m;c0,tgt1,ts0,req1)@i ∧ RequestRejected(s0,st,code,why)@l ∧ RequestSent(s1,t2,m;c2,tgt2,ts2,req2)@u ∧ OrionTrustStateRead(pr,pt_response,sn2)@v ∧ ResponseVerifiedByOrion(t2,accepted,to;s1,c,g,resp)@w ∧ TrustGenerationRetired(gateway,gleaf(resp),na)@x ∧ OrionTrustStateUpdated(fam,ep,ls)@y ∧ tgt1 ≠ tgt2 ∧ i < l ∧ l < u ∧ u < w
+∃ s0,s1,t,t2,m,c0,c2,tgt1,tgt2,ts0,ts2,req1,req2,gfp,a,pr,sn,sn2,to,c,g,resp,fam,ep,ls,code,why,na,i,j,k,l,u,v,w,x,y. ChannelAuthenticatedAtOrion(s0,gfp,a)@j ∧ OrionTrustStateRead(pr,pt_request,sn)@k ∧ RequestSent(s0,t,m;c0,tgt1,ts0,req1)@i ∧ RequestRejected(s0,target,code,why)@l ∧ RequestSent(s1,t2,m;c2,tgt2,ts2,req2)@u ∧ OrionTrustStateRead(pr,pt_response,sn2)@v ∧ ResponseVerifiedByOrion(t2,accepted,to;s1,c,g,resp)@w ∧ TrustGenerationRetired(gateway,gleaf(resp),na)@x ∧ OrionTrustStateUpdated(fam,ep,ls)@y ∧ tgt1 ≠ tgt2 ∧ k < i ∧ i < l ∧ l < u ∧ v < w ∧ u < w
 ```
 
 - Portée : un profil, une gateway en cours de rotation de feuille.
@@ -1171,11 +1175,11 @@ Contrat : §3.4.
 Adversaire : ADV-C-TLS. Obtient : ADV-C-TLS plus ADV-CA-PQ (registre) : la clé de la CA-PQ. Présente : sur la connexion du pair.
 
 ```text
-∃ s,t,code,why,d,r,l,x,gen0,scope,ph. SecretDisclosed(ca_pq,issuer,gen0,scope,x,ph)@d ∧ RequestReceived(s,t)@r ∧ RequestRejected(s,pq_fp,code,why)@l ∧ d < r ∧ r < l ∧ ¬admitted_fp(cfp_of(s,t))
+∃ s,t,code,why,d,r,l,x,gen0,scope,ph. SecretDisclosed(ca_pq,issuer,gen0,scope,x,ph)@d ∧ RequestReceived(s,t)@r ∧ RequestRejected(s,fingerprint,code,why)@l ∧ d < r ∧ r < l ∧ ¬admitted_fp(cfp_of(s,t))
 ```
 
 - Portée : une gateway, un client admis, une CA-PQ divulguée.
-- Trace nominale : 1. SecretDisclosed (clé de la CA-PQ) ; 2. RequestReceived (certificat forgé) ; 3. RequestRejected au rang pq_fp.
+- Trace nominale : 1. SecretDisclosed (clé de la CA-PQ) ; 2. RequestReceived (certificat forgé) ; 3. RequestRejected au rang fingerprint.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -1365,7 +1369,7 @@ Contrat : §13.
 Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-PEER : sa requête mal formée. Présente : sur sa propre connexion.
 
 ```text
-∃ s,t,code,why,r,l. RequestReceived(s,t)@r ∧ RequestRejected(s,form,code,why)@l ∧ r < l ∧ malformed(s,t) ∧ ¬(∃ p,gb,ga,prev,m,k. SlotReserved(p,t,gb,ga,prev,m)@k)
+∃ s,t,code,why,r,l. RequestReceived(s,t)@r ∧ RequestRejected(s,forms,code,why)@l ∧ r < l ∧ malformed(s,t) ∧ ¬(∃ p,gb,ga,prev,m,k. SlotReserved(p,t,gb,ga,prev,m)@k)
 ```
 
 - Portée : une gateway, une requête mal formée.
@@ -2519,7 +2523,7 @@ Adversaire : ADV-G-TLS, ADV-G-MLDSA, ADV-FAULT. Obtient : ADV-FAULT : le commit 
 ```
 
 - Portée : un profil, une gateway, un commit perdu.
-- Trace nominale : 1. ConfirmationSent ; 2. TimerExpired (attente du commit) ; 3. NegotiationAttemptFailed ; aucune vérification, aucune fin. Autres événements de l'énoncé : CommitVerifiedByOrion, OrionDeclaredUp.
+- Trace nominale : Suite de AUT-03-E01 jusqu'à ConfirmationSent (preuve acceptée comprise, AUT-03-P01), puis 1. ConfirmationSent ; 2. TimerExpired (attente du commit) ; 3. NegotiationAttemptFailed ; aucune vérification, aucune fin. Autres événements de l'énoncé : CommitVerifiedByOrion, OrionDeclaredUp.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
@@ -2548,6 +2552,10 @@ des transmissions reçues (section Frontières et transmissions).
 | Cas | Message | D'où | Vers où | Phase | Cache | Redémarrage | Divulgation | Profils | Obtient | Présente | Exclu par | Événement attendu | Menaces | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 <!-- END:rejeux -->
+
+<!-- BEGIN:profils -->
+
+<!-- END:profils -->
 
 ## Compromissions
 
@@ -2831,7 +2839,7 @@ D-12, D-42, D-55, D-55-contrat, D-47 et D-56 : ce que chacun change dans la lect
 | Révision | Changement | Motif |
 | --- | --- | --- |
 | R-01 | Arguments de modèle ajoutés ou retirés (table event_additions, contrôlée contre events.yaml). Repris de PROP-FRA : gateway g en tête de ChallengeIssued (expires_in_secs retiré) ; challenge, cible tgt, horodatage ts et terme signé req dans RequestSent (client_nonce et candidate_id_model retirés) et, après « ; », tgt, ts, req dans RequestAccepted ; gateway dans CommitSigned. Propres à PROP-IDE : gateway, challenge et terme signé resp dans ResponseSigned ; connexion, challenge, gateway et resp dans ResponseVerifiedByOrion ; connexion, challenge et gateway dans CommitVerifiedByOrion. Dans les faits de la gateway, c est le challenge de la connexion et chal(req) celui que porte la requête (AUT-01-P02 les égale) ; dans les faits d'Orion, c0 est le challenge reçu par Orion et chal(resp) celui de la réponse. | events.yaml ne distingue ni le challenge de la connexion de celui de la requête, ni la gateway visée de la gateway servante, ni l'objet signé de ses champs ; sans ces arguments l'accord d'AUT-01 n'est pas énonçable champ par champ. Proposition SG-3 à SPEC-EVENTS. |
-| R-02 | Le troisième argument d'AdversaryMessageInjected est l'origine (AUT-01-E02 : origine s0). RequestChecksPassed n'est employé que dans le sens des rangs 1 à 11 réussis (littéral ranks_1_11, FIL-01-P09). Le deuxième argument de RequestRejected est un rang de la liste fermée stages (form, freshness, challenge, target, wg_key, floor, pq_fp, pq_cert, signature, cache, concurrent) : noms alignés sur les rangs du §13 étape 4 ; la liste commune est celle que PROP-FRA publie dans son en-tête, à confronter à la fusion. RequestRejected ferme la connexion et détruit le challenge : aucune atteignabilité ne continue sur la connexion refusée. | Définitions d'events.yaml et conventions communes de B15 (revue de PROP-FRA). |
+| R-02 | Le troisième argument d'AdversaryMessageInjected est l'origine (AUT-01-E02 : origine s0). RequestChecksPassed n'est employé que dans le sens des rangs 1 à 11 réussis (littéral ranks_1_11, FIL-01-P09). Le deuxième argument de RequestRejected est un rang de la liste fermée stages (liste fermée conventions.stages de PROP-FRA : challenge, forms, freshness, target, wireguard_key, floor, certificate, fingerprint, signature, cache, concurrency, reservation, protocol, peer, confirmation, internal) : noms alignés sur les rangs du §13 étape 4 ;. RequestRejected ferme la connexion et détruit le challenge : aucune atteignabilité ne continue sur la connexion refusée. | Définitions d'events.yaml et conventions communes de B15 (revue de PROP-FRA). |
 | R-03 | Prédicat honnete(p) : les événements d'Orion (RequestSent, ConfirmationSent, OrionDeclaredUp, OrionNegotiationStarted) ne sont émis que par un Orion honnête ; ce que signe un adversaire avec une clé du client n'en émet aucun. Tout énoncé dont la conclusion exige un événement d'Orion est restreint par honnete(p) ; les énoncés de la gateway sans conclusion d'Orion (IDE-02-P09, AUT-02-P07) ne le sont pas. La règle Y-09 le contrôle. | Sans la restriction, un pair admis malveillant ou un adversaire qui détient la clé ML-DSA et la clé TLS du client falsifie l'énoncé au premier pas. |
 | R-04 | Les profils de adversary.profiles sont ceux du noyau de 19 profils (X-18), alternatifs sauf « cumulé ». Les profils du registre (ADV-C-TLS-WG, ADV-C-MLDSA-WG, ADV-C-GEN-MIX, ADV-G-TLS-MLDSA, ADV-CA-PQ, ADV-ISSUER-PQ) ne sont cités que dans la table compromise de chaque fiche, qui dit sous quelles divulgations l'énoncé reste revendiqué. Le cumul ADV-C-TLS plus ADV-G-TLS (relais, AUT-01-P19, AUT-01-E02) n'existe pas dans adversary.yaml : profil composé manquant, déclaré, non ajouté au noyau (règle de sortie de adversary.yaml). | Le noyau n'est pas modifié ; la revendication de chaque énoncé sous chaque divulgation du catalogue (l. 88-103) doit pourtant être dite. |
 | R-05 | Réserve N-3 de B12 : le noyau ne porte pas la revendication d'IDE-04 sous compromission de la CA-PQ ou de l'émetteur délégué. Traitement : IDE-04-P01 à P10 sont des fonctions de vérification indépendantes de l'adversaire (profils du noyau ADV-PEER, ADV-NET) ; IDE-04-P11 énonce la revendication sous ADV-CA-PQ et ADV-ISSUER-PQ (profils du registre, hors noyau, nommés dans la table compromise) par comparaison à l'empreinte admise ; IDE-03-P10 la porte côté Orion pour un état de confiance fixé ; IDE-04-E03 en montre la trace. Aucun profil n'est ajouté au noyau. | Limite de B12 portée par l'énoncé et par une atteignabilité, non par une extension du noyau. |
@@ -2896,7 +2904,7 @@ D-12, D-42, D-55, D-55-contrat, D-47 et D-56 : ce que chacun change dans la lect
 - static_psk : chaque fiche dit si elle est énonçable (NV-01, NV-02). Les énoncés d'Orion supposent un profil static_psk côté Orion (NV-02), probablement inatteignable par l'import : population possiblement vide.
 - Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté ; les fiches sans ancre sont « non_examinée ».
 - Recoupement des traces et des énoncés (convention 4 de la revue de PROP-FRA) : chaque -Enn a été relu contre chaque -Pnn du registre et chaque -Pnn contre la trace la plus courte de chacun de ses profils ; les contradictions trouvées sont listées dans le rapport de tâche, pas dans le registre.
-- Le liste des rangs de refus (stages) est celle de R-02 ; elle doit être alignée sur celle de PROP-FRA à la fusion.
+- La liste des rangs de refus (stages) est celle de conventions.stages de PROP-FRA (état non commité au moment de la lecture) ; à relire à la fusion.
 <!-- END:limites -->
 
 ## Réserves transmises

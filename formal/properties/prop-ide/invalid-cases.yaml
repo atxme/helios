@@ -16,3 +16,14 @@ cases:
 - {id: INV-Y08, expect: Y-08, message: "N-3", patch: [{set: n3/statement, value: ""}]}
 - {id: INV-Y09, expect: Y-09, message: "no honest-client restriction", patch: [{set: "properties/IDE-01-P13/formal/statement", value: "∀ s,fp,sd,i. ChannelAuthenticatedAtGateway(s,fp,sd)@i ⇒ ∃ pr,r,n,j. OrionNegotiationStarted(pr,r,n)@j"}]}
 - {id: INV-Y10, expect: Y-10, message: "block compromis differs", md_replace: ["| Fiche | Revendiqué sous | Non revendiqué sous |", "| Fiche | Revendiqué sous | Non revendiqué |"]}
+- {id: INV-Y01d, expect: Y-01, message: "appears twice", patch: [{append: properties/AUT-01-P01/compromise/not_claimed, value: {profile: ADV-C-TLS, reason: r}}]}
+- {id: INV-Y01e, expect: Y-01, message: "has no reading", patch: [{set: properties/AUT-01-P01/compromise/claimed/0/reading, value: " "}]}
+- {id: INV-Y01f, expect: Y-01, message: "has no reason", patch: [{set: properties/AUT-01-P01/compromise/not_claimed/0/reason, value: " "}]}
+- {id: INV-Y02b, expect: Y-02, message: "must say why", patch: [{set: properties/IDE-01-P01/modes, value: [ml_kem]}, {set: properties/IDE-01-P01/static_note, value: "sans objet"}]}
+- {id: INV-Y03c, expect: Y-03, message: "previous reading, new reading and properties are required", patch: [{set: reexaminations/D-12/previous, value: ""}]}
+- {id: INV-Y03d, expect: Y-03, message: "previous reading, new reading and properties are required", patch: [{set: reexaminations/D-12/reading, value: ""}]}
+- {id: INV-Y03e, expect: Y-03, message: "previous reading, new reading and properties are required", patch: [{set: reexaminations/D-12/properties, value: []}]}
+- {id: INV-Y04c, expect: Y-04, message: "answer and existing properties required", patch: [{set: handoffs/H-01/answer, value: ""}]}
+- {id: INV-Y04d, expect: Y-04, message: "answer and existing properties required", patch: [{set: handoffs/H-01/properties, value: []}]}
+- {id: INV-Y06b, expect: Y-06, message: "is not in the closed list", patch: [{set: "properties/IDE-02-E03/formal/statement", value: "∃ s,q,x,y. RequestRejected(s,accepted,x,y)@q"}]}
+- {id: INV-Y10b, expect: Y-10, message: "block static differs", md_replace: ["<!-- BEGIN:static -->", "<!-- BEGIN:static -->\nintrus"]}
