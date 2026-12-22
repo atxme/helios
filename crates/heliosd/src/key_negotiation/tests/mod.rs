@@ -6,6 +6,7 @@ mod generation_limits;
 mod identity;
 mod interop;
 mod reclaimer;
+mod registry;
 mod renewal;
 mod sequences;
 mod server_startup;

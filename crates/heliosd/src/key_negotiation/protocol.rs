@@ -80,45 +80,20 @@ impl NegotiationHandler for GatewayHandler {
                 PublicError::Rejected
             })?;
         let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
-        // The registry knows about leaves issued after admission; the pins in
-        // `network.toml` only ever describe the generation a peer was admitted
-        // with. Consulting the registry first is what keeps a renewed client
-        // able to negotiate at all.
-        let registered = self.registered_identity(&certificate_sha256, now).await;
         let (admitted_public_key, pq_fingerprint, minimum_mode) = {
             let network = self.network.read().await;
-            // Found by the **TLS fingerprint**, never by the key the request
-            // carries (spec §7.3). Searching on the request's field and then
-            // comparing the fingerprint refuses the same messages, but it
-            // makes a client-chosen value the index into the peer table; a
-            // single missing comparison anywhere downstream would then let an
-            // admitted identity aim a negotiation at another peer.
-            //
-            // The registry path obeys the same rule: the WireGuard key it
-            // returns is *gateway state* derived from the fingerprint mTLS
-            // proved, and the request's own field is still only ever compared
-            // against it below. What §7.3 forbids is indexing the table with a
-            // value the caller chose, and nothing here does.
-            let peer = match &registered {
-                Some(identity) => network
-                    .peers
-                    .iter()
-                    .find(|peer| peer.public_key == identity.wg_public_key),
-                None => network.peers.iter().find(|peer| {
-                    peer.key_negotiation_certificate_sha256.as_deref()
-                        == Some(certificate_sha256.as_str())
-                }),
-            }
-            .ok_or_else(|| {
-                tracing::warn!(
-                    %transaction,
-                    peer = %peer_key,
-                    presented = %certificate_sha256,
-                    registered = registered.is_some(),
-                    "key negotiation refused: this client certificate is not admitted"
-                );
-                PublicError::Rejected
-            })?;
+            let (peer, pq_fingerprint) = self
+                .registered_identity(&network, &certificate_sha256, now)
+                .await
+                .ok_or_else(|| {
+                    tracing::warn!(
+                        %transaction,
+                        peer = %peer_key,
+                        presented = %certificate_sha256,
+                        "key negotiation refused: this client certificate is not admitted"
+                    );
+                    PublicError::Rejected
+                })?;
             if peer.public_key != request.client_wg_public_key {
                 tracing::warn!(
                     %transaction,
@@ -130,13 +105,6 @@ impl NegotiationHandler for GatewayHandler {
                 );
                 return Err(PublicError::Rejected);
             }
-            let pq_fingerprint = match &registered {
-                Some(identity) => identity.pq_certificate_fingerprint.to_hex(),
-                None => peer
-                    .key_negotiation_pq_certificate_sha256
-                    .clone()
-                    .ok_or(PublicError::Rejected)?,
-            };
             (
                 peer.public_key.clone(),
                 pq_fingerprint,
@@ -801,33 +769,25 @@ impl helios_api::key_negotiation::PskReleaseHandler for GatewayHandler {
             return Err(PskReleaseRefusal::Rejected);
         }
         let now = unix_time_now().map_err(|_| PskReleaseRefusal::Internal)?;
-        // Same reason as the negotiation port: `network.toml` describes the
-        // generation a peer was admitted with, and a renewed client presents
-        // something else. A refusal here is not fatal — the 300 s reclaim is
-        // the net — but it turns an explicit, immediate teardown into five
-        // minutes of a PSK nobody holds, and the log would name an
-        // authentication failure rather than a stale pin.
-        //
-        // Unlike the negotiation this is the **union** of the acceptable
-        // generations, and correctly so: no TLS half was presented here, so
-        // there is no pair to mix. The proof of identity is the tunnel itself,
-        // which `require_peer` resolved from the source VIP.
-        let mut fingerprints = self
+        // The tunnel proves identity without a TLS half, so any acceptable
+        // PQ generation can sign. A revoked record authorizes none.
+        let fingerprints = match self
             .registered_pq_fingerprints(caller_wg_public_key, now)
-            .await;
-        if fingerprints.is_empty() {
-            let network = self.network.read().await;
-            let peer = network
-                .peers
-                .iter()
-                .find(|peer| peer.public_key == caller_wg_public_key)
-                .ok_or(PskReleaseRefusal::Rejected)?;
-            fingerprints.push(
-                peer.key_negotiation_pq_certificate_sha256
-                    .clone()
-                    .ok_or(PskReleaseRefusal::Rejected)?,
-            );
-        }
+            .await
+        {
+            Some(pins) if pins.is_empty() => return Err(PskReleaseRefusal::Rejected),
+            Some(pins) => pins,
+            None => {
+                let network = self.network.read().await;
+                let pin = network
+                    .peers
+                    .iter()
+                    .find(|peer| peer.public_key == caller_wg_public_key)
+                    .and_then(|peer| peer.key_negotiation_pq_certificate_sha256.clone())
+                    .ok_or(PskReleaseRefusal::Rejected)?;
+                vec![pin]
+            }
+        };
         let issuers = self.client_leaf_issuers(now).await;
         let issuer_refs: Vec<&[u8]> = issuers.iter().map(Vec::as_slice).collect();
         let acceptable: Vec<&str> = fingerprints.iter().map(String::as_str).collect();
@@ -889,22 +849,11 @@ impl GatewayHandler {
     /// The peer a certificate fingerprint is admitted for, ignoring where the
     /// connection comes from.
     async fn certificate_peer(&self, certificate_sha256: &str) -> Option<String> {
-        // The registry first: it is the only place that knows about a leaf
-        // issued after admission. The pins are the answer for a gateway with
-        // no trust domain, and for a peer that has never renewed.
-        if let Ok(now) = unix_time_now() {
-            if let Some(identity) = self.registered_identity(certificate_sha256, now).await {
-                return Some(identity.wg_public_key);
-            }
-        }
-        self.network
-            .read()
-            .await
-            .peers
-            .iter()
-            .find(|peer| {
-                peer.key_negotiation_certificate_sha256.as_deref() == Some(certificate_sha256)
-            })
-            .map(|peer| peer.public_key.clone())
+        let now = unix_time_now().ok()?;
+        let network = self.network.read().await;
+        let (peer, _) = self
+            .registered_identity(&network, certificate_sha256, now)
+            .await?;
+        Some(peer.public_key.clone())
     }
 }

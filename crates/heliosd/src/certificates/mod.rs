@@ -280,4 +280,4 @@ fn classify(error: RegistryError) -> TrustUpdateRefusal {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
