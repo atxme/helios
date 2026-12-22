@@ -1,0 +1,18 @@
+# One invalid case per rule of check_ide.py (Y-01 to Y-10). Patches apply to prop-ide.yaml ("/"-separated, list items by id or index);
+# md_replace applies to PROP-IDE.md. Cases with shared: true run the rules of check_props.py instead.
+cases:
+- {id: INV-Y01a, expect: Y-01, message: "compromise missing", patch: [{del: properties/AUT-01-P01/compromise}]}
+- {id: INV-Y01b, expect: Y-01, message: "are neither claimed nor declared", patch: [{set: properties/AUT-01-P01/compromise/not_claimed, value: []}, {set: properties/AUT-01-P01/compromise/claimed, value: [{profile: ADV-C-TLS, reading: r}]}]}
+- {id: INV-Y01c, expect: Y-01, message: "is not in adversary.yaml", patch: [{set: properties/AUT-01-P01/compromise/claimed/0/profile, value: ADV-NOPE}]}
+- {id: INV-Y02, expect: Y-02, message: "static_psk note missing", patch: [{set: properties/AUT-01-P01/static_note, value: " "}]}
+- {id: INV-Y03a, expect: Y-03, message: "re-examination D-47 missing", patch: [{del: reexaminations/D-47}]}
+- {id: INV-Y03b, expect: Y-03, message: "is not an elementary property", patch: [{set: reexaminations/D-56/properties, value: [AUT-03-E01]}]}
+- {id: INV-Y04a, expect: Y-04, message: "answer and existing properties required", patch: [{set: handoffs/H-01/properties, value: [AUT-01-P99]}]}
+- {id: INV-Y04b, expect: Y-04, message: "no handoff answers it", patch: [{set: handoffs/H-02/replay, value: RPL-00}]}
+- {id: INV-Y05a, expect: Y-05, message: "free names", patch: [{set: "properties/AUT-03-P01/formal/statement", value: "∀ t,c,i. ConfirmationSent(t,c)@i ⇒ ∃ j. OrionHandshakeProofEvaluated(t,accepted)@j ∧ j < zz"}]}
+- {id: INV-Y05b, expect: Y-05, message: "is used by no statement", patch: [{append: model_names, value: unused_name}]}
+- {id: INV-Y06, expect: Y-06, message: "is neither a variable nor in the closed list", patch: [{set: "properties/IDE-02-E03/formal/statement", value: "∃ s,q,x,y. RequestRejected(s,bogus_stage,x,y)@q"}]}
+- {id: INV-Y07, expect: Y-07, message: "boundary", patch: [{set: boundary/imports, value: ""}]}
+- {id: INV-Y08, expect: Y-08, message: "N-3", patch: [{set: n3/statement, value: ""}]}
+- {id: INV-Y09, expect: Y-09, message: "no honest-client restriction", patch: [{set: "properties/IDE-01-P13/formal/statement", value: "∀ s,fp,sd,i. ChannelAuthenticatedAtGateway(s,fp,sd)@i ⇒ ∃ pr,r,n,j. OrionNegotiationStarted(pr,r,n)@j"}]}
+- {id: INV-Y10, expect: Y-10, message: "block compromis differs", md_replace: ["| Fiche | Revendiqué sous | Non revendiqué sous |", "| Fiche | Revendiqué sous | Non revendiqué |"]}

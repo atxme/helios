@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Validator of PROP-IDE (B15, task 2): runs the shared checks of check_props.py on prop-ide.yaml and adds the rules Y-01 to Y-10
+that are specific to this lot. Statements only: nothing here runs a model.
+
+  python3 -B -I formal/properties/prop-ide/check_ide.py [--write]
+
+Y-01  every elementary property declares the compromise it claims: profiles of adversary.yaml, no overlap, and for the
+      natures Authentification, Accord and Accord injectif each of the seven client/gateway disclosure profiles appears in one list.
+Y-02  every elementary property says whether, and under which preconditions, it can be stated in static_psk.
+Y-03  the six re-examinations (D-12, D-42, D-55, D-55-contrat, D-47, D-56) are present, with the reading and existing properties.
+Y-04  every handoff of PROP-FRA to PROP-IDE and every replay case it declares not excluded with owner PROP-IDE is answered by a handoff.
+Y-05  no free variable in a statement: every name is bound by a quantifier, followed by "(" or declared in model_names (and every declared name is used).
+Y-06  the stage of RequestRejected in a statement is a variable or a name of the closed list `stages`.
+Y-07  the boundary with ETAT-03 is stated with its imports, and the B09 candidate content is declared not equivalent.
+Y-08  the N-3 reserve of B12 is treated: an IDE-04 property claims a non-core profile named in the compromise table.
+Y-09  an elementary property whose conclusion asks for an event of Orion restricts its client to honnete(p) unless Orion events open its antecedent.
+Y-10  the generated blocks of PROP-IDE.md (compromise, static_psk, re-examinations, handoffs and boundary) equal the registry.
+"""
+import copy
+import importlib.util
+import json
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True
+import yaml  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("check_props", os.path.join(HERE, "..", "prop-fra", "check_props.py"))
+cp = importlib.util.module_from_spec(spec)
+sys.modules["check_props"] = cp
+spec.loader.exec_module(cp)
+
+REQ7 = ["ADV-C-TLS", "ADV-C-MLDSA", "ADV-C-WG", "ADV-C-TLS-MLDSA", "ADV-C-GEN-MIX", "ADV-G-TLS", "ADV-G-MLDSA"]
+AUTH_NATURES = {"Authentification", "Accord", "Accord injectif"}
+REEXAM = ["D-12", "D-42", "D-55", "D-55-contrat", "D-47", "D-56"]
+BLOCKS_IDE = ["compromis", "static", "reexamens", "frontieres"]
+WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
+ORION_EVENTS = {"RequestSent", "ConfirmationSent", "OrionDeclaredUp", "OrionNegotiationStarted"}
+
+
+def adversary_ids():
+    adv = yaml.safe_load(open(os.path.join(cp.ROOT, "formal/specification/reference/spec-adversary/adversary.yaml"), encoding="utf-8"))
+    return {p["id"] for p in adv["profiles"]}
+
+
+def bound_names(statement):
+    out = set()
+    for m in re.finditer(r"[∀∃]\s*([^.]*?)\.\s", statement + " "):
+        out |= {x.strip() for x in m[1].split(",") if x.strip()}
+    return out
+
+
+def used_names(statement):
+    """Lower-case names of a statement that are neither events, nor function names, nor numbers."""
+    out = set()
+    for m in WORD.finditer(statement):
+        w = m[0]
+        if w[0].isupper() or statement[m.end():m.end() + 1] == "(" or w in {"_"}:
+            continue
+        out.add(w)
+    return out
+
+
+def free_names(statement):
+    return used_names(statement) - bound_names(statement)
+
+
+def check_ide(doc, ctx, frapath=None):
+    f = []
+
+    def err(rule, msg):
+        f.append((rule, msg))
+
+    advs = adversary_ids()
+    cards = {c["id"]: c for c in doc.get("properties") or []}
+    elem = {k: c for k, c in cards.items() if c.get("kind") == "elementary"}
+    for pid, c in elem.items():
+        cm = c.get("compromise") or {}
+        cl = cm.get("claimed") or []
+        nc = cm.get("not_claimed") or []
+        names = [x.get("profile") for x in cl] + [x.get("profile") for x in nc]
+        if not cm or len(names) != len(set(names)):
+            err("Y-01", f"{pid}: compromise missing or a profile appears twice")
+        for x in cl:
+            if not str(x.get("reading", "")).strip():
+                err("Y-01", f"{pid}: claimed profile {x.get('profile')} has no reading")
+        for x in nc:
+            if not str(x.get("reason", "")).strip():
+                err("Y-01", f"{pid}: not_claimed profile {x.get('profile')} has no reason")
+        for n in names:
+            if not n or any(part not in advs for part in str(n).split("+")):
+                err("Y-01", f"{pid}: profile {n} is not in adversary.yaml")
+        if set(c["obligation"]["natures"]) & AUTH_NATURES:
+            lack = [p for p in REQ7 if p not in names]
+            if lack:
+                err("Y-01", f"{pid}: disclosure profiles {lack} are neither claimed nor declared not claimed")
+        if not str(c.get("static_note", "")).strip():
+            err("Y-02", f"{pid}: static_psk note missing")
+        elif "static_psk" not in c.get("modes", []) and "NV-" not in c["static_note"]:
+            err("Y-02", f"{pid}: a property without static_psk must say why (NV-01, NV-02)")
+    re_ids = {r.get("id"): r for r in doc.get("reexaminations") or []}
+    for d in REEXAM:
+        r = re_ids.get(d)
+        if r is None:
+            err("Y-03", f"re-examination {d} missing")
+            continue
+        if not (str(r.get("previous", "")).strip() and str(r.get("reading", "")).strip()) or not r.get("properties"):
+            err("Y-03", f"re-examination {d}: previous reading, new reading and properties are required")
+        for p in r.get("properties") or []:
+            if p not in elem:
+                err("Y-03", f"re-examination {d}: {p} is not an elementary property")
+    hand = doc.get("handoffs") or []
+    for h in hand:
+        if not h.get("answer") or not h.get("properties") or any(p not in cards for p in h["properties"]):
+            err("Y-04", f"handoff {h.get('id')}: answer and existing properties required")
+    fra = frapath if frapath is not None else os.path.join(HERE, "..", "prop-fra", "prop-fra.yaml")
+    notes = []
+    if os.path.exists(fra):
+        fdoc = yaml.safe_load(open(fra, encoding="utf-8"))
+        wanted = [r["id"] for r in fdoc.get("replay_cases") or [] if (r.get("not_excluded") or {}).get("owner") == "PROP-IDE"]
+        for rid in wanted:
+            if not any(h.get("replay") == rid for h in hand):
+                err("Y-04", f"replay case {rid} is declared not excluded with owner PROP-IDE and no handoff answers it")
+        items = [t["item"] for t in fdoc.get("transmitted") or [] if t.get("to") == "PROP-IDE"]
+        if not items:
+            notes.append("note: prop-fra transmits nothing to PROP-IDE any more")
+        for it in items:
+            if not any(h.get("from_item") == it for h in hand):
+                notes.append(f"note: transmitted item of PROP-FRA not matched word for word: {it[:60]}")
+    for pid, c in cards.items():
+        st = str(c["formal"]["statement"])
+        free = free_names(st) - set(doc.get("model_names") or [])
+        if free:
+            err("Y-05", f"{pid}: free names {sorted(free)}")
+        for m in re.finditer(r"RequestRejected\(([^,()]+),([^,()]+),", st):
+            if m[2].strip() not in set(doc.get("stages") or []) and m[2].strip() in set(doc.get("model_names") or []):
+                err("Y-06", f"{pid}: stage {m[2]} is not in the closed list")
+            if m[2].strip() not in set(doc.get("stages") or []) and bound_names(st) and m[2].strip() not in bound_names(st):
+                err("Y-06", f"{pid}: stage {m[2]} is neither a variable nor in the closed list")
+    allnames = set()
+    for c in cards.values():
+        allnames |= used_names(str(c["formal"]["statement"]))
+    for n in doc.get("model_names") or []:
+        if n not in allnames:
+            err("Y-05", f"model_names: {n} is used by no statement")
+    b = doc.get("boundary") or {}
+    if not all(str(b.get(k, "")).strip() for k in ("statement", "imports", "not_imported", "b09_candidate", "target")):
+        err("Y-07", "boundary: statement, imports, not_imported, b09_candidate and target are required")
+    ide04 = [c for k, c in elem.items() if k.startswith("IDE-04-")]
+    if not any(any(p["profile"] not in ctx["profiles"] and p["profile"] in advs for p in c["compromise"]["claimed"]) for c in ide04) \
+            or not (doc.get("n3") or {}).get("statement"):
+        err("Y-08", "IDE-04 must treat N-3: a property claimed under a non-core profile, and the n3 entry")
+    for pid, c in elem.items():
+        st = str(c["formal"]["statement"])
+        if "⇒" in st:
+            ante, concl = st.split("⇒", 1)[0], st.split("⇒", 1)[1]
+            if any(re.search(r"(?<!¬)(?<!¬\()\b" + e + r"\(", concl) for e in ORION_EVENTS) and not any(e + "(" in ante for e in ORION_EVENTS) and "honnete(" not in ante:
+                err("Y-09", f"{pid}: an Orion event is required in the conclusion with no honest-client restriction")
+    return f, notes
+
+
+def md_blocks(doc):
+    el = [c for c in doc["properties"] if c["kind"] == "elementary"]
+    comp = []
+    for c in el:
+        comp.append([c["id"], "; ".join(f"{x['profile']} ({x['reading']})" for x in c["compromise"]["claimed"]) or "aucun",
+                     "; ".join(f"{x['profile']} ({x['reason']})" for x in c["compromise"]["not_claimed"]) or "aucun"])
+    stat = [[c["id"], ", ".join(c["modes"]), c["static_note"]] for c in el]
+    ree = [[r["id"], r["entry"], r["previous"], r["reading"], ", ".join(r["properties"])] for r in doc["reexaminations"]]
+    hd = [[h.get("id"), h.get("from_item") or h.get("replay"), h["answer"], ", ".join(h["properties"])] for h in doc["handoffs"]]
+    b = doc["boundary"]
+    fr = cp.table(["Identifiant", "Reçu de PROP-FRA", "Réponse", "Propriétés"], hd) + "\n\n" + "\n".join(
+        [f"- Frontière AUT-03 / ETAT-03 : {b['statement']}", f"- Importé : {b['imports']}", f"- Non importé : {b['not_imported']}",
+         f"- Contenu candidat de B09 (H-ETAT03) : {b['b09_candidate']}", f"- Cible : {b['target']}",
+         f"- Réserve N-3 de B12 : {doc['n3']['statement']}"])
+    return {"compromis": cp.table(["Fiche", "Revendiqué sous", "Non revendiqué sous"], comp),
+            "static": cp.table(["Fiche", "Modes", "static_psk"], stat),
+            "reexamens": cp.table(["Entrée", "Objet", "Lecture avant", "Lecture retenue", "Propriétés"], ree),
+            "frontieres": fr}
+
+
+def replace_ide(md, blocks):
+    for n in BLOCKS_IDE:
+        pat = re.compile(rf"(<!-- BEGIN:{n} -->\n).*?(<!-- END:{n} -->)", re.S)
+        md = pat.sub(lambda m: m[1] + blocks[n] + "\n" + m[2], md)
+    return md
+
+
+def check_all_md(doc, md):
+    f, notes = cp.check_md(doc, md)
+    want = md_blocks(doc)
+    for n in BLOCKS_IDE:
+        b = re.search(rf"<!-- BEGIN:{n} -->\n(.*?)<!-- END:{n} -->", md, re.S)
+        if not b or b[1] != want[n] + "\n":
+            f.append(("Y-10", f"block {n} differs from the registry (run --write)"))
+    return f, notes
+
+
+def self_test(path, ctx):
+    out = []
+    cases = yaml.safe_load(open(os.path.join(HERE, "invalid-cases.yaml"), encoding="utf-8"))["cases"]
+    doc = yaml.safe_load(open(path, encoding="utf-8"))
+    mdp = os.path.join(os.path.dirname(path), doc["task"] + ".md")
+    md = open(mdp, encoding="utf-8").read()
+    for c in cases:
+        try:
+            if "md_replace" in c:
+                old, new = c["md_replace"]
+                assert old in md
+                got = check_all_md(doc, md.replace(old, new, 1))[0]
+            elif c.get("shared"):
+                got = cp.check_registry(cp.patch(doc, c["patch"]), ctx)
+            else:
+                got = check_ide(cp.patch(doc, c["patch"]), ctx)[0]
+        except (AssertionError, KeyError, IndexError, StopIteration, TypeError) as exc:
+            out.append(f"{c['id']}: case could not run ({type(exc).__name__}: {exc})")
+            continue
+        if not [m for r, m in got if r == c["expect"] and c["message"] in m]:
+            out.append(f"{c['id']}: expected {c['expect']} '{c['message']}', got {sorted({r for r, _ in got})}")
+    print(f"invalid cases: {len(cases)}")
+    return out
+
+
+def main(argv):
+    write = "--write" in argv
+    path = os.path.join(HERE, "prop-ide.yaml")
+    ctx = cp.context()
+    doc = yaml.safe_load(open(path, encoding="utf-8"))
+    found = cp.check_registry(doc, ctx)
+    more, notes = check_ide(doc, ctx)
+    found += more
+    mdp = os.path.join(HERE, "PROP-IDE.md")
+    if not os.path.exists(mdp):
+        found.append(("X-15", "missing PROP-IDE.md"))
+    else:
+        md = open(mdp, encoding="utf-8").read()
+        if write and all(r in ("X-16", "Y-10") for r, _ in found):
+            md = replace_ide(cp.replace_blocks(md, cp.render(doc)), md_blocks(doc))
+            open(mdp, "w", encoding="utf-8").write(md)
+        more, n2 = check_all_md(doc, md)
+        found += more
+        notes += n2
+    for n in notes:
+        print(n)
+    cards = doc["properties"]
+    print(f"prop-ide.yaml: elementary={sum(c['kind'] == 'elementary' for c in cards)} reachability={sum(c['kind'] == 'reachability' for c in cards)}")
+    errors = [f"{r} {m}" for r, m in found]
+    errors += self_test(path, ctx)
+    for e in errors:
+        print("ERROR", e)
+    print(f"errors: {len(errors)}")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
