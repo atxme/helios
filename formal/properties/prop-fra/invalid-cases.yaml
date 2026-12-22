@@ -96,3 +96,7 @@ cases:
 - {id: INV-92, expect: X-23, message: "FRA-02-E01: trace line unreadable", patch: [{set: properties/FRA-02-E01/formal/trace/1, value: "not an event"}]}
 - {id: INV-93, expect: X-24, message: "FRA-04-P03 cannot be evaluated", patch: [{set: properties/FRA-04-P03/formal/statement, value: "∀ x,y. x < y ⇒ x = y"}]}
 - {id: INV-94, expect: X-25, message: "PT-RELAY-03: target FRA-03-E01 is not a property", patch: [{set: profile_traces/PT-RELAY-03/targets, value: [FRA-03-P01, FRA-03-P04, FRA-03-E01]}]}
+- {id: INV-X26a, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-01-P01: "raison"}}]}
+- {id: INV-X26b, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-01-P01: " "}}, {set: properties/FRA-01-P01/formal/events, value: []}]}
+- {id: INV-X26c, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-09-P01: "raison"}}]}
+- {id: INV-X26d, expect: X-24, message: "cannot be evaluated", patch: [{set: conventions/predicates, value: [ident]}]}

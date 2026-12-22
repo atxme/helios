@@ -152,7 +152,8 @@ def check_registry(doc, ctx):
             if set(c.get("clauses") or []) != listed.get(pid, set()) or pid not in listed:
                 err("X-03", f"{pid}: clauses {c.get('clauses')} differ from the coverage table")
             ant = c.get("antecedent") or []
-            if not ant or not set(ant) <= set(events):
+            function_only = pid in ((doc.get("conventions") or {}).get("exempt") or {}) and not events
+            if not function_only and (not ant or not set(ant) <= set(events)):
                 err("X-05", f"{pid}: antecedent must be a non-empty subset of formal.events")
             reach = c.get("reachability") or []
             if not reach:
@@ -191,6 +192,9 @@ def check_registry(doc, ctx):
         lack = carriers - set((cards.get(r) or {}).get("carriers") or [])
         if lack:
             err("X-09", f"{r}: non-vacuity not carried by {sorted(lack)}")
+    exempt = (doc.get("conventions") or {}).get("exempt") or {}
+    # an exempted function property carries no event: the schema's requirement of formal.events does not apply to it
+    f[:] = [(r, m) for r, m in f if not (r == "C-02" and m.split(":")[0] in exempt and "formal.events" in m and not (cards.get(m.split(":")[0], {}).get("formal") or {}).get("events"))]
     _check_replays(err, doc, cards, ref)
     _check_arguments(err, doc, cards, ctx)
     _check_adversary(err, doc, cards, ctx)
@@ -485,7 +489,10 @@ class Trace:
         self.facts = facts or {}
         self.honest = set(self.facts.get("honest") or [])
         self.fmap = self.facts.get("functions") or {}
+        self.preds = {n: {tuple(a) for a in v} for n, v in (self.facts.get("predicates") or {}).items()}
         syms = set()
+        for v in self.preds.values():
+            syms |= {a for t in v for a in t if isinstance(a, str)}
         for e in self.ev:
             syms |= {a for a in e["args"] if isinstance(a, str) and a != "_"}
         for m in self.fmap.values():
@@ -499,8 +506,9 @@ class Trace:
 
 
 class Evaluator:
-    def __init__(self, trace, quantified, instants, literals):
+    def __init__(self, trace, quantified, instants, literals, predicates=()):
         self.tr, self.vars, self.instants, self.literals = trace, set(quantified), set(instants), set(literals)
+        self.predicates = set(predicates)
         self.steps = 0
         self.fired = 0
 
@@ -529,8 +537,11 @@ class Evaluator:
                 return self.tr.ev[args[0]]["wall"]
             if name == "fresh":
                 return args[0] != 0 and abs(args[0] - args[1]) <= 30
+            if name in self.predicates:
+                return tuple(args) in self.tr.preds.get(name, set())
             if name in self.tr.fmap:
-                return self.tr.fmap[name].get(args[0], f"?{name}({args[0]})")
+                key = args[0] if len(args) == 1 else "|".join(map(str, args))
+                return self.tr.fmap[name].get(key, f"?{name}({key})")
             return f"{name}({','.join(map(str, args))})"
         if k == "ev":
             return self.holds(t, env)
@@ -598,6 +609,16 @@ class Evaluator:
             if ok:
                 yield new
 
+    def _unify(self, pat, got, env):
+        if pat[0] == "id" and pat[1] in self.vars:
+            if pat[1] in env:
+                return env[pat[1]] == got
+            env[pat[1]] = got
+            return True
+        if self.free(pat) - set(env):
+            raise Unbound("predicate argument")
+        return self.val(pat, env) == got
+
     def solve(self, cs, env):
         self.steps += 1
         if self.steps > 2_000_000:
@@ -614,6 +635,14 @@ class Evaluator:
                 rest = cs[:k] + cs[k + 1:]
                 for e2 in self.matches(c, env):
                     yield from self.solve(rest, e2)
+                return
+        for k, c in enumerate(cs):
+            if c[0] == "fn" and c[1] in self.predicates and self.free(c) - set(env):
+                # a declared predicate binds its free variables from the true tuples of the trace
+                for tup in sorted(self.tr.preds.get(c[1], set()), key=str):
+                    new = dict(env)
+                    if len(tup) == len(c[2]) and all(self._unify(p, v, new) for p, v in zip(c[2], tup)):
+                        yield from self.solve(cs[:k] + cs[k + 1:], new)
                 return
         for k, c in enumerate(cs):
             if not self.free(c) - set(env):
@@ -740,6 +769,13 @@ def _check_conventions(err, doc, cards, ctx):
     if cv is None:
         return None
     params = ctx["params"]
+    exempt = cv.get("exempt") or {}
+    predicates = set(cv.get("predicates") or [])
+    for pid, reason in exempt.items():
+        c = cards.get(pid) or {}
+        if c.get("kind") != "elementary" or not str(reason).strip() or (c.get("formal") or {}).get("events"):
+            err("X-26", f"conventions.exempt: {pid} must be an elementary property without events, with a reason")
+    cards = {k: v for k, v in cards.items() if k not in exempt}
     h = cv.get("honnete") or {}
     orion = sorted(e for e, a in ctx["actors"].items() if a == "Orion")
     if h.get("predicate") != "honnete(p)" or sorted(h.get("orion_events") or []) != orion \
@@ -757,7 +793,7 @@ def _check_conventions(err, doc, cards, ctx):
     if not stages:
         err("X-20", "conventions.stages is empty")
     literals = set(cv.get("literals") or []) | set(stages)
-    functions = set(cv.get("functions") or [])
+    functions = set(cv.get("functions") or []) | predicates
     free = set(cv.get("free_variables") or [])
     ast = {}
     for pid, c in cards.items():
@@ -839,9 +875,9 @@ def _check_conventions(err, doc, cards, ctx):
                     continue
             f, quantified, instants = ast[pid]
             try:
-                key = (tuple(lines), json.dumps(facts, sort_keys=True), eval_text(c), tuple(sorted(free)))
+                key = (tuple(lines), json.dumps(facts, sort_keys=True), eval_text(c), tuple(sorted(free)), tuple(sorted(predicates)))
                 if key not in EVAL_CACHE:
-                    evl = Evaluator(tr, quantified | free, instants, literals)
+                    evl = Evaluator(tr, quantified | free, instants, literals, predicates)
                     EVAL_CACHE[key] = (evl.holds(f, {}), evl.fired)
                 ok, fired[(tid, pid)] = EVAL_CACHE[key]
             except (Unbound, ValueError, RuntimeError, KeyError, IndexError, TypeError) as exc:
@@ -936,7 +972,10 @@ def render(doc):
                           f"- Profils conservés (p reste honnête) : {', '.join(h['kept_profiles'])}.",
                           f"- Événements d'Orion : {', '.join(h['orion_events'])}.",
                           f"- Variable libre déclarée : {', '.join(cv.get('free_variables') or [])}. Fonctions de modèle : {', '.join(cv.get('functions') or [])}.",
-                          f"- Constantes littérales admises : {', '.join(cv.get('literals') or [])}.", "",
+                          f"- Constantes littérales admises : {', '.join(cv.get('literals') or [])}."]
+                         + ([f"- Prédicats de modèle (vrais seulement pour les tuples donnés par la trace) : {', '.join(cv['predicates'])}."] if cv.get("predicates") else [])
+                         + ([f"- Propriétés de fonction exemptées des règles X-19 à X-25 : " + " ; ".join(f"{k} ({v})" for k, v in cv["exempt"].items()) + "."] if cv.get("exempt") else [])
+                         + ["",
                           table(["Étage de refus", "Source", "Citation du contrat"],
                                 [[st["id"], st["source"]["section"], st["quote"]] for st in cv.get("stages") or []])])
     prof = table(["Trace", "Profils", "Propriétés visées", "Résumé", "Événements"],
