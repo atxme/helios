@@ -74,7 +74,7 @@ patch:
   - id: CP-10
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 974
+    line: 968
     symbol: let handshake_at_pose
     role: lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors
       a été fait avec le candidat (prémisse sur le noyau)
@@ -87,7 +87,7 @@ patch:
   - id: CP-25
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 1071
+    line: 1065
     symbol: pub(super) async fn clear_slot
     role: 'effacement d''un slot (release, récupération, échéance) : écriture sur place d''un PSK absent par la même demande
       d''installation (write_then_record, l. 702) ; aucun retrait du pair'
