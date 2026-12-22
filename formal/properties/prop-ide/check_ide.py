@@ -9,12 +9,13 @@ Y-01  every elementary property declares the compromise it claims: profiles of a
 Y-02  every elementary property says whether, and under which preconditions, it can be stated in static_psk.
 Y-03  the six re-examinations (D-12, D-42, D-55, D-55-contrat, D-47, D-56) are present, with the reading and existing properties.
 Y-04  every handoff of PROP-FRA to PROP-IDE and every replay case it declares not excluded with owner PROP-IDE is answered by a handoff.
-Y-05  no free variable in a statement: every name is bound by a quantifier, followed by "(" or declared in model_names (and every declared name is used).
-Y-06  the stage of RequestRejected in a statement is a variable or a name of the closed list `stages`.
+Y-05  conventions.honnete and conventions.stages are word for word those of prop-fra.yaml, and conventions is declared.
+Y-06  every regression case: the old statement and the new one have the announced values on the case's trace (finite evaluator).
 Y-07  the boundary with ETAT-03 is stated with its imports, and the B09 candidate content is declared not equivalent.
 Y-08  the N-3 reserve of B12 is treated: an IDE-04 property claims a non-core profile named in the compromise table.
-Y-09  an elementary property whose conclusion asks for an event of Orion restricts its client to honnete(p) unless Orion events open its antecedent.
-Y-10  the generated blocks of PROP-IDE.md (compromise, static_psk, re-examinations, handoffs and boundary) equal the registry.
+Y-09  every event property has, for each of its profiles, a profile trace on which its antecedent fires (a conclusion 0 = 1 excepted).
+Y-10  the generated blocks of PROP-IDE.md (compromise, static_psk, re-examinations, lemma groups, regressions, handoffs) equal the registry.
+Y-11  lemma_groups names existing elementary properties and carriers of the task registry.
 """
 import copy
 import importlib.util
@@ -35,39 +36,26 @@ spec.loader.exec_module(cp)
 REQ7 = ["ADV-C-TLS", "ADV-C-MLDSA", "ADV-C-WG", "ADV-C-TLS-MLDSA", "ADV-C-GEN-MIX", "ADV-G-TLS", "ADV-G-MLDSA"]
 AUTH_NATURES = {"Authentification", "Accord", "Accord injectif"}
 REEXAM = ["D-12", "D-42", "D-55", "D-55-contrat", "D-47", "D-56"]
-BLOCKS_IDE = ["compromis", "static", "reexamens", "frontieres"]
-WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
-ORION_EVENTS = {"RequestSent", "ConfirmationSent", "OrionDeclaredUp", "OrionNegotiationStarted"}
-
-
+BLOCKS_IDE = ["compromis", "static", "reexamens", "groupes", "regressions", "frontieres"]
 def adversary_ids():
     adv = yaml.safe_load(open(os.path.join(cp.ROOT, "formal/specification/reference/spec-adversary/adversary.yaml"), encoding="utf-8"))
     return {p["id"] for p in adv["profiles"]}
 
 
-def bound_names(statement):
-    out = set()
-    for m in re.finditer(r"[∀∃]\s*([^.]*?)\.\s", statement + " "):
-        out |= {x.strip() for x in m[1].split(",") if x.strip()}
-    return out
+def evaluate(doc, ctx, text, lines, facts):
+    """Value of a statement on a finite trace with the shared evaluator; None when it cannot be evaluated."""
+    cv = doc.get("conventions") or {}
+    preds = set(cv.get("predicates") or [])
+    try:
+        f, quantified, instants = cp.parse_statement(text, ctx["params"])
+        tr = cp.Trace(lines, facts, ctx["params"], ctx["params"])
+        lits = set(cv.get("literals") or []) | {s["id"] for s in cv.get("stages") or []}
+        return cp.Evaluator(tr, quantified | set(cv.get("free_variables") or []), instants, lits, preds).holds(f, {})
+    except (cp.Unbound, ValueError, RuntimeError, KeyError, IndexError, TypeError):
+        return None
 
 
-def used_names(statement):
-    """Lower-case names of a statement that are neither events, nor function names, nor numbers."""
-    out = set()
-    for m in WORD.finditer(statement):
-        w = m[0]
-        if w[0].isupper() or statement[m.end():m.end() + 1] == "(" or w in {"_"}:
-            continue
-        out.add(w)
-    return out
-
-
-def free_names(statement):
-    return used_names(statement) - bound_names(statement)
-
-
-def check_ide(doc, ctx, frapath=None):
+def check_ide(doc, ctx, matrix=None, frapath=None):
     f = []
 
     def err(rule, msg):
@@ -129,22 +117,29 @@ def check_ide(doc, ctx, frapath=None):
         for it in items:
             if not any(h.get("from_item") == it for h in hand):
                 notes.append(f"note: transmitted item of PROP-FRA not matched word for word: {it[:60]}")
-    for pid, c in cards.items():
-        st = str(c["formal"]["statement"])
-        free = free_names(st) - set(doc.get("model_names") or [])
-        if free:
-            err("Y-05", f"{pid}: free names {sorted(free)}")
-        for m in re.finditer(r"RequestRejected\(([^,()]+),([^,()]+),", st):
-            if m[2].strip() not in set(doc.get("stages") or []) and m[2].strip() in set(doc.get("model_names") or []):
-                err("Y-06", f"{pid}: stage {m[2]} is not in the closed list")
-            if m[2].strip() not in set(doc.get("stages") or []) and bound_names(st) and m[2].strip() not in bound_names(st):
-                err("Y-06", f"{pid}: stage {m[2]} is neither a variable nor in the closed list")
-    allnames = set()
-    for c in cards.values():
-        allnames |= used_names(str(c["formal"]["statement"]))
-    for n in doc.get("model_names") or []:
-        if n not in allnames:
-            err("Y-05", f"model_names: {n} is used by no statement")
+    cv = doc.get("conventions") or {}
+    fdoc2 = yaml.safe_load(open(os.path.join(HERE, "..", "prop-fra", "prop-fra.yaml"), encoding="utf-8"))["conventions"]
+    for key in ("honnete", "stages"):
+        if cv.get(key) != fdoc2[key]:
+            err("Y-05", f"conventions.{key} differs from the one of prop-fra.yaml")
+    for r in doc.get("regressions") or []:
+        rid = r.get("id")
+        card = r.get("card")
+        new = r.get("new") or (cards.get(card) or {}).get("formal", {}).get("statement")
+        if not new:
+            err("Y-06", f"{rid}: no new statement")
+            continue
+        for label, text, want in (("old", r.get("old"), r.get("expect_old")), ("new", new, r.get("expect_new"))):
+            got = evaluate(doc, ctx, str(text), r.get("trace"), r.get("trace_facts"))
+            if got is not want:
+                err("Y-06", f"{rid}: the {label} statement evaluates to {got}, {want} announced")
+    if not doc.get("regressions"):
+        err("Y-06", "no regression case")
+    for g in doc.get("lemma_groups") or []:
+        if g.get("carrier") not in ctx["ref"]["tasks"] or not g.get("properties") or any(p not in cards for p in g["properties"]):
+            err("Y-11", f"lemma group {g.get('group')}: an existing carrier and existing properties are required")
+    if not doc.get("lemma_groups"):
+        err("Y-11", "no lemma group")
     b = doc.get("boundary") or {}
     if not all(str(b.get(k, "")).strip() for k in ("statement", "imports", "not_imported", "b09_candidate", "target")):
         err("Y-07", "boundary: statement, imports, not_imported, b09_candidate and target are required")
@@ -152,12 +147,14 @@ def check_ide(doc, ctx, frapath=None):
     if not any(any(p["profile"] not in ctx["profiles"] and p["profile"] in advs for p in c["compromise"]["claimed"]) for c in ide04) \
             or not (doc.get("n3") or {}).get("statement"):
         err("Y-08", "IDE-04 must treat N-3: a property claimed under a non-core profile, and the n3 entry")
+    fired = (matrix or {}).get("fired") or {}
+    exempt = cv.get("exempt") or {}
     for pid, c in elem.items():
-        st = str(c["formal"]["statement"])
-        if "⇒" in st:
-            ante, concl = st.split("⇒", 1)[0], st.split("⇒", 1)[1]
-            if any(re.search(r"(?<!¬)(?<!¬\()\b" + e + r"\(", concl) for e in ORION_EVENTS) and not any(e + "(" in ante for e in ORION_EVENTS) and "honnete(" not in ante:
-                err("Y-09", f"{pid}: an Orion event is required in the conclusion with no honest-client restriction")
+        if pid in exempt or str(c["formal"]["statement"]).rstrip().endswith("0 = 1"):
+            continue
+        for prof in (c.get("adversary") or {}).get("profiles") or []:
+            if not any(pid in pt.get("targets", []) and prof in pt.get("profiles", []) and fired.get((pt["id"], pid), 0) > 0 for pt in doc.get("profile_traces") or []):
+                err("Y-09", f"{pid}: no profile trace fires its antecedent for {prof}")
     return f, notes
 
 
@@ -175,7 +172,12 @@ def md_blocks(doc):
         [f"- Frontière AUT-03 / ETAT-03 : {b['statement']}", f"- Importé : {b['imports']}", f"- Non importé : {b['not_imported']}",
          f"- Contenu candidat de B09 (H-ETAT03) : {b['b09_candidate']}", f"- Cible : {b['target']}",
          f"- Réserve N-3 de B12 : {doc['n3']['statement']}"])
-    return {"compromis": cp.table(["Fiche", "Revendiqué sous", "Non revendiqué sous"], comp),
+    grp = [[g["carrier"], g["group"], ", ".join(g["properties"]), g.get("note", "")] for g in doc.get("lemma_groups") or []]
+    rg = [[r["id"], r["finding"], r.get("card") or "retirée (énoncé dans le cas)", "vrai" if r["expect_old"] else "faux", "vrai" if r["expect_new"] else "faux",
+           "```" not in r["old"] and r["old"], cp.render_trace(r["trace"])] for r in doc.get("regressions") or []]
+    return {"groupes": cp.table(["Porteur", "Groupe", "Propriétés", "Note"], grp),
+            "regressions": cp.table(["Cas", "Constat", "Fiche", "Ancien énoncé", "Nouvel énoncé", "Ancien texte", "Trace"], rg),
+            "compromis": cp.table(["Fiche", "Revendiqué sous", "Non revendiqué sous"], comp),
             "static": cp.table(["Fiche", "Modes", "static_psk"], stat),
             "reexamens": cp.table(["Entrée", "Objet", "Lecture avant", "Lecture retenue", "Propriétés"], ree),
             "frontieres": fr}
@@ -200,6 +202,7 @@ def check_all_md(doc, md):
 
 def self_test(path, ctx):
     out = []
+    base_matrix = dict(cp.LAST_MATRIX)
     cases = yaml.safe_load(open(os.path.join(HERE, "invalid-cases.yaml"), encoding="utf-8"))["cases"]
     doc = yaml.safe_load(open(path, encoding="utf-8"))
     mdp = os.path.join(os.path.dirname(path), doc["task"] + ".md")
@@ -210,10 +213,13 @@ def self_test(path, ctx):
                 old, new = c["md_replace"]
                 assert old in md
                 got = check_all_md(doc, md.replace(old, new, 1))[0]
-            elif c.get("shared"):
-                got = cp.check_registry(cp.patch(doc, c["patch"]), ctx)
             else:
-                got = check_ide(cp.patch(doc, c["patch"]), ctx)[0]
+                patched = cp.patch(doc, c["patch"])
+                if c.get("shared"):
+                    got = cp.check_registry(patched, ctx)
+                else:
+                    matrix = base_matrix if not c.get("matrix") else (cp.check_registry(patched, ctx), dict(cp.LAST_MATRIX))[1]
+                    got = check_ide(patched, ctx, matrix)[0]
         except (AssertionError, KeyError, IndexError, StopIteration, TypeError) as exc:
             out.append(f"{c['id']}: case could not run ({type(exc).__name__}: {exc})")
             continue
@@ -229,7 +235,7 @@ def main(argv):
     ctx = cp.context()
     doc = yaml.safe_load(open(path, encoding="utf-8"))
     found = cp.check_registry(doc, ctx)
-    more, notes = check_ide(doc, ctx)
+    more, notes = check_ide(doc, ctx, dict(cp.LAST_MATRIX))
     found += more
     mdp = os.path.join(HERE, "PROP-IDE.md")
     if not os.path.exists(mdp):
