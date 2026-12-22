@@ -2979,6 +2979,18 @@ rollback de service et tout callback d'une génération antérieure. Si aucune
 identité de remplacement déjà vérifiée ne reste disponible, la connexion
 échoue fermement.
 
+Dès que le registre de la gateway contient une fiche pour la clé WireGuard
+du poste, lui seul détermine les certificats acceptables pour la négociation
+et le `release` signé. Une liste vide interdit le `release`. Les empreintes
+d'admission de `network.toml` ne servent qu'en l'absence de registre ou de
+fiche pour cette clé.
+
+La révocation bloque les nouvelles négociations. Pour couper un tunnel déjà
+ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce retrait,
+une nouvelle admission avec de nouveaux certificats remplace la fiche.
+Avec `heliosd peer add`, la gateway peut refuser le poste jusqu'au traitement
+de la file d'admission par le démon.
+
 Le compteur de révocation est persisté avec les empreintes retirées et avance
 indépendamment des générations de certificat. Une rotation ultérieure ne peut
 donc ni réintroduire une leaf révoquée, ni faire disparaître la décision par un

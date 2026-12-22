@@ -60,7 +60,7 @@ fn gateway_leaf() -> PqCertificate {
     signed_leaf(PqCertificateRole::Gateway, "gateway.example", 1)
 }
 
-fn state() -> RegistryState {
+pub(crate) fn state() -> RegistryState {
     let (_, anchor) = generate_ml_dsa_87_keypair().expect("keygen");
     let (_, service) = generate_ml_dsa_87_keypair().expect("keygen");
     RegistryState {
@@ -131,7 +131,7 @@ fn state() -> RegistryState {
     }
 }
 
-fn peer() -> PeerCertificates {
+pub(crate) fn peer() -> PeerCertificates {
     PeerCertificates {
         name: "workstation".into(),
         state: ClientCertificateState::new(generation()),

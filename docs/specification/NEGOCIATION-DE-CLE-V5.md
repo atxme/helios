@@ -499,6 +499,12 @@ résolution mTLS vers un pair avant le challenge. La gateway évalue la confianc
 du client à la requête et la relit au commit
 ([§11.2](#112-ordre-des-opérations-au-commit)).
 
+Un certificat client révoqué, expiré ou retiré après renouvellement est
+refusé avant le challenge et lors de la préparation. Dès que le registre
+contient une fiche pour la clé WireGuard du pair, les empreintes d'admission
+de `network.toml` ne peuvent plus autoriser la négociation ni le `release`
+([rotation, §10.2](ROTATION-CERTIFICATS.md#102-effet)).
+
 TLS protège le transport et réduit l'exposition du parseur. TLS n'est pas
 l'ancre post-quantique du protocole.
 

@@ -418,16 +418,8 @@ pub struct GatewayHandler {
     pub(super) client_pq_ca_public_key: Vec<u8>,
     /// The certificate registry, when this gateway has a trust domain.
     ///
-    /// Read-only here, and read for one reason: a client that has renewed
-    /// presents a leaf `network.toml` has never heard of. That file is written
-    /// once, at admission, and nothing updates it afterwards — so a gateway
-    /// resolving callers only from it refuses every peer it has itself just
-    /// renewed, at the end of the overlap, on a machine whose only channel for
-    /// asking about it was the tunnel it can no longer open.
-    ///
-    /// `None` is the ordinary state of a gateway with no trust domain, and
-    /// there the behaviour is exactly what it was: the pins of `network.toml`
-    /// and the single client PQ CA on disk.
+    /// Its records supersede the admission pins in `network.toml`, including
+    /// for peers revoked before their first renewal.
     pub(super) registry: Option<crate::certificates::SharedRegistry>,
     pub(super) gateway_pq_certificate: PqCertificate,
     /// Fingerprint of the certificate this daemon actually serves.
@@ -488,58 +480,60 @@ pub(super) fn elevate_security_floor(
 }
 
 impl GatewayHandler {
-    /// The identity behind the fingerprint mTLS proved, from the registry.
-    ///
-    /// `None` when this gateway holds no registry, or when the registry knows
-    /// nothing about that fingerprint — the caller then falls back to the pins
-    /// of `network.toml`, which is what an un-bootstrapped gateway has always
-    /// used and what a peer admitted before the trust domain existed still
-    /// answers to.
-    ///
-    /// The PQ half that comes back is the **partner** of the TLS half, not the
-    /// union of what the peer may hold: accepting the union would accept the
-    /// mixed pair of spec §3.3, where each half is valid under a different
-    /// generation and the assembled identity was never issued.
-    pub(super) async fn registered_identity(
+    /// Resolve only the TLS fingerprint proved by mTLS, never a request key.
+    /// Return the PQ partner from the same generation (spec §3.3).
+    pub(super) async fn registered_identity<'a>(
         &self,
+        network: &'a NetworkConfig,
         certificate_sha256: &str,
         now_unix: u64,
-    ) -> Option<helios_provisioning::certificates::NegotiationIdentity> {
-        let registry = self.registry.as_ref()?;
-        let fingerprint =
-            aether::certificates::encoding::Fingerprint::parse_hex(certificate_sha256).ok()?;
-        registry
-            .lock()
-            .await
-            .state()
-            .resolve_negotiation_identity(&fingerprint, now_unix)
+    ) -> Option<(&'a aether::WgPeer, String)> {
+        let pinned = || {
+            network.peers.iter().find(|peer| {
+                peer.key_negotiation_certificate_sha256.as_deref() == Some(certificate_sha256)
+            })
+        };
+        let peer = if let Some(registry) = &self.registry {
+            let fingerprint =
+                aether::certificates::encoding::Fingerprint::parse_hex(certificate_sha256).ok()?;
+            let registry = registry.lock().await;
+            let state = registry.state();
+            if let Some(identity) = state.resolve_negotiation_identity(&fingerprint, now_unix) {
+                let peer = network
+                    .peers
+                    .iter()
+                    .find(|peer| peer.public_key == identity.wg_public_key)?;
+                return Some((peer, identity.pq_certificate_fingerprint.to_hex()));
+            }
+            // A missed fingerprint can mean revocation, retirement or expiry.
+            // Check ownership under the same lock before trusting either pin.
+            let peer = pinned()?;
+            if state.peers.contains_key(&peer.public_key) {
+                return None;
+            }
+            peer
+        } else {
+            pinned()?
+        };
+        Some((peer, peer.key_negotiation_pq_certificate_sha256.clone()?))
     }
 
-    /// PQ leaves an already-authenticated peer may present, from the registry.
-    ///
-    /// Keyed by the WireGuard identity rather than by a fingerprint, because
-    /// this serves the in-tunnel routes: there the tunnel is the proof and
-    /// `require_peer` has already resolved the caller from its source VIP.
-    /// Empty when the gateway holds no registry, or knows nothing about this
-    /// peer — the caller then falls back to the pin of `network.toml`.
+    /// The tunnel source VIP identifies the caller. Only a missing record
+    /// permits fallback to the admission pin. An empty set denies release.
     pub(super) async fn registered_pq_fingerprints(
         &self,
         wg_public_key: &str,
         now_unix: u64,
-    ) -> Vec<String> {
-        let Some(registry) = self.registry.as_ref() else {
-            return Vec::new();
-        };
-        let Ok(key) = aether::certificates::encoding::WireGuardKey::parse(wg_public_key) else {
-            return Vec::new();
-        };
-        registry
-            .lock()
-            .await
-            .acceptable_pq_fingerprints(&key, now_unix)
-            .into_iter()
-            .map(|fingerprint| fingerprint.to_hex())
-            .collect()
+    ) -> Option<Vec<String>> {
+        let registry = self.registry.as_ref()?.lock().await;
+        let peer = registry.state().peers.get(wg_public_key)?;
+        Some(
+            peer.state
+                .acceptable_pq_fingerprints(now_unix)
+                .into_iter()
+                .map(|fingerprint| fingerprint.to_hex())
+                .collect(),
+        )
     }
 
     /// Every ML-DSA-87 key that may legitimately have signed a client leaf.
