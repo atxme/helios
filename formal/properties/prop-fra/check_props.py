@@ -725,13 +725,18 @@ def render_trace(lines):
     return " ; ".join(f"{i + 1}. {x}" for i, x in enumerate(lines))
 
 
+def _children(f):
+    """Sub-nodes of a parsed node: a tagged node skips its tag, a bare tuple of arguments keeps its first element."""
+    return f[1:] if f and isinstance(f[0], str) else f
+
+
 def _identifiers(f, acc):
     if isinstance(f, tuple):
         if f and f[0] == "id":
             acc["ids"].add(f[1])
         elif f and f[0] == "fn":
             acc["fns"].add(f[1])
-        for x in f[1:]:
+        for x in _children(f):
             _identifiers(x, acc)
     elif isinstance(f, (list,)):
         for x in f:
@@ -743,7 +748,7 @@ def _events_of(f, out):
     if isinstance(f, tuple):
         if f and f[0] == "ev":
             out.add(f[1])
-        for x in f[1:]:
+        for x in _children(f):
             _events_of(x, out)
     elif isinstance(f, list):
         for x in f:
@@ -755,7 +760,7 @@ def _stage_args(f, acc):
     if isinstance(f, tuple):
         if f and f[0] == "ev" and f[1] == "RequestRejected" and len(f[2]) > 1:
             acc.append(f[2][1])
-        for x in f[1:]:
+        for x in _children(f):
             _stage_args(x, acc)
     elif isinstance(f, list):
         for x in f:

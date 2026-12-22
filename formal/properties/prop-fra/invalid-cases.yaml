@@ -100,3 +100,5 @@ cases:
 - {id: INV-X26b, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-01-P01: " "}}, {set: properties/FRA-01-P01/formal/events, value: []}]}
 - {id: INV-X26c, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-09-P01: "raison"}}]}
 - {id: INV-X26d, expect: X-24, message: "cannot be evaluated", patch: [{set: conventions/predicates, value: [ident]}]}
+- {id: INV-X21-first-arg, expect: X-21, message: "zzz_first", patch: [{set: "properties/FRA-01-P02/formal/statement", value: "∀ s,c,t,i. ChallengeConsumed(zzz_first,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i"}]}
+- {id: INV-X21-first-fn, expect: X-21, message: "zzz_fn", patch: [{set: "properties/FRA-01-P02/formal/statement", value: "∀ s,c,t,i. ChallengeConsumed(s,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i ∧ zzz_fn(s) = s"}]}
