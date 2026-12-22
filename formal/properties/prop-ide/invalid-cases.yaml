@@ -33,3 +33,14 @@ cases:
 - {id: INV-Y11b, expect: Y-11, message: "no lemma group", patch: [{set: lemma_groups, value: []}]}
 - {id: INV-Y11c, expect: Y-11, message: "existing carrier and existing properties", patch: [{set: lemma_groups/0/carrier, value: TAM-99}]}
 - {id: INV-Y11d, expect: Y-11, message: "existing carrier and existing properties", patch: [{set: lemma_groups/0/properties, value: []}]}
+- {id: INV-Y09b, expect: Y-09, message: "no profile trace fires its antecedent", matrix: true, patch: [{set: "properties/IDE-01-P10/formal/statement", value: "∀ s,gfp,a,i. ChannelAuthenticatedAtOrion(s,gfp,a)@i ∧ 0 = 1 ⇒ 0 = 1"}]}
+- {id: INV-Y12a, expect: Y-12, message: "is used and has no definition", patch: [{del: conventions/definitions/gw}]}
+- {id: INV-Y12b, expect: Y-12, message: "is defined and never used", patch: [{set: conventions/definitions/ghost, value: {arity: 1, meaning: m, source: s, generations: g, relations: r}}]}
+- {id: INV-Y12c, expect: Y-12, message: "the definition needs", patch: [{set: conventions/definitions/gw/relations, value: " "}]}
+- {id: INV-Y12d, expect: Y-12, message: "declared", patch: [{set: conventions/definitions/gw/arity, value: 2}]}
+- {id: INV-Y12e, expect: Y-12, message: "hides a conclusion", patch: [{set: "properties/IDE-02-P06/formal/statement", value: "∀ r,pa,i. NetworkConfigReloadFailed(r,pa)@i ⇒ peers_unchanged(i)"}]}
+- {id: INV-Y13a, expect: Y-13, message: "is carried and not listed", patch: [{set: lemma_groups/0/properties, value: [IDE-02-P01]}]}
+- {id: INV-Y13b, expect: Y-13, message: "is listed and not carried", patch: [{append: lemma_groups/0/properties, value: AUT-01-P01}]}
+- {id: INV-Y13c, expect: Y-13, message: "is listed twice", patch: [{append: lemma_groups/0/properties, value: IDE-02-P01}]}
+- {id: INV-Y13d, expect: Y-13, message: "status must be one of", patch: [{set: lemma_groups/0/status, value: plus_tard}]}
+- {id: INV-Y13e, expect: Y-13, message: "gives its reason", patch: [{set: lemma_groups/0/status, value: differee}, {set: lemma_groups/0/note, value: " "}]}

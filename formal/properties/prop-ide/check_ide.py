@@ -13,9 +13,13 @@ Y-05  conventions.honnete and conventions.stages are word for word those of prop
 Y-06  every regression case: the old statement and the new one have the announced values on the case's trace (finite evaluator).
 Y-07  the boundary with ETAT-03 is stated with its imports, and the B09 candidate content is declared not equivalent.
 Y-08  the N-3 reserve of B12 is treated: an IDE-04 property claims a non-core profile named in the compromise table.
-Y-09  every event property has, for each of its profiles, a profile trace on which its antecedent fires (a conclusion 0 = 1 excepted).
+Y-09  every event property has, for each of its profiles, a profile trace on which its antecedent fires (only the cards of NEVER_FIRES, whose conclusion is 0 = 1, are excepted).
 Y-10  the generated blocks of PROP-IDE.md (compromise, static_psk, re-examinations, lemma groups, regressions, handoffs) equal the registry.
-Y-11  lemma_groups names existing elementary properties and carriers of the task registry.
+Y-11  lemma_groups names existing cards and carriers of the task registry.
+Y-12  conventions.definitions has one complete entry, with the arity used, per predicate or function name of the statements,
+      and no other; names that would hold a whole conclusion are refused.
+Y-13  every card carried by TAM-02, TAM-03 or TAM-04 is listed exactly once for that carrier in lemma_groups, with a status;
+      a deferred or redundant entry gives its reason.
 """
 import copy
 import importlib.util
@@ -36,7 +40,7 @@ spec.loader.exec_module(cp)
 REQ7 = ["ADV-C-TLS", "ADV-C-MLDSA", "ADV-C-WG", "ADV-C-TLS-MLDSA", "ADV-C-GEN-MIX", "ADV-G-TLS", "ADV-G-MLDSA"]
 AUTH_NATURES = {"Authentification", "Accord", "Accord injectif"}
 REEXAM = ["D-12", "D-42", "D-55", "D-55-contrat", "D-47", "D-56"]
-BLOCKS_IDE = ["compromis", "static", "reexamens", "groupes", "regressions", "frontieres"]
+BLOCKS_IDE = ["definitions", "compromis", "static", "reexamens", "groupes", "regressions", "frontieres"]
 def adversary_ids():
     adv = yaml.safe_load(open(os.path.join(cp.ROOT, "formal/specification/reference/spec-adversary/adversary.yaml"), encoding="utf-8"))
     return {p["id"] for p in adv["profiles"]}
@@ -140,6 +144,8 @@ def check_ide(doc, ctx, matrix=None, frapath=None):
             err("Y-11", f"lemma group {g.get('group')}: an existing carrier and existing properties are required")
     if not doc.get("lemma_groups"):
         err("Y-11", "no lemma group")
+    check_definitions(doc, ctx, err)
+    check_coverage(doc, err)
     b = doc.get("boundary") or {}
     if not all(str(b.get(k, "")).strip() for k in ("statement", "imports", "not_imported", "b09_candidate", "target")):
         err("Y-07", "boundary: statement, imports, not_imported, b09_candidate and target are required")
@@ -150,12 +156,72 @@ def check_ide(doc, ctx, matrix=None, frapath=None):
     fired = (matrix or {}).get("fired") or {}
     exempt = cv.get("exempt") or {}
     for pid, c in elem.items():
-        if pid in exempt or str(c["formal"]["statement"]).rstrip().endswith("0 = 1"):
+        if pid in exempt or pid in NEVER_FIRES:
             continue
         for prof in (c.get("adversary") or {}).get("profiles") or []:
             if not any(pid in pt.get("targets", []) and prof in pt.get("profiles", []) and fired.get((pt["id"], pid), 0) > 0 for pt in doc.get("profile_traces") or []):
                 err("Y-09", f"{pid}: no profile trace fires its antecedent for {prof}")
     return f, notes
+
+
+NEVER_FIRES = {"AUT-03-P05"}
+WHOLE_CONCLUSIONS = {"unique_fps", "peers_unchanged", "backend_monotone", "made_with", "state_authentic",
+                     "tlsc_secret", "tlsg_secret", "mldsag_secret"}
+SYMBOLIC_CARRIERS = ("TAM-02", "TAM-03", "TAM-04")
+LEMMA_STATUS = ("groupe", "separe", "differee", "redondante")
+DEFINITION_KEYS = ("meaning", "source", "generations", "relations")
+
+
+def used_names(statement, events):
+    """Predicate and function names applied in a statement, with the arities used."""
+    text, out = " ".join(str(statement).split()), {}
+    for m in re.finditer(r"(?<!\w)([^\W\d]\w*)\(", text):
+        if m[1] in events:
+            continue
+        depth, commas, j = 1, 0, m.end()
+        while depth and j < len(text):
+            depth += (text[j] == "(") - (text[j] == ")")
+            commas += text[j] == "," and depth == 1
+            j += 1
+        out.setdefault(m[1], set()).add(commas + 1)
+    return out
+
+
+def check_definitions(doc, ctx, err):
+    used = {}
+    for c in doc["properties"]:
+        for name, arities in used_names(c["formal"]["statement"], ctx["params"]).items():
+            used.setdefault(name, set()).update(arities)
+    defs = (doc.get("conventions") or {}).get("definitions") or {}
+    for name in sorted(set(used) - set(defs)):
+        err("Y-12", f"{name} is used and has no definition")
+    for name in sorted(set(defs) - set(used)):
+        err("Y-12", f"{name} is defined and never used")
+    for name in sorted(set(defs) & set(used)):
+        entry = defs[name] or {}
+        if not all(str(entry.get(k, "")).strip() for k in DEFINITION_KEYS):
+            err("Y-12", f"{name}: the definition needs {', '.join(DEFINITION_KEYS)}")
+        if used[name] != {entry.get("arity")}:
+            err("Y-12", f"{name}: arity {entry.get('arity')} declared, {sorted(used[name])} used")
+    for name in sorted(WHOLE_CONCLUSIONS & set(used)):
+        err("Y-12", f"{name} hides a conclusion: unfold it in the statement")
+
+
+def check_coverage(doc, err):
+    for carrier in SYMBOLIC_CARRIERS:
+        carried = {c["id"] for c in doc["properties"] if carrier in c["carriers"]}
+        listed = [p for g in doc.get("lemma_groups") or [] if g.get("carrier") == carrier for p in g.get("properties") or []]
+        for pid in sorted(carried - set(listed)):
+            err("Y-13", f"{carrier}: {pid} is carried and not listed in lemma_groups")
+        for pid in sorted(set(listed) - carried):
+            err("Y-13", f"{carrier}: {pid} is listed and not carried")
+        for pid in sorted({p for p in listed if listed.count(p) > 1}):
+            err("Y-13", f"{carrier}: {pid} is listed twice")
+    for g in doc.get("lemma_groups") or []:
+        if g.get("status") not in LEMMA_STATUS:
+            err("Y-13", f"lemma group {g.get('group')}: status must be one of {', '.join(LEMMA_STATUS)}")
+        elif g["status"] in ("differee", "redondante") and not str(g.get("note", "")).strip():
+            err("Y-13", f"lemma group {g.get('group')}: a {g['status']} entry gives its reason")
 
 
 def md_blocks(doc):
@@ -172,10 +238,11 @@ def md_blocks(doc):
         [f"- Frontière AUT-03 / ETAT-03 : {b['statement']}", f"- Importé : {b['imports']}", f"- Non importé : {b['not_imported']}",
          f"- Contenu candidat de B09 (H-ETAT03) : {b['b09_candidate']}", f"- Cible : {b['target']}",
          f"- Réserve N-3 de B12 : {doc['n3']['statement']}"])
-    grp = [[g["carrier"], g["group"], ", ".join(g["properties"]), g.get("note", "")] for g in doc.get("lemma_groups") or []]
+    grp = [[g["carrier"], g["group"], g["status"], ", ".join(g["properties"]), g.get("note", "")] for g in doc.get("lemma_groups") or []]
     rg = [[r["id"], r["finding"], r.get("card") or "retirée (énoncé dans le cas)", "vrai" if r["expect_old"] else "faux", "vrai" if r["expect_new"] else "faux",
            "```" not in r["old"] and r["old"], cp.render_trace(r["trace"])] for r in doc.get("regressions") or []]
-    return {"groupes": cp.table(["Porteur", "Groupe", "Propriétés", "Note"], grp),
+    return {"groupes": cp.table(["Porteur", "Groupe", "Statut", "Propriétés", "Note"], grp),
+            "definitions": cp.table(["Nom", "Arité", "Sens", "Lu dans", "Générations", "Rapports"], [[n, str(e["arity"]), e["meaning"], e["source"], e["generations"], e["relations"]] for n, e in sorted(doc["conventions"]["definitions"].items())]),
             "regressions": cp.table(["Cas", "Constat", "Fiche", "Ancien énoncé", "Nouvel énoncé", "Ancien texte", "Trace"], rg),
             "compromis": cp.table(["Fiche", "Revendiqué sous", "Non revendiqué sous"], comp),
             "static": cp.table(["Fiche", "Modes", "static_psk"], stat),
