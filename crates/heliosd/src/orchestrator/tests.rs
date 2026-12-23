@@ -3397,30 +3397,30 @@ async fn publish(
 /// slot even though no sweep ran in between.
 #[tokio::test]
 async fn a_published_removal_retires_the_peer_before_its_readmission() {
-    let gateway = crate::key_negotiation::tests::CommittedGateway::new().await;
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::new()).await;
     let shared_network = gateway.network();
     let mut removal = shared_network.read().await.duplicate();
     let mut readmission = removal.duplicate();
     removal.peers.clear();
     readmission.peers[0].preshared_key = None;
 
-    publish(
+    within(publish(
         removal,
         &shared_network,
         gateway.epochs(),
         Some(gateway.handler()),
-    )
+    ))
     .await;
-    publish(
+    within(publish(
         readmission,
         &shared_network,
         gateway.epochs(),
         Some(gateway.handler()),
-    )
+    ))
     .await;
 
     assert!(
-        gateway.sweep_leaves_an_empty_slot().await,
+        within(gateway.sweep_leaves_an_empty_slot()).await,
         "the committed slot of the old admission survived its removal"
     );
 }
@@ -3630,6 +3630,32 @@ async fn a_readmitted_peer_is_provisioned_again() {
         Ok(())
     );
     assert!(state.network.read().await.peers[0].preshared_key.is_some());
+}
+
+/// A restore carries the epoch of its reservation. The epoch moves here with
+/// no retirement mark, so the rollback still runs and emits its request.
+#[tokio::test]
+async fn a_restore_carries_the_epoch_of_its_reservation() {
+    let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+    let preparation = gateway.spawn_prepare();
+    let candidate = within(gateway.installs.recv())
+        .await
+        .expect("candidate request");
+    let reserved = candidate.admission_epoch;
+    apply_request(candidate, &gateway.network(), gateway.epochs()).await;
+    assert!(within(preparation).await.expect("preparation task"));
+
+    gateway
+        .epochs()
+        .advance(&[crate::key_negotiation::tests::client_key().to_string()]);
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("restore request");
+
+    assert_eq!(restore.admission_epoch, reserved);
+    drop(restore);
+    within(rollback).await.expect("rollback task");
 }
 
 #[tokio::test]

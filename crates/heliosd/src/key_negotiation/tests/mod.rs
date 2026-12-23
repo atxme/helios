@@ -143,6 +143,11 @@ impl InterceptedGateway {
     }
 }
 
+/// The key of the peer these gateways admit.
+pub(crate) fn client_key() -> &'static str {
+    fixtures::CLIENT_KEY
+}
+
 /// Uses the configured software backend without a TPM device or host paths.
 pub(super) fn isolated_boot(directory: &std::path::Path) -> Option<helios_tpm::BootDecision> {
     let path = |name| directory.join(name).to_string_lossy().into_owned();
