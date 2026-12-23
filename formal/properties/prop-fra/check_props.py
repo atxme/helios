@@ -215,7 +215,7 @@ def check_registry(doc, ctx):
 
 def _restates(statement, citing):
     """True when a proposed hypothesis is, word for word, what a card citing it states: its statement, its conclusion or its summary."""
-    flat = lambda x: " ".join(str(x or "").split())
+    flat = lambda x: " ".join("".join(ch for ch in str(x or "").casefold() if ch not in ".,;:!?…«»\"'()").split())
     text = flat(statement)
     for c in citing:
         full = flat((c.get("formal") or {}).get("statement"))
@@ -229,7 +229,8 @@ def _check_proposed(err, doc, cards, ref):
     """X-27: a hypothesis that hypotheses.yaml does not hold may be cited by a card only when the registry proposes it:
     state 'proposée', a statement, an owner task other than the lot itself that receives it in `transmitted`, the exact list of the
     cards citing it, each declaring that it conditions the result, and a reason why it is not circular. A statement that repeats word
-    for word the statement, the conclusion or the summary of a card citing it is refused; beyond that the content is not judged (SG-7).
+    for word (case, punctuation and spacing set aside) the statement, the conclusion or the summary of a card citing it is refused;
+    beyond that, a single conjunct or a rewording included, the content is not judged (SG-7).
     Returns the reference with the well-formed proposals added to the known hypotheses; any other unknown one stays refused (C-07)."""
     known, ok = set(ref["hyp"]), set()
     for h in doc.get("proposed_hypotheses") or []:
@@ -956,8 +957,10 @@ def _check_conventions(err, doc, cards, ctx):
                                                              and fired.get((pt.get("id"), pid), 0) > 0 for pt in pts):
                 err("X-25", f"{pid}: no profile trace reaches its antecedent for {prof}")
     for pid, reason in never.items():
-        if (cards.get(pid) or {}).get("kind") != "elementary" or not str(reason).strip() or any(n > 0 for (_, p), n in fired.items() if p == pid):
-            err("X-25", f"conventions.never_reached: {pid} must be an elementary property whose antecedent no trace reaches, with a reason")
+        st = " ".join(str(((cards.get(pid) or {}).get("formal") or {}).get("statement", "")).split())
+        if (cards.get(pid) or {}).get("kind") != "elementary" or not str(reason).strip() or not st.endswith("⇒ 0 = 1") \
+                or any(n > 0 for (_, p), n in fired.items() if p == pid):
+            err("X-25", f"conventions.never_reached: {pid} must be an elementary property whose conclusion is 0 = 1 and whose antecedent no trace reaches, with a reason")
     for pt in pts:
         for t in pt.get("targets") or []:
             if (cards.get(t) or {}).get("kind") != "elementary" or not set(pt.get("profiles") or []) <= set((cards[t].get("adversary") or {}).get("profiles") or []):
