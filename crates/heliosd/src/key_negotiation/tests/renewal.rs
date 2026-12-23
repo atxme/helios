@@ -98,6 +98,7 @@ fn installed() -> InstalledPsk {
         public_key: CLIENT_KEY.into(),
         address: "100.64.1.2/32".into(),
         installed_at: std::time::Instant::now(),
+        installed_boot: Clocks::read().boot,
         installed_wall: std::time::SystemTime::now(),
         bytes_baseline: None,
         handshake_seen: HandshakeSighting {

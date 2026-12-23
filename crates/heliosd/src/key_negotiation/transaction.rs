@@ -34,6 +34,7 @@ pub(super) struct Transaction {
     /// the pose (§12.3), not from the commit that may follow it by up to the
     /// confirmation delay (AUD-08 D-14).
     pub(super) posed_at: std::time::Instant,
+    pub(super) posed_boot: Option<std::time::Duration>,
     pub(super) posed_wall: std::time::SystemTime,
     /// The client's certificate as the request presented it, and the TLS
     /// fingerprint it was presented under. The commit re-reads the client's
@@ -154,12 +155,16 @@ pub struct InstalledPsk {
     pub address: String,
     /// When the candidate was posed, on the monotonic clock.
     pub installed_at: std::time::Instant,
+    /// The same instant on the clock that runs through a suspend, which
+    /// `Instant` does not: it is what §12.3 measures the lifetime with. `None`
+    /// if it could not be read, which makes the PSK due at once.
+    pub installed_boot: Option<std::time::Duration>,
     /// The same instant on the wall clock.
     ///
-    /// `Instant` does not advance while Linux is suspended, so the monotonic
-    /// age alone would let a suspended gateway keep a PSK past 24 hours. §12.3
-    /// then asks for both clocks and the earliest deadline: the wall clock
-    /// covers the suspension, the monotonic one a clock moved back.
+    /// It is kept beside the suspend-inclusive clock because a hypervisor
+    /// pause may be counted by neither monotonic clock. §12.3 takes the
+    /// earliest deadline, at the price that a forward step of 24 hours retires
+    /// the PSK of a peer that is present.
     pub installed_wall: std::time::SystemTime,
     /// `rx + tx` of the peer when the commit was decided.
     ///
@@ -224,17 +229,21 @@ impl std::fmt::Display for ReclaimReason {
 }
 
 impl InstalledPsk {
-    /// How long this PSK has been posed: the larger of the two clocks, so the
-    /// deadline is the earliest either one allows. A wall clock behind the
-    /// pose reads as no time at all, never as a later deadline.
-    pub(super) fn age(
-        &self,
-        now: std::time::Instant,
-        wall: std::time::SystemTime,
-    ) -> std::time::Duration {
-        let monotonic = now.saturating_duration_since(self.installed_at);
-        let walled = wall.duration_since(self.installed_wall).unwrap_or_default();
-        monotonic.max(walled)
+    /// How long this PSK has been posed: the largest of the clocks, so the
+    /// deadline is the earliest any of them allows. A wall clock behind the
+    /// pose reads as no time at all, never as a later deadline. A missing
+    /// suspend-inclusive reading reads as the largest age there is.
+    pub(super) fn age(&self, now: Clocks) -> std::time::Duration {
+        let monotonic = now.monotonic.saturating_duration_since(self.installed_at);
+        let walled = now
+            .wall
+            .duration_since(self.installed_wall)
+            .unwrap_or_default();
+        let booted = match (now.boot, self.installed_boot) {
+            (Some(now), Some(posed)) => now.saturating_sub(posed),
+            _ => std::time::Duration::MAX,
+        };
+        monotonic.max(walled).max(booted)
     }
 }
 
@@ -253,10 +262,10 @@ impl InstalledPsk {
     pub(super) fn due_reclamation(
         &mut self,
         reading: Option<PeerReading>,
-        now: std::time::Instant,
-        wall: std::time::SystemTime,
+        clocks: Clocks,
     ) -> Option<ReclaimReason> {
-        let age = self.age(now, wall);
+        let (now, wall) = (clocks.monotonic, clocks.wall);
+        let age = self.age(clocks);
         if age >= MAX_PSK_LIFETIME {
             return Some(ReclaimReason::Lifetime);
         }
@@ -1094,11 +1103,14 @@ impl GatewayHandler {
     ///
     /// `expected` is the generation the caller observed. A mismatch means
     /// something newer owns the slot, and this is a deliberate no-op.
+    ///
+    /// Returns whether a PSK was actually cleared: `false` for every no-op,
+    /// so that nothing is counted or journalled for a slot left as it was.
     pub(super) async fn clear_slot(
         &self,
         public_key: &str,
         expected: u64,
-    ) -> Result<(), PublicError> {
+    ) -> Result<bool, PublicError> {
         let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let slot = state.slot(public_key);
@@ -1109,22 +1121,22 @@ impl GatewayHandler {
                 current = slot.generation,
                 "not clearing a slot a newer transaction owns"
             );
-            return Ok(());
+            return Ok(false);
         }
         let address = match &slot.state {
             SlotState::Committed(installed) => installed.address.clone(),
             // Configuration data, not a transactional secret: §12.2 of the
             // spec puts it outside this lifecycle entirely.
-            SlotState::ConfiguredStatic | SlotState::Empty => return Ok(()),
+            SlotState::ConfiguredStatic | SlotState::Empty => return Ok(false),
             // A candidate belongs to its transaction, and clearing it here
             // would be exactly the erase the generation exists to prevent: a
             // reclamation or a delayed release matching a slot that has moved
             // on. Undoing a candidate has one entry point — the rollback guard
             // of the connection preparing it, which puts back what the
             // candidate displaced.
-            SlotState::Preparing { .. } => return Ok(()),
+            SlotState::Preparing { .. } => return Ok(false),
             // Revocation already took the peer off the data plane.
-            SlotState::Revoked => return Ok(()),
+            SlotState::Revoked => return Ok(false),
         };
         let Some(next_generation) = slot.generation.checked_add(1) else {
             tracing::error!(
@@ -1142,7 +1154,8 @@ impl GatewayHandler {
             move |state| empty_slot(state, &peer, next_generation),
             std::future::ready(()),
         )
-        .await
+        .await?;
+        Ok(true)
     }
 
     /// Revokes every slot whose peer left admission (spec §11.1, priority 1).
@@ -1207,8 +1220,7 @@ impl GatewayHandler {
         &self,
         observed: &[helios_wireguard::PeerStatus],
     ) -> Vec<(String, u64, ReclaimReason)> {
-        let now = std::time::Instant::now();
-        let wall = std::time::SystemTime::now();
+        let now = Clocks::read();
         // Indexed once, before the lock every negotiation also takes: a search
         // per committed slot Base64-encoded every observed key at each
         // comparison, while holding it. The first entry for a key wins, as the
@@ -1233,7 +1245,7 @@ impl GatewayHandler {
                         transfer_bytes: Some(peer.rx_bytes.saturating_add(peer.tx_bytes)),
                     });
                 installed
-                    .due_reclamation(reading, now, wall)
+                    .due_reclamation(reading, now)
                     .map(|reason| (installed.public_key.clone(), generation, reason))
             })
             .collect()
@@ -1242,12 +1254,18 @@ impl GatewayHandler {
     /// Applies one reclamation decided by [`Self::reclaimable`], and journals
     /// it. A rollback applies the same rule through [`RestoredSlotCheck`].
     pub(super) async fn reclaim(&self, public_key: &str, generation: u64, reason: ReclaimReason) {
-        journal_reclamation(public_key, reason);
-        if self.clear_slot(public_key, generation).await.is_err() {
-            tracing::error!("could not clear a reclaimed PSK slot");
-            return;
+        match self.clear_slot(public_key, generation).await {
+            Ok(true) => {
+                journal_reclamation(public_key, reason);
+                record_expiry(&self.rotations, reason);
+            }
+            Ok(false) => {}
+            Err(_) => tracing::error!(
+                peer = %public_key,
+                %reason,
+                "could not clear a reclaimed PSK slot"
+            ),
         }
-        record_expiry(&self.rotations, reason);
     }
 
     fn restored_slot_check(&self) -> RestoredSlotCheck {
@@ -1353,7 +1371,7 @@ fn journal_reclamation(public_key: &str, reason: ReclaimReason) {
     tracing::warn!(
         peer = %public_key,
         %reason,
-        "reclaiming a negotiated PSK"
+        "reclaimed a negotiated PSK"
     );
 }
 
@@ -1410,16 +1428,11 @@ impl RestoredSlotCheck {
         let SlotState::Committed(installed) = &mut slot.state else {
             return;
         };
-        let Some(reason) = installed.due_reclamation(
-            reading,
-            std::time::Instant::now(),
-            std::time::SystemTime::now(),
-        ) else {
+        let Some(reason) = installed.due_reclamation(reading, Clocks::read()) else {
             return;
         };
         let address = installed.address.clone();
         let admission_epoch = slot.admission_epoch;
-        journal_reclamation(public_key, reason);
         let Some(next_generation) = restored_generation.checked_add(1) else {
             tracing::error!(
                 peer = %public_key,
@@ -1448,11 +1461,16 @@ impl RestoredSlotCheck {
                      the revocation sweep takes the slot"
                 );
             } else {
-                tracing::error!(peer = %public_key, "could not clear a reclaimed PSK slot");
+                tracing::error!(
+                    peer = %public_key,
+                    %reason,
+                    "could not clear a reclaimed PSK slot"
+                );
             }
             return;
         }
         empty_slot(&mut state, public_key, next_generation);
+        journal_reclamation(public_key, reason);
         record_expiry(&self.rotations, reason);
     }
 }

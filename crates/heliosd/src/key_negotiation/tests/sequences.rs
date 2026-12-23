@@ -1109,7 +1109,15 @@ impl Harness {
             let after = self.seen().await;
             let writes_after = self.acknowledged_writes().await;
             let refused = match result {
-                Ok(()) => false,
+                Ok(cleared) => {
+                    if cleared != expect_clear {
+                        self.breach(format!(
+                            "reclaim: clear_slot reported cleared={cleared} for {public_key} \
+                             in {before:?}"
+                        ));
+                    }
+                    false
+                }
                 Err(_) if self.tracker.writes_failing => {
                     // A refused clear leaves the slot as it was (`clear_slot`,
                     // `write_then_record`), and the write it attempted is not acknowledged.

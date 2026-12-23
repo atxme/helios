@@ -3,6 +3,7 @@ use helios_api::{AdmissionEpochs, AppState};
 use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
+mod freshness;
 mod lifecycle;
 mod publication;
 mod sealed_psk;
@@ -665,6 +666,137 @@ async fn handshake_promotion_goes_through_the_main_loop() {
     );
 }
 
+/// A peer that speaks while the wall clock reads an hour ahead of its stamps:
+/// the second reading carries a later handshake, still an hour old.
+struct SteppedClockBackend {
+    reads: AtomicUsize,
+    origin: std::time::SystemTime,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for SteppedClockBackend {
+    async fn up(&self, _: &InterfaceConfig, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected up".into()))
+    }
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected down".into()))
+    }
+    async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected sync".into()))
+    }
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected peer configuration".into()))
+    }
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        let age = match self.reads.fetch_add(1, Ordering::SeqCst) {
+            0 => Duration::from_secs(3660),
+            _ => Duration::from_secs(3600),
+        };
+        let mut peer = connected_peer("192.0.2.1:51820");
+        peer.last_handshake = Some(self.origin - age);
+        Ok(vec![peer])
+    }
+    fn is_up(&self) -> bool {
+        true
+    }
+    fn kind(&self) -> &'static str {
+        "test"
+    }
+}
+
+/// D-83: the poller keeps what it saw from one round to the next, which is
+/// what lets a change of value outweigh the wall clock.
+#[tokio::test(start_paused = true)]
+async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
+    let (internal_tx, mut internal_rx) = mpsc::channel(8);
+    spawn_handshake_poller(
+        Arc::new(SteppedClockBackend {
+            reads: AtomicUsize::new(0),
+            origin: std::time::SystemTime::now(),
+        }),
+        Arc::new(RwLock::new(TunnelState::Connecting)),
+        Arc::new(RwLock::new(configured_network())),
+        Arc::new(RwLock::new(Vec::new())),
+        broadcast::channel(16).0,
+        internal_tx,
+    );
+
+    let received = time::timeout(Duration::from_secs(60), internal_rx.recv())
+        .await
+        .expect("a later handshake is fresh however far the wall clock was stepped");
+    assert!(matches!(
+        received,
+        Some(OrchestratorCmd::TunnelStateInferred(TunnelState::Up))
+    ));
+}
+
+/// D-83: a peer that left the data plane comes back as a first sighting.
+#[tokio::test]
+async fn a_readmitted_peer_is_seen_for_the_first_time_again() {
+    let network = Arc::new(RwLock::new(configured_network()));
+    let (event_tx, mut events) = broadcast::channel(16);
+    let mut memory = PeerMemory::default();
+    let mut peer = connected_peer("192.0.2.1:51820");
+    let now = std::time::SystemTime::now();
+
+    peer.last_handshake = Some(now);
+    assert!(
+        log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    assert!(events.try_recv().is_ok(), "connected");
+
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    assert!(
+        log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    let message = match events.try_recv() {
+        Ok(HeliosEvent::Log { message, .. }) => message,
+        other => panic!("expected a connection log, got {other:?}"),
+    };
+    assert!(message.contains("connected from"), "message: {message}");
+
+    // Seen with an old handshake, removed, then back with a later one that is
+    // still past the threshold: only a first sighting is judged on that age.
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    peer.last_handshake = Some(now - Duration::from_secs(300));
+    assert!(
+        !log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    peer.last_handshake = Some(now - Duration::from_secs(200));
+    assert!(
+        !log_peer_transitions(
+            &[peer],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+}
+
 fn connected_peer(endpoint: &str) -> helios_wireguard::PeerStatus {
     helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
@@ -683,7 +815,7 @@ fn connected_peer(endpoint: &str) -> helios_wireguard::PeerStatus {
 async fn a_peer_connection_is_logged_only_once() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let peers = vec![helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
             .unwrap(),
@@ -694,7 +826,7 @@ async fn a_peer_connection_is_logged_only_once() {
         tx_bytes: 0,
     }];
 
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("unexpected event: {other:?}"),
@@ -708,7 +840,7 @@ async fn a_peer_connection_is_logged_only_once() {
 
     // Second round, same state: nothing new to report. Without this
     // deduplication, the log would repeat the line every ten seconds.
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     assert!(events.try_recv().is_err(), "connection logged twice");
 }
 
@@ -720,10 +852,10 @@ async fn a_peer_connection_is_logged_only_once() {
 async fn a_reconnection_within_the_staleness_window_is_visible() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
 
     let mut peers = vec![connected_peer("192.168.1.41:58466")];
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     assert!(matches!(events.try_recv(), Ok(HeliosEvent::Log { .. })));
 
     // Same peer, still fresh, new source port: the Windows client
@@ -731,7 +863,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
     // session, not the resumption of the old one.
     peers[0].endpoint = Some("192.168.1.41:56776".into());
     peers[0].last_handshake = Some(std::time::SystemTime::now());
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
 
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
@@ -748,7 +880,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
 async fn a_session_without_psk_is_reported_as_classic() {
     let network = Arc::new(RwLock::new(network_without_psk()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let peers = vec![helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
             .unwrap(),
@@ -759,7 +891,7 @@ async fn a_session_without_psk_is_reported_as_classic() {
         tx_bytes: 0,
     }];
 
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("unexpected event: {other:?}"),
@@ -905,42 +1037,60 @@ async fn missing_wan_mtu_uses_the_default_transport_and_requests_the_matching_cl
     assert_probe_reports_fallback_mtu("helios-cannot-be-a-kernel-interface", false).await;
 }
 
+fn first_sight_is_fresh(peer: &PeerStatus) -> bool {
+    HandshakeWatch::default().is_fresh(peer, Clocks::read())
+}
+
 #[test]
 fn handshake_freshness_covers_absent_recent_stale_and_future_timestamps() {
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = None;
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now());
-    assert!(handshake_is_fresh(&peer));
+    assert!(first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now() - HANDSHAKE_STALE_AFTER);
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now() + Duration::from_secs(10));
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 }
 
 #[tokio::test]
 async fn stale_peers_are_silent_until_they_disconnect_after_being_fresh() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
 
-    log_peer_transitions(&[peer.clone()], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(
+        &[peer.clone()],
+        Clocks::read().boot,
+        &network,
+        &mut seen,
+        &event_tx,
+    )
+    .await;
     assert!(
         events.try_recv().is_err(),
         "never-connected peers stay silent"
     );
 
     peer.last_handshake = Some(std::time::SystemTime::now());
-    log_peer_transitions(&[peer.clone()], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(
+        &[peer.clone()],
+        Clocks::read().boot,
+        &network,
+        &mut seen,
+        &event_tx,
+    )
+    .await;
     assert!(matches!(events.try_recv(), Ok(HeliosEvent::Log { .. })));
 
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
-    log_peer_transitions(&[peer], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&[peer], Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("expected disconnection log, got {other:?}"),

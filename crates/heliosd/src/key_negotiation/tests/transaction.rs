@@ -913,6 +913,7 @@ async fn a_rolled_back_preparation_cannot_install_its_candidate_late() {
                 generation,
                 handshake_at_pose,
                 posed_at: std::time::Instant::now(),
+                posed_boot: Clocks::read().boot,
                 posed_wall: std::time::SystemTime::now(),
                 client_certificate: fixture.client_certificate.clone(),
                 certificate_sha256: CERTIFICATE_FINGERPRINT.into(),
