@@ -424,11 +424,6 @@ pub fn purge(
 /// Idempotent. A second call finds nothing to adopt and simply refills the
 /// config from the table, which is what every restart after the first does.
 ///
-/// An entry of a peer that `network.toml` no longer lists is dropped first: the
-/// peer was removed while no daemon was there to purge it, or a purge failed.
-/// An absent file lists nobody and removes nobody. A table that cannot be
-/// rewritten keeps the entry, which refills no peer.
-///
 /// Returns how many PSKs were adopted from the file — a number worth logging,
 /// because it is non-zero exactly once per gateway.
 pub fn adopt_from_config(
@@ -438,16 +433,6 @@ pub fn adopt_from_config(
 ) -> Result<usize, StaticPskError> {
     let mut map = load(path, gateway_private_key)?;
     let mut adopted = 0usize;
-    let removed = if aether::NetworkConfig::path().exists() {
-        map.retain(|public_key| {
-            network
-                .peers
-                .iter()
-                .any(|peer| peer.public_key == public_key)
-        })
-    } else {
-        Vec::new()
-    };
 
     for peer in &mut network.peers {
         match peer.preshared_key.take() {
@@ -468,26 +453,6 @@ pub fn adopt_from_config(
         // for good, and a static PSK has no recovery channel.
         store(path, gateway_private_key, &map)?;
         strip_from_file()?;
-    }
-    if !removed.is_empty() {
-        let written = if adopted > 0 {
-            Ok(())
-        } else {
-            store(path, gateway_private_key, &map)
-        };
-        match written {
-            Ok(()) => tracing::warn!(
-                peers = ?removed,
-                "static PSKs of peers no longer admitted removed from the sealed table"
-            ),
-            // Not returned: the peers still admitted must get their PSK.
-            Err(error) => tracing::error!(
-                %error,
-                peers = ?removed,
-                "static PSKs of peers no longer admitted could not be removed from the sealed \
-                 table"
-            ),
-        }
     }
 
     // Refill the running config: the data plane reads it, and a peer left

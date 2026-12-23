@@ -42,6 +42,7 @@ struct Gateway {
     running: Arc<RwLock<NetworkConfig>>,
     epochs: AdmissionEpochs,
     wireguard: RecordingWireguard,
+    unpurged: std::collections::HashSet<String>,
 }
 
 impl Gateway {
@@ -55,6 +56,7 @@ impl Gateway {
             running: Arc::new(RwLock::new(network)),
             epochs: AdmissionEpochs::default(),
             wireguard: RecordingWireguard::default(),
+            unpurged: Default::default(),
         }
     }
 
@@ -71,7 +73,7 @@ impl Gateway {
     }
 
     /// Persists and applies a publication; returns the error events.
-    async fn publish(&self, network: NetworkConfig) -> Vec<String> {
+    async fn publish(&mut self, network: NetworkConfig) -> Vec<String> {
         network.save_redacted().expect("network.toml");
         let (events, mut received) = broadcast::channel(32);
         let (internal_tx, _internal_rx) = mpsc::channel(1);
@@ -94,6 +96,7 @@ impl Gateway {
             &ConsoleFeeds::default(),
             &self.epochs,
             None,
+            &mut self.unpurged,
         ))
         .await
         .expect("publication");
@@ -109,7 +112,7 @@ impl Gateway {
     }
 
     /// Admits the removed peer again, without a static PSK.
-    async fn readmit(&self, peer: &aether::WgPeer) -> Vec<String> {
+    async fn readmit(&mut self, peer: &aether::WgPeer) -> Vec<String> {
         let mut network = self.copy().await;
         let mut peer = peer.duplicate();
         peer.preshared_key = None;
@@ -147,7 +150,7 @@ async fn a_removal_by_any_entry_never_gives_the_old_psk_back() {
         return;
     }
     for entry in ["api", "cli", "file"] {
-        let gateway = Gateway::new(configured_network());
+        let mut gateway = Gateway::new(configured_network());
         let peer = gateway.copy().await.peers[0].duplicate();
         let removal = match entry {
             "api" => {
@@ -181,41 +184,56 @@ async fn a_removal_by_any_entry_never_gives_the_old_psk_back() {
     }
 }
 
-#[tokio::test]
-async fn a_removal_made_while_the_daemon_was_stopped_is_purged_at_startup() {
-    if run_isolated("a_removal_made_while_the_daemon_was_stopped_is_purged_at_startup") {
-        return;
-    }
-    drop(Gateway::new(configured_network()));
-    let mut network = NetworkConfig::load().expect("network.toml");
-    let peer = network.peers.remove(0);
-    network.save_redacted().expect("network.toml");
-    let mut restarted = network.duplicate();
-
-    crate::static_psk::adopt_from_config(&mut restarted, &table_path(), PRIVATE_KEY)
-        .expect("startup adoption");
-    network.peers.push(peer);
-    network.save_redacted().expect("network.toml");
-
-    assert_eq!(sealed_psk(), None);
-    assert_eq!(psk_after_restart(), None);
-}
-
-/// An absent file is not an admission list: it removes nobody.
+/// A start reads the file as it stands, which may be empty, misspelt or an old
+/// backup: it removes nothing from the table.
 #[test]
-fn an_absent_network_file_purges_nothing() {
-    if run_isolated("an_absent_network_file_purges_nothing") {
+fn a_start_purges_nothing_from_the_sealed_table() {
+    if run_isolated("a_start_purges_nothing_from_the_sealed_table") {
         return;
     }
     let mut table = crate::static_psk::StaticPskMap::default();
     table.insert(PEER_KEY, OLD_PSK.into());
     crate::static_psk::store(&table_path(), PRIVATE_KEY, &table).expect("sealed table");
-    let mut network = NetworkConfig::load().expect("default configuration");
+    let misspelt = format!("[[peer]]\nname = \"poste-test\"\npublic_key = \"{PEER_KEY}\"\n");
+    for file in [None, Some(""), Some("# no peer\n"), Some(misspelt.as_str())] {
+        if let Some(content) = file {
+            std::fs::write(NetworkConfig::path(), content).expect("network.toml");
+        }
+        let mut network = NetworkConfig::load().expect("network.toml");
+        assert!(network.peers.is_empty(), "{file:?}");
 
-    crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
-        .expect("startup adoption");
+        crate::static_psk::adopt_from_config(&mut network, &table_path(), PRIVATE_KEY)
+            .expect("startup adoption");
 
-    assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{file:?}");
+    }
+}
+
+/// Only a removal the daemon saw purges: an entry whose peer is in neither
+/// configuration stays, whatever else the publication removes.
+#[tokio::test]
+async fn an_entry_of_neither_configuration_is_kept() {
+    if run_isolated("an_entry_of_neither_configuration_is_kept") {
+        return;
+    }
+    for removes in [false, true] {
+        let mut gateway = Gateway::new(configured_network());
+        let mut table = crate::static_psk::load(&table_path(), PRIVATE_KEY).expect("table");
+        table.insert("never-seen", "psk-of-never-seen".into());
+        crate::static_psk::store(&table_path(), PRIVATE_KEY, &table).expect("sealed table");
+        let mut network = gateway.copy().await;
+        if removes {
+            network.peers.clear();
+        } else {
+            network.peers[0].name = "renamed".into();
+        }
+
+        gateway.publish(network).await;
+
+        let table = crate::static_psk::load(&table_path(), PRIVATE_KEY).expect("table");
+        assert!(table.get("never-seen").is_some(), "removes: {removes}");
+        assert_eq!(table.get(PEER_KEY).is_none(), removes);
+    }
 }
 
 /// Both admission pins, so that a modification of either can be tried.
@@ -233,7 +251,7 @@ async fn a_modified_pin_purges_the_sealed_psk() {
         return;
     }
     for pq in [false, true] {
-        let gateway = Gateway::new(pinned());
+        let mut gateway = Gateway::new(pinned());
         let mut network = gateway.copy().await;
         let peer = &mut network.peers[0];
         if pq {
@@ -257,7 +275,7 @@ async fn a_change_that_modifies_no_pin_keeps_the_sealed_psk() {
         return;
     }
     for added_pins in [false, true] {
-        let gateway = Gateway::new(configured_network());
+        let mut gateway = Gateway::new(configured_network());
         let mut network = gateway.copy().await;
         if added_pins {
             network.peers[0] = pinned().peers[0].duplicate();
@@ -272,16 +290,16 @@ async fn a_change_that_modifies_no_pin_keeps_the_sealed_psk() {
 }
 
 /// The removal stands when the table cannot be written, the failure is
-/// reported, and the next publication purges the entry.
+/// reported, and the purge is retried even after the peer is admitted again.
 #[cfg(unix)]
 #[tokio::test]
-async fn a_failed_purge_is_reported_and_retried_at_the_readmission() {
+async fn a_failed_purge_is_reported_and_retried_after_the_readmission() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    if run_isolated("a_failed_purge_is_reported_and_retried_at_the_readmission") {
+    if run_isolated("a_failed_purge_is_reported_and_retried_after_the_readmission") {
         return;
     }
-    let gateway = Gateway::new(configured_network());
+    let mut gateway = Gateway::new(configured_network());
     let peer = gateway.copy().await.peers[0].duplicate();
     let directory = table_path()
         .parent()
@@ -301,14 +319,15 @@ async fn a_failed_purge_is_reported_and_retried_at_the_readmission() {
     assert!(errors.iter().all(|error| !error.contains(OLD_PSK)));
     assert!(gateway.running.read().await.peers.is_empty());
     assert_eq!(gateway.epochs.current(PEER_KEY), 1);
+    // The readmission is applied although the purge still fails.
+    assert!(!gateway.readmit(&peer).await.is_empty());
+    assert_eq!(gateway.running.read().await.peers.len(), 1);
     assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "the write failed");
-    // A restart before any repair refills nobody: the peer is not admitted.
-    let mut restarted = NetworkConfig::load().expect("network.toml");
-    crate::static_psk::adopt_from_config(&mut restarted, &table_path(), PRIVATE_KEY)
-        .expect("a failed purge does not stop the adoption");
 
     mode(0o700).expect("writable directory");
-    assert!(gateway.readmit(&peer).await.is_empty());
+    let mut next = gateway.copy().await;
+    next.peers[0].name = "renamed".into();
+    assert!(gateway.publish(next).await.is_empty());
 
     assert_eq!(sealed_psk(), None);
     assert_eq!(psk_after_restart(), None);

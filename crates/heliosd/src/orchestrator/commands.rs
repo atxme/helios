@@ -1,7 +1,7 @@
 //! The orchestrator's commands: what the API and the daemon ask of it.
 
 use super::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The public keys admitted by `running` and not by `published`: the peers a
 /// publication takes off the data plane.
@@ -37,48 +37,57 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
         .collect()
 }
 
-/// Drops from the sealed static-PSK table what `published` does not keep
-/// admitted: an entry survives only for a peer of both configurations whose
-/// admission pins were not modified (spec §11.1).
+/// The peers `published` keeps with a modified admission pin. A pin added
+/// where there was none is not a modification.
+fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
+    let modified = |known: &Option<String>, new: &Option<String>| known.is_some() && known != new;
+    published
+        .peers
+        .iter()
+        .filter(|peer| {
+            running.peers.iter().any(|known| {
+                known.public_key == peer.public_key
+                    && (modified(
+                        &known.key_negotiation_certificate_sha256,
+                        &peer.key_negotiation_certificate_sha256,
+                    ) || modified(
+                        &known.key_negotiation_pq_certificate_sha256,
+                        &peer.key_negotiation_pq_certificate_sha256,
+                    ))
+            })
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
+}
+
+/// Drops from the sealed static-PSK table the entries of `retired`, the peers
+/// this publication removes or repins, and those an earlier purge left in
+/// `unpurged` (spec §11.1). No other entry goes: the daemon purges only what
+/// it saw being removed. With nothing to purge, the table is not opened.
 ///
 /// Added pins keep the entry: it is the operator's configuration, and nothing
-/// could give it back. An entry an earlier failed purge left behind belongs to
-/// no running peer, so the next publication drops it, its readmission included.
+/// could give it back.
 ///
-/// A failure does not undo the removal: it is reported, and the entry stays
-/// until a later publication or start can write the table.
+/// A failure does not undo the removal: it is reported, and the keys stay in
+/// `unpurged`, in memory only, until a later publication writes the table,
+/// whether or not their peers have been admitted again.
 fn purge_retired_static_psks(
-    running: &NetworkConfig,
-    published: &NetworkConfig,
+    retired: Vec<String>,
+    gateway_private_key: &str,
+    unpurged: &mut HashSet<String>,
     event_tx: &broadcast::Sender<HeliosEvent>,
 ) {
-    let modified = |known: &Option<String>, new: &Option<String>| known.is_some() && known != new;
-    let keep = |public_key: &str| {
-        let admitted = |network: &NetworkConfig| {
-            network
-                .peers
-                .iter()
-                .find(|peer| peer.public_key == public_key)
-                .map(|peer| {
-                    (
-                        peer.key_negotiation_certificate_sha256.clone(),
-                        peer.key_negotiation_pq_certificate_sha256.clone(),
-                    )
-                })
-        };
-        match (admitted(running), admitted(published)) {
-            (Some((tls, pq)), Some((new_tls, new_pq))) => {
-                !modified(&tls, &new_tls) && !modified(&pq, &new_pq)
-            }
-            _ => false,
-        }
-    };
+    unpurged.extend(retired);
+    if unpurged.is_empty() {
+        return;
+    }
     match crate::static_psk::purge(
         &crate::static_psk::default_path(),
-        running.wg_private_key.expose(),
-        keep,
+        gateway_private_key,
+        |public_key| !unpurged.contains(public_key),
     ) {
         Ok(dropped) => {
+            unpurged.clear();
             for public_key in dropped {
                 emit_log(
                     event_tx,
@@ -145,6 +154,8 @@ pub(super) async fn handle_external_cmd(
     // peers a published configuration drops, so their slots are revoked
     // before any readmission (spec §11.1, priority 1).
     negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+    // Removed peers whose sealed static PSK could not be purged yet.
+    unpurged_psks: &mut HashSet<String>,
 ) -> anyhow::Result<()> {
     match cmd {
         OrchestratorCmd::Connect => {
@@ -488,10 +499,23 @@ pub(super) async fn handle_external_cmd(
             }
 
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
-            let mut retired = dropped_peers(&*shared_network.read().await, &new_cfg);
-            retired.extend(reidentified);
+            // Copied out, so that no guard is held while the table is written.
+            let (mut retired, repinned, identity) = {
+                let running = shared_network.read().await;
+                (
+                    dropped_peers(&running, &new_cfg),
+                    repinned_peers(&running, &new_cfg),
+                    running.wg_private_key.duplicate(),
+                )
+            };
             // After the data plane, which no longer carries the removed peers.
-            purge_retired_static_psks(&*shared_network.read().await, &new_cfg, event_tx);
+            purge_retired_static_psks(
+                retired.iter().chain(&repinned).cloned().collect(),
+                identity.expose(),
+                unpurged_psks,
+                event_tx,
+            );
+            retired.extend(reidentified);
             {
                 // Lock order: network, then the epoch table and the retirement
                 // marks, two leaves. Both written under the write guard so
