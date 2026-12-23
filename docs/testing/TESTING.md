@@ -57,6 +57,15 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Admission | VIP dérivée de la clé publique, adresse de la gateway réservée, doublons de nom et de clé refusés, PSK des autres pairs préservés, persistance sans clé privée ni PSK (ADR-004) |
 | Bundle d'installation | manifeste `helios-bundle-v1` : signature hybride, fichier altéré, manquant **et surnuméraire**, chemin hors racine, lien symbolique, destination inconnue, canal, anti-rollback, configuration préservée (ADR-004) |
 
+Les tests qui exécutent le binaire (`crates/heliosd/tests/daemon.rs` et
+`cli.rs`) lancent le `CARGO_BIN_EXE_heliosd` du répertoire cible. Un
+`CARGO_TARGET_DIR` ne se partage donc pas entre worktrees pendant ces tests :
+une autre compilation peut remplacer le binaire. Sous WSL, le cache unique
+reste partagé : `scripts/wsl-cargo` empêche un remplacement pendant un test,
+mais Cargo peut réutiliser le binaire d'un autre worktree (fraîcheur jugée sur
+les dates). Après un changement de worktree, avant ces tests :
+`git ls-files -z '*.rs' | xargs -0 touch`.
+
 ## Fuzzing planifié
 
 Le workflow *Fuzzing planifié* s’exécute chaque dimanche à 03:17 UTC avec
@@ -1085,6 +1094,13 @@ python3 scripts/target_campaign.py --only unite        # cargo fmt/clippy/test
 python3 scripts/target_campaign.py                     # tout sauf le pare-feu réel
 python3 scripts/target_campaign.py --pare-feu --json rapport.json
 ```
+
+La campagne est refusée en entier avant tout effet, `--only preflight` compris,
+sauf si `systemctl is-active heliosd` répond `inactive` ou `failed` sur la
+cible, ou si `systemctl` y est absent : elle retirerait le kill-switch du
+service. Seules `orion` et `orion-windows`, qui visent ce service, s'exécutent
+sans cette condition. Sur un service arrêté dont la table `inet helios` est
+restée, la campagne retire cette table et ouvre l'hôte pendant sa durée.
 
 Les catégories sont `preflight`, `synchro`, `unite`, `build`, `campagne`,
 `mise-a-jour`, `tpm`, `tunnel`, `pare-feu` et `orion` (sur demande, voir plus bas). Pour rejouer la

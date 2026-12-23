@@ -58,7 +58,7 @@ $leaf = @($pfx.EndEntityCertificates) | Where-Object {
 if ($null -eq $leaf) {
     throw "Le PFX ne contient pas le certificat attendu ($expected)."
 }
-if (-not ($leaf.EnhancedKeyUsageList.ObjectId.Value -contains "1.3.6.1.5.5.7.3.3")) {
+if (-not ($leaf.EnhancedKeyUsageList.ObjectId -contains "1.3.6.1.5.5.7.3.3")) {
     throw "Le certificat attendu ne porte pas l'usage étendu Code Signing."
 }
 if ($leaf.NotAfter -le (Get-Date)) {

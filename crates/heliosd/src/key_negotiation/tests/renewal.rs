@@ -100,6 +100,10 @@ fn installed() -> InstalledPsk {
         installed_at: std::time::Instant::now(),
         installed_wall: std::time::SystemTime::now(),
         bytes_baseline: None,
+        handshake_seen: HandshakeSighting {
+            value: None,
+            at: std::time::Instant::now(),
+        },
     }
 }
 

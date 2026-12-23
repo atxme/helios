@@ -2112,6 +2112,31 @@ def _tuer_daemons(ctx: Contexte) -> None:
     ctx.cible.executer("pkill -x heliosd; sleep 0.5; true", dans_repo=False)
 
 
+# `absent` : sans systemd, il n'y a pas de service à protéger.
+SONDE_SERVICE = (
+    "command -v systemctl >/dev/null || { echo absent; exit 0; }; "
+    "systemctl is-active heliosd"
+)
+ETATS_SERVICE_ARRETE = ("absent", "inactive", "failed")
+
+
+def _refus_service(cible: Cible) -> str | None:
+    """Pourquoi le service `heliosd` installé interdit la campagne, ou ``None``.
+
+    Seul un état arrêté, lu sur la sortie, laisse passer : une unité en
+    transition, une sonde muette ou une session SSH perdue refusent.
+    """
+    sortie = cible.executer(SONDE_SERVICE, dans_repo=False)
+    etat = sortie.stdout.strip()
+    if etat in ETATS_SERVICE_ARRETE:
+        return None
+    if etat == "active":
+        return "le service heliosd est actif : l'arrêter avant la campagne"
+    if etat:
+        return f"le service heliosd est « {etat} » : l'arrêter avant la campagne"
+    return f"état du service heliosd indéterminé (sonde sans réponse, code {sortie.code})"
+
+
 def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> str:
     """Lance heliosd en arrière-plan et renvoie son PID réel.
 
@@ -2129,11 +2154,8 @@ def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> st
     """
     # La campagne nomme son propre verrou d'instance (plus bas) : à côté du
     # service installé, elle piloterait le même plan de données que lui.
-    if (
-        "--dev" not in arguments["mode"]
-        and ctx.cible.executer("systemctl is-active --quiet heliosd", dans_repo=False).ok
-    ):
-        raise RuntimeError("le service heliosd est actif : l'arrêter avant la campagne")
+    if "--dev" not in arguments["mode"] and (refus := _refus_service(ctx.cible)):
+        raise RuntimeError(refus)
     _tuer_daemons(ctx)
     if ctx.cible.executer("ss -lnt | grep -q ':8080 '", dans_repo=False).ok:
         raise RuntimeError("le port 8080 est déjà occupé : un daemon étranger écoute")
@@ -2523,7 +2545,23 @@ def main() -> int:
         )
 
     info(f"cible {args.host}, branche {args.branche}")
+    # Les catégories sur demande visent la gateway *déployée* : elles seules ne
+    # tuent aucun heliosd et laissent sa table `inet helios` en place.
+    sur_demande = set(categories) <= set(CATEGORIES_SUR_DEMANDE)
     with Cible(args.host, args.repo, args.verbose) as cible:
+        # Avant tout effet : la remise en état retire la table du service, même
+        # pour une campagne en `run --dev` ou réduite au preflight.
+        if not sur_demande:
+            if refus := _refus_service(cible):
+                detail(_c("31", refus))
+                return 1
+            detail(
+                _c(
+                    "33",
+                    "Service heliosd arrêté : une table inet helios restée en place "
+                    "sera retirée,\nce qui ouvre l'hôte pendant la campagne.",
+                )
+            )
         detail(f"dépôt {cible.resoudre_repo()}")
         tmp = cible.executer("mktemp -d -t helios-campagne-XXXXXX", dans_repo=False).stdout.strip()
         ctx = Contexte(
@@ -2548,7 +2586,7 @@ def main() -> int:
             # Sauf quand seules les catégories sur demande sont jouées : `orion`
             # vise la gateway *déployée*, dont la table `inet helios` est le
             # kill-switch et le heliosd le service. Les retirer la couperait.
-            if not set(categories) <= set(CATEGORIES_SUR_DEMANDE):
+            if not sur_demande:
                 _remettre_en_etat(ctx)
             # Les clés jetables et la config ne survivent pas à la campagne.
             cible.executer(f"rm -rf {shlex.quote(tmp)}", dans_repo=False)

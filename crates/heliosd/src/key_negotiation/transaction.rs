@@ -168,6 +168,19 @@ pub struct InstalledPsk {
     /// the commit (§12.3, AUD-08 D-15); `None` only when the backend did not
     /// list the peer then, and the reclaimer's first snapshot sets it.
     pub bytes_baseline: Option<u64>,
+    /// What the data plane last reported as the peer's handshake, and since
+    /// when. Read at the commit, then updated by every reclamation check.
+    pub(super) handshake_seen: HandshakeSighting,
+}
+
+/// A handshake value and the monotonic instant it was first read.
+///
+/// The value is a wall clock stamp, so its distance to the present grows with
+/// every step of that clock. How long it has stayed unchanged does not.
+#[derive(Clone, Copy)]
+pub(super) struct HandshakeSighting {
+    pub(super) value: Option<std::time::SystemTime>,
+    pub(super) at: std::time::Instant,
 }
 
 /// Why a committed PSK is reclaimed.
@@ -256,14 +269,24 @@ impl InstalledPsk {
                 return Some(reason);
             }
         }
-        // Silence is counted from the commit at the earliest. The snapshot is
-        // up to ten seconds old and may still carry the handshake of a previous
-        // session, while the commit itself proved a fresh one: without this
-        // bound a slot committed seconds ago reads as abandoned for an hour.
-        let handshake_age = reading
-            .last_handshake
-            .and_then(|at| std::time::SystemTime::now().duration_since(at).ok())?
-            .min(age);
+        let last_handshake = reading.last_handshake?;
+        if self.handshake_seen.value != Some(last_handshake) {
+            self.handshake_seen = HandshakeSighting {
+                value: Some(last_handshake),
+                at: now,
+            };
+        }
+        // Silence is the smaller of two measures: the wall clock distance to
+        // the handshake, and the monotonic time the reported value has stayed
+        // unchanged. A step of the wall clock moves only the first, so it
+        // cannot make a peer silent (§12.4). The second starts at the commit
+        // at the earliest: a snapshot up to ten seconds old may still carry
+        // the handshake of a previous session, which reads as a change.
+        // `Instant` stands still while suspended, which only delays.
+        let handshake_age = wall
+            .duration_since(last_handshake)
+            .ok()?
+            .min(now.saturating_duration_since(self.handshake_seen.at));
         (handshake_age.as_secs() >= helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS).then_some(
             ReclaimReason::Stale {
                 silent_seconds: handshake_age.as_secs(),

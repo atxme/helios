@@ -24,7 +24,8 @@ Deux protections, à mettre en place **avant** le premier démarrage :
    les réponses sortent.
 2. **Ne pas `systemctl enable`** tant que tout n'est pas validé. Les règles
    nftables ne sont pas persistées : si vous perdez l'accès, un redémarrage de
-   la machine restaure tout, puisque le daemon ne se relancera pas.
+   la machine restaure tout, puisque le daemon ne se relancera pas. Cela vaut
+   pour l'installation manuelle : `deploy.sh` active le service.
 
 3. **Le bail DHCP, si l'adresse du WAN en vient une.** Kill-switch engagé, le
    renouvellement est bloqué par défaut et la machine perd son adresse — donc
@@ -33,10 +34,12 @@ Deux protections, à mettre en place **avant** le premier démarrage :
    `allow_dhcp_on_wan = true`.
 
 4. **Les deux voies de secours hors-bande : Tailscale et NordVPN Meshnet.**
-   Elles sont indépendantes de l'adresse LAN/WAN *et* du tunnel Helios, donc
-   elles survivent à un `heliosd` arrêté — c'est tout leur intérêt. Déclarer les
-   deux dans `admin_ifaces`, jamais une seule : un unique chemin de secours est
-   un point de défaillance unique là où il est le moins acceptable.
+   Elles sont indépendantes de l'adresse LAN/WAN *et* du tunnel Helios. Avec
+   `heliosd` arrêté, la table reste et le port 22 y reste ouvert sur ces
+   interfaces, mais le transport de l'overlay n'est pas garanti (voir
+   [Par où la gateway s'administre](#par-où-la-gateway-sadministre)). Déclarer
+   les deux dans `admin_ifaces`, jamais une seule : un unique chemin de secours
+   est un point de défaillance unique là où il est le moins acceptable.
 
    `nordvpn_meshnet.peer_cidrs` reste ce qui borne les *pairs* Meshnet admis
    pour les autres services ; `admin_ifaces` ouvre le port 22 sur l'interface.
@@ -358,7 +361,8 @@ sudo wg show
 ```
 
 Puis `Ctrl-C`. Rappel : le kill-switch reste installé après l'arrêt. Tant que le
-service n'est pas activé, un redémarrage nettoie tout.
+service n'est pas activé, un redémarrage nettoie tout ; après `deploy.sh`, qui
+l'active, `heliosd` repart et repose la table.
 
 ## Étape 7 — Admettre le client et émettre son profil
 
@@ -473,8 +477,12 @@ Trois chemins, et seulement trois :
 | Chemin | Usage | Survit à un `heliosd` arrêté |
 | --- | --- | --- |
 | API Helios, dans le tunnel | **Nominal** — mises à jour, admission, configuration | non |
-| Tailscale (`tailscale0`) | Debug, reprise en main | **oui** |
-| NordVPN Meshnet (`nordlynx`) | Debug, reprise en main | **oui** |
+| Tailscale (`tailscale0`) | Debug, reprise en main | port 22 ouvert (1) |
+| NordVPN Meshnet (`nordlynx`) | Debug, reprise en main | port 22 ouvert (1) |
+
+(1) La table laissée en place n'assure pas le transport de l'overlay. NordVPN :
+seulement avec `[nordvpn_meshnet]`. Tailscale : à vérifier sur la cible, seuls
+les flux déjà établis tiennent sans `allow_gateway_egress`.
 
 Le chemin nominal est l'API, à travers le tunnel. Les deux overlays sont le
 filet : ils sont là pour les moments où Helios est précisément ce qui ne marche
@@ -570,20 +578,42 @@ a personne devant. Tout dépend de ce qui reste debout.
 Meshnet) — c'est le cas nominal, et la raison d'être de `admin_ifaces` :
 
 ```sh
-sudo systemctl stop heliosd            # le kill-switch tombe avec le démon
-sudo nft list table inet helios        # doit répondre « No such file or directory »
+sudo systemctl stop heliosd            # le kill-switch RESTE en place
+sudo nft list table inet helios        # la table est toujours là
 sudo $EDITOR /var/lib/helios/network.toml   # corriger admin_ifaces / allow_ssh_from
 ```
 
-Puis reprendre à l'étape 6. Tant que `heliosd` est arrêté, aucune règle Helios
-ne subsiste : la table est construite en mémoire et posée à chaque transition,
-jamais rechargée au démarrage par `nftables.service`.
+Arrêter `heliosd` n'ouvre pas la machine. À l'arrêt, le démon repose la
+politique de l'état `down`, démonte `helios0` et laisse la table `inet helios`.
+SSH reste accepté sur les `admin_ifaces` et depuis `allow_ssh_from` tels que le
+démon les appliquait ; une session passant par le tunnel Helios est coupée.
+Corriger `network.toml` ne change pas la table tant que `heliosd` n'a pas
+redémarré. Reprendre ensuite à l'étape 6.
 
-**Plus aucun overlay ne répond** — il ne reste que l'accès physique, ou le
-redémarrage à distance de l'hyperviseur/de la box. Le service n'étant pas activé
-tant que le parcours n'est pas validé, `heliosd` ne repart pas tout seul et les
-règles disparaissent au reboot. S'il avait été activé :
-`sudo systemctl disable --now heliosd` puis `sudo nft flush ruleset`.
+Si la table elle-même bloque la reprise en main, la retirer, **après** avoir
+arrêté le démon :
+
+```sh
+sudo nft delete table inet helios
+```
+
+Retirer la table **ouvre l'hôte** : tous les ports en écoute sont exposés et le
+transit n'est plus bloqué, jusqu'au prochain démarrage de `heliosd`, qui repose
+la table. Pour une maintenance prolongée sans pare-feu
+Helios, voir `deploy.sh --sans-firewall`
+([Le raccourci](#le-raccourci-une-fois-létape-1-faite)).
+
+**Plus aucun overlay ne répond** — il ne reste que la console physique, ou le
+redémarrage à distance de l'hyperviseur/de la box. La table n'est pas
+persistée : elle disparaît au redémarrage de la machine. Après une installation
+manuelle non activée, `heliosd` ne repart pas tout seul et ne la repose pas ;
+`deploy.sh`, lui, l'active. Service activé, un redémarrage ne suffit pas ;
+depuis la console :
+
+```sh
+sudo systemctl disable --now heliosd   # la table reste
+sudo nft delete table inet helios
+```
 
 C'est cette situation que `admin_ifaces` existe pour rendre impossible. Deux
 overlays déclarés, c'est deux pannes indépendantes nécessaires avant d'en

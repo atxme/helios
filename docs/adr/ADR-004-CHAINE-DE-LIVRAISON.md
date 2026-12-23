@@ -162,6 +162,11 @@ poste éditeur, sur l’artefact exact publié. Cela conserve l’invariant « l
 secrets éditeur n’entrent jamais dans le dépôt » sans demander de HSM ni de
 signature sans clé.
 
+Une release GitHub est déposée depuis le poste éditeur par `scripts/release.py` :
+artefacts construits et signés localement, puis envoyés tels quels. Seuls des
+fichiers signés et leurs empreintes quittent le poste. Un MSI non signé n'est
+jamais publié.
+
 Le certificat Authenticode Orion suit une frontière distincte : sa clé privée
 non exportable vit dans le magasin d'un compte Windows dédié sur une station
 privée. Le dépôt public ne sélectionne pas cette station. Si son build est
