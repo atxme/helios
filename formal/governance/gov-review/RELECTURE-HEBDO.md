@@ -89,6 +89,7 @@ le SHA effectivement atteint.
 | D-62 et fusion de `main` 6.7.17 | `main` : `1814ac45`, `fa44c55f` (Codex) ; branche dédiée : `ca553795`, `712fcaed`, `0c5d6c77` | Correctif de Codex relu par la session hôte ; **`client_trust_holds` corrigé dans la fusion et test ajouté par la session hôte, sans relecteur distinct** ; ordre des verrous réseau puis registre ; ancres `EXP` recalées par script (numéros de ligne seulement) | B15, B48 | en attente |
 | B15, `partial` ([B15.md](../checkpoints/B15.md)) | `formal-v5/B15` : `f9555c87..482fdda0` ; brouillon `formal-v5/B15-ronde4-wip` : `85e7c7bd` | `PROP-IDE` refusée à la ronde 3 ; deux consignes fausses de la session hôte, retirées ; définitions et traces écrites par le même producteur ; ronde 4 non relue | B17, B20, B21 | en attente, batch non clos |
 | `DEC-22`, fiches D-61 à D-66, reprise ([REPRISE-FABLE.md](../checkpoints/REPRISE-FABLE.md)) | commit qui ajoute cette ligne | Lecture de la règle par la session hôte (escalade conservée pour le format sur le fil) ; D-63 à D-66 établies par lecture, sans essai | batches `FIX` à créer | en attente |
+| D-60, contrat ([revue](../corrections/reviews/D-60/revue.md)) | `main` : `1c2d9f09`, `71548d0d` ; branche dédiée : `41d1ab3b` | Décision du responsable ; fusionnée avant le retour du relecteur ; ADR-005 l. 913-914 encore contraire ; D-67 ouverte | B15, B19 | en attente |
 
 ## 5. Passes
 

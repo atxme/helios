@@ -87,7 +87,7 @@ ce qui est attendu : ce sont des protocoles, sans mesure.
 
 | Branche | Tête | Contenu | À faire |
 | --- | --- | --- | --- |
-| `main` | `fa44c55f` | Helios 6.7.17 / Orion 7.7.12, poussée | base des corrections |
+| `main` | `71548d0d` | Helios 6.7.17 / Orion 7.7.12 et contrat corrigé (D-60), poussée | base des corrections |
 | `docs/verification-formelle-v5` | commit qui ajoute ce fichier | la campagne | partir d’ici |
 | `formal-v5/B15` | `482fdda0` | `PROP-FRA` approuvée, `PROP-IDE` après la ronde 3 | finir B15, puis fusionner |
 | `formal-v5/B15-ronde4-wip` | `85e7c7bd` | brouillon de la ronde 4, 15 erreurs, non relu | reprendre ou jeter |
@@ -95,7 +95,9 @@ ce qui est attendu : ce sont des protocoles, sans mesure.
 
 Ces branches sont poussées sur `origin` depuis le 2026-12-23. À la fusion de
 B19, `CORRECTIONS.md`, `ETAT.md` et `fixes.yaml` entrent en conflit (essai à
-blanc) : garder les deux côtés, D-60 avant D-61. La fusion de `formal-v5/B15`
+blanc) : garder les deux côtés, **sauf
+pour D-60** : la version `fusionne` de la branche dédiée remplace la version
+`a_classer` de B19. La fusion de `formal-v5/B15`
 ne donne aucun conflit.
 
 ## 5. Fiches à traiter
@@ -109,16 +111,19 @@ ne donne aucun conflit.
 | **D-64** | réponse `protocol` après authentification | répondre `rejected` |
 | D-58 | saut d’horloge de la gateway qui retire un PSK vivant | à classer (disponibilité) |
 | D-59 | état restauré par le backend mal décrit | contrat seul |
-| D-60 (B19) | clés signées en texte au lieu de 32 octets bruts | change les octets sur le fil : **décision du responsable** |
+| **D-67** | clé WireGuard entourée d’espaces acceptée avant signature | refuser toute clé non canonique ; ajouter le test de vecteurs d’octets |
 | D-61 | test de rejeu sans effet côté gateway | corriger le test |
 
-D-63 à D-66 ne reposent que sur la lecture du code : écrire d’abord le test qui
+D-63 à D-67 ne reposent que sur la lecture du code : écrire d’abord le test qui
 reproduit l’écart.
 
 ## 6. Décisions attendues du responsable
 
-- **D-60** : garder le format déployé et corriger le contrat, ou changer le
-  format et casser la compatibilité.
+- ~~**D-60**~~ : **décidé le 2026-12-23**, le contrat est corrigé sur `main`
+  (`1c2d9f09`, `71548d0d`) et le format des messages ne change pas.
+- **ADR-005 l. 913-914** : la phrase « forme binaire de 32 octets dans les
+  signatures et le HKDF » contredit le contrat corrigé et le schéma du même ADR.
+  Accord demandé pour l’aligner ; ne pas la prendre comme exigence d’ici là.
 - **Corrections de B60a, B60b et B61** (dont D-08, D-12, D-17, D-41, D-42 et
   D-56) : elles sont seulement sur la branche dédiée, d’après `DEC-21`. `main`,
   donc les gateways déployées, ne les a pas. Faut-il les porter sur `main`

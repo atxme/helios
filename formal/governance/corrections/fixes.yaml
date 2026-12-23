@@ -1484,6 +1484,39 @@ fixes:
   - IFC-11.c6
   adr: []
   batch: null
+- id: D-60
+  source: checkpoints/B19.md
+  nature: écart
+  status: fusionne
+  disposition: contrat
+  decided_by: responsable
+  rationale: >-
+    Décision du responsable, 2026-12-23. Le contrat (§8, §9.1, §10) demandait des clés WireGuard et des
+    empreintes décodées sur 32 octets ; le certificat PQ, la requête, la réponse, l'engagement statique et
+    l'info HKDF portent depuis l'origine leur texte canonique préfixé par sa longueur. Les deux formes
+    engagent la même valeur sous des domaines distincts : aucune n'est plus sûre, et changer le code
+    invaliderait d'un coup tous les certificats et tous les postes déployés. Le contrat décrit désormais
+    les octets servis ; aucun octet ne change.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/D-60/revue.md
+  clauses:
+  - §8
+  - §9.1
+  - §10
+  - ROTATION-CERTIFICATS §2.3
+  adr: []
+  batch: null
+  branch: fix/formal-lot6
+  commits:
+  - 1c2d9f09
+  - 71548d0d
+  tests:
+  - 'contrat : §8, §8.1 à §8.3, §9.1, §10, §10.2 ; ROTATION-CERTIFICATS §2.3'
+  version: aucune (documentation seule, sur main)
+  merged_in: 41d1ab3b
+  reexamen: >-
+    B19 : TAM-00, note sur l'encodage des tuples. B15 : gap (a) de PROP-IDE à fermer. Aucune entrée du
+    référentiel ne cite D-60. À la fusion de B19, garder cette fiche et non la version a_classer.
 - id: D-61
   source: checkpoints/B15.md
   nature: écart
@@ -1595,5 +1628,24 @@ fixes:
   clauses:
   - §3.4
   - §3.3
+  adr: []
+  batch: null
+- id: D-67
+  source: corrections/reviews/D-60/revue.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de la relecture de D-60, par lecture, sans essai. Le §4.1 et le §8 refusent toute
+    représentation non canonique, mais crates/aether/src/wg.rs (decode_key) applique trim() : validate_key
+    accepte une clé entourée d'espaces, et la requête, la réponse et le certificat signent la chaîne reçue.
+    Les comparaisons textuelles à la clé admise ou servie semblent exclure le cas en pratique ; la
+    canonicité au chargement de la configuration n'a pas été vérifiée. Option la plus sûre (DEC-22) : code,
+    refuser dans la négociation toute clé qui n'est pas égale à son réencodage ; aucun octet ne change pour
+    une clé canonique. Vérifier d'abord les configurations déployées. Ajouter au dépôt le test de vecteurs
+    d'octets (corrections/reviews/D-60/vecteurs-octets.rs) et corriger les commentaires périmés
+    d'authentication.rs et de certificates/encoding.rs.
+  clauses:
+  - §4.1
+  - §8
   adr: []
   batch: null
