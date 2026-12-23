@@ -289,7 +289,11 @@ pub async fn run(
     // process and can only rewrite the file. Watching it is what spares a
     // restart — and therefore spares cutting every connected client to admit
     // one more.
-    spawn_network_config_watcher(Arc::clone(&shared_network), internal_tx.clone());
+    spawn_network_config_watcher(
+        Arc::clone(&shared_network),
+        admission_epochs.clone(),
+        internal_tx.clone(),
+    );
 
     // 6. Uplinks plugged in or lost after startup, under `wan_iface = "auto"`.
     if wan_auto {
@@ -414,7 +418,7 @@ pub async fn run(
                     // only for bootstrap would be the one nobody exercises.
                     // The sender is in-process; nothing on the network can
                     // reach this channel.
-                    Some(cmd @ OrchestratorCmd::LoadNetworkConfig(_)) => {
+                    Some(cmd @ OrchestratorCmd::LoadNetworkConfig(..)) => {
                         handle_external_cmd(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,

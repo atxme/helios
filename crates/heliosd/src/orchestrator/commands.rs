@@ -1,6 +1,7 @@
 //! The orchestrator's commands: what the API and the daemon ask of it.
 
 use super::*;
+use std::collections::HashMap;
 
 /// The public keys admitted by `running` and not by `published`: the peers a
 /// publication takes off the data plane.
@@ -11,6 +12,30 @@ pub(super) fn dropped_peers(running: &NetworkConfig, published: &NetworkConfig) 
         .map(|peer| peer.public_key.clone())
         .filter(|key| !published.peers.iter().any(|peer| peer.public_key == *key))
         .collect()
+}
+
+/// Discards from `published` the PSKs its sender read before a removal.
+///
+/// `epochs_seen` is the table as it stood when the sender read the running
+/// configuration. For a peer whose epoch advanced since, only `running` holds
+/// the PSK of the current admission, or none (spec §11.1).
+fn discard_retired_secrets(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    epochs_seen: &HashMap<String, u64>,
+    admission_epochs: &helios_api::AdmissionEpochs,
+) {
+    for peer in &mut published.peers {
+        let seen = epochs_seen.get(&peer.public_key).copied().unwrap_or(0);
+        if admission_epochs.current(&peer.public_key) != seen {
+            peer.preshared_key = running
+                .peers
+                .iter()
+                .find(|known| known.public_key == peer.public_key)
+                .and_then(|known| known.preshared_key.as_ref())
+                .map(aether::SecretString::duplicate);
+        }
+    }
 }
 
 #[expect(
@@ -263,7 +288,7 @@ pub(super) async fn handle_external_cmd(
             }
         }
 
-        OrchestratorCmd::LoadNetworkConfig(new_cfg) => {
+        OrchestratorCmd::LoadNetworkConfig(mut new_cfg, epochs_seen) => {
             // Both reload paths — the API and the `network.toml` watcher —
             // converge here, so this is where a value the running data plane
             // cannot take is refused. The whole configuration is kept, not
@@ -278,6 +303,14 @@ pub(super) async fn handle_external_cmd(
                 );
                 return Ok(());
             }
+            // Before anything reads the candidate's secrets: the data plane
+            // and the published configuration must get the same ones.
+            discard_retired_secrets(
+                &*shared_network.read().await,
+                &mut new_cfg,
+                &epochs_seen,
+                admission_epochs,
+            );
             // Same refusal for what only the firewall can judge — an address
             // in `split_tunnel_cidrs` or `allow_ssh_from`, say. Apply the
             // candidate against a private copy: neither the running policy nor
