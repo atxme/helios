@@ -1847,3 +1847,28 @@ fixes:
   - §11.3
   adr: []
   batch: null
+- id: D-74
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur de D-63, confirmé par son relecteur, par lecture, sans
+    essai sur cible. Toute erreur de démarrage de `heliosd` survenant avant `orchestrator::run`
+    (seul endroit qui pose les règles nftables et monte l’interface) laisse le plan de données
+    dans l’état où il se trouvait : après un boot, aucune règle Helios n’est posée (aucune unité
+    de `deploy/systemd` n’en charge), donc pas de kill-switch, et un hôte dont `ip_forward` vaut 1
+    peut router sans filtrage ; après un crash ou un `kill -9` de l’instance précédente, son
+    interface WireGuard, ses pairs, leurs PSK et ses dernières règles restent actifs, sans démon
+    pour récupérer, faire expirer ou révoquer (pas d’`ExecStopPost`). Invariant touché : « Engage
+    the kill-switch before networking and keep it engaged on shutdown/failure ». Préexistant pour
+    toute erreur de démarrage (configuration invalide, TPM, identité servie). La correction de
+    D-63 (registre présent mais illisible = erreur de démarrage) ajoute deux cas qui démarraient
+    sur `main`, kill-switch posé : port de négociation absent, et port configuré avec une feuille
+    PQ auto-signée héritée. Option la plus sûre à instruire : poser le kill-switch et démonter
+    l’interface héritée avant toute étape de démarrage qui peut échouer, ou par une unité
+    systemd dédiée. Classement proposé : `code`, avec arbitrage du responsable sur l’ordre
+    relatif à D-63 (question posée dans `gov-review/HEBDO-2026-12-23/PASSE.md`).
+  clauses:
+  - §10.2
+  adr: []
+  batch: null

@@ -106,6 +106,16 @@ Aucun constat critique.
    1825 jours (enrôlement) et 3650 jours (gateway). Refuser à la réception peut
    couper un parc déployé. Borner l’émission, refuser à la vérification après
    inventaire, ou corriger la borne du contrat ?
+9. **D-63 et D-74** (ajoutée pendant la correction de D-63). La correction
+   relue fait d’un registre présent mais illisible une erreur de démarrage :
+   c’est le seul choix qui ne donne à aucun pair un accès nouveau (démarrer
+   sans négociation installerait les pairs de `network.toml` sans PSK, pair
+   révoqué compris). Mais une gateway qui ne démarre pas ne pose pas son
+   kill-switch (D-74, préexistant pour toute erreur de démarrage), et deux cas
+   qui démarraient sur `main` ne démarrent plus : port de négociation absent,
+   et feuille PQ auto-signée héritée. Fusionner D-63 telle quelle, ou attendre
+   que D-74 pose le kill-switch avant toute étape qui peut échouer ? Fable
+   **retient la branche sans la fusionner** jusqu’à cette réponse.
 
 Le classement du §2 a été relu par un agent distinct :
 [B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches
