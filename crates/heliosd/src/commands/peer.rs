@@ -182,7 +182,9 @@ fn queue_console_admission(
 ) -> anyhow::Result<Option<certificates::QueuedAdmission>> {
     use base64::Engine as _;
 
-    if !registry_path.exists() {
+    if helios_provisioning::certificates::CertificateRegistry::is_absent(registry_path)
+        .with_context(|| format!("inspecting {}", registry_path.display()))?
+    {
         return Ok(None);
     }
     let (Some(certificate), Some(pq_certificate)) = (certificate, pq_certificate) else {
@@ -559,6 +561,22 @@ mod tests {
                 .join("admissions")
                 .exists(),
             "no admission is queued when certificate reads fail"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_registry_link_still_requires_the_client_certificates() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let registry_path = directory.path().join("certificates.json");
+        std::os::unix::fs::symlink(directory.path().join("missing.json"), &registry_path)
+            .expect("link");
+
+        let refused = queue_console_admission(&registry_path, "alice", "key", None, None);
+
+        assert!(
+            refused.is_err(),
+            "a dangling link is not an absent registry"
         );
     }
 

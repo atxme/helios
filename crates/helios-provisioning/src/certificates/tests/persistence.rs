@@ -253,3 +253,35 @@ fn a_legacy_registry_is_migrated_without_losing_peers() {
         .expect("registry");
     assert_eq!(reloaded.state(), migrated.state());
 }
+
+/// Only a path with nothing at it means "no trust domain" (spec §10.2).
+/// Everything else that cannot be loaded is an error, never an absence.
+#[test]
+fn only_a_missing_path_loads_as_no_registry() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("certificates.json");
+    assert!(matches!(CertificateRegistry::load(&path), Ok(None)));
+
+    std::fs::write(&path, b"\0not a registry").expect("corrupted file");
+    assert!(CertificateRegistry::load(&path).is_err(), "corrupted file");
+
+    std::fs::remove_file(&path).expect("remove");
+    std::fs::create_dir(&path).expect("directory");
+    assert!(CertificateRegistry::load(&path).is_err(), "directory");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dangling_link_is_neither_absent_nor_bootstrappable() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = directory.path().join("certificates.json");
+    std::os::unix::fs::symlink(directory.path().join("missing.json"), &path).expect("link");
+    let state = fixture().registry.state().clone();
+
+    assert!(CertificateRegistry::load(&path).is_err(), "load");
+    assert!(matches!(
+        CertificateRegistry::bootstrap(path.clone(), state),
+        Err(RegistryError::AlreadyBootstrapped(_))
+    ));
+    assert!(path.symlink_metadata().expect("link").is_symlink());
+}

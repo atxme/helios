@@ -149,6 +149,17 @@ async fn serve_raw_speedtest_with_retry<F, Fut>(
     }
 }
 
+/// Opens the certificate registry, or stops the start.
+///
+/// A registry that is there but cannot be loaded may hold revocations: going
+/// on without it would leave every peer of `network.toml` admitted (spec
+/// §10.2).
+pub(crate) fn open_startup_registry(
+    path: &std::path::Path,
+) -> anyhow::Result<Option<certificates::SharedRegistry>> {
+    certificates::open_registry(path).context("refusing to start: certificate registry unusable")
+}
+
 pub(crate) async fn run(
     mut network: NetworkConfig,
     dry_run: bool,
@@ -305,19 +316,8 @@ pub(crate) async fn run(
     // recorded the last rotation, not in a file written at admission — while
     // the lifecycle service below is its single writer. Two `CertificateRegistry`
     // values over one path would be two writers of one slot.
-    let registry = match certificates::open_registry(
-        &helios_provisioning::certificates::CertificateRegistry::path(),
-    ) {
-        Ok(registry) => registry,
-        Err(error) => {
-            error!(
-                %error,
-                "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
-                 the negotiation falls back to the pins of network.toml"
-            );
-            None
-        }
-    };
+    let registry =
+        open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
     if let Some(registry) = &registry {
         let mut registry = registry.lock().await;
         let now_unix = std::time::SystemTime::now()
@@ -523,8 +523,9 @@ pub(crate) async fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        prepare_startup_network, serve_api_with_retry, serve_raw_speedtest_with_retry,
-        service_binds, API_BIND_ATTEMPTS, API_BIND_DELAY, RAW_SPEEDTEST_RETRY,
+        open_startup_registry, prepare_startup_network, serve_api_with_retry,
+        serve_raw_speedtest_with_retry, service_binds, API_BIND_ATTEMPTS, API_BIND_DELAY,
+        RAW_SPEEDTEST_RETRY,
     };
     use crate::orchestrator::{guard_startup, DataPlane, FirewallMode};
     use aether::{NetworkConfig, API_BIND_LOOPBACK, SPEEDTEST_BIND_LOOPBACK};
@@ -819,5 +820,20 @@ mod tests {
 
         assert!(format!("{error:#}").contains("unreadable identity"));
         assert_eq!(*journal.lock().expect("journal"), ["Down wan-test", "tpm"]);
+    }
+
+    #[test]
+    fn an_unusable_certificate_registry_stops_the_start() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("certificates.json");
+        assert!(matches!(open_startup_registry(&path), Ok(None)));
+
+        std::fs::write(&path, b"\0not a registry").expect("corrupted registry");
+        let Err(error) = open_startup_registry(&path) else {
+            panic!("a corrupted registry must never read as an absent one");
+        };
+        let report = format!("{error:#}");
+        assert!(report.contains(&path.display().to_string()), "{report}");
+        assert!(report.contains("registry is unreadable"), "{report}");
     }
 }
