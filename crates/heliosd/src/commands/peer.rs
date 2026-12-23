@@ -154,6 +154,14 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
                 .save()
                 .context("writing the network configuration")?;
             println!("{} removed", peer.name);
+            if identity.is_empty() && table.exists() {
+                println!(
+                    "static PSK table not purged by this command: the gateway identity is \
+                     sealed. A running heliosd purges it when it applies the removal, a stopped \
+                     one at its next start; admit this key again only after that, or it gets its \
+                     old static PSK back."
+                );
+            }
             warn!(
                 "the peer will drop at its next handshake; no cryptographic \
                  revocation exists (ADR-004)"
