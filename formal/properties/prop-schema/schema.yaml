@@ -190,7 +190,7 @@ rules:
 - {id: I-02, machine: true, source: SPEC-INTERFACES §7, text: "La clause importée existe dans interfaces.yaml.", covered_by: INV-14}
 - {id: I-03, machine: true, source: SPEC-INTERFACES §8, text: "Une clause refusée pour circularité n'est pas importable.", covered_by: INV-15}
 - {id: I-04, machine: true, source: SPEC-INTERFACES §7 ; DEC-11 ; DEC-12, text: "Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause.", covered_by: INV-16}
-- {id: I-05, machine: true, source: SPEC-INTERFACES §7 ; DEC-12, text: "Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml.", covered_by: INV-17}
+- {id: I-05, machine: true, source: SPEC-INTERFACES §7 ; DEC-12, text: "Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml, fermées par depends_on_hyp de hypotheses.yaml.", covered_by: INV-17}
 - {id: I-06, machine: true, source: SPEC-INTERFACES §7, text: "hypotheses_status couvre chaque hypothèse transitive de l'import.", covered_by: INV-18}
 - {id: I-07, machine: true, source: SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11, text: "Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer (état lu au registre, non à la déclaration), s'importe avec le verdict ouverte (DEC-16) ; le résultat qui importe une clause ou une hypothèse à mesurer n'est pas établie.", covered_by: INV-19}
 - {id: I-08, machine: true, source: DEC-11, text: "Une composante qui dépend d'un import ouvert n'est pas établie.", covered_by: INV-20}

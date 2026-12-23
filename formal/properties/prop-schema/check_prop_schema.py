@@ -110,7 +110,8 @@ def load_reference(root=None):
     variants = {c["id"]: [v["id"] for v in c.get("variants") or []] for c in ifc["contracts"]}
     events = {e["id"] for e in y("spec-events/events.yaml")["events"]}
     tasks = {t["id"]: t for t in yaml.safe_load(open(os.path.join(root, "formal/TASK-REGISTRY.yaml"), encoding="utf-8"))["tasks"]}
-    return {"obligations": obligations, "men": men, "hyp": hyp_ids, "hyp_state": hyp_state, "clauses": clauses, "refused": refused,
+    hyp_deps = {h["id"]: h.get("depends_on_hyp") or [] for k in ("hypotheses", "candidates", "h_etat03") for h in hyp[k]}
+    return {"obligations": obligations, "men": men, "hyp": hyp_ids, "hyp_state": hyp_state, "hyp_deps": hyp_deps, "clauses": clauses, "refused": refused,
             "variants": variants, "events": events, "tasks": tasks}
 
 
@@ -168,10 +169,18 @@ def _more_favourable_than_register(hid, state, ref):
     return state in rank and registered is not None and rank[state] > rank[registered]
 
 
+def _closure(ids, ref):
+    """ids followed by every hypothesis they rest on (depends_on_hyp of the register), each once."""
+    out = list(dict.fromkeys(ids))
+    for h in out:  # out grows while it is walked
+        out.extend(d for d in ref["hyp_deps"].get(h, []) if d not in out)
+    return out
+
+
 def _awaits_measurement(imp, ref):
     """True when the register says the imported clause, or a hypothesis it rests on, still needs a target measurement."""
     c = ref["clauses"].get(imp.get("clause"))
-    hyps = _l(c["hypotheses"] if c else []) + _l(imp.get("transitive_hypotheses"))
+    hyps = _closure(_l(c["hypotheses"] if c else []) + _l(imp.get("transitive_hypotheses")), ref)
     return (c is not None and c["justification"] == "mesure sur cible requise") or \
         any(ref["hyp_state"].get(h) == "mesure sur cible requise" for h in hyps)
 
@@ -209,9 +218,11 @@ def _check_import(f, res, imp, ref):
         if _more_favourable_than_register(s.get("id"), s.get("state"), ref):
             _add(f, "I-09", f"import {iid}: hypothesis {s.get('id')} declared {s.get('state')!r}, more favourable than "
                  f"the register ({ref['hyp_state'][s.get('id')]!r})")
-    for h in _l(c["hypotheses"] if c else []):
+    declared = _l(c["hypotheses"] if c else [])
+    for h in _closure(declared + _l(imp.get("transitive_hypotheses")), ref):
         if h not in _l(imp.get("transitive_hypotheses")):
-            _add(f, "I-05", f"import {iid}: transitive_hypotheses omits {h}, declared by clause {clause} in interfaces.yaml")
+            why = f"declared by clause {clause} in interfaces.yaml" if h in declared else "required by depends_on_hyp"
+            _add(f, "I-05", f"import {iid}: transitive_hypotheses omits {h}, {why}")
     for h in _l(imp.get("transitive_hypotheses")):
         if h not in status:
             _add(f, "I-06", f"import {iid}: transitive hypothesis {h} has no state in hypotheses_status")

@@ -53,7 +53,7 @@ verdict : tous les exemples portent `example: true`.
 | [schema.yaml](schema.yaml) | Vocabulaires, champs requis, table des symboles d'outil, familles `DEC-09`, catalogue des règles. |
 | [mutation-lot.yaml](mutation-lot.yaml) | Table mutation vers lot (§9). |
 | [check_prop_schema.py](check_prop_schema.py) | Validateur et API réutilisable par `IND-01` (§11). |
-| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [106 cas invalides](examples/invalid/invalid-cases.yaml). |
+| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [107 cas invalides](examples/invalid/invalid-cases.yaml). |
 
 ## 2. En-tête étendu et migration
 
@@ -131,7 +131,7 @@ Chaque import remplit la fiche de `SPEC-INTERFACES.md` §7 (18 champs, `I-01`) ;
 
 - clause existante (`I-02`), jamais une clause refusée pour circularité (`I-03`, `IFC-04.r1`) ;
 - variante nommée pour `IFC-02`, `IFC-04`, `IFC-06`, `IFC-11`, cohérente avec la variante de la clause (`I-04`) ;
-- héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import ; `transitive_hypotheses` contient au moins les `hypotheses` de la clause dans `interfaces.yaml` (`I-05`, `I-06`) ;
+- héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import ; `transitive_hypotheses` contient au moins les `hypotheses` de la clause dans `interfaces.yaml`, fermées transitivement par `depends_on_hyp` de `hypotheses.yaml` (`I-05`, `I-06`, §13) ;
 - les 81 clauses « non justifiée » (39) ou « relayée d'un audit » (42) de B13 (réserve R-1), les clauses « mesure sur cible
   requise » et toute hypothèse « mesure sur cible requise » s'importent avec le verdict `ouverte` ; une composante qui en
   dépend n'est pas établie (`I-07`, `I-08`). Les huit clauses « source tierce à lire » sont traitées comme « non justifiée » : import
@@ -230,7 +230,7 @@ démontrer pour une branche nouvelle.
 | `I-02` | La clause importée existe dans interfaces.yaml. | SPEC-INTERFACES §7 | script |
 | `I-03` | Une clause refusée pour circularité n'est pas importable. | SPEC-INTERFACES §8 | script |
 | `I-04` | Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause. | SPEC-INTERFACES §7 ; DEC-11 ; DEC-12 | script |
-| `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml. | SPEC-INTERFACES §7 ; DEC-12 | script |
+| `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml, fermées par depends_on_hyp de hypotheses.yaml. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-06` | hypotheses_status couvre chaque hypothèse transitive de l'import. | SPEC-INTERFACES §7 | script |
 | `I-07` | Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer (état lu au registre, non à la déclaration), s'importe avec le verdict ouverte (DEC-16) ; le résultat qui importe une clause ou une hypothèse à mesurer n'est pas établie. | SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11 | script |
 | `I-08` | Une composante qui dépend d'un import ouvert n'est pas établie. | DEC-11 | script |
@@ -271,6 +271,10 @@ démontrer pour une branche nouvelle.
   (arbitrage du coordinateur, B14) : la liste d'un contrat est exactement l'union des listes de ses clauses (vérifié sur les onze
   contrats), l'exiger entière surapproximerait l'héritage (un import `IFC-04` Linux `ml_kem` hériterait des fiches `H-ETAT03` `wgnt`
   et `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
+  La liste de la clause n'est pas fermée : elle est complétée par les dépendances déclarées au registre (`depends_on_hyp`),
+  transitivement, pour les hypothèses de la clause comme pour celles ajoutées par le producteur (relecture R4, I-2). Toute
+  fiche `H-ETAT03` entraîne ainsi `HYP-09` et `HYP-18`, puis `HYP-08` (dont dépend `HYP-09`). La clause et `interfaces.yaml`
+  ne sont pas modifiés. Cette fermeture porte sur les imports, non sur les hypothèses posées directement par un résultat.
 - `DEC-13` : le coordinateur est reconnu par une liste de noms codée en dur et le rôle `second_reviewer` est déclaratif ; le script ne prouve
   pas l'indépendance réelle du second relecteur.
 - `S-03` ne lit pas le document de revue : ni son verdict, ni son auteur, ni le commit qu'il relit. Le relecteur est distinct du producteur par nom

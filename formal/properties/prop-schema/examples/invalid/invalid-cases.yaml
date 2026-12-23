@@ -781,7 +781,7 @@ cases:
   - set: imports.0.permissive_counterpart
     value: [IFC-04.c2]
   - set: imports.0.transitive_hypotheses
-    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
   - set: imports.0.hypotheses_status
     value:
     - {id: HYP-18, state: écrite dans le texte}
@@ -790,6 +790,7 @@ cases:
     - {id: H-ETAT03-linux-static_psk, state: écrite dans le texte}
     - {id: H-ETAT03-wgnt-ml_kem, state: écrite dans le texte}
     - {id: H-ETAT03-wgnt-static_psk, state: écrite dans le texte}
+    - {id: HYP-08, state: écrite dans le texte}
   - set: hypotheses
     value:
     - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
@@ -799,8 +800,9 @@ cases:
     - {id: H-ETAT03-linux-static_psk, state: écrite dans le texte, conditions_result: true, discharged_by: null}
     - {id: H-ETAT03-wgnt-ml_kem, state: écrite dans le texte, conditions_result: true, discharged_by: null}
     - {id: H-ETAT03-wgnt-static_psk, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: HYP-08, state: écrite dans le texte, conditions_result: true, discharged_by: null}
   - set: components.0.hypotheses
-    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
   - set: deviations
     value: [D-01]
   - set: residual_assumptions
@@ -821,7 +823,7 @@ cases:
   - set: imports.0.permissive_counterpart
     value: [IFC-04.c2]
   - set: imports.0.transitive_hypotheses
-    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
   - set: imports.0.hypotheses_status
     value:
     - {id: HYP-18, state: non justifiée}
@@ -830,6 +832,7 @@ cases:
     - {id: H-ETAT03-linux-static_psk, state: non justifiée}
     - {id: H-ETAT03-wgnt-ml_kem, state: non justifiée}
     - {id: H-ETAT03-wgnt-static_psk, state: non justifiée}
+    - {id: HYP-08, state: non justifiée}
   - set: hypotheses
     value:
     - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
@@ -839,8 +842,9 @@ cases:
     - {id: H-ETAT03-linux-static_psk, state: non justifiée, conditions_result: true, discharged_by: null}
     - {id: H-ETAT03-wgnt-ml_kem, state: non justifiée, conditions_result: true, discharged_by: null}
     - {id: H-ETAT03-wgnt-static_psk, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-08, state: non justifiée, conditions_result: true, discharged_by: null}
   - set: components.0.hypotheses
-    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
   - set: deviations
     value: [D-01]
   - set: residual_assumptions
@@ -869,3 +873,10 @@ cases:
     value: établie sous hypothèses
   - set: components.1.verdict
     value: établie sous hypothèses
+- id: INV-107
+  expect: I-05
+  title: 'relecture R4 I-2 : dépendances des fiches H-ETAT03 (depends_on_hyp) non héritées'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
