@@ -1728,6 +1728,9 @@ Les priorités sont normatives :
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
+   Le plancher et les épingles sont adoptés une seconde fois à l'application,
+   selon la même règle, contre la configuration courante de cet instant : une
+   publication construite avant qu'ils soient relevés ne les abaisse pas.
    Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
@@ -1877,13 +1880,23 @@ précédent. Si cette restauration échoue aussi, la sortie de la connexion peut
 redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
 s'applique.
 
-Avant chaque restauration, la configuration en mémoire de la gateway reçoit le
-PSK précédent, ou aucun s'il n'y en avait pas. Elle le garde quand l'écriture
-échoue et ne garde donc jamais le candidat non commité : un rechargement ou une
-reconnexion qui réécrit le pair depuis elle pose le PSK précédent. Cette règle
-ne vaut que pour la restauration : un `release` refusé garde le PSK committé.
-Limite connue : une publication construite pendant la préparation et appliquée
-après la restauration porte encore le candidat.
+La demande de restauration est marquée comme telle. Quand son écriture est
+refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
+précédent ou aucun, et non le candidat qu'il remplaçait, même si une
+publication l'y avait reporté entre-temps. Un rechargement ou une reconnexion
+qui réécrit le pair depuis elle pose alors le PSK précédent. Cette règle ne
+vaut que pour la restauration : un `release` refusé garde le PSK committé. Une
+restauration décidée sous une admission retirée depuis est refusée sans rien
+écrire.
+
+Limite connue : une publication porte les PSK de la configuration lue à sa
+construction. Construite pendant `preparing` et appliquée après la
+restauration refusée, elle remet le candidat en mémoire. De même, appliquée
+après un commit ou un `release`, une publication construite avant lui remet
+l'ancien PSK ou le PSK relâché. Par ailleurs, si le propriétaire confirme après
+une restauration refusée, la mémoire garde le PSK précédent : une réécriture
+ultérieure du pair le pose, et les handshakes échouent jusqu'à une
+renégociation.
 
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le
