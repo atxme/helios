@@ -61,7 +61,10 @@ Les tests qui exécutent le binaire (`crates/heliosd/tests/daemon.rs` et
 `cli.rs`) lancent le `CARGO_BIN_EXE_heliosd` du répertoire cible. Un
 `CARGO_TARGET_DIR` ne se partage donc pas entre worktrees pendant ces tests :
 une autre compilation peut remplacer le binaire. Sous WSL, le cache unique
-reste sûr tant que tout passe par `scripts/wsl-cargo`, qui les sérialise.
+reste partagé : `scripts/wsl-cargo` empêche un remplacement pendant un test,
+mais Cargo peut réutiliser le binaire d'un autre worktree (fraîcheur jugée sur
+les dates). Après un changement de worktree, avant ces tests :
+`git ls-files -z '*.rs' | xargs -0 touch`.
 
 ## Fuzzing planifié
 
