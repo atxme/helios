@@ -405,6 +405,9 @@ pub(super) async fn handle_external_cmd(
                 &epochs_seen,
                 admission_epochs,
             );
+            // The sender adopted the pins and floor of the configuration it
+            // read; the running one may have raised them since (§14).
+            new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
             let reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
             for peer in &mut new_cfg.peers {
                 if reidentified.contains(&peer.public_key) {
@@ -525,6 +528,9 @@ pub(super) async fn handle_external_cmd(
                 if let Some(negotiation) = negotiation {
                     negotiation.retire_removed(retired);
                 }
+                // A commit may have raised a floor since the adoption above,
+                // while the data plane was being synchronized.
+                new_cfg.adopt_negotiation_trust_from(&running);
                 *running = *new_cfg;
             }
             *policy = candidate_policy;

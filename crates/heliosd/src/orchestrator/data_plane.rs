@@ -293,6 +293,7 @@ pub(super) async fn install_peer_psk(
         admission_epoch,
         address,
         psk,
+        restoration,
         reply,
     } = request;
 
@@ -397,7 +398,9 @@ pub(super) async fn install_peer_psk(
         }
         Err(e) => {
             // Rollback: the in-memory config must reflect the data plane.
-            {
+            // Not for a restore: it displaced an uncommitted candidate, which
+            // reloads and reconnections must never pose again (§11.3).
+            if !restoration {
                 let mut network = shared_network.write().await;
                 if let Some(peer) = network
                     .peers

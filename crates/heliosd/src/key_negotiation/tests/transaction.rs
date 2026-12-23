@@ -156,6 +156,18 @@ async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
         "the refused preparation posed nothing"
     );
 
+    let in_memory = || async {
+        handler.network.read().await.peers[0]
+            .preshared_key
+            .as_ref()
+            .map(|psk| psk.expose().to_string())
+    };
+    assert_eq!(
+        in_memory().await,
+        Some(previous_psk.clone()),
+        "a refused restore leaves the previous PSK in memory"
+    );
+
     // The data plane takes writes again and the client handshakes with the
     // candidate it still holds. Its owner's confirm proves that and commits.
     plane.stop_failing().await;
@@ -168,6 +180,11 @@ async fn a_fail_closed_peer_is_committed_by_its_owners_proven_confirm() {
         .await
         .expect("the owner's proven confirm commits the fail-closed peer");
 
+    assert_eq!(
+        in_memory().await,
+        Some(previous_psk.clone()),
+        "a confirm writes nothing, memory included"
+    );
     // Only the candidate was acknowledged: the restore above was refused.
     let writes = plane.writes().await;
     assert_eq!(writes.len(), 2, "a confirm poses nothing");

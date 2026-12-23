@@ -342,6 +342,7 @@ impl TestDataPlane {
                     admission_epoch,
                     address: _,
                     psk,
+                    restoration,
                     reply,
                 } = request;
                 let upcoming_write = writes.lock().await.len() + 1;
@@ -397,7 +398,7 @@ impl TestDataPlane {
                     gate.hold().await;
                 }
                 let answer = if *refuse.lock().await {
-                    if let Some(network) = &shared_network {
+                    if let Some(network) = shared_network.as_ref().filter(|_| !restoration) {
                         if let Some(peer) = network
                             .write()
                             .await

@@ -298,6 +298,7 @@ async fn the_provisioning_channel_distinguishes_admitted_and_unknown_peers() {
                 admission_epoch: 0,
                 address: "100.64.1.2/32".into(),
                 psk: None,
+                restoration: false,
                 reply,
             })
             .await

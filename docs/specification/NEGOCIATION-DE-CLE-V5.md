@@ -1722,6 +1722,9 @@ Les priorités sont normatives :
    réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
    réadmission tombent dans un même cycle de relecture du fichier, ou si le
    démon redémarre avant qu'un nouvel essai ait réussi.
+   Limite connue : un retrait suivi d'une réadmission à identité identique,
+   réunis en une seule publication (par exemple entre deux sondages de
+   `network.toml`), est indétectable et ne révoque rien.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
@@ -1743,6 +1746,10 @@ Les priorités sont normatives :
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
+   Le plancher et les épingles sont de nouveau adoptés à l'application, puis
+   au moment de publier, selon la même règle, contre la configuration courante
+   de cet instant : une publication construite ou appliquée avant qu'ils soient
+   relevés ne les abaisse pas en mémoire.
    Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
@@ -1891,6 +1898,24 @@ mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
 précédent. Si cette restauration échoue aussi, la sortie de la connexion peut la
 redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
 s'applique.
+
+La demande de restauration est marquée comme telle. Quand son écriture est
+refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
+précédent ou aucun, et non le candidat qu'il remplaçait, même si une
+publication l'y avait reporté entre-temps. Un rechargement ou une reconnexion
+qui réécrit le pair depuis elle pose alors le PSK précédent. Cette règle ne
+vaut que pour la restauration : un `release` refusé garde le PSK committé. Une
+restauration décidée sous une admission retirée depuis est refusée sans rien
+écrire.
+
+Limite connue : une publication porte les PSK de la configuration lue à sa
+construction. Construite pendant `preparing` et appliquée après la
+restauration, réussie ou refusée, elle repose le candidat (mémoire et plan de
+données) ; voir la fiche D-91. De même, appliquée après un commit ou un
+`release`, une publication construite avant lui remet l'ancien PSK ou le PSK
+relâché. Par ailleurs, si le propriétaire confirme après une restauration
+refusée, la mémoire garde le PSK précédent : une réécriture ultérieure du pair
+le pose, et les handshakes échouent jusqu'à une renégociation.
 
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le
