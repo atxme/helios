@@ -220,8 +220,8 @@ def check_scenarios(sc, root, tracking, errs):
     check(tracking["obligations"]["ETAT-03"]["results"] != [], "ETAT-03 aggregates the importing results")
     check(any(i["clause"] == "IFC-04.c3" for i in tracking["open_imports"]), "open imports list IFC-04.c3")
     resid = {(h["result_id"], h["id"]) for h in tracking["residual_hypotheses"]}
-    check(("R-READY", "HYP-04") in resid and ("R-READY", "HYP-07") in resid,
-          "residual hypotheses list the undischarged hypotheses of a result")
+    check(("R-DISCHARGED", "HYP-07") in resid and ("R-DISCHARGED", "HYP-04") not in resid,
+          "residual hypotheses keep the undischarged HYP-07 and drop the hypothesis discharged by a measurement")
     check(tracking["rust"] == [{"id": "FRA-02-P01", "status": "examinée", "revision": "37594792c700330263dfc2bb2161bcb481e9745"},
                                {"id": "FRA-02-P02", "status": "correspondance_proposée", "revision": None}],
           f"rust correspondences: only the examined or proposed ones are listed, got {tracking['rust']}")
