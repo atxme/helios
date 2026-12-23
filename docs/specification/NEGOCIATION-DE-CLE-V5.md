@@ -840,7 +840,8 @@ commit, et son échec a toujours eu pour sémantique normative de poursuivre la
 déconnexion puis de récupérer le slot à 300 secondes. Deux versions mixtes
 continuent donc d'établir exactement le même tunnel ; elles perdent seulement
 l'effacement anticipé best-effort. Une gateway mise à jour refuse le message
-QUIC historique avec `protocol` et ne lui donne aucun autre sens.
+QUIC historique comme une erreur `protocol`, sans trame de réponse
+([§5.3](#53-erreurs-publiques)), et ne lui donne aucun autre sens.
 
 ## 5. Format de transport
 
@@ -881,7 +882,9 @@ Le serveur envoie une enveloppe taguée :
 
 L'enveloppe publique ne contient ni `release`, ni accusé de retrait. Une fois
 le commit émis, toute libération explicite passe par le tunnel WireGuard selon
-le §7.5. Le type QUIC historique `release` est une erreur `protocol`.
+le §7.5. Le type QUIC historique `release` est une erreur `protocol`, même
+après authentification : il ne se décode plus et la connexion est fermée sans
+trame de réponse.
 
 ### 5.3 Erreurs publiques
 
@@ -895,14 +898,29 @@ La v5 n'expose que trois codes :
 | Code | Signification | Quand |
 | --- | --- | --- |
 | `protocol` | trame, encodage ou version invalides | avant toute authentification |
-| `rejected` | demande refusée | tout refus **avant** installation du slot |
+| `rejected` | demande refusée | tout refus après authentification, hors `internal` |
 | `internal` | échec après authentification | à l'installation du slot ou après |
+
+L'authentification est ici la fin du mTLS avec résolution du pair admis. Après
+elle, la gateway n'émet jamais `protocol` en réponse à un message décodé : une
+version non servie, un message hors séquence, une représentation non canonique,
+une demande mal formée et une défaillance de la gateway avant la pose
+(horloge, tirage aléatoire, signature) reçoivent `rejected`. Il en va de même
+d'une horloge illisible au commit.
+
+Seule exception : une trame qui ne se décode pas avant la demande (longueur,
+JSON ou type de message invalides), dont le `release` QUIC historique
+([§4.5](#45-délais-et-limites), [§5.2](#52-messages-serveur)), est une erreur
+`protocol`. Aucune trame ne lui répond : la gateway ferme la connexion et
+journalise le motif.
 
 `rejected` couvre indistinctement : pair inconnu, empreinte TLS incorrecte,
 certificat PQ invalide ou non admis, signature invalide, challenge absent,
 expiré ou déjà consommé, horodatage hors fenêtre, mode sous le plancher, mode
 indisponible, transaction concurrente, gateway visée incorrecte. Le client ne
-peut pas distinguer ces causes par le code ou la forme de la réponse.
+peut pas distinguer ces causes par le code ou la forme de la réponse. La raison
+de fermeture QUIC est elle aussi la même pour tous les refus qui précèdent la
+réponse de préparation.
 
 `internal` ne peut être observé que par un pair déjà authentifié et admis. Il
 ne dit donc rien à un attaquant non admis.
@@ -2539,10 +2557,11 @@ réservation de la génération. Ce sérialiseur couvre au moins la clé publiqu
 WireGuard du pair authentifié par TLS ; cette clé n'est jamais une valeur
 choisie avant authentification.
 
-Tout échec produit un unique `rejected`, puis ferme la connexion et détruit le
-challenge. Un client légitime rouvre une connexion et obtient une autorisation
-fraîche ; un client hostile ne peut pas transformer un challenge en oracle
-cryptographique réutilisable.
+Tout échec d'une demande décodée produit un unique `rejected`, puis ferme la
+connexion et détruit le challenge ; une trame indécodable ne reçoit aucune
+réponse ([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion
+et obtient une autorisation fraîche ; un client hostile ne peut pas transformer
+un challenge en oracle cryptographique réutilisable.
 
 ### Étape 5 — préparation du matériau
 
