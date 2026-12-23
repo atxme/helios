@@ -58,6 +58,8 @@ const DECISION_EPOCH: u64 = 7;
 const GENERATION: u64 = 3;
 /// Valid far beyond every instant these tests use.
 const LEAF_NOT_AFTER: u64 = 4_000_000_000;
+/// The latest end a PQ leaf opening at `0` may be issued with (spec §3.4).
+const PQ_LEAF_NOT_AFTER: u64 = 825 * 86_400;
 
 /// The `CA-PQ` the gateway and Astra both hold. Its private half is kept by the
 /// test, as the operator's vault would keep it.
@@ -209,9 +211,9 @@ fn gateway_wg() -> WireGuardKey {
 }
 
 /// A gateway leaf under `authority`, for a fresh subject key, valid until
-/// [`LEAF_NOT_AFTER`].
+/// [`PQ_LEAF_NOT_AFTER`].
 fn leaf(authority: &Authority, serial: u8) -> PqCertificate {
-    leaf_valid(authority, serial, (0, LEAF_NOT_AFTER))
+    leaf_valid(authority, serial, (0, PQ_LEAF_NOT_AFTER))
 }
 
 /// A gateway leaf under `authority` valid over `validity`.

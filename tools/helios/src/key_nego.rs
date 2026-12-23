@@ -8,7 +8,8 @@ use std::{
 
 use aether::key_negotiation::{
     generate_ml_dsa_87_keypair, issue_pq_certificate, PqCertificate, PqCertificateRole,
-    ProtectionMode, PQ_CERTIFICATE_VERSION,
+    ProtectionMode, MAX_PQ_CERTIFICATE_LIFETIME_DAYS, MAX_PQ_CERTIFICATE_LIFETIME_SECS,
+    PQ_CERTIFICATE_VERSION,
 };
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -130,7 +131,8 @@ pub enum KeyNegoCmd {
         #[arg(long)]
         output_dir: PathBuf,
         /// Validité des feuilles clientes, en secondes. Réservé aux profils
-        /// de test ; défaut : 825 jours. Minimum : 600 secondes.
+        /// de test ; défaut : 825 jours, qui est aussi le maximum, antidatage
+        /// compris. Minimum : 600 secondes.
         #[arg(long)]
         validity_secs: Option<u64>,
     },
@@ -388,6 +390,10 @@ pub struct ClientMaterial {
 /// Issues a client identity from the operator CA, without touching the disk,
 /// with an explicit validity.
 ///
+/// A leaf lasts [`MAX_PQ_CERTIFICATE_LIFETIME_SECS`] at most from `not_before`:
+/// a longer request is refused, and one within the backdating of that bound
+/// ends at the bound.
+///
 /// The TLS and PQ leaves receive the same interval. Keeping this test hook in
 /// the single issuance helper is important: generating a short PQ leaf while
 /// leaving TLS at 825 days would exercise a split-brain certificate state, not
@@ -404,6 +410,14 @@ pub fn issue_client_material_with_validity(
         validity_secs >= MIN_CLIENT_VALIDITY_SECS,
         "client validity must be at least {MIN_CLIENT_VALIDITY_SECS} seconds"
     );
+    anyhow::ensure!(
+        validity_secs <= MAX_PQ_CERTIFICATE_LIFETIME_SECS,
+        "client validity must be at most {MAX_PQ_CERTIFICATE_LIFETIME_SECS} seconds \
+         ({MAX_PQ_CERTIFICATE_LIFETIME_DAYS} days)"
+    );
+    // The backdating counts inside the bound.
+    let validity_secs =
+        validity_secs.min(MAX_PQ_CERTIFICATE_LIFETIME_SECS - CLOCK_SKEW_BACKDATE_SECS);
     check_private_permissions(ca_private_key_path)?;
     check_private_permissions(ca_pq_private_key_path)?;
     aether::wg::validate_key(wireguard_public_key).context("invalid WireGuard public key")?;
@@ -947,6 +961,46 @@ mod tests {
         assert!(error
             .to_string()
             .contains(&format!("at least {MIN_CLIENT_VALIDITY_SECS} seconds")));
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Spec §3.4: the PQ leaf lasts 825 days at most, the backdating included.
+    #[test]
+    fn a_client_identity_never_lasts_more_than_825_days() {
+        const LIMIT: u64 = 825 * 86_400;
+        let root = test_directory("longest-validity");
+        let ca = root.join("ca");
+        init_client_ca("Orion test CA", &ca).unwrap();
+        let keypair = aether::wg::generate_keypair().unwrap();
+        let issue = |validity_secs| {
+            issue_client_material_with_validity(
+                "longest",
+                &keypair.public_key,
+                &ca.join(CA_CERTIFICATE_FILE),
+                &ca.join(CA_PRIVATE_KEY_FILE),
+                &ca.join(PQ_CA_PRIVATE_KEY_FILE),
+                validity_secs,
+            )
+        };
+
+        let material = issue(DEFAULT_CLIENT_VALIDITY_SECS).expect("the default validity");
+        let certificate: PqCertificate =
+            serde_json::from_slice(&material.pq_certificate_json).unwrap();
+        assert_eq!(
+            certificate.not_after_unix - certificate.not_before_unix,
+            LIMIT
+        );
+        let tls = aether::certificates::encoding::DerCertificate::new(material.certificate_der)
+            .expect("TLS leaf");
+        let tls_facts = aether::certificates::x509::inspect(&tls).expect("inspect TLS leaf");
+        assert!(tls_facts.not_after - tls_facts.not_before <= LIMIT + 1);
+
+        let error = match issue(LIMIT + 1) {
+            Ok(_) => panic!("more than 825 days"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("at most"), "{error}");
 
         std::fs::remove_dir_all(root).unwrap();
     }

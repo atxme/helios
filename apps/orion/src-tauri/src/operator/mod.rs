@@ -47,6 +47,7 @@ use aether::certificates::operator_session::{
     RemoteState,
 };
 use aether::certificates::transport::OperatorOpened;
+use aether::key_negotiation::MAX_PQ_CERTIFICATE_LIFETIME_DAYS;
 use aether_fido::authenticator::DialogOwner;
 use astra_operator::operations::rotation::RotationTerms;
 use ceremony::Press;
@@ -93,7 +94,7 @@ pub enum EnrollmentGesture {
     /// Verifies a request, consumes its invitation, then issues the leaves.
     Accept {
         request: String,
-        /// 1 to 1825 days; a year when absent.
+        /// 1 to 825 days; a year when absent.
         #[serde(default = "default_validity_days", deserialize_with = "validity_days")]
         validity_days: u16,
         endpoint: String,
@@ -134,12 +135,12 @@ fn invitation_hours<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D:
 
 fn validity_days<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
     let days = u16::deserialize(deserializer)?;
-    if (1..=1825).contains(&days) {
+    if (1..=MAX_PQ_CERTIFICATE_LIFETIME_DAYS).contains(&u64::from(days)) {
         Ok(days)
     } else {
-        Err(serde::de::Error::custom(
-            "la validité des feuilles est de 1 à 1825 jours",
-        ))
+        Err(serde::de::Error::custom(format!(
+            "la validité des feuilles est de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} jours"
+        )))
     }
 }
 
@@ -594,17 +595,22 @@ impl GatewayRenewTermsArg {
     }
 }
 
-/// The renewal's durations, each from 1 to [`MAX_GATEWAY_TERM_DAYS`] days.
+/// The renewal's durations, from 1 day: preparation and overlap up to
+/// [`MAX_GATEWAY_TERM_DAYS`], the leaf's validity up to [`MAX_PQ_CERTIFICATE_LIFETIME_DAYS`].
 fn validate_renew_days(prepare: u64, overlap: u64, validity: u64) -> Result<(), String> {
     // A sanity bound on the input, not a policy value.
-    for days in [prepare, overlap, validity] {
-        if !(1..=MAX_GATEWAY_TERM_DAYS).contains(&days) {
-            return Err(format!(
-                "les durées se comptent en jours, de 1 à {MAX_GATEWAY_TERM_DAYS}"
-            ));
-        }
+    let terms = 1..=MAX_GATEWAY_TERM_DAYS;
+    if terms.contains(&prepare)
+        && terms.contains(&overlap)
+        && (1..=MAX_PQ_CERTIFICATE_LIFETIME_DAYS).contains(&validity)
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "les durées se comptent en jours, de 1 à {MAX_GATEWAY_TERM_DAYS}, \
+             la validité de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS}"
+        ))
     }
-    Ok(())
 }
 
 impl GatewayGesture {
@@ -1743,7 +1749,7 @@ mod tests {
 
     /// The acceptance window is bounded the same way, with a year by default.
     #[test]
-    fn an_acceptance_lasts_at_most_five_years() {
+    fn an_acceptance_lasts_at_most_825_days() {
         let accept = |extra: &str| {
             gesture(&format!(
                 r#"{{"gesture":"accept","request":"r","endpoint":"gw:51820"{extra}}}"#
@@ -1753,8 +1759,8 @@ mod tests {
             Ok(EnrollmentGesture::Accept { validity_days, .. }) => assert_eq!(validity_days, 365),
             other => panic!("{other:?}"),
         }
-        assert!(accept(r#","validity_days":1825"#).is_ok());
-        assert!(accept(r#","validity_days":1826"#).is_err());
+        assert!(accept(r#","validity_days":825"#).is_ok());
+        assert!(accept(r#","validity_days":826"#).is_err());
         assert!(accept(r#","validity_days":0"#).is_err());
     }
 
@@ -1822,6 +1828,7 @@ mod tests {
             renew(0, 7, 365),
             renew(7, MAX_GATEWAY_TERM_DAYS + 1, 365),
             renew(7, 7, 0),
+            renew(7, 7, 826),
             GatewayGesture::Rollback {
                 hours: 0,
                 reason: "operator confirmed".into(),
@@ -1852,6 +1859,7 @@ mod tests {
             assert!(operator.observed().await.is_none());
         }
         assert!(renew(1, MAX_GATEWAY_TERM_DAYS, 1).validate().is_ok());
+        assert!(renew(7, 7, 825).validate().is_ok());
         assert!(GatewayGesture::Rollback {
             hours: MAX_ROLLBACK_HOURS,
             reason: format!(" {} ", "é".repeat(MAX_ROLLBACK_REASON_CHARS)),

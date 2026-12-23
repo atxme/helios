@@ -126,7 +126,8 @@ async fn invalid_renewal_terms_are_refused_before_looking_up_the_tunnel() {
     let state = app.state::<AppState>();
 
     let expected = Err(format!(
-        "les durées se comptent en jours, de 1 à {MAX_GATEWAY_TERM_DAYS}"
+        "les durées se comptent en jours, de 1 à {MAX_GATEWAY_TERM_DAYS}, \
+         la validité de 1 à 825"
     ));
     for terms in [
         GatewayRenewTermsArg {
@@ -139,6 +140,10 @@ async fn invalid_renewal_terms_are_refused_before_looking_up_the_tunnel() {
         },
         GatewayRenewTermsArg {
             validity_days: 0,
+            ..renewal_terms()
+        },
+        GatewayRenewTermsArg {
+            validity_days: 826,
             ..renewal_terms()
         },
     ] {

@@ -39,7 +39,8 @@ use aether::certificates::{
     CertificateError, CERTIFICATE_FORMAT_VERSION, CERTIFICATE_PROTOCOL_VERSION,
 };
 use aether::key_negotiation::{
-    issue_pq_certificate, PqCertificate, PqCertificateRole, PQ_CERTIFICATE_VERSION,
+    issue_pq_certificate, KeyNegotiationError, PqCertificate, PqCertificateRole,
+    PQ_CERTIFICATE_VERSION,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rcgen::{CertificateSigningRequestParams, Issuer, KeyPair, PublicKeyData};
@@ -206,7 +207,13 @@ impl DelegatedIssuer {
             },
             &self.pq_private_key,
         )
-        .map_err(|_| CertificateError::Signing)?;
+        .map_err(|error| match error {
+            // A delegation ceiling may exceed what a PQ leaf may last.
+            KeyNegotiationError::PqCertificateLifetimeExceeded => {
+                CertificateError::IssuerScopeViolation("leaf lifetime")
+            }
+            _ => CertificateError::Signing,
+        })?;
 
         Ok((DerCertificate::new(tls_leaf.der().to_vec())?, pq_leaf))
     }

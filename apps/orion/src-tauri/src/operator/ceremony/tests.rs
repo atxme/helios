@@ -2120,6 +2120,34 @@ fn offline_fixture(label: &str) -> (Domain, Id16, String) {
     (domain, enrolment.invitation.invitation_id, device)
 }
 
+/// Spec §3.4: the 825 days typed run from `not_before` to `not_after`, the
+/// backdating included.
+#[test]
+fn an_acceptance_of_825_days_issues_leaves_lasting_no_longer() {
+    let domain = Domain::new_with_real_authority("accept-825-days");
+    let enrolment = domain.enrolment("laptop", true);
+    let (outcome, _, _, _) = enrollment_with_keys(
+        &domain,
+        EnrollmentGesture::Accept {
+            request: aether::key_negotiation::encode_request_file(&enrolment.request),
+            validity_days: 825,
+            endpoint: "198.51.100.7:51820".into(),
+            allowed_ips: None,
+            ssh_target: None,
+        },
+        &[1],
+    );
+    outcome.expect_err("acceptance keeps its issued leaves before offline delivery");
+
+    let accepted = domain
+        .registry
+        .accepted(&enrolment.invitation.invitation_id)
+        .expect("readable")
+        .expect("acceptance leaves were kept");
+    let leaf = accepted.pq_certificate;
+    assert_eq!(leaf.not_after_unix - leaf.not_before_unix, 825 * 86_400);
+}
+
 /// Accept issues genuine client leaves from the vault's CA-TLS and CA-PQ,
 /// keeps them, and an offline resume signs the profile without changing that
 /// issuance record.

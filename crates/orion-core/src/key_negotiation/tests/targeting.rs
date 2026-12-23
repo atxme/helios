@@ -44,6 +44,18 @@ impl PqLeaf {
     }
 }
 
+/// The longest life a PQ leaf may be issued with (spec §3.4).
+const PQ_LEAF_LIFETIME_SECS: u64 = 825 * 86_400;
+
+/// A start just in the past, for leaves verified against the real clock.
+fn pq_leaf_start() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        - 60
+}
+
 /// A gateway PQ leaf naming `wireguard_key`: self-signed, or issued by
 /// `issuer` (its name and ML-DSA-87 private key).
 fn pq_leaf(wireguard_key: &str, issuer: Option<(&str, &[u8])>) -> PqLeaf {
@@ -57,8 +69,8 @@ fn pq_leaf(wireguard_key: &str, issuer: Option<(&str, &[u8])>) -> PqLeaf {
             role: PqCertificateRole::Gateway,
             wireguard_public_key: wireguard_key.into(),
             ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(public),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: pq_leaf_start(),
+            not_after_unix: pq_leaf_start() + PQ_LEAF_LIFETIME_SECS,
             ml_dsa_87_signature: String::new(),
         },
         issuer.map_or(private.as_slice(), |(_, key)| key),
@@ -244,8 +256,8 @@ fn world() -> World {
             role: PqCertificateRole::Client,
             wireguard_public_key: client_keys.public_key.clone(),
             ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(public),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: pq_leaf_start(),
+            not_after_unix: pq_leaf_start() + PQ_LEAF_LIFETIME_SECS,
             ml_dsa_87_signature: String::new(),
         },
         private.as_slice(),

@@ -171,9 +171,11 @@ pub fn bootstrap_with(
     // Signed before anything is written, so a signature that fails leaves
     // the domain as it was.
     let request = &plan.request;
+    // The lifetime runs from `not_before`, the backdating included.
+    let not_before = now_unix.saturating_sub(LEAF_BACKDATE_SECS);
     let not_after = BOOTSTRAP_LEAF_DAYS
         .checked_mul(DAY_SECS)
-        .and_then(|lifetime| now_unix.checked_add(lifetime))
+        .and_then(|lifetime| not_before.checked_add(lifetime))
         .context("durée de validité hors bornes")?;
     let serial = aether::random::public_bytes::<16>()
         .map_err(|_| anyhow::anyhow!("aléa indisponible pour le numéro de la feuille"))?;
@@ -183,7 +185,7 @@ pub fn bootstrap_with(
         &ca_pq,
         &signing::GatewayBootstrapDecision {
             request,
-            leaf_validity: (now_unix.saturating_sub(LEAF_BACKDATE_SECS), not_after),
+            leaf_validity: (not_before, not_after),
             serial,
         },
     )?;

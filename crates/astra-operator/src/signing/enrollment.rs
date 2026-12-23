@@ -20,6 +20,7 @@ use aether::certificates::encoding::Id16;
 use aether::key_negotiation::{
     EnrollmentDocument, EnrollmentInvitation, EnrollmentRequest, PqCertificate, PqCertificateRole,
     ProtectionMode, ENROLLMENT_FORMAT_VERSION, ENROLLMENT_PROTOCOL_VERSION,
+    MAX_PQ_CERTIFICATE_LIFETIME_DAYS, MAX_PQ_CERTIFICATE_LIFETIME_SECS,
 };
 use rcgen::ExtendedKeyUsagePurpose;
 use zeroize::Zeroizing;
@@ -179,6 +180,13 @@ pub fn accept_request(
         return Err(GestureError::Anchors(
             "période de validité des feuilles clientes vide".into(),
         ));
+    }
+    // Refused here, before the invitation is consumed: `issue_pq_certificate`
+    // would only refuse it once the invitation is spent.
+    if leaf_validity.1.saturating_sub(leaf_validity.0) > MAX_PQ_CERTIFICATE_LIFETIME_SECS {
+        return Err(GestureError::Anchors(format!(
+            "la validité des feuilles clientes dépasse {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} jours"
+        )));
     }
     let ca_pq_public_key = anchor(vault)?;
     let record = registry

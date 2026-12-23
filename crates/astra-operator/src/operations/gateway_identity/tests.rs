@@ -1449,11 +1449,15 @@ fn renewal_refuses_terms_out_of_range_before_any_remote_call() {
             ..options()
         },
         RenewalOptions {
-            validity_days: 3_651,
+            validity_days: 826,
             ..options()
         },
         RenewalOptions {
             overlap_days: 0,
+            ..options()
+        },
+        RenewalOptions {
+            prepare_days: 3_651,
             ..options()
         },
     ];
@@ -1463,11 +1467,32 @@ fn renewal_refuses_terms_out_of_range_before_any_remote_call() {
         assert_eq!(refusal, GatewayRefusal::TermsOutOfRange);
         assert_eq!(
             refusal.to_string(),
-            "les termes vont de 1 à 3650 jours. Rien n'a été signé."
+            "les termes vont de 1 à 3650 jours, la validité de 1 à 825 jours. Rien n'a été signé."
         );
     }
     assert!(remote.calls().is_empty(), "{:?}", remote.calls());
     assert!(no_key_touched(&scenario.domain));
+}
+
+#[test]
+fn renewal_signs_a_leaf_of_825_days() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+    let decision = signed_decision(
+        &remote,
+        &scenario.domain,
+        RenewalOptions {
+            validity_days: 825,
+            ..options()
+        },
+    );
+
+    let leaf = super::transition_of(&decision)
+        .expect("a transition")
+        .next_gateway_certificate
+        .as_ref()
+        .expect("a next leaf");
+    assert_eq!(leaf.not_after_unix - leaf.not_before_unix, 825 * 86_400);
 }
 
 #[test]

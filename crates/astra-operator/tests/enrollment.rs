@@ -371,6 +371,41 @@ fn accept_consumes_before_issuing() {
     .is_err());
 }
 
+/// Spec §3.4: leaves lasting more than 825 days are refused before the
+/// invitation is spent.
+#[test]
+fn accept_refuses_leaves_longer_than_825_days_without_consuming() {
+    const LIMIT: u64 = 825 * 86_400;
+    let domain = Domain::new();
+    let invitation = domain.invite();
+    let client = request(&invitation, "laptop-alice");
+    let opening = domain.open();
+    let accept = |validity| {
+        signing::accept_request(
+            &domain.vault,
+            &opening,
+            &domain.registry,
+            &domain.ca_tls,
+            &client.request,
+            validity,
+            NOW,
+        )
+    };
+
+    let refusal = accept((NOW, NOW + LIMIT + 1)).expect_err("825 days and a second");
+    assert!(refusal.to_string().contains("825 jours"), "{refusal}");
+    assert!(matches!(
+        domain
+            .registry
+            .load(&invitation.invitation_id)
+            .expect("record")
+            .state,
+        InvitationState::Issued
+    ));
+    let leaves = accept((NOW, NOW + LIMIT)).expect("825 days exactly");
+    assert_eq!(leaves.pq_certificate.not_after_unix, NOW + LIMIT);
+}
+
 #[test]
 fn accepted_leaves_certify_the_request_keys() {
     let domain = Domain::new();
