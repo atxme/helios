@@ -663,25 +663,24 @@ impl WgPeer {
     /// Takes from `known`, the same peer in a running configuration, the
     /// admission pins this one omits and the mode floor it lacks or lowers.
     fn adopt_negotiation_trust_from(&mut self, known: &Self) {
-        let peer = self;
-        if peer.key_negotiation_certificate_sha256.is_none() {
-            peer.key_negotiation_certificate_sha256
+        if self.key_negotiation_certificate_sha256.is_none() {
+            self.key_negotiation_certificate_sha256
                 .clone_from(&known.key_negotiation_certificate_sha256);
         }
-        if peer.key_negotiation_pq_certificate_sha256.is_none() {
-            peer.key_negotiation_pq_certificate_sha256
+        if self.key_negotiation_pq_certificate_sha256.is_none() {
+            self.key_negotiation_pq_certificate_sha256
                 .clone_from(&known.key_negotiation_pq_certificate_sha256);
         }
         // `None` ranks below every floor: a file that drops the floor
         // cannot lower a negotiated one.
-        if peer
+        if self
             .minimum_key_negotiation_mode
             .map_or(0, crate::key_negotiation::ProtectionMode::security_level)
             < known
                 .minimum_key_negotiation_mode
                 .map_or(0, crate::key_negotiation::ProtectionMode::security_level)
         {
-            peer.minimum_key_negotiation_mode = known.minimum_key_negotiation_mode;
+            self.minimum_key_negotiation_mode = known.minimum_key_negotiation_mode;
         }
     }
 

@@ -72,9 +72,10 @@ pub(super) fn spawn_network_config_watcher(
         // one that held some is never seen applied.
         //
         // **Limite connue** : one the orchestrator refused is never seen
-        // applied either. In both cases the next rewrite by the API is
-        // published a second time, with the same result. Lifting it needs the
-        // orchestrator to acknowledge each publication.
+        // applied either: the next rewrite by the API is then published a
+        // second time. While the file keeps secrets, every rewrite is. The
+        // result is the same each time. Lifting it needs the orchestrator to
+        // acknowledge each publication.
         let mut unapplied: Option<(NetworkConfig, bool)> = None;
         loop {
             ticker.tick().await;
