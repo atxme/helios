@@ -2317,3 +2317,41 @@ fixes:
   adr: []
   batch: null
 
+- id: D-86
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-64, par lecture. (1) L’ordre
+    des contrôles du §13 étape 4 n’est pas celui du code
+    (`aether-key-negotiation/src/server.rs`, `heliosd/src/key_negotiation/protocol.rs`) : le
+    contrôle 5 précède le 4, le 8 précède le 7, la fraîcheur suit le 6 et le contrôle FIPS 203
+    se fait à l’encapsulation, après la signature et la réservation du slot. En cas d’échec
+    `abandon` restaure le slot ; il reste l’identifiant dans le cache anti-rejeu et une
+    génération consommée, effets en mémoire non visibles du pair. (2) Le contrat (§13, vers
+    916-921) dit qu’un pair inconnu ne se distingue « ni par la forme de la réponse » ; le
+    serveur ferme sans trame avec la raison `rejected` pour un pair non admis, `rate` pour le
+    débit par identité et une raison vide pour une trame indécodable, alors que les autres
+    refus répondent par une trame : ces trois cas ne renseignent le pair que sur lui-même.
+    Gravité faible. À classer : `contrat` (dire l’ordre et les fermetures réelles) ou `code`.
+  clauses:
+  - §13
+  - §5.3
+  adr: []
+  batch: null
+- id: D-87
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur de D-72, par lecture, antérieur à la campagne. Dans
+    `heliosd/src/key_negotiation/transaction.rs` (vers 1360), le commentaire « Called only once
+    the clear took effect » est faux pour `reclaim` : `clear_slot` rend `Ok` sans rien effacer
+    quand la génération est dépassée ou le pair révoqué, et une expiration est alors comptée et
+    journalisée. Aucun PSK n’est laissé ni détruit à tort ; le compteur et le journal de
+    rotation surestiment les expirations. Gravité faible (observabilité). Le chemin ajouté par
+    D-72 compte juste. Classement proposé : `code` (`clear_slot` dit s’il a effacé).
+  clauses:
+  - §12.4
+  adr: []
+  batch: null
