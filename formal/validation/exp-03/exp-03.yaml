@@ -178,11 +178,11 @@ observation_contract:
 - quantity: Q-01
   instrument: INS-04
   resolution: horodatage du journal de heliosd ; format et résolution à relever (non lus)
-  allows: "borne basse de l'écriture sur place du PSK (début de configure_peer, reconstitué : data_plane.rs l. 364)"
+  allows: "borne basse de l'écriture sur place du PSK (début de configure_peer, reconstitué : data_plane.rs l. 376)"
   forbids: "dire que le noyau a appliqué le PSK ; l'appel n'a pas de message dédié (EXP-PLAN, note de Q-01)"
 - quantity: Q-03
   instrument: INS-04
-  resolution: horodatage du journal ; message « peer PSK slot installed » (data_plane.rs l. 378)
+  resolution: horodatage du journal ; message « peer PSK slot installed » (data_plane.rs l. 390)
   allows: "ordre : le retour de configure_peer précède la lecture de référence et la réponse à Orion ; borne basse de la fenêtre de désaccord (LINT-03-01)"
   forbids: "conclure que le noyau applique déjà le PSK ou que la session de transport est restée intacte"
 - quantity: Q-02
@@ -204,7 +204,7 @@ observation_contract:
   instrument: INS-06
   resolution: horodatage du point de capture ; non lu
   allows: "dater la réponse (message type 2), borne de l'achèvement du handshake ; extrémité de LINT-03-02 et de LINT-03-03 (seuil de 5 s du contrat)"
-  forbids: "dater l'achèvement côté répondeur : la gateway l'enregistre à l'arrivée du premier paquet de données (commentaire de protocol.rs l. 551 à 553)"
+  forbids: "dater l'achèvement côté répondeur : la gateway l'enregistre à l'arrivée du premier paquet de données (commentaire de protocol.rs l. 554 à 556)"
 - quantity: Q-07
   instrument: INS-02
   resolution: la nanoseconde dans le message ; période d'échantillonnage à fixer plus fine que l'objet (MH-03) ; chaque lecture consigne aussi les octets du pair (counters_raw, MH-04)
@@ -295,15 +295,15 @@ orderings:
 # ---------------------------------------------------------------------------------------------------------------
 code_path:
 - {id: CP-01, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 283, symbol: "pub(super) async fn install_peer_psk", role: "écriture du PSK d'un pair sur place : met à jour la configuration en mémoire, puis écrit ce seul pair ; sert la pose du candidat, la restauration du slot précédent et l'effacement (psk absent)"}
-- {id: CP-02, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 364, symbol: "wg.configure_peer(peer)", role: "l'appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet le PSK précédent en mémoire"}
-- {id: CP-03, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 378, symbol: "peer PSK slot {action}", role: "journal info de l'acquittement (Q-03), émis après le retour de configure_peer"}
+- {id: CP-02, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 376, symbol: "wg.configure_peer(peer)", role: "l'appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet le PSK précédent en mémoire"}
+- {id: CP-03, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 390, symbol: "peer PSK slot {action}", role: "journal info de l'acquittement (Q-03), émis après le retour de configure_peer"}
 - {id: CP-04, side: gateway, file: crates/heliosd/src/orchestrator/observation.rs, line: 40, symbol: "On the absence of disruption", role: "le commentaire que EXP-PLAN dit à mesurer : « Changing a live peer's PSK does not break the current session: the session keys are already derived, the new PSK will only be used on the next handshake (≤ 2 min) ». C'est la documentation d'install_peer_psk, placée dans observation.rs au-dessus de observe_peer_handshake avec deux autres blocs : écart de forme, hors périmètre, signalé au coordinateur"}
 - {id: CP-05, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 252, symbol: "async fn configure_peer", role: "KernelBackend::configure_peer : valide la clé avant le verrou, puis defguard configure_peer, donc set_peer (SetDevice sans ReplacePeers)"}
 - {id: CP-06, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 131, symbol: "peer.preshared_key = Some(psk)", role: "l'attribut PSK est toujours écrit ; une clé nulle (NO_PRESHARED_KEY, l. 30 et 129) efface le PSK ; sans cela le noyau gardait l'ancien PSK (commentaire l. 114 à 119, effet du noyau non lu)"}
 - {id: CP-07, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 227, symbol: "async fn sync_peers", role: "publication de configuration : remove_peer des pairs hors de l'ensemble (l. 239) puis configure_peer de chaque pair : retrait puis réadmission côté gateway (MD-05)"}
 - {id: CP-08, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 166, symbol: "The gateway never re-registers a peer for a new PSK", role: "affirmation du code : les compteurs du pair courent d'un PSK à l'autre côté gateway ; octets reçus et émis lus au commit (D-15)"}
 - {id: CP-09, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 279, symbol: "pub(super) fn charge_transfer", role: "un compteur inférieur à la base vaut « pair recréé » : la gateway repart de la valeur courante ; hypothèse du code sur le noyau (non lue)"}
-- {id: CP-10, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 968, symbol: "let handshake_at_pose", role: "lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors a été fait avec le candidat (prémisse sur le noyau)"}
+- {id: CP-10, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 984, symbol: "let handshake_at_pose", role: "lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors a été fait avec le candidat (prémisse sur le noyau)"}
 - {id: CP-11, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1154, symbol: "async fn rekey_peer", role: "réinscription du pair avec le PSK renouvelé : jamais de démontage de l'adaptateur ; le commentaire dit que mettre le PSK à jour sur place garderait la session"}
 - {id: CP-12, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1180, symbol: "api.remove_peer(&peer.public_key)", role: "sous Linux : remove_peer (netlink delete_peer) puis configure_peer (l. 1182) : deux écritures, le pair est absent entre elles"}
 - {id: CP-13, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1177, symbol: "replace_peer_on_adapter(&self.ifname, &peer)?", role: "sous Windows : un seul set_config (replace_peer_on_adapter), car configure_peer et remove_peer de defguard sont vides"}
@@ -318,7 +318,7 @@ code_path:
 - {id: CP-22, side: orion, file: crates/orion-core/src/backend/mod.rs, line: 128, symbol: "async fn rekey_peer", role: "contrat du trait VpnBackend : « changing a peer's configuration does not reset its session ... Removing then re-adding the peer does. Costs one handshake of interruption »"}
 - {id: CP-23, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 275, symbol: "last_handshake: p.last_handshake.filter", role: "lecture de la gateway : filtre contre l'époque Unix ; le pair absent de l'interface est absent de la liste"}
 - {id: CP-24, side: orion, file: crates/orion-core/src/backend/wireguard.rs, line: 1069, symbol: "*self.pose_reference() = Some(HandshakeReading::Never)", role: "up enregistre « aucun handshake » après configure_interface, sans lecture (D-56) ; même prémisse que CP-15 sur le chemin de up"}
-- {id: CP-25, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1065, symbol: "pub(super) async fn clear_slot", role: "effacement d'un slot (release, récupération, échéance) : écriture sur place d'un PSK absent par la même demande d'installation (write_then_record, l. 696) ; aucun retrait du pair"}
+- {id: CP-25, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1081, symbol: "pub(super) async fn clear_slot", role: "effacement d'un slot (release, récupération, échéance) : écriture sur place d'un PSK absent par la même demande d'installation (write_then_record, l. 696) ; aucun retrait du pair"}
 
 third_party_reads:
 - {id: TPR-01, tp: TP-01, file: netlink.rs, line: 408, symbol: "pub(crate) fn set_peer", version: "0.12.6", sha256: a3f145940ccaafc089233ac87b8fb4f04f556d517d95d5255d1c163743286f60, reads: "SetDevice sur un pair, sans ReplacePeers : l'écriture sur place du PSK de la gateway et le configure_peer de la réinscription ; l'effet sur la session est dans le noyau, non lu"}
