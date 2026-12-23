@@ -1,6 +1,6 @@
 [package]
 name = "astra"
-version = "1.9.4"
+version = "1.9.5"
 publish = false
 edition.workspace = true
 license.workspace = true
