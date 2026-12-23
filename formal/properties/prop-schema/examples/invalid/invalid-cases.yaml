@@ -916,3 +916,19 @@ cases:
     value: écrite dans le texte
   - set: hypotheses.0.discharged_by
     value: {kind: measurement, target_trace: x, target_real: true}
+- id: INV-112
+  expect: I-08
+  title: 'import cité par aucune composante'
+  base: result-established-import.yaml
+  patch:
+  - set: components.0.depends_on_imports
+    value: []
+- id: INV-113
+  expect: I-07
+  title: 'résultat établie avec un import forcé ouvert (producteur aucun) et déclaré ouvert'
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.producer
+    value: aucun
+  - set: imports.0.verdict
+    value: ouverte

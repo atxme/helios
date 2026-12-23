@@ -191,6 +191,14 @@ def _awaits_measurement(imp, ref):
         any(ref["hyp_state"].get(h) == "mesure sur cible requise" for h in hyps)
 
 
+def _forced_open(imp, ref):
+    """True when the card can only be imported 'ouverte' (rule I-07)."""
+    c = ref["clauses"].get(imp.get("clause"))
+    return (c is not None and c["justification"] in SCHEMA["forced_open_justifications"]) or \
+        any(_d(s).get("state") == "mesure sur cible requise" for s in _l(imp.get("hypotheses_status"))) or \
+        _awaits_measurement(imp, ref) or imp.get("producer") in ("aucun", None)
+
+
 def _check_import(f, res, imp, ref):
     iid = _d(imp).get("import_id", "?")
     imp = _d(imp)
@@ -232,11 +240,7 @@ def _check_import(f, res, imp, ref):
     for h in _l(imp.get("transitive_hypotheses")):
         if h not in status:
             _add(f, "I-06", f"import {iid}: transitive hypothesis {h} has no state in hypotheses_status")
-    forced = (c is not None and c["justification"] in SCHEMA["forced_open_justifications"]) or \
-        "mesure sur cible requise" in status.values() or \
-        _awaits_measurement(imp, ref) or \
-        (_d(imp).get("producer") in ("aucun", None))
-    if forced and verdict != OPEN:
+    if _forced_open(imp, ref) and verdict != OPEN:
         _add(f, "I-07", f"import {iid}: clause {clause} (unjustified, relayed, to be measured or without producer) must be imported 'ouverte'")
     if c is not None and c["justification"] == "lecture du code" and clause not in _l(res.get("residual_assumptions")):
         _add(f, "I-13", f"import {iid}: clause {clause} (lecture du code) must be listed in residual_assumptions")
@@ -408,6 +412,10 @@ def _validate_result(f, res, ref, allow_example):
                 _add(f, "N-05", f"import {iid}: removal not replayed but not flagged in flags")
         elif _blank(_d(imp).get("removal_check")):
             _add(f, "N-05", f"import {iid}: removal_check is empty")
+    cited = {iid for c in _l(res.get("components")) for iid in _l(_d(c).get("depends_on_imports"))}
+    for iid in imports:
+        if iid not in cited:
+            _add(f, "I-08", f"import {iid} is cited by no component (depends_on_imports)")
     rank = SCHEMA["hypothesis_state_rank"]
     for hid, h in hyps.items():
         if hid in import_states and h.get("state") in rank:
@@ -444,8 +452,8 @@ def _validate_result(f, res, ref, allow_example):
     cvs = [_d(c).get("verdict") for c in comps]
     if verdict == ESTABLISHED:
         for iid, imp in imports.items():  # SPEC-INTERFACES §7: the importing result is open, whatever its components list
-            if _awaits_measurement(imp, ref):
-                _add(f, "I-07", f"established verdict: import {iid} still needs a target measurement")
+            if _forced_open(imp, ref):
+                _add(f, "I-07", f"established verdict: import {iid} can only be imported 'ouverte'")
     if verdict == ESTABLISHED and any(v != ESTABLISHED for v in cvs):
         _add(f, "V-05", "established verdict with a component not established")
     if verdict == CONTRADICTED and CONTRADICTED not in cvs:
