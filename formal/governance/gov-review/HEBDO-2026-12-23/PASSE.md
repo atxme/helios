@@ -116,6 +116,14 @@ Aucun constat critique.
    et feuille PQ auto-signée héritée. Fusionner D-63 telle quelle, ou attendre
    que D-74 pose le kill-switch avant toute étape qui peut échouer ? Fable
    **retient la branche sans la fusionner** jusqu’à cette réponse.
+10. **D-57, publication unique** (ajoutée pendant la correction du cas 1). La
+    correction relue refuse une pose de PSK réservée sous une admission
+    retirée par une publication. Quand une seule publication retire et
+    réadmet la même clé WireGuard (réenrôlement avec d’autres épingles), la
+    gateway n’observe aucun retrait : le pair garde son PSK et son slot. Le
+    §11.1 définit le retrait par la publication. Un changement d’identité
+    d’un pair à clé WireGuard inchangée doit-il valoir retrait puis
+    réadmission ? À trancher avec le cas 2 (question 1).
 
 Le classement du §2 a été relu par un agent distinct :
 [B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches
