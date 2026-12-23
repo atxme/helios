@@ -173,6 +173,8 @@ pub async fn run(
     // PSK installation requests from provisioning (dedicated channel: they
     // carry a secret and await an acknowledgment).
     mut psk_rx: mpsc::Receiver<InstallPskRequest>,
+    // Advanced here at each removal, and checked before each PSK write.
+    admission_epochs: helios_api::AdmissionEpochs,
     // Fresh reads of one peer's last handshake. Separate from `shared_peers`
     // below, which is a ten-second-old republication: the key-negotiation
     // commit needs the value *now* — see `ObserveHandshakeRequest`.
@@ -331,7 +333,7 @@ pub async fn run(
                         handle_external_cmd(
                             c, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6, &feeds, negotiation.as_deref(),
+                            &shared_ipv6, &feeds, &admission_epochs, negotiation.as_deref(),
                         ).await?;
                     }
                 }
@@ -343,7 +345,8 @@ pub async fn run(
             psk_request = psk_rx.recv() => {
                 if let Some(request) = psk_request {
                     install_peer_psk(
-                        request, &shared_network, wg.as_ref(), &shared_ipv6, &event_tx,
+                        request, &shared_network, &admission_epochs, wg.as_ref(), &shared_ipv6,
+                        &event_tx,
                     ).await;
                 }
             }
@@ -415,7 +418,7 @@ pub async fn run(
                         handle_external_cmd(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
-                            &shared_ipv6, &feeds, negotiation.as_deref(),
+                            &shared_ipv6, &feeds, &admission_epochs, negotiation.as_deref(),
                         ).await?;
                     }
                     // The kernel's uplinks moved under `wan_iface = "auto"`.

@@ -110,6 +110,7 @@ async fn start_with_network(network: NetworkConfig) -> Result<Option<Arc<Gateway
     start(
         Arc::new(RwLock::new(network)),
         psk_tx,
+        helios_api::AdmissionEpochs::default(),
         handshake_tx,
         Arc::new(RwLock::new(Vec::new())),
         None,

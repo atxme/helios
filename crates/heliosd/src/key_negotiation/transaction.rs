@@ -314,6 +314,9 @@ pub(super) struct PeerSlot {
     /// without this it can pose and roll back a candidate as fast as the
     /// round-trip allows, keeping a working slot in permanent oscillation.
     pub(super) resting_until: Option<std::time::Instant>,
+    /// Admission epoch read when the slot was last reserved. Every PSK write
+    /// of the slot carries it, never a later reading.
+    pub(super) admission_epoch: u64,
 }
 
 impl Default for PeerSlot {
@@ -322,6 +325,7 @@ impl Default for PeerSlot {
             generation: 0,
             state: SlotState::Empty,
             resting_until: None,
+            admission_epoch: 0,
         }
     }
 }
@@ -412,6 +416,8 @@ impl TransactionState {
 pub struct GatewayHandler {
     pub(super) network: Arc<RwLock<NetworkConfig>>,
     pub(super) psk_tx: mpsc::Sender<InstallPskRequest>,
+    /// Shared with the orchestrator, which advances it at each removal.
+    pub(super) admission_epochs: helios_api::AdmissionEpochs,
     /// Fresh reads of the data plane, for the handshake proof at the commit.
     pub(super) handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
     pub(super) gateway_public_key: String,
@@ -664,6 +670,7 @@ impl GatewayHandler {
     async fn install(
         &self,
         public_key: String,
+        admission_epoch: u64,
         address: String,
         psk: Option<SecretString>,
     ) -> Result<(), PublicError> {
@@ -671,6 +678,7 @@ impl GatewayHandler {
         self.psk_tx
             .send(InstallPskRequest {
                 public_key,
+                admission_epoch,
                 address,
                 psk,
                 reply,
@@ -704,10 +712,12 @@ impl GatewayHandler {
         let psk_tx = self.psk_tx.clone();
         tokio::spawn(async move {
             let mut state = state;
+            let admission_epoch = state.slot(&public_key).admission_epoch;
             let (reply, response) = oneshot::channel();
             psk_tx
                 .send(InstallPskRequest {
                     public_key,
+                    admission_epoch,
                     address,
                     psk,
                     reply,
@@ -955,12 +965,18 @@ impl GatewayHandler {
             return Err(PublicError::Internal);
         };
         *install_attempted = true;
+        let admission_epoch = slot.admission_epoch;
 
         // Keep the state lock across the backend write. `release`, rollback,
         // reclamation and another preparation all use the same lock, so none
         // can observe ownership and then act on a different physical slot.
-        self.install(public_key.to_string(), address.to_string(), psk)
-            .await?;
+        self.install(
+            public_key.to_string(),
+            admission_epoch,
+            address.to_string(),
+            psk,
+        )
+        .await?;
         // The candidate is in the slot and the client has not been answered:
         // every handshake reported from here on was made with the candidate.
         // A read that fails leaves nothing to compare against, so the

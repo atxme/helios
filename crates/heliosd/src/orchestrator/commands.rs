@@ -32,6 +32,7 @@ pub(super) async fn handle_external_cmd(
     tpm: &helios_tpm::TpmSettings,
     shared_ipv6: &Arc<RwLock<Ipv6TunnelStatus>>,
     feeds: &ConsoleFeeds,
+    admission_epochs: &helios_api::AdmissionEpochs,
     // The key-negotiation service, when this gateway runs one. Told which
     // peers a published configuration drops, so their slots are revoked
     // before any readmission (spec §11.1, priority 1).
@@ -354,7 +355,13 @@ pub(super) async fn handle_external_cmd(
 
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
             let removed = dropped_peers(&*shared_network.read().await, &new_cfg);
-            *shared_network.write().await = *new_cfg;
+            {
+                // Lock order: network, then the epoch table. Advanced under
+                // the write guard so that no reader sees one without the other.
+                let mut running = shared_network.write().await;
+                admission_epochs.advance(&removed);
+                *running = *new_cfg;
+            }
             if let Some(negotiation) = negotiation {
                 negotiation.retire_removed(removed);
             }

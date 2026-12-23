@@ -55,6 +55,7 @@ pub mod throughput;
 pub mod update;
 pub mod ws;
 
+use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -110,6 +111,42 @@ pub struct ConsoleFeeds {
     pub tunnel_since: Arc<std::sync::Mutex<Option<(TunnelState, std::time::Instant)>>>,
 }
 
+/// Admission epoch of each peer key: how many published configurations have
+/// removed it since this process started (V5 spec §11.1).
+///
+/// A PSK request carries the epoch it was decided under, and the orchestrator
+/// refuses one that is no longer current. A key never removed is at 0, an
+/// epoch never goes down, and no entry is purged: the table holds one entry
+/// per key removed at least once. A restart empties it together with the
+/// in-memory channel, so no request outlives its table.
+///
+/// Lock order: a leaf, taken under the transaction and network locks or
+/// alone, and never held across an await.
+#[derive(Clone, Debug, Default)]
+pub struct AdmissionEpochs(Arc<std::sync::Mutex<HashMap<String, u64>>>);
+
+impl AdmissionEpochs {
+    pub fn current(&self, public_key: &str) -> u64 {
+        self.lock().get(public_key).copied().unwrap_or(0)
+    }
+
+    /// Records that a published configuration removed these keys.
+    pub fn advance(&self, removed: &[String]) {
+        let mut epochs = self.lock();
+        for public_key in removed {
+            let epoch = epochs.entry(public_key.clone()).or_default();
+            // One step per publication: u64 cannot be exhausted.
+            *epoch = epoch.saturating_add(1);
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, u64>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
 /// State shared across all Axum handlers.
 #[derive(Clone)]
 pub struct AppState {
@@ -123,6 +160,9 @@ pub struct AppState {
     /// plane. Kept separate from `cmd_tx` because it carries a secret and
     /// waits for an acknowledgement (see [`aether::InstallPskRequest`]).
     pub psk_tx: mpsc::Sender<InstallPskRequest>,
+    /// Read at admission for every PSK request; advanced by the orchestrator
+    /// when a published configuration removes a peer.
+    pub admission_epochs: AdmissionEpochs,
     /// Current network configuration (hot-reloadable).
     pub network: Arc<RwLock<NetworkConfig>>,
     /// `true` = daemon running in simulation mode (WSL2 or --dev).
@@ -260,6 +300,7 @@ impl AppState {
             trust_refusals: Arc::new(supervision::TrustRefusalLog::default()),
             started: std::time::Instant::now(),
             feeds: ConsoleFeeds::default(),
+            admission_epochs: AdmissionEpochs::default(),
         }
     }
 

@@ -283,6 +283,9 @@ impl NegotiationHandler for GatewayHandler {
             let slot = state.slot(&admitted_public_key);
             slot.generation = reserved_generation;
             slot.resting_until = None;
+            // Under the network guard the publication advances it under, so
+            // it matches the admission just checked.
+            slot.admission_epoch = self.admission_epochs.current(&admitted_public_key);
             let previous_state = std::mem::replace(&mut slot.state, SlotState::Empty);
             slot.state = SlotState::Preparing {
                 transaction_id: request.transaction_id,

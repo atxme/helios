@@ -1659,6 +1659,10 @@ Les priorités sont normatives :
    toute requête de ce pair soit servie, donc avant toute réadmission
    effective. Aucun rollback antérieur ne peut recréer le pair : la génération a
    été incrémentée, et la garde de la priorité 5 en fait un no-op.
+   Une demande de pose porte l'admission du pair sous laquelle elle a été
+   décidée (réservation du slot, ou vérification d'admission du
+   provisionnement) ; elle est refusée si une configuration publiée a retiré
+   le pair depuis.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
