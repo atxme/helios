@@ -164,7 +164,7 @@ aws-lc-sys = "0.45.0"
 # de négociation de clé v5 (ADR-005, amendement du 6 août 2026). Remplacer le
 # premier par le second invaliderait la vérification de toutes les releases
 # déjà signées.
-fips204 = { version = "=0.5.1", default-features = false, features = ["ml-dsa-65", "ml-dsa-87"] }
+fips204 = { version = "=0.5.2", default-features = false, features = ["ml-dsa-65", "ml-dsa-87"] }
 # Précontrôles Ed25519 stricts (points faibles + scalaires canoniques) avant AWS-LC.
 # Déjà présent transitivement via x25519-dalek ; ce n'est pas un backend de signature.
 curve25519-dalek = "5"
