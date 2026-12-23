@@ -7,7 +7,7 @@
 
 The .md is <directory of the registry>/<task>.md. Lot fields expected on top of the schema:
 top level `obligations`, `coverage`, `replay_cases` (may be absent), `revisions`, `ambiguities`,
-`limits`, `transmitted`; per property `antecedent`, `refutation`, `mutation`, `carriers`, and
+`limits`, `transmitted`, `proposed_hypotheses` (may be absent, rule X-27); per property `antecedent`, `refutation`, `mutation`, `carriers`, and
 `clauses` on elementary ones; `rust.anchors` when `rust.status` is examinée.
 Not checked: the logic of a statement, the truth of a Rust correspondence, whether a mutation
 really yields the expected counterexample. Needs Python 3, PyYAML, git. Last line "errors: N".
@@ -86,8 +86,9 @@ def check_registry(doc, ctx):
     def err(rule, msg):
         f.append((rule, msg))
 
-    f.extend(schema.validate_property_registry(doc, ref))
     cards = {c.get("id"): c for c in doc.get("properties") or []}
+    ref = _check_proposed(err, doc, cards, ref)
+    f.extend(schema.validate_property_registry(doc, ref))
     obligations = doc.get("obligations") or []
     coverage = doc.get("coverage") or {}
     task = ref["tasks"].get(doc.get("task"), {})
@@ -210,6 +211,27 @@ def check_registry(doc, ctx):
     if PERSONAL.search(json.dumps(doc, ensure_ascii=False, default=str)):
         err("X-13", "personal path or placeholder in the registry")
     return f
+
+
+def _check_proposed(err, doc, cards, ref):
+    """X-27: a hypothesis that hypotheses.yaml does not hold may be cited by a card only when the registry proposes it:
+    state 'proposée', a statement, an owner task that receives it in `transmitted`, and the exact list of the cards citing it.
+    Returns the reference with the well-formed proposals added to the known hypotheses; any other unknown one stays refused (C-07)."""
+    known, ok = set(ref["hyp"]), set()
+    for h in doc.get("proposed_hypotheses") or []:
+        hid = h.get("id") if isinstance(h, dict) else None
+        if not hid or hid in known or hid in ok:
+            err("X-27", f"proposed hypothesis {hid!r}: identifier missing, repeated or already in hypotheses.yaml")
+            continue
+        citing = sorted(pid for pid, c in cards.items() if any(isinstance(x, dict) and x.get("id") == hid for x in c.get("hypotheses") or []))
+        sent = any(t.get("to") == h.get("owner") and hid in str(t.get("item", "")) for t in doc.get("transmitted") or [])
+        if h.get("state") != "proposée" or not str(h.get("statement", "")).strip() or h.get("owner") not in ref["tasks"] or not sent:
+            err("X-27", f"proposed hypothesis {hid}: state 'proposée', a statement and an owner task that receives it in transmitted are required")
+        elif not citing or sorted(h.get("properties") or []) != citing:
+            err("X-27", f"proposed hypothesis {hid}: properties must list exactly the cards citing it ({citing})")
+        else:
+            ok.add(hid)
+    return {**ref, "hyp": known | ok} if ok else ref
 
 
 def _args(text):
