@@ -52,18 +52,35 @@ pub(super) fn spawn_network_config_watcher(
         Some((metadata.modified().ok()?, metadata.len()))
     }
 
+    /// Removes the keys a file may still carry, and tells whether it did.
+    fn without_secrets(mut config: NetworkConfig) -> (NetworkConfig, bool) {
+        let mut held = !config.wg_private_key.is_empty();
+        config.wg_private_key = aether::SecretString::default();
+        for peer in &mut config.peers {
+            held |= peer.preshared_key.take().is_some();
+        }
+        (config, held)
+    }
+
     tokio::spawn(async move {
         let path = NetworkConfig::path();
         let mut seen = stamp(&path);
         let mut ticker = time::interval(NETWORK_CONFIG_POLL_INTERVAL);
-        // The last publication sent, as read from the file and so without
-        // secrets, until it is seen applied.
-        let mut unapplied: Option<NetworkConfig> = None;
+        // The last publication sent, as read from the file, secrets removed,
+        // until it is seen applied; and whether the file held any. Without
+        // them it cannot be told apart from the running configuration, so
+        // one that held some is never seen applied.
+        //
+        // **Limite connue** : one the orchestrator refused is never seen
+        // applied either. In both cases the next rewrite by the API is
+        // published a second time, with the same result. Lifting it needs the
+        // orchestrator to acknowledge each publication.
+        let mut unapplied: Option<(NetworkConfig, bool)> = None;
         loop {
             ticker.tick().await;
             // An empty queue and a running configuration that matches: nothing
             // sent is still waiting to change the running one.
-            if let Some(sent) = &unapplied {
+            if let Some((sent, false)) = &unapplied {
                 if cmd_tx.capacity() == cmd_tx.max_capacity() {
                     let running = shared_network.read().await;
                     let mut applied = sent.duplicate();
@@ -102,7 +119,11 @@ pub(super) fn spawn_network_config_watcher(
                 // Not enough while a publication of ours is unapplied: a file
                 // back to the running configuration must be sent behind it, or
                 // the queued one wins over the file.
-                if merged == *running && unapplied.as_ref().is_none_or(|sent| *sent == from_disk) {
+                if merged == *running
+                    && unapplied
+                        .as_ref()
+                        .is_none_or(|(sent, _)| *sent == from_disk)
+                {
                     continue;
                 }
                 // Refused here rather than sent: the orchestrator would refuse
@@ -129,7 +150,7 @@ pub(super) fn spawn_network_config_watcher(
                 // The orchestrator is gone: the daemon is shutting down.
                 return;
             }
-            unapplied = Some(from_disk);
+            unapplied = Some(without_secrets(from_disk));
         }
     });
 }
