@@ -442,6 +442,9 @@ pub(super) async fn handle_external_cmd(
                 if let Some(negotiation) = negotiation {
                     negotiation.retire_removed(retired);
                 }
+                // A commit may have raised a floor since the adoption above,
+                // while the data plane was being synchronized.
+                new_cfg.adopt_negotiation_trust_from(&running);
                 *running = *new_cfg;
             }
             *policy = candidate_policy;

@@ -1200,6 +1200,9 @@ struct RecordingWireguard {
     refused_configure: AtomicUsize,
     /// The peers of the last bring-up, with their PSK.
     brought_up_with: std::sync::Mutex<SyncedPeers>,
+    /// A configuration whose first peer gets the `ml_kem` floor during a
+    /// synchronization, as a commit running meanwhile would raise it.
+    floor_raised_during_sync: std::sync::OnceLock<Arc<RwLock<NetworkConfig>>>,
 }
 
 #[async_trait::async_trait]
@@ -1223,6 +1226,10 @@ impl WireguardBackend for RecordingWireguard {
     }
     async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
         let call = self.syncs.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        if let Some(network) = self.floor_raised_during_sync.get() {
+            network.write().await.peers[0].minimum_key_negotiation_mode =
+                Some(aether::key_negotiation::ProtectionMode::MlKem);
+        }
         self.synced.lock().expect("recorded syncs").push(
             peers
                 .iter()

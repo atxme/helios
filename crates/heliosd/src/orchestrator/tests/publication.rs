@@ -730,3 +730,27 @@ async fn a_publication_built_before_a_floor_was_raised_does_not_lower_it() {
         pins.key_negotiation_pq_certificate_sha256
     );
 }
+
+/// A commit may raise a floor while a publication synchronizes the data plane,
+/// after its first adoption: publishing must not write it over (§11.1).
+#[tokio::test]
+async fn a_floor_raised_during_a_publication_is_kept() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (mut published, seen) = built_from(&shared, &epochs).await;
+    published.peers[0].name = "renamed".into();
+    wireguard
+        .floor_raised_during_sync
+        .set(Arc::clone(&shared))
+        .expect("set once");
+
+    apply(&wireguard, (published, seen), &shared, &epochs, None).await;
+
+    let running = shared.read().await;
+    assert_eq!(running.peers[0].name, "renamed");
+    assert_eq!(
+        running.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+}
