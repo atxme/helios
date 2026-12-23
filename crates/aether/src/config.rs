@@ -775,10 +775,34 @@ impl NetworkConfig {
         }
         recovery.allow_dhcp_on_wan = flag("allow_dhcp_on_wan");
         recovery.allow_gateway_egress = flag("allow_gateway_egress");
-        recovery.allow_ssh_from = document
-            .get("allow_ssh_from")
-            .and_then(|value| value.clone().try_into().ok())
-            .unwrap_or_default();
+        // A key left in the file is what arms the tunnel rule on SSH sources.
+        // It is only tested for, never copied out of the document.
+        let legacy_key = document
+            .get("wg_private_key")
+            .is_some_and(|key| key.as_str() != Some(""));
+        let address = match document.get("wg_address") {
+            None => Some(recovery.wg_address.clone()),
+            Some(address) => address.as_str().map(str::to_string),
+        };
+        // With such a key, an address that cannot be read leaves the rule
+        // without its data: no source is kept.
+        if address.is_some() || !legacy_key {
+            let tunnel_ready = legacy_key
+                && address
+                    .as_deref()
+                    .is_some_and(|address| !address.trim().is_empty());
+            if let Some(address) = address {
+                recovery.wg_address = address;
+            }
+            let declared: Vec<String> = document
+                .get("allow_ssh_from")
+                .and_then(|value| value.clone().try_into().ok())
+                .unwrap_or_default();
+            recovery.allow_ssh_from = declared
+                .into_iter()
+                .filter(|source| recovery.check_ssh_source(tunnel_ready, source).is_ok())
+                .collect();
+        }
 
         // The interfaces no administration opening may name.
         let uplinks = match uplink_like {
@@ -1335,24 +1359,8 @@ impl NetworkConfig {
         for iface in &self.admin_ifaces {
             self.check_admin_iface(iface, &self.wan_ifaces)?;
         }
-        // The lockout this catches: a deployment run *through* the Helios
-        // tunnel reads its own source address — a peer VIP — and pins SSH to
-        // it. The rule then survives only as long as the tunnel does, so the
-        // next restart of `heliosd` takes remote access down with it, and the
-        // one interface that could let the operator back in is the one that
-        // just went away. `admin_ifaces` is the shape that survives.
-        if self.wireguard_ready() {
-            for source in &self.allow_ssh_from {
-                if Self::cidr_contains(&self.wg_address, source) {
-                    return Err(HeliosError::Config(format!(
-                        "allow_ssh_from: {source} is inside the Helios tunnel network {} — it \
-                         only matches while the tunnel is up, so it cannot be the way back in \
-                         when it is down. Use allow_ssh_over_tunnel for access through the \
-                         tunnel, or admin_ifaces for an out-of-band overlay.",
-                        self.wg_address
-                    )));
-                }
-            }
+        for source in &self.allow_ssh_from {
+            self.check_ssh_source(self.wireguard_ready(), source)?;
         }
         if let Some(port) = self.key_negotiation_port {
             if port == 0 {
@@ -1494,6 +1502,28 @@ impl NetworkConfig {
             return Err(HeliosError::Config(format!(
                 "admin_ifaces: {iface} is a WAN interface — that would expose SSH to the \
                  Internet, not to an out-of-band overlay"
+            )));
+        }
+        Ok(())
+    }
+
+    /// The rule of one `allow_ssh_from` source, shared with
+    /// [`Self::recovery_from_toml`]. `tunnel_ready` is
+    /// [`Self::wireguard_ready`] of the file being judged.
+    fn check_ssh_source(&self, tunnel_ready: bool, source: &str) -> Result<()> {
+        // The lockout this catches: a deployment run *through* the Helios
+        // tunnel reads its own source address — a peer VIP — and pins SSH to
+        // it. The rule then survives only as long as the tunnel does, so the
+        // next restart of `heliosd` takes remote access down with it, and the
+        // one interface that could let the operator back in is the one that
+        // just went away. `admin_ifaces` is the shape that survives.
+        if tunnel_ready && Self::cidr_contains(&self.wg_address, source) {
+            return Err(HeliosError::Config(format!(
+                "allow_ssh_from: {source} is inside the Helios tunnel network {} — it \
+                 only matches while the tunnel is up, so it cannot be the way back in \
+                 when it is down. Use allow_ssh_over_tunnel for access through the \
+                 tunnel, or admin_ifaces for an out-of-band overlay.",
+                self.wg_address
             )));
         }
         Ok(())

@@ -1262,60 +1262,94 @@ fn openings(config: &NetworkConfig) -> std::collections::BTreeSet<String> {
 #[test]
 fn recovery_opens_nothing_a_valid_file_with_the_same_keys_could_not() {
     let base = "wan_iface = \"eth0\"\n";
-    let bad_key = "wg_listen_port = \"x\"\n";
+    let tunnel = "wg_private_key = \"k\"\nwg_address = \"100.64.0.1/10\"\n";
+    let port = "wg_listen_port";
     let mesh = "allow_gateway_egress = true\n[nordvpn_meshnet]\n";
     for (refused, valid) in [
         (
-            "admin_ifaces = [\"eth0\", \"ts0\"]\n",
-            "admin_ifaces = [\"ts0\"]\n",
+            "admin_ifaces = [\"eth0\", \"ts0\"]\n".to_string(),
+            "admin_ifaces = [\"ts0\"]\n".to_string(),
         ),
         (
-            "admin_ifaces = [\"helios0\", \"ts0\"]\n",
-            "admin_ifaces = [\"ts0\"]\n",
+            "admin_ifaces = [\"helios0\", \"ts0\"]\n".to_string(),
+            "admin_ifaces = [\"ts0\"]\n".to_string(),
         ),
         (
-            "admin_ifaces = [\" \", \"ts0\"]\n",
-            "admin_ifaces = [\"ts0\"]\n",
+            "admin_ifaces = [\" \", \"ts0\"]\n".to_string(),
+            "admin_ifaces = [\"ts0\"]\n".to_string(),
         ),
         (
-            "allow_ssh_from = [\"100.64.1.2\"]\nwg_private_key = \"k\"\n",
-            "allow_ssh_from = [\"100.64.1.2\"]\n",
+            format!("{tunnel}allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n"),
+            format!("{tunnel}allow_ssh_from = [\"192.0.2.1\"]\n"),
         ),
-        ("allow_dhcp_on_wan = true\n", "allow_dhcp_on_wan = true\n"),
+        (
+            format!("{tunnel}allow_ssh_from = [\"100.64.1.2\"]\n"),
+            format!("{tunnel}allow_ssh_from = []\n"),
+        ),
+        (
+            format!("allow_dhcp_on_wan = true\n{port} = \"x\"\n"),
+            format!("allow_dhcp_on_wan = true\n{port} = 51820\n"),
+        ),
+        (
+            format!("{mesh}peer_cidrs = [\"0.0.0.0/0\", \"x\"]\ninbound_tcp_ports = [8080]\n"),
+            format!("{mesh}peer_cidrs = [\"100.64.0.0/10\"]\ninbound_tcp_ports = []\n"),
+        ),
+        (format!("{mesh}fwmark = 0\n"), format!("{mesh}fwmark = 1\n")),
+        (
+            format!("{mesh}iface = \"eth0\"\n"),
+            format!("{mesh}iface = \"nordlynx\"\n"),
+        ),
     ] {
-        let refused_file = if refused.contains("wg_private_key") {
-            format!("{base}{refused}")
-        } else if refused == valid {
-            format!("{base}{refused}{bad_key}")
-        } else {
-            format!("{base}{refused}")
-        };
-        check_included(&refused_file, &format!("{base}{valid}"));
-    }
-    for (refused, valid) in [
-        (
-            "peer_cidrs = [\"0.0.0.0/0\", \"x\"]\ninbound_tcp_ports = [8080]\n",
-            "peer_cidrs = [\"100.64.0.0/10\"]\n",
-        ),
-        ("fwmark = 0\n", ""),
-        ("iface = \"eth0\"\n", ""),
-    ] {
-        let without_mesh = valid.is_empty();
-        let valid = if without_mesh {
-            format!("{base}allow_gateway_egress = true\n")
-        } else {
-            format!("{base}{mesh}{valid}")
-        };
-        check_included(&format!("{base}{mesh}{refused}"), &valid);
+        check_included(&format!("{base}{refused}"), &format!("{base}{valid}"));
     }
 }
 
+/// Every key of a file, those of its tables included.
+fn keys(raw: &str) -> std::collections::BTreeSet<String> {
+    let document: toml::Value = toml::from_str(raw).expect(raw);
+    let mut keys = std::collections::BTreeSet::new();
+    for (name, value) in document.as_table().expect("table") {
+        keys.insert(name.clone());
+        for inner in value.as_table().into_iter().flat_map(|table| table.keys()) {
+            keys.insert(format!("{name}.{inner}"));
+        }
+    }
+    keys
+}
+
 fn check_included(refused: &str, valid: &str) {
+    assert_eq!(keys(refused), keys(valid), "{refused}");
     assert!(NetworkConfig::from_toml(refused).is_err(), "{refused}");
     let allowed = openings(&NetworkConfig::from_toml(valid).expect(valid));
     let recovered = openings(&recovery(refused));
     let extra: Vec<_> = recovered.difference(&allowed).collect();
     assert!(extra.is_empty(), "{refused} opens {extra:?}");
+}
+
+#[test]
+fn recovery_applies_the_tunnel_rule_to_ssh_sources() {
+    let probe = "wan_iface = \"eth0\"\nwg_private_key = \"k\"\nwg_address = \"100.64.0.1/10\"\n\
+                 allow_ssh_from = [\"100.64.1.2\"]\n";
+    assert!(NetworkConfig::from_toml(probe).is_err());
+    assert!(recovery(probe).allow_ssh_from.is_empty());
+
+    // The default tunnel address applies to a file that names none.
+    let defaulted = "wg_private_key = \"k\"\nallow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n";
+    assert_eq!(recovery(defaulted).allow_ssh_from, ["192.0.2.1"]);
+    // A key and an address that cannot be read: nothing can be checked.
+    for raw in [
+        "wg_private_key = \"k\"\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
+        "wg_private_key = 7\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
+    ] {
+        assert!(recovery(raw).allow_ssh_from.is_empty(), "{raw}");
+    }
+    // Without a key in the file, the rule does not apply, as at load.
+    for raw in [
+        "allow_ssh_from = [\"100.64.1.2\"]\n",
+        "wg_private_key = \"\"\nallow_ssh_from = [\"100.64.1.2\"]\n",
+    ] {
+        assert_eq!(recovery(raw).allow_ssh_from, ["100.64.1.2"], "{raw}");
+    }
 }
 
 #[test]
