@@ -1849,3 +1849,33 @@ async fn a_candidate_carries_the_epoch_of_its_reservation() {
     candidate.reply.send(Ok(())).expect("handler awaits");
     assert!(within(preparation).await.expect("preparation task"));
 }
+
+/// The candidate is on the data plane by then: a gateway failure from there on
+/// is `internal` (spec §5.3), not a refusal of the client.
+#[tokio::test]
+async fn an_unreadable_clock_at_the_commit_is_an_internal_failure() {
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([43; 16], &fixture),
+        )
+        .await
+        .expect("prepare");
+    plane.handshake_happens().await;
+    let confirmation = aether::key_negotiation::authenticate_confirmation(
+        TEST_CHALLENGE,
+        [43; 16],
+        &fixture.client_private_key,
+    )
+    .expect("confirmation");
+
+    UNREADABLE_CLOCK.with(|clock| clock.set(true));
+    let refusal = handler.confirm(confirmation).await;
+    UNREADABLE_CLOCK.with(|clock| clock.set(false));
+
+    assert!(matches!(refusal, Err(PublicError::Internal)), "{refusal:?}");
+}

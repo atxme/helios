@@ -668,7 +668,7 @@ impl NegotiationHandler for GatewayHandler {
                 transaction.certificate_sha256.clone(),
             )
         };
-        let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
+        let now = unix_time_now().map_err(|_| PublicError::Internal)?;
         if !self
             .client_trust_holds(&certificate_sha256, &client_certificate, &public_key, now)
             .await
