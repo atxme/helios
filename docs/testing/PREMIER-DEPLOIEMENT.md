@@ -516,6 +516,18 @@ d'interface. Cela ne convient à aucun des deux overlays :
 Une règle par interface couvre toutes les adresses qu'elle portera, aujourd'hui
 et après la prochaine réattribution.
 
+### Ce qui reste ouvert après un démarrage en échec
+
+En mode réel, un démarrage en échec laisse le kill-switch engagé et démonte
+l'interface `wg_iface` laissée par l'instance précédente : une session SSH qui
+passe par le tunnel Helios est donc perdue. Si `network.toml` est refusé mais
+reste du TOML lisible, `admin_ifaces`, `allow_ssh_from` et les ouvertures de la
+gateway pour elle-même sont conservés. Si le fichier n'est pas du TOML valide
+(guillemet ou crochet oublié), aucune de ces clés n'est lisible : les nouvelles
+sessions SSH sont refusées, overlays compris, et la réparation passe par la
+console. Vérifiez le fichier avant de redémarrer le service à distance :
+`sudo heliosd status` le charge sans rien appliquer.
+
 ### Ne jamais déployer *à travers* le tunnel Helios
 
 Le script le refuse désormais. C'est ainsi que la gateway s'est verrouillée le

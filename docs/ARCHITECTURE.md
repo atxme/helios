@@ -40,6 +40,19 @@ The order is a security property:
 6. move to `up` once a handshake is younger than 150 seconds;
 7. fall back to `connecting` when that handshake goes stale.
 
+Step 2 comes as soon as the policy is known: the file is loaded and the uplinks
+are resolved, but the TPM is not yet unsealed, so no listener is open yet. In
+real mode, a start that fails at any point before the daemon runs leaves the
+kill-switch engaged and removes the `wg_iface` interface, with its peers and
+PSKs, that a previous instance may have left. When the failure comes before
+step 2 (refused `network.toml`, unresolved uplink), the kill-switch carries only
+the gateway's own administration openings still readable from the file:
+`admin_ifaces`, `allow_ssh_from`, `wan_iface`, `allow_dhcp_on_wan`,
+`allow_gateway_egress` and `nordvpn_meshnet` without its routing lists. Nothing
+is relayed. A file that is not valid TOML yields none of them: new SSH sessions
+are then refused and the repair needs the console. Maintenance mode leaves the
+firewall as it is and still removes the interface; `--dev` touches neither.
+
 With `wg_address_v6`, step 3 also installs `<prefix>::1/64` on `helios0`, puts
 each peer's `/128` next to its `/32` in `AllowedIPs`, and pins those `/128` in
 the VIP routing table `51820` with an `ip -6` rule. Before bring-up the gateway
