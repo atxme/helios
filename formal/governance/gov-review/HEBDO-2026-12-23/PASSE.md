@@ -143,6 +143,16 @@ questions 2 à 7 restent ouvertes. Questions nouvelles, nées des corrections :
 13. **D-78.** Avec un registre de certificats, changer les épingles coupe le
     pair mais ne retire pas son ancien certificat. Faut-il révoquer la fiche,
     ou refuser le changement d’épingles quand une fiche existe ?
+14. **D-81, gravité élevée.** Deux publications concurrentes de l’API
+    peuvent annuler une révocation : la seconde, préparée sur une copie
+    périmée, réécrit `network.toml` avec le pair retiré, et le veilleur le
+    réadmet. Depuis la suite de D-57 le pair revient sans ses PSK, mais
+    admis. La correction touche l’architecture : (i) l’orchestrateur réécrit
+    le fichier après réconciliation, (ii) l’orchestrateur devient le seul
+    écrivain du fichier, ou (iii) les publications de l’API sont sérialisées
+    de la lecture à l’application. Fable recommande (iii) d’abord, plus petit
+    et sans changement de propriété du fichier, puis (ii) si le fichier édité
+    à la main doit être couvert. Laquelle ?
 
 Le classement du §2 a été relu par un agent distinct :
 [B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches

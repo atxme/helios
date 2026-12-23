@@ -2049,3 +2049,30 @@ fixes:
   clauses: []
   adr: []
   batch: null
+- id: D-81
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur de la suite de D-57, confirmé par son relecteur
+    (gravité élevée), antérieur à la campagne. Une publication de configuration préparée à
+    partir d’une copie périmée peut réadmettre un pair qui vient d’être retiré : les routes de
+    l’API lisent `running`, modifient leur copie, PERSISTENT `network.toml`
+    (`helios-api/src/routes/network.rs` vers 240-246, aussi pour `routes/peers.rs`) puis
+    envoient ; si un retrait s’est intercalé, le fichier écrit contient encore le pair. La
+    révocation est annulée sans erreur, épingles et plancher compris ; depuis la suite de D-57
+    le pair revient sans ses PSK. Écarter le pair dans l’orchestrateur ne suffit pas (essai
+    jetable de l’implémenteur) : le veilleur voit le fichier différer de `running` et le
+    republie en deux secondes avec les époques courantes, ce qui passe pour une réadmission
+    légitime ; toute modification ultérieure du fichier, ou un redémarrage, réadmet le pair.
+    Invariant touché : « stale generations must not mutate newer state ». Trois corrections
+    possibles, toutes d’architecture : (i) l’orchestrateur réécrit le fichier après avoir
+    réconcilié (deux écrivains sans verrou) ; (ii) l’orchestrateur devient le seul écrivain
+    (l’API perd son erreur synchrone d’écriture ; la CLI écrit aussi le fichier) ; (iii) les
+    publications de l’API sont sérialisées de la lecture à l’application (ne couvre pas le
+    fichier édité à la main). Escalade : `AGENTS.md` « Change discipline » réserve les
+    changements d’architecture au responsable.
+  clauses:
+  - §11.1
+  adr: []
+  batch: null
