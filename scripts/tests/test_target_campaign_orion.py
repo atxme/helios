@@ -4,8 +4,10 @@ No target, no SSH, no binary: only the decisions that do not touch the machine
 are exercised here. The scenario itself runs only on the target.
 """
 
+import contextlib
 import hashlib
 import importlib.util
+import io
 from pathlib import Path
 import secrets
 import sys
@@ -291,6 +293,64 @@ class LancementDaemonTests(unittest.TestCase):
         arguments = {"mode": "run --dev", "config": "n.toml"}
         self.assertEqual(campaign._lancer_daemon(ctx, arguments, "/tmp/j"), "4242")
         self.assertFalse(any("is-active" in commande for commande in commandes))
+
+
+class RefusCampagneTests(unittest.TestCase):
+    """The campaign removes the `inet helios` table and kills heliosd: beside an
+    active unit, it is refused as a whole, before its first effect."""
+
+    def jouer_main(self, service_actif, *options):
+        commandes = []
+
+        def executer(commande, **_):
+            commandes.append(commande)
+            ok = service_actif if "is-active" in commande else True
+            return mock.Mock(ok=ok, stdout="/tmp/campaign\n")
+
+        with mock.patch.object(campaign, "Cible") as cible, mock.patch.object(
+            campaign, "jouer", return_value=[]
+        ) as jouer, mock.patch.object(sys, "argv", ["target_campaign.py", *options]):
+            cible.return_value.__enter__.return_value.executer.side_effect = executer
+            with contextlib.redirect_stdout(io.StringIO()) as sortie:
+                code = campaign.main()
+        return code, commandes, jouer, sortie.getvalue()
+
+    def assert_refused(self, *options):
+        code, commandes, jouer, sortie = self.jouer_main(True, *options)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(commandes, ["systemctl is-active --quiet heliosd"])
+        jouer.assert_not_called()
+        self.assertIn("heliosd est actif", sortie)
+
+    def test_the_default_campaign_is_refused_while_the_service_is_active(self):
+        self.assert_refused()
+        self.assert_refused("--pare-feu")
+
+    def test_every_category_that_ends_with_the_restore_is_refused(self):
+        for categorie in campaign.CATEGORIES:
+            if categorie not in campaign.CATEGORIES_SUR_DEMANDE:
+                with self.subTest(categorie=categorie):
+                    self.assert_refused("--only", categorie)
+
+    def test_an_on_demand_category_mixed_with_another_is_refused(self):
+        self.assert_refused("--only", "orion", "--only", "preflight")
+
+    def test_on_demand_categories_run_against_the_deployed_service(self):
+        for categorie in campaign.CATEGORIES_SUR_DEMANDE:
+            with self.subTest(categorie=categorie):
+                code, commandes, jouer, _ = self.jouer_main(True, "--only", categorie)
+                self.assertEqual(code, 0)
+                jouer.assert_called_once()
+                self.assertFalse(
+                    any("nft" in c or "pkill" in c for c in commandes), commandes
+                )
+
+    def test_the_campaign_proceeds_without_an_active_service(self):
+        # Also the machine without systemd: `systemctl` fails there.
+        code, commandes, jouer, _ = self.jouer_main(False)
+        self.assertEqual(code, 0)
+        jouer.assert_called_once()
+        self.assertIn("sudo -n nft delete table inet helios", commandes)
 
 
 if __name__ == "__main__":

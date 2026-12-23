@@ -1092,6 +1092,11 @@ python3 scripts/target_campaign.py                     # tout sauf le pare-feu r
 python3 scripts/target_campaign.py --pare-feu --json rapport.json
 ```
 
+Si le service `heliosd` installé est actif sur la cible, la campagne est
+refusée en entier avant tout effet, `--only preflight` compris : elle retirerait
+son kill-switch. Seules `orion` et `orion-windows`, qui visent ce service,
+s'exécutent alors. Arrêter le service avant toute autre catégorie.
+
 Les catégories sont `preflight`, `synchro`, `unite`, `build`, `campagne`,
 `mise-a-jour`, `tpm`, `tunnel`, `pare-feu` et `orion` (sur demande, voir plus bas). Pour rejouer la
 mise à jour depuis la branche distante courante :
