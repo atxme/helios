@@ -56,7 +56,7 @@ use crate::commands::trust::{
 };
 use crate::commands::wan::{resolve_uplink, show_uplink};
 use crate::daemon::run;
-use crate::process_guards::{instance_lock_path, resolve_dry_run, try_lock_instance};
+use crate::process_guards::{holding_instance_lock, instance_lock_path, resolve_dry_run};
 
 #[cfg(test)]
 pub(crate) static NETWORK_CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -629,49 +629,36 @@ async fn main() -> anyhow::Result<()> {
                 orchestrator::FirewallMode::Enforced
             };
             // Taken before the guard and held for the life of the process: a
-            // second instance must not touch the data plane of the first. Any
-            // other failure to lock is a startup error like the others.
-            let lock_path = instance_lock_path();
-            let (_instance, lock_failure) = match (!dry_run).then(|| try_lock_instance(&lock_path))
-            {
-                None => (None, None),
-                Some(Ok(Some(lock))) => (Some(lock), None),
-                Some(Ok(None)) => anyhow::bail!(
-                    "another heliosd is running ({} is locked): nothing was changed",
-                    lock_path.display()
-                ),
-                Some(Err(error)) => (
-                    None,
-                    Some(
-                        anyhow::Error::from(error)
-                            .context(format!("taking the instance lock {}", lock_path.display())),
-                    ),
-                ),
-            };
-            let plane = orchestrator::DataPlane::for_mode(dry_run, firewall_mode);
-            orchestrator::guard_startup(
-                &plane,
-                orchestrator::recovery_config,
-                async |kill_switch| {
-                    if let Some(error) = lock_failure {
-                        return Err(error);
-                    }
-                    drbg?;
-                    // Before the first load: the typed load refuses a legacy
-                    // `classic` floor, so it is rewritten here, and a failure
-                    // stops the daemon.
-                    migrate_legacy_key_negotiation_floors()?;
-                    let network = NetworkConfig::load().context("loading the network config")?;
-                    run(
-                        network,
-                        dry_run,
-                        firewall_mode,
-                        kill_switch,
-                        helios_tpm::BootController::unlock,
-                    )
-                    .await
-                },
-            )
+            // second instance must not touch the data plane of the first.
+            let lock_path = (!dry_run).then(instance_lock_path);
+            holding_instance_lock(lock_path.as_deref(), async |lock_failure| {
+                let plane = orchestrator::DataPlane::for_mode(dry_run, firewall_mode);
+                orchestrator::guard_startup(
+                    &plane,
+                    orchestrator::recovery_config,
+                    async |kill_switch| {
+                        if let Some(error) = lock_failure {
+                            return Err(error);
+                        }
+                        drbg?;
+                        // Before the first load: the typed load refuses a legacy
+                        // `classic` floor, so it is rewritten here, and a failure
+                        // stops the daemon.
+                        migrate_legacy_key_negotiation_floors()?;
+                        let network =
+                            NetworkConfig::load().context("loading the network config")?;
+                        run(
+                            network,
+                            dry_run,
+                            firewall_mode,
+                            kill_switch,
+                            helios_tpm::BootController::unlock,
+                        )
+                        .await
+                    },
+                )
+                .await
+            })
             .await
         }
         Command::Status => {

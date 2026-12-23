@@ -163,3 +163,25 @@ fn a_second_real_instance_is_refused_without_touching_the_data_plane() {
         assert!(!diagnostics.contains(message), "{diagnostics}");
     }
 }
+
+#[cfg(all(unix, not(any(feature = "netlink", feature = "wireguard"))))]
+#[test]
+fn a_real_start_that_cannot_open_the_lock_file_touches_no_data_plane() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let directory = tempfile::tempdir().unwrap();
+    // Root opens the file whatever its mode, and ignores HELIOS_LOCK_PATH.
+    if fs::metadata(directory.path()).unwrap().uid() == 0 {
+        eprintln!("skipped under root: HELIOS_LOCK_PATH is not honoured");
+        return;
+    }
+    let lock = directory.path().join("heliosd.lock");
+    fs::write(&lock, "").unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
+
+    assert!(diagnostics.contains("nothing was changed"), "{diagnostics}");
+    for message in ["kill-switch", "WireGuard interface", "TOML parse error"] {
+        assert!(!diagnostics.contains(message), "{diagnostics}");
+    }
+}

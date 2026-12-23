@@ -43,25 +43,78 @@ pub(crate) fn instance_lock_path() -> PathBuf {
         .map_or_else(|| "/run/helios/heliosd.lock".into(), PathBuf::from)
 }
 
-/// Takes the instance lock. `Ok(None)`: another process holds it. Never waits.
-///
-/// An advisory `flock(2)` through [`File::try_lock`], like Astra's volume lock:
-/// the kernel releases it when the holding process ends, however it ends. The
-/// returned file holds the lock until it is dropped.
-pub(crate) fn try_lock_instance(path: &Path) -> std::io::Result<Option<File>> {
-    if let Some(directory) = path.parent() {
-        std::fs::create_dir_all(directory)?;
-    }
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let file = options.open(path)?;
+/// Why the instance lock was not taken.
+#[derive(Debug)]
+pub(crate) enum LockFailure {
+    /// Another instance may own the data plane: stop without touching it.
+    Refused(anyhow::Error),
+    /// Nothing suggests one: a startup error, handled fail-closed.
+    Unavailable(anyhow::Error),
+}
+
+/// Takes the instance lock, held until the returned file is dropped.
+pub(crate) fn take_instance_lock(path: &Path) -> Result<File, LockFailure> {
+    let open = || -> std::io::Result<File> {
+        if let Some(directory) = path.parent() {
+            std::fs::create_dir_all(directory)?;
+        }
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(path)
+    };
+    let file = open().map_err(|error| {
+        if may_be_held_elsewhere(error.kind(), path) {
+            LockFailure::Refused(anyhow::Error::from(error).context(format!(
+                "cannot open the instance lock {}, another heliosd may hold it: nothing was \
+                 changed",
+                path.display()
+            )))
+        } else {
+            LockFailure::Unavailable(
+                anyhow::Error::from(error)
+                    .context(format!("opening the instance lock {}", path.display())),
+            )
+        }
+    })?;
     match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(error),
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(LockFailure::Refused(anyhow::anyhow!(
+            "another heliosd is running ({} is locked): nothing was changed",
+            path.display()
+        ))),
+        Err(TryLockError::Error(error)) => Err(LockFailure::Unavailable(
+            anyhow::Error::from(error).context(format!("locking {}", path.display())),
+        )),
     }
+}
+
+/// Whether a lock file that failed to open with `kind` may be held by another
+/// instance.
+fn may_be_held_elsewhere(kind: std::io::ErrorKind, path: &Path) -> bool {
+    use std::io::ErrorKind::{NotFound, PermissionDenied, ReadOnlyFilesystem};
+    // A file that cannot even be looked up is not proven absent.
+    matches!(kind, PermissionDenied | ReadOnlyFilesystem)
+        && !matches!(path.symlink_metadata(), Err(error) if error.kind() == NotFound)
+}
+
+/// Runs `run` while holding the instance lock of `path` (`None`: a simulation,
+/// which takes none). `run` receives the failure it has to report when the
+/// lock could not be taken for a reason that names no other instance.
+pub(crate) async fn holding_instance_lock(
+    path: Option<&Path>,
+    run: impl AsyncFnOnce(Option<anyhow::Error>) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let (held, failure) = match path.map(take_instance_lock) {
+        None => (None, None),
+        Some(Ok(lock)) => (Some(lock), None),
+        Some(Err(LockFailure::Refused(error))) => return Err(error),
+        Some(Err(LockFailure::Unavailable(error))) => (None, Some(error)),
+    };
+    let result = run(failure).await;
+    drop(held);
+    result
 }
 
 /// Makes the process non-dumpable, **before** the first key is loaded.
@@ -137,7 +190,7 @@ mod tests {
         let Some(path) = std::env::var_os(LOCK_CHILD).map(PathBuf::from) else {
             return;
         };
-        let _lock = try_lock_instance(&path).expect("lock").expect("free");
+        let _lock = take_instance_lock(&path).expect("free");
         std::fs::write(path.with_extension("held"), b"").expect("signal");
         std::thread::sleep(std::time::Duration::from_secs(30));
     }
@@ -159,14 +212,17 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let held = path.with_extension("held").exists();
-        let second = try_lock_instance(&path);
+        let second = take_instance_lock(&path);
         // SIGKILL: nothing in the holder gets to release anything.
         child.kill().expect("kill the holder");
         child.wait().expect("reap the holder");
 
         assert!(held, "the holder never took the lock");
-        assert!(second.expect("lock file").is_none(), "two instances");
-        assert!(try_lock_instance(&path).expect("lock file").is_some());
+        assert!(
+            matches!(second, Err(LockFailure::Refused(_))),
+            "two instances"
+        );
+        assert!(take_instance_lock(&path).is_ok());
     }
 
     #[cfg(unix)]
@@ -175,11 +231,103 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let directory = tempfile::tempdir().expect("temp dir");
         let path = directory.path().join("run/heliosd.lock");
-        let _lock = try_lock_instance(&path).expect("lock").expect("free");
+        let _lock = take_instance_lock(&path).expect("free");
         let mode = std::fs::metadata(&path)
             .expect("metadata")
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn the_instance_lock_is_held_for_as_long_as_the_returned_file_lives() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("heliosd.lock");
+
+        let first = take_instance_lock(&path).expect("free");
+        assert!(matches!(
+            take_instance_lock(&path),
+            Err(LockFailure::Refused(_))
+        ));
+        drop(first);
+        assert!(take_instance_lock(&path).is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_instance_lock_is_held_for_the_whole_run() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("heliosd.lock");
+
+        holding_instance_lock(Some(&path), async |failure| {
+            assert!(failure.is_none());
+            tokio::task::yield_now().await;
+            assert!(matches!(
+                take_instance_lock(&path),
+                Err(LockFailure::Refused(_))
+            ));
+            Ok(())
+        })
+        .await
+        .expect("run");
+
+        assert!(take_instance_lock(&path).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_held_lock_stops_before_the_run() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("heliosd.lock");
+        let _first = take_instance_lock(&path).expect("free");
+
+        let error = holding_instance_lock(Some(&path), async |_| panic!("must not run"))
+            .await
+            .expect_err("held");
+
+        assert!(error.to_string().contains("another heliosd is running"));
+    }
+
+    #[test]
+    fn a_lock_file_that_exists_and_cannot_be_opened_may_be_held_elsewhere() {
+        use std::io::ErrorKind::{NotADirectory, PermissionDenied, ReadOnlyFilesystem};
+        let directory = tempfile::tempdir().expect("temp dir");
+        let present = directory.path().join("heliosd.lock");
+        std::fs::write(&present, b"").expect("lock file");
+        let absent = directory.path().join("absent.lock");
+
+        for kind in [PermissionDenied, ReadOnlyFilesystem] {
+            assert!(may_be_held_elsewhere(kind, &present), "{kind:?}");
+            assert!(!may_be_held_elsewhere(kind, &absent), "{kind:?}");
+        }
+        assert!(!may_be_held_elsewhere(NotADirectory, &present));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unopenable_existing_lock_file_refuses_and_a_missing_one_does_not() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let directory = tempfile::tempdir().expect("temp dir");
+
+        // A file that cannot even be created: nobody can be holding it.
+        let blocker = directory.path().join("blocker");
+        std::fs::write(&blocker, b"").expect("blocker");
+        assert!(matches!(
+            take_instance_lock(&blocker.join("heliosd.lock")),
+            Err(LockFailure::Unavailable(_))
+        ));
+
+        // Root opens a file whatever its mode: nothing to assert there.
+        if std::fs::metadata(directory.path()).expect("owner").uid() == 0 {
+            return;
+        }
+        let path = directory.path().join("heliosd.lock");
+        std::fs::write(&path, b"").expect("lock file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        let Err(LockFailure::Refused(error)) = take_instance_lock(&path) else {
+            panic!("an unopenable lock file must refuse the start");
+        };
+        assert!(
+            error.to_string().contains("nothing was changed"),
+            "{error:#}"
+        );
     }
 }
