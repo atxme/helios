@@ -438,9 +438,11 @@ pub struct GatewayHandler {
     pub(super) gateway_pq_private_key: Zeroizing<Vec<u8>>,
     pub(super) dry_run: bool,
     pub(super) static_psks: RwLock<HashMap<String, SecretString>>,
-    /// Peers a published configuration dropped, not yet settled by a slot.
+    /// Peers a published configuration dropped or re-identified, not yet
+    /// settled by a slot.
     ///
-    /// Written synchronously by the orchestrator at the publication, which
+    /// Written synchronously by the orchestrator at the publication, under
+    /// the network write guard (a leaf lock: nothing is taken under it). It
     /// cannot wait for the transaction lock: a backend write holds that lock
     /// while the orchestrator answers its PSK request. Read under the lock by
     /// [`GatewayHandler::settle_admission`] and by the revocation sweep. A mark
@@ -566,7 +568,7 @@ impl GatewayHandler {
         issuers
     }
 
-    /// Records the peers a published configuration dropped.
+    /// Records the peers a published configuration dropped or re-identified.
     ///
     /// Synchronous and never awaited with the transaction lock, so the
     /// orchestrator can call it at the publication. The revocation itself

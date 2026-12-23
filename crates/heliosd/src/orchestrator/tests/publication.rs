@@ -2,10 +2,21 @@
 //! carries (V5 spec §11.1).
 
 use super::*;
+use aether::key_negotiation::ProtectionMode;
 use std::collections::HashMap;
 
 /// A publication: the configuration and the epochs its sender saw.
 type Publication = (NetworkConfig, HashMap<String, u64>);
+
+/// A peer with both admission pins and a negotiated PSK.
+fn pinned_network() -> NetworkConfig {
+    let mut network = configured_network();
+    let peer = &mut network.peers[0];
+    peer.key_negotiation_certificate_sha256 = Some("a".repeat(64));
+    peer.key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+    peer.minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+    network
+}
 
 /// A publication built now from the running configuration.
 async fn built_from(
@@ -115,4 +126,208 @@ async fn a_stale_publication_keeps_the_psk_of_the_current_admission() {
     let current = Some("psk-of-the-new-admission");
     assert_eq!(running_psk(&shared).await.as_deref(), current);
     assert_eq!(synced(&wireguard).last(), Some(&carried(current)));
+}
+
+/// Same WireGuard key, other admission identity, one publication: the peer
+/// leaves the data plane, then comes back without a PSK.
+#[tokio::test]
+async fn an_identity_change_removes_the_peer_then_puts_it_back_without_a_psk() {
+    let cases: [(&str, NetworkConfig, fn(&mut aether::WgPeer)); 3] = [
+        ("TLS pin", pinned_network(), |peer| {
+            peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        }),
+        ("PQ pin", pinned_network(), |peer| {
+            peer.key_negotiation_pq_certificate_sha256 = Some("c".repeat(64));
+        }),
+        ("pins added", configured_network(), |peer| {
+            peer.key_negotiation_certificate_sha256 = Some("a".repeat(64));
+            peer.key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+        }),
+    ];
+    for (case, running, change) in cases {
+        let shared = Arc::new(RwLock::new(running));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = brought_up(&shared).await;
+        let (mut published, seen) = built_from(&shared, &epochs).await;
+        change(&mut published.peers[0]);
+
+        apply(&wireguard, (published, seen), &shared, &epochs, None).await;
+
+        assert_eq!(synced(&wireguard), [vec![], carried(None)], "{case}");
+        assert_eq!(running_psk(&shared).await, None, "{case}");
+        assert_eq!(epochs.current(PEER_KEY), 1, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn a_change_of_settings_retires_no_peer() {
+    let cases: [(&str, fn(&mut aether::WgPeer), &str); 7] = [
+        ("name", |peer| peer.name = "renamed".into(), "psk-test"),
+        (
+            "keepalive",
+            |peer| peer.persistent_keepalive_secs = 7,
+            "psk-test",
+        ),
+        (
+            "address",
+            |peer| peer.address = "100.64.1.3/32".into(),
+            "psk-test",
+        ),
+        (
+            "address_v6",
+            |peer| peer.address_v6 = "fd00::3".parse().ok(),
+            "psk-test",
+        ),
+        ("admin", |peer| peer.admin = !peer.admin, "psk-test"),
+        (
+            "floor raised",
+            |peer| peer.minimum_key_negotiation_mode = Some(ProtectionMode::MlKem),
+            "psk-test",
+        ),
+        (
+            "static PSK",
+            |peer| peer.preshared_key = Some("another-static-psk".into()),
+            "another-static-psk",
+        ),
+    ];
+    for (case, change, psk) in cases {
+        let shared = Arc::new(RwLock::new(pinned_network()));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = brought_up(&shared).await;
+        let (mut published, seen) = built_from(&shared, &epochs).await;
+        change(&mut published.peers[0]);
+
+        apply(&wireguard, (published, seen), &shared, &epochs, None).await;
+
+        assert_eq!(synced(&wireguard), [carried(Some(psk))], "{case}");
+        assert_eq!(epochs.current(PEER_KEY), 0, "{case}");
+    }
+}
+
+/// Either synchronization of an identity change can be refused: the tunnel
+/// goes down, fail-closed, and nothing is published.
+#[tokio::test]
+async fn a_refused_synchronization_of_an_identity_change_fails_closed() {
+    for refused in [1, 2] {
+        let shared = Arc::new(RwLock::new(pinned_network()));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = brought_up(&shared).await;
+        wireguard.refused_sync.store(refused, Ordering::Relaxed);
+        let state = Arc::new(RwLock::new(TunnelState::Connecting));
+        let (mut published, seen) = built_from(&shared, &epochs).await;
+        published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+
+        let outcome = within(publish_over(
+            &wireguard,
+            &state,
+            (published, seen),
+            &shared,
+            &epochs,
+            None,
+        ))
+        .await;
+
+        assert!(outcome.is_err(), "synchronization {refused}");
+        assert_eq!(synced(&wireguard).len(), refused);
+        assert_eq!(*state.read().await, TunnelState::Down);
+        assert!(!wireguard.is_up(), "the interface must be removed");
+        assert_eq!(epochs.current(PEER_KEY), 0);
+        assert_eq!(
+            shared.read().await.peers[0].key_negotiation_certificate_sha256,
+            Some("a".repeat(64))
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_identity_change_empties_the_slot_of_the_peer() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::new()).await;
+    let shared = gateway.network();
+    assert!(gateway.caches_a_static_psk().await);
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some("c".repeat(64));
+    let wireguard = brought_up(&shared).await;
+
+    apply(
+        &wireguard,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    assert!(within(gateway.sweep_leaves_an_empty_slot()).await);
+    assert!(!gateway.caches_a_static_psk().await);
+}
+
+/// The restore of a rollback in flight is refused, and the slot is not left
+/// `preparing` for it.
+#[tokio::test]
+async fn a_restore_in_flight_at_an_identity_change_leaves_a_free_slot() {
+    let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+    let shared = gateway.network();
+    let preparation = gateway.spawn_prepare();
+    let candidate = within(gateway.installs.recv())
+        .await
+        .expect("candidate request");
+    apply_request(candidate, &shared, gateway.epochs()).await;
+    assert!(within(preparation).await.expect("preparation task"));
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("restore request");
+
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some("c".repeat(64));
+    apply(
+        &brought_up(&shared).await,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+    apply_request(restore, &shared, gateway.epochs()).await;
+    within(rollback).await.expect("rollback task");
+
+    assert_eq!(running_psk(&shared).await, None);
+    assert!(within(gateway.sweep_leaves_a_free_slot()).await);
+}
+
+/// A renewal through the certificate registry writes no pin: a publication
+/// that follows it retires nothing, and the peer keeps its PSK and its slot.
+#[tokio::test]
+async fn a_registry_rotation_retires_no_peer() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::with_registry()).await;
+    let shared = gateway.network();
+    let psk = running_psk(&shared).await;
+    assert!(psk.is_some());
+    let wireguard = brought_up(&shared).await;
+    within(gateway.rotate_registry_identity()).await;
+
+    let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+    published.peers[0].name = "renewed workstation".into();
+    apply(
+        &wireguard,
+        (published, seen),
+        &shared,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    let syncs = synced(&wireguard);
+    assert_eq!(syncs.len(), 1, "no removal from the data plane");
+    assert_eq!(syncs[0][0].1, psk);
+    assert_eq!(running_psk(&shared).await, psk);
+    assert_eq!(
+        gateway
+            .epochs()
+            .current(&shared.read().await.peers[0].public_key),
+        0
+    );
+    assert!(gateway.holds_a_committed_slot().await);
+    within(gateway.renew()).await;
+    assert!(gateway.holds_a_committed_slot().await);
 }
