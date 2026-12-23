@@ -316,6 +316,13 @@ Côté Orion, aucun changement de format ni d’API. La campagne sur cible exige
 campagne. À recaler : ancres Rust des lots EXP (`transaction.rs`, `protocol.rs`), `EXP-04` et
 `EXP-12` (silence et horloge).
 
+Recalage des lots EXP après D-58, D-68, D-69 (`28176bd6`, `56d8e495`) : ancres seulement ;
+CP-07 d’`EXP-04` vise maintenant `.duration_since(last_handshake)` (mesure murale du silence).
+Prose laissée fausse, pour B48 : `exp-04.yaml` CP-07 (`role`), BO-03, CI-01, CI-05 et S-06, qui
+attendent qu’un saut d’horloge franchisse seul le seuil de récupération, ce que D-58 interdit ;
+renvois « seuils : EXP-12 » et lignes d’`EXP-PLAN.md` sur la suspension et le recul d’horloge ;
+prose de la libération côté Orion (D-68, D-69) non relue.
+
 ### Textes de gouvernance
 
 - `ETAT.md`, « Résultats à connaître avant de modéliser » : la ligne sur `ETAT-03` décrivait le code de `fced071d` ; mise à jour avec ce document.
