@@ -570,20 +570,41 @@ a personne devant. Tout dépend de ce qui reste debout.
 Meshnet) — c'est le cas nominal, et la raison d'être de `admin_ifaces` :
 
 ```sh
-sudo systemctl stop heliosd            # le kill-switch tombe avec le démon
-sudo nft list table inet helios        # doit répondre « No such file or directory »
+sudo systemctl stop heliosd            # le kill-switch RESTE en place
+sudo nft list table inet helios        # la table est toujours là
 sudo $EDITOR /var/lib/helios/network.toml   # corriger admin_ifaces / allow_ssh_from
 ```
 
-Puis reprendre à l'étape 6. Tant que `heliosd` est arrêté, aucune règle Helios
-ne subsiste : la table est construite en mémoire et posée à chaque transition,
-jamais rechargée au démarrage par `nftables.service`.
+Arrêter `heliosd` n'ouvre pas la machine. À l'arrêt, le démon repose la
+politique de l'état `down`, démonte `helios0` et laisse la table `inet helios`.
+SSH reste accepté sur les `admin_ifaces` et depuis `allow_ssh_from` tels que le
+démon les appliquait ; une session passant par le tunnel Helios est coupée.
+Corriger `network.toml` ne change pas la table tant que `heliosd` n'a pas
+redémarré. Reprendre ensuite à l'étape 6.
 
-**Plus aucun overlay ne répond** — il ne reste que l'accès physique, ou le
-redémarrage à distance de l'hyperviseur/de la box. Le service n'étant pas activé
-tant que le parcours n'est pas validé, `heliosd` ne repart pas tout seul et les
-règles disparaissent au reboot. S'il avait été activé :
-`sudo systemctl disable --now heliosd` puis `sudo nft flush ruleset`.
+Si la table elle-même bloque la reprise en main, la retirer, **après** avoir
+arrêté le démon :
+
+```sh
+sudo nft delete table inet helios
+```
+
+La machine n'est alors plus filtrée par Helios, jusqu'au prochain démarrage de
+`heliosd`, qui repose la table. Pour une maintenance prolongée sans pare-feu
+Helios, voir `deploy.sh --sans-firewall`
+([Le raccourci](#le-raccourci-une-fois-létape-1-faite)).
+
+**Plus aucun overlay ne répond** — il ne reste que la console physique, ou le
+redémarrage à distance de l'hyperviseur/de la box. La table n'est pas
+persistée : elle disparaît au redémarrage de la machine. Le service n'étant pas
+activé tant que le parcours n'est pas validé, `heliosd` ne repart pas tout seul
+et ne la repose pas. S'il avait été activé, un redémarrage ne suffit pas ;
+depuis la console :
+
+```sh
+sudo systemctl disable --now heliosd   # la table reste
+sudo nft delete table inet helios
+```
 
 C'est cette situation que `admin_ifaces` existe pour rendre impossible. Deux
 overlays déclarés, c'est deux pannes indépendantes nécessaires avant d'en
