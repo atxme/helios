@@ -932,3 +932,25 @@ cases:
     value: aucun
   - set: imports.0.verdict
     value: ouverte
+- id: INV-114
+  expect: I-09
+  title: 'import seul plus favorable que le registre'
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.hypotheses_status.0.state
+    value: écrite dans le texte
+- id: INV-115
+  expect: I-07
+  title: 'résultat ouvert, import à mesurer au registre seul déclaré établi'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c7
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
+  - set: imports.0.hypotheses_status
+    value: [{id: HYP-18, state: non justifiée}, {id: HYP-09, state: non justifiée}, {id: H-ETAT03-linux-ml_kem, state: non déchargée}, {id: H-ETAT03-linux-static_psk, state: non déchargée}, {id: H-ETAT03-wgnt-ml_kem, state: non déchargée}, {id: H-ETAT03-wgnt-static_psk, state: non déchargée}, {id: HYP-08, state: non justifiée}]
+  - set: imports.0.verdict
+    value: établie sous hypothèses
