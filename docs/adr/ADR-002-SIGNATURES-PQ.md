@@ -144,7 +144,7 @@ Sans cela, on aurait signé un artefact rejouable — une fausse sécurité.
 
 | Besoin | Crate | Détail |
 |---|---|---|
-| ML-DSA-65 | **`fips204` 0.5.1** | signature (outil éditeur) + vérification (gateway) |
+| ML-DSA-65 | **`fips204` 0.5.2** | signature (outil éditeur) + vérification (gateway) |
 | Ed25519 | **`aws-lc-rs`** | `ed25519-dalek` retiré de `helios-tpm` — un seul backend |
 | ML-KEM / AEAD / hash | **`aws-lc-rs`** | inchangé vs ADR-001 ; feature `fips` reste **optionnelle** |
 | SLH-DSA | **aucun** | prévu par le format *n*-signatures uniquement |
