@@ -1527,12 +1527,14 @@ prérequis que la section I. Chaque étape : action, puis état attendu.
 
 100. **Durées réglables, valeurs par défaut.** Ouvrir « Renouveler l'identité de la gateway ».
     Attendu : trois champs, « Préparation (jours) » à 7, « Recouvrement (jours) » à 7 et
-    « Validité (jours) » à 365, avec « De 1 à 3650 jours. » sous chaque champ. Aucune clé n'est
+    « Validité (jours) » à 365, avec « De 1 à 3650 jours. » sous les deux
+    premiers champs et « De 1 à 825 jours. » sous la validité. Aucune clé n'est
     demandée.
 101. **Durées hors bornes.** Mettre 0 dans « Préparation (jours) », puis « Continuer ».
     Attendu : « Préparation : de 1 à 3650 jours » ; aucune campagne ouverte (le journal
-    d'Astra n'a rien de nouveau). Essayer aussi 3651 dans « Validité (jours) » et 7,5 dans
-    « Recouvrement (jours) » : même message, avec son nom de champ. Remettre 7, 7 et 365.
+    d'Astra n'a rien de nouveau). Essayer aussi 826 dans « Validité (jours) »
+    (« Validité : de 1 à 825 jours ») et 7,5 dans « Recouvrement (jours) » (même
+    message que la préparation, avec son nom de champ). Remettre 7, 7 et 365.
 102. **Durées réglées.** **[cible]** (clés réelles, gateway cible). Préparation 2,
     recouvrement 10, validité 30 ; « Continuer », un toucher par clé. Attendu : la ligne
     affiche « Bascule le JJ/MM/AAAA », à deux jours de la signature ; la fin du recouvrement
