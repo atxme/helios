@@ -1704,6 +1704,9 @@ Les priorités sont normatives :
    le pair sans les remplacer.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
+   Limite connue : un retrait suivi d'une réadmission à identité identique,
+   réunis en une seule publication (par exemple entre deux sondages de
+   `network.toml`), est indétectable et ne révoque rien.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
