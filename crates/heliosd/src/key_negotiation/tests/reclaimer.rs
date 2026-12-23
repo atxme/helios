@@ -556,3 +556,15 @@ async fn real_silence_is_reclaimed_at_the_threshold() {
         Some(ReclaimReason::Stale { .. })
     ));
 }
+
+/// D-58: the handshake read at the commit is the first sighting, so silence
+/// runs from it even if no earlier reclamation check saw the peer.
+#[tokio::test]
+async fn silence_is_counted_from_the_handshake_read_at_the_commit() {
+    let (handler, handshake, now, wall) = committed_peer([90; 16]).await;
+    let late = STALE + TICK;
+    assert!(matches!(
+        due_at(&handler, handshake, now + late, wall + late).await,
+        Some(ReclaimReason::Stale { .. })
+    ));
+}
