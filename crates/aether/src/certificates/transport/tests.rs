@@ -230,13 +230,13 @@ fn an_object_that_fits_in_no_fragment_is_refused() {
     ));
 }
 
-/// The opaque CAS token is part of the client's signature. A gateway may
-/// relay it, but cannot retarget the future manifest to another local
-/// state without invalidating the request first.
 /// The latest end a leaf opening at `1` may be issued with (spec §3.4).
 #[cfg(feature = "key-negotiation-signing")]
 const LONGEST_LEAF_END: u64 = 1 + 825 * 86_400;
 
+/// The opaque CAS token is part of the client's signature. A gateway may
+/// relay it, but cannot retarget the future manifest to another local
+/// state without invalidating the request first.
 /// A client leaf issued by an authority the verifier does not hold, bound
 /// to `client_key()` and valid from `1` until `not_after`.
 #[cfg(feature = "key-negotiation-signing")]
