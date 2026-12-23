@@ -692,3 +692,41 @@ async fn a_restore_of_a_retired_admission_writes_nothing() {
     assert_eq!(wireguard.configured.lock().expect("writes").len(), 1);
     assert_eq!(running_psk(&shared).await, None);
 }
+
+/// The file goes A, B, A while B is queued, so the publication of A was built
+/// before B was applied: it takes B's peer away, not its floor or its pins
+/// (§14: no hot reload lowers the floor).
+#[tokio::test]
+async fn a_publication_built_before_a_floor_was_raised_does_not_lower_it() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let a = built_from(&shared, &epochs).await;
+    let (mut b, seen) = built_from(&shared, &epochs).await;
+    let pins = pinned_network().peers.remove(0);
+    b.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::MlKem);
+    b.peers[0].key_negotiation_certificate_sha256 = pins.key_negotiation_certificate_sha256.clone();
+    b.peers[0].key_negotiation_pq_certificate_sha256 =
+        pins.key_negotiation_pq_certificate_sha256.clone();
+    b.peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+
+    apply(&wireguard, (b, seen), &shared, &epochs, None).await;
+    apply(&wireguard, a, &shared, &epochs, None).await;
+
+    let running = shared.read().await;
+    assert_eq!(running.peers.len(), 1, "B's peer is removed");
+    let peer = &running.peers[0];
+    assert_eq!(
+        peer.minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+    assert_eq!(
+        peer.key_negotiation_certificate_sha256,
+        pins.key_negotiation_certificate_sha256
+    );
+    assert_eq!(
+        peer.key_negotiation_pq_certificate_sha256,
+        pins.key_negotiation_pq_certificate_sha256
+    );
+}

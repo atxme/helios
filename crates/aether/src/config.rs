@@ -660,6 +660,31 @@ fn legacy_classic_peer_names(document: &toml::Value) -> Vec<String> {
 pub const DEFAULT_PERSISTENT_KEEPALIVE_SECS: u16 = 25;
 
 impl WgPeer {
+    /// Takes from `known`, the same peer in a running configuration, the
+    /// admission pins this one omits and the mode floor it lacks or lowers.
+    fn adopt_negotiation_trust_from(&mut self, known: &Self) {
+        let peer = self;
+        if peer.key_negotiation_certificate_sha256.is_none() {
+            peer.key_negotiation_certificate_sha256
+                .clone_from(&known.key_negotiation_certificate_sha256);
+        }
+        if peer.key_negotiation_pq_certificate_sha256.is_none() {
+            peer.key_negotiation_pq_certificate_sha256
+                .clone_from(&known.key_negotiation_pq_certificate_sha256);
+        }
+        // `None` ranks below every floor: a file that drops the floor
+        // cannot lower a negotiated one.
+        if peer
+            .minimum_key_negotiation_mode
+            .map_or(0, crate::key_negotiation::ProtectionMode::security_level)
+            < known
+                .minimum_key_negotiation_mode
+                .map_or(0, crate::key_negotiation::ProtectionMode::security_level)
+        {
+            peer.minimum_key_negotiation_mode = known.minimum_key_negotiation_mode;
+        }
+    }
+
     /// The VIPs this peer was admitted with, as `network.toml` declares them.
     ///
     /// The persisted pair is the one truth about a peer's addresses
@@ -1131,24 +1156,21 @@ impl NetworkConfig {
             if peer.preshared_key.is_none() {
                 peer.preshared_key = known.preshared_key.as_ref().map(SecretString::duplicate);
             }
-            if peer.key_negotiation_certificate_sha256.is_none() {
-                peer.key_negotiation_certificate_sha256
-                    .clone_from(&known.key_negotiation_certificate_sha256);
-            }
-            if peer.key_negotiation_pq_certificate_sha256.is_none() {
-                peer.key_negotiation_pq_certificate_sha256
-                    .clone_from(&known.key_negotiation_pq_certificate_sha256);
-            }
-            // `None` ranks below every floor: a file that drops the floor
-            // cannot lower a negotiated one.
-            if peer
-                .minimum_key_negotiation_mode
-                .map_or(0, crate::key_negotiation::ProtectionMode::security_level)
-                < known
-                    .minimum_key_negotiation_mode
-                    .map_or(0, crate::key_negotiation::ProtectionMode::security_level)
+            peer.adopt_negotiation_trust_from(known);
+        }
+    }
+
+    /// The admission pins and mode floor part of
+    /// [`Self::adopt_runtime_secrets_from`], PSKs and keys left alone: a
+    /// publication built before `current` raised them must not lower them.
+    pub fn adopt_negotiation_trust_from(&mut self, current: &Self) {
+        for peer in &mut self.peers {
+            if let Some(known) = current
+                .peers
+                .iter()
+                .find(|known| known.public_key == peer.public_key)
             {
-                peer.minimum_key_negotiation_mode = known.minimum_key_negotiation_mode;
+                peer.adopt_negotiation_trust_from(known);
             }
         }
     }
