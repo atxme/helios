@@ -155,6 +155,49 @@ fn a_change_to_an_older_handshake_is_dated_by_the_wall_clock() {
     assert!(!watch.is_fresh(&older, at(2 * POLL, start() + 2 * POLL)));
 }
 
+/// A change read after a suspend is bounded by the previous reading, which the
+/// suspend made old.
+#[test]
+fn a_change_read_after_a_suspend_is_dated_by_its_age() {
+    let (mut watch, _) = speaking();
+    let up = 2 * POLL + JUMP;
+    let wall = start() + up;
+    let before = shook_at(start() + 2 * POLL - SECOND);
+    assert!(!watch.is_fresh(&before, at(up, wall)));
+    let after = shook_at(wall + POLL - SECOND);
+    assert!(watch.is_fresh(&after, at(up + POLL, wall + POLL)));
+}
+
+/// The previous reading bounds a new handshake from the moment the data plane
+/// was asked, not from the moment it had answered.
+#[test]
+fn a_new_handshake_is_bounded_from_when_the_data_plane_was_asked() {
+    let t0 = start();
+    let mut watch = HandshakeWatch::default();
+    let slow = 100 * SECOND;
+    watch.reading_starts(at(Duration::ZERO, t0).boot);
+    watch.is_fresh(&shook_at(t0 - STALE), at(slow, t0 + slow));
+
+    watch.reading_starts(at(STALE, t0).boot);
+    let later = shook_at(t0 + slow);
+    assert!(!watch.is_fresh(&later, at(STALE, t0 + STALE + JUMP)));
+}
+
+#[test]
+fn an_unreadable_boot_clock_at_the_first_sighting_stays_stale_until_a_change() {
+    let t0 = start();
+    let mut watch = HandshakeWatch::default();
+    let peer = shook_at(t0 - SECOND);
+    let unread = Clocks {
+        boot: None,
+        ..at(Duration::ZERO, t0)
+    };
+    assert!(!watch.is_fresh(&peer, unread));
+    assert!(!watch.is_fresh(&peer, at(POLL, t0 + POLL)));
+    let next = shook_at(t0 + 2 * POLL - SECOND);
+    assert!(watch.is_fresh(&next, at(2 * POLL, t0 + 2 * POLL)));
+}
+
 #[test]
 fn an_unreadable_boot_clock_is_stale() {
     let (mut watch, peer) = speaking();

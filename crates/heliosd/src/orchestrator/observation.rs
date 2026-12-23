@@ -84,9 +84,15 @@ pub(super) async fn observe_peer_handshake(
 /// A pause that the suspend-inclusive clock does not count, as some hypervisor
 /// pauses, cannot be told from a forward step: after it, a peer that was seen
 /// to speak stays fresh until [`HANDSHAKE_STALE_AFTER`] of counted time has
-/// passed. A clock that counts such pauses would lift this.
+/// passed. A clock that counts such pauses would lift this. Outside Linux,
+/// where no suspend-inclusive clock is read (see [`Clocks`]), a suspend is
+/// such a pause: a peer seen to speak would stay fresh after it.
 #[derive(Default)]
-pub(super) struct HandshakeWatch(std::collections::HashMap<Vec<u8>, Sighting>);
+pub(super) struct HandshakeWatch {
+    sightings: std::collections::HashMap<Vec<u8>, Sighting>,
+    /// When the data plane was last asked, on the suspend-inclusive clock.
+    asked: Option<Option<Duration>>,
+}
 
 /// One peer's handshake value and what is known of its age.
 struct Sighting {
@@ -97,25 +103,34 @@ struct Sighting {
     since: Option<Duration>,
     /// Whether the value was seen to change, rather than merely found.
     changed: bool,
-    /// The previous reading of this peer, on the same clock.
+    /// When the previous reading of this peer was asked for, on the same clock.
     polled: Option<Duration>,
 }
 
 impl HandshakeWatch {
+    /// Records that the data plane is about to be asked for its peers. A
+    /// handshake that reading does not show can have happened at any time since,
+    /// however long the answer took.
+    pub(super) fn reading_starts(&mut self, boot: Option<Duration>) {
+        self.asked = Some(boot);
+    }
+
     /// Takes one reading of a peer and says whether its handshake is fresh.
     pub(super) fn is_fresh(&mut self, peer: &helios_wireguard::PeerStatus, now: Clocks) -> bool {
         let walled = peer
             .last_handshake
             .and_then(|t| now.wall.duration_since(t).ok());
+        // Without a recorded start, the reading is taken to be instant.
+        let asked = self.asked.unwrap_or(now.boot);
         let sighting = self
-            .0
+            .sightings
             .entry(peer.public_key.clone())
             .or_insert_with(|| Sighting {
                 value: peer.last_handshake,
                 age: walled.unwrap_or_default(),
                 since: now.boot,
                 changed: false,
-                polled: now.boot,
+                polled: asked,
             });
         if sighting.value != peer.last_handshake {
             let since_poll = now
@@ -135,7 +150,7 @@ impl HandshakeWatch {
             sighting.since = now.boot;
             sighting.changed = true;
         }
-        sighting.polled = now.boot;
+        sighting.polled = asked;
 
         // No handshake, or one dated after the wall clock.
         let Some(walled) = walled else {
@@ -259,6 +274,18 @@ pub(super) async fn log_peer_transitions(
             }
         }
     }
+    // A peer that left the data plane comes back as a first sighting.
+    let present: std::collections::HashSet<&[u8]> = peers
+        .iter()
+        .map(|peer| peer.public_key.as_slice())
+        .collect();
+    memory
+        .handshakes
+        .sightings
+        .retain(|key, _| present.contains(key.as_slice()));
+    memory
+        .reported
+        .retain(|key, _| present.contains(key.as_slice()));
     any_fresh
 }
 
@@ -287,6 +314,9 @@ pub(super) fn spawn_handshake_poller(
                 shared_peers.write().await.clear();
                 continue;
             }
+            // Read before the peers are, while the wall clock is read after:
+            // neither order can make a handshake look younger than it is.
+            memory.handshakes.reading_starts(Clocks::read().boot);
             let peers = match wg.peers().await {
                 Ok(peers) => peers,
                 Err(e) => {
