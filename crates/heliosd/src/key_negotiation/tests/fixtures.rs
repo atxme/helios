@@ -36,6 +36,18 @@ pub(super) struct PqFixture {
     pub(super) gateway_private_key: Vec<u8>,
 }
 
+/// A start just in the past, for leaves verified against the real clock.
+fn pq_leaf_start() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        - 3_600
+}
+
+/// The longest life a PQ leaf may be issued with (spec §3.4).
+const PQ_LEAF_LIFETIME_SECS: u64 = 825 * 86_400;
+
 pub(super) fn certificate(
     subject: &str,
     role: PqCertificateRole,
@@ -52,8 +64,8 @@ pub(super) fn certificate(
             role,
             wireguard_public_key: wireguard_key.into(),
             ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(public_key),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: pq_leaf_start(),
+            not_after_unix: pq_leaf_start() + PQ_LEAF_LIFETIME_SECS,
             ml_dsa_87_signature: String::new(),
         },
         issuer_private_key,
@@ -82,8 +94,8 @@ pub(super) fn self_signed_gateway_certificate(
             role: PqCertificateRole::Gateway,
             wireguard_public_key: wireguard_key.into(),
             ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(public_key),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: pq_leaf_start(),
+            not_after_unix: pq_leaf_start() + PQ_LEAF_LIFETIME_SECS,
             ml_dsa_87_signature: String::new(),
         },
         private_key,
@@ -587,7 +599,7 @@ pub(super) fn pq_fixture_expiring_after(not_after_unix: u64) -> PqFixture {
             role: PqCertificateRole::Client,
             wireguard_public_key: CLIENT_KEY.into(),
             ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(&client_public),
-            not_before_unix: 1,
+            not_before_unix: pq_leaf_start(),
             not_after_unix,
             ml_dsa_87_signature: String::new(),
         },

@@ -1,6 +1,7 @@
 //! The orchestrator's commands: what the API and the daemon ask of it.
 
 use super::*;
+use std::collections::HashMap;
 
 /// The public keys admitted by `running` and not by `published`: the peers a
 /// publication takes off the data plane.
@@ -11,6 +12,53 @@ pub(super) fn dropped_peers(running: &NetworkConfig, published: &NetworkConfig) 
         .map(|peer| peer.public_key.clone())
         .filter(|key| !published.peers.iter().any(|peer| peer.public_key == *key))
         .collect()
+}
+
+/// The peers `published` keeps under another admission identity: an admission
+/// pin differs, added pins included. Such a publication is a removal and a
+/// readmission of the peer in one (spec §11.1).
+///
+/// Compared on what would be published, after the runtime adoption: a file
+/// that omits a pin keeps it, and changes nothing.
+fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
+    published
+        .peers
+        .iter()
+        .filter(|peer| {
+            running.peers.iter().any(|known| {
+                known.public_key == peer.public_key
+                    && (known.key_negotiation_certificate_sha256
+                        != peer.key_negotiation_certificate_sha256
+                        || known.key_negotiation_pq_certificate_sha256
+                            != peer.key_negotiation_pq_certificate_sha256)
+            })
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
+}
+
+/// Discards from `published` the PSKs its sender read before a removal.
+///
+/// `epochs_seen` is the table as it stood when the sender read the running
+/// configuration. For a peer whose epoch advanced since, only `running` holds
+/// the PSK of the current admission, or none (spec §11.1).
+fn discard_retired_secrets(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    epochs_seen: &HashMap<String, u64>,
+    admission_epochs: &helios_api::AdmissionEpochs,
+) {
+    for peer in &mut published.peers {
+        let seen = epochs_seen.get(&peer.public_key).copied().unwrap_or(0);
+        if admission_epochs.current(&peer.public_key) != seen {
+            peer.preshared_key = running
+                .peers
+                .iter()
+                .find(|known| known.public_key == peer.public_key)
+                .and_then(|known| known.preshared_key.as_ref())
+                .map(aether::SecretString::duplicate);
+        }
+    }
 }
 
 #[expect(
@@ -263,7 +311,7 @@ pub(super) async fn handle_external_cmd(
             }
         }
 
-        OrchestratorCmd::LoadNetworkConfig(new_cfg) => {
+        OrchestratorCmd::LoadNetworkConfig(mut new_cfg, epochs_seen) => {
             // Both reload paths — the API and the `network.toml` watcher —
             // converge here, so this is where a value the running data plane
             // cannot take is refused. The whole configuration is kept, not
@@ -277,6 +325,20 @@ pub(super) async fn handle_external_cmd(
                     &format!("Network configuration not applied: {refusal}"),
                 );
                 return Ok(());
+            }
+            // Before anything reads the candidate's secrets: the data plane
+            // and the published configuration must get the same ones.
+            discard_retired_secrets(
+                &*shared_network.read().await,
+                &mut new_cfg,
+                &epochs_seen,
+                admission_epochs,
+            );
+            let reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
+            for peer in &mut new_cfg.peers {
+                if reidentified.contains(&peer.public_key) {
+                    peer.preshared_key = None;
+                }
             }
             // Same refusal for what only the firewall can judge — an address
             // in `split_tunnel_cidrs` or `allow_ssh_from`, say. Apply the
@@ -306,7 +368,19 @@ pub(super) async fn handle_external_cmd(
                 let ipv6 = shared_ipv6.read().await.clone();
                 let (iface, peers) = wg_config(&new_cfg, &ipv6);
                 let prefix = installed_prefix(&new_cfg, &ipv6);
-                if let Err(sync_error) = wg.sync_peers(&peers).await {
+                let synchronized = async {
+                    // An identity change is a removal: the peer leaves the
+                    // interface, and its WireGuard session with it, before
+                    // it comes back.
+                    if !reidentified.is_empty() {
+                        let (_, mut kept) = wg_config(&new_cfg, &ipv6);
+                        kept.retain(|peer| !reidentified.contains(&peer.public_key));
+                        wg.sync_peers(&kept).await?;
+                    }
+                    wg.sync_peers(&peers).await
+                }
+                .await;
+                if let Err(sync_error) = synchronized {
                     let mut failures = vec![format!(
                         "WireGuard peer synchronization failed: {sync_error}"
                     )];
@@ -354,16 +428,18 @@ pub(super) async fn handle_external_cmd(
             }
 
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
-            let removed = dropped_peers(&*shared_network.read().await, &new_cfg);
+            let mut retired = dropped_peers(&*shared_network.read().await, &new_cfg);
+            retired.extend(reidentified);
             {
-                // Lock order: network, then the epoch table. Advanced under
-                // the write guard so that no reader sees one without the other.
+                // Lock order: network, then the epoch table and the retirement
+                // marks, two leaves. Both written under the write guard so
+                // that no reader sees the new configuration without them.
                 let mut running = shared_network.write().await;
-                admission_epochs.advance(&removed);
+                admission_epochs.advance(&retired);
+                if let Some(negotiation) = negotiation {
+                    negotiation.retire_removed(retired);
+                }
                 *running = *new_cfg;
-            }
-            if let Some(negotiation) = negotiation {
-                negotiation.retire_removed(removed);
             }
             *policy = candidate_policy;
             sync_policy(shared_policy, policy).await;

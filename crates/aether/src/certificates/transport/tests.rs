@@ -230,11 +230,15 @@ fn an_object_that_fits_in_no_fragment_is_refused() {
     ));
 }
 
+/// The latest end a leaf opening at `1` may be issued with (spec §3.4).
+#[cfg(feature = "key-negotiation-signing")]
+const LONGEST_LEAF_END: u64 = 1 + 825 * 86_400;
+
 /// The opaque CAS token is part of the client's signature. A gateway may
 /// relay it, but cannot retarget the future manifest to another local
 /// state without invalidating the request first.
 /// A client leaf issued by an authority the verifier does not hold, bound
-/// to `client_key()` and valid over `1..=u64::MAX`.
+/// to `client_key()` and valid from `1` until `not_after`.
 #[cfg(feature = "key-negotiation-signing")]
 fn client_leaf(
     subject: &str,
@@ -308,7 +312,12 @@ fn signed_request(
 fn a_first_generation_leaf_verifies_against_the_recorded_one_and_under_no_issuer() {
     let operator_ca = keys();
     let leaf_keys = keys();
-    let leaf = client_leaf("poste", &leaf_keys.public, &operator_ca.private, u64::MAX);
+    let leaf = client_leaf(
+        "poste",
+        &leaf_keys.public,
+        &operator_ca.private,
+        LONGEST_LEAF_END,
+    );
     let authenticated = signed_request(&leaf, &leaf_keys.private);
     let acceptable = [pq_certificate_fingerprint(&leaf).expect("presented")];
     let domain_anchor = keys();
@@ -344,8 +353,18 @@ fn a_first_generation_leaf_verifies_against_the_recorded_one_and_under_no_issuer
 fn a_leaf_other_than_the_recorded_one_is_refused() {
     let operator_ca = keys();
     let leaf_keys = keys();
-    let leaf = client_leaf("poste", &leaf_keys.public, &operator_ca.private, u64::MAX);
-    let other = client_leaf("autre", &leaf_keys.public, &operator_ca.private, u64::MAX);
+    let leaf = client_leaf(
+        "poste",
+        &leaf_keys.public,
+        &operator_ca.private,
+        LONGEST_LEAF_END,
+    );
+    let other = client_leaf(
+        "autre",
+        &leaf_keys.public,
+        &operator_ca.private,
+        LONGEST_LEAF_END,
+    );
     let authenticated = signed_request(&leaf, &leaf_keys.private);
     let acceptable = [pq_certificate_fingerprint(&leaf).expect("presented")];
 

@@ -18,16 +18,42 @@ mod transaction_cancellation;
 pub(crate) struct CommittedGateway {
     handler: std::sync::Arc<super::GatewayHandler>,
     committed: u64,
+    plane: fixtures::TestDataPlane,
+    fixture: fixtures::PqFixture,
+    registry_directory: tempfile::TempDir,
 }
 
 impl CommittedGateway {
     pub(crate) async fn new() -> Self {
+        Self::commit_over(false).await
+    }
+
+    /// The same, for a peer the certificate registry holds a record of.
+    pub(crate) async fn with_registry() -> Self {
+        Self::commit_over(true).await
+    }
+
+    async fn commit_over(registered: bool) -> Self {
         use base64::Engine as _;
 
         let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
         let fixture = fixtures::pq_fixture();
-        let (handler, plane) =
+        let (mut handler, plane) =
             fixtures::gateway_with(&fixture, &previous_psk, fixtures::ProtectionMode::MlKem);
+        let registry_directory = tempfile::tempdir().expect("registry directory");
+        if registered {
+            let mut state = crate::certificates::tests::state();
+            state.peers.insert(
+                fixtures::CLIENT_KEY.into(),
+                registry::record(&fixture, fixtures::CERTIFICATE_FINGERPRINT),
+            );
+            let registry = helios_provisioning::certificates::CertificateRegistry::bootstrap(
+                registry_directory.path().join("certificates.json"),
+                state,
+            )
+            .expect("registry");
+            handler.registry = Some(std::sync::Arc::new(tokio::sync::Mutex::new(registry)));
+        }
         fixtures::commit(
             &handler,
             &plane,
@@ -45,7 +71,73 @@ impl CommittedGateway {
         Self {
             handler: std::sync::Arc::new(handler),
             committed,
+            plane,
+            fixture,
+            registry_directory,
         }
+    }
+
+    /// The registry moves the peer to its next certificate generation, as a
+    /// renewal does: `network.toml` is not written and nothing is published.
+    pub(crate) async fn rotate_registry_identity(&self) {
+        let mut next = registry::record(&self.fixture, registry::NEXT_TLS);
+        next.state.active.generation += 1;
+        let mut state = crate::certificates::tests::state();
+        state.peers.insert(fixtures::CLIENT_KEY.into(), next);
+        let registry = helios_provisioning::certificates::CertificateRegistry::bootstrap(
+            self.registry_directory.path().join("renewed.json"),
+            state,
+        )
+        .expect("renewed registry");
+        *self
+            .handler
+            .registry
+            .as_ref()
+            .expect("a registered gateway")
+            .lock()
+            .await = registry;
+    }
+
+    /// Negotiates and commits again with the next generation's certificate.
+    pub(crate) async fn renew(&self) {
+        use aether_key_negotiation::NegotiationHandler as _;
+
+        self.handler
+            .prepare(
+                registry::NEXT_TLS.into(),
+                fixtures::PUBLIC_SOURCE,
+                fixtures::request([50; 16], &self.fixture),
+            )
+            .await
+            .expect("prepare under the renewed certificate");
+        self.plane.handshake_happens().await;
+        self.handler
+            .confirm(
+                aether::key_negotiation::authenticate_confirmation(
+                    fixtures::TEST_CHALLENGE,
+                    [50; 16],
+                    &self.fixture.client_private_key,
+                )
+                .expect("confirmation"),
+            )
+            .await
+            .expect("commit under the renewed certificate");
+    }
+
+    pub(crate) async fn holds_a_committed_slot(&self) -> bool {
+        let mut state = self.handler.transactions.lock().await;
+        matches!(
+            state.slot(fixtures::CLIENT_KEY).state,
+            super::SlotState::Committed { .. }
+        )
+    }
+
+    pub(crate) async fn caches_a_static_psk(&self) -> bool {
+        self.handler
+            .static_psks
+            .read()
+            .await
+            .contains_key(fixtures::CLIENT_KEY)
     }
 
     pub(crate) fn handler(&self) -> &super::GatewayHandler {
@@ -107,6 +199,28 @@ impl InterceptedGateway {
 
     pub(crate) fn network(&self) -> std::sync::Arc<tokio::sync::RwLock<aether::NetworkConfig>> {
         std::sync::Arc::clone(&self.handler.network)
+    }
+
+    /// Holds the transaction lock, so that an authenticated preparation waits
+    /// before its reservation.
+    pub(crate) async fn hold_slots(&self) -> Box<dyn std::any::Any + Send> {
+        Box::new(
+            std::sync::Arc::clone(&self.handler.transactions)
+                .lock_owned()
+                .await,
+        )
+    }
+
+    /// Runs the revocation sweep, then tells whether a new preparation could
+    /// reserve the slot.
+    pub(crate) async fn sweep_leaves_a_free_slot(&self) -> bool {
+        self.handler.revoke_unadmitted().await;
+        let mut state = self.handler.transactions.lock().await;
+        !state.peers.contains(fixtures::CLIENT_KEY)
+            && matches!(
+                state.slot(fixtures::CLIENT_KEY).state,
+                super::SlotState::Empty
+            )
     }
 
     pub(crate) fn spawn_prepare(&self) -> tokio::task::JoinHandle<bool> {

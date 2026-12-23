@@ -43,6 +43,7 @@ const NETWORK_CONFIG_POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// the first admission — the exact accident this reload exists to avoid.
 pub(super) fn spawn_network_config_watcher(
     shared_network: Arc<RwLock<NetworkConfig>>,
+    admission_epochs: helios_api::AdmissionEpochs,
     cmd_tx: mpsc::Sender<OrchestratorCmd>,
 ) {
     /// Timestamp and size: enough to notice a rewrite without reading it.
@@ -76,7 +77,7 @@ pub(super) fn spawn_network_config_watcher(
             };
 
             let mut merged = from_disk;
-            {
+            let epochs_seen = {
                 let running = shared_network.read().await;
                 merged.adopt_runtime_secrets_from(&running);
                 // The API also rewrites the file: without this comparison,
@@ -91,14 +92,18 @@ pub(super) fn spawn_network_config_watcher(
                     warn!(%refusal, "network.toml changed on disk but cannot be applied live; keeping the running configuration");
                     continue;
                 }
-            }
+                admission_epochs.snapshot()
+            };
 
             info!(
                 "network.toml changed on disk: {} peer(s) applied without restart",
                 merged.peers.len()
             );
             if cmd_tx
-                .send(OrchestratorCmd::LoadNetworkConfig(Box::new(merged)))
+                .send(OrchestratorCmd::LoadNetworkConfig(
+                    Box::new(merged),
+                    epochs_seen,
+                ))
                 .await
                 .is_err()
             {

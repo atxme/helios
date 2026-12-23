@@ -551,10 +551,17 @@ La vérification du certificat contrôle :
   celle du profil Orion ;
 - pour le client, la clé WireGuard égale à celle de la requête et l'empreinte
   égale à celle du pair admis ;
-- `not_before_unix <= not_after_unix`, une durée de 825 jours au plus et la
-  période de validité courante, par comparaisons vérifiées sans soustraction ;
+- `not_before_unix < not_after_unix`, une durée
+  `not_after_unix - not_before_unix` de 825 jours au plus et la période de
+  validité courante, par comparaisons vérifiées sans soustraction ;
 - la longueur et la forme des clés ML-DSA-87 ;
 - la signature de l'émetteur.
+
+**Non-conformité connue de l'implémentation (fiche D-65).** La règle ci-dessus
+reste exigée à la vérification. L'implémentation actuelle ne l'applique qu'à
+l'émission : elle accepte encore une leaf plus longue, ce qui est un écart au
+présent contrat et non une tolérance. Sa correction attend l'inventaire des
+durées du parc et la réémission des leafs concernées.
 
 Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
 révocation et les épingles et ancres en vigueur, puis les refait au commit :
@@ -1663,6 +1670,21 @@ Les priorités sont normatives :
    décidée (réservation du slot, ou vérification d'admission du
    provisionnement) ; elle est refusée si une configuration publiée a retiré
    le pair depuis.
+   Une publication qui conserve la clé WireGuard d'un pair mais change son
+   identité d'admission vaut, pour ce pair, retrait puis réadmission.
+   L'identité d'admission est le couple d'épingles
+   `key_negotiation_certificate_sha256` et
+   `key_negotiation_pq_certificate_sha256`, comparé après l'adoption du
+   point 4 : changer l'une d'elles, ou les ajouter à un pair qui n'en avait
+   pas, la change. À ce jour, seules ces deux épingles sont comparées ; le
+   nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
+   plancher de mode ne la changent pas. Le pair est retiré du plan de données
+   avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
+   runtime effacé. Quand le registre de certificats a une fiche pour la clé,
+   lui seul détermine les certificats acceptés : changer les épingles coupe
+   le pair sans les remplacer.
+   Une préparation dont l'identité a été résolue avant la publication qui
+   retire le pair, ou change son identité, ne réserve rien après elle.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
@@ -1679,6 +1701,10 @@ Les priorités sont normatives :
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
+   Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
+   configuration dont elle est construite. Pour un pair retiré depuis cette
+   lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
+   configuration courante, ou aucun.
 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
    génération et la même transaction. Sinon il est un no-op.
 

@@ -387,7 +387,10 @@ async fn a_reload_rejected_by_wireguard_keeps_the_previous_config_and_takes_the_
     changed.peers[0].public_key = "invalid-fixture-key".into();
     running
         .commands
-        .send(OrchestratorCmd::LoadNetworkConfig(Box::new(changed)))
+        .send(OrchestratorCmd::LoadNetworkConfig(
+            Box::new(changed),
+            Default::default(),
+        ))
         .await
         .expect("send candidate to the running actor");
     running.state_change(TunnelState::Down).await;

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::Serialize;
 use tokio::sync::oneshot;
 
@@ -81,7 +83,13 @@ pub enum OrchestratorCmd {
     TunnelStateInferred(TunnelState),
     /// Reloads the network configuration hot (without restarting the daemon).
     /// Boxed: `NetworkConfig` is far larger than the other variants.
-    LoadNetworkConfig(Box<NetworkConfig>),
+    ///
+    /// The second field is the admission epoch of each peer key, copied under
+    /// the same read of the running configuration this one was built from. A
+    /// peer whose epoch advanced since then may carry secrets of a retired
+    /// admission, which the orchestrator discards (V5 spec §11.1). Every
+    /// sender must provide it: an empty table only when none ever advanced.
+    LoadNetworkConfig(Box<NetworkConfig>, HashMap<String, u64>),
     /// The kernel's set of usable uplinks moved under `wan_iface = "auto"`
     /// (**internal use**, emitted by the uplink watcher, never by the API).
     ///
@@ -213,7 +221,7 @@ mod tests {
             persistent_keepalive_secs: crate::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
         });
 
-        let reload = OrchestratorCmd::LoadNetworkConfig(Box::new(config));
+        let reload = OrchestratorCmd::LoadNetworkConfig(Box::new(config), HashMap::new());
         let rendered = format!("{reload:?}");
         assert!(
             !rendered.contains(KEY),

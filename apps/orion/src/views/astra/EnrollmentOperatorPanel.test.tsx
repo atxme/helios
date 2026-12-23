@@ -126,6 +126,31 @@ describe('EnrollmentOperatorPanel', () => {
     })
   })
 
+  it('accept_limits_the_leaf_validity_to_825_days', async () => {
+    render(<EnrollmentOperatorPanel onCeremony={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Accepter une demande/ }))
+    const endpoint = (await screen.findByLabelText('Adresse publique de la gateway')) as HTMLInputElement
+    await waitFor(() => expect(endpoint.value).not.toBe(''))
+    const file = new File(['REQUEST-TEXT'], 'portable.helios-request', { type: 'text/plain' })
+    fireEvent.change(screen.getByLabelText('Fichier de demande'), { target: { files: [file] } })
+    const validity = screen.getByLabelText('Validité des feuilles (jours)')
+    const send = screen.getByRole('button', { name: 'Vérifier et accepter' }) as HTMLButtonElement
+    await waitFor(() => expect(send.disabled).toBe(false))
+
+    fireEvent.change(validity, { target: { value: '826' } })
+    expect(send.disabled).toBe(true)
+    expect(screen.getByText('De 1 à 825 jours.')).toBeTruthy()
+
+    fireEvent.change(validity, { target: { value: '825' } })
+    expect(send.disabled).toBe(false)
+    fireEvent.click(send)
+    await waitFor(() =>
+      expect(api.beginEnrollmentCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({ validity_days: 825 }),
+      ),
+    )
+  })
+
   it('resume_is_offered_only_when_resumable', async () => {
     api.operatorInvitations.mockResolvedValue([
       invitation('a', { resumable: true, requested_name: 'pc-salon' }),

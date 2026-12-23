@@ -437,7 +437,7 @@ mod http_routes {
         use base64::{engine::general_purpose::STANDARD, Engine as _};
 
         let fixture = fixture().await;
-        let certificate_expires_at = now_unix() + 10 * 365 * 24 * 60 * 60;
+        let certificate_expires_at = now_unix() + 365 * 24 * 60 * 60;
         let client = WireGuardKey::from_bytes([0x37; 32]);
         let (_, subject_public_key) = generate_ml_dsa_87_keypair().expect("client keypair");
         let certificate = aether::key_negotiation::issue_pq_certificate(
@@ -449,7 +449,7 @@ mod http_routes {
                 role: PqCertificateRole::Client,
                 wireguard_public_key: client.to_base64(),
                 ml_dsa_87_public_key: STANDARD.encode(subject_public_key.as_bytes()),
-                not_before_unix: 0,
+                not_before_unix: now_unix() - 60,
                 not_after_unix: certificate_expires_at,
                 ml_dsa_87_signature: String::new(),
             },

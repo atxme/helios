@@ -914,7 +914,7 @@ async fn admission_allocates_a_vip_and_notifies_the_orchestrator() {
     assert!(address.starts_with("100."), "outside CGNAT: {address}");
 
     match cmd_rx.recv().await {
-        Some(OrchestratorCmd::LoadNetworkConfig(config)) => {
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
             assert_eq!(config.peers.len(), 2);
             assert_eq!(
                 config.wg_private_key.expose(),
@@ -1083,7 +1083,7 @@ async fn readmission_keeps_the_vip_and_only_adds_the_ipv6_one() {
 
     assert_eq!(admit(state.clone()).await.status(), StatusCode::OK);
     let admitted = match cmd_rx.recv().await {
-        Some(OrchestratorCmd::LoadNetworkConfig(config)) => config,
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => config,
         other => panic!("unexpected command: {other:?}"),
     };
     let address = admitted.peers[1].address.clone();
@@ -1104,7 +1104,7 @@ async fn readmission_keeps_the_vip_and_only_adds_the_ipv6_one() {
     state.network.write().await.wg_address_v6 = Some(prefix);
     assert_eq!(admit(state.clone()).await.status(), StatusCode::OK);
     match cmd_rx.recv().await {
-        Some(OrchestratorCmd::LoadNetworkConfig(config)) => {
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
             let laptop = &config.peers[1];
             assert_eq!(laptop.address, address, "the IPv4 VIP is untouched");
             let iid = helios_provisioning::derive_ula_iid(&[2u8; 32], 0);
@@ -1141,7 +1141,7 @@ async fn revocation_removes_the_peer_and_refuses_an_unknown_one() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     match cmd_rx.recv().await {
-        Some(OrchestratorCmd::LoadNetworkConfig(config)) => assert!(config.peers.is_empty()),
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => assert!(config.peers.is_empty()),
         other => panic!("unexpected command: {other:?}"),
     }
 
@@ -1193,7 +1193,7 @@ async fn a_config_reload_loses_neither_identity_nor_psk() {
     assert_eq!(response.status(), StatusCode::OK);
 
     match cmd_rx.recv().await {
-        Some(OrchestratorCmd::LoadNetworkConfig(config)) => {
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
             assert_eq!(
                 config.wan_ifaces,
                 vec!["eth1".to_string()],
@@ -1265,7 +1265,7 @@ async fn a_config_reload_cannot_change_the_tunnel_prefix() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     match cmd_rx.recv().await {
-        Some(OrchestratorCmd::LoadNetworkConfig(config)) => assert_eq!(
+        Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => assert_eq!(
             config.peers[0].address_v6,
             Some("fd3c:91a2:7e04::2".parse().unwrap())
         ),
@@ -1479,4 +1479,39 @@ async fn client_tls_ca_route_refuses_an_unreadable_body() {
         "got {}",
         response.status()
     );
+}
+
+/// Each route that publishes sends the admission epochs of the configuration it
+/// read, so that the orchestrator can tell a stale secret (spec §11.1).
+#[tokio::test]
+async fn every_publishing_route_carries_the_admission_epochs() {
+    let (_lock, _path) = isolated_config().await;
+    let network = r#"{"wan_iface":"eth1","peers":[{"name":"workstation",
+        "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "address":"100.64.1.2/32","admin":true}]}"#;
+    let admission = format!(r#"{{"name":"laptop","public_key":"{NEW_KEY}",{ADMIT_IDENTITY}}}"#);
+    for (uri, body) in [
+        ("/api/network", network),
+        ("/api/peers", admission.as_str()),
+        ("/api/peers/revoke", r#"{"name":"workstation"}"#),
+    ] {
+        let (state, mut cmd_rx) = state();
+        state
+            .admission_epochs
+            .advance(&["removed-earlier".to_string()]);
+        let expected = state.admission_epochs.snapshot();
+
+        let response = router(state)
+            .oneshot(admin_request(uri, body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        match tokio::time::timeout(std::time::Duration::from_secs(10), cmd_rx.recv()).await {
+            Ok(Some(OrchestratorCmd::LoadNetworkConfig(_, seen))) => {
+                assert_eq!(seen, expected, "{uri}");
+            }
+            other => panic!("{uri}: unexpected command: {other:?}"),
+        }
+    }
 }

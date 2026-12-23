@@ -68,6 +68,10 @@ fn intermediate() -> (DerCertificate, Zeroizing<Vec<u8>>) {
 }
 
 fn fixture() -> Fixture {
+    fixture_with_ceiling(200_000)
+}
+
+fn fixture_with_ceiling(maximum_leaf_lifetime_secs: u64) -> Fixture {
     let (ca_private, ca_public) = generate_ml_dsa_87_keypair().expect("keygen");
     let (issuer_private, issuer_public) = generate_ml_dsa_87_keypair().expect("keygen");
     let (client_active, _client_active_public) = generate_ml_dsa_87_keypair().expect("keygen");
@@ -84,7 +88,7 @@ fn fixture() -> Fixture {
         pq_issuer_public_key: issuer_public,
         tls_intermediate_certificate: intermediate_der,
         allowed_usage: AllowedUsage::AdmittedClientLeafRenewal,
-        maximum_leaf_lifetime_secs: 200_000,
+        maximum_leaf_lifetime_secs,
         policy_fingerprint: automatic_policy_fingerprint(),
         not_before: 0,
         not_after: 1_000_000,
@@ -688,6 +692,37 @@ fn each_approval_family_names_its_own_reason_and_fills_its_own_field() {
 }
 
 /// A lifetime beyond the delegation's ceiling is refused before issuance.
+/// Spec §3.4: a delegation ceiling above 825 days does not let the delegated
+/// issuer sign a PQ leaf that lasts longer.
+#[test]
+fn the_issuer_refuses_a_pq_leaf_longer_than_825_days_under_a_wider_ceiling() {
+    const LIMIT: u64 = 825 * 86_400;
+    let fixture = fixture_with_ceiling(10 * 365 * 86_400);
+    let (csr_der, _csr_key) = csr();
+    let (new_private, new_public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let request = request(&fixture, csr_der, &new_public, &new_private, 5);
+    let window = TransitionWindow::new(1_000, 50_000, 60_000).expect("window");
+    let issue = |lifetime| {
+        fixture.issuer.issue_generation(
+            &request,
+            "workstation",
+            &window,
+            (0, lifetime),
+            [9; 16],
+            RotationReason::Scheduled,
+        )
+    };
+
+    let (_, pq_leaf) = issue(LIMIT).expect("825 days exactly");
+    assert_eq!(pq_leaf.not_after_unix - pq_leaf.not_before_unix, LIMIT);
+    assert!(matches!(
+        issue(LIMIT + 1),
+        Err(IssuerError::Certificate(
+            CertificateError::IssuerScopeViolation("leaf lifetime")
+        ))
+    ));
+}
+
 #[test]
 fn the_issuer_refuses_a_leaf_longer_than_its_ceiling() {
     let fixture = fixture();

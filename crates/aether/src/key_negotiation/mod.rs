@@ -67,6 +67,16 @@ const STATIC_PSK_COMMITMENT_LABEL: &[u8] = b"helios-static-psk-commitment-v5";
 /// Certificate format version. `2` carries ML-DSA-87; `1` carried ML-DSA-65
 /// and is refused outright — the migration reissues the whole PKI.
 pub const PQ_CERTIFICATE_VERSION: u16 = 2;
+/// Longest life of a [`PqCertificate`], `not_before_unix` to `not_after_unix`, in
+/// days (spec §3.4).
+///
+/// Known limitation (D-65): only issuance applies it. [`PqCertificate::verify`]
+/// still accepts a longer leaf, because refusing it would cut off leaves already
+/// deployed; the fleet's lifetimes must be inventoried and the longer leaves
+/// reissued first.
+pub const MAX_PQ_CERTIFICATE_LIFETIME_DAYS: u64 = 825;
+/// [`MAX_PQ_CERTIFICATE_LIFETIME_DAYS`] in seconds.
+pub const MAX_PQ_CERTIFICATE_LIFETIME_SECS: u64 = MAX_PQ_CERTIFICATE_LIFETIME_DAYS * 86_400;
 
 /// Size of a serialized ML-DSA-87 public key (FIPS 204), 2 592 bytes.
 ///
@@ -265,6 +275,8 @@ pub enum KeyNegotiationError {
     Kdf,
     #[error("PQ certificate is invalid or outside its validity period")]
     InvalidPqCertificate,
+    #[error("PQ certificate lifetime exceeds {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} days")]
+    PqCertificateLifetimeExceeded,
     #[error("PQ certificate issuer signature is invalid")]
     InvalidPqCertificateSignature,
     #[error("PQ certificate does not match the admitted identity")]

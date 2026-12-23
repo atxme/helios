@@ -1696,6 +1696,10 @@ fn leaf_from(
     aether::certificates::encoding::MlDsa87PublicKey,
 ) {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after the epoch")
+        .as_secs();
     let (_, subject_public) = generate_ml_dsa_87_keypair().expect("keygen");
     let certificate = issue_pq_certificate(
         PqCertificate {
@@ -1706,8 +1710,9 @@ fn leaf_from(
             role: PqCertificateRole::Client,
             wireguard_public_key: wg_public_key.to_base64(),
             ml_dsa_87_public_key: STANDARD.encode(subject_public.as_bytes()),
-            not_before_unix: 0,
-            not_after_unix: u64::MAX / 2,
+            // The negotiation port reads this leaf against the real clock.
+            not_before_unix: now - 3_600,
+            not_after_unix: now - 3_600 + 825 * 86_400,
             ml_dsa_87_signature: String::new(),
         },
         issuer_private,

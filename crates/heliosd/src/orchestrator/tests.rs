@@ -4,6 +4,7 @@ use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
 mod lifecycle;
+mod publication;
 
 struct ObservedPeersBackend {
     peers: Option<Vec<PeerStatus>>,
@@ -557,7 +558,10 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     assert!(!initial_file.contains("psk-test"));
     let shared = Arc::new(RwLock::new(running));
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), sender);
+    let epochs = AdmissionEpochs::default();
+    // A removal published before the file changes: the reload must say so.
+    epochs.advance(&[PEER_KEY.to_string()]);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
     tokio::task::yield_now().await;
 
     std::fs::write(&path, "invalid = [").expect("invalid config");
@@ -588,10 +592,15 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     time::advance(Duration::from_secs(3)).await;
     tokio::task::yield_now().await;
     let command = received.try_recv().expect("reload command");
-    let OrchestratorCmd::LoadNetworkConfig(config) = command else {
+    let OrchestratorCmd::LoadNetworkConfig(config, epochs_seen) = command else {
         panic!("expected a network reload");
     };
     assert_eq!(config.peers[0].name, "renamed workstation");
+    assert_eq!(
+        epochs_seen,
+        epochs.snapshot(),
+        "the reload must carry the epochs of the configuration it read"
+    );
     assert_eq!(config.wg_private_key.expose(), PRIVATE_KEY);
     assert_eq!(
         config.peers[0]
@@ -1173,11 +1182,18 @@ async fn provisioned_psk_is_applied_to_the_data_plane() {
     assert_eq!(peers.len(), 1, "the peer must be present on the interface");
 }
 
+/// The peers one synchronization asked for, each with its PSK.
+type SyncedPeers = Vec<(String, Option<String>)>;
+
 /// Counts what `install_peer_psk` asks of the data plane.
 #[derive(Default)]
 struct RecordingWireguard {
     inner: helios_wireguard::DryRunBackend,
     syncs: AtomicUsize,
+    /// Each synchronization: the peers asked for, with their PSK.
+    synced: std::sync::Mutex<Vec<SyncedPeers>>,
+    /// The synchronization to refuse, counted from 1; 0 refuses none.
+    refused_sync: AtomicUsize,
     configured: std::sync::Mutex<Vec<String>>,
 }
 
@@ -1194,7 +1210,19 @@ impl WireguardBackend for RecordingWireguard {
         self.inner.down().await
     }
     async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
-        self.syncs.fetch_add(1, Ordering::Relaxed);
+        let call = self.syncs.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        self.synced.lock().expect("recorded syncs").push(
+            peers
+                .iter()
+                .map(|peer| {
+                    let psk = peer.preshared_key.as_ref().map(|psk| psk.to_string());
+                    (peer.public_key.clone(), psk)
+                })
+                .collect(),
+        );
+        if self.refused_sync.load(Ordering::Relaxed) == call {
+            return Err(WgError::Unavailable("synchronization refused".into()));
+        }
         self.inner.sync_peers(peers).await
     }
     async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
@@ -1598,7 +1626,7 @@ async fn reload(
     let wireguard = helios_wireguard::DryRunBackend::new();
 
     handle_external_cmd(
-        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming)),
+        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
         shared_network,
         true,
         &wireguard,
@@ -1649,7 +1677,7 @@ async fn reload_on_live_tunnel(
     let (internal_tx, _internal_rx) = mpsc::channel(1);
 
     let result = handle_external_cmd(
-        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming)),
+        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
         shared_network,
         true,
         wireguard,
@@ -2467,7 +2495,7 @@ async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
     incoming.peers[0].name = "renamed".into();
 
     let (result, events) = run_command(
-        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming)),
+        OrchestratorCmd::LoadNetworkConfig(Box::new(incoming), Default::default()),
         &DryRunBackend,
         TunnelState::Down,
         &shared_network,
@@ -3353,21 +3381,51 @@ async fn publish(
     admission_epochs: &AdmissionEpochs,
     negotiation: Option<&crate::key_negotiation::GatewayHandler>,
 ) {
-    let (events, _) = broadcast::channel(8);
-    let (internal_tx, _internal_rx) = mpsc::channel(1);
-    let mut policy = shared_network.read().await.firewall_policy();
-    let shared_policy = Arc::new(RwLock::new(policy.clone()));
     let published: Vec<String> = network
         .peers
         .iter()
         .map(|peer| peer.public_key.clone())
         .collect();
-    handle_external_cmd(
-        OrchestratorCmd::LoadNetworkConfig(Box::new(network)),
-        shared_network,
-        true,
+    within(publish_over(
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(TunnelState::Down)),
+        (network, admission_epochs.snapshot()),
+        shared_network,
+        admission_epochs,
+        negotiation,
+    ))
+    .await
+    .expect("publication");
+    let running: Vec<String> = shared_network
+        .read()
+        .await
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .collect();
+    assert_eq!(running, published, "the configuration must be published");
+}
+
+/// Applies one publication, a configuration with the epochs its sender saw,
+/// against `wg`.
+async fn publish_over(
+    wg: &dyn WireguardBackend,
+    state: &Arc<RwLock<TunnelState>>,
+    (network, epochs_seen): (NetworkConfig, std::collections::HashMap<String, u64>),
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+) -> anyhow::Result<()> {
+    let (events, _) = broadcast::channel(8);
+    let (internal_tx, _internal_rx) = mpsc::channel(1);
+    let mut policy = shared_network.read().await.firewall_policy();
+    let shared_policy = Arc::new(RwLock::new(policy.clone()));
+    handle_external_cmd(
+        OrchestratorCmd::LoadNetworkConfig(Box::new(network), epochs_seen),
+        shared_network,
+        true,
+        wg,
+        state,
         &events,
         &DryRunBackend,
         &mut policy,
@@ -3381,15 +3439,6 @@ async fn publish(
         negotiation,
     )
     .await
-    .expect("publication");
-    let running: Vec<String> = shared_network
-        .read()
-        .await
-        .peers
-        .iter()
-        .map(|peer| peer.public_key.clone())
-        .collect();
-    assert_eq!(running, published, "the configuration must be published");
 }
 
 /// §11.1 priority 1 (D-72): the publication that drops a peer records its
@@ -3461,14 +3510,14 @@ async fn assert_refused_after_readmission(
 
     let wireguard = RecordingWireguard::default();
     let (events, _) = broadcast::channel(8);
-    install_peer_psk(
+    within(install_peer_psk(
         request,
         &shared_network,
         gateway.epochs(),
         &wireguard,
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
-    )
+    ))
     .await;
 
     assert_eq!(
@@ -3506,14 +3555,14 @@ async fn a_restore_of_a_retired_admission_is_refused() {
         .await
         .expect("candidate request");
     let (events, _) = broadcast::channel(8);
-    install_peer_psk(
+    within(install_peer_psk(
         candidate,
         &gateway.network(),
         gateway.epochs(),
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
-    )
+    ))
     .await;
     assert!(within(preparation).await.expect("preparation task"));
     let rollback = gateway.spawn_rollback();
@@ -3570,14 +3619,14 @@ async fn apply_request(
     admission_epochs: &AdmissionEpochs,
 ) {
     let (events, _) = broadcast::channel(8);
-    install_peer_psk(
+    within(install_peer_psk(
         request,
         shared_network,
         admission_epochs,
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
-    )
+    ))
     .await;
 }
 

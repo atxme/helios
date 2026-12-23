@@ -130,6 +130,12 @@ impl AdmissionEpochs {
         self.lock().get(public_key).copied().unwrap_or(0)
     }
 
+    /// A copy of the table, for a publication to carry. Taken under the read
+    /// of the network configuration that publication is built from.
+    pub fn snapshot(&self) -> HashMap<String, u64> {
+        self.lock().clone()
+    }
+
     /// Records that a published configuration removed these keys.
     pub fn advance(&self, removed: &[String]) {
         let mut epochs = self.lock();

@@ -5,9 +5,10 @@ use crate::certificates::tests::{peer, state};
 use aether::certificates::encoding::{Fingerprint, WireGuardKey};
 use helios_provisioning::certificates::{CertificateRegistry, PeerCertificates};
 
-const NEXT_TLS: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+pub(super) const NEXT_TLS: &str =
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-fn record(fixture: &PqFixture, tls: &str) -> PeerCertificates {
+pub(super) fn record(fixture: &PqFixture, tls: &str) -> PeerCertificates {
     let mut entry = peer();
     entry.name = "orion".into();
     let active = &mut entry.state.active;

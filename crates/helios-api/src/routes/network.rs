@@ -191,7 +191,7 @@ pub async fn network_set(
     // the sealed vault and every negotiated PSK — the gateway would stay up,
     // then every handshake would fail with nothing tying the failure to the
     // setting that caused it.
-    {
+    let epochs_seen = {
         let running = s.network.read().await;
         new_config.adopt_runtime_secrets_from(&running);
         // Refused before anything is written. The orchestrator would not
@@ -202,7 +202,8 @@ pub async fn network_set(
         new_config
             .check_hot_reload(&running)
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
-    }
+        s.admission_epochs.snapshot()
+    };
     // Same reasoning for an address the ruleset compiler refuses — a
     // split-tunnel CIDR, an SSH source: the orchestrator keeps the running
     // configuration, so writing this one would answer "ok" for a change that
@@ -213,7 +214,7 @@ pub async fn network_set(
             format!("network configuration refused: {error}"),
         )
     })?;
-    apply_network(&s, new_config).await?;
+    apply_network(&s, new_config, epochs_seen).await?;
     Ok(Json(CmdResponse::ok()))
 }
 
@@ -235,6 +236,7 @@ pub async fn network_set(
 pub(super) async fn apply_network(
     s: &AppState,
     updated: aether::NetworkConfig,
+    epochs_seen: std::collections::HashMap<String, u64>,
 ) -> Result<(), (StatusCode, String)> {
     let persisted = if s.dry_run {
         updated.save_for_development()
@@ -244,7 +246,10 @@ pub(super) async fn apply_network(
     persisted.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     s.cmd_tx
-        .send(OrchestratorCmd::LoadNetworkConfig(Box::new(updated)))
+        .send(OrchestratorCmd::LoadNetworkConfig(
+            Box::new(updated),
+            epochs_seen,
+        ))
         .await
         .map_err(|_| {
             (

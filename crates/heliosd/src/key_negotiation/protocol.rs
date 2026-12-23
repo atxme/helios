@@ -80,7 +80,7 @@ impl NegotiationHandler for GatewayHandler {
                 PublicError::Rejected
             })?;
         let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
-        let (admitted_public_key, pq_fingerprint, minimum_mode) = {
+        let (admitted_public_key, pq_fingerprint, minimum_mode, authenticated_epoch) = {
             let network = self.network.read().await;
             let (peer, pq_fingerprint) = self
                 .registered_identity(&network, &certificate_sha256, now)
@@ -109,6 +109,9 @@ impl NegotiationHandler for GatewayHandler {
                 peer.public_key.clone(),
                 pq_fingerprint,
                 peer.minimum_key_negotiation_mode,
+                // Under the guard the identity was resolved under: a
+                // publication retiring it from here on moves this epoch.
+                self.admission_epochs.current(&peer.public_key),
             )
         };
         // A peer without a floor is a plain WireGuard peer, which never
@@ -256,6 +259,17 @@ impl NegotiationHandler for GatewayHandler {
             {
                 return Err(PublicError::Rejected);
             }
+            // Removed or re-identified since this connection proved its
+            // identity: it must not reserve the slot of the new admission.
+            if self.admission_epochs.current(&admitted_public_key) != authenticated_epoch {
+                tracing::warn!(
+                    %transaction,
+                    peer = %peer_key,
+                    "key negotiation refused: this peer's admission was retired since it was \
+                     authenticated"
+                );
+                return Err(PublicError::Rejected);
+            }
             let address = peer.address.clone();
             let previous_psk = peer.preshared_key.as_ref().map(SecretString::duplicate);
 
@@ -283,9 +297,9 @@ impl NegotiationHandler for GatewayHandler {
             let slot = state.slot(&admitted_public_key);
             slot.generation = reserved_generation;
             slot.resting_until = None;
-            // Under the network guard the publication advances it under, so
-            // it matches the admission just checked.
-            slot.admission_epoch = self.admission_epochs.current(&admitted_public_key);
+            // Checked above under the network guard the publication advances
+            // it under, so it matches the admission just checked.
+            slot.admission_epoch = authenticated_epoch;
             let previous_state = std::mem::replace(&mut slot.state, SlotState::Empty);
             slot.state = SlotState::Preparing {
                 transaction_id: request.transaction_id,

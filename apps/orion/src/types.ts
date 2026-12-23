@@ -1092,7 +1092,7 @@ export type EnrollmentGesture =
   | {
       gesture: 'accept'
       request: string
-      /** 1 à 1825 ; 365 par défaut. */
+      /** 1 à 825 ; 365 par défaut. */
       validity_days?: number
       endpoint: string
       allowed_ips?: string
