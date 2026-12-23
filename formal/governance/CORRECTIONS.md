@@ -83,6 +83,9 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-58 | code + contrat | `28a7057f`, `7dd242fb`, `e75756a9`, `f6073b6c` (`main` `a254446c`) | Helios 6.8.8 | B62, `DEC-22`. Le silence d’un pair est le minimum de l’âge mural de son handshake et du temps monotone depuis le dernier changement observé : un saut d’horloge ne récupère plus le PSK d’un pair qui parle. §12.4 précisé. |
 | D-68, D-69 | code + contrat | `96972efc`, `d3b68eaa`, `bc5a40fa`, `ae04f702`, `3f0ec9fd`, `cf3484be` (`main` `a254446c`) | Orion 7.8.7 | B62, `DEC-22`. Le reçu du PSK précédent n’est plus perdu si un changement de profil est annulé ; la libération est bornée à deux secondes, préparation comprise, et une tentative abandonnée ne poste jamais. §12.2 précisé. |
 | D-79, D-80, D-82 | documentation + script de banc | `779073b4`, `cc8e1883`, `4c966d8e`, `e6b44bbd`, `82bcea1f`, `9c180008` (`main` `a254446c`) | aucune | B62. Le guide de déploiement dit que l’arrêt du service laisse le kill-switch ; `TESTING.md` interdit le répertoire cible partagé pour les tests de binaire ; la campagne sur cible refuse de tourner à côté d’un service `heliosd` qui n’est pas lu comme arrêté. |
+| D-64, D-61 | code + contrat | `721191cb`, `be9cb72a`, `0ca1de8f`, `97be18d7`, `60a9dd8c`, `a244de72`, `67265102`, `4870cc90` (`main` `536a5687`) | Helios 6.8.9 / Orion 7.8.8 | B62, `DEC-22`. Après l’authentification, la gateway répond un `rejected` unique à tout refus qui répond par une trame, sans nommer la cause ; ses pannes internes sont journalisées. Le test de rejeu atteint la gateway. §5.3 et §13 mis d’accord. |
+| D-72 (1) | code + contrat | `9d4718ab`, `601f5aa5`, `88ab3b67`, `86c274b0`, `1b845a5b` (`main` `536a5687`) | Helios 6.8.11 | B62, `DEC-22`. L’expiration d’un PSK restauré par rollback est appliquée dans la tâche d’écriture, même si le client coupe. §11.1 précisé. |
+| D-71 (tests) | tests | `ecd9e68a`, `2f59752b`, `c724d845` (`main` `536a5687`) | Orion 7.8.9 | B62. Tests d’équivalence sur le magasin d’identité réel ; fiche ouverte jusqu’au premier passage de la CI Windows. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -322,6 +325,14 @@ Prose laissée fausse, pour B48 : `exp-04.yaml` CP-07 (`role`), BO-03, CI-01, CI
 attendent qu’un saut d’horloge franchisse seul le seuil de récupération, ce que D-58 interdit ;
 renvois « seuils : EXP-12 » et lignes d’`EXP-PLAN.md` sur la suspension et le recul d’horloge ;
 prose de la libération côté Orion (D-68, D-69) non relue.
+
+### D-64, D-61, D-72, D-71 (B62 sur `main`)
+
+Effets pour un déploiement : un client Orion affiche « request was rejected » là où il affichait
+« protocol message is invalid » ; même nombre d’essais, aucune bascule de gateway. Le motif réel
+d’une panne se lit dans le journal de la gateway. À recaler : ancres Rust des lots EXP
+(`server.rs`, `protocol.rs`, `transaction.rs`) et les propriétés de B15 qui citent `protocol`
+après authentification (`PROP-FRA`).
 
 ### Textes de gouvernance
 

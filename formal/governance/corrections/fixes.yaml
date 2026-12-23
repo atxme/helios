@@ -1602,7 +1602,7 @@ fixes:
 - id: D-61
   source: checkpoints/B15.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -1619,6 +1619,18 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-64
+  commits:
+  - 0ca1de8f
+  - 4870cc90
+  tests:
+  - 'aether-key-negotiation : the_gateway_refuses_a_request_replayed_on_another_connection'
+  - 'régression complète : main 536a5687'
+  version: aucune (test seul)
+  merged_in: 536a5687
+  reexamen: >-
+    Le test présente la requête rejouée à la gateway sur une seconde connexion et vérifie une seule préparation ; l’ancien
+    test est renommé pour ce qu’il prouve. Mutation de la protection anti-rejeu détectée.
 - id: D-62
   source: checkpoints/B15.md
   nature: écart
@@ -1702,7 +1714,7 @@ fixes:
 - id: D-64
   source: checkpoints/B15.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -1721,6 +1733,25 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-64
+  commits:
+  - 721191cb
+  - be9cb72a
+  - 97be18d7
+  - 60a9dd8c
+  - a244de72
+  - 67265102
+  tests:
+  - 'aether-key-negotiation : tests::connection_lifecycle (un test par chemin de refus)'
+  - 'régression complète : main 536a5687'
+  version: Helios 6.8.9 / Orion 7.8.8
+  merged_in: 536a5687
+  reexamen: >-
+    Après l’authentification mTLS, tout refus qui répond par une trame répond `rejected` ; une panne après la pose reste
+    `internal` ; les pannes de la gateway sont journalisées (transaction, clé publique du pair, cause, aucun secret). §5.3
+    et §13 mis d’accord, exception du `release` historique dite. Relu par un agent distinct (approuvé avec réserves ; pas
+    de rupture de compatibilité, établi par lecture, sans essai avec un binaire déployé). Ronde 2 relue par Fable sur le
+    code de production seulement. Reste : D-86.
 - id: D-65
   source: checkpoints/B15.md
   nature: écart
@@ -1917,7 +1948,7 @@ fixes:
   disposition: code
   decided_by: Fable
   rationale: >-
-    Tests seuls : remplacer le test du contrôleur qui ne peut pas échouer par un test d’équivalence sur magasin réel ; faire exécuter le chemin `ProtectedIdentityStore` par la CI Windows.
+    Tests livrés sur main 536a5687 (ecd9e68a, 2f59752b, c724d845, Orion 7.8.9, branche fix/formal-D-71, relus par un agent distinct : neuf mutations détectées, aucun code de production modifié). La fiche reste ouverte sur son point (2) : ces tests n’ont jamais été compilés ni exécutés sous Windows ; à clore quand le journal du job `orion-windows` de la CI montrera les tests `sealed_store`. Tests seuls : remplacer le test du contrôleur qui ne peut pas échouer par un test d’équivalence sur magasin réel ; faire exécuter le chemin `ProtectedIdentityStore` par la CI Windows.
   proposition: >-
     Passe de Fable du 2026-12-23, A-I1 et A-I2, tests seuls. (1) Le test du contrôleur après retour
     arrière (`6e77fdbe`) ne peut pas échouer sur la prédiction de l’identité présentée : son faux
@@ -1936,7 +1967,7 @@ fixes:
 - id: D-72
   source: gov-review/HEBDO-2026-12-23/R1-B61.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -1954,6 +1985,24 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-72
+  commits:
+  - 9d4718ab
+  - 601f5aa5
+  - 88ab3b67
+  - 86c274b0
+  - 1b845a5b
+  tests:
+  - 'heliosd : key_negotiation::tests::reclaimer (rollback annulé, pair retiré ou réadmis avant la vérification)'
+  - 'régression complète : main 536a5687'
+  version: Helios 6.8.11
+  merged_in: 536a5687
+  reexamen: >-
+    Point (1) : la vérification d’expiration d’un PSK restauré s’exécute dans la tâche d’écriture, quel que soit le sort
+    de l’appelant ; §11.1 précisé. L’effacement porte l’époque du slot : pour un pair retiré ou réadmis il est refusé et
+    le balayage de révocation reprend le slot (deux tests ; fausse data plane rendue stricte, vrai `install_peer_psk` non
+    exécuté dans ce scénario). Relu par un agent distinct (approuvé avec réserves) ; ronde 2 non relue. Points (2) et (3)
+    traités avec D-57. Reste : D-87.
 - id: D-73
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2415,3 +2464,4 @@ fixes:
   - §12.4
   adr: []
   batch: B62
+
