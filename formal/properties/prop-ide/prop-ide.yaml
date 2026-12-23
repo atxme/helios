@@ -18240,7 +18240,7 @@ properties:
   static_note: 'Énonçable en static_psk : l''ordre côté Orion ne dépend pas du mode ; NV-02 : un profil Helios en static_psk côté Orion, probablement inatteignable par l''import ; population possiblement vide.'
 - id: AUT-03-P08
   kind: elementary
-  summary: Après une attente de commit expirée, la boucle ne lance pas la tentative suivante (raison retry, numéro suivant) sans échec enregistré.
+  summary: Après une attente de commit expirée, aucune tentative du profil ne commence sans échec enregistré, sauf celles que lance VpnController::connect (connexion de l'utilisateur, réparation par handshake vieilli).
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §11.5
@@ -18275,16 +18275,16 @@ properties:
     - CommitVerifiedByOrion
     - OrionNegotiationStarted
     - NegotiationAttemptFailed
-    scope: 'un profil, un commit perdu ; seule la tentative suivante de la même boucle est visée (raison retry, numéro attempt_of(t) + 1) : une reconnexion demandée par l''utilisateur commence une autre boucle (raison connect) et n''attend pas l''échec de la tentative qu''elle interrompt'
-    quantifiers: universel sur expirations sans commit vérifié et sur les débuts de tentative suivante
-    statement: ∀ t,i,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),retry,n2;na)@k ∧ i < k ∧ n2 = attempt_of(t) + 1 ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k
+    scope: 'un profil, un commit perdu ; toute tentative ultérieure du profil est visée (reprise, renouvellement), sauf celles de raison connect (connexion demandée par l''utilisateur) et repair (réparation par handshake vieilli) : toutes deux passent par VpnController::connect, qui interrompt la tâche en cours sans attendre sa fin'
+    quantifiers: universel sur expirations sans commit vérifié et sur les débuts de tentative ultérieurs de raison autre que connect et repair
+    statement: ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k
     nominal_trace: Attente expirée puis échec de tentative.
   antecedent:
   - OrionNegotiationStarted
   - TimerExpired
   reachability:
   - AUT-03-E02
-  refutation: Une trace où, après l'expiration de l'attente du commit de t, la tentative de numéro suivant du profil commence avec la raison retry sans qu'un échec de la tentative de t soit enregistré entre les deux.
+  refutation: Une trace où, après l'expiration de l'attente du commit de t, une tentative du profil commence avec une raison autre que connect et repair (reprise, renouvellement) sans qu'un échec de la tentative de t soit enregistré entre les deux.
   mutation:
     custom: Après l'expiration de l'attente, Orion lance une nouvelle tentative sans enregistrer l'échec de la précédente.
     expected: AUT-03-P08 contredite ; l'atteignabilité citée reste atteinte.
@@ -19748,8 +19748,8 @@ revisions:
   change: 'Ronde 4, à approuver (SG-7). Observables : argument attempt ajouté à OrionNegotiationStarted, qui porte l''identifiant de la tentative qu''il ouvre, et à OrionTrustStateRead ; fonction att(s). Fiche nouvelle IDE-03-P16 : deux débuts de tentative ne portent jamais le même identifiant. Changements de forme imposés par l''arité, sans changement de sens : IDE-01-P13 et AUT-03-P08 quantifient l''identifiant sans le contraindre, AUT-03-E02 de même ; IDE-01-E01 lie sa lecture et son début à att(s). IDE-03-E04 : deux connexions d''une même tentative sur un seul instantané, sans mise à jour avant la réponse. Définition de pq_target : « une feuille appariée » et non « la seule ». IDE-02-P06 : l''hypothèse proposée H-RELOAD-SER est inscrite (proposed_hypotheses) et citée dans le champ hypotheses de la fiche ; l''énoncé ne change pas.'
   reason: 'Constats C-R2-1, I-R3-1, m-R3-1. L''unicité ne peut s''énoncer que sur l''événement qui ouvre la tentative : attempt_no recommence à chaque séquence.'
 - id: R-15
-  change: Vague finale de B15. AUT-03-P08 ne vise plus que la tentative suivante de la même boucle (raison retry, numéro attempt_of(t) + 1) ; IDE-03-E02 exige deux débuts de tentative du profil, de même raison et de même numéro, aux identifiants distincts, et IDE-03-P16 la cite (m-R4-1) ; une seule lecture de l'état d'Orion par tentative dans toutes les traces (réserve 3) ; cas REG-R4e (lecture après l'événement) et REG-R5a à REG-R5d ; AUT-03-P05 déclarée dans conventions.never_reached (X-25).
-  reason: 'Réserve 6 de la ronde 4 : sous deux tentatives concurrentes du même profil, l''ancien AUT-03-P08 était faux sur une trace fidèle. VpnController::connect interrompt la tâche en cours sans attendre sa fin (controller.rs, abort_task) et lance une nouvelle boucle, dont le début peut précéder l''enregistrement de l''échec de la tentative interrompue. m-R4-1 : IDE-03-E04 n''a qu''une tentative et ne pouvait pas atteindre l''antécédent de IDE-03-P16 avec deux instants distincts.'
+  change: 'Vague finale de B15, à approuver (SG-7). AUT-03-P08 est affaiblie : elle n''exige plus l''échec enregistré avant une tentative de raison connect ou repair. Ancien énoncé : « ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k ». Nouvel énoncé : « ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k ». Un état intermédiaire de la vague (raison retry et numéro attempt_of(t) + 1 seulement) est écarté : il laissait passer un renouvellement après la perte du commit de la dernière tentative (cas REG-R5e). IDE-03-E02 est renforcée : elle exige deux débuts de tentative du profil, de même raison et de même numéro, aux identifiants distincts, et IDE-03-P16 la cite (m-R4-1). Sans changement d''énoncé : une seule lecture de l''état d''Orion par tentative dans toutes les traces (réserve 3) ; cas REG-R4e (lecture après l''événement) et REG-R5a à REG-R5h ; AUT-03-P05 déclarée dans conventions.never_reached (X-25).'
+  reason: 'Réserve 6 de la ronde 4 et constat I-1 de la revue d''ensemble : sous deux boucles concurrentes du même profil, l''ancien AUT-03-P08 était faux sur une trace fidèle. VpnController::connect interrompt la tâche en cours sans attendre sa fin (controller.rs, abort_task) et lance une nouvelle boucle, dont le début peut précéder l''enregistrement de l''échec de la tentative interrompue ; la réparation par handshake vieilli passe par le même appel (renegotiate_on_stale_handshake), d''où l''exclusion de repair avec connect. m-R4-1 : IDE-03-E04 n''a qu''une tentative et ne pouvait pas atteindre l''antécédent de IDE-03-P16 avec deux instants distincts.'
 ambiguities:
 - id: AMB-22
   reading: 'Instant de la fenêtre de validité d''un certificat PQ : l''horloge murale du vérificateur à l''instant de la vérification (IDE-04-P07) puis au commit (IDE-04-P10).'
@@ -19820,9 +19820,9 @@ limits:
 - 'IDE-01-P08, P09, IDE-03-P10, P12, P13, P14 : l''état est celui lu pour la tentative. Un retrait, une révocation ou une activation enregistrés après cette lecture ne sont vus qu''à la tentative suivante, même si la tentative ouvre encore des connexions ; le contrat le permet (D-42). Les énoncés n''exigent pas que la lecture précède la connexion, seulement l''événement observé.'
 - 'IDE-02-P06 dépend de H-RELOAD-SER, hypothèse proposée par ce lot, non admise et absente de hypotheses.yaml (proposed_hypotheses). Le contrat ne donne qu''un sérialiseur par pair (§11.1) : sans l''hypothèse, le commit de la génération d''un autre pair pendant le rechargement suffit à rendre l''énoncé faux. L''instantané d''échec est pris quand le rechargement a fini de modifier l''état, avant NetworkConfigReloadFailed.'
 - 'att(s) relie une connexion d''Orion à sa tentative par définition : aucun événement d''events.yaml ne porte à la fois la connexion et la tentative, et un modèle qui rattacherait une connexion à une tentative close satisferait les six fiches à tort. Seule l''unicité de l''identifiant est énoncée (IDE-03-P16). Transmis à SPEC-EVENTS.'
-- 'Tentatives concurrentes d''un même profil : le contrat ne les interdit pas en toutes lettres, le code d''Orion n''en produit pas (boucle séquentielle des essais, tâche précédente annulée). Les six fiches qui lisent l''état par att(s) et IDE-03-P16 restent vraies avec des tentatives concurrentes (cas REG-R4d). AUT-03-P08 n''a pas été réexaminée sous cette concurrence.'
+- 'Tentatives concurrentes d''un même profil : le contrat ne les interdit pas en toutes lettres. Dans le code d''Orion la boucle des essais est séquentielle, mais VpnController::connect interrompt la tâche en cours sans attendre sa fin (abort_task) : deux boucles peuvent se chevaucher brièvement. Les six fiches qui lisent l''état par att(s) et IDE-03-P16 restent vraies avec des tentatives concurrentes (cas REG-R4d). AUT-03-P08 a été réexaminée sous cette concurrence et affaiblie (R-15, cas REG-R5a à REG-R5h).'
 - 'Lectures de l''état d''Orion dans les traces : une seule par tentative, placée après OrionNegotiationStarted et avant la première connexion, comme le code (key_negotiation.rs:1203-1206, une lecture de gateway_trust par appel de prepare_for_profile_via). Les lectures aux points pt_request et pt_response que la migration mécanique de la ronde 4 avait gardées sont retirées de 39 traces (132 lignes) : leurs instantanés avaient les mêmes faits que celui de la lecture gardée. Aucune trace ne porte plus d''une lecture par tentative ; seuls les cas REG-R4e la placent, à dessein, après l''événement. Le contrat n''interdit pas d''autres lectures : un modèle qui en ferait reste couvert par les six fiches, qui exigent une lecture favorable de la tentative avant l''événement.'
-- 'AUT-03-P08 ne dit rien d''une tentative commencée par une autre boucle (reconnexion de l''utilisateur, raison connect) après une attente de commit expirée : events.yaml ne relie pas une tentative à la boucle qui la lance, et NegotiationAttemptFailed ne porte que le profil et le numéro. L''échec d''une autre boucle au même numéro satisfait donc l''énoncé ; un identifiant de tentative sur NegotiationAttemptFailed le fermerait (recommandation au référentiel).'
+- 'AUT-03-P08 ne dit rien d''une tentative de raison connect ou repair commencée après une attente de commit expirée : ces deux démarrages passent par VpnController::connect (controller.rs, connect et renegotiate_on_stale_handshake), qui n''attend pas la tâche qu''il interrompt. Le chevauchement est déduit de la lecture du code, non reproduit à l''exécution. events.yaml ne ferme pas la liste des raisons (connect, retry, renewal, repair sont des littéraux de ce lot) et NegotiationAttemptFailed ne porte que le profil et le numéro : l''échec d''une autre boucle au même numéro satisfait l''énoncé ; un identifiant de tentative sur NegotiationAttemptFailed le fermerait (transmis à SPEC-EVENTS).'
 transmitted:
 - to: PROP-ETAT
   item: 'ETAT-03 reste le côté gateway (handshake du candidat avant commit signé). Le côté Orion est porté par AUT-03 (P04, P10). Aucune hypothèse H-ETAT03-* n''est importée ; le contenu candidat de B09 (IMP-01 plus IMP-02 plus HYP-09) ne doit pas être équivalent à ETAT-03. FIL-01, clause C05 « rejeté avant mutation du slot » : à énoncer sous ETAT-01 et à faire porter par TLA-01 ; énoncé proposé : SlotReserved(p,t,…)@i précédé de TlsFingerprintResolved, RequestReceived et RequestChecksPassed(ranks_1_11) de la même connexion du pair p.'
@@ -19844,6 +19844,14 @@ transmitted:
   item: 'SG-7 : OrionNegotiationStarted et OrionTrustStateRead ont besoin d''un identifiant unique de tentative (argument attempt), porté d''abord par OrionNegotiationStarted ; attempt_no recommence à chaque séquence et ne suffit pas. Aucune connexion ne figure dans la lecture : elle précède toute connexion et en sert plusieurs. Aucun événement ne relie une connexion d''Orion à sa tentative : att(s) reste une fonction du modèle ; un événement d''ouverture de connexion par Orion portant la connexion et la tentative la rendrait observable. GatewayTrustStateRead a besoin des points pt_reload_entry et pt_reload_failed.'
 - to: SPEC-HYPOTHESES
   item: 'H-RELOAD-SER, hypothèse proposée par ce lot et absente de hypotheses.yaml : « Entre l''instantané d''entrée (pt_reload_entry) et l''instantané d''échec (pt_reload_failed) d''un rechargement refusé, aucune opération autre que ce rechargement ne modifie les attributions d''empreintes TLS et PQ aux pairs ». Le contrat ne donne qu''un sérialiseur par pair (§11.1). À inscrire et à instruire, ou à refuser ; IDE-02-P06 en dépend. Énoncé, garanties et non-circularité : proposed_hypotheses de prop-ide.yaml.'
+- to: SPEC-EVENTS
+  item: 'Correction recommandée à events.yaml : NegotiationAttemptFailed ne porte que le profil et le numéro ; lui ajouter l''identifiant de tentative (attempt) fermerait la limite d''AUT-03-P08. Échéance : avant les modèles qui portent AUT-03.'
+- to: SPEC-EVENTS
+  item: 'Correction recommandée à events.yaml : fermer la liste des raisons d''OrionNegotiationStarted (connect, retry, renewal, repair, littéraux de ce lot ; la réparation par handshake vieilli passe par VpnController::connect) ; relier une connexion à sa tentative (att(s) n''est qu''une fonction de convention). Échéance : avant les modèles qui portent AUT-03 et IDE-03.'
+- to: SPEC-EVENTS
+  item: 'Correction recommandée à events.yaml : points de lecture d''OrionTrustStateRead (le code ne lit qu''une fois par tentative, avant la première connexion ; ce lot n''emploie plus que pt_conn côté Orion) ; arguments target, timestamp, req de RequestAccepted et req de RequestReceived, point d''horloge freshness(s) par connexion (event_additions de PROP-FRA) ; aucun événement pour une trame partielle ni pour la seconde trame de requête ; liste fermée des étages de refus (conventions.stages), dont confirmation au sens du §11.3. Échéance : avant le premier modèle FRA (B20).'
+- to: PROP-SCHEMA
+  item: 'Correction recommandée à schema.yaml : décrire les clés proposed_hypotheses (X-27) et conventions.never_reached (X-25), que check_props.py contrôle déjà. Échéance : B16.'
 n3:
   statement: Le noyau de 19 profils ne porte pas IDE-04 sous compromission de la CA-PQ ou de l'émetteur délégué ; IDE-04-P11 et IDE-03-P10 (garde datée sur SecretDisclosed(ca_pq,issuer)) portent la revendication sous les profils hors noyau, IDE-04-E03 montre la trace avec un certificat forgé par la clé divulguée ; aucun profil n'est ajouté au noyau (R-05).
 reexaminations:
@@ -26399,6 +26407,7 @@ conventions:
   - alpn_v5
   - ca_pq
   - commit_wait
+  - connect
   - dom_commit
   - dom_confirmation
   - 'false'
@@ -26422,6 +26431,7 @@ conventions:
   - quic
   - ranks_1_11
   - refused
+  - repair
   - request
   - retry
   - static_psk
@@ -38083,6 +38093,97 @@ regressions:
   - ConfirmationSent(t1,c1)
   - TimerExpired(commit_wait,orion,t1)
   - OrionNegotiationStarted(pr1,retry,2;a2)
+  - NegotiationAttemptFailed(pr1,1,commit_timeout,unchanged)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      p1_of:
+        pr1: p1
+    predicates: {}
+- id: REG-R5e-AUT-03-P08
+  finding: 'I-1 de la revue d''ensemble : commit de la troisième tentative perdu, puis renouvellement sans échec enregistré ; l''énoncé de la vague finale (raison retry, numéro suivant) était vrai à tort'
+  card: AUT-03-P08
+  old: ∀ t,i,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),retry,n2;na)@k ∧ i < k ∧ n2 = attempt_of(t) + 1 ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k
+  expect_old: true
+  expect_new: false
+  trace:
+  - OrionNegotiationStarted(pr1,retry,3;a3)
+  - ConfirmationSent(t1,c1)
+  - TimerExpired(commit_wait,orion,t1)
+  - OrionNegotiationStarted(pr1,renewal,1;a4)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 3
+      p1_of:
+        pr1: p1
+    predicates: {}
+- id: REG-R5f-AUT-03-P08
+  finding: 'm-2 de la revue d''ensemble : l''échec n''est enregistré qu''avant l''expiration ; protège i < f'
+  card: AUT-03-P08
+  old: ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k
+  expect_old: false
+  expect_new: false
+  trace:
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ConfirmationSent(t1,c1)
+  - NegotiationAttemptFailed(pr1,1,commit_timeout,unchanged)
+  - TimerExpired(commit_wait,orion,t1)
+  - OrionNegotiationStarted(pr1,retry,2;a2)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      p1_of:
+        pr1: p1
+    predicates: {}
+- id: REG-R5g-AUT-03-P08
+  finding: 'm-2 de la revue d''ensemble : seul l''échec d''un autre numéro est enregistré ; protège attempt_of(t)'
+  card: AUT-03-P08
+  old: ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k
+  expect_old: false
+  expect_new: false
+  trace:
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ConfirmationSent(t1,c1)
+  - TimerExpired(commit_wait,orion,t1)
+  - NegotiationAttemptFailed(pr1,2,commit_timeout,unchanged)
+  - OrionNegotiationStarted(pr1,retry,2;a2)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      p1_of:
+        pr1: p1
+    predicates: {}
+- id: REG-R5h-AUT-03-P08
+  finding: 'I-1 de la revue d''ensemble : une réparation par handshake vieilli (VpnController::connect, raison repair) commence entre l''expiration et l''enregistrement de l''échec ; l''ancien énoncé était faux à tort'
+  card: AUT-03-P08
+  old: ∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k
+  expect_old: false
+  expect_new: true
+  trace:
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ConfirmationSent(t1,c1)
+  - TimerExpired(commit_wait,orion,t1)
+  - OrionNegotiationStarted(pr1,repair,1;b1)
   - NegotiationAttemptFailed(pr1,1,commit_timeout,unchanged)
   trace_facts:
     honest:
