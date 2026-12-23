@@ -36717,6 +36717,1494 @@ regressions:
       revoked:
       - - gl1
         - bad
+- id: REG-R4e-IDE-01-P08
+  finding: 'C-R2-1 : la seule lecture de la tentative suit l''événement (énoncé sans ordre vrai à tort)'
+  card: IDE-01-P08
+  old: ∀ s,gfp,a,i. ChannelAuthenticatedAtOrion(s,gfp,a)@i ∧ has_trust_state(prof(s)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s),pt,snap;att(s))@j ∧ tls_root(snap,gfp)
+  expect_old: true
+  expect_new: false
+  trace:
+  - ProcessStarted(gateway_proc,b1)
+  - PeerAdmitted(p1,f1,pf1,1,hybrid,25,false)
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ChannelAuthenticatedAtOrion(s1,gl1,pin)
+  - GatewayTrustStateRead(s1,pt_conn,gc_s1)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - ChallengeRequested(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeVerifiedByOrion(s1,c1,accepted)
+  - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - GatewayTrustStateRead(s1,pt_request,gq1)
+  - ChallengeConsumed(s1,c1,t1)
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,none,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1)
+  - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1)
+  - OrionInstallCallIssued(t1,cid1)
+  - OrionProfileInstalled(t1,cid1,false)
+  - OrionPoseReferenceTaken(t1,never,v0)
+  - HandshakeStarted(orion,g1,orion,1)
+  - HandshakeCompleted(orion,g1,1)
+  - HandshakeReadByOrion(t1,h1,ri1)
+  - OrionHandshakeProofEvaluated(t1,accepted)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - GatewayTrustStateRead(s1,pt_commit,gk1)
+  - ClockRead(gateway,wall,w1000,commit_validity(s1))
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+  - OrionDeclaredUp(t1)
+  - OrionTrustStateRead(pr1,pt_conn,on_a1;a1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      owner:
+        f1: p1
+        f2: p1
+        f5: p2
+      tlsfp:
+        pr1: f1
+      gw:
+        pr1: g1
+        pr2: g1
+      srvname:
+        pr1: srv1
+        pr2: srv1
+      san:
+        gl1: srv1
+        gl2: srv1
+      leaf_of:
+        gl1: g1
+        gl2: g1
+      enrol_pin:
+        pr2: gl2
+      ident:
+        g1: G1
+      pqfp_of:
+        G1: gpf1
+        G2: gpf2
+      gen_of_fp:
+        f1: 1
+        pf1: 1
+        f2: 2
+        pf2: 2
+      wgkey:
+        pr1: p1
+      p1_of:
+        pr1: p1
+        pr2: p1
+      tlsfp_gen:
+        p1|2: f2
+      pqfp_gen:
+        p1|2: pf2
+      expected_life:
+        ml_kem: 86400
+        static_psk: 0
+      pqkey_of_leaf:
+        gpf1: gpk1
+      n_active:
+        ls1: 1
+      n_next:
+        ls1: 1
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      candidate_of:
+        t1: cand1
+      cwg:
+        r1: p1
+        x1: p1
+      cfp:
+        r1: pf1
+      cert_of:
+        r1: crt1
+      keymat:
+        r1: km1
+      chal:
+        r1: c1
+        x1: c1
+      gwg:
+        r1: gkey1
+        x1: gkey1
+      pqkey:
+        crt1: pk1
+      tlsver:
+        s1: tls13
+      alpn:
+        s1: alpn_v5
+      early_bytes:
+        s1: 0
+      tickets_sent:
+        s1: 0
+      prof:
+        s1: pr1
+      own_tlsfp:
+        s1: f1
+      commit_validity:
+        s1: commit_validity(s1)
+      selmode:
+        x1: ml_kem
+      kct:
+        x1: ct1
+      gnonce:
+        x1: gn1
+      life:
+        x1: 86400
+      cto_signed:
+        x1: 30
+      gleaf:
+        x1: gpf1
+      gcert_of:
+        x1: gcert1
+      at:
+        h1: 1
+        v0: 0
+      verifier_key:
+        conf(t1,c1): pk1
+        commit(t1,c1): gpk1
+      sigctx:
+        k_confirmation|conf(t1,c1): dom_confirmation
+        k_commit|commit(t1,c1): dom_commit
+      att:
+        s1: a1
+    predicates:
+      presents:
+      - - pr1
+        - f1
+      - - pr1
+        - f2
+      has_trust_state:
+      - - pr1
+      client_leaf_switch:
+      - - pr1
+        - 2
+      initial_gen:
+      - - p1
+        - 1
+      has:
+      - - r1
+        - kem_pk
+      - - x1
+        - kem_ct
+      tls_root:
+      - - on_a1
+        - gl1
+      readable:
+      - - on_a1
+      - - bad
+      leaf_authorised:
+      - - on_a1
+        - gpf1
+      pair_authorised:
+      - - on_a1
+        - gl1
+        - gpf1
+      pq_target:
+      - - on_a1
+        - gl1
+        - gpf1
+      admits_tls:
+      - - gc_s1
+        - p1
+        - f1
+      - - gq1
+        - p1
+        - f1
+      - - gk1
+        - p1
+        - f1
+      admits_pq:
+      - - gc_s1
+        - p1
+        - pf1
+      - - gq1
+        - p1
+        - pf1
+      - - gk1
+        - p1
+        - pf1
+      tls_chain_ok:
+      - - f1
+        - gc_s1
+      - - f1
+        - gq1
+      - - f1
+        - gk1
+      client_trusted:
+      - - gc_s1
+        - p1
+        - f1
+        - pf1
+      - - gq1
+        - p1
+        - f1
+        - pf1
+      - - gk1
+        - p1
+        - f1
+        - pf1
+      newer:
+      - - h1
+        - v0
+        - never
+      cert_checks_ok:
+      - - crt1
+        - w1000
+        - gk1
+        - p1
+        - pf1
+      leaf_retired:
+      - - bad
+        - gpf1
+      revoked:
+      - - gl1
+        - bad
+- id: REG-R4e-IDE-01-P09
+  finding: 'C-R2-1 : la seule lecture de la tentative suit l''événement (énoncé sans ordre vrai à tort)'
+  card: IDE-01-P09
+  old: ∀ s,gfp,a,i. ChannelAuthenticatedAtOrion(s,gfp,a)@i ∧ has_trust_state(prof(s)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s),pt,snap;att(s))@j ∧ readable(snap) ∧ ¬revoked(gfp,snap)
+  expect_old: true
+  expect_new: false
+  trace:
+  - ProcessStarted(gateway_proc,b1)
+  - PeerAdmitted(p1,f1,pf1,1,hybrid,25,false)
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ChannelAuthenticatedAtOrion(s1,gl1,pin)
+  - GatewayTrustStateRead(s1,pt_conn,gc_s1)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - ChallengeRequested(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeVerifiedByOrion(s1,c1,accepted)
+  - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - GatewayTrustStateRead(s1,pt_request,gq1)
+  - ChallengeConsumed(s1,c1,t1)
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,none,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1)
+  - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1)
+  - OrionInstallCallIssued(t1,cid1)
+  - OrionProfileInstalled(t1,cid1,false)
+  - OrionPoseReferenceTaken(t1,never,v0)
+  - HandshakeStarted(orion,g1,orion,1)
+  - HandshakeCompleted(orion,g1,1)
+  - HandshakeReadByOrion(t1,h1,ri1)
+  - OrionHandshakeProofEvaluated(t1,accepted)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - GatewayTrustStateRead(s1,pt_commit,gk1)
+  - ClockRead(gateway,wall,w1000,commit_validity(s1))
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+  - OrionDeclaredUp(t1)
+  - OrionTrustStateRead(pr1,pt_conn,on_a1;a1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      owner:
+        f1: p1
+        f2: p1
+        f5: p2
+      tlsfp:
+        pr1: f1
+      gw:
+        pr1: g1
+        pr2: g1
+      srvname:
+        pr1: srv1
+        pr2: srv1
+      san:
+        gl1: srv1
+        gl2: srv1
+      leaf_of:
+        gl1: g1
+        gl2: g1
+      enrol_pin:
+        pr2: gl2
+      ident:
+        g1: G1
+      pqfp_of:
+        G1: gpf1
+        G2: gpf2
+      gen_of_fp:
+        f1: 1
+        pf1: 1
+        f2: 2
+        pf2: 2
+      wgkey:
+        pr1: p1
+      p1_of:
+        pr1: p1
+        pr2: p1
+      tlsfp_gen:
+        p1|2: f2
+      pqfp_gen:
+        p1|2: pf2
+      expected_life:
+        ml_kem: 86400
+        static_psk: 0
+      pqkey_of_leaf:
+        gpf1: gpk1
+      n_active:
+        ls1: 1
+      n_next:
+        ls1: 1
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      candidate_of:
+        t1: cand1
+      cwg:
+        r1: p1
+        x1: p1
+      cfp:
+        r1: pf1
+      cert_of:
+        r1: crt1
+      keymat:
+        r1: km1
+      chal:
+        r1: c1
+        x1: c1
+      gwg:
+        r1: gkey1
+        x1: gkey1
+      pqkey:
+        crt1: pk1
+      tlsver:
+        s1: tls13
+      alpn:
+        s1: alpn_v5
+      early_bytes:
+        s1: 0
+      tickets_sent:
+        s1: 0
+      prof:
+        s1: pr1
+      own_tlsfp:
+        s1: f1
+      commit_validity:
+        s1: commit_validity(s1)
+      selmode:
+        x1: ml_kem
+      kct:
+        x1: ct1
+      gnonce:
+        x1: gn1
+      life:
+        x1: 86400
+      cto_signed:
+        x1: 30
+      gleaf:
+        x1: gpf1
+      gcert_of:
+        x1: gcert1
+      at:
+        h1: 1
+        v0: 0
+      verifier_key:
+        conf(t1,c1): pk1
+        commit(t1,c1): gpk1
+      sigctx:
+        k_confirmation|conf(t1,c1): dom_confirmation
+        k_commit|commit(t1,c1): dom_commit
+      att:
+        s1: a1
+    predicates:
+      presents:
+      - - pr1
+        - f1
+      - - pr1
+        - f2
+      has_trust_state:
+      - - pr1
+      client_leaf_switch:
+      - - pr1
+        - 2
+      initial_gen:
+      - - p1
+        - 1
+      has:
+      - - r1
+        - kem_pk
+      - - x1
+        - kem_ct
+      tls_root:
+      - - on_a1
+        - gl1
+      readable:
+      - - on_a1
+      - - bad
+      leaf_authorised:
+      - - on_a1
+        - gpf1
+      pair_authorised:
+      - - on_a1
+        - gl1
+        - gpf1
+      pq_target:
+      - - on_a1
+        - gl1
+        - gpf1
+      admits_tls:
+      - - gc_s1
+        - p1
+        - f1
+      - - gq1
+        - p1
+        - f1
+      - - gk1
+        - p1
+        - f1
+      admits_pq:
+      - - gc_s1
+        - p1
+        - pf1
+      - - gq1
+        - p1
+        - pf1
+      - - gk1
+        - p1
+        - pf1
+      tls_chain_ok:
+      - - f1
+        - gc_s1
+      - - f1
+        - gq1
+      - - f1
+        - gk1
+      client_trusted:
+      - - gc_s1
+        - p1
+        - f1
+        - pf1
+      - - gq1
+        - p1
+        - f1
+        - pf1
+      - - gk1
+        - p1
+        - f1
+        - pf1
+      newer:
+      - - h1
+        - v0
+        - never
+      cert_checks_ok:
+      - - crt1
+        - w1000
+        - gk1
+        - p1
+        - pf1
+      leaf_retired:
+      - - bad
+        - gpf1
+      revoked:
+      - - gl1
+        - bad
+- id: REG-R4e-IDE-03-P10
+  finding: 'C-R2-1 : la seule lecture de la tentative suit l''événement (énoncé sans ordre vrai à tort)'
+  card: IDE-03-P10
+  old: ∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ∧ ¬(∃ dg,dsc,dx,dph,dd. SecretDisclosed(ca_pq,issuer,dg,dsc,dx,dph)@dd ∧ dd < i) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;att(s0))@j ∧ leaf_authorised(snap,gleaf(resp))
+  expect_old: true
+  expect_new: false
+  trace:
+  - ProcessStarted(gateway_proc,b1)
+  - PeerAdmitted(p1,f1,pf1,1,hybrid,25,false)
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ChannelAuthenticatedAtOrion(s1,gl1,pin)
+  - GatewayTrustStateRead(s1,pt_conn,gc_s1)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - ChallengeRequested(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeVerifiedByOrion(s1,c1,accepted)
+  - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - GatewayTrustStateRead(s1,pt_request,gq1)
+  - ChallengeConsumed(s1,c1,t1)
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,none,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1)
+  - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1)
+  - OrionInstallCallIssued(t1,cid1)
+  - OrionProfileInstalled(t1,cid1,false)
+  - OrionPoseReferenceTaken(t1,never,v0)
+  - HandshakeStarted(orion,g1,orion,1)
+  - HandshakeCompleted(orion,g1,1)
+  - HandshakeReadByOrion(t1,h1,ri1)
+  - OrionHandshakeProofEvaluated(t1,accepted)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - GatewayTrustStateRead(s1,pt_commit,gk1)
+  - ClockRead(gateway,wall,w1000,commit_validity(s1))
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+  - OrionDeclaredUp(t1)
+  - OrionTrustStateRead(pr1,pt_conn,on_a1;a1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      owner:
+        f1: p1
+        f2: p1
+        f5: p2
+      tlsfp:
+        pr1: f1
+      gw:
+        pr1: g1
+        pr2: g1
+      srvname:
+        pr1: srv1
+        pr2: srv1
+      san:
+        gl1: srv1
+        gl2: srv1
+      leaf_of:
+        gl1: g1
+        gl2: g1
+      enrol_pin:
+        pr2: gl2
+      ident:
+        g1: G1
+      pqfp_of:
+        G1: gpf1
+        G2: gpf2
+      gen_of_fp:
+        f1: 1
+        pf1: 1
+        f2: 2
+        pf2: 2
+      wgkey:
+        pr1: p1
+      p1_of:
+        pr1: p1
+        pr2: p1
+      tlsfp_gen:
+        p1|2: f2
+      pqfp_gen:
+        p1|2: pf2
+      expected_life:
+        ml_kem: 86400
+        static_psk: 0
+      pqkey_of_leaf:
+        gpf1: gpk1
+      n_active:
+        ls1: 1
+      n_next:
+        ls1: 1
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      candidate_of:
+        t1: cand1
+      cwg:
+        r1: p1
+        x1: p1
+      cfp:
+        r1: pf1
+      cert_of:
+        r1: crt1
+      keymat:
+        r1: km1
+      chal:
+        r1: c1
+        x1: c1
+      gwg:
+        r1: gkey1
+        x1: gkey1
+      pqkey:
+        crt1: pk1
+      tlsver:
+        s1: tls13
+      alpn:
+        s1: alpn_v5
+      early_bytes:
+        s1: 0
+      tickets_sent:
+        s1: 0
+      prof:
+        s1: pr1
+      own_tlsfp:
+        s1: f1
+      commit_validity:
+        s1: commit_validity(s1)
+      selmode:
+        x1: ml_kem
+      kct:
+        x1: ct1
+      gnonce:
+        x1: gn1
+      life:
+        x1: 86400
+      cto_signed:
+        x1: 30
+      gleaf:
+        x1: gpf1
+      gcert_of:
+        x1: gcert1
+      at:
+        h1: 1
+        v0: 0
+      verifier_key:
+        conf(t1,c1): pk1
+        commit(t1,c1): gpk1
+      sigctx:
+        k_confirmation|conf(t1,c1): dom_confirmation
+        k_commit|commit(t1,c1): dom_commit
+      att:
+        s1: a1
+    predicates:
+      presents:
+      - - pr1
+        - f1
+      - - pr1
+        - f2
+      has_trust_state:
+      - - pr1
+      client_leaf_switch:
+      - - pr1
+        - 2
+      initial_gen:
+      - - p1
+        - 1
+      has:
+      - - r1
+        - kem_pk
+      - - x1
+        - kem_ct
+      tls_root:
+      - - on_a1
+        - gl1
+      readable:
+      - - on_a1
+      - - bad
+      leaf_authorised:
+      - - on_a1
+        - gpf1
+      pair_authorised:
+      - - on_a1
+        - gl1
+        - gpf1
+      pq_target:
+      - - on_a1
+        - gl1
+        - gpf1
+      admits_tls:
+      - - gc_s1
+        - p1
+        - f1
+      - - gq1
+        - p1
+        - f1
+      - - gk1
+        - p1
+        - f1
+      admits_pq:
+      - - gc_s1
+        - p1
+        - pf1
+      - - gq1
+        - p1
+        - pf1
+      - - gk1
+        - p1
+        - pf1
+      tls_chain_ok:
+      - - f1
+        - gc_s1
+      - - f1
+        - gq1
+      - - f1
+        - gk1
+      client_trusted:
+      - - gc_s1
+        - p1
+        - f1
+        - pf1
+      - - gq1
+        - p1
+        - f1
+        - pf1
+      - - gk1
+        - p1
+        - f1
+        - pf1
+      newer:
+      - - h1
+        - v0
+        - never
+      cert_checks_ok:
+      - - crt1
+        - w1000
+        - gk1
+        - p1
+        - pf1
+      leaf_retired:
+      - - bad
+        - gpf1
+      revoked:
+      - - gl1
+        - bad
+- id: REG-R4e-IDE-03-P12
+  finding: 'C-R2-1 : la seule lecture de la tentative suit l''événement (énoncé sans ordre vrai à tort)'
+  card: IDE-03-P12
+  old: ∀ t,to,s0,c,g,resp,i,gfp,a,k. ChannelAuthenticatedAtOrion(s0,gfp,a)@k ∧ ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;att(s0))@j ∧ pair_authorised(snap,gfp,gleaf(resp))
+  expect_old: true
+  expect_new: false
+  trace:
+  - ProcessStarted(gateway_proc,b1)
+  - PeerAdmitted(p1,f1,pf1,1,hybrid,25,false)
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ChannelAuthenticatedAtOrion(s1,gl1,pin)
+  - GatewayTrustStateRead(s1,pt_conn,gc_s1)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - ChallengeRequested(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeVerifiedByOrion(s1,c1,accepted)
+  - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - GatewayTrustStateRead(s1,pt_request,gq1)
+  - ChallengeConsumed(s1,c1,t1)
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,none,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1)
+  - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1)
+  - OrionInstallCallIssued(t1,cid1)
+  - OrionProfileInstalled(t1,cid1,false)
+  - OrionPoseReferenceTaken(t1,never,v0)
+  - HandshakeStarted(orion,g1,orion,1)
+  - HandshakeCompleted(orion,g1,1)
+  - HandshakeReadByOrion(t1,h1,ri1)
+  - OrionHandshakeProofEvaluated(t1,accepted)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - GatewayTrustStateRead(s1,pt_commit,gk1)
+  - ClockRead(gateway,wall,w1000,commit_validity(s1))
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+  - OrionDeclaredUp(t1)
+  - OrionTrustStateRead(pr1,pt_conn,on_a1;a1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      owner:
+        f1: p1
+        f2: p1
+        f5: p2
+      tlsfp:
+        pr1: f1
+      gw:
+        pr1: g1
+        pr2: g1
+      srvname:
+        pr1: srv1
+        pr2: srv1
+      san:
+        gl1: srv1
+        gl2: srv1
+      leaf_of:
+        gl1: g1
+        gl2: g1
+      enrol_pin:
+        pr2: gl2
+      ident:
+        g1: G1
+      pqfp_of:
+        G1: gpf1
+        G2: gpf2
+      gen_of_fp:
+        f1: 1
+        pf1: 1
+        f2: 2
+        pf2: 2
+      wgkey:
+        pr1: p1
+      p1_of:
+        pr1: p1
+        pr2: p1
+      tlsfp_gen:
+        p1|2: f2
+      pqfp_gen:
+        p1|2: pf2
+      expected_life:
+        ml_kem: 86400
+        static_psk: 0
+      pqkey_of_leaf:
+        gpf1: gpk1
+      n_active:
+        ls1: 1
+      n_next:
+        ls1: 1
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      candidate_of:
+        t1: cand1
+      cwg:
+        r1: p1
+        x1: p1
+      cfp:
+        r1: pf1
+      cert_of:
+        r1: crt1
+      keymat:
+        r1: km1
+      chal:
+        r1: c1
+        x1: c1
+      gwg:
+        r1: gkey1
+        x1: gkey1
+      pqkey:
+        crt1: pk1
+      tlsver:
+        s1: tls13
+      alpn:
+        s1: alpn_v5
+      early_bytes:
+        s1: 0
+      tickets_sent:
+        s1: 0
+      prof:
+        s1: pr1
+      own_tlsfp:
+        s1: f1
+      commit_validity:
+        s1: commit_validity(s1)
+      selmode:
+        x1: ml_kem
+      kct:
+        x1: ct1
+      gnonce:
+        x1: gn1
+      life:
+        x1: 86400
+      cto_signed:
+        x1: 30
+      gleaf:
+        x1: gpf1
+      gcert_of:
+        x1: gcert1
+      at:
+        h1: 1
+        v0: 0
+      verifier_key:
+        conf(t1,c1): pk1
+        commit(t1,c1): gpk1
+      sigctx:
+        k_confirmation|conf(t1,c1): dom_confirmation
+        k_commit|commit(t1,c1): dom_commit
+      att:
+        s1: a1
+    predicates:
+      presents:
+      - - pr1
+        - f1
+      - - pr1
+        - f2
+      has_trust_state:
+      - - pr1
+      client_leaf_switch:
+      - - pr1
+        - 2
+      initial_gen:
+      - - p1
+        - 1
+      has:
+      - - r1
+        - kem_pk
+      - - x1
+        - kem_ct
+      tls_root:
+      - - on_a1
+        - gl1
+      readable:
+      - - on_a1
+      - - bad
+      leaf_authorised:
+      - - on_a1
+        - gpf1
+      pair_authorised:
+      - - on_a1
+        - gl1
+        - gpf1
+      pq_target:
+      - - on_a1
+        - gl1
+        - gpf1
+      admits_tls:
+      - - gc_s1
+        - p1
+        - f1
+      - - gq1
+        - p1
+        - f1
+      - - gk1
+        - p1
+        - f1
+      admits_pq:
+      - - gc_s1
+        - p1
+        - pf1
+      - - gq1
+        - p1
+        - pf1
+      - - gk1
+        - p1
+        - pf1
+      tls_chain_ok:
+      - - f1
+        - gc_s1
+      - - f1
+        - gq1
+      - - f1
+        - gk1
+      client_trusted:
+      - - gc_s1
+        - p1
+        - f1
+        - pf1
+      - - gq1
+        - p1
+        - f1
+        - pf1
+      - - gk1
+        - p1
+        - f1
+        - pf1
+      newer:
+      - - h1
+        - v0
+        - never
+      cert_checks_ok:
+      - - crt1
+        - w1000
+        - gk1
+        - p1
+        - pf1
+      leaf_retired:
+      - - bad
+        - gpf1
+      revoked:
+      - - gl1
+        - bad
+- id: REG-R4e-IDE-03-P13
+  finding: 'C-R2-1 : la seule lecture de la tentative suit l''événement (énoncé sans ordre vrai à tort)'
+  card: IDE-03-P13
+  old: ∀ s0,t,m,c0,tgt0,ts0,req0,gfp,a,i,k. RequestSent(s0,t;c0,tgt0,ts0,m,req0)@i ∧ ChannelAuthenticatedAtOrion(s0,gfp,a)@k ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;att(s0))@j ∧ pq_target(snap,gfp,pqfp_of(tgt0))
+  expect_old: true
+  expect_new: false
+  trace:
+  - ProcessStarted(gateway_proc,b1)
+  - PeerAdmitted(p1,f1,pf1,1,hybrid,25,false)
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ChannelAuthenticatedAtOrion(s1,gl1,pin)
+  - GatewayTrustStateRead(s1,pt_conn,gc_s1)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - ChallengeRequested(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeVerifiedByOrion(s1,c1,accepted)
+  - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - GatewayTrustStateRead(s1,pt_request,gq1)
+  - ChallengeConsumed(s1,c1,t1)
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,none,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1)
+  - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1)
+  - OrionInstallCallIssued(t1,cid1)
+  - OrionProfileInstalled(t1,cid1,false)
+  - OrionPoseReferenceTaken(t1,never,v0)
+  - HandshakeStarted(orion,g1,orion,1)
+  - HandshakeCompleted(orion,g1,1)
+  - HandshakeReadByOrion(t1,h1,ri1)
+  - OrionHandshakeProofEvaluated(t1,accepted)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - GatewayTrustStateRead(s1,pt_commit,gk1)
+  - ClockRead(gateway,wall,w1000,commit_validity(s1))
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+  - OrionDeclaredUp(t1)
+  - OrionTrustStateRead(pr1,pt_conn,on_a1;a1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      owner:
+        f1: p1
+        f2: p1
+        f5: p2
+      tlsfp:
+        pr1: f1
+      gw:
+        pr1: g1
+        pr2: g1
+      srvname:
+        pr1: srv1
+        pr2: srv1
+      san:
+        gl1: srv1
+        gl2: srv1
+      leaf_of:
+        gl1: g1
+        gl2: g1
+      enrol_pin:
+        pr2: gl2
+      ident:
+        g1: G1
+      pqfp_of:
+        G1: gpf1
+        G2: gpf2
+      gen_of_fp:
+        f1: 1
+        pf1: 1
+        f2: 2
+        pf2: 2
+      wgkey:
+        pr1: p1
+      p1_of:
+        pr1: p1
+        pr2: p1
+      tlsfp_gen:
+        p1|2: f2
+      pqfp_gen:
+        p1|2: pf2
+      expected_life:
+        ml_kem: 86400
+        static_psk: 0
+      pqkey_of_leaf:
+        gpf1: gpk1
+      n_active:
+        ls1: 1
+      n_next:
+        ls1: 1
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      candidate_of:
+        t1: cand1
+      cwg:
+        r1: p1
+        x1: p1
+      cfp:
+        r1: pf1
+      cert_of:
+        r1: crt1
+      keymat:
+        r1: km1
+      chal:
+        r1: c1
+        x1: c1
+      gwg:
+        r1: gkey1
+        x1: gkey1
+      pqkey:
+        crt1: pk1
+      tlsver:
+        s1: tls13
+      alpn:
+        s1: alpn_v5
+      early_bytes:
+        s1: 0
+      tickets_sent:
+        s1: 0
+      prof:
+        s1: pr1
+      own_tlsfp:
+        s1: f1
+      commit_validity:
+        s1: commit_validity(s1)
+      selmode:
+        x1: ml_kem
+      kct:
+        x1: ct1
+      gnonce:
+        x1: gn1
+      life:
+        x1: 86400
+      cto_signed:
+        x1: 30
+      gleaf:
+        x1: gpf1
+      gcert_of:
+        x1: gcert1
+      at:
+        h1: 1
+        v0: 0
+      verifier_key:
+        conf(t1,c1): pk1
+        commit(t1,c1): gpk1
+      sigctx:
+        k_confirmation|conf(t1,c1): dom_confirmation
+        k_commit|commit(t1,c1): dom_commit
+      att:
+        s1: a1
+    predicates:
+      presents:
+      - - pr1
+        - f1
+      - - pr1
+        - f2
+      has_trust_state:
+      - - pr1
+      client_leaf_switch:
+      - - pr1
+        - 2
+      initial_gen:
+      - - p1
+        - 1
+      has:
+      - - r1
+        - kem_pk
+      - - x1
+        - kem_ct
+      tls_root:
+      - - on_a1
+        - gl1
+      readable:
+      - - on_a1
+      - - bad
+      leaf_authorised:
+      - - on_a1
+        - gpf1
+      pair_authorised:
+      - - on_a1
+        - gl1
+        - gpf1
+      pq_target:
+      - - on_a1
+        - gl1
+        - gpf1
+      admits_tls:
+      - - gc_s1
+        - p1
+        - f1
+      - - gq1
+        - p1
+        - f1
+      - - gk1
+        - p1
+        - f1
+      admits_pq:
+      - - gc_s1
+        - p1
+        - pf1
+      - - gq1
+        - p1
+        - pf1
+      - - gk1
+        - p1
+        - pf1
+      tls_chain_ok:
+      - - f1
+        - gc_s1
+      - - f1
+        - gq1
+      - - f1
+        - gk1
+      client_trusted:
+      - - gc_s1
+        - p1
+        - f1
+        - pf1
+      - - gq1
+        - p1
+        - f1
+        - pf1
+      - - gk1
+        - p1
+        - f1
+        - pf1
+      newer:
+      - - h1
+        - v0
+        - never
+      cert_checks_ok:
+      - - crt1
+        - w1000
+        - gk1
+        - p1
+        - pf1
+      leaf_retired:
+      - - bad
+        - gpf1
+      revoked:
+      - - gl1
+        - bad
+- id: REG-R4e-IDE-03-P14
+  finding: 'C-R2-1 : la seule lecture de la tentative suit l''événement (énoncé sans ordre vrai à tort)'
+  card: IDE-03-P14
+  old: ∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;att(s0))@j ∧ ¬leaf_retired(snap,gleaf(resp))
+  expect_old: true
+  expect_new: false
+  trace:
+  - ProcessStarted(gateway_proc,b1)
+  - PeerAdmitted(p1,f1,pf1,1,hybrid,25,false)
+  - OrionNegotiationStarted(pr1,connect,1;a1)
+  - ChannelAuthenticatedAtOrion(s1,gl1,pin)
+  - GatewayTrustStateRead(s1,pt_conn,gc_s1)
+  - TlsFingerprintResolved(s1,f1,p1)
+  - ChannelAuthenticatedAtGateway(s1,f1,client)
+  - ChallengeRequested(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeVerifiedByOrion(s1,c1,accepted)
+  - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - GatewayTrustStateRead(s1,pt_request,gq1)
+  - ChallengeConsumed(s1,c1,t1)
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,none,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1)
+  - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1)
+  - OrionInstallCallIssued(t1,cid1)
+  - OrionProfileInstalled(t1,cid1,false)
+  - OrionPoseReferenceTaken(t1,never,v0)
+  - HandshakeStarted(orion,g1,orion,1)
+  - HandshakeCompleted(orion,g1,1)
+  - HandshakeReadByOrion(t1,h1,ri1)
+  - OrionHandshakeProofEvaluated(t1,accepted)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - GatewayTrustStateRead(s1,pt_commit,gk1)
+  - ClockRead(gateway,wall,w1000,commit_validity(s1))
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+  - OrionDeclaredUp(t1)
+  - OrionTrustStateRead(pr1,pt_conn,on_a1;a1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      owner:
+        f1: p1
+        f2: p1
+        f5: p2
+      tlsfp:
+        pr1: f1
+      gw:
+        pr1: g1
+        pr2: g1
+      srvname:
+        pr1: srv1
+        pr2: srv1
+      san:
+        gl1: srv1
+        gl2: srv1
+      leaf_of:
+        gl1: g1
+        gl2: g1
+      enrol_pin:
+        pr2: gl2
+      ident:
+        g1: G1
+      pqfp_of:
+        G1: gpf1
+        G2: gpf2
+      gen_of_fp:
+        f1: 1
+        pf1: 1
+        f2: 2
+        pf2: 2
+      wgkey:
+        pr1: p1
+      p1_of:
+        pr1: p1
+        pr2: p1
+      tlsfp_gen:
+        p1|2: f2
+      pqfp_gen:
+        p1|2: pf2
+      expected_life:
+        ml_kem: 86400
+        static_psk: 0
+      pqkey_of_leaf:
+        gpf1: gpk1
+      n_active:
+        ls1: 1
+      n_next:
+        ls1: 1
+      profile_of:
+        t1: pr1
+      attempt_of:
+        t1: 1
+      candidate_of:
+        t1: cand1
+      cwg:
+        r1: p1
+        x1: p1
+      cfp:
+        r1: pf1
+      cert_of:
+        r1: crt1
+      keymat:
+        r1: km1
+      chal:
+        r1: c1
+        x1: c1
+      gwg:
+        r1: gkey1
+        x1: gkey1
+      pqkey:
+        crt1: pk1
+      tlsver:
+        s1: tls13
+      alpn:
+        s1: alpn_v5
+      early_bytes:
+        s1: 0
+      tickets_sent:
+        s1: 0
+      prof:
+        s1: pr1
+      own_tlsfp:
+        s1: f1
+      commit_validity:
+        s1: commit_validity(s1)
+      selmode:
+        x1: ml_kem
+      kct:
+        x1: ct1
+      gnonce:
+        x1: gn1
+      life:
+        x1: 86400
+      cto_signed:
+        x1: 30
+      gleaf:
+        x1: gpf1
+      gcert_of:
+        x1: gcert1
+      at:
+        h1: 1
+        v0: 0
+      verifier_key:
+        conf(t1,c1): pk1
+        commit(t1,c1): gpk1
+      sigctx:
+        k_confirmation|conf(t1,c1): dom_confirmation
+        k_commit|commit(t1,c1): dom_commit
+      att:
+        s1: a1
+    predicates:
+      presents:
+      - - pr1
+        - f1
+      - - pr1
+        - f2
+      has_trust_state:
+      - - pr1
+      client_leaf_switch:
+      - - pr1
+        - 2
+      initial_gen:
+      - - p1
+        - 1
+      has:
+      - - r1
+        - kem_pk
+      - - x1
+        - kem_ct
+      tls_root:
+      - - on_a1
+        - gl1
+      readable:
+      - - on_a1
+      - - bad
+      leaf_authorised:
+      - - on_a1
+        - gpf1
+      pair_authorised:
+      - - on_a1
+        - gl1
+        - gpf1
+      pq_target:
+      - - on_a1
+        - gl1
+        - gpf1
+      admits_tls:
+      - - gc_s1
+        - p1
+        - f1
+      - - gq1
+        - p1
+        - f1
+      - - gk1
+        - p1
+        - f1
+      admits_pq:
+      - - gc_s1
+        - p1
+        - pf1
+      - - gq1
+        - p1
+        - pf1
+      - - gk1
+        - p1
+        - pf1
+      tls_chain_ok:
+      - - f1
+        - gc_s1
+      - - f1
+        - gq1
+      - - f1
+        - gk1
+      client_trusted:
+      - - gc_s1
+        - p1
+        - f1
+        - pf1
+      - - gq1
+        - p1
+        - f1
+        - pf1
+      - - gk1
+        - p1
+        - f1
+        - pf1
+      newer:
+      - - h1
+        - v0
+        - never
+      cert_checks_ok:
+      - - crt1
+        - w1000
+        - gk1
+        - p1
+        - pf1
+      leaf_retired:
+      - - bad
+        - gpf1
+      revoked:
+      - - gl1
+        - bad
 - id: REG-R4-reuse
   finding: 'C-R2-1 : identifiant de tentative réemployé par une nouvelle séquence, état de la première gardé ; l''ancien texte est l''énoncé de IDE-03-P14, vrai à tort sur cette trace, le nouveau est IDE-03-P16'
   card: IDE-03-P16
