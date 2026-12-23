@@ -4002,7 +4002,7 @@ dependencies = [
 
 [[package]]
 name = "orion"
-version = "7.8.1"
+version = "7.8.2"
 dependencies = [
  "aether",
  "aether-fido",
