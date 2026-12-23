@@ -80,6 +80,9 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-65 (émission) | code + contrat | `5d791f90`, `15f639d1`, `d1508390`, `4d868bd8`, `3926e51d`, `2ffe891a`, `e0123651` (`main` `70b815b1`) | Helios 6.8.4 / Orion 7.8.5 | B62, `DEC-23` (4). Aucune feuille PQ n’est plus émise pour plus de 825 jours, antidatage de 300 s compris (moteur, `helios key-negotiation issue-client`, interface). Un renouvellement de gateway dont préparation et recouvrement atteignent la validité est refusé avant toute clé. La vérification reste sans borne : fiche ouverte, §3.4 le dit. |
 | D-74 | code + documentation | `0ce905b2`, `e49ff2e7`, `c4a03909`, `9f6c66ef`, `b53f0c00`, `b78bef8f`, `d7e97c6f`, `8fa384bb`, `3df8175f`, `33d20f2d` (`main` `aedf2671`) | Helios 6.8.5 / Orion 7.8.6 | B62, `DEC-23` (1). Le kill-switch est posé avant toute étape de démarrage qui peut échouer ; un démarrage en échec laisse l’hôte fermé, interface WireGuard retirée. Le repli sur un `network.toml` refusé n’ouvre que ce que la validation normale accepte. Un verrou d’instance refuse un second `heliosd run` sans toucher au plan de données. |
 | D-63 | code + contrat | `ee381c59`, `7af94dfb`, `af6f5fa2`, `259bcb2e`, `437d43ad`, `cd71bc11`, `e1cbbffc`, `de4b58f8`, `d0aa2af8` (`main` `aedf2671`) | Helios 6.8.6 | B62, `DEC-22`, après D-74. Un registre de certificats présent mais illisible arrête le démarrage au lieu de retomber sur les épingles de `network.toml` ; seul un chemin absent vaut registre absent. ROTATION-CERTIFICATS amendé. |
+| D-58 | code + contrat | `28a7057f`, `7dd242fb`, `e75756a9`, `f6073b6c` (`main` `a254446c`) | Helios 6.8.8 | B62, `DEC-22`. Le silence d’un pair est le minimum de l’âge mural de son handshake et du temps monotone depuis le dernier changement observé : un saut d’horloge ne récupère plus le PSK d’un pair qui parle. §12.4 précisé. |
+| D-68, D-69 | code + contrat | `96972efc`, `d3b68eaa`, `bc5a40fa`, `ae04f702`, `3f0ec9fd`, `cf3484be` (`main` `a254446c`) | Orion 7.8.7 | B62, `DEC-22`. Le reçu du PSK précédent n’est plus perdu si un changement de profil est annulé ; la libération est bornée à deux secondes, préparation comprise, et une tentative abandonnée ne poste jamais. §12.2 précisé. |
+| D-79, D-80, D-82 | documentation + script de banc | `779073b4`, `cc8e1883`, `4c966d8e`, `e6b44bbd`, `82bcea1f`, `9c180008` (`main` `a254446c`) | aucune | B62. Le guide de déploiement dit que l’arrêt du service laisse le kill-switch ; `TESTING.md` interdit le répertoire cible partagé pour les tests de binaire ; la campagne sur cible refuse de tourner à côté d’un service `heliosd` qui n’est pas lu comme arrêté. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -303,6 +306,15 @@ reste ouverte », « le backend restaure aussi son état ») ; « D-57 est ouver
 (PC-07), `exp-05.yaml` (G-09, PC-06, CR-08) ; les limites des générateurs qui nomment d’anciens
 SHA ; aucun `code_path` ne cite le refus d’une pose à admission retirée ni
 `orchestrator/startup.rs` ; ancres d’`EXP-PLAN` non contrôlées.
+
+### D-58, D-68, D-69, D-79, D-80, D-82 (B62 sur `main`)
+
+Effets pour un déploiement : un pair réellement parti peut être récupéré une vingtaine de
+secondes plus tard qu’avant, et après une veille de la gateway au plus 300 s de marche plus tard.
+Côté Orion, aucun changement de format ni d’API. La campagne sur cible exige un service arrêté.
+`main` a aussi reçu du responsable l’outillage de livraison (`2a0afbfd`, `aef81fb4`), hors
+campagne. À recaler : ancres Rust des lots EXP (`transaction.rs`, `protocol.rs`), `EXP-04` et
+`EXP-12` (silence et horloge).
 
 ### Textes de gouvernance
 

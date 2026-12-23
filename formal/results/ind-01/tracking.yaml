@@ -899,6 +899,7 @@ results:
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
+  - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -912,6 +913,7 @@ results:
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
+    - docs/testing/TESTING.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -987,6 +989,7 @@ results:
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
+  - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -1000,6 +1003,7 @@ results:
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
+    - docs/testing/TESTING.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -1075,6 +1079,7 @@ results:
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
+  - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -1091,6 +1096,7 @@ results:
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
+    - docs/testing/TESTING.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -1177,7 +1183,9 @@ results:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/orion-core/src/backend/controller.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
+  - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -1193,7 +1201,9 @@ results:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/orion-core/src/backend/controller.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
+    - docs/testing/TESTING.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -1283,11 +1293,13 @@ results:
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/tests/reclaimer.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/tests/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/mod.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
+  - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
@@ -1302,11 +1314,13 @@ results:
     inputs:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/tests/reclaimer.rs
     - crates/heliosd/src/key_negotiation/tests/transaction.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
     - crates/heliosd/src/orchestrator/mod.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
+    - docs/testing/TESTING.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
@@ -1371,6 +1385,7 @@ results:
   - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
+  - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'entrée modifiée : formal/governance/checkpoints/ETAT.md'
@@ -1386,6 +1401,7 @@ results:
     - crates/orion-core/src/backend/negotiation.rs
     - crates/orion-core/src/backend/wireguard.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
+    - docs/testing/TESTING.md
     - formal/TASK-REGISTRY.yaml
     - formal/governance/CORRECTIONS.md
     - formal/governance/checkpoints/ETAT.md

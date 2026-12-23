@@ -1473,7 +1473,7 @@ fixes:
 - id: D-58
   source: checkpoints/B47.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -1503,6 +1503,22 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-58
+  commits:
+  - 28a7057f
+  - 7dd242fb
+  - e75756a9
+  - f6073b6c
+  tests:
+  - 'heliosd : key_negotiation::tests::reclaimer (saut avant, saut arrière, silence réel, relevé au commit)'
+  - 'régression complète : main 77722493 ; tests des scripts après fusion de origin/main (a254446c)'
+  version: Helios 6.8.8
+  merged_in: a254446c
+  reexamen: >-
+    Le silence d’un pair est le minimum de l’âge mural du handshake et du temps monotone depuis le dernier changement de la
+    valeur observée, relevée au commit : un saut d’horloge ne fabrique plus de silence. §12.4 précisé. Relu par un agent
+    distinct (approuvé avec réserves ; cinq mutations rejouées, la survivante couverte à la ronde 2, non relue). Non essayé
+    sur cible. Restes : D-83, D-84 ; aucun test ne tombe si le relevé n’était plus mis à jour quand le pair reparle.
 - id: D-59
   source: checkpoints/B47.md
   nature: écart
@@ -1800,7 +1816,7 @@ fixes:
 - id: D-68
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -1821,10 +1837,25 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-68
+  commits:
+  - 96972efc
+  - d3b68eaa
+  - ae04f702
+  tests:
+  - 'orion-core : backend::controller (changement de profil annulé, file des reçus)'
+  - 'régression complète : main 77722493 ; tests des scripts après fusion de origin/main (a254446c)'
+  version: Orion 7.8.7
+  merged_in: a254446c
+  reexamen: >-
+    Le reçu du PSK précédent passe dans une file « à libérer » et n’en sort qu’après sa tentative ; une annulation ne le
+    perd plus. §12.2 dit la règle du changement de profil. Relu par un agent distinct (approuvé avec réserves ; la gateway
+    compare le `transaction_id`, un rejeu ne retire pas un PSK plus récent). Ronde 2 non relue. Non essayé sur tunnel réel
+    ni sous Windows.
 - id: D-69
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -1843,6 +1874,20 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-68
+  commits:
+  - bc5a40fa
+  - 3f0ec9fd
+  - cf3484be
+  tests:
+  - 'orion-core : key_negotiation::tests (borne de deux secondes, aucun envoi après abandon)'
+  - 'régression complète : main 77722493 ; tests des scripts après fusion de origin/main (a254446c)'
+  version: Orion 7.8.7
+  merged_in: a254446c
+  reexamen: >-
+    La préparation de la libération tourne à part, sans moyen d’envoyer ; seul l’appelant poste, sous la borne de deux
+    secondes, qui couvre préparation, envoi et réponse. Relu par un agent distinct (approuvé avec réserves, trois mutations
+    détectées). Limite : un appel réellement bloqué immobilise un fil du pool bloquant. Ronde 2 non relue.
 - id: D-70
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
@@ -2096,7 +2141,13 @@ fixes:
 - id: D-79
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: fusionne
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Documentation seule : le code est du côté sûr et conforme à l’invariant « keep it engaged on shutdown/failure » ; seul le guide de déploiement était faux.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/D-79-80-82.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-74, par lecture.
     `docs/PREMIER-DEPLOIEMENT.md` (vers 551 et 557) affirme que `systemctl stop heliosd` fait
@@ -2107,11 +2158,28 @@ fixes:
     l’accès. Classement proposé : `documentation`.
   clauses: []
   adr: []
-  batch: null
+  batch: B62
+  branch: fix/formal-D-79
+  commits:
+  - 779073b4
+  - 82bcea1f
+  tests:
+  - 'documentation : docs/testing/PREMIER-DEPLOIEMENT.md'
+  version: aucune (documentation seule)
+  merged_in: a254446c
+  reexamen: >-
+    Le guide dit que l’arrêt du service laisse la table `inet helios`, que la retirer ouvre l’hôte, et ne promet plus le
+    transport des overlays après l’arrêt. Procédure établie par lecture, sans essai sur cible.
 - id: D-80
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: fusionne
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Documentation seule : défaut du banc, pas du produit ; `TESTING.md` dit qu’un répertoire cible ne se partage pas entre worktrees pour les tests qui exécutent le binaire.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/D-79-80-82.md
   proposition: >-
     Relevé le 2026-12-23 par deux relecteurs (D-74, suite de D-57). Les tests de processus de
     `crates/heliosd/tests/daemon.rs` et les tests `cli` exécutent le binaire
@@ -2123,7 +2191,18 @@ fixes:
     classer : `documentation` (le dire dans `docs/testing/TESTING.md`).
   clauses: []
   adr: []
-  batch: null
+  batch: B62
+  branch: fix/formal-D-79
+  commits:
+  - cc8e1883
+  - e6b44bbd
+  tests:
+  - 'documentation : docs/testing/TESTING.md'
+  version: aucune (documentation seule)
+  merged_in: a254446c
+  reexamen: >-
+    `TESTING.md` dit de ne pas partager un répertoire cible entre worktrees pour les tests qui exécutent le binaire, et
+    que le cache unique de WSL peut réutiliser le binaire d’un autre worktree.
 - id: D-81
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2154,7 +2233,13 @@ fixes:
 - id: D-82
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: fusionne
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Script de banc seulement : la campagne sur cible refuse de démarrer tant que le service `heliosd` installé n’est pas lu comme arrêté.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/D-79-80-82.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur de D-74, par lecture, antérieur à la campagne, banc
     seulement. `scripts/target_campaign.py` supprime la table `inet helios` sans condition dans
@@ -2166,7 +2251,18 @@ fixes:
     `systemctl is-active --quiet heliosd` réussit. Classement proposé : `code` (script de banc).
   clauses: []
   adr: []
-  batch: null
+  batch: B62
+  branch: fix/formal-D-79
+  commits:
+  - 4c966d8e
+  - 9c180008
+  tests:
+  - 'scripts : scripts/tests/test_target_campaign_orion.py (RefusCampagneTests)'
+  version: aucune (script de banc)
+  merged_in: a254446c
+  reexamen: >-
+    La campagne sur cible ne continue que si la sonde répond `absent`, `inactive` ou `failed` ; tout autre état, une
+    sonde muette ou une session perdue la refusent avant tout effet. Sonde non essayée sur une machine systemd. Reste : D-85.
 
 - id: D-83
   source: corrections/reviews/B62-classement.md
@@ -2220,3 +2316,4 @@ fixes:
   clauses: []
   adr: []
   batch: null
+
