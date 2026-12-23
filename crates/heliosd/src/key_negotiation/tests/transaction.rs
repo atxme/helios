@@ -1494,9 +1494,11 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
 
     // One published configuration drops the peer; the next one readmits it.
     // Nothing runs in between: no section, no sweep.
-    let peer = drop_and_keep_peer(&handler).await;
+    let mut peer = drop_and_keep_peer(&handler).await;
     // What the orchestrator does at the publication that drops the peer.
     handler.retire_removed([CLIENT_KEY.to_string()]);
+    // The readmitting configuration carries no runtime secret.
+    peer.preshared_key = None;
     handler.network.write().await.peers.push(peer);
 
     handler
@@ -1515,10 +1517,18 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
         "the readmission must start a new generation"
     );
     match &slot.state {
-        SlotState::Preparing { previous, .. } => {
+        SlotState::Preparing {
+            previous,
+            previous_psk,
+            ..
+        } => {
             assert!(
                 matches!(previous.as_ref(), SlotState::Empty),
                 "the readmitted slot must not keep the old committed admission"
+            );
+            assert!(
+                previous_psk.is_none(),
+                "a rollback of the readmitted peer must not restore a PSK of the old admission"
             );
         }
         _ => panic!("expected a reservation"),

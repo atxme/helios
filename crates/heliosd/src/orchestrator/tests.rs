@@ -3330,3 +3330,69 @@ fn a_publication_retires_only_the_peers_it_drops() {
         "an unchanged configuration retires nothing"
     );
 }
+
+/// Publishes `network` through the command handler, against a data plane that
+/// is down: only the publication itself is under test.
+async fn publish(
+    network: NetworkConfig,
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    negotiation: &crate::key_negotiation::GatewayHandler,
+) {
+    let (events, _) = broadcast::channel(8);
+    let (internal_tx, _internal_rx) = mpsc::channel(1);
+    let mut policy = shared_network.read().await.firewall_policy();
+    let shared_policy = Arc::new(RwLock::new(policy.clone()));
+    let published: Vec<String> = network
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .collect();
+    handle_external_cmd(
+        OrchestratorCmd::LoadNetworkConfig(Box::new(network)),
+        shared_network,
+        true,
+        &helios_wireguard::DryRunBackend::new(),
+        &Arc::new(RwLock::new(TunnelState::Down)),
+        &events,
+        &DryRunBackend,
+        &mut policy,
+        &internal_tx,
+        &shared_policy,
+        &helios_tpm::BootDecision::Disabled,
+        &helios_tpm::TpmSettings::default(),
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
+        Some(negotiation),
+    )
+    .await
+    .expect("publication");
+    let running: Vec<String> = shared_network
+        .read()
+        .await
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .collect();
+    assert_eq!(running, published, "the configuration must be published");
+}
+
+/// §11.1 priority 1 (D-72): the publication that drops a peer records its
+/// retirement, so a readmission published right after it starts from an empty
+/// slot even though no sweep ran in between.
+#[tokio::test]
+async fn a_published_removal_retires_the_peer_before_its_readmission() {
+    let gateway = crate::key_negotiation::tests::CommittedGateway::new().await;
+    let shared_network = gateway.network();
+    let mut removal = shared_network.read().await.duplicate();
+    let mut readmission = removal.duplicate();
+    removal.peers.clear();
+    readmission.peers[0].preshared_key = None;
+
+    publish(removal, &shared_network, gateway.handler()).await;
+    publish(readmission, &shared_network, gateway.handler()).await;
+
+    assert!(
+        gateway.sweep_leaves_an_empty_slot().await,
+        "the committed slot of the old admission survived its removal"
+    );
+}

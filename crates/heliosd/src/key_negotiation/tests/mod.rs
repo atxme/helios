@@ -13,6 +13,59 @@ mod server_startup;
 mod transaction;
 mod transaction_cancellation;
 
+/// A gateway holding one committed negotiated PSK, for the tests of the
+/// orchestrator that publishes the configurations it reads.
+pub(crate) struct CommittedGateway {
+    handler: std::sync::Arc<super::GatewayHandler>,
+    committed: u64,
+}
+
+impl CommittedGateway {
+    pub(crate) async fn new() -> Self {
+        use base64::Engine as _;
+
+        let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+        let fixture = fixtures::pq_fixture();
+        let (handler, plane) =
+            fixtures::gateway_with(&fixture, &previous_psk, fixtures::ProtectionMode::MlKem);
+        fixtures::commit(
+            &handler,
+            &plane,
+            &fixture,
+            [48; 16],
+            fixtures::PUBLIC_SOURCE,
+        )
+        .await;
+        let committed = handler
+            .transactions
+            .lock()
+            .await
+            .slot(fixtures::CLIENT_KEY)
+            .generation;
+        Self {
+            handler: std::sync::Arc::new(handler),
+            committed,
+        }
+    }
+
+    pub(crate) fn handler(&self) -> &super::GatewayHandler {
+        &self.handler
+    }
+
+    /// The configuration the handler reads and the orchestrator publishes.
+    pub(crate) fn network(&self) -> std::sync::Arc<tokio::sync::RwLock<aether::NetworkConfig>> {
+        std::sync::Arc::clone(&self.handler.network)
+    }
+
+    /// Runs the revocation sweep, then tells whether the slot started over.
+    pub(crate) async fn sweep_leaves_an_empty_slot(&self) -> bool {
+        self.handler.revoke_unadmitted().await;
+        let mut state = self.handler.transactions.lock().await;
+        let slot = state.slot(fixtures::CLIENT_KEY);
+        slot.generation > self.committed && matches!(slot.state, super::SlotState::Empty)
+    }
+}
+
 /// Uses the configured software backend without a TPM device or host paths.
 pub(super) fn isolated_boot(directory: &std::path::Path) -> Option<helios_tpm::BootDecision> {
     let path = |name| directory.join(name).to_string_lossy().into_owned();
