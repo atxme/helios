@@ -35,20 +35,49 @@ fn suspend_inclusive_now() -> Option<Duration> {
 
 #[cfg(target_os = "linux")]
 fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
-    let mut read = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
+    // Not a struct literal: some targets give `timespec` private padding.
+    // SAFETY: `timespec` is a C struct of integers, for which all zeroes is a
+    // valid value.
+    let mut read: libc::timespec = unsafe { std::mem::zeroed() };
     // SAFETY: `read` is a valid, writable `timespec` for the whole call, and
     // `clock_gettime` writes nothing else.
     let status = unsafe { libc::clock_gettime(clock, &raw mut read) };
     if status != 0 {
+        report_unreadable(&std::io::Error::last_os_error());
         return None;
     }
     Some(Duration::new(
         u64::try_from(read.tv_sec).ok()?,
         u32::try_from(read.tv_nsec).ok()?,
     ))
+}
+
+/// At most one report per poller round, however many deadlines read the clock.
+#[cfg(target_os = "linux")]
+const REPORT_EVERY: Duration = Duration::from_secs(10);
+
+#[cfg(target_os = "linux")]
+fn report_unreadable(error: &std::io::Error) {
+    static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if report_is_due(&mut last, Instant::now()) {
+        tracing::error!(
+            %error,
+            "could not read the suspend-inclusive clock: negotiated PSKs are retired and \
+             handshakes read as stale"
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn report_is_due(last: &mut Option<Instant>, now: Instant) -> bool {
+    let due = last.is_none_or(|then| now.saturating_duration_since(then) >= REPORT_EVERY);
+    if due {
+        *last = Some(now);
+    }
+    due
 }
 
 /// Other platforms expose no such clock here: the monotonic time since the
@@ -77,6 +106,14 @@ mod tests {
             (boot.as_secs_f64() - uptime).abs() < 5.0,
             "{boot:?} against an uptime of {uptime} s"
         );
+    }
+
+    #[test]
+    fn an_unreadable_clock_is_reported_once_per_round() {
+        let (mut last, start) = (None, Instant::now());
+        assert!(report_is_due(&mut last, start));
+        assert!(!report_is_due(&mut last, start + REPORT_EVERY / 2));
+        assert!(report_is_due(&mut last, start + REPORT_EVERY));
     }
 
     #[test]
