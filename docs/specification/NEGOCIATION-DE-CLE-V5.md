@@ -1728,9 +1728,10 @@ Les priorités sont normatives :
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
-   Le plancher et les épingles sont adoptés une seconde fois à l'application,
-   selon la même règle, contre la configuration courante de cet instant : une
-   publication construite avant qu'ils soient relevés ne les abaisse pas.
+   Le plancher et les épingles sont de nouveau adoptés à l'application, puis
+   au moment de publier, selon la même règle, contre la configuration courante
+   de cet instant : une publication construite ou appliquée avant qu'ils soient
+   relevés ne les abaisse pas en mémoire.
    Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
@@ -1891,12 +1892,12 @@ restauration décidée sous une admission retirée depuis est refusée sans rien
 
 Limite connue : une publication porte les PSK de la configuration lue à sa
 construction. Construite pendant `preparing` et appliquée après la
-restauration refusée, elle remet le candidat en mémoire. De même, appliquée
-après un commit ou un `release`, une publication construite avant lui remet
-l'ancien PSK ou le PSK relâché. Par ailleurs, si le propriétaire confirme après
-une restauration refusée, la mémoire garde le PSK précédent : une réécriture
-ultérieure du pair le pose, et les handshakes échouent jusqu'à une
-renégociation.
+restauration, réussie ou refusée, elle repose le candidat (mémoire et plan de
+données) ; voir la fiche D-91. De même, appliquée après un commit ou un
+`release`, une publication construite avant lui remet l'ancien PSK ou le PSK
+relâché. Par ailleurs, si le propriétaire confirme après une restauration
+refusée, la mémoire garde le PSK précédent : une réécriture ultérieure du pair
+le pose, et les handshakes échouent jusqu'à une renégociation.
 
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le
