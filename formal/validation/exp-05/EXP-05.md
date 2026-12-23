@@ -244,7 +244,7 @@ Accès : AC-03, AC-06, AC-07. Restauration : détacher le témoin (les fils repr
 
 | Correction ouverte | Statut | Texte |
 |---|---|---|
-| D-57 | a_classer | ouverte : une restauration en file qui arrive après un retrait puis une réadmission du pair peut reposer le PSK de l'ancienne admission (install_peer_psk n'a pas d'époque d'admission) ; la configuration est figée pendant l'essai (PC-06) et le cas n'est pas joué |
+| D-57 | classe | ouverte : une restauration en file qui arrive après un retrait puis une réadmission du pair peut reposer le PSK de l'ancienne admission (install_peer_psk n'a pas d'époque d'admission) ; la configuration est figée pendant l'essai (PC-06) et le cas n'est pas joué |
 
 ### 2.9 Ce que l'état du pair permet de conclure
 
@@ -457,7 +457,7 @@ Durées calculées à l'analyse, jamais écrites dans la trace :
 
 Aucune trace. À mesurer : l'effet réel de la pose par rapport à la destruction de la tâche et à l'acquittement (IFC-04.c11, c10 ; LMH-05-02 : l'application de SetDevice pendant l'envoi) ; ce que restaure effectivement la restauration quand la tâche a été détruite après l'effet (SC-01, SC-02, SC-04) ; l'état du noyau après un échec de restauration, avec ou sans effet (IFC-11.c6, SC-06, SC-07) ; la divergence possible entre le PSK en mémoire de la gateway et celui du noyau après une erreur d'écriture suivie d'un effet (CP-12, SC-07) ; la disponibilité d'un témoin d'appels et d'une injection sur la cible (LINS-05-01, non lu : à vérifier). Reste ouvert et non mesuré : D-57 (restauration en file après un retrait et une réadmission : PC-06 fige la configuration) ; l'arrêt du processus pendant une négociation (le lot ne met pas à l'épreuve la tâche détachée de la garde quand le runtime s'arrête, CP-05 : EXP-06 pour le démarrage) ; la restauration d'Orion et la réinscription en deux écritures sous Linux (hors de la ligne du lot) ; la garde de génération elle-même (D-08), que seuls ses tests unitaires gardent. Module noyau WireGuard non lu. Aucune cible réelle autorisée.
 
-Écarts de forme et de contrat vus pendant la lecture, hors du périmètre du lot et signalés au coordinateur : la clause IFC-04.c12 (variante implémentation) cite encore sync_peers, que le code lu n'appelle plus pour la pose ; le contrat dit que « le backend restaure aussi son état » alors que le code lu ne rétablit, après une erreur d'écriture, que la valeur en mémoire du PSK et n'émet pas de seconde écriture (CP-12) ; la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 reste ouverte (a_classer).
+Écarts de forme et de contrat vus pendant la lecture, hors du périmètre du lot et signalés au coordinateur : la clause IFC-04.c12 (variante implémentation) cite encore sync_peers, que le code lu n'appelle plus pour la pose ; le contrat dit que « le backend restaure aussi son état » alors que le code lu ne rétablit, après une erreur d'écriture, que la valeur en mémoire du PSK et n'émet pas de seconde écriture (CP-12) ; la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 reste ouverte (classe).
 
 ## 7. Limites
 

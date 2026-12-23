@@ -118,7 +118,7 @@ psk_change_modes:
   code_path: [CP-07, CP-25]
   third_party: [TPR-01, TPR-03]
   claim: "la publication d'une configuration sans le pair le retire du plan de données (sync_peers : remove_peer), la suivante le réadmet (configure_peer) : le pair est neuf côté gateway ; le PSK de l'ancienne admission ne doit pas rester posé (D-17, D-57 ouverte : course entre une préparation en cours et la publication, non exercée par ce lot)"
-  claim_status: "à vérifier : suppression de la session par le retrait, module noyau non lu (TP-04) ; D-57 est a_classer : le protocole joue le retrait puis la réadmission en séquence, jamais la course"
+  claim_status: "à vérifier : suppression de la session par le retrait, module noyau non lu (TP-04) ; D-57 est classe : le protocole joue le retrait puis la réadmission en séquence, jamais la course"
 
 # Ce qu'une observation permet de dire des clés de transport, qu'on ne lit pas directement
 inferences:

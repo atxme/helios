@@ -57,7 +57,7 @@ patch:
     claim: 'la publication d''une configuration sans le pair le retire du plan de données (sync_peers : remove_peer), la suivante
       le réadmet (configure_peer) : le pair est neuf côté gateway ; le PSK de l''ancienne admission ne doit pas rester posé
       (D-17, D-57 ouverte : course entre une préparation en cours et la publication, non exercée par ce lot)'
-    claim_status: 'à vérifier : suppression de la session par le retrait, module noyau non lu (TP-04) ; D-57 est a_classer
+    claim_status: 'à vérifier : suppression de la session par le retrait, module noyau non lu (TP-04) ; D-57 est classe
       : le protocole joue le retrait puis la réadmission en séquence, jamais la course'
 expect_messages:
 - aucun mode de genre replace_peers

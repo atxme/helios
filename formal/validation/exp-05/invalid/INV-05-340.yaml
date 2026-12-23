@@ -8,7 +8,7 @@ patch:
   path: correction_expectations[id=CX-04].fiche
   value: D-57
 expect_messages:
-- 'CX-04 : la fiche D-57 est « a_classer », seule une fiche fusionnée porte un attendu de code corrigé'
+- 'CX-04 : la fiche D-57 est « classe », seule une fiche fusionnée porte un attendu de code corrigé'
 - 'CX-04 : le test ''a_client_certificate_that_expires_while_preparing_does_not_commit'' n''est pas dans les tests de la fiche
   D-57'
 - 'CX-04 : le test ''a_client_whose_pinned_identity_changes_while_preparing_does_not_commit'' n''est pas dans les tests de
