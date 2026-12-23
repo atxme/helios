@@ -977,3 +977,31 @@ cases:
     value: true
   - set: hypotheses.0.discharged_by
     value: {kind: measurement, target_trace: trace-cible-1, target_real: true}
+- id: INV-119
+  expect: I-01
+  title: 'import_id répété : la fiche IFC-01.c6 masque une fiche IFC-01.c1 ouverte'
+  base: result-established-import.yaml
+  patch:
+  - set: imports
+    value:
+    - {import_id: IMP-1, clause: IFC-01.c1, contract_variant: n/a, producer: SPEC-INTERFACES, producer_revision: 37594792c700330263dfc2bb2161bcb481e9745, verdict: ouverte, transitive_hypotheses: [HYP-01, HYP-07, HYP-12], backend: n/a, mode: ml_kem, gate_readings: [CT-01], event_mapping: 'SPEC-SEMANTICS, table des événements par outil', circularity_test: Énoncé sur la pile de transport ; FRA-02-P01 reste formulable sans la clause., removal_check: 'copie sans IFC-01.c6 : attendu à vérifier, jamais un résultat', importing_result: EX-RES-07, tool: n/a (aucune exécution), bounds: n/a, configuration: n/a, hypotheses_status: [{id: HYP-01, state: non justifiée}, {id: HYP-07, state: non justifiée}, {id: HYP-12, state: non justifiée}]}
+    - {import_id: IMP-1, clause: IFC-01.c6, contract_variant: n/a, producer: SPEC-INTERFACES, producer_revision: 37594792c700330263dfc2bb2161bcb481e9745, verdict: établie sous hypothèses, transitive_hypotheses: [HYP-16, HYP-07], backend: n/a, mode: ml_kem, gate_readings: [CT-01], event_mapping: 'SPEC-SEMANTICS, table des événements par outil', circularity_test: Énoncé sur la pile de transport ; FRA-02-P01 reste formulable sans la clause., removal_check: 'copie sans IFC-01.c6 : attendu à vérifier, jamais un résultat', importing_result: EX-RES-07, tool: n/a (aucune exécution), bounds: n/a, configuration: n/a, hypotheses_status: [{id: HYP-16, state: non justifiée}, {id: HYP-07, state: non justifiée}]}
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-07, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-16, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-01, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-12, state: non justifiée, conditions_result: true, discharged_by: null}
+  - set: components.0.hypotheses
+    value: [HYP-04, HYP-07, HYP-16, HYP-01, HYP-12]
+- id: INV-120
+  expect: V-03
+  title: identifiant d'hypothèse répété
+  base: result-established.yaml
+  patch:
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-07, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}

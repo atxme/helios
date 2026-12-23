@@ -53,7 +53,7 @@ verdict : tous les exemples portent `example: true`.
 | [schema.yaml](schema.yaml) | Vocabulaires, champs requis, table des symboles d'outil, familles `DEC-09`, catalogue des règles. |
 | [mutation-lot.yaml](mutation-lot.yaml) | Table mutation vers lot (§9). |
 | [check_prop_schema.py](check_prop_schema.py) | Validateur et API réutilisable par `IND-01` (§11). |
-| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [118 cas invalides](examples/invalid/invalid-cases.yaml). |
+| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [120 cas invalides](examples/invalid/invalid-cases.yaml). |
 
 ## 2. En-tête étendu et migration
 

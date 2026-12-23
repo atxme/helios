@@ -375,6 +375,8 @@ def _validate_result(f, res, ref, allow_example):
     hyps = {}
     for h in _l(res.get("hypotheses")):
         h = _d(h)
+        if h.get("id") in hyps:
+            _add(f, "V-03", f"hypothesis {h.get('id')}: id is not unique")
         hyps[h.get("id")] = h
         if h.get("id") not in ref["hyp"] and h.get("id") not in SCHEMA["nv_ids"]:
             _add(f, "V-03", f"unknown hypothesis {h.get('id')!r}")
@@ -405,6 +407,8 @@ def _validate_result(f, res, ref, allow_example):
     for imp in _l(res.get("imports")):
         status = _check_import(f, res, imp, ref)
         iid = _d(imp).get("import_id")
+        if iid in imports:
+            _add(f, "I-01", f"import {iid}: import_id is not unique")
         imports[iid] = _d(imp)
         for hid, state in status.items():
             import_states.setdefault(hid, []).append(state)
