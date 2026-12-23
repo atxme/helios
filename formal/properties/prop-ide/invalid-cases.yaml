@@ -1,0 +1,77 @@
+# One invalid case per rule of check_ide.py (Y-01 to Y-10). Patches apply to prop-ide.yaml ("/"-separated, list items by id or index);
+# md_replace applies to PROP-IDE.md. Cases with shared: true run the rules of check_props.py instead.
+cases:
+- {id: INV-Y01a, expect: Y-01, message: "compromise missing", patch: [{del: properties/AUT-01-P01/compromise}]}
+- {id: INV-Y01b, expect: Y-01, message: "are neither claimed nor declared", patch: [{set: properties/AUT-01-P01/compromise/not_claimed, value: []}, {set: properties/AUT-01-P01/compromise/claimed, value: [{profile: ADV-C-TLS, reading: r}]}]}
+- {id: INV-Y01c, expect: Y-01, message: "is not in adversary.yaml", patch: [{set: properties/AUT-01-P01/compromise/claimed/0/profile, value: ADV-NOPE}]}
+- {id: INV-Y02, expect: Y-02, message: "static_psk note missing", patch: [{set: properties/AUT-01-P01/static_note, value: " "}]}
+- {id: INV-Y03a, expect: Y-03, message: "re-examination D-47 missing", patch: [{del: reexaminations/D-47}]}
+- {id: INV-Y03b, expect: Y-03, message: "is not an elementary property", patch: [{set: reexaminations/D-56/properties, value: [AUT-03-E01]}]}
+- {id: INV-Y04a, expect: Y-04, message: "answer and existing properties required", patch: [{set: handoffs/H-01/properties, value: [AUT-01-P99]}]}
+- {id: INV-Y04b, expect: Y-04, message: "no handoff answers it", patch: [{set: handoffs/H-02/replay, value: RPL-00}]}
+- {id: INV-Y07, expect: Y-07, message: "boundary", patch: [{set: boundary/imports, value: ""}]}
+- {id: INV-Y08, expect: Y-08, message: "N-3", patch: [{set: n3/statement, value: ""}]}
+- {id: INV-Y10, expect: Y-10, message: "block compromis differs", md_replace: ["| Fiche | Revendiqué sous | Non revendiqué sous |", "| Fiche | Revendiqué sous | Non revendiqué |"]}
+- {id: INV-Y01d, expect: Y-01, message: "appears twice", patch: [{append: properties/AUT-01-P01/compromise/not_claimed, value: {profile: ADV-C-TLS, reason: r}}]}
+- {id: INV-Y01e, expect: Y-01, message: "has no reading", patch: [{set: properties/AUT-01-P01/compromise/claimed/0/reading, value: " "}]}
+- {id: INV-Y01f, expect: Y-01, message: "has no reason", patch: [{set: properties/AUT-01-P01/compromise/not_claimed/0/reason, value: " "}]}
+- {id: INV-Y02b, expect: Y-02, message: "must say why", patch: [{set: properties/IDE-01-P01/modes, value: [ml_kem]}, {set: properties/IDE-01-P01/static_note, value: "sans objet"}]}
+- {id: INV-Y03c, expect: Y-03, message: "previous reading, new reading and properties are required", patch: [{set: reexaminations/D-12/previous, value: ""}]}
+- {id: INV-Y03d, expect: Y-03, message: "previous reading, new reading and properties are required", patch: [{set: reexaminations/D-12/reading, value: ""}]}
+- {id: INV-Y03e, expect: Y-03, message: "previous reading, new reading and properties are required", patch: [{set: reexaminations/D-12/properties, value: []}]}
+- {id: INV-Y04c, expect: Y-04, message: "answer and existing properties required", patch: [{set: handoffs/H-01/answer, value: ""}]}
+- {id: INV-Y04d, expect: Y-04, message: "answer and existing properties required", patch: [{set: handoffs/H-01/properties, value: []}]}
+- {id: INV-Y10b, expect: Y-10, message: "block static differs", md_replace: ["<!-- BEGIN:static -->", "<!-- BEGIN:static -->\nintrus"]}
+- {id: INV-Y05a, expect: Y-05, message: "differs from the one of prop-fra.yaml", patch: [{set: conventions/honnete/meaning, value: autre}]}
+- {id: INV-Y05b, expect: Y-05, message: "differs from the one of prop-fra.yaml", patch: [{del: conventions/stages/forms}]}
+- {id: INV-Y06a, expect: Y-06, message: "old statement evaluates to", patch: [{set: regressions/REG-C3/expect_old, value: true}]}
+- {id: INV-Y06b, expect: Y-06, message: "new statement evaluates to", patch: [{set: regressions/REG-C3/expect_new, value: false}]}
+- {id: INV-Y06c, expect: Y-06, message: "no new statement", patch: [{del: regressions/REG-C3/new}]}
+- {id: INV-Y06d, expect: Y-06, message: "no regression case", patch: [{set: regressions, value: []}]}
+- {id: INV-Y09, expect: Y-09, message: "no profile trace fires its antecedent", matrix: true, patch: [{set: "properties/IDE-01-P10/formal/statement", value: "∀ s,gfp,a,i. ChannelAuthenticatedAtOrion(s,gfp,a)@i ∧ 0 = 1 ⇒ gfp = enrol_pin(prof(s))"}]}
+- {id: INV-Y11a, expect: Y-11, message: "existing carrier and existing properties", patch: [{set: lemma_groups/0/properties, value: [AUT-01-P99]}]}
+- {id: INV-Y11b, expect: Y-11, message: "no lemma group", patch: [{set: lemma_groups, value: []}]}
+- {id: INV-Y11c, expect: Y-11, message: "existing carrier and existing properties", patch: [{set: lemma_groups/0/carrier, value: TAM-99}]}
+- {id: INV-Y11d, expect: Y-11, message: "existing carrier and existing properties", patch: [{set: lemma_groups/0/properties, value: []}]}
+- {id: INV-Y09b, expect: Y-09, message: "no profile trace fires its antecedent", matrix: true, patch: [{set: "properties/IDE-01-P10/formal/statement", value: "∀ s,gfp,a,i. ChannelAuthenticatedAtOrion(s,gfp,a)@i ∧ 0 = 1 ⇒ 0 = 1"}]}
+- {id: INV-Y12a, expect: Y-12, message: "is used and has no definition", patch: [{del: conventions/definitions/gw}]}
+- {id: INV-Y12b, expect: Y-12, message: "is defined and never used", patch: [{set: conventions/definitions/ghost, value: {arity: 1, meaning: m, source: s, generations: g, relations: r}}]}
+- {id: INV-Y12c, expect: Y-12, message: "the definition needs", patch: [{set: conventions/definitions/gw/relations, value: " "}]}
+- {id: INV-Y12d, expect: Y-12, message: "declared", patch: [{set: conventions/definitions/gw/arity, value: 2}]}
+- {id: INV-Y12e, expect: Y-12, message: "hides a conclusion", patch: [{set: "properties/IDE-02-P06/formal/statement", value: "∀ r,pa,i. NetworkConfigReloadFailed(r,pa)@i ⇒ peers_unchanged(i)"}]}
+- {id: INV-Y13a, expect: Y-13, message: "is carried and not listed", patch: [{set: lemma_groups/0/properties, value: [IDE-02-P01]}]}
+- {id: INV-Y13b, expect: Y-13, message: "is listed and not carried", patch: [{append: lemma_groups/0/properties, value: AUT-01-P01}]}
+- {id: INV-Y13c, expect: Y-13, message: "is listed twice", patch: [{append: lemma_groups/0/properties, value: IDE-02-P01}]}
+- {id: INV-Y13d, expect: Y-13, message: "status must be one of", patch: [{set: lemma_groups/0/status, value: plus_tard}]}
+- {id: INV-Y13e, expect: Y-13, message: "gives its reason", patch: [{set: lemma_groups/0/status, value: differee}, {set: lemma_groups/0/note, value: " "}]}
+- {id: INV-Y10c, expect: Y-10, message: "block definitions differs", md_replace: ["<!-- BEGIN:definitions -->", "<!-- definitions -->"]}
+- {id: INV-X27a, shared: true, expect: X-27, message: "state 'proposée'", patch: [{set: proposed_hypotheses/H-RELOAD-SER/state, value: admise}]}
+- {id: INV-X27b, shared: true, expect: X-27, message: "state 'proposée'", patch: [{del: transmitted/9}]}
+- {id: INV-X27c, shared: true, expect: X-27, message: "properties must list exactly", patch: [{set: proposed_hypotheses/H-RELOAD-SER/properties, value: [IDE-02-P06, IDE-02-P05]}]}
+- {id: INV-X27d, shared: true, expect: X-27, message: "already in hypotheses.yaml", patch: [{set: proposed_hypotheses/H-RELOAD-SER/id, value: HYP-01}]}
+- {id: INV-X27e, shared: true, expect: C-07, message: "hypothesis 'H-RELOAD-SER' unknown", patch: [{set: proposed_hypotheses, value: []}]}
+- {id: INV-X27f, shared: true, expect: C-07, message: "hypothesis 'H-NOPE' unknown", patch: [{append: properties/IDE-02-P05/hypotheses, value: {id: H-NOPE, parameters: p, conditions_result: true}}]}
+- {id: INV-X17-attempt, shared: true, expect: X-17, message: "OrionNegotiationStarted is used with 3 arguments", patch: [{set: "properties/IDE-03-P16/formal/statement", value: "∀ pr,r,n,i. OrionNegotiationStarted(pr,r,n)@i ⇒ i = i"}]}
+- {id: INV-Y06-R4a, expect: Y-06, message: "REG-R4a-IDE-03-P14: the new statement evaluates to False", patch: [{set: "properties/IDE-03-P14/formal/statement", value: "∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;s0)@j ∧ j < i ∧ ¬leaf_retired(snap,gleaf(resp))"}]}
+- {id: INV-Y06-R4c, expect: Y-06, message: "REG-R4c-IDE-03-P14: the new statement evaluates to True", patch: [{set: "properties/IDE-03-P14/formal/statement", value: "∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap,a. OrionTrustStateRead(prof(s0),pt,snap;a)@j ∧ j < i ∧ ¬leaf_retired(snap,gleaf(resp))"}]}
+- {id: INV-Y06-reuse, expect: Y-06, message: "REG-R4-reuse: the new statement evaluates to True", patch: [{set: "properties/IDE-03-P16/formal/statement", value: "∀ pr,r,n,pr2,r2,n2,a,i,j. OrionNegotiationStarted(pr,r,n;a)@i ∧ OrionNegotiationStarted(pr2,r2,n2;a)@j ∧ n ≠ n2 ⇒ i = j ∧ pr = pr2"}]}
+- {id: INV-Y10d, expect: Y-10, message: "block hypotheses differs", md_replace: ["<!-- BEGIN:hypotheses -->", "<!-- hypotheses -->"]}
+- {id: INV-X27g, shared: true, expect: X-27, message: "state 'proposée'", patch: [{set: proposed_hypotheses/H-RELOAD-SER/statement, value: " "}]}
+- {id: INV-X27h, shared: true, expect: X-27, message: "another task than the one proposing it", patch: [{set: proposed_hypotheses/H-RELOAD-SER/owner, value: PROP-IDE}, {set: transmitted/9/to, value: PROP-IDE}]}
+- {id: INV-X27i, shared: true, expect: X-27, message: "must declare conditions_result true", patch: [{set: properties/IDE-02-P06/hypotheses/2/conditions_result, value: false}]}
+- {id: INV-Y06-R4e, expect: Y-06, message: "REG-R4e-IDE-03-P14: the new statement evaluates to True", patch: [{set: "properties/IDE-03-P14/formal/statement", value: "∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;att(s0))@j ∧ ¬leaf_retired(snap,gleaf(resp))"}]}
+- {id: INV-X25-never, shared: true, expect: X-25, message: "AUT-03-P05: no profile trace reaches its antecedent", patch: [{del: conventions/never_reached}]}
+- {id: INV-X19-required, shared: true, expect: X-19, message: "conventions is required", patch: [{del: conventions}]}
+- {id: INV-Y06-R5a, expect: Y-06, message: "REG-R5a-AUT-03-P08: the new statement evaluates to False", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k"}]}
+- {id: INV-X27j, shared: true, expect: X-27, message: "may not repeat the statement, the conclusion or the summary", patch: [{set: proposed_hypotheses/H-RELOAD-SER/statement, value: "Hypothèse : ∃ sn1,sn2,a,b. GatewayTrustStateRead(none,pt_reload_entry,sn1)@a ∧ GatewayTrustStateRead(none,pt_reload_failed,sn2)@b ∧ a < b ∧ b < i ∧ ¬(∃ sn3,c. GatewayTrustStateRead(none,pt_reload_entry,sn3)@c ∧ a < c ∧ c < i) ∧ ¬(∃ w,f. admits_tls(sn1,w,f) ∧ ¬admits_tls(sn2,w,f)) ∧ ¬(∃ w,f. admits_tls(sn2,w,f) ∧ ¬admits_tls(sn1,w,f)) ∧ ¬(∃ v,q. admits_pq(sn1,v,q) ∧ ¬admits_pq(sn2,v,q)) ∧ ¬(∃ v,q. admits_pq(sn2,v,q) ∧ ¬admits_pq(sn1,v,q))"}]}
+- {id: INV-X27k, shared: true, expect: X-27, message: "may not repeat the statement, the conclusion or the summary", patch: [{set: proposed_hypotheses/H-RELOAD-SER/statement, value: "Un rechargement refusé laisse les attributions d'empreintes identiques entre son entrée et son échec."}]}
+- {id: INV-X27l, shared: true, expect: X-27, message: "say why it is not circular", patch: [{set: proposed_hypotheses/H-RELOAD-SER/circularity, value: " "}]}
+- {id: INV-Y06-R5b, expect: Y-06, message: "REG-R5b-AUT-03-P08: the new statement evaluates to True", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ∧ r ≠ retry ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k"}]}
+- {id: INV-Y06-R5d, expect: Y-06, message: "REG-R5d-AUT-03-P08: the new statement evaluates to True", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f"}]}
+- {id: INV-Y06-R5e, expect: Y-06, message: "REG-R5e-AUT-03-P08: the new statement evaluates to True", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),retry,n2;na)@k ∧ i < k ∧ n2 = attempt_of(t) + 1 ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k"}]}
+- {id: INV-Y06-R5f, expect: Y-06, message: "REG-R5f-AUT-03-P08: the new statement evaluates to True", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ f < k"}]}
+- {id: INV-Y06-R5g, expect: Y-06, message: "REG-R5g-AUT-03-P08: the new statement evaluates to True", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ∧ r ≠ repair ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),_,cause,psk)@f ∧ i < f ∧ f < k"}]}
+- {id: INV-Y06-R5h, expect: Y-06, message: "REG-R5h-AUT-03-P08: the new statement evaluates to False", patch: [{set: "properties/AUT-03-P08/formal/statement", value: "∀ t,i,r,n2,na,k. TimerExpired(commit_wait,orion,t)@i ∧ ¬(∃ s0,c,g,j. CommitVerifiedByOrion(t,accepted;s0,c,g)@j ∧ j < i) ∧ OrionNegotiationStarted(profile_of(t),r,n2;na)@k ∧ i < k ∧ r ≠ connect ⇒ ∃ cause,psk,f. NegotiationAttemptFailed(profile_of(t),attempt_of(t),cause,psk)@f ∧ i < f ∧ f < k"}]}
+- {id: INV-X25-never-c, shared: true, expect: X-25, message: "conventions.never_reached: IDE-03-P16 must be an elementary property whose conclusion is 0 = 1", patch: [{set: conventions/never_reached/IDE-03-P16, value: "raison"}, {set: "properties/IDE-03-P16/formal/statement", value: "∀ pr,r,n,pr2,r2,n2,a,i,j. OrionNegotiationStarted(pr,r,n;a)@i ∧ OrionNegotiationStarted(pr2,r2,n2;a)@j ∧ 1 = 0 ⇒ i = j ∧ pr = pr2"}]}
+- {id: INV-X27m, shared: true, expect: X-27, message: "may not repeat the statement, the conclusion or the summary", patch: [{set: proposed_hypotheses/H-RELOAD-SER/statement, value: "Un rechargement refusé laisse les attributions d'empreintes identiques entre son entrée et son échec"}]}
+- {id: INV-X27n, shared: true, expect: X-27, message: "may not repeat the statement, the conclusion or the summary", patch: [{set: proposed_hypotheses/H-RELOAD-SER/statement, value: "un rechargement refusé laisse les attributions d'empreintes identiques entre son entrée et son échec ;"}]}

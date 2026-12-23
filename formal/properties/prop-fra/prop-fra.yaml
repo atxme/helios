@@ -1,0 +1,4334 @@
+# PROP-FRA (B15) : propriétés élémentaires de fraîcheur et de rejeu, FRA-01 à FRA-04. Ronde de correction 1.
+# Énoncés seulement : aucun modèle exécuté, tout verdict est « ouverte ».
+# Convention : Evenement(args)@i ; les arguments après « ; » sont ajoutés au fait (table event_additions) ; « _ » est un argument anonyme ;
+# m, libre dans les atteignabilités, est le mode de la trace (une trace par mode) ; τ(i) est le temps monotone de la gateway.
+schema_version: 1
+kind: property_registry
+example: false
+task: PROP-FRA
+batch: B15
+obligations:
+- FRA-01
+- FRA-02
+- FRA-03
+- FRA-04
+properties:
+- id: FRA-01-P01
+  kind: elementary
+  summary: Chaque émission tire un challenge neuf.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 1
+    clause: 'paraphrase : Le challenge fait 32 octets, produit par le pipeline de §4.3'
+  threats:
+  - MEN-12
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Le challenge est frais.
+    natures:
+    - État
+  hypotheses:
+  - &id001
+    id: HYP-04
+    parameters: deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve
+    conditions_result: true
+  - &id002
+    id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  - &id007
+    id: HC-10
+    parameters: l'état du DRBG n'est pas dupliqué par une restauration d'instantané
+    conditions_result: true
+  modes: &id003
+  - ml_kem
+  - static_psk
+  static_psk: &id004
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - ChallengeIssued
+    scope: deux gateways, deux connexions par gateway, un redémarrage
+    quantifiers: universel sur gateways, connexions, démarrages, pairs et challenges
+    statement: ∀ g,g',s,s',b,b',p,p',c,i,j. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g',s',c,b',p')@j ⇒ i = j
+    nominal_trace: Deux ChallengeIssued sur deux connexions, avec deux valeurs distinctes.
+  antecedent:
+  - ChallengeIssued
+  reachability:
+  - FRA-01-E01
+  refutation: 'Deux ChallengeIssued à des instants distincts portent la même valeur : valeur mise en cache par pair ou par démarrage, ou compteur remis à zéro au redémarrage.'
+  mutation:
+    custom: La gateway émet la valeur tirée au démarrage (ou par pair) au lieu de tirer à chaque émission.
+    expected: FRA-01-P01 contredite ; FRA-01-E01 reste atteinte.
+  carriers:
+  - TLA-02
+  - TAM-05
+  clauses:
+  - C01
+  tool_symbols:
+    tla: FRA_01_P01
+    tamarin: FRA_01_P01
+  current_result: &id005
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-FRA ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: À établir (random_challenge, fournisseur d'aléa).
+    tests: []
+    gaps: CLE-04 et CLE-06 portent l'aléa.
+    validations_remaining: Toute la correspondance.
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: 'sans objet : propriété sur les tirages honnêtes'
+    presents: 'sans objet : propriété sur les tirages honnêtes'
+- id: FRA-01-P02
+  kind: elementary
+  summary: Un challenge n'est consommé que sur la connexion qui l'a émis.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 3
+    clause: 'paraphrase : Il vit dans l''état de la connexion QUIC, pas dans une table globale'
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-01
+    objective: Le challenge est spécifique à la connexion.
+    natures:
+    - État
+  hypotheses:
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ChallengeConsumed
+    - ChallengeIssued
+    scope: deux gateways, deux connexions par gateway
+    quantifiers: universel sur connexions, challenges et transactions
+    statement: ∀ s,c,t,i. ChallengeConsumed(s,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i
+    nominal_trace: ChallengeIssued puis ChallengeConsumed sur la même connexion.
+  antecedent:
+  - ChallengeConsumed
+  reachability:
+  - FRA-01-E01
+  refutation: Un ChallengeConsumed sur s d'un challenge émis seulement sur une autre connexion s'.
+  mutation:
+    custom: Table de challenges globale à la gateway au lieu d'un état de connexion.
+    expected: FRA-01-P02 contredite par une consommation sur une connexion étrangère.
+  carriers:
+  - TLA-02
+  - TAM-05
+  clauses:
+  - C02
+  tool_symbols:
+    tla: FRA_01_P02
+    tamarin: FRA_01_P02
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: L'attente est une Option locale à la tâche de la connexion, lue par consume_challenge.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 409
+      contains: let mut issued_challenge
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 703
+      contains: fn consume_challenge(
+    tests: []
+    gaps: 'Aucune trace d''événement émise. Le test a_challenge_cannot_be_replayed_on_another_connection n''est pas cité : negotiate refuse le challenge différent côté client (client.rs:258-262) avant toute écriture, la requête rejouée n''atteint pas la gateway.'
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: le challenge de sa propre connexion s (il est admis, avec ses propres clés)
+    presents: ce challenge dans une requête sur sa connexion s' (clé TLS propre)
+- id: FRA-01-P03
+  kind: elementary
+  summary: Une connexion reçoit un seul challenge ; une seconde demande n'en émet pas.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 3
+    clause: Un second challenge_request est une erreur de protocole et ferme la connexion ; il ne rafraîchit ni le challenge ni l'échéance absolue
+  threats:
+  - MEN-23
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Le challenge est unique pour la connexion et une nouvelle demande ne le rafraîchit pas.
+    natures:
+    - État
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ChallengeIssued
+    scope: une connexion, deux demandes de challenge
+    quantifiers: universel sur gateways, connexions et challenges
+    statement: ∀ g,s,c,c',b,b',p,p',i,j. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s,c',b',p')@j ⇒ i = j ∧ c = c'
+    nominal_trace: x
+  antecedent:
+  - ChallengeIssued
+  reachability:
+  - FRA-01-E03
+  refutation: Deux ChallengeIssued sur la même connexion.
+  mutation:
+    custom: La seconde demande remplace le challenge vivant au lieu de fermer la connexion (comportement v4).
+    expected: FRA-01-P03 contredite.
+  carriers:
+  - TLA-02
+  - TAM-05
+  clauses:
+  - C03
+  - C05
+  tool_symbols:
+    tla: FRA_01_P03
+    tamarin: FRA_01_P03
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Compteur challenge_requests ; la seconde demande reçoit protocol.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 433
+      contains: if challenge_requests > 0
+    tests: []
+    gaps: La connexion n'est pas fermée explicitement dans cette branche (retour d'erreur, abandon des poignées) ; lecture seule.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: 'rien : il n''a pas besoin de requête'
+    presents: deux challenge_request sur la même connexion
+- id: FRA-01-P04
+  kind: elementary
+  summary: Une requête acceptée a consommé son challenge avant l'expiration.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 4, §13 étape 4
+    clause: 'paraphrase : challenge présent, non expiré, non consommé, puis consommation atomique'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Le challenge est détruit à expiration.
+    natures:
+    - État
+    - Temps
+  hypotheses:
+  - *id002
+  - &id006
+    id: HYP-15
+    parameters: horloge monotone de la gateway pour les durées ; horloge murale de la gateway pour la dérive de ±30 s
+    conditions_result: true
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ChallengeConsumed
+    - TimerExpired
+    scope: une connexion, une transaction, minuterie de validité du challenge libre de tirer à tout instant après sa borne
+    quantifiers: universel sur gateways, pairs, connexions, challenges, transactions et instants
+    statement: ∀ g,p,s,c,t,m,i,k,e. RequestAccepted(g,p,s,c,t,m;_,_,_)@i ∧ ChallengeConsumed(s,c,t)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ⇒ k < e
+    nominal_trace: ChallengeConsumed puis RequestAccepted ; TimerExpired, s'il tire, tire ensuite.
+  antecedent:
+  - RequestAccepted
+  - ChallengeConsumed
+  - TimerExpired
+  reachability:
+  - FRA-01-E02
+  refutation: TimerExpired(challenge_validity) précède la consommation d'une requête ensuite acceptée.
+  mutation:
+    custom: Retirer le contrôle d'échéance à la consommation.
+    expected: FRA-01-P04 contredite ; FRA-01-P05 aussi dans le modèle temporel.
+  carriers:
+  - TLA-02
+  - TIM-01
+  clauses:
+  - C04
+  tool_symbols:
+    tla: FRA_01_P04
+    timed: FRA_01_P04
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: consume_challenge retire la valeur puis refuse si l'échéance est passée ; l'échéance est armée avant la boucle de lecture, donc avant l'émission (plus strict).
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 411
+      contains: let challenge_deadline
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 703
+      contains: fn consume_challenge(
+    tests: []
+    gaps: 'Le challenge n''est pas détruit à l''instant de l''échéance, seulement refusé à la consommation : indiscernable sur le fil.'
+    validations_remaining: RUST-08, TIM-01.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête, signée avec ses propres clés
+    presents: la requête après 45 s sur la connexion du challenge
+- id: FRA-01-P05
+  kind: elementary
+  summary: Au plus 45 secondes entre l'émission du challenge et la consommation d'une requête acceptée.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §4.5, §6.1 règle 4
+    clause: 'paraphrase : validité d''un server_challenge : 45 secondes'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Le challenge est détruit à expiration (borne chiffrée).
+    natures:
+    - Temps
+  hypotheses:
+  - *id006
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ChallengeConsumed
+    - ChallengeIssued
+    scope: une connexion ; horloge monotone de la gateway, suspension comprise
+    quantifiers: universel sur gateways, connexions, challenges et transactions
+    statement: ∀ g,p,s,c,t,m,b,i,j,k. RequestAccepted(g,p,s,c,t,m;_,_,_)@i ∧ ChallengeConsumed(s,c,t)@k ∧ ChallengeIssued(g,s,c,b,p)@j ⇒ τ(k) - τ(j) ≤ 45 s
+    nominal_trace: ChallengeIssued, ChallengeConsumed après moins de 45 s, RequestAccepted.
+  antecedent:
+  - RequestAccepted
+  - ChallengeConsumed
+  - ChallengeIssued
+  reachability:
+  - FRA-01-E02
+  refutation: Une trace temporisée où la consommation d'une requête acceptée suit l'émission de plus de 45 s.
+  mutation:
+    custom: Retirer l'invariant de localité de 45 s, ou faire repartir l'échéance à la réception de la requête.
+    expected: FRA-01-P05 contredite.
+  carriers:
+  - TIM-01
+  clauses:
+  - C04
+  tool_symbols:
+    timed: FRA_01_P05
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: CHALLENGE_VALIDITY = 45 s ; comparaison Instant::now() > deadline.
+    anchors:
+    - file: crates/aether-key-negotiation/src/lib.rs
+      line: 85
+      contains: CHALLENGE_VALIDITY
+    tests: []
+    gaps: Le comportement d'Instant pendant la suspension n'est pas établi (AUD-08 D-14, HYP-15).
+    validations_remaining: Mesure sur cible.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête, signée avec ses propres clés
+    presents: la requête après 45 s sur la connexion du challenge
+- id: FRA-01-P06
+  kind: elementary
+  summary: Après un refus sur une connexion, aucune requête n'y est acceptée.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 7, §13 étape 4
+    clause: un refus ferme en outre la connexion, ce qui détruit le challenge
+  threats:
+  - MEN-09
+  - MEN-23
+  obligation:
+    id: FRA-01
+    objective: Le challenge est détruit au refus.
+    natures:
+    - État
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestRejected
+    - RequestAccepted
+    scope: une connexion, deux messages de requête, un refus à n'importe quel rang (dont second challenge_request et mauvais challenge)
+    quantifiers: universel sur connexions, stades, codes, motifs et acceptations
+    statement: ∀ g,p,s,c,t,m,st,code,why,i,j. RequestRejected(s,st,code,why)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ⇒ j < i
+    nominal_trace: RequestRejected puis une seconde requête présentée et non acceptée (FRA-01-E03).
+  antecedent:
+  - RequestRejected
+  - RequestAccepted
+  reachability:
+  - FRA-01-E03
+  - FRA-01-E06
+  refutation: RequestRejected(s) suivi de RequestAccepted sur la même connexion.
+  mutation:
+    custom: Le refus laisse la connexion ouverte et le challenge vivant.
+    expected: FRA-01-P06 contredite.
+  carriers:
+  - TLA-02
+  - TAM-05
+  clauses:
+  - C04
+  tool_symbols:
+    tla: FRA_01_P06
+    tamarin: FRA_01_P06
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Refus de consume_challenge suivi de drain_then_close.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 480
+      contains: consume_challenge(
+    tests:
+    - a_wrong_challenge_is_refused_then_the_connection_is_closed
+    gaps: Les autres branches de refus n'ont pas été relues une à une.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: une requête invalide, puis une requête valide qu'il signe lui-même
+    presents: la seconde requête sur la connexion déjà refusée
+- id: FRA-01-P07
+  kind: elementary
+  summary: Après la fermeture de la connexion, son challenge n'est plus consommé.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 4
+    clause: ou avec la connexion si elle se ferme avant
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Le challenge est détruit à la fermeture (avant consommation).
+    natures:
+    - État
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - QuicConnectionClosed
+    - ChallengeConsumed
+    scope: une connexion, fermeture par l'un des bouts ou par perte, requête encore en vol à la fermeture
+    quantifiers: universel sur connexions, challenges et transactions
+    statement: ∀ s,by,kind,c,t,i,j. QuicConnectionClosed(s,by,kind)@i ∧ ChallengeConsumed(s,c,t)@j ⇒ j < i
+    nominal_trace: Émission, fermeture avant la requête, requête en vol non consommée (FRA-01-E04).
+  antecedent:
+  - QuicConnectionClosed
+  reachability:
+  - FRA-01-E04
+  refutation: Une requête en vol est consommée après la fermeture observée par la gateway.
+  mutation:
+    custom: Le challenge survit à la fermeture dans une table indexée par connexion.
+    expected: FRA-01-P07 contredite.
+  carriers:
+  - TLA-02
+  clauses:
+  - C04
+  tool_symbols:
+    tla: FRA_01_P07
+  current_result: *id005
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: La tâche handle_connection se termine avec la connexion et détruit l'Option.
+    tests: []
+    gaps: L'ordre entre perte de connexion et dernière lecture dépend de quinn.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: 'aucun objet : il coupe ou laisse perdre la connexion (CAP-NET-01)'
+    presents: une trame déjà en vol au moment de la fermeture
+- id: FRA-01-P08
+  kind: elementary
+  summary: Aucune demande ne repousse l'échéance absolue de 90 secondes.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §4.5, §6.1 règle 3
+    clause: Aucun nouveau challenge, aucune nouvelle trame et aucun progrès partiel ne repoussent cette échéance
+  threats:
+  - MEN-23
+  obligation:
+    id: FRA-01
+    objective: Une nouvelle demande ne rafraîchit pas l'échéance absolue.
+    natures:
+    - Temps
+  hypotheses:
+  - *id002
+  - *id006
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - NegotiationPermitAcquired
+    - RequestAccepted
+    - ConfirmationReceived
+    scope: une connexion, demandes de challenge répétées et trames partielles admises
+    quantifiers: universel sur connexions, transactions et acceptations ou réceptions
+    statement: ∀ g,p,s,c,t,m,i,j. NegotiationPermitAcquired(s)@j ∧ (RequestAccepted(g,p,s,c,t,m;_,_,_)@i ∨ ConfirmationReceived(s,t)@i) ⇒ τ(i) - τ(j) ≤ 90 s
+    nominal_trace: NegotiationPermitAcquired, RequestAccepted puis ConfirmationReceived en moins de 90 s.
+  antecedent:
+  - NegotiationPermitAcquired
+  - RequestAccepted
+  - ConfirmationReceived
+  reachability:
+  - FRA-01-E05
+  refutation: Une acceptation ou une confirmation lue plus de 90 s après l'acquisition du permis.
+  mutation:
+    custom: Réarmer l'échéance absolue à chaque trame reçue.
+    expected: FRA-01-P08 contredite.
+  carriers:
+  - TIM-01
+  clauses:
+  - C05
+  tool_symbols:
+    timed: FRA_01_P08
+  current_result: *id005
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: Deadline::starting_now et MAX_CONNECTION_LIFETIME = 90 s (server.rs, transaction.rs, lib.rs).
+    tests: []
+    gaps: Instant d'armement par rapport au Retry non relu.
+    validations_remaining: RUST-08 ; OBS-03 (PROP-OBS) porte le permis.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: rien
+    presents: des demandes de challenge et des trames répétées sur sa connexion
+- id: FRA-01-E01
+  kind: reachability
+  summary: Deux connexions émettent un challenge et l'une aboutit à une acceptation.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étapes 3 et 4
+    clause: 'paraphrase : déroulement nominal'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Atteignabilité de l'émission, de la consommation et de l'acceptation.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - ChallengeConsumed
+    - RequestAccepted
+    scope: deux connexions
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,s',c,c',b,t,i,j,k,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeIssued(g,s',c',b,p)@l ∧ s ≠ s' ∧ c ≠ c' ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ i < j ∧ j ≤ k
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 5. RequestReceived(s1,t1;r1) ; 6. ChallengeConsumed(s1,c1,t1) ; 7. ClockRead(gateway,wall,1002,freshness(s1)) ; 8. RequestChecksPassed(s1,t1,ranks_1_11) ; 9. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 10. QuicConnectionClosed(s1,orion,clean) ; 11. QuicConnectionClosed(s2,gateway,idle)
+    trace:
+    - ChallengeRequested(s1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - QuicConnectionClosed(s1,orion,clean)
+    - QuicConnectionClosed(s2,gateway,idle)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    tamarin: FRA_01_E01
+    tla: FRA_01_E01
+  carriers:
+  - TLA-02
+  - TAM-05
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-NET
+    - ADV-PEER
+    obtains: rien (adversaire inactif)
+    presents: rien
+- id: FRA-01-E02
+  kind: reachability
+  summary: Acceptation dans le délai ; sur une autre connexion, expiration du challenge, requête enregistrée présentée puis refusée au rang 1 (étage challenge).
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 4
+    clause: Il expire au bout de 45 secondes
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Atteignabilité de l'expiration et de l'acceptation.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id006
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - ChallengeConsumed
+    - RequestAccepted
+    - TimerExpired
+    - AdversaryMessageInjected
+    - RequestReceived
+    - RequestRejected
+    scope: deux connexions
+    quantifiers: existentiel ; m est le mode de la trace (une trace par mode)
+    statement: ∃ code,why,g,p,s,s',c,c',b,t,i,j,k,e,x,o,y,r,l. ChallengeIssued(g,s,c,b,p)@i ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@k ∧ TimerExpired(challenge_validity,gateway,s)@e ∧ ChallengeIssued(g,s',c',b,p)@x ∧ TimerExpired(challenge_validity,gateway,s')@o ∧ AdversaryMessageInjected(quic,request,s)@y ∧ RequestReceived(s',t;_)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ j ≤ k ∧ k < e ∧ x < o ∧ o < y ∧ y < r ∧ r < l
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) tau=0 ; 2. RequestReceived(s1,t1;r1) tau=1 ; 3. ChallengeConsumed(s1,c1,t1) tau=1 ; 4. ClockRead(gateway,wall,1002,freshness(s1)) tau=1 ; 5. RequestChecksPassed(s1,t1,ranks_1_11) tau=1 ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) tau=1 ; 7. TimerExpired(challenge_validity,gateway,s1) tau=46 ; 8. ChallengeIssued(g1,s2,c2,b1,p1) tau=47 ; 9. TimerExpired(challenge_validity,gateway,s2) tau=92 ; 10. AdversaryMessageInjected(quic,request,s1) tau=93 ; 11. RequestReceived(s2,t1;r1) tau=93 ; 12. RequestRejected(s2,challenge,none,expired) tau=93 ; 13. QuicConnectionClosed(s2,gateway,rejected) tau=93
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1) tau=0
+    - RequestReceived(s1,t1;r1) tau=1
+    - ChallengeConsumed(s1,c1,t1) tau=1
+    - ClockRead(gateway,wall,1002,freshness(s1)) tau=1
+    - RequestChecksPassed(s1,t1,ranks_1_11) tau=1
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) tau=1
+    - TimerExpired(challenge_validity,gateway,s1) tau=46
+    - ChallengeIssued(g1,s2,c2,b1,p1) tau=47
+    - TimerExpired(challenge_validity,gateway,s2) tau=92
+    - AdversaryMessageInjected(quic,request,s1) tau=93
+    - RequestReceived(s2,t1;r1) tau=93
+    - RequestRejected(s2,challenge,none,expired) tau=93
+    - QuicConnectionClosed(s2,gateway,rejected) tau=93
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    timed: FRA_01_E02
+    tla: FRA_01_E02
+  carriers:
+  - TLA-02
+  - TIM-01
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête, qu'il garde pendant plus de 45 s
+    presents: 'la requête sur une seconde connexion dont le challenge a expiré (origine : sa propre session)'
+- id: FRA-01-E03
+  kind: reachability
+  summary: Un pair malveillant émet une seconde demande de challenge, refusée ; une requête injectée après le refus n'est pas reçue.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règles 3 et 7
+    clause: 'paraphrase : second challenge_request, refus'
+  threats:
+  - MEN-23
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Atteignabilité du refus et de la seconde demande.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - AdversaryMessageInjected
+    - ChallengeIssued
+    - RequestRejected
+    scope: une connexion
+    quantifiers: existentiel
+    statement: ∃ g,p,s,c,b,code,why,a,i,a2,j,k. AdversaryMessageInjected(quic,challenge_request,s)@a ∧ ChallengeIssued(g,s,c,b,p)@i ∧ AdversaryMessageInjected(quic,challenge_request,s)@a2 ∧ RequestRejected(s,protocol,code,why)@j ∧ AdversaryMessageInjected(quic,request,s)@k ∧ a < i ∧ i < a2 ∧ a2 < j ∧ j < k
+    nominal_trace: 1. AdversaryMessageInjected(quic,challenge_request,s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. AdversaryMessageInjected(quic,challenge_request,s1) ; 4. RequestRejected(s1,protocol,none,second_challenge_request) ; 5. QuicConnectionClosed(s1,gateway,rejected) ; 6. AdversaryMessageInjected(quic,request,s1)
+    trace:
+    - AdversaryMessageInjected(quic,challenge_request,s1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - AdversaryMessageInjected(quic,challenge_request,s1)
+    - RequestRejected(s1,protocol,none,second_challenge_request)
+    - QuicConnectionClosed(s1,gateway,rejected)
+    - AdversaryMessageInjected(quic,request,s1)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal: {}
+        ts_of: {}
+  tool_symbols:
+    tamarin: FRA_01_E03
+    tla: FRA_01_E03
+  carriers:
+  - TLA-02
+  - TAM-05
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: rien
+    presents: 'une seconde demande de challenge, puis une requête, sur la même connexion (origine : sa propre session)'
+- id: FRA-01-E04
+  kind: reachability
+  summary: Une connexion se ferme avec une requête en vol.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 4
+    clause: ou avec la connexion si elle se ferme avant
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: Atteignabilité de la fermeture avant consommation.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - RequestSent
+    - QuicConnectionClosed
+    scope: une connexion
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,s0,c,b,t,by,kind,k0,j,k. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@k0 ∧ RequestSent(s0,t;c,_,_,m,_)@j ∧ QuicConnectionClosed(s,by,kind)@k ∧ k0 < j ∧ j < k
+    nominal_trace: 1. ChallengeRequested(o1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 4. QuicConnectionClosed(s1,network,lost)
+    trace:
+    - ChallengeRequested(o1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+    - QuicConnectionClosed(s1,network,lost)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    tla: FRA_01_E04
+  carriers:
+  - TLA-02
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-NET
+    obtains: rien
+    presents: 'aucune présentation : la connexion se ferme avant la lecture de la requête'
+- id: FRA-01-E05
+  kind: reachability
+  summary: Une négociation complète tient sous 90 secondes.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §4.5
+    clause: durée absolue d'une connexion après Retry
+  threats:
+  - MEN-23
+  obligation:
+    id: FRA-01
+    objective: Atteignabilité de l'antécédent de l'échéance absolue (nominal).
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id006
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - NegotiationPermitAcquired
+    - RequestAccepted
+    - ConfirmationReceived
+    scope: 'une connexion ; les trames partielles et les demandes répétées n''ont pas d''événement dans events.yaml : le temps de modèle qui s''écoule entre deux événements les représente (limite déclarée)'
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,c,t,i,j,k. NegotiationPermitAcquired(s)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ ConfirmationReceived(s,t)@k ∧ i < j ∧ j < k ∧ τ(k) - τ(i) ≤ 90 s
+    nominal_trace: 1. NegotiationPermitAcquired(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_11) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 9. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 10. ConfirmationReceived(s1,t1) ; 11. ConfirmationAccepted(p1,t1,c1,1) ; 12. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 13. QuicConnectionClosed(s1,gateway,clean)
+    trace:
+    - NegotiationPermitAcquired(s1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - SlotReserved(p1,t1,0,1,idle,ml_kem)
+    - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+    - ConfirmationReceived(s1,t1)
+    - ConfirmationAccepted(p1,t1,c1,1)
+    - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+    - QuicConnectionClosed(s1,gateway,clean)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    timed: FRA_01_E05
+  carriers:
+  - TIM-01
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: rien
+    presents: rien
+- id: FRA-02-P01
+  kind: elementary
+  summary: Au plus une consommation de l'autorisation du challenge par émission honnête.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règles 2 et 5
+    clause: 'paraphrase : usage unique ; consommé atomiquement à la lecture de la première requête ; deux requêtes concurrentes ne peuvent pas être acceptées toutes les deux'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: La consommation est atomique, même sous concurrence.
+    natures:
+    - Unicité
+    - État
+  hypotheses:
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ChallengeConsumed
+    scope: une connexion, deux requêtes concurrentes portant le même challenge (contrôle et retrait entrelaçables) ; cache anti-rejeu absent du modèle
+    quantifiers: universel sur connexions, challenges, transactions et instants
+    statement: ∀ s,c,t,t',i,j. ChallengeConsumed(s,c,t)@i ∧ ChallengeConsumed(s,c,t')@j ⇒ i = j ∧ t = t'
+    nominal_trace: Une émission suivie d'une consommation par la requête de la même connexion.
+  antecedent:
+  - ChallengeConsumed
+  reachability:
+  - FRA-02-E01
+  - FRA-02-E02
+  refutation: Deux ChallengeConsumed du même challenge sur la même connexion (deux requêtes passées avant le retrait).
+  mutation:
+    ref: MUT-01
+    expected: FRA-02-P01 contredite ; FRA-02-E01 reste atteinte.
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  clauses:
+  - C02
+  tool_symbols:
+    tamarin: FRA_02_P01
+    tla: FRA_02_P01
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Option::take dans la tâche unique de la connexion.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 703
+      contains: fn consume_challenge(
+    tests:
+    - a_wrong_challenge_is_refused_then_the_connection_is_closed
+    gaps: La concurrence intra-connexion est exclue par la tâche unique, non exercée par un test.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête signée avec ses propres clés
+    presents: deux copies de cette requête, concurrentes, sur la même connexion
+- id: FRA-02-P02
+  kind: elementary
+  summary: Au plus une acceptation applicative par couple gateway-challenge.
+  legacy_symbols:
+  - FRA_02_unique_acceptance
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: Exemple FRA-02
+    clause: 'paraphrase : deux acceptations du même couple gateway-challenge coïncident'
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-02
+    objective: Chaque challenge autorise au plus une acceptation.
+    natures:
+    - Unicité
+  hypotheses:
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    scope: deux gateways, deux connexions chacune, un redémarrage ; cache anti-rejeu absent du modèle
+    quantifiers: universel sur gateways, pairs, connexions, challenges, transactions et modes
+    statement: ∀ g,p,p',s,s',c,t,t',m,m',i,j. RequestAccepted(g,p,s,c,t,m;_,_,_)@i ∧ RequestAccepted(g,p',s',c,t',m';_,_,_)@j ⇒ i = j ∧ s = s' ∧ t = t'
+    nominal_trace: Une demande valide est acceptée une fois (FRA-02-E01) ; la seconde présentation du même challenge est refusée (FRA-02-E02).
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-02-E01
+  - FRA-02-E02
+  refutation: Deux RequestAccepted à des instants distincts pour le même couple gateway-challenge.
+  mutation:
+    ref: MUT-01
+    expected: FRA-02-P02 contredite par deux acceptations sur le même challenge.
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  clauses:
+  - C01
+  tool_symbols:
+    tamarin: FRA_02_P02
+    tla: FRA_02_P02
+  current_result: *id005
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: consume_challenge puis handler.prepare ; l'acceptation applicative est la réservation sous le verrou.
+    tests: []
+    gaps: 'Consommation et acceptation sont deux événements distincts (LIN-01). Le test a_challenge_cannot_be_replayed_on_another_connection n''est pas cité : negotiate refuse le challenge différent côté client (client.rs:258-262) avant toute écriture, la requête rejouée n''atteint pas la gateway.'
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête signée req
+    presents: req sur une autre connexion s' de sa propre clé TLS
+- id: FRA-02-P03
+  kind: elementary
+  summary: Toute acceptation suit une émission du même challenge par cette gateway sur cette connexion.
+  legacy_symbols:
+  - FRA_02_connection_binding
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 (dernier alinéa)
+    clause: la gateway n'accepte que les challenges qu'elle a elle-même émis sur cette connexion
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-02
+    objective: L'acceptation reste dans la connexion et la gateway du challenge.
+    natures:
+    - Accord injectif
+    - État
+  hypotheses:
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ChallengeIssued
+    scope: deux gateways, deux connexions chacune, un redémarrage
+    quantifiers: universel sur gateways, pairs, connexions, challenges et transactions
+    statement: ∀ g,p,s,c,t,m,i. RequestAccepted(g,p,s,c,t,m;_,_,_)@i ⇒ ∃ b,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i
+    nominal_trace: Émission puis acceptation sur la même connexion et la même gateway, pour le même pair.
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-02-E01
+  refutation: Une acceptation sur (g,s) d'un challenge jamais émis par g sur s, ou émis pour un autre pair.
+  mutation:
+    custom: Accepter tout challenge connu d'une table partagée entre gateways ou connexions.
+    expected: 'FRA-02-P03 contredite (aucune émission de ce challenge par g sur la connexion de l''acceptation) ; FRA-02-P08 reste établie si le c du fait accepté est le challenge consommé, égal à chal(req) : une seule des deux tombe.'
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  clauses:
+  - C03
+  tool_symbols:
+    tamarin: FRA_02_P03
+    tla: FRA_02_P03
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: La valeur attendue est celle que cette tâche a tirée.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 480
+      contains: consume_challenge(
+    tests:
+    - a_wrong_challenge_is_refused_then_the_connection_is_closed
+    gaps: Le test écrit une requête portant un challenge inconnu directement sur le flux et vérifie rejected et la fermeture ; il ne distingue pas un challenge d'une autre connexion. Le pair est lié à la connexion par mTLS avant l'émission (IDE-02, non relu).
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    - ADV-GW-ALT
+    obtains: 'un challenge tiré par une autre connexion ou par une autre gateway sous la même CA (ADV-GW-ALT : ses propres clés seulement)'
+    presents: une requête portant ce challenge
+- id: FRA-02-P04
+  kind: elementary
+  summary: La gateway qui accepte est celle que la requête acceptée désigne.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.1, §13 étape 4 rang 4
+    clause: gateway_wg_public_key, server_name et gateway_certificate_fingerprint égaux à l'identité effectivement servie
+  threats:
+  - MEN-08
+  obligation:
+    id: FRA-02
+    objective: Une requête enregistrée reste inutilisable sur une autre gateway.
+    natures:
+    - État
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    scope: deux gateways d'identités distinctes sous la même CA, un pair admis sur les deux ; trace pair malveillant, trace de rotation et trace relais (ADV-G-TLS cumulé à ADV-C-TLS) ; cache absent
+    quantifiers: universel sur acceptations ; tgt est le triplet (clé WireGuard, server_name, empreinte PQ) du contenu de la requête acceptée
+    statement: ∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ tgt = ident(g)
+    nominal_trace: Requête désignant g, acceptée par g.
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-02-E01
+  - FRA-02-E04
+  refutation: 'Trois traces : (1) pair admis malveillant (ADV-PEER) qui signe, sur le challenge de g2, une requête désignant g1 ; (2) avec la rotation modélisée, un Orion honnête qui vise la feuille PQ suivante ou périmée, puis réessaie sur rejected (§13 étape 7) ; (3) relais : l''adversaire termine la connexion d''Orion avec la clé TLS de g1, obtient un challenge de g2 avec la clé TLS du client, et g2 accepte la requête qui désigne g1. La trace (3) est la seule qui nuit à un client honnête contre son intention.'
+  mutation:
+    ref: MUT-02
+    expected: 'FRA-02-P04 contredite par l''une des trois traces de la réfutation ; FRA-02-P03 reste établie (le challenge reste local à la connexion) : l''attendu de mutation-lot.yaml MUT-02, qui nomme P03, est à corriger (réserve transmise).'
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  clauses:
+  - C04
+  tool_symbols:
+    tamarin: FRA_02_P04
+    tla: FRA_02_P04
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: assert_addressed_to avant toute consultation de la table des pairs.
+    anchors:
+    - file: crates/heliosd/src/key_negotiation/protocol.rs
+      line: 65
+      contains: .assert_addressed_to(
+    tests: []
+    gaps: L'égalité de la valeur signée avec celle qu'Orion a choisie relève d'AUT-01 (PROP-IDE).
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    - ADV-G-TLS
+    - ADV-C-TLS
+    obtains: 'ADV-PEER : sa propre requête désignant g1 ; relais : la clé TLS de g1 lui fait terminer la connexion d''Orion, la clé TLS du client lui ouvre une connexion vers g2 et lui livre le challenge de g2'
+    presents: la requête signée par Orion (ou par lui) sur la connexion de g2
+- id: FRA-02-P05
+  kind: elementary
+  summary: Après un redémarrage, seule une émission du nouveau démarrage permet une acceptation.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6, §6.2
+    clause: 'paraphrase : la perte du cache au redémarrage n''ouvre aucune fenêtre'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: Une requête enregistrée reste inutilisable après redémarrage.
+    natures:
+    - État
+  hypotheses:
+  - *id001
+  - *id002
+  - *id007
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ProcessStarted
+    - ChallengeIssued
+    scope: une gateway, un redémarrage, requête enregistrée avant et rejouée après ; cache vidé par le redémarrage
+    quantifiers: universel sur gateways, démarrages, connexions, challenges et transactions
+    statement: ∀ g,p,s,c,t,m,b,i,k. RequestAccepted(g,p,s,c,t,m;_,_,_)@i ∧ ProcessStarted(g,b)@k ∧ k < i ⇒ ∃ b',j. ChallengeIssued(g,s,c,b',p)@j ∧ k < j ∧ j < i
+    nominal_trace: Redémarrage, puis émission et acceptation dans le nouveau démarrage.
+  antecedent:
+  - RequestAccepted
+  - ProcessStarted
+  reachability:
+  - FRA-02-E03
+  refutation: Une acceptation après ProcessStarted d'un challenge émis avant lui.
+  mutation:
+    custom: Le challenge (et l'état de connexion) est persisté et relu au démarrage.
+    expected: FRA-02-P05 contredite.
+  carriers:
+  - TAM-FRA-02
+  - TLA-02
+  clauses:
+  - C05
+  tool_symbols:
+    tamarin: FRA_02_P05
+    tla: FRA_02_P05
+  current_result: *id005
+  rust:
+    status: correspondance_proposée
+    revision: null
+    correspondence: Le challenge n'est écrit nulle part ; il disparaît avec le processus.
+    tests: []
+    gaps: Aucun test de redémarrage identifié.
+    validations_remaining: RUST-08 ; restauration d'instantané hors champ (HC-10).
+  adversary:
+    profiles:
+    - ADV-PEER
+    - ADV-FAULT
+    obtains: sa propre requête enregistrée avant le redémarrage (instant libre, CT-27)
+    presents: la requête sur une connexion du nouveau démarrage
+- id: FRA-02-P06
+  kind: elementary
+  summary: La consommation par la transaction précède l'acceptation, et suit l'émission.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 5, §13 étape 4 rang 1
+    clause: La consommation précède donc toute acceptation
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: La consommation précède l'acceptation (ordre) ; l'unicité de la consommation est FRA-02-P01.
+    natures:
+    - État
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ChallengeIssued
+    - ChallengeConsumed
+    scope: une connexion, deux requêtes concurrentes, transitions non atomiques admises ; k = i permis si les deux événements partagent une transition
+    quantifiers: universel sur acceptations
+    statement: ∀ g,p,s,c,t,m,i. RequestAccepted(g,p,s,c,t,m;_,_,_)@i ⇒ ∃ b,j,k. ChallengeIssued(g,s,c,b,p)@j ∧ ChallengeConsumed(s,c,t)@k ∧ j < k ∧ k ≤ i
+    nominal_trace: ChallengeIssued, ChallengeConsumed, RequestAccepted.
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-02-E01
+  refutation: Une acceptation sans consommation par la même transaction, ou avant elle.
+  mutation:
+    custom: Déplacer la consommation après l'acceptation (contrôle de présence au rang 1, retrait à la réservation).
+    expected: FRA-02-P06 contredite ; FRA-02-P02 aussi avec deux requêtes concurrentes.
+  carriers:
+  - TAM-FRA-02
+  - TLA-02
+  clauses:
+  - C02
+  tool_symbols:
+    tamarin: FRA_02_P06
+    tla: FRA_02_P06
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: consume_challenge précède validate et prepare.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 480
+      contains: consume_challenge(
+    tests: []
+    gaps: Un refus ne passe pas par RequestAccepted.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête
+    presents: deux requêtes concurrentes sur la même connexion
+- id: FRA-02-P07
+  kind: elementary
+  summary: Un terme de requête signé donné est accepté au plus une fois, tous domaines confondus.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6, §6.2, §8.2
+    clause: 'paraphrase : aucun élément de la requête signée ne peut être déplacé d''une requête à l''autre ; le cache n''est plus une propriété de sécurité'
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-02
+    objective: Une requête enregistrée reste inutilisable sur une autre connexion, indépendamment du cache.
+    natures:
+    - Accord injectif
+  hypotheses:
+  - &id008
+    id: HYP-02
+    parameters: clé ML-DSA du client non divulguée (profil ADV-C-MLDSA exclu)
+    conditions_result: true
+  - *id001
+  - *id002
+  - *id007
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    scope: 'deux gateways, deux connexions chacune, un redémarrage, rejeu à tout instant ; cache anti-rejeu absent du modèle ou vidé à un instant libre ; req est le terme signé complet ; aucun événement d''Orion requis : le cas d''un client honnête dont la requête est relayée est FRA-02-P08 et FRA-04-P04'
+    quantifiers: universel sur requêtes émises et paires d'acceptations du même terme signé
+    statement: ∀ g,g',p,p',s,s',c,c',t,t',m,m',tgt,ts,req,i,j. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ RequestAccepted(g',p',s',c',t',m';tgt,ts,req)@j ⇒ i = j
+    nominal_trace: Une requête émise, acceptée une fois ; son rejeu atteint la gateway et échoue (FRA-02-E02).
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-02-E01
+  - FRA-02-E02
+  refutation: 'La même requête signée est acceptée deux fois : sur une autre connexion, une autre gateway ou après un redémarrage, y compris par un pair malveillant qui rejoue sa propre requête (aucun événement d''Orion n''est requis).'
+  mutation:
+    custom: La gateway ne compare plus le challenge présenté à celui de la connexion (défense réduite au cache et à l'horodatage, comme en v4).
+    expected: FRA-02-P07 et FRA-02-P08 contredites dans la fenêtre de ±30 s ; FRA-02-P02 reste établie (le c des faits gateway est le challenge de la connexion, distinct d'une connexion à l'autre).
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  clauses:
+  - C03
+  - C04
+  - C05
+  - C06
+  tool_symbols:
+    tamarin: FRA_02_P07
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: La comparaison du challenge précède toute consultation du cache replay_set.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 480
+      contains: consume_challenge(
+    - file: crates/heliosd/src/key_negotiation/protocol.rs
+      line: 202
+      contains: replay_set.contains
+    tests: []
+    gaps: 'Le test ne porte pas sur un cache évincé ni sur un redémarrage. Le test a_challenge_cannot_be_replayed_on_another_connection n''est pas cité : negotiate refuse le challenge différent côté client (client.rs:258-262) avant toute écriture, la requête rejouée n''atteint pas la gateway.'
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    - ADV-FAULT
+    obtains: sa propre requête signée req (il connaît les octets qu'il signe)
+    presents: req sur une autre connexion, cache évincé ou vidé à un instant libre (ADV-FAULT)
+- id: FRA-02-E01
+  kind: reachability
+  summary: Une exécution honnête atteint la consommation et l'acceptation dans chaque mode.
+  normative_spec:
+    document: formal/specification/MODEL-SEMANTICS.md
+    section: Exemple de décomposition FRA-02
+    clause: FRA-02-E01
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: Atteignabilité de l'antécédent des propriétés FRA-02.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id001
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - RequestSent
+    - ChallengeConsumed
+    - RequestAccepted
+    scope: une connexion, une transaction, aucune action adverse
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,c,b,t,tgt,ts,req,i,j,k,l. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@i ∧ RequestSent(s,t;c,tgt,ts,m,req)@j ∧ ChallengeConsumed(s,c,t)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@l ∧ tgt = ident(g) ∧ i < j ∧ j < k ∧ k ≤ l
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. QuicConnectionClosed(s1,orion,clean)
+    trace:
+    - ChallengeRequested(s1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - QuicConnectionClosed(s1,orion,clean)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    tamarin: FRA_02_E01
+    tla: FRA_02_E01
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-C-TLS
+    - ADV-FAULT
+    - ADV-G-TLS
+    - ADV-GW-ALT
+    - ADV-PEER
+    obtains: rien (adversaire inactif)
+    presents: rien
+- id: FRA-02-E02
+  kind: reachability
+  summary: Une requête déjà acceptée est réinjectée sur une autre connexion et refusée au rang 1.
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: MEN-09
+    clause: 'paraphrase : redélivrés après fermeture, redémarrage ou rotation'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: La tentative de rejeu est atteinte.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - RequestAccepted
+    - ChallengeIssued
+    - AdversaryMessageInjected
+    - RequestReceived
+    - RequestRejected
+    scope: deux connexions de la même gateway ; l'origine du message injecté est la connexion s, sa destination est celle de RequestReceived
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,s',c,c',b,t,tgt,ts,req,code,why,i,j,k,r,l,x. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@j ∧ ChallengeIssued(g,s',c',b,p)@x ∧ AdversaryMessageInjected(quic,request,s)@k ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ s ≠ s' ∧ c ≠ c' ∧ j < x ∧ x < k ∧ k < r ∧ r < l
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. ChallengeIssued(g1,s2,c2,b1,p1) ; 8. AdversaryMessageInjected(quic,request,s1) ; 9. RequestReceived(s2,t1;r1) ; 10. RequestRejected(s2,challenge,none,other_challenge) ; 11. QuicConnectionClosed(s2,gateway,rejected) ; 12. QuicConnectionClosed(s1,gateway,clean)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - AdversaryMessageInjected(quic,request,s1)
+    - RequestReceived(s2,t1;r1)
+    - RequestRejected(s2,challenge,none,other_challenge)
+    - QuicConnectionClosed(s2,gateway,rejected)
+    - QuicConnectionClosed(s1,gateway,clean)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    tamarin: FRA_02_E02
+    tla: FRA_02_E02
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-FAULT
+    - ADV-PEER
+    obtains: la requête acceptée sur s, qu'il a signée lui-même
+    presents: cette requête sur une autre connexion s' de sa propre clé TLS
+- id: FRA-02-E03
+  kind: reachability
+  summary: Une acceptation a lieu après un redémarrage de la gateway.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.5
+    clause: 'paraphrase : le client renégocie après redémarrage'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: Atteignabilité de l'antécédent après redémarrage.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id001
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - RequestAccepted
+    - ProcessStarted
+    scope: une gateway, un redémarrage, une transaction avant et une après
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,s',c,c',b,b',t,t',i,j,k,l,o. ChallengeIssued(g,s,c,b,p)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ ProcessStarted(g,b')@k ∧ ChallengeIssued(g,s',c',b',p)@l ∧ RequestAccepted(g,p,s',c',t',m;_,_,_)@o ∧ i < j ∧ j < k ∧ k < l ∧ l < o ∧ b ≠ b'
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ProcessStarted(g1,b2) ; 9. ChallengeIssued(g1,s2,c2,b2,p1) ; 10. RequestReceived(s2,t2;r2) ; 11. ChallengeConsumed(s2,c2,t2) ; 12. ClockRead(gateway,wall,1102,freshness(s2)) ; 13. RequestChecksPassed(s2,t2,ranks_1_11) ; 14. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 15. QuicConnectionClosed(s2,gateway,clean)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - QuicConnectionClosed(s1,gateway,clean)
+    - ProcessStarted(g1,b2)
+    - ChallengeIssued(g1,s2,c2,b2,p1)
+    - RequestReceived(s2,t2;r2)
+    - ChallengeConsumed(s2,c2,t2)
+    - ClockRead(gateway,wall,1102,freshness(s2))
+    - RequestChecksPassed(s2,t2,ranks_1_11)
+    - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2)
+    - QuicConnectionClosed(s2,gateway,clean)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1100
+  tool_symbols:
+    tamarin: FRA_02_E03
+    tla: FRA_02_E03
+  carriers:
+  - TAM-FRA-02
+  - TLA-02
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-FAULT
+    - ADV-PEER
+    obtains: rien
+    presents: 'rien : le redémarrage est exogène à instant libre (CT-27)'
+- id: FRA-03-P01
+  kind: elementary
+  summary: Une réponse acceptée par Orion a été signée par la gateway pour cette transaction, et n'est acceptée qu'une fois.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.2, §8.3, §13 étape 7
+    clause: 'paraphrase : réponse signée sur transaction_id et server_challenge'
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-03
+    objective: Une réponse ne peut servir dans une autre transaction.
+    natures:
+    - Accord injectif
+  hypotheses:
+  - &id009
+    id: HYP-02
+    parameters: clé ML-DSA de la gateway non divulguée (profil ADV-G-MLDSA exclu)
+    conditions_result: true
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ResponseVerifiedByOrion
+    - ResponseSigned
+    scope: deux gateways, plusieurs transactions dont un renouvellement et une rotation d'identité gateway et client
+    quantifiers: universel sur transactions (t,c) et vérifications acceptées
+    statement: ∀ t,c,g,s0,s0',to,to',i,i'. ResponseVerifiedByOrion(t,accepted,to;s0,c,g)@i ⇒ (∃ md,cto,life,j. ResponseSigned(t,md,cto,life;g,c)@j ∧ j < i) ∧ (ResponseVerifiedByOrion(t,accepted,to';s0',c,g)@i' ⇒ i = i')
+    nominal_trace: ResponseSigned puis ResponseVerifiedByOrion acceptée, une fois.
+  antecedent:
+  - ResponseVerifiedByOrion
+  reachability:
+  - FRA-03-E01
+  refutation: Orion accepte une réponse signée pour (t',c') dans la transaction (t,c), ou la même réponse deux fois.
+  mutation:
+    custom: Retirer transaction_id et server_challenge des octets signés de la réponse et de la comparaison.
+    expected: FRA-03-P01 contredite (et FRA-03-P06).
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C01
+  - C04
+  tool_symbols:
+    tamarin: FRA_03_P01
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Les octets signés couvrent transaction_id et challenge.
+    anchors:
+    - file: crates/aether/src/key_negotiation/authentication.rs
+      line: 65
+      contains: response.server_challenge
+    tests: []
+    gaps: Signature et ancre du certificat gateway relèvent d'AUT-01.
+    validations_remaining: RUST-01, RUST-08.
+  adversary:
+    profiles:
+    - ADV-G-TLS
+    - ADV-C-TLS
+    obtains: 'par relais : la réponse d''une transaction antérieure d''Orion (clé TLS de la gateway pour terminer la connexion d''Orion, clé TLS du client pour joindre la gateway) ; ou, pour un pair malveillant, un objet de sa propre transaction'
+    presents: cette réponse sur la connexion de la transaction courante d'Orion
+- id: FRA-03-P02
+  kind: elementary
+  summary: Une confirmation acceptée pour un pair honnête a été émise par Orion pour cette transaction, et n'est acceptée qu'une fois (pour tout pair).
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.3, §8.4
+    clause: 'paraphrase : confirmation signée sur server_challenge et transaction_id'
+  threats:
+  - MEN-09
+  - MEN-07
+  obligation:
+    id: FRA-03
+    objective: Une confirmation ne peut servir dans une autre transaction.
+    natures:
+    - Accord injectif
+    - Authentification
+  hypotheses:
+  - *id008
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ConfirmationAccepted
+    - ConfirmationSent
+    scope: deux transactions concurrentes, un renouvellement avec rotation de l'identité cliente
+    quantifiers: universel sur pairs, transactions, challenges, générations
+    statement: ∀ p,p',t,c,gen,gen',i,i'. ConfirmationAccepted(p,t,c,gen)@i ⇒ (honnete(p) ⇒ ∃ j. ConfirmationSent(t,c)@j ∧ j < i) ∧ (ConfirmationAccepted(p',t,c,gen')@i' ⇒ i = i')
+    nominal_trace: ConfirmationSent puis ConfirmationAccepted.
+  antecedent:
+  - ConfirmationAccepted
+  reachability:
+  - FRA-03-E01
+  - FRA-03-E02
+  refutation: Une confirmation d'une transaction antérieure (avant renouvellement ou rotation) est acceptée dans une autre, ou acceptée deux fois.
+  mutation:
+    custom: La confirmation est signée sur le seul domaine et la version, sans challenge ni transaction_id.
+    expected: FRA-03-P02 contredite.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C02
+  - C04
+  - C05
+  tool_symbols:
+    tamarin: FRA_03_P02
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Signature vérifiée avec la clé PQ de la transaction.
+    anchors:
+    - file: crates/heliosd/src/key_negotiation/protocol.rs
+      line: 499
+      contains: async fn confirm(
+    tests:
+    - a_mismatched_confirmation_is_refused_then_the_connection_is_closed
+    gaps: Aucun test de rejeu de confirmation d'une transaction antérieure identifié.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre confirmation d'une transaction antérieure
+    presents: cette confirmation dans une autre transaction, sur sa propre connexion
+- id: FRA-03-P03
+  kind: elementary
+  summary: La gateway n'accepte une confirmation que sur la connexion et la réservation de sa propre transaction.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.2 étapes 1 et 2
+    clause: 'paraphrase : retrouver la transaction preparing et vérifier sa génération, la signature, le challenge et la transaction'
+  threats:
+  - MEN-09
+  - MEN-17
+  obligation:
+    id: FRA-03
+    objective: Vérifier les liaisons à la réception de la confirmation.
+    natures:
+    - Authentification
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ConfirmationAccepted
+    - RequestAccepted
+    - SlotReserved
+    - ConfirmationReceived
+    scope: deux connexions, deux transactions dont une rollbackée ; clé ML-DSA du client divulguée admise (aucune hypothèse de signature)
+    quantifiers: universel sur pairs, transactions, challenges et générations
+    statement: ∀ p,t,c,gen,i. ConfirmationAccepted(p,t,c,gen)@i ⇒ ∃ g,s,m,gb,prev,j,l,k. RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ SlotReserved(p,t,gb,gen,prev,m)@l ∧ ConfirmationReceived(s,t)@k ∧ j ≤ l ∧ l < k ∧ k < i
+    nominal_trace: RequestAccepted, SlotReserved, ConfirmationReceived sur la même connexion, ConfirmationAccepted.
+  antecedent:
+  - ConfirmationAccepted
+  reachability:
+  - FRA-03-E01
+  - FRA-03-E02
+  refutation: Une confirmation lue sur la connexion s' est acceptée pour la réservation faite sur s, ou pour une réservation d'une génération autre que celle que l'énoncé relie (le fait que cette génération soit encore courante est ETAT-01).
+  mutation:
+    custom: Chercher la transaction par transaction_id sans lier la connexion ni comparer le challenge et la génération.
+    expected: FRA-03-P03 contredite par une confirmation forgée avec la clé ML-DSA divulguée, sur une autre connexion.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C04
+  tool_symbols:
+    tamarin: FRA_03_P03
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: server.rs compare transaction et challenge de la connexion ; confirm vérifie génération et propriété.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 595
+      contains: confirmation.confirmation.transaction_id == transaction_id
+    - file: crates/heliosd/src/key_negotiation/protocol.rs
+      line: 499
+      contains: async fn confirm(
+    tests:
+    - a_mismatched_confirmation_is_refused_then_the_connection_is_closed
+    gaps: Le cas de génération dépassée relève aussi d'ETAT-01.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-C-TLS-MLDSA
+    obtains: une confirmation qu'il signe avec la clé ML-DSA divulguée
+    presents: cette confirmation sur une autre connexion (clé TLS divulguée)
+- id: FRA-03-P04
+  kind: elementary
+  summary: Un commit accepté par Orion a été signé par la gateway pour cette transaction, et n'est accepté qu'une fois.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.4, §8.4
+    clause: 'paraphrase : commit signé sur server_challenge et transaction_id ; le client vérifie la signature avant de déclarer la négociation terminée'
+  threats:
+  - MEN-09
+  - MEN-25
+  obligation:
+    id: FRA-03
+    objective: Un commit ne peut servir dans une autre transaction.
+    natures:
+    - Accord injectif
+    - Authentification
+  hypotheses:
+  - *id009
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - CommitVerifiedByOrion
+    - CommitSigned
+    scope: un renouvellement, une rotation de l'identité gateway, commit précédent réinjecté
+    quantifiers: universel sur transactions (t,c)
+    statement: ∀ t,c,g,s0,s0',i,i'. CommitVerifiedByOrion(t,accepted;s0,c,g)@i ⇒ (∃ p,gen,m,j. CommitSigned(p,t,c,gen,m;g)@j ∧ j < i) ∧ (CommitVerifiedByOrion(t,accepted;s0',c,g)@i' ⇒ i = i')
+    nominal_trace: CommitSigned puis CommitVerifiedByOrion acceptée.
+  antecedent:
+  - CommitVerifiedByOrion
+  reachability:
+  - FRA-03-E01
+  - FRA-03-E02
+  refutation: Le commit de la transaction précédente est accepté par la transaction de renouvellement.
+  mutation:
+    custom: Le commit est signé sans challenge ni transaction_id et Orion ne les compare pas.
+    expected: FRA-03-P04 contredite.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C03
+  - C04
+  - C05
+  tool_symbols:
+    tamarin: FRA_03_P04
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Comparaison de transaction et challenge, puis signature.
+    anchors:
+    - file: crates/aether-key-negotiation/src/client.rs
+      line: 65
+      contains: commit.transaction_id == self.transaction_id
+    tests: []
+    gaps: Aucun test de rejeu de commit identifié.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-G-TLS
+    - ADV-C-TLS
+    obtains: 'par relais : le commit d''une transaction antérieure d''Orion ; ou, pour un pair malveillant, un objet de sa propre transaction'
+    presents: ce commit sur la connexion de la transaction courante d'Orion
+- id: FRA-03-P05
+  kind: elementary
+  summary: Orion n'accepte un commit que reçu sur la connexion de sa propre transaction.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.4, §11.4, §12.1
+    clause: 'paraphrase : Orion accepte le commit seulement pour sa transaction courante'
+  threats:
+  - MEN-09
+  - MEN-25
+  obligation:
+    id: FRA-03
+    objective: Vérifier les liaisons à la réception du commit.
+    natures:
+    - Authentification
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - CommitVerifiedByOrion
+    - RequestSent
+    - CommitReceivedByOrion
+    scope: deux transactions successives d'Orion ; clé ML-DSA de la gateway divulguée admise
+    quantifiers: universel sur transactions vérifiées
+    statement: ∀ t,c,g,s0,i. CommitVerifiedByOrion(t,accepted;s0,c,g)@i ⇒ ∃ tgt,ts,m,req,j,k. RequestSent(s0,t;c,tgt,ts,m,req)@j ∧ CommitReceivedByOrion(s0,t)@k ∧ j < k ∧ k < i
+    nominal_trace: RequestSent, CommitReceivedByOrion sur la même connexion, CommitVerifiedByOrion.
+  antecedent:
+  - CommitVerifiedByOrion
+  reachability:
+  - FRA-03-E01
+  refutation: Orion déclare terminée une transaction avec un commit portant le (t,c) d'une autre.
+  mutation:
+    custom: Orion ne compare plus transaction_id et server_challenge du commit à ceux de sa transaction courante.
+    expected: FRA-03-P05 contredite sous la clé de signature gateway divulguée.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C04
+  tool_symbols:
+    tamarin: FRA_03_P05
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Le commit est lu sur le flux de la connexion de la transaction et comparé.
+    anchors:
+    - file: crates/aether-key-negotiation/src/client.rs
+      line: 40
+      contains: pub async fn confirm(
+    - file: crates/aether-key-negotiation/src/client.rs
+      line: 65
+      contains: commit.transaction_id == self.transaction_id
+    tests: []
+    gaps: Aucun.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-G-TLS
+    - ADV-G-MLDSA
+    obtains: un commit qu'il signe avec la clé ML-DSA divulguée de la gateway
+    presents: ce commit sur la connexion d'Orion (clé TLS divulguée de la gateway)
+- id: FRA-03-P06
+  kind: elementary
+  summary: Orion n'accepte une réponse que pour la transaction et le challenge de la requête qu'il a envoyée sur cette connexion.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.2, §13 étape 7
+    clause: Orion vérifie la version, la transaction, le challenge, le mode
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-03
+    objective: Vérifier les liaisons à la réception de la réponse.
+    natures:
+    - Authentification
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - ResponseVerifiedByOrion
+    - RequestSent
+    scope: deux transactions ; clé ML-DSA de la gateway divulguée admise
+    quantifiers: universel sur réponses acceptées
+    statement: ∀ t,to,s0,c,g,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g)@i ⇒ ∃ tgt,ts,m,req,j. RequestSent(s0,t;c,tgt,ts,m,req)@j ∧ j < i
+    nominal_trace: RequestSent puis ResponseVerifiedByOrion acceptée sur la même connexion.
+  antecedent:
+  - ResponseVerifiedByOrion
+  reachability:
+  - FRA-03-E01
+  refutation: Orion accepte une réponse portant le (t,c) d'une autre requête que la sienne.
+  mutation:
+    custom: Retirer la comparaison de transaction_id et server_challenge dans la vérification de la réponse.
+    expected: FRA-03-P06 contredite sous la clé de signature gateway divulguée.
+  carriers:
+  - TAM-05
+  - TAM-09
+  clauses:
+  - C04
+  tool_symbols:
+    tamarin: FRA_03_P06
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: validate_for compare transaction_id puis server_challenge.
+    anchors:
+    - file: crates/aether/src/key_negotiation/messages.rs
+      line: 632
+      contains: pub fn validate_for(
+    tests: []
+    gaps: Aucun.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-G-TLS
+    - ADV-G-MLDSA
+    obtains: une réponse qu'il signe avec la clé ML-DSA divulguée de la gateway
+    presents: cette réponse sur la connexion d'Orion (clé TLS divulguée de la gateway)
+- id: FRA-03-E01
+  kind: reachability
+  summary: Une transaction complète, de la requête au commit vérifié.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13
+    clause: 'paraphrase : déroulement nominal'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-03
+    objective: Atteignabilité des quatre réceptions.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id001
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - RequestSent
+    - RequestAccepted
+    - SlotReserved
+    - ResponseSigned
+    - ResponseVerifiedByOrion
+    - ConfirmationSent
+    - ConfirmationReceived
+    - ConfirmationAccepted
+    - CommitSigned
+    - CommitReceivedByOrion
+    - CommitVerifiedByOrion
+    scope: une transaction honnête
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,c,t,gb,gen,prev,md,cto,life,to,tgt,ts,req,i1,i2,i3,i4,i5,i6,i7,i8,i9,i10,i11. honnete(p) ∧ RequestSent(s,t;c,tgt,ts,m,req)@i1 ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i2 ∧ SlotReserved(p,t,gb,gen,prev,m)@i3 ∧ ResponseSigned(t,md,cto,life;g,c)@i4 ∧ ResponseVerifiedByOrion(t,accepted,to;s,c,g)@i5 ∧ ConfirmationSent(t,c)@i6 ∧ ConfirmationReceived(s,t)@i7 ∧ ConfirmationAccepted(p,t,c,gen)@i8 ∧ CommitSigned(p,t,c,gen,m;g)@i9 ∧ CommitReceivedByOrion(s,t)@i10 ∧ CommitVerifiedByOrion(t,accepted;s,c,g)@i11 ∧ i1 < i2 ∧ i2 ≤ i3 ∧ i3 < i4 ∧ i4 < i5 ∧ i5 < i6 ∧ i6 < i7 ∧ i7 < i8 ∧ i8 < i9 ∧ i9 < i10 ∧ i10 < i11
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean)
+    trace:
+    - ChallengeRequested(s1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - SlotReserved(p1,t1,0,1,idle,ml_kem)
+    - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+    - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1)
+    - ConfirmationSent(t1,c1)
+    - ConfirmationReceived(s1,t1)
+    - ConfirmationAccepted(p1,t1,c1,1)
+    - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+    - CommitReceivedByOrion(s1,t1)
+    - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+    - QuicConnectionClosed(s1,orion,clean)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    tamarin: FRA_03_E01
+  carriers:
+  - TAM-05
+  - TAM-09
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-C-TLS
+    - ADV-C-TLS-MLDSA
+    - ADV-G-MLDSA
+    - ADV-G-TLS
+    - ADV-PEER
+    obtains: rien (adversaire inactif)
+    presents: rien
+- id: FRA-03-E02
+  kind: reachability
+  summary: 'Renouvellement avec rotation : la confirmation de la transaction précédente, injectée sur une troisième connexion, est refusée et la transaction courante aboutit.'
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §12.3
+    clause: 'paraphrase : Chaque renouvellement est une transaction complète'
+  threats:
+  - MEN-07
+  - MEN-09
+  obligation:
+    id: FRA-03
+    objective: Atteignabilité du rejeu à travers une rotation et un renouvellement.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ConfirmationAccepted
+    - CommitVerifiedByOrion
+    - ClientGenerationCommitted
+    - RequestSent
+    - AdversaryMessageInjected
+    - RequestRejected
+    scope: deux transactions successives du même pair, la seconde sous une génération cliente suivante
+    quantifiers: existentiel, une trace par mode m
+    statement: ∃ p,t1,t2,c1,c2,gen1,gen2,g,s1,s2,s3,gc,at,tgt,ts,m,req,code,why,a,b,d,e,f,x,h. honnete(p) ∧ ConfirmationAccepted(p,t1,c1,gen1)@a ∧ CommitVerifiedByOrion(t1,accepted;s1,c1,g)@b ∧ ClientGenerationCommitted(p,gc,at)@d ∧ RequestSent(s2,t2;c2,tgt,ts,m,req)@e ∧ AdversaryMessageInjected(quic,confirmation,s1)@f ∧ RequestRejected(s3,protocol,code,why)@x ∧ ConfirmationAccepted(p,t2,c2,gen2)@h ∧ c1 ≠ c2 ∧ s2 ≠ s3 ∧ a < b ∧ b < d ∧ d < e ∧ e < f ∧ f < x ∧ x < h
+    nominal_trace: 1. ChallengeRequested(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 4. RequestReceived(s1,t1;r1) ; 5. ChallengeConsumed(s1,c1,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s1)) ; 7. RequestChecksPassed(s1,t1,ranks_1_11) ; 8. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 9. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 10. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 11. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1) ; 12. ConfirmationSent(t1,c1) ; 13. ConfirmationReceived(s1,t1) ; 14. ConfirmationAccepted(p1,t1,c1,1) ; 15. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 16. CommitReceivedByOrion(s1,t1) ; 17. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 18. QuicConnectionClosed(s1,orion,clean) ; 19. ClientGenerationCommitted(p1,1,40) ; 20. ChallengeRequested(s2) ; 21. ChallengeIssued(g1,s2,c2,b1,p1) ; 22. RequestSent(s2,t2;c2,G1,1100,ml_kem,r2) ; 23. RequestReceived(s2,t2;r2) ; 24. ChallengeConsumed(s2,c2,t2) ; 25. ClockRead(gateway,wall,1102,freshness(s2)) ; 26. RequestChecksPassed(s2,t2,ranks_1_11) ; 27. RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2) ; 28. SlotReserved(p1,t2,1,2,active,ml_kem) ; 29. ResponseSigned(t2,ml_kem,30,86400;g1,c2) ; 30. ResponseVerifiedByOrion(t2,accepted,30;s2,c2,g1) ; 31. AdversaryMessageInjected(quic,confirmation,s1) ; 32. RequestRejected(s3,protocol,none,confirmation_before_request) ; 33. ConfirmationSent(t2,c2) ; 34. ConfirmationReceived(s2,t2) ; 35. ConfirmationAccepted(p1,t2,c2,2) ; 36. CommitSigned(p1,t2,c2,2,ml_kem;g1) ; 37. CommitReceivedByOrion(s2,t2) ; 38. CommitVerifiedByOrion(t2,accepted;s2,c2,g1) ; 39. QuicConnectionClosed(s2,orion,clean)
+    trace:
+    - ChallengeRequested(s1)
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(s1,t1;c1,G1,1000,ml_kem,r1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - SlotReserved(p1,t1,0,1,idle,ml_kem)
+    - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+    - ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1)
+    - ConfirmationSent(t1,c1)
+    - ConfirmationReceived(s1,t1)
+    - ConfirmationAccepted(p1,t1,c1,1)
+    - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+    - CommitReceivedByOrion(s1,t1)
+    - CommitVerifiedByOrion(t1,accepted;s1,c1,g1)
+    - QuicConnectionClosed(s1,orion,clean)
+    - ClientGenerationCommitted(p1,1,40)
+    - ChallengeRequested(s2)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestSent(s2,t2;c2,G1,1100,ml_kem,r2)
+    - RequestReceived(s2,t2;r2)
+    - ChallengeConsumed(s2,c2,t2)
+    - ClockRead(gateway,wall,1102,freshness(s2))
+    - RequestChecksPassed(s2,t2,ranks_1_11)
+    - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1100,r2)
+    - SlotReserved(p1,t2,1,2,active,ml_kem)
+    - ResponseSigned(t2,ml_kem,30,86400;g1,c2)
+    - ResponseVerifiedByOrion(t2,accepted,30;s2,c2,g1)
+    - AdversaryMessageInjected(quic,confirmation,s1)
+    - RequestRejected(s3,protocol,none,confirmation_before_request)
+    - ConfirmationSent(t2,c2)
+    - ConfirmationReceived(s2,t2)
+    - ConfirmationAccepted(p1,t2,c2,2)
+    - CommitSigned(p1,t2,c2,2,ml_kem;g1)
+    - CommitReceivedByOrion(s2,t2)
+    - CommitVerifiedByOrion(t2,accepted;s2,c2,g1)
+    - QuicConnectionClosed(s2,orion,clean)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1100
+  tool_symbols:
+    tamarin: FRA_03_E02
+  carriers:
+  - TAM-05
+  - TAM-09
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-C-TLS
+    - ADV-C-TLS-MLDSA
+    - ADV-G-TLS
+    - ADV-PEER
+    obtains: la confirmation de t1, qu'il a observée par relais ou signée lui-même
+    presents: cette confirmation sur une troisième connexion
+- id: FRA-04-P01
+  kind: elementary
+  summary: Une requête acceptée porte un horodatage à 30 secondes au plus de l'horloge de la gateway.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §4.5, §7.1, §17.2
+    clause: 'paraphrase : dérive maximale de l''horloge ±30 secondes'
+  threats:
+  - MEN-19
+  - MEN-09
+  obligation:
+    id: FRA-04
+    objective: L'horodatage signé reste soumis à la fenêtre.
+    natures:
+    - Temps
+  hypotheses:
+  - *id006
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ClockRead
+    scope: horloge murale de la gateway lue au contrôle de fraîcheur de la connexion s (point freshness(s)) ; sauts d'horloge admis entre les lectures ; toute acceptation lit l'horloge avant d'être acceptée ; l'horodatage ts de l'acceptation est celui de la requête signée, ts_of(req)
+    quantifiers: universel sur acceptations, existentiel sur la lecture de fraîcheur
+    statement: ∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ts = ts_of(req) ∧ ∃ now,k. ClockRead(gateway,wall,now,freshness(s))@k ∧ k < i ∧ |now - ts| ≤ 30
+    nominal_trace: ClockRead au contrôle, écart ≤ 30, RequestAccepted.
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-04-E01
+  refutation: Une requête dont l'horodatage s'écarte de plus de 30 s (passé ou futur) est acceptée, ou une acceptation dont l'horodatage contrôlé n'est pas celui de la requête signée.
+  mutation:
+    custom: Contrôle unilatéral (now - ts ≤ 30) qui admet un horodatage futur.
+    expected: FRA-04-P01 contredite.
+  carriers:
+  - TIM-01
+  - TIM-09
+  clauses:
+  - C01
+  tool_symbols:
+    timed: FRA_04_P01
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: assert_fresh, abs_diff symétrique.
+    anchors:
+    - file: crates/aether/src/key_negotiation/messages.rs
+      line: 539
+      contains: pub fn assert_fresh(
+    tests: []
+    gaps: 'Convention d''extrémité : 30 admis (Q-10).'
+    validations_remaining: RUST-02.
+  adversary:
+    profiles:
+    - ADV-PEER
+    - ADV-FAULT
+    obtains: un horodatage choisi par lui dans sa propre requête ; sauts d'horloge ordinaires (CAP-TIME-04)
+    presents: la requête sur sa propre connexion
+- id: FRA-04-P02
+  kind: elementary
+  summary: Le contrôle de fraîcheur est total et exact sur tout u64, et un succès des contrôles l'implique à l'instant de la lecture de l'horloge.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.1, §13 étape 4 rang 3, §17.2
+    clause: 'paraphrase : abs_diff ou calcul vérifié, aucune soustraction susceptible de déborder ; timestamp_unix non nul'
+  threats:
+  - MEN-10
+  - MEN-19
+  obligation:
+    id: FRA-04
+    objective: L'horodatage signé reste soumis aux bornes arithmétiques.
+    natures:
+    - Fonctions
+  hypotheses: []
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: fonction
+    events:
+    - RequestReceived
+    - ClockRead
+    - RequestChecksPassed
+    scope: tout couple (ts, now) de u64, dont 0, 1, u64::MAX, now ± 30 et now ± 31 ; le contrôle d'horodatage seul
+    quantifiers: universel sur les 2^128 couples ; universel sur connexions, transactions et instants pour la seconde formule
+    statement: (∀ ts,now ∈ u64. fresh(ts,now) se calcule sans débordement et fresh(ts,now) ⇔ ts ≠ 0 ∧ max(ts,now) - min(ts,now) ≤ 30) ∧ (∀ s,t,r,i,k,ck,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ RequestChecksPassed(s,t,ck)@i ∧ r < k ∧ k < i ⇒ fresh(ts_of(req), now))
+    nominal_trace: 'ts = now : fresh vaut vrai ; ts = now + 31 : fresh vaut faux ; une requête qui a passé les contrôles a un horodatage dans la fenêtre.'
+  antecedent:
+  - RequestChecksPassed
+  reachability:
+  - FRA-04-E01
+  refutation: Un couple (ts, now) provoque une panique ou un résultat différent de la formule.
+  mutation:
+    custom: Soustraction signée ou non vérifiée (now - ts) au lieu d'abs_diff.
+    expected: FRA-04-P02 contredite par ts = u64::MAX.
+  carriers:
+  - RUST-02
+  clauses:
+  - C01
+  tool_symbols:
+    rust: fra_04_p02
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: abs_diff ; ts = 0 refusé par validate.
+    anchors:
+    - file: crates/aether/src/key_negotiation/messages.rs
+      line: 539
+      contains: pub fn assert_fresh(
+    - file: crates/aether/src/key_negotiation/messages.rs
+      line: 478
+      contains: timestamp_unix == 0
+    tests: []
+    gaps: Un test unitaire couvre la fenêtre (tests.rs) ; u64::MAX n'a pas été relu.
+    validations_remaining: RUST-02.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: un horodatage quelconque dans sa propre requête
+    presents: la requête sur sa propre connexion
+- id: FRA-04-P03
+  kind: elementary
+  summary: Une requête hors fenêtre à l'instant de la lecture de l'horloge est refusée à l'étage freshness, avant toute cryptographie.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §13 étape 4 rang 3, §17.2
+    clause: 'paraphrase : fraîcheur de l''horodatage avant toute cryptographie'
+  threats:
+  - MEN-23
+  - MEN-10
+  obligation:
+    id: FRA-04
+    objective: La fenêtre s'applique avant la cryptographie.
+    natures:
+    - Fonctions
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestReceived
+    - ClockRead
+    - RequestRejected
+    scope: requête dont l'horodatage est hors fenêtre ou nul ; la lecture de l'horloge du point freshness(s) existe seulement si les rangs 1 et 2 ont réussi ; signature, certificat ou engagement invalides admis
+    quantifiers: universel sur ces requêtes
+    statement: ∀ s,t,r,k,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ r < k ∧ ¬fresh(ts_of(req), now) ⇒ ∃ code,why,j. RequestRejected(s,freshness,code,why)@j ∧ k < j
+    nominal_trace: 'Requête hors fenêtre à signature fausse : RequestRejected au stade horodatage.'
+  antecedent:
+  - RequestReceived
+  - ClockRead
+  reachability:
+  - FRA-04-E03
+  refutation: Une requête hors fenêtre à l'instant de la lecture passe l'étage freshness, ou le refus ne vient qu'après un contrôle cryptographique.
+  mutation:
+    custom: Permuter le contrôle d'horodatage et la vérification de signature.
+    expected: FRA-04-P03 contredite.
+  carriers:
+  - RUST-02
+  clauses:
+  - C01
+  tool_symbols:
+    rust: fra_04_p03
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: verify_against appelle assert_fresh avant le certificat et la signature.
+    anchors:
+    - file: crates/aether/src/key_negotiation/messages.rs
+      line: 273
+      contains: self.request.assert_fresh(
+    tests: []
+    gaps: Ambiguïté CT-52 (contrôles FIPS du rang 1) ; l'ordre des comparaisons des rangs 4 à 6 diffère de celui du §13 (voir limites).
+    validations_remaining: RUST-02, RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: une requête hors fenêtre à signature invalide
+    presents: la requête sur sa propre connexion
+- id: FRA-04-P04
+  kind: elementary
+  summary: Une requête acceptée d'un pair honnête a été signée par Orion sur le challenge émis par cette connexion, après son émission.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6, §17.2
+    clause: La défense anti-rejeu est le challenge
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-04
+    objective: L'anti-rejeu dépend du challenge, même avec plusieurs messages dans la fenêtre.
+    natures:
+    - Temps
+  hypotheses:
+  - *id008
+  - *id001
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    - ChallengeIssued
+    - RequestSent
+    scope: pair p honnête ; au moins deux requêtes signées dans la même fenêtre de ±30 s ; le contrôle d'horodatage peut réussir pour toutes ; cache absent ; une requête peut être retenue sans jamais être livrée ; s0 est la connexion d'Orion (relais admis)
+    quantifiers: universel sur acceptations
+    statement: ∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ honnete(p) ⇒ ∃ b,s0,j,k. ChallengeIssued(g,s,chal(req),b,p)@j ∧ RequestSent(s0,t;chal(req),tgt,ts,m,req)@k ∧ j < k ∧ k < i
+    nominal_trace: ChallengeIssued, RequestSent, RequestAccepted.
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-04-E02
+  refutation: Une requête signée par Orion sur un challenge déjà consommé, émis ailleurs, ou avant l'émission du challenge de s, est acceptée alors que son horodatage est dans la fenêtre.
+  mutation:
+    custom: Retirer le challenge des octets signés de la requête (ou de la comparaison).
+    expected: FRA-04-P04 contredite alors que FRA-04-P01 reste établie.
+  carriers:
+  - TIM-01
+  - TAM-05
+  clauses:
+  - C02
+  - C03
+  tool_symbols:
+    timed: FRA_04_P04
+    tamarin: FRA_04_P04
+  current_result: *id005
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: Le challenge entre dans les octets signés de la requête et est comparé à celui de la connexion.
+    anchors:
+    - file: crates/aether/src/key_negotiation/authentication.rs
+      line: 36
+      contains: request.server_challenge
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 480
+      contains: consume_challenge(
+    tests: []
+    gaps: 'Aucun test de requête retenue. Le test a_challenge_cannot_be_replayed_on_another_connection n''est pas cité : negotiate refuse le challenge différent côté client (client.rs:258-262) avant toute écriture, la requête rejouée n''atteint pas la gateway.'
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-G-TLS
+    - ADV-C-TLS
+    obtains: 'par relais (clé TLS de la gateway pour terminer la connexion d''Orion, clé TLS du client pour joindre la gateway) : la requête qu''Orion signe sur un challenge relayé, retenue et jamais livrée à sa connexion d''origine'
+    presents: la requête retenue sur une connexion ultérieure, encore dans la fenêtre de ±30 s
+- id: FRA-04-E01
+  kind: reachability
+  summary: Une requête dans la fenêtre est acceptée, une requête hors fenêtre est refusée à l'étage freshness.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §20.1
+    clause: 'paraphrase : horodatages juste dans et juste hors de la fenêtre'
+  threats:
+  - MEN-19
+  obligation:
+    id: FRA-04
+    objective: Les deux issues du contrôle de fraîcheur sont atteintes.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id006
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - RequestReceived
+    - ClockRead
+    - RequestChecksPassed
+    - RequestAccepted
+    - RequestRejected
+    scope: deux connexions
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,s',c,c',t,t',tgt,ts,req,req',now,now',ck,code,why,a,b,d,e,o,r,r'. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@a ∧ RequestChecksPassed(s,t,ck)@b ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@d ∧ RequestReceived(s',t';req')@r' ∧ ClockRead(gateway,wall,now',freshness(s'))@e ∧ RequestRejected(s',freshness,code,why)@o ∧ |now - ts| ≤ 30 ∧ |now' - ts_of(req')| > 30 ∧ r < a ∧ a < b ∧ b < d ∧ d < r' ∧ r' < e ∧ e < o
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1102,freshness(s2)) ; 12. RequestRejected(s2,freshness,none,out_of_window) ; 13. QuicConnectionClosed(s2,gateway,rejected)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - QuicConnectionClosed(s1,gateway,clean)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestReceived(s2,t2;r2)
+    - ChallengeConsumed(s2,c2,t2)
+    - ClockRead(gateway,wall,1102,freshness(s2))
+    - RequestRejected(s2,freshness,none,out_of_window)
+    - QuicConnectionClosed(s2,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1000
+  tool_symbols:
+    rust: fra_04_e01
+    timed: FRA_04_E01
+  carriers:
+  - TIM-01
+  - TIM-09
+  - RUST-02
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-FAULT
+    - ADV-PEER
+    obtains: rien
+    presents: une requête à horodatage hors fenêtre sur une seconde connexion
+- id: FRA-04-E02
+  kind: reachability
+  summary: 'Relais : la requête retenue est présentée sur une seconde connexion et refusée ; une nouvelle requête honnête est acceptée sur une troisième.'
+  normative_spec:
+    document: docs/specification/VERIFICATION-FORMELLE-NEGOCIATION-V5.md
+    section: Obligation FRA-04
+    clause: 'paraphrase : plusieurs messages encore dans la fenêtre temporelle'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-04
+    objective: Atteignabilité de plusieurs messages dans la fenêtre.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - RequestSent
+    - AdversaryMessageInjected
+    - RequestReceived
+    - RequestRejected
+    - RequestAccepted
+    scope: deux connexions, deux requêtes à moins de 30 s l'une de l'autre
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,s',s'',s0,s0'',c,c',c'',b,t,t'',tgt,ts,ts'',req,req'',code,why,a,d,e,f,r,l,x,h,o. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@a ∧ RequestSent(s0,t;c,tgt,ts,m,req)@d ∧ ChallengeIssued(g,s',c',b,p)@e ∧ AdversaryMessageInjected(quic,request,s0)@f ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ ChallengeIssued(g,s'',c'',b,p)@x ∧ RequestSent(s0'',t'';c'',tgt,ts'',m,req'')@h ∧ RequestAccepted(g,p,s'',c'',t'',m;tgt,ts'',req'')@o ∧ |ts'' - ts| ≤ 30 ∧ s ≠ s' ∧ s' ≠ s'' ∧ a < d ∧ d < e ∧ e < f ∧ f < r ∧ r < l ∧ l < x ∧ x < h ∧ h < o
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. AdversaryMessageInjected(quic,request,o1) ; 5. RequestReceived(s2,t1;r1) ; 6. RequestRejected(s2,challenge,none,other_challenge) ; 7. QuicConnectionClosed(s2,gateway,rejected) ; 8. ChallengeIssued(g1,s3,c3,b1,p1) ; 9. RequestSent(o3,t3;c3,G1,1010,ml_kem,r3) ; 10. RequestReceived(s3,t3;r3) ; 11. ChallengeConsumed(s3,c3,t3) ; 12. ClockRead(gateway,wall,1012,freshness(s3)) ; 13. RequestChecksPassed(s3,t3,ranks_1_11) ; 14. RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3) ; 15. QuicConnectionClosed(s3,orion,clean) ; 16. QuicConnectionClosed(s1,network,idle)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - AdversaryMessageInjected(quic,request,o1)
+    - RequestReceived(s2,t1;r1)
+    - RequestRejected(s2,challenge,none,other_challenge)
+    - QuicConnectionClosed(s2,gateway,rejected)
+    - ChallengeIssued(g1,s3,c3,b1,p1)
+    - RequestSent(o3,t3;c3,G1,1010,ml_kem,r3)
+    - RequestReceived(s3,t3;r3)
+    - ChallengeConsumed(s3,c3,t3)
+    - ClockRead(gateway,wall,1012,freshness(s3))
+    - RequestChecksPassed(s3,t3,ranks_1_11)
+    - RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3)
+    - QuicConnectionClosed(s3,orion,clean)
+    - QuicConnectionClosed(s1,network,idle)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+          r3: c3
+        ts_of:
+          r1: 1000
+          r3: 1010
+  tool_symbols:
+    tamarin: FRA_04_E02
+    timed: FRA_04_E02
+  carriers:
+  - TIM-01
+  - TAM-05
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-C-TLS
+    - ADV-G-TLS
+    obtains: 'par relais : la requête retenue d''Orion'
+    presents: la requête retenue sur la connexion s', puis la nouvelle requête honnête sur s''
+- id: FRA-04-E03
+  kind: reachability
+  summary: Une requête hors fenêtre atteint la gateway et est refusée à l'étage freshness.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §17.2
+    clause: écarter une requête retardée avant toute vérification cryptographique
+  threats:
+  - MEN-23
+  obligation:
+    id: FRA-04
+    objective: Atteignabilité de l'antécédent de l'ordre.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - *id002
+  modes: *id003
+  static_psk: *id004
+  formal:
+    form: exists-trace
+    events:
+    - RequestReceived
+    - ClockRead
+    - RequestRejected
+    scope: une connexion
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ s,t,req,now,code,why,r,k,j. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ RequestRejected(s,freshness,code,why)@j ∧ |now - ts_of(req)| > 30 ∧ r < k ∧ k < j
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1102,freshness(s1)) ; 5. RequestRejected(s1,freshness,none,out_of_window) ; 6. QuicConnectionClosed(s1,gateway,rejected)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1102,freshness(s1))
+    - RequestRejected(s1,freshness,none,out_of_window)
+    - QuicConnectionClosed(s1,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    rust: fra_04_e03
+  carriers:
+  - RUST-02
+  current_result: *id005
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: une requête à signature invalide, hors fenêtre
+    presents: cette requête sur sa propre connexion
+- id: FRA-02-P08
+  kind: elementary
+  summary: La requête acceptée porte le challenge de la connexion qui l'accepte.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règles 3 et 5, §7.1
+    clause: 'paraphrase : server_challenge : 32 octets, identique au challenge reçu'
+  threats:
+  - MEN-09
+  - MEN-08
+  obligation:
+    id: FRA-02
+    objective: Une requête enregistrée reste inutilisable sur une autre connexion.
+    natures:
+    - Accord injectif
+    - État
+  hypotheses:
+  - id: HYP-04
+    parameters: deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve
+    conditions_result: true
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RequestAccepted
+    scope: deux connexions d'un même pair sur une gateway, une requête signée sur l'une présentée sur l'autre ; c est le challenge de la connexion, chal(req) celui que porte la requête signée
+    quantifiers: universel sur gateways, pairs, connexions, challenges, transactions et requêtes
+    statement: ∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ chal(req) = c
+    nominal_trace: Une requête signée sur le challenge de s, acceptée sur s.
+  antecedent:
+  - RequestAccepted
+  reachability:
+  - FRA-02-E01
+  - FRA-02-E02
+  refutation: Une requête signée sur le challenge d'une autre connexion (retenue, enregistrée ou jamais acceptée) est acceptée sur s.
+  mutation:
+    custom: La gateway ne compare plus le challenge présenté à celui de la connexion.
+    expected: FRA-02-P08 contredite par une requête jamais acceptée auparavant, présentée sur une autre connexion ; FRA-02-P02 reste établie.
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  clauses:
+  - C03
+  tool_symbols:
+    tamarin: FRA_02_P08
+    tla: FRA_02_P08
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-FRA ; aucun modèle exécuté.
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: consume_challenge compare la valeur présentée à celle que cette tâche a tirée.
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 703
+      contains: fn consume_challenge(
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 716
+      contains: expected != presented
+    tests:
+    - a_wrong_challenge_is_refused_then_the_connection_is_closed
+    gaps: Le test porte un challenge inconnu, non celui d'une autre connexion de la même gateway.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête, signée sur le challenge d'une connexion s1
+    presents: cette requête sur une connexion s2 de sa propre clé TLS
+- id: FRA-02-P09
+  kind: elementary
+  summary: Aucun contrôle de la première requête reçue sur une connexion ne précède la consommation du challenge.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règles 5 et 7, §13 étape 4 rang 1
+    clause: 'paraphrase : Il est consommé atomiquement à la lecture de la première requête applicative qui le porte, avant tout contrôle de cette requête'
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: La consommation précède tout autre contrôle ; la fin refusée détruit aussi le challenge.
+    natures:
+    - État
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: implication
+    events:
+    - RequestReceived
+    - RequestChecksPassed
+    - RequestRejected
+    - ChallengeConsumed
+    scope: une connexion ; la première requête reçue sur cette connexion (les suivantes relèvent de FRA-01-P06) ; refus à chaque rang de 2 à 12 et hors étape 4 ; seul le refus du rang 1 (étage challenge) est exempté
+    quantifiers: universel sur connexions, transactions, stades et instants
+    statement: ∀ s,t,r,i,ck,st,code,why,req. RequestReceived(s,t;req)@r ∧ (∄ t',r',req'. RequestReceived(s,t';req')@r' ∧ r' < r) ∧ r < i ∧ (RequestChecksPassed(s,t,ck)@i ∨ (RequestRejected(s,st,code,why)@i ∧ st ≠ challenge)) ⇒ ∃ c,j. ChallengeConsumed(s,c,t)@j ∧ r ≤ j ∧ j < i
+    nominal_trace: RequestReceived, ChallengeConsumed, RequestChecksPassed ; sur une autre connexion, RequestReceived, ChallengeConsumed, RequestRejected (signature).
+  antecedent:
+  - RequestChecksPassed
+  - RequestRejected
+  reachability:
+  - FRA-02-E05
+  refutation: 'Un refus de rang 2 à 11 ou un succès des contrôles précède la consommation : la gateway consomme au rang 12 (ancien texte) ou à l''acceptation.'
+  mutation:
+    custom: 'Consommer le challenge au rang 12 (réservation) au lieu du rang 1 : contrôle de présence au rang 1, retrait à la réservation.'
+    expected: 'FRA-02-P09 contredite ; FRA-02-P01, P02 et P06 restent établies (la consommation reste atomique et précède l''acceptation) : c''est la lecture de D-10 que seule P09 porte.'
+  carriers:
+  - TAM-FRA-02
+  - TLA-02
+  clauses:
+  - C02
+  tool_symbols:
+    tamarin: FRA_02_P09
+    tla: FRA_02_P09
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-FRA ; aucun modèle exécuté.
+  rust:
+    status: examinée
+    revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
+    correspondence: consume_challenge est appelé à la lecture de la requête, avant validate().
+    anchors:
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 480
+      contains: consume_challenge(
+    - file: crates/aether-key-negotiation/src/server.rs
+      line: 509
+      contains: request.request.validate()
+    tests:
+    - a_wrong_challenge_is_refused_then_the_connection_is_closed
+    gaps: Les refus des rangs suivants ne sont pas exercés par un test de cet ordre.
+    validations_remaining: RUST-08.
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: rien
+    presents: une requête invalide à chaque rang de 2 à 11, sur sa propre connexion
+- id: FRA-02-E04
+  kind: reachability
+  summary: 'Relais : Orion vise g1, l''adversaire lui livre le challenge de g2 ; g2 refuse la requête qui désigne g1 (étage target).'
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §7.1, §17.1
+    clause: Une requête authentique destinée à une gateway ne peut donc plus être rejouée contre une autre gateway
+  threats:
+  - MEN-08
+  obligation:
+    id: FRA-02
+    objective: Atteignabilité de la présentation d'une requête à une autre gateway.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-04
+    parameters: deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - RequestSent
+    - AdversaryMessageInjected
+    - RequestReceived
+    - ChallengeConsumed
+    - RequestRejected
+    scope: deux gateways sous la même CA, Orion honnête, l'adversaire termine la connexion d'Orion avec la clé TLS de g1 et ouvre une connexion vers g2 avec la clé TLS du client
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g1,g2,p,s0,s2,c2,b,t,tgt,ts,req,code,why,a,i,j,r,k,l. honnete(p) ∧ ChallengeIssued(g2,s2,c2,b,p)@a ∧ RequestSent(s0,t;c2,tgt,ts,m,req)@i ∧ tgt = ident(g1) ∧ g1 ≠ g2 ∧ s0 ≠ s2 ∧ AdversaryMessageInjected(quic,request,s0)@j ∧ RequestReceived(s2,t;req)@r ∧ ChallengeConsumed(s2,c2,t)@k ∧ RequestRejected(s2,target,code,why)@l ∧ a < i ∧ i < j ∧ j < r ∧ r ≤ k ∧ k < l
+    nominal_trace: 1. ChallengeIssued(g2,s2,c2,b1,p1) ; 2. RequestSent(o1,t1;c2,G1,1000,ml_kem,r1) ; 3. AdversaryMessageInjected(quic,request,o1) ; 4. RequestReceived(s2,t1;r1) ; 5. ChallengeConsumed(s2,c2,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s2)) ; 7. RequestRejected(s2,target,none,wrong_gateway) ; 8. QuicConnectionClosed(s2,gateway,rejected)
+    trace:
+    - ChallengeIssued(g2,s2,c2,b1,p1)
+    - RequestSent(o1,t1;c2,G1,1000,ml_kem,r1)
+    - AdversaryMessageInjected(quic,request,o1)
+    - RequestReceived(s2,t1;r1)
+    - ChallengeConsumed(s2,c2,t1)
+    - ClockRead(gateway,wall,1002,freshness(s2))
+    - RequestRejected(s2,target,none,wrong_gateway)
+    - QuicConnectionClosed(s2,gateway,rejected)
+    trace_facts:
+      honest:
+      - p1
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c2
+        ts_of:
+          r1: 1000
+  tool_symbols:
+    tamarin: FRA_02_E04
+    tla: FRA_02_E04
+  carriers:
+  - TAM-FRA-02
+  - TAM-05
+  - TLA-02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-FRA ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-C-TLS
+    - ADV-G-TLS
+    - ADV-PEER
+    obtains: 'par relais : la requête signée par Orion sur un challenge de g2 ; par pair malveillant : la sienne'
+    presents: cette requête, qui désigne g1, sur la connexion de g2
+- id: FRA-02-E05
+  kind: reachability
+  summary: Les contrôles de la requête réussissent sur une connexion et un refus tardif survient sur une autre, après consommation.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §6.1 règle 7, §13 étape 4
+    clause: Tout échec produit un unique rejected, puis ferme la connexion et détruit le challenge
+  threats:
+  - MEN-09
+  obligation:
+    id: FRA-02
+    objective: Atteignabilité de l'antécédent de FRA-02-P09.
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-04
+    parameters: deux tirages honnêtes distincts (challenge, transaction_id), entre connexions, gateways et démarrages ; ne dit pas que chaque émission tire une valeur neuve
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - RequestReceived
+    - ChallengeConsumed
+    - RequestChecksPassed
+    - RequestRejected
+    scope: deux connexions
+    quantifiers: existentiel ; une trace par mode
+    statement: ∃ s,s',c,c',t,t',ck,code,why,r,j,i,r',j',i'. RequestReceived(s,t;_)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestChecksPassed(s,t,ck)@i ∧ RequestReceived(s',t';_)@r' ∧ ChallengeConsumed(s',c',t')@j' ∧ RequestRejected(s',signature,code,why)@i' ∧ r ≤ j ∧ j < i ∧ r' ≤ j' ∧ j' < i'
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. QuicConnectionClosed(s1,gateway,clean) ; 8. ChallengeIssued(g1,s2,c2,b1,p1) ; 9. RequestReceived(s2,t2;r2) ; 10. ChallengeConsumed(s2,c2,t2) ; 11. ClockRead(gateway,wall,1002,freshness(s2)) ; 12. RequestRejected(s2,signature,none,bad_signature) ; 13. QuicConnectionClosed(s2,gateway,rejected)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - QuicConnectionClosed(s1,gateway,clean)
+    - ChallengeIssued(g1,s2,c2,b1,p1)
+    - RequestReceived(s2,t2;r2)
+    - ChallengeConsumed(s2,c2,t2)
+    - ClockRead(gateway,wall,1002,freshness(s2))
+    - RequestRejected(s2,signature,none,bad_signature)
+    - QuicConnectionClosed(s2,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+          r2: c2
+        ts_of:
+          r1: 1000
+          r2: 1000
+  tool_symbols:
+    tamarin: FRA_02_E05
+    tla: FRA_02_E05
+  carriers:
+  - TAM-FRA-02
+  - TLA-02
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-FRA ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: rien
+    presents: une requête à signature invalide sur une seconde connexion
+- id: FRA-01-E06
+  kind: reachability
+  summary: Une requête acceptée, puis une seconde requête sur la même connexion, refusée.
+  normative_spec:
+    document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+    section: §11.3 ; §6.1 règle 7 ; §20.1
+    clause: 'paraphrase : une seconde requête de négociation reçue pendant l''attente de la confirmation est une lecture de confirmation qui échoue : rollback, refus, fermeture sans renouveler le challenge'
+  threats:
+  - MEN-23
+  - MEN-09
+  obligation:
+    id: FRA-01
+    objective: 'Atteignabilité de l''antécédent de FRA-01-P06 : une acceptation suivie d''un refus sur la même connexion.'
+    natures:
+    - Atteignabilité
+  hypotheses:
+  - id: HYP-07
+    parameters: 'adversaire actif : injecte, retarde, rejoue, ouvre des connexions (profils du noyau cités par la fiche)'
+    conditions_result: true
+  modes:
+  - ml_kem
+  - static_psk
+  static_psk:
+    preconditions:
+    - NV-01
+    - NV-02
+    population_may_be_empty: true
+  formal:
+    form: exists-trace
+    events:
+    - ChallengeIssued
+    - RequestReceived
+    - ChallengeConsumed
+    - RequestAccepted
+    - RequestRejected
+    scope: une connexion, deux requêtes ; la seconde est une copie ou une autre requête signée sur la même connexion pendant l'attente de confirmation
+    quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
+    statement: ∃ g,p,s,c,b,t,t2,m,req,req2,code,why,i,r,j,k,r2,l. ChallengeIssued(g,s,c,b,p)@i ∧ RequestReceived(s,t;req)@r ∧ ChallengeConsumed(s,c,t)@j ∧ RequestAccepted(g,p,s,c,t,m;_,_,req)@k ∧ RequestReceived(s,t2;req2)@r2 ∧ RequestRejected(s,confirmation,code,why)@l ∧ i < r ∧ r ≤ j ∧ j < k ∧ k < r2 ∧ r2 < l
+    nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestReceived(s1,t1;r1) ; 3. ChallengeConsumed(s1,c1,t1) ; 4. ClockRead(gateway,wall,1002,freshness(s1)) ; 5. RequestChecksPassed(s1,t1,ranks_1_11) ; 6. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 7. RequestReceived(s1,t2;r2) ; 8. RequestRejected(s1,confirmation,none,unexpected_frame) ; 9. QuicConnectionClosed(s1,gateway,rejected)
+    trace:
+    - ChallengeIssued(g1,s1,c1,b1,p1)
+    - RequestReceived(s1,t1;r1)
+    - ChallengeConsumed(s1,c1,t1)
+    - ClockRead(gateway,wall,1002,freshness(s1))
+    - RequestChecksPassed(s1,t1,ranks_1_11)
+    - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+    - RequestReceived(s1,t2;r2)
+    - RequestRejected(s1,confirmation,none,unexpected_frame)
+    - QuicConnectionClosed(s1,gateway,rejected)
+    trace_facts:
+      honest: []
+      functions:
+        ident:
+          g1: G1
+          g2: G2
+        chal:
+          r1: c1
+          r2: c1
+        ts_of:
+          r1: 1000
+          r2: 1001
+  tool_symbols:
+    tamarin: FRA_01_E06
+    tla: FRA_01_E06
+  carriers:
+  - TLA-02
+  - TAM-05
+  current_result:
+    verdict: ouverte
+    reason: Énoncé fixé par PROP-FRA ; aucun modèle exécuté.
+  rust:
+    status: non_examinée
+    revision: null
+    correspondence: 'Sans objet : atteignabilité du modèle.'
+    tests: []
+    gaps: n/a
+    validations_remaining: n/a
+  adversary:
+    profiles:
+    - ADV-PEER
+    obtains: sa propre requête acceptée
+    presents: une seconde requête sur la même connexion
+coverage:
+  FRA-01:
+  - id: C01
+    text: Le challenge est frais
+    properties:
+    - FRA-01-P01
+  - id: C02
+    text: spécifique à la connexion
+    properties:
+    - FRA-01-P02
+  - id: C03
+    text: unique pour elle
+    properties:
+    - FRA-01-P03
+  - id: C04
+    text: détruit à expiration, au refus ou à la fermeture selon la phase
+    properties:
+    - FRA-01-P04
+    - FRA-01-P05
+    - FRA-01-P06
+    - FRA-01-P07
+    note: 'Après consommation, la fermeture ou l''échéance ne porte plus sur le challenge mais sur la transaction : rollback (ETAT-05, PROP-ETAT).'
+  - id: C05
+    text: Une nouvelle demande ne rafraîchit ni le challenge ni l'échéance absolue
+    properties:
+    - FRA-01-P03
+    - FRA-01-P08
+  FRA-02:
+  - id: C01
+    text: Chaque challenge autorise au plus une acceptation
+    properties:
+    - FRA-02-P02
+  - id: C02
+    text: La consommation est atomique même sous concurrence
+    properties:
+    - FRA-02-P01
+    - FRA-02-P06
+    - FRA-02-P09
+    note: 'P01 : unicité de la consommation ; P06 : ordre avant l''acceptation ; P09 : avant tout contrôle et destruction à la fin refusée.'
+  - id: C03
+    text: Une requête enregistrée reste inutilisable sur une autre connexion
+    properties:
+    - FRA-02-P03
+    - FRA-02-P07
+    - FRA-02-P08
+  - id: C04
+    text: sur une autre gateway
+    properties:
+    - FRA-02-P04
+    - FRA-02-P07
+    note: L'égalité de la gateway désignée avec celle qu'Orion a choisie relève d'AUT-01 (PROP-IDE).
+  - id: C05
+    text: ou après redémarrage
+    properties:
+    - FRA-02-P05
+    - FRA-02-P07
+  - id: C06
+    text: indépendamment du cache secondaire
+    properties:
+    - FRA-02-P07
+    note: Aussi porté par la portée « cache absent » de P01, P02 et P04.
+  FRA-03:
+  - id: C01
+    text: Une réponse
+    properties:
+    - FRA-03-P01
+  - id: C02
+    text: une confirmation
+    properties:
+    - FRA-03-P02
+  - id: C03
+    text: un commit ne peut servir dans une autre transaction
+    properties:
+    - FRA-03-P04
+  - id: C04
+    text: Vérifier les liaisons à chaque réception
+    properties:
+    - FRA-03-P01
+    - FRA-03-P02
+    - FRA-03-P03
+    - FRA-03-P04
+    - FRA-03-P05
+    - FRA-03-P06
+    note: 'Réception de la requête par la gateway : FRA-02.'
+  - id: C05
+    text: y compris à travers une rotation ou un renouvellement
+    properties:
+    - FRA-03-P02
+    - FRA-03-P04
+    note: Portées à rotation et renouvellement ; atteignabilité FRA-03-E02.
+  FRA-04:
+  - id: C01
+    text: Les horodatages signés restent soumis à la fenêtre et aux bornes arithmétiques de la v5
+    properties:
+    - FRA-04-P01
+    - FRA-04-P02
+    - FRA-04-P03
+    note: Seule la requête de négociation porte un horodatage ; les horodatages d'enrôlement relèvent d'ENR.
+  - id: C02
+    text: L'anti-rejeu dépend du challenge
+    properties:
+    - FRA-04-P04
+  - id: C03
+    text: y compris lorsque plusieurs messages sont encore dans la fenêtre temporelle
+    properties:
+    - FRA-04-P04
+replay_cases:
+- id: RPL-01
+  message: request
+  from: connexion s (acceptée)
+  to: même connexion s
+  phase: après consommation, avant confirmation
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P01
+  - FRA-02-P02
+  expected_event: RequestRejected
+  note: 'La trame tombe dans l''attente de confirmation : refus et rollback conditionnel.'
+  profiles:
+  - ADV-PEER
+  obtains: sa propre requête acceptée sur s
+  presents: une seconde copie sur s
+- id: RPL-02
+  message: request
+  from: deux copies concurrentes
+  to: même connexion s
+  phase: avant consommation
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P01
+  - FRA-02-P06
+  - FRA-02-P02
+  expected_event: RequestRejected
+  profiles:
+  - ADV-PEER
+  obtains: sa propre requête
+  presents: deux copies concurrentes sur s
+- id: RPL-03
+  message: request
+  from: connexion s
+  to: autre connexion s' de la même gateway
+  phase: après acceptation
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P08
+  - FRA-02-P07
+  - FRA-04-P04
+  expected_event: RequestRejected
+  profiles:
+  - ADV-PEER
+  obtains: sa propre requête signée sur le challenge de s
+  presents: sur s' de sa propre clé TLS
+- id: RPL-04
+  message: request
+  from: connexion s
+  to: autre connexion s' de la même gateway
+  phase: après acceptation
+  cache: évincé ou vide
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P08
+  - FRA-02-P07
+  - FRA-04-P04
+  expected_event: RequestRejected
+  profiles:
+  - ADV-PEER
+  - ADV-FAULT
+  obtains: sa propre requête
+  presents: sur s', cache évincé ou vidé à un instant libre
+- id: RPL-05
+  message: request
+  from: gateway g1
+  to: gateway g2 de la même CA
+  phase: après acceptation
+  cache: vide chez g2
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-08
+  excluded_by:
+  - FRA-02-P04
+  - FRA-02-P08
+  - FRA-02-P07
+  expected_event: RequestRejected
+  profiles:
+  - ADV-PEER
+  - ADV-GW-ALT
+  obtains: sa propre requête désignant g1
+  presents: sur la connexion de g2 (même CA, même pair admis)
+- id: RPL-06
+  message: request
+  from: démarrage b
+  to: démarrage b' de la même gateway
+  phase: après redémarrage
+  cache: vide
+  restart: true
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P05
+  - FRA-02-P08
+  - FRA-02-P07
+  expected_event: RequestRejected
+  note: FRA-02-P05 n'exclut que la variante où l'état du challenge survivrait au redémarrage ; la requête enregistrée porte l'ancien challenge, exclue par FRA-02-P08.
+  profiles:
+  - ADV-PEER
+  - ADV-FAULT
+  obtains: sa propre requête enregistrée avant le redémarrage
+  presents: après redémarrage (instant libre, CT-27)
+- id: RPL-07
+  message: request
+  from: connexion s (requête retenue, jamais livrée)
+  to: connexion s' ultérieure
+  phase: dans la fenêtre de ±30 s
+  cache: vide pour ce transaction_id
+  restart: false
+  disclosure: clé TLS de la gateway et clé TLS du client
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P08
+  - FRA-04-P04
+  expected_event: RequestRejected
+  profiles:
+  - ADV-G-TLS
+  - ADV-C-TLS
+  obtains: la requête qu'Orion signe sur un challenge relayé, retenue et jamais livrée à sa connexion d'origine
+  presents: sur une connexion ultérieure s', dans la fenêtre de ±30 s
+- id: RPL-08
+  message: request
+  from: connexion d'Orion terminée par un relais, challenge de g2 présenté comme celui de g1
+  to: gateway g2
+  phase: temps réel
+  cache: intact
+  restart: false
+  disclosure: clé TLS de g1 et clé TLS du client
+  threats:
+  - MEN-08
+  excluded_by:
+  - FRA-02-P04
+  expected_event: RequestRejected
+  note: 'Trace de relais de FRA-02-P04 : celle qui nuit à un client honnête ; le pair malveillant (RPL-05) et la rotation sont les autres traces qui contredisent P04 sous la mutation.'
+  profiles:
+  - ADV-G-TLS
+  - ADV-C-TLS
+  obtains: la requête signée par Orion sur un challenge de g2, désignant g1
+  presents: sur la connexion de g2
+- id: RPL-09
+  message: request
+  from: connexion d'Orion terminée par un relais
+  to: autre connexion de la gateway désignée
+  phase: temps réel, requête jamais acceptée auparavant
+  cache: intact
+  restart: false
+  disclosure: clé TLS de la gateway et clé TLS du client
+  threats:
+  - MEN-08
+  not_excluded:
+    reason: 'Ce n''est pas un rejeu : la requête signée n''est acceptée qu''une fois, avec le challenge de la connexion d''arrivée. Le protocole ne lie pas la requête au canal TLS d''Orion.'
+    owner: PROP-IDE
+  expected_event: RequestAccepted
+  profiles:
+  - ADV-G-TLS
+  - ADV-C-TLS
+  obtains: la requête signée par Orion sur un challenge relayé de la gateway désignée
+  presents: sur la connexion de cette gateway qui a émis le challenge
+- id: RPL-10
+  message: request
+  from: connexion s
+  to: même connexion s
+  phase: après expiration du challenge
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-01-P04
+  - FRA-01-P05
+  expected_event: RequestRejected
+  profiles:
+  - ADV-PEER
+  obtains: sa propre requête
+  presents: 'la requête après 45 s sur s ; refus au rang 1 (étage challenge, §5.3 : challenge expiré)'
+- id: RPL-11
+  message: request
+  from: connexion s après un refus
+  to: même connexion s
+  phase: après RequestRejected
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-01-P06
+  expected_event: RequestRejected
+  profiles:
+  - ADV-PEER
+  obtains: sa propre requête
+  presents: sur s après un refus
+- id: RPL-12
+  message: request
+  from: connexion s fermée
+  to: même connexion s (trame en vol)
+  phase: après fermeture
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-01-P07
+  expected_event: QuicConnectionClosed
+  profiles:
+  - ADV-NET
+  obtains: 'aucun objet : il coupe la connexion (CAP-NET-01)'
+  presents: la trame en vol à la fermeture
+- id: RPL-13
+  message: response
+  from: transaction antérieure (t',c')
+  to: transaction courante d'Orion
+  phase: attente de la réponse
+  cache: sans objet
+  restart: false
+  disclosure: clé TLS de la gateway et clé TLS du client
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-03-P01
+  - FRA-03-P06
+  expected_event: ResponseVerifiedByOrion
+  note: Issue refusée.
+  profiles: &id010
+  - ADV-G-TLS
+  - ADV-C-TLS
+  obtains: 'par relais : la réponse d''une transaction antérieure d''Orion (il termine la connexion d''Orion avec la clé TLS de la gateway et joint la gateway avec la clé TLS du client) ; ou, pour un pair malveillant, un objet de sa propre transaction'
+  presents: cette réponse sur la connexion de la transaction courante
+- id: RPL-14
+  message: confirmation
+  from: transaction antérieure du même pair (avant renouvellement ou rotation)
+  to: transaction preparing courante
+  phase: attente de la confirmation
+  cache: sans objet
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  - MEN-07
+  excluded_by:
+  - FRA-03-P02
+  - FRA-03-P03
+  expected_event: RollbackTriggered
+  profiles:
+  - ADV-PEER
+  obtains: sa propre confirmation antérieure
+  presents: dans la transaction preparing courante, sur sa connexion
+- id: RPL-15
+  message: confirmation
+  from: transaction concurrente d'un autre pair ou connexion
+  to: transaction preparing
+  phase: attente de la confirmation
+  cache: sans objet
+  restart: false
+  disclosure: clé ML-DSA du client
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-03-P03
+  expected_event: RollbackTriggered
+  profiles:
+  - ADV-C-TLS-MLDSA
+  obtains: une confirmation qu'il forge
+  presents: sur une autre connexion de ce client
+- id: RPL-16
+  message: commit
+  from: transaction précédente
+  to: transaction de renouvellement d'Orion
+  phase: attente du commit
+  cache: sans objet
+  restart: false
+  disclosure: clé TLS de la gateway et clé TLS du client
+  threats:
+  - MEN-09
+  - MEN-25
+  excluded_by:
+  - FRA-03-P04
+  - FRA-03-P05
+  expected_event: CommitVerifiedByOrion
+  note: Issue refusée.
+  profiles: *id010
+  obtains: 'par relais : le commit d''une transaction antérieure d''Orion ; ou, pour un pair malveillant, un objet de sa propre transaction'
+  presents: ce commit sur la connexion de la transaction de renouvellement
+- id: RPL-17
+  message: réponse, confirmation ou commit
+  from: démarrage b
+  to: démarrage b'
+  phase: après redémarrage
+  cache: sans objet
+  restart: true
+  disclosure: clé TLS de la gateway et clé TLS du client
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-03-P01
+  - FRA-03-P04
+  expected_event: ResponseVerifiedByOrion
+  note: 'Réponse reçue par Orion : issue refusée. Aucune transaction preparing ne survit au redémarrage de la gateway ; la confirmation après redémarrage est RPL-22.'
+  profiles:
+  - ADV-G-TLS
+  - ADV-C-TLS
+  - ADV-FAULT
+  obtains: 'par relais : une réponse d''un démarrage antérieur de la gateway'
+  presents: sur la connexion d'Orion après redémarrage (instant libre)
+- id: RPL-18
+  message: confirmation présentée comme commit, ou inversement
+  from: même transaction
+  to: même transaction
+  phase: réflexion
+  cache: sans objet
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-10
+  not_excluded:
+    reason: 'Les deux objets ont la même forme et ne diffèrent que par le domaine : séparation des domaines.'
+    owner: PROP-IDE
+  expected_event: AdversaryMessageInjected
+  profiles:
+  - ADV-PEER
+  obtains: sa propre confirmation ou commit
+  presents: comme l'autre objet, sur la même transaction
+- id: RPL-19
+  message: release
+  from: tunnel antérieur
+  to: tunnel courant
+  phase: après commit
+  cache: sans objet
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-20
+  not_excluded:
+    reason: Le release ne consomme aucun challenge et n'a pas d'horodatage ; son propriétaire est installed_transaction_id (VIE-04).
+    owner: PROP-VIE
+  expected_event: ReleaseNoOp
+  profiles:
+  - ADV-NET
+  obtains: 'paquets du tunnel capturés (CAP-NET-02) : l''injection de données authentifiées dans le tunnel n''est pas accordée tant que WireGuard tient (HYP-08)'
+  presents: le release capturé dans un tunnel ultérieur
+- id: RPL-20
+  message: request
+  from: gateway avant instantané
+  to: gateway restaurée depuis un instantané (DRBG dupliqué)
+  phase: après restauration
+  cache: vide
+  restart: true
+  disclosure: aucune
+  threats:
+  - MEN-26
+  - MEN-12
+  not_excluded:
+    reason: 'Si le DRBG rejoue son état, le même challenge peut être réémis : hypothèse HC-10.'
+    owner: PROP-CLE
+  expected_event: ChallengeIssued
+  profiles:
+  - ADV-FAULT
+  obtains: 'une restauration d''instantané de la gateway (hors noyau : ligne MEN-26 du catalogue)'
+  presents: la requête après restauration
+- id: RPL-21
+  message: request
+  from: connexion s (transaction en cours)
+  to: autre connexion s' (copie refusée)
+  phase: pendant preparing
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P08
+  - FRA-02-P07
+  expected_event: RequestRejected
+  note: L'absence d'effet du refus sur la transaction en cours (D-09) relève d'ETAT-05 (PROP-ETAT).
+  profiles:
+  - ADV-PEER
+  obtains: sa propre requête (copie refusée)
+  presents: sur s' pendant que la transaction de s est preparing
+- id: RPL-22
+  message: confirmation
+  from: transaction preparing d'un démarrage antérieur
+  to: gateway après redémarrage
+  phase: après redémarrage
+  cache: sans objet
+  restart: true
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-03-P02
+  - FRA-03-P03
+  expected_event: RequestRejected
+  note: 'Aucune transaction preparing ne survit au redémarrage (§11.1) : la confirmation ne trouve pas sa réservation et reçoit rejected.'
+  profiles:
+  - ADV-PEER
+  - ADV-FAULT
+  obtains: sa propre confirmation antérieure
+  presents: sur une connexion du nouveau démarrage
+- id: RPL-23
+  message: request
+  from: valeur de challenge d'une autre connexion, d'un autre démarrage ou devinée
+  to: connexion s
+  phase: première requête
+  cache: intact
+  restart: false
+  disclosure: aucune
+  threats:
+  - MEN-09
+  excluded_by:
+  - FRA-02-P03
+  - FRA-02-P08
+  expected_event: RequestRejected
+  note: Cas du test a_wrong_challenge_is_refused_then_the_connection_is_closed (challenge inconnu écrit directement sur le flux).
+  profiles:
+  - ADV-PEER
+  obtains: une valeur de 32 octets quelconque
+  presents: dans une requête signée par lui sur s ; refus au rang 1 (étage challenge)
+revisions:
+- id: R-01
+  change: FRA-02-P01 à P06 suivent la numérotation de MODEL-SEMANTICS.md (l. 79-85) et non le seul exemple du schéma ; P07 à P09 et E02 à E05 sont ajoutés.
+  reason: Le rejeu d'une même requête signée, l'indépendance du cache, la liaison du challenge de la requête à la connexion et la consommation avant tout contrôle n'étaient portés par aucun énoncé.
+- id: R-02
+  change: 'Arguments de modèle ajoutés ou retirés (table event_additions du registre, contrôlée contre events.yaml). Ajoutés : gateway g en tête de ChallengeIssued ; après « ; », cible tgt, horodatage ts et terme signé req dans RequestAccepted ; challenge, tgt, ts, req dans RequestSent ; gateway et challenge dans ResponseSigned ; connexion, challenge et gateway dans ResponseVerifiedByOrion et CommitVerifiedByOrion ; gateway dans CommitSigned. Retirés : expires_in_secs de ChallengeIssued ; client_nonce et candidate_id_model de RequestSent. Le c des faits gateway (ChallengeIssued, ChallengeConsumed, RequestAccepted) est le challenge de la connexion (challenge_id), chal(req) est le challenge que porte la requête signée ; dans ResponseVerifiedByOrion, ConfirmationAccepted et CommitVerifiedByOrion, (t,c) sont ceux que porte l''objet signé reçu, non ceux que le vérificateur attendait. Ronde 2 : RequestReceived gagne l''argument req (terme reçu, après le point-virgule) ; le point de ClockRead s''écrit freshness(s) (la lecture de l''horloge au contrôle de fraîcheur de la connexion s).'
+  reason: events.yaml ne distingue pas le challenge de la connexion de celui de la requête, ni la gateway visée de la gateway servante ; sans ces arguments les liaisons de FRA-02 et FRA-03 ne sont pas énonçables (I-1 de la revue). Proposition SG-3 à SPEC-EVENTS.
+- id: R-03
+  change: 'Observable de FRA-02-P04 : la gateway désignée tgt par la requête acceptée, comparée à l''identité servie ident(g). Condition de compromission : aucune capacité spécifique n''est requise pour contredire P04 sous la mutation (le pair malveillant ADV-PEER ou la rotation suffisent) ; le relais ADV-G-TLS cumulé à ADV-C-TLS est la trace qui nuit à un client honnête, portée par FRA-02-E04. Aucun profil du noyau n''est ajouté ni retiré.'
+  reason: Le catalogue dit « sur une autre gateway » sans observable ; l'hypothèse « seul le relais contredit P04 » de la première version était fausse (revue I-3).
+- id: R-04
+  change: La « connexion » de « inutilisable sur une autre connexion » est celle du challenge côté gateway, pas le canal TLS d'Orion (RPL-09 non exclu).
+  reason: Le challenge n'est pas signé par la gateway et la requête n'est pas liée au canal TLS.
+- id: R-05
+  change: FRA-04 « anti-rejeu dépend du challenge » est énoncé comme « signée après l'émission du challenge consommé » (P04), sur le challenge que porte la requête, et non comme une métapropriété sur le modèle sans horodatage.
+  reason: Forme falsifiable sur une trace.
+- id: R-06
+  change: FRA-01-P04 borne l'expiration à la consommation, pas à l'acceptation.
+  reason: 'Texte du §13 après B61 : le challenge est consommé au rang 1 ; AMB-92 L1 et L2 ne se distinguent plus sur le challenge.'
+- id: R-07
+  change: 'Autres changements d''observable, listés pour approbation : (a) RequestChecksPassed n''est employé que comme garde de consommation (FRA-02-P09) et dans le sens « succès ⇒ horodatage dans la fenêtre à l''instant de la lecture » (FRA-04-P02), jamais en équivalence ; (b) le troisième argument d''AdversaryMessageInjected est l''origine ; la destination est donnée par RequestReceived ; (c) les valeurs de stage de RequestRejected forment une liste fermée, conventions.stages, tirée du §13 étape 4 (rangs 1 à 12) et des refus hors étape 4 ; un challenge expiré est refusé à l''étage challenge ; (d) fonctions de modèle : ident, chal, ts_of, fresh, τ, wall, freshness ; (e) FRA-04-P02 est de forme fonction (nature Fonctions) ; (f) honnete(p) (conventions.honnete) restreint les énoncés qui exigent un événement d''Orion ; (g) le c des faits gateway est le challenge de la connexion, chal(req) celui de la requête signée.'
+  reason: Relevés de la revue (I-4, I-6) et des conventions de notation ; aucun n'est une condition de compromission ni une population.
+- id: R-08
+  change: 'Ronde 2 : événements d''Orion émis seulement pour un pair honnête (honnete(p)) ; FRA-02-P07 et FRA-02-E02 sans RequestSent ; FRA-04-P04 et FRA-03-P02 restreintes à honnete(p) ; FRA-02-P09 porte sur la première requête reçue ; FRA-01-E06 ajoutée ; chaque -Enn porte une trace ordonnée (formal.trace), évaluée contre toutes les propriétés ; chaque couple (propriété, profil) a une trace de profil (profile_traces).'
+  reason: 'Contradictions entre énoncés relevées par la re-relecture (C-1, N-1, N-2, N-3) : un modèle fidèle à events.yaml doit satisfaire toutes les propriétés sur toute trace atteignable.'
+- id: R-09
+  change: 'Vague finale de B15 (mineurs M-1 à M-5 de la re-relecture 2) : énoncé renforcé, FRA-04-P01 lie l''horodatage de l''acceptation à ts_of(req) ; la citation de l''étage confirmation devient « la lecture de la confirmation échoue ou la connexion se ferme » et FRA-01-E06 cite le §11.3 ; les traces PT-NET-01, PT-GWALT-01, PT-PEER-06, PT-RELAY-02 et PT-FAULT-01 sont prolongées pour atteindre l''antécédent de leur cible ; quatre limites ajoutées et la limite de l''évaluateur complétée (conjoint arithmétique de FRA-04-P02).'
+  reason: 'M-5 : l''ancien énoncé restait vrai pour une gateway qui contrôlerait un autre horodatage que celui de la requête signée. M-3 : l''ancienne citation décrivait un autre refus. M-4 : sept couples (propriété, profil) n''avaient qu''une trace où l''antécédent n''était pas atteint. M-1, M-2 : limites dites dans le rapport seulement.'
+ambiguities:
+- id: AMB-36
+  reading: 'Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle.'
+- id: AMB-92
+  reading: 'Consommation au rang 1 (texte courant, B61) : la fenêtre du rang 3 au rang 12 n''existe plus et les lectures L1 et L2 coïncident sur le challenge. Origine des 45 s : l''émission par la gateway, seule mesurable par la gateway. Cette lecture n''est pas la plus défavorable au protocole (R-G2) : mesurer depuis la réception par Orion allonge la fenêtre du délai réseau. Elle est retenue pour FRA-01-P05 et déclarée ; la marge de latence est à instruire par TIM-01. TIM-01 reçoit la question de l''origine des 45 s.'
+- id: AMB-37
+  reading: 'Portée de l''élimination du rejeu : connexion, gateway, démarrage, sans le cache (FRA-02-P07).'
+- id: AMB-21
+  reading: Horloge murale de la gateway contre timestamp_unix d'Orion ; la dérive entre les deux est libre, la borne porte sur la lecture de la gateway.
+- id: CT-52
+  reading: 'Lecture A : les contrôles FIPS 203 et 204 du rang 1 sont des contrôles de forme ; sous la lecture B, FRA-04-P03 est rapportée avec réserve.'
+- id: AMB-91
+  reading: 'Sans effet sur ces énoncés : la concurrence entre transactions d''un même pair relève d''ETAT-01.'
+- id: AMB-45
+  reading: Même question que CT-52, même lecture.
+- id: AMB-38
+  reading: Aucun énoncé ne dépend du code public d'un refus.
+- id: AMB-18
+  reading: Seules les bornes de 45 s et 90 s sont énoncées ; leur somme avec les autres délais n'est pas dite.
+- id: AMB-81
+  reading: FRA-03 ne porte que la liaison à la transaction (t,c) ; gateway et identités relèvent d'AUT-01 et AUT-02.
+limits:
+- 'Énoncés seulement : aucun modèle exécuté, aucun verdict ; la falsifiabilité des mutations personnalisées n''est pas vérifiée par exécution.'
+- 'Écart constaté et non corrigé : le §13 étape 4 ordonne horodatage (rang 3), cible (4), clé WireGuard (5), plancher (6) ; le code vérifie la clé WireGuard dans server.rs avant prepare, puis la cible et le plancher avant l''horodatage (protocol.rs, messages.rs). Même code public ; le motif journalisé peut différer.'
+- 'Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté.'
+- La fraîcheur au sens d'imprévisibilité et la qualité de l'aléa ne sont pas énoncées ici (CLE-04, CLE-06).
+- 'MUT-02 de mutation-lot.yaml attend FRA-02-P03 contredite ; retirer la comparaison de la gateway désignée contredit FRA-02-P04 (trois traces : pair malveillant, rotation, relais), pas P03. Mutation-lot.yaml n''est pas modifié ici (réserve transmise).'
+- 'Corrections relues sur le texte courant : D-10 (FRA-02-P01, P06, P09 ; R-06), D-11 et D-29 (FRA-01-P06), D-18 (consommation locale à la connexion, hors sérialiseur : FRA-02-P01), D-08 (FRA-03-P03), D-09 (RPL-21) ; D-12 et D-56 ne touchent pas FRA (PROP-IDE, ETAT-03) ; D-07 et D-13 sont retirées.'
+- 'Le test a_challenge_cannot_be_replayed_on_another_connection (tests/transport.rs:223) n''est cité par aucune fiche : negotiate refuse localement le challenge différent (client.rs:258-262) et la requête rejouée n''atteint pas la gateway. Le test a_wrong_challenge_is_refused_then_the_connection_is_closed (connection_lifecycle.rs:348) écrit une requête à challenge inconnu sur le flux et ne montre que : rejected, puis fermeture.'
+- 'Les trames partielles et les demandes répétées n''ont pas d''événement dans events.yaml : FRA-01-E05 ne les énonce pas.'
+- 'events.yaml (définition de RequestChecksPassed, LIN-01, state.yaml) porte encore l''ancien ordre (consommation au rang 12), périmé depuis B61 : à signaler à l''hôte.'
+- 'RPL-09 (relais en temps réel vers la gateway désignée) n''est exclu par aucune propriété de FRA : limite déclarée de FRA-02, transmise à PROP-IDE (AUT-01, AUT-02) comme énoncé à porter ou limite à son tour.'
+- 'Les énoncés sont analysés et évalués par un évaluateur fini intégré à check_props.py (X-23 à X-25) sur des traces ordonnées de quelques dizaines d''événements : il détecte une contradiction entre un énoncé et une trace, il ne prouve rien sur l''ensemble des traces du modèle. Le premier conjoint de FRA-04-P02 (∀ ts,now ∈ u64 : fresh se calcule sans débordement et vaut ts ≠ 0 ∧ écart ≤ 30) est hors de l''évaluateur : check_props.py le retire avant l''analyse (eval_text) et n''évalue que le second conjoint ; la matrice « aucune case fausse » ne couvre donc pas la partie arithmétique, qui relève de RUST-02.'
+- 'Le code répond protocol à une requête mal formée (rang 2 du contrat : étage forms), après consommation du challenge (server.rs:509-520) : écart contrat et code transmis à FIX-02, non corrigé ici.'
+- 'La lecture d''horloge est nommée freshness(s) : une seule lecture par connexion au contrôle de fraîcheur ; events.yaml nomme le point sans connexion.'
+- 'La rotation de feuille PQ (trace 2 de la réfutation de FRA-02-P04) n''a pas de -Enn : cette réfutation reste conditionnelle (« avec la rotation modélisée ») et la trace 2 ne compte pas pour la sensibilité de MUT-02.'
+- 'honnete(p) sous ADV-PEER : le pair contrôlé n''émet aucun événement d''Orion et les énoncés restreints à honnete(p) ne disent rien de lui ; le choix du pair contrôlé est un fait de trace libre (trace_facts.honest). Un autre pair p'' reste honnête et couvert, les énoncés étant quantifiés sur p.'
+- 'FRA-01-P07, FRA-02-P03 (sous ADV-GW-ALT), FRA-02-P04 et FRA-02-P05 : sous leurs profils, le modèle non muté refuse l''attaque, et la faute visée (consommation après fermeture, acceptation d''un challenge d''une autre gateway ou d''avant le redémarrage, tgt ≠ ident(g)) n''est atteinte que dans le modèle muté. Leurs traces de profil atteignent l''antécédent par un échange légitime ajouté après le refus (X-25 l''exige désormais) : elles montrent que l''énoncé n''est pas vrai à vide, non qu''il résiste à l''attaque.'
+- 'Les règles X-17 à X-25 de check_props.py sont obligatoires pour tout registre PROP-* depuis la vague finale de B15 : un registre sans event_additions emploie les paramètres d''events.yaml tels quels, et `conventions` est requis.'
+transmitted:
+- to: PROP-IDE
+  item: 'AUT-01 : la gateway désignée (tgt) par la requête acceptée est celle qu''Orion a choisie ; FRA-02-P04 ne porte que la comparaison locale.'
+- to: PROP-IDE
+  item: 'AUT-01, AUT-02 : liaison au canal ou relais en temps réel (RPL-09).'
+- to: PROP-IDE
+  item: 'FIL-02 : séparation des domaines entre confirmation et commit (RPL-18).'
+- to: PROP-IDE
+  item: 'AUT-02 : un commit signé implique une confirmation acceptée de la même transaction.'
+- to: PROP-ETAT
+  item: 'ETAT-05 : effet d''un rejeu refusé sur la transaction en cours (RPL-21, D-09) ; ETAT-06 : pas de rollback après signature.'
+- to: PROP-VIE
+  item: 'VIE-04 : rejeu du release (RPL-19).'
+- to: PROP-CLE
+  item: 'CLE-04, CLE-06 : aléa du challenge, HC-10 (RPL-20).'
+- to: PROP-OBS
+  item: 'OBS-03 : permis et budgets ; OBS-01 : codes des refus.'
+- to: PROP-SCHEMA
+  item: 'mutation-lot.yaml MUT-02, expected_negative : lire « FRA-02-P04 (liaison à la gateway visée) contredite ; FRA-02-P03 reste établie » ; trois traces (pair malveillant, rotation, relais ADV-G-TLS + ADV-C-TLS), la seule qui nuit à un client honnête étant le relais. Fichier hors du périmètre de ce lot.'
+- to: FIX-01
+  item: 'Test à écrire : un rejeu du challenge d''une autre connexion qui atteint la gateway (écrire la trame avec write_frame, comme connection_lifecycle.rs:348), car a_challenge_cannot_be_replayed_on_another_connection est refusé côté client avant l''envoi (client.rs:258-262). Fiche à ouvrir par la session hôte.'
+- to: FIX-02
+  item: 'Écart à fiche : server.rs:509-520 répond protocol à une requête mal formée après consommation du challenge, alors que le §13 dit « tout échec produit un unique rejected » et que le §5.3 réserve protocol à « avant toute authentification ». Contrat ou code à trancher par la session hôte.'
+- to: FIX-02
+  item: events.yaml, LIN-01 et state.yaml portent l'ancien ordre de consommation (rang 12) ; définition de RequestChecksPassed (« rangs 1 à 11 ») périmée depuis B61 (D-10).
+- to: TIM-01
+  item: 'AMB-92 : origine des 45 s du challenge (émission par la gateway, lecture retenue par FRA-01-P05) ; marge de latence réseau entre l''émission et la réception par Orion à instruire.'
+- to: PROP-IDE
+  item: 'Conventions communes dans la clé `conventions` du registre PROP-FRA : honnete(p) et sa partition des profils, liste fermée des étages de refus, fonctions et littéraux admis ; règles de check_props.py X-19 à X-25, obligatoires pour tout registre PROP-*, X-25 exigeant en outre qu''une trace de profil atteigne l''antécédent.'
+event_additions:
+  ChallengeIssued:
+    added:
+    - gateway
+    dropped:
+    - expires_in_secs
+  RequestSent:
+    added:
+    - challenge
+    - target
+    - timestamp
+    - req
+    dropped:
+    - client_nonce
+    - candidate_id_model
+  RequestAccepted:
+    added:
+    - target
+    - timestamp
+    - req
+    dropped: []
+  ResponseSigned:
+    added:
+    - gateway
+    - challenge
+    dropped: []
+  ResponseVerifiedByOrion:
+    added:
+    - connection
+    - challenge
+    - gateway
+    dropped: []
+  CommitSigned:
+    added:
+    - gateway
+    dropped: []
+  CommitVerifiedByOrion:
+    added:
+    - connection
+    - challenge
+    - gateway
+    dropped: []
+  RequestReceived:
+    added:
+    - req
+    dropped: []
+conventions:
+  honnete:
+    predicate: honnete(p)
+    meaning: 'le poste d''Orion du pair p exécute le protocole sans corruption : ni son hôte ni sa clé ML-DSA ne sont à l''adversaire. Les événements d''Orion de la liste ci-dessous ne sont émis que pour un pair honnête. Ce qu''un pair corrompu, ou un adversaire qui détient la clé ML-DSA de p, signe n''émet aucun événement d''Orion : cela n''apparaît que comme AdversaryMessageInjected ou comme message reçu par la gateway (RequestReceived, ConfirmationReceived). Un énoncé qui exige un événement d''Orion est restreint à honnete(p), ou a un événement d''Orion dans son antécédent.'
+    excluded_profiles:
+    - ADV-PEER
+    - ADV-C-MLDSA
+    - ADV-C-TLS-MLDSA
+    - ADV-IMP-04
+    kept_profiles:
+    - ADV-NET
+    - ADV-NET-L
+    - ADV-FAULT
+    - ADV-TRUST
+    - ADV-C-TLS
+    - ADV-C-WG
+    - ADV-G-TLS
+    - ADV-G-MLDSA
+    - ADV-GW-ALT
+    - ADV-HNDL
+    - ADV-KEM-SS
+    - ADV-PSK-NEG
+    - ADV-PSK-STATIC
+    - ADV-REQ
+    - ADV-ENR
+    orion_events:
+    - AttemptBudgetExhausted
+    - AttemptBudgetRestored
+    - CandidateDerivedAtOrion
+    - ChallengeRequested
+    - ChallengeVerifiedByOrion
+    - ChannelAuthenticatedAtOrion
+    - CommitReceivedByOrion
+    - CommitVerifiedByOrion
+    - ConfirmationSent
+    - EnrollmentDocumentImported
+    - EnrollmentRequestCreated
+    - HandshakeReadByOrion
+    - NegotiationAttemptFailed
+    - OperatorAnchorPinned
+    - OrionDeclaredUp
+    - OrionDisconnectRequested
+    - OrionFloorElevationDispatched
+    - OrionGenerationSwitched
+    - OrionHandshakeProofEvaluated
+    - OrionInstallCallIssued
+    - OrionInstallReturned
+    - OrionNegotiationEnded
+    - OrionNegotiationStarted
+    - OrionPoseReferenceTaken
+    - OrionPskExpired
+    - OrionReceiptStored
+    - OrionReleaseOutcomeUnknown
+    - OrionRestoreFailed
+    - OrionRollbackTriggered
+    - OrionSecretZeroized
+    - OrionTrustStateRead
+    - OrionTrustStateUpdated
+    - ReleaseRequestedByOrion
+    - RenegotiationTriggered
+    - RequestSent
+    - ResponseVerifiedByOrion
+    - RetryScheduled
+    - StaleHandshakeDetectedByOrion
+  free_variables:
+  - m
+  functions:
+  - ident
+  - chal
+  - ts_of
+  - fresh
+  - τ
+  - wall
+  - freshness
+  literals:
+  - quic
+  - request
+  - response
+  - confirmation
+  - commit
+  - challenge_request
+  - gateway
+  - wall
+  - challenge_validity
+  - accepted
+  - rejected
+  - u64
+  stages:
+  - id: challenge
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: '§13 étape 4 rang 1 ; §5.3 (challenge absent, expiré ou déjà consommé : un challenge expiré est refusé à ce rang, étage challenge)'
+    quote: challenge présent dans l'état de la connexion, non expiré, non consommé, puis
+  - id: forms
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 2
+    quote: version, représentations canoniques, formes, matériaux de mode, exclusivité
+  - id: freshness
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 3
+    quote: fraîcheur de l'horodatage avec abs_diff ou calcul vérifié, avant toute
+  - id: target
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 4
+    quote: égaux à l'identité effectivement servie
+  - id: wireguard_key
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 5
+    quote: client_wg_public_key égale à celle du pair déjà lié par l'empreinte TLS
+  - id: floor
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 6
+    quote: vérification du plancher du pair
+  - id: certificate
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 7
+    quote: certificat PQ client signé par CA-PQ
+  - id: fingerprint
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 8
+    quote: empreinte du certificat PQ admise pour le pair
+  - id: signature
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 9
+    quote: signature ML-DSA-87 de la requête
+  - id: cache
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 10
+    quote: identifiant absent du cache de défense en profondeur
+  - id: concurrency
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 11
+    quote: absence de transaction concurrente et de période de repos pour ce pair
+  - id: reservation
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §13 étape 4 rang 12
+    quote: réservation de la génération, sous le sérialiseur du pair
+  - id: protocol
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §5.3 ; §6.1 règle 3 (hors étape 4)
+    quote: trame, encodage ou version invalides
+  - id: peer
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §5.3 (hors étape 4)
+    quote: Une empreinte inconnue est refusée avant émission d'un challenge
+  - id: confirmation
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: '§11.3 (hors étape 4) : tout refus pendant l''attente de la confirmation, dont une trame qui n''est pas la confirmation attendue, une transaction ou un challenge invalide et une signature de confirmation qui échoue'
+    quote: la lecture de la confirmation échoue ou la connexion se ferme
+  - id: internal
+    source:
+      document: docs/specification/NEGOCIATION-DE-CLE-V5.md
+      section: §5.3 (hors étape 4)
+    quote: échec après authentification
+profile_traces:
+- id: PT-NET-01
+  profiles:
+  - ADV-NET
+  targets:
+  - FRA-01-P01
+  - FRA-01-P07
+  summary: 'Livraison perdue : la requête d''Orion ne parvient pas, la connexion est perdue ; chaque émission porte un challenge distinct, sur deux gateways ; la seconde requête parvient, son challenge est consommé, puis le réseau perd la connexion (antécédent de FRA-01-P07 atteint).'
+  trace:
+  - ChallengeRequested(o1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+  - QuicConnectionClosed(s1,network,lost)
+  - ChallengeRequested(o2)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - ChallengeIssued(g2,s3,c3,b9,p1)
+  - RequestSent(o2,t2;c2,G1,1000,ml_kem,r2)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - QuicConnectionClosed(s2,network,lost)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-01
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-01-P02
+  - FRA-01-P06
+  - FRA-02-P01
+  - FRA-02-P02
+  - FRA-02-P03
+  - FRA-02-P06
+  - FRA-02-P07
+  - FRA-02-P08
+  - FRA-02-P09
+  summary: 'Pair malveillant : sa requête est acceptée, une seconde requête sur la même connexion est refusée, la même requête présentée sur une autre connexion est refusée au rang 1.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - RequestReceived(s1,t2;r2)
+  - RequestRejected(s1,confirmation,none,unexpected_frame)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - AdversaryMessageInjected(quic,request,s1)
+  - RequestReceived(s2,t1;r1)
+  - RequestRejected(s2,challenge,none,other_challenge)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c1
+      ts_of:
+        r1: 1000
+        r2: 1001
+- id: PT-PEER-02
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-01-P03
+  - FRA-01-P06
+  summary: 'Pair malveillant : seconde demande de challenge refusée (protocol), requête injectée ensuite.'
+  trace:
+  - AdversaryMessageInjected(quic,challenge_request,s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - AdversaryMessageInjected(quic,challenge_request,s1)
+  - RequestRejected(s1,protocol,none,second_challenge_request)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - AdversaryMessageInjected(quic,request,s1)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal: {}
+      ts_of: {}
+- id: PT-PEER-03
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-01-P04
+  - FRA-01-P05
+  summary: 'Pair malveillant : requête après 45 s refusée au rang 1 ; requête consommée à 44 s de l''émission acceptée.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1) tau=0
+  - TimerExpired(challenge_validity,gateway,s1) tau=45
+  - RequestReceived(s1,t1;r1) tau=50
+  - RequestRejected(s1,challenge,none,expired) tau=50
+  - QuicConnectionClosed(s1,gateway,rejected) tau=50
+  - ChallengeIssued(g1,s2,c2,b1,p1) tau=5
+  - RequestReceived(s2,t2;r2) tau=49
+  - ChallengeConsumed(s2,c2,t2) tau=49
+  - ClockRead(gateway,wall,1002,freshness(s2)) tau=49
+  - RequestChecksPassed(s2,t2,ranks_1_11) tau=49
+  - RequestAccepted(g1,p1,s2,c2,t2,ml_kem;G1,1000,r2) tau=49
+  - TimerExpired(challenge_validity,gateway,s2) tau=50
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-04
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-01-P08
+  - FRA-03-P02
+  summary: 'Pair malveillant : négociation complète sous 90 s avec ses propres clés, aucun événement d''Orion.'
+  trace:
+  - NegotiationPermitAcquired(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - QuicConnectionClosed(s1,gateway,clean)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+      ts_of:
+        r1: 1000
+- id: PT-PEER-05
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-04-P02
+  - FRA-04-P03
+  summary: 'Pair malveillant : requête à 30 s de la lecture acceptée, requête à 31 s refusée à l''étage freshness.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1030,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - QuicConnectionClosed(s1,gateway,clean)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - ClockRead(gateway,wall,1031,freshness(s2))
+  - RequestRejected(s2,freshness,none,out_of_window)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-PEER-06
+  profiles:
+  - ADV-PEER
+  targets:
+  - FRA-02-P04
+  summary: 'Pair malveillant : requête signée sur le challenge de g2 et désignant g1 ; g2 refuse à l''étage target ; puis g2 accepte du même pair une requête qui la désigne (antécédent de FRA-02-P04 atteint).'
+  trace:
+  - ChallengeIssued(g2,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestRejected(s1,target,none,wrong_gateway)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g2,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - ClockRead(gateway,wall,1002,freshness(s2))
+  - RequestChecksPassed(s2,t2,ranks_1_11)
+  - RequestAccepted(g2,p1,s2,c2,t2,ml_kem;G2,1000,r2)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-GWALT-01
+  profiles:
+  - ADV-GW-ALT
+  targets:
+  - FRA-02-P03
+  summary: 'Gateway alternative : un challenge émis par g2 présenté à g1 est refusé au rang 1 ; puis g1 accepte une requête sur son propre challenge (antécédent de FRA-02-P03 atteint).'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - ChallengeIssued(g2,s9,c2,b2,p1)
+  - RequestReceived(s1,t1;r1)
+  - RequestRejected(s1,challenge,none,other_challenge)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestReceived(s3,t2;r2)
+  - ChallengeConsumed(s3,c3,t2)
+  - ClockRead(gateway,wall,1002,freshness(s3))
+  - RequestChecksPassed(s3,t2,ranks_1_11)
+  - RequestAccepted(g1,p1,s3,c3,t2,ml_kem;G1,1000,r2)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c2
+        r2: c3
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-FAULT-01
+  profiles:
+  - ADV-FAULT
+  - ADV-PEER
+  targets:
+  - FRA-02-P05
+  - FRA-02-P07
+  - FRA-04-P01
+  summary: 'Redémarrage à instant libre : la requête enregistrée avant le redémarrage est refusée après ; la lecture d''horloge précède l''acceptation ; puis une requête sur un challenge émis après le redémarrage est acceptée (antécédent de FRA-02-P05 atteint).'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - QuicConnectionClosed(s1,gateway,clean)
+  - ProcessStarted(g1,b2)
+  - ChallengeIssued(g1,s2,c2,b2,p1)
+  - AdversaryMessageInjected(quic,request,s1)
+  - RequestReceived(s2,t1;r1)
+  - RequestRejected(s2,challenge,none,other_challenge)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  - ChallengeIssued(g1,s3,c3,b2,p1)
+  - RequestReceived(s3,t2;r2)
+  - ChallengeConsumed(s3,c3,t2)
+  - ClockRead(gateway,wall,1002,freshness(s3))
+  - RequestChecksPassed(s3,t2,ranks_1_11)
+  - RequestAccepted(g1,p1,s3,c3,t2,ml_kem;G1,1000,r2)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c3
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-RELAY-01
+  profiles:
+  - ADV-G-TLS
+  - ADV-C-TLS
+  targets:
+  - FRA-04-P04
+  summary: 'Relais : la requête retenue d''Orion est refusée sur une seconde connexion, la nouvelle requête honnête est acceptée.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - AdversaryMessageInjected(quic,request,o1)
+  - RequestReceived(s2,t1;r1)
+  - RequestRejected(s2,challenge,none,other_challenge)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestSent(o3,t3;c3,G1,1010,ml_kem,r3)
+  - RequestReceived(s3,t3;r3)
+  - ChallengeConsumed(s3,c3,t3)
+  - ClockRead(gateway,wall,1012,freshness(s3))
+  - RequestChecksPassed(s3,t3,ranks_1_11)
+  - RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3)
+  - QuicConnectionClosed(s3,orion,clean)
+  - QuicConnectionClosed(s1,network,idle)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r3: c3
+      ts_of:
+        r1: 1000
+        r3: 1010
+- id: PT-RELAY-02
+  profiles:
+  - ADV-PEER
+  - ADV-G-TLS
+  - ADV-C-TLS
+  targets:
+  - FRA-02-P04
+  summary: 'Relais : Orion vise g1, g2 refuse la requête qui désigne g1 ; puis g1 accepte la requête d''Orion qui la désigne (antécédent de FRA-02-P04 atteint).'
+  trace:
+  - ChallengeIssued(g2,s2,c2,b1,p1)
+  - RequestSent(o1,t1;c2,G1,1000,ml_kem,r1)
+  - AdversaryMessageInjected(quic,request,o1)
+  - RequestReceived(s2,t1;r1)
+  - ChallengeConsumed(s2,c2,t1)
+  - ClockRead(gateway,wall,1002,freshness(s2))
+  - RequestRejected(s2,target,none,wrong_gateway)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(o1,t2;c1,G1,1000,ml_kem,r2)
+  - RequestReceived(s1,t2;r2)
+  - ChallengeConsumed(s1,c1,t2)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t2,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t2,ml_kem;G1,1000,r2)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c2
+        r2: c1
+      ts_of:
+        r1: 1000
+        r2: 1000
+- id: PT-RELAY-03
+  profiles:
+  - ADV-G-TLS
+  - ADV-C-TLS
+  targets:
+  - FRA-03-P01
+  - FRA-03-P04
+  summary: 'Relais : la réponse et le commit d''une transaction précédente, présentés à Orion dans la transaction suivante, sont refusés.'
+  trace:
+  - ChallengeRequested(o1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+  - ResponseVerifiedByOrion(t1,accepted,30;o1,c1,g1)
+  - ConfirmationSent(t1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - CommitReceivedByOrion(o1,t1)
+  - CommitVerifiedByOrion(t1,accepted;o1,c1,g1)
+  - QuicConnectionClosed(s1,orion,clean)
+  - ChallengeRequested(o2)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - RequestSent(o2,t2;c2,G1,1100,ml_kem,r2)
+  - AdversaryMessageInjected(quic,response,o1)
+  - ResponseVerifiedByOrion(t1,rejected,0;o2,c1,g1)
+  - AdversaryMessageInjected(quic,commit,o1)
+  - CommitVerifiedByOrion(t1,rejected;o2,c1,g1)
+  - QuicConnectionClosed(s2,network,lost)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+        r2: c2
+      ts_of:
+        r1: 1000
+        r2: 1100
+- id: PT-FORGE-01
+  profiles:
+  - ADV-G-TLS
+  - ADV-G-MLDSA
+  targets:
+  - FRA-03-P05
+  - FRA-03-P06
+  summary: 'Gateway usurpée avec sa clé ML-DSA : réponse et commit signés par l''adversaire sur la requête réelle d''Orion ; chacun s''appuie sur un RequestSent.'
+  trace:
+  - ChallengeRequested(o1)
+  - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+  - ResponseVerifiedByOrion(t1,accepted,30;o1,c1,g1)
+  - ConfirmationSent(t1,c1)
+  - CommitReceivedByOrion(o1,t1)
+  - CommitVerifiedByOrion(t1,accepted;o1,c1,g1)
+  trace_facts:
+    honest:
+    - p1
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+      ts_of:
+        r1: 1000
+- id: PT-CTLSMLDSA-01
+  profiles:
+  - ADV-C-TLS-MLDSA
+  targets:
+  - FRA-03-P03
+  summary: 'Clés TLS et ML-DSA du client : l''adversaire signe requête et confirmation sur s1 ; la confirmation présentée sur s2 n''est pas acceptée.'
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - AdversaryMessageInjected(quic,confirmation,s1)
+  - ConfirmationReceived(s2,t1)
+  - RequestRejected(s2,protocol,none,confirmation_before_request)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  trace_facts:
+    honest: []
+    functions:
+      ident:
+        g1: G1
+        g2: G2
+      chal:
+        r1: c1
+      ts_of:
+        r1: 1000

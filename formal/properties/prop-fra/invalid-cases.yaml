@@ -1,0 +1,115 @@
+# One invalid case per rule of check_props.py and per distinct branch. Patches apply to prop-fra.yaml
+# (path segments separated by "/", list items chosen by id or index); md_replace applies to PROP-FRA.md.
+cases:
+- {id: INV-01, expect: C-04, message: "tool symbol", patch: [{set: properties/FRA-01-P01/tool_symbols/tla, value: WRONG}]}
+- {id: INV-02, expect: X-01, message: "obligations of the registry", patch: [{set: obligations, value: [FRA-01, FRA-02, FRA-03]}]}
+- {id: INV-03, expect: X-01, message: "obligation outside", patch: [{set: properties/FRA-01-P01/obligation/id, value: IDE-01}]}
+- {id: INV-04, expect: X-02, message: "not a remaining part", patch: [{set: coverage/FRA-01/C01/text, value: "Le challenge est neuf"}]}
+- {id: INV-05, expect: X-02, message: "in no clause", patch: [{del: coverage/FRA-02/C06}]}
+- {id: INV-06, expect: X-03, message: "either properties or not_covered", patch: [{set: coverage/FRA-01/C01/not_covered, value: {reason: r, owner: PROP-CLE}}]}
+- {id: INV-07, expect: X-03, message: "not_covered needs", patch: [{set: coverage/FRA-01/C01/properties, value: []}, {set: coverage/FRA-01/C01/not_covered, value: {reason: r, owner: NOBODY}}]}
+- {id: INV-08, expect: X-03, message: "not an elementary property", patch: [{append: coverage/FRA-01/C01/properties, value: FRA-01-E01}]}
+- {id: INV-09, expect: X-03, message: "differ from the coverage table", patch: [{set: properties/FRA-01-P01/clauses, value: [C02]}]}
+- {id: INV-10, expect: X-04, message: "catalogue nature Temps", patch: [{set: properties/FRA-04-P01/obligation/natures, value: [Fonctions]}, {set: properties/FRA-04-P04/obligation/natures, value: [Fonctions]}]}
+- {id: INV-11, expect: X-05, message: "antecedent must be", patch: [{set: properties/FRA-01-P01/antecedent, value: [RequestAccepted]}]}
+- {id: INV-12, expect: X-05, message: ": no reachability", patch: [{set: properties/FRA-04-P02/reachability, value: []}]}
+- {id: INV-13, expect: X-05, message: "does not reach", patch: [{set: properties/FRA-01-P04/reachability, value: [FRA-01-E01]}]}
+- {id: INV-14, expect: X-05, message: "a mode of the property", patch: [{set: properties/FRA-04-E02/modes, value: [ml_kem]}]}
+- {id: INV-15, expect: X-06, message: "differ", patch: [{set: properties/FRA-01-P01/formal/statement, value: "∀ c. ChallengeForged(c)@i ∧ ChallengeIssued(g,s,c,b,p)@j ⇒ i = j"}]}
+- {id: INV-16, expect: X-06, message: "differ", patch: [{append: properties/FRA-01-P01/formal/events, value: RequestAccepted}]}
+- {id: INV-17, expect: X-07, message: "nominal trace", patch: [{set: properties/FRA-01-E01/formal/nominal_trace, value: "Une émission."}]}
+- {id: INV-18, expect: X-08, message: "no refutation", patch: [{set: properties/FRA-01-P01/refutation, value: " "}]}
+- {id: INV-19, expect: X-08, message: "unknown or not about", patch: [{set: properties/FRA-02-P01/mutation/ref, value: MUT-05}]}
+- {id: INV-20, expect: X-08, message: "no mutation", patch: [{del: properties/FRA-01-P01/mutation/custom}]}
+- {id: INV-21, expect: X-08, message: "does not name", patch: [{set: properties/FRA-01-P01/mutation/expected, value: "contredite"}]}
+- {id: INV-22, expect: X-09, message: "is not a task", patch: [{append: properties/FRA-01-P01/carriers, value: TAM-99}]}
+- {id: INV-23, expect: X-09, message: "does not carry FRA-03", patch: [{append: properties/FRA-03-P01/carriers, value: TLA-02}]}
+- {id: INV-24, expect: X-09, message: "no carrier of family", patch: [{set: properties/FRA-01-P01/carriers, value: [TAM-05]}]}
+- {id: INV-25, expect: X-09, message: "non-vacuity not carried", patch: [{set: properties/FRA-01-E01/carriers, value: [TLA-02]}]}
+- {id: INV-26, expect: X-10, message: "no tool symbol", patch: [{del: properties/FRA-01-P01/tool_symbols/tamarin}]}
+- {id: INV-27, expect: X-11, message: "goes with status", patch: [{set: properties/FRA-01-P02/rust/status, value: correspondance_proposée}]}
+- {id: INV-28, expect: X-11, message: "does not contain", patch: [{set: properties/FRA-01-P02/rust/anchors/0/line, value: 1}]}
+- {id: INV-29, expect: X-12, message: "identifier invalid or repeated", patch: [{set: replay_cases/RPL-02/id, value: RPL-01}]}
+- {id: INV-30, expect: X-12, message: "missing field", patch: [{del: replay_cases/RPL-01/phase}]}
+- {id: INV-31, expect: X-12, message: "unknown expected event", patch: [{set: replay_cases/RPL-01/expected_event, value: Nothing}]}
+- {id: INV-32, expect: X-12, message: "unknown threat", patch: [{set: replay_cases/RPL-01/threats, value: [MEN-99]}]}
+- {id: INV-33, expect: X-12, message: "either excluded_by or not_excluded", patch: [{del: replay_cases/RPL-01/excluded_by}]}
+- {id: INV-34, expect: X-12, message: "not_excluded needs", patch: [{set: replay_cases/RPL-09/not_excluded/owner, value: NOBODY}]}
+- {id: INV-35, expect: X-12, message: "is not an elementary property", patch: [{set: replay_cases/RPL-01/excluded_by, value: [FRA-02-P99]}]}
+- {id: INV-36, expect: X-13, message: "in the registry", patch: [{set: limits/0, value: "voir /home/someone/notes"}]}
+- {id: INV-37, expect: X-13, message: "in the .md", md_replace: ["Ce lot énonce", "TODO Ce lot énonce"]}
+- {id: INV-38, expect: X-14, message: "are required", patch: [{del: revisions/R-01/reason}]}
+- {id: INV-39, expect: X-14, message: "no revisions section", patch: [{set: revisions, value: []}]}
+- {id: INV-40, expect: X-14, message: "is not a task", patch: [{set: transmitted/0/to, value: NOBODY}]}
+- {id: INV-41, expect: X-15, message: "no YAML header", md_replace: ["---\n", ""]}
+- {id: INV-42, expect: H-01, message: "missing key", md_replace: ["artifacts: []\n", ""]}
+- {id: INV-43, expect: X-15, message: "verdict ouverte", md_replace: ["reviewer: à désigner", "reviewer: moi"]}
+- {id: INV-44, expect: X-15, message: "blob unknown", md_replace: ["git_blob_or_sha256: ", "git_blob_or_sha256: 0000"]}
+- {id: INV-45, expect: X-16, message: "differs from the registry", md_replace: ["| RPL-01 |", "| RPL-XX |"]}
+# added after the mutation run: one case for each branch that survived it
+- {id: INV-46, expect: X-01, message: "obligations of the registry", patch: [{set: task, value: PROP-IDE}]}
+- {id: INV-47, expect: X-01, message: "obligations of the registry", patch: [{del: coverage/FRA-04}]}
+- {id: INV-48, expect: X-03, message: "not an elementary property", patch: [{append: coverage/FRA-01/C01/properties, value: FRA-01-P99}]}
+- {id: INV-49, expect: X-03, message: "not an elementary property", patch: [{append: coverage/FRA-01/C01/properties, value: FRA-02-P01}]}
+- {id: INV-50, expect: X-03, message: "differ from the coverage table", patch: [{set: coverage/FRA-02/C04/properties, value: [FRA-02-P07]}, {set: properties/FRA-02-P04/clauses, value: []}]}
+- {id: INV-51, expect: X-05, message: "antecedent must be", patch: [{set: properties/FRA-01-P01/antecedent, value: []}]}
+- {id: INV-52, expect: X-08, message: "unknown or not about", patch: [{set: properties/FRA-02-P01/mutation/ref, value: MUT-99}]}
+- {id: INV-53, expect: X-14, message: "item is empty", patch: [{set: transmitted/0/item, value: ""}]}
+- {id: INV-54, expect: X-12, message: "identifier invalid or repeated", patch: [{set: replay_cases/RPL-02/id, value: CAS-02}]}
+- {id: INV-55, expect: X-16, message: "block limites", md_replace: ["<!-- BEGIN:limites -->", ""]}
+- {id: INV-56, expect: X-17, message: "RequestAccepted is used with 8 arguments", patch: [{set: properties/FRA-02-P04/formal/statement, value: "∀ g,p,s,c,t,m,tgt,ts,i. RequestAccepted(g,p,s,c,t,m;tgt,ts)@i ⇒ tgt = ident(g)"}]}
+- {id: INV-57, expect: X-17, message: "Nope is not an event", patch: [{set: event_additions/Nope, value: {added: [x]}}]}
+- {id: INV-58, expect: X-17, message: "drops a parameter that does not exist", patch: [{set: event_additions/RequestSent/dropped, value: [nope]}]}
+- {id: INV-59, expect: X-18, message: "FRA-02-P02: profiles must be", patch: [{set: properties/FRA-02-P02/adversary/profiles, value: [ADV-XXX]}]}
+- {id: INV-60, expect: X-18, message: "FRA-02-P02: say how", patch: [{set: properties/FRA-02-P02/adversary/presents, value: ""}]}
+- {id: INV-61, expect: X-18, message: "reachability does not name profile", patch: [{set: properties/FRA-02-E01/adversary/profiles, value: [ADV-NET]}]}
+- {id: INV-62, expect: X-18, message: "RPL-01: profiles must be", patch: [{set: replay_cases/RPL-01/profiles, value: []}]}
+- {id: INV-63, expect: X-05, message: "FRA-02-P09: no reachability", patch: [{set: properties/FRA-02-P09/reachability, value: []}]}
+- {id: INV-64, expect: X-03, message: "FRA-02-P09: clauses", patch: [{set: coverage/FRA-02/C02/properties, value: [FRA-02-P01, FRA-02-P06]}]}
+- {id: INV-65, expect: X-09, message: "no carrier of family", patch: [{set: properties/FRA-02-P08/carriers, value: [TAM-FRA-02]}]}
+- {id: INV-66, expect: X-17, message: "RequestSent is not an event", patch: [{set: event_additions/RequestSent, value: oops}]}
+- {id: INV-67, expect: X-18, message: "FRA-02-P02: say how", patch: [{set: properties/FRA-02-P02/adversary/obtains, value: ""}]}
+- {id: INV-68, expect: X-24, message: "FRA-04-E01: FRA-02-P09 is false on this trace", patch: [{del: properties/FRA-04-E01/formal/trace/9}]}
+- {id: INV-69, expect: X-24, message: "FRA-03-E02: FRA-03-P03 is false on this trace", patch: [{del: properties/FRA-03-E02/formal/trace/26}]}
+- {id: INV-70, expect: X-24, message: "FRA-02-E04: its own statement is false on its own trace", patch: [{del: properties/FRA-02-E04/formal/trace/6}]}
+- {id: INV-71, expect: X-19, message: "FRA-04-P04: the statement requires an Orion event", patch: [{set: properties/FRA-04-P04/formal/statement, value: "∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ b,s0,j,k. ChallengeIssued(g,s,chal(req),b,p)@j ∧ RequestSent(s0,t;chal(req),tgt,ts,m,req)@k ∧ j < k ∧ k < i"}]}
+- {id: INV-72, expect: X-20, message: "FRA-04-P03: refusal stage freshnes is outside", patch: [{set: properties/FRA-04-P03/formal/statement, value: "∀ s,t,r,k,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ r < k ∧ ¬fresh(ts_of(req), now) ⇒ ∃ code,why,j. RequestRejected(s,freshnes,code,why)@j ∧ k < j"}]}
+- {id: INV-73, expect: X-20, message: "stage freshness: identifier repeated or quote not found", patch: [{set: conventions/stages/freshness/quote, value: "quote that is not in the contract"}]}
+- {id: INV-74, expect: X-21, message: "FRA-04-P03: identifiers neither quantified", patch: [{set: properties/FRA-04-P03/formal/statement, value: "∀ s,t,r,k,now,req. RequestReceived(s,t;req)@r ∧ ClockRead(gateway,wall,now,freshness(s))@k ∧ r < k ∧ ¬fresh(ts_of(req), now) ⇒ ∃ code,why,j. RequestRejected(s,freshness,code,why)@j ∧ k < jj"}]}
+- {id: INV-75, expect: X-22, message: "FRA-02-P08: clause is neither marked", patch: [{set: properties/FRA-02-P08/normative_spec/clause, value: "Il est consommé atomiquement jamais"}]}
+- {id: INV-76, expect: X-23, message: "FRA-02-E01: nominal_trace is not the rendering", patch: [{set: properties/FRA-02-E01/formal/nominal_trace, value: "x"}]}
+- {id: INV-77, expect: X-25, message: "FRA-02-P08: no profile trace for ADV-PEER", patch: [{set: profile_traces/PT-PEER-01/targets, value: [FRA-01-P02]}]}
+- {id: INV-78, expect: X-19, message: "conventions.honnete needs", patch: [{set: conventions/honnete/kept_profiles, value: [ADV-NET]}]}
+- {id: INV-79, expect: X-19, message: "conventions.honnete needs", patch: [{set: conventions/honnete/orion_events, value: [RequestSent]}]}
+- {id: INV-80, expect: X-23, message: "FRA-02-E01: ChallengeIssued has 2 arguments", patch: [{set: properties/FRA-02-E01/formal/trace/1, value: "ChallengeIssued(g1,s1)"}]}
+- {id: INV-81, expect: X-25, message: "PT-RELAY-03: target FRA-03-P05", patch: [{set: profile_traces/PT-RELAY-03/targets, value: [FRA-03-P01, FRA-03-P04, FRA-03-P05]}]}
+- {id: INV-82, expect: X-20, message: "FRA-04-E03: refusal stage bogus", patch: [{set: properties/FRA-04-E03/formal/trace/4, value: "RequestRejected(s1,bogus,none,x)"}]}
+- {id: INV-83, expect: X-24, message: "FRA-04-P03: statement cannot be parsed", patch: [{set: properties/FRA-04-P03/formal/statement, value: "∀ ((("}]}
+- {id: INV-84, expect: X-23, message: "FRA-02-E01: formal.trace must be an ordered list", patch: [{set: properties/FRA-02-E01/formal/trace, value: []}]}
+- {id: INV-85, expect: X-21, message: "FRA-04-P03: functions not declared", patch: [{set: conventions/functions, value: [ident]}]}
+- {id: INV-86, expect: X-20, message: "stage challenge: identifier repeated or quote not found", patch: [{set: conventions/stages/forms/id, value: challenge}]}
+- {id: INV-87, expect: X-20, message: "stage freshness: identifier repeated or quote not found", patch: [{set: conventions/stages/freshness/quote, value: ""}]}
+- {id: INV-88, expect: X-20, message: "stage forms: identifier repeated or quote not found", patch: [{set: conventions/stages/forms/source/document, value: docs/nofile.md}]}
+- {id: INV-89, expect: X-20, message: "conventions.stages is empty", patch: [{set: conventions/stages, value: []}]}
+- {id: INV-90, expect: X-22, message: "FRA-02-P06: clause is neither marked", patch: [{set: properties/FRA-02-P06/normative_spec/document, value: docs/nofile.md}]}
+- {id: INV-91, expect: X-23, message: "FRA-02-E01: formal.trace must be an ordered list", patch: [{set: properties/FRA-02-E01/formal/trace, value: "ChallengeIssued(g1,s1,c1,b1,p1)"}]}
+- {id: INV-92, expect: X-23, message: "FRA-02-E01: trace line unreadable", patch: [{set: properties/FRA-02-E01/formal/trace/1, value: "not an event"}]}
+- {id: INV-93, expect: X-24, message: "FRA-04-P03 cannot be evaluated", patch: [{set: properties/FRA-04-P03/formal/statement, value: "∀ x,y. x < y ⇒ x = y"}]}
+- {id: INV-94, expect: X-25, message: "PT-RELAY-03: target FRA-03-E01 is not a property", patch: [{set: profile_traces/PT-RELAY-03/targets, value: [FRA-03-P01, FRA-03-P04, FRA-03-E01]}]}
+- {id: INV-X26a, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-01-P01: "raison"}}]}
+- {id: INV-X26b, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-01-P01: " "}}, {set: properties/FRA-01-P01/formal/events, value: []}]}
+- {id: INV-X26c, expect: X-26, message: "without events, with a reason", patch: [{set: conventions/exempt, value: {FRA-09-P01: "raison"}}]}
+- {id: INV-X26d, expect: X-24, message: "cannot be evaluated", patch: [{set: conventions/predicates, value: [ident]}]}
+- {id: INV-X21-first-arg, expect: X-21, message: "zzz_first", patch: [{set: "properties/FRA-01-P02/formal/statement", value: "∀ s,c,t,i. ChallengeConsumed(zzz_first,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i"}]}
+- {id: INV-X21-first-fn, expect: X-21, message: "zzz_fn", patch: [{set: "properties/FRA-01-P02/formal/statement", value: "∀ s,c,t,i. ChallengeConsumed(s,c,t)@i ⇒ ∃ g,b,p,j. ChallengeIssued(g,s,c,b,p)@j ∧ j < i ∧ zzz_fn(s) = s"}]}
+- {id: INV-X23same-a, expect: X-23, message: "FRA-02-E01: trace line unreadable (same=1 on the first line)", patch: [{set: properties/FRA-02-E01/formal/trace/0, value: "ChallengeRequested(s1) same=1"}]}
+- {id: INV-X23same-b, expect: X-24, message: "FRA-02-E01: its own statement is false on its own trace", patch: [{set: properties/FRA-02-E01/formal/trace/2, value: "RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) same=1"}]}
+- {id: INV-X25-reach, expect: X-25, message: "FRA-02-P03: no profile trace reaches its antecedent for ADV-GW-ALT", patch: [{set: profile_traces/PT-GWALT-01/trace, value: ["ChallengeIssued(g1,s1,c1,b1,p1)", "ChallengeIssued(g2,s9,c2,b2,p1)", "RequestReceived(s1,t1;r1)", "RequestRejected(s1,challenge,none,other_challenge)", "QuicConnectionClosed(s1,gateway,rejected)"]}]}
+- {id: INV-X25-never-a, expect: X-25, message: "conventions.never_reached: FRA-02-P03 must be an elementary property whose conclusion is 0 = 1", patch: [{set: conventions/never_reached, value: {FRA-02-P03: "raison"}}]}
+- {id: INV-X25-never-b, expect: X-25, message: "conventions.never_reached: FRA-02-E01 must be an elementary property", patch: [{set: conventions/never_reached, value: {FRA-02-E01: "raison"}}]}
+- {id: INV-X24-ts, expect: X-24, message: "PT-FAULT-01: FRA-04-P01 is false on this trace", patch: [{set: profile_traces/PT-FAULT-01/trace_facts/functions/ts_of/r1, value: 1001}]}
+- {id: INV-X19-required, expect: X-19, message: "conventions is required", patch: [{del: conventions}]}
+- {id: INV-X17-required, expect: X-17, message: "events.yaml and event_additions give", patch: [{del: event_additions}]}
+- {id: INV-X20-confirmation, expect: X-20, message: "stage confirmation: identifier repeated or quote not found", patch: [{set: conventions/stages/confirmation/quote, value: "une seconde requête est refusée"}]}
+- {id: INV-X18-required, expect: X-18, message: "FRA-01-P01: profiles must be a non-empty subset", patch: [{set: replay_cases, value: []}, {del: properties/FRA-01-P01/adversary}, {del: properties/FRA-01-P02/adversary}, {del: properties/FRA-01-P03/adversary}, {del: properties/FRA-01-P04/adversary}, {del: properties/FRA-01-P05/adversary}, {del: properties/FRA-01-P06/adversary}, {del: properties/FRA-01-P07/adversary}, {del: properties/FRA-01-P08/adversary}, {del: properties/FRA-01-E01/adversary}, {del: properties/FRA-01-E02/adversary}, {del: properties/FRA-01-E03/adversary}, {del: properties/FRA-01-E04/adversary}, {del: properties/FRA-01-E05/adversary}, {del: properties/FRA-02-P01/adversary}, {del: properties/FRA-02-P02/adversary}, {del: properties/FRA-02-P03/adversary}, {del: properties/FRA-02-P04/adversary}, {del: properties/FRA-02-P05/adversary}, {del: properties/FRA-02-P06/adversary}, {del: properties/FRA-02-P07/adversary}, {del: properties/FRA-02-E01/adversary}, {del: properties/FRA-02-E02/adversary}, {del: properties/FRA-02-E03/adversary}, {del: properties/FRA-03-P01/adversary}, {del: properties/FRA-03-P02/adversary}, {del: properties/FRA-03-P03/adversary}, {del: properties/FRA-03-P04/adversary}, {del: properties/FRA-03-P05/adversary}, {del: properties/FRA-03-P06/adversary}, {del: properties/FRA-03-E01/adversary}, {del: properties/FRA-03-E02/adversary}, {del: properties/FRA-04-P01/adversary}, {del: properties/FRA-04-P02/adversary}, {del: properties/FRA-04-P03/adversary}, {del: properties/FRA-04-P04/adversary}, {del: properties/FRA-04-E01/adversary}, {del: properties/FRA-04-E02/adversary}, {del: properties/FRA-04-E03/adversary}, {del: properties/FRA-02-P08/adversary}, {del: properties/FRA-02-P09/adversary}, {del: properties/FRA-02-E04/adversary}, {del: properties/FRA-02-E05/adversary}, {del: properties/FRA-01-E06/adversary}]}
+- {id: INV-X25-never-c, expect: X-25, message: "conventions.never_reached: FRA-01-P07 must be an elementary property whose conclusion is 0 = 1", patch: [{set: conventions/never_reached, value: {FRA-01-P07: "raison"}}, {set: "properties/FRA-01-P07/formal/statement", value: "∀ s,by,kind,c,t,i,j. QuicConnectionClosed(s,by,kind)@i ∧ ChallengeConsumed(s,c,t)@j ∧ 1 = 0 ⇒ j < i"}]}
