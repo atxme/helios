@@ -25,7 +25,8 @@ import type { GatewayAction } from './gatewayRows'
 import { allGreen, prerequisites } from './rotationRows'
 
 const TERMS_DAYS_MAX = 3650
-const TERMS_RANGE = `De 1 à ${TERMS_DAYS_MAX} jours.`
+/** A PQ leaf lasts 825 days at most (spec §3.4); Rust enforces the same bound. */
+const VALIDITY_DAYS_MAX = 825
 const HOURS_MAX = 168
 const REASON_MAX_CHARS = 200
 const ROLLBACK_HOURS_DEFAULT = '24'
@@ -56,7 +57,7 @@ export function TermsFields({
   onChange: (next: TermsDraft) => void
   disabled: boolean
 }) {
-  const field = (key: keyof TermsDraft, label: string) => (
+  const field = (key: keyof TermsDraft, label: string, max: number) => (
     <TextField
       label={label}
       value={terms[key]}
@@ -65,15 +66,15 @@ export function TermsFields({
       disabled={disabled}
       fullWidth
       sx={{ mb: 1 }}
-      helperText={TERMS_RANGE}
+      helperText={`De 1 à ${max} jours.`}
       slotProps={{ htmlInput: { inputMode: 'numeric' } }}
     />
   )
   return (
     <>
-      {field('prepare', 'Préparation (jours)')}
-      {field('overlap', 'Recouvrement (jours)')}
-      {field('validity', 'Validité (jours)')}
+      {field('prepare', 'Préparation (jours)', TERMS_DAYS_MAX)}
+      {field('overlap', 'Recouvrement (jours)', TERMS_DAYS_MAX)}
+      {field('validity', 'Validité (jours)', VALIDITY_DAYS_MAX)}
     </>
   )
 }
@@ -81,14 +82,14 @@ export function TermsFields({
 /** What is wrong with the renewal terms, before any call; `null` when they can be sent. */
 export function termsError(draft: TermsDraft): string | null {
   const whole = (value: string) => value.trim() !== '' && Number.isSafeInteger(Number(value))
-  const fields: [string, string][] = [
-    ['Préparation', draft.prepare],
-    ['Recouvrement', draft.overlap],
-    ['Validité', draft.validity],
+  const fields: [string, string, number][] = [
+    ['Préparation', draft.prepare, TERMS_DAYS_MAX],
+    ['Recouvrement', draft.overlap, TERMS_DAYS_MAX],
+    ['Validité', draft.validity, VALIDITY_DAYS_MAX],
   ]
-  for (const [label, value] of fields) {
-    if (!whole(value) || Number(value) < 1 || Number(value) > TERMS_DAYS_MAX) {
-      return `${label} : de 1 à ${TERMS_DAYS_MAX} jours`
+  for (const [label, value, max] of fields) {
+    if (!whole(value) || Number(value) < 1 || Number(value) > max) {
+      return `${label} : de 1 à ${max} jours`
     }
   }
   return null

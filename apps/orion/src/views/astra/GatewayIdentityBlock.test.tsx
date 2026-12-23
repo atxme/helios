@@ -390,6 +390,24 @@ describe('GatewayIdentityBlock', () => {
   it('renew_shows_the_range_under_each_term', () => {
     renderBlock(withDomain())
     openRenew()
-    expect(screen.getAllByText('De 1 à 3650 jours.')).toHaveLength(3)
+    expect(screen.getAllByText('De 1 à 3650 jours.')).toHaveLength(2)
+    expect(screen.getByText('De 1 à 825 jours.')).toBeTruthy()
+  })
+
+  it('renew_refuses_a_validity_above_825_days', async () => {
+    renderBlock(withDomain())
+    openRenew()
+    fireEvent.change(terms.validity(), { target: { value: '826' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer' }))
+    expect(screen.getByText('Validité : de 1 à 825 jours')).toBeTruthy()
+    expect(api.beginGatewayCeremony).not.toHaveBeenCalled()
+
+    fireEvent.change(terms.validity(), { target: { value: '825' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer' }))
+    await waitFor(() =>
+      expect(api.beginGatewayCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({ validity_days: 825 }),
+      ),
+    )
   })
 })
