@@ -1,9 +1,13 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-21 (clôture de B47) ; auparavant 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-23 (remise à Fable, B15 `partial`) ; auparavant 2026-12-21 (clôture de B47), 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
+
+**Session Fable : commencer par [REPRISE-FABLE.md](REPRISE-FABLE.md)** (travail
+fait depuis `4e3ccae4`, vérifications à faire, branches, règle `DEC-22`, point
+de reprise).
 
 ## Démarrer
 
@@ -47,7 +51,9 @@ dans les conditions de
   reprise. B14 : `SPEC-GATE` accepté ; `PROP-SCHEMA` et `IND-01` refaits, B14 clos le 2026-12-16.
   B46 : aucun livrable commité.
 - **Isolement (`DEC-21`)** : rien de la campagne ne fusionne vers `main`
-  avant sa fin, corrections comprises. Les branches `fix/formal-<lot>` partent
+  avant sa fin ; **amendé par `DEC-22` (2026-12-23) pour les corrections** :
+  elles partent de `main`, y sont fusionnées, puis `main` revient dans la
+  branche dédiée. Jusque-là, les branches `fix/formal-<lot>` partent
   de la branche dédiée et y reviennent ; `main` continue d’y être fusionnée.
   B60a est intégrée ainsi (`1a353976`), puis B60b (`23da95b2`) ; B14 suit la même voie
   (`formal-v5/B14`).
@@ -224,8 +230,8 @@ reprises au registre en `fusionne`.
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
 | B47 | `EXP-03` à `EXP-05` (et réexamen d’`EXP-01`/`EXP-02`) | clos (2026-12-21) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible ; D-58, D-59 `a_classer` | [B47.md](B47.md) |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
-| **B15** | `PROP-FRA`, `PROP-IDE` | **in_progress** (ouvert le 2026-12-21, même session que B47 sur demande du responsable) | |
-| B16 et suivants | | non ouverts ; B19 (`TAM-00`) préparé par Codex sur `formal/tamarin-local` | |
+| **B15** | `PROP-FRA`, `PROP-IDE` | **partial** (2026-12-23) : `PROP-FRA` approuvée, `PROP-IDE` en ronde 4 ; branche `formal-v5/B15` non fusionnée | [B15.md](B15.md) |
+| B16 et suivants | | non ouverts ; B19 (`TAM-00`) remis par Codex sur `formal-v5/B19`, à relire et à fusionner | |
 
 B04 a été scindé en B04a et B04b. B50 a été avancé (aucune dépendance).
 

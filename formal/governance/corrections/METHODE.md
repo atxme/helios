@@ -12,6 +12,11 @@ contre-exemple ou constat ultérieur qui met en cause le contrat ou le code)
 se résout. **Si le contrat est mal formulé, on corrige le contrat ; sinon on
 corrige le code.** Aucun écart ne reste un simple constat.
 
+**Quand le contrat n’est pas respecté, on retient l’option la plus sûre**
+(`DEC-22`), puis on corrige à partir de `main` : agent sur une branche partie
+de `main`, relecture, fusion sur `main`, fusion de `main` dans la branche
+dédiée. Jamais dans l’autre sens.
+
 La campagne fait elle-même la correction, mais sous trois rôles séparés :
 
 | Rôle | Agent | Ce qu’il fait |
@@ -66,9 +71,11 @@ rediscute pas : elle s’applique.
    dans `fixes.yaml`. Le relecteur valide le classement ; son rapport est
    cité dans `classification_review`. Un écart escaladé passe en
    `escalade` et le lot continue sans lui.
-3. **Branche.** Depuis `DEC-21`, `fix/formal-<lot>` part de la tête de la
-   **branche dédiée** (qui contient `main` par ses fusions). Noter le SHA de
-   départ. Worktree sous `~/helios-wt/fix-formal-<lot>` (`DEC-20`).
+3. **Branche.** Depuis `DEC-22`, `fix/formal-<lot>` part de la tête de
+   **`main`** (de `DEC-21` à `DEC-22`, elle partait de la branche dédiée).
+   Noter le SHA de départ. Worktree sous `~/helios-wt/fix-formal-<lot>`
+   (`DEC-20`). Si le code à corriger n’existe que sur la branche dédiée, la
+   correction part de celle-ci : le dire dans la fiche.
 4. **Correction.**
    - Code : d’abord un test qui reproduit l’écart et échoue, puis le
      correctif, puis `fmt` et `clippy -D warnings`. Les règles de l’`AGENTS.md`
@@ -83,18 +90,25 @@ rediscute pas : elle s’applique.
    `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/regression.sh`
    (section *Particularités* du conteneur). Une correction non régressée ne
    passe pas en `corrige`.
-7. **Remise** (`DEC-21`). Après relecture et régression, la session hôte
-   fusionne `fix/formal-<lot>` dans `docs/verification-formelle-v5`
-   (`git merge --no-ff`), **jamais vers `main`**, sans `scripts/version.py` ni
-   changement de version. Les fiches passent `fusionne` : `branch`,
-   `commits`, `tests`, `version: aucune (DEC-21)`, `merged_in` (SHA de la
-   fusion dans la branche dédiée), `reexamen`. Ajouter à `CORRECTIONS.md` une
-   ligne au §2 et la liste des entrées touchées au §4
-   (`check_corrections.py --impacts D-xx`), puis ajouter le lot à la file de
-   [RELECTURE-HEBDO.md](../gov-review/RELECTURE-HEBDO.md).
-8. **`main`** continue d’être fusionnée dans la branche dédiée (fusion,
-   jamais rebase). Rien de la campagne ne part vers `main` avant la fin de la
-   campagne : le responsable décidera alors de la remise.
+7. **Remise** (`DEC-22`). Après relecture et régression, fusionner la branche
+   sur `main` par `python3 scripts/version.py merge <branche>` (règle
+   *Versions* de l’`AGENTS.md` racine). Le push reste une décision du
+   responsable.
+8. **Retour.** Fusionner `main` dans `docs/verification-formelle-v5`
+   (`git merge --no-ff`, jamais de rebase), puis :
+   - chercher les mêmes défauts dans le code propre à la branche dédiée
+     (B60a, B60b et B61 n’y sont pas sur `main`) et les corriger dans la
+     fusion, avec un test (exemple : `client_trust_holds` pour D-62) ;
+   - recaler les ancres de ligne des livrables formels et relancer tous les
+     validateurs ;
+   - passer les fiches à `fusionne` : `branch`, `commits`, `tests`, `version`
+     (« Helios x.y.z » ou « Orion x.y.z »), `merged_in` (SHA de la fusion de
+     `main` dans la branche dédiée), `reexamen` ;
+   - ajouter à `CORRECTIONS.md` une ligne au §2 et les entrées touchées au §4
+     (`check_corrections.py --impacts D-xx`), puis une ligne à la file de
+     [RELECTURE-HEBDO.md](../gov-review/RELECTURE-HEBDO.md).
+9. **Le reste de la campagne** ne part pas vers `main` avant sa fin
+   (`DEC-21`).
 
 ## Fiche (`fixes.yaml`)
 
@@ -117,7 +131,7 @@ rediscute pas : elle s’applique.
   branch: null                  # fix/formal-<lot>, dès `corrige`
   commits: []                   # dès `corrige`
   tests: []                     # noms de tests (code) ou section modifiée (contrat), dès `corrige`
-  version: null                 # « aucune (DEC-21) » ; avant DEC-21 : « Helios x.y.z » ou « Orion x.y.z »
+  version: null                 # « Helios x.y.z » ou « Orion x.y.z » ; « aucune (DEC-21) » entre DEC-21 et DEC-22
   merged_in: null               # SHA de la fusion dans la branche dédiée, dès `fusionne`
   reexamen: null                # entrées réexaminées ou batch désigné, dès `fusionne`
 ```

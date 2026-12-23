@@ -1484,3 +1484,116 @@ fixes:
   - IFC-11.c6
   adr: []
   batch: null
+- id: D-61
+  source: checkpoints/B15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de B15 (`PROP-FRA`, vérifié sur le code). Le test de rejeu de
+    crates/aether-key-negotiation/src/tests/transport.rs:223-259 est refusé localement par
+    client.rs:258-262 : la requête rejouée n'atteint jamais la gateway. Le côté gateway est couvert
+    ailleurs (tests/connection_lifecycle.rs:348). Proposition : test seul, présenter la requête rejouée
+    à la gateway sur une autre connexion, ou renommer le test pour ce qu'il prouve.
+  clauses:
+  - §6.1
+  adr: []
+  batch: null
+- id: D-62
+  source: checkpoints/B15.md
+  nature: écart
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
+  rationale: >-
+    Un certificat client révoqué, retiré après renouvellement ou expiré dans le registre, mais encore épinglé dans
+    network.toml, était admis jusqu'au commit : le registre répondait None pour « inconnu » comme pour
+    « refusé », et la gateway se rabattait sur l'épingle d'admission. Contraire au §3.3 et à
+    ROTATION-CERTIFICATS §10.2. Dès que le registre a une fiche pour la clé WireGuard, lui seul décide.
+    Reproduit par la session hôte (2026-12-22), correctif confié à Codex par le responsable.
+  weakens_guarantee: false
+  classification_review: null
+  clauses:
+  - §3.3
+  - ROTATION-CERTIFICATS §10.2
+  adr: []
+  batch: null
+  branch: fix/revoked-client-pin-fallback
+  commits:
+  - 1814ac45
+  - ca553795
+  tests:
+  - revoked_first_generation_cannot_use_admission_pins
+  - retired_generation_cannot_use_admission_pins
+  - expired_generation_cannot_use_admission_pins
+  - revoked_peer_cannot_release_a_committed_slot
+  - readmission_requires_replacing_the_revoked_record
+  - revocation_during_the_proof_wait_stops_the_commit_despite_admission_pins
+  version: Helios 6.7.17
+  merged_in: ca553795
+  reexamen: >-
+    B15 : gaps d'IDE-02 et d'IDE-03 à recaler sur le code corrigé (PROP-IDE les décrit encore ouverts).
+    Le dernier test et la correction de client_trust_holds n'existent que sur la branche dédiée.
+- id: D-63
+  source: checkpoints/B15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de la session hôte en relisant D-62, par lecture, sans essai. crates/heliosd/src/daemon.rs, autour de
+    l'appel à certificates::open_registry : un registre qui existe mais ne se lit pas ouvre avec
+    registry = None ; l'erreur est journalisée et la négociation retombe sur les épingles de
+    network.toml, postes révoqués compris. Le contrat ne permet ce repli qu'en l'absence de registre
+    (ROTATION-CERTIFICATS §10.2). Option la plus sûre (DEC-22) : registre présent mais illisible =
+    toute négociation refusée, avec un message qui nomme le fichier ; registre absent = comportement
+    actuel. Test : fichier corrompu, poste révoqué puis poste valide, tous deux refusés. Effet à
+    accepter : aucun poste ne négocie tant que le fichier n'est pas réparé.
+  clauses:
+  - ROTATION-CERTIFICATS §10.2
+  adr: []
+  batch: null
+- id: D-64
+  source: checkpoints/B15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de B15 (`PROP-FRA`, vérifié sur le code). crates/aether-key-negotiation/src/server.rs:509-520
+    répond `protocol` à une requête mal formée après consommation du challenge, donc après
+    l'authentification mTLS. Le §13 étape 4 demande un unique `rejected` pour tout refus de cette étape ; le §5.3 réserve
+    `protocol` à ce qui précède l'authentification. Option la plus sûre : code, répondre `rejected`
+    (une seule réponse observable). Vérifier aussi l'ordre des contrôles du §13 étape 4 et l'effet sur
+    les messages d'Orion.
+  clauses:
+  - §5.3
+  - §13
+  adr: []
+  batch: null
+- id: D-65
+  source: checkpoints/B15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de B15 (`PROP-IDE`, confirmé par le relecteur). La durée maximale de 825 jours du §3.4 est
+    appliquée à l'émission, pas à la vérification (PqCertificate::verify dans
+    crates/aether/src/key_negotiation/messages.rs:70-88). Option la plus sûre : code, refuser à la
+    vérification une durée supérieure à 825 jours. Mesurer d'abord si un certificat déployé la dépasse.
+    Le code refuse aussi not_after = not_before, plus strict que le texte (`<=`).
+  clauses:
+  - §3.4
+  adr: []
+  batch: null
+- id: D-66
+  source: checkpoints/B15.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat de B15 (`PROP-IDE`, confirmé par le relecteur). À la vérification de la réponse, Orion prend
+    la branche auto-signée dès que issuer == subject, quelles que soient les ancres de la cible
+    (crates/aether/src/key_negotiation/messages.rs:354-360 ; même chose à l'épinglage,
+    crates/orion-core/src/config.rs:371-374). Seule l'égalité avec la feuille visée borne ce cas
+    (messages.rs:387-392). Contraire au §3.4. Option la plus sûre : code, refuser une feuille
+    auto-signée dès que le profil a une ancre CA-PQ. Dire ce que deviennent les profils sans bloc de
+    confiance (exception écrite de D-55-contrat).
+  clauses:
+  - §3.4
+  - §3.3
+  adr: []
+  batch: null
