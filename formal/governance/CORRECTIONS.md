@@ -78,6 +78,8 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-57 (cas 1), D-72 (3) | code + contrat | `8bd6eb5b`, `ed6dc345`, `d06e255c`, `d2581933`, `b5b6fdf0`, `86434363` (`main` `475c033c`) | Helios 6.8.2 / Orion 7.8.3 | B62, `DEC-22`. Une demande de pose de PSK porte l’époque d’admission du pair, lue à la réservation du slot ou à la vérification d’admission du provisionnement ; l’orchestrateur avance l’époque à chaque retrait publié et refuse une pose d’époque périmée (échec fermé). §11.1 dit la règle. **La fiche D-57 reste `classe`** : le cas 2 (adoption des secrets d’exécution) et la publication unique qui retire et réadmet sont chez le responsable. D-72 (3) : le test de réadmission vérifie le PSK précédent, `retire_removed` est couvert. |
 | D-57 (cas 2, identité) | code + contrat | `1c97a72b`, `a7a72924`, `e0eaacfc`, `63098536`, `ebdb295b`, `f9f075bb`, `e0424c91` (`main` `4d06395d`) | Helios 6.8.3 / Orion 7.8.4 | B62, `DEC-23` (2)(3). Chaque publication de configuration porte la copie des époques d’admission lue avec elle : les PSK qu’elle porte pour un pair retiré depuis sont écartés. Un changement d’épingle TLS ou PQ d’un pair vaut retrait puis réadmission (PSK, slot et génération remis à zéro). Une réservation dont l’identité a été résolue avant un retrait est refusée. §11.1 amendé. |
 | D-65 (émission) | code + contrat | `5d791f90`, `15f639d1`, `d1508390`, `4d868bd8`, `3926e51d`, `2ffe891a`, `e0123651` (`main` `70b815b1`) | Helios 6.8.4 / Orion 7.8.5 | B62, `DEC-23` (4). Aucune feuille PQ n’est plus émise pour plus de 825 jours, antidatage de 300 s compris (moteur, `helios key-negotiation issue-client`, interface). Un renouvellement de gateway dont préparation et recouvrement atteignent la validité est refusé avant toute clé. La vérification reste sans borne : fiche ouverte, §3.4 le dit. |
+| D-74 | code + documentation | `0ce905b2`, `e49ff2e7`, `c4a03909`, `9f6c66ef`, `b53f0c00`, `b78bef8f`, `d7e97c6f`, `8fa384bb`, `3df8175f`, `33d20f2d` (`main` `aedf2671`) | Helios 6.8.5 / Orion 7.8.6 | B62, `DEC-23` (1). Le kill-switch est posé avant toute étape de démarrage qui peut échouer ; un démarrage en échec laisse l’hôte fermé, interface WireGuard retirée. Le repli sur un `network.toml` refusé n’ouvre que ce que la validation normale accepte. Un verrou d’instance refuse un second `heliosd run` sans toucher au plan de données. |
+| D-63 | code + contrat | `ee381c59`, `7af94dfb`, `af6f5fa2`, `259bcb2e`, `437d43ad`, `cd71bc11`, `e1cbbffc`, `de4b58f8`, `d0aa2af8` (`main` `aedf2671`) | Helios 6.8.6 | B62, `DEC-22`, après D-74. Un registre de certificats présent mais illisible arrête le démarrage au lieu de retomber sur les épingles de `network.toml` ; seul un chemin absent vaut registre absent. ROTATION-CERTIFICATS amendé. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -284,6 +286,14 @@ registre de certificats ne passe pas par les épingles et ne coupe pas. À l’e
 l’amorçage, toute feuille est plus courte de 300 s que la durée saisie. Une durée saisie au-delà
 de 825 jours est refusée. Aucune feuille déjà émise n’est refusée. À recaler : `EXP-05` (D-57
 n’est plus ouverte), ancres Rust des lots EXP, propriétés d’identité de B15 qui citent le §3.4.
+
+### D-74, D-63 (B62 sur `main`, `DEC-23`)
+
+Effets pour un déploiement : `sudo heliosd run` à côté du service est refusé ; un démarrage en
+échec laisse la table `inet helios` en place et l’accès d’administration réduit à ce qu’un
+fichier valide aurait ouvert ; un registre de certificats corrompu empêche le démarrage (le
+restaurer ou le retirer explicitement). À recaler : ancres Rust des lots EXP (`daemon.rs`,
+orchestrateur), hypothèses et événements de démarrage du référentiel.
 
 ### Textes de gouvernance
 

@@ -1641,7 +1641,7 @@ fixes:
 - id: D-63
   source: checkpoints/B15.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -1661,6 +1661,28 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-63
+  commits:
+  - ee381c59
+  - 7af94dfb
+  - af6f5fa2
+  - 259bcb2e
+  - 437d43ad
+  - cd71bc11
+  - e1cbbffc
+  - de4b58f8
+  - d0aa2af8
+  tests:
+  - 'heliosd : daemon::tests::an_unusable_certificate_registry_stops_the_start, commands::trust'
+  - 'helios-provisioning : certificates::tests::persistence'
+  - 'régression complète : main aedf2671'
+  version: Helios 6.8.6
+  merged_in: aedf2671
+  reexamen: >-
+    Un registre de certificats présent mais illisible arrête le démarrage, kill-switch posé (D-74, fusionné avant,
+    DEC-23 (1)) ; seul un chemin absent vaut registre absent, un lien pendant non. Relu par un agent distinct
+    (approuvé avec réserves). Le conflit de fusion avec D-74 dans le module de tests de `daemon.rs` a été résolu par
+    Fable en gardant les deux tests, vérifié par la seule régression. Non essayé sur cible réelle.
 - id: D-64
   source: checkpoints/B15.md
   nature: écart
@@ -1914,7 +1936,7 @@ fixes:
 - id: D-74
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: responsable
   rationale: >-
@@ -1943,6 +1965,31 @@ fixes:
   - §10.2
   adr: []
   batch: B62
+  branch: fix/formal-D-74
+  commits:
+  - 0ce905b2
+  - e49ff2e7
+  - c4a03909
+  - 9f6c66ef
+  - b53f0c00
+  - b78bef8f
+  - d7e97c6f
+  - 8fa384bb
+  - 3df8175f
+  - 33d20f2d
+  tests:
+  - 'heliosd : orchestrator::startup::tests, lifecycle, verrou d’instance, tests/daemon.rs'
+  - 'aether : config::tests (repli sur un network.toml refusé)'
+  - 'régression complète : main aedf2671'
+  version: Helios 6.8.5 / Orion 7.8.6
+  merged_in: aedf2671
+  reexamen: >-
+    Le kill-switch est posé avant toute étape de démarrage qui peut échouer ; sur échec, l’interface WireGuard est
+    retirée et la table reste. Le repli sur un `network.toml` refusé n’ouvre que ce que la validation normale accepte
+    (fonctions partagées avec `validate()`). Verrou d’instance `/run/helios/heliosd.<inode netns>.lock` : une seconde
+    instance refuse sans toucher au plan de données. Trois rondes de relecture par un agent distinct (refusé, approuvé
+    avec réserves, approuvé). Non essayé sur cible réelle (nftables, WireGuard, TPM, systemd) ni sous root. Limites
+    dites dans la documentation : panic avant la pose, nettoyage DNS de defguard. Restes : D-79, D-82.
 - id: D-75
   source: gov-review/HEBDO-2026-12-23/PASSE.md
   nature: écart
@@ -2120,3 +2167,4 @@ fixes:
   clauses: []
   adr: []
   batch: null
+

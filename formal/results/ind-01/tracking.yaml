@@ -1375,6 +1375,7 @@ results:
   - 'entrée modifiée : formal/governance/CORRECTIONS.md'
   - 'entrée modifiée : formal/governance/checkpoints/ETAT.md'
   - 'entrée modifiée : formal/properties/prop-schema/PROP-SCHEMA.md'
+  - 'entrée modifiée : scripts/target_campaign.py'
   - 'version d''outil python3 + PyYAML : 3.14.4 au lieu de 3.12.3 (TOOLS-PIN)'
   stale:
     inputs:
@@ -1389,6 +1390,7 @@ results:
     - formal/governance/CORRECTIONS.md
     - formal/governance/checkpoints/ETAT.md
     - formal/properties/prop-schema/PROP-SCHEMA.md
+    - scripts/target_campaign.py
     tools:
     - name: python3 + PyYAML
       recorded: 3.14.4
