@@ -127,7 +127,9 @@ l’environnement `orion-signing` avec des références éligibles explicites, u
 approbation indépendante et l’interdiction d’auto-approbation. Ne pas rattacher la
 station au dépôt public. Utiliser un groupe réservé au miroir et à ce workflow
 si l’offre GitHub le permet. Sans protections équivalentes, jouer le build
-depuis une console sur une station privée, sur la révision vérifiée.
+depuis une console sur une station privée, sur la révision vérifiée :
+`scripts/release.py build orion` depuis WSL, puis `publish orion` pour déposer
+le MSI signé sur GitHub ([procédure](../development/git-workflow.md)).
 
 La station Windows utilise un compte dédié et la clé Authenticode non exportable.
 Ne pas charger de contributions externes ou de caches partagés dans cet

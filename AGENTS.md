@@ -174,7 +174,7 @@ Every update reaching `main` changes the version of each product and crate it to
 
 * Merge with `python3 scripts/version.py merge <branch>` from `main`. For commits already on `main`, run `python3 scripts/version.py bump --base <previous main>` before pushing.
 * Never edit a version by hand, except a major the script refuses to infer. Mark a breaking change with `!`.
-* Do not create a `v*` tag per merge: it starts the release build and Orion's signing.
+* Do not create a `v*` tag per merge: it starts the release build and Orion's signing. GitHub releases use `helios-v*` / `orion-v*`, created by `scripts/release.py publish` (see `docs/development/git-workflow.md`).
 
 CI (`version` job) fails on a push to `main` when code changed without a new number or when the files disagree.
 
