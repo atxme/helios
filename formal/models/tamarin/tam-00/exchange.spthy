@@ -1,0 +1,40 @@
+theory HeliosExchange
+begin
+#include "primitives.inc"
+#include "channel.inc"
+
+// Component wiring test only. No application admission or signed v5 frames.
+rule Fixture:
+  [] --> [ AcceptedTls('client','server','server') ]
+
+rule Offer:
+  [ !Endpoint(c,'orion',f), Idle(c,'orion','gateway'), Fr(~k) ]
+  --[ Offered(c,kem_pk(~k)) ]->
+  [ Frame(c,'orion','gateway',kem_pk(~k)), Waiting(c,~k) ]
+
+rule Reply:
+  let ct = kem_ct(p,~s,~r)
+      key = negotiated(~s,'challenge',c,'o','g','time','name','a','b')
+  in
+  [ !Endpoint(c,'gateway',g), Frame(c,'orion','gateway',p),
+    Idle(c,'gateway','orion'), Fr(~s), Fr(~r) ]
+  --[ Replied(c,p,ct,key) ]->
+  [ Frame(c,'gateway','orion',ct) ]
+
+rule Recover:
+  [ Waiting(c,k), Frame(c,'gateway','orion',ct) ]
+  --[ UsedKey(c,kem_pk(k)) ]->
+  [ Shared(c,decap(ct,k)) ]
+
+rule Derive:
+  let key = negotiated(s,'challenge',c,'o','g','time','name','a','b')
+  in
+  [ Shared(c,s) ] --[ Derived(c,key) ]-> []
+
+lemma matching_derivations: exists-trace
+  "Ex c p ct k #i #j #l #m. Offered(c,p)@i & Replied(c,p,ct,k)@j &
+    UsedKey(c,p)@l & Derived(c,k)@m & i < j & j < l & l < m"
+
+lemma fixture_agreement:
+  "All c k #i. Derived(c,k)@i ==> (Ex p ct #j. Replied(c,p,ct,k)@j & j < i)"
+end

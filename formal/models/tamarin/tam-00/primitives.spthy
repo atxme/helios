@@ -1,0 +1,79 @@
+theory HeliosPrimitives
+begin
+#include "primitives.inc"
+
+// Public transcript. Each ephemeral key is used for one decapsulation.
+rule Ephemeral:
+  [ Fr(~k) ] --[ HonestKey(kem_pk(~k)) ]-> [ Waiting(~k), Out(kem_pk(~k)) ]
+
+rule Encapsulate:
+  let s = ~s
+      ct = kem_ct(p,s,~r)
+  in
+  [ In(p), Fr(~s), Fr(~r) ]
+  --[ Encapsulated(p,ct,s) ]->
+  [ Out(ct), SessionSecret(s), DerivedInput(s) ]
+
+#ifdef DISCLOSE
+rule Disclosure:
+  [ SessionSecret(s) ] --> [ Out(s) ]
+#endif
+
+lemma honest_secret_private:
+  "All p ct s #i #j. HonestKey(p)@i & Encapsulated(p,ct,s)@j ==> not (Ex #l. K(s)@l)"
+
+// An arbitrary input can leave an irreducible term. Only the round-trip
+// witness below requires equality with the original encapsulated secret.
+rule Decapsulate:
+  [ Waiting(k), In(ct) ]
+  --[ DecapTerm(kem_pk(k),ct,decap(ct,k)) ]->
+  []
+
+lemma kem_round_trip: exists-trace
+  "Ex p ct s #i #j. Encapsulated(p,ct,s)@i & DecapTerm(p,ct,s)@j & i < j"
+
+rule Static:
+  [ Fr(~k), In(t) ]
+  --[ StaticTag(~k,t) ]->
+  [ Out(commitment(~k,t,'o','c','a','b')) ]
+
+lemma static_reachable: exists-trace
+  "Ex k t #i. StaticTag(k,t)@i"
+
+lemma static_key_private:
+  "All k t #i. StaticTag(k,t)@i ==> not (Ex #j. K(k)@j)"
+
+rule Sign:
+  [ Fr(~sk), In(m) ]
+  --[ Signed(pk(~sk),m) ]->
+  [ Out(<pk(~sk),sign(m,~sk)>) ]
+
+restriction Equality:
+  "All x y #i. Eq(x,y)@i ==> x = y"
+
+rule Verify:
+  [ In(<p,m,s>) ]
+  --[ Eq(verify(s,m,p),true), Checked(p,m) ]->
+  []
+
+lemma signature_round_trip: exists-trace
+  "Ex p m #i #j. Signed(p,m)@i & Checked(p,m)@j & i < j"
+
+lemma signed_message_bound:
+  "All p m n #i #j. Signed(p,m)@i & Checked(p,n)@j ==> m = n"
+
+// Compare two derivations with the same input secret and arbitrary targets.
+rule Compare:
+  let x = negotiated(s,'c','t','o','g','time','name','a',b)
+      y = negotiated(s,'c','t','o','g','time','name','a',d)
+  in
+  [ DerivedInput(s), In(<b,d>) ]
+  --[ Compared(b,d,x,y) ]->
+  []
+
+lemma different_targets_reachable: exists-trace
+  "Ex b d x y #i. Compared(b,d,x,y)@i & not (b = d)"
+
+lemma target_bound:
+  "All b d x #i. Compared(b,d,x,x)@i ==> b = d"
+end

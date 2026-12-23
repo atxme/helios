@@ -1,0 +1,34 @@
+theory HeliosPossession
+begin
+#include "primitives.inc"
+#include "possession.inc"
+
+// Compare independent computations on one honest pair of public inputs.
+rule HonestInputs:
+  [ Fr(~w), Fr(~x), In(<i,t,csr,pq,n>) ]
+  -->
+  [ Client(~w,'g'^~x,i,t,csr,pq,n), Operator(~x,'g'^~w,i,t,csr,pq,n),
+    Out(<'g'^~w,'g'^~x>) ]
+
+rule ClientTag:
+  let tag = possession(p^w,i,t,'g'^w,csr,pq,n)
+  in
+  [ Client(w,p,i,t,csr,pq,n) ]
+  --[ Computed('client','g'^w,p,tag) ]->
+  [ Out(tag) ]
+
+rule OperatorTag:
+  let tag = possession(q^x,i,t,q,csr,pq,n)
+  in
+  [ Operator(x,q,i,t,csr,pq,n) ]
+  --[ Computed('operator',q,'g'^x,tag) ]->
+  []
+
+lemma matching_tags: exists-trace
+  "Ex w p tag #i #j. Computed('client',w,p,tag)@i &
+    Computed('operator',w,p,tag)@j & i < j"
+
+lemma honest_tags_agree:
+  "All w p a b #i #j. Computed('client',w,p,a)@i &
+    Computed('operator',w,p,b)@j ==> a = b"
+end

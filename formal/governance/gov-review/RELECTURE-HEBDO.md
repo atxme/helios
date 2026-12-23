@@ -78,7 +78,6 @@ le SHA effectivement atteint.
 | Entrée | Commits | À regarder | Consommé par | État |
 | --- | --- | --- | --- | --- |
 | Fusion de `main` `59179d43` (correctif `vite` 8.3.8, GHSA-p4f5-76q4-ffq7) dans la branche dédiée | `main` : `f848379b`, `59179d43` (Helios 6.7.16 / Orion 7.7.12, non poussé) ; branche dédiée : `3be02901` ; reportée dans `fix/formal-lot5` en `26ed00d1` | Correctif posé sur `main` par la session hôte sur décision du responsable (2026-12-19), puis fusion dans la branche dédiée et jamais l’inverse ; seul changement de `main` repris ; régression complète verte sur `26ed00d1` (journal hors Git, SHA-256 dans B61.md §7) | B61, B47, B48 | en attente |
-| Sondes Tamarin de Codex avant B19 | branche dédiée : `f3d99c3a`, `4fa21a9d`, `1c416385` | Exploratoires, commitées sans relecture consignée ; reprises et relues par B19 sur `formal-v5/B19` | B19 | en attente |
 | B15, `partial` ([B15.md](../checkpoints/B15.md)) | `formal-v5/B15` : `f9555c87..482fdda0` ; brouillon `formal-v5/B15-ronde4-wip` : `85e7c7bd` | `PROP-IDE` refusée à la ronde 3 ; deux consignes fausses de la session hôte, retirées ; définitions et traces écrites par le même producteur ; ronde 4 non relue | B17, B20, B21 | en attente, batch non clos |
 | Portage de B60a, B60b, B61 sur `main` (Helios 6.8.0 / Orion 7.8.0) | `main` : `71548d0d..d3afc814` ; branche dédiée : `4fd50da1` | Relecteur Sonnet distinct : approuvé avec réserves, 0 critique ; `client_trust_holds` relu ; **régression complète non terminée** ; réserves dans [REPRISE-FABLE.md](../checkpoints/REPRISE-FABLE.md), §6 | tous les lots `PROP`, `EXP` | en attente |
 
@@ -90,7 +89,8 @@ Tamarin et B19, B15, portage sur `main`) ne sont pas relues ou pas closes.
 
 | Date | Plage relue | Entrées | Verdicts | Corrections |
 | --- | --- | --- | --- | --- |
-| 2026-12-23 | `4e3ccae4..09297a10` | Reprise sur l’hôte ; B60a ; B60b ; B14 ; B46 ; B61 ; B47 ; D-62 et fusion de `main` 6.7.17 ; `DEC-22` et fiches D-61 à D-67 ; D-60 | Aucun constat critique. **B14 : à corriger** avant le premier résultat « établie ». Les neuf autres : **validé avec réserves**. Détail, preuves et réserves : [PASSE.md](HEBDO-2026-12-23/PASSE.md) et les quatre rapports du même dossier | Fiches D-68 à D-72 ouvertes ; fiche D-59 rectifiée ; D-57 classée ; escalades inscrites dans `ETAT.md` |
+| 2026-12-23 | `4e3ccae4..09297a10` | Reprise sur l’hôte ; B60a ; B60b ; B14 ; B46 ; B61 ; B47 ; D-62 et fusion de `main` 6.7.17 ; `DEC-22` et fiches D-61 à D-67 ; D-60 | Aucun constat critique. **B14 : à corriger** avant le premier résultat « établie ». Les neuf autres : **validé avec réserves**. Détail, preuves et réserves : [PASSE.md](HEBDO-2026-12-23/PASSE.md) et les quatre rapports du même dossier | Fiches D-68 à D-72 ouvertes ; fiche D-59 rectifiée ; classement de D-57 proposé ; escalades inscrites dans `ETAT.md` |
+| 2026-12-23 | `formal-v5/B19` : `0c5d6c77..dae41472` ; sondes `f3d99c3a`, `4fa21a9d`, `1c416385` | B19 (`TAM-00`) et sondes Tamarin de Codex | **validé avec réserves** : résultats reproduits dans le conteneur de référence, modèle sain, aucune obligation revendiquée ; [R5-B19.md](HEBDO-2026-12-23/R5-B19.md) | B19 intégré ; réserves I1 et I2 inscrites dans [B19.md](../checkpoints/B19.md) pour `TAM-01` et B20 |
 
 ## 6. Arbitrages réservés à Fable
 

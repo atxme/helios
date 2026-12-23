@@ -340,7 +340,7 @@ batches:
   reads: Référentiel commun, profils adverses.
   runs: Traces de base Tamarin.
   note: Désigner l’intégrateur du noyau Tamarin.
-  status: planned
+  status: done
 - id: B20
   title: Admission et négociation nominale
   tasks:

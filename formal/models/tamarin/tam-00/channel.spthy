@@ -1,0 +1,61 @@
+theory HeliosChannel
+begin
+#include "channel.inc"
+
+// One trusted pair of leaves, arbitrarily many connections.
+rule TrustFixture:
+  [] --> [ AcceptedTls('client','server','server') ]
+
+#ifdef CLIENT
+rule ClientFixture:
+  [] --> [ ClientAccess('client','server') ]
+#endif
+#ifdef SERVER
+rule ServerFixture:
+  [] --> [ ServerAccess('client','server','server') ]
+#endif
+
+rule SendProbe:
+  [ !Endpoint(c,u,f), Idle(c,u,v), Fr(~m) ]
+  --[ Sent(c,u,v,~m) ]->
+  [ Frame(c,u,v,~m) ]
+
+rule ReceiveProbe:
+  [ !Endpoint(c,v,f), Frame(c,u,v,m) ]
+  --[ Received(c,u,v,m) ]->
+  [ Idle(c,u,v) ]
+
+#ifdef INJECT
+rule Inject:
+  [ Idle(c,u,v), In(m) ] --> [ Frame(c,u,v,m) ]
+#endif
+
+lemma reachable_both_directions: exists-trace
+  "Ex c m n #i #j. Received(c,'orion','gateway',m)@i &
+    Received(c,'gateway','orion',n)@j & i < j"
+
+lemma reachable_loss: exists-trace
+  "Ex c u v m #i #j. Sent(c,u,v,m)@i & Lost(c,u,v,m)@j & i < j"
+
+lemma origin:
+  "All c u v m #i. Received(c,u,v,m)@i ==>
+    (Ex #j. Sent(c,u,v,m)@j & j < i) |
+    (Ex f #k. Controlled(c,u,f)@k & k < i)"
+
+lemma confidential_probe:
+  "All c u v m #i #j. Sent(c,u,v,m)@i & K(m)@j ==>
+    (Ex f #k. Controlled(c,v,f)@k & k < i)"
+
+#ifdef CLIENT
+lemma client_access: exists-trace
+  "Ex c m #i #j #k. Controlled(c,'orion','client')@i &
+   Received(c,'orion','gateway','input')@j & Sent(c,'gateway','orion',m)@k &
+   i < j & j < k & (Ex #l. K(m)@l & k < l)"
+#endif
+#ifdef SERVER
+lemma server_access: exists-trace
+  "Ex c m #i #j #k. Controlled(c,'gateway','server')@i &
+   Received(c,'gateway','orion','input')@j & Sent(c,'orion','gateway',m)@k &
+   i < j & j < k & (Ex #l. K(m)@l & k < l)"
+#endif
+end
