@@ -118,6 +118,20 @@ impl StaticPskMap {
         self.0.remove(public_key).is_some()
     }
 
+    /// Drops every entry whose public key `keep` rejects, and names them.
+    fn retain(&mut self, keep: impl Fn(&str) -> bool) -> Vec<String> {
+        let dropped: Vec<String> = self
+            .0
+            .keys()
+            .filter(|public_key| !keep(public_key))
+            .cloned()
+            .collect();
+        for public_key in &dropped {
+            self.0.remove(public_key);
+        }
+        dropped
+    }
+
     pub fn peers(&self) -> impl Iterator<Item = &str> {
         self.0.keys().map(String::as_str)
     }
@@ -381,6 +395,23 @@ pub fn rotate(
         }
     }
     Ok(map.len())
+}
+
+/// Drops from the sealed table the peers whose admission ended (spec §11.1).
+///
+/// `keep` answers for one public key. The table is resealed only when an entry
+/// went, and the public keys dropped are returned.
+pub fn purge(
+    path: &std::path::Path,
+    gateway_private_key: &str,
+    keep: impl Fn(&str) -> bool,
+) -> Result<Vec<String>, StaticPskError> {
+    let mut map = load(path, gateway_private_key)?;
+    let dropped = map.retain(keep);
+    if !dropped.is_empty() {
+        store(path, gateway_private_key, &map)?;
+    }
+    Ok(dropped)
 }
 
 /// Moves any plaintext static PSK out of `network.toml` and into the table,

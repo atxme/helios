@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicUsize;
 
 mod lifecycle;
 mod publication;
+mod sealed_psk;
 
 struct ObservedPeersBackend {
     peers: Option<Vec<PeerStatus>>,
@@ -1458,6 +1459,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .unwrap();
@@ -1503,6 +1505,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
 
@@ -1558,6 +1561,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .expect_err("a failed interface teardown must be reported");
@@ -1600,6 +1604,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .expect_err("both cleanup failures must be reported");
@@ -1643,6 +1648,7 @@ async fn reload(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .unwrap();
@@ -1693,6 +1699,7 @@ async fn reload_on_live_tunnel(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -2138,6 +2145,7 @@ async fn run_command_with_mode(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -2181,6 +2189,7 @@ async fn run_observed_command(
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await;
     let mut emitted = Vec::new();
@@ -3251,6 +3260,7 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         &ConsoleFeeds::default(),
         &AdmissionEpochs::default(),
         None,
+        &mut Default::default(),
     )
     .await
     .expect("an untrusted internal command is ignored");
@@ -3437,6 +3447,7 @@ async fn publish_over(
         &ConsoleFeeds::default(),
         admission_epochs,
         negotiation,
+        &mut Default::default(),
     )
     .await
 }

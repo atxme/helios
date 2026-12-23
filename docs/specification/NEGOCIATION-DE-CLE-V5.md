@@ -1707,6 +1707,21 @@ Les priorités sont normatives :
    le pair sans les remplacer.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
+   La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
+   que le démon applique à chaud. À la publication, après le plan de données,
+   l'entrée d'un pair retiré, ou dont une épingle existante est modifiée, est
+   purgée ; aucune autre ne l'est, et le démarrage ne purge rien. Une écriture
+   refusée maintient le retrait, est journalisée en erreur et retentée à
+   chaque publication suivante, même après réadmission du pair, jusqu'à un
+   succès. Ce nouvel essai est tenu en mémoire et ne survit pas à un
+   redémarrage.
+   L'ajout d'une épingle à un pair ne purge pas son entrée, qui est reprise au
+   redémarrage : ce point reste ouvert.
+   Limites connues : la table ne porte ni admission ni épingle. Un retrait ou
+   un changement d'épingle fait démon arrêté n'est pas purgé, et un pair
+   réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
+   réadmission tombent dans un même cycle de relecture du fichier, ou si le
+   démon redémarre avant qu'un nouvel essai ait réussi.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
