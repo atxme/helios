@@ -697,7 +697,7 @@ properties:
     quantifiers: existentiel
     statement: ∃ g,p,s,c,b,code,why,a,i,a2,j,k. AdversaryMessageInjected(quic,challenge_request,s)@a ∧ ChallengeIssued(g,s,c,b,p)@i ∧ AdversaryMessageInjected(quic,challenge_request,s)@a2 ∧ RequestRejected(s,protocol,code,why)@j ∧ AdversaryMessageInjected(quic,request,s)@k ∧ a < i ∧ i < a2 ∧ a2 < j ∧ j < k
     nominal_trace: 1. AdversaryMessageInjected(quic,challenge_request,s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. AdversaryMessageInjected(quic,challenge_request,s1) ; 4. RequestRejected(s1,protocol,none,second_challenge_request) ; 5. QuicConnectionClosed(s1,gateway,rejected) ; 6. AdversaryMessageInjected(quic,request,s1)
-    trace: &id011
+    trace:
     - AdversaryMessageInjected(quic,challenge_request,s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - AdversaryMessageInjected(quic,challenge_request,s1)
@@ -820,7 +820,7 @@ properties:
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,c,t,i,j,k. NegotiationPermitAcquired(s)@i ∧ RequestAccepted(g,p,s,c,t,m;_,_,_)@j ∧ ConfirmationReceived(s,t)@k ∧ i < j ∧ j < k ∧ τ(k) - τ(i) ≤ 90 s
     nominal_trace: 1. NegotiationPermitAcquired(s1) ; 2. ChallengeIssued(g1,s1,c1,b1,p1) ; 3. RequestReceived(s1,t1;r1) ; 4. ChallengeConsumed(s1,c1,t1) ; 5. ClockRead(gateway,wall,1002,freshness(s1)) ; 6. RequestChecksPassed(s1,t1,ranks_1_11) ; 7. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 8. SlotReserved(p1,t1,0,1,idle,ml_kem) ; 9. ResponseSigned(t1,ml_kem,30,86400;g1,c1) ; 10. ConfirmationReceived(s1,t1) ; 11. ConfirmationAccepted(p1,t1,c1,1) ; 12. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 13. QuicConnectionClosed(s1,gateway,clean)
-    trace: &id012
+    trace:
     - NegotiationPermitAcquired(s1)
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestReceived(s1,t1;r1)
@@ -2149,15 +2149,15 @@ properties:
     events:
     - RequestAccepted
     - ClockRead
-    scope: horloge murale de la gateway lue au contrôle de fraîcheur de la connexion s (point freshness(s)) ; sauts d'horloge admis entre les lectures ; toute acceptation lit l'horloge avant d'être acceptée
+    scope: horloge murale de la gateway lue au contrôle de fraîcheur de la connexion s (point freshness(s)) ; sauts d'horloge admis entre les lectures ; toute acceptation lit l'horloge avant d'être acceptée ; l'horodatage ts de l'acceptation est celui de la requête signée, ts_of(req)
     quantifiers: universel sur acceptations, existentiel sur la lecture de fraîcheur
-    statement: ∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ∃ now,k. ClockRead(gateway,wall,now,freshness(s))@k ∧ k < i ∧ |now - ts| ≤ 30
+    statement: ∀ g,p,s,c,t,m,tgt,ts,req,i. RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ⇒ ts = ts_of(req) ∧ ∃ now,k. ClockRead(gateway,wall,now,freshness(s))@k ∧ k < i ∧ |now - ts| ≤ 30
     nominal_trace: ClockRead au contrôle, écart ≤ 30, RequestAccepted.
   antecedent:
   - RequestAccepted
   reachability:
   - FRA-04-E01
-  refutation: Une requête dont l'horodatage s'écarte de plus de 30 s (passé ou futur) est acceptée.
+  refutation: Une requête dont l'horodatage s'écarte de plus de 30 s (passé ou futur) est acceptée, ou une acceptation dont l'horodatage contrôlé n'est pas celui de la requête signée.
   mutation:
     custom: Contrôle unilatéral (now - ts ≤ 30) qui admet un horodatage futur.
     expected: FRA-04-P01 contredite.
@@ -2485,7 +2485,7 @@ properties:
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g,p,s,s',s'',s0,s0'',c,c',c'',b,t,t'',tgt,ts,ts'',req,req'',code,why,a,d,e,f,r,l,x,h,o. honnete(p) ∧ ChallengeIssued(g,s,c,b,p)@a ∧ RequestSent(s0,t;c,tgt,ts,m,req)@d ∧ ChallengeIssued(g,s',c',b,p)@e ∧ AdversaryMessageInjected(quic,request,s0)@f ∧ RequestReceived(s',t;req)@r ∧ RequestRejected(s',challenge,code,why)@l ∧ ChallengeIssued(g,s'',c'',b,p)@x ∧ RequestSent(s0'',t'';c'',tgt,ts'',m,req'')@h ∧ RequestAccepted(g,p,s'',c'',t'',m;tgt,ts'',req'')@o ∧ |ts'' - ts| ≤ 30 ∧ s ≠ s' ∧ s' ≠ s'' ∧ a < d ∧ d < e ∧ e < f ∧ f < r ∧ r < l ∧ l < x ∧ x < h ∧ h < o
     nominal_trace: 1. ChallengeIssued(g1,s1,c1,b1,p1) ; 2. RequestSent(o1,t1;c1,G1,1000,ml_kem,r1) ; 3. ChallengeIssued(g1,s2,c2,b1,p1) ; 4. AdversaryMessageInjected(quic,request,o1) ; 5. RequestReceived(s2,t1;r1) ; 6. RequestRejected(s2,challenge,none,other_challenge) ; 7. QuicConnectionClosed(s2,gateway,rejected) ; 8. ChallengeIssued(g1,s3,c3,b1,p1) ; 9. RequestSent(o3,t3;c3,G1,1010,ml_kem,r3) ; 10. RequestReceived(s3,t3;r3) ; 11. ChallengeConsumed(s3,c3,t3) ; 12. ClockRead(gateway,wall,1012,freshness(s3)) ; 13. RequestChecksPassed(s3,t3,ranks_1_11) ; 14. RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3) ; 15. QuicConnectionClosed(s3,orion,clean) ; 16. QuicConnectionClosed(s1,network,idle)
-    trace: &id013
+    trace:
     - ChallengeIssued(g1,s1,c1,b1,p1)
     - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
     - ChallengeIssued(g1,s2,c2,b1,p1)
@@ -2793,7 +2793,7 @@ properties:
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
     statement: ∃ g1,g2,p,s0,s2,c2,b,t,tgt,ts,req,code,why,a,i,j,r,k,l. honnete(p) ∧ ChallengeIssued(g2,s2,c2,b,p)@a ∧ RequestSent(s0,t;c2,tgt,ts,m,req)@i ∧ tgt = ident(g1) ∧ g1 ≠ g2 ∧ s0 ≠ s2 ∧ AdversaryMessageInjected(quic,request,s0)@j ∧ RequestReceived(s2,t;req)@r ∧ ChallengeConsumed(s2,c2,t)@k ∧ RequestRejected(s2,target,code,why)@l ∧ a < i ∧ i < j ∧ j < r ∧ r ≤ k ∧ k < l
     nominal_trace: 1. ChallengeIssued(g2,s2,c2,b1,p1) ; 2. RequestSent(o1,t1;c2,G1,1000,ml_kem,r1) ; 3. AdversaryMessageInjected(quic,request,o1) ; 4. RequestReceived(s2,t1;r1) ; 5. ChallengeConsumed(s2,c2,t1) ; 6. ClockRead(gateway,wall,1002,freshness(s2)) ; 7. RequestRejected(s2,target,none,wrong_gateway) ; 8. QuicConnectionClosed(s2,gateway,rejected)
-    trace: &id014
+    trace:
     - ChallengeIssued(g2,s2,c2,b1,p1)
     - RequestSent(o1,t1;c2,G1,1000,ml_kem,r1)
     - AdversaryMessageInjected(quic,request,o1)
@@ -2926,8 +2926,8 @@ properties:
   summary: Une requête acceptée, puis une seconde requête sur la même connexion, refusée.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §6.1 règles 3 et 7
-    clause: 'paraphrase : second challenge_request, refus'
+    section: §11.3 ; §6.1 règle 7 ; §20.1
+    clause: 'paraphrase : une seconde requête de négociation reçue pendant l''attente de la confirmation est une lecture de confirmation qui échoue : rollback, refus, fermeture sans renouveler le challenge'
   threats:
   - MEN-23
   - MEN-09
@@ -3571,6 +3571,9 @@ revisions:
 - id: R-08
   change: 'Ronde 2 : événements d''Orion émis seulement pour un pair honnête (honnete(p)) ; FRA-02-P07 et FRA-02-E02 sans RequestSent ; FRA-04-P04 et FRA-03-P02 restreintes à honnete(p) ; FRA-02-P09 porte sur la première requête reçue ; FRA-01-E06 ajoutée ; chaque -Enn porte une trace ordonnée (formal.trace), évaluée contre toutes les propriétés ; chaque couple (propriété, profil) a une trace de profil (profile_traces).'
   reason: 'Contradictions entre énoncés relevées par la re-relecture (C-1, N-1, N-2, N-3) : un modèle fidèle à events.yaml doit satisfaire toutes les propriétés sur toute trace atteignable.'
+- id: R-09
+  change: 'Vague finale de B15 (mineurs M-1 à M-5 de la re-relecture 2) : FRA-04-P01 lie l''horodatage de l''acceptation à ts_of(req) ; la citation de l''étage confirmation devient « la lecture de la confirmation échoue ou la connexion se ferme » et FRA-01-E06 cite le §11.3 ; les traces PT-NET-01, PT-GWALT-01, PT-PEER-06, PT-RELAY-02 et PT-FAULT-01 sont prolongées pour atteindre l''antécédent de leur cible ; quatre limites ajoutées et la limite de l''évaluateur complétée (conjoint arithmétique de FRA-04-P02).'
+  reason: 'M-5 : l''ancien énoncé restait vrai pour une gateway qui contrôlerait un autre horodatage que celui de la requête signée. M-3 : l''ancienne citation décrivait un autre refus. M-4 : sept couples (propriété, profil) n''avaient qu''une trace où l''antécédent n''était pas atteint. M-1, M-2 : limites dites dans le rapport seulement.'
 ambiguities:
 - id: AMB-36
   reading: 'Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle.'
@@ -3603,9 +3606,13 @@ limits:
 - 'Les trames partielles et les demandes répétées n''ont pas d''événement dans events.yaml : FRA-01-E05 ne les énonce pas.'
 - 'events.yaml (définition de RequestChecksPassed, LIN-01, state.yaml) porte encore l''ancien ordre (consommation au rang 12), périmé depuis B61 : à signaler à l''hôte.'
 - 'RPL-09 (relais en temps réel vers la gateway désignée) n''est exclu par aucune propriété de FRA : limite déclarée de FRA-02, transmise à PROP-IDE (AUT-01, AUT-02) comme énoncé à porter ou limite à son tour.'
-- 'Les énoncés sont analysés et évalués par un évaluateur fini intégré à check_props.py (X-23 à X-25) sur des traces ordonnées de quelques dizaines d''événements : il détecte une contradiction entre un énoncé et une trace, il ne prouve rien sur l''ensemble des traces du modèle.'
+- 'Les énoncés sont analysés et évalués par un évaluateur fini intégré à check_props.py (X-23 à X-25) sur des traces ordonnées de quelques dizaines d''événements : il détecte une contradiction entre un énoncé et une trace, il ne prouve rien sur l''ensemble des traces du modèle. Le premier conjoint de FRA-04-P02 (∀ ts,now ∈ u64 : fresh se calcule sans débordement et vaut ts ≠ 0 ∧ écart ≤ 30) est hors de l''évaluateur : check_props.py le retire avant l''analyse (eval_text) et n''évalue que le second conjoint ; la matrice « aucune case fausse » ne couvre donc pas la partie arithmétique, qui relève de RUST-02.'
 - 'Le code répond protocol à une requête mal formée (rang 2 du contrat : étage forms), après consommation du challenge (server.rs:509-520) : écart contrat et code transmis à FIX-02, non corrigé ici.'
 - 'La lecture d''horloge est nommée freshness(s) : une seule lecture par connexion au contrôle de fraîcheur ; events.yaml nomme le point sans connexion.'
+- 'La rotation de feuille PQ (trace 2 de la réfutation de FRA-02-P04) n''a pas de -Enn : cette réfutation reste conditionnelle (« avec la rotation modélisée ») et la trace 2 ne compte pas pour la sensibilité de MUT-02.'
+- 'honnete(p) sous ADV-PEER : le pair contrôlé n''émet aucun événement d''Orion et les énoncés restreints à honnete(p) ne disent rien de lui ; le choix du pair contrôlé est un fait de trace libre (trace_facts.honest). Un autre pair p'' reste honnête et couvert, les énoncés étant quantifiés sur p.'
+- 'FRA-01-P07, FRA-02-P03 (sous ADV-GW-ALT), FRA-02-P04 et FRA-02-P05 : sous leurs profils, le modèle non muté refuse l''attaque, et la faute visée (consommation après fermeture, acceptation d''un challenge d''une autre gateway ou d''avant le redémarrage, tgt ≠ ident(g)) n''est atteinte que dans le modèle muté. Leurs traces de profil atteignent l''antécédent par un échange légitime ajouté après le refus (X-25 l''exige désormais) : elles montrent que l''énoncé n''est pas vrai à vide, non qu''il résiste à l''attaque.'
+- 'Les règles X-17 à X-25 de check_props.py sont obligatoires pour tout registre PROP-* depuis la vague finale de B15 : un registre sans event_additions emploie les paramètres d''events.yaml tels quels, et `conventions` est requis.'
 transmitted:
 - to: PROP-IDE
   item: 'AUT-01 : la gateway désignée (tgt) par la requête acceptée est celle qu''Orion a choisie ; FRA-02-P04 ne porte que la comparaison locale.'
@@ -3634,7 +3641,7 @@ transmitted:
 - to: TIM-01
   item: 'AMB-92 : origine des 45 s du challenge (émission par la gateway, lecture retenue par FRA-01-P05) ; marge de latence réseau entre l''émission et la réception par Orion à instruire.'
 - to: PROP-IDE
-  item: 'Conventions communes dans la clé `conventions` du registre PROP-FRA : honnete(p) et sa partition des profils, liste fermée des étages de refus, fonctions et littéraux admis ; règles de check_props.py X-19 à X-25, actives pour un registre qui déclare `conventions`.'
+  item: 'Conventions communes dans la clé `conventions` du registre PROP-FRA : honnete(p) et sa partition des profils, liste fermée des étages de refus, fonctions et littéraux admis ; règles de check_props.py X-19 à X-25, obligatoires pour tout registre PROP-*, X-25 exigeant en outre qu''une trace de profil atteigne l''antécédent.'
 event_additions:
   ChallengeIssued:
     added:
@@ -3842,8 +3849,8 @@ conventions:
   - id: confirmation
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §11.3 (hors étape 4)
-    quote: la signature de confirmation échoue
+      section: '§11.3 (hors étape 4) : tout refus pendant l''attente de la confirmation, dont une trame qui n''est pas la confirmation attendue, une transaction ou un challenge invalide et une signature de confirmation qui échoue'
+    quote: la lecture de la confirmation échoue ou la connexion se ferme
   - id: internal
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -3856,7 +3863,7 @@ profile_traces:
   targets:
   - FRA-01-P01
   - FRA-01-P07
-  summary: 'Livraison perdue : la requête d''Orion ne parvient pas, la connexion est perdue ; chaque émission porte un challenge distinct, sur deux gateways.'
+  summary: 'Livraison perdue : la requête d''Orion ne parvient pas, la connexion est perdue ; chaque émission porte un challenge distinct, sur deux gateways ; la seconde requête parvient, son challenge est consommé, puis le réseau perd la connexion (antécédent de FRA-01-P07 atteint).'
   trace:
   - ChallengeRequested(o1)
   - ChallengeIssued(g1,s1,c1,b1,p1)
@@ -3866,6 +3873,10 @@ profile_traces:
   - ChallengeRequested(o2)
   - ChallengeIssued(g1,s2,c2,b1,p1)
   - ChallengeIssued(g2,s3,c3,b9,p1)
+  - RequestSent(o2,t2;c2,G1,1000,ml_kem,r2)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - QuicConnectionClosed(s2,network,lost)
   trace_facts:
     honest:
     - p1
@@ -3875,8 +3886,10 @@ profile_traces:
         g2: G2
       chal:
         r1: c1
+        r2: c2
       ts_of:
         r1: 1000
+        r2: 1000
 - id: PT-PEER-01
   profiles:
   - ADV-PEER
@@ -3925,7 +3938,13 @@ profile_traces:
   - FRA-01-P03
   - FRA-01-P06
   summary: 'Pair malveillant : seconde demande de challenge refusée (protocol), requête injectée ensuite.'
-  trace: *id011
+  trace:
+  - AdversaryMessageInjected(quic,challenge_request,s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - AdversaryMessageInjected(quic,challenge_request,s1)
+  - RequestRejected(s1,protocol,none,second_challenge_request)
+  - QuicConnectionClosed(s1,gateway,rejected)
+  - AdversaryMessageInjected(quic,request,s1)
   trace_facts:
     honest: []
     functions:
@@ -3973,7 +3992,20 @@ profile_traces:
   - FRA-01-P08
   - FRA-03-P02
   summary: 'Pair malveillant : négociation complète sous 90 s avec ses propres clés, aucun événement d''Orion.'
-  trace: *id012
+  trace:
+  - NegotiationPermitAcquired(s1)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestReceived(s1,t1;r1)
+  - ChallengeConsumed(s1,c1,t1)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t1,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1)
+  - SlotReserved(p1,t1,0,1,idle,ml_kem)
+  - ResponseSigned(t1,ml_kem,30,86400;g1,c1)
+  - ConfirmationReceived(s1,t1)
+  - ConfirmationAccepted(p1,t1,c1,1)
+  - CommitSigned(p1,t1,c1,1,ml_kem;g1)
+  - QuicConnectionClosed(s1,gateway,clean)
   trace_facts:
     honest: []
     functions:
@@ -4022,7 +4054,7 @@ profile_traces:
   - ADV-PEER
   targets:
   - FRA-02-P04
-  summary: 'Pair malveillant : requête signée sur le challenge de g2 et désignant g1 ; g2 refuse à l''étage target.'
+  summary: 'Pair malveillant : requête signée sur le challenge de g2 et désignant g1 ; g2 refuse à l''étage target ; puis g2 accepte du même pair une requête qui la désigne (antécédent de FRA-02-P04 atteint).'
   trace:
   - ChallengeIssued(g2,s1,c1,b1,p1)
   - RequestReceived(s1,t1;r1)
@@ -4030,6 +4062,12 @@ profile_traces:
   - ClockRead(gateway,wall,1002,freshness(s1))
   - RequestRejected(s1,target,none,wrong_gateway)
   - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g2,s2,c2,b1,p1)
+  - RequestReceived(s2,t2;r2)
+  - ChallengeConsumed(s2,c2,t2)
+  - ClockRead(gateway,wall,1002,freshness(s2))
+  - RequestChecksPassed(s2,t2,ranks_1_11)
+  - RequestAccepted(g2,p1,s2,c2,t2,ml_kem;G2,1000,r2)
   trace_facts:
     honest: []
     functions:
@@ -4038,20 +4076,28 @@ profile_traces:
         g2: G2
       chal:
         r1: c1
+        r2: c2
       ts_of:
         r1: 1000
+        r2: 1000
 - id: PT-GWALT-01
   profiles:
   - ADV-GW-ALT
   targets:
   - FRA-02-P03
-  summary: 'Gateway alternative : un challenge émis par g2 présenté à g1 est refusé au rang 1.'
+  summary: 'Gateway alternative : un challenge émis par g2 présenté à g1 est refusé au rang 1 ; puis g1 accepte une requête sur son propre challenge (antécédent de FRA-02-P03 atteint).'
   trace:
   - ChallengeIssued(g1,s1,c1,b1,p1)
   - ChallengeIssued(g2,s9,c2,b2,p1)
   - RequestReceived(s1,t1;r1)
   - RequestRejected(s1,challenge,none,other_challenge)
   - QuicConnectionClosed(s1,gateway,rejected)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestReceived(s3,t2;r2)
+  - ChallengeConsumed(s3,c3,t2)
+  - ClockRead(gateway,wall,1002,freshness(s3))
+  - RequestChecksPassed(s3,t2,ranks_1_11)
+  - RequestAccepted(g1,p1,s3,c3,t2,ml_kem;G1,1000,r2)
   trace_facts:
     honest: []
     functions:
@@ -4060,8 +4106,10 @@ profile_traces:
         g2: G2
       chal:
         r1: c2
+        r2: c3
       ts_of:
         r1: 1000
+        r2: 1000
 - id: PT-FAULT-01
   profiles:
   - ADV-FAULT
@@ -4070,7 +4118,7 @@ profile_traces:
   - FRA-02-P05
   - FRA-02-P07
   - FRA-04-P01
-  summary: 'Redémarrage à instant libre : la requête enregistrée avant le redémarrage est refusée après ; la lecture d''horloge précède l''acceptation.'
+  summary: 'Redémarrage à instant libre : la requête enregistrée avant le redémarrage est refusée après ; la lecture d''horloge précède l''acceptation ; puis une requête sur un challenge émis après le redémarrage est acceptée (antécédent de FRA-02-P05 atteint).'
   trace:
   - ChallengeIssued(g1,s1,c1,b1,p1)
   - RequestReceived(s1,t1;r1)
@@ -4085,6 +4133,12 @@ profile_traces:
   - RequestReceived(s2,t1;r1)
   - RequestRejected(s2,challenge,none,other_challenge)
   - QuicConnectionClosed(s2,gateway,rejected)
+  - ChallengeIssued(g1,s3,c3,b2,p1)
+  - RequestReceived(s3,t2;r2)
+  - ChallengeConsumed(s3,c3,t2)
+  - ClockRead(gateway,wall,1002,freshness(s3))
+  - RequestChecksPassed(s3,t2,ranks_1_11)
+  - RequestAccepted(g1,p1,s3,c3,t2,ml_kem;G1,1000,r2)
   trace_facts:
     honest: []
     functions:
@@ -4093,8 +4147,10 @@ profile_traces:
         g2: G2
       chal:
         r1: c1
+        r2: c3
       ts_of:
         r1: 1000
+        r2: 1000
 - id: PT-RELAY-01
   profiles:
   - ADV-G-TLS
@@ -4102,7 +4158,23 @@ profile_traces:
   targets:
   - FRA-04-P04
   summary: 'Relais : la requête retenue d''Orion est refusée sur une seconde connexion, la nouvelle requête honnête est acceptée.'
-  trace: *id013
+  trace:
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(o1,t1;c1,G1,1000,ml_kem,r1)
+  - ChallengeIssued(g1,s2,c2,b1,p1)
+  - AdversaryMessageInjected(quic,request,o1)
+  - RequestReceived(s2,t1;r1)
+  - RequestRejected(s2,challenge,none,other_challenge)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  - ChallengeIssued(g1,s3,c3,b1,p1)
+  - RequestSent(o3,t3;c3,G1,1010,ml_kem,r3)
+  - RequestReceived(s3,t3;r3)
+  - ChallengeConsumed(s3,c3,t3)
+  - ClockRead(gateway,wall,1012,freshness(s3))
+  - RequestChecksPassed(s3,t3,ranks_1_11)
+  - RequestAccepted(g1,p1,s3,c3,t3,ml_kem;G1,1010,r3)
+  - QuicConnectionClosed(s3,orion,clean)
+  - QuicConnectionClosed(s1,network,idle)
   trace_facts:
     honest:
     - p1
@@ -4123,8 +4195,23 @@ profile_traces:
   - ADV-C-TLS
   targets:
   - FRA-02-P04
-  summary: 'Relais : Orion vise g1, g2 refuse la requête qui désigne g1.'
-  trace: *id014
+  summary: 'Relais : Orion vise g1, g2 refuse la requête qui désigne g1 ; puis g1 accepte la requête d''Orion qui la désigne (antécédent de FRA-02-P04 atteint).'
+  trace:
+  - ChallengeIssued(g2,s2,c2,b1,p1)
+  - RequestSent(o1,t1;c2,G1,1000,ml_kem,r1)
+  - AdversaryMessageInjected(quic,request,o1)
+  - RequestReceived(s2,t1;r1)
+  - ChallengeConsumed(s2,c2,t1)
+  - ClockRead(gateway,wall,1002,freshness(s2))
+  - RequestRejected(s2,target,none,wrong_gateway)
+  - QuicConnectionClosed(s2,gateway,rejected)
+  - ChallengeIssued(g1,s1,c1,b1,p1)
+  - RequestSent(o1,t2;c1,G1,1000,ml_kem,r2)
+  - RequestReceived(s1,t2;r2)
+  - ChallengeConsumed(s1,c1,t2)
+  - ClockRead(gateway,wall,1002,freshness(s1))
+  - RequestChecksPassed(s1,t2,ranks_1_11)
+  - RequestAccepted(g1,p1,s1,c1,t2,ml_kem;G1,1000,r2)
   trace_facts:
     honest:
     - p1
@@ -4134,8 +4221,10 @@ profile_traces:
         g2: G2
       chal:
         r1: c2
+        r2: c1
       ts_of:
         r1: 1000
+        r2: 1000
 - id: PT-RELAY-03
   profiles:
   - ADV-G-TLS
