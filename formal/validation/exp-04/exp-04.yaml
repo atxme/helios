@@ -530,33 +530,33 @@ code_path:
 - id: CP-09
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 743
+  line: 745
   symbol: pub(super) async fn observe_handshake
   role: lecture de la valeur du pair pour la transaction de renouvellement
 - id: CP-10
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 984
+  line: 986
   symbol: let handshake_at_pose
   role: valeur de référence lue après la pose ; le commentaire dit que tout handshake rapporté dès lors a été fait avec le candidat (prémisse sur le noyau, éprouvée
     par CE-03)
 - id: CP-11
   side: gateway
   file: crates/heliosd/src/key_negotiation/protocol.rs
-  line: 574
+  line: 588
   symbol: let proven = match
   role: 'preuve de handshake de la gateway : (aucune valeur) refuse, (aucune référence, une valeur) prouve, (référence, valeur) prouve seulement si strictement supérieure
     : une valeur plus ancienne ne prouve jamais'
 - id: CP-12
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1187
+  line: 1189
   symbol: pub(super) async fn reclaimable
   role: 'récupération : lecture du pair prise sur un instantané vieux de 10 s au plus'
 - id: CP-13
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1256
+  line: 1258
   symbol: pub(super) async fn reclaim_restored
   role: récupération appliquée juste après un rollback (D-16), sur une lecture directe
 - id: CP-14
