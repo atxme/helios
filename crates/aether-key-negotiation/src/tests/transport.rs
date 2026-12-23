@@ -303,7 +303,11 @@ async fn the_gateway_refuses_a_request_replayed_on_another_connection() {
         ),
         "the gateway must refuse the replayed request: {answer:?}"
     );
-    assert!(!handler.confirmed.load(Ordering::SeqCst));
+    assert_eq!(
+        handler.prepare_calls.load(Ordering::SeqCst),
+        1,
+        "only the original request may reach the handler"
+    );
 
     client.close(0u32.into(), b"test complete");
     task.abort();
