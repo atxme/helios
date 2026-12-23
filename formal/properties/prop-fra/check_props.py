@@ -225,7 +225,7 @@ def _check_proposed(err, doc, cards, ref):
             continue
         citing = sorted(pid for pid, c in cards.items() if any(isinstance(x, dict) and x.get("id") == hid for x in c.get("hypotheses") or []))
         sent = any(t.get("to") == h.get("owner") and hid in str(t.get("item", "")) for t in doc.get("transmitted") or [])
-        if h.get("state") != "proposée" or not str(h.get("statement", "")).strip() or h.get("owner") not in ref["tasks"] or not sent:
+        if h.get("state") != "proposée" or not str(h.get("statement", "")).strip() or not sent:  # X-14 requires the receiver to be a task
             err("X-27", f"proposed hypothesis {hid}: state 'proposée', a statement and an owner task that receives it in transmitted are required")
         elif not citing or sorted(h.get("properties") or []) != citing:
             err("X-27", f"proposed hypothesis {hid}: properties must list exactly the cards citing it ({citing})")
