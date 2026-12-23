@@ -43,6 +43,8 @@ pub enum WgKeyError {
     Length(usize),
     #[error("system CSPRNG unavailable")]
     Rng,
+    #[error("key is not in its canonical base64 form")]
+    NotCanonical,
 }
 
 /// A WireGuard key pair, encoded in base64.
@@ -87,6 +89,19 @@ pub fn public_from_private(private_key_b64: &str) -> Result<String, WgKeyError> 
 /// costs more later, on a gateway that can no longer be reached.
 pub fn validate_key(key_b64: &str) -> Result<(), WgKeyError> {
     decode_key(key_b64).map(|_| ())
+}
+
+/// Checks that a string is **the** base64 text of a 32-byte key: standard
+/// alphabet, padded, nothing around it.
+///
+/// For the key negotiation, which signs keys as text (spec §4.1 and §8): the
+/// received string goes into the transcript, so one key must have one
+/// spelling. [`validate_key`] stays lenient for what an operator types.
+pub fn validate_canonical_key(key_b64: &str) -> Result<(), WgKeyError> {
+    if B64.encode(decode_key(key_b64)?) != key_b64 {
+        return Err(WgKeyError::NotCanonical);
+    }
+    Ok(())
 }
 
 fn decode_key(key_b64: &str) -> Result<[u8; KEY_LEN], WgKeyError> {
@@ -176,5 +191,20 @@ mod tests {
             public_from_private(&padded).expect("derivation"),
             pair.public_key
         );
+    }
+
+    #[test]
+    fn canonical_validation_accepts_one_spelling_only() {
+        let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        assert!(validate_canonical_key(key).is_ok());
+        for spaced in [format!(" {key}"), format!("{key}\n")] {
+            assert!(validate_key(&spaced).is_ok(), "still lenient: {spaced:?}");
+            assert!(matches!(
+                validate_canonical_key(&spaced),
+                Err(WgKeyError::Encoding(_) | WgKeyError::NotCanonical)
+            ));
+        }
+        assert!(validate_canonical_key(&key.replace("A=", "B=")).is_err());
+        assert!(validate_canonical_key(key.trim_end_matches('=')).is_err());
     }
 }

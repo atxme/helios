@@ -163,6 +163,16 @@ pub fn validate_certificate_fingerprint(value: &str) -> Result<(), KeyNegotiatio
     validate_hex_sha256(value)
 }
 
+/// Refuses a key whose text is not canonical before it enters signed or MACed
+/// bytes (spec §4.1 and §8).
+fn validate_text_keys(client: &str, gateway: &str) -> Result<(), KeyNegotiationError> {
+    for key in [client, gateway] {
+        crate::wg::validate_canonical_key(key)
+            .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
+    }
+    Ok(())
+}
+
 fn decode_exact<const N: usize>(
     encoded: &str,
     error: KeyNegotiationError,
