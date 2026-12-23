@@ -2168,3 +2168,55 @@ fixes:
   adr: []
   batch: null
 
+- id: D-83
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-58, par lecture.
+    `handshake_is_fresh` (`heliosd/src/orchestrator/observation.rs` vers 72-76) juge la
+    fraîcheur d’un handshake sur l’horloge murale seule : un saut avant d’au moins 150 s, ou
+    un recul, périme tous les handshakes d’un coup et la gateway passe en `Connecting`.
+    `helios-firewall` retire alors les ouvertures `forward` (LAN, split tunnel, sortie des
+    clients), le masquerade et le clamp MSS ; la politique par défaut reste `drop` en
+    fail-closed mais devient `accept` en fail-open. PSK, pairs et routes ne sont pas touchés ;
+    retour seul au handshake suivant (environ deux minutes, déduit, non mesuré). Gravité
+    faible (disponibilité ; le mode fail-open est à examiner). Option la plus sûre : la même
+    mesure que D-58 (minimum de l’horloge murale et du temps monotone depuis le dernier
+    changement observé). Classement proposé : `code`.
+  clauses:
+  - §12.4
+  adr: []
+  batch: null
+- id: D-84
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur de D-58, par lecture, antérieur à la campagne. Le
+    §12.3 demande, pour la durée de vie de 24 heures d’un PSK, un temps monotone qui inclut la
+    veille, et n’autorise le maximum des deux horloges que si la plateforme ne fournit pas
+    cette primitive. Linux fournit `CLOCK_BOOTTIME` ; le code utilise `Instant`
+    (`CLOCK_MONOTONIC`) et l’horloge murale. Conséquences : un saut avant d’au moins 24 heures
+    de l’horloge murale retire le PSK d’un pair présent, ce que le texte ne permet pas
+    clairement ; après une veille, la récupération par silence est retardée (D-58). Gravité
+    faible. À classer : `code` (lire `CLOCK_BOOTTIME`) ou `contrat` (dire ce que fait le code).
+  clauses:
+  - §12.3
+  adr: []
+  batch: null
+- id: D-85
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-82, par lecture, banc
+    seulement. `scripts/target_campaign.py` ne sonde le service `heliosd` installé qu’au
+    début : un service démarré pendant la campagne n’est pas revu par `_pare_feu_purge` ni par
+    `_remettre_en_etat`, qui tuent le processus (`pkill -x heliosd`) et retirent sa table. Sur
+    un service arrêté dont la table est restée, la campagne retire cette table et ouvre l’hôte
+    pendant sa durée (annoncé depuis D-82). Ce n’est pas un défaut du produit. Classement
+    proposé : `code` (script de banc : re-sonder avant chaque retrait de table).
+  clauses: []
+  adr: []
+  batch: null
