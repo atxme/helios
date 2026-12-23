@@ -1412,7 +1412,7 @@ fixes:
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
-    Cas 1 seulement (pose tardive d’un PSK de l’ancienne admission sur un pair réadmis). Le contrat §11.1 et l’invariant « Removal clears the data plane ; do not leave orphaned PSKs » sont clairs, le code s’en écarte : la demande de pose porte l’époque d’admission, relevée à la réservation sous le verrou des transactions, et l’orchestrateur refuse une pose périmée (échec fermé). L’autre émetteur (`helios-api/src/provision.rs`) est couvert. Le contrat dit la règle sans promettre « aucun PSK de l’ancienne admission » tant que le cas 2 est ouvert. Cas 2 (adoption des secrets d’exécution) : escaladé au responsable (PASSE.md §3.1) ; la fiche ne se clôt pas avant sa réponse. Cas 1 fusionné le 2026-12-23 : branche fix/formal-D-57, commits 8bd6eb5b, ed6dc345, d06e255c, d2581933, b5b6fdf0, 86434363, main 475c033c (Helios 6.8.2 / Orion 7.8.3), relu par un agent distinct (approuvé avec réserves) ; tests a_candidate_of_a_retired_admission_is_refused, a_restore_of_a_retired_admission_is_refused, a_provisioning_request_of_a_retired_admission_is_refused, a_restore_carries_the_epoch_of_its_reservation, a_candidate_carries_the_epoch_of_its_reservation. Reste ouvert : cas 2, et le retrait et la réadmission fondus en une publication (PASSE.md §3, questions 1 et 10). Invariant touché : « Key negotiation », jetons de propriété, que la correction fait respecter.
+    Cas 1 seulement (pose tardive d’un PSK de l’ancienne admission sur un pair réadmis). Le contrat §11.1 et l’invariant « Removal clears the data plane ; do not leave orphaned PSKs » sont clairs, le code s’en écarte : la demande de pose porte l’époque d’admission, relevée à la réservation sous le verrou des transactions, et l’orchestrateur refuse une pose périmée (échec fermé). L’autre émetteur (`helios-api/src/provision.rs`) est couvert. Le contrat dit la règle sans promettre « aucun PSK de l’ancienne admission » tant que le cas 2 est ouvert. Cas 2 (adoption des secrets d’exécution) : escaladé au responsable (PASSE.md §3.1) ; la fiche ne se clôt pas avant sa réponse. Cas 1 fusionné le 2026-12-23 : branche fix/formal-D-57, commits 8bd6eb5b, ed6dc345, d06e255c, d2581933, b5b6fdf0, 86434363, main 475c033c (Helios 6.8.2 / Orion 7.8.3), relu par un agent distinct (approuvé avec réserves) ; tests a_candidate_of_a_retired_admission_is_refused, a_restore_of_a_retired_admission_is_refused, a_provisioning_request_of_a_retired_admission_is_refused, a_restore_carries_the_epoch_of_its_reservation, a_candidate_carries_the_epoch_of_its_reservation. DEC-23 (2) et (3) : le responsable demande de corriger le cas 2 et de traiter un changement d'identité à clé WireGuard inchangée comme un retrait puis une réadmission. Reste à corriger : cas 2, et le retrait et la réadmission fondus en une publication (PASSE.md §3, questions 1 et 10). Invariant touché : « Key negotiation », jetons de propriété, que la correction fait respecter.
   proposition: >-
     Constat de la revue d’ensemble de B61 (final-review.md, I-1), résidu de D-17 ; Fable classe et range dans un
     batch FIX. Cas 1 : une préparation, ou une restauration de rollback, d’un pair X tient `transactions`
@@ -1658,10 +1658,12 @@ fixes:
 - id: D-65
   source: checkpoints/B15.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: classe
+  disposition: code
+  decided_by: responsable
   rationale: >-
+    DEC-23 (4) : 825 jours si le contrat le demande ; le §3.4 vise le certificat PQ des deux rôles. Inventaire des durées
+    émises avant le refus à la vérification. Classement antérieur :
     Refusé en `code` par le relecteur : l’interface opérateur émet des feuilles jusqu’à 1825 jours (enrôlement) et 3650 jours (gateway) ; un refus à la réception au-delà de 825 jours peut couper un parc déployé (compatibilité). Au responsable : borner l’émission à 825 jours, refuser à la vérification après inventaire, ou corriger la borne du contrat.
   proposition: >-
     Constat de B15 (`PROP-IDE`, confirmé par le relecteur). La durée maximale de 825 jours du §3.4 est
@@ -1884,7 +1886,14 @@ fixes:
 - id: D-74
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: responsable
+  rationale: >-
+    DEC-23 (1) : le responsable demande de poser le kill-switch avant toute étape de démarrage qui peut échouer, puis de
+    fusionner D-63. Invariant « Engage the kill-switch before networking and keep it engaged on shutdown/failure ».
+  weakens_guarantee: false
+  classification_review: null
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur de D-63, confirmé par son relecteur, par lecture, sans
     essai sur cible. Toute erreur de démarrage de `heliosd` survenant avant `orchestrator::run`
@@ -1905,7 +1914,7 @@ fixes:
   clauses:
   - §10.2
   adr: []
-  batch: null
+  batch: B62
 - id: D-75
   source: gov-review/HEBDO-2026-12-23/PASSE.md
   nature: écart
