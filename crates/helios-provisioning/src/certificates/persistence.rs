@@ -18,6 +18,19 @@ impl CertificateRegistry {
             .unwrap_or_else(|| PathBuf::from(CERTIFICATE_REGISTRY_PATH))
     }
 
+    /// Whether nothing at all is at `path`, the only case that means this
+    /// gateway has no trust domain (spec §10.2).
+    ///
+    /// `Path::exists` and a `NotFound` from reading both follow links, so a
+    /// dangling link would pass for an absent registry.
+    pub fn is_absent(path: &Path) -> std::io::Result<bool> {
+        match path.symlink_metadata() {
+            Ok(_) => Ok(false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn new(path: PathBuf, state: RegistryState) -> Self {
         Self { path, state }
     }
@@ -35,7 +48,7 @@ impl CertificateRegistry {
     /// trust) or an identifier. The command that calls this therefore needs
     /// no TPM: it opens no vault and unseals nothing.
     pub fn bootstrap(path: PathBuf, state: RegistryState) -> Result<Self, RegistryError> {
-        if path.exists() {
+        if !Self::is_absent(&path)? {
             return Err(RegistryError::AlreadyBootstrapped(path));
         }
         if let Some(parent) = path.parent() {
@@ -77,7 +90,11 @@ impl CertificateRegistry {
                 }
                 Ok(Some(registry))
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && Self::is_absent(path)? =>
+            {
+                Ok(None)
+            }
             Err(error) => Err(RegistryError::Io(error)),
         }
     }

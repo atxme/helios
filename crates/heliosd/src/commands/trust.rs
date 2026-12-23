@@ -529,7 +529,8 @@ pub(crate) fn init_trust_domain(
 
     let path = CertificateRegistry::path();
     anyhow::ensure!(
-        !path.exists(),
+        CertificateRegistry::is_absent(&path)
+            .with_context(|| format!("inspecting {}", path.display()))?,
         "a certificate registry already exists at {}; init-trust-domain only creates a domain",
         path.display()
     );

@@ -416,12 +416,11 @@ pub struct GatewayHandler {
     pub(super) handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
     pub(super) gateway_public_key: String,
     pub(super) client_pq_ca_public_key: Vec<u8>,
-    /// The certificate registry, as found at startup.
+    /// The certificate registry, when this gateway has a trust domain.
     ///
     /// Its records supersede the admission pins in `network.toml`, including
-    /// for peers revoked before their first renewal. Only an absent registry
-    /// leaves the pins in charge: an unreadable one refuses everything.
-    pub(super) registry: crate::certificates::RegistryAccess,
+    /// for peers revoked before their first renewal.
+    pub(super) registry: Option<crate::certificates::SharedRegistry>,
     pub(super) gateway_pq_certificate: PqCertificate,
     /// Fingerprint of the certificate this daemon actually serves.
     ///
@@ -494,18 +493,7 @@ impl GatewayHandler {
                 peer.key_negotiation_certificate_sha256.as_deref() == Some(certificate_sha256)
             })
         };
-        let registry = match &self.registry {
-            RegistryAccess::Readable(registry) => Some(registry),
-            RegistryAccess::Absent => None,
-            RegistryAccess::Unreadable(cause) => {
-                tracing::warn!(
-                    %cause,
-                    "negotiation identity refused: the certificate registry is unreadable"
-                );
-                return None;
-            }
-        };
-        let peer = if let Some(registry) = registry {
+        let peer = if let Some(registry) = &self.registry {
             let fingerprint =
                 aether::certificates::encoding::Fingerprint::parse_hex(certificate_sha256).ok()?;
             let registry = registry.lock().await;
@@ -531,25 +519,13 @@ impl GatewayHandler {
     }
 
     /// The tunnel source VIP identifies the caller. Only a missing record
-    /// permits fallback to the admission pin. An empty set denies release, and
-    /// is the answer of an unreadable registry.
+    /// permits fallback to the admission pin. An empty set denies release.
     pub(super) async fn registered_pq_fingerprints(
         &self,
         wg_public_key: &str,
         now_unix: u64,
     ) -> Option<Vec<String>> {
-        let registry = match &self.registry {
-            RegistryAccess::Readable(registry) => registry.lock().await,
-            RegistryAccess::Absent => return None,
-            RegistryAccess::Unreadable(cause) => {
-                tracing::warn!(
-                    peer = %wg_public_key,
-                    %cause,
-                    "release refused: the certificate registry is unreadable"
-                );
-                return Some(Vec::new());
-            }
-        };
+        let registry = self.registry.as_ref()?.lock().await;
         let peer = registry.state().peers.get(wg_public_key)?;
         Some(
             peer.state
@@ -573,7 +549,7 @@ impl GatewayHandler {
     /// the delegated issuer an ordinary renewal is actually issued under.
     pub(super) async fn client_leaf_issuers(&self, now_unix: u64) -> Vec<Vec<u8>> {
         let mut issuers = vec![self.client_pq_ca_public_key.clone()];
-        if let Some(registry) = self.registry.readable() {
+        if let Some(registry) = self.registry.as_ref() {
             for key in registry.lock().await.state().client_leaf_issuers(now_unix) {
                 let bytes = key.as_bytes().to_vec();
                 if !issuers.contains(&bytes) {

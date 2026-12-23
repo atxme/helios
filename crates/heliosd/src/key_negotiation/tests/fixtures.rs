@@ -528,7 +528,7 @@ pub(super) fn gateway_with(
         handshake_tx,
         gateway_public_key: GATEWAY_KEY.into(),
         client_pq_ca_public_key: fixture.client_ca_public_key.clone(),
-        registry: RegistryAccess::Absent,
+        registry: None,
         gateway_pq_certificate: fixture.gateway_certificate.clone(),
         served_certificate_fingerprint: fixture.gateway_certificate.fingerprint().unwrap(),
         gateway_pq_private_key: Zeroizing::new(fixture.gateway_private_key.clone()),

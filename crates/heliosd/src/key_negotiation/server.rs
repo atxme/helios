@@ -15,12 +15,12 @@ pub async fn start(
     psk_tx: mpsc::Sender<InstallPskRequest>,
     handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
     peer_runtime: Arc<RwLock<Vec<helios_wireguard::PeerStatus>>>,
-    // The certificate registry, already opened (or absent, or unreadable).
-    // Opened by the caller and shared rather than loaded here, because the
-    // lifecycle service that *writes* it is built from this handler — it
-    // signs its receipts through the served leaf — and a second
+    // The certificate registry, already opened, or `None` on a gateway with no
+    // trust domain. Opened by the caller and shared rather than loaded here,
+    // because the lifecycle service that *writes* it is built from this
+    // handler — it signs its receipts through the served leaf — and a second
     // `CertificateRegistry` over the same path would be a second writer.
-    registry: crate::certificates::RegistryAccess,
+    registry: Option<crate::certificates::SharedRegistry>,
     boot: &BootDecision,
     dry_run: bool,
 ) -> Result<Option<Arc<GatewayHandler>>> {
@@ -56,17 +56,7 @@ pub async fn start(
     };
     let gateway_public_key = aether::wg::public_from_private(&gateway_private_key)
         .context("gateway WireGuard identity is unavailable for key negotiation")?;
-    // No registry to read means no way to tell which identity to serve nor whom
-    // to admit (spec §10.2): the port is never bound. The handler's own
-    // refusals stay as a second line.
-    if let crate::certificates::RegistryAccess::Unreadable(cause) = &registry {
-        tracing::error!(
-            %cause,
-            "certificate registry unreadable: the pre-WireGuard negotiation stays closed"
-        );
-        return Ok(None);
-    }
-    let gateway_certificates = match registry.readable() {
+    let gateway_certificates = match &registry {
         Some(registry) => Some(registry.lock().await.state().gateway.clone()),
         None => None,
     };
@@ -89,7 +79,7 @@ pub async fn start(
     // anchor and by nothing on this disk, so a verifier holding the operator
     // CA alone locks every renewed client out of the port it just renewed for.
     let mut client_cas = vec![operator_client_ca];
-    if let Some(registry) = registry.readable() {
+    if let Some(registry) = &registry {
         for anchor in registry.lock().await.state().client_tls_anchors(now_unix) {
             let bytes = anchor.as_bytes().to_vec();
             if !client_cas.contains(&bytes) {

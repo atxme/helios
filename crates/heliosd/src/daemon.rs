@@ -298,18 +298,20 @@ pub(crate) async fn run(
     // recorded the last rotation, not in a file written at admission — while
     // the lifecycle service below is its single writer. Two `CertificateRegistry`
     // values over one path would be two writers of one slot.
-    let registry = certificates::open_registry(
+    let registry = match certificates::open_registry(
         &helios_provisioning::certificates::CertificateRegistry::path(),
-    );
-    if let certificates::RegistryAccess::Unreadable(cause) = &registry {
-        error!(
-            %cause,
-            "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
-             the pre-WireGuard negotiation stays closed until the file is repaired and the \
-             daemon restarted"
-        );
-    }
-    if let Some(registry) = registry.readable() {
+    ) {
+        Ok(registry) => registry,
+        Err(error) => {
+            error!(
+                %error,
+                "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
+                 the negotiation falls back to the pins of network.toml"
+            );
+            None
+        }
+    };
+    if let Some(registry) = &registry {
         let mut registry = registry.lock().await;
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -350,7 +352,7 @@ pub(crate) async fn run(
         // second one would open a second connection to say the same thing.
         let authority = astra_channel::relay().map(Arc::new);
         let gateway_identity_secret = boot.secret().cloned();
-        match registry.readable().cloned().map(|registry| {
+        match registry.map(|registry| {
             let service = certificates::CertificateService::new(
                 registry,
                 Arc::clone(&handler) as Arc<dyn certificates::StageReceiptSigner>,
