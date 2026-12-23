@@ -58,7 +58,7 @@ BASE = ("Obligations : ETAT-02 (une restauration n'écrase pas l'état d'une tra
         "EXP-PLAN borne le lot à la gateway Linux : le client Windows n'y intervient pas. Q-10 et Q-13 d'EXP-PLAN, relatives à la référence de handshake d'Orion, sont périmées et ne sont pas utilisées ici.")
 OPEN_EXTRA = ("Écarts de forme et de contrat vus pendant la lecture, hors du périmètre du lot et signalés au coordinateur : la clause IFC-04.c12 (variante implémentation) cite encore sync_peers, que le code lu n'appelle plus pour la pose ; "
               "le contrat dit que « le backend restaure aussi son état » alors que le code lu ne rétablit, après une erreur d'écriture, que la valeur en mémoire du PSK et n'émet pas de seconde écriture (CP-12) ; "
-              "la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 reste ouverte (a_classer).")
+              "la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 reste ouverte (classe).")
 
 
 def render(lot, d=None, blobs=None):
