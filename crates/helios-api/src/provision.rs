@@ -114,6 +114,9 @@ pub async fn provision(
     let provisioned =
         handle_request(&request, &identity, &*network, fresh_nonce()).map_err(to_http)?;
 
+    // Read while the admission just checked is still the published one.
+    let admission_epoch = s.admission_epochs.current(&request.client_wg_public_key);
+
     // The config is no longer needed, and the orchestrator will want to
     // write it: release the read lock before handing over control.
     drop(network);
@@ -122,7 +125,13 @@ pub async fn provision(
     // client. WireGuard has only one PSK slot per peer: a PSK installed on
     // just one side makes every subsequent handshake fail — and the control
     // channel that would allow recovery lives precisely in this tunnel.
-    install_psk(&s, &request.client_wg_public_key, &provisioned).await?;
+    install_psk(
+        &s,
+        &request.client_wg_public_key,
+        admission_epoch,
+        &provisioned,
+    )
+    .await?;
 
     tracing::info!(
         peer = %request.client_wg_public_key,
@@ -155,12 +164,14 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(5);
 async fn install_psk(
     s: &AppState,
     client_public_key: &str,
+    admission_epoch: u64,
     provisioned: &Provisioned,
 ) -> Result<(), (StatusCode, String)> {
     let (reply_tx, reply_rx) = oneshot::channel();
 
     let request = InstallPskRequest {
         public_key: client_public_key.to_string(),
+        admission_epoch,
         address: provisioned.vips.address(),
         psk: Some(SecretString::new(aether::enroll::psk_to_base64(
             &provisioned.psk,

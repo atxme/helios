@@ -211,6 +211,7 @@ mod tests {
             bytes_baseline: Some(42),
         };
         let committed = PeerSlot {
+            admission_epoch: 0,
             generation: 7,
             state: SlotState::Committed(installed),
             resting_until: None,
@@ -224,6 +225,7 @@ mod tests {
         assert_eq!(view.bytes_baseline, Some(42));
 
         let revoked = PeerSlot {
+            admission_epoch: 0,
             generation: 8,
             state: SlotState::Revoked,
             resting_until: None,

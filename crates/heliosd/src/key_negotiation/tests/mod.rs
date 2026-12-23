@@ -52,6 +52,11 @@ impl CommittedGateway {
         &self.handler
     }
 
+    /// The table the orchestrator under test must share with the handler.
+    pub(crate) fn epochs(&self) -> &helios_api::AdmissionEpochs {
+        &self.handler.admission_epochs
+    }
+
     /// The configuration the handler reads and the orchestrator publishes.
     pub(crate) fn network(&self) -> std::sync::Arc<tokio::sync::RwLock<aether::NetworkConfig>> {
         std::sync::Arc::clone(&self.handler.network)
@@ -63,6 +68,78 @@ impl CommittedGateway {
         let mut state = self.handler.transactions.lock().await;
         let slot = state.slot(fixtures::CLIENT_KEY);
         slot.generation > self.committed && matches!(slot.state, super::SlotState::Empty)
+    }
+}
+
+/// A gateway whose PSK requests the test receives itself, so it can publish
+/// configurations between the emission of a request and its application.
+pub(crate) struct InterceptedGateway {
+    handler: std::sync::Arc<super::GatewayHandler>,
+    fixture: std::sync::Arc<fixtures::PqFixture>,
+    pub(crate) installs: tokio::sync::mpsc::Receiver<aether::InstallPskRequest>,
+}
+
+impl InterceptedGateway {
+    pub(crate) fn new() -> Self {
+        use base64::Engine as _;
+
+        let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+        let fixture = fixtures::pq_fixture();
+        let (mut handler, _plane) =
+            fixtures::gateway_with(&fixture, &previous_psk, fixtures::ProtectionMode::MlKem);
+        let (psk_tx, installs) = tokio::sync::mpsc::channel(8);
+        handler.psk_tx = psk_tx;
+        Self {
+            handler: std::sync::Arc::new(handler),
+            fixture: std::sync::Arc::new(fixture),
+            installs,
+        }
+    }
+
+    pub(crate) fn handler(&self) -> &super::GatewayHandler {
+        &self.handler
+    }
+
+    /// The table the orchestrator under test must share with the handler.
+    pub(crate) fn epochs(&self) -> &helios_api::AdmissionEpochs {
+        &self.handler.admission_epochs
+    }
+
+    pub(crate) fn network(&self) -> std::sync::Arc<tokio::sync::RwLock<aether::NetworkConfig>> {
+        std::sync::Arc::clone(&self.handler.network)
+    }
+
+    pub(crate) fn spawn_prepare(&self) -> tokio::task::JoinHandle<bool> {
+        use aether_key_negotiation::NegotiationHandler as _;
+
+        let handler = std::sync::Arc::clone(&self.handler);
+        let request = fixtures::request([49; 16], &self.fixture);
+        tokio::spawn(async move {
+            handler
+                .prepare(
+                    fixtures::CERTIFICATE_FINGERPRINT.into(),
+                    fixtures::PUBLIC_SOURCE,
+                    request,
+                )
+                .await
+                .is_ok()
+        })
+    }
+
+    pub(crate) fn spawn_rollback(&self) -> tokio::task::JoinHandle<()> {
+        use aether_key_negotiation::NegotiationHandler as _;
+
+        let handler = std::sync::Arc::clone(&self.handler);
+        tokio::spawn(async move {
+            handler
+                .rollback(
+                    [49; 16],
+                    fixtures::TEST_CHALLENGE,
+                    None,
+                    fixtures::CLIENT_KEY,
+                )
+                .await;
+        })
     }
 }
 

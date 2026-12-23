@@ -283,12 +283,14 @@ pub(super) async fn commit_policy(
 pub(super) async fn install_peer_psk(
     request: InstallPskRequest,
     shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &helios_api::AdmissionEpochs,
     wg: &dyn WireguardBackend,
     shared_ipv6: &Arc<RwLock<Ipv6TunnelStatus>>,
     event_tx: &broadcast::Sender<HeliosEvent>,
 ) {
     let InstallPskRequest {
         public_key,
+        admission_epoch,
         address,
         psk,
         reply,
@@ -297,6 +299,16 @@ pub(super) async fn install_peer_psk(
     // In-memory update, with what's needed to roll back.
     let previous = {
         let mut network = shared_network.write().await;
+        // A removal since the request was decided, even followed by a
+        // readmission: its PSK belongs to the retired admission (§11.1).
+        if admission_epochs.current(&public_key) != admission_epoch {
+            warn!(
+                peer = %public_key,
+                "PSK request refused: the peer's admission was retired since it was decided"
+            );
+            let _ = reply.send(Err(format!("peer admission retired: {public_key}")));
+            return;
+        }
         match network
             .peers
             .iter_mut()

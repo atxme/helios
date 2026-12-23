@@ -121,6 +121,10 @@ pub enum OrchestratorCmd {
 pub struct InstallPskRequest {
     /// Curve25519 public key of the peer concerned (base64) — its identity.
     pub public_key: String,
+    /// Admission epoch of the peer when this write was decided: how many
+    /// published configurations had removed the key by then. The orchestrator
+    /// refuses a request whose epoch is no longer current.
+    pub admission_epoch: u64,
     /// VIP assigned to the peer, in CIDR notation (e.g. `100.64.1.2/32`).
     pub address: String,
     /// PSK to install, in base64, or `None` to clear the slot. **Secret.**

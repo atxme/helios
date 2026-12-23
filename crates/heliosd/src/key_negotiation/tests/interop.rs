@@ -308,6 +308,7 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
     let handler = Arc::new(GatewayHandler {
         network: Arc::new(RwLock::new(network)),
         psk_tx,
+        admission_epochs: helios_api::AdmissionEpochs::default(),
         handshake_tx,
         gateway_public_key: gateway_wg.public_key.clone(),
         client_pq_ca_public_key: ca_public.clone(),
