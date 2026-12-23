@@ -622,6 +622,22 @@ fn handshake_aged(secs: u64) -> helios_wireguard::PeerStatus {
     }
 }
 
+/// Records the snapshot's handshake as the one the data plane has reported
+/// since the slot's `installed_at`, for a test that backdates it.
+async fn unchanged_since_install(
+    handler: &GatewayHandler,
+    snapshot: &helios_wireguard::PeerStatus,
+) {
+    let mut state = handler.transactions.lock().await;
+    let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+        panic!("a committed slot is expected");
+    };
+    installed.handshake_seen = HandshakeSighting {
+        value: snapshot.last_handshake,
+        at: installed.installed_at,
+    };
+}
+
 /// The field incident: Orion reconnects after an hour away and renews
 /// twice within seconds.
 ///
@@ -660,10 +676,10 @@ async fn a_slot_without_a_handshake_since_its_commit_is_reclaimed() {
         };
         installed.installed_at -= threshold;
     }
+    let snapshot = handshake_aged(threshold.as_secs() * 16);
+    unchanged_since_install(&handler, &snapshot).await;
 
-    let reclaimed = handler
-        .reclaimable(&[handshake_aged(threshold.as_secs() * 16)])
-        .await;
+    let reclaimed = handler.reclaimable(&[snapshot]).await;
     assert_eq!(
         reclaimed.len(),
         1,
@@ -1189,9 +1205,9 @@ async fn reclaim_reasons_are_typed() {
         };
         installed.installed_at -= threshold;
     }
-    let reclaimed = stale_handler
-        .reclaimable(&[handshake_aged(threshold.as_secs() * 16)])
-        .await;
+    let snapshot = handshake_aged(threshold.as_secs() * 16);
+    unchanged_since_install(&stale_handler, &snapshot).await;
+    let reclaimed = stale_handler.reclaimable(&[snapshot]).await;
     assert_eq!(reclaimed.len(), 1);
     assert!(
         matches!(reclaimed[0].2, ReclaimReason::Stale { .. }),

@@ -53,7 +53,7 @@ pub(super) fn tunnel_renewal_allowed(mode: ProtectionMode, slot: &SlotState) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::key_negotiation::InstalledPsk;
+    use crate::key_negotiation::{transaction::HandshakeSighting, InstalledPsk};
 
     fn network() -> aether::NetworkConfig {
         let mut network = aether::NetworkConfig::default();
@@ -119,6 +119,10 @@ mod tests {
             installed_at: std::time::Instant::now(),
             installed_wall: std::time::SystemTime::now(),
             bytes_baseline: None,
+            handshake_seen: HandshakeSighting {
+                value: None,
+                at: std::time::Instant::now(),
+            },
         });
         assert!(tunnel_renewal_allowed(ProtectionMode::MlKem, &committed));
         assert!(!tunnel_renewal_allowed(

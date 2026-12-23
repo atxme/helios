@@ -209,6 +209,10 @@ mod tests {
             installed_at: now - std::time::Duration::from_secs(120),
             installed_wall: std::time::SystemTime::UNIX_EPOCH,
             bytes_baseline: Some(42),
+            handshake_seen: HandshakeSighting {
+                value: None,
+                at: std::time::Instant::now(),
+            },
         };
         let committed = PeerSlot {
             admission_epoch: 0,

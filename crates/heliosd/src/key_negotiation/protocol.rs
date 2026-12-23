@@ -746,6 +746,10 @@ impl NegotiationHandler for GatewayHandler {
                     installed_at: transaction.posed_at,
                     installed_wall: transaction.posed_wall,
                     bytes_baseline: observed.transfer_bytes,
+                    handshake_seen: HandshakeSighting {
+                        value: observed.last_handshake,
+                        at: std::time::Instant::now(),
+                    },
                 }),
             };
             slot.generation = next_generation;

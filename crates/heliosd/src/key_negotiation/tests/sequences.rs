@@ -30,6 +30,9 @@ const MIN_EFFECTIVE_RELEASES: u64 = 6;
 /// The default run must clear at least this many committed PSKs by reclamation
 /// (about half of the seven measured at 64 seeds).
 const MIN_RECLAIM_CLEARS: u64 = 3;
+/// The default run must decide at least this many reclamations for a silent
+/// peer, so that the model keeps reaching the handshake rule.
+const MIN_STALE_HANDSHAKE_DECISIONS: u64 = 1;
 /// The default run must apply at least this many stale reclamation decisions
 /// that the generation guard turns into no-ops (one of the three measured).
 const MIN_STALE_RECLAIM_NOOPS: u64 = 1;
@@ -1031,6 +1034,20 @@ impl Harness {
         self.count(if aged { "age.applied" } else { "age.skipped" });
         self.handler.revoke_unadmitted().await;
         let observed = vec![peer_status(handshake_age_secs)];
+        // The modelled peer has reported this same handshake since its commit.
+        if let SlotState::Committed(installed) = &mut self
+            .handler
+            .transactions
+            .lock()
+            .await
+            .slot(CLIENT_KEY)
+            .state
+        {
+            installed.handshake_seen = HandshakeSighting {
+                value: observed[0].last_handshake,
+                at: installed.installed_at,
+            };
+        }
         for (public_key, generation, reason) in self.handler.reclaimable(&observed).await {
             let key = match reason {
                 ReclaimReason::Lifetime => "reclaim.lifetime",
@@ -2271,6 +2288,12 @@ async fn random_sequences_keep_the_slot_invariants() {
             count("reclaim.cleared") >= MIN_RECLAIM_CLEARS,
             "the default run reclaimed {} PSK slot(s), below the minimum {MIN_RECLAIM_CLEARS}",
             count("reclaim.cleared")
+        );
+        assert!(
+            count("reclaim.stale") >= MIN_STALE_HANDSHAKE_DECISIONS,
+            "the default run decided {} reclamation(s) for a silent peer, below the minimum \
+             {MIN_STALE_HANDSHAKE_DECISIONS}",
+            count("reclaim.stale")
         );
         assert!(
             count("reclaim.stale_noop") >= MIN_STALE_RECLAIM_NOOPS,
