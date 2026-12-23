@@ -574,8 +574,10 @@ et prouve sa propre possession par une seconde signature.
 - empreinte CA-PQ : SHA-256 de la clé publique ML-DSA-87 canonique, préfixée par
   le domaine `helios-key-negotiation-ca-fingerprint-v5`.
 
-Toutes les empreintes occupent 32 octets dans les données signées et sont
-rendues en hexadécimal minuscule dans JSON.
+Toutes les empreintes occupent 32 octets dans les données signées de ce cycle et
+sont rendues en hexadécimal minuscule dans JSON. Le certificat PQ, la requête et
+la réponse de négociation suivent l'encodage du
+[§8 de la négociation](NEGOCIATION-DE-CLE-V5.md#8-authentification-des-messages).
 
 #### 2.3.1 Contexte ML-DSA-87
 
