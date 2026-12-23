@@ -160,7 +160,10 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
                      sealed. Only a running heliosd purges it, when it applies the removal. If \
                      this peer has a static PSK, wait for the daemon to log \"static PSK of peer \
                      {} removed from the sealed table\" before admitting this key again; \
-                     without that line, it may get its old static PSK back.",
+                     without that line, it may get its old static PSK back. If heliosd was stopped, \
+                     no purge follows: admit it again with a new preshared_key in network.toml \
+                     before the next start, or, once heliosd runs, admit it, let the daemon \
+                     apply the admission, and remove it again.",
                     peer.public_key
                 );
             }

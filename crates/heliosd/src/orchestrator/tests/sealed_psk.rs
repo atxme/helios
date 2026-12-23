@@ -328,6 +328,7 @@ async fn a_failed_purge_is_reported_and_retried_after_the_readmission() {
     let mut next = gateway.copy().await;
     next.peers[0].name = "renamed".into();
     assert!(gateway.publish(next).await.is_empty());
+    assert!(gateway.unpurged.is_empty(), "a success settles the retry");
 
     assert_eq!(sealed_psk(), None);
     assert_eq!(psk_after_restart(), None);

@@ -571,5 +571,11 @@ fn offline_peer_removal_announces_that_it_does_not_purge_the_sealed_table() {
         )),
         "{printed}"
     );
-    assert!(!printed.contains("next start"), "{printed}");
+    // With a stopped daemon that line never comes: both ways out are named.
+    for remedy in [
+        "admit it again with a new preshared_key in network.toml before the next start",
+        "once heliosd runs, admit it, let the daemon apply the admission, and remove it again",
+    ] {
+        assert!(printed.contains(remedy), "{printed}");
+    }
 }
