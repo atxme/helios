@@ -1663,6 +1663,18 @@ Les priorités sont normatives :
    décidée (réservation du slot, ou vérification d'admission du
    provisionnement) ; elle est refusée si une configuration publiée a retiré
    le pair depuis.
+   Une publication qui conserve la clé WireGuard d'un pair mais change son
+   identité d'admission vaut, pour ce pair, retrait puis réadmission.
+   L'identité d'admission est le couple d'épingles
+   `key_negotiation_certificate_sha256` et
+   `key_negotiation_pq_certificate_sha256`, comparé après l'adoption du
+   point 4 : changer l'une d'elles, ou les ajouter à un pair qui n'en avait
+   pas, la change. Le nom, le keepalive, les adresses, le drapeau `admin`, le
+   PSK statique et le plancher de mode ne la changent pas. Le pair est retiré
+   du plan de données avant d'y être reposé sans PSK, son slot est révoqué et
+   son cache PSK runtime effacé.
+   Une préparation dont la connexion a été authentifiée avant la publication
+   qui retire le pair, ou change son identité, ne réserve rien après elle.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
@@ -1679,6 +1691,10 @@ Les priorités sont normatives :
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
+   Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
+   configuration dont elle est construite. Pour un pair retiré depuis cette
+   lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
+   configuration courante, ou aucun.
 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
    génération et la même transaction. Sinon il est un no-op.
 
