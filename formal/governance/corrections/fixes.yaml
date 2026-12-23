@@ -1408,7 +1408,7 @@ fixes:
 - id: D-57
   source: checkpoints/B61.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -1442,6 +1442,34 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-57, fix/formal-D-57b
+  commits:
+  - 8bd6eb5b
+  - ed6dc345
+  - d06e255c
+  - d2581933
+  - b5b6fdf0
+  - 86434363
+  - 1c97a72b
+  - a7a72924
+  - e0eaacfc
+  - 63098536
+  - ebdb295b
+  - f9f075bb
+  - e0424c91
+  tests:
+  - 'heliosd : orchestrator::tests (publication, époque d’admission, identité)'
+  - 'helios-api : routes (copie des époques jointe aux publications)'
+  - 'régression complète : main 475c033c puis 4d06395d'
+  version: Helios 6.8.2 / Orion 7.8.3 (cas 1), Helios 6.8.3 / Orion 7.8.4 (cas 2 et identité)
+  merged_in: 4d06395d
+  reexamen: >-
+    Cas 1 (pose tardive) fusionné à 475c033c. Cas 2 et changement d’identité (DEC-23 (2)(3)) fusionnés à 4d06395d : une
+    publication porte la copie des époques lue avec la configuration, les PSK d’un pair dont l’époque a avancé sont
+    écartés ; un changement d’épingle TLS ou PQ vaut retrait puis réadmission ; une réservation faite sous une identité
+    retirée depuis est refusée. Relu par un agent distinct (approuvé avec réserves, cinq mutations détectées). Non essayé
+    sur noyau réel ni Windows. Restes ouverts ailleurs : D-76, D-77, D-78, D-81 ; question 12 de PASSE.md (champs de
+    l’identité). À recaler : EXP-05 (D-57 n’est plus une correction ouverte), ancres Rust de l’orchestrateur.
 - id: D-58
   source: checkpoints/B47.md
   nature: écart
@@ -1662,7 +1690,7 @@ fixes:
   disposition: code
   decided_by: responsable
   rationale: >-
-    DEC-23 (4) : 825 jours si le contrat le demande ; le §3.4 vise le certificat PQ des deux rôles. Inventaire des durées
+    Émission bornée à 825 jours partout (moteur, CLI, interface), antidatage compris, et textes alignés : fusionné à 70b815b1 (Helios 6.8.4 / Orion 7.8.5, commits 5d791f90, 15f639d1, d1508390, 4d868bd8, 3926e51d, 2ffe891a, e0123651 ; relu par un agent distinct). La fiche reste ouverte pour le refus à la VÉRIFICATION, qui attend l’inventaire du parc (question 11 de PASSE.md) ; le §3.4 le dit comme non-conformité connue. DEC-23 (4) : 825 jours si le contrat le demande ; le §3.4 vise le certificat PQ des deux rôles. Inventaire des durées
     émises avant le refus à la vérification. Classement antérieur :
     Refusé en `code` par le relecteur : l’interface opérateur émet des feuilles jusqu’à 1825 jours (enrôlement) et 3650 jours (gateway) ; un refus à la réception au-delà de 825 jours peut couper un parc déployé (compatibilité). Au responsable : borner l’émission à 825 jours, refuser à la vérification après inventaire, ou corriger la borne du contrat.
   proposition: >-
