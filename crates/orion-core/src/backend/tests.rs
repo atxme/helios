@@ -519,6 +519,101 @@ async fn reconnecting_a_profile_turned_classic_releases_its_receipt_first() {
     assert!(ctrl.installed.lock().await.is_none());
 }
 
+/// Never answers the first identity load, so a release can be cancelled in the
+/// middle of it; refuses every later one.
+struct StallingOnceIdentityProvider {
+    events: Arc<std::sync::Mutex<Vec<String>>>,
+    stalled: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl crate::key_negotiation::IdentityProvider for StallingOnceIdentityProvider {
+    async fn load(&self, identity: &str) -> anyhow::Result<crate::key_negotiation::ClientIdentity> {
+        self.events.lock().unwrap().push(format!("load:{identity}"));
+        if !self.stalled.swap(true, Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        anyhow::bail!("identity store unavailable in this test")
+    }
+}
+
+/// A controller that has started switching to another profile and whose
+/// release of the previous receipt is still under way.
+async fn controller_releasing_the_previous_receipt(
+) -> (VpnController, Arc<std::sync::Mutex<Vec<String>>>) {
+    let (ctrl, events) = controller_holding_a_negotiated_receipt().await;
+    let ctrl = ctrl.with_key_negotiation_identities(Arc::new(StallingOnceIdentityProvider {
+        events: Arc::clone(&events),
+        stalled: AtomicBool::new(false),
+    }));
+    let mut next = negotiation_profile();
+    next.name = "other".into();
+    ctrl.connect(next, event_log_sink(&events)).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while events.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the release of the previous receipt starts");
+    (ctrl, events)
+}
+
+fn loads_of_the_previous_identity(events: &[String]) -> usize {
+    events.iter().filter(|event| *event == "load:old").count()
+}
+
+/// §12.2: a disconnection that cancels a profile switch takes over the release
+/// of the previous PSK, through the tunnel that is still up.
+#[tokio::test]
+async fn disconnecting_during_a_profile_switch_still_releases_the_previous_receipt() {
+    let (ctrl, events) = controller_releasing_the_previous_receipt().await;
+
+    ctrl.disconnect(event_log_sink(&events)).await.unwrap();
+
+    let seen = events.lock().unwrap().clone();
+    let down = seen
+        .iter()
+        .position(|event| event == "down")
+        .expect("the adapter comes down");
+    assert_eq!(
+        loads_of_the_previous_identity(&seen[..down]),
+        2,
+        "the cancelled release is attempted again before the adapter goes: {seen:?}"
+    );
+    assert!(
+        seen[..down]
+            .iter()
+            .any(|event| event.contains("PSK release requested")),
+        "the release outcome is reported before the adapter goes: {seen:?}"
+    );
+
+    // An attempt that ran to its end is not repeated, even though it failed.
+    ctrl.disconnect(event_log_sink(&events)).await.unwrap();
+    assert_eq!(loads_of_the_previous_identity(&events.lock().unwrap()), 2);
+}
+
+/// §12.2: a second connection that cancels a profile switch releases the
+/// previous PSK before it mounts anything.
+#[tokio::test]
+async fn connecting_again_during_a_profile_switch_still_releases_the_previous_receipt() {
+    let (ctrl, events) = controller_releasing_the_previous_receipt().await;
+
+    ctrl.connect(profile(), event_log_sink(&events)).await;
+    await_connection(&ctrl).await;
+
+    let seen = events.lock().unwrap().clone();
+    let mounted = seen
+        .iter()
+        .position(|event| event == "up")
+        .expect("the classic tunnel mounts");
+    assert_eq!(
+        loads_of_the_previous_identity(&seen[..mounted]),
+        2,
+        "the cancelled release is attempted again before the new tunnel: {seen:?}"
+    );
+}
+
 /// Records every log line, so a test can assert on what the user reads.
 fn logging_sink() -> (EventSink, Arc<std::sync::Mutex<Vec<String>>>) {
     let lines: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();

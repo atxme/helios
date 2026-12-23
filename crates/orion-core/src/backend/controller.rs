@@ -252,7 +252,7 @@ pub(super) fn stale_profile_address_v6(
 /// precisely because this message cannot be guaranteed.
 async fn release_receipt(
     identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
-    installed: InstalledNegotiation,
+    installed: &InstalledNegotiation,
     sink: &EventSink,
 ) {
     let Some(identities) = identities else {
@@ -284,6 +284,24 @@ async fn release_receipt(
                  remove it after handshakes stop"
             ),
         )),
+    }
+}
+
+/// Releases every receipt waiting for it, oldest first (§12.2).
+///
+/// A receipt leaves `to_release` only once its attempt has ended, whatever the
+/// outcome. A connection task cancelled in the middle therefore leaves it
+/// there, and the connection or disconnection that cancelled it takes it over
+/// before touching the adapter.
+async fn release_pending(
+    identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
+    to_release: &Mutex<Vec<InstalledNegotiation>>,
+    sink: &EventSink,
+) {
+    let mut to_release = to_release.lock().await;
+    while let Some(receipt) = to_release.first() {
+        release_receipt(identities, receipt, sink).await;
+        to_release.remove(0);
     }
 }
 
@@ -330,6 +348,10 @@ pub struct VpnController {
     /// it: the task ends once the tunnel is up, while the receipt is needed
     /// at disconnection, arbitrarily later.
     pub(super) installed: Arc<Mutex<Option<InstalledNegotiation>>>,
+    /// Receipts of PSKs being given up, until their release attempt has ended
+    /// (§12.2). Apart from `installed`: they no longer describe this tunnel's
+    /// next PSK, and nothing renews them.
+    to_release: Arc<Mutex<Vec<InstalledNegotiation>>>,
     /// Has the liveness link of the current tunnel died on its own?
     ///
     /// The handshake age cannot express this. When the link closes, the
@@ -486,6 +508,7 @@ impl VpnController {
             state: Arc::new(RwLock::new(TunnelState::Down)),
             task: Mutex::new(None),
             installed: Arc::new(Mutex::new(None)),
+            to_release: Arc::new(Mutex::new(Vec::new())),
             link_lost: Arc::new(AtomicBool::new(false)),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
@@ -585,7 +608,8 @@ impl VpnController {
         // because a renegotiation started lost the only signed handle able to
         // release the old slot when the new dial failed before preparation.
         // A different profile's receipt is released first, inside the old
-        // tunnel, by the connection task (§12.2); it is never dropped silently.
+        // tunnel, by the connection task (§12.2); it stays in `to_release`
+        // until that attempt has ended.
         let mut installed = self.installed.lock().await;
         let keep_previous_receipt = profile.negotiates()
             && installed
@@ -595,11 +619,11 @@ impl VpnController {
         // by the connection task (§12.2), whether it belongs to another profile
         // or to this one reconnected as classic: the receipt carries its own
         // copy of the profile (URL, identity), which the release needs.
-        let to_release = if keep_previous_receipt {
-            None
-        } else {
-            installed.take()
-        };
+        if !keep_previous_receipt {
+            if let Some(receipt) = installed.take() {
+                self.to_release.lock().await.push(receipt);
+            }
+        }
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
         *self.mounted_profile.lock().await = Some(profile.name.clone());
@@ -621,15 +645,12 @@ impl VpnController {
         let backend = Arc::clone(&self.backend);
         let identities = self.key_negotiation_identities.clone();
         let installed = Arc::clone(&self.installed);
+        let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
         let handle = tokio::spawn(async move {
             // Before anything else: the previous profile's release goes out
-            // through the tunnel that is still up. A cancellation by a second
-            // `connect` during this release abandons it, which is acceptable:
-            // the gateway's reclamation is the backstop.
-            if let Some(receipt) = to_release {
-                release_receipt(identities.as_deref(), receipt, &sink).await;
-            }
+            // through the tunnel that is still up.
+            release_pending(identities.as_deref(), &to_release, &sink).await;
             // The discriminant, not the presence of the block. A Helios
             // profile that lost its block is refused by `validate()` inside
             // the negotiation path; reading the block here would instead have
@@ -685,24 +706,12 @@ impl VpnController {
         *self.task.lock().await = Some(handle);
     }
 
-    /// Sends the signed release for a PSK this controller had installed.
-    ///
-    /// Goes out on the internal API **through the tunnel that is still up**,
-    /// which is why this runs before `down()` and not after. The attempt is
-    /// bounded to two seconds at its await points: the protected-store read
-    /// runs on the blocking pool, while the address check, ML-DSA signing and
-    /// client build are CPU-bound and take milliseconds. Failures, timeouts
-    /// included, are reported and swallowed: the gateway's own reclamation —
-    /// five minutes of handshake silence — is the backstop, and it exists
-    /// precisely because this message cannot be guaranteed.
-    async fn release_installed_psk(&self, installed: InstalledNegotiation, sink: &EventSink) {
-        release_receipt(self.key_negotiation_identities.as_deref(), installed, sink).await;
-    }
-
     /// Unmounts the tunnel — **the only path allowed to remove the adapter**.
     pub async fn disconnect(&self, user_sink: EventSink) -> anyhow::Result<()> {
         self.abort_task().await;
-        let installed = self.installed.lock().await.take();
+        if let Some(receipt) = self.installed.lock().await.take() {
+            self.to_release.lock().await.push(receipt);
+        }
         self.link_lost.store(false, Ordering::SeqCst);
         let sink = self.wrap_sink(user_sink);
         // Say it explicitly, before unmounting. This is the message that
@@ -712,9 +721,12 @@ impl VpnController {
         // here must never stop a disconnection — refusing to disconnect
         // because a courtesy message did not land would be worse than the
         // courtesy.
-        if let Some(installed) = installed {
-            self.release_installed_psk(installed, &sink).await;
-        }
+        release_pending(
+            self.key_negotiation_identities.as_deref(),
+            &self.to_release,
+            &sink,
+        )
+        .await;
         if let Err(error) = self.backend.down(&sink).await {
             // The profile still names a mounted adapter. Keep that ownership
             // visible so a deletion retries the disconnection instead of
