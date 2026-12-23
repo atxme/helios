@@ -1,0 +1,73 @@
+# VTR — Rapport de vérification
+
+Statut : non normatif, voir [README §1](README.md#1-statut). Ce document
+consigne les résultats des campagnes du [VTP](VTP.md). Une campagne absente
+d'ici n'a pas été jouée, ou son résultat n'est pas consigné.
+
+## 1. Règle
+
+Chaque entrée nomme la version, la date, l'environnement, la commande et le
+résultat. On ajoute une entrée, on ne réécrit pas une ancienne. Un essai non
+joué se note « non joué ».
+
+## 2. Campagne du 23 décembre 2026
+
+Commit `aef81fb4` (Helios 6.8.6, Orion 7.8.6), plus ce dossier de documentation,
+sans modification de code. Environnement VTP-ENV-01 : WSL2, Rust 1.100.0, Node 24.17.0.
+
+| ID | Contrôle | Commande | Résultat |
+| --- | --- | --- | --- |
+| VTR-01 | formatage | `cargo fmt --check` | conforme |
+| VTR-02 | tests des scripts | `python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'` | 232 tests, 0 échec, 2 ignorés |
+| VTR-03 | console : tests et construction | `npm run test:unit`, `npm run build` dans `web` | 250 tests, 0 échec ; construite |
+| VTR-04 | interface d'Orion : tests et construction | idem dans `apps/orion` | 679 tests, 0 échec ; construite |
+| VTR-05 | tests Rust, toutes les options | `scripts/wsl-cargo test --workspace --all-features --no-fail-fast` | 5 256 tests, 0 échec, 2 ignorés (joués par VTR-06) |
+| VTR-06 | tests de `heliosd`, options par défaut | `scripts/wsl-cargo test -p heliosd --no-fail-fast` | 618 tests passés, **3 échecs** |
+| VTR-07 | vulnérabilités Rust | `cargo audit` | aucune vulnérabilité ; 6 avis tolérés |
+| VTR-08 | vulnérabilités npm | `npm audit --audit-level=moderate`, deux interfaces | aucune |
+
+Les 351 tests nommés dans la RTM ont tous été exécutés et sont passés.
+
+**Les trois échecs de VTR-06**, reproduits en relançant la seule cible
+`--test daemon` :
+
+- `a_real_start_with_an_unreadable_config_still_reaches_for_the_kill_switch`
+- `a_second_real_instance_is_refused_without_touching_the_data_plane`
+- `a_real_start_that_cannot_open_the_lock_file_touches_no_data_plane`
+
+Ils lancent `heliosd run` et attendent un démarrage réel. Sur ce poste, WSL2 sans
+module WireGuard chargé, `heliosd` passe seul en simulation : le comportement
+visé n'est donc pas exercé. C'est ECA-20. Ces tests n'existent pas dans VTR-05,
+qui active les backends réels. Leur résultat avec le module chargé, ou hors de
+WSL2, n'a pas été relevé.
+
+**Ce n'est pas la campagne VTP-01 complète.** N'ont pas été joués : Clippy, la
+campagne de provisioning simulée, les contrôles de construction en `release`,
+`cargo deny` et le contrôle du verrou de `fuzz/`.
+
+## 3. Essais sur cible
+
+Aucun essai sur cible n'a été joué pour ce rapport. Voici ce que l'ancienne
+documentation déclare, sans relevé joint sauf mention contraire. **Ces lignes ne
+suffisent pas à conclure une exigence `C`.**
+
+| ID | Date | Essai | Déclaré | Relevé |
+| --- | --- | --- | --- | --- |
+| VTR-09 | non datée | pare-feu posé et conservé à l'arrêt, scellement TPM, tunnel réel, PSK posé avant annonce | constaté | description dans [TESTING](../testing/TESTING.md) |
+| VTR-10 | 18 octobre 2026 | banc réseau, premier passage | un défaut trouvé puis corrigé | description dans TESTING |
+| VTR-11 | 24 octobre 2026 | renouvellement du PSK sous trafic, chemin sain | validé | aucun (ECA-07) |
+| VTR-12 | 28 octobre 2026 | séparation moteur / interface sous Windows | validé | aucun (ECA-11) |
+| VTR-13 | non datée | lot d'installation reconstruit trois fois à l'identique, commit `6ad5b278` | identique | [procès-verbal](../testing/reproductibilite-f15.md) |
+| VTR-14 | 24 novembre 2026 | reproductibilité en CI, commit `06568672` | identique | workflow `reproducible.yml` |
+
+Non joués d'après la [ROADMAP](../ROADMAP.md) : campagnes V3, V4, V6 et V7
+(coupures réseau, IPv6 et Windows, TPM et clé FIDO2 réels, fenêtre de mise à
+jour).
+
+## 4. Conclusion
+
+- VTR-01 à VTR-05, VTR-07 et VTR-08 sont concluants. **VTR-06 ne l'est pas.**
+- Aucune exigence `C` ne peut être déclarée vérifiée sur la base de ce rapport.
+- Trois exigences `T` n'ont pas de test repéré ([RTM §5](RTM.md#5-exigences-sans-test-repéré)).
+- SRS-PKI-025 et SRS-SEC-012 ne sont **pas** satisfaites par le code
+  (ECA-04, ECA-09), et SRS-TUN-009 ne l'est pas sous WSL2 (ECA-20).
