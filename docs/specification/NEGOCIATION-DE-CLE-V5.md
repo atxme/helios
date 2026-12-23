@@ -2162,8 +2162,8 @@ l'horloge murale ne prolonge donc jamais un slot. En contrepartie, un saut avant
 d'au moins 24 heures de cette horloge retire le PSK, même d'un pair présent.
 Sans la primitive, le temps monotone et le temps mural sont combinés de même.
 Orion mesure depuis sa propre pose et retient la plus précoce des échéances
-monotone et murale ; il ne lit pas encore de source incluant la veille (limite
-connue, D-88).
+monotone et murale ; il n'emploie aucune source propre à la plateforme pour
+inclure la veille (limite connue, D-88).
 `psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
 bouts de diverger silencieusement sur la politique.
 
