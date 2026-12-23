@@ -298,20 +298,17 @@ pub(crate) async fn run(
     // recorded the last rotation, not in a file written at admission — while
     // the lifecycle service below is its single writer. Two `CertificateRegistry`
     // values over one path would be two writers of one slot.
-    let registry = match certificates::open_registry(
+    let registry = certificates::open_registry(
         &helios_provisioning::certificates::CertificateRegistry::path(),
-    ) {
-        Ok(registry) => registry,
-        Err(error) => {
-            error!(
-                %error,
-                "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
-                 the negotiation falls back to the pins of network.toml"
-            );
-            None
-        }
-    };
-    if let Some(registry) = &registry {
+    );
+    if let certificates::RegistryAccess::Unreadable(cause) = &registry {
+        error!(
+            %cause,
+            "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
+             every key negotiation is refused until the file is repaired"
+        );
+    }
+    if let Some(registry) = registry.readable() {
         let mut registry = registry.lock().await;
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -352,7 +349,7 @@ pub(crate) async fn run(
         // second one would open a second connection to say the same thing.
         let authority = astra_channel::relay().map(Arc::new);
         let gateway_identity_secret = boot.secret().cloned();
-        match registry.map(|registry| {
+        match registry.readable().cloned().map(|registry| {
             let service = certificates::CertificateService::new(
                 registry,
                 Arc::clone(&handler) as Arc<dyn certificates::StageReceiptSigner>,
@@ -408,10 +405,12 @@ pub(crate) async fn run(
                     as Arc<dyn helios_api::certificates::GatewayIdentityHandler>);
                 state = state.with_trust_update(service);
             }
-            None => info!(
+            // An unreadable registry was already reported when it was opened.
+            None if matches!(registry, certificates::RegistryAccess::Absent) => info!(
                 "no certificate registry: the trust domain is not bootstrapped, and the \
                  in-tunnel lifecycle routes stay closed"
             ),
+            None => {}
         }
         // The in-tunnel `release` (spec §7.5) reaches the same state machine
         // as the public negotiation, through the same per-peer serializer.

@@ -77,6 +77,32 @@ pub trait StageReceiptSigner: Send + Sync {
     fn served_pq_certificate(&self) -> aether::key_negotiation::PqCertificate;
 }
 
+/// What the daemon found where the certificate registry lives.
+///
+/// Three states and not an `Option`: only an absent registry lets the
+/// negotiation use the pins of `network.toml` (spec §10.2). A registry that
+/// exists but cannot be read may hold revocations, so it closes the
+/// negotiation instead.
+#[derive(Clone)]
+pub enum RegistryAccess {
+    /// No registry file: the trust domain is not bootstrapped.
+    Absent,
+    Readable(SharedRegistry),
+    /// The file is there, or cannot be told apart from being there, and could
+    /// not be loaded. Carries the file and the cause for the journal.
+    Unreadable(Arc<str>),
+}
+
+impl RegistryAccess {
+    /// The registry, when there is one to read.
+    pub fn readable(&self) -> Option<&SharedRegistry> {
+        match self {
+            Self::Readable(registry) => Some(registry),
+            Self::Absent | Self::Unreadable(_) => None,
+        }
+    }
+}
+
 /// Opens the registry once, for both the lifecycle and the negotiation.
 ///
 /// Called before the negotiation starts, because the negotiation needs to read
@@ -84,17 +110,19 @@ pub trait StageReceiptSigner: Send + Sync {
 /// through the negotiation handler. Loading it twice would put two writers on
 /// one file.
 ///
-/// A missing file is `None`, and that is not an empty domain: without `CA-PQ`
-/// there is no anchor to verify anything against, so the lifecycle routes stay
-/// closed rather than accepting the first object that arrives, and the
-/// negotiation keeps to the pins of `network.toml`.
-pub fn open_registry(path: &std::path::Path) -> Result<Option<SharedRegistry>> {
-    let Some(registry) = CertificateRegistry::load(path)
-        .with_context(|| format!("reading the certificate registry {}", path.display()))?
-    else {
-        return Ok(None);
-    };
-    Ok(Some(Arc::new(Mutex::new(registry))))
+/// A missing file is [`RegistryAccess::Absent`], and that is not an empty
+/// domain: without `CA-PQ` there is no anchor to verify anything against, so
+/// the lifecycle routes stay closed rather than accepting the first object
+/// that arrives, and the negotiation keeps to the pins of `network.toml`.
+/// Every other failure is [`RegistryAccess::Unreadable`].
+pub fn open_registry(path: &std::path::Path) -> RegistryAccess {
+    match CertificateRegistry::load(path)
+        .with_context(|| format!("reading the certificate registry {}", path.display()))
+    {
+        Ok(Some(registry)) => RegistryAccess::Readable(Arc::new(Mutex::new(registry))),
+        Ok(None) => RegistryAccess::Absent,
+        Err(error) => RegistryAccess::Unreadable(format!("{error:#}").into()),
+    }
 }
 
 /// A registry behind its one lock, shared by its owner and its readers.

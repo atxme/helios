@@ -112,7 +112,7 @@ async fn start_with_network(network: NetworkConfig) -> Result<Option<Arc<Gateway
         psk_tx,
         handshake_tx,
         Arc::new(RwLock::new(Vec::new())),
-        None,
+        RegistryAccess::Absent,
         &BootDecision::Disabled,
         false,
     )

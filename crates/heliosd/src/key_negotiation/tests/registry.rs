@@ -32,7 +32,7 @@ fn gateway(
     let directory = tempfile::tempdir().unwrap();
     let registry =
         CertificateRegistry::bootstrap(directory.path().join("certificates.json"), state).unwrap();
-    handler.registry = Some(Arc::new(Mutex::new(registry)));
+    handler.registry = RegistryAccess::Readable(Arc::new(Mutex::new(registry)));
     (handler, plane, directory)
 }
 
@@ -40,7 +40,7 @@ async fn revoke(handler: &GatewayHandler) {
     let key = WireGuardKey::parse(CLIENT_KEY).unwrap();
     handler
         .registry
-        .as_ref()
+        .readable()
         .unwrap()
         .lock()
         .await
@@ -176,7 +176,7 @@ async fn admission_pins_work_without_a_registry_or_without_a_record() {
     for no_registry in [true, false] {
         let (mut handler, plane, _dir) = gateway(&fixture, None);
         if no_registry {
-            handler.registry = None;
+            handler.registry = RegistryAccess::Absent;
         }
         assert_eq!(
             handler
@@ -215,7 +215,7 @@ async fn readmission_requires_replacing_the_revoked_record() {
     generation.generation = 1;
     handler
         .registry
-        .as_ref()
+        .readable()
         .unwrap()
         .lock()
         .await
@@ -227,4 +227,66 @@ async fn readmission_requires_replacing_the_revoked_record() {
         )
         .unwrap();
     assert_accepted(&handler, &fixture, NEXT_TLS).await;
+}
+
+/// Replaces the handler's registry with what the daemon would open after the
+/// file behind it was damaged.
+fn corrupt_and_reopen(handler: &mut GatewayHandler, directory: &tempfile::TempDir) {
+    let path = directory.path().join("certificates.json");
+    std::fs::write(&path, b"\0not a registry").unwrap();
+    handler.registry = crate::certificates::open_registry(&path);
+}
+
+#[tokio::test]
+async fn unreadable_registry_never_restores_admission_pins() {
+    let fixture = pq_fixture();
+    for revoked in [true, false] {
+        let (mut handler, plane, directory) =
+            gateway(&fixture, Some(record(&fixture, CERTIFICATE_FINGERPRINT)));
+        if revoked {
+            revoke(&handler).await;
+        }
+        corrupt_and_reopen(&mut handler, &directory);
+        assert_refused(&handler, &fixture, CERTIFICATE_FINGERPRINT).await;
+        assert!(plane.writes().await.is_empty(), "no PSK may be posed");
+    }
+}
+
+#[tokio::test]
+async fn unreadable_registry_refuses_the_release_of_a_committed_slot() {
+    let fixture = pq_fixture();
+    let (mut handler, plane, directory) =
+        gateway(&fixture, Some(record(&fixture, CERTIFICATE_FINGERPRINT)));
+    commit(&handler, &plane, &fixture, [45; 16], PUBLIC_SOURCE).await;
+    let committed = plane.writes().await;
+    corrupt_and_reopen(&mut handler, &directory);
+    assert!(matches!(
+        release_in_tunnel(&handler, &fixture, [45; 16]).await,
+        Err(PskReleaseRefusal::Rejected)
+    ));
+    assert_eq!(plane.writes().await, committed, "the slot is untouched");
+}
+
+#[test]
+fn only_a_missing_registry_file_is_absent() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("certificates.json");
+    assert!(matches!(
+        crate::certificates::open_registry(&path),
+        RegistryAccess::Absent
+    ));
+
+    CertificateRegistry::bootstrap(path.clone(), state()).unwrap();
+    assert!(matches!(
+        crate::certificates::open_registry(&path),
+        RegistryAccess::Readable(_)
+    ));
+
+    // Present but not readable as a file, whatever the user running the test.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let RegistryAccess::Unreadable(cause) = crate::certificates::open_registry(&path) else {
+        panic!("a registry that cannot be read is not absent");
+    };
+    assert!(cause.contains(&path.display().to_string()), "{cause}");
 }

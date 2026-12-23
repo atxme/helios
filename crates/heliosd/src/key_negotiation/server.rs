@@ -15,12 +15,12 @@ pub async fn start(
     psk_tx: mpsc::Sender<InstallPskRequest>,
     handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
     peer_runtime: Arc<RwLock<Vec<helios_wireguard::PeerStatus>>>,
-    // The certificate registry, already opened, or `None` on a gateway with no
-    // trust domain. Opened by the caller and shared rather than loaded here,
-    // because the lifecycle service that *writes* it is built from this
-    // handler — it signs its receipts through the served leaf — and a second
+    // The certificate registry, already opened (or absent, or unreadable).
+    // Opened by the caller and shared rather than loaded here, because the
+    // lifecycle service that *writes* it is built from this handler — it
+    // signs its receipts through the served leaf — and a second
     // `CertificateRegistry` over the same path would be a second writer.
-    registry: Option<crate::certificates::SharedRegistry>,
+    registry: crate::certificates::RegistryAccess,
     boot: &BootDecision,
     dry_run: bool,
 ) -> Result<Option<Arc<GatewayHandler>>> {
@@ -56,19 +56,33 @@ pub async fn start(
     };
     let gateway_public_key = aether::wg::public_from_private(&gateway_private_key)
         .context("gateway WireGuard identity is unavailable for key negotiation")?;
-    let gateway_certificates = match &registry {
+    let gateway_certificates = match registry.readable() {
         Some(registry) => Some(registry.lock().await.state().gateway.clone()),
         None => None,
     };
     let now_unix = unix_time_now()?;
     let slot = served_identity_slot(gateway_certificates.as_ref(), now_unix)?;
-    let identity = load_served_identity(
+    let identity = match load_served_identity(
         boot.secret(),
         dry_run,
         &gateway_public_key,
         gateway_certificates.as_ref(),
         now_unix,
-    )?;
+    ) {
+        Ok(identity) => identity,
+        // Without the registry the identity on disk may be a superseded one.
+        // Every negotiation is refused anyway, so the port stays closed rather
+        // than taking the daemon down with it.
+        Err(error) if matches!(registry, crate::certificates::RegistryAccess::Unreadable(_)) => {
+            tracing::error!(
+                error = %format!("{error:#}"),
+                "key-negotiation identity unusable without the certificate registry: the \
+                 pre-WireGuard negotiation stays closed"
+            );
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
     let operator_client_ca =
         std::fs::read(CLIENT_CA_PATH).context("reading key-negotiation client CA certificate")?;
     // The TLS half of the admission question, asked as the PQ half already
@@ -79,7 +93,7 @@ pub async fn start(
     // anchor and by nothing on this disk, so a verifier holding the operator
     // CA alone locks every renewed client out of the port it just renewed for.
     let mut client_cas = vec![operator_client_ca];
-    if let Some(registry) = &registry {
+    if let Some(registry) = registry.readable() {
         for anchor in registry.lock().await.state().client_tls_anchors(now_unix) {
             let bytes = anchor.as_bytes().to_vec();
             if !client_cas.contains(&bytes) {

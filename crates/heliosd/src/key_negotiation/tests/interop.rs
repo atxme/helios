@@ -311,7 +311,7 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
         handshake_tx,
         gateway_public_key: gateway_wg.public_key.clone(),
         client_pq_ca_public_key: ca_public.clone(),
-        registry: None,
+        registry: RegistryAccess::Absent,
         gateway_pq_certificate: gateway_pq_certificate.clone(),
         served_certificate_fingerprint: gateway_pq_certificate.fingerprint().unwrap(),
         gateway_pq_private_key: Zeroizing::new(gateway_pq_private.to_vec()),

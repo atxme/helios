@@ -6,6 +6,7 @@ use std::{
     sync::Arc,
 };
 
+use crate::certificates::RegistryAccess;
 use aether::{
     key_negotiation::{
         authenticate_commit, authenticate_response, generate_ml_dsa_87_keypair,
