@@ -519,8 +519,8 @@ async fn handle_connection(
         }
     };
 
-    if request.request.validate().is_err() {
-        tracing::warn!(%remote, "key negotiation refused: malformed request");
+    if let Err(error) = request.request.validate() {
+        tracing::warn!(%remote, %error, "key negotiation refused: malformed request");
         refuse(
             &connection,
             &mut send,
@@ -564,6 +564,25 @@ async fn handle_connection(
             prepared
         }
         Err(error) => {
+            // A refusal is the handler's decision; anything else is a failure
+            // of the gateway and must not read like one in the journal.
+            let transaction = hex::encode(transaction_id);
+            if matches!(error, PublicError::Rejected) {
+                tracing::warn!(
+                    %remote,
+                    %transaction,
+                    peer = %admitted_peer,
+                    "key negotiation refused by the gateway"
+                );
+            } else {
+                tracing::error!(
+                    %remote,
+                    %transaction,
+                    peer = %admitted_peer,
+                    %error,
+                    "key negotiation failed in the gateway"
+                );
+            }
             guard.roll_back().await;
             refuse(&connection, &mut send, error, REQUEST_REFUSED).await?;
             return Ok(());
