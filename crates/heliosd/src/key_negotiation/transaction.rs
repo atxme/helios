@@ -1256,6 +1256,7 @@ impl GatewayHandler {
             psk_tx: self.psk_tx.clone(),
             handshake_tx: self.handshake_tx.clone(),
             rotations: self.rotations.clone(),
+            admission_epochs: self.admission_epochs.clone(),
         }
     }
 
@@ -1380,6 +1381,7 @@ struct RestoredSlotCheck {
     psk_tx: mpsc::Sender<InstallPskRequest>,
     handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
     rotations: RotationLog,
+    admission_epochs: helios_api::AdmissionEpochs,
 }
 
 impl RestoredSlotCheck {
@@ -1416,6 +1418,7 @@ impl RestoredSlotCheck {
             return;
         };
         let address = installed.address.clone();
+        let admission_epoch = slot.admission_epoch;
         journal_reclamation(public_key, reason);
         let Some(next_generation) = restored_generation.checked_add(1) else {
             tracing::error!(
@@ -1424,8 +1427,10 @@ impl RestoredSlotCheck {
             );
             return;
         };
-        // Same critical section as `clear_slot`: decision, write and record
-        // under one lock.
+        // Decision, write and record under one lock. Unlike `clear_slot`,
+        // admission is not settled here: the write names the slot's epoch, the
+        // data plane refuses it once that admission is retired, and the
+        // revocation sweep takes the slot.
         if write_slot(
             &self.psk_tx,
             &mut state,
@@ -1436,7 +1441,15 @@ impl RestoredSlotCheck {
         .await
         .is_err()
         {
-            tracing::error!(peer = %public_key, "could not clear a reclaimed PSK slot");
+            if self.admission_epochs.current(public_key) != admission_epoch {
+                tracing::info!(
+                    peer = %public_key,
+                    "PSK clear refused: the peer's admission was retired; \
+                     the revocation sweep takes the slot"
+                );
+            } else {
+                tracing::error!(peer = %public_key, "could not clear a reclaimed PSK slot");
+            }
             return;
         }
         empty_slot(&mut state, public_key, next_generation);
