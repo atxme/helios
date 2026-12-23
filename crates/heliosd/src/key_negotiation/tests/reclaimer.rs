@@ -413,6 +413,11 @@ async fn a_rollback_restoring_a_silent_peers_psk_reclaims_it_at_once() {
         };
         installed.installed_at -= silent_for;
         installed.installed_wall -= silent_for;
+        // The data plane has reported that same handshake all along.
+        installed.handshake_seen = HandshakeSighting {
+            value: *plane.handshake.lock().await,
+            at: installed.installed_at,
+        };
         slot.generation += 1;
         slot.state = SlotState::Preparing {
             transaction_id,
@@ -440,4 +445,126 @@ async fn a_rollback_restoring_a_silent_peers_psk_reclaims_it_at_once() {
         matches!(state.slot(CLIENT_KEY).state, SlotState::Empty),
         "silence is reclaimed by the rollback, without waiting for a poll"
     );
+}
+
+/// Runs the reclamation rule on the committed slot with both clocks chosen by
+/// the test, which is how a wall clock jump is injected.
+async fn due_at(
+    handler: &GatewayHandler,
+    last_handshake: SystemTime,
+    now: std::time::Instant,
+    wall: SystemTime,
+) -> Option<ReclaimReason> {
+    let mut state = handler.transactions.lock().await;
+    let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+        panic!("a committed slot is expected");
+    };
+    installed.due_reclamation(
+        Some(PeerReading {
+            last_handshake: Some(last_handshake),
+            transfer_bytes: None,
+        }),
+        now,
+        wall,
+    )
+}
+
+/// A committed `ml_kem` slot, with the handshake its commit observed and the
+/// two clocks read right after it.
+async fn committed_peer(
+    transaction_id: [u8; 16],
+) -> (GatewayHandler, SystemTime, std::time::Instant, SystemTime) {
+    let fixture = pq_fixture();
+    let (handler, plane) = gateway_with(
+        &fixture,
+        &base64::engine::general_purpose::STANDARD.encode([7u8; 32]),
+        ProtectionMode::MlKem,
+    );
+    commit(&handler, &plane, &fixture, transaction_id, PUBLIC_SOURCE).await;
+    let handshake = plane
+        .handshake
+        .lock()
+        .await
+        .expect("the commit observed a handshake");
+    (
+        handler,
+        handshake,
+        std::time::Instant::now(),
+        SystemTime::now(),
+    )
+}
+
+const TICK: Duration = Duration::from_secs(10);
+const JUMP: Duration = Duration::from_secs(3600);
+const STALE: Duration = Duration::from_secs(helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS);
+
+/// D-58: a wall clock stepped forward is not silence of the peer (§12.4).
+#[tokio::test]
+async fn a_forward_wall_clock_jump_does_not_reclaim_a_peer_that_still_speaks() {
+    let (handler, handshake, now, wall) = committed_peer([80; 16]).await;
+    assert_eq!(due_at(&handler, handshake, now, wall).await, None);
+
+    let after_jump = wall + TICK + JUMP;
+    assert_eq!(
+        due_at(&handler, handshake, now + TICK, after_jump).await,
+        None,
+        "ten seconds of real time cannot make a five-minute silence"
+    );
+    // The peer handshakes again, stamped by the jumped clock.
+    assert_eq!(
+        due_at(&handler, after_jump, now + 2 * TICK, after_jump + TICK).await,
+        None
+    );
+}
+
+/// D-58: after a forward jump, a peer that is really gone is still reclaimed,
+/// once the threshold has elapsed in real time.
+#[tokio::test]
+async fn a_peer_gone_across_a_forward_wall_clock_jump_is_reclaimed_after_the_threshold() {
+    let (handler, handshake, now, wall) = committed_peer([81; 16]).await;
+    assert_eq!(due_at(&handler, handshake, now, wall).await, None);
+    assert!(matches!(
+        due_at(&handler, handshake, now + STALE + TICK, wall + STALE + TICK + JUMP).await,
+        Some(ReclaimReason::Stale { silent_seconds }) if silent_seconds >= STALE.as_secs()
+    ));
+}
+
+/// D-58: a wall clock stepped back fabricates no silence either.
+#[tokio::test]
+async fn a_backward_wall_clock_jump_does_not_reclaim() {
+    let (handler, handshake, now, wall) = committed_peer([82; 16]).await;
+    assert_eq!(due_at(&handler, handshake, now, wall).await, None);
+    assert_eq!(
+        due_at(&handler, handshake, now + STALE + TICK, wall - JUMP).await,
+        None
+    );
+}
+
+/// D-58: with clocks in step, real silence is reclaimed at the threshold.
+#[tokio::test]
+async fn real_silence_is_reclaimed_at_the_threshold() {
+    let (handler, handshake, now, wall) = committed_peer([83; 16]).await;
+    assert_eq!(due_at(&handler, handshake, now, wall).await, None);
+    let early = STALE - TICK;
+    assert_eq!(
+        due_at(&handler, handshake, now + early, wall + early).await,
+        None
+    );
+    let late = STALE + TICK;
+    assert!(matches!(
+        due_at(&handler, handshake, now + late, wall + late).await,
+        Some(ReclaimReason::Stale { .. })
+    ));
+}
+
+/// D-58: the handshake read at the commit is the first sighting, so silence
+/// runs from it even if no earlier reclamation check saw the peer.
+#[tokio::test]
+async fn silence_is_counted_from_the_handshake_read_at_the_commit() {
+    let (handler, handshake, now, wall) = committed_peer([90; 16]).await;
+    let late = STALE + TICK;
+    assert!(matches!(
+        due_at(&handler, handshake, now + late, wall + late).await,
+        Some(ReclaimReason::Stale { .. })
+    ));
 }

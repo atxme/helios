@@ -2326,6 +2326,19 @@ commit : la gateway perdait le PSK que le client venait d'installer, le tunnel
 tombait, et le renouvellement suivant était refusé faute de slot `ml_kem`
 validé.
 
+L'âge d'un handshake est daté par l'horloge murale, qui peut sauter. Pour juger
+le silence, la gateway retient donc le minimum de cet âge et du temps monotone
+écoulé depuis le dernier changement de la valeur observée, relevée dès le
+commit : un saut de l'horloge, dans un sens ou dans l'autre, ne fabrique aucun
+silence. La récupération peut en être retardée, jamais avancée : d'environ deux
+périodes d'observation en temps normal ; après une mise en veille, pendant
+laquelle le temps monotone ne court pas, le retrait demande au plus 300 secondes
+de marche, à ces périodes près ; après un recul de l'horloge murale, il attend
+qu'elle ait rattrapé ce recul, la durée de vie restant la borne. La durée de vie
+de 24 heures, elle, garde l'échéance la plus précoce des deux horloges
+([§12.3](#123-politique-de-renouvellement)) : un saut avant d'au moins 24 heures
+retire le PSK même d'un pair présent.
+
 Cinq minutes n'est pas une valeur ronde choisie au hasard. WireGuard abandonne
 lui-même une session au bout de 180 secondes sans handshake : à 300 secondes,
 la gateway ne détruit jamais quelque chose qui fonctionnait encore. Elle

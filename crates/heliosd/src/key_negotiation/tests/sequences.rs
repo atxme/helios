@@ -30,6 +30,9 @@ const MIN_EFFECTIVE_RELEASES: u64 = 6;
 /// The default run must clear at least this many committed PSKs by reclamation
 /// (about half of the seven measured at 64 seeds).
 const MIN_RECLAIM_CLEARS: u64 = 3;
+/// The default run must decide at least this many reclamations for a silent
+/// peer, so that the model keeps reaching the handshake rule.
+const MIN_STALE_HANDSHAKE_DECISIONS: u64 = 3;
 /// The default run must apply at least this many stale reclamation decisions
 /// that the generation guard turns into no-ops (one of the three measured).
 const MIN_STALE_RECLAIM_NOOPS: u64 = 1;
@@ -407,6 +410,8 @@ struct Tracker {
     /// Reclaimer decisions taken and not yet applied, with the generation each
     /// was taken at.
     pending_reclaims: Vec<(String, u64, ReclaimReason)>,
+    /// The handshake a silent peer reports, fixed at its first use.
+    silent_report: Option<Option<SystemTime>>,
     /// What the data plane must hold while the slot is `Empty`: the configured
     /// PSK, or nothing once a clear (`clear_slot`, `release_owned_slot`) or a
     /// readmission has taken the PSK away.
@@ -468,6 +473,7 @@ impl Tracker {
             removed: None,
             readmitted: false,
             pending_reclaims: Vec::new(),
+            silent_report: None,
             empty_value: Some(configured.to_string()),
             observed_floor: None,
             writes_failing: false,
@@ -1020,6 +1026,14 @@ impl Harness {
                     {
                         Some(at) => {
                             installed.installed_at = at;
+                            // Time passes for the sighting too.
+                            if let Some(seen) = installed
+                                .handshake_seen
+                                .at
+                                .checked_sub(Duration::from_secs(age_secs))
+                            {
+                                installed.handshake_seen.at = seen;
+                            }
                             true
                         }
                         None => false,
@@ -1030,7 +1044,30 @@ impl Harness {
         };
         self.count(if aged { "age.applied" } else { "age.skipped" });
         self.handler.revoke_unadmitted().await;
-        let observed = vec![peer_status(handshake_age_secs)];
+        let mut observed = vec![peer_status(handshake_age_secs)];
+        // A silent peer keeps reporting one same handshake. A slot hearing it
+        // for the first time is modelled as having heard it since its commit;
+        // afterwards the recorded sighting has to persist between decisions.
+        if handshake_age_secs >= helios_wireguard::PSK_RECLAIM_AFTER_STALE_SECS {
+            let report = &mut self.tracker.silent_report;
+            let value = *report.get_or_insert(observed[0].last_handshake);
+            observed[0].last_handshake = value;
+            if let SlotState::Committed(installed) = &mut self
+                .handler
+                .transactions
+                .lock()
+                .await
+                .slot(CLIENT_KEY)
+                .state
+            {
+                if installed.handshake_seen.value != value {
+                    installed.handshake_seen = HandshakeSighting {
+                        value,
+                        at: installed.installed_at,
+                    };
+                }
+            }
+        }
         for (public_key, generation, reason) in self.handler.reclaimable(&observed).await {
             let key = match reason {
                 ReclaimReason::Lifetime => "reclaim.lifetime",
@@ -2271,6 +2308,12 @@ async fn random_sequences_keep_the_slot_invariants() {
             count("reclaim.cleared") >= MIN_RECLAIM_CLEARS,
             "the default run reclaimed {} PSK slot(s), below the minimum {MIN_RECLAIM_CLEARS}",
             count("reclaim.cleared")
+        );
+        assert!(
+            count("reclaim.stale") >= MIN_STALE_HANDSHAKE_DECISIONS,
+            "the default run decided {} reclamation(s) for a silent peer, below the minimum \
+             {MIN_STALE_HANDSHAKE_DECISIONS}",
+            count("reclaim.stale")
         );
         assert!(
             count("reclaim.stale_noop") >= MIN_STALE_RECLAIM_NOOPS,
