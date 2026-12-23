@@ -523,3 +523,83 @@ async fn a_refused_release_keeps_the_committed_psk() {
     assert!(!released, "the data plane refused the clear");
     assert_eq!(running_psk(&served.shared).await, committed);
 }
+
+/// The file goes A, B, then back to A while B is still queued: A must be
+/// published behind B, or B's added peer stays admitted. In a child process,
+/// as the configuration path is process-wide.
+#[tokio::test(start_paused = true)]
+async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() {
+    const CHILD: &str = "HELIOS_TEST_NETWORK_REVERT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 a_return_to_the_running_configuration_overtakes_a_queued_publication",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    fn publication(received: &mut mpsc::Receiver<OrchestratorCmd>) -> Publication {
+        match received.try_recv().expect("a publication") {
+            OrchestratorCmd::LoadNetworkConfig(config, seen) => (*config, seen),
+            _ => panic!("expected a network reload"),
+        }
+    }
+
+    let a = configured_network();
+    let mut b = a.duplicate();
+    b.peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    a.save_redacted().expect("A on disk");
+    let shared = Arc::new(RwLock::new(a.duplicate()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    tokio::task::yield_now().await;
+
+    b.save_redacted().expect("B on disk");
+    poll().await;
+    a.save_redacted().expect("back to A on disk");
+    poll().await;
+
+    for expected_peers in [2, 1] {
+        let next = publication(&mut received);
+        assert_eq!(next.0.peers.len(), expected_peers);
+        apply(&wireguard, next, &shared, &epochs, None).await;
+    }
+    assert_eq!(shared.read().await.peers.len(), 1);
+    assert_eq!(synced(&wireguard).last().map(Vec::len), Some(1));
+    for _ in 0..3 {
+        poll().await;
+    }
+    assert!(received.try_recv().is_err(), "nothing changed on disk");
+
+    // Once a publication is applied, a change made through the API (running
+    // configuration and file together) is not published a second time.
+    b.save_redacted().expect("B on disk again");
+    poll().await;
+    let next = publication(&mut received);
+    apply(&wireguard, next, &shared, &epochs, None).await;
+    poll().await;
+    shared.write().await.peers[0].name = "renamed".into();
+    let through_the_api = shared.read().await.duplicate();
+    through_the_api.save_redacted().expect("API rewrite");
+    poll().await;
+    assert!(received.try_recv().is_err(), "applied twice");
+}

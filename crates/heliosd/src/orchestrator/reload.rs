@@ -56,8 +56,23 @@ pub(super) fn spawn_network_config_watcher(
         let path = NetworkConfig::path();
         let mut seen = stamp(&path);
         let mut ticker = time::interval(NETWORK_CONFIG_POLL_INTERVAL);
+        // The last publication sent, as read from the file and so without
+        // secrets, until it is seen applied.
+        let mut unapplied: Option<NetworkConfig> = None;
         loop {
             ticker.tick().await;
+            // An empty queue and a running configuration that matches: nothing
+            // sent is still waiting to change the running one.
+            if let Some(sent) = &unapplied {
+                if cmd_tx.capacity() == cmd_tx.max_capacity() {
+                    let running = shared_network.read().await;
+                    let mut applied = sent.duplicate();
+                    applied.adopt_runtime_secrets_from(&running);
+                    if applied == *running {
+                        unapplied = None;
+                    }
+                }
+            }
             let current = stamp(&path);
             if current == seen {
                 continue;
@@ -76,14 +91,18 @@ pub(super) fn spawn_network_config_watcher(
                 }
             };
 
-            let mut merged = from_disk;
+            let mut merged = from_disk.duplicate();
             let epochs_seen = {
                 let running = shared_network.read().await;
                 merged.adopt_runtime_secrets_from(&running);
                 // The API also rewrites the file: without this comparison,
                 // every mutation through the API would be applied twice —
                 // once by the route, once by this watcher.
-                if merged == *running {
+                //
+                // Not enough while a publication of ours is unapplied: a file
+                // back to the running configuration must be sent behind it, or
+                // the queued one wins over the file.
+                if merged == *running && unapplied.as_ref().is_none_or(|sent| *sent == from_disk) {
                     continue;
                 }
                 // Refused here rather than sent: the orchestrator would refuse
@@ -110,6 +129,7 @@ pub(super) fn spawn_network_config_watcher(
                 // The orchestrator is gone: the daemon is shutting down.
                 return;
             }
+            unapplied = Some(from_disk);
         }
     });
 }
