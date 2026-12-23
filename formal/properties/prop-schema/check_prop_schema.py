@@ -163,10 +163,13 @@ def stale_inputs(result, current):
 
 # ---------------------------------------------------------------- results
 
-def _more_favourable_than_register(hid, state, ref):
+def _contradicts_register(hid, state, ref):
+    """More favourable than the register, or, at the weakest rank, not the register's own label."""
     rank = SCHEMA["hypothesis_state_rank"]
     registered = ref["hyp_state"].get(hid)
-    return state in rank and registered is not None and rank[state] > rank[registered]
+    if state not in rank or registered is None:
+        return False
+    return rank[state] > rank[registered] or (rank[state] == rank[registered] == 0 and state != registered)
 
 
 def _repo_file(path):
@@ -229,9 +232,9 @@ def _check_import(f, res, imp, ref):
         status[s.get("id")] = s.get("state")
         if s.get("state") not in SCHEMA["hypothesis_states"]:
             _add(f, "I-06", f"import {iid}: hypothesis state {s.get('state')!r} unknown")
-        if _more_favourable_than_register(s.get("id"), s.get("state"), ref):
-            _add(f, "I-09", f"import {iid}: hypothesis {s.get('id')} declared {s.get('state')!r}, more favourable than "
-                 f"the register ({ref['hyp_state'][s.get('id')]!r})")
+        if _contradicts_register(s.get("id"), s.get("state"), ref):
+            _add(f, "I-09", f"import {iid}: hypothesis {s.get('id')} declared {s.get('state')!r} against the register "
+                 f"({ref['hyp_state'][s.get('id')]!r})")
     declared = _l(c["hypotheses"] if c else [])
     for h in _closure(declared + _l(imp.get("transitive_hypotheses")), ref):
         if h not in _l(imp.get("transitive_hypotheses")):
@@ -388,8 +391,8 @@ def _validate_result(f, res, ref, allow_example):
                      f"{ref['hyp_state'][h.get('id')]!r}")
             else:  # the register bound is lifted only by a real-target result whose trace is in the repository
                 measured = res.get("target_real") is True and _repo_file(db.get("target_trace"))
-        if not measured and _more_favourable_than_register(h.get("id"), h.get("state"), ref):
-            _add(f, "I-09", f"hypothesis {h.get('id')}: declared {h.get('state')!r}, more favourable than the register "
+        if not measured and _contradicts_register(h.get("id"), h.get("state"), ref):
+            _add(f, "I-09", f"hypothesis {h.get('id')}: declared {h.get('state')!r} against the register "
                  f"({ref['hyp_state'][h.get('id')]!r})")
     if verdict == ESTABLISHED and not hyps and _blank(res.get("hypotheses_none")):
         _add(f, "V-03", "an established result names its hypotheses (or justifies hypotheses_none)")

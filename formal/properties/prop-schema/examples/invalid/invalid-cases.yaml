@@ -954,3 +954,10 @@ cases:
     value: [{id: HYP-18, state: non justifiée}, {id: HYP-09, state: non justifiée}, {id: H-ETAT03-linux-ml_kem, state: non déchargée}, {id: H-ETAT03-linux-static_psk, state: non déchargée}, {id: H-ETAT03-wgnt-ml_kem, state: non déchargée}, {id: H-ETAT03-wgnt-static_psk, state: non déchargée}, {id: HYP-08, state: non justifiée}]
   - set: imports.0.verdict
     value: établie sous hypothèses
+- id: INV-116
+  expect: I-09
+  title: 'au rang le plus faible, état différent de celui du registre'
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: mesure sur cible requise

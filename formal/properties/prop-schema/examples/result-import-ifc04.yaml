@@ -74,7 +74,7 @@ hypotheses:
   conditions_result: true
   discharged_by: null
 - id: HC-01
-  state: non justifiée
+  state: mesure sur cible requise
   conditions_result: true
   discharged_by: null
 - id: H-ETAT03-linux-ml_kem
@@ -130,7 +130,7 @@ imports:
   - id: HYP-08
     state: mesure sur cible requise
   - id: HC-01
-    state: non justifiée
+    state: mesure sur cible requise
   - id: H-ETAT03-linux-ml_kem
     state: non déchargée
   - id: H-ETAT03-linux-static_psk
