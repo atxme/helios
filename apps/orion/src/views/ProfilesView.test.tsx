@@ -160,6 +160,10 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+// CPU-bound (jsdom role queries over the MUI tree): up to 6.6 s on a loaded machine,
+// past Vitest's 5 s default. An abandoned body then keeps acting on the next test's DOM.
+const LONG_INTERACTION = { timeout: 20_000 }
+
 describe('ProfilesView interactions', () => {
   it('states why the vault could not be opened, on an empty list', async () => {
     const failure =
@@ -192,7 +196,7 @@ describe('ProfilesView interactions', () => {
     expect(screen.queryByText(/La migration du coffre/)).toBeNull()
   })
 
-  it('edits, undoes, saves and exposes advanced security choices', async () => {
+  it('edits, undoes, saves and exposes advanced security choices', LONG_INTERACTION, async () => {
     const handlers = callbacks()
     render(
       <ProfilesView
@@ -823,7 +827,7 @@ describe('ProfilesView interactions', () => {
    * The split-tunnel rows, on the property that made them worth adding: one
    * click each way, and no field contradicting the row that is lit.
    */
-  it('switches the captured traffic between presets and only types under «Personnalisé»', async () => {
+  it('switches the captured traffic between presets and only types under «Personnalisé»', LONG_INTERACTION, async () => {
     const handlers = callbacks()
     render(
       <ProfilesView
@@ -888,7 +892,7 @@ describe('ProfilesView interactions', () => {
    * with the core's message under it; and «Helios seul» then reaches the
    * gateway in both families — `::1` of the profile's `/64`.
    */
-  it('edits the IPv6 address and follows it in the gateway preset', async () => {
+  it('edits the IPv6 address and follows it in the gateway preset', LONG_INTERACTION, async () => {
     const handlers = callbacks()
     render(
       <ProfilesView
@@ -1253,7 +1257,7 @@ describe('ProfilesView interactions', () => {
   })
 
   /** A private, repeated or fourth resolver is refused on the field, and cannot be saved. */
-  it('refuses a private, repeated or excess resolver before saving', async () => {
+  it('refuses a private, repeated or excess resolver before saving', LONG_INTERACTION, async () => {
     const handlers = callbacks()
     render(
       <ProfilesView
@@ -1298,7 +1302,7 @@ describe('ProfilesView interactions', () => {
    * The protection ladder, on the two things it replaced: a PSK filed under
    * «Avancé» and a type nobody could choose.
    */
-  it('puts the static PSK on the protection ladder and opens its entry field', async () => {
+  it('puts the static PSK on the protection ladder and opens its entry field', LONG_INTERACTION, async () => {
     const handlers = callbacks()
     render(
       <ProfilesView
