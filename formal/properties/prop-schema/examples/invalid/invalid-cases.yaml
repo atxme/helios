@@ -769,3 +769,248 @@ cases:
   patch:
   - set: status.review.ref
     value: /etc/passwd
+- id: INV-103
+  expect: I-09
+  title: 'sonde R4 I-1 : IFC-04.c7, états déclarés plus favorables que le registre des hypothèses'
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c7
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+  - set: imports.0.permissive_counterpart
+    value: [IFC-04.c2]
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
+  - set: imports.0.hypotheses_status
+    value:
+    - {id: HYP-18, state: écrite dans le texte}
+    - {id: HYP-09, state: écrite dans le texte}
+    - {id: H-ETAT03-linux-ml_kem, state: écrite dans le texte}
+    - {id: H-ETAT03-linux-static_psk, state: écrite dans le texte}
+    - {id: H-ETAT03-wgnt-ml_kem, state: écrite dans le texte}
+    - {id: H-ETAT03-wgnt-static_psk, state: écrite dans le texte}
+    - {id: HYP-08, state: écrite dans le texte}
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-18, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: HYP-09, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-ml_kem, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-static_psk, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-ml_kem, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-static_psk, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: HYP-08, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+  - set: components.0.hypotheses
+    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
+  - set: deviations
+    value: [D-01]
+  - set: residual_assumptions
+    value: [IFC-04.c7]
+  - set: validity.circularity.2.subject
+    value: IFC-04.c7
+  - set: validity.circularity.2.argument
+    value: 'La clause IFC-04.c7 porte sur la lecture du backend et non sur l''unicité de l''acceptation : retirée, la propriété reste formulable.'
+- id: INV-104
+  expect: I-07
+  title: hypothèses à mesurer au registre, déclarées « non justifiée » pour éviter l'ouverture forcée
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c7
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+  - set: imports.0.permissive_counterpart
+    value: [IFC-04.c2]
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
+  - set: imports.0.hypotheses_status
+    value:
+    - {id: HYP-18, state: non justifiée}
+    - {id: HYP-09, state: non justifiée}
+    - {id: H-ETAT03-linux-ml_kem, state: non justifiée}
+    - {id: H-ETAT03-linux-static_psk, state: non justifiée}
+    - {id: H-ETAT03-wgnt-ml_kem, state: non justifiée}
+    - {id: H-ETAT03-wgnt-static_psk, state: non justifiée}
+    - {id: HYP-08, state: non justifiée}
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-18, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-09, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-ml_kem, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-static_psk, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-ml_kem, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-static_psk, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-08, state: non justifiée, conditions_result: true, discharged_by: null}
+  - set: components.0.hypotheses
+    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
+  - set: deviations
+    value: [D-01]
+  - set: residual_assumptions
+    value: [IFC-04.c7]
+  - set: validity.circularity.2.subject
+    value: IFC-04.c7
+  - set: validity.circularity.2.argument
+    value: 'La clause IFC-04.c7 porte sur la lecture du backend et non sur l''unicité de l''acceptation : retirée, la propriété reste formulable.'
+- id: INV-105
+  expect: I-09
+  title: hypothèse du résultat tenue dans un état plus favorable que le registre, sans import
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+- id: INV-106
+  expect: I-07
+  title: résultat établie avec un import à mesurer qu'aucune composante ne cite
+  base: result-import-ifc04.yaml
+  patch:
+  - set: verdict
+    value: établie sous hypothèses
+  - set: components.0.depends_on_imports
+    value: []
+  - set: components.0.verdict
+    value: établie sous hypothèses
+  - set: components.1.verdict
+    value: établie sous hypothèses
+- id: INV-107
+  expect: I-05
+  title: 'relecture R4 I-2 : dépendances des fiches H-ETAT03 (depends_on_hyp) non héritées'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+- id: INV-108
+  expect: I-09
+  title: 'fausse décharge : hypothèse à mesurer au registre, trace inexistante, résultat sans cible réelle'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: x, target_real: true}
+- id: INV-109
+  expect: I-09
+  title: 'hypothèse à mesurer déclarée déchargée malgré cible réelle et trace présente'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: formal/ACCEPTANCE-CRITERIA.md, target_real: true}
+- id: INV-110
+  expect: I-09
+  title: 'borne du registre non levée sans cible réelle au résultat'
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: formal/ACCEPTANCE-CRITERIA.md, target_real: true}
+- id: INV-111
+  expect: I-09
+  title: 'borne du registre non levée par une trace absente du dépôt'
+  base: result-established.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: x, target_real: true}
+- id: INV-112
+  expect: I-08
+  title: 'import cité par aucune composante'
+  base: result-established-import.yaml
+  patch:
+  - set: components.0.depends_on_imports
+    value: []
+- id: INV-113
+  expect: I-07
+  title: 'résultat établie avec un import forcé ouvert (producteur aucun) et déclaré ouvert'
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.producer
+    value: aucun
+  - set: imports.0.verdict
+    value: ouverte
+- id: INV-114
+  expect: I-09
+  title: 'import seul plus favorable que le registre'
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.hypotheses_status.0.state
+    value: écrite dans le texte
+- id: INV-115
+  expect: I-07
+  title: 'résultat ouvert, import à mesurer au registre seul déclaré établi'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c7
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk, HYP-08]
+  - set: imports.0.hypotheses_status
+    value: [{id: HYP-18, state: non justifiée}, {id: HYP-09, state: non justifiée}, {id: H-ETAT03-linux-ml_kem, state: non déchargée}, {id: H-ETAT03-linux-static_psk, state: non déchargée}, {id: H-ETAT03-wgnt-ml_kem, state: non déchargée}, {id: H-ETAT03-wgnt-static_psk, state: non déchargée}, {id: HYP-08, state: non justifiée}]
+  - set: imports.0.verdict
+    value: établie sous hypothèses
+- id: INV-116
+  expect: I-09
+  title: 'au rang le plus faible, état différent de celui du registre'
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: mesure sur cible requise
+- id: INV-117
+  expect: I-09
+  title: 'décharge par mesure sans cible réelle au résultat, état inchangé (ancien fixture R-DISCHARGED)'
+  base: result-open.yaml
+  patch:
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: trace-cible-1, target_real: true}
+- id: INV-118
+  expect: I-09
+  title: 'décharge par mesure dont la trace est absente du dépôt, état inchangé'
+  base: result-open.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: trace-cible-1, target_real: true}
+- id: INV-119
+  expect: I-01
+  title: 'import_id répété : la fiche IFC-01.c6 masque une fiche IFC-01.c1 ouverte'
+  base: result-established-import.yaml
+  patch:
+  - set: imports
+    value:
+    - {import_id: IMP-1, clause: IFC-01.c1, contract_variant: n/a, producer: SPEC-INTERFACES, producer_revision: 37594792c700330263dfc2bb2161bcb481e9745, verdict: ouverte, transitive_hypotheses: [HYP-01, HYP-07, HYP-12], backend: n/a, mode: ml_kem, gate_readings: [CT-01], event_mapping: 'SPEC-SEMANTICS, table des événements par outil', circularity_test: Énoncé sur la pile de transport ; FRA-02-P01 reste formulable sans la clause., removal_check: 'copie sans IFC-01.c6 : attendu à vérifier, jamais un résultat', importing_result: EX-RES-07, tool: n/a (aucune exécution), bounds: n/a, configuration: n/a, hypotheses_status: [{id: HYP-01, state: non justifiée}, {id: HYP-07, state: non justifiée}, {id: HYP-12, state: non justifiée}]}
+    - {import_id: IMP-1, clause: IFC-01.c6, contract_variant: n/a, producer: SPEC-INTERFACES, producer_revision: 37594792c700330263dfc2bb2161bcb481e9745, verdict: établie sous hypothèses, transitive_hypotheses: [HYP-16, HYP-07], backend: n/a, mode: ml_kem, gate_readings: [CT-01], event_mapping: 'SPEC-SEMANTICS, table des événements par outil', circularity_test: Énoncé sur la pile de transport ; FRA-02-P01 reste formulable sans la clause., removal_check: 'copie sans IFC-01.c6 : attendu à vérifier, jamais un résultat', importing_result: EX-RES-07, tool: n/a (aucune exécution), bounds: n/a, configuration: n/a, hypotheses_status: [{id: HYP-16, state: non justifiée}, {id: HYP-07, state: non justifiée}]}
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-07, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-16, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-01, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-12, state: non justifiée, conditions_result: true, discharged_by: null}
+  - set: components.0.hypotheses
+    value: [HYP-04, HYP-07, HYP-16, HYP-01, HYP-12]
+- id: INV-120
+  expect: V-03
+  title: identifiant d'hypothèse répété
+  base: result-established.yaml
+  patch:
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-07, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+- id: INV-121
+  expect: I-09
+  title: 'trace de décharge dans .git : présente sur le disque, non suivie par Git'
+  base: result-open.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: .git, target_real: true}

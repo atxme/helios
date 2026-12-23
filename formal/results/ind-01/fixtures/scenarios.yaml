@@ -524,10 +524,12 @@ results:
       reviewed_by: null
       stale_reason: null
       stale_inputs: []
+  - set: target_real
+    value: true
   - set: hypotheses.0.discharged_by
     value:
       kind: measurement
-      target_trace: trace-cible-1
+      target_trace: formal/fixture-inputs/b.txt
       target_real: true
   expect:
     state: prêt

@@ -269,7 +269,13 @@ def check_invalid(root):
         "result-BAD-VERDICT.yaml": lambda d: d.update(verdict="peut-être"),
         "result-EXAMPLE.yaml": lambda d: d.update(example=True),
         "result-NOKEY.yaml": lambda d: d.pop("scope"),
+        "result-DISCHARGED.yaml": lambda d: d["hypotheses"][0].update(
+            discharged_by={"kind": "measurement", "target_trace": "trace-cible-1", "target_real": True}),
     }
+    untracked = "formal/fixture-inputs/untracked-trace.txt"
+    write(root, untracked, "present on disk, never committed\n")
+    cases["result-UNTRACKED-TRACE.yaml"] = lambda d: (d.update(target_real=True), d["hypotheses"][0].update(
+        discharged_by={"kind": "measurement", "target_trace": untracked, "target_real": True}))
     for fn, mut in cases.items():
         doc = yaml.safe_load(open(os.path.join(EXAMPLES, "result-open.yaml"), encoding="utf-8"))
         doc["example"], doc["result_id"] = False, "R-BAD"

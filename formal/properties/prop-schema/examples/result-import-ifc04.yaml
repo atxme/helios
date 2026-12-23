@@ -65,8 +65,16 @@ hypotheses:
   state: mesure sur cible requise
   conditions_result: true
   discharged_by: null
+- id: HYP-09
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
+- id: HYP-08
+  state: mesure sur cible requise
+  conditions_result: true
+  discharged_by: null
 - id: HC-01
-  state: non justifiée
+  state: mesure sur cible requise
   conditions_result: true
   discharged_by: null
 - id: H-ETAT03-linux-ml_kem
@@ -99,6 +107,8 @@ imports:
   - H-ETAT03-linux-static_psk
   - H-ETAT03-wgnt-ml_kem
   - H-ETAT03-wgnt-static_psk
+  - HYP-09
+  - HYP-08
   backend: linux
   mode: ml_kem
   gate_readings:
@@ -115,8 +125,12 @@ imports:
   hypotheses_status:
   - id: HYP-18
     state: mesure sur cible requise
+  - id: HYP-09
+    state: mesure sur cible requise
+  - id: HYP-08
+    state: mesure sur cible requise
   - id: HC-01
-    state: non justifiée
+    state: mesure sur cible requise
   - id: H-ETAT03-linux-ml_kem
     state: non déchargée
   - id: H-ETAT03-linux-static_psk

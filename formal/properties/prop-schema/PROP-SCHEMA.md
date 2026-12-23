@@ -53,7 +53,7 @@ verdict : tous les exemples portent `example: true`.
 | [schema.yaml](schema.yaml) | Vocabulaires, champs requis, table des symboles d'outil, familles `DEC-09`, catalogue des règles. |
 | [mutation-lot.yaml](mutation-lot.yaml) | Table mutation vers lot (§9). |
 | [check_prop_schema.py](check_prop_schema.py) | Validateur et API réutilisable par `IND-01` (§11). |
-| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [102 cas invalides](examples/invalid/invalid-cases.yaml). |
+| [examples/](examples/) | Fiche FRA-02, sept résultats ou en-têtes valides, et [121 cas invalides](examples/invalid/invalid-cases.yaml). |
 
 ## 2. En-tête étendu et migration
 
@@ -131,7 +131,7 @@ Chaque import remplit la fiche de `SPEC-INTERFACES.md` §7 (18 champs, `I-01`) ;
 
 - clause existante (`I-02`), jamais une clause refusée pour circularité (`I-03`, `IFC-04.r1`) ;
 - variante nommée pour `IFC-02`, `IFC-04`, `IFC-06`, `IFC-11`, cohérente avec la variante de la clause (`I-04`) ;
-- héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import ; `transitive_hypotheses` contient au moins les `hypotheses` de la clause dans `interfaces.yaml` (`I-05`, `I-06`) ;
+- héritage obligatoire des hypothèses transitives, par le résultat et par chaque composante qui dépend de l'import ; `transitive_hypotheses` contient au moins les `hypotheses` de la clause dans `interfaces.yaml`, fermées transitivement par `depends_on_hyp` de `hypotheses.yaml` (`I-05`, `I-06`, §13) ;
 - les 81 clauses « non justifiée » (39) ou « relayée d'un audit » (42) de B13 (réserve R-1), les clauses « mesure sur cible
   requise » et toute hypothèse « mesure sur cible requise » s'importent avec le verdict `ouverte` ; une composante qui en
   dépend n'est pas établie (`I-07`, `I-08`). Les huit clauses « source tierce à lire » sont traitées comme « non justifiée » : import
@@ -139,6 +139,7 @@ Chaque import remplit la fiche de `SPEC-INTERFACES.md` §7 (18 champs, `I-01`) ;
   protocole ; `SPEC-INTERFACES.md` l. 103). Une clause « lecture du code » reste importable mais figure parmi les hypothèses
   résiduelles du résultat (`residual_assumptions`, `I-13`) ;
 - aucune décharge croisée : une hypothèse n'est déchargée que par une mesure sur cible tracée, et le résultat ne la tient jamais dans un état plus favorable que celui de l'import (échelle `hypothesis_state_rank`, `I-09`) ;
+- l'état d'une hypothèse est lu dans [hypotheses.yaml](../../specification/reference/spec-hypotheses/hypotheses.yaml) (`justification.state` des `HYP`, `proposed_state` des `HC`, « non déchargée » pour les fiches `H-ETAT03`) : ni l'import ni le résultat ne peuvent en déclarer un plus favorable, et au rang le plus faible ils reprennent l'état même du registre (`I-09`). Tant que le registre dit une hypothèse « mesure sur cible requise » ou « non déchargée », un résultat ne peut pas la déclarer déchargée. Pour les autres, une décharge (`discharged_by.kind: measurement`, seul genre admis) n'est acceptée qu'avec `target_real: true` sur le résultat et sur la décharge et une `target_trace` qui nomme un fichier suivi par Git dans le dépôt (chemin relatif à la racine, sans `..`, hors de `.git`) : une mesure sans cible réelle n'est pas une décharge, même à état inchangé. La borne du registre n'est alors levée que pour l'hypothèse du résultat. Le script contrôle que le fichier existe et est suivi, non son contenu, qui relève de la revue. Une hypothèse « mesure sur cible requise » au registre, ou une clause dans cet état, force l'import à `ouverte` (`I-07`, `SPEC-INTERFACES` §7). Chaque import est cité par au moins une composante (`I-08`), et un import forcé à `ouverte`, quel qu'en soit le motif, interdit `établie` au résultat (`I-07`). La règle vise les imports : une hypothèse posée directement par le résultat (`ETAT-03` sous `H-ETAT03`, par exemple) reste une condition nommée de « établie sous hypothèses » (`DEC-11`) ;
 - sous variante stricte ou d'implémentation, le pendant permissif est non vide et existe (`I-11`, réserve R-3) ;
 - sous la variante d'implémentation, les écarts `D-xx` sont cités (`M-03`).
 
@@ -229,11 +230,11 @@ démontrer pour une branche nouvelle.
 | `I-02` | La clause importée existe dans interfaces.yaml. | SPEC-INTERFACES §7 | script |
 | `I-03` | Une clause refusée pour circularité n'est pas importable. | SPEC-INTERFACES §8 | script |
 | `I-04` | Variante nommée pour IFC-02, IFC-04, IFC-06, IFC-11, cohérente avec la variante de la clause. | SPEC-INTERFACES §7 ; DEC-11 ; DEC-12 | script |
-| `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml. | SPEC-INTERFACES §7 ; DEC-12 | script |
+| `I-05` | Le résultat hérite des hypothèses transitives de chacun de ses imports ; transitive_hypotheses contient au moins les hypothèses de la clause dans interfaces.yaml, fermées par depends_on_hyp de hypotheses.yaml. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-06` | hypotheses_status couvre chaque hypothèse transitive de l'import. | SPEC-INTERFACES §7 | script |
-| `I-07` | Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer, s'importe avec le verdict ouverte (DEC-16). | SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11 | script |
-| `I-08` | Une composante qui dépend d'un import ouvert n'est pas établie. | DEC-11 | script |
-| `I-09` | Aucune hypothèse n'est déchargée par un import ni tenue dans un état plus favorable que celui de l'import ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée. | SPEC-INTERFACES §7 ; DEC-12 | script |
+| `I-07` | Une clause non justifiée, relayée, à source tierce non lue ou à mesurer sur cible, ou une hypothèse à mesurer (état lu au registre, non à la déclaration), s'importe avec le verdict ouverte (DEC-16) ; le résultat qui porte un import forcé à ouverte n'est pas établie. | SPEC-INTERFACES §7 ; B13 R-1 ; DEC-11 | script |
+| `I-08` | Chaque import est cité par au moins une composante (depends_on_imports) ; une composante qui dépend d'un import ouvert n'est pas établie. | DEC-11 | script |
+| `I-09` | Aucune hypothèse n'est déchargée par un import ni tenue dans un état plus favorable que celui de l'import ou du registre des hypothèses, et au rang le plus faible porte l'état même du registre ; une hypothèse que le registre dit à mesurer ou non déchargée n'est pas déclarée déchargée ; ailleurs, une décharge n'est acceptée que par une mesure avec target_real: true sur le résultat et sur la décharge et une trace suivie par Git dans le dépôt, et elle seule lève la borne du registre ; une fiche H-ETAT03 ne l'est que par une mesure sur cible tracée. | SPEC-INTERFACES §7 ; DEC-12 | script |
 | `I-10` | importing_result de chaque fiche est l'identifiant du résultat. | SPEC-INTERFACES §7 | script |
 | `I-11` | Sous une variante stricte ou d'implémentation, le pendant permissif est non vide et existe. | B13 R-3 ; DEC-12 | script |
 | `I-12` | Un producteur « aucun » ou une révision non SHA ne s'importe pas comme établie. | SPEC-INTERFACES §7 | script |
@@ -268,8 +269,12 @@ démontrer pour une branche nouvelle.
   la valeur attendue est `n/a`.
 - L'héritage des hypothèses est contrôlé contre celles de la **clause** dans `interfaces.yaml`, non contre celles de tout le contrat
   (arbitrage du coordinateur, B14) : la liste d'un contrat est exactement l'union des listes de ses clauses (vérifié sur les onze
-  contrats), l'exiger entière surapproximerait l'héritage (un import `IFC-04` Linux `ml_kem` hériterait des fiches `H-ETAT03` `wgnt`
-  et `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
+  contrats), l'exiger entière surapproximerait l'héritage (un import d'`IFC-04.c6`, clause `ml_kem`, hériterait aussi des deux fiches
+  `H-ETAT03` `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
+  La liste de la clause n'est pas fermée : elle est complétée par les dépendances déclarées au registre (`depends_on_hyp`),
+  transitivement, pour les hypothèses de la clause comme pour celles ajoutées par le producteur (relecture R4, I-2). Toute
+  fiche `H-ETAT03` entraîne ainsi `HYP-09` et `HYP-18`, puis `HYP-08` (dont dépend `HYP-09`). La clause et `interfaces.yaml`
+  ne sont pas modifiés. Cette fermeture porte sur les imports, non sur les hypothèses posées directement par un résultat.
 - `DEC-13` : le coordinateur est reconnu par une liste de noms codée en dur et le rôle `second_reviewer` est déclaratif ; le script ne prouve
   pas l'indépendance réelle du second relecteur.
 - `S-03` ne lit pas le document de revue : ni son verdict, ni son auteur, ni le commit qu'il relit. Le relecteur est distinct du producteur par nom
