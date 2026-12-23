@@ -16,8 +16,8 @@ inputs:
   - {path: formal/TASK-REGISTRY.yaml, git_blob_or_sha256: 8ea742f24081963318f667a6fa828315ee53bdee}
   - {path: formal/governance/CORRECTIONS.md, git_blob_or_sha256: da4add76381e04372d5f948eee1ec88853f4ac21}
   - {path: formal/specification/reference/spec-adversary/adversary.yaml, git_blob_or_sha256: 4055e130b0d369cda668ba2c9e8fd8c81f512a27}
-  - {path: formal/properties/prop-fra/prop-fra.yaml, git_blob_or_sha256: f352d380d589d4e90e81be3aa69f6d1911cac84b}
-  - {path: formal/properties/prop-fra/check_props.py, git_blob_or_sha256: 8ed596515e6e0178807bc03e31c06307188df142}
+  - {path: formal/properties/prop-fra/prop-fra.yaml, git_blob_or_sha256: ebda00494913aaa5499b7d532e9d9f8afdc8e2ad}
+  - {path: formal/properties/prop-fra/check_props.py, git_blob_or_sha256: bc3533722b3ec1dad9f58be68712a120f9872f56}
 tool:
   name: python3 + PyYAML
   version: "3.14.4 / 6.0.3"
@@ -69,7 +69,7 @@ raison comprises.
 | reservation | §13 étape 4 rang 12 | réservation de la génération, sous le sérialiseur du pair |
 | protocol | §5.3 ; §6.1 règle 3 (hors étape 4) | trame, encodage ou version invalides |
 | peer | §5.3 (hors étape 4) | Une empreinte inconnue est refusée avant émission d'un challenge |
-| confirmation | §11.3 (hors étape 4) | la signature de confirmation échoue |
+| confirmation | §11.3 (hors étape 4) : tout refus pendant l'attente de la confirmation, dont une trame qui n'est pas la confirmation attendue, une transaction ou un challenge invalide et une signature de confirmation qui échoue | la lecture de la confirmation échoue ou la connexion se ferme |
 | internal | §5.3 (hors étape 4) | échec après authentification |
 <!-- END:conventions -->
 

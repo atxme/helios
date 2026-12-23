@@ -27696,8 +27696,8 @@ conventions:
   - id: confirmation
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-      section: §11.3 (hors étape 4)
-    quote: la signature de confirmation échoue
+      section: '§11.3 (hors étape 4) : tout refus pendant l''attente de la confirmation, dont une trame qui n''est pas la confirmation attendue, une transaction ou un challenge invalide et une signature de confirmation qui échoue'
+    quote: la lecture de la confirmation échoue ou la connexion se ferme
   - id: internal
     source:
       document: docs/specification/NEGOCIATION-DE-CLE-V5.md
@@ -28592,6 +28592,8 @@ conventions:
       generations: sans objet
       relations: 'Unicité de l''identifiant : énoncée par IDE-03-P16, non supposée. Le profil de la tentative att(s) est prof(s). Distinct de attempt_of(t), numéro de la tentative dans sa séquence. Aucun événement d''events.yaml ne relie une connexion à sa tentative : ce lien revient au modèle (limite, transmis à SPEC-EVENTS).'
   literals_note: 'kinds de SecretDisclosed : tls_key, mldsa_key, wg_key, ca_pq ; le détenteur est le pair, la gateway ou issuer.'
+  never_reached:
+    AUT-03-P05: 'sa conclusion est 0 = 1 : l''énoncé interdit son antécédent, qu''aucune trace d''un modèle fidèle n''atteint ; la mutation l''atteint.'
 lemma_groups:
 - carrier: TAM-02
   group: identité et admission

@@ -60,3 +60,5 @@ cases:
 - {id: INV-X27h, shared: true, expect: X-27, message: "another task than the one proposing it", patch: [{set: proposed_hypotheses/H-RELOAD-SER/owner, value: PROP-IDE}, {set: transmitted/9/to, value: PROP-IDE}]}
 - {id: INV-X27i, shared: true, expect: X-27, message: "must declare conditions_result true", patch: [{set: properties/IDE-02-P06/hypotheses/2/conditions_result, value: false}]}
 - {id: INV-Y06-R4e, expect: Y-06, message: "REG-R4e-IDE-03-P14: the new statement evaluates to True", patch: [{set: "properties/IDE-03-P14/formal/statement", value: "∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;att(s0))@j ∧ ¬leaf_retired(snap,gleaf(resp))"}]}
+- {id: INV-X25-never, shared: true, expect: X-25, message: "AUT-03-P05: no profile trace reaches its antecedent", patch: [{del: conventions/never_reached}]}
+- {id: INV-X19-required, shared: true, expect: X-19, message: "conventions is required", patch: [{del: conventions}]}
