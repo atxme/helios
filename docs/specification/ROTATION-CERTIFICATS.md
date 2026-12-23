@@ -2987,6 +2987,11 @@ et le `release` signé. Une liste vide interdit le `release`. Les empreintes
 d'admission de `network.toml` ne servent qu'en l'absence de registre ou de
 fiche pour cette clé.
 
+Un registre présent mais illisible (fichier corrompu, erreur de lecture, lien
+symbolique cassé, migration impossible à écrire) n'est pas un registre absent :
+la gateway refuse de démarrer, nomme le fichier et la cause, et ne revient
+jamais aux empreintes de `network.toml`.
+
 La révocation bloque les nouvelles négociations. Pour couper un tunnel déjà
 ouvert, retirer le pair avec `peer remove` ou depuis Orion. Après ce retrait,
 une nouvelle admission avec de nouveaux certificats remplace la fiche.

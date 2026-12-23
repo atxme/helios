@@ -12,7 +12,7 @@ use aether::{
 };
 use anyhow::Context;
 use helios_api::AppState;
-use helios_tpm::{BootController, BootDecision, TpmSettings};
+use helios_tpm::{BootDecision, TpmSettings};
 use tokio::sync::{broadcast, mpsc, watch, RwLock};
 use tracing::{error, info, warn};
 
@@ -149,10 +149,23 @@ async fn serve_raw_speedtest_with_retry<F, Fut>(
     }
 }
 
+/// Opens the certificate registry, or stops the start.
+///
+/// A registry that is there but cannot be loaded may hold revocations: going
+/// on without it would leave every peer of `network.toml` admitted (spec
+/// §10.2).
+pub(crate) fn open_startup_registry(
+    path: &std::path::Path,
+) -> anyhow::Result<Option<certificates::SharedRegistry>> {
+    certificates::open_registry(path).context("refusing to start: certificate registry unusable")
+}
+
 pub(crate) async fn run(
     mut network: NetworkConfig,
     dry_run: bool,
     firewall_mode: orchestrator::FirewallMode,
+    kill_switch: &orchestrator::KillSwitch<'_>,
+    unlock: impl FnOnce(&TpmSettings) -> helios_tpm::Result<BootDecision>,
 ) -> anyhow::Result<()> {
     // Before the TPM unseal below, which is where the first key appears.
     forbid_core_dumps(dry_run)?;
@@ -164,6 +177,12 @@ pub(crate) async fn run(
     // and still before the TPM unseal and any networking.
     let wan_auto = prepare_startup_network(&mut network)?;
 
+    // Closed before anything else can fail: every step from here on may stop
+    // the start, and the orchestrator, which owns the data plane, comes last.
+    // Without the sealed key yet, the listeners stay shut; the orchestrator
+    // reapplies the full policy.
+    kill_switch.engage(&network.firewall_policy()).await?;
+
     // The guard that used to stand here — refusing to start when
     // `key_negotiation_port` was set on a binary built without the feature —
     // no longer has a case to catch: every heliosd serves that port. The
@@ -171,8 +190,7 @@ pub(crate) async fn run(
 
     // TPM integrity validation — BEFORE any network access.
     let tpm = TpmSettings::default();
-    let boot = BootController::unlock(&tpm)
-        .map_err(|e| anyhow::anyhow!("TPM unsealing failed — stopping: {e}"))?;
+    let boot = unlock(&tpm).map_err(|e| anyhow::anyhow!("TPM unsealing failed — stopping: {e}"))?;
     match &boot {
         BootDecision::Disabled => {}
         BootDecision::Bypassed => warn!("TPM integrity not verified (enforce=false)"),
@@ -298,19 +316,8 @@ pub(crate) async fn run(
     // recorded the last rotation, not in a file written at admission — while
     // the lifecycle service below is its single writer. Two `CertificateRegistry`
     // values over one path would be two writers of one slot.
-    let registry = match certificates::open_registry(
-        &helios_provisioning::certificates::CertificateRegistry::path(),
-    ) {
-        Ok(registry) => registry,
-        Err(error) => {
-            error!(
-                %error,
-                "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
-                 the negotiation falls back to the pins of network.toml"
-            );
-            None
-        }
-    };
+    let registry =
+        open_startup_registry(&helios_provisioning::certificates::CertificateRegistry::path())?;
     if let Some(registry) = &registry {
         let mut registry = registry.lock().await;
         let now_unix = std::time::SystemTime::now()
@@ -516,13 +523,15 @@ pub(crate) async fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        prepare_startup_network, serve_api_with_retry, serve_raw_speedtest_with_retry,
-        service_binds, API_BIND_ATTEMPTS, API_BIND_DELAY, RAW_SPEEDTEST_RETRY,
+        open_startup_registry, prepare_startup_network, serve_api_with_retry,
+        serve_raw_speedtest_with_retry, service_binds, API_BIND_ATTEMPTS, API_BIND_DELAY,
+        RAW_SPEEDTEST_RETRY,
     };
+    use crate::orchestrator::{guard_startup, DataPlane, FirewallMode};
     use aether::{NetworkConfig, API_BIND_LOOPBACK, SPEEDTEST_BIND_LOOPBACK};
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
-        Arc,
+        Arc, Mutex,
     };
     use std::time::Duration;
     use tokio::sync::watch;
@@ -774,5 +783,57 @@ mod tests {
 
         assert_eq!(attempts, 1);
         assert_eq!(start.elapsed(), Duration::ZERO);
+    }
+
+    /// Records the order of the kill-switch and of the first fallible step.
+    #[tokio::test]
+    async fn a_real_start_engages_the_kill_switch_before_the_tpm_unseal() {
+        let journal = Arc::new(Mutex::new(Vec::new()));
+        let plane = DataPlane::recording(Arc::clone(&journal));
+        let network = NetworkConfig {
+            wan_ifaces: vec!["wan-test".into()],
+            ..NetworkConfig::default()
+        };
+        let steps = Arc::clone(&journal);
+
+        let error = tokio::time::timeout(
+            Duration::from_secs(10),
+            guard_startup(&plane, Default::default, async |kill_switch| {
+                super::run(
+                    network,
+                    false,
+                    FirewallMode::Enforced,
+                    kill_switch,
+                    move |_| {
+                        steps.lock().expect("journal").push("tpm".to_string());
+                        Err(helios_tpm::TpmError::Connection(
+                            "unreadable identity".into(),
+                        ))
+                    },
+                )
+                .await
+            }),
+        )
+        .await
+        .expect("startup ends")
+        .expect_err("the unseal failure stops the start");
+
+        assert!(format!("{error:#}").contains("unreadable identity"));
+        assert_eq!(*journal.lock().expect("journal"), ["Down wan-test", "tpm"]);
+    }
+
+    #[test]
+    fn an_unusable_certificate_registry_stops_the_start() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("certificates.json");
+        assert!(matches!(open_startup_registry(&path), Ok(None)));
+
+        std::fs::write(&path, b"\0not a registry").expect("corrupted registry");
+        let Err(error) = open_startup_registry(&path) else {
+            panic!("a corrupted registry must never read as an absent one");
+        };
+        let report = format!("{error:#}");
+        assert!(report.contains(&path.display().to_string()), "{report}");
+        assert!(report.contains("registry is unreadable"), "{report}");
     }
 }

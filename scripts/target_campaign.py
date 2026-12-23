@@ -2127,6 +2127,13 @@ def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> st
     D'où le ``;`` au lieu du ``&&``, et la redirection des trois descripteurs :
     le ``&`` ne porte plus que sur une commande simple, qui ne retient rien.
     """
+    # La campagne nomme son propre verrou d'instance (plus bas) : à côté du
+    # service installé, elle piloterait le même plan de données que lui.
+    if (
+        "--dev" not in arguments["mode"]
+        and ctx.cible.executer("systemctl is-active --quiet heliosd", dans_repo=False).ok
+    ):
+        raise RuntimeError("le service heliosd est actif : l'arrêter avant la campagne")
     _tuer_daemons(ctx)
     if ctx.cible.executer("ss -lnt | grep -q ':8080 '", dans_repo=False).ok:
         raise RuntimeError("le port 8080 est déjà occupé : un daemon étranger écoute")
@@ -2144,6 +2151,8 @@ def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> st
     lancement = (
         f'cd "{repo}"; {environment} '
         f"HELIOS_READY_PATH={ctx.tmp}/helios-ready "
+        # Même raison pour le verrou d'instance, pris avant tout le reste.
+        f"HELIOS_LOCK_PATH={ctx.tmp}/heliosd.lock "
         f'HELIOS_NETWORK_CONFIG={ctx.tmp}/{arguments["config"]} '
         f'nohup ./target/release/heliosd {arguments["mode"]} '
         f"> {journal} 2>&1 </dev/null & echo $!"

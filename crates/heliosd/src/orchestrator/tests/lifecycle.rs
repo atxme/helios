@@ -400,11 +400,35 @@ async fn a_reload_rejected_by_wireguard_keeps_the_previous_config_and_takes_the_
         .expect("failed reload stops the actor")
         .expect("task finishes")
         .expect_err("WireGuard refused the candidate peers");
-    assert!(error
-        .to_string()
-        .contains("WireGuard peer synchronization failed"));
+    assert!(format!("{error:#}").contains("WireGuard peer synchronization failed"));
     let network = running.network.read().await;
     assert_eq!(network.peers[0].public_key, PEER_KEY);
     assert!(network.peers[0].preshared_key.is_some());
     assert_eq!(*running.state.read().await, TunnelState::Down);
+}
+
+#[tokio::test]
+async fn an_error_of_the_command_loop_is_marked_as_a_runtime_failure() {
+    let Some(_path) = isolated_ready_path() else {
+        return;
+    };
+    let mut running = Running::start(network(), true);
+    running.state_change(TunnelState::Down).await;
+    running.state_change(TunnelState::Connecting).await;
+    running.network.write().await.wg_private_key = "".into();
+    running
+        .commands
+        .send(OrchestratorCmd::Connect)
+        .await
+        .expect("send the command");
+
+    let error = time::timeout(DEADLINE, running.task)
+        .await
+        .expect("the loop stops")
+        .expect("task returns")
+        .expect_err("a connection without a key fails");
+    assert!(
+        error.downcast_ref::<RuntimeFailure>().is_some(),
+        "{error:#}"
+    );
 }

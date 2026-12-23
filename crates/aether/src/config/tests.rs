@@ -1110,3 +1110,255 @@ fn client_dns_is_written_back_only_when_set() {
     let raw = toml::to_string_pretty(&PersistedNetworkConfig::new(&unset, false)).unwrap();
     assert!(!raw.contains("client_dns"), "{raw}");
 }
+
+fn recovery(raw: &str) -> NetworkConfig {
+    NetworkConfig::recovery_from_toml(raw, &["wan-auto".into()], Some(&["eth-phys".into()]))
+}
+
+#[test]
+fn recovery_keeps_only_the_administration_openings_of_a_refused_file() {
+    let recovery = recovery(
+        "wg_iface = \"wg-test\"\nwan_iface = [\"wan-test\"]\nadmin_iface_extra = [\"tailscale0\"]\n\
+         allow_ssh_from = [\"192.0.2.0/24\"]\nallow_dhcp_on_wan = true\n\
+         allow_gateway_egress = true\nlan_ifaces = [\"lan0\"]\nallow_client_internet = true\n\
+         wg_listen_port = \"not a port\"\n[nordvpn_meshnet]\n\
+         peer_cidrs = [\"0.0.0.0/0\"]\ninbound_tcp_ports = [22]\ninbound_udp_ports = [53]\n\
+         traffic_routing_peer_cidrs = [\"100.64.0.0/10\"]\n\
+         local_network_peer_cidrs = [\"100.64.0.0/10\"]\n",
+    );
+
+    assert_eq!(recovery.wg_iface, "wg-test");
+    assert_eq!(recovery.wan_ifaces, ["wan-test"]);
+    assert_eq!(recovery.admin_ifaces, ["tailscale0"]);
+    assert_eq!(recovery.allow_ssh_from, ["192.0.2.0/24"]);
+    assert!(recovery.allow_dhcp_on_wan && recovery.allow_gateway_egress);
+    assert!(recovery.lan_ifaces.is_empty() && !recovery.allow_client_internet);
+    assert!(recovery.peers.is_empty() && !recovery.wireguard_ready());
+    let meshnet = recovery.nordvpn_meshnet.expect("meshnet transport");
+    assert!(meshnet.peer_cidrs.is_empty());
+    assert!(meshnet.inbound_tcp_ports.is_empty() && meshnet.inbound_udp_ports.is_empty());
+    assert!(meshnet.traffic_routing_peer_cidrs.is_empty());
+    assert!(meshnet.local_network_peer_cidrs.is_empty());
+}
+
+#[test]
+fn recovery_from_a_file_that_is_not_toml_is_the_closed_default() {
+    assert_eq!(
+        recovery("admin_ifaces = [\"tailscale0\"\n"),
+        NetworkConfig::default()
+    );
+}
+
+#[test]
+fn recovery_never_opens_ssh_on_a_wan_interface() {
+    let recovery = recovery("wan_iface = \"eth0\"\nadmin_ifaces = [\"eth0\", \"tailscale0\"]\n");
+    assert_eq!(recovery.admin_ifaces, ["tailscale0"]);
+}
+
+#[test]
+fn recovery_drops_a_meshnet_the_normal_load_refuses() {
+    let probe = "wan_iface = \"eth0\"\nallow_gateway_egress = true\n[nordvpn_meshnet]\n\
+                 iface = \"eth0\"\nfwmark = 0\npeer_cidrs = [\"0.0.0.0/0\"]\n\
+                 inbound_tcp_ports = [22, 8080]\n";
+    assert_eq!(recovery(probe).nordvpn_meshnet, None);
+
+    for (egress, table) in [
+        (true, "fwmark = 0"),
+        (true, "iface = \"\""),
+        (true, "iface = \"helios0\""),
+        (true, "iface = \"eth0\""),
+        (true, "iface = \"an-interface-too-long\""),
+        (true, "fwmark = \"mark\""),
+        (false, "fwmark = 1"),
+    ] {
+        let raw = format!(
+            "wan_iface = \"eth0\"\nallow_gateway_egress = {egress}\n[nordvpn_meshnet]\n{table}\n"
+        );
+        assert_eq!(recovery(&raw).nordvpn_meshnet, None, "{raw}");
+    }
+}
+
+/// One refused value per key read back: each closes what depends on it.
+#[test]
+fn recovery_closes_what_depends_on_a_refused_or_unreadable_value() {
+    for raw in [
+        "wg_iface = 5\nadmin_ifaces = [\"tailscale0\"]\n",
+        "wg_iface = \"\"\nadmin_ifaces = [\"tailscale0\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"helios0\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"an-interface-too-long\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = \"tailscale0\"\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"a0\"]\nadmin_iface_extra = [\"b0\"]\n",
+        "admin_ifaces = [\"eth-phys\"]\n",
+        "wan_iface = 12\nadmin_ifaces = [\"eth-phys\"]\n",
+        "wan_iface = \"auto\"\nadmin_ifaces = [\"wan-auto\", \"eth-phys\"]\n",
+        "wan_iface = [\"auto\", \"eth0\"]\nadmin_ifaces = [\"eth-phys\"]\n",
+    ] {
+        assert!(recovery(raw).admin_ifaces.is_empty(), "{raw}");
+    }
+    for raw in [
+        "wan_iface = [\"auto\", \"eth0\"]\n",
+        "wan_iface = [\"eth0\", \"\"]\n",
+        "wan_iface = 12\n",
+        "wan_iface = \"a0\"\nwan_ifaces = [\"b0\"]\n",
+    ] {
+        assert!(recovery(raw).wan_ifaces.is_empty(), "{raw}");
+    }
+    let flags = recovery(
+        "wan_iface = \"eth0\"\nallow_dhcp_on_wan = \"yes\"\nallow_gateway_egress = 1\n\
+         allow_ssh_from = \"192.0.2.1\"\n",
+    );
+    assert!(!flags.allow_dhcp_on_wan && !flags.allow_gateway_egress);
+    assert!(flags.allow_ssh_from.is_empty());
+    // Nothing tells the host's uplinks apart: no interface can be validated.
+    let blind = NetworkConfig::recovery_from_toml("admin_ifaces = [\"tailscale0\"]\n", &[], None);
+    assert!(blind.admin_ifaces.is_empty());
+}
+
+/// Every opening of a policy, as comparable strings.
+fn openings(config: &NetworkConfig) -> std::collections::BTreeSet<String> {
+    let policy = config.firewall_policy();
+    let mut set = std::collections::BTreeSet::new();
+    set.extend(policy.admin_ifaces.iter().map(|i| format!("admin {i}")));
+    set.extend(policy.allow_ssh_from.iter().map(|s| format!("ssh {s}")));
+    set.extend(policy.lan_ifaces.iter().map(|i| format!("lan {i}")));
+    set.extend(policy.wg_peers.iter().map(|p| format!("peer {p}")));
+    set.extend(
+        policy
+            .split_tunnel_cidrs
+            .iter()
+            .map(|c| format!("split {c}")),
+    );
+    set.extend(
+        policy
+            .local_services
+            .iter()
+            .map(|s| format!("service {s:?}")),
+    );
+    set.extend(policy.wg_listen_port.map(|p| format!("listen {p}")));
+    set.extend(policy.allow_client_internet.then(|| "internet".to_string()));
+    for wan in &policy.wan_ifaces {
+        if policy.allow_dhcp_on_wan {
+            set.insert(format!("dhcp {wan}"));
+        }
+        if policy.allow_gateway_egress {
+            set.insert(format!("egress {wan}"));
+        }
+        if let Some(mesh) = &policy.nordvpn_meshnet {
+            set.insert(format!("mesh-transport {wan} {}", mesh.fwmark));
+        }
+    }
+    if let Some(mesh) = &policy.nordvpn_meshnet {
+        for peer in &mesh.peer_cidrs {
+            set.insert(format!("mesh-peer {} {peer}", mesh.iface));
+        }
+        for port in mesh.inbound_tcp_ports.iter().chain(&mesh.inbound_udp_ports) {
+            set.insert(format!("mesh-port {} {port}", mesh.iface));
+        }
+    }
+    set
+}
+
+#[test]
+fn recovery_opens_nothing_a_valid_file_with_the_same_keys_could_not() {
+    let base = "wan_iface = \"eth0\"\n";
+    let tunnel = "wg_private_key = \"k\"\nwg_address = \"100.64.0.1/10\"\n";
+    let port = "wg_listen_port";
+    let mesh = "allow_gateway_egress = true\n[nordvpn_meshnet]\n";
+    for (refused, valid) in [
+        (
+            "admin_ifaces = [\"eth0\", \"ts0\"]\n".to_string(),
+            "admin_ifaces = [\"ts0\"]\n".to_string(),
+        ),
+        (
+            "admin_ifaces = [\"helios0\", \"ts0\"]\n".to_string(),
+            "admin_ifaces = [\"ts0\"]\n".to_string(),
+        ),
+        (
+            "admin_ifaces = [\" \", \"ts0\"]\n".to_string(),
+            "admin_ifaces = [\"ts0\"]\n".to_string(),
+        ),
+        (
+            format!("{tunnel}allow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n"),
+            format!("{tunnel}allow_ssh_from = [\"192.0.2.1\"]\n"),
+        ),
+        (
+            format!("{tunnel}allow_ssh_from = [\"100.64.1.2\"]\n"),
+            format!("{tunnel}allow_ssh_from = []\n"),
+        ),
+        (
+            format!("allow_dhcp_on_wan = true\n{port} = \"x\"\n"),
+            format!("allow_dhcp_on_wan = true\n{port} = 51820\n"),
+        ),
+        (
+            format!("{mesh}peer_cidrs = [\"0.0.0.0/0\", \"x\"]\ninbound_tcp_ports = [8080]\n"),
+            format!("{mesh}peer_cidrs = [\"100.64.0.0/10\"]\ninbound_tcp_ports = []\n"),
+        ),
+        (format!("{mesh}fwmark = 0\n"), format!("{mesh}fwmark = 1\n")),
+        (
+            format!("{mesh}iface = \"eth0\"\n"),
+            format!("{mesh}iface = \"nordlynx\"\n"),
+        ),
+    ] {
+        check_included(&format!("{base}{refused}"), &format!("{base}{valid}"));
+    }
+}
+
+/// Every key of a file, those of its tables included.
+fn keys(raw: &str) -> std::collections::BTreeSet<String> {
+    let document: toml::Value = toml::from_str(raw).expect(raw);
+    let mut keys = std::collections::BTreeSet::new();
+    for (name, value) in document.as_table().expect("table") {
+        keys.insert(name.clone());
+        for inner in value.as_table().into_iter().flat_map(|table| table.keys()) {
+            keys.insert(format!("{name}.{inner}"));
+        }
+    }
+    keys
+}
+
+fn check_included(refused: &str, valid: &str) {
+    assert_eq!(keys(refused), keys(valid), "{refused}");
+    assert!(NetworkConfig::from_toml(refused).is_err(), "{refused}");
+    let allowed = openings(&NetworkConfig::from_toml(valid).expect(valid));
+    let recovered = openings(&recovery(refused));
+    let extra: Vec<_> = recovered.difference(&allowed).collect();
+    assert!(extra.is_empty(), "{refused} opens {extra:?}");
+}
+
+#[test]
+fn recovery_applies_the_tunnel_rule_to_ssh_sources() {
+    let probe = "wan_iface = \"eth0\"\nwg_private_key = \"k\"\nwg_address = \"100.64.0.1/10\"\n\
+                 allow_ssh_from = [\"100.64.1.2\"]\n";
+    assert!(NetworkConfig::from_toml(probe).is_err());
+    assert!(recovery(probe).allow_ssh_from.is_empty());
+
+    // The default tunnel address applies to a file that names none.
+    let defaulted = "wg_private_key = \"k\"\nallow_ssh_from = [\"100.64.1.2\", \"192.0.2.1\"]\n";
+    assert_eq!(recovery(defaulted).allow_ssh_from, ["192.0.2.1"]);
+    // A key and an address that cannot be read: nothing can be checked.
+    for raw in [
+        "wg_private_key = \"k\"\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
+        "wg_private_key = 7\nwg_address = 5\nallow_ssh_from = [\"192.0.2.1\"]\n",
+    ] {
+        assert!(recovery(raw).allow_ssh_from.is_empty(), "{raw}");
+    }
+    // Without a key in the file, the rule does not apply, as at load.
+    for raw in [
+        "allow_ssh_from = [\"100.64.1.2\"]\n",
+        "wg_private_key = \"\"\nallow_ssh_from = [\"100.64.1.2\"]\n",
+    ] {
+        assert_eq!(recovery(raw).allow_ssh_from, ["100.64.1.2"], "{raw}");
+    }
+}
+
+#[test]
+fn overlay_interfaces_are_named_even_in_a_refused_file() {
+    assert_eq!(
+        NetworkConfig::overlay_ifaces_in_toml(
+            "wg_iface = \"ts0\"\nadmin_ifaces = [\"ts0\", 4]\nadmin_iface_extra = [\"wt0\"]\n\
+             [nordvpn_meshnet]\nfwmark = 0\n"
+        ),
+        ["ts0", "wt0", "nordlynx"]
+    );
+}

@@ -40,6 +40,44 @@ The order is a security property:
 6. move to `up` once a handshake is younger than 150 seconds;
 7. fall back to `connecting` when that handshake goes stale.
 
+Step 2 comes as soon as the policy is known: the file is loaded and the uplinks
+are resolved, but the TPM is not yet unsealed, so no listener is open yet.
+
+In real mode, one `heliosd run` at a time drives the data plane of a network
+namespace: it holds an advisory lock on `/run/helios/heliosd.<inode>.lock`,
+`<inode>` being that of `/proc/self/ns/net` (no suffix if it cannot be read),
+for its whole life. A second one stops before touching anything, and so does a
+start that finds that file but may not open it. Root's path cannot be moved.
+For an unprivileged run only, on a bench, `HELIOS_LOCK_PATH` names another file;
+whoever sets it steps outside the lock of the installed service.
+
+A start that **returns an error** before the daemon runs leaves the kill-switch
+engaged and tries to remove the `wg_iface` interface, with its peers and PSKs,
+that a previous instance may have left. A panic before step 2, a command-line
+error or a signal engages and removes nothing. The removal has limits:
+
+- `wg_iface` is read from the file; if the file is not TOML, only the default
+  `helios0` is tried and an interface of another name stays;
+- an interface that the file also names in `admin_ifaces` or as
+  `nordvpn_meshnet.iface`, or that is not a WireGuard device, is left alone;
+- the backend clears the interface's DNS settings (`resolvectl` or
+  `resolvconf`) before deleting the link: if that fails, the interface and its
+  PSKs stay, under the kill-switch, and an error is logged.
+
+When the failure comes before step 2 (refused `network.toml`, unresolved
+uplink), the kill-switch opens nothing a valid file could not: each value read
+back passes the check the normal load applies to it, and is dropped if it fails
+it or cannot be checked. What is read is `admin_ifaces`, `allow_ssh_from`,
+`wan_iface`, `allow_dhcp_on_wan`, `allow_gateway_egress` and the transport of
+`nordvpn_meshnet` (no Meshnet peer, port or routing).
+Unless `wan_iface` names its uplinks (it is `auto`, absent or unreadable), no
+physical interface or default-route interface is opened. Nothing is relayed. A
+file that is not TOML yields none of them: new SSH sessions are then refused and
+the repair needs the console.
+
+Maintenance mode leaves the firewall as it is and still removes the interface;
+`--dev` takes no lock and touches neither.
+
 With `wg_address_v6`, step 3 also installs `<prefix>::1/64` on `helios0`, puts
 each peer's `/128` next to its `/32` in `AllowedIPs`, and pins those `/128` in
 the VIP routing table `51820` with an `ip -6` rule. Before bring-up the gateway
