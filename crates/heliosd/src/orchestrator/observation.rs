@@ -69,10 +69,99 @@ pub(super) async fn observe_peer_handshake(
     let _ = reply.send(answer);
 }
 
-pub(super) fn handshake_is_fresh(peer: &helios_wireguard::PeerStatus) -> bool {
-    peer.last_handshake
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age < HANDSHAKE_STALE_AFTER)
+/// What the handshake poller remembers of each peer's handshake, by public key.
+///
+/// The handshake value is a wall clock stamp, so its distance to the present
+/// grows with every step of that clock. A peer whose value has been seen to
+/// change is therefore aged on the suspend-inclusive clock from that change:
+/// a forward step does not make it stale, a suspend does, and a step backward
+/// prolongs nothing. A value merely found, at the first sighting or unchanged
+/// since, proves no recent exchange, so the wall clock still counts for it. A
+/// handshake dated after the wall clock is stale in every case.
+///
+/// # Known limitation
+///
+/// A pause that the suspend-inclusive clock does not count, as some hypervisor
+/// pauses, cannot be told from a forward step: after it, a peer that was seen
+/// to speak stays fresh until [`HANDSHAKE_STALE_AFTER`] of counted time has
+/// passed. A clock that counts such pauses would lift this.
+#[derive(Default)]
+pub(super) struct HandshakeWatch(std::collections::HashMap<Vec<u8>, Sighting>);
+
+/// One peer's handshake value and what is known of its age.
+struct Sighting {
+    value: Option<std::time::SystemTime>,
+    /// Age of the handshake when the value was first read.
+    age: Duration,
+    /// When it was first read, on the suspend-inclusive clock.
+    since: Option<Duration>,
+    /// Whether the value was seen to change, rather than merely found.
+    changed: bool,
+    /// The previous reading of this peer, on the same clock.
+    polled: Option<Duration>,
+}
+
+impl HandshakeWatch {
+    /// Takes one reading of a peer and says whether its handshake is fresh.
+    pub(super) fn is_fresh(&mut self, peer: &helios_wireguard::PeerStatus, now: Clocks) -> bool {
+        let walled = peer
+            .last_handshake
+            .and_then(|t| now.wall.duration_since(t).ok());
+        let sighting = self
+            .0
+            .entry(peer.public_key.clone())
+            .or_insert_with(|| Sighting {
+                value: peer.last_handshake,
+                age: walled.unwrap_or_default(),
+                since: now.boot,
+                changed: false,
+                polled: now.boot,
+            });
+        if sighting.value != peer.last_handshake {
+            let since_poll = now
+                .boot
+                .zip(sighting.polled)
+                .map_or(Duration::MAX, |(now, then)| now.saturating_sub(then));
+            // A later value was stamped after the previous reading, which
+            // bounds its age however far the wall clock was stepped. An
+            // earlier one proves nothing of the kind: only the wall clock
+            // dates it.
+            sighting.age = if peer.last_handshake > sighting.value {
+                walled.map_or(since_poll, |age| age.min(since_poll))
+            } else {
+                walled.unwrap_or(since_poll)
+            };
+            sighting.value = peer.last_handshake;
+            sighting.since = now.boot;
+            sighting.changed = true;
+        }
+        sighting.polled = now.boot;
+
+        // No handshake, or one dated after the wall clock.
+        let Some(walled) = walled else {
+            return false;
+        };
+        let Some((now, since)) = now.boot.zip(sighting.since) else {
+            return false;
+        };
+        let elapsed = sighting.age.saturating_add(now.saturating_sub(since));
+        let age = if sighting.changed {
+            elapsed
+        } else {
+            elapsed.max(walled)
+        };
+        age < HANDSHAKE_STALE_AFTER
+    }
+}
+
+/// What the poller carries from one round to the next.
+#[derive(Default)]
+pub(super) struct PeerMemory {
+    handshakes: HandshakeWatch,
+    /// Freshness and endpoint last reported: without them, "this peer just
+    /// connected" cannot be distinguished from "this peer has been connected
+    /// for an hour", and it would be logged every ten seconds.
+    reported: std::collections::HashMap<Vec<u8>, (bool, Option<String>)>,
 }
 
 /// Logs peer connections and disconnections, once each.
@@ -106,14 +195,19 @@ pub(super) fn handshake_is_fresh(peer: &helios_wireguard::PeerStatus) -> bool {
 pub(super) async fn log_peer_transitions(
     peers: &[helios_wireguard::PeerStatus],
     shared_network: &Arc<RwLock<NetworkConfig>>,
-    seen: &mut std::collections::HashMap<Vec<u8>, (bool, Option<String>)>,
+    memory: &mut PeerMemory,
     event_tx: &broadcast::Sender<HeliosEvent>,
-) {
+) -> bool {
     let network = shared_network.read().await;
+    let now = Clocks::read();
+    let mut any_fresh = false;
     for peer in peers {
-        let fresh = handshake_is_fresh(peer);
+        let fresh = memory.handshakes.is_fresh(peer, now);
+        any_fresh |= fresh;
         let observed = (fresh, peer.endpoint.clone());
-        let previous = seen.insert(peer.public_key.clone(), observed.clone());
+        let previous = memory
+            .reported
+            .insert(peer.public_key.clone(), observed.clone());
         if previous.as_ref() == Some(&observed) {
             continue;
         }
@@ -165,6 +259,7 @@ pub(super) async fn log_peer_transitions(
             }
         }
     }
+    any_fresh
 }
 
 /// Periodically polls peer handshakes to infer the state.
@@ -182,12 +277,7 @@ pub(super) fn spawn_handshake_poller(
 ) {
     tokio::spawn(async move {
         let mut ticker = time::interval(Duration::from_secs(10));
-        // Freshness observed on the previous round, by public key: without
-        // this memory, "this peer just connected" cannot be distinguished
-        // from "this peer has been connected for an hour", and it would be
-        // logged every ten seconds.
-        let mut seen: std::collections::HashMap<Vec<u8>, (bool, Option<String>)> =
-            std::collections::HashMap::new();
+        let mut memory = PeerMemory::default();
         loop {
             ticker.tick().await;
             if !wg.is_up() {
@@ -209,9 +299,7 @@ pub(super) fn spawn_handshake_poller(
             // console reads, and it must never lag behind the state it explains.
             *shared_peers.write().await = peers.clone();
 
-            log_peer_transitions(&peers, &shared_network, &mut seen, &event_tx).await;
-
-            let fresh = peers.iter().any(handshake_is_fresh);
+            let fresh = log_peer_transitions(&peers, &shared_network, &mut memory, &event_tx).await;
             let current = *shared.read().await;
             let next = match (current, fresh) {
                 (TunnelState::Connecting, true) => TunnelState::Up,

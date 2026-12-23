@@ -3,6 +3,7 @@ use helios_api::{AdmissionEpochs, AppState};
 use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
+mod freshness;
 mod lifecycle;
 mod publication;
 
@@ -682,7 +683,7 @@ fn connected_peer(endpoint: &str) -> helios_wireguard::PeerStatus {
 async fn a_peer_connection_is_logged_only_once() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let peers = vec![helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
             .unwrap(),
@@ -719,7 +720,7 @@ async fn a_peer_connection_is_logged_only_once() {
 async fn a_reconnection_within_the_staleness_window_is_visible() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
 
     let mut peers = vec![connected_peer("192.168.1.41:58466")];
     log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
@@ -747,7 +748,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
 async fn a_session_without_psk_is_reported_as_classic() {
     let network = Arc::new(RwLock::new(network_without_psk()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let peers = vec![helios_wireguard::PeerStatus {
         public_key: base64::Engine::decode(&base64::engine::general_purpose::STANDARD, PEER_KEY)
             .unwrap(),
@@ -904,27 +905,31 @@ async fn missing_wan_mtu_uses_the_default_transport_and_requests_the_matching_cl
     assert_probe_reports_fallback_mtu("helios-cannot-be-a-kernel-interface", false).await;
 }
 
+fn first_sight_is_fresh(peer: &PeerStatus) -> bool {
+    HandshakeWatch::default().is_fresh(peer, Clocks::read())
+}
+
 #[test]
 fn handshake_freshness_covers_absent_recent_stale_and_future_timestamps() {
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = None;
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now());
-    assert!(handshake_is_fresh(&peer));
+    assert!(first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now() - HANDSHAKE_STALE_AFTER);
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 
     peer.last_handshake = Some(std::time::SystemTime::now() + Duration::from_secs(10));
-    assert!(!handshake_is_fresh(&peer));
+    assert!(!first_sight_is_fresh(&peer));
 }
 
 #[tokio::test]
 async fn stale_peers_are_silent_until_they_disconnect_after_being_fresh() {
     let network = Arc::new(RwLock::new(configured_network()));
     let (event_tx, mut events) = broadcast::channel(16);
-    let mut seen = std::collections::HashMap::new();
+    let mut seen = PeerMemory::default();
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
 

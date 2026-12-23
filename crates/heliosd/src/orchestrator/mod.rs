@@ -38,6 +38,8 @@ use tokio::{
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
+use crate::clock::Clocks;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// WireGuard UDP listening port (architectural invariant).
 const WG_PORT: u16 = WG_LISTEN_PORT;
