@@ -1094,11 +1094,11 @@ Adversaire : ADV-NET, ADV-TRUST. Obtient : ADV-NET : provoque des échecs, donc 
 ```
 
 - Portée : un Orion, toutes ses tentatives, tous profils, séquences successives et redémarrages compris.
-- Trace nominale : Deux séquences de tentatives du même profil, dont les numéros attempt_no se répètent : les identifiants diffèrent.
+- Trace nominale : IDE-03-E02 : deux tentatives du même profil, de même raison et de même numéro attempt_no, aux identifiants distincts.
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
-- Atteignabilité : IDE-03-E04.
+- Atteignabilité : IDE-03-E02.
 - Réfutation : Deux OrionNegotiationStarted distincts qui portent le même identifiant : identifiant tiré de attempt_no, qui recommence à chaque séquence, ou compteur remis à zéro par un redémarrage d'Orion. Une lecture de la première tentative satisfait alors à tort IDE-01-P08, P09, IDE-03-P10, P12, P13 et P14 pour une connexion de la seconde (cas REG-R4-reuse).
-- Mutation : L'identifiant de tentative est attempt_no. Attendu : IDE-03-P16 contredite ; IDE-03-E04 reste atteinte.
+- Mutation : L'identifiant de tentative est attempt_no. Attendu : IDE-03-P16 contredite ; IDE-03-E02 n'est plus atteinte avec deux identifiants distincts pour un même numéro, ce qui signale la mutation.
 - Rust : non_examinée. Le code d'Orion n'a pas d'identifiant de tentative : une tentative est un appel de prepare_for_profile_via. L'identifiant est un observable du modèle et de l'instrumentation.
 
 #### IDE-03-E01 : Une négociation nominale sous une génération cliente et une feuille gateway uniques.
@@ -1116,14 +1116,14 @@ Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Ob
 - Hypothèses : HYP-01 (canal QUIC/mTLS honnête : livraison authentifiée liée à la connexion tant que les clés TLS tiennent ; n'accorde pas l'injection de données authentifiées sur un canal honnête) ; HYP-07 (adversaire actif : profils du noyau cités par la fiche, avec la manière dont il obtient et présente l'objet).
 - Rust : non_examinée. Sans objet : atteignabilité du modèle.
 
-#### IDE-03-E02 : Un chevauchement : deux acceptations de générations différentes autour de l'activation, puis bascule d'Orion.
+#### IDE-03-E02 : Un chevauchement : deux acceptations de générations différentes autour de l'activation, puis bascule d'Orion ; deux tentatives du profil, de même raison et de même numéro, portent deux identifiants distincts.
 
 Natures : Atteignabilité. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-07, MEN-28. Lots porteurs : TAM-02, TAM-07, TAM-09, TLA-08.
 Contrat : §4.1 de ROTATION-CERTIFICATS.
 Adversaire : ADV-NET, ADV-C-TLS, ADV-PEER, ADV-TRUST, ADV-G-TLS, ADV-G-MLDSA. Obtient : ADV-C-TLS : la clé TLS de chaque génération. Présente : requêtes sous N puis N+1 autour de l'activation.
 
 ```text
-∃ g,p,s,s2,c,c2,t,t2,m,tgt,tgt2,ts,ts2,req,req2,fp,fp2,sd,sd2,gn,gn2,fl,ka,re,act,ca,act2,pr,i,i2,a,z,q,j,k,k2. honnete(p) ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ ClientGenerationAdmissionActivated(p,gn2,act)@a ∧ OrionGenerationSwitched(pr,gn2,act2)@q ∧ ChannelAuthenticatedAtGateway(s2,fp2,sd2)@k2 ∧ RequestAccepted(g,p,s2,c2,t2,m;tgt2,ts2,req2)@i2 ∧ wgkey(pr) = p ∧ gn ≠ gn2 ∧ z < a ∧ i < a ∧ a < i2 ∧ z < q
+∃ g,p,s,s2,c,c2,t,t2,m,tgt,tgt2,ts,ts2,req,req2,fp,fp2,sd,sd2,gn,gn2,fl,ka,re,act,ca,act2,pr,r0,n0,a1,a2,y1,y2,i,i2,a,z,q,j,k,k2. honnete(p) ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ ClientGenerationAdmissionActivated(p,gn2,act)@a ∧ OrionGenerationSwitched(pr,gn2,act2)@q ∧ ChannelAuthenticatedAtGateway(s2,fp2,sd2)@k2 ∧ RequestAccepted(g,p,s2,c2,t2,m;tgt2,ts2,req2)@i2 ∧ wgkey(pr) = p ∧ gn ≠ gn2 ∧ z < a ∧ i < a ∧ a < i2 ∧ z < q ∧ OrionNegotiationStarted(pr,r0,n0;a1)@y1 ∧ OrionNegotiationStarted(pr,r0,n0;a2)@y2 ∧ a1 ≠ a2
 ```
 
 - Portée : une gateway, un pair, deux générations.

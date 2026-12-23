@@ -5411,15 +5411,15 @@ properties:
     scope: un Orion, toutes ses tentatives, tous profils, séquences successives et redémarrages compris
     quantifiers: universel sur les couples de débuts de tentative
     statement: ∀ pr,r,n,pr2,r2,n2,a,i,j. OrionNegotiationStarted(pr,r,n;a)@i ∧ OrionNegotiationStarted(pr2,r2,n2;a)@j ⇒ i = j ∧ pr = pr2
-    nominal_trace: 'Deux séquences de tentatives du même profil, dont les numéros attempt_no se répètent : les identifiants diffèrent.'
+    nominal_trace: 'IDE-03-E02 : deux tentatives du même profil, de même raison et de même numéro attempt_no, aux identifiants distincts.'
   antecedent:
   - OrionNegotiationStarted
   reachability:
-  - IDE-03-E04
+  - IDE-03-E02
   refutation: 'Deux OrionNegotiationStarted distincts qui portent le même identifiant : identifiant tiré de attempt_no, qui recommence à chaque séquence, ou compteur remis à zéro par un redémarrage d''Orion. Une lecture de la première tentative satisfait alors à tort IDE-01-P08, P09, IDE-03-P10, P12, P13 et P14 pour une connexion de la seconde (cas REG-R4-reuse).'
   mutation:
     custom: L'identifiant de tentative est attempt_no.
-    expected: IDE-03-P16 contredite ; IDE-03-E04 reste atteinte.
+    expected: IDE-03-P16 contredite ; IDE-03-E02 n'est plus atteinte avec deux identifiants distincts pour un même numéro, ce qui signale la mutation.
   carriers:
   - TLA-08
   - TAM-09
@@ -5804,7 +5804,7 @@ properties:
     presents: aucun
 - id: IDE-03-E02
   kind: reachability
-  summary: 'Un chevauchement : deux acceptations de générations différentes autour de l''activation, puis bascule d''Orion.'
+  summary: 'Un chevauchement : deux acceptations de générations différentes autour de l''activation, puis bascule d''Orion ; deux tentatives du profil, de même raison et de même numéro, portent deux identifiants distincts.'
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §4.1 de ROTATION-CERTIFICATS
@@ -5841,9 +5841,10 @@ properties:
     - ClientGenerationCommitted
     - ClientGenerationAdmissionActivated
     - OrionGenerationSwitched
+    - OrionNegotiationStarted
     scope: une gateway, un pair, deux générations
     quantifiers: existentiel ; m, libre, est le mode de la trace (une trace par mode)
-    statement: ∃ g,p,s,s2,c,c2,t,t2,m,tgt,tgt2,ts,ts2,req,req2,fp,fp2,sd,sd2,gn,gn2,fl,ka,re,act,ca,act2,pr,i,i2,a,z,q,j,k,k2. honnete(p) ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ ClientGenerationAdmissionActivated(p,gn2,act)@a ∧ OrionGenerationSwitched(pr,gn2,act2)@q ∧ ChannelAuthenticatedAtGateway(s2,fp2,sd2)@k2 ∧ RequestAccepted(g,p,s2,c2,t2,m;tgt2,ts2,req2)@i2 ∧ wgkey(pr) = p ∧ gn ≠ gn2 ∧ z < a ∧ i < a ∧ a < i2 ∧ z < q
+    statement: ∃ g,p,s,s2,c,c2,t,t2,m,tgt,tgt2,ts,ts2,req,req2,fp,fp2,sd,sd2,gn,gn2,fl,ka,re,act,ca,act2,pr,r0,n0,a1,a2,y1,y2,i,i2,a,z,q,j,k,k2. honnete(p) ∧ ChannelAuthenticatedAtGateway(s,fp,sd)@k ∧ RequestAccepted(g,p,s,c,t,m;tgt,ts,req)@i ∧ PeerAdmitted(p,fp,cfp(req),gn,fl,ka,re)@j ∧ ClientGenerationCommitted(p,gn2,ca)@z ∧ ClientGenerationAdmissionActivated(p,gn2,act)@a ∧ OrionGenerationSwitched(pr,gn2,act2)@q ∧ ChannelAuthenticatedAtGateway(s2,fp2,sd2)@k2 ∧ RequestAccepted(g,p,s2,c2,t2,m;tgt2,ts2,req2)@i2 ∧ wgkey(pr) = p ∧ gn ≠ gn2 ∧ z < a ∧ i < a ∧ a < i2 ∧ z < q ∧ OrionNegotiationStarted(pr,r0,n0;a1)@y1 ∧ OrionNegotiationStarted(pr,r0,n0;a2)@y2 ∧ a1 ≠ a2
     nominal_trace: 1. ProcessStarted(gateway_proc,b1) ; 2. PeerAdmitted(p1,f1,pf1,1,hybrid,25,false) ; 3. OrionNegotiationStarted(pr1,connect,1;a_s1) ; 4. OrionTrustStateRead(pr1,pt_conn,on_s1;a_s1) ; 5. ChannelAuthenticatedAtOrion(s1,gl1,pin) ; 6. GatewayTrustStateRead(s1,pt_conn,gc_s1) ; 7. TlsFingerprintResolved(s1,f1,p1) ; 8. ChannelAuthenticatedAtGateway(s1,f1,client) ; 9. ChallengeRequested(s1) ; 10. ChallengeIssued(g1,s1,c1,b1,p1) ; 11. ChallengeVerifiedByOrion(s1,c1,accepted) ; 12. OrionTrustStateRead(pr1,pt_request,oq1;a_s1) ; 13. RequestSent(s1,t1;c1,G1,1000,ml_kem,r1) ; 14. RequestReceived(s1,t1;r1) ; 15. GatewayTrustStateRead(s1,pt_request,gq1) ; 16. ChallengeConsumed(s1,c1,t1) ; 17. RequestChecksPassed(s1,t1,ranks_1_11) ; 18. RequestAccepted(g1,p1,s1,c1,t1,ml_kem;G1,1000,r1) ; 19. SlotReserved(p1,t1,0,1,none,ml_kem) ; 20. ResponseSigned(t1,ml_kem,30,86400;g1,c1,x1) ; 21. OrionTrustStateRead(pr1,pt_response,op1;a_s1) ; 22. ResponseVerifiedByOrion(t1,accepted,30;s1,c1,g1,x1) ; 23. OrionInstallCallIssued(t1,cid1) ; 24. OrionProfileInstalled(t1,cid1,false) ; 25. OrionPoseReferenceTaken(t1,never,v0) ; 26. HandshakeStarted(orion,g1,orion,1) ; 27. HandshakeCompleted(orion,g1,1) ; 28. HandshakeReadByOrion(t1,h1,ri1) ; 29. OrionHandshakeProofEvaluated(t1,accepted) ; 30. ConfirmationSent(t1,c1) ; 31. ConfirmationReceived(s1,t1) ; 32. ConfirmationAccepted(p1,t1,c1,1) ; 33. GatewayTrustStateRead(s1,pt_commit,gk1) ; 34. ClockRead(gateway,wall,w1000,commit_validity(s1)) ; 35. CommitSigned(p1,t1,c1,1,ml_kem;g1) ; 36. CommitVerifiedByOrion(t1,accepted;s1,c1,g1) ; 37. OrionDeclaredUp(t1) ; 38. ClientGenerationCommitted(p1,2,c1000) ; 39. ClientGenerationAdmissionActivated(p1,2,1) ; 40. OrionGenerationSwitched(pr1,2,a1) ; 41. OrionTrustStateUpdated(gateway,1,ls1) ; 42. OrionNegotiationStarted(pr1,connect,1;a_s4) ; 43. OrionTrustStateRead(pr1,pt_conn,on_s4;a_s4) ; 44. ChannelAuthenticatedAtOrion(s4,gl1,pin) ; 45. GatewayTrustStateRead(s4,pt_conn,gc_s4) ; 46. TlsFingerprintResolved(s4,f2,p1) ; 47. ChannelAuthenticatedAtGateway(s4,f2,client) ; 48. ChallengeRequested(s4) ; 49. ChallengeIssued(g1,s4,c4,b1,p1) ; 50. ChallengeVerifiedByOrion(s4,c4,accepted) ; 51. OrionTrustStateRead(pr1,pt_request,oq4;a_s4) ; 52. RequestSent(s4,t4;c4,G1,1000,ml_kem,r4) ; 53. RequestReceived(s4,t4;r4) ; 54. GatewayTrustStateRead(s4,pt_request,gq4) ; 55. ChallengeConsumed(s4,c4,t4) ; 56. RequestChecksPassed(s4,t4,ranks_1_11) ; 57. RequestAccepted(g1,p1,s4,c4,t4,ml_kem;G1,1000,r4) ; 58. SlotReserved(p1,t4,3,4,none,ml_kem) ; 59. ResponseSigned(t4,ml_kem,30,86400;g1,c4,x4) ; 60. OrionTrustStateRead(pr1,pt_response,op4;a_s4) ; 61. ResponseVerifiedByOrion(t4,accepted,30;s4,c4,g1,x4) ; 62. OrionInstallCallIssued(t4,cid4) ; 63. OrionProfileInstalled(t4,cid4,false) ; 64. OrionPoseReferenceTaken(t4,never,v0) ; 65. HandshakeStarted(orion,g1,orion,4) ; 66. HandshakeCompleted(orion,g1,4) ; 67. HandshakeReadByOrion(t4,h4,ri4) ; 68. OrionHandshakeProofEvaluated(t4,accepted) ; 69. ConfirmationSent(t4,c4) ; 70. ConfirmationReceived(s4,t4) ; 71. ConfirmationAccepted(p1,t4,c4,4) ; 72. GatewayTrustStateRead(s4,pt_commit,gk4) ; 73. ClockRead(gateway,wall,w1000,commit_validity(s4)) ; 74. CommitSigned(p1,t4,c4,4,ml_kem;g1) ; 75. CommitVerifiedByOrion(t4,accepted;s4,c4,g1) ; 76. OrionDeclaredUp(t4)
     trace:
     - ProcessStarted(gateway_proc,b1)
