@@ -350,7 +350,7 @@ pub struct VpnController {
     /// Receipts of PSKs being given up, until their release attempt has ended
     /// (§12.2). Apart from `installed`: they no longer describe this tunnel's
     /// next PSK, and nothing renews them.
-    to_release: Arc<Mutex<Vec<InstalledNegotiation>>>,
+    pub(super) to_release: Arc<Mutex<Vec<InstalledNegotiation>>>,
     /// Has the liveness link of the current tunnel died on its own?
     ///
     /// The handshake age cannot express this. When the link closes, the
@@ -618,10 +618,10 @@ impl VpnController {
         // by the connection task (§12.2), whether it belongs to another profile
         // or to this one reconnected as classic: the receipt carries its own
         // copy of the profile (URL, identity), which the release needs.
-        if !keep_previous_receipt {
-            if let Some(receipt) = installed.take() {
-                self.to_release.lock().await.push(receipt);
-            }
+        if !keep_previous_receipt && installed.is_some() {
+            // Queue first, take second: see `disconnect`.
+            let mut pending = self.to_release.lock().await;
+            pending.extend(installed.take());
         }
         drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
@@ -708,9 +708,15 @@ impl VpnController {
     /// Unmounts the tunnel — **the only path allowed to remove the adapter**.
     pub async fn disconnect(&self, user_sink: EventSink) -> anyhow::Result<()> {
         self.abort_task().await;
-        if let Some(receipt) = self.installed.lock().await.take() {
-            self.to_release.lock().await.push(receipt);
+        // The queue is locked before the receipt is taken: a cancellation while
+        // waiting for it leaves the receipt in `installed`. Lock order, here and
+        // in `connect`: `installed`, then `to_release`.
+        let mut installed = self.installed.lock().await;
+        if installed.is_some() {
+            let mut pending = self.to_release.lock().await;
+            pending.extend(installed.take());
         }
+        drop(installed);
         self.link_lost.store(false, Ordering::SeqCst);
         let sink = self.wrap_sink(user_sink);
         // Say it explicitly, before unmounting. This is the message that

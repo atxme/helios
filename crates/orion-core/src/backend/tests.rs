@@ -614,6 +614,33 @@ async fn connecting_again_during_a_profile_switch_still_releases_the_previous_re
     );
 }
 
+/// A disconnection or a switch cancelled while it waits for the release queue
+/// leaves the receipt where the next one finds it.
+#[tokio::test(start_paused = true)]
+async fn a_cancellation_while_queueing_a_receipt_does_not_lose_it() {
+    for switching in [false, true] {
+        let (ctrl, _events) = controller_holding_a_negotiated_receipt().await;
+        let queue = ctrl.to_release.lock().await;
+        let cancelled = tokio::time::timeout(Duration::from_millis(100), async {
+            if switching {
+                let mut next = negotiation_profile();
+                next.name = "other".into();
+                ctrl.connect(next, sink()).await;
+            } else {
+                ctrl.disconnect(sink()).await.unwrap();
+            }
+        })
+        .await;
+        assert!(cancelled.is_err(), "the queue is held: the call must wait");
+
+        let installed = ctrl.installed.lock().await;
+        assert!(
+            installed.is_some() || !queue.is_empty(),
+            "the receipt is lost (switching: {switching})"
+        );
+    }
+}
+
 /// Records every log line, so a test can assert on what the user reads.
 fn logging_sink() -> (EventSink, Arc<std::sync::Mutex<Vec<String>>>) {
     let lines: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
