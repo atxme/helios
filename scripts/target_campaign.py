@@ -372,6 +372,8 @@ class Contexte:
     gateway_pub: str = ""
     keyring: str = ""
     faits: dict = field(default_factory=dict)
+    # Retraits refusés par la sonde du service : `jouer` en fait des échecs.
+    refus_retrait: list[str] = field(default_factory=list)
 
 
 # ── Scénarios : preflight ───────────────────────────────────────────────────
@@ -2085,6 +2087,8 @@ def _pare_feu_purge(ctx: Contexte):
     """
     if not ctx.cible.executer("sudo -n nft list table inet helios", dans_repo=False).ok:
         return Etat.HORS_PORTEE, "aucune table à purger"
+    if refus := _refus_retrait(ctx.cible):
+        return Etat.ECHEC, refus
     if not ctx.cible.executer("sudo -n nft delete table inet helios", dans_repo=False).ok:
         return Etat.ECHEC, (
             "purge impossible — la cible reste sans trafic sortant. Depuis la "
@@ -2102,14 +2106,21 @@ def _pare_feu_purge(ctx: Contexte):
 # ── Utilitaires de scénario ─────────────────────────────────────────────────
 
 
-def _tuer_daemons(ctx: Contexte) -> None:
-    """Élimine tout heliosd résiduel.
+def _tuer_daemons(ctx: Contexte) -> str | None:
+    """Élimine tout heliosd résiduel, sauf si le service n'est pas arrêté.
+
+    Le refus est renvoyé et noté dans ``ctx.refus_retrait`` plutôt que levé :
+    les appels depuis un ``finally`` masqueraient l'erreur d'origine.
 
     ``pkill -x`` compare le **nom** du processus : un ``pkill -f`` sur le chemin
     tuerait aussi la session SSH qui le lance, puisque le motif figure dans sa
     propre ligne de commande.
     """
+    if refus := _refus_retrait(ctx.cible):
+        ctx.refus_retrait.append(refus)
+        return refus
     ctx.cible.executer("pkill -x heliosd; sleep 0.5; true", dans_repo=False)
+    return None
 
 
 # `absent` : sans systemd, il n'y a pas de service à protéger.
@@ -2137,6 +2148,14 @@ def _refus_service(cible: Cible) -> str | None:
     return f"état du service heliosd indéterminé (sonde sans réponse, code {sortie.code})"
 
 
+def _refus_retrait(cible: Cible) -> str | None:
+    """Sonde à refaire avant chaque `pkill` et chaque retrait de table : le
+    service peut avoir été démarré pendant la campagne."""
+    if refus := _refus_service(cible):
+        return f"{refus} ; heliosd non tué, table inet helios non retirée"
+    return None
+
+
 def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> str:
     """Lance heliosd en arrière-plan et renvoie son PID réel.
 
@@ -2156,7 +2175,8 @@ def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> st
     # service installé, elle piloterait le même plan de données que lui.
     if "--dev" not in arguments["mode"] and (refus := _refus_service(ctx.cible)):
         raise RuntimeError(refus)
-    _tuer_daemons(ctx)
+    if refus := _tuer_daemons(ctx):
+        raise RuntimeError(refus)
     if ctx.cible.executer("ss -lnt | grep -q ':8080 '", dans_repo=False).ok:
         raise RuntimeError("le port 8080 est déjà occupé : un daemon étranger écoute")
     # L'interface d'essai survit à un daemon tué brutalement et ferait échouer
@@ -2279,6 +2299,7 @@ def jouer(ctx: Contexte, categories: list[str]) -> list[Resultat]:
             categorie_courante = categorie
         debut = time.monotonic()
         details: list[str] = []
+        ctx.refus_retrait.clear()
         try:
             # Un scénario renvoie (état, message) ou, s'il agrège des
             # sous-tests, (état, message, détails).
@@ -2289,6 +2310,11 @@ def jouer(ctx: Contexte, categories: list[str]) -> list[Resultat]:
                 etat, message = issue
         except Exception as exc:  # un scénario qui explose est un échec, pas un crash
             etat, message = Etat.ECHEC, f"{type(exc).__name__}: {exc}"
+        # Un retrait refusé fait échouer le scénario, à la suite de son message.
+        for refus in dict.fromkeys(ctx.refus_retrait):
+            etat = Etat.ECHEC
+            if refus not in message:
+                message = f"{message}\n{refus}"
         duree = time.monotonic() - debut
         resultats.append(Resultat(nom, categorie, etat, message, duree, details))
         marque = {
@@ -2354,7 +2380,7 @@ faute de quoi elle serait lue comme le séparateur de la liste de commandes.
 """
 
 
-def _remettre_en_etat(ctx: Contexte) -> None:
+def _remettre_en_etat(ctx: Contexte) -> str | None:
     """Rend la cible à son état d'avant campagne, quoi qu'il soit arrivé.
 
     Appelée depuis un ``finally`` : c'est le filet qui rattrape une campagne
@@ -2365,16 +2391,25 @@ def _remettre_en_etat(ctx: Contexte) -> None:
     Silencieuse quand il n'y a rien à faire, bavarde dès qu'elle agit : une
     remise en état qui passe inaperçue est une remise en état qu'on ne saura
     pas déboguer.
+
+    Renvoie le refus quand le service n'est pas lu comme arrêté : rien n'est
+    alors tué ni retiré. Ne lève pas, pour ne pas masquer l'erreur en cours.
     """
-    _tuer_daemons(ctx)
+    if refus := _tuer_daemons(ctx):
+        detail(_c("31", refus))
+        return refus
     if not ctx.cible.executer("sudo -n nft list table inet helios", dans_repo=False).ok:
-        return
+        return None
+    if refus := _refus_retrait(ctx.cible):
+        detail(_c("31", refus))
+        return refus
     info("remise en état : retrait de la table inet helios")
     if ctx.cible.executer("sudo -n nft delete table inet helios", dans_repo=False).ok:
         detail(_c("32", "table retirée, trafic sortant rétabli"))
     else:
         detail(_c("31", "ÉCHEC du retrait — depuis la console de la cible :"))
         detail(_c("31", "  sudo nft delete table inet helios"))
+    return None
 
 
 SUDOERS_CHEMIN = "/etc/sudoers.d/helios-target-tests"
@@ -2576,6 +2611,7 @@ def main() -> int:
         route = cible.executer("ip route show default | awk '{print $5}' | head -1")
         ctx.faits["iface_wan"] = route.stdout.strip() or "lo"
 
+        refus_final = None
         try:
             resultats = jouer(ctx, categories)
         finally:
@@ -2587,9 +2623,14 @@ def main() -> int:
             # vise la gateway *déployée*, dont la table `inet helios` est le
             # kill-switch et le heliosd le service. Les retirer la couperait.
             if not sur_demande:
-                _remettre_en_etat(ctx)
+                refus_final = _remettre_en_etat(ctx)
             # Les clés jetables et la config ne survivent pas à la campagne.
             cible.executer(f"rm -rf {shlex.quote(tmp)}", dans_repo=False)
+
+        if refus_final:
+            resultats.append(
+                Resultat("remise en état de la cible", "remise en état", Etat.ECHEC, refus_final)
+            )
 
         if args.json:
             with open(args.json, "w", encoding="utf-8") as f:

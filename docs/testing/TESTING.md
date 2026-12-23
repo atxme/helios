@@ -1102,6 +1102,10 @@ service. Seules `orion` et `orion-windows`, qui visent ce service, s'exécutent
 sans cette condition. Sur un service arrêté dont la table `inet helios` est
 restée, la campagne retire cette table et ouvre l'hôte pendant sa durée.
 
+La même sonde est refaite avant chaque `pkill` et chaque retrait de table : si
+le service a été démarré entre-temps, rien n'est tué ni retiré et la campagne
+échoue.
+
 Les catégories sont `preflight`, `synchro`, `unite`, `build`, `campagne`,
 `mise-a-jour`, `tpm`, `tunnel`, `pare-feu` et `orion` (sur demande, voir plus bas). Pour rejouer la
 mise à jour depuis la branche distante courante :
