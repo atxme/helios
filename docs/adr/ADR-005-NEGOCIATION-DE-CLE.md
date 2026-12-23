@@ -911,10 +911,15 @@ l'identité admise ; les 128 permis expirent après 90 s sans pouvoir être
 rafraîchis par du trafic improductif.
 
 **Les représentations et contrôles cryptographiques sont canoniques.** Clés
-WireGuard et empreintes entrent sous leur forme binaire de 32 octets dans les
-signatures et le HKDF. Base64, hexadécimal, DNS et UTF-8 n'ont qu'une forme
-acceptée. ML-KEM applique tous les contrôles d'entrée FIPS 203, pas seulement la
-longueur, et les calculs temporels ne peuvent pas déborder sur une valeur `u64`.
+WireGuard et empreintes n'ont qu'une forme par usage cryptographique : leur
+texte canonique préfixé par sa longueur dans le certificat PQ, la requête, la
+réponse, l'engagement du PSK statique et l'`info` du HKDF ; leurs 32 octets
+décodés dans la libération dans le tunnel, l'invitation et la demande
+d'enrôlement ; leur texte dans le JSON JCS du document `.orion`
+([contrat, §8 et §10.2](../specification/NEGOCIATION-DE-CLE-V5.md)). Base64,
+hexadécimal, DNS et UTF-8 n'ont qu'une forme acceptée. ML-KEM applique tous les
+contrôles d'entrée FIPS 203, pas seulement la longueur, et les calculs temporels
+ne peuvent pas déborder sur une valeur `u64`.
 
 **La durée maximale ML-KEM vaut réellement 24 heures.** Le renouvellement part
 à 21 h 36 et le retrait est ferme à 24 h, sans heure de grâce supplémentaire.
