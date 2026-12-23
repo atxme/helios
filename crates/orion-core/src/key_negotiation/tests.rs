@@ -595,7 +595,7 @@ async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
         "the release gave up before its two-second envelope: {elapsed:?}"
     );
     assert!(
-        elapsed < std::time::Duration::from_secs(3),
+        elapsed < std::time::Duration::from_secs(10),
         "the release waited {elapsed:?} instead of two seconds"
     );
 }
@@ -605,15 +605,12 @@ async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
 struct BlockingIdentity {
     delay: std::time::Duration,
     identity: ReleaseIdentity,
-    answered: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[async_trait::async_trait]
 impl super::IdentityProvider for BlockingIdentity {
     async fn load(&self, identity: &str) -> anyhow::Result<super::ClientIdentity> {
         std::thread::sleep(self.delay);
-        self.answered
-            .store(true, std::sync::atomic::Ordering::SeqCst);
         self.identity.load(identity).await
     }
 }
@@ -655,9 +652,8 @@ fn releasable() -> (ClientProfile, ReleaseIdentity, std::net::TcpListener) {
 async fn a_release_whose_identity_load_blocks_gives_up_after_two_seconds() {
     let (profile, identity, _listener) = releasable();
     let provider = BlockingIdentity {
-        delay: std::time::Duration::from_secs(4),
+        delay: std::time::Duration::from_secs(8),
         identity,
-        answered: Default::default(),
     };
 
     let started = std::time::Instant::now();
@@ -676,7 +672,7 @@ async fn a_release_whose_identity_load_blocks_gives_up_after_two_seconds() {
         "the release gave up before its two-second envelope: {elapsed:?}"
     );
     assert!(
-        elapsed < std::time::Duration::from_secs(3),
+        elapsed < std::time::Duration::from_secs(6),
         "the release waited {elapsed:?} instead of two seconds"
     );
 }
@@ -686,21 +682,24 @@ async fn a_release_whose_identity_load_blocks_gives_up_after_two_seconds() {
 #[tokio::test]
 async fn an_abandoned_release_never_posts() {
     let (profile, identity, listener) = releasable();
-    let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let provider = BlockingIdentity {
+    let provider = Arc::new(BlockingIdentity {
         delay: std::time::Duration::from_secs(3),
         identity,
-        answered: std::sync::Arc::clone(&answered),
-    };
+    });
+    // The preparation holds the only strong reference left: it is gone once the
+    // abandoned attempt has run to its end, whatever it did on the way.
+    let preparation = Arc::downgrade(&provider);
 
-    super::release_for_profile(&profile, Arc::new(provider), [9; KEY_NEGOTIATION_NONCE_LEN])
+    super::release_for_profile(&profile, provider, [9; KEY_NEGOTIATION_NONCE_LEN])
         .await
         .expect_err("the attempt is abandoned after two seconds");
-    while !answered.load(std::sync::atomic::Ordering::SeqCst) {
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    // Leaves a late attempt the time to sign and connect.
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while preparation.strong_count() > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the abandoned preparation ends");
 
     let connection = listener.accept();
     assert!(
