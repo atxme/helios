@@ -14,7 +14,7 @@ Y-06  every regression case: the old statement and the new one have the announce
 Y-07  the boundary with ETAT-03 is stated with its imports, and the B09 candidate content is declared not equivalent.
 Y-08  the N-3 reserve of B12 is treated: an IDE-04 property claims a non-core profile named in the compromise table.
 Y-09  every event property has, for each of its profiles, a profile trace on which its antecedent fires (only the cards of NEVER_FIRES, whose conclusion is 0 = 1, are excepted).
-Y-10  the generated blocks of PROP-IDE.md (compromise, static_psk, re-examinations, lemma groups, regressions, handoffs) equal the registry.
+Y-10  the generated blocks of PROP-IDE.md (compromise, static_psk, re-examinations, lemma groups, regressions, handoffs, proposed hypotheses) equal the registry.
 Y-11  lemma_groups names existing cards and carriers of the task registry.
 Y-12  conventions.definitions has one complete entry, with the arity used, per predicate or function name of the statements,
       and no other; names that would hold a whole conclusion are refused.
@@ -40,7 +40,7 @@ spec.loader.exec_module(cp)
 REQ7 = ["ADV-C-TLS", "ADV-C-MLDSA", "ADV-C-WG", "ADV-C-TLS-MLDSA", "ADV-C-GEN-MIX", "ADV-G-TLS", "ADV-G-MLDSA"]
 AUTH_NATURES = {"Authentification", "Accord", "Accord injectif"}
 REEXAM = ["D-12", "D-42", "D-55", "D-55-contrat", "D-47", "D-56"]
-BLOCKS_IDE = ["definitions", "compromis", "static", "reexamens", "groupes", "regressions", "frontieres"]
+BLOCKS_IDE = ["definitions", "compromis", "static", "reexamens", "groupes", "regressions", "frontieres", "hypotheses"]
 def adversary_ids():
     adv = yaml.safe_load(open(os.path.join(cp.ROOT, "formal/specification/reference/spec-adversary/adversary.yaml"), encoding="utf-8"))
     return {p["id"] for p in adv["profiles"]}
@@ -241,7 +241,11 @@ def md_blocks(doc):
     grp = [[g["carrier"], g["group"], g["status"], ", ".join(g["properties"]), g.get("note", "")] for g in doc.get("lemma_groups") or []]
     rg = [[r["id"], r["finding"], r.get("card") or "retirée (énoncé dans le cas)", "vrai" if r["expect_old"] else "faux", "vrai" if r["expect_new"] else "faux",
            "```" not in r["old"] and r["old"], cp.render_trace(r["trace"])] for r in doc.get("regressions") or []]
-    return {"groupes": cp.table(["Porteur", "Groupe", "Statut", "Propriétés", "Note"], grp),
+    hy = [[h["id"], h["state"], h["owner"], h["statement"], h["guaranteed"], h["not_guaranteed"], h["distinct_from"], h["circularity"], h["without_it"],
+           ", ".join(h["properties"])] for h in doc.get("proposed_hypotheses") or []]
+    return {"hypotheses": cp.table(["Hypothèse", "État", "Destinataire", "Énoncé", "Garanti par le contrat", "Non garanti", "Distincte de",
+                                    "Non-circularité", "Sans elle", "Fiches"], hy),
+            "groupes": cp.table(["Porteur", "Groupe", "Statut", "Propriétés", "Note"], grp),
             "definitions": cp.table(["Nom", "Arité", "Sens", "Lu dans", "Générations", "Rapports"], [[n, str(e["arity"]), e["meaning"], e["source"], e["generations"], e["relations"]] for n, e in sorted(doc["conventions"]["definitions"].items())]),
             "regressions": cp.table(["Cas", "Constat", "Fiche", "Ancien énoncé", "Nouvel énoncé", "Ancien texte", "Trace"], rg),
             "compromis": cp.table(["Fiche", "Revendiqué sous", "Non revendiqué sous"], comp),

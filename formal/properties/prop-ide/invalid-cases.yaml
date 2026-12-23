@@ -45,3 +45,15 @@ cases:
 - {id: INV-Y13d, expect: Y-13, message: "status must be one of", patch: [{set: lemma_groups/0/status, value: plus_tard}]}
 - {id: INV-Y13e, expect: Y-13, message: "gives its reason", patch: [{set: lemma_groups/0/status, value: differee}, {set: lemma_groups/0/note, value: " "}]}
 - {id: INV-Y10c, expect: Y-10, message: "block definitions differs", md_replace: ["<!-- BEGIN:definitions -->", "<!-- definitions -->"]}
+- {id: INV-X27a, shared: true, expect: X-27, message: "state 'proposée'", patch: [{set: proposed_hypotheses/H-RELOAD-SER/state, value: admise}]}
+- {id: INV-X27b, shared: true, expect: X-27, message: "state 'proposée'", patch: [{del: transmitted/9}]}
+- {id: INV-X27c, shared: true, expect: X-27, message: "properties must list exactly", patch: [{set: proposed_hypotheses/H-RELOAD-SER/properties, value: [IDE-02-P06, IDE-02-P05]}]}
+- {id: INV-X27d, shared: true, expect: X-27, message: "already in hypotheses.yaml", patch: [{set: proposed_hypotheses/H-RELOAD-SER/id, value: HYP-01}]}
+- {id: INV-X27e, shared: true, expect: C-07, message: "hypothesis 'H-RELOAD-SER' unknown", patch: [{set: proposed_hypotheses, value: []}]}
+- {id: INV-X27f, shared: true, expect: C-07, message: "hypothesis 'H-NOPE' unknown", patch: [{append: properties/IDE-02-P05/hypotheses, value: {id: H-NOPE, parameters: p, conditions_result: true}}]}
+- {id: INV-X17-attempt, shared: true, expect: X-17, message: "OrionNegotiationStarted is used with 3 arguments", patch: [{set: "properties/IDE-03-P16/formal/statement", value: "∀ pr,r,n,i. OrionNegotiationStarted(pr,r,n)@i ⇒ i = i"}]}
+- {id: INV-Y06-R4a, expect: Y-06, message: "REG-R4a-IDE-03-P14: the new statement evaluates to False", patch: [{set: "properties/IDE-03-P14/formal/statement", value: "∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap. OrionTrustStateRead(prof(s0),pt,snap;s0)@j ∧ j < i ∧ ¬leaf_retired(snap,gleaf(resp))"}]}
+- {id: INV-Y06-R4c, expect: Y-06, message: "REG-R4c-IDE-03-P14: the new statement evaluates to True", patch: [{set: "properties/IDE-03-P14/formal/statement", value: "∀ t,to,s0,c,g,resp,i. ResponseVerifiedByOrion(t,accepted,to;s0,c,g,resp)@i ∧ has_trust_state(prof(s0)) ⇒ ∃ j,pt,snap,a. OrionTrustStateRead(prof(s0),pt,snap;a)@j ∧ j < i ∧ ¬leaf_retired(snap,gleaf(resp))"}]}
+- {id: INV-Y06-reuse, expect: Y-06, message: "REG-R4-reuse: the new statement evaluates to True", patch: [{set: "properties/IDE-03-P16/formal/statement", value: "∀ pr,r,n,pr2,r2,n2,a,i,j. OrionNegotiationStarted(pr,r,n;a)@i ∧ OrionNegotiationStarted(pr2,r2,n2;a)@j ∧ n ≠ n2 ⇒ i = j ∧ pr = pr2"}]}
+- {id: INV-Y10d, expect: Y-10, message: "block hypotheses differs", md_replace: ["<!-- BEGIN:hypotheses -->", "<!-- hypotheses -->"]}
+- {id: INV-X27g, shared: true, expect: X-27, message: "state 'proposée'", patch: [{set: proposed_hypotheses/H-RELOAD-SER/statement, value: " "}]}
