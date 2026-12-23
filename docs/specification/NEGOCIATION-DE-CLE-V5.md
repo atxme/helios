@@ -1716,7 +1716,12 @@ Les priorités sont normatives :
    Après rollback, l'âge et le volume de l'état restauré sont évalués dès la
    fin de la restauration, sans attendre un sondage : si l'échéance de 24
    heures, le plafond d'octets ou la récupération sont dus pour cet état, ils
-   s'appliquent immédiatement.
+   s'appliquent immédiatement, même si la connexion qui a demandé le rollback
+   est détruite entre-temps. Sans lecture du plan de données à cet instant,
+   seule l'échéance de 24 heures s'applique tout de suite : le volume et le
+   silence demandent une observation et attendent le sondage suivant. Un
+   effacement refusé par le plan de données attend lui aussi le sondage
+   suivant.
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
