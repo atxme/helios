@@ -104,6 +104,7 @@ ne donne aucun conflit.
 
 | Fiche | Sujet | Option la plus sûre proposée |
 | --- | --- | --- |
+| **ADR-005** (suite de D-60) | l. 913-914 : « Clés WireGuard et empreintes entrent sous leur forme binaire de 32 octets dans les signatures et le HKDF » est faux pour le certificat PQ, la requête, la réponse et le HKDF | **à corriger, accord du responsable donné le 2026-12-23** : aligner cette phrase sur le §8 et le §10 du contrat, sans toucher au reste de l’ADR ; branche partie de `main`, relecture, fusion sur `main`, puis `main` ici (`DEC-22`) |
 | **D-63** | registre des certificats illisible : la gateway retombe sur `network.toml`, postes révoqués compris | refuser toute négociation tant que le registre est illisible |
 | **D-57** | PSK d’une ancienne admission qui reste posé après retrait et réadmission | lier la pose à l’époque d’admission et refuser une pose périmée |
 | **D-66** | Orion accepte une feuille de gateway auto-signée | la refuser dès qu’une ancre `CA-PQ` existe |
@@ -121,9 +122,8 @@ reproduit l’écart.
 
 - ~~**D-60**~~ : **décidé le 2026-12-23**, le contrat est corrigé sur `main`
   (`1c2d9f09`, `71548d0d`) et le format des messages ne change pas.
-- **ADR-005 l. 913-914** : la phrase « forme binaire de 32 octets dans les
-  signatures et le HKDF » contredit le contrat corrigé et le schéma du même ADR.
-  Accord demandé pour l’aligner ; ne pas la prendre comme exigence d’ici là.
+- ~~**ADR-005 l. 913-914**~~ : **décidé le 2026-12-23**, Fable corrige la phrase
+  (§5, première ligne).
 - **Corrections de B60a, B60b et B61** (dont D-08, D-12, D-17, D-41, D-42 et
   D-56) : elles sont seulement sur la branche dédiée, d’après `DEC-21`. `main`,
   donc les gateways déployées, ne les a pas. Faut-il les porter sur `main`

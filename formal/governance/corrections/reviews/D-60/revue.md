@@ -11,7 +11,7 @@ session hôte ([vecteurs-octets.rs](vecteurs-octets.rs)).
 
 | Constat | Suite |
 | --- | --- |
-| Important : ADR-005 l. 913-914 dit encore « forme binaire de 32 octets dans les signatures et le HKDF » ; son schéma du PSK décrit déjà des clés préfixées par leur longueur | signalé au responsable, ADR non modifié |
+| Important : ADR-005 l. 913-914 dit encore « forme binaire de 32 octets dans les signatures et le HKDF » ; son schéma du PSK décrit déjà des clés préfixées par leur longueur | correction confiée à Fable par le responsable (2026-12-23) |
 | Important : le code n’impose pas l’unicité du texte signé (`trim()` dans `crates/aether/src/wg.rs`) | fiche D-67 |
 | Mineur : document `.orion` absent du tableau du §8 ; ancre `#113-rollback` morte | corrigés, `71548d0d` |
 | Mineur : commentaires devenus faux dans `authentication.rs` (avant `pq_release_signing_bytes`) et en tête de `certificates/encoding.rs` | à corriger avec D-67 |
