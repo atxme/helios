@@ -10,5 +10,7 @@ mod preparation;
 mod presented_identity;
 mod promotion;
 mod renewal_eligibility;
+#[cfg(any(windows, feature = "headless"))]
+mod sealed_store;
 mod trust_store_scoping;
 mod trust_store_seeding;
