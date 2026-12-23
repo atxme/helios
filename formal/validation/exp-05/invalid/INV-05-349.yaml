@@ -8,6 +8,6 @@ patch:
   path: open_corrections[0].status
   value: fusionne
 expect_messages:
-- 'correction ouverte ''D-73'' : absente, statut différent de la fiche, ou déjà fusionnée'
+- 'correction ouverte ''D-91'' : absente, statut différent de la fiche, ou déjà fusionnée'
 expect_count: 1
 expect_only: true
