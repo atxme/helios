@@ -295,6 +295,15 @@ fichier valide aurait ouvert ; un registre de certificats corrompu empêche le d
 restaurer ou le retirer explicitement). À recaler : ancres Rust des lots EXP (`daemon.rs`,
 orchestrateur), hypothèses et événements de démarrage du référentiel.
 
+Recalage des lots EXP du 2026-12-23 (`48de7576`, `f069fc4a`) : ancres mécaniques seulement ;
+`EXP-05` cite maintenant D-73 comme correction ouverte (règle E-27), à reprendre quand D-73
+changera de statut. Prose laissée fausse, pour B48 : `exp-05/gen_md_05.py` l. 55-61 (« D-57
+reste ouverte », « le backend restaure aussi son état ») ; « D-57 est ouverte » dans
+`exp-01.yaml` et `exp-02.yaml` (PC-08), `exp-03.yaml` (MD-05, PC-07, S-07), `exp-04.yaml`
+(PC-07), `exp-05.yaml` (G-09, PC-06, CR-08) ; les limites des générateurs qui nomment d’anciens
+SHA ; aucun `code_path` ne cite le refus d’une pose à admission retirée ni
+`orchestrator/startup.rs` ; ancres d’`EXP-PLAN` non contrôlées.
+
 ### Textes de gouvernance
 
 - `ETAT.md`, « Résultats à connaître avant de modéliser » : la ligne sur `ETAT-03` décrivait le code de `fced071d` ; mise à jour avec ce document.
