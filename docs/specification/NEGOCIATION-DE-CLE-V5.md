@@ -1807,11 +1807,25 @@ transaction entre-temps, le rollback est un no-op
 La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
-vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
-backend restaure aussi son état en cas d'échec de cette écriture. Après un
-rollback survenu une fois l'installation du candidat tentée, que la pose ait
-abouti, échoué ou été annulée, le pair entre dans la période de repos de dix
-secondes de §4.5 avant d'accepter une nouvelle pose.
+vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement.
+Après un rollback survenu une fois l'installation du candidat tentée, que la
+pose ait abouti, échoué ou été annulée, le pair entre dans la période de repos
+de dix secondes de §4.5 avant d'accepter une nouvelle pose.
+
+Sur échec d'une écriture au plan de données, l'orchestrateur remet le PSK de sa
+configuration en mémoire à la valeur d'avant cette écriture, sans seconde
+écriture de sa part ; l'état du plan de données est alors incertain. Quand la
+pose d'un candidat échoue, c'est la transaction qui réécrit ensuite le PSK
+précédent. Si cette réécriture échoue aussi, la sortie de la connexion peut la
+redemander aussitôt ; tant qu'aucune n'aboutit, le slot reste `preparing`, en
+échec fermé (limite connue ci-dessous).
+
+Un `release` ou une récupération dont l'écriture échoue laisse le slot
+inchangé : `committed`, sous la même transaction et la même génération. Le
+`release` est répondu `500` et la gateway ne le rejoue pas d'elle-même ; un
+nouveau `release` nommant la même transaction retente l'écriture. La
+récupération est retentée à la période d'observation suivante
+([§12.4](#124-récupération-dun-slot-sans-client)), tant que son motif reste dû.
 
 Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
 au plan de données est incertain, car il peut porter le candidat ou le
