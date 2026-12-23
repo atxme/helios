@@ -557,11 +557,11 @@ La vérification du certificat contrôle :
 - la longueur et la forme des clés ML-DSA-87 ;
 - la signature de l'émetteur.
 
-**Écart connu (fiche D-65).** La borne de 825 jours est appliquée à
-l'émission, pour les deux rôles. La vérification ne la contrôle pas encore :
-une leaf plus longue, émise avant cette borne, reste acceptée. L'appliquer à
-la vérification couperait ces leafs ; cela attend l'inventaire des durées du
-parc et la réémission de celles qui dépassent.
+**Non-conformité connue de l'implémentation (fiche D-65).** La règle ci-dessus
+reste exigée à la vérification. L'implémentation actuelle ne l'applique qu'à
+l'émission : elle accepte encore une leaf plus longue, ce qui est un écart au
+présent contrat et non une tolérance. Sa correction attend l'inventaire des
+durées du parc et la réémission des leafs concernées.
 
 Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
 révocation et les épingles et ancres en vigueur, puis les refait au commit :

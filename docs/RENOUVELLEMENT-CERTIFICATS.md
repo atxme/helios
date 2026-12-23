@@ -791,13 +791,15 @@ Onglet *Rotations*, bloc « Identité de la gateway » en tête. Le bouton
 Les termes se règlent dans trois champs : « Préparation (jours) »,
 « Recouvrement (jours) » et « Validité (jours) », à 7, 7 et 365 jours par défaut.
 La préparation et le recouvrement vont de 1 à 3650 jours, la validité de la
-feuille gateway de 1 à 825 jours
-([V5 §3.4](specification/NEGOCIATION-DE-CLE-V5.md#34-identité-pq-applicative)),
-et chaque champ affiche sa plage sous lui. Une valeur vide, non entière ou hors
-de ces bornes est refusée avant toute clé : « Continuer » affiche alors le champ
-et la plage, par exemple « Préparation : de 1 à 3650 jours ». « Continuer »
-lance la cérémonie. Les prérequis sont ceux de *Rotations* : tunnel,
-administrateur, service Astra, coffre, domaine concordant.
+feuille gateway de 1 à 825 jours ([V5
+§3.4](specification/NEGOCIATION-DE-CLE-V5.md#34-identité-pq-applicative)), et
+chaque champ affiche sa plage sous lui. La validité doit en outre dépasser
+strictement la préparation plus le recouvrement : la feuille doit survivre à
+toute la transition. Une valeur vide, non entière ou hors de ces bornes est
+refusée avant toute clé : « Continuer » affiche alors le champ et la raison, par
+exemple « Préparation : de 1 à 3650 jours ». « Continuer » lance la cérémonie.
+Les prérequis sont ceux de *Rotations* : tunnel, administrateur, service Astra,
+coffre, domaine concordant.
 
 Déroulé :
 
