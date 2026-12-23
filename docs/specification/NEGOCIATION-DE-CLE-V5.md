@@ -905,8 +905,7 @@ L'authentification est ici la fin du mTLS avec résolution du pair admis. Après
 elle, la gateway n'émet jamais `protocol` en réponse à un message décodé : une
 version non servie, un message hors séquence, une représentation non canonique,
 une demande mal formée et une défaillance de la gateway avant la pose
-(horloge, tirage aléatoire, signature) reçoivent `rejected`. Il en va de même
-d'une horloge illisible au commit.
+(horloge, tirage aléatoire, signature) reçoivent `rejected`.
 
 Seule exception : une trame qui ne se décode pas avant la demande (longueur,
 JSON ou type de message invalides), dont le `release` QUIC historique
@@ -919,8 +918,10 @@ certificat PQ invalide ou non admis, signature invalide, challenge absent,
 expiré ou déjà consommé, horodatage hors fenêtre, mode sous le plancher, mode
 indisponible, transaction concurrente, gateway visée incorrecte. Le client ne
 peut pas distinguer ces causes par le code ou la forme de la réponse. La raison
-de fermeture QUIC est elle aussi la même pour tous les refus qui précèdent la
-réponse de préparation.
+de fermeture QUIC est elle aussi la même pour tous les refus qui répondent par
+une trame avant la réponse de préparation ; un pair non admis (`rejected`), le
+débit par identité (`rate`) et une trame indécodable (raison vide) ferment sans
+trame.
 
 `internal` ne peut être observé que par un pair déjà authentifié et admis. Il
 ne dit donc rien à un attaquant non admis.
