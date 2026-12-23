@@ -258,9 +258,7 @@ def _args(text):
 
 def _check_arguments(err, doc, cards, ctx):
     """X-17: arguments of an event used in a statement = events.yaml parameters, minus the dropped, plus the added of event_additions.
-    Applies to a registry that declares event_additions."""
-    if "event_additions" not in doc:
-        return
+    Applies to every registry: one that declares no event_additions uses the parameters of events.yaml as they are."""
     params, adds = ctx["params"], doc.get("event_additions") or {}
     for ev, a in adds.items():
         if ev not in params or not isinstance(a, dict):
@@ -282,10 +280,8 @@ def _check_arguments(err, doc, cards, ctx):
 
 def _check_adversary(err, doc, cards, ctx):
     """X-18: each property and replay case names profiles of adversary.yaml, how the object is obtained and presented.
-    Applies to a registry in which at least one card or replay case does it; a reachability names every profile of the properties citing it."""
+    Applies to every registry; a reachability names every profile of the properties citing it."""
     items = list(cards.items()) + [(r.get("id"), r) for r in doc.get("replay_cases") or []]
-    if not any("adversary" in x or "profiles" in x for _, x in items):
-        return
     def box(x):
         return x.get("adversary") if "adversary" in x else x
     for pid, x in items:
@@ -803,9 +799,10 @@ def _stage_args(f, acc):
 
 
 def _check_conventions(err, doc, cards, ctx):
-    """X-19 to X-25. Apply to a registry that declares `conventions`."""
+    """X-19 to X-25. Apply to every registry: `conventions` is required."""
     cv = doc.get("conventions")
-    if cv is None:
+    if not isinstance(cv, dict):
+        err("X-19", "conventions is required: honnete, stages, functions, literals (X-19 to X-25 apply to every PROP registry)")
         return None
     params = ctx["params"]
     exempt = cv.get("exempt") or {}
@@ -930,8 +927,9 @@ def _check_conventions(err, doc, cards, ctx):
         result[tid] = row
     LAST_MATRIX.clear()
     LAST_MATRIX.update({"rows": result, "fired": fired})
-    # profile coverage
+    # profile coverage: each (property, profile) has a trace, and one of them reaches the antecedent
     pts = doc.get("profile_traces") or []
+    never = cv.get("never_reached") or {}
     for pid, c in cards.items():
         if c.get("kind") != "elementary":
             continue
@@ -939,6 +937,12 @@ def _check_conventions(err, doc, cards, ctx):
         for prof in pp:
             if not any(pid in (pt.get("targets") or []) and prof in (pt.get("profiles") or []) and set(pt.get("profiles") or []) <= pp for pt in pts):
                 err("X-25", f"{pid}: no profile trace for {prof} (a trace naming only profiles of the property, targeting it)")
+            elif pid in ast and pid not in never and not any(pid in (pt.get("targets") or []) and prof in (pt.get("profiles") or [])
+                                                             and fired.get((pt.get("id"), pid), 0) > 0 for pt in pts):
+                err("X-25", f"{pid}: no profile trace reaches its antecedent for {prof}")
+    for pid, reason in never.items():
+        if (cards.get(pid) or {}).get("kind") != "elementary" or not str(reason).strip() or any(n > 0 for (_, p), n in fired.items() if p == pid):
+            err("X-25", f"conventions.never_reached: {pid} must be an elementary property whose antecedent no trace reaches, with a reason")
     for pt in pts:
         for t in pt.get("targets") or []:
             if (cards.get(t) or {}).get("kind") != "elementary" or not set(pt.get("profiles") or []) <= set((cards[t].get("adversary") or {}).get("profiles") or []):
