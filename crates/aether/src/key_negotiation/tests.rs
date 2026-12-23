@@ -1769,3 +1769,56 @@ fn the_static_psk_commitment_refuses_a_non_canonical_key() {
         );
     }
 }
+
+/// Verified against no issuer: the key text must be refused first, whatever
+/// the rest of the message would have led to.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_release_with_a_non_canonical_key_is_refused() {
+    let signer = LenientSigner::new();
+    let certificate = signer.certificate(PqCertificateRole::Client, CLIENT_WG_KEY);
+    let fingerprint = certificate.fingerprint().unwrap();
+    let release = PskRelease {
+        protocol_version: KEY_NEGOTIATION_VERSION,
+        installed_transaction_id: [4; KEY_NEGOTIATION_NONCE_LEN],
+        client_wg_public_key: CLIENT_WG_KEY.into(),
+        gateway_wg_public_key: GATEWAY_WG_KEY.into(),
+    };
+    let authenticated =
+        authenticate_release(release, certificate, signer.subject_private.as_slice()).unwrap();
+    authenticated
+        .verify_against(&[&signer.ca_public], &[&fingerprint], 100)
+        .unwrap();
+
+    let mut spaced_client = authenticated.clone();
+    spaced_client.release.client_wg_public_key = format!(" {CLIENT_WG_KEY}");
+    let mut spaced_gateway = authenticated;
+    spaced_gateway.release.gateway_wg_public_key = format!(" {GATEWAY_WG_KEY}");
+    for refused in [spaced_client, spaced_gateway] {
+        assert_eq!(
+            refused.verify_against(&[], &[&fingerprint], 100),
+            Err(KeyNegotiationError::InvalidWireGuardKey),
+            "accepted {:?}",
+            refused.release
+        );
+    }
+}
+
+#[test]
+fn an_uppercase_gateway_fingerprint_is_refused_before_signing() {
+    let certificate = vector_certificate(CLIENT_WG_KEY);
+    let mut request = vector_request(CLIENT_WG_KEY, GATEWAY_WG_KEY);
+    request.gateway_certificate_fingerprint = "a".repeat(64);
+    request.validate().unwrap();
+    authentication::pq_request_signing_bytes(&request, &certificate).unwrap();
+
+    request.gateway_certificate_fingerprint = "A".repeat(64);
+    assert_eq!(
+        request.validate(),
+        Err(KeyNegotiationError::InvalidCertificateFingerprint)
+    );
+    assert_eq!(
+        authentication::pq_request_signing_bytes(&request, &certificate),
+        Err(KeyNegotiationError::InvalidCertificateFingerprint)
+    );
+}
