@@ -160,7 +160,12 @@ async fn a_two_hundred_from_the_spa_fallback_is_not_a_release() {
     ))
     .await;
 
-    let outcome = super::post_release(loopback_target(&origin), &signed_release()).await;
+    let outcome = super::post_release(
+        &super::release_client().unwrap(),
+        loopback_target(&origin),
+        &signed_release(),
+    )
+    .await;
 
     assert!(
         outcome.is_err(),
@@ -176,9 +181,13 @@ async fn a_two_hundred_and_four_is_accepted() {
     )
     .await;
 
-    super::post_release(loopback_target(&origin), &signed_release())
-        .await
-        .expect("204 is the one success shape");
+    super::post_release(
+        &super::release_client().unwrap(),
+        loopback_target(&origin),
+        &signed_release(),
+    )
+    .await
+    .expect("204 is the one success shape");
 
     assert_eq!(
         seen.lock().unwrap().first().map(String::as_str),
@@ -201,7 +210,12 @@ async fn a_redirect_is_never_followed() {
     ))
     .await;
 
-    let outcome = super::post_release(loopback_target(&origin), &signed_release()).await;
+    let outcome = super::post_release(
+        &super::release_client().unwrap(),
+        loopback_target(&origin),
+        &signed_release(),
+    )
+    .await;
 
     assert!(outcome.is_err(), "a 3xx is not a release");
     assert_eq!(seen.lock().unwrap().len(), 1);
@@ -242,7 +256,12 @@ async fn an_environment_proxy_is_ignored() {
     std::env::set_var("HTTP_PROXY", &proxy);
     std::env::set_var("http_proxy", &proxy);
 
-    let outcome = super::post_release(loopback_target(&origin), &signed_release()).await;
+    let outcome = super::post_release(
+        &super::release_client().unwrap(),
+        loopback_target(&origin),
+        &signed_release(),
+    )
+    .await;
 
     std::env::remove_var("HTTP_PROXY");
     std::env::remove_var("http_proxy");
@@ -479,7 +498,7 @@ async fn release_signs_the_installed_transaction_with_the_profile_identity() {
     });
 
     let installed = [9; KEY_NEGOTIATION_NONCE_LEN];
-    super::release_for_profile(&profile, &identity, installed)
+    super::release_for_profile(&profile, Arc::new(identity), installed)
         .await
         .expect("gateway acknowledges the tunneled release");
     let request = server.await.unwrap();
@@ -503,14 +522,14 @@ async fn release_keeps_missing_profile_settings_and_identity_errors_local() {
     let installed = [9; KEY_NEGOTIATION_NONCE_LEN];
     let mut profile = renewal_profile();
     profile.key_negotiation = None;
-    let error = super::release_for_profile(&profile, &NeverReadIdentity, installed)
+    let error = super::release_for_profile(&profile, Arc::new(NeverReadIdentity), installed)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("no key-negotiation settings"));
 
     let mut profile = renewal_profile();
     profile.heliosd_url = None;
-    let error = super::release_for_profile(&profile, &NeverReadIdentity, installed)
+    let error = super::release_for_profile(&profile, Arc::new(NeverReadIdentity), installed)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("no internal Helios URL"));
@@ -522,7 +541,7 @@ async fn release_keeps_missing_profile_settings_and_identity_errors_local() {
         certificate: Vec::new(),
         private_key: zeroize::Zeroizing::new(Vec::new()),
     };
-    let error = super::release_for_profile(&profile, &identity, installed)
+    let error = super::release_for_profile(&profile, Arc::new(identity), installed)
         .await
         .unwrap_err();
     assert!(error
@@ -551,16 +570,21 @@ impl super::IdentityProvider for HangingIdentity {
 }
 
 /// The two-second bound covers the whole release attempt, not only the HTTP
-/// request: a hanging identity load must not hold up the disconnection.
-#[tokio::test(start_paused = true)]
+/// request: a hanging identity load must not hold up the disconnection. Real
+/// time: the preparation runs on the blocking pool, which holds tokio's paused
+/// clock still.
+#[tokio::test]
 async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
     let mut profile = renewal_profile();
     profile.private_key = aether::wg::generate_keypair().unwrap().private_key;
-    let started = tokio::time::Instant::now();
-    let error =
-        super::release_for_profile(&profile, &HangingIdentity, [9; KEY_NEGOTIATION_NONCE_LEN])
-            .await
-            .unwrap_err();
+    let started = std::time::Instant::now();
+    let error = super::release_for_profile(
+        &profile,
+        Arc::new(HangingIdentity),
+        [9; KEY_NEGOTIATION_NONCE_LEN],
+    )
+    .await
+    .unwrap_err();
     let elapsed = started.elapsed();
     assert!(
         error.to_string().contains("two-second bound"),
@@ -571,9 +595,166 @@ async fn a_release_whose_identity_load_hangs_gives_up_after_two_seconds() {
         "the release gave up before its two-second envelope: {elapsed:?}"
     );
     assert!(
-        elapsed <= std::time::Duration::from_millis(2_100),
+        elapsed < std::time::Duration::from_secs(10),
         "the release waited {elapsed:?} instead of two seconds"
     );
+}
+
+/// An identity store whose load blocks its thread, the way a synchronous
+/// provider would, before answering.
+struct BlockingIdentity {
+    delay: std::time::Duration,
+    identity: ReleaseIdentity,
+}
+
+#[async_trait::async_trait]
+impl super::IdentityProvider for BlockingIdentity {
+    async fn load(&self, identity: &str) -> anyhow::Result<super::ClientIdentity> {
+        std::thread::sleep(self.delay);
+        self.identity.load(identity).await
+    }
+}
+
+/// A profile and an identity from which a complete release can be signed, and
+/// the listener the release would be posted to.
+fn releasable() -> (ClientProfile, ReleaseIdentity, std::net::TcpListener) {
+    use aether::certificates::encoding::generate_ml_dsa_87_keypair;
+    use aether::key_negotiation::issue_pq_certificate;
+
+    let mut profile = renewal_profile();
+    let client = aether::wg::generate_keypair().unwrap();
+    profile.private_key = client.private_key;
+    profile.peer_public_key = aether::wg::generate_keypair().unwrap().public_key;
+    profile.allowed_ips = "127.0.0.1/32".into();
+
+    let (issuer_private, _) = generate_ml_dsa_87_keypair().unwrap();
+    let (client_private, client_public) = generate_ml_dsa_87_keypair().unwrap();
+    let mut leaf = signed_release().certificate;
+    leaf.wireguard_public_key = client.public_key;
+    leaf.ml_dsa_87_public_key = client_public.to_base64();
+    leaf.not_before_unix = 100;
+    leaf.not_after_unix = 300;
+    let certificate = issue_pq_certificate(leaf, &issuer_private).unwrap();
+    let identity = ReleaseIdentity {
+        certificate: serde_json::to_vec(&certificate).unwrap(),
+        private_key: client_private,
+    };
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    profile.heliosd_url = Some(format!("http://{}", listener.local_addr().unwrap()));
+    (profile, identity, listener)
+}
+
+/// §12.2: the two seconds also bound a step that never yields. Real time: a
+/// blocked thread is invisible to tokio's paused clock.
+#[tokio::test]
+async fn a_release_whose_identity_load_blocks_gives_up_after_two_seconds() {
+    let (profile, identity, _listener) = releasable();
+    let provider = BlockingIdentity {
+        delay: std::time::Duration::from_secs(8),
+        identity,
+    };
+
+    let started = std::time::Instant::now();
+    let error =
+        super::release_for_profile(&profile, Arc::new(provider), [9; KEY_NEGOTIATION_NONCE_LEN])
+            .await
+            .unwrap_err();
+    let elapsed = started.elapsed();
+
+    assert!(
+        error.to_string().contains("two-second bound"),
+        "unexpected error: {error:#}"
+    );
+    assert!(
+        elapsed >= std::time::Duration::from_secs(2),
+        "the release gave up before its two-second envelope: {elapsed:?}"
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(6),
+        "the release waited {elapsed:?} instead of two seconds"
+    );
+}
+
+/// An abandoned attempt sends nothing: by the time its identity answers, the
+/// tunnel it was meant to travel in may be gone.
+#[tokio::test]
+async fn an_abandoned_release_never_posts() {
+    let (profile, identity, listener) = releasable();
+    let provider = Arc::new(BlockingIdentity {
+        delay: std::time::Duration::from_secs(3),
+        identity,
+    });
+    // The preparation holds the only strong reference left: it is gone once the
+    // abandoned attempt has run to its end, whatever it did on the way.
+    let preparation = Arc::downgrade(&provider);
+
+    super::release_for_profile(&profile, provider, [9; KEY_NEGOTIATION_NONCE_LEN])
+        .await
+        .expect_err("the attempt is abandoned after two seconds");
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while preparation.strong_count() > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the abandoned preparation ends");
+
+    let connection = listener.accept();
+    assert!(
+        matches!(&connection, Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
+        "the abandoned release reached the gateway: {connection:?}"
+    );
+}
+
+/// Counts its loads and refuses them all.
+struct CountingIdentity(Arc<std::sync::atomic::AtomicUsize>);
+
+#[async_trait::async_trait]
+impl super::IdentityProvider for CountingIdentity {
+    async fn load(&self, _identity: &str) -> anyhow::Result<super::ClientIdentity> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        anyhow::bail!("identity store unavailable in this test")
+    }
+}
+
+/// A preparation abandoned before it could start does not read the identity.
+/// Repeated: an unordered choice between the two would pass one time in two.
+#[test]
+fn a_preparation_abandoned_before_it_starts_reads_no_identity() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut profile = renewal_profile();
+        profile.private_key = aether::wg::generate_keypair().unwrap().private_key;
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        // Holds the only blocking thread, so every preparation waits in line.
+        let (free, held) = std::sync::mpsc::channel::<()>();
+        let holder = tokio::task::spawn_blocking(move || held.recv());
+
+        for _ in 0..20 {
+            tokio::time::timeout(
+                std::time::Duration::from_millis(10),
+                super::release_for_profile(
+                    &profile,
+                    Arc::new(CountingIdentity(Arc::clone(&loads))),
+                    [9; KEY_NEGOTIATION_NONCE_LEN],
+                ),
+            )
+            .await
+            .expect_err("the preparation cannot start yet");
+        }
+
+        free.send(()).unwrap();
+        holder.await.unwrap().unwrap();
+        // The pool is first in, first out: this one runs after all the others.
+        tokio::task::spawn_blocking(|| ()).await.unwrap();
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 0);
+    });
 }
 
 mod gateway_trust;
