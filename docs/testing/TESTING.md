@@ -1095,10 +1095,12 @@ python3 scripts/target_campaign.py                     # tout sauf le pare-feu r
 python3 scripts/target_campaign.py --pare-feu --json rapport.json
 ```
 
-Si le service `heliosd` installé est actif sur la cible, la campagne est
-refusée en entier avant tout effet, `--only preflight` compris : elle retirerait
-son kill-switch. Seules `orion` et `orion-windows`, qui visent ce service,
-s'exécutent alors. Arrêter le service avant toute autre catégorie.
+La campagne est refusée en entier avant tout effet, `--only preflight` compris,
+sauf si `systemctl is-active heliosd` répond `inactive` ou `failed` sur la
+cible, ou si `systemctl` y est absent : elle retirerait le kill-switch du
+service. Seules `orion` et `orion-windows`, qui visent ce service, s'exécutent
+sans cette condition. Sur un service arrêté dont la table `inet helios` est
+restée, la campagne retire cette table et ouvre l'hôte pendant sa durée.
 
 Les catégories sont `preflight`, `synchro`, `unite`, `build`, `campagne`,
 `mise-a-jour`, `tpm`, `tunnel`, `pare-feu` et `orion` (sur demande, voir plus bas). Pour rejouer la

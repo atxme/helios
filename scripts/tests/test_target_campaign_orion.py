@@ -29,6 +29,19 @@ AUTRE_PAIR = "autre-pair-de-test-aaaaaaaaaaaaaaaaaaaaa="
 PSK = "PSK-DE-TEST-" + secrets.token_hex(16)
 
 
+SONDE = (
+    "command -v systemctl >/dev/null || { echo absent; exit 0; }; "
+    "systemctl is-active heliosd"
+)
+
+
+def sonde(etat, code=None):
+    """Answer of the target to the unit probe: `is-active` exits 3 unless active."""
+    if code is None:
+        code = 0 if etat in ("active", "absent") else 3
+    return campaign.Sortie(code, f"{etat}\n" if etat else "", "")
+
+
 class EmpreintePskTests(unittest.TestCase):
     def test_returns_the_sha256_of_the_psk_of_the_matching_peer(self):
         sortie = f"{AUTRE_PAIR}\tautre-psk\n{PAIR}\t{PSK}\n"
@@ -263,7 +276,7 @@ class InventaireConfigTest(unittest.TestCase):
 class LancementDaemonTests(unittest.TestCase):
     """The campaign names its own instance lock: it must not run beside the unit."""
 
-    def contexte(self, service_actif):
+    def contexte(self, etat):
         ctx = mock.MagicMock()
         ctx.tmp = "/tmp/campaign"
         ctx.cible.repo = "/repo"
@@ -271,25 +284,26 @@ class LancementDaemonTests(unittest.TestCase):
 
         def executer(commande, **_):
             commandes.append(commande)
-            ok = service_actif if "is-active" in commande else "nohup" in commande
-            return mock.Mock(ok=ok, stdout="4242\n")
+            if "is-active" in commande:
+                return sonde(etat)
+            return mock.Mock(ok="nohup" in commande, stdout="4242\n")
 
         ctx.cible.executer.side_effect = executer
         return ctx, commandes
 
     def test_a_real_launch_is_refused_while_the_service_is_active(self):
-        ctx, commandes = self.contexte(service_actif=True)
+        ctx, commandes = self.contexte("active")
         with self.assertRaisesRegex(RuntimeError, "heliosd est actif"):
             campaign._lancer_daemon(ctx, {"mode": "run", "config": "n.toml"}, "/tmp/j")
-        self.assertEqual(commandes, ["systemctl is-active --quiet heliosd"])
+        self.assertEqual(commandes, [SONDE])
 
     def test_a_real_launch_proceeds_when_the_service_is_inactive(self):
-        ctx, _ = self.contexte(service_actif=False)
+        ctx, _ = self.contexte("inactive")
         pid = campaign._lancer_daemon(ctx, {"mode": "run", "config": "n.toml"}, "/tmp/j")
         self.assertEqual(pid, "4242")
 
     def test_a_dev_launch_touches_no_data_plane_and_is_not_refused(self):
-        ctx, commandes = self.contexte(service_actif=True)
+        ctx, commandes = self.contexte("active")
         arguments = {"mode": "run --dev", "config": "n.toml"}
         self.assertEqual(campaign._lancer_daemon(ctx, arguments, "/tmp/j"), "4242")
         self.assertFalse(any("is-active" in commande for commande in commandes))
@@ -299,13 +313,14 @@ class RefusCampagneTests(unittest.TestCase):
     """The campaign removes the `inet helios` table and kills heliosd: beside an
     active unit, it is refused as a whole, before its first effect."""
 
-    def jouer_main(self, service_actif, *options):
+    def jouer_main(self, etat, *options, code_sonde=None):
         commandes = []
 
         def executer(commande, **_):
             commandes.append(commande)
-            ok = service_actif if "is-active" in commande else True
-            return mock.Mock(ok=ok, stdout="/tmp/campaign\n")
+            if "is-active" in commande:
+                return sonde(etat, code_sonde)
+            return mock.Mock(ok=True, stdout="/tmp/campaign\n")
 
         with mock.patch.object(campaign, "Cible") as cible, mock.patch.object(
             campaign, "jouer", return_value=[]
@@ -315,12 +330,33 @@ class RefusCampagneTests(unittest.TestCase):
                 code = campaign.main()
         return code, commandes, jouer, sortie.getvalue()
 
-    def assert_refused(self, *options):
-        code, commandes, jouer, sortie = self.jouer_main(True, *options)
+    def assert_refused(self, *options, etat="active", code_sonde=None, raison="est actif"):
+        code, commandes, jouer, sortie = self.jouer_main(
+            etat, *options, code_sonde=code_sonde
+        )
         self.assertNotEqual(code, 0)
-        self.assertEqual(commandes, ["systemctl is-active --quiet heliosd"])
+        self.assertEqual(commandes, [SONDE])
         jouer.assert_not_called()
-        self.assertIn("heliosd est actif", sortie)
+        self.assertIn(raison, sortie)
+
+    def test_a_service_in_transition_or_in_an_unknown_state_is_refused(self):
+        for etat in ("activating", "deactivating", "reloading", "maintenance"):
+            with self.subTest(etat=etat):
+                self.assert_refused(etat=etat, raison=f"« {etat} »")
+
+    def test_a_probe_that_cannot_reach_the_target_is_refused(self):
+        for code_sonde in (255, 124):
+            with self.subTest(code=code_sonde):
+                self.assert_refused(
+                    etat="", code_sonde=code_sonde, raison=f"code {code_sonde}"
+                )
+
+    def test_an_empty_probe_answer_is_refused(self):
+        self.assert_refused(etat="", code_sonde=0, raison="indéterminé")
+
+    def test_a_stopped_service_warns_that_the_campaign_opens_the_host(self):
+        _, _, _, sortie = self.jouer_main("inactive")
+        self.assertIn("ouvre l'hôte", sortie)
 
     def test_the_default_campaign_is_refused_while_the_service_is_active(self):
         self.assert_refused()
@@ -338,19 +374,21 @@ class RefusCampagneTests(unittest.TestCase):
     def test_on_demand_categories_run_against_the_deployed_service(self):
         for categorie in campaign.CATEGORIES_SUR_DEMANDE:
             with self.subTest(categorie=categorie):
-                code, commandes, jouer, _ = self.jouer_main(True, "--only", categorie)
+                code, commandes, jouer, _ = self.jouer_main("active", "--only", categorie)
                 self.assertEqual(code, 0)
                 jouer.assert_called_once()
                 self.assertFalse(
                     any("nft" in c or "pkill" in c for c in commandes), commandes
                 )
 
-    def test_the_campaign_proceeds_without_an_active_service(self):
-        # Also the machine without systemd: `systemctl` fails there.
-        code, commandes, jouer, _ = self.jouer_main(False)
-        self.assertEqual(code, 0)
-        jouer.assert_called_once()
-        self.assertIn("sudo -n nft delete table inet helios", commandes)
+    def test_the_campaign_proceeds_without_a_running_service(self):
+        # `absent` is the machine without systemd.
+        for etat in ("inactive", "failed", "absent"):
+            with self.subTest(etat=etat):
+                code, commandes, jouer, _ = self.jouer_main(etat)
+                self.assertEqual(code, 0)
+                jouer.assert_called_once()
+                self.assertIn("sudo -n nft delete table inet helios", commandes)
 
 
 if __name__ == "__main__":
