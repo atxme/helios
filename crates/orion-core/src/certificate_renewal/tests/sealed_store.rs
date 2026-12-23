@@ -21,8 +21,10 @@ use crate::certificate_renewal::{
     candidate_identity_of, prepare_identity_for_connection, rollback_to_previous, trust_store_path,
 };
 use crate::certificates::{TrustState, TrustStore};
-use crate::identity_store::{ClientIdentityBundle, ProtectedIdentityStore};
-use crate::key_negotiation::IdentityProvider as _;
+use crate::identity_store::{
+    ClientIdentityBundle, PreviousIdentityPhase, ProtectedIdentityStore, SEALED_SUFFIX,
+};
+use crate::key_negotiation::{GatewayTrust, IdentityProvider as _};
 use crate::test_domain::{
     bundle, client_key, domain, domain_id, name, settings, store, Domain, SUBJECT,
 };
@@ -306,5 +308,148 @@ async fn a_rollback_is_predicted_as_obtained() {
     machine
         .assert_presents(&machine.active_fingerprint, "rolled back")
         .await;
+    child_ran(TEST);
+}
+
+/// The leaf the connection path hands to a negotiation, which is the one its
+/// receipt records.
+async fn negotiated(machine: &Machine) -> String {
+    machine
+        .identities
+        .prepare_for_profile(&machine.profile)
+        .await
+        .expect("prepare the identity");
+    let loaded = crate::key_negotiation::IdentityProvider::load(&machine.identities, SUBJECT)
+        .await
+        .expect("identity of a negotiation");
+    crate::key_negotiation::pq_leaf_fingerprint(&loaded.pq_certificate).expect("fingerprint")
+}
+
+/// The sealed record as another launch of the client opens it: which leaf it
+/// serves and whether the outgoing identity is selected.
+fn reopened(machine: &Machine) -> (String, PreviousIdentityPhase, bool) {
+    let snapshot = ProtectedIdentityStore::at(machine.identities.directory().to_path_buf())
+        .snapshot_at(SUBJECT, machine.now)
+        .expect("reopen the sealed record");
+    let previous = snapshot.previous.expect("previous slot");
+    (
+        fingerprint(&snapshot.served),
+        previous.phase,
+        previous.selected,
+    )
+}
+
+/// The connection path of a rotation then of a rollback, on the sealed record:
+/// what each step leaves is what the next launch opens, and what is presented.
+#[tokio::test]
+async fn a_rotation_then_a_rollback_persist_and_present_the_served_identity() {
+    const TEST: &str = "a_rotation_then_a_rollback_persist_and_present_the_served_identity";
+    if !in_child(TEST) {
+        return;
+    }
+    let mut machine = machine();
+    let renewed = machine.commit_next(machine.now - 60, machine.now + 3_600);
+
+    assert_eq!(negotiated(&machine).await, renewed);
+    assert_eq!(machine.predicted().await, renewed);
+    assert_eq!(
+        reopened(&machine),
+        (renewed.clone(), PreviousIdentityPhase::Available, false)
+    );
+
+    rollback_to_previous(&machine.settings, machine.now).expect("rollback during the overlap");
+    // A later connection must not undo the selection.
+    assert_eq!(negotiated(&machine).await, machine.active_fingerprint);
+    assert_eq!(machine.predicted().await, machine.active_fingerprint);
+    assert_eq!(
+        reopened(&machine),
+        (
+            machine.active_fingerprint.clone(),
+            PreviousIdentityPhase::Available,
+            true
+        )
+    );
+    child_ran(TEST);
+}
+
+impl Machine {
+    async fn gateway_trust(&self) -> anyhow::Result<Option<GatewayTrust>> {
+        self.identities.gateway_trust(&self.profile, self.now).await
+    }
+}
+
+/// The gateway pairs a connection trusts come from the trust state that the
+/// sealed identity designates (D-42, D-55), before and after a client rotation
+/// and its rollback; an identity that cannot be opened refuses the reading
+/// instead of falling back to the enrolment pins.
+#[tokio::test]
+async fn the_gateway_trust_is_read_through_the_sealed_identity() {
+    const TEST: &str = "the_gateway_trust_is_read_through_the_sealed_identity";
+    if !in_child(TEST) {
+        return;
+    }
+    let mut machine = machine();
+    let next_tls = DerCertificate::new(vec![2; 64]).expect("der");
+    let mut next_pq = machine.domain.gateway_leaf.clone();
+    next_pq.serial = [7; 16];
+    next_pq.ml_dsa_87_signature.clear();
+    let next_pq = issue_pq_certificate(next_pq, &machine.domain.ca_pq_private).expect("next leaf");
+    let gateway = &mut machine.state.gateway;
+    gateway.next_gateway_identity_epoch = Some(2);
+    gateway.activation_at = Some(machine.now - 60);
+    gateway.retire_active_at = Some(machine.now + 3_600);
+    gateway.next_gateway_tls_certificate = Some(next_tls.clone());
+    gateway.next_gateway_certificate = Some(next_pq.clone());
+    machine.commit_next(machine.now - 60, machine.now + 3_600);
+
+    let active_tls = machine
+        .state
+        .gateway
+        .active_gateway_tls_certificate
+        .as_bytes()
+        .to_vec();
+    let expected = vec![
+        (active_tls, machine.domain.gateway_leaf.clone()),
+        (next_tls.as_bytes().to_vec(), next_pq),
+    ];
+    let pairs = |trust: Option<GatewayTrust>| {
+        trust
+            .expect("a profile with a trust block")
+            .pairs
+            .into_iter()
+            .map(|pair| (pair.tls_der, pair.pq_certificate))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        pairs(machine.gateway_trust().await.expect("before")),
+        expected
+    );
+    machine.connect();
+    assert_eq!(
+        pairs(machine.gateway_trust().await.expect("rotated")),
+        expected
+    );
+    rollback_to_previous(&machine.settings, machine.now).expect("rollback during the overlap");
+    assert_eq!(
+        pairs(machine.gateway_trust().await.expect("rolled back")),
+        expected
+    );
+
+    let sealed = machine
+        .identities
+        .directory()
+        .join(format!("{SUBJECT}{SEALED_SUFFIX}"));
+    let mut bytes = std::fs::read(&sealed).expect("sealed identity");
+    *bytes.last_mut().expect("non-empty blob") ^= 0x80;
+    std::fs::write(&sealed, bytes).expect("tamper");
+    let error = machine
+        .gateway_trust()
+        .await
+        .expect_err("an unopened identity is not an absent trust state");
+    assert!(
+        format!("{error:#}").contains("reading the gateway trust state"),
+        "{error:#}"
+    );
     child_ran(TEST);
 }
