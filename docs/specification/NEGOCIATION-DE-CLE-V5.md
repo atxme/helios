@@ -2061,6 +2061,15 @@ l'adaptateur encore monté et permet de réessayer. En
 `static_psk`, Orion démonte seulement son adaptateur et libère sa copie mémoire ;
 la source configurée reste protégée dans son stockage.
 
+Un changement de profil, ou la reconnexion d'un profil devenu `classic`,
+commence par la même tentative pour le PSK `ml_kem` précédent, avant toute
+négociation ou tout montage, à travers l'ancien tunnel encore monté. Orion
+garde le reçu de ce PSK, séparé du reçu courant, jusqu'à la fin de la
+tentative, qu'elle réussisse, échoue ou dépasse les deux secondes. Si une
+nouvelle connexion ou une déconnexion annule la tentative, elle la reprend
+avant de monter ou de démonter quoi que ce soit ; la gateway accepte sans effet
+un `release` répété.
+
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
 aucun `release` n'est envoyé sans commit vérifié et sans tunnel établi. Si le
