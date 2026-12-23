@@ -1872,3 +1872,24 @@ fixes:
   - §10.2
   adr: []
   batch: null
+- id: D-75
+  source: gov-review/HEBDO-2026-12-23/PASSE.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par Fable pendant les régressions de `main`. Les tests d’interaction de
+    `apps/orion/src/views/ProfilesView.test.tsx` (52 tests) et un test de
+    `apps/orion/src/views/astra/GatewayRecoveryBlock.test.tsx` dépassent le délai par défaut de
+    5 000 ms de Vitest dès que la machine est chargée : quatre régressions sur cinq ont échoué ce
+    jour-là sur des commits sans aucun changement du frontend (`d3afc814`, `b6e635e9` trois fois),
+    une a réussi (`0069071f`). Le fichier seul dure 51 s machine calme (52 réussis) et 79 s sous
+    une charge de 18 pour 20 cœurs (un échec à 5 267 ms). Les tests en échec changent d’un passage
+    à l’autre ; aucun n’échoue sur une assertion de fond, sauf un élément non trouvé qui suit un
+    rendu trop lent. Conséquence : `scripts/regression.sh` s’arrête avant toute étape Rust et ne
+    peut pas servir de porte tant que la machine n’est pas au repos. Ce n’est pas un écart de
+    sécurité. Option la plus sûre à instruire : un délai explicite pour ces tests d’interaction
+    longs, ou leur découpage, sans retirer d’assertion ; ne pas ajouter de nouvelle tentative
+    automatique, qui masquerait un vrai défaut. Classement proposé : `code` (tests seulement).
+  clauses: []
+  adr: []
+  batch: null
