@@ -92,6 +92,10 @@ export function termsError(draft: TermsDraft): string | null {
       return `${label} : de 1 à ${max} jours`
     }
   }
+  // The leaf has to outlive the whole transition; Rust refuses the same terms.
+  if (Number(draft.prepare) + Number(draft.overlap) >= Number(draft.validity)) {
+    return 'Validité : elle doit dépasser la préparation plus le recouvrement'
+  }
   return null
 }
 

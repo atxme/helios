@@ -349,6 +349,27 @@ describe('GatewayIdentityBlock', () => {
     expect(api.beginGatewayCeremony).not.toHaveBeenCalled()
   })
 
+  it('renew_refuses_a_validity_that_does_not_outlive_preparation_and_overlap', async () => {
+    renderBlock(withDomain())
+    openRenew()
+    for (const validity of ['14', '13']) {
+      fireEvent.change(terms.validity(), { target: { value: validity } })
+      fireEvent.click(screen.getByRole('button', { name: 'Continuer' }))
+      expect(
+        screen.getByText('Validité : elle doit dépasser la préparation plus le recouvrement'),
+      ).toBeTruthy()
+    }
+    expect(api.beginGatewayCeremony).not.toHaveBeenCalled()
+
+    fireEvent.change(terms.validity(), { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer' }))
+    await waitFor(() =>
+      expect(api.beginGatewayCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({ validity_days: 15 }),
+      ),
+    )
+  })
+
   it('force_discard_requires_its_confirmation', async () => {
     // Impasse A: a revoked gateway with a record to drop.
     const first = renderBlock(withDomain({ gateway_revoked: true }, { gatewayPending: pending() }))
