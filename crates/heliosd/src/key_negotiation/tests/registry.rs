@@ -90,6 +90,41 @@ async fn revoked_peer_cannot_release_a_committed_slot() {
     ));
 }
 
+/// Prepares under a favourable registry, withdraws the trust, then confirms.
+async fn assert_commit_follows_the_registry(fixture: &PqFixture, revoked: bool) {
+    let (handler, plane, _dir) = gateway(fixture, Some(record(fixture, CERTIFICATE_FINGERPRINT)));
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([44; 16], fixture),
+        )
+        .await
+        .expect("prepare");
+    plane.handshake_happens().await;
+    if revoked {
+        revoke(&handler).await;
+    }
+    let confirmed = handler
+        .confirm(
+            authenticate_confirmation(TEST_CHALLENGE, [44; 16], &fixture.client_private_key)
+                .unwrap(),
+        )
+        .await;
+    if revoked {
+        assert!(matches!(confirmed, Err(PublicError::Rejected)));
+    } else {
+        assert!(confirmed.is_ok());
+    }
+}
+
+#[tokio::test]
+async fn revocation_during_the_proof_wait_stops_the_commit_despite_admission_pins() {
+    let fixture = pq_fixture();
+    assert_commit_follows_the_registry(&fixture, false).await;
+    assert_commit_follows_the_registry(&fixture, true).await;
+}
+
 #[tokio::test]
 async fn expired_generation_cannot_use_admission_pins() {
     let fixture = pq_fixture();
@@ -111,7 +146,9 @@ async fn assert_accepted(handler: &GatewayHandler, fixture: &PqFixture, tls: &st
         .prepare(tls.into(), PUBLIC_SOURCE, request([43; 16], fixture))
         .await
         .expect("prepare");
-    handler.rollback([43; 16], TEST_CHALLENGE, CLIENT_KEY).await;
+    handler
+        .rollback([43; 16], TEST_CHALLENGE, None, CLIENT_KEY)
+        .await;
 }
 
 #[tokio::test]

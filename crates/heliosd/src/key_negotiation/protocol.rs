@@ -903,24 +903,12 @@ impl GatewayHandler {
         peer_key: &str,
         now: u64,
     ) -> bool {
-        let registered = self.registered_identity(certificate_sha256, now).await;
-        let pq_fingerprint = match &registered {
-            Some(identity) if identity.wg_public_key == peer_key => {
-                Some(identity.pq_certificate_fingerprint.to_hex())
-            }
-            Some(_) => None,
-            None => self
-                .network
-                .read()
+        let pq_fingerprint = {
+            let network = self.network.read().await;
+            self.registered_identity(&network, certificate_sha256, now)
                 .await
-                .peers
-                .iter()
-                .find(|peer| {
-                    peer.public_key == peer_key
-                        && peer.key_negotiation_certificate_sha256.as_deref()
-                            == Some(certificate_sha256)
-                })
-                .and_then(|peer| peer.key_negotiation_pq_certificate_sha256.clone()),
+                .filter(|(peer, _)| peer.public_key == peer_key)
+                .map(|(_, pq_fingerprint)| pq_fingerprint)
         };
         let Some(pq_fingerprint) = pq_fingerprint else {
             return false;
