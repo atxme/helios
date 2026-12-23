@@ -179,7 +179,11 @@ pub(super) struct PeerMemory {
     reported: std::collections::HashMap<Vec<u8>, (bool, Option<String>)>,
 }
 
-/// Logs peer connections and disconnections, once each.
+/// Logs peer connections and disconnections, once each, and says whether any
+/// peer's handshake is fresh.
+///
+/// `asked` is the suspend-inclusive clock read before the data plane was asked
+/// for `peers` (see [`HandshakeWatch::reading_starts`]).
 ///
 /// This is the trace that lets us assert that **it really is `heliosd`
 /// holding the tunnel**: the peer's name comes from its admission table, the
@@ -209,6 +213,7 @@ pub(super) struct PeerMemory {
 /// cost of a noisy log on an exposed gateway.
 pub(super) async fn log_peer_transitions(
     peers: &[helios_wireguard::PeerStatus],
+    asked: Option<Duration>,
     shared_network: &Arc<RwLock<NetworkConfig>>,
     memory: &mut PeerMemory,
     event_tx: &broadcast::Sender<HeliosEvent>,
@@ -216,6 +221,7 @@ pub(super) async fn log_peer_transitions(
     let network = shared_network.read().await;
     let now = Clocks::read();
     let mut any_fresh = false;
+    memory.handshakes.reading_starts(asked);
     for peer in peers {
         let fresh = memory.handshakes.is_fresh(peer, now);
         any_fresh |= fresh;
@@ -316,7 +322,7 @@ pub(super) fn spawn_handshake_poller(
             }
             // Read before the peers are, while the wall clock is read after:
             // neither order can make a handshake look younger than it is.
-            memory.handshakes.reading_starts(Clocks::read().boot);
+            let asked = Clocks::read().boot;
             let peers = match wg.peers().await {
                 Ok(peers) => peers,
                 Err(e) => {
@@ -329,7 +335,8 @@ pub(super) fn spawn_handshake_poller(
             // console reads, and it must never lag behind the state it explains.
             *shared_peers.write().await = peers.clone();
 
-            let fresh = log_peer_transitions(&peers, &shared_network, &mut memory, &event_tx).await;
+            let fresh =
+                log_peer_transitions(&peers, asked, &shared_network, &mut memory, &event_tx).await;
             let current = *shared.read().await;
             let next = match (current, fresh) {
                 (TunnelState::Connecting, true) => TunnelState::Up,

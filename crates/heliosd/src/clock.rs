@@ -59,10 +59,14 @@ const REPORT_EVERY: Duration = Duration::from_secs(10);
 #[cfg(target_os = "linux")]
 fn report_unreadable(error: &std::io::Error) {
     static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-    let mut last = LAST
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if report_is_due(&mut last, Instant::now()) {
+    // The guard is dropped with this statement: logging is not done under it.
+    let due = report_is_due(
+        &mut LAST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+        Instant::now(),
+    );
+    if due {
         tracing::error!(
             %error,
             "could not read the suspend-inclusive clock: negotiated PSKs are retired and \

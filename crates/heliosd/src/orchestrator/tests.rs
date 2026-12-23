@@ -739,11 +739,29 @@ async fn a_readmitted_peer_is_seen_for_the_first_time_again() {
     let now = std::time::SystemTime::now();
 
     peer.last_handshake = Some(now);
-    assert!(log_peer_transitions(&[peer.clone()], &network, &mut memory, &event_tx).await);
+    assert!(
+        log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
     assert!(events.try_recv().is_ok(), "connected");
 
-    log_peer_transitions(&[], &network, &mut memory, &event_tx).await;
-    assert!(log_peer_transitions(&[peer.clone()], &network, &mut memory, &event_tx).await);
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
+    assert!(
+        log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("expected a connection log, got {other:?}"),
@@ -752,12 +770,30 @@ async fn a_readmitted_peer_is_seen_for_the_first_time_again() {
 
     // Seen with an old handshake, removed, then back with a later one that is
     // still past the threshold: only a first sighting is judged on that age.
-    log_peer_transitions(&[], &network, &mut memory, &event_tx).await;
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
     peer.last_handshake = Some(now - Duration::from_secs(300));
-    assert!(!log_peer_transitions(&[peer.clone()], &network, &mut memory, &event_tx).await);
-    log_peer_transitions(&[], &network, &mut memory, &event_tx).await;
+    assert!(
+        !log_peer_transitions(
+            &[peer.clone()],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
+    log_peer_transitions(&[], Clocks::read().boot, &network, &mut memory, &event_tx).await;
     peer.last_handshake = Some(now - Duration::from_secs(200));
-    assert!(!log_peer_transitions(&[peer], &network, &mut memory, &event_tx).await);
+    assert!(
+        !log_peer_transitions(
+            &[peer],
+            Clocks::read().boot,
+            &network,
+            &mut memory,
+            &event_tx
+        )
+        .await
+    );
 }
 
 fn connected_peer(endpoint: &str) -> helios_wireguard::PeerStatus {
@@ -789,7 +825,7 @@ async fn a_peer_connection_is_logged_only_once() {
         tx_bytes: 0,
     }];
 
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("unexpected event: {other:?}"),
@@ -803,7 +839,7 @@ async fn a_peer_connection_is_logged_only_once() {
 
     // Second round, same state: nothing new to report. Without this
     // deduplication, the log would repeat the line every ten seconds.
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     assert!(events.try_recv().is_err(), "connection logged twice");
 }
 
@@ -818,7 +854,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
     let mut seen = PeerMemory::default();
 
     let mut peers = vec![connected_peer("192.168.1.41:58466")];
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     assert!(matches!(events.try_recv(), Ok(HeliosEvent::Log { .. })));
 
     // Same peer, still fresh, new source port: the Windows client
@@ -826,7 +862,7 @@ async fn a_reconnection_within_the_staleness_window_is_visible() {
     // session, not the resumption of the old one.
     peers[0].endpoint = Some("192.168.1.41:56776".into());
     peers[0].last_handshake = Some(std::time::SystemTime::now());
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
 
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
@@ -854,7 +890,7 @@ async fn a_session_without_psk_is_reported_as_classic() {
         tx_bytes: 0,
     }];
 
-    log_peer_transitions(&peers, &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&peers, Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("unexpected event: {other:?}"),
@@ -1028,18 +1064,32 @@ async fn stale_peers_are_silent_until_they_disconnect_after_being_fresh() {
     let mut peer = connected_peer("192.0.2.1:51820");
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
 
-    log_peer_transitions(&[peer.clone()], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(
+        &[peer.clone()],
+        Clocks::read().boot,
+        &network,
+        &mut seen,
+        &event_tx,
+    )
+    .await;
     assert!(
         events.try_recv().is_err(),
         "never-connected peers stay silent"
     );
 
     peer.last_handshake = Some(std::time::SystemTime::now());
-    log_peer_transitions(&[peer.clone()], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(
+        &[peer.clone()],
+        Clocks::read().boot,
+        &network,
+        &mut seen,
+        &event_tx,
+    )
+    .await;
     assert!(matches!(events.try_recv(), Ok(HeliosEvent::Log { .. })));
 
     peer.last_handshake = Some(std::time::SystemTime::now() - Duration::from_secs(300));
-    log_peer_transitions(&[peer], &network, &mut seen, &event_tx).await;
+    log_peer_transitions(&[peer], Clocks::read().boot, &network, &mut seen, &event_tx).await;
     let message = match events.try_recv() {
         Ok(HeliosEvent::Log { message, .. }) => message,
         other => panic!("expected disconnection log, got {other:?}"),
