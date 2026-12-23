@@ -5,6 +5,9 @@ use super::*;
 use aether::key_negotiation::ProtectionMode;
 use std::collections::HashMap;
 
+/// What a case changes in the published peer.
+type Change = fn(&mut aether::WgPeer);
+
 /// A publication: the configuration and the epochs its sender saw.
 type Publication = (NetworkConfig, HashMap<String, u64>);
 
@@ -63,11 +66,11 @@ async fn apply(
     .expect("publication");
 }
 
-fn synced(wireguard: &RecordingWireguard) -> Vec<Vec<(String, Option<String>)>> {
+fn synced(wireguard: &RecordingWireguard) -> Vec<SyncedPeers> {
     wireguard.synced.lock().expect("recorded syncs").clone()
 }
 
-fn carried(psk: Option<&str>) -> Vec<(String, Option<String>)> {
+fn carried(psk: Option<&str>) -> SyncedPeers {
     vec![(PEER_KEY.to_string(), psk.map(str::to_string))]
 }
 
@@ -132,7 +135,7 @@ async fn a_stale_publication_keeps_the_psk_of_the_current_admission() {
 /// leaves the data plane, then comes back without a PSK.
 #[tokio::test]
 async fn an_identity_change_removes_the_peer_then_puts_it_back_without_a_psk() {
-    let cases: [(&str, NetworkConfig, fn(&mut aether::WgPeer)); 3] = [
+    let cases: [(&str, NetworkConfig, Change); 3] = [
         ("TLS pin", pinned_network(), |peer| {
             peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
         }),
@@ -161,7 +164,7 @@ async fn an_identity_change_removes_the_peer_then_puts_it_back_without_a_psk() {
 
 #[tokio::test]
 async fn a_change_of_settings_retires_no_peer() {
-    let cases: [(&str, fn(&mut aether::WgPeer), &str); 7] = [
+    let cases: [(&str, Change, &str); 7] = [
         ("name", |peer| peer.name = "renamed".into(), "psk-test"),
         (
             "keepalive",

@@ -1182,13 +1182,16 @@ async fn provisioned_psk_is_applied_to_the_data_plane() {
     assert_eq!(peers.len(), 1, "the peer must be present on the interface");
 }
 
+/// The peers one synchronization asked for, each with its PSK.
+type SyncedPeers = Vec<(String, Option<String>)>;
+
 /// Counts what `install_peer_psk` asks of the data plane.
 #[derive(Default)]
 struct RecordingWireguard {
     inner: helios_wireguard::DryRunBackend,
     syncs: AtomicUsize,
     /// Each synchronization: the peers asked for, with their PSK.
-    synced: std::sync::Mutex<Vec<Vec<(String, Option<String>)>>>,
+    synced: std::sync::Mutex<Vec<SyncedPeers>>,
     /// The synchronization to refuse, counted from 1; 0 refuses none.
     refused_sync: AtomicUsize,
     configured: std::sync::Mutex<Vec<String>>,
