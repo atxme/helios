@@ -90,6 +90,7 @@ le SHA effectivement atteint.
 | B15, `partial` ([B15.md](../checkpoints/B15.md)) | `formal-v5/B15` : `f9555c87..482fdda0` ; brouillon `formal-v5/B15-ronde4-wip` : `85e7c7bd` | `PROP-IDE` refusée à la ronde 3 ; deux consignes fausses de la session hôte, retirées ; définitions et traces écrites par le même producteur ; ronde 4 non relue | B17, B20, B21 | en attente, batch non clos |
 | `DEC-22`, fiches D-61 à D-66, reprise ([REPRISE-FABLE.md](../checkpoints/REPRISE-FABLE.md)) | commit qui ajoute cette ligne | Lecture de la règle par la session hôte (escalade conservée pour le format sur le fil) ; D-63 à D-66 établies par lecture, sans essai | batches `FIX` à créer | en attente |
 | D-60, contrat ([revue](../corrections/reviews/D-60/revue.md)) | `main` : `1c2d9f09`, `71548d0d` ; branche dédiée : `41d1ab3b` | Décision du responsable ; fusionnée avant le retour du relecteur ; ADR-005 l. 913-914 encore contraire ; D-67 ouverte | B15, B19 | en attente |
+| Portage de B60a, B60b, B61 sur `main` (Helios 6.8.0 / Orion 7.8.0) | `main` : `71548d0d..d3afc814` ; branche dédiée : `4fd50da1` | Relecteur Sonnet distinct : approuvé avec réserves, 0 critique ; `client_trust_holds` relu ; **régression complète non terminée** ; réserves dans [REPRISE-FABLE.md](../checkpoints/REPRISE-FABLE.md), §6 | tous les lots `PROP`, `EXP` | en attente |
 
 ## 5. Passes
 

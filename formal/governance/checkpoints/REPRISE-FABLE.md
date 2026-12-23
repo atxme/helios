@@ -61,7 +61,7 @@ indépendantes ; quatre agents au plus en parallèle.
 | Priorité | Lot | Commits de la branche dédiée | Point à contrôler d’abord |
 | --- | --- | --- | --- |
 | 1 | B61, contrat et cinq corrections de code | fusion `42ab5f0e` | fusion faite avec D-57 ouverte ; D-12, D-17 et D-56 touchent la preuve et la révocation |
-| 1 | D-62 et fusion de `main` 6.7.17 | `ca553795`, `712fcaed`, `0c5d6c77` | correction de `client_trust_holds` faite **dans** la fusion par la session hôte, sans relecteur distinct |
+| 1 | D-62 et fusion de `main` 6.7.17 | `ca553795`, `712fcaed`, `0c5d6c77` | correction de `client_trust_holds` faite **dans** la fusion par la session hôte ; relue depuis par un agent distinct, sans objection |
 | 2 | B60b : D-37, D-42, D-55 | fusion `23da95b2` | appariement des certificats, échec fermé, CI Windows non lancée |
 | 2 | B60a : D-41, D-45, D-47, D-52 | fusion `1a353976` | D-45 requalifiée « pas un écart » |
 | 3 | B14 : `PROP-SCHEMA`, `IND-01` | fusion `cc97e930` | §13 de `PROP-SCHEMA.md` jamais relu |
@@ -87,7 +87,7 @@ ce qui est attendu : ce sont des protocoles, sans mesure.
 
 | Branche | Tête | Contenu | À faire |
 | --- | --- | --- | --- |
-| `main` | `71548d0d` | Helios 6.7.17 / Orion 7.7.12 et contrat corrigé (D-60), poussée | base des corrections |
+| `main` | `d3afc814` | Helios 6.8.0 / Orion 7.8.0, avec les corrections de B60a, B60b, B61 et D-60 | base des corrections |
 | `docs/verification-formelle-v5` | commit qui ajoute ce fichier | la campagne | partir d’ici |
 | `formal-v5/B15` | `482fdda0` | `PROP-FRA` approuvée, `PROP-IDE` après la ronde 3 | finir B15, puis fusionner |
 | `formal-v5/B15-ronde4-wip` | `85e7c7bd` | brouillon de la ronde 4, 15 erreurs, non relu | reprendre ou jeter |
@@ -124,10 +124,27 @@ reproduit l’écart.
   (`1c2d9f09`, `71548d0d`) et le format des messages ne change pas.
 - ~~**ADR-005 l. 913-914**~~ : **décidé le 2026-12-23**, Fable corrige la phrase
   (§5, première ligne).
-- **Corrections de B60a, B60b et B61** (dont D-08, D-12, D-17, D-41, D-42 et
-  D-56) : elles sont seulement sur la branche dédiée, d’après `DEC-21`. `main`,
-  donc les gateways déployées, ne les a pas. Faut-il les porter sur `main`
-  maintenant, puisque `DEC-22` y envoie les nouvelles ?
+- ~~**Corrections de B60a, B60b et B61**~~ : **portées sur `main` le
+  2026-12-23** (`d3afc814`), puis `main` ramenée ici (`4fd50da1`). Hors `formal/`,
+  les deux branches ne diffèrent plus que par les documents de la campagne.
+
+### À vérifier après le portage
+
+- **Régression complète non terminée** : fusion faite sur demande du responsable
+  avant la fin. Le deuxième passage (`4c3fbe21`) a réussi jusqu’à `cargo audit`,
+  arrêté par RUSTSEC-2026-0707 ; `fips204` est passé à 0.5.2 depuis (tests
+  d’`aether`, `cargo audit` et `cargo deny` réussis). Le troisième passage a été
+  interrompu sans échec. À relancer sur `main` :
+  `CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 bash scripts/regression.sh`.
+- **Avant de déployer Orion 7.8.0** : l’état de confiance local
+  (`trust-<domaine>-<clé>.json`) prime désormais sur le profil. Si l’identité de
+  la gateway a été recréée hors transition (`init-key-negotiation --rotate`) puis
+  le `.orion` réimporté, un état périmé fait refuser la connexion. Conforme au
+  §3.3, relevé par lecture (`resolve_gateway_pins`), non essayé.
+- **Windows** : la référence de handshake `Never` à la pose suppose que
+  WireGuard-NT recrée vraiment le pair. À essayer sur un poste.
+- **Fenêtre résiduelle** : une révocation arrivant entre la relecture au commit et
+  la signature passe encore (`protocol.rs`, `raise_security_floor`).
 
 ## 7. Suite après B15
 

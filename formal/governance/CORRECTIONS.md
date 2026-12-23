@@ -25,6 +25,11 @@ L'ADR-005 n'a pas changé. Les changements « autres travaux » n'ont pas été 
 
 ## 2. Corrections
 
+**Portées sur `main` le 2026-12-23**, à la demande du responsable : toutes les
+lignes « aucune (DEC-21) » de B60a, B60b et B61 ci-dessous sont livrées dans
+Helios 6.8.0 / Orion 7.8.0 (`d3afc814`). Les commits sont repris par
+`cherry-pick -x` ; les SHA cités sont ceux de la branche dédiée.
+
 | Écarts | Nature | Commits | Version | Ce qui change | Preuve (tests) |
 | --- | --- | --- | --- | --- | --- |
 | D-01, D-03 | code + contrat | `dc997386`, `2e005336`, `d083b544` | Helios 6.4.2 | ETAT-03 : la référence de handshake est relevée après la prise d'effet de la pose du candidat, sous le verrou de l'installation, avant la réponse au client (`handshake_at_pose`). Un handshake fait avec le PSK précédent n'est plus une preuve. Une lecture impossible après la pose annule le candidat. Le §11.2 étape 3 dit désormais « dès la prise d'effet de la pose ». Reste de D-01 : la séquence monotone attribuée par un *watcher* n'existe toujours pas (voir §5). Fichiers : `crates/heliosd/src/key_negotiation/{protocol,transaction}.rs`, `docs/specification/NEGOCIATION-DE-CLE-V5.md` §11.2. | `a_handshake_with_the_previous_psk_before_the_pose_is_not_proof`, `an_unreadable_data_plane_after_the_pose_rolls_the_candidate_back` |

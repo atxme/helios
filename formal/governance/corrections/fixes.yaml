@@ -43,7 +43,7 @@ fixes:
   - NEGOCIATION-DE-CLE-V5 §11.2
   - NEGOCIATION-DE-CLE-V5 §13
   - NEGOCIATION-DE-CLE-V5 §22
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `AMB-01`, `rust_divergences[D-01,D-03,D-21,D-33,D-34]` ; events.yaml `HandshakeProofEvaluated`, `HandshakePublished`, `HandshakeReadByGateway`, `LIN-11` ; state.yaml `TR-W07`, `wg_gw.published_observation` ; interfaces.yaml `IFC-04`, `IFC-04.c1`, `IFC-04.c4` ; hypotheses.yaml `H-ETAT03-linux-ml_kem`, `H-ETAT03-linux-static_psk`, `HYP-18`. Limites : reste de D-01 (la séquence de *watcher*) retiré du contrat ; la partie code est D-03 (ETAT-03). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -117,7 +117,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.1
   - NEGOCIATION-DE-CLE-V5 §11.2
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `rust_divergences[D-05]` ; events.yaml `LIN-09`, `SlotCommittedLogically`, `SlotReserved` ; state.yaml `PRJ-13`, `TR-S04`, `gw.gen_peer_runtime`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -173,7 +173,7 @@ fixes:
   - a_rollback_naming_another_generation_is_a_no_op
   - closing_an_unconfirmed_session_requests_rollback
   - a_rollback_given_the_generation_prepare_returned_restores_the_slot
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `LIN-02`, `LIN-04`, `LIN-10`, `RollbackSkippedStale`, `StaleOperationRefused`, `TransactionIdRecorded` ; state.yaml `PRJ-07`, `TR-S01`, `TR-S06`, `gw.replay_cache`, `gw.slot_owner_tx`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -230,7 +230,7 @@ fixes:
   - NEGOCIATION-DE-CLE-V5 §1
   - NEGOCIATION-DE-CLE-V5 §6.1
   - NEGOCIATION-DE-CLE-V5 §13
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `FRA`, `rust_divergences[D-10]` ; events.yaml `ChallengeConsumed`, `LIN-01`, `RequestAccepted`, `RequestChecksPassed` ; state.yaml `PRJ-02`, `PRJ-13`, `TR-C05`, `gw.connection_challenge`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -284,7 +284,7 @@ fixes:
   - NEGOCIATION-DE-CLE-V5 §3.4
   - NEGOCIATION-DE-CLE-V5 §11.2
   - NEGOCIATION-DE-CLE-V5 §11.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `IMP-17` ; events.yaml `GatewayTrustStateRead`, `OrionTrustStateRead` ; state.yaml `TR-T04a`, `TR-T04b`, `trust.negotiation_snapshot`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. Limite connue : la révocation du certificat client, relue au commit, n’est pas testée (aucun registre signé dans le banc). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -360,7 +360,7 @@ fixes:
   - a_rollback_restoring_a_silent_peers_psk_reclaims_it_at_once
   - a_reclamation_check_for_a_superseded_restore_changes_nothing
   - NEGOCIATION-DE-CLE-V5 §11.1
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `DeferredRemovalAppliedAfterRollback`, `DeferredRemovalCancelledByCommit`, `LifetimeDeadlineReached`, `RemovalDeferredDuringPreparing`, `RuntimeSecretsAdopted` ; state.yaml `TR-S10`, `TR-S10b`, `TR-S11`, `TR-S11b`, `TR-S12`, `gw.deferred_removal`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -398,7 +398,7 @@ fixes:
   - the_sweep_settles_the_retirement_of_a_readmitted_peer
   - a_publication_retires_only_the_peers_it_drops
   - NEGOCIATION-DE-CLE-V5 §11.1
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `CT-55`, `rust_divergences[D-17]` ; events.yaml `LIN-03`, `PeerRemovedFromDataPlane`, `SlotAdmissionReconciled`, `SlotRevoked` ; state.yaml `PRJ-13`, `TR-S13`, `TR-W05`, `wg_gw.peer_present`. Le résidu du plan de données (PSK d’une ancienne admission reposé après une réadmission) est D-57. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -430,7 +430,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.1
   - NEGOCIATION-DE-CLE-V5 §13
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `LIN-04`, `LIN-06`, `LIN-13`, `ReleaseApplied` ; state.yaml `PRJ-07`, `TR-S08` ; interfaces.yaml `IFC-11.c1`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -460,7 +460,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.1
   - NEGOCIATION-DE-CLE-V5 §11.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `InstallCallIssued`, `LIN-02`, `RestoreCallIssued`, `SlotReserved` ; state.yaml `TR-S01`, `TR-S05`, `TR-S05a`, `gw.preparing_phase`, `gw.restore_data`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -495,7 +495,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.1
   - NEGOCIATION-DE-CLE-V5 §12.2
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `GatewaySlotsClearedAtStartup`, `LIN-17` ; state.yaml `IS-3`, `TR-S00b`, `TR-S15`, `gw.slot_state`, `gw.static_psk_cache` ; adversary.yaml `ADV-IMP-04`, `ETAT-05`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -560,7 +560,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.2
   - NEGOCIATION-DE-CLE-V5 §11.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `CT-12` ; events.yaml `FloorPersistFailed`, `RollbackTriggered`, `TransactionTaskCancelled` ; state.yaml `TR-S05`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -604,7 +604,7 @@ fixes:
   commits: [26d4a78b, 285554a6]
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : gate.yaml `IMP-15`, `rust_divergences[D-26,D-27]` ; events.yaml `BackendSyncPeersFailed`, `InstallEffectApplied`, `LIN-10`, `LIN-12`, `RestoreAcknowledged`, `RestoreEffectApplied`, `RestoreFailed`, `TransactionTaskCancelled`, `VIE-08-A`, `VIE-08-I`, `VIE-08-S` ; state.yaml `PRJ-05`, `PRJ-13`, `TR-S05`, `TR-S05b`, `TR-S07`, `TR-W02`, `TR-W03`, `gw.cleanup_responsibility`, `wg_gw.effective_psk` ; interfaces.yaml `IFC-11`, `IFC-11.c7` ; hypotheses.yaml `HYP-06`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -676,7 +676,7 @@ fixes:
   - préambule
   - NEGOCIATION-DE-CLE-V5 §4.5
   - NEGOCIATION-DE-CLE-V5 §11.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `RestPeriodStarted` ; state.yaml `TR-S02a`, `TR-S02b`, `TR-S05`, `gw.preparing_phase`, `gw.rest_until`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -707,7 +707,7 @@ fixes:
   commits: [68a8aa6a, e7ba85a8]
   tests:
   - NEGOCIATION-DE-CLE-V5 §11.4
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `NegotiationAttemptFailed`, `RetryScheduled` ; state.yaml `TR-A05`, `TR-A05b`, `orion.retry_state`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -807,7 +807,7 @@ fixes:
   branch: fix/formal-lot4
   commits: [a278e5d5, 739ff020, e688a8b2, 6e77fdbe]
   tests: [an_identity_committed_after_the_receipt_triggers_one_renewal_at_activation, an_identity_committed_before_the_receipt_triggers_at_its_activation_and_not_before, a_rollback_selected_during_the_overlap_predicts_the_outgoing_identity, a_lapsed_rollback_predicts_the_renewed_identity_again, the_prediction_and_the_recorded_receipt_fingerprint_a_leaf_alike, on_a_narrow_link_the_activation_renewal_uses_the_public_port, the_store_is_read_once_a_minute_at_most_and_never_by_the_release]
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 23da95b2
   reexamen: >-
     Entrées touchées : gate.yaml `rust_divergences[D-36,D-37]` (D-37 corrigé) ; events.yaml `RenegotiationTriggered` ; state.yaml `TR-A07`. `AMB-24` (`AUD-05`) devient sans objet. Réexamen par B16 (`PROP-ETAT`) à son ouverture : Orion renégocie quand l’empreinte PQ qu’il présenterait diffère de celle du reçu (activation d’une identité renouvelée, ou retour du service à l’identité précédente) ; §12.3 reformulé. Limites connues : la libération signe avec l’identité du reçu, sans promotion ; le test du contrôleur après retour arrière ne peut pas échouer sur la prédiction (la fonction pure la couvre). `ROTATION-CERTIFICATS` §11.2 étape 9 peut citer cette renégociation (B61).
@@ -873,7 +873,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §12.2
   - NEGOCIATION-DE-CLE-V5 §20.1
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `OrionAdapterTornDown` ; state.yaml `TR-A08`, `TR-A08b`, `wg_orion.effective_psk`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -891,7 +891,7 @@ fixes:
   branch: fix/formal-lot3
   commits: [5ecc1af6, e44a18cc]
   tests: [connecting_another_profile_releases_the_previous_receipt_first, reconnecting_a_profile_turned_classic_releases_its_receipt_first]
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 1a353976
   reexamen: >-
     Entrées touchées : events.yaml `LIN-16`, `OrionDisconnectRequested` ; state.yaml `INV-C4`, `TR-A01`, `TR-A08`, `orion.negotiation_state`, `orion.receipt`. Réexamen par B16 (`PROP-ETAT`) à son ouverture : la libération précède désormais tout changement de profil.
@@ -916,7 +916,7 @@ fixes:
   branch: fix/formal-lot4
   commits: [43d64369, 95c1a78e, c8f553db, bce93a2b, 13967cd1]
   tests: [a_tls_leaf_of_another_pair_is_refused, a_response_leaf_other_than_the_targeted_one_is_refused, only_a_rejected_switches_the_target, a_leaf_issued_by_the_next_ca_verifies_only_when_that_anchor_is_in_force, a_pending_challenge_reports_the_tls_leaf_of_its_own_connection]
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 23da95b2
   reexamen: >-
     Entrées touchées : gate.yaml `IMP-17`, `rust_divergences[D-42]` ; events.yaml `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ; state.yaml `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. Réexamen par B15 (`PROP-IDE`) et B16 (`PROP-ETAT`) : la réponse doit porter la feuille PQ visée, appariée à la feuille TLS de la connexion dans une paire autorisée ; ancres `CA-PQ` en vigueur (courante et suivante). Arbitrage : un changement de paire par tentative (au pire 6 poignées de main par séquence). Contrat à préciser en B61 : paire visée quand aucune n’a été acceptée (le code vise la suivante ; mémoire propre au processus) ; « sous la `CA-PQ` épinglée » au singulier.
@@ -947,7 +947,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §12.3
   - ROTATION-CERTIFICATS §12.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Pas d’entrée formelle citant D-43 (`--impacts` vide). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1036,7 +1036,7 @@ fixes:
   branch: fix/formal-lot3
   commits: [3473b931, bde7cfbf, eea921f8]
   tests: [commit_delays_match_the_specification_table, '§4.5 (deux lignes)']
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 1a353976
   reexamen: >-
     Entrée touchée : hypotheses.yaml `AMB-89`. Réexamen par B61 (contrat) ou B15 à leur ouverture : les deux attentes du commit figurent au §4.5, celle d’Orion renvoie au §11.5.
@@ -1112,7 +1112,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §7.5
   - NEGOCIATION-DE-CLE-V5 §12.2
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Entrées touchées : events.yaml `ReleaseRequestedByOrion` ; state.yaml `TR-A08`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1144,7 +1144,7 @@ fixes:
   branch: fix/formal-lot3
   commits: [13161e98, 41c22e26, 3e8e04a8]
   tests: [a_release_whose_identity_load_hangs_gives_up_after_two_seconds]
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 1a353976
   reexamen: >-
     Entrées touchées : events.yaml `ReleaseRequestedByOrion` ; state.yaml `TR-A08`. Réexamen par B16 à son ouverture : la tentative entière est bornée à 2 s.
@@ -1203,7 +1203,7 @@ fixes:
   commits: [add0dbfa]
   tests:
   - NEGOCIATION-DE-CLE-V5 §13
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Mêmes entrées que D-32 : gate.yaml `rust_divergences[D-32,D-39]` ; events.yaml `CommitReceivedByOrion`, `CommitVerifiedByOrion`, `OrionDeclaredUp`, `QuicConnectionClosed` ; state.yaml `TR-A04`, `orion.tunnel_state`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1234,7 +1234,7 @@ fixes:
   commits: [d730fa0d]
   tests:
   - NEGOCIATION-DE-CLE-V5 §12.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Mêmes entrées que D-39 : gate.yaml `rust_divergences[D-32,D-39]` ; events.yaml `LIN-16`, `NegotiationAttemptFailed`, `OrionPreviousPskReinscribed`, `OrionRollbackTriggered` ; state.yaml `INV-C4`, `PRJ-13`, `TR-A09`, `orion.candidate_psk`, `orion.restore_guard` ; hypotheses.yaml `AMB-89`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1264,7 +1264,7 @@ fixes:
   branch: fix/formal-lot4
   commits: [c343dfa7, 31b3bf19, 16dddec7]
   tests: [the_pins_come_from_the_state_when_there_is_one, the_settings_pin_is_never_unioned_with_the_state, the_next_pair_is_trusted_from_activation_at_and_not_before, a_certificate_refusal_is_retried_only_inside_the_rotation_window]
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 23da95b2
   reexamen: >-
     Pas d’entrée formelle citant D-55 (`--impacts` vide) ; mêmes entrées que D-42 pour la vérification (`IMP-17`, `IFC-02.c3`). Réexamen par B15 (`PROP-IDE`). Limites connues : un état dont l’actif est retiré sans suivant ne se promeut pas et chaque lecture échoue (fermé, probablement inatteignable) ; les champs `gateway_ca_der` et `gateway_pq_certificate` des réglages restent anciens après promotion (non lus quand un état existe) ; un seul `now` pour l’instantané mais `verify` relit l’horloge (une paire qui se retire reste visable le temps d’une tentative) ; deux déchiffrements du magasin par tentative, celui de `gateway_trust` synchrone dans une fonction asynchrone. Contrat à préciser en B61 : le §3.3 ne dit plus contre quoi vérifie un profil sans état de confiance (le code garde l’épingle d’enrôlement).
@@ -1294,7 +1294,7 @@ fixes:
   commits: [ed815262]
   tests:
   - NEGOCIATION-DE-CLE-V5 §3.3
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Pas d’entrée formelle citant D-55-contrat (`--impacts` vide). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1322,7 +1322,7 @@ fixes:
   commits: [9de3f1b7, e7ba85a8]
   tests:
   - NEGOCIATION-DE-CLE-V5 §13
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Mêmes entrées que D-42 : gate.yaml `IMP-17`, `rust_divergences[D-42]` ; events.yaml `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ; state.yaml `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1352,7 +1352,7 @@ fixes:
   tests:
   - NEGOCIATION-DE-CLE-V5 §3.4
   - NEGOCIATION-DE-CLE-V5 §13
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Mêmes entrées que D-42 : gate.yaml `IMP-17`, `rust_divergences[D-42]` ; events.yaml `OrionTrustStateRead`, `OrionTrustStateUpdated`, `ResponseVerifiedByOrion` ; state.yaml `TR-A02a`, `TR-A11`, `trust.orion_gateway_trust_state` ; interfaces.yaml `IFC-02`, `IFC-02.c3`. À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
@@ -1401,7 +1401,7 @@ fixes:
   - a_re_registered_peer_proves_with_a_handshake_older_than_the_previous_one
   - NEGOCIATION-DE-CLE-V5 §11.2
   - NEGOCIATION-DE-CLE-V5 §13
-  version: aucune (DEC-21)
+  version: Helios 6.8.0 / Orion 7.8.0
   merged_in: 42ab5f0e
   reexamen: >-
     Pas d’entrée formelle citant D-56 (`--impacts` vide). Entrées voisines de la preuve de handshake, à relire pour la règle de l’état initial : `OrionPoseReferenceTaken`, `orion.pose_reference`, `IFC-04` (voir D-01, D-33). À désigner par Fable : entrées listées dans CORRECTIONS.md §4.
