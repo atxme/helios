@@ -302,37 +302,43 @@ async fn a_rollback_restoring_an_expired_psk_clears_it_at_once() {
     );
 }
 
-/// Leaves `handler` with a `preparing` slot whose displaced state is a
-/// committed PSK a day past its lifetime, then rolls it back in a task that is
-/// destroyed once the restore has reached the data plane, before its
-/// acknowledgement. Returns the generation the preparation reserved.
+/// Turns the committed slot into a `preparing` one whose displaced state is
+/// that PSK, a day past its lifetime. Returns the reserved generation.
+async fn prepare_over_an_expired_psk(
+    handler: &GatewayHandler,
+    previous_psk: &str,
+    transaction_id: [u8; 16],
+) -> u64 {
+    let mut state = handler.transactions.lock().await;
+    state.peers.insert(CLIENT_KEY.into());
+    let slot = state.slot(CLIENT_KEY);
+    let SlotState::Committed(mut installed) = std::mem::replace(&mut slot.state, SlotState::Empty)
+    else {
+        panic!("the commit left a committed slot");
+    };
+    installed.installed_wall -= Duration::from_secs(24 * 3600);
+    slot.generation += 1;
+    slot.state = SlotState::Preparing {
+        transaction_id,
+        server_challenge: TEST_CHALLENGE,
+        previous: Box::new(SlotState::Committed(installed)),
+        address: "100.64.1.2/32".into(),
+        previous_psk: Some(SecretString::new(previous_psk)),
+        install_attempted: false,
+    };
+    slot.generation
+}
+
+/// Rolls back a preparation over an expired PSK in a task that is destroyed
+/// once the restore has reached the data plane, before its acknowledgement.
+/// Returns the generation the preparation reserved.
 async fn cancel_a_rollback_of_an_expired_psk(
     handler: &Arc<GatewayHandler>,
     plane: &TestDataPlane,
     previous_psk: &str,
     transaction_id: [u8; 16],
 ) -> u64 {
-    let generation = {
-        let mut state = handler.transactions.lock().await;
-        state.peers.insert(CLIENT_KEY.into());
-        let slot = state.slot(CLIENT_KEY);
-        let SlotState::Committed(mut installed) =
-            std::mem::replace(&mut slot.state, SlotState::Empty)
-        else {
-            panic!("the commit left a committed slot");
-        };
-        installed.installed_wall -= Duration::from_secs(24 * 3600);
-        slot.generation += 1;
-        slot.state = SlotState::Preparing {
-            transaction_id,
-            server_challenge: TEST_CHALLENGE,
-            previous: Box::new(SlotState::Committed(installed)),
-            address: "100.64.1.2/32".into(),
-            previous_psk: Some(SecretString::new(previous_psk)),
-            install_attempted: false,
-        };
-        slot.generation
-    };
+    let generation = prepare_over_an_expired_psk(handler, previous_psk, transaction_id).await;
 
     let gate = plane
         .pause_after_write(plane.writes().await.len() + 1)
@@ -419,6 +425,10 @@ async fn a_refused_clear_after_a_restore_keeps_the_slot_committed() {
     tokio::time::timeout(Duration::from_secs(10), clear.wait_until_entered())
         .await
         .expect("the clear reached the data plane");
+    assert!(
+        handler.transactions.try_lock().is_err(),
+        "the slot stays owned between the decision and the acknowledgement"
+    );
     plane.start_failing().await;
     clear.open();
 
@@ -434,6 +444,144 @@ async fn a_refused_clear_after_a_restore_keeps_the_slot_committed() {
         .summary(std::time::Instant::now(), handler.started)
         .expired;
     assert_eq!(expired, 0, "a PSK that was not cleared did not expire");
+}
+
+/// What a publication does between a restore and its expiry check.
+enum Publication {
+    Removes,
+    RemovesThenReadmits,
+}
+
+/// The PSK a readmitted peer carries here, which no write of the retired
+/// admission may replace.
+const READMITTED_PSK: &str = "cmVhZG1pdHRlZC1wZWVyLXBzay0wMTIzNDU2Nzg5MDE=";
+
+/// Restores an expired PSK, applies `publication` before the expiry check can
+/// take the slot table, and checks that the data plane refuses the clear.
+/// Returns the handler and the generation the preparation reserved.
+async fn retire_between_the_restore_and_its_check(
+    publication: Publication,
+    transaction_ids: [[u8; 16]; 2],
+) -> (Arc<GatewayHandler>, TestDataPlane, u64) {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = Arc::new(handler);
+    commit(
+        &handler,
+        &plane,
+        &fixture,
+        transaction_ids[0],
+        PUBLIC_SOURCE,
+    )
+    .await;
+    let transaction_id = transaction_ids[1];
+    let generation = prepare_over_an_expired_psk(&handler, &previous_psk, transaction_id).await;
+
+    let gate = plane.pause_after_write(2).await;
+    let caller = Arc::clone(&handler);
+    let rollback = tokio::spawn(async move {
+        caller
+            .abandon(transaction_id, TEST_CHALLENGE, Some(generation), CLIENT_KEY)
+            .await;
+    });
+    tokio::time::timeout(Duration::from_secs(10), gate.wait_until_entered())
+        .await
+        .expect("the restore reached the data plane");
+    // The lock is fair: polled once while the restore holds it, this request
+    // is served before the expiry check asks for the table.
+    let mut queued = Box::pin(Arc::clone(&handler.transactions).lock_owned());
+    tokio::select! {
+        biased;
+        _ = &mut queued => panic!("the restore still owns the slot table"),
+        () = std::future::ready(()) => {}
+    }
+    gate.open();
+    let state = tokio::time::timeout(Duration::from_secs(10), queued)
+        .await
+        .expect("the recorded restore releases the slot table");
+
+    handler.admission_epochs.advance(&[CLIENT_KEY.to_string()]);
+    handler.retire_removed([CLIENT_KEY.to_string()]);
+    {
+        let mut network = handler.network.write().await;
+        let mut peer = network.peers.remove(0);
+        if matches!(publication, Publication::RemovesThenReadmits) {
+            peer.preshared_key = Some(READMITTED_PSK.into());
+            network.peers.push(peer);
+        }
+    }
+    drop(state);
+    tokio::time::timeout(Duration::from_secs(10), rollback)
+        .await
+        .expect("the rollback ends")
+        .expect("the rollback does not panic");
+
+    assert_eq!(
+        plane.writes().await.last(),
+        Some(&None),
+        "the expiry check attempted its clear"
+    );
+    assert_eq!(plane.writes().await.len(), 3);
+    assert_eq!(
+        plane.retired_refusals().await,
+        1,
+        "the clear named the retired admission and was refused"
+    );
+    {
+        let mut state = handler.transactions.lock().await;
+        let slot = state.slot(CLIENT_KEY);
+        assert!(matches!(slot.state, SlotState::Committed(_)));
+        assert_eq!(slot.generation, generation + 1);
+    }
+    (handler, plane, generation)
+}
+
+/// D-72: a peer removed between the restore and its expiry check keeps its
+/// slot for the revocation sweep.
+#[tokio::test]
+async fn a_peer_removed_before_the_restored_check_is_left_to_the_sweep() {
+    let (handler, plane, generation) =
+        retire_between_the_restore_and_its_check(Publication::Removes, [[86; 16], [87; 16]]).await;
+
+    handler.revoke_unadmitted().await;
+
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(matches!(slot.state, SlotState::Revoked));
+    assert_eq!(slot.generation, generation + 2);
+    drop(state);
+    assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
+    assert_eq!(plane.writes().await.len(), 3, "the sweep writes nothing");
+}
+
+/// D-72: a peer removed then readmitted between the restore and its expiry
+/// check does not have its new admission's PSK cleared by the old one.
+#[tokio::test]
+async fn a_peer_readmitted_before_the_restored_check_keeps_its_new_psk() {
+    let (handler, plane, generation) = retire_between_the_restore_and_its_check(
+        Publication::RemovesThenReadmits,
+        [[88; 16], [89; 16]],
+    )
+    .await;
+    assert_eq!(
+        handler.network.read().await.peers[0]
+            .preshared_key
+            .as_ref()
+            .map(SecretString::expose),
+        Some(READMITTED_PSK)
+    );
+
+    handler.revoke_unadmitted().await;
+
+    let mut state = handler.transactions.lock().await;
+    let slot = state.slot(CLIENT_KEY);
+    assert!(matches!(slot.state, SlotState::Empty));
+    // One step for the revocation, one for the readmission.
+    assert_eq!(slot.generation, generation + 3);
+    drop(state);
+    assert!(!handler.static_psks.read().await.contains_key(CLIENT_KEY));
+    assert_eq!(plane.writes().await.len(), 3, "the sweep writes nothing");
 }
 
 /// The same rollback with a restored PSK still inside its lifetime keeps it:
