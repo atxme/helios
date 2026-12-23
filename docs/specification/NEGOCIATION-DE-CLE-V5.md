@@ -899,7 +899,7 @@ La v5 n'expose que trois codes :
 | --- | --- | --- |
 | `protocol` | trame, encodage ou version invalides | avant toute authentification |
 | `rejected` | demande refusée | tout refus après authentification, hors `internal` |
-| `internal` | échec après authentification | à l'installation du slot ou après |
+| `internal` | échec après authentification | à la réservation du slot ou après |
 
 L'authentification est ici la fin du mTLS avec résolution du pair admis. Après
 elle, la gateway n'émet jamais `protocol` en réponse à un message décodé : une
@@ -922,8 +922,8 @@ de fermeture QUIC est elle aussi la même pour tous les refus qui répondent par
 une trame avant la réponse de préparation ; un pair non admis (`rejected`), le
 débit par identité (`rate`) et une trame indécodable (raison vide) ferment sans
 trame.
-L'échéance absolue de la connexion et l'idle timeout QUIC ferment eux aussi sans
-trame ([§13](#étape-4--validation-de-la-requête), étape 4).
+L'échéance absolue de la connexion et l'idle timeout QUIC peuvent eux aussi
+fermer sans trame ([§13](#étape-4--validation-de-la-requête), étape 4).
 
 `internal` ne peut être observé que par un pair déjà authentifié et admis. Il
 ne dit donc rien à un attaquant non admis.
@@ -1006,8 +1006,8 @@ indéfiniment.
 
 Le cache de 4096 identifiants de transaction est **conservé**, mais il change de
 statut : il n'est plus une propriété de sécurité. Il détecte une répétition
-évidente et l'écarte tôt, ce qui économise une vérification ML-DSA-87. Sa perte
-au redémarrage n'ouvre aucune fenêtre.
+évidente et l'écarte avant la réservation et le matériau de clé. Sa perte au
+redémarrage n'ouvre aucune fenêtre.
 
 Aucun document, aucun commentaire de code et aucun message de journal ne doit
 présenter ce cache comme la défense anti-rejeu.
@@ -2481,7 +2481,8 @@ sequenceDiagram
     O->>H: challenge_request
     H-->>O: challenge 32 octets + identité gateway
     O->>H: requête v5 + certificat PQ + signature
-    H->>H: challenge consommé, pair, empreintes, gateway visée, signature, plancher
+    H->>H: challenge consommé, pair, gateway visée, plancher
+    H->>H: fraîcheur, certificat PQ, signature
     H->>H: préparer le slot et le ciphertext éventuel
     H->>D: installer le slot candidat
     D-->>H: installation acceptée
@@ -2517,12 +2518,11 @@ La gateway applique les limites dans cet ordre :
 1. Retry QUIC pour valider l'adresse source ;
 2. limite de 8 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
 3. limite globale de 128 négociations simultanées ;
-4. TLS 1.3 mutuel sans reprise ni 0-RTT ;
+4. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
 5. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
    identité ;
-6. ALPN dédié ;
-7. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
-8. durée absolue de 90 secondes.
+6. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
+7. durée absolue de 90 secondes.
 
 Une adresse source falsifiée n'atteint donc jamais TLS.
 
@@ -2559,25 +2559,31 @@ Le code gateway effectue ces contrôles, dans cet ordre :
 9. signature ML-DSA-87 de la requête, avec les contrôles d'entrée FIPS 204 ;
 10. identifiant absent du cache de défense en profondeur ;
 11. absence de transaction concurrente et de période de repos pour ce pair ;
-12. réservation de la génération, sous le sérialiseur du pair ;
-13. en `ml_kem`, contrôle d'entrée FIPS 203 de la clé d'encapsulation
+12. par le tunnel, seul un slot `ml_kem` committé est renouvelable, par une
+    demande `ml_kem` ([§7.6](#76-renouvellement-dans-le-tunnel)) ;
+13. réservation de la génération, sous le sérialiseur du pair ;
+14. en `ml_kem`, contrôle d'entrée FIPS 203 de la clé d'encapsulation
     (vérification du module), fait par l'encapsulation de
-    l'[étape 5](#étape-5--préparation-du-matériau).
+    l'[étape 5](#étape-5--préparation-du-matériau) ;
+15. en `static_psk`, PSK configuré présent et engagement égal, comparé en temps
+    constant ([étape 5](#étape-5--préparation-du-matériau)).
 
-Les contrôles 10 à 12 se font sous ce sérialiseur, où l'admission et le plancher
+Les contrôles 10 à 13 se font sous ce sérialiseur, où l'admission et le plancher
 sont aussi relus avant la réservation.
 
 Aucun effet durable ne précède la réussite du dernier contrôle : rien n'est
 écrit sur disque, aucun plancher n'est relevé et aucun candidat n'est posé au
-plan de données. Le contrôle 13 échoue après la réservation : la gateway
-abandonne alors la transaction. Elle réécrit au plan de données le PSK que le
-pair portait à la réservation, rend au slot son état antérieur et n'arme aucun
-repos, aucune pose n'ayant été tentée. Il reste, en mémoire seulement,
+plan de données. Les contrôles 14 et 15 échouent après la réservation : la
+gateway abandonne alors la transaction. Elle réécrit au plan de données le PSK
+que le pair portait à la réservation, rend au slot son état antérieur et n'arme
+aucun repos, aucune pose n'ayant été tentée. Il reste, en mémoire seulement,
 l'identifiant dans le cache anti-rejeu et deux générations consommées, l'une par
 la réservation, l'autre par l'abandon ; la réponse n'en dit rien au pair. Si la
-réécriture échoue, le slot reste `preparing` et le pair réservé, fermé par
-défaut ([§11.1](#111-états-gateway)). Les autres échecs qui suivent la
-réservation et précèdent la pose sont abandonnés de la même façon.
+réécriture échoue, la sortie de la connexion la redemande une fois ; si elle
+échoue encore, le slot reste `preparing` et le pair réservé, fermé par défaut
+([§11.1](#111-états-gateway), [§11.3](#113-causes-de-rollback)). Les autres
+échecs qui suivent la réservation et précèdent la pose sont abandonnés de la
+même façon.
 
 Le challenge n'a que la connexion pour porteur : sa consommation est locale à
 la connexion et ne passe pas par le sérialiseur du pair, sous lequel se fait la
@@ -2585,18 +2591,19 @@ réservation de la génération. Ce sérialiseur couvre au moins la clé publiqu
 WireGuard du pair authentifié par TLS ; cette clé n'est jamais une valeur
 choisie avant authentification.
 
-Tout échec d'une demande décodée produit un unique `rejected`, puis ferme la
-connexion et détruit le challenge ; une trame indécodable ne reçoit aucune
-réponse ([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion
-et obtient une autorisation fraîche ; un client hostile ne peut pas transformer
-un challenge en oracle cryptographique réutilisable.
+Tout échec d'une demande décodée produit un unique `rejected` (`internal` si la
+génération du pair est épuisée ou si la pose échoue), puis ferme la connexion et
+détruit le challenge ; une trame indécodable ne reçoit aucune réponse
+([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion et
+obtient une autorisation fraîche ; un client hostile ne peut pas transformer un
+challenge en oracle cryptographique réutilisable.
 
-Deux autres fermetures n'envoient aucune trame. L'échéance absolue de la
+Deux autres fermetures peuvent n'envoyer aucune trame. L'échéance absolue de la
 connexion (90 secondes, [§4.5](#45-délais-et-limites)), atteinte avant la
-lecture de la demande ou pendant son traitement, ferme sans répondre ; une
-transaction déjà ouverte est alors abandonnée. L'idle timeout QUIC (50 secondes)
-ferme au niveau transport la connexion d'un client resté silencieux : un
-challenge présenté après cette fermeture n'est jamais lu et ne reçoit pas de
+lecture de la demande ou pendant son traitement, peut fermer sans répondre ; une
+transaction non committée est alors abandonnée. L'idle timeout QUIC (50
+secondes) ferme au niveau transport la connexion d'un client resté silencieux :
+un challenge présenté après cette fermeture n'est jamais lu et ne reçoit pas de
 `rejected`. Un challenge expiré dont la demande est lue sur une connexion encore
 ouverte reçoit, lui, `rejected`.
 
