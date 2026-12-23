@@ -3386,14 +3386,14 @@ async fn publish(
         .iter()
         .map(|peer| peer.public_key.clone())
         .collect();
-    publish_over(
+    within(publish_over(
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(TunnelState::Down)),
         (network, admission_epochs.snapshot()),
         shared_network,
         admission_epochs,
         negotiation,
-    )
+    ))
     .await
     .expect("publication");
     let running: Vec<String> = shared_network
@@ -3510,14 +3510,14 @@ async fn assert_refused_after_readmission(
 
     let wireguard = RecordingWireguard::default();
     let (events, _) = broadcast::channel(8);
-    install_peer_psk(
+    within(install_peer_psk(
         request,
         &shared_network,
         gateway.epochs(),
         &wireguard,
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
-    )
+    ))
     .await;
 
     assert_eq!(
@@ -3555,14 +3555,14 @@ async fn a_restore_of_a_retired_admission_is_refused() {
         .await
         .expect("candidate request");
     let (events, _) = broadcast::channel(8);
-    install_peer_psk(
+    within(install_peer_psk(
         candidate,
         &gateway.network(),
         gateway.epochs(),
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
-    )
+    ))
     .await;
     assert!(within(preparation).await.expect("preparation task"));
     let rollback = gateway.spawn_rollback();
@@ -3619,14 +3619,14 @@ async fn apply_request(
     admission_epochs: &AdmissionEpochs,
 ) {
     let (events, _) = broadcast::channel(8);
-    install_peer_psk(
+    within(install_peer_psk(
         request,
         shared_network,
         admission_epochs,
         &helios_wireguard::DryRunBackend::new(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
-    )
+    ))
     .await;
 }
 
