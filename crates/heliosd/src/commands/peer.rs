@@ -157,9 +157,11 @@ pub(crate) fn peer_command(mut network: NetworkConfig, command: PeerCommand) -> 
             if identity.is_empty() && table.exists() {
                 println!(
                     "static PSK table not purged by this command: the gateway identity is \
-                     sealed. A running heliosd purges it when it applies the removal, a stopped \
-                     one at its next start; admit this key again only after that, or it gets its \
-                     old static PSK back."
+                     sealed. Only a running heliosd purges it, when it applies the removal. If \
+                     this peer has a static PSK, wait for the daemon to log \"static PSK of peer \
+                     {} removed from the sealed table\" before admitting this key again; \
+                     without that line, it may get its old static PSK back.",
+                    peer.public_key
                 );
             }
             warn!(

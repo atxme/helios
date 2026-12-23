@@ -564,4 +564,12 @@ fn offline_peer_removal_announces_that_it_does_not_purge_the_sealed_table() {
         printed.contains("static PSK table not purged by this command"),
         "{printed}"
     );
+    // The line the daemon logs, and no purge that nothing will perform.
+    assert!(
+        printed.contains(&format!(
+            "static PSK of peer {PEER_PUBLIC_KEY} removed from the sealed table"
+        )),
+        "{printed}"
+    );
+    assert!(!printed.contains("next start"), "{printed}");
 }
