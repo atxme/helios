@@ -706,6 +706,7 @@ impl GatewayHandler {
                 admission_epoch,
                 address,
                 psk,
+                restoration: false,
                 reply,
             })
             .await
@@ -732,14 +733,14 @@ impl GatewayHandler {
         state: tokio::sync::OwnedMutexGuard<TransactionState>,
         public_key: String,
         address: String,
-        psk: Option<SecretString>,
+        write: SlotWrite,
         record: impl FnOnce(&mut TransactionState) + Send + 'static,
         then: impl std::future::Future<Output = ()> + Send + 'static,
     ) -> Result<(), PublicError> {
         let psk_tx = self.psk_tx.clone();
         tokio::spawn(async move {
             let mut state = state;
-            write_slot(&psk_tx, &mut state, public_key, address, psk).await?;
+            write_slot(&psk_tx, &mut state, public_key, address, write).await?;
             record(&mut state);
             drop(state);
             then.await;
@@ -793,10 +794,12 @@ impl GatewayHandler {
     /// the slot until one of three things happens. An operator acts
     /// (removal or readmission). The owner rolls back again and that restore
     /// succeeds. Or the owner's confirm proves the handshake with the
-    /// candidate the data plane still holds, which is safe because that is
-    /// exactly what the data plane carries; the test
+    /// candidate the data plane still holds; the test
     /// `a_fail_closed_peer_is_committed_by_its_owners_proven_confirm` pins
-    /// it. The alternative to staying reserved is a slot nothing points at.
+    /// it. The configuration in memory holds the previous PSK since the
+    /// refused restore, and a confirm writes nothing: a later write of the
+    /// peer from memory poses the previous PSK over the committed candidate,
+    /// and handshakes then fail until the client renegotiates (§11.3). The alternative to staying reserved is a slot nothing points at.
     pub(super) async fn abandon(
         &self,
         transaction_id: [u8; 16],
@@ -904,19 +907,12 @@ impl GatewayHandler {
         let check = self.restored_slot_check();
         let peer = public_key.to_string();
         let apply_due = async move { check.apply(&peer, next_generation).await };
-        // A refused write makes the orchestrator put back in memory the PSK it
-        // displaced, here the candidate. Reloads and reconnections pose from
-        // memory, so it holds the previous PSK before the restore is asked
-        // (§11.3). A `release` or a reclamation is not a restore: refused, it
-        // keeps the committed PSK.
-        self.remember_previous_psk(&mut state, public_key, previous_psk.as_ref())
-            .await;
         if let Err(error) = self
             .write_then_record(
                 state,
                 public_key.to_string(),
                 address,
-                previous_psk,
+                SlotWrite::Restore(previous_psk),
                 record,
                 apply_due,
             )
@@ -927,30 +923,6 @@ impl GatewayHandler {
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
             );
-        }
-    }
-
-    /// Sets the PSK of the configuration in memory, not of the data plane,
-    /// unless the slot's admission was retired: the record then belongs to
-    /// the next admission.
-    async fn remember_previous_psk(
-        &self,
-        state: &mut TransactionState,
-        public_key: &str,
-        previous_psk: Option<&SecretString>,
-    ) {
-        let admission_epoch = state.slot(public_key).admission_epoch;
-        let mut network = self.network.write().await;
-        // Publications advance the epochs under this write guard.
-        if self.admission_epochs.current(public_key) != admission_epoch {
-            return;
-        }
-        if let Some(peer) = network
-            .peers
-            .iter_mut()
-            .find(|peer| peer.public_key == public_key)
-        {
-            peer.preshared_key = previous_psk.map(SecretString::duplicate);
         }
     }
 
@@ -1097,7 +1069,7 @@ impl GatewayHandler {
             state,
             public_key.to_string(),
             address,
-            None,
+            SlotWrite::Clear,
             move |state| empty_slot(state, &peer, next_generation),
             std::future::ready(()),
         )
@@ -1169,7 +1141,7 @@ impl GatewayHandler {
             state,
             public_key.to_string(),
             address,
-            None,
+            SlotWrite::Clear,
             move |state| empty_slot(state, &peer, next_generation),
             std::future::ready(()),
         )
@@ -1328,6 +1300,14 @@ impl GatewayHandler {
     }
 }
 
+/// What a write outside a candidate's pose does to a slot.
+enum SlotWrite {
+    /// A `release` or a reclamation.
+    Clear,
+    /// The rollback of a candidate: the PSK it displaced, or none.
+    Restore(Option<SecretString>),
+}
+
 /// Writes one PSK to the data plane and waits for its acknowledgement. The
 /// caller holds the slot table, whose admission epoch the write names.
 async fn write_slot(
@@ -1335,8 +1315,12 @@ async fn write_slot(
     state: &mut TransactionState,
     public_key: String,
     address: String,
-    psk: Option<SecretString>,
+    write: SlotWrite,
 ) -> Result<(), PublicError> {
+    let (psk, restoration) = match write {
+        SlotWrite::Clear => (None, false),
+        SlotWrite::Restore(psk) => (psk, true),
+    };
     let admission_epoch = state.slot(&public_key).admission_epoch;
     let (reply, response) = oneshot::channel();
     psk_tx
@@ -1345,6 +1329,7 @@ async fn write_slot(
             admission_epoch,
             address,
             psk,
+            restoration,
             reply,
         })
         .await
@@ -1467,7 +1452,7 @@ impl RestoredSlotCheck {
             &mut state,
             public_key.to_string(),
             address,
-            None,
+            SlotWrite::Clear,
         )
         .await
         .is_err()

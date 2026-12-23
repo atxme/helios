@@ -603,3 +603,92 @@ async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() 
     poll().await;
     assert!(received.try_recv().is_err(), "applied twice");
 }
+
+type Gateway = crate::key_negotiation::tests::InterceptedGateway;
+
+/// Applies the gateway's next PSK request with `install_peer_psk`.
+async fn serve(gateway: &mut Gateway, wireguard: &RecordingWireguard) {
+    let request = within(gateway.installs.recv())
+        .await
+        .expect("a PSK request");
+    serve_request(gateway, wireguard, request).await;
+}
+
+async fn serve_request(
+    gateway: &Gateway,
+    wireguard: &RecordingWireguard,
+    request: InstallPskRequest,
+) {
+    let (events, _) = broadcast::channel(8);
+    install_peer_psk(
+        request,
+        &gateway.network(),
+        gateway.epochs(),
+        wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+}
+
+/// A prepared candidate on a data plane refusing its second peer write, the
+/// restore.
+async fn prepared_before_a_refused_restore() -> (Gateway, RecordingWireguard) {
+    let mut gateway = Gateway::new();
+    let wireguard = RecordingWireguard::default();
+    wireguard.refused_configure.store(2, Ordering::Relaxed);
+    let preparation = gateway.spawn_prepare();
+    serve(&mut gateway, &wireguard).await;
+    assert!(within(preparation).await.expect("preparation task"));
+    (gateway, wireguard)
+}
+
+/// A publication built while the candidate was posed, and applied before the
+/// restore, carries the candidate into memory. The refused restore must not
+/// leave it there.
+#[tokio::test]
+async fn a_refused_restore_overrides_a_publication_carrying_the_candidate() {
+    let previous = running_psk(&Gateway::new().network()).await;
+    let (mut gateway, wireguard) = prepared_before_a_refused_restore().await;
+    let shared = gateway.network();
+    let candidate = running_psk(&shared).await;
+    assert_ne!(candidate, previous);
+    let publication = built_from(&shared, gateway.epochs()).await;
+
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("the restore request");
+    apply(&wireguard, publication, &shared, gateway.epochs(), None).await;
+    assert_eq!(running_psk(&shared).await, candidate);
+    serve_request(&gateway, &wireguard, restore).await;
+    within(rollback).await.expect("rollback task");
+
+    assert_eq!(wireguard.configured.lock().expect("writes").len(), 2);
+    assert_eq!(running_psk(&shared).await, previous);
+}
+
+/// A restore decided under an admission retired since writes nothing: neither
+/// the candidate nor the previous PSK comes back.
+#[tokio::test]
+async fn a_restore_of_a_retired_admission_writes_nothing() {
+    let (mut gateway, wireguard) = prepared_before_a_refused_restore().await;
+    let shared = gateway.network();
+    let (mut readmission, _) = built_from(&shared, gateway.epochs()).await;
+    readmission.peers[0].preshared_key = None;
+    let (mut removal, seen) = built_from(&shared, gateway.epochs()).await;
+    removal.peers.clear();
+
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("the restore request");
+    apply(&wireguard, (removal, seen), &shared, gateway.epochs(), None).await;
+    let fresh = (readmission, gateway.epochs().snapshot());
+    apply(&wireguard, fresh, &shared, gateway.epochs(), None).await;
+    serve_request(&gateway, &wireguard, restore).await;
+    within(rollback).await.expect("rollback task");
+
+    assert_eq!(wireguard.configured.lock().expect("writes").len(), 1);
+    assert_eq!(running_psk(&shared).await, None);
+}

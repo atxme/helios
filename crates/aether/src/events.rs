@@ -138,6 +138,10 @@ pub struct InstallPskRequest {
     pub address: String,
     /// PSK to install, in base64, or `None` to clear the slot. **Secret.**
     pub psk: Option<SecretString>,
+    /// Whether `psk` is the one a candidate displaced, being put back. A
+    /// refused restore leaves it in the running configuration, where a
+    /// refused pose or clear leaves the value the request displaced.
+    pub restoration: bool,
     /// Acknowledgment: `Ok` only if the PSK is actually set on the peer.
     pub reply: oneshot::Sender<Result<(), String>>,
 }
