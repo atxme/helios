@@ -57,6 +57,12 @@ Le développeur reste responsable de la campagne complète avant fusion/livraiso
 | Admission | VIP dérivée de la clé publique, adresse de la gateway réservée, doublons de nom et de clé refusés, PSK des autres pairs préservés, persistance sans clé privée ni PSK (ADR-004) |
 | Bundle d'installation | manifeste `helios-bundle-v1` : signature hybride, fichier altéré, manquant **et surnuméraire**, chemin hors racine, lien symbolique, destination inconnue, canal, anti-rollback, configuration préservée (ADR-004) |
 
+Les tests qui exécutent le binaire (`crates/heliosd/tests/daemon.rs` et
+`cli.rs`) lancent le `CARGO_BIN_EXE_heliosd` du répertoire cible. Un
+`CARGO_TARGET_DIR` ne se partage donc pas entre worktrees pendant ces tests :
+une autre compilation peut remplacer le binaire. Sous WSL, le cache unique
+reste sûr tant que tout passe par `scripts/wsl-cargo`, qui les sérialise.
+
 ## Fuzzing planifié
 
 Le workflow *Fuzzing planifié* s’exécute chaque dimanche à 03:17 UTC avec
