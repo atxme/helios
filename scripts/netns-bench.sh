@@ -227,8 +227,6 @@ daemon_env=(
     HELIOS_UPDATE_CHANNEL=testing
     HELIOS_READY_PATH="$TMP/ready"
     HELIOS_ADMIN_SOCKET="$SOCK"
-    # The bench's own namespace: not the lock of a gateway on this host.
-    HELIOS_LOCK_PATH="$TMP/heliosd.lock"
 )
 # Not through in_gw: a backgrounded shell function is a subshell, and $! would
 # be its PID — killing it would leave heliosd running. `ip netns exec` and

@@ -118,12 +118,28 @@ fn dev_start_refuses_invalid_toml_during_migration_and_invalid_types_during_load
     );
 }
 
+/// Real-mode starts keep their lock in the test directory through
+/// `HELIOS_LOCK_PATH`, which root's runs do not honour: they would take the
+/// host's lock under `/run/helios`.
+#[cfg(not(any(feature = "netlink", feature = "wireguard")))]
+fn skipped_under_root(directory: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let root = fs::metadata(directory).unwrap().uid() == 0;
+    if root {
+        eprintln!("skipped under root: HELIOS_LOCK_PATH is not honoured");
+    }
+    root
+}
+
 /// A real start, on a build that has no kernel backend: the only build on which
 /// this can run without touching the host.
 #[cfg(not(any(feature = "netlink", feature = "wireguard")))]
 #[test]
 fn a_real_start_with_an_unreadable_config_still_reaches_for_the_kill_switch() {
     let directory = tempfile::tempdir().unwrap();
+    if skipped_under_root(directory.path()) {
+        return;
+    }
     let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
     assert!(diagnostics.contains("TOML parse error"), "{diagnostics}");
     assert!(
@@ -150,6 +166,9 @@ fn a_dev_start_with_an_unreadable_config_touches_no_data_plane() {
 #[test]
 fn a_second_real_instance_is_refused_without_touching_the_data_plane() {
     let directory = tempfile::tempdir().unwrap();
+    if skipped_under_root(directory.path()) {
+        return;
+    }
     let held = fs::File::create(directory.path().join("heliosd.lock")).unwrap();
     held.try_lock().unwrap();
 
@@ -167,11 +186,9 @@ fn a_second_real_instance_is_refused_without_touching_the_data_plane() {
 #[cfg(all(unix, not(any(feature = "netlink", feature = "wireguard"))))]
 #[test]
 fn a_real_start_that_cannot_open_the_lock_file_touches_no_data_plane() {
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::fs::PermissionsExt;
     let directory = tempfile::tempdir().unwrap();
-    // Root opens the file whatever its mode, and ignores HELIOS_LOCK_PATH.
-    if fs::metadata(directory.path()).unwrap().uid() == 0 {
-        eprintln!("skipped under root: HELIOS_LOCK_PATH is not honoured");
+    if skipped_under_root(directory.path()) {
         return;
     }
     let lock = directory.path().join("heliosd.lock");

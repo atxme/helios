@@ -4,6 +4,7 @@
 //! or any backend is built: what this kernel actually offers (which decides
 //! simulation), and whether this process can refuse to be dumped.
 
+use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
@@ -38,9 +39,39 @@ pub(crate) fn resolve_dry_run(explicit_dev: bool) -> bool {
 }
 
 /// The file whose lock is the right to drive the data plane of this host.
+///
+/// One per network namespace, the scope of an nftables table and of an
+/// interface name. `HELIOS_LOCK_PATH` moves it for an unprivileged run only, a
+/// bench that cannot write `/run/helios`: root's path cannot be moved.
 pub(crate) fn instance_lock_path() -> PathBuf {
-    std::env::var_os("HELIOS_LOCK_PATH")
-        .map_or_else(|| "/run/helios/heliosd.lock".into(), PathBuf::from)
+    let (euid, netns_inode) = lock_scope();
+    lock_path_for(euid, std::env::var_os("HELIOS_LOCK_PATH"), netns_inode)
+}
+
+/// The effective user, and the inode of this process's network namespace.
+#[cfg(unix)]
+fn lock_scope() -> (u32, Option<u64>) {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: `geteuid` takes no argument, touches no memory and cannot fail.
+    let euid = unsafe { libc::geteuid() };
+    let netns = std::fs::metadata("/proc/self/ns/net").ok();
+    (euid, netns.map(|netns| netns.ino()))
+}
+
+#[cfg(not(unix))]
+fn lock_scope() -> (u32, Option<u64>) {
+    (0, None)
+}
+
+fn lock_path_for(euid: u32, moved: Option<OsString>, netns_inode: Option<u64>) -> PathBuf {
+    if let Some(moved) = moved.filter(|_| euid != 0) {
+        return moved.into();
+    }
+    let name = netns_inode.map_or_else(
+        || "heliosd.lock".to_string(),
+        |inode| format!("heliosd.{inode}.lock"),
+    );
+    Path::new("/run/helios").join(name)
 }
 
 /// Why the instance lock was not taken.
@@ -329,5 +360,41 @@ mod tests {
             error.to_string().contains("nothing was changed"),
             "{error:#}"
         );
+    }
+
+    #[test]
+    fn root_cannot_move_the_instance_lock() {
+        let moved = Some(OsString::from("/tmp/elsewhere.lock"));
+        assert_eq!(
+            lock_path_for(0, moved.clone(), Some(4_026_531_840)),
+            Path::new("/run/helios/heliosd.4026531840.lock")
+        );
+        assert_eq!(
+            lock_path_for(0, moved.clone(), None),
+            Path::new("/run/helios/heliosd.lock")
+        );
+        assert_eq!(
+            lock_path_for(1000, moved, Some(1)),
+            Path::new("/tmp/elsewhere.lock")
+        );
+        assert_eq!(
+            lock_path_for(1000, None, Some(1)),
+            Path::new("/run/helios/heliosd.1.lock")
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_lock_is_named_after_the_network_namespace() {
+        use std::os::unix::fs::MetadataExt;
+        let inode = std::fs::metadata("/proc/self/ns/net")
+            .expect("network namespace")
+            .ino();
+        if std::env::var_os("HELIOS_LOCK_PATH").is_none() {
+            assert_eq!(
+                instance_lock_path(),
+                PathBuf::from(format!("/run/helios/heliosd.{inode}.lock"))
+            );
+        }
     }
 }
