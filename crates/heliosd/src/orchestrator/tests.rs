@@ -1195,6 +1195,10 @@ struct RecordingWireguard {
     /// The synchronization to refuse, counted from 1; 0 refuses none.
     refused_sync: AtomicUsize,
     configured: std::sync::Mutex<Vec<String>>,
+    /// The single-peer write to refuse, counted from 1; 0 refuses none.
+    refused_configure: AtomicUsize,
+    /// The peers of the last bring-up, with their PSK.
+    brought_up_with: std::sync::Mutex<SyncedPeers>,
 }
 
 #[async_trait::async_trait]
@@ -1204,6 +1208,13 @@ impl WireguardBackend for RecordingWireguard {
         config: &InterfaceConfig,
         peers: &[PeerConfig],
     ) -> helios_wireguard::Result<()> {
+        *self.brought_up_with.lock().expect("recorded bring-up") = peers
+            .iter()
+            .map(|peer| {
+                let psk = peer.preshared_key.as_ref().map(|psk| psk.to_string());
+                (peer.public_key.clone(), psk)
+            })
+            .collect();
         self.inner.up(config, peers).await
     }
     async fn down(&self) -> helios_wireguard::Result<()> {
@@ -1226,10 +1237,14 @@ impl WireguardBackend for RecordingWireguard {
         self.inner.sync_peers(peers).await
     }
     async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
-        self.configured
-            .lock()
-            .expect("recorded peers")
-            .push(peer.public_key.clone());
+        let call = {
+            let mut configured = self.configured.lock().expect("recorded peers");
+            configured.push(peer.public_key.clone());
+            configured.len()
+        };
+        if self.refused_configure.load(Ordering::Relaxed) == call {
+            return Err(WgError::Unavailable("peer write refused".into()));
+        }
         self.inner.configure_peer(peer).await
     }
     async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {

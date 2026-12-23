@@ -168,6 +168,8 @@ impl CommittedGateway {
 pub(crate) struct InterceptedGateway {
     handler: std::sync::Arc<super::GatewayHandler>,
     fixture: std::sync::Arc<fixtures::PqFixture>,
+    /// Its write channel is replaced below; it still answers handshake reads.
+    plane: fixtures::TestDataPlane,
     pub(crate) installs: tokio::sync::mpsc::Receiver<aether::InstallPskRequest>,
 }
 
@@ -177,13 +179,14 @@ impl InterceptedGateway {
 
         let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
         let fixture = fixtures::pq_fixture();
-        let (mut handler, _plane) =
+        let (mut handler, plane) =
             fixtures::gateway_with(&fixture, &previous_psk, fixtures::ProtectionMode::MlKem);
         let (psk_tx, installs) = tokio::sync::mpsc::channel(8);
         handler.psk_tx = psk_tx;
         Self {
             handler: std::sync::Arc::new(handler),
             fixture: std::sync::Arc::new(fixture),
+            plane,
             installs,
         }
     }
@@ -237,6 +240,38 @@ impl InterceptedGateway {
                 )
                 .await
                 .is_ok()
+        })
+    }
+
+    /// Proves a handshake and confirms the candidate of [`Self::spawn_prepare`].
+    pub(crate) async fn commit(&self) {
+        use aether_key_negotiation::NegotiationHandler as _;
+
+        self.plane.handshake_happens().await;
+        self.handler
+            .confirm(
+                aether::key_negotiation::authenticate_confirmation(
+                    fixtures::TEST_CHALLENGE,
+                    [49; 16],
+                    &self.fixture.client_private_key,
+                )
+                .expect("confirmation"),
+            )
+            .await
+            .expect("candidate committed");
+    }
+
+    /// The signed release of the slot committed by [`Self::commit`]; tells
+    /// whether the slot was cleared.
+    pub(crate) fn spawn_release(&self) -> tokio::task::JoinHandle<bool> {
+        let handler = std::sync::Arc::clone(&self.handler);
+        tokio::spawn(async move {
+            matches!(
+                handler
+                    .release_owned_slot([49; 16], fixtures::CLIENT_KEY)
+                    .await,
+                Ok(true)
+            )
         })
     }
 

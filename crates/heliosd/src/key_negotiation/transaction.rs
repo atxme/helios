@@ -904,6 +904,13 @@ impl GatewayHandler {
         let check = self.restored_slot_check();
         let peer = public_key.to_string();
         let apply_due = async move { check.apply(&peer, next_generation).await };
+        // A refused write makes the orchestrator put back in memory the PSK it
+        // displaced, here the candidate. Reloads and reconnections pose from
+        // memory, so it holds the previous PSK before the restore is asked
+        // (§11.3). A `release` or a reclamation is not a restore: refused, it
+        // keeps the committed PSK.
+        self.remember_previous_psk(&mut state, public_key, previous_psk.as_ref())
+            .await;
         if let Err(error) = self
             .write_then_record(
                 state,
@@ -920,6 +927,30 @@ impl GatewayHandler {
                 ?error,
                 "key-negotiation rollback failed; peer remains fail-closed until its owner confirms or rolls back, or an operator acts"
             );
+        }
+    }
+
+    /// Sets the PSK of the configuration in memory, not of the data plane,
+    /// unless the slot's admission was retired: the record then belongs to
+    /// the next admission.
+    async fn remember_previous_psk(
+        &self,
+        state: &mut TransactionState,
+        public_key: &str,
+        previous_psk: Option<&SecretString>,
+    ) {
+        let admission_epoch = state.slot(public_key).admission_epoch;
+        let mut network = self.network.write().await;
+        // Publications advance the epochs under this write guard.
+        if self.admission_epochs.current(public_key) != admission_epoch {
+            return;
+        }
+        if let Some(peer) = network
+            .peers
+            .iter_mut()
+            .find(|peer| peer.public_key == public_key)
+        {
+            peer.preshared_key = previous_psk.map(SecretString::duplicate);
         }
     }
 

@@ -384,3 +384,142 @@ async fn a_registry_rotation_retires_no_peer() {
     within(gateway.renew()).await;
     assert!(gateway.holds_a_committed_slot().await);
 }
+
+/// A negotiation gateway whose PSK requests go through `install_peer_psk`,
+/// over a data plane that refuses its `refused`-th peer write.
+struct ServedGateway {
+    gateway: crate::key_negotiation::tests::InterceptedGateway,
+    shared: Arc<RwLock<NetworkConfig>>,
+    wireguard: Arc<RecordingWireguard>,
+}
+
+impl ServedGateway {
+    fn new(refused: usize) -> Self {
+        let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+        let shared = gateway.network();
+        let wireguard = Arc::new(RecordingWireguard::default());
+        wireguard
+            .refused_configure
+            .store(refused, Ordering::Relaxed);
+        let (_, mut closed) = mpsc::channel(1);
+        std::mem::swap(&mut closed, &mut gateway.installs);
+        let network = Arc::clone(&shared);
+        let epochs = gateway.epochs().clone();
+        let backend = Arc::clone(&wireguard);
+        tokio::spawn(async move {
+            let (events, _) = broadcast::channel(8);
+            let ipv6 = Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured));
+            while let Some(request) = closed.recv().await {
+                install_peer_psk(request, &network, &epochs, backend.as_ref(), &ipv6, &events)
+                    .await;
+            }
+        });
+        Self {
+            gateway,
+            shared,
+            wireguard,
+        }
+    }
+
+    /// Brings the interface up, then publishes a change unrelated to PSKs.
+    async fn reload_another_setting(&self) {
+        let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+        let (_, peers) = wg_config(&*self.shared.read().await, &Ipv6TunnelStatus::NotConfigured);
+        self.wireguard
+            .up(&iface, &peers)
+            .await
+            .expect("dry-run bring-up");
+        let (mut published, seen) = built_from(&self.shared, self.gateway.epochs()).await;
+        published.peers[0].name = "renamed".into();
+        apply(
+            &self.wireguard,
+            (published, seen),
+            &self.shared,
+            self.gateway.epochs(),
+            None,
+        )
+        .await;
+    }
+
+    async fn reconnect(&self) {
+        let mut network = self.shared.read().await.duplicate();
+        let complete = configured_network();
+        network.wg_iface = complete.wg_iface;
+        network.wg_private_key = complete.wg_private_key;
+        network.wg_address = complete.wg_address;
+        network.wg_listen_port = complete.wg_listen_port;
+        let (events, _) = broadcast::channel(8);
+        within(do_connect(
+            &network,
+            self.wireguard.as_ref(),
+            &Arc::new(RwLock::new(TunnelState::Down)),
+            &events,
+            &DryRunBackend,
+            &network.firewall_policy(),
+            true,
+            &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        ))
+        .await
+        .expect("reconnection");
+    }
+}
+
+/// The candidate is posed, then writing the previous PSK back is refused:
+/// no later write of the configuration may pose the candidate (§11.3).
+#[tokio::test]
+async fn a_refused_restore_leaves_the_previous_psk_for_later_writes() {
+    let served = ServedGateway::new(2);
+    let peer = crate::key_negotiation::tests::client_key();
+    let previous = running_psk(&served.shared).await;
+    assert!(previous.is_some());
+    assert!(within(served.gateway.spawn_prepare())
+        .await
+        .expect("preparation task"));
+    assert_ne!(running_psk(&served.shared).await, previous);
+
+    within(served.gateway.spawn_rollback())
+        .await
+        .expect("rollback task");
+
+    assert_eq!(served.wireguard.configured.lock().expect("writes").len(), 2);
+    assert_eq!(running_psk(&served.shared).await, previous);
+
+    served.reload_another_setting().await;
+    let expected = vec![(peer.to_string(), previous)];
+    assert_eq!(
+        synced(&served.wireguard),
+        std::slice::from_ref(&expected),
+        "reload"
+    );
+
+    served.reconnect().await;
+    assert_eq!(
+        *served
+            .wireguard
+            .brought_up_with
+            .lock()
+            .expect("recorded bring-up"),
+        expected,
+        "reconnection"
+    );
+}
+
+/// A refused `release` is not a restore: the committed PSK stays.
+#[tokio::test]
+async fn a_refused_release_keeps_the_committed_psk() {
+    let served = ServedGateway::new(2);
+    let previous = running_psk(&served.shared).await;
+    assert!(within(served.gateway.spawn_prepare())
+        .await
+        .expect("preparation task"));
+    within(served.gateway.commit()).await;
+    let committed = running_psk(&served.shared).await;
+    assert_ne!(committed, previous);
+
+    let released = within(served.gateway.spawn_release())
+        .await
+        .expect("release task");
+
+    assert!(!released, "the data plane refused the clear");
+    assert_eq!(running_psk(&served.shared).await, committed);
+}
