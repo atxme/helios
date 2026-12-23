@@ -39,7 +39,7 @@ patch:
   - id: G-10
     text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut
       d''horloge murale (CI-01 à CI-05). La suspension de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste
-      d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 159 à 162), n''a ni outil, ni étape,
+      d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 162 à 168), n''a ni outil, ni étape,
       ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
 expect_messages:
 - genre local orion_rollback non cité dans les manques d'EXP-PLAN

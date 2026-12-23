@@ -17,14 +17,14 @@ patch:
   - id: CP-02
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
-    line: 376
+    line: 377
     symbol: wg.configure_peer(peer)
     role: 'l''appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet
       le PSK précédent en mémoire'
   - id: CP-03
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
-    line: 390
+    line: 391
     symbol: peer PSK slot {action}
     role: journal info de l'acquittement (Q-03), émis après le retour de configure_peer
   - id: CP-04
@@ -60,14 +60,14 @@ patch:
   - id: CP-08
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 166
+    line: 171
     symbol: The gateway never re-registers a peer for a new PSK
     role: 'affirmation du code : les compteurs du pair courent d''un PSK à l''autre côté gateway ; octets reçus et émis lus
       au commit (D-15)'
   - id: CP-09
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 302
+    line: 311
     symbol: pub(super) fn charge_transfer
     role: 'un compteur inférieur à la base vaut « pair recréé » : la gateway repart de la valeur courante ; hypothèse du code
       sur le noyau (non lue)'
@@ -87,10 +87,10 @@ patch:
   - id: CP-25
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 1106
+    line: 1112
     symbol: pub(super) async fn clear_slot
     role: 'effacement d''un slot (release, récupération, échéance) : écriture sur place d''un PSK absent par la même demande
-      d''installation (write_then_record, l. 729) ; aucun retrait du pair'
+      d''installation (write_then_record, l. 740) ; aucun retrait du pair'
 expect_messages:
 - le chemin du code doit couvrir la gateway et Orion
 expect_count: 1

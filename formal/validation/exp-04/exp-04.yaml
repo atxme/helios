@@ -110,8 +110,8 @@ gaps_in_exp_plan:
   text: 'Suite de G-02 (voir G-02) : LINT-04-01 et LINT-04-02, les intervalles de LQ-04-01 et LQ-04-02, n''ont pas non plus d''équivalent dans EXP-PLAN ; les durées DD-01 à DD-03 sont calculées à l''analyse, jamais écrites dans la trace.'
 - id: G-10
   text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut d''horloge murale (CI-01 à CI-05). La suspension
-    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 159
-    à 162), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
+    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 162
+    à 168), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
 local_instant_kinds: {}
 local_quantities:
 - id: LQ-04-01
@@ -493,32 +493,32 @@ code_path:
 - id: CP-03
   side: gateway
   file: crates/heliosd/src/orchestrator/observation.rs
-  line: 72
-  symbol: pub(super) fn handshake_is_fresh
+  line: 119
+  symbol: pub(super) fn is_fresh
   role: 'fraîcheur d''un handshake : t.elapsed() sur l''horloge murale, comparée à HANDSHAKE_STALE_AFTER ; une valeur datée du futur donne une erreur donc un pair
     non frais'
 - id: CP-04
   side: gateway
   file: crates/heliosd/src/orchestrator/observation.rs
-  line: 200
+  line: 326
   symbol: wg.peers().await
   role: sondeur de handshake (toutes les 10 s) qui fait passer le pair entre Up et Connecting sur handshake_is_fresh
 - id: CP-05
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 230
+  line: 236
   symbol: pub(super) fn age(
   role: 'âge d''un PSK posé : le plus grand de l''horloge monotone et de l''horloge murale ; une horloge murale en retard sur la pose ne compte pour rien'
 - id: CP-06
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 253
+  line: 262
   symbol: pub(super) fn due_reclamation
   role: 'règle de récupération d''un PSK négocié : durée de vie, compteurs, puis silence du handshake'
 - id: CP-07
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 287
+  line: 296
   symbol: .duration_since(last_handshake)
   role: silence mesuré sur l'horloge murale et borné par l'âge du PSK (.min(age)) ; une valeur datée du futur ne compte pas (aucune récupération)
 - id: CP-08
@@ -530,7 +530,7 @@ code_path:
 - id: CP-09
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 768
+  line: 767
   symbol: pub(super) async fn observe_handshake
   role: lecture de la valeur du pair pour la transaction de renouvellement
 - id: CP-10
@@ -543,21 +543,21 @@ code_path:
 - id: CP-11
   side: gateway
   file: crates/heliosd/src/key_negotiation/protocol.rs
-  line: 588
+  line: 609
   symbol: let proven = match
   role: 'preuve de handshake de la gateway : (aucune valeur) refuse, (aucune référence, une valeur) prouve, (référence, valeur) prouve seulement si strictement supérieure
     : une valeur plus ancienne ne prouve jamais'
 - id: CP-12
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1212
+  line: 1222
   symbol: pub(super) async fn reclaimable
   role: 'récupération : lecture du pair prise sur un instantané vieux de 10 s au plus'
 - id: CP-13
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1281
-  symbol: pub(super) async fn reclaim_restored
+  line: 1427
+  symbol: async fn apply(self, public_key
   role: récupération appliquée juste après un rollback (D-16), sur une lecture directe
 - id: CP-14
   side: orion
