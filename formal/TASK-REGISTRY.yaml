@@ -306,6 +306,19 @@ tasks:
     depuis main (docs/specification)
   owner: Fable
   reviewer: Relecteur Sonnet distinct
+- id: FIX-03
+  status: in_progress
+  phase: '01'
+  title: Corriger les écarts relevés depuis B61 (D-57 à D-72)
+  depends_on:
+  - AUD-08
+  - AUD-GATE
+  deliverable: Fiches classées et relues dans fixes.yaml, corrections de code et de contrat sur des branches
+    fix/formal-<fiche> parties de main, fusionnées sur main puis ramenées dans la branche dédiée (DEC-22, corrections/METHODE.md)
+  write_scope: formal/governance/corrections/ ; formal/governance/CORRECTIONS.md ; hors campagne, branches fix/formal-<fiche>
+    depuis main (crates, docs/specification)
+  owner: Fable
+  reviewer: Relecteur Sonnet distinct
 - id: SPEC-EVENTS
   phase: '02'
   title: Définir les événements partagés

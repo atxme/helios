@@ -101,6 +101,16 @@ Aucun constat critique.
    Orion 7.8.0 sans exécution sur Windows (DPAPI, WireGuard-NT). Essai sur poste
    avant déploiement.
 
+8. **D-65** (ajoutée après la relecture du classement). Le contrat borne un
+   certificat à 825 jours ; l’interface opérateur émet des feuilles jusqu’à
+   1825 jours (enrôlement) et 3650 jours (gateway). Refuser à la réception peut
+   couper un parc déployé. Borner l’émission, refuser à la vérification après
+   inventaire, ou corriger la borne du contrat ?
+
+Le classement du §2 a été relu par un agent distinct :
+[B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches
+sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de

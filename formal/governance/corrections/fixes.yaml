@@ -1408,7 +1408,11 @@ fixes:
 - id: D-57
   source: checkpoints/B61.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Cas 1 seulement (pose tardive d’un PSK de l’ancienne admission sur un pair réadmis). Le contrat §11.1 et l’invariant « Removal clears the data plane ; do not leave orphaned PSKs » sont clairs, le code s’en écarte : la demande de pose porte l’époque d’admission, relevée à la réservation sous le verrou des transactions, et l’orchestrateur refuse une pose périmée (échec fermé). L’autre émetteur (`helios-api/src/provision.rs`) est couvert. Le contrat dit la règle sans promettre « aucun PSK de l’ancienne admission » tant que le cas 2 est ouvert. Cas 2 (adoption des secrets d’exécution) : escaladé au responsable (PASSE.md §3.1) ; la fiche ne se clôt pas avant sa réponse. Invariant touché : « Key negotiation », jetons de propriété, que la correction fait respecter.
   proposition: >-
     Constat de la revue d’ensemble de B61 (final-review.md, I-1), résidu de D-17 ; Fable classe et range dans un
     batch FIX. Cas 1 : une préparation, ou une restauration de rollback, d’un pair X tient `transactions`
@@ -1435,11 +1439,17 @@ fixes:
   clauses:
   - §11.1:1584-1590
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-58
   source: checkpoints/B47.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Le §12.4 est clair (la gateway ne détruit jamais ce qui fonctionnait encore) et le code compte un saut de l’horloge murale comme du silence. Silence = minimum du silence mural et du temps monotone écoulé depuis le dernier changement de handshake vu ; la durée de vie de 24 h garde son maximum. Retard accepté après mise en veille : 300 s de marche au plus.
   proposition: >-
     Constat de B47 (`EXP-04`, relevé par le producteur, raisonnement confirmé par le relecteur sur le code ;
     hypothèse non confirmée sur cible : le noyau publie `last_handshake` sur l’horloge murale, module non lu).
@@ -1462,11 +1472,17 @@ fixes:
   - §12.4:2235-2237
   - §12.4:2248-2250
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-59
   source: checkpoints/B47.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Le §11.3 promet plus que ce que le code fait et que ce qui est observable. Texte de la fiche rectifiée, complété par le sort d’un `release` ou d’une récupération dont l’écriture échoue. Aucune exigence vérifiable n’est retirée.
   proposition: >-
     Constat de B47 (`EXP-05`, relevé par le producteur, confirmé par le relecteur sur le code). Le
     contrat dit « Le backend restaure aussi son état en cas d’échec de cette écriture » (§11.3 l.
@@ -1491,7 +1507,9 @@ fixes:
   - §11.3:1781-1782
   - IFC-11.c6
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-60
   source: checkpoints/B19.md
   nature: écart
@@ -1528,7 +1546,11 @@ fixes:
 - id: D-61
   source: checkpoints/B15.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Test seul : le test de rejeu actuel est refusé localement par le client et n’atteint pas la gateway. Le test neuf rejoue entre deux connexions et attend `rejected` venu de la gateway.
   proposition: >-
     Constat de B15 (`PROP-FRA`, vérifié sur le code). Le test de rejeu de
     crates/aether-key-negotiation/src/tests/transport.rs:223-259 est refusé localement par
@@ -1538,7 +1560,9 @@ fixes:
   clauses:
   - §6.1
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-62
   source: checkpoints/B15.md
   nature: écart
@@ -1577,7 +1601,11 @@ fixes:
 - id: D-63
   source: checkpoints/B15.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    ROTATION-CERTIFICATS §10.2 ne permet le repli sur `network.toml` qu’en l’absence de registre ; le code le fait aussi pour un registre illisible, postes révoqués compris. Trois états distincts (absent, lisible, illisible) ; illisible = toute négociation et tout `release` par épingle refusés, le démon démarre quand même (kill-switch). Le cas « registre supprimé » est posé au responsable (PASSE.md §3.4). Effet à annoncer : une gateway au registre corrompu ne négocie plus. Invariant touché : « Identity, trust and crypto », que la correction fait respecter.
   proposition: >-
     Constat de la session hôte en relisant D-62, par lecture, sans essai. crates/heliosd/src/daemon.rs, autour de
     l'appel à certificates::open_registry : un registre qui existe mais ne se lit pas ouvre avec
@@ -1590,11 +1618,17 @@ fixes:
   clauses:
   - ROTATION-CERTIFICATS §10.2
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-64
   source: checkpoints/B15.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Le §13 étape 4 veut `rejected` pour tout échec après authentification ; le code rend `protocol` sur plusieurs chemins (version, matériel de clé non canonique, horloge). Le contrat se contredit entre §5.3 et §13 : lever la contradiction en gardant, et en disant, l’exception du `release` QUIC historique (§5.2, §4.5). Mêmes codes, même format sur le fil.
   proposition: >-
     Constat de B15 (`PROP-FRA`, vérifié sur le code). crates/aether-key-negotiation/src/server.rs:509-520
     répond `protocol` à une requête mal formée après consommation du challenge, donc après
@@ -1606,11 +1640,17 @@ fixes:
   - §5.3
   - §13
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-65
   source: checkpoints/B15.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Refusé en `code` par le relecteur : l’interface opérateur émet des feuilles jusqu’à 1825 jours (enrôlement) et 3650 jours (gateway) ; un refus à la réception au-delà de 825 jours peut couper un parc déployé (compatibilité). Au responsable : borner l’émission à 825 jours, refuser à la vérification après inventaire, ou corriger la borne du contrat.
   proposition: >-
     Constat de B15 (`PROP-IDE`, confirmé par le relecteur). La durée maximale de 825 jours du §3.4 est
     appliquée à l'émission, pas à la vérification (PqCertificate::verify dans
@@ -1620,11 +1660,17 @@ fixes:
   clauses:
   - §3.4
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-66
   source: checkpoints/B15.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Le §3.4 refuse une feuille de gateway auto-signée sans exception ; ROTATION-CERTIFICATS l’admet jusqu’à la bascule. Deux lectures plausibles à effet de sécurité : décision du responsable (PASSE.md §3.3).
   proposition: >-
     Constat de B15 (`PROP-IDE`, confirmé par le relecteur). À la vérification de la réponse, Orion prend
     la branche auto-signée dès que issuer == subject, quelles que soient les ancres de la cible
@@ -1637,11 +1683,17 @@ fixes:
   - §3.4
   - §3.3
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-67
   source: corrections/reviews/D-60/revue.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Le §4.1 n’admet qu’une forme canonique ; `decode_key` rogne les espaces et la chaîne brute est signée. Refuser, dans la négociation, toute clé qui n’est pas égale à son réencodage (sans durcir `validate_key` pour l’admission, `network.toml` et l’IPAM) ; test de vecteurs d’octets dans le dépôt. Préalable de l’argument de D-60.
   proposition: >-
     Constat de la relecture de D-60, par lecture, sans essai. Le §4.1 et le §8 refusent toute
     représentation non canonique, mais crates/aether/src/wg.rs (decode_key) applique trim() : validate_key
@@ -1656,11 +1708,17 @@ fixes:
   - §4.1
   - §8
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-68
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Le reçu du PSK précédent est perdu si la tâche de changement de profil est annulée. Le garder dans un créneau « à libérer » distinct de `installed` jusqu’à la fin de la tentative ; écrire la règle du changement de profil au §12.2. Aucun envoi hors tunnel.
   proposition: >-
     Passe de Fable du 2026-12-23, B-I2, résidu de D-41, par lecture, sans essai. Au changement de
     profil, le reçu du PSK précédent est retiré de l’état partagé et déplacé dans la tâche de
@@ -1674,11 +1732,17 @@ fixes:
   clauses:
   - §12.2
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-69
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Le §12.2 dit la libération bornée à deux secondes ; l’enveloppe ne borne qu’aux points d’attente. Tentative dans une tâche, attente bornée, puis annulation de la tâche ; une tâche abandonnée ne poste jamais après le démontage du tunnel (route revérifiée avant l’envoi).
   proposition: >-
     Passe de Fable du 2026-12-23, B-I1, résidu de D-52, par lecture. Le §12.2 dit la libération
     « bornée à deux secondes » ; l’enveloppe est un `tokio::time::timeout` autour d’`attempt_release`
@@ -1690,11 +1754,17 @@ fixes:
   clauses:
   - §12.2
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-70
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    « Six négociations au plus par fenêtre de 60 secondes » (§13 étape 7) n’est pas tenu par le code. Corriger le texte ou borner le code modifie une limite annoncée : décision du responsable (PASSE.md §3.5).
   proposition: >-
     Passe de Fable du 2026-12-23, A-I3. Le §13 étape 7 (texte de B61) dit « six négociations au plus
     par fenêtre de 60 secondes » : le code ne tient pas cette borne (perdants de la course de
@@ -1706,11 +1776,17 @@ fixes:
   clauses:
   - §13
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-71
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Tests seuls : remplacer le test du contrôleur qui ne peut pas échouer par un test d’équivalence sur magasin réel ; faire exécuter le chemin `ProtectedIdentityStore` par la CI Windows.
   proposition: >-
     Passe de Fable du 2026-12-23, A-I1 et A-I2, tests seuls. (1) Le test du contrôleur après retour
     arrière (`6e77fdbe`) ne peut pas échouer sur la prédiction de l’identité présentée : son faux
@@ -1723,11 +1799,17 @@ fixes:
   - §3.3
   - §13
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62
 - id: D-72
   source: gov-review/HEBDO-2026-12-23/R1-B61.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    (1) D-16 : la vérification d’expiration après rollback s’exécute dans l’appelant annulable ; la déplacer dans la tâche d’écriture (code) et préciser au §11.1 que, sans lecture du plan de données, seule la durée de vie s’applique tout de suite. (2) D-17 M-3 et (3) test de réadmission et câblage de `retire_removed` : traités avec D-57.
   proposition: >-
     Passe de Fable du 2026-12-23, mineurs de B61 restés sans fiche. (1) D-16 : le contrat (§11.1,
     « sans attendre un sondage ») exige l’application immédiate de l’expiration après un rollback ;
@@ -1738,4 +1820,6 @@ fixes:
   clauses:
   - §11.1
   adr: []
-  batch: null
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement.md
+  batch: B62

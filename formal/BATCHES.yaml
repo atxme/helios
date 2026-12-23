@@ -269,6 +269,24 @@ batches:
     branche dédiée, fusionnée dans celle-ci (42ab5f0e), jamais vers main (DEC-21). D-57 ouverte par la revue d'ensemble.
     Point de reprise checkpoints/B61.md.
   status: done
+- id: B62
+  title: Corrections après la passe de Fable du 2026-12-23
+  tasks:
+  - FIX-03
+  after:
+  - B61
+  agents:
+  - Fable classe (fiches de fixes.yaml)
+  - Implémenteurs Haiku (code) et Sonnet (contrat), un par correction
+  - Relecteur Sonnet distinct (classement, puis chaque correction)
+  reads: '`corrections/METHODE.md`, `corrections/fixes.yaml` (batch B62), `corrections/reviews/B62-classement.md`,
+    `gov-review/HEBDO-2026-12-23/PASSE.md` et ses rapports, `NEGOCIATION-DE-CLE-V5.md` et `ROTATION-CERTIFICATS.md` aux clauses
+    citées.'
+  runs: Test de reproduction d’abord, fmt, clippy, régression complète, check_corrections.py et les validateurs.
+  note: DEC-22. Branches fix/formal-<fiche> parties de main, fusionnées sur main par scripts/version.py merge, puis main
+    dans la branche dédiée. Ordre par gravité (D-63, D-57 cas 1, D-67, D-58, D-72, D-68, D-69, D-64, D-61, D-59, D-71) ;
+    corrections en série sur transaction.rs, protocol.rs et le contrat. En attente du responsable, D-57 cas 2, D-65, D-66, D-70.
+  status: in_progress
 - id: B15
   title: Propriétés fraîcheur et identité
   tasks:

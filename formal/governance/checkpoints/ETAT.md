@@ -230,6 +230,7 @@ reprises au registre en `fusionne`.
 | B60b | `FIX-01` : D-37, D-42, D-55 | clos (2026-12-15) ; intégré à la branche dédiée (`23da95b2`) | [B60b.md](B60b.md) |
 | B47 | `EXP-03` à `EXP-05` (et réexamen d’`EXP-01`/`EXP-02`) | clos (2026-12-21) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible ; D-58, D-59 `a_classer` | [B47.md](B47.md) |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
+| **B62** | `FIX-03` : D-57 cas 1, D-58, D-59, D-61, D-63, D-64, D-67, D-68, D-69, D-71, D-72 | **in_progress** (2026-12-23) ; classement relu ([B62-classement.md](../corrections/reviews/B62-classement.md)) ; D-65, D-66, D-70 et D-57 cas 2 en attente du responsable | |
 | **B15** | `PROP-FRA`, `PROP-IDE` | **partial** (2026-12-23) : `PROP-FRA` approuvée, `PROP-IDE` en ronde 4 ; branche `formal-v5/B15` non fusionnée | [B15.md](B15.md) |
 | B19 | `TAM-00` (noyau Tamarin, Codex) | clos ; relu par Fable le 2026-12-23 (validé avec réserves, [R5-B19.md](../gov-review/HEBDO-2026-12-23/R5-B19.md)) et intégré à la branche dédiée ; aucune obligation prouvée | [B19.md](B19.md) |
 | B16 et suivants | | non ouverts | |
@@ -304,7 +305,7 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
 
 ## Actions en attente côté responsable
 
-**Passe de Fable du 2026-12-23** : sept questions au responsable dans
+**Passe de Fable du 2026-12-23** : huit questions au responsable (la huitième : D-65, durée de 825 jours contre les feuilles émises jusqu’à 3650 jours) dans
 [PASSE.md](../gov-review/HEBDO-2026-12-23/PASSE.md), §3 (D-57 cas 2, portée de
 `DEC-22`, D-66, D-63 registre supprimé, D-70, slot vide au plancher `ml_kem`,
 essai Windows avant de déployer Orion 7.8.0).
