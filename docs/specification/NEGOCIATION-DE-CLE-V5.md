@@ -55,7 +55,7 @@ un **contrat à finir d'implémenter**, pas une description du système.
 > aujourd'hui.
 >
 > Sont posés au passage : la période de repos de dix secondes après rollback
-> post-installation ([§4.5](#45-délais-et-limites), [§11.3](#113-rollback)) ;
+> post-installation ([§4.5](#45-délais-et-limites), [§11.3](#113-causes-de-rollback)) ;
 > les paramètres de transport normatifs — idle timeout de 50 s, fenêtres de
 > `196620` octets, reprise TLS et 0-RTT explicitement désactivés des deux
 > côtés, limites de flux annoncées des deux côtés ; la **priorité 2 du
@@ -1265,6 +1265,7 @@ domaine :
 | --- | --- | --- |
 | certificat PQ, requête, réponse | `text_key` | `text_hash` |
 | libération dans le tunnel, invitation et demande d'enrôlement | 32 octets décodés, sans longueur | 32 octets décodés, sans longueur |
+| document `.orion` | texte du JSON JCS signé (§15.3) | texte du JSON JCS signé (§15.3) |
 
 ```text
 text_key(k)  = 44:u32 || base64(k)      44 octets ASCII, avec padding
