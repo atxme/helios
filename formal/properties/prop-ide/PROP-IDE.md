@@ -17,7 +17,7 @@ inputs:
   - {path: formal/governance/CORRECTIONS.md, git_blob_or_sha256: da4add76381e04372d5f948eee1ec88853f4ac21}
   - {path: formal/specification/reference/spec-adversary/adversary.yaml, git_blob_or_sha256: 4055e130b0d369cda668ba2c9e8fd8c81f512a27}
   - {path: formal/properties/prop-fra/prop-fra.yaml, git_blob_or_sha256: ebda00494913aaa5499b7d532e9d9f8afdc8e2ad}
-  - {path: formal/properties/prop-fra/check_props.py, git_blob_or_sha256: bc3533722b3ec1dad9f58be68712a120f9872f56}
+  - {path: formal/properties/prop-fra/check_props.py, git_blob_or_sha256: eb97fbe69954504ca564693326f7efa5d11d04a4}
 tool:
   name: python3 + PyYAML
   version: "3.14.4 / 6.0.3"
