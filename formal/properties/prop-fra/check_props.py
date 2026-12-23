@@ -215,7 +215,8 @@ def check_registry(doc, ctx):
 
 def _check_proposed(err, doc, cards, ref):
     """X-27: a hypothesis that hypotheses.yaml does not hold may be cited by a card only when the registry proposes it:
-    state 'proposée', a statement, an owner task that receives it in `transmitted`, and the exact list of the cards citing it.
+    state 'proposée', a statement, an owner task other than the lot itself that receives it in `transmitted`, the exact list of the
+    cards citing it, each declaring that it conditions the result. The content of the statement is not judged (SG-7 does that).
     Returns the reference with the well-formed proposals added to the known hypotheses; any other unknown one stays refused (C-07)."""
     known, ok = set(ref["hyp"]), set()
     for h in doc.get("proposed_hypotheses") or []:
@@ -225,8 +226,13 @@ def _check_proposed(err, doc, cards, ref):
             continue
         citing = sorted(pid for pid, c in cards.items() if any(isinstance(x, dict) and x.get("id") == hid for x in c.get("hypotheses") or []))
         sent = any(t.get("to") == h.get("owner") and hid in str(t.get("item", "")) for t in doc.get("transmitted") or [])
+        entries = [x for c in cards.values() for x in c.get("hypotheses") or [] if isinstance(x, dict) and x.get("id") == hid]
         if h.get("state") != "proposée" or not str(h.get("statement", "")).strip() or not sent:  # X-14 requires the receiver to be a task
             err("X-27", f"proposed hypothesis {hid}: state 'proposée', a statement and an owner task that receives it in transmitted are required")
+        elif h.get("owner") == doc.get("task"):
+            err("X-27", f"proposed hypothesis {hid}: the owner must be another task than the one proposing it")
+        elif any(x.get("conditions_result") is not True for x in entries):
+            err("X-27", f"proposed hypothesis {hid}: a card citing it must declare conditions_result true")
         elif not citing or sorted(h.get("properties") or []) != citing:
             err("X-27", f"proposed hypothesis {hid}: properties must list exactly the cards citing it ({citing})")
         else:
