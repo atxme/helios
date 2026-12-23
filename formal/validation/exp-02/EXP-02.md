@@ -92,7 +92,7 @@ coordinateur). Les trois instants restent trois colonnes distinctes (`pose`, `ha
 `confirmation` (G-02).
 
 **Ordre attendu dans le code** (lu, non mesuré). Gateway Linux : comme `EXP-01` (`data_plane.rs` l. 376, `transaction.rs`
-l. 973 et 984, `protocol.rs` l. 588, 673 et 762). Orion Windows (`negotiation.rs`) : `pose_and_await_proof` (l. 607) appelle `up` (l. 617), qui
+l. 998 et 1009, `protocol.rs` l. 588, 673 et 766). Orion Windows (`negotiation.rs`) : `pose_and_await_proof` (l. 607) appelle `up` (l. 617), qui
 monte l'adaptateur s'il est absent, pose clé, port et pair par un `set_config` qui remplace les pairs et **enregistre « aucun
 handshake » à la pose** (`wireguard.rs` l. 1069, D-56) ; Orion prend cette référence une fois (l. 625) sans rien lire sur le
 pilote, prend l'instant de pose (l. 626), puis attend toutes les 250 ms jusqu'à 45 s une valeur non nulle
@@ -164,7 +164,7 @@ Grandeurs locales :
 | `LQ-02-04` | lecture du test de preuve par Orion sous Windows | proof_read | CK-OR-MONO | INS-05 | PLT-WGNT | bracket | relecture toutes les 250 ms (negotiation.rs l. 16) ; journal « handshake WireGuard obtenu en N s », granularité de 1 s ; même code que Q-11 sur Linux |
 | `LQ-02-05` | instant de l'envoi de la confirmation par Orion sous Windows | orion_confirm_sent | CK-OR-WALL | INS-05 | PLT-WGNT | bracket | borne basse : journal avant l'envoi (negotiation.rs l. 587 à 601) ; borne haute par Q-09 sur la gateway |
 | `LQ-02-06` | instant où Orion sous Windows déclare la négociation terminée | orion_declared | CK-OR-WALL | INS-05 | PLT-WGNT | direct | journal « négociation confirmée … tunnel établi » puis état Up (negotiation.rs l. 355 à 364) |
-| `LQ-02-07` | instant de la validation du commit par la gateway Linux | gw_commit | CK-GW-WALL | INS-04 | PLT-LINUX | direct | journal info « key negotiation committed » (protocol.rs l. 762) ; commun avec LQ-01-05 |
+| `LQ-02-07` | instant de la validation du commit par la gateway Linux | gw_commit | CK-GW-WALL | INS-04 | PLT-LINUX | direct | journal info « key negotiation committed » (protocol.rs l. 766) ; commun avec LQ-01-05 |
 
 Intervalles locaux :
 
@@ -187,9 +187,9 @@ Lu au SHA de baseline `66eac551d6ee4f4933dc7bbb74f1e8fdbccaa7d3` (réexamen de B
 | Point | Côté | Fichier et ligne | Symbole | Rôle |
 | --- | --- | --- | --- | --- |
 | `CP-01` | gateway | `crates/heliosd/src/orchestrator/data_plane.rs` l. 376 | `wg.configure_peer(peer)` | pose gateway par configure_peer (même chemin qu'EXP-01) ; la gateway est Linux |
-| `CP-02` | gateway | `crates/heliosd/src/key_negotiation/transaction.rs` l. 986 | `let handshake_at_pose` | lecture de référence gateway par observe_handshake juste après la pose ; Ok(None) vaut « aucun handshake enregistré » ; une lecture en échec refuse la négociation et l'appelant défait la pose |
+| `CP-02` | gateway | `crates/heliosd/src/key_negotiation/transaction.rs` l. 1009 | `let handshake_at_pose` | lecture de référence gateway par observe_handshake juste après la pose ; Ok(None) vaut « aucun handshake enregistré » ; une lecture en échec refuse la négociation et l'appelant défait la pose |
 | `CP-03` | gateway | `crates/heliosd/src/key_negotiation/protocol.rs` l. 588 | `let proven = match` | test de progression de la gateway, relecture jusqu'à 45 s ; inchangé côté gateway par D-56 |
-| `CP-04` | gateway | `crates/heliosd/src/key_negotiation/protocol.rs` l. 762 | `key negotiation committed` | journal du commit (LQ-02-07), après la relecture de confiance (CP-13) |
+| `CP-04` | gateway | `crates/heliosd/src/key_negotiation/protocol.rs` l. 766 | `key negotiation committed` | journal du commit (LQ-02-07), après la relecture de confiance (CP-13) |
 | `CP-05` | orion | `crates/orion-core/src/backend/negotiation.rs` l. 625 | `let reference = backend.take_pose_reference()` | référence d'Orion (Q-13) : prise une seule fois, juste après le retour de up, de ce que la pose a enregistré (Unknown, Never ou At) ; aucune lecture du pilote entre up et cette prise ; Q-13 n'est plus la référence du code (G-07) |
 | `CP-06` | orion | `crates/orion-core/src/backend/negotiation.rs` l. 617 | `.up(negotiated_profile` | pose d'Orion : up (configure_interface, enregistrement de la référence « aucun handshake », puis configure_peer_routing), pas rekey_peer |
 | `CP-07` | orion | `crates/orion-core/src/backend/negotiation.rs` l. 678 | `pub(super) async fn wait_for_new_handshake` | attente toutes les 250 ms, jusqu'à 45 s, d'une lecture Some : preuve si la référence est Never (toute valeur non nulle) ou At(précédente) et la valeur strictement supérieure ; une référence Unknown échoue aussitôt, sans lecture (l. 683) ; une lecture en échec ou Ok(None) ne prouve rien |

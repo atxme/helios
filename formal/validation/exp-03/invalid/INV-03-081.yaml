@@ -67,14 +67,14 @@ patch:
   - id: CP-09
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 279
+    line: 302
     symbol: pub(super) fn charge_transfer
     role: 'un compteur inférieur à la base vaut « pair recréé » : la gateway repart de la valeur courante ; hypothèse du code
       sur le noyau (non lue)'
   - id: CP-10
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 986
+    line: 1009
     symbol: let handshake_at_pose
     role: lecture de référence après l'écriture sur place ; le commentaire précédent dit que tout handshake rapporté dès lors
       a été fait avec le candidat (prémisse sur le noyau)
@@ -87,10 +87,10 @@ patch:
   - id: CP-25
     side: gateway
     file: crates/heliosd/src/key_negotiation/transaction.rs
-    line: 1083
+    line: 1106
     symbol: pub(super) async fn clear_slot
     role: 'effacement d''un slot (release, récupération, échéance) : écriture sur place d''un PSK absent par la même demande
-      d''installation (write_then_record, l. 706) ; aucun retrait du pair'
+      d''installation (write_then_record, l. 729) ; aucun retrait du pair'
 expect_messages:
 - le chemin du code doit couvrir la gateway et Orion
 expect_count: 1
