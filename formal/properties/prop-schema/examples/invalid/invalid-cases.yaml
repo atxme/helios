@@ -1005,3 +1005,12 @@ cases:
     - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
     - {id: HYP-07, state: non justifiée, conditions_result: true, discharged_by: null}
     - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+- id: INV-121
+  expect: I-09
+  title: 'trace de décharge dans .git : présente sur le disque, non suivie par Git'
+  base: result-open.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: .git, target_real: true}

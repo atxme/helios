@@ -24,6 +24,7 @@ import copy
 import glob
 import os
 import re
+import subprocess
 import sys
 
 import yaml
@@ -173,9 +174,13 @@ def _contradicts_register(hid, state, ref):
 
 
 def _repo_file(path):
-    """True for an existing file named by a path relative to the repository root, without '..'."""
-    return (isinstance(path, str) and not os.path.isabs(path) and ".." not in path.replace("\\", "/").split("/")
-            and os.path.isfile(os.path.join(ROOT, path)))
+    """True for a file tracked by Git, named by a path relative to the repository root, without '..' nor '.git'."""
+    if not isinstance(path, str) or os.path.isabs(path) or ".." in path.replace("\\", "/").split("/") \
+            or os.path.normpath(path).split(os.sep)[0] == ".git" or not os.path.isfile(os.path.join(ROOT, path)):
+        return False
+    run = subprocess.run(["git", "-C", ROOT, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", path],
+                         capture_output=True, check=False)
+    return run.returncode == 0
 
 
 def _closure(ids, ref):
@@ -389,7 +394,7 @@ def _validate_result(f, res, ref, allow_example):
             if db.get("kind") != "measurement" or db.get("target_real") is not True or res.get("target_real") is not True \
                     or not _repo_file(db.get("target_trace")):
                 _add(f, "I-09", f"hypothesis {h.get('id')} discharged other than by a measurement on a real target "
-                     "(target_real on the result and on the discharge, trace present in the repository)")
+                     "(target_real on the result and on the discharge, trace tracked in the repository)")
             elif ref["hyp_state"].get(h.get("id")) in ("mesure sur cible requise", "non déchargée"):
                 _add(f, "I-09", f"hypothesis {h.get('id')} declared discharged while the register holds it "
                      f"{ref['hyp_state'][h.get('id')]!r}")
