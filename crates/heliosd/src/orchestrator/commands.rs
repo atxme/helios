@@ -38,11 +38,12 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
 }
 
 /// Drops from the sealed static-PSK table what `published` does not keep
-/// admitted: an entry survives only for a peer of both configurations
-/// (spec §11.1).
+/// admitted: an entry survives only for a peer of both configurations whose
+/// admission pins were not modified (spec §11.1).
 ///
-/// An entry an earlier failed purge left behind belongs to no running peer, so
-/// the next publication drops it, its readmission included.
+/// Added pins keep the entry: it is the operator's configuration, and nothing
+/// could give it back. An entry an earlier failed purge left behind belongs to
+/// no running peer, so the next publication drops it, its readmission included.
 ///
 /// A failure does not undo the removal: it is reported, and the entry stays
 /// until a later publication or start can write the table.
@@ -51,14 +52,26 @@ fn purge_retired_static_psks(
     published: &NetworkConfig,
     event_tx: &broadcast::Sender<HeliosEvent>,
 ) {
+    let modified = |known: &Option<String>, new: &Option<String>| known.is_some() && known != new;
     let keep = |public_key: &str| {
-        let admits = |network: &NetworkConfig| {
+        let admitted = |network: &NetworkConfig| {
             network
                 .peers
                 .iter()
-                .any(|peer| peer.public_key == public_key)
+                .find(|peer| peer.public_key == public_key)
+                .map(|peer| {
+                    (
+                        peer.key_negotiation_certificate_sha256.clone(),
+                        peer.key_negotiation_pq_certificate_sha256.clone(),
+                    )
+                })
         };
-        admits(running) && admits(published)
+        match (admitted(running), admitted(published)) {
+            (Some((tls, pq)), Some((new_tls, new_pq))) => {
+                !modified(&tls, &new_tls) && !modified(&pq, &new_pq)
+            }
+            _ => false,
+        }
     };
     match crate::static_psk::purge(
         &crate::static_psk::default_path(),

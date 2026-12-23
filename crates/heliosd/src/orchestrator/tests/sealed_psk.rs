@@ -1,6 +1,7 @@
 //! The sealed static-PSK table follows the admission of the peers (D-76).
 
 use super::*;
+use aether::key_negotiation::ProtectionMode;
 use std::path::Path;
 
 const OLD_PSK: &str = "psk-of-the-old-admission";
@@ -215,6 +216,59 @@ fn an_absent_network_file_purges_nothing() {
         .expect("startup adoption");
 
     assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK));
+}
+
+/// Both admission pins, so that a modification of either can be tried.
+fn pinned() -> NetworkConfig {
+    let mut network = configured_network();
+    network.peers[0].key_negotiation_certificate_sha256 = Some("a".repeat(64));
+    network.peers[0].key_negotiation_pq_certificate_sha256 = Some("b".repeat(64));
+    network.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+    network
+}
+
+#[tokio::test]
+async fn a_modified_pin_purges_the_sealed_psk() {
+    if run_isolated("a_modified_pin_purges_the_sealed_psk") {
+        return;
+    }
+    for pq in [false, true] {
+        let gateway = Gateway::new(pinned());
+        let mut network = gateway.copy().await;
+        let peer = &mut network.peers[0];
+        if pq {
+            peer.key_negotiation_pq_certificate_sha256 = Some("c".repeat(64));
+        } else {
+            peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        }
+
+        gateway.publish(network).await;
+
+        assert_eq!(sealed_psk(), None, "pq: {pq}");
+        assert_eq!(psk_after_restart(), None, "pq: {pq}");
+    }
+}
+
+/// Added pins and other settings keep the operator's static PSK: purging it
+/// would destroy it without return.
+#[tokio::test]
+async fn a_change_that_modifies_no_pin_keeps_the_sealed_psk() {
+    if run_isolated("a_change_that_modifies_no_pin_keeps_the_sealed_psk") {
+        return;
+    }
+    for added_pins in [false, true] {
+        let gateway = Gateway::new(configured_network());
+        let mut network = gateway.copy().await;
+        if added_pins {
+            network.peers[0] = pinned().peers[0].duplicate();
+        } else {
+            network.peers[0].name = "renamed".into();
+        }
+
+        gateway.publish(network).await;
+
+        assert_eq!(sealed_psk().as_deref(), Some(OLD_PSK), "{added_pins}");
+    }
 }
 
 /// The removal stands when the table cannot be written, the failure is
