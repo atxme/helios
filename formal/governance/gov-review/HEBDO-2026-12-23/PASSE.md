@@ -154,6 +154,25 @@ questions 2 à 7 restent ouvertes. Questions nouvelles, nées des corrections :
     et sans changement de propriété du fichier, puis (ii) si le fichier édité
     à la main doit être couvert. Laquelle ?
 
+15. **D-93 (1), PSK statique d’un pair auquel on ajoute des épingles.**
+    Ajouter des épingles à un pair qui n’en avait pas (parc ancien en
+    `static_psk`) vaut changement d’identité : son PSK statique est écarté à
+    chaud, mais la table scellée le garde et il revient au redémarrage. Trois
+    lectures : (i) garder ce comportement et le dire au §11.1 ; (ii) conserver
+    aussi le PSK à chaud (amende le §11.1, qui veut retrait puis
+    réadmission) ; (iii) purger avec annonce, perte sans retour d’un PSK
+    configuré par l’opérateur. Fable recommande (iii) seulement si le parc
+    ancien n’existe plus, sinon (i). Laquelle ?
+16. **D-93 (3), table scellée des PSK statiques.** La table est indexée par
+    clé publique WireGuard et ne porte ni admission ni épingle : un retrait,
+    ou un retrait puis une réadmission, faits démon arrêté ou dans un même
+    cycle de relecture du fichier, laissent l’ancien PSK, qu’un pair réadmis
+    retrouve. Le fermer demande d’ajouter l’admission ou l’épingle à chaque
+    entrée, donc un changement de format sur disque avec migration. Le
+    responsable le veut-il ? (Une purge au démarrage a été écartée : un
+    fichier vide ou une sauvegarde ancienne détruirait les PSK d’un parc
+    sain.)
+
 Le classement du §2 a été relu par un agent distinct :
 [B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches
 sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.

@@ -2560,7 +2560,13 @@ fixes:
 - id: D-88
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Orion lit par plateforme une source qui inclut la veille et garde le maximum avec l’horloge murale, comme la gateway depuis D-84 ; horloge illisible : règle actuelle, journalisée. Les primitives Windows et macOS sont à vérifier dans la documentation avant d’écrire (la piste du classement initial était fausse).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-84, par lecture. Le §12.3
     demande pour la durée de vie de 24 heures un temps monotone qui inclut la veille. Depuis
@@ -2578,7 +2584,13 @@ fixes:
 - id: D-89
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    La console et la CLI lisent un verdict de fraîcheur fourni par le démon (champ additif et facultatif de l’API d’administration) au lieu de le recalculer à l’horloge murale ; l’âge de slot suit l’horloge qui inclut la veille. Observabilité seule.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-83, par lecture. (1) La
     console juge un pair « connecté » sur l’horloge murale seule
@@ -2595,7 +2607,13 @@ fixes:
 - id: D-90
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Le §6.1 dit l’origine réelle du délai (acceptation du flux), plus stricte que le texte ; `expires_in_secs` annoncé est une borne haute.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur de D-86, par lecture. Le §6.1 dit que la validité de
     45 secondes du challenge court depuis son émission ; dans
@@ -2609,7 +2627,13 @@ fixes:
 - id: D-91
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Compteur d’écritures de PSK par pair, distinct des époques d’admission, lu à la construction d’une publication et comparé à son application : si un PSK du pair a été écrit entre-temps, la publication garde celui de la mémoire courante. Un PSK fourni par la source et différent du courant reste une décision de l’opérateur et n’est pas perdu en silence. Aucun format sur le fil ni sur disque. « Confirm après restauration refusée » reste une limite du §11.3.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-73, par lecture, sans essai,
     antérieur à la campagne. Une publication de configuration porte les PSK de la mémoire au
@@ -2634,7 +2658,13 @@ fixes:
 - id: D-92
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    `peer remove` enregistre d’abord (en préservant une identité en clair héritée), purge ensuite ; il refuse avant tout effet si l’enregistrement effacerait le `preshared_key` d’un autre pair ; une erreur de table n’empêche jamais la révocation. La relecture a établi qu’avec une identité en clair la révocation par la CLI échoue toujours.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur et l’implémenteur de D-76, par lecture, non exécuté,
     antérieur à la campagne. Avec une identité en clair dans `network.toml`, `heliosd peer
@@ -2652,7 +2682,13 @@ fixes:
 - id: D-93
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Points (1) et (3) : amender le §11.1 ou perdre un PSK sans retour, et changer le format de la table scellée (compatibilité) sont des décisions du responsable (questions 15 et 16 de PASSE.md). Le point (2), message interne sans effet sur le fil ni sur le disque, est corrigé avec D-91.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Reste de D-76 après sa correction, relevé le 2026-12-23. La table scellée des PSK statiques
     ne porte ni admission ni épingle, d’où trois points que le code ne peut pas fermer sans
@@ -2675,7 +2711,13 @@ fixes:
 - id: D-94
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Le commit qui relève un plancher n’écrit plus tout `running` : sous le même verrou il édite le document sur disque pour le seul plancher du pair (mécanisme de `migrate_legacy_classic_floor`). Pair absent du fichier, fichier illisible ou écriture refusée : commit refusé, plancher en mémoire restauré. Correction locale, sans changement d’architecture ni de format ; D-81 reste escaladée, indépendante.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-3.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur de D-73 (ronde 3), par lecture, non testé,
     antérieur à la campagne. Un commit qui relève le plancher d’un pair pendant qu’une
@@ -2686,6 +2728,23 @@ fixes:
     réadoption ajoutée par D-77 ne ferme pas ce cas. Même famille que D-81 (publication périmée
     qui ressuscite un pair retiré), escaladée : à joindre à la même décision.
   clauses:
+  - §11.1
+  adr: []
+  batch: B62
+- id: D-95
+  source: corrections/reviews/B62-classement-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur du classement de D-94, par lecture, non testé. Cas
+    miroir de D-94 : une publication de l’API construite AVANT qu’un commit relève le plancher
+    d’un pair réécrit `network.toml` avec l’ancien plancher. Depuis D-77 la mémoire réadopte le
+    plancher relevé à l’application, mais le fichier garde l’ancien : après un redémarrage le
+    plancher est abaissé, contre le §14 (« Le plancher ne redescend pas par hot-reload » ; ici
+    par redémarrage). Fenêtre étroite. Classement proposé : `code` (repersister le plancher
+    réadopté, par la même édition du document que D-94).
+  clauses:
+  - §14
   - §11.1
   adr: []
   batch: B62
