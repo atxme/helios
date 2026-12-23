@@ -1479,6 +1479,14 @@ fixes:
     correction de contrat seule — le §11.3 et `IFC-11.c6` disent que le backend rétablit son état en
     mémoire, que le plan de données n’est pas réécrit et que le pair reste réservé jusqu’à la
     libération. Observable côté gateway par `EXP-05` SC-07.
+    Rectification de la passe de Fable du 2026-12-23 (gov-review/HEBDO-2026-12-23/R4, I-3) : « sans
+    seconde écriture au plan de données » est inexact. Après l’échec de la pose d’un candidat,
+    `protocol.rs` appelle `abandon`, qui réécrit le PSK précédent au plan de données
+    (`transaction.rs`, restauration) ; le slot ne reste `preparing` que si cette seconde écriture
+    échoue aussi. Texte de contrat proposé : sur échec d’écriture, l’orchestrateur remet sa
+    configuration en mémoire à la valeur d’avant ; l’état du plan de données est incertain ; pour la
+    pose d’un candidat, la transaction réécrit ensuite le PSK précédent ; si cette réécriture échoue,
+    le slot reste `preparing`, en échec fermé. Classement proposé : `contrat`, sans affaiblissement.
   clauses:
   - §11.3:1781-1782
   - IFC-11.c6
@@ -1647,5 +1655,87 @@ fixes:
   clauses:
   - §4.1
   - §8
+  adr: []
+  batch: null
+- id: D-68
+  source: gov-review/HEBDO-2026-12-23/R3-B60.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Passe de Fable du 2026-12-23, B-I2, résidu de D-41, par lecture, sans essai. Au changement de
+    profil, le reçu du PSK précédent est retiré de l’état partagé et déplacé dans la tâche de
+    connexion (`orion-core/src/backend/controller.rs`) : un second `connect` ou un `disconnect` dans
+    les deux secondes annule la tâche, et plus rien ne libère ce PSK, qui reste posé côté gateway
+    jusqu’à la récupération à 300 s. Le §12.2 ne décrit pas la libération au changement de profil.
+    Option la plus sûre : garder le reçu dans l’état partagé (créneau « à libérer ») jusqu’à la fin
+    de la tentative, pour qu’une déconnexion concurrente la reprenne ; écrire la règle au §12.2.
+    Classement proposé : `code+contrat`, sans affaiblissement. Test : changement de profil, puis
+    `disconnect` avant la fin de la libération ; la libération de l’ancien reçu doit être tentée.
+  clauses:
+  - §12.2
+  adr: []
+  batch: null
+- id: D-69
+  source: gov-review/HEBDO-2026-12-23/R3-B60.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Passe de Fable du 2026-12-23, B-I1, résidu de D-52, par lecture. Le §12.2 dit la libération
+    « bornée à deux secondes » ; l’enveloppe est un `tokio::time::timeout` autour d’`attempt_release`
+    (`orion-core/src/key_negotiation.rs`) : elle ne borne qu’aux points d’attente et ne survit pas à
+    un blocage synchrone dans la tentative (signature ML-DSA, construction du client HTTP, autre
+    fournisseur d’identité bloquant). Option la plus sûre : lancer la tentative dans une tâche,
+    borner l’attente de sa poignée à deux secondes puis l’abandonner. Classement proposé : `code`.
+    Test en temps réel dont le fournisseur bloque par `std::thread::sleep`.
+  clauses:
+  - §12.2
+  adr: []
+  batch: null
+- id: D-70
+  source: gov-review/HEBDO-2026-12-23/R3-B60.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Passe de Fable du 2026-12-23, A-I3. Le §13 étape 7 (texte de B61) dit « six négociations au plus
+    par fenêtre de 60 secondes » : le code ne tient pas cette borne (perdants de la course de
+    candidats imputés au même budget, seconde séquence possible dans la minute). La conception
+    validée disait « par séquence » ; « par tentative » est un arbitrage de la session hôte. Effet de
+    disponibilité seulement (budget de connexions de la gateway). Deux issues : corriger le texte
+    pour dire la borne réellement tenue, ou borner le code. Le choix modifie une limite annoncée :
+    à soumettre au responsable.
+  clauses:
+  - §13
+  adr: []
+  batch: null
+- id: D-71
+  source: gov-review/HEBDO-2026-12-23/R3-B60.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Passe de Fable du 2026-12-23, A-I1 et A-I2, tests seuls. (1) Le test du contrôleur après retour
+    arrière (`6e77fdbe`) ne peut pas échouer sur la prédiction de l’identité présentée : son faux
+    fournisseur calcule lui-même `!rolled_back`. Remplaçant : test d’équivalence sur magasin réel,
+    prédiction = empreinte de `prepare_identity_for_connection` puis `load`, pour chaque état.
+    (2) Le chemin réel de D-37, D-42 et D-55 passe par `ProtectedIdentityStore`, dont le
+    déchiffrement n’existe que sous Windows (DPAPI) : aucun test ne l’exécute et la CI Windows n’a
+    pas tourné sur ces lots, désormais livrés dans Orion 7.8.0. Classement proposé : `code` (tests).
+  clauses:
+  - §3.3
+  - §13
+  adr: []
+  batch: null
+- id: D-72
+  source: gov-review/HEBDO-2026-12-23/R1-B61.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Passe de Fable du 2026-12-23, mineurs de B61 restés sans fiche. (1) D-16 : le contrat (§11.1,
+    « sans attendre un sondage ») exige l’application immédiate de l’expiration après un rollback ;
+    le code garde un repli sur le sondage périodique dans un cas décrit au rapport. (2) D-17 M-3.
+    (3) Le test de réadmission conserve l’ancien `preshared_key` sans le vérifier et l’appel
+    `retire_removed` (`heliosd/src/commands.rs`) n’est couvert par aucun test. À classer après
+    lecture du rapport ; (3) se traite avec D-57.
+  clauses:
+  - §11.1
   adr: []
   batch: null

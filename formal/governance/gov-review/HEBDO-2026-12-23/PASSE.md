@@ -1,0 +1,109 @@
+# Passe de relecture de Fable du 2026-12-23
+
+Plage : `4e3ccae4..09297a10` sur `docs/verification-formelle-v5`. Quatre
+relecteurs distincts, en lecture seule, sans le raisonnement des producteurs.
+Machine : VM Debian 13, sans Rust au moment des relectures : **aucun test Rust
+n’a été lancé par les relecteurs** ; tout constat de code est établi par
+lecture, avec `fichier:ligne` dans les rapports.
+
+| Rapport | Relecteur | Entrées |
+| --- | --- | --- |
+| [R1-B61.md](R1-B61.md) | Claude Fable 5.2 | B61 |
+| [R2-D62-D60-DEC22.md](R2-D62-D60-DEC22.md) | Claude Fable 5.2 | D-62 et fusion de `main` 6.7.17 ; D-60 ; `DEC-22` et fiches D-61 à D-67 |
+| [R3-B60.md](R3-B60.md) | Claude Fable 5.2 | B60a, B60b |
+| [R4-B14-B46-B47-hote.md](R4-B14-B46-B47-hote.md) | Claude Sonnet | B14, B46, B47, passage à l’hôte |
+
+## 1. Verdicts
+
+Aucun constat critique.
+
+| Entrée | Verdict | Réserve principale |
+| --- | --- | --- |
+| B61 | validé avec réserves | D-57 confirmée dans le code ; la fusion avec cet Important ouvert a laissé l’écart atteindre `main` (6.8.0) |
+| D-62 et fusion de `main` 6.7.17 | validé avec réserves | correctif juste et fermé ; il vivait dans un commit de fusion sans relecteur (procédé) |
+| D-60 | validé avec réserves | le contrat décrit exactement les octets signés, pour une clé canonique seulement : D-67 en est le préalable |
+| `DEC-22`, D-61 à D-67 | validé avec réserves | six écarts confirmés ; deux questions au responsable (§3) |
+| B60b | validé avec réserves | chemin réel jamais exécuté hors Windows ; un test qui ne peut pas échouer (D-71) ; borne « six par minute » non tenue (D-70) |
+| B60a | validé avec réserves | D-45 est bien « pas un écart » ; enveloppe de 2 s coopérative (D-69) ; reçu perdu sur annulation (D-68) |
+| B14 | **à corriger** | le validateur ne compare pas l’état déclaré des hypothèses au registre ; l’héritage par clause omet les dépendances `H-ETAT03` sur onze clauses d’`IFC-04` |
+| B46 | validé avec réserves | attendu de `CE-01` juste d’après Noise, noyau non lu |
+| B47 | validé avec réserves | fiche D-59 inexacte, rectifiée ; D-58 confirmée |
+| Passage à l’hôte | validé avec réserves | épingles identiques au `Dockerfile` ; un `tla2tools.jar` refusé reste en place et sert à la relance |
+
+## 2. Suites décidées par Fable
+
+- **B14** : correction du validateur et de l’héritage par clause sur la branche
+  dédiée, avant tout résultat « établie ». Aucun résultat n’en dépend à ce jour
+  (tous les verdicts sont `ouverte`).
+- **`install-host.sh`** : télécharger le jar hors de son emplacement final et
+  contrôler l’empreinte d’un jar déjà présent.
+- **Validateurs `EXP`** : `check_exp_0102.py` (3 erreurs), `check_exp_0304.py`
+  (15) et `check_exp_05.py` (7) sont rouges dans le conteneur de référence
+  (Python 3.12) et sur cette machine (Python 3.13). Cause relevée sur
+  `check_exp_0102.py` : des cas invalides attendent mot pour mot un message
+  d’erreur de l’interpréteur Python 3.14 de l’hôte (`cannot use 'list' as a set
+  element`). `check_exp_05.py` lit aussi les sources de `~/.cargo/registry`,
+  absentes tant qu’aucune compilation n’a eu lieu. À corriger : aucun cas
+  invalide ne doit dépendre du texte d’une exception de l’interpréteur. Les 22
+  autres validateurs sont à 0 erreur, `check_challenge.py` compris (Tamarin 1.12.0).
+- **Fiches** : D-68 à D-72 ouvertes ; D-59 rectifiée. Classement proposé, à
+  faire valider par un relecteur distinct avant correction (`METHODE.md`) :
+
+  | Fiche | Classement proposé | Option la plus sûre |
+  | --- | --- | --- |
+  | D-57, cas 1 | `code+contrat` | époque d’admission portée par la demande de pose, pose périmée refusée |
+  | D-57, cas 2 | escalade (§3) | adoption des secrets au moment où l’orchestrateur applique la configuration |
+  | D-58 | `code` | silence = minimum du silence mural et du temps monotone depuis le dernier changement de handshake vu |
+  | D-59 | `contrat` | texte de la fiche rectifiée |
+  | D-61 | `code` (test) | test de rejeu réel entre deux connexions |
+  | D-63 | `code` | registre présent mais illisible : toute négociation refusée ; registre supprimé : §3 |
+  | D-64 | `code+contrat` | `rejected` après authentification ; lever la contradiction §5.3 / §13 étape 4 |
+  | D-65 | `code` | refuser une durée de plus de 825 jours, après contrôle des certificats déployés |
+  | D-66 | escalade (§3) | refuser la feuille auto-signée dès qu’une ancre `CA-PQ` existe |
+  | D-67 | `code` | refuser toute clé qui n’est pas égale à son réencodage ; test de vecteurs d’octets |
+  | D-68 | `code+contrat` | reçu gardé dans l’état partagé jusqu’à la fin de la libération |
+  | D-69 | `code` | tentative dans une tâche, attente bornée puis abandon |
+  | D-70 | escalade (§3) | |
+  | D-71 | `code` (tests) | test d’équivalence sur magasin réel ; CI Windows |
+  | D-72 | à lire | |
+
+- **Procédé** : une fusion de `main` ne porte plus de correctif de fond. Le
+  correctif du code propre à la branche dédiée se fait dans un commit `fix`
+  séparé et relu (`METHODE.md`, étape 8, à amender).
+- **`DECISIONS.md`** : les décisions du responsable des 2026-12-14 et
+  2026-12-18 citées par les fiches (dont D-55-contrat,
+  `weakens_guarantee: true`) n’y figurent pas. À inscrire après confirmation.
+
+## 3. Questions au responsable
+
+1. **D-57, cas 2.** Déplacer l’adoption des secrets d’exécution au moment où
+   l’orchestrateur applique la configuration modifie « the existing adoption
+   path » de l’`AGENTS.md` racine. Accord pour le faire ?
+2. **Portée de `DEC-22` (5).** Elle ne garde l’escalade que pour le format sur le
+   fil, la compatibilité et l’affaiblissement ; `METHODE.md` l’exige aussi pour
+   tout invariant de l’ADR-005 ou de l’`AGENTS.md` racine. D’ici la réponse,
+   Fable applique la liste complète de `METHODE.md`, lue comme « modifie ou
+   relâche un invariant » : une correction qui le fait respecter n’est pas
+   escaladée.
+3. **D-66.** Le §3.4 du contrat refuse une feuille de gateway auto-signée sans
+   exception ; `ROTATION-CERTIFICATS` l’admet jusqu’à la bascule. Laquelle des
+   deux lectures tient ? L’effet porte sur les profils sans bloc de confiance.
+4. **D-63, registre supprimé.** Un registre des certificats absent donne le même
+   repli sur `network.toml` qu’un registre corrompu, et le §10.2 le permet.
+   Faut-il refuser aussi dès qu’un registre a existé ?
+5. **D-70.** « Six négociations au plus par fenêtre de 60 secondes » : corriger
+   le texte pour dire la borne tenue, ou borner le code ?
+6. **Slot vide au plancher `ml_kem`.** Un pair dont le slot est vide reste
+   joignable sans PSK au plan de données (clé nulle, `AllowedIPs` gardés) : le
+   détenteur de la seule clé privée WireGuard peut établir un handshake. Est-ce
+   voulu ?
+7. **Windows.** D-37, D-42, D-55 et la référence `Never` de D-56 sont livrés dans
+   Orion 7.8.0 sans exécution sur Windows (DPAPI, WireGuard-NT). Essai sur poste
+   avant déploiement.
+
+## 4. Non exécuté
+
+Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
+D-62 ; validateurs `EXP` (rouges sur cette machine tant que les sources Cargo
+et Tamarin n’y étaient pas) ; 17 des 23 fiches de contrat de B61 non relues
+ligne à ligne ; chemins `cfg(windows)`.

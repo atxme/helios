@@ -1,7 +1,7 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-23 (remise à Fable, B15 `partial`) ; auparavant 2026-12-21 (clôture de B47), 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-23 (passe de relecture de Fable ; B15 `partial`, ronde 4 en cours) ; auparavant 2026-12-21 (clôture de B47), 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
 
@@ -302,6 +302,11 @@ Aucun verdict n’a encore été rendu sur une obligation du protocole.
   ([journal](../DECISIONS.md)).
 
 ## Actions en attente côté responsable
+
+**Passe de Fable du 2026-12-23** : sept questions au responsable dans
+[PASSE.md](../gov-review/HEBDO-2026-12-23/PASSE.md), §3 (D-57 cas 2, portée de
+`DEC-22`, D-66, D-63 registre supprimé, D-70, slot vide au plancher `ml_kem`,
+essai Windows avant de déployer Orion 7.8.0).
 
 1. Pousser `main` puis la branche dédiée (fusions `de8aa32c` et précédente
    faites depuis l’hôte, non poussées). Fusionner vers `main`, par
