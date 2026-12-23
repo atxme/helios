@@ -1094,11 +1094,14 @@ impl GatewayHandler {
     ///
     /// `expected` is the generation the caller observed. A mismatch means
     /// something newer owns the slot, and this is a deliberate no-op.
+    ///
+    /// Returns whether a PSK was actually cleared: `false` for every no-op,
+    /// so that nothing is counted or journalled for a slot left as it was.
     pub(super) async fn clear_slot(
         &self,
         public_key: &str,
         expected: u64,
-    ) -> Result<(), PublicError> {
+    ) -> Result<bool, PublicError> {
         let mut state = Arc::clone(&self.transactions).lock_owned().await;
         self.settle_admission(&mut state, public_key).await?;
         let slot = state.slot(public_key);
@@ -1109,22 +1112,22 @@ impl GatewayHandler {
                 current = slot.generation,
                 "not clearing a slot a newer transaction owns"
             );
-            return Ok(());
+            return Ok(false);
         }
         let address = match &slot.state {
             SlotState::Committed(installed) => installed.address.clone(),
             // Configuration data, not a transactional secret: §12.2 of the
             // spec puts it outside this lifecycle entirely.
-            SlotState::ConfiguredStatic | SlotState::Empty => return Ok(()),
+            SlotState::ConfiguredStatic | SlotState::Empty => return Ok(false),
             // A candidate belongs to its transaction, and clearing it here
             // would be exactly the erase the generation exists to prevent: a
             // reclamation or a delayed release matching a slot that has moved
             // on. Undoing a candidate has one entry point — the rollback guard
             // of the connection preparing it, which puts back what the
             // candidate displaced.
-            SlotState::Preparing { .. } => return Ok(()),
+            SlotState::Preparing { .. } => return Ok(false),
             // Revocation already took the peer off the data plane.
-            SlotState::Revoked => return Ok(()),
+            SlotState::Revoked => return Ok(false),
         };
         let Some(next_generation) = slot.generation.checked_add(1) else {
             tracing::error!(
@@ -1142,7 +1145,8 @@ impl GatewayHandler {
             move |state| empty_slot(state, &peer, next_generation),
             std::future::ready(()),
         )
-        .await
+        .await?;
+        Ok(true)
     }
 
     /// Revokes every slot whose peer left admission (spec §11.1, priority 1).
@@ -1242,12 +1246,18 @@ impl GatewayHandler {
     /// Applies one reclamation decided by [`Self::reclaimable`], and journals
     /// it. A rollback applies the same rule through [`RestoredSlotCheck`].
     pub(super) async fn reclaim(&self, public_key: &str, generation: u64, reason: ReclaimReason) {
-        journal_reclamation(public_key, reason);
-        if self.clear_slot(public_key, generation).await.is_err() {
-            tracing::error!("could not clear a reclaimed PSK slot");
-            return;
+        match self.clear_slot(public_key, generation).await {
+            Ok(true) => {
+                journal_reclamation(public_key, reason);
+                record_expiry(&self.rotations, reason);
+            }
+            Ok(false) => {}
+            Err(_) => tracing::error!(
+                peer = %public_key,
+                %reason,
+                "could not clear a reclaimed PSK slot"
+            ),
         }
-        record_expiry(&self.rotations, reason);
     }
 
     fn restored_slot_check(&self) -> RestoredSlotCheck {
@@ -1353,7 +1363,7 @@ fn journal_reclamation(public_key: &str, reason: ReclaimReason) {
     tracing::warn!(
         peer = %public_key,
         %reason,
-        "reclaiming a negotiated PSK"
+        "reclaimed a negotiated PSK"
     );
 }
 
@@ -1419,7 +1429,6 @@ impl RestoredSlotCheck {
         };
         let address = installed.address.clone();
         let admission_epoch = slot.admission_epoch;
-        journal_reclamation(public_key, reason);
         let Some(next_generation) = restored_generation.checked_add(1) else {
             tracing::error!(
                 peer = %public_key,
@@ -1448,11 +1457,16 @@ impl RestoredSlotCheck {
                      the revocation sweep takes the slot"
                 );
             } else {
-                tracing::error!(peer = %public_key, "could not clear a reclaimed PSK slot");
+                tracing::error!(
+                    peer = %public_key,
+                    %reason,
+                    "could not clear a reclaimed PSK slot"
+                );
             }
             return;
         }
         empty_slot(&mut state, public_key, next_generation);
+        journal_reclamation(public_key, reason);
         record_expiry(&self.rotations, reason);
     }
 }

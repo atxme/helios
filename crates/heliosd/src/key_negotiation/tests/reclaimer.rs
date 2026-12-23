@@ -850,3 +850,64 @@ async fn silence_is_counted_from_the_handshake_read_at_the_commit() {
         Some(ReclaimReason::Stale { .. })
     ));
 }
+
+fn expired_tally(handler: &GatewayHandler) -> usize {
+    handler
+        .rotations
+        .summary(std::time::Instant::now(), handler.started)
+        .expired
+        .try_into()
+        .expect("the tally fits a usize")
+}
+
+/// D-87: a decision the clear does not act on is not an expiry. Only the one
+/// that emptied the slot is counted.
+#[tokio::test]
+async fn a_superseded_reclamation_counts_no_expiry() {
+    let (handler, _, _, _) = committed_peer([91; 16]).await;
+    let generation = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    handler
+        .reclaim(CLIENT_KEY, generation - 1, ReclaimReason::Lifetime)
+        .await;
+    assert_eq!(expired_tally(&handler), 0, "nothing was cleared");
+
+    handler
+        .reclaim(CLIENT_KEY, generation, ReclaimReason::Lifetime)
+        .await;
+    assert_eq!(expired_tally(&handler), 1, "the slot was cleared");
+
+    handler
+        .reclaim(CLIENT_KEY, generation + 1, ReclaimReason::Lifetime)
+        .await;
+    assert_eq!(expired_tally(&handler), 1, "an empty slot cannot expire");
+}
+
+/// D-87: a peer that left admission has no PSK left to expire.
+#[tokio::test]
+async fn reclaiming_a_revoked_peer_counts_no_expiry() {
+    let (handler, _, _, _) = committed_peer([92; 16]).await;
+    let generation = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+    handler
+        .network
+        .write()
+        .await
+        .peers
+        .retain(|peer| peer.public_key != CLIENT_KEY);
+
+    handler
+        .reclaim(CLIENT_KEY, generation, ReclaimReason::Lifetime)
+        .await;
+
+    assert_eq!(expired_tally(&handler), 0, "the revocation took the slot");
+}
