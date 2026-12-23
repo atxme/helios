@@ -1812,29 +1812,29 @@ Après un rollback survenu une fois l'installation du candidat tentée, que la
 pose ait abouti, échoué ou été annulée, le pair entre dans la période de repos
 de dix secondes de §4.5 avant d'accepter une nouvelle pose.
 
-Sur échec d'une écriture au plan de données, l'orchestrateur remet le PSK de sa
-configuration en mémoire à la valeur d'avant cette écriture, sans seconde
-écriture de sa part ; l'état du plan de données est alors incertain. Quand la
-pose d'un candidat échoue, c'est la transaction qui réécrit ensuite le PSK
-précédent. Si cette réécriture échoue aussi, la sortie de la connexion peut la
-redemander aussitôt ; tant qu'aucune n'aboutit, le slot reste `preparing`, en
-échec fermé (limite connue ci-dessous).
+Sur échec de l'écriture du PSK d'un pair, l'orchestrateur ne tente pas de
+seconde écriture de lui-même et l'état du plan de données est incertain. Quand
+c'est la pose d'un candidat qui échoue, il remet le PSK de sa configuration en
+mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
+précédent. Si cette restauration échoue aussi, la sortie de la connexion peut la
+redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
+s'applique.
 
-Un `release` ou une récupération dont l'écriture échoue laisse le slot
-inchangé : `committed`, sous la même transaction et la même génération. Le
+Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
+slot inchangé : `committed`, sous la même transaction et la même génération. Le
 `release` est répondu `500` et la gateway ne le rejoue pas d'elle-même ; un
-nouveau `release` nommant la même transaction retente l'écriture. La
-récupération est retentée à la période d'observation suivante
-([§12.4](#124-récupération-dun-slot-sans-client)), tant que son motif reste dû.
+nouveau `release` nommant la même transaction retente l'écriture. L'échéance et
+la récupération sont retentées à la période d'observation suivante
+([§12.4](#124-récupération-dun-slot-sans-client)), tant que leur motif reste dû.
 
 Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
 au plan de données est incertain, car il peut porter le candidat ou le
 précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
 fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
-pose, ni commit — et le journal nomme la cause. Il n'y a pas
-de reprise automatique. Les sorties sont le retrait du pair suivi de sa
-réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
-`heliosd`.
+pose, ni commit — et le journal nomme la cause. Au-delà de cette seconde
+demande, il n'y a pas de reprise automatique. Les sorties sont le retrait du
+pair suivi de sa réadmission ([§11.1](#111-états-gateway), priorité 1) et le
+redémarrage de `heliosd`.
 
 ### 11.4 Désynchronisation client/gateway
 
