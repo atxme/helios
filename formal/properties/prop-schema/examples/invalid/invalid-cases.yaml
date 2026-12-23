@@ -769,3 +769,103 @@ cases:
   patch:
   - set: status.review.ref
     value: /etc/passwd
+- id: INV-103
+  expect: I-09
+  title: 'sonde R4 I-1 : IFC-04.c7, états déclarés plus favorables que le registre des hypothèses'
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c7
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+  - set: imports.0.permissive_counterpart
+    value: [IFC-04.c2]
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  - set: imports.0.hypotheses_status
+    value:
+    - {id: HYP-18, state: écrite dans le texte}
+    - {id: HYP-09, state: écrite dans le texte}
+    - {id: H-ETAT03-linux-ml_kem, state: écrite dans le texte}
+    - {id: H-ETAT03-linux-static_psk, state: écrite dans le texte}
+    - {id: H-ETAT03-wgnt-ml_kem, state: écrite dans le texte}
+    - {id: H-ETAT03-wgnt-static_psk, state: écrite dans le texte}
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-18, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: HYP-09, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-ml_kem, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-static_psk, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-ml_kem, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-static_psk, state: écrite dans le texte, conditions_result: true, discharged_by: null}
+  - set: components.0.hypotheses
+    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  - set: deviations
+    value: [D-01]
+  - set: residual_assumptions
+    value: [IFC-04.c7]
+  - set: validity.circularity.2.subject
+    value: IFC-04.c7
+  - set: validity.circularity.2.argument
+    value: 'La clause IFC-04.c7 porte sur la lecture du backend et non sur l''unicité de l''acceptation : retirée, la propriété reste formulable.'
+- id: INV-104
+  expect: I-07
+  title: hypothèses à mesurer au registre, déclarées « non justifiée » pour éviter l'ouverture forcée
+  base: result-established-import.yaml
+  patch:
+  - set: imports.0.clause
+    value: IFC-04.c7
+  - set: imports.0.contract_variant
+    value: IFC-04-implementation
+  - set: imports.0.permissive_counterpart
+    value: [IFC-04.c2]
+  - set: imports.0.transitive_hypotheses
+    value: [HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  - set: imports.0.hypotheses_status
+    value:
+    - {id: HYP-18, state: non justifiée}
+    - {id: HYP-09, state: non justifiée}
+    - {id: H-ETAT03-linux-ml_kem, state: non justifiée}
+    - {id: H-ETAT03-linux-static_psk, state: non justifiée}
+    - {id: H-ETAT03-wgnt-ml_kem, state: non justifiée}
+    - {id: H-ETAT03-wgnt-static_psk, state: non justifiée}
+  - set: hypotheses
+    value:
+    - {id: HYP-04, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-18, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: HYP-09, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-ml_kem, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-linux-static_psk, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-ml_kem, state: non justifiée, conditions_result: true, discharged_by: null}
+    - {id: H-ETAT03-wgnt-static_psk, state: non justifiée, conditions_result: true, discharged_by: null}
+  - set: components.0.hypotheses
+    value: [HYP-04, HYP-18, HYP-09, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+  - set: deviations
+    value: [D-01]
+  - set: residual_assumptions
+    value: [IFC-04.c7]
+  - set: validity.circularity.2.subject
+    value: IFC-04.c7
+  - set: validity.circularity.2.argument
+    value: 'La clause IFC-04.c7 porte sur la lecture du backend et non sur l''unicité de l''acceptation : retirée, la propriété reste formulable.'
+- id: INV-105
+  expect: I-09
+  title: hypothèse du résultat tenue dans un état plus favorable que le registre, sans import
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+- id: INV-106
+  expect: I-07
+  title: résultat établie avec un import à mesurer qu'aucune composante ne cite
+  base: result-import-ifc04.yaml
+  patch:
+  - set: verdict
+    value: établie sous hypothèses
+  - set: components.0.depends_on_imports
+    value: []
+  - set: components.0.verdict
+    value: établie sous hypothèses
+  - set: components.1.verdict
+    value: établie sous hypothèses

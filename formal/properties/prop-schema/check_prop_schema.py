@@ -100,13 +100,17 @@ def load_reference(root=None):
     hyp_ids = {h["id"] for h in hyp["hypotheses"]}
     hyp_ids |= {c["id"] for c in hyp["candidates"]}
     hyp_ids |= {h["id"] for h in hyp["h_etat03"]}
+    # justification state of each entry, as recorded in the register (never as declared by a result)
+    hyp_state = {h["id"]: h["justification"]["state"] for h in hyp["hypotheses"]}
+    hyp_state.update({c["id"]: c["proposed_state"] for c in hyp["candidates"]})
+    hyp_state.update({h["id"]: "non déchargée" for h in hyp["h_etat03"] if not h["discharged"]})
     ifc = y("spec-interfaces/interfaces.yaml")
     clauses = {c["id"]: c for c in ifc["clauses"]}
     refused = {r["id"] for c in ifc["contracts"] for r in c.get("refused_clauses") or []}
     variants = {c["id"]: [v["id"] for v in c.get("variants") or []] for c in ifc["contracts"]}
     events = {e["id"] for e in y("spec-events/events.yaml")["events"]}
     tasks = {t["id"]: t for t in yaml.safe_load(open(os.path.join(root, "formal/TASK-REGISTRY.yaml"), encoding="utf-8"))["tasks"]}
-    return {"obligations": obligations, "men": men, "hyp": hyp_ids, "clauses": clauses, "refused": refused,
+    return {"obligations": obligations, "men": men, "hyp": hyp_ids, "hyp_state": hyp_state, "clauses": clauses, "refused": refused,
             "variants": variants, "events": events, "tasks": tasks}
 
 
@@ -158,6 +162,20 @@ def stale_inputs(result, current):
 
 # ---------------------------------------------------------------- results
 
+def _more_favourable_than_register(hid, state, ref):
+    rank = SCHEMA["hypothesis_state_rank"]
+    registered = ref["hyp_state"].get(hid)
+    return state in rank and registered is not None and rank[state] > rank[registered]
+
+
+def _awaits_measurement(imp, ref):
+    """True when the register says the imported clause, or a hypothesis it rests on, still needs a target measurement."""
+    c = ref["clauses"].get(imp.get("clause"))
+    hyps = _l(c["hypotheses"] if c else []) + _l(imp.get("transitive_hypotheses"))
+    return (c is not None and c["justification"] == "mesure sur cible requise") or \
+        any(ref["hyp_state"].get(h) == "mesure sur cible requise" for h in hyps)
+
+
 def _check_import(f, res, imp, ref):
     iid = _d(imp).get("import_id", "?")
     imp = _d(imp)
@@ -188,6 +206,9 @@ def _check_import(f, res, imp, ref):
         status[s.get("id")] = s.get("state")
         if s.get("state") not in SCHEMA["hypothesis_states"]:
             _add(f, "I-06", f"import {iid}: hypothesis state {s.get('state')!r} unknown")
+        if _more_favourable_than_register(s.get("id"), s.get("state"), ref):
+            _add(f, "I-09", f"import {iid}: hypothesis {s.get('id')} declared {s.get('state')!r}, more favourable than "
+                 f"the register ({ref['hyp_state'][s.get('id')]!r})")
     for h in _l(c["hypotheses"] if c else []):
         if h not in _l(imp.get("transitive_hypotheses")):
             _add(f, "I-05", f"import {iid}: transitive_hypotheses omits {h}, declared by clause {clause} in interfaces.yaml")
@@ -196,6 +217,7 @@ def _check_import(f, res, imp, ref):
             _add(f, "I-06", f"import {iid}: transitive hypothesis {h} has no state in hypotheses_status")
     forced = (c is not None and c["justification"] in SCHEMA["forced_open_justifications"]) or \
         "mesure sur cible requise" in status.values() or \
+        _awaits_measurement(imp, ref) or \
         (_d(imp).get("producer") in ("aucun", None))
     if forced and verdict != OPEN:
         _add(f, "I-07", f"import {iid}: clause {clause} (unjustified, relayed, to be measured or without producer) must be imported 'ouverte'")
@@ -335,10 +357,16 @@ def _validate_result(f, res, ref, allow_example):
         if h.get("state") not in SCHEMA["hypothesis_states"] or not isinstance(h.get("conditions_result"), bool):
             _add(f, "V-03", f"hypothesis {h.get('id')}: state and conditions_result are required")
         db = h.get("discharged_by")
+        measured = False
         if db is not None:
             db = _d(db)
             if db.get("kind") != "measurement" or _blank(db.get("target_trace")) or db.get("target_real") is not True:
                 _add(f, "I-09", f"hypothesis {h.get('id')} discharged other than by a measurement on a real target")
+            else:
+                measured = True
+        if not measured and _more_favourable_than_register(h.get("id"), h.get("state"), ref):
+            _add(f, "I-09", f"hypothesis {h.get('id')}: declared {h.get('state')!r}, more favourable than the register "
+                 f"({ref['hyp_state'][h.get('id')]!r})")
     if verdict == ESTABLISHED and not hyps and _blank(res.get("hypotheses_none")):
         _add(f, "V-03", "an established result names its hypotheses (or justifies hypotheses_none)")
     # imports
@@ -394,6 +422,10 @@ def _validate_result(f, res, ref, allow_example):
     if "Cible" in _l(res.get("natures")) and not any(_d(c).get("nature") == "Cible" for c in comps):
         _add(f, "T-01", "nature Cible declared but no Cible component")
     cvs = [_d(c).get("verdict") for c in comps]
+    if verdict == ESTABLISHED:
+        for iid, imp in imports.items():  # SPEC-INTERFACES §7: the importing result is open, whatever its components list
+            if _awaits_measurement(imp, ref):
+                _add(f, "I-07", f"established verdict: import {iid} still needs a target measurement")
     if verdict == ESTABLISHED and any(v != ESTABLISHED for v in cvs):
         _add(f, "V-05", "established verdict with a component not established")
     if verdict == CONTRADICTED and CONTRADICTED not in cvs:
