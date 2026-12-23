@@ -1256,11 +1256,28 @@ optionnel est encodé par :
 ```
 
 Les chaînes sont les octets UTF-8 de leur représentation canonique définie au
-§4.1. Une clé WireGuard ou une empreinte est décodée avant sérialisation : elle
-occupe toujours 32 octets, sans longueur ni texte base64/hexadécimal dans le
-message signé. L'engagement HMAC hexadécimal est lui aussi décodé en 32 octets
-dans `optional(static_psk_commitment)`. Les clés et signatures PQ ont leur
-longueur normative ; le
+§4.1.
+
+L'encodage d'une clé WireGuard ou d'une empreinte dépend du type signé, donc du
+domaine :
+
+| Type | Clé WireGuard | Empreinte |
+| --- | --- | --- |
+| certificat PQ, requête, réponse | `text_key` | `text_hash` |
+| libération dans le tunnel, invitation et demande d'enrôlement | 32 octets décodés, sans longueur | 32 octets décodés, sans longueur |
+
+```text
+text_key(k)  = 44:u32 || base64(k)      44 octets ASCII, avec padding
+text_hash(h) = 64:u32 || hex(h)         64 octets ASCII, minuscules
+```
+
+Les deux formes engagent la même valeur : la représentation canonique du §4.1
+est unique, donc une clé ou une empreinte n'a qu'un seul texte signé. Deux types
+n'emploient jamais le même domaine, donc une forme n'est jamais lue pour l'autre.
+L'engagement HMAC est signé sous son texte hexadécimal de 64 octets dans
+`optional(static_psk_commitment)`.
+
+Les clés et signatures PQ sont signées décodées, à leur longueur normative ; le
 préfixe `len` reste présent pour rendre tout changement de paramètres
 incompatible par construction. Un parseur refuse les membres JSON dupliqués,
 les nombres hors type et toute représentation non canonique avant de produire
@@ -1275,7 +1292,7 @@ PQ_CERTIFICATE_DOMAIN
 || role:u8
 || len(subject):u32 || subject
 || len(issuer):u32 || issuer
-|| wireguard_public_key:32
+|| text_key(wireguard_public_key)
 || len(ml_dsa_87_public_key):u32 || ml_dsa_87_public_key
 || not_before_unix:u64
 || not_after_unix:u64
@@ -1295,15 +1312,15 @@ PQ_REQUEST_DOMAIN
 || server_challenge:32
 || transaction_id:16
 || mode:u8
-|| client_wg_public_key:32
-|| gateway_wg_public_key:32
+|| text_key(client_wg_public_key)
+|| text_key(gateway_wg_public_key)
 || len(server_name):u32 || server_name
-|| gateway_certificate_fingerprint:32
+|| text_hash(gateway_certificate_fingerprint)
 || client_nonce:16
 || timestamp_unix:u64
 || optional(kem_public_key)
 || optional(static_psk_commitment)
-|| certificate_fingerprint:32
+|| text_hash(certificate_fingerprint)
 ```
 
 Le domaine vaut `helios-key-negotiation-pq-request-v5`.
@@ -1321,13 +1338,13 @@ PQ_RESPONSE_DOMAIN
 || transaction_id:16
 || server_challenge:32
 || selected_mode:u8
-|| gateway_wg_public_key:32
-|| client_wg_public_key:32
+|| text_key(gateway_wg_public_key)
+|| text_key(client_wg_public_key)
 || gateway_nonce:16
 || optional(kem_ciphertext)
 || confirmation_timeout_secs:u32
 || psk_lifetime_secs:u32
-|| certificate_fingerprint:32
+|| text_hash(certificate_fingerprint)
 ```
 
 Le domaine vaut `helios-key-negotiation-pq-response-v5`.
@@ -1416,10 +1433,12 @@ HMAC-SHA-256(
       || transaction_id:16
       || client_nonce:16
       || server_challenge:32
-      || client_wg_public_key:32
-      || gateway_wg_public_key:32
+      || text_key(client_wg_public_key)
+      || text_key(gateway_wg_public_key)
 )
 ```
+
+`text_key` est défini au [§8](#8-authentification-des-messages).
 
 La valeur est représentée en hexadécimal minuscule, 64 caractères.
 
@@ -1465,8 +1484,10 @@ Soit :
 - `N_O` le nonce client ;
 - `N_H` le nonce gateway ;
 - `SN` le `server_name` de la gateway ;
-- `K_O` la clé publique WireGuard client décodée, 32 octets ;
-- `K_H` la clé publique WireGuard gateway décodée, 32 octets.
+- `K_O` le texte base64 canonique de la clé publique WireGuard client, 44 octets
+  ASCII ;
+- `K_H` le texte base64 canonique de la clé publique WireGuard gateway, 44 octets
+  ASCII.
 
 ### 10.1 Extraction
 
@@ -1488,8 +1509,8 @@ info =
     || mode_security_level:u8
     || timestamp_unix:u64
     || len(SN):u16  || SN
-    || K_O:32
-    || K_H:32
+    || len(K_O):u16 || K_O
+    || len(K_H):u16 || K_H
 
 PSK = HKDF-Expand-SHA-512(PRK, info, 32)
 ```
@@ -1513,8 +1534,9 @@ Les deux côtés utilisent exactement le `timestamp_unix` reçu dans la requête
 gateway ne le remplace pas par son heure locale ; son horloge sert seulement au
 contrôle de fraîcheur.
 
-La longueur `u16` de `SN` est propre à HKDF ; sa borne DNS rend la conversion
-totale. Les sérialisations signées utilisent des longueurs `u32`.
+Les longueurs `u16` de `SN`, `K_O` et `K_H` sont propres à HKDF ; la borne DNS de
+`SN` et la taille fixe des clés rendent la conversion totale. Les sérialisations
+signées utilisent des longueurs `u32`.
 
 Le ciphertext n'est pas ajouté à `info` : il est déjà lié au secret ML-KEM et à
 la signature de la réponse.
