@@ -899,13 +899,14 @@ La v5 n'expose que trois codes :
 | --- | --- | --- |
 | `protocol` | trame, encodage ou version invalides | avant toute authentification |
 | `rejected` | demande refusée | tout refus après authentification, hors `internal` |
-| `internal` | échec après authentification | à la réservation du slot ou après |
+| `internal` | échec après authentification | génération du pair épuisée à la réservation ; échec de la pose ou panne après elle |
 
 L'authentification est ici la fin du mTLS avec résolution du pair admis. Après
 elle, la gateway n'émet jamais `protocol` en réponse à un message décodé : une
 version non servie, un message hors séquence, une représentation non canonique,
 une demande mal formée et une défaillance de la gateway avant la pose
-(horloge, tirage aléatoire, signature) reçoivent `rejected`.
+(horloge, tirage aléatoire, signature) reçoivent `rejected`. Parmi les échecs qui
+précèdent la pose, seule une génération du pair épuisée répond `internal`.
 
 Seule exception : une trame qui ne se décode pas avant la demande (longueur,
 JSON ou type de message invalides), dont le `release` QUIC historique
@@ -2592,11 +2593,13 @@ WireGuard du pair authentifié par TLS ; cette clé n'est jamais une valeur
 choisie avant authentification.
 
 Tout échec d'une demande décodée produit un unique `rejected` (`internal` si la
-génération du pair est épuisée ou si la pose échoue), puis ferme la connexion et
-détruit le challenge ; une trame indécodable ne reçoit aucune réponse
-([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion et
-obtient une autorisation fraîche ; un client hostile ne peut pas transformer un
-challenge en oracle cryptographique réutilisable.
+génération du pair est épuisée ou si la pose échoue ; une pose annulée avant
+d'atteindre le plan de données, l'admission du pair ayant été retirée
+entre-temps, répond `rejected`, [§11.1](#111-états-gateway)), puis ferme la
+connexion et détruit le challenge ; une trame indécodable ne reçoit aucune
+réponse ([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion
+et obtient une autorisation fraîche ; un client hostile ne peut pas transformer
+un challenge en oracle cryptographique réutilisable.
 
 Deux autres fermetures peuvent n'envoyer aucune trame. L'échéance absolue de la
 connexion (90 secondes, [§4.5](#45-délais-et-limites)), atteinte avant la
