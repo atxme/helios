@@ -127,7 +127,7 @@ async fn invalid_renewal_terms_are_refused_before_looking_up_the_tunnel() {
 
     let expected = Err(format!(
         "les durées se comptent en jours, de 1 à {MAX_GATEWAY_TERM_DAYS}, \
-         la validité de 1 à 825"
+         la validité de 1 à 825 et doit dépasser la préparation plus le recouvrement"
     ));
     for terms in [
         GatewayRenewTermsArg {

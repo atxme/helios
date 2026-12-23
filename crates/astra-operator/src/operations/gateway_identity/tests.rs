@@ -1460,6 +1460,15 @@ fn renewal_refuses_terms_out_of_range_before_any_remote_call() {
             prepare_days: 3_651,
             ..options()
         },
+        // The leaf has to outlive preparation and overlap, strictly.
+        RenewalOptions {
+            validity_days: 14,
+            ..options()
+        },
+        RenewalOptions {
+            validity_days: 13,
+            ..options()
+        },
     ];
     for asked in cases {
         let refusal = refusal(open_renewal(&remote, &scenario.domain.path, asked, NOW));
@@ -1467,7 +1476,7 @@ fn renewal_refuses_terms_out_of_range_before_any_remote_call() {
         assert_eq!(refusal, GatewayRefusal::TermsOutOfRange);
         assert_eq!(
             refusal.to_string(),
-            "les termes vont de 1 à 3650 jours, la validité de 1 à 825 jours. Rien n'a été signé."
+            "les termes vont de 1 à 3650 jours, la validité de 1 à 825 jours et doit dépasser la préparation plus le recouvrement. Rien n'a été signé."
         );
     }
     assert!(remote.calls().is_empty(), "{:?}", remote.calls());
@@ -1493,6 +1502,21 @@ fn renewal_signs_a_leaf_of_825_days() {
         .as_ref()
         .expect("a next leaf");
     assert_eq!(leaf.not_after_unix - leaf.not_before_unix, 825 * 86_400);
+}
+
+#[test]
+fn renewal_signs_a_leaf_one_day_longer_than_its_window() {
+    let scenario = Scenario::new(false);
+    let remote = Remote::new(&scenario);
+
+    signed_decision(
+        &remote,
+        &scenario.domain,
+        RenewalOptions {
+            validity_days: 15,
+            ..options()
+        },
+    );
 }
 
 #[test]

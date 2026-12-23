@@ -597,18 +597,23 @@ impl GatewayRenewTermsArg {
 
 /// The renewal's durations, from 1 day: preparation and overlap up to
 /// [`MAX_GATEWAY_TERM_DAYS`], the leaf's validity up to [`MAX_PQ_CERTIFICATE_LIFETIME_DAYS`].
+/// The validity must exceed preparation plus overlap, as the signature requires.
 fn validate_renew_days(prepare: u64, overlap: u64, validity: u64) -> Result<(), String> {
     // A sanity bound on the input, not a policy value.
     let terms = 1..=MAX_GATEWAY_TERM_DAYS;
     if terms.contains(&prepare)
         && terms.contains(&overlap)
         && (1..=MAX_PQ_CERTIFICATE_LIFETIME_DAYS).contains(&validity)
+        && prepare
+            .checked_add(overlap)
+            .is_some_and(|window| window < validity)
     {
         Ok(())
     } else {
         Err(format!(
             "les durées se comptent en jours, de 1 à {MAX_GATEWAY_TERM_DAYS}, \
-             la validité de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS}"
+             la validité de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} et doit dépasser \
+             la préparation plus le recouvrement"
         ))
     }
 }
@@ -1829,6 +1834,8 @@ mod tests {
             renew(7, MAX_GATEWAY_TERM_DAYS + 1, 365),
             renew(7, 7, 0),
             renew(7, 7, 826),
+            renew(7, 7, 14),
+            renew(7, 7, 13),
             GatewayGesture::Rollback {
                 hours: 0,
                 reason: "operator confirmed".into(),
@@ -1858,7 +1865,8 @@ mod tests {
                 .is_err());
             assert!(operator.observed().await.is_none());
         }
-        assert!(renew(1, MAX_GATEWAY_TERM_DAYS, 1).validate().is_ok());
+        assert!(renew(1, 1, 3).validate().is_ok());
+        assert!(renew(7, 7, 15).validate().is_ok());
         assert!(renew(7, 7, 825).validate().is_ok());
         assert!(GatewayGesture::Rollback {
             hours: MAX_ROLLBACK_HOURS,

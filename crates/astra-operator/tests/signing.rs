@@ -1608,29 +1608,33 @@ fn gateway_transition_refuses_a_candidate_leaf_shorter_than_its_window() {
     let vault = bootstrapped(&first, &second);
     let opening = open(&first, &vault);
     let identity = identity();
-    let (_, next_pq_public_key) = generate_ml_dsa_87_keypair().expect("next key");
     let window = TransitionWindow::new(NOW, NOW + 3_600, NOW + 86_400).expect("window");
-    let refusal = signing::sign_gateway_transition(
-        &vault,
-        &opening,
-        &identity,
-        &ca_pq_public_key(&vault),
-        &signing::GatewayTransitionDecision {
-            gateway_identity_epoch: 2,
-            gateway_wg_public_key: identity.gateway_wg_public_key,
-            server_name: identity.server_name.clone(),
-            active_tls_fingerprint: Fingerprint::of(b"active gateway TLS"),
-            active_pq_fingerprint: Fingerprint::of(b"active gateway PQ"),
-            next_pq_public_key,
-            next_tls_certificate: None,
-            window,
-            leaf_validity: (NOW, window.not_after - 1),
-            reason: aether::certificates::authority::RotationReason::Scheduled,
-            serial: [0x43; 16],
-        },
-    )
-    .expect_err("short-lived candidate cannot cover the overlap");
-    assert!(refusal.to_string().contains("validité de la feuille"));
+    // Ending with the window is as short as ending inside it: the installer
+    // refuses both.
+    for leaf_end in [window.not_after - 1, window.not_after] {
+        let (_, next_pq_public_key) = generate_ml_dsa_87_keypair().expect("next key");
+        let refusal = signing::sign_gateway_transition(
+            &vault,
+            &opening,
+            &identity,
+            &ca_pq_public_key(&vault),
+            &signing::GatewayTransitionDecision {
+                gateway_identity_epoch: 2,
+                gateway_wg_public_key: identity.gateway_wg_public_key,
+                server_name: identity.server_name.clone(),
+                active_tls_fingerprint: Fingerprint::of(b"active gateway TLS"),
+                active_pq_fingerprint: Fingerprint::of(b"active gateway PQ"),
+                next_pq_public_key,
+                next_tls_certificate: None,
+                window,
+                leaf_validity: (NOW, leaf_end),
+                reason: aether::certificates::authority::RotationReason::Scheduled,
+                serial: [0x43; 16],
+            },
+        )
+        .expect_err("short-lived candidate cannot cover the overlap");
+        assert!(refusal.to_string().contains("validité de la feuille"));
+    }
 }
 
 /// A transition may be cancelled strictly before activation, and the signed

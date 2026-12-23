@@ -253,7 +253,7 @@ pub enum GatewayRefusal {
     #[error("la gateway est déjà révoquée. Rien n'a été signé.")]
     AlreadyRevoked,
     /// A renewal term is outside its range: refused before the gateway is asked.
-    #[error("les termes vont de 1 à {MAX_GATEWAY_TERM_DAYS} jours, la validité de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} jours. Rien n'a été signé.")]
+    #[error("les termes vont de 1 à {MAX_GATEWAY_TERM_DAYS} jours, la validité de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} jours et doit dépasser la préparation plus le recouvrement. Rien n'a été signé.")]
     TermsOutOfRange,
     /// The replacement waits for the end of the overlap: the gateway verifies it under the
     /// outgoing `CA-PQ` until then, and the vault cannot sign under that key (lot 6b, §7.1).
@@ -1527,12 +1527,17 @@ fn reason_label(options: RenewalOptions) -> &'static str {
     }
 }
 
-/// Whether each term is a whole number of days within its range.
+/// Whether each term is a whole number of days within its range, and the leaf outlives
+/// preparation and overlap, as the signature requires.
 fn terms_in_range(options: RenewalOptions) -> bool {
     [options.prepare_days, options.overlap_days]
         .into_iter()
         .all(|days| (1..=MAX_GATEWAY_TERM_DAYS).contains(&days))
         && (1..=MAX_PQ_CERTIFICATE_LIFETIME_DAYS).contains(&options.validity_days)
+        && options
+            .prepare_days
+            .checked_add(options.overlap_days)
+            .is_some_and(|window| window < options.validity_days)
 }
 
 /// `at` plus `days`, or a refusal when the span does not fit.
