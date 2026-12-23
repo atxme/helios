@@ -719,6 +719,50 @@ impl NetworkConfig {
         }
     }
 
+    /// What a failed startup still takes from a `network.toml` it may have
+    /// refused: the openings of the gateway's **own** administration, each key
+    /// read on its own so that an error elsewhere does not lose them.
+    ///
+    /// Everything else keeps its closed default. Nothing returned here relays
+    /// traffic: no LAN, no tunnel peer, no client egress, and the Meshnet
+    /// routing lists are emptied. A file that is not TOML yields the default.
+    pub fn recovery_from_toml(raw: &str) -> Self {
+        let mut recovery = Self::default();
+        let Ok(document) = toml::from_str::<toml::Value>(raw) else {
+            return recovery;
+        };
+        let value = |key: &str| document.get(key).cloned();
+        let strings = |key: &str| -> Option<Vec<String>> { value(key)?.try_into().ok() };
+        let flag = |key: &str| value(key).and_then(|value| value.as_bool()) == Some(true);
+        if let Some(name) = value("wg_iface")
+            .as_ref()
+            .and_then(toml::Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+        {
+            recovery.wg_iface = name.to_string();
+        }
+        if let Some(wan) = value("wan_iface")
+            .or_else(|| value("wan_ifaces"))
+            .and_then(|value| de_wan_ifaces(value).ok())
+        {
+            recovery.wan_ifaces = wan;
+        }
+        recovery.admin_ifaces = strings("admin_ifaces")
+            .or_else(|| strings("admin_iface_extra"))
+            .unwrap_or_default();
+        recovery.allow_ssh_from = strings("allow_ssh_from").unwrap_or_default();
+        recovery.allow_dhcp_on_wan = flag("allow_dhcp_on_wan");
+        recovery.allow_gateway_egress = flag("allow_gateway_egress");
+        recovery.nordvpn_meshnet = value("nordvpn_meshnet")
+            .and_then(|value| value.try_into::<NordvpnMeshnetConfig>().ok())
+            .map(|mut meshnet| {
+                meshnet.traffic_routing_peer_cidrs.clear();
+                meshnet.local_network_peer_cidrs.clear();
+                meshnet
+            });
+        recovery
+    }
+
     /// Reads the raw text of `network.toml`, `None` when it does not exist.
     ///
     /// The text is `Zeroizing` because a legacy `network.toml` still carries

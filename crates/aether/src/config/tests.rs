@@ -1110,3 +1110,38 @@ fn client_dns_is_written_back_only_when_set() {
     let raw = toml::to_string_pretty(&PersistedNetworkConfig::new(&unset, false)).unwrap();
     assert!(!raw.contains("client_dns"), "{raw}");
 }
+
+#[test]
+fn recovery_keeps_only_the_administration_openings_of_a_refused_file() {
+    let recovery = NetworkConfig::recovery_from_toml(
+        "wg_iface = \"wg-test\"\nwan_iface = [\"wan-test\"]\nadmin_iface_extra = [\"tailscale0\"]\n\
+         allow_ssh_from = [\"192.0.2.0/24\"]\nallow_dhcp_on_wan = true\n\
+         allow_gateway_egress = \"yes\"\nlan_ifaces = [\"lan0\"]\nallow_client_internet = true\n\
+         wg_listen_port = \"not a port\"\n[nordvpn_meshnet]\n\
+         traffic_routing_peer_cidrs = [\"100.64.0.0/10\"]\n\
+         local_network_peer_cidrs = [\"100.64.0.0/10\"]\n",
+    );
+
+    assert_eq!(recovery.wg_iface, "wg-test");
+    assert_eq!(recovery.wan_ifaces, ["wan-test"]);
+    assert_eq!(recovery.admin_ifaces, ["tailscale0"]);
+    assert_eq!(recovery.allow_ssh_from, ["192.0.2.0/24"]);
+    assert!(recovery.allow_dhcp_on_wan);
+    // A mistyped key keeps its closed default without losing the others.
+    assert!(!recovery.allow_gateway_egress);
+    assert!(recovery.lan_ifaces.is_empty() && !recovery.allow_client_internet);
+    assert!(recovery.peers.is_empty() && !recovery.wireguard_ready());
+    let meshnet = recovery
+        .nordvpn_meshnet
+        .expect("meshnet administration path");
+    assert!(meshnet.traffic_routing_peer_cidrs.is_empty());
+    assert!(meshnet.local_network_peer_cidrs.is_empty());
+}
+
+#[test]
+fn recovery_from_a_file_that_is_not_toml_is_the_closed_default() {
+    assert_eq!(
+        NetworkConfig::recovery_from_toml("admin_ifaces = [\"tailscale0\"\n"),
+        NetworkConfig::default()
+    );
+}
