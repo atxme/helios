@@ -48,7 +48,7 @@ DIRECTIONS = {"retard", "erreur"}
 LIFETIME_S = 90  # MAX_CONNECTION_LIFETIME (aether-key-negotiation lib.rs), constante du code lu
 CARRY_FAMILIES = {"rollback", "restauration"}
 REQUIRED_SYMBOLS = ["MAX_CONNECTION_LIFETIME", "impl Drop for RollbackGuard", "reserved_generation.is_some_and",
-                    "wg.configure_peer(peer)", "tokio::spawn(async move", "reclaim_restored", "RollbackGuard::arm(",
+                    "wg.configure_peer(peer)", "tokio::spawn(async move", "check.apply(", "RollbackGuard::arm(",
                     "set_reserved_generation"]
 REQUIRED_FICHES = {"D-08", "D-16"}
 # Contraintes d'ordre entre événements d'un même scénario : (avant, après), vérifiées quand les deux sont présents.
