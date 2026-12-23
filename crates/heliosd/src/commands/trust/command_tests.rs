@@ -831,3 +831,31 @@ fn offline_install_refuses_missing_registry_and_reports_malformed_input() {
         },
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn init_trust_domain_refuses_a_dangling_registry_link() {
+    isolated(
+        "init_trust_domain_refuses_a_dangling_registry_link",
+        |root| {
+            let path = CertificateRegistry::path();
+            std::os::unix::fs::symlink(root.join("missing.json"), &path).expect("link");
+            let (_, public_key) = generate_ml_dsa_87_keypair().expect("authority key");
+
+            let error = init_trust_domain(
+                &"01".repeat(16),
+                &public_key.to_base64(),
+                &root.join("missing-gateway.json"),
+                &public_key.to_base64(),
+                "https://astra.example",
+                "astra.example",
+                None,
+            )
+            .expect_err("a dangling link is not an absent registry");
+
+            let message = format!("{error:#}");
+            assert!(message.contains("already exists"), "{message}");
+            assert!(path.symlink_metadata().expect("link").is_symlink());
+        },
+    );
+}

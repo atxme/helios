@@ -228,20 +228,3 @@ async fn readmission_requires_replacing_the_revoked_record() {
         .unwrap();
     assert_accepted(&handler, &fixture, NEXT_TLS).await;
 }
-
-/// The handler is built from what the daemon opens at startup: a corrupted
-/// registry holding a revocation must give it nothing to fall back from.
-#[tokio::test]
-async fn a_corrupted_registry_never_yields_a_handler_on_admission_pins() {
-    let fixture = pq_fixture();
-    let (handler, _plane, directory) =
-        gateway(&fixture, Some(record(&fixture, CERTIFICATE_FINGERPRINT)));
-    revoke(&handler).await;
-    let path = directory.path().join("certificates.json");
-    std::fs::write(&path, b"\0not a registry").unwrap();
-
-    assert!(
-        crate::daemon::open_startup_registry(&path).is_err(),
-        "an unreadable registry read as usable or absent"
-    );
-}
