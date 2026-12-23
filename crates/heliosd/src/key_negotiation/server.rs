@@ -56,33 +56,29 @@ pub async fn start(
     };
     let gateway_public_key = aether::wg::public_from_private(&gateway_private_key)
         .context("gateway WireGuard identity is unavailable for key negotiation")?;
+    // No registry to read means no way to tell which identity to serve nor whom
+    // to admit (spec §10.2): the port is never bound. The handler's own
+    // refusals stay as a second line.
+    if let crate::certificates::RegistryAccess::Unreadable(cause) = &registry {
+        tracing::error!(
+            %cause,
+            "certificate registry unreadable: the pre-WireGuard negotiation stays closed"
+        );
+        return Ok(None);
+    }
     let gateway_certificates = match registry.readable() {
         Some(registry) => Some(registry.lock().await.state().gateway.clone()),
         None => None,
     };
     let now_unix = unix_time_now()?;
     let slot = served_identity_slot(gateway_certificates.as_ref(), now_unix)?;
-    let identity = match load_served_identity(
+    let identity = load_served_identity(
         boot.secret(),
         dry_run,
         &gateway_public_key,
         gateway_certificates.as_ref(),
         now_unix,
-    ) {
-        Ok(identity) => identity,
-        // Without the registry the identity on disk may be a superseded one.
-        // Every negotiation is refused anyway, so the port stays closed rather
-        // than taking the daemon down with it.
-        Err(error) if matches!(registry, crate::certificates::RegistryAccess::Unreadable(_)) => {
-            tracing::error!(
-                error = %format!("{error:#}"),
-                "key-negotiation identity unusable without the certificate registry: the \
-                 pre-WireGuard negotiation stays closed"
-            );
-            return Ok(None);
-        }
-        Err(error) => return Err(error),
-    };
+    )?;
     let operator_client_ca =
         std::fs::read(CLIENT_CA_PATH).context("reading key-negotiation client CA certificate")?;
     // The TLS half of the admission question, asked as the PQ half already

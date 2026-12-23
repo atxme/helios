@@ -305,7 +305,8 @@ pub(crate) async fn run(
         error!(
             %cause,
             "certificate registry unusable — the in-tunnel lifecycle routes stay closed and \
-             every key negotiation is refused until the file is repaired"
+             the pre-WireGuard negotiation stays closed until the file is repaired and the \
+             daemon restarted"
         );
     }
     if let Some(registry) = registry.readable() {
@@ -405,12 +406,10 @@ pub(crate) async fn run(
                     as Arc<dyn helios_api::certificates::GatewayIdentityHandler>);
                 state = state.with_trust_update(service);
             }
-            // An unreadable registry was already reported when it was opened.
-            None if matches!(registry, certificates::RegistryAccess::Absent) => info!(
+            None => info!(
                 "no certificate registry: the trust domain is not bootstrapped, and the \
                  in-tunnel lifecycle routes stay closed"
             ),
-            None => {}
         }
         // The in-tunnel `release` (spec §7.5) reaches the same state machine
         // as the public negotiation, through the same per-peer serializer.

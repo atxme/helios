@@ -105,6 +105,13 @@ fn startup_uses_the_active_identity_before_a_published_candidate_activates() {
 }
 
 async fn start_with_network(network: NetworkConfig) -> Result<Option<Arc<GatewayHandler>>> {
+    start_with_registry(network, RegistryAccess::Absent).await
+}
+
+async fn start_with_registry(
+    network: NetworkConfig,
+    registry: RegistryAccess,
+) -> Result<Option<Arc<GatewayHandler>>> {
     let (psk_tx, _psk_rx) = mpsc::channel(1);
     let (handshake_tx, _handshake_rx) = mpsc::channel(1);
     start(
@@ -112,7 +119,7 @@ async fn start_with_network(network: NetworkConfig) -> Result<Option<Arc<Gateway
         psk_tx,
         handshake_tx,
         Arc::new(RwLock::new(Vec::new())),
-        RegistryAccess::Absent,
+        registry,
         &BootDecision::Disabled,
         false,
     )
@@ -151,4 +158,19 @@ async fn invalid_gateway_key_refuses_start_with_an_identity_error() {
         format!("{error:#}").contains("gateway WireGuard identity is unavailable"),
         "the refusal must identify the invalid gateway key: {error:#}"
     );
+}
+
+#[tokio::test]
+async fn unreadable_registry_never_opens_the_negotiation_listener() {
+    let network = NetworkConfig {
+        key_negotiation_port: Some(0),
+        wg_private_key: SecretString::new(GATEWAY_KEY),
+        ..NetworkConfig::default()
+    };
+
+    let service = start_with_registry(network, RegistryAccess::Unreadable("test cause".into()))
+        .await
+        .expect("an unreadable registry must not stop the daemon");
+
+    assert!(service.is_none(), "no listener without a readable registry");
 }
