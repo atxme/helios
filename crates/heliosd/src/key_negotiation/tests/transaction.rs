@@ -1494,9 +1494,11 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
 
     // One published configuration drops the peer; the next one readmits it.
     // Nothing runs in between: no section, no sweep.
-    let peer = drop_and_keep_peer(&handler).await;
+    let mut peer = drop_and_keep_peer(&handler).await;
     // What the orchestrator does at the publication that drops the peer.
     handler.retire_removed([CLIENT_KEY.to_string()]);
+    // The readmitting configuration carries no runtime secret.
+    peer.preshared_key = None;
     handler.network.write().await.peers.push(peer);
 
     handler
@@ -1515,10 +1517,18 @@ async fn a_readmission_after_a_published_removal_reuses_no_baseline() {
         "the readmission must start a new generation"
     );
     match &slot.state {
-        SlotState::Preparing { previous, .. } => {
+        SlotState::Preparing {
+            previous,
+            previous_psk,
+            ..
+        } => {
             assert!(
                 matches!(previous.as_ref(), SlotState::Empty),
                 "the readmitted slot must not keep the old committed admission"
+            );
+            assert!(
+                previous_psk.is_none(),
+                "a rollback of the readmitted peer must not restore a PSK of the old admission"
             );
         }
         _ => panic!("expected a reservation"),
@@ -1766,4 +1776,60 @@ async fn a_client_still_valid_at_the_commit_commits() {
         state.slot(CLIENT_KEY).state,
         SlotState::Committed(_)
     ));
+}
+
+/// A candidate carries the epoch of its reservation, not the one current when
+/// it is sent. Holding the static PSK cache stops the reservation under the
+/// transaction lock; the next holder of that lock, queued meanwhile, moves the
+/// epoch before the candidate is emitted.
+#[tokio::test]
+async fn a_candidate_carries_the_epoch_of_its_reservation() {
+    async fn within<T>(step: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(std::time::Duration::from_secs(10), step)
+            .await
+            .expect("the expected step must complete")
+    }
+
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let fixture = pq_fixture();
+    let (mut handler, _plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let (psk_tx, mut installs) = mpsc::channel(8);
+    handler.psk_tx = psk_tx;
+    let handler = Arc::new(handler);
+
+    let cache = handler.static_psks.write().await;
+    let preparation = tokio::spawn({
+        let handler = Arc::clone(&handler);
+        let request = request([50; 16], &fixture);
+        async move {
+            handler
+                .prepare(CERTIFICATE_FINGERPRINT.into(), PUBLIC_SOURCE, request)
+                .await
+                .is_ok()
+        }
+    });
+    within(async {
+        while handler.transactions.try_lock().is_ok() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let advance = tokio::spawn({
+        let handler = Arc::clone(&handler);
+        async move {
+            let _state = handler.transactions.lock().await;
+            handler.admission_epochs.advance(&[CLIENT_KEY.to_string()]);
+        }
+    });
+    // Lets the task take its place in the lock's queue.
+    tokio::task::yield_now().await;
+    drop(cache);
+
+    let candidate = within(installs.recv()).await.expect("candidate request");
+    within(advance).await.expect("epoch task");
+    assert_eq!(handler.admission_epochs.current(CLIENT_KEY), 1);
+    assert_eq!(candidate.admission_epoch, 0);
+
+    candidate.reply.send(Ok(())).expect("handler awaits");
+    assert!(within(preparation).await.expect("preparation task"));
 }

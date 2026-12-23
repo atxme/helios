@@ -123,6 +123,7 @@ pub fn static_psk_commitment(
     gateway_wg_public_key: &str,
 ) -> Result<String, KeyNegotiationError> {
     let psk = validate_static_psk(psk_base64)?;
+    validate_text_keys(client_wg_public_key, gateway_wg_public_key)?;
     let mut message = Vec::with_capacity(192);
     message.extend_from_slice(STATIC_PSK_COMMITMENT_LABEL);
     message.extend_from_slice(transaction_id);

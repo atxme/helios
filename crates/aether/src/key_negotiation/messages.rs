@@ -88,7 +88,7 @@ impl PqCertificate {
         {
             return Err(KeyNegotiationError::InvalidPqCertificate);
         }
-        crate::wg::validate_key(&self.wireguard_public_key)
+        crate::wg::validate_canonical_key(&self.wireguard_public_key)
             .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
         let subject_public_key = decode_exact::<{ ml_dsa_87::PK_LEN }>(
             &self.ml_dsa_87_public_key,
@@ -461,9 +461,9 @@ impl KeyNegotiationRequest {
                 supported: KEY_NEGOTIATION_VERSION,
             });
         }
-        crate::wg::validate_key(&self.client_wg_public_key)
+        crate::wg::validate_canonical_key(&self.client_wg_public_key)
             .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
-        crate::wg::validate_key(&self.gateway_wg_public_key)
+        crate::wg::validate_canonical_key(&self.gateway_wg_public_key)
             .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
         if self.server_name.trim().is_empty() {
             return Err(KeyNegotiationError::GatewayIdentityMismatch);
@@ -655,7 +655,9 @@ impl KeyNegotiationResponse {
         if self.gateway_wg_public_key != expected_gateway_key {
             return Err(KeyNegotiationError::GatewayIdentityMismatch);
         }
-        crate::wg::validate_key(&self.gateway_wg_public_key)
+        crate::wg::validate_canonical_key(&self.client_wg_public_key)
+            .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
+        crate::wg::validate_canonical_key(&self.gateway_wg_public_key)
             .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
         if !(MIN_CONFIRMATION_TIMEOUT_SECS..=MAX_CONFIRMATION_TIMEOUT_SECS)
             .contains(&self.confirmation_timeout_secs)
@@ -851,9 +853,9 @@ impl AuthenticatedPskRelease {
         {
             return Err(KeyNegotiationError::ZeroTransaction);
         }
-        crate::wg::validate_key(&self.release.client_wg_public_key)
+        crate::wg::validate_canonical_key(&self.release.client_wg_public_key)
             .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
-        crate::wg::validate_key(&self.release.gateway_wg_public_key)
+        crate::wg::validate_canonical_key(&self.release.gateway_wg_public_key)
             .map_err(|_| KeyNegotiationError::InvalidWireGuardKey)?;
         let presented = self.certificate.fingerprint()?;
         if !acceptable_certificate_fingerprints

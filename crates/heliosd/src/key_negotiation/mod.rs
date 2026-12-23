@@ -163,4 +163,4 @@ fn write_public_atomic(path: &Path, contents: &[u8]) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

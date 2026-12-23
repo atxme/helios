@@ -10,9 +10,14 @@ use super::*;
 /// one per-peer serializer, or two writers would race on the same slot.
 /// `None` means no `key_negotiation_port`, so no service and nothing to
 /// release.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments are distinct handles injected once each by the daemon; a struct would only repackage the wiring"
+)]
 pub async fn start(
     network: Arc<RwLock<NetworkConfig>>,
     psk_tx: mpsc::Sender<InstallPskRequest>,
+    admission_epochs: helios_api::AdmissionEpochs,
     handshake_tx: mpsc::Sender<aether::ObserveHandshakeRequest>,
     peer_runtime: Arc<RwLock<Vec<helios_wireguard::PeerStatus>>>,
     // The certificate registry, already opened, or `None` on a gateway with no
@@ -123,6 +128,7 @@ pub async fn start(
     let handler = Arc::new(GatewayHandler {
         network,
         psk_tx,
+        admission_epochs,
         handshake_tx,
         gateway_public_key,
         client_pq_ca_public_key: std::fs::read(CLIENT_PQ_CA_PATH)

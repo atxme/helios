@@ -334,6 +334,7 @@ pub(crate) async fn run(
     if let Some(handler) = key_negotiation::start(
         Arc::clone(&shared_network),
         psk_tx.clone(),
+        state.admission_epochs.clone(),
         handshake_tx,
         Arc::clone(&state.peer_runtime),
         registry.clone(),
@@ -432,6 +433,8 @@ pub(crate) async fn run(
     // Same arrangement for the IPv6 outcome of the bring-up: the orchestrator
     // writes it, the status route reads it.
     let ipv6 = Arc::clone(&state.ipv6);
+    // Created with the API state, which provisioning reads it from.
+    let admission_epochs = state.admission_epochs.clone();
     let api_state = state.clone();
     tokio::spawn(async move {
         // Outside simulation, the API listens on the WireGuard address —
@@ -490,6 +493,7 @@ pub(crate) async fn run(
         event_tx,
         cmd_rx,
         psk_rx,
+        admission_epochs,
         handshake_rx,
         shared_policy,
         peer_runtime,

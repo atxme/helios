@@ -1,4 +1,5 @@
 use super::*;
+use helios_api::{AdmissionEpochs, AppState};
 use helios_firewall::FirewallCapabilities;
 use std::sync::atomic::AtomicUsize;
 
@@ -1133,11 +1134,13 @@ async fn request_installation_with(
     install_peer_psk(
         InstallPskRequest {
             public_key: public_key.into(),
+            admission_epoch: 0,
             address: "100.64.1.2/32".into(),
             psk: Some(aether::SecretString::new("psk-from-ml-kem")),
             reply,
         },
         shared,
+        &AdmissionEpochs::default(),
         wg,
         &Arc::new(RwLock::new(ipv6)),
         &events,
@@ -1229,11 +1232,13 @@ async fn psk_installation_and_clearing_write_only_the_concerned_peer() {
     install_peer_psk(
         InstallPskRequest {
             public_key: PEER_KEY.into(),
+            admission_epoch: 0,
             address: "100.64.1.2/32".into(),
             psk: None,
             reply,
         },
         &shared,
+        &AdmissionEpochs::default(),
         &wireguard,
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &events,
@@ -1423,6 +1428,7 @@ async fn disconnection_tears_down_wireguard_and_re_engages_the_kill_switch() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await
@@ -1467,6 +1473,7 @@ async fn disconnect_firewall_refusal_still_tears_down_wireguard() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await;
@@ -1521,6 +1528,7 @@ async fn disconnect_wireguard_teardown_failure_is_reported() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await
@@ -1562,6 +1570,7 @@ async fn disconnect_reports_both_firewall_and_wireguard_teardown_failures() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await
@@ -1604,6 +1613,7 @@ async fn reload(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await
@@ -1653,6 +1663,7 @@ async fn reload_on_live_tunnel(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await;
@@ -2097,6 +2108,7 @@ async fn run_command_with_mode(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await;
@@ -2139,6 +2151,7 @@ async fn run_observed_command(
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await;
@@ -3208,6 +3221,7 @@ async fn an_inferred_tunnel_state_on_the_external_channel_is_ignored() {
         &helios_tpm::TpmSettings::default(),
         &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
         &ConsoleFeeds::default(),
+        &AdmissionEpochs::default(),
         None,
     )
     .await
@@ -3329,4 +3343,333 @@ fn a_publication_retires_only_the_peers_it_drops() {
         commands::dropped_peers(&running, &running).is_empty(),
         "an unchanged configuration retires nothing"
     );
+}
+
+/// Publishes `network` through the command handler, against a data plane that
+/// is down: only the publication itself is under test.
+async fn publish(
+    network: NetworkConfig,
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+) {
+    let (events, _) = broadcast::channel(8);
+    let (internal_tx, _internal_rx) = mpsc::channel(1);
+    let mut policy = shared_network.read().await.firewall_policy();
+    let shared_policy = Arc::new(RwLock::new(policy.clone()));
+    let published: Vec<String> = network
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .collect();
+    handle_external_cmd(
+        OrchestratorCmd::LoadNetworkConfig(Box::new(network)),
+        shared_network,
+        true,
+        &helios_wireguard::DryRunBackend::new(),
+        &Arc::new(RwLock::new(TunnelState::Down)),
+        &events,
+        &DryRunBackend,
+        &mut policy,
+        &internal_tx,
+        &shared_policy,
+        &helios_tpm::BootDecision::Disabled,
+        &helios_tpm::TpmSettings::default(),
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &ConsoleFeeds::default(),
+        admission_epochs,
+        negotiation,
+    )
+    .await
+    .expect("publication");
+    let running: Vec<String> = shared_network
+        .read()
+        .await
+        .peers
+        .iter()
+        .map(|peer| peer.public_key.clone())
+        .collect();
+    assert_eq!(running, published, "the configuration must be published");
+}
+
+/// §11.1 priority 1 (D-72): the publication that drops a peer records its
+/// retirement, so a readmission published right after it starts from an empty
+/// slot even though no sweep ran in between.
+#[tokio::test]
+async fn a_published_removal_retires_the_peer_before_its_readmission() {
+    let gateway = within(crate::key_negotiation::tests::CommittedGateway::new()).await;
+    let shared_network = gateway.network();
+    let mut removal = shared_network.read().await.duplicate();
+    let mut readmission = removal.duplicate();
+    removal.peers.clear();
+    readmission.peers[0].preshared_key = None;
+
+    within(publish(
+        removal,
+        &shared_network,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    ))
+    .await;
+    within(publish(
+        readmission,
+        &shared_network,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    ))
+    .await;
+
+    assert!(
+        within(gateway.sweep_leaves_an_empty_slot()).await,
+        "the committed slot of the old admission survived its removal"
+    );
+}
+
+/// Fails the test, instead of hanging it, when an expected step never comes:
+/// a refused write can make the handler send a request nobody serves.
+async fn within<T>(step: impl std::future::Future<Output = T>) -> T {
+    time::timeout(Duration::from_secs(10), step)
+        .await
+        .expect("the expected step must complete")
+}
+
+/// Publishes a removal and a readmission, then applies `request`, as the
+/// unbiased `select!` may order them. The readmitted peer must be untouched.
+async fn assert_refused_after_readmission(
+    gateway: &crate::key_negotiation::tests::InterceptedGateway,
+    request: InstallPskRequest,
+) {
+    let shared_network = gateway.network();
+    let mut removal = shared_network.read().await.duplicate();
+    let mut readmission = removal.duplicate();
+    removal.peers.clear();
+    readmission.peers[0].preshared_key = None;
+    publish(
+        removal,
+        &shared_network,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+    publish(
+        readmission,
+        &shared_network,
+        gateway.epochs(),
+        Some(gateway.handler()),
+    )
+    .await;
+
+    let wireguard = RecordingWireguard::default();
+    let (events, _) = broadcast::channel(8);
+    install_peer_psk(
+        request,
+        &shared_network,
+        gateway.epochs(),
+        &wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+
+    assert_eq!(
+        shared_network.read().await.peers[0].preshared_key,
+        None,
+        "the readmitted peer received a PSK of its old admission"
+    );
+    assert!(
+        wireguard
+            .configured
+            .lock()
+            .expect("recorded peers")
+            .is_empty(),
+        "a PSK of the old admission reached the data plane"
+    );
+}
+
+#[tokio::test]
+async fn a_candidate_of_a_retired_admission_is_refused() {
+    let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+    let preparation = gateway.spawn_prepare();
+    let candidate = within(gateway.installs.recv())
+        .await
+        .expect("candidate request");
+
+    assert_refused_after_readmission(&gateway, candidate).await;
+    assert!(!within(preparation).await.expect("preparation task"));
+}
+
+#[tokio::test]
+async fn a_restore_of_a_retired_admission_is_refused() {
+    let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+    let preparation = gateway.spawn_prepare();
+    let candidate = within(gateway.installs.recv())
+        .await
+        .expect("candidate request");
+    let (events, _) = broadcast::channel(8);
+    install_peer_psk(
+        candidate,
+        &gateway.network(),
+        gateway.epochs(),
+        &helios_wireguard::DryRunBackend::new(),
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+    assert!(within(preparation).await.expect("preparation task"));
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("restore request");
+
+    assert_refused_after_readmission(&gateway, restore).await;
+    within(rollback).await.expect("rollback task");
+}
+
+/// An API state over `network`, with the PSK requests handed to the test.
+fn provisioning_state(network: NetworkConfig) -> (AppState, mpsc::Receiver<InstallPskRequest>) {
+    let policy = network.firewall_policy();
+    let (events, _) = broadcast::channel(8);
+    let (commands, _) = mpsc::channel(1);
+    let (installs, requests) = mpsc::channel(8);
+    let state = AppState::new(
+        Arc::new(RwLock::new(network)),
+        true,
+        Arc::new(RwLock::new(TunnelState::Connecting)),
+        events,
+        commands,
+        installs,
+        Arc::new(RwLock::new(policy)),
+    );
+    (state, requests)
+}
+
+/// Runs the provisioning route for the test peer, as Orion calls it.
+fn spawn_provisioning(state: &AppState) -> tokio::task::JoinHandle<Result<(), u16>> {
+    use aether::enroll::{ProvisionRequest, NONCE_LEN, PROTOCOL_VERSION};
+    use aether::pq::{Kem as _, MlKem1024Kem};
+
+    let (_, kem_public_key) = MlKem1024Kem::generate().expect("client KEM key");
+    let request = ProvisionRequest {
+        protocol_version: PROTOCOL_VERSION,
+        client_wg_public_key: PEER_KEY.into(),
+        kem_public_key,
+        client_nonce: [42; NONCE_LEN],
+    };
+    let state = state.clone();
+    tokio::spawn(async move {
+        helios_api::provision::provision(axum::extract::State(state), None, axum::Json(request))
+            .await
+            .map(drop)
+            .map_err(|(status, _)| status.as_u16())
+    })
+}
+
+async fn apply_request(
+    request: InstallPskRequest,
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+) {
+    let (events, _) = broadcast::channel(8);
+    install_peer_psk(
+        request,
+        shared_network,
+        admission_epochs,
+        &helios_wireguard::DryRunBackend::new(),
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+}
+
+async fn remove_and_readmit(
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+) {
+    let mut removal = shared_network.read().await.duplicate();
+    let mut readmission = removal.duplicate();
+    removal.peers.clear();
+    readmission.peers[0].preshared_key = None;
+    publish(removal, shared_network, admission_epochs, negotiation).await;
+    publish(readmission, shared_network, admission_epochs, negotiation).await;
+}
+
+/// §11.1: the other sender of PSK requests. This gateway runs no negotiation
+/// service, so the admission must be tracked without one.
+#[tokio::test]
+async fn a_provisioning_request_of_a_retired_admission_is_refused() {
+    let (state, mut requests) = provisioning_state(network_without_psk());
+    let provisioning = spawn_provisioning(&state);
+    let request = within(requests.recv()).await.expect("provisioning request");
+
+    remove_and_readmit(&state.network, &state.admission_epochs, None).await;
+    apply_request(request, &state.network, &state.admission_epochs).await;
+
+    assert_eq!(
+        state.network.read().await.peers[0].preshared_key,
+        None,
+        "the readmitted peer received a PSK of its old admission"
+    );
+    assert_eq!(
+        within(provisioning).await.expect("provisioning task"),
+        Err(503)
+    );
+}
+
+#[tokio::test]
+async fn a_readmitted_peer_is_provisioned_again() {
+    let (state, mut requests) = provisioning_state(network_without_psk());
+    remove_and_readmit(&state.network, &state.admission_epochs, None).await;
+
+    let provisioning = spawn_provisioning(&state);
+    let request = within(requests.recv()).await.expect("provisioning request");
+    apply_request(request, &state.network, &state.admission_epochs).await;
+
+    assert_eq!(
+        within(provisioning).await.expect("provisioning task"),
+        Ok(())
+    );
+    assert!(state.network.read().await.peers[0].preshared_key.is_some());
+}
+
+/// A restore carries the epoch of its reservation. The epoch moves here with
+/// no retirement mark, so the rollback still runs and emits its request.
+#[tokio::test]
+async fn a_restore_carries_the_epoch_of_its_reservation() {
+    let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+    let preparation = gateway.spawn_prepare();
+    let candidate = within(gateway.installs.recv())
+        .await
+        .expect("candidate request");
+    let reserved = candidate.admission_epoch;
+    apply_request(candidate, &gateway.network(), gateway.epochs()).await;
+    assert!(within(preparation).await.expect("preparation task"));
+
+    gateway
+        .epochs()
+        .advance(&[crate::key_negotiation::tests::client_key().to_string()]);
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("restore request");
+
+    assert_eq!(restore.admission_epoch, reserved);
+    drop(restore);
+    within(rollback).await.expect("rollback task");
+}
+
+#[tokio::test]
+async fn a_readmitted_peer_negotiates_again() {
+    let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+    let shared_network = gateway.network();
+    remove_and_readmit(&shared_network, gateway.epochs(), Some(gateway.handler())).await;
+
+    let preparation = gateway.spawn_prepare();
+    let candidate = within(gateway.installs.recv())
+        .await
+        .expect("candidate request");
+    apply_request(candidate, &shared_network, gateway.epochs()).await;
+
+    assert!(within(preparation).await.expect("preparation task"));
+    assert!(shared_network.read().await.peers[0].preshared_key.is_some());
 }

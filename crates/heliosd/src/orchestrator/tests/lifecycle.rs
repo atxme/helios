@@ -51,6 +51,7 @@ impl Running {
             event_tx,
             cmd_rx,
             psk_rx,
+            helios_api::AdmissionEpochs::default(),
             handshake_rx,
             Arc::clone(&policy),
             Arc::clone(&peers),
@@ -294,6 +295,7 @@ async fn the_provisioning_channel_distinguishes_admitted_and_unknown_peers() {
             .installs
             .send(InstallPskRequest {
                 public_key: public_key.into(),
+                admission_epoch: 0,
                 address: "100.64.1.2/32".into(),
                 psk: None,
                 reply,

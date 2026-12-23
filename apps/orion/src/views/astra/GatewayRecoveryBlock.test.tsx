@@ -83,6 +83,10 @@ afterEach(() => {
   cleanup()
 })
 
+// Ten renders in one test, CPU-bound (jsdom + MUI): just over 5 s on a loaded machine,
+// past Vitest's default timeout.
+const LONG_INTERACTION = { timeout: 20_000 }
+
 describe('GatewayRecoveryBlock', () => {
   it('prepares then offers the request with its counter origin', async () => {
     api.gatewayRecoveryPrepare.mockResolvedValue(prepared)
@@ -160,7 +164,7 @@ describe('GatewayRecoveryBlock', () => {
     expect(block().queryByText(/Fichier enregistré/)).toBeNull()
   })
 
-  it('shows the French sentence for each refusal code', async () => {
+  it('shows the French sentence for each refusal code', LONG_INTERACTION, async () => {
     const codes = Object.keys(SENTENCES) as RecoveryRefusalCode[]
     for (const code of codes) {
       api.gatewayRecoveryAssemble.mockRejectedValueOnce({ refusal: code })

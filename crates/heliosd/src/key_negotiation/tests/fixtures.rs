@@ -321,6 +321,7 @@ impl TestDataPlane {
             while let Some(request) = psk_rx.recv().await {
                 let aether::InstallPskRequest {
                     public_key,
+                    admission_epoch: _,
                     address: _,
                     psk,
                     reply,
@@ -525,6 +526,7 @@ pub(super) fn gateway_with(
     let handler = GatewayHandler {
         network: shared_network,
         psk_tx,
+        admission_epochs: helios_api::AdmissionEpochs::default(),
         handshake_tx,
         gateway_public_key: GATEWAY_KEY.into(),
         client_pq_ca_public_key: fixture.client_ca_public_key.clone(),

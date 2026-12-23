@@ -1659,6 +1659,10 @@ Les priorités sont normatives :
    toute requête de ce pair soit servie, donc avant toute réadmission
    effective. Aucun rollback antérieur ne peut recréer le pair : la génération a
    été incrémentée, et la garde de la priorité 5 en fait un no-op.
+   Une demande de pose porte l'admission du pair sous laquelle elle a été
+   décidée (réservation du slot, ou vérification d'admission du
+   provisionnement) ; elle est refusée si une configuration publiée a retiré
+   le pair depuis.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
@@ -1807,20 +1811,34 @@ transaction entre-temps, le rollback est un no-op
 La restauration réinstalle le PSK précédent ou vide le slot ; elle réécrit le
 PSK précédent que la pose du candidat ait commencé ou non. La pose comme la
 restauration n'écrivent que le pair concerné (`configure_peer`), et un slot
-vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement. Le
-backend restaure aussi son état en cas d'échec de cette écriture. Après un
-rollback survenu une fois l'installation du candidat tentée, que la pose ait
-abouti, échoué ou été annulée, le pair entre dans la période de repos de dix
-secondes de §4.5 avant d'accepter une nouvelle pose.
+vidé écrit une clé nulle, seule forme que le noyau lit comme un effacement.
+Après un rollback survenu une fois l'installation du candidat tentée, que la
+pose ait abouti, échoué ou été annulée, le pair entre dans la période de repos
+de dix secondes de §4.5 avant d'accepter une nouvelle pose.
+
+Sur échec de l'écriture du PSK d'un pair, l'orchestrateur ne tente pas de
+seconde écriture de lui-même et l'état du plan de données est incertain. Quand
+c'est la pose d'un candidat qui échoue, il remet le PSK de sa configuration en
+mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
+précédent. Si cette restauration échoue aussi, la sortie de la connexion peut la
+redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
+s'applique.
+
+Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
+slot inchangé : `committed`, sous la même transaction et la même génération. Le
+`release` est répondu `500` et la gateway ne le rejoue pas d'elle-même ; un
+nouveau `release` nommant la même transaction retente l'écriture. L'échéance et
+la récupération sont retentées à la période d'observation suivante
+([§12.4](#124-récupération-dun-slot-sans-client)), tant que leur motif reste dû.
 
 Limite connue : si l'écriture de restauration elle-même échoue, l'état du PSK
 au plan de données est incertain, car il peut porter le candidat ou le
 précédent. Le slot reste alors `preparing` et le pair reste réservé, en échec
 fermé : tant que le pair n'est pas libéré, le slot ne décide plus rien — ni
-pose, ni commit — et le journal nomme la cause. Il n'y a pas
-de reprise automatique. Les sorties sont le retrait du pair suivi de sa
-réadmission ([§11.1](#111-états-gateway), priorité 1) et le redémarrage de
-`heliosd`.
+pose, ni commit — et le journal nomme la cause. Au-delà de cette seconde
+demande, il n'y a pas de reprise automatique. Les sorties sont le retrait du
+pair suivi de sa réadmission ([§11.1](#111-états-gateway), priorité 1) et le
+redémarrage de `heliosd`.
 
 ### 11.4 Désynchronisation client/gateway
 
