@@ -224,6 +224,11 @@ class WindowsScriptTests(unittest.TestCase):
         for check in ("Get-AuthenticodeSignature", "TimeStamperCertificate", "SignerCertificate.Thumbprint"):
             self.assertIn(check, script)
 
+    def test_the_signing_setup_reads_the_usage_as_powershell_exposes_it(self):
+        # ObjectId is a string: strict mode rejects `.ObjectId.Value`.
+        script = (SCRIPTS / "setup-orion-signing.ps1").read_text(encoding="utf-8")
+        self.assertIn("EnhancedKeyUsageList.ObjectId -contains", script)
+
 
 if __name__ == "__main__":
     unittest.main()
