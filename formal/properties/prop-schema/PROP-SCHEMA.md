@@ -269,8 +269,8 @@ démontrer pour une branche nouvelle.
   la valeur attendue est `n/a`.
 - L'héritage des hypothèses est contrôlé contre celles de la **clause** dans `interfaces.yaml`, non contre celles de tout le contrat
   (arbitrage du coordinateur, B14) : la liste d'un contrat est exactement l'union des listes de ses clauses (vérifié sur les onze
-  contrats), l'exiger entière surapproximerait l'héritage (un import `IFC-04` Linux `ml_kem` hériterait des fiches `H-ETAT03` `wgnt`
-  et `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
+  contrats), l'exiger entière surapproximerait l'héritage (un import d'`IFC-04.c6`, clause `ml_kem`, hériterait aussi des deux fiches
+  `H-ETAT03` `static_psk`). Le producteur peut en ajouter (`transitive_hypotheses` inclut celles des imports de la clause).
   La liste de la clause n'est pas fermée : elle est complétée par les dépendances déclarées au registre (`depends_on_hyp`),
   transitivement, pour les hypothèses de la clause comme pour celles ajoutées par le producteur (relecture R4, I-2). Toute
   fiche `H-ETAT03` entraîne ainsi `HYP-09` et `HYP-18`, puis `HYP-08` (dont dépend `HYP-09`). La clause et `interfaces.yaml`
