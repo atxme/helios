@@ -71,6 +71,7 @@ mod data_plane;
 mod observation;
 mod probes;
 mod reload;
+mod startup;
 mod telemetry;
 mod uplinks;
 
@@ -79,6 +80,8 @@ mod uplinks;
 use self::{
     commands::*, data_plane::*, observation::*, probes::*, reload::*, telemetry::*, uplinks::*,
 };
+
+pub(crate) use self::startup::{guard_startup, recovery_config, DataPlane, KillSwitch};
 
 /// Logs **and** broadcasts: the event channel feeds the UI and
 /// `helios watch`, `tracing` feeds the console and journald.

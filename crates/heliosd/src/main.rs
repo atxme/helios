@@ -607,25 +607,49 @@ async fn main() -> anyhow::Result<()> {
     // in, so an unnamed one is a panic rather than a choice.
     ::astra_channel::install_process_default_provider();
 
-    let drbg = aether::random::configure().context("resolving the DRBG provider")?;
-    info!(%drbg, "randomness provider");
+    let drbg = aether::random::configure()
+        .context("resolving the DRBG provider")
+        .map(|drbg| info!(%drbg, "randomness provider"));
+    // `run` reports this failure inside its startup guard, which leaves the
+    // kill-switch engaged.
+    let drbg = match cli.command {
+        Command::Run { .. } => drbg,
+        _ => Ok(drbg?),
+    };
 
     match cli.command {
         Command::Run {
             dev,
             unsafe_disable_firewall,
         } => {
-            // Before the first load: the typed load refuses a legacy `classic`
-            // floor, so it is rewritten here, and a failure stops the daemon.
-            migrate_legacy_key_negotiation_floors()?;
-            let network = NetworkConfig::load().context("loading the network config")?;
             let dry_run = resolve_dry_run(dev);
             let firewall_mode = if unsafe_disable_firewall {
                 orchestrator::FirewallMode::DisabledForMaintenance
             } else {
                 orchestrator::FirewallMode::Enforced
             };
-            run(network, dry_run, firewall_mode).await
+            let plane = orchestrator::DataPlane::for_mode(dry_run, firewall_mode);
+            orchestrator::guard_startup(
+                &plane,
+                orchestrator::recovery_config,
+                async |kill_switch| {
+                    drbg?;
+                    // Before the first load: the typed load refuses a legacy
+                    // `classic` floor, so it is rewritten here, and a failure
+                    // stops the daemon.
+                    migrate_legacy_key_negotiation_floors()?;
+                    let network = NetworkConfig::load().context("loading the network config")?;
+                    run(
+                        network,
+                        dry_run,
+                        firewall_mode,
+                        kill_switch,
+                        helios_tpm::BootController::unlock,
+                    )
+                    .await
+                },
+            )
+            .await
         }
         Command::Status => {
             let mut network = NetworkConfig::load().context("loading the network config")?;

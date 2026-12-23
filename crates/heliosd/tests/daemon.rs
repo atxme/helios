@@ -20,11 +20,21 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 fn run_dev(directory: &Path, config: &str) -> Output {
+    run_daemon(directory, config, &["run", "--dev"])
+}
+
+fn failed_start_diagnostics(directory: &Path, arguments: &[&str]) -> String {
+    let output = run_daemon(directory, "wan_iface = [\"wan-test\"\n", arguments);
+    assert!(!output.status.success());
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn run_daemon(directory: &Path, config: &str, arguments: &[&str]) -> Output {
     let network_config = directory.join("network.toml");
     fs::write(&network_config, config).unwrap();
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_heliosd"))
-        .args(["run", "--dev"])
+        .args(arguments)
         .env("HELIOS_NETWORK_CONFIG", &network_config)
         .env("HELIOS_UPDATE_STAGING", directory.join("updates"))
         .env("HELIOS_UPDATE_CHANNEL", "daemon-lifecycle-test")
@@ -105,4 +115,32 @@ fn dev_start_refuses_invalid_toml_during_migration_and_invalid_types_during_load
         "wan_iface = 12\n",
         &["loading the network config", "wan_iface"],
     );
+}
+
+/// A real start, on a build that has no kernel backend: the only build on which
+/// this can run without touching the host.
+#[cfg(not(any(feature = "netlink", feature = "wireguard")))]
+#[test]
+fn a_real_start_with_an_unreadable_config_still_reaches_for_the_kill_switch() {
+    let directory = tempfile::tempdir().unwrap();
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
+    assert!(diagnostics.contains("TOML parse error"), "{diagnostics}");
+    assert!(
+        diagnostics.contains("kill-switch NOT engaged"),
+        "{diagnostics}"
+    );
+    assert!(
+        diagnostics.contains("inherited WireGuard interface not removed"),
+        "{diagnostics}"
+    );
+}
+
+#[test]
+fn a_dev_start_with_an_unreadable_config_touches_no_data_plane() {
+    let directory = tempfile::tempdir().unwrap();
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run", "--dev"]);
+    assert!(diagnostics.contains("TOML parse error"), "{diagnostics}");
+    for message in ["kill-switch", "WireGuard interface"] {
+        assert!(!diagnostics.contains(message), "{diagnostics}");
+    }
 }
