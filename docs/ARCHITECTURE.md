@@ -43,9 +43,13 @@ The order is a security property:
 Step 2 comes as soon as the policy is known: the file is loaded and the uplinks
 are resolved, but the TPM is not yet unsealed, so no listener is open yet.
 
-In real mode, one `heliosd run` at a time drives the data plane: it holds an
-advisory lock on `/run/helios/heliosd.lock` (`HELIOS_LOCK_PATH`) for its whole
-life, and a second one stops before touching anything.
+In real mode, one `heliosd run` at a time drives the data plane of a network
+namespace: it holds an advisory lock on `/run/helios/heliosd.<inode>.lock`,
+`<inode>` being that of `/proc/self/ns/net` (no suffix if it cannot be read),
+for its whole life. A second one stops before touching anything, and so does a
+start that finds that file but may not open it. Root's path cannot be moved.
+For an unprivileged run only, on a bench, `HELIOS_LOCK_PATH` names another file;
+whoever sets it steps outside the lock of the installed service.
 
 A start that **returns an error** before the daemon runs leaves the kill-switch
 engaged and tries to remove the `wg_iface` interface, with its peers and PSKs,
@@ -65,10 +69,11 @@ uplink), the kill-switch opens nothing a valid file could not: each value read
 back passes the check the normal load applies to it, and is dropped if it fails
 it or cannot be checked. What is read is `admin_ifaces`, `allow_ssh_from`,
 `wan_iface`, `allow_dhcp_on_wan`, `allow_gateway_egress` and the transport of
-`nordvpn_meshnet` (no Meshnet peer, port or routing). Without a readable
-`wan_iface`, no physical interface or default-route interface is opened. Nothing
-is relayed. A file that is not TOML yields none of them: new SSH sessions are
-then refused and the repair needs the console.
+`nordvpn_meshnet` (no Meshnet peer, port or routing).
+Unless `wan_iface` names its uplinks (it is `auto`, absent or unreadable), no
+physical interface or default-route interface is opened. Nothing is relayed. A
+file that is not TOML yields none of them: new SSH sessions are then refused and
+the repair needs the console.
 
 Maintenance mode leaves the firewall as it is and still removes the interface;
 `--dev` takes no lock and touches neither.

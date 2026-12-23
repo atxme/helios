@@ -545,6 +545,11 @@ Un seul `heliosd run` pilote la machine à la fois. Lancé à la main pendant qu
 le service tourne, le second s'arrête sur « another heliosd is running » sans
 rien modifier : `sudo systemctl stop heliosd` d'abord.
 
+Le verrou est `/run/helios/heliosd.<inode>.lock`, un par espace de noms réseau.
+Root ne peut pas le déplacer. La variable `HELIOS_LOCK_PATH` n'est lue que pour
+un lancement non root, réservé aux bancs d'essai : ne la posez pas sur une
+gateway.
+
 ### Ne jamais déployer *à travers* le tunnel Helios
 
 Le script le refuse désormais. C'est ainsi que la gateway s'est verrouillée le
