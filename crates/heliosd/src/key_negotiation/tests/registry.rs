@@ -290,3 +290,16 @@ fn only_a_missing_registry_file_is_absent() {
     };
     assert!(cause.contains(&path.display().to_string()), "{cause}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_dangling_registry_link_is_not_absent() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("certificates.json");
+    std::os::unix::fs::symlink(directory.path().join("missing.json"), &path).unwrap();
+
+    let RegistryAccess::Unreadable(cause) = crate::certificates::open_registry(&path) else {
+        panic!("a dangling link must not reopen the admission pins");
+    };
+    assert!(cause.contains(&path.display().to_string()), "{cause}");
+}

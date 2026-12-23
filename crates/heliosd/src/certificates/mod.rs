@@ -114,13 +114,31 @@ impl RegistryAccess {
 /// domain: without `CA-PQ` there is no anchor to verify anything against, so
 /// the lifecycle routes stay closed rather than accepting the first object
 /// that arrives, and the negotiation keeps to the pins of `network.toml`.
-/// Every other failure is [`RegistryAccess::Unreadable`].
+/// Every other case, a dangling link included, is
+/// [`RegistryAccess::Unreadable`].
 pub fn open_registry(path: &std::path::Path) -> RegistryAccess {
     match CertificateRegistry::load(path)
         .with_context(|| format!("reading the certificate registry {}", path.display()))
     {
         Ok(Some(registry)) => RegistryAccess::Readable(Arc::new(Mutex::new(registry))),
-        Ok(None) => RegistryAccess::Absent,
+        // Reading follows links, so a dangling one also reads as missing. Only
+        // a path with nothing at it is an absent registry.
+        Ok(None) => match path.symlink_metadata() {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => RegistryAccess::Absent,
+            found => {
+                let cause = found.map_or_else(
+                    |error| error.to_string(),
+                    |_| "the path exists but cannot be followed to a file".into(),
+                );
+                RegistryAccess::Unreadable(
+                    format!(
+                        "reading the certificate registry {}: {cause}",
+                        path.display()
+                    )
+                    .into(),
+                )
+            }
+        },
         Err(error) => RegistryAccess::Unreadable(format!("{error:#}").into()),
     }
 }
