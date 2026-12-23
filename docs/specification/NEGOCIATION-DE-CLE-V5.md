@@ -2154,11 +2154,15 @@ durée ou volume. Orion applique la même règle de point de départ ; à 80 % d
 temps, il retient l'échéance la plus proche des horloges monotone et murale.
 
 La gateway mesure les 24 heures depuis la pose du candidat avec une source de
-temps écoulé monotone qui inclut la suspension du système. Orion mesure depuis
-sa propre pose selon la même sémantique. Un recul de l'horloge murale ne
-prolonge jamais un slot ; si la plateforme ne fournit pas cette primitive, le
-code combine temps monotone et temps mural et retient l'échéance la plus
-précoce. `psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
+temps écoulé monotone qui inclut la suspension du système (`CLOCK_BOOTTIME`
+sous Linux). Orion mesure depuis sa propre pose selon la même sémantique. Cet
+âge est combiné à l'âge mural et l'échéance la plus précoce des deux est
+retenue, y compris quand la plateforme fournit la primitive : une pause
+d'hyperviseur peut n'être comptée par aucune horloge monotone. Un recul de
+l'horloge murale ne prolonge donc jamais un slot. En contrepartie, un saut avant
+d'au moins 24 heures de cette horloge retire le PSK, même d'un pair présent.
+Sans la primitive, le temps monotone et le temps mural sont combinés de même.
+`psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
 bouts de diverger silencieusement sur la politique.
 
 Orion renégocie également sur événement :
