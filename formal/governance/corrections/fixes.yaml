@@ -2006,7 +2006,7 @@ fixes:
 - id: D-73
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -2033,6 +2033,18 @@ fixes:
   - §11.3
   adr: []
   batch: B62
+  branch: fix/formal-D-73
+  commits:
+  - 664d33f8
+  - eab7f9ea
+  - e09160d5
+  - fe4549c9
+  - 52d61dd8
+  tests:
+  - 'heliosd : orchestrator::tests::publication (a_refused_restore_*, a_restore_of_a_retired_admission_writes_nothing)'
+  version: 'Helios 6.8.14'
+  merged_in: 9b32a15a
+  reexamen: 'Une demande de pose dit qu’elle est une restauration (`InstallPskRequest.restoration`, message en mémoire) ; quand son écriture est refusée, la mémoire de l’orchestrateur garde le PSK précédent, jamais le candidat ; un `release` refusé garde le PSK committé. §11.3 dit la règle et la limite : une publication construite pendant `preparing` et appliquée après la restauration repose encore le candidat. Relu par un agent distinct (refusé, puis approuvé avec réserves) ; ronde 3 non relue. Reste : D-91.'
 - id: D-74
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2134,7 +2146,7 @@ fixes:
 - id: D-76
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2161,10 +2173,27 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-76
+  commits:
+  - 96eac8b7
+  - f5309e89
+  - d1eb9ce1
+  - ab50c1fb
+  - f10c5cb0
+  - f0cbcc16
+  - ec926881
+  - a6db675a
+  - a3b791db
+  tests:
+  - 'heliosd : orchestrator::tests::sealed_psk'
+  - 'heliosd : tests/cli.rs (offline_peer_removal_announces_that_it_does_not_purge_the_sealed_table)'
+  version: 'Helios 6.8.12'
+  merged_in: 9b32a15a
+  reexamen: 'La table scellée des PSK statiques est purgée, après le plan de données, de l’entrée d’un pair retiré par une publication ou dont une épingle existante est modifiée ; un échec d’écriture est journalisé et retenté à chaque publication, en mémoire. Le démarrage ne purge rien (une purge au démarrage, refusée en relecture, vidait la table sur un fichier vide). `peer remove` dit qu’il ne purge pas démon arrêté et donne les remèdes. §11.1 dit la règle et les limites. Relu par un agent distinct (refusé, puis approuvé avec réserves) ; dernière ronde non relue. Non essayé avec un TPM réel. Reste : D-92, D-93 (ajout d’épingles, PSK fourni avec la nouvelle identité, retrait démon arrêté).'
 - id: D-77
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -2185,6 +2214,19 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-73
+  commits:
+  - 75018021
+  - 2c7fc829
+  - faba8ba1
+  - 42d709f4
+  - 78adca85
+  - b3bb0b95
+  tests:
+  - 'heliosd : orchestrator::tests::publication (a_return_to_the_running_configuration_overtakes_a_queued_publication, a_publication_built_before_a_floor_was_raised_does_not_lower_it, a_floor_raised_during_a_publication_is_kept)'
+  version: 'Helios 6.8.14 / Orion 7.8.10'
+  merged_in: 9b32a15a
+  reexamen: 'Le veilleur compare aussi le fichier à sa dernière publication non encore appliquée : un retour à la configuration en cours est publié derrière la publication en file. Plancher et épingles sont réadoptés à l’application, sous la garde d’écriture (la première version abaissait un plancher, contre le §14). §11.1 dit qu’un retrait et une réadmission fondus en une publication sont indétectables. Limite : après une publication refusée, ou avec des secrets dans le fichier, une réécriture par l’API est appliquée deux fois. Relu par un agent distinct ; ronde 3 non relue. Reste : D-94.'
 - id: D-78
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2346,7 +2388,7 @@ fixes:
 - id: D-83
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2369,10 +2411,21 @@ fixes:
   - §12.4
   adr: []
   batch: B62
+  branch: fix/formal-D-84
+  commits:
+  - 20154c4c
+  - 8622bbb2
+  - 1c13f2d5
+  tests:
+  - 'heliosd : orchestrator::tests::freshness'
+  - 'heliosd : the_poller_remembers_a_peer_from_one_round_to_the_next'
+  version: 'Helios 6.8.13'
+  merged_in: 9b32a15a
+  reexamen: 'La fraîcheur d’un handshake est jugée à l’horloge murale à la première observation d’un pair, puis sur `CLOCK_BOOTTIME` depuis le dernier changement observé : un pair qui parle reste frais après un saut de l’horloge murale. La condition (iii) du classement n’est tenue que si le handshake se retrouve daté dans le futur ; un recul plus petit ne prolonge rien. Deux cas restent plus ouverts qu’avant, bornés à 150 s (pause d’hyperviseur non comptée ; pair qui se tait juste avant un saut avant), acceptés en relecture. Horloge illisible : périmé. Relu par un agent distinct (approuvé) ; derniers mineurs non relus. Ni veille ni saut réels essayés. Reste : D-89.'
 - id: D-84
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -2392,10 +2445,23 @@ fixes:
   - §12.3
   adr: []
   batch: B62
+  branch: fix/formal-D-84
+  commits:
+  - 925f4473
+  - c411f425
+  - 19b5e006
+  - c45c5664
+  - b1b46931
+  tests:
+  - 'heliosd : clock (the_boot_reading_is_the_time_since_boot, an_unreadable_clock_*)'
+  - 'heliosd : key_negotiation (a_suspend_counts_toward_the_lifetime_without_the_wall_clock, an_unreadable_boot_clock_makes_the_psk_due)'
+  version: 'Helios 6.8.13'
+  merged_in: 9b32a15a
+  reexamen: 'La durée de vie de 24 heures est le maximum de l’âge monotone, de l’âge mural et de l’âge `CLOCK_BOOTTIME` (lu par `clock_gettime`, un bloc `unsafe`) ; horloge illisible : PSK dû, journalisé. §12.3 admet ce maximum et dit qu’Orion n’emploie aucune source propre à la plateforme. Repli hors Linux et cibles 32 bits non compilés. Relu par un agent distinct (approuvé). Reste : D-88.'
 - id: D-85
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2414,10 +2480,19 @@ fixes:
   adr: []
   batch: B62
 
+  branch: fix/formal-D-85
+  commits:
+  - 84d3823f
+  - e2469a00
+  tests:
+  - 'scripts : scripts/tests/test_target_campaign_orion.py (ServiceDemarreEnCoursDeCampagneTests)'
+  version: 'aucune (script de banc)'
+  merged_in: 9b32a15a
+  reexamen: '`_tuer_daemons`, `_pare_feu_purge` et `_remettre_en_etat` sondent le service installé avant tout `pkill` et tout retrait de table ; un refus fait échouer la campagne sans masquer l’erreur d’origine. `run --dev` à côté d’un service actif est refusé (il le tuait). Trois mutations détectées en relecture (agent distinct, approuvé). Sonde non essayée sur une machine systemd.'
 - id: D-86
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -2442,10 +2517,20 @@ fixes:
   - §5.3
   adr: []
   batch: B62
+  branch: fix/formal-D-85
+  commits:
+  - cc5fb751
+  - 51900b76
+  - 0bba9c85
+  tests:
+  - 'aucun (texte) : 181 ancres de docs/ vérifiées'
+  version: 'aucune (contrat)'
+  merged_in: 9b32a15a
+  reexamen: '§13 étape 4 récrite dans l’ordre réel, quinze contrôles (dont le renouvellement par le tunnel et l’engagement `static_psk`, omis auparavant), aucune exigence retirée ; après un échec tardif deux générations sont consommées et la réécriture du PSK d’avant est redemandée une fois. Diagramme, `internal` (§5.3, §13), ALPN (étape 2) et §6.2 alignés sur le code. Relu par un agent distinct (approuvé avec réserves) ; rondes 2 et 3 non relues. Reste : D-90.'
 - id: D-87
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2464,4 +2549,143 @@ fixes:
   - §12.4
   adr: []
   batch: B62
-
+  branch: fix/formal-D-84
+  commits:
+  - e22482b5
+  tests:
+  - 'heliosd : key_negotiation (a_superseded_reclamation_counts_no_expiry, reclaiming_a_revoked_peer_counts_no_expiry)'
+  version: 'Helios 6.8.13'
+  merged_in: 9b32a15a
+  reexamen: '`clear_slot` dit s’il a effacé ; l’expiration n’est comptée et journalisée (« reclaimed ») qu’après un effacement effectif, sur les deux chemins. Relu par un agent distinct (conforme).'
+- id: D-88
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-84, par lecture. Le §12.3
+    demande pour la durée de vie de 24 heures un temps monotone qui inclut la veille. Depuis
+    D-84 la gateway lit `CLOCK_BOOTTIME` ; Orion (`orion-core/src/backend/renewal.rs`,
+    `RenewalClock`) retient la plus précoce des échéances `Instant` et murale, sans code propre
+    à la plateforme : sous Linux `Instant` ignore la veille et l’horloge murale la couvre seule ;
+    sous Windows `Instant` compterait la veille (non vérifié). Un saut avant de l’horloge
+    murale d’environ 19,2 heures déclenche le renouvellement, de 24 heures déclare le PSK
+    expiré (côté fermé). Le contrat dit la limite depuis D-84. Gravité faible. Classement
+    proposé : `code` (lire une source incluant la veille par plateforme).
+  clauses:
+  - §12.3
+  adr: []
+  batch: B62
+- id: D-89
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-83, par lecture. (1) La
+    console juge un pair « connecté » sur l’horloge murale seule
+    (`helios-api/src/routes/peers.rs` vers 70, `web/src/overview/checks.ts` vers 86) alors que
+    l’état `Up` suit depuis D-83 le dernier changement observé : après un saut avant de
+    l’horloge murale elle affiche « aucun pair connecté » alors que l’état est `Up`, jusqu’au
+    handshake suivant. (2) L’âge de slot affiché (`heliosd/src/key_negotiation/telemetry.rs`)
+    reste sur `Instant` et est sous-estimé après une veille. Aucun effet sur le plan de
+    données ni sur le pare-feu. Gravité faible (observabilité). Classement proposé : `code`.
+  clauses:
+  - §12.4
+  adr: []
+  batch: B62
+- id: D-90
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur de D-86, par lecture. Le §6.1 dit que la validité de
+    45 secondes du challenge court depuis son émission ; dans
+    `aether-key-negotiation/src/server.rs` (vers 411) elle court depuis l’acceptation du flux.
+    Le code est plus strict que le texte. Gravité faible. Classement proposé : `contrat` (dire
+    l’origine réelle du délai).
+  clauses:
+  - §6.1
+  adr: []
+  batch: B62
+- id: D-91
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-73, par lecture, sans essai,
+    antérieur à la campagne. Une publication de configuration porte les PSK de la mémoire au
+    moment où elle est CONSTRUITE (veilleur du fichier ou API) et les réécrit en mémoire quand
+    elle est APPLIQUÉE (`heliosd/src/orchestrator/commands.rs`). Construite pendant
+    `preparing` et appliquée après une restauration, elle repose le candidat jamais commité ;
+    construite avant un commit, elle remet l’ancien PSK ; construite avant un `release`, elle
+    repose le PSK relâché. Les époques d’admission de D-57 ne couvrent pas ces cas (elles
+    n’avancent qu’au retrait ou au changement d’identité). Fenêtre étroite ; un client qui
+    garderait le candidat aurait un tunnel sous un PSK sans commit (invariant « Commit requires
+    proof of a WireGuard handshake »). Même famille : si le propriétaire confirme après une
+    restauration refusée, le slot est `committed` avec le candidat alors que la mémoire porte
+    le précédent, et la réécriture suivante casse le tunnel jusqu’à renégociation (côté fermé ;
+    inatteignable par le serveur actuel, d’après le relecteur). Piste : un compteur d’écritures
+    de PSK par pair, comparé à l’application comme les époques. Le §11.3 dit la limite depuis
+    D-73.
+  clauses:
+  - §11.1
+  - §11.3
+  adr: []
+  batch: B62
+- id: D-92
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur et l’implémenteur de D-76, par lecture, non exécuté,
+    antérieur à la campagne. Avec une identité en clair dans `network.toml`, `heliosd peer
+    remove` retire l’entrée du pair de la table scellée des PSK statiques
+    (`heliosd/src/commands/peer.rs` vers 135-150) puis `network.save()` (vers 154) refuse,
+    parce que `save()` rejette toute `wg_private_key` non vide (`aether/src/config.rs`) et que
+    la commande ne la vide pas : la commande échoue, le pair reste admis dans le fichier et son
+    PSK statique scellé est perdu. Cas du mode de développement ou d’une installation ancienne.
+    Classement proposé : `code` (ne purger qu’après un enregistrement réussi, ou enregistrer
+    sans la clé).
+  clauses:
+  - §11.1
+  adr: []
+  batch: B62
+- id: D-93
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-76 après sa correction, relevé le 2026-12-23. La table scellée des PSK statiques
+    ne porte ni admission ni épingle, d’où trois points que le code ne peut pas fermer sans
+    décision. (1) AJOUTER des épingles à un pair qui n’en avait pas (parc ancien en
+    `static_psk`) : le PSK est mis à `None` en mémoire, le pair est retiré puis reposé sans PSK,
+    l’époque avance, la table est conservée ; au redémarrage l’ancien PSK statique revient.
+    Options : garder ; conserver aussi le PSK à chaud (amende le §11.1) ; purger avec annonce
+    (perte sans retour). (2) Un PSK statique fourni dans la même publication qu’une nouvelle
+    identité est jeté jusqu’au redémarrage : le distinguer de l’ancien exige que le message
+    interne `LoadNetworkConfig` porte les PSK fournis par la source (ni fil ni disque). (3) Un
+    retrait, ou un retrait puis une réadmission, faits démon arrêté ou fondus dans un même
+    cycle de relecture du fichier laissent l’ancien PSK dans la table : le fermer exige un
+    changement de format de la table (admission ou épingle par entrée). Une purge au démarrage
+    a été écartée en relecture : un fichier vide, tronqué ou restauré d’une sauvegarde ancienne
+    détruirait sans retour les PSK d’un parc sain. Le §11.1 dit ces limites depuis D-76.
+  clauses:
+  - §11.1
+  adr: []
+  batch: B62
+- id: D-94
+  source: corrections/reviews/B62-vague-3.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur de D-73 (ronde 3), par lecture, non testé,
+    antérieur à la campagne. Un commit qui relève le plancher d’un pair pendant qu’une
+    publication est en cours d’application persiste `network.toml` à partir de l’ancien
+    `running`, la publication n’étant pas encore en place : il peut écraser sur disque le
+    fichier que la publication applique. Le veilleur peut ensuite republier cette ancienne vue
+    et annuler la publication, y compris réadmettre un pair qu’elle retirait (échec ouvert). La
+    réadoption ajoutée par D-77 ne ferme pas ce cas. Même famille que D-81 (publication périmée
+    qui ressuscite un pair retiré), escaladée : à joindre à la même décision.
+  clauses:
+  - §11.1
+  adr: []
+  batch: B62

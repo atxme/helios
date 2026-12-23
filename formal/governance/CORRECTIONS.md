@@ -86,6 +86,10 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-64, D-61 | code + contrat | `721191cb`, `be9cb72a`, `0ca1de8f`, `97be18d7`, `60a9dd8c`, `a244de72`, `67265102`, `4870cc90` (`main` `536a5687`) | Helios 6.8.9 / Orion 7.8.8 | B62, `DEC-22`. Après l’authentification, la gateway répond un `rejected` unique à tout refus qui répond par une trame, sans nommer la cause ; ses pannes internes sont journalisées. Le test de rejeu atteint la gateway. §5.3 et §13 mis d’accord. |
 | D-72 (1) | code + contrat | `9d4718ab`, `601f5aa5`, `88ab3b67`, `86c274b0`, `1b845a5b` (`main` `536a5687`) | Helios 6.8.11 | B62, `DEC-22`. L’expiration d’un PSK restauré par rollback est appliquée dans la tâche d’écriture, même si le client coupe. §11.1 précisé. |
 | D-71 (tests) | tests | `ecd9e68a`, `2f59752b`, `c724d845` (`main` `536a5687`) | Orion 7.8.9 | B62. Tests d’équivalence sur le magasin d’identité réel ; fiche ouverte jusqu’au premier passage de la CI Windows. |
+| D-85, D-86 | script de banc + contrat | `84d3823f`, `cc5fb751`, `51900b76`, `e2469a00`, `0bba9c85` (`main` `9b32a15a`) | aucune | B62, `DEC-22`. La campagne sur cible sonde le service installé avant tout `pkill` et tout retrait de table. §13 étape 4 dit l’ordre réel des quinze contrôles ; §5.3, §6.2 et le diagramme alignés. |
+| D-76 | code + contrat | `96eac8b7`, `f5309e89`, `d1eb9ce1`, `ab50c1fb`, `f10c5cb0`, `f0cbcc16`, `ec926881`, `a6db675a`, `a3b791db` (`main` `9b32a15a`) | Helios 6.8.12 | B62, `DEC-22`. La table scellée des PSK statiques est purgée d’un pair retiré à chaud ou dont une épingle existante est modifiée ; le démarrage ne purge rien. Reste chez le responsable : D-93. |
+| D-87, D-84, D-83 | code + contrat | `e22482b5`, `925f4473`, `c411f425`, `20154c4c`, `8622bbb2`, `19b5e006`, `c45c5664`, `1c13f2d5`, `b1b46931` (`main` `9b32a15a`) | Helios 6.8.13 | B62, `DEC-22`. Durée de vie de 24 heures comptée à travers la veille (`CLOCK_BOOTTIME`, maximum avec l’horloge murale) ; un pair qui parle reste frais après un saut d’horloge ; une expiration n’est comptée qu’après effacement. |
+| D-73, D-77 | code + contrat | `664d33f8`, `eab7f9ea`, `75018021`, `2c7fc829`, `e09160d5`, `faba8ba1`, `42d709f4`, `fe4549c9`, `78adca85`, `b3bb0b95`, `52d61dd8` (`main` `9b32a15a`) | Helios 6.8.14 / Orion 7.8.10 | B62, `DEC-22`. Après une restauration refusée la mémoire garde le PSK précédent ; un retour du fichier à la configuration en cours est publié derrière une publication en file, sans abaisser plancher ni épingles. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -333,6 +337,17 @@ Effets pour un déploiement : un client Orion affiche « request was rejected »
 d’une panne se lit dans le journal de la gateway. À recaler : ancres Rust des lots EXP
 (`server.rs`, `protocol.rs`, `transaction.rs`) et les propriétés de B15 qui citent `protocol`
 après authentification (`PROP-FRA`).
+
+### D-73, D-76, D-77, D-83 à D-87 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format sur le fil ni sur disque ne change. Un pair retiré
+gateway en marche perd son entrée dans la table scellée des PSK statiques ; `heliosd peer remove`
+annonce qu’il ne purge pas gateway arrêtée. Après une veille, un PSK de plus de 24 heures est
+retiré même si l’horloge murale n’a pas suivi. `target_campaign.py run --dev` refuse de tourner à
+côté d’un service `heliosd` actif. À recaler : ancres Rust des lots EXP (`transaction.rs`,
+`observation.rs`, `commands.rs`, `reload.rs`, `data_plane.rs`) et la prose des lots EXP qui
+décrit la fraîcheur du handshake sur l’horloge murale seule (D-83) ou l’ordre des contrôles du
+§13 (D-86). Relectures : [`corrections/reviews/B62-vague-3.md`](corrections/reviews/B62-vague-3.md).
 
 ### Textes de gouvernance
 
