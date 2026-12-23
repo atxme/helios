@@ -169,6 +169,12 @@ def _more_favourable_than_register(hid, state, ref):
     return state in rank and registered is not None and rank[state] > rank[registered]
 
 
+def _repo_file(path):
+    """True for an existing file named by a path relative to the repository root, without '..'."""
+    return (isinstance(path, str) and not os.path.isabs(path) and ".." not in path.replace("\\", "/").split("/")
+            and os.path.isfile(os.path.join(ROOT, path)))
+
+
 def _closure(ids, ref):
     """ids followed by every hypothesis they rest on (depends_on_hyp of the register), each once."""
     out = list(dict.fromkeys(ids))
@@ -373,8 +379,11 @@ def _validate_result(f, res, ref, allow_example):
             db = _d(db)
             if db.get("kind") != "measurement" or _blank(db.get("target_trace")) or db.get("target_real") is not True:
                 _add(f, "I-09", f"hypothesis {h.get('id')} discharged other than by a measurement on a real target")
-            else:
-                measured = True
+            elif ref["hyp_state"].get(h.get("id")) in ("mesure sur cible requise", "non déchargée"):
+                _add(f, "I-09", f"hypothesis {h.get('id')} declared discharged while the register holds it "
+                     f"{ref['hyp_state'][h.get('id')]!r}")
+            else:  # the register bound is lifted only by a real-target result whose trace is in the repository
+                measured = res.get("target_real") is True and _repo_file(db.get("target_trace"))
         if not measured and _more_favourable_than_register(h.get("id"), h.get("state"), ref):
             _add(f, "I-09", f"hypothesis {h.get('id')}: declared {h.get('state')!r}, more favourable than the register "
                  f"({ref['hyp_state'][h.get('id')]!r})")

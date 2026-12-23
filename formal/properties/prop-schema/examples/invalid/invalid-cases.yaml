@@ -880,3 +880,39 @@ cases:
   patch:
   - set: imports.0.transitive_hypotheses
     value: [HYP-18, HC-01, H-ETAT03-linux-ml_kem, H-ETAT03-linux-static_psk, H-ETAT03-wgnt-ml_kem, H-ETAT03-wgnt-static_psk]
+- id: INV-108
+  expect: I-09
+  title: 'fausse décharge : hypothèse à mesurer au registre, trace inexistante, résultat sans cible réelle'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: x, target_real: true}
+- id: INV-109
+  expect: I-09
+  title: 'hypothèse à mesurer déclarée déchargée malgré cible réelle et trace présente'
+  base: result-import-ifc04.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: formal/ACCEPTANCE-CRITERIA.md, target_real: true}
+- id: INV-110
+  expect: I-09
+  title: 'borne du registre non levée sans cible réelle au résultat'
+  base: result-established.yaml
+  patch:
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: formal/ACCEPTANCE-CRITERIA.md, target_real: true}
+- id: INV-111
+  expect: I-09
+  title: 'borne du registre non levée par une trace absente du dépôt'
+  base: result-established.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.state
+    value: écrite dans le texte
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: x, target_real: true}
