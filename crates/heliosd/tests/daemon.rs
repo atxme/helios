@@ -20,12 +20,23 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 fn run_dev(directory: &Path, config: &str) -> Output {
+    run_daemon(directory, config, &["run", "--dev"])
+}
+
+fn failed_start_diagnostics(directory: &Path, arguments: &[&str]) -> String {
+    let output = run_daemon(directory, "wan_iface = [\"wan-test\"\n", arguments);
+    assert!(!output.status.success());
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn run_daemon(directory: &Path, config: &str, arguments: &[&str]) -> Output {
     let network_config = directory.join("network.toml");
     fs::write(&network_config, config).unwrap();
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_heliosd"))
-        .args(["run", "--dev"])
+        .args(arguments)
         .env("HELIOS_NETWORK_CONFIG", &network_config)
+        .env("HELIOS_LOCK_PATH", directory.join("heliosd.lock"))
         .env("HELIOS_UPDATE_STAGING", directory.join("updates"))
         .env("HELIOS_UPDATE_CHANNEL", "daemon-lifecycle-test")
         .env(
@@ -105,4 +116,89 @@ fn dev_start_refuses_invalid_toml_during_migration_and_invalid_types_during_load
         "wan_iface = 12\n",
         &["loading the network config", "wan_iface"],
     );
+}
+
+/// Real-mode starts keep their lock in the test directory through
+/// `HELIOS_LOCK_PATH`, which root's runs do not honour: they would take the
+/// host's lock under `/run/helios`.
+#[cfg(not(any(feature = "netlink", feature = "wireguard")))]
+fn skipped_under_root(directory: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let root = fs::metadata(directory).unwrap().uid() == 0;
+    if root {
+        eprintln!("skipped under root: HELIOS_LOCK_PATH is not honoured");
+    }
+    root
+}
+
+/// A real start, on a build that has no kernel backend: the only build on which
+/// this can run without touching the host.
+#[cfg(not(any(feature = "netlink", feature = "wireguard")))]
+#[test]
+fn a_real_start_with_an_unreadable_config_still_reaches_for_the_kill_switch() {
+    let directory = tempfile::tempdir().unwrap();
+    if skipped_under_root(directory.path()) {
+        return;
+    }
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
+    assert!(diagnostics.contains("TOML parse error"), "{diagnostics}");
+    assert!(
+        diagnostics.contains("kill-switch NOT engaged"),
+        "{diagnostics}"
+    );
+    assert!(
+        diagnostics.contains("inherited WireGuard interface not removed"),
+        "{diagnostics}"
+    );
+}
+
+#[test]
+fn a_dev_start_with_an_unreadable_config_touches_no_data_plane() {
+    let directory = tempfile::tempdir().unwrap();
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run", "--dev"]);
+    assert!(diagnostics.contains("TOML parse error"), "{diagnostics}");
+    for message in ["kill-switch", "WireGuard interface"] {
+        assert!(!diagnostics.contains(message), "{diagnostics}");
+    }
+}
+
+#[cfg(not(any(feature = "netlink", feature = "wireguard")))]
+#[test]
+fn a_second_real_instance_is_refused_without_touching_the_data_plane() {
+    let directory = tempfile::tempdir().unwrap();
+    if skipped_under_root(directory.path()) {
+        return;
+    }
+    let held = fs::File::create(directory.path().join("heliosd.lock")).unwrap();
+    held.try_lock().unwrap();
+
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
+
+    assert!(
+        diagnostics.contains("another heliosd is running"),
+        "{diagnostics}"
+    );
+    for message in ["kill-switch", "WireGuard interface", "TOML parse error"] {
+        assert!(!diagnostics.contains(message), "{diagnostics}");
+    }
+}
+
+#[cfg(all(unix, not(any(feature = "netlink", feature = "wireguard"))))]
+#[test]
+fn a_real_start_that_cannot_open_the_lock_file_touches_no_data_plane() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    if skipped_under_root(directory.path()) {
+        return;
+    }
+    let lock = directory.path().join("heliosd.lock");
+    fs::write(&lock, "").unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
+
+    assert!(diagnostics.contains("nothing was changed"), "{diagnostics}");
+    for message in ["kill-switch", "WireGuard interface", "TOML parse error"] {
+        assert!(!diagnostics.contains(message), "{diagnostics}");
+    }
 }

@@ -516,6 +516,40 @@ d'interface. Cela ne convient à aucun des deux overlays :
 Une règle par interface couvre toutes les adresses qu'elle portera, aujourd'hui
 et après la prochaine réattribution.
 
+### Ce qui reste ouvert après un démarrage en échec
+
+En mode réel, un démarrage en échec laisse le kill-switch engagé et démonte
+l'interface `wg_iface` laissée par l'instance précédente : une session SSH qui
+passe par le tunnel Helios est donc perdue. Si `network.toml` est refusé mais
+reste du TOML lisible, les ouvertures de la gateway pour elle-même sont
+conservées, sauf celles que la validation normale refuserait : une interface
+d'administration qui est aussi le WAN, par exemple, reste fermée. Si le fichier
+n'est pas du TOML valide (guillemet ou crochet oublié), rien n'en est lu : les
+nouvelles sessions SSH sont refusées, overlays compris, et la réparation passe
+par la console.
+
+Le démontage n'est pas garanti. L'interface reste en place, avec ses PSK, si son
+nom ne peut pas être lu (`wg_iface` personnalisé dans un fichier illisible), si
+le fichier la désigne aussi comme overlay, ou si le nettoyage DNS qui précède la
+suppression échoue. Vérifiez alors avec `sudo wg show`, puis supprimez-la avec
+`sudo ip link delete helios0`.
+
+En mode maintenance (`--unsafe-disable-firewall`), le pare-feu n'est pas touché
+et l'interface est tout de même démontée.
+
+`sudo heliosd status` charge le fichier sans rien appliquer, mais ne fait pas
+tous les contrôles de `run` (TPM, identité, registre, politique de pare-feu) :
+il peut réussir là où `run` refuse.
+
+Un seul `heliosd run` pilote la machine à la fois. Lancé à la main pendant que
+le service tourne, le second s'arrête sur « another heliosd is running » sans
+rien modifier : `sudo systemctl stop heliosd` d'abord.
+
+Le verrou est `/run/helios/heliosd.<inode>.lock`, un par espace de noms réseau.
+Root ne peut pas le déplacer. La variable `HELIOS_LOCK_PATH` n'est lue que pour
+un lancement non root, réservé aux bancs d'essai : ne la posez pas sur une
+gateway.
+
 ### Ne jamais déployer *à travers* le tunnel Helios
 
 Le script le refuse désormais. C'est ainsi que la gateway s'est verrouillée le

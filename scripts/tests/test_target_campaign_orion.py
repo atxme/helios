@@ -258,5 +258,40 @@ class InventaireConfigTest(unittest.TestCase):
         self.assertEqual(campaign._inventaire_config({"profiles": [], "locked": []}), "profils : aucun")
 
 
+class LancementDaemonTests(unittest.TestCase):
+    """The campaign names its own instance lock: it must not run beside the unit."""
+
+    def contexte(self, service_actif):
+        ctx = mock.MagicMock()
+        ctx.tmp = "/tmp/campaign"
+        ctx.cible.repo = "/repo"
+        commandes = []
+
+        def executer(commande, **_):
+            commandes.append(commande)
+            ok = service_actif if "is-active" in commande else "nohup" in commande
+            return mock.Mock(ok=ok, stdout="4242\n")
+
+        ctx.cible.executer.side_effect = executer
+        return ctx, commandes
+
+    def test_a_real_launch_is_refused_while_the_service_is_active(self):
+        ctx, commandes = self.contexte(service_actif=True)
+        with self.assertRaisesRegex(RuntimeError, "heliosd est actif"):
+            campaign._lancer_daemon(ctx, {"mode": "run", "config": "n.toml"}, "/tmp/j")
+        self.assertEqual(commandes, ["systemctl is-active --quiet heliosd"])
+
+    def test_a_real_launch_proceeds_when_the_service_is_inactive(self):
+        ctx, _ = self.contexte(service_actif=False)
+        pid = campaign._lancer_daemon(ctx, {"mode": "run", "config": "n.toml"}, "/tmp/j")
+        self.assertEqual(pid, "4242")
+
+    def test_a_dev_launch_touches_no_data_plane_and_is_not_refused(self):
+        ctx, commandes = self.contexte(service_actif=True)
+        arguments = {"mode": "run --dev", "config": "n.toml"}
+        self.assertEqual(campaign._lancer_daemon(ctx, arguments, "/tmp/j"), "4242")
+        self.assertFalse(any("is-active" in commande for commande in commandes))
+
+
 if __name__ == "__main__":
     unittest.main()
