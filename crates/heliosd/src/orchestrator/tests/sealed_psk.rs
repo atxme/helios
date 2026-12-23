@@ -64,7 +64,7 @@ impl Gateway {
     }
 
     /// What the watcher publishes for the file as it stands.
-    async fn from_file(&self) -> NetworkConfig {
+    async fn merged_from_file(&self) -> NetworkConfig {
         let mut merged = NetworkConfig::load().expect("network.toml");
         merged.adopt_runtime_secrets_from(&*self.running.read().await);
         merged
@@ -163,13 +163,13 @@ async fn a_removal_by_any_entry_never_gives_the_old_psk_back() {
                     },
                 )
                 .expect("peer remove");
-                gateway.from_file().await
+                gateway.merged_from_file().await
             }
             _ => {
                 let mut network = NetworkConfig::load().expect("network.toml");
                 network.peers.clear();
                 network.save_redacted().expect("network.toml");
-                gateway.from_file().await
+                gateway.merged_from_file().await
             }
         };
 
