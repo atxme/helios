@@ -5,6 +5,24 @@ Point d’entrée de la session Fable. La dernière session Fable s’est arrêt
 (`DEC-20`). Ce fichier dit ce qui a été fait, ce qu’il faut vérifier et où
 reprendre.
 
+## 0. Installer le poste
+
+Fable travaille sur **une autre machine** que les sessions de l’hôte. Tout ce
+qu’il faut est sur GitHub ; les worktrees de l’hôte ont été supprimés.
+
+```sh
+git fetch origin
+git switch docs/verification-formelle-v5
+git worktree add <dossier-b15> formal-v5/B15
+bash formal/governance/tools-pin/install-host.sh   # outils de preuve, sans sudo
+```
+
+Partout dans les documents, `~/helios-wt/formal-host` désigne le dossier où
+cette branche est extraite. Les limites de mémoire et `scripts/wsl-cargo` valent
+pour l’hôte WSL2 : les adapter à la machine, et noter dans les en-têtes de
+résultat celle qui a servi. Les gros paquets de diff des relectures n’ont pas été
+archivés ; `git diff` sur les commits cités les redonne.
+
 ## 1. En bref
 
 - **Fait** : B60a, B60b, B14, B46, B61 et B47 sont clos et intégrés.
@@ -52,12 +70,11 @@ indépendantes ; quatre agents au plus en parallèle.
 | 4 | Passage du conteneur à l’hôte | `4e3ccae4..19798e11` | versions d’outils, ProVerif construit avec un autre OCaml |
 | 4 | Règle `DEC-22` et fiches D-61 à D-66 | commit qui ajoute ce fichier | lecture de la règle ; option la plus sûre de chaque fiche |
 
-Contrôles rapides, depuis `~/helios-wt/formal-host` :
+Contrôles rapides, depuis la racine de la branche dédiée :
 
 ```sh
-find formal -name 'check_*.py' | xargs -P4 -I{} sh -c 'python3 -B -I {} | tail -1 | sed "s#^#{} : #"'
-python3 -I formal/governance/tools-pin/validate_registry.py | tail -3
-CARGO_BUILD_JOBS=2 scripts/wsl-cargo test -p heliosd
+bash formal/governance/gov-review/B15/outils/check-all.sh "$PWD"   # tous à rc=0
+cargo test -p heliosd   # sur l’hôte WSL2 : CARGO_BUILD_JOBS=2 scripts/wsl-cargo test -p heliosd
 ```
 
 Dernier relevé, au 2026-12-22 sur `0c5d6c77` : validateurs à 0 erreur ; tests
@@ -71,15 +88,15 @@ ce qui est attendu : ce sont des protocoles, sans mesure.
 | Branche | Tête | Contenu | À faire |
 | --- | --- | --- | --- |
 | `main` | `fa44c55f` | Helios 6.7.17 / Orion 7.7.12, poussée | base des corrections |
-| `docs/verification-formelle-v5` | commit qui ajoute ce fichier | la campagne | partir d’ici (`~/helios-wt/formal-host`) |
+| `docs/verification-formelle-v5` | commit qui ajoute ce fichier | la campagne | partir d’ici |
 | `formal-v5/B15` | `482fdda0` | `PROP-FRA` approuvée, `PROP-IDE` après la ronde 3 | finir B15, puis fusionner |
 | `formal-v5/B15-ronde4-wip` | `85e7c7bd` | brouillon de la ronde 4, 15 erreurs, non relu | reprendre ou jeter |
 | `formal-v5/B19` | `dae41472` | `TAM-00`, noyau Tamarin de Codex | relire, puis fusionner |
 
-`docs/verification-formelle-v5` et les branches `formal-v5/*` sont **locales** :
-le remote en est resté à `4e3ccae4` pour la première. À la fusion de B19,
-`fixes.yaml`, `CORRECTIONS.md`, `ETAT.md` et `RELECTURE-HEBDO.md` peuvent entrer
-en conflit : garder les deux côtés, D-60 avant D-61.
+Ces branches sont poussées sur `origin` depuis le 2026-12-23. À la fusion de
+B19, `CORRECTIONS.md`, `ETAT.md` et `fixes.yaml` entrent en conflit (essai à
+blanc) : garder les deux côtés, D-60 avant D-61. La fusion de `formal-v5/B15`
+ne donne aucun conflit.
 
 ## 5. Fiches à traiter
 
@@ -106,7 +123,6 @@ reproduit l’écart.
   D-56) : elles sont seulement sur la branche dédiée, d’après `DEC-21`. `main`,
   donc les gateways déployées, ne les a pas. Faut-il les porter sur `main`
   maintenant, puisque `DEC-22` y envoie les nouvelles ?
-- **Push** de la branche dédiée et des branches `formal-v5/*`.
 
 ## 7. Suite après B15
 
@@ -119,11 +135,13 @@ reproduit l’écart.
 
 ## 8. Pièges connus
 
-- Une seule compilation à la fois, par `scripts/wsl-cargo` avec
+- Sur l’hôte WSL2 : une seule compilation à la fois, par `scripts/wsl-cargo` avec
   `CARGO_BUILD_JOBS=2` : la machine a 15 Gio de mémoire, partagés avec Codex.
 - Tout changement de `protocol.rs` ou de `transaction.rs` déplace les ancres de
   ligne des lots `EXP` et `PROP` : les validateurs passent au rouge sans défaut
-  de fond. Recaler les lignes, puis régénérer `IND-01`.
+  de fond. Recaler les lignes
+  ([outils/reanchor.py](../gov-review/B15/outils/reanchor.py)), puis régénérer
+  `IND-01`.
 - `IND-01` se régénère après chaque fusion et chaque ajout de `.md`, en
   dernier : `python3 -I formal/results/ind-01/import_results.py`.
 - Un test de mutation ne vaut que sur un arbre déjà à 0 erreur.

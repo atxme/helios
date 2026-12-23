@@ -40,8 +40,8 @@ que le point de reprise :
 
 ## 3. Côté Fable : conduire une passe
 
-À lancer une fois par semaine, dans une session sur l’hôte (worktree de la
-branche dédiée, `~/helios-wt/formal-host`). Consigne à donner à la session :
+À lancer une fois par semaine, sur la branche dédiée
+(`docs/verification-formelle-v5`), quelle que soit la machine. Consigne à donner à la session :
 
 > Tu es Fable. Fais la passe hebdomadaire décrite dans
 > `formal/governance/gov-review/RELECTURE-HEBDO.md`.
