@@ -384,13 +384,15 @@ def _validate_result(f, res, ref, allow_example):
         measured = False
         if db is not None:
             db = _d(db)
-            if db.get("kind") != "measurement" or _blank(db.get("target_trace")) or db.get("target_real") is not True:
-                _add(f, "I-09", f"hypothesis {h.get('id')} discharged other than by a measurement on a real target")
+            if db.get("kind") != "measurement" or db.get("target_real") is not True or res.get("target_real") is not True \
+                    or not _repo_file(db.get("target_trace")):
+                _add(f, "I-09", f"hypothesis {h.get('id')} discharged other than by a measurement on a real target "
+                     "(target_real on the result and on the discharge, trace present in the repository)")
             elif ref["hyp_state"].get(h.get("id")) in ("mesure sur cible requise", "non déchargée"):
                 _add(f, "I-09", f"hypothesis {h.get('id')} declared discharged while the register holds it "
                      f"{ref['hyp_state'][h.get('id')]!r}")
-            else:  # the register bound is lifted only by a real-target result whose trace is in the repository
-                measured = res.get("target_real") is True and _repo_file(db.get("target_trace"))
+            else:
+                measured = True
         if not measured and _contradicts_register(h.get("id"), h.get("state"), ref):
             _add(f, "I-09", f"hypothesis {h.get('id')}: declared {h.get('state')!r} against the register "
                  f"({ref['hyp_state'][h.get('id')]!r})")

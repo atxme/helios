@@ -514,23 +514,6 @@ results:
   expect:
     state: prêt
     stale_producers: []
-- id: R-DISCHARGED
-  base: result-open.yaml
-  inputs: *id001
-  patch:
-  - set: status
-    value:
-      operational: prêt
-      reviewed_by: null
-      stale_reason: null
-      stale_inputs: []
-  - set: hypotheses.0.discharged_by
-    value:
-      kind: measurement
-      target_trace: trace-cible-1
-      target_real: true
-  expect:
-    state: prêt
 - id: R-IMPORTER-REVIEWSTALE
   base: result-import-ifc04.yaml
   inputs:

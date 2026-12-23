@@ -961,3 +961,19 @@ cases:
   patch:
   - set: hypotheses.0.state
     value: mesure sur cible requise
+- id: INV-117
+  expect: I-09
+  title: 'décharge par mesure sans cible réelle au résultat, état inchangé (ancien fixture R-DISCHARGED)'
+  base: result-open.yaml
+  patch:
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: trace-cible-1, target_real: true}
+- id: INV-118
+  expect: I-09
+  title: 'décharge par mesure dont la trace est absente du dépôt, état inchangé'
+  base: result-open.yaml
+  patch:
+  - set: target_real
+    value: true
+  - set: hypotheses.0.discharged_by
+    value: {kind: measurement, target_trace: trace-cible-1, target_real: true}

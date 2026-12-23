@@ -220,8 +220,8 @@ def check_scenarios(sc, root, tracking, errs):
     check(tracking["obligations"]["ETAT-03"]["results"] != [], "ETAT-03 aggregates the importing results")
     check(any(i["clause"] == "IFC-04.c3" for i in tracking["open_imports"]), "open imports list IFC-04.c3")
     resid = {(h["result_id"], h["id"]) for h in tracking["residual_hypotheses"]}
-    check(("R-DISCHARGED", "HYP-07") in resid and ("R-DISCHARGED", "HYP-04") not in resid,
-          "residual hypotheses keep the undischarged HYP-07 and drop the hypothesis discharged by a measurement")
+    check(("R-READY", "HYP-04") in resid and ("R-READY", "HYP-07") in resid,
+          "residual hypotheses list the undischarged hypotheses of a result")
     check(tracking["rust"] == [{"id": "FRA-02-P01", "status": "examinée", "revision": "37594792c700330263dfc2bb2161bcb481e9745"},
                                {"id": "FRA-02-P02", "status": "correspondance_proposée", "revision": None}],
           f"rust correspondences: only the examined or proposed ones are listed, got {tracking['rust']}")
@@ -269,6 +269,8 @@ def check_invalid(root):
         "result-BAD-VERDICT.yaml": lambda d: d.update(verdict="peut-être"),
         "result-EXAMPLE.yaml": lambda d: d.update(example=True),
         "result-NOKEY.yaml": lambda d: d.pop("scope"),
+        "result-DISCHARGED.yaml": lambda d: d["hypotheses"][0].update(
+            discharged_by={"kind": "measurement", "target_trace": "trace-cible-1", "target_real": True}),
     }
     for fn, mut in cases.items():
         doc = yaml.safe_load(open(os.path.join(EXAMPLES, "result-open.yaml"), encoding="utf-8"))
