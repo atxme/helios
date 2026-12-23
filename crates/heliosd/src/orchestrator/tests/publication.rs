@@ -295,6 +295,56 @@ async fn a_restore_in_flight_at_an_identity_change_leaves_a_free_slot() {
     assert!(within(gateway.sweep_leaves_a_free_slot()).await);
 }
 
+/// A connection authenticated before the publication reserves nothing after
+/// it: the identity it proved may no longer be the admitted one.
+#[tokio::test]
+async fn a_reservation_after_a_retiring_publication_is_refused() {
+    for readmitted in [false, true] {
+        let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+        let shared = gateway.network();
+        let slots = gateway.hold_slots().await;
+        let mut preparation = gateway.spawn_prepare();
+        for _ in 0..16 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!preparation.is_finished(), "waiting for the slots");
+
+        if readmitted {
+            within(remove_and_readmit(
+                &shared,
+                gateway.epochs(),
+                Some(gateway.handler()),
+            ))
+            .await;
+        } else {
+            let (mut published, seen) = built_from(&shared, gateway.epochs()).await;
+            published.peers[0].key_negotiation_pq_certificate_sha256 = Some("c".repeat(64));
+            apply(
+                &brought_up(&shared).await,
+                (published, seen),
+                &shared,
+                gateway.epochs(),
+                Some(gateway.handler()),
+            )
+            .await;
+        }
+        drop(slots);
+
+        within(async {
+            tokio::select! {
+                _ = gateway.installs.recv() => {
+                    panic!("a candidate was posed (readmitted: {readmitted})")
+                }
+                prepared = &mut preparation => {
+                    assert!(!prepared.expect("preparation task"));
+                }
+            }
+        })
+        .await;
+        assert!(within(gateway.sweep_leaves_a_free_slot()).await);
+    }
+}
+
 /// A renewal through the certificate registry writes no pin: a publication
 /// that follows it retires nothing, and the peer keeps its PSK and its slot.
 #[tokio::test]

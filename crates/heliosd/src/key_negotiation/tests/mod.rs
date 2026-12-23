@@ -201,6 +201,16 @@ impl InterceptedGateway {
         std::sync::Arc::clone(&self.handler.network)
     }
 
+    /// Holds the transaction lock, so that an authenticated preparation waits
+    /// before its reservation.
+    pub(crate) async fn hold_slots(&self) -> Box<dyn std::any::Any + Send> {
+        Box::new(
+            std::sync::Arc::clone(&self.handler.transactions)
+                .lock_owned()
+                .await,
+        )
+    }
+
     /// Runs the revocation sweep, then tells whether a new preparation could
     /// reserve the slot.
     pub(crate) async fn sweep_leaves_a_free_slot(&self) -> bool {
