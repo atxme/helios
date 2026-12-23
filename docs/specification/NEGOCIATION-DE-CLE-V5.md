@@ -899,13 +899,14 @@ La v5 n'expose que trois codes :
 | --- | --- | --- |
 | `protocol` | trame, encodage ou version invalides | avant toute authentification |
 | `rejected` | demande refusée | tout refus après authentification, hors `internal` |
-| `internal` | échec après authentification | à l'installation du slot ou après |
+| `internal` | échec après authentification | génération du pair épuisée à la réservation ; échec de la pose ou panne après elle |
 
 L'authentification est ici la fin du mTLS avec résolution du pair admis. Après
 elle, la gateway n'émet jamais `protocol` en réponse à un message décodé : une
 version non servie, un message hors séquence, une représentation non canonique,
 une demande mal formée et une défaillance de la gateway avant la pose
-(horloge, tirage aléatoire, signature) reçoivent `rejected`.
+(horloge, tirage aléatoire, signature) reçoivent `rejected`. Parmi les échecs qui
+précèdent la pose, seule une génération du pair épuisée répond `internal`.
 
 Seule exception : une trame qui ne se décode pas avant la demande (longueur,
 JSON ou type de message invalides), dont le `release` QUIC historique
@@ -922,6 +923,8 @@ de fermeture QUIC est elle aussi la même pour tous les refus qui répondent par
 une trame avant la réponse de préparation ; un pair non admis (`rejected`), le
 débit par identité (`rate`) et une trame indécodable (raison vide) ferment sans
 trame.
+L'échéance absolue de la connexion et l'idle timeout QUIC peuvent eux aussi
+fermer sans trame ([§13](#étape-4--validation-de-la-requête), étape 4).
 
 `internal` ne peut être observé que par un pair déjà authentifié et admis. Il
 ne dit donc rien à un attaquant non admis.
@@ -1004,8 +1007,8 @@ indéfiniment.
 
 Le cache de 4096 identifiants de transaction est **conservé**, mais il change de
 statut : il n'est plus une propriété de sécurité. Il détecte une répétition
-évidente et l'écarte tôt, ce qui économise une vérification ML-DSA-87. Sa perte
-au redémarrage n'ouvre aucune fenêtre.
+évidente et l'écarte avant la réservation et le matériau de clé. Sa perte au
+redémarrage n'ouvre aucune fenêtre.
 
 Aucun document, aucun commentaire de code et aucun message de journal ne doit
 présenter ce cache comme la défense anti-rejeu.
@@ -1704,6 +1707,24 @@ Les priorités sont normatives :
    le pair sans les remplacer.
    Une préparation dont l'identité a été résolue avant la publication qui
    retire le pair, ou change son identité, ne réserve rien après elle.
+   La table scellée des PSK statiques (ADR-006 §4) est purgée des retraits
+   que le démon applique à chaud. À la publication, après le plan de données,
+   l'entrée d'un pair retiré, ou dont une épingle existante est modifiée, est
+   purgée ; aucune autre ne l'est, et le démarrage ne purge rien. Une écriture
+   refusée maintient le retrait, est journalisée en erreur et retentée à
+   chaque publication suivante, même après réadmission du pair, jusqu'à un
+   succès. Ce nouvel essai est tenu en mémoire et ne survit pas à un
+   redémarrage.
+   L'ajout d'une épingle à un pair ne purge pas son entrée, qui est reprise au
+   redémarrage : ce point reste ouvert.
+   Limites connues : la table ne porte ni admission ni épingle. Un retrait ou
+   un changement d'épingle fait démon arrêté n'est pas purgé, et un pair
+   réadmis retrouve son ancien PSK au démarrage ; de même si un retrait et une
+   réadmission tombent dans un même cycle de relecture du fichier, ou si le
+   démon redémarre avant qu'un nouvel essai ait réussi.
+   Limite connue : un retrait suivi d'une réadmission à identité identique,
+   réunis en une seule publication (par exemple entre deux sondages de
+   `network.toml`), est indétectable et ne révoque rien.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
@@ -1725,6 +1746,10 @@ Les priorités sont normatives :
 4. Le hot-reload adopte les secrets et le plancher runtime comme l'exige
    `NetworkConfig::adopt_runtime_secrets_from` ; il ne remplace jamais un slot
    par la vue expurgée du fichier.
+   Le plancher et les épingles sont de nouveau adoptés à l'application, puis
+   au moment de publier, selon la même règle, contre la configuration courante
+   de cet instant : une publication construite ou appliquée avant qu'ils soient
+   relevés ne les abaisse pas en mémoire.
    Toute publication, hot-reload ou API, porte l'état d'admission lu avec la
    configuration dont elle est construite. Pour un pair retiré depuis cette
    lecture, les PSK qu'elle porte sont ignorés : vaut celui de la
@@ -1873,6 +1898,24 @@ mémoire à la valeur d'avant la pose, puis la transaction réécrit le PSK
 précédent. Si cette restauration échoue aussi, la sortie de la connexion peut la
 redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
 s'applique.
+
+La demande de restauration est marquée comme telle. Quand son écriture est
+refusée, la configuration en mémoire de la gateway porte le PSK demandé, le
+précédent ou aucun, et non le candidat qu'il remplaçait, même si une
+publication l'y avait reporté entre-temps. Un rechargement ou une reconnexion
+qui réécrit le pair depuis elle pose alors le PSK précédent. Cette règle ne
+vaut que pour la restauration : un `release` refusé garde le PSK committé. Une
+restauration décidée sous une admission retirée depuis est refusée sans rien
+écrire.
+
+Limite connue : une publication porte les PSK de la configuration lue à sa
+construction. Construite pendant `preparing` et appliquée après la
+restauration, réussie ou refusée, elle repose le candidat (mémoire et plan de
+données) ; voir la fiche D-91. De même, appliquée après un commit ou un
+`release`, une publication construite avant lui remet l'ancien PSK ou le PSK
+relâché. Par ailleurs, si le propriétaire confirme après une restauration
+refusée, la mémoire garde le PSK précédent : une réécriture ultérieure du pair
+le pose, et les handshakes échouent jusqu'à une renégociation.
 
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le
@@ -2154,11 +2197,17 @@ durée ou volume. Orion applique la même règle de point de départ ; à 80 % d
 temps, il retient l'échéance la plus proche des horloges monotone et murale.
 
 La gateway mesure les 24 heures depuis la pose du candidat avec une source de
-temps écoulé monotone qui inclut la suspension du système. Orion mesure depuis
-sa propre pose selon la même sémantique. Un recul de l'horloge murale ne
-prolonge jamais un slot ; si la plateforme ne fournit pas cette primitive, le
-code combine temps monotone et temps mural et retient l'échéance la plus
-précoce. `psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
+temps écoulé monotone qui inclut la suspension du système (`CLOCK_BOOTTIME`
+sous Linux). Cet âge est combiné à l'âge mural et l'échéance la plus précoce des
+deux est retenue, y compris quand la plateforme fournit la primitive : une pause
+d'hyperviseur peut n'être comptée par aucune horloge monotone. Un recul de
+l'horloge murale ne prolonge donc jamais un slot. En contrepartie, un saut avant
+d'au moins 24 heures de cette horloge retire le PSK, même d'un pair présent.
+Sans la primitive, le temps monotone et le temps mural sont combinés de même.
+Orion mesure depuis sa propre pose et retient la plus précoce des échéances
+monotone et murale ; il n'emploie aucune source propre à la plateforme pour
+inclure la veille (limite connue, D-88).
+`psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
 bouts de diverger silencieusement sur la politique.
 
 Orion renégocie également sur événement :
@@ -2479,7 +2528,8 @@ sequenceDiagram
     O->>H: challenge_request
     H-->>O: challenge 32 octets + identité gateway
     O->>H: requête v5 + certificat PQ + signature
-    H->>H: challenge consommé, pair, empreintes, gateway visée, signature, plancher
+    H->>H: challenge consommé, pair, gateway visée, plancher
+    H->>H: fraîcheur, certificat PQ, signature
     H->>H: préparer le slot et le ciphertext éventuel
     H->>D: installer le slot candidat
     D-->>H: installation acceptée
@@ -2515,12 +2565,11 @@ La gateway applique les limites dans cet ordre :
 1. Retry QUIC pour valider l'adresse source ;
 2. limite de 8 handshakes par IPv4 ou préfixe IPv6 `/64` et par minute ;
 3. limite globale de 128 négociations simultanées ;
-4. TLS 1.3 mutuel sans reprise ni 0-RTT ;
+4. TLS 1.3 mutuel sans reprise ni 0-RTT, ALPN dédié ;
 5. résolution de l'empreinte TLS vers son unique pair admis, puis limite par
    identité ;
-6. ALPN dédié ;
-7. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
-8. durée absolue de 90 secondes.
+6. un seul flux bidirectionnel, aucun flux unidirectionnel, fenêtres bornées ;
+7. durée absolue de 90 secondes.
 
 Une adresse source falsifiée n'atteint donc jamais TLS.
 
@@ -2539,23 +2588,49 @@ Orion vérifie que l'identité annoncée correspond à ce que son profil épingl
 
 Le code gateway effectue ces contrôles, dans cet ordre :
 
-1. challenge présent dans l'état de la connexion, non expiré, non consommé, puis
-   **consommation atomique** : le challenge est consommé à ce contrôle, avant
-   tous les suivants ;
-2. version, représentations canoniques, formes, matériaux de mode, exclusivité
-   et contrôles d'entrée FIPS 203/FIPS 204 ;
-3. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
-   cryptographie — aucune soustraction susceptible de déborder ;
+1. challenge présent dans l'état de la connexion, non expiré, non consommé, égal
+   à celui que porte la demande, puis **consommation atomique** : le challenge
+   est consommé à ce contrôle, avant tous les suivants ;
+2. version, représentations canoniques, formes, dont les longueurs, matériaux de
+   mode et exclusivité ;
+3. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
 4. `gateway_wg_public_key`, `server_name` et `gateway_certificate_fingerprint`
-   égaux à l'identité effectivement servie ;
-5. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
-6. vérification du plancher du pair ;
-7. certificat PQ client signé par `CA-PQ` ;
-8. empreinte du certificat PQ admise pour le pair ;
-9. signature ML-DSA-87 de la requête ;
+   égaux à l'identité effectivement servie ; l'admission de l'empreinte TLS et
+   la clé du contrôle 3 sont ensuite relues ;
+5. vérification du plancher du pair ;
+6. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
+   cryptographie sur la demande — aucune soustraction susceptible de déborder ;
+7. empreinte du certificat PQ admise pour le pair ;
+8. certificat PQ client signé par `CA-PQ`, avec les contrôles d'entrée
+   FIPS 204 ;
+9. signature ML-DSA-87 de la requête, avec les contrôles d'entrée FIPS 204 ;
 10. identifiant absent du cache de défense en profondeur ;
 11. absence de transaction concurrente et de période de repos pour ce pair ;
-12. réservation de la génération, sous le sérialiseur du pair.
+12. par le tunnel, seul un slot `ml_kem` committé est renouvelable, par une
+    demande `ml_kem` ([§7.6](#76-renouvellement-dans-le-tunnel)) ;
+13. réservation de la génération, sous le sérialiseur du pair ;
+14. en `ml_kem`, contrôle d'entrée FIPS 203 de la clé d'encapsulation
+    (vérification du module), fait par l'encapsulation de
+    l'[étape 5](#étape-5--préparation-du-matériau) ;
+15. en `static_psk`, PSK configuré présent et engagement égal, comparé en temps
+    constant ([étape 5](#étape-5--préparation-du-matériau)).
+
+Les contrôles 10 à 13 se font sous ce sérialiseur, où l'admission et le plancher
+sont aussi relus avant la réservation.
+
+Aucun effet durable ne précède la réussite du dernier contrôle : rien n'est
+écrit sur disque, aucun plancher n'est relevé et aucun candidat n'est posé au
+plan de données. Les contrôles 14 et 15 échouent après la réservation : la
+gateway abandonne alors la transaction. Elle réécrit au plan de données le PSK
+que le pair portait à la réservation, rend au slot son état antérieur et n'arme
+aucun repos, aucune pose n'ayant été tentée. Il reste, en mémoire seulement,
+l'identifiant dans le cache anti-rejeu et deux générations consommées, l'une par
+la réservation, l'autre par l'abandon ; la réponse n'en dit rien au pair. Si la
+réécriture échoue, la sortie de la connexion la redemande une fois ; si elle
+échoue encore, le slot reste `preparing` et le pair réservé, fermé par défaut
+([§11.1](#111-états-gateway), [§11.3](#113-causes-de-rollback)). Les autres
+échecs qui suivent la réservation et précèdent la pose sont abandonnés de la
+même façon.
 
 Le challenge n'a que la connexion pour porteur : sa consommation est locale à
 la connexion et ne passe pas par le sérialiseur du pair, sous lequel se fait la
@@ -2563,11 +2638,23 @@ réservation de la génération. Ce sérialiseur couvre au moins la clé publiqu
 WireGuard du pair authentifié par TLS ; cette clé n'est jamais une valeur
 choisie avant authentification.
 
-Tout échec d'une demande décodée produit un unique `rejected`, puis ferme la
+Tout échec d'une demande décodée produit un unique `rejected` (`internal` si la
+génération du pair est épuisée ou si la pose échoue ; une pose annulée avant
+d'atteindre le plan de données, l'admission du pair ayant été retirée
+entre-temps, répond `rejected`, [§11.1](#111-états-gateway)), puis ferme la
 connexion et détruit le challenge ; une trame indécodable ne reçoit aucune
 réponse ([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion
 et obtient une autorisation fraîche ; un client hostile ne peut pas transformer
 un challenge en oracle cryptographique réutilisable.
+
+Deux autres fermetures peuvent n'envoyer aucune trame. L'échéance absolue de la
+connexion (90 secondes, [§4.5](#45-délais-et-limites)), atteinte avant la
+lecture de la demande ou pendant son traitement, peut fermer sans répondre ; une
+transaction non committée est alors abandonnée. L'idle timeout QUIC (50
+secondes) ferme au niveau transport la connexion d'un client resté silencieux :
+un challenge présenté après cette fermeture n'est jamais lu et ne reçoit pas de
+`rejected`. Un challenge expiré dont la demande est lue sur une connexion encore
+ouverte reçoit, lui, `rejected`.
 
 ### Étape 5 — préparation du matériau
 

@@ -19,6 +19,7 @@
 
 mod astra_channel;
 mod certificates;
+mod clock;
 mod commands;
 mod daemon;
 mod gateway_key;

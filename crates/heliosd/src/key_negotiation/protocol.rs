@@ -433,6 +433,7 @@ impl NegotiationHandler for GatewayHandler {
             generation,
             handshake_at_pose,
             posed_at: std::time::Instant::now(),
+            posed_boot: Clocks::read().boot,
             posed_wall: std::time::SystemTime::now(),
             client_certificate,
             certificate_sha256: record_certificate_sha256,
@@ -772,6 +773,7 @@ impl NegotiationHandler for GatewayHandler {
                     public_key: transaction.public_key.clone(),
                     address: transaction.address.clone(),
                     installed_at: transaction.posed_at,
+                    installed_boot: transaction.posed_boot,
                     installed_wall: transaction.posed_wall,
                     bytes_baseline: observed.transfer_bytes,
                     handshake_seen: HandshakeSighting {

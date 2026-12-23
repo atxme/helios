@@ -535,3 +535,47 @@ mod firmware_commands {
         );
     }
 }
+
+/// The console removal cannot open a table sealed under an identity that
+/// `network.toml` does not hold: it says so instead of skipping in silence.
+#[test]
+fn offline_peer_removal_announces_that_it_does_not_purge_the_sealed_table() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("network.toml");
+    let sealed = configured_gateway("100.64.0.1/10")
+        .replace(GATEWAY_PRIVATE_KEY, "")
+        .replace("admin = true", "admin = false")
+        .replace(&format!("preshared_key = \"{STATIC_PSK}\""), "");
+    fs::write(&config, sealed).unwrap();
+    let identity = directory.path().join("identity");
+    fs::create_dir(&identity).unwrap();
+    fs::write(identity.join("static-psk.hvlt"), b"sealed").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_heliosd"))
+        .args(["peer", "remove", "--name", "operator"])
+        .env("HELIOS_NETWORK_CONFIG", &config)
+        .env("HELIOS_IDENTITY_DIR", &identity)
+        .output()
+        .expect("run heliosd");
+
+    let printed = stdout(output);
+    assert!(printed.contains("operator removed"), "{printed}");
+    assert!(
+        printed.contains("static PSK table not purged by this command"),
+        "{printed}"
+    );
+    // The line the daemon logs, and no purge that nothing will perform.
+    assert!(
+        printed.contains(&format!(
+            "static PSK of peer {PEER_PUBLIC_KEY} removed from the sealed table"
+        )),
+        "{printed}"
+    );
+    // With a stopped daemon that line never comes: both ways out are named.
+    for remedy in [
+        "admit it again with a new preshared_key in network.toml before the next start",
+        "once heliosd runs, admit it, let the daemon apply the admission, and remove it again",
+    ] {
+        assert!(printed.contains(remedy), "{printed}");
+    }
+}

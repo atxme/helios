@@ -741,13 +741,21 @@ async fn due_at(
     let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
         panic!("a committed slot is expected");
     };
+    // No suspend in these cases: the suspend-inclusive clock ran as far as
+    // the monotonic one since the pose.
+    let boot = installed
+        .installed_boot
+        .map(|posed| posed + now.saturating_duration_since(installed.installed_at));
     installed.due_reclamation(
         Some(PeerReading {
             last_handshake: Some(last_handshake),
             transfer_bytes: None,
         }),
-        now,
-        wall,
+        Clocks {
+            monotonic: now,
+            boot,
+            wall,
+        },
     )
 }
 
@@ -849,4 +857,139 @@ async fn silence_is_counted_from_the_handshake_read_at_the_commit() {
         due_at(&handler, handshake, now + late, wall + late).await,
         Some(ReclaimReason::Stale { .. })
     ));
+}
+
+fn expired_tally(handler: &GatewayHandler) -> usize {
+    handler
+        .rotations
+        .summary(std::time::Instant::now(), handler.started)
+        .expired
+        .try_into()
+        .expect("the tally fits a usize")
+}
+
+/// D-87: a decision the clear does not act on is not an expiry. Only the one
+/// that emptied the slot is counted.
+#[tokio::test]
+async fn a_superseded_reclamation_counts_no_expiry() {
+    let (handler, _, _, _) = committed_peer([91; 16]).await;
+    let generation = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+
+    handler
+        .reclaim(CLIENT_KEY, generation - 1, ReclaimReason::Lifetime)
+        .await;
+    assert_eq!(expired_tally(&handler), 0, "nothing was cleared");
+
+    handler
+        .reclaim(CLIENT_KEY, generation, ReclaimReason::Lifetime)
+        .await;
+    assert_eq!(expired_tally(&handler), 1, "the slot was cleared");
+
+    handler
+        .reclaim(CLIENT_KEY, generation + 1, ReclaimReason::Lifetime)
+        .await;
+    assert_eq!(expired_tally(&handler), 1, "an empty slot cannot expire");
+}
+
+/// D-87: a peer that left admission has no PSK left to expire.
+#[tokio::test]
+async fn reclaiming_a_revoked_peer_counts_no_expiry() {
+    let (handler, _, _, _) = committed_peer([92; 16]).await;
+    let generation = handler
+        .transactions
+        .lock()
+        .await
+        .slot(CLIENT_KEY)
+        .generation;
+    handler
+        .network
+        .write()
+        .await
+        .peers
+        .retain(|peer| peer.public_key != CLIENT_KEY);
+
+    handler
+        .reclaim(CLIENT_KEY, generation, ReclaimReason::Lifetime)
+        .await;
+
+    assert_eq!(expired_tally(&handler), 0, "the revocation took the slot");
+}
+
+const LIFETIME: Duration = Duration::from_secs(24 * 3600);
+
+/// Runs the rule on the committed slot after `asleep` of suspend: only the
+/// suspend-inclusive clock has run, and the wall clock reads `wall`.
+async fn due_after_suspend(
+    handler: &GatewayHandler,
+    asleep: Duration,
+    wall: SystemTime,
+) -> Option<ReclaimReason> {
+    let mut state = handler.transactions.lock().await;
+    let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+        panic!("a committed slot is expected");
+    };
+    let boot = installed
+        .installed_boot
+        .expect("the pose read the suspend-inclusive clock");
+    let clocks = Clocks {
+        monotonic: installed.installed_at,
+        boot: Some(boot + asleep),
+        wall,
+    };
+    installed.due_reclamation(None, clocks)
+}
+
+/// D-84: the lifetime runs through a suspend even if the wall clock was
+/// stepped back meanwhile (§12.3).
+#[tokio::test]
+async fn a_suspend_counts_toward_the_lifetime_without_the_wall_clock() {
+    let (handler, _, _, wall) = committed_peer([93; 16]).await;
+    assert_eq!(
+        due_after_suspend(&handler, LIFETIME - JUMP, wall - JUMP).await,
+        None
+    );
+    assert_eq!(
+        due_after_suspend(&handler, LIFETIME, wall - JUMP).await,
+        Some(ReclaimReason::Lifetime)
+    );
+}
+
+/// D-84: the wall clock still bounds the lifetime on its own, for a pause no
+/// monotonic clock counted. A forward step retires even a present peer.
+#[tokio::test]
+async fn the_wall_clock_alone_still_ends_the_lifetime() {
+    let (handler, _, _, wall) = committed_peer([94; 16]).await;
+    assert_eq!(
+        due_after_suspend(&handler, TICK, wall + LIFETIME).await,
+        Some(ReclaimReason::Lifetime)
+    );
+}
+
+/// D-84: a clock that cannot be read fails closed, at the pose or afterwards.
+#[tokio::test]
+async fn an_unreadable_boot_clock_makes_the_psk_due() {
+    let (handler, _, now, wall) = committed_peer([95; 16]).await;
+    let mut state = handler.transactions.lock().await;
+    let SlotState::Committed(installed) = &mut state.slot(CLIENT_KEY).state else {
+        panic!("a committed slot is expected");
+    };
+    let unread = Clocks {
+        monotonic: now,
+        boot: None,
+        wall,
+    };
+    assert_eq!(
+        installed.due_reclamation(None, unread),
+        Some(ReclaimReason::Lifetime)
+    );
+    installed.installed_boot = None;
+    assert_eq!(
+        installed.due_reclamation(None, Clocks::read()),
+        Some(ReclaimReason::Lifetime)
+    );
 }
