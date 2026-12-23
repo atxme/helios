@@ -8387,7 +8387,7 @@ properties:
       line: 153
       contains: hex::encode(digest::digest(&digest::SHA256, &encoded))
     tests: []
-    gaps: 'Écart (a) : les octets signés du code comportent des textes base64 et hexadécimaux avec longueur, alors que le §8 impose 32 octets sans longueur ; la valeur de l''empreinte diffère donc de la définition du contrat. L''unicité de la représentation tient dans le code.'
+    gaps: 'Écart (a) clos par D-60 : le §8.1 corrigé (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot) signe la clé WireGuard du certificat sous text_key, comme le code ; l''empreinte du code est donc celle du contrat corrigé. Non relu dans le code pendant cette vague.'
     validations_remaining: Exécution des tests et couverture des autres chemins.
   adversary:
     profiles:
@@ -10948,7 +10948,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'Écart (a) : le §8 impose des clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets sans longueur ; le code signe leur texte base64 ou hexadécimal précédé d''une longueur u32 pour le certificat, la requête et la réponse (authentication.rs:6-87) ; seuls la confirmation, le commit et le release suivent le §8. Les deux encodages restent injectifs ; l''énoncé vise l''encodage normatif du §8. À fiche par la session hôte, non corrigé ici.'
+    gaps: 'Écart (a) clos par D-60. Le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) signe la clé WireGuard sous text_key (44:u32 || base64) et l''empreinte sous text_hash (64:u32 || hex) dans le certificat PQ, la requête et la réponse, et l''engagement HMAC sous son texte hexadécimal ; c''est ce que fait le code (authentication.rs:6-87, non relu dans cette vague). L''énoncé ne fixe pas la forme des octets : il vaut pour cet encodage, injectif parce que la représentation canonique du §4.1 est unique.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -10979,8 +10979,8 @@ properties:
   summary: L'encodage signé de la requête est injectif.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §8.2
-    clause: 'paraphrase : longueurs u32, champs optionnels 0 ou 1||longueur||octets, clés et empreintes sur 32 octets'
+    section: §8 et §8.2
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : longueurs u32, champs optionnels 0 ou 1||longueur||octets, clés WireGuard en text_key et empreintes en text_hash, engagement HMAC sous son texte hexadécimal'
   threats:
   - MEN-10
   - MEN-04
@@ -11032,7 +11032,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'Écart (a) : le §8 impose des clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets sans longueur ; le code signe leur texte base64 ou hexadécimal précédé d''une longueur u32 pour le certificat, la requête et la réponse (authentication.rs:6-87) ; seuls la confirmation, le commit et le release suivent le §8. Les deux encodages restent injectifs ; l''énoncé vise l''encodage normatif du §8. À fiche par la session hôte, non corrigé ici.'
+    gaps: 'Écart (a) clos par D-60. Le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) signe la clé WireGuard sous text_key (44:u32 || base64) et l''empreinte sous text_hash (64:u32 || hex) dans le certificat PQ, la requête et la réponse, et l''engagement HMAC sous son texte hexadécimal ; c''est ce que fait le code (authentication.rs:6-87, non relu dans cette vague). L''énoncé ne fixe pas la forme des octets : il vaut pour cet encodage, injectif parce que la représentation canonique du §4.1 est unique.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -11063,8 +11063,8 @@ properties:
   summary: L'encodage signé de la réponse est injectif.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §8.3
-    clause: 'paraphrase : longueurs u32, champ optionnel du ciphertext, délais u32, empreinte de 32 octets'
+    section: §8 et §8.3
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : longueurs u32, champ optionnel du ciphertext, délais u32, clés WireGuard en text_key, empreinte en text_hash'
   threats:
   - MEN-10
   - MEN-04
@@ -11116,7 +11116,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'Écart (a) : le §8 impose des clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets sans longueur ; le code signe leur texte base64 ou hexadécimal précédé d''une longueur u32 pour le certificat, la requête et la réponse (authentication.rs:6-87) ; seuls la confirmation, le commit et le release suivent le §8. Les deux encodages restent injectifs ; l''énoncé vise l''encodage normatif du §8. À fiche par la session hôte, non corrigé ici.'
+    gaps: 'Écart (a) clos par D-60. Le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) signe la clé WireGuard sous text_key (44:u32 || base64) et l''empreinte sous text_hash (64:u32 || hex) dans le certificat PQ, la requête et la réponse, et l''engagement HMAC sous son texte hexadécimal ; c''est ce que fait le code (authentication.rs:6-87, non relu dans cette vague). L''énoncé ne fixe pas la forme des octets : il vaut pour cet encodage, injectif parce que la représentation canonique du §4.1 est unique.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -11147,8 +11147,8 @@ properties:
   summary: L'encodage signé du certificat PQ est injectif et son empreinte aussi.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §8.1
-    clause: 'paraphrase : octets signés § 8.1 puis, pour l''empreinte, la signature préfixée par sa longueur'
+    section: §8 et §8.1
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : octets signés du §8.1, clé WireGuard en text_key, puis, pour l''empreinte, la signature préfixée par sa longueur'
   threats:
   - MEN-10
   - MEN-04
@@ -11200,7 +11200,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'Écart (a) : le §8 impose des clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets sans longueur ; le code signe leur texte base64 ou hexadécimal précédé d''une longueur u32 pour le certificat, la requête et la réponse (authentication.rs:6-87) ; seuls la confirmation, le commit et le release suivent le §8. Les deux encodages restent injectifs ; l''énoncé vise l''encodage normatif du §8. À fiche par la session hôte, non corrigé ici.'
+    gaps: 'Écart (a) clos par D-60. Le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) signe la clé WireGuard sous text_key (44:u32 || base64) et l''empreinte sous text_hash (64:u32 || hex) dans le certificat PQ, la requête et la réponse, et l''engagement HMAC sous son texte hexadécimal ; c''est ce que fait le code (authentication.rs:6-87, non relu dans cette vague). L''énoncé ne fixe pas la forme des octets : il vaut pour cet encodage, injectif parce que la représentation canonique du §4.1 est unique.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -11790,8 +11790,8 @@ properties:
   summary: Deux objets « libération dans le tunnel » différents ont des octets signés différents.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §8.4
-    clause: 'paraphrase : encodage canonique de l''objet libération dans le tunnel'
+    section: §8 et §8.4
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : encodage canonique de l''objet libération dans le tunnel, clés WireGuard et empreintes sur 32 octets décodés, sans longueur'
   threats:
   - MEN-10
   - MEN-04
@@ -11874,8 +11874,8 @@ properties:
   summary: Deux objets « certificat PQ gateway » différents ont des octets signés différents.
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
-    section: §8.1
-    clause: 'paraphrase : encodage canonique de l''objet certificat PQ gateway'
+    section: §8 et §8.1
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : encodage canonique de l''objet certificat PQ gateway, clé WireGuard en text_key'
   threats:
   - MEN-10
   - MEN-04
@@ -15190,7 +15190,7 @@ properties:
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §8.2
-    clause: 'paraphrase : la requête engage la transaction, le challenge, le mode, le matériel de clé, les deux identités, la gateway et les certificats'
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : la requête engage la transaction, le challenge, le mode, le matériel de clé, les deux identités (text_key), la gateway et les certificats (text_hash)'
   threats:
   - MEN-08
   - MEN-10
@@ -15243,7 +15243,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'Écart (a) : le §8 impose des clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets sans longueur ; le code signe leur texte base64 ou hexadécimal précédé d''une longueur u32 pour le certificat, la requête et la réponse (authentication.rs:6-87). Les deux encodages restent injectifs ; l''énoncé vise l''ensemble des champs, non la forme exacte. À fiche par la session hôte, non corrigé ici.'
+    gaps: 'Écart (a) clos par D-60. Le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) signe la clé WireGuard sous text_key (44:u32 || base64) et l''empreinte sous text_hash (64:u32 || hex) dans le certificat PQ, la requête et la réponse, et l''engagement HMAC sous son texte hexadécimal ; c''est ce que fait le code (authentication.rs:6-87, non relu dans cette vague). L''énoncé vise l''ensemble des champs engagés, non la forme exacte des octets : il vaut pour cet encodage.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -15275,7 +15275,7 @@ properties:
   normative_spec:
     document: docs/specification/NEGOCIATION-DE-CLE-V5.md
     section: §8.3
-    clause: 'paraphrase : la réponse engage le ciphertext, le mode, les identités et les délais signés'
+    clause: 'paraphrase du §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : la réponse engage le ciphertext, le mode, les identités (text_key), les délais signés et l''empreinte du certificat (text_hash)'
   threats:
   - MEN-08
   - MEN-11
@@ -15328,7 +15328,7 @@ properties:
     revision: null
     correspondence: À établir.
     tests: []
-    gaps: 'Écart (a) : le §8 impose des clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets sans longueur ; le code signe leur texte base64 ou hexadécimal précédé d''une longueur u32 pour le certificat, la requête et la réponse (authentication.rs:6-87). Les deux encodages restent injectifs ; l''énoncé vise l''ensemble des champs, non la forme exacte. À fiche par la session hôte, non corrigé ici.'
+    gaps: 'Écart (a) clos par D-60. Le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) signe la clé WireGuard sous text_key (44:u32 || base64) et l''empreinte sous text_hash (64:u32 || hex) dans le certificat PQ, la requête et la réponse, et l''engagement HMAC sous son texte hexadécimal ; c''est ce que fait le code (authentication.rs:6-87, non relu dans cette vague). L''énoncé vise l''ensemble des champs engagés, non la forme exacte des octets : il vaut pour cet encodage.'
     validations_remaining: Toute la correspondance.
   adversary:
     profiles:
@@ -20104,7 +20104,7 @@ coverage:
     - FIL-02-P03
     text: et les versions
   - id: C03
-    note: 'Domaine de l''injectivité : objets bien formés d''une même version ; requête, réponse, confirmation, commit, libération dans le tunnel, certificats client et gateway. L''info HKDF du §10 n''est pas énoncée ici (écart (a), PROP-CLE).'
+    note: 'Domaine de l''injectivité : objets bien formés d''une même version ; requête, réponse, confirmation, commit, libération dans le tunnel, certificats client et gateway. L''info HKDF du §10 n''est pas énoncée ici (PROP-CLE ; l''écart (a) est clos par D-60).'
     properties:
     - FIL-02-P04
     - FIL-02-P05
@@ -20333,8 +20333,8 @@ revisions:
   change: 'Catalogue l. 101 (chaque autorité séparément) : IDE-01 à IDE-04 nomment ADV-CA-TLS, ADV-OOB, ADV-CA-PQ et ADV-ISSUER-PQ dans la table des compromissions. Ces quatre profils sont hors du noyau de 19 ; ils y entrent par la règle de sortie (exit_rule de adversary.yaml, SR-02) sans ajout au noyau. CA-PQ et émetteur : IDE-04-P11 et IDE-03-P10 portent la revendication et IDE-04-E03 la montre avec un certificat forgé par la clé divulguée. CA TLS et confirmation hors bande : aucune affirmation fondée sur l''ancre compromise n''est revendiquée.'
   reason: Réserve N-3 de B12 et ligne 101 du catalogue.
 - id: R-06
-  change: 'Les énoncés de FIL-02, AUT-01-P20 et AUT-01-P21 visent l''encodage normatif du §8 (clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets, sans longueur) tout en restant exacts pour l''encodage du code, qui signe le texte base64 ou hexadécimal précédé d''une longueur pour le certificat, la requête et la réponse (écart (a), clos par D-60 : le contrat a été corrigé, voir les limites).'
-  reason: Le contrat prime (DEC-16) ; l'écart est transmis aux fiches (FIX-01) et à PROP-CLE pour l'info HKDF.
+  change: 'Les énoncés de FIL-02, AUT-01-P20 et AUT-01-P21 sont alignés sur le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : dans le certificat PQ, la requête et la réponse, une clé WireGuard est signée sous text_key (44:u32 || base64) et une empreinte sous text_hash (64:u32 || hex), l''engagement HMAC sous son texte hexadécimal ; la libération dans le tunnel, l''invitation et la demande d''enrôlement gardent 32 octets décodés, sans longueur. Aucun énoncé ne change : ils portent sur l''injectivité des octets signés et sur leur dépendance à chaque champ, non sur leur forme. Les paraphrases du contrat (FIL-02-P04, P05, P06, P10, P11, AUT-01-P20, P21) et les rubriques Rust (FIL-02-P03 à P06, AUT-01-P20, P21) sont réécrites ; l''écart (a) est clos.'
+  reason: 'D-60 a corrigé le contrat, qui prime (DEC-16) : les 32 octets décodés ne sont plus normatifs pour le certificat, la requête et la réponse (constat m-R4-2). Le contrat de cette branche est antérieur à la correction : les citations sont des paraphrases qui nomment le commit.'
 - id: R-07
   change: MUT-02 (retrait de la comparaison de la cible) contredit AUT-01-P09, FRA-02-P04 et aussi AUT-01-P19 dès que deux gateways sont dans la portée (un relais vers g2 fait accepter sur s ≠ s0 une requête visant g1). FRA-02-P03 reste établie.
   reason: 'P19 conclut tgt0 = ident(g) : l''ancien attendu (P19 établie) était faux.'
@@ -20414,7 +20414,7 @@ limits:
 - 'Forme forte non revendiquée : aucune propriété ne dit qu''aucun événement n''a lieu après la décision de révocation, le retrait ou not_after ; seules les lectures faites au point de contrôle sont revendiquées (R-09).'
 - 'RPL-09 (relais en temps réel vers la gateway nommée) : limite explicite. Le contrat ne revendique aucune liaison de la requête au canal TLS d''Orion et AUT-01 n''énonce pas s = s0. Il revendique l''accord complet sur chaque champ signé, gateway nommée comprise (AUT-01-P05, P09, P19). Un pair malveillant peut obtenir un challenge et le donner à Orion ; présenter la requête signée d''Orion à la gateway demande ensuite les deux clés TLS (gateway et client). Le cumul ADV-C-TLS plus ADV-G-TLS manque à adversary.yaml (R-04). AUT-01-E02 montre la trace ; elle ne contredit aucun énoncé.'
 - 'Vraies par construction ou constantes, gardées pour la couverture et non comme résultats : IDE-04-P09 (définition de fpr), FIL-02-P02 et P07, AUT-02-P04 et P11, IDE-03-P15, IDE-02-P07 en partie.'
-- 'Écart (a), CLOS par D-60 : le contrat a été corrigé pour décrire l''encodage servi (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show). Le §8 corrigé signe la clé WireGuard et l''empreinte sous leur texte canonique précédé d''une longueur u32 (text_key, text_hash) dans le certificat PQ, la requête et la réponse, et garde 32 octets décodés pour la libération dans le tunnel, l''invitation et la demande d''enrôlement ; l''engagement HMAC est signé sous son texte hexadécimal ; le §10.2 corrigé emploie K_O et K_H en texte avec longueur u16. Ce lot cite encore le §8 d''avant correction : les énoncés de FIL-02, AUT-01-P20 et P21 sont à relire sur le §8 corrigé à la fusion (R-06). Ancien constat : le code signait le texte avec longueur (authentication.rs:6-87, derivation.rs) là où le §8 demandait 32 octets.'
+- 'Écart (a), CLOS par D-60 : le contrat a été corrigé pour décrire l''encodage servi (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show et dans le fichier courant de la branche de vérification). Le §8 corrigé signe la clé WireGuard et l''empreinte sous leur texte canonique précédé d''une longueur u32 (text_key, text_hash) dans le certificat PQ, la requête et la réponse, et garde 32 octets décodés pour la libération dans le tunnel, l''invitation et la demande d''enrôlement ; l''engagement HMAC est signé sous son texte hexadécimal ; le §10.2 corrigé emploie K_O et K_H en texte avec longueur u16. Les fiches de FIL-02, AUT-01-P20 et P21 citent ce texte en paraphrase (R-06) ; le fichier du contrat présent dans cette branche est antérieur à la correction, et l''empreinte du contrat en tête du .md est celle de cette branche.'
 - 'Écart (b), fiche D-65 : PqCertificate::verify (messages.rs:70-118) ne contrôle pas la durée maximale de 825 jours du §3.4 (appliquée à l''émission seulement) ; il exige not_after > not_before, plus strict que le contrat.'
 - 'static_psk : chaque fiche dit si elle est énonçable (NV-01, NV-02). Les énoncés d''Orion supposent un profil static_psk côté Orion (NV-02), probablement inatteignable par l''import : population possiblement vide.'
 - 'Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté ; les fiches sans ancre sont « non_examinée ».'

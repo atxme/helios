@@ -239,7 +239,7 @@ Une entrée par nom appliqué dans un énoncé (contrôle Y-12).
 | FIL-01 | C05 | avant mutation du slot | non couvert : Manque déclaré : « rejeté avant mutation du slot » est un ordre d'événements du serveur, et aucun lot porteur de FIL-01 (RUST-01 fonctions, RUST-05 comportements indéfinis) ne le vérifie. Énoncé à porter : SlotReserved(p,t,…)@i ⇒ une TlsFingerprintResolved, une RequestReceived et une RequestChecksPassed(ranks_1_11) de la même connexion du pair p, avant i. (propriétaire PROP-ETAT) |  |
 | FIL-02 | C01 | Les octets authentifiés distinguent les objets | FIL-02-P01, FIL-02-P02, FIL-02-P07 |  |
 | FIL-02 | C02 | et les versions | FIL-02-P03 |  |
-| FIL-02 | C03 | Les longueurs, champs optionnels et règles de canonisation empêchent deux objets de sens différent d'être vérifiés comme un même objet | FIL-02-P04, FIL-02-P05, FIL-02-P06, FIL-02-P08, FIL-02-P09, FIL-02-P10, FIL-02-P11 | Domaine de l'injectivité : objets bien formés d'une même version ; requête, réponse, confirmation, commit, libération dans le tunnel, certificats client et gateway. L'info HKDF du §10 n'est pas énoncée ici (écart (a), PROP-CLE). |
+| FIL-02 | C03 | Les longueurs, champs optionnels et règles de canonisation empêchent deux objets de sens différent d'être vérifiés comme un même objet | FIL-02-P04, FIL-02-P05, FIL-02-P06, FIL-02-P08, FIL-02-P09, FIL-02-P10, FIL-02-P11 | Domaine de l'injectivité : objets bien formés d'une même version ; requête, réponse, confirmation, commit, libération dans le tunnel, certificats client et gateway. L'info HKDF du §10 n'est pas énoncée ici (PROP-CLE ; l'écart (a) est clos par D-60). |
 | FIL-03 | C01 | Orion refuse un délai de confirmation hors de `[1, 45]` secondes | FIL-03-P01, FIL-03-P06 |  |
 | FIL-03 | C02 | et une durée de PSK incompatible avec le mode | FIL-03-P02, FIL-03-P03 |  |
 | FIL-03 | C03 | même dans une réponse correctement signée | FIL-03-P01, FIL-03-P02, FIL-03-P03 | Profil ADV-G-MLDSA. |
@@ -1656,7 +1656,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; AD
 #### FIL-02-P04 : L'encodage signé de la requête est injectif.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-04. Lots porteurs : RUST-01.
-Contrat : §8.2.
+Contrat : §8 et §8.2.
 Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; ADV-PEER : objets qu'il signe avec ses propres clés. Présente : dans un autre type ou une autre version d'objet.
 
 ```text
@@ -1674,7 +1674,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; AD
 #### FIL-02-P05 : L'encodage signé de la réponse est injectif.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-04. Lots porteurs : RUST-01.
-Contrat : §8.3.
+Contrat : §8 et §8.3.
 Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; ADV-PEER : objets qu'il signe avec ses propres clés. Présente : dans un autre type ou une autre version d'objet.
 
 ```text
@@ -1692,7 +1692,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; AD
 #### FIL-02-P06 : L'encodage signé du certificat PQ est injectif et son empreinte aussi.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-04. Lots porteurs : RUST-01.
-Contrat : §8.1.
+Contrat : §8 et §8.1.
 Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; ADV-PEER : objets qu'il signe avec ses propres clés. Présente : dans un autre type ou une autre version d'objet.
 
 ```text
@@ -1779,7 +1779,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; AD
 #### FIL-02-P10 : Deux objets « libération dans le tunnel » différents ont des octets signés différents.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-04. Lots porteurs : RUST-01.
-Contrat : §8.4.
+Contrat : §8 et §8.4.
 Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; ADV-PEER : objets qu'il signe avec ses propres clés. Présente : dans un autre type ou une autre version d'objet.
 
 ```text
@@ -1797,7 +1797,7 @@ Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; AD
 #### FIL-02-P11 : Deux objets « certificat PQ gateway » différents ont des octets signés différents.
 
 Natures : Fonctions. Modes : ml_kem, static_psk (static_psk : NV-01, NV-02, population possiblement vide). Menaces : MEN-10, MEN-04. Lots porteurs : RUST-01.
-Contrat : §8.1.
+Contrat : §8 et §8.1.
 Adversaire : ADV-NET, ADV-PEER. Obtient : ADV-NET : copie d'un objet signé ; ADV-PEER : objets qu'il signe avec ses propres clés. Présente : dans un autre type ou une autre version d'objet.
 
 ```text
@@ -3306,7 +3306,7 @@ ou les refuse. Une fiche ne peut citer une hypothèse inconnue que si elle figur
 | R-03 | honnete(p) a la seule définition de PROP-FRA (conventions.honnete, recopiée et comparée par Y-05) : ni l'hôte ni la clé ML-DSA du pair ne sont à l'adversaire. Les autres compromissions sont datées dans la formule : absence, avant l'instant, de SecretDisclosed(kind,détenteur,…) pour tls_key, mldsa_key ou ca_pq. Les règles X-19 à X-25 de PROP-FRA s'appliquent à toute propriété sur des événements ; les propriétés de fonction sont exemptées par conventions.exempt, avec la raison. | Une garde en prose n'est pas modélisable ; une seule définition pour les deux lots ; un secret est daté. |
 | R-04 | Les profils de adversary.profiles sont ceux du noyau de 19 profils (X-18), alternatifs sauf « cumulé ». Les profils du registre (ADV-C-TLS-WG, ADV-C-MLDSA-WG, ADV-C-GEN-MIX, ADV-G-TLS-MLDSA, ADV-CA-PQ, ADV-ISSUER-PQ) ne sont cités que dans la table compromise de chaque fiche, qui dit sous quelles divulgations l'énoncé reste revendiqué. Le cumul ADV-C-TLS plus ADV-G-TLS (relais, AUT-01-P19, AUT-01-E02) n'existe pas dans adversary.yaml : profil composé manquant, déclaré, non ajouté au noyau (règle de sortie de adversary.yaml). | Le noyau n'est pas modifié ; la revendication de chaque énoncé sous chaque divulgation du catalogue (l. 88-103) doit pourtant être dite. |
 | R-05 | Catalogue l. 101 (chaque autorité séparément) : IDE-01 à IDE-04 nomment ADV-CA-TLS, ADV-OOB, ADV-CA-PQ et ADV-ISSUER-PQ dans la table des compromissions. Ces quatre profils sont hors du noyau de 19 ; ils y entrent par la règle de sortie (exit_rule de adversary.yaml, SR-02) sans ajout au noyau. CA-PQ et émetteur : IDE-04-P11 et IDE-03-P10 portent la revendication et IDE-04-E03 la montre avec un certificat forgé par la clé divulguée. CA TLS et confirmation hors bande : aucune affirmation fondée sur l'ancre compromise n'est revendiquée. | Réserve N-3 de B12 et ligne 101 du catalogue. |
-| R-06 | Les énoncés de FIL-02, AUT-01-P20 et AUT-01-P21 visent l'encodage normatif du §8 (clés WireGuard, empreintes et engagement HMAC décodés sur 32 octets, sans longueur) tout en restant exacts pour l'encodage du code, qui signe le texte base64 ou hexadécimal précédé d'une longueur pour le certificat, la requête et la réponse (écart (a), clos par D-60 : le contrat a été corrigé, voir les limites). | Le contrat prime (DEC-16) ; l'écart est transmis aux fiches (FIX-01) et à PROP-CLE pour l'info HKDF. |
+| R-06 | Les énoncés de FIL-02, AUT-01-P20 et AUT-01-P21 sont alignés sur le §8 corrigé par D-60 (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show) : dans le certificat PQ, la requête et la réponse, une clé WireGuard est signée sous text_key (44:u32 \|\| base64) et une empreinte sous text_hash (64:u32 \|\| hex), l'engagement HMAC sous son texte hexadécimal ; la libération dans le tunnel, l'invitation et la demande d'enrôlement gardent 32 octets décodés, sans longueur. Aucun énoncé ne change : ils portent sur l'injectivité des octets signés et sur leur dépendance à chaque champ, non sur leur forme. Les paraphrases du contrat (FIL-02-P04, P05, P06, P10, P11, AUT-01-P20, P21) et les rubriques Rust (FIL-02-P03 à P06, AUT-01-P20, P21) sont réécrites ; l'écart (a) est clos. | D-60 a corrigé le contrat, qui prime (DEC-16) : les 32 octets décodés ne sont plus normatifs pour le certificat, la requête et la réponse (constat m-R4-2). Le contrat de cette branche est antérieur à la correction : les citations sont des paraphrases qui nomment le commit. |
 | R-07 | MUT-02 (retrait de la comparaison de la cible) contredit AUT-01-P09, FRA-02-P04 et aussi AUT-01-P19 dès que deux gateways sont dans la portée (un relais vers g2 fait accepter sur s ≠ s0 une requête visant g1). FRA-02-P03 reste établie. | P19 conclut tgt0 = ident(g) : l'ancien attendu (P19 établie) était faux. |
 | R-08 | FIL-01-P09 est retirée : « rejeté avant mutation du slot » reste sans porteur dans ce lot (clause C05 de FIL-01), transmise à PROP-ETAT (B16) pour être énoncée sous ETAT-01 et portée par TLA-01. | Ni RUST-01 ni RUST-05 ne vérifient un ordre d'événements, et aucun TLA ne liste FIL-01. |
 | R-09 | Retrait, révocation et validité sont énoncés sur l'instantané et l'horloge LUS au point de contrôle (GatewayTrustStateRead, OrionTrustStateRead, ClockRead), non à l'instant de l'événement. La forme forte (« aucun événement après la décision ou après not_after ») n'est pas revendiquée. | Le contrat juge à la lecture (§11.2 étape 4) ; la forme forte est fausse dans un modèle fidèle (constat C-2). |
@@ -3369,7 +3369,7 @@ ou les refuse. Une fiche ne peut citer une hypothèse inconnue que si elle figur
 - Forme forte non revendiquée : aucune propriété ne dit qu'aucun événement n'a lieu après la décision de révocation, le retrait ou not_after ; seules les lectures faites au point de contrôle sont revendiquées (R-09).
 - RPL-09 (relais en temps réel vers la gateway nommée) : limite explicite. Le contrat ne revendique aucune liaison de la requête au canal TLS d'Orion et AUT-01 n'énonce pas s = s0. Il revendique l'accord complet sur chaque champ signé, gateway nommée comprise (AUT-01-P05, P09, P19). Un pair malveillant peut obtenir un challenge et le donner à Orion ; présenter la requête signée d'Orion à la gateway demande ensuite les deux clés TLS (gateway et client). Le cumul ADV-C-TLS plus ADV-G-TLS manque à adversary.yaml (R-04). AUT-01-E02 montre la trace ; elle ne contredit aucun énoncé.
 - Vraies par construction ou constantes, gardées pour la couverture et non comme résultats : IDE-04-P09 (définition de fpr), FIL-02-P02 et P07, AUT-02-P04 et P11, IDE-03-P15, IDE-02-P07 en partie.
-- Écart (a), CLOS par D-60 : le contrat a été corrigé pour décrire l'encodage servi (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show). Le §8 corrigé signe la clé WireGuard et l'empreinte sous leur texte canonique précédé d'une longueur u32 (text_key, text_hash) dans le certificat PQ, la requête et la réponse, et garde 32 octets décodés pour la libération dans le tunnel, l'invitation et la demande d'enrôlement ; l'engagement HMAC est signé sous son texte hexadécimal ; le §10.2 corrigé emploie K_O et K_H en texte avec longueur u16. Ce lot cite encore le §8 d'avant correction : les énoncés de FIL-02, AUT-01-P20 et P21 sont à relire sur le §8 corrigé à la fusion (R-06). Ancien constat : le code signait le texte avec longueur (authentication.rs:6-87, derivation.rs) là où le §8 demandait 32 octets.
+- Écart (a), CLOS par D-60 : le contrat a été corrigé pour décrire l'encodage servi (commits 1c2d9f09 et 71548d0d, absents de la branche de ce lot, lus par git show et dans le fichier courant de la branche de vérification). Le §8 corrigé signe la clé WireGuard et l'empreinte sous leur texte canonique précédé d'une longueur u32 (text_key, text_hash) dans le certificat PQ, la requête et la réponse, et garde 32 octets décodés pour la libération dans le tunnel, l'invitation et la demande d'enrôlement ; l'engagement HMAC est signé sous son texte hexadécimal ; le §10.2 corrigé emploie K_O et K_H en texte avec longueur u16. Les fiches de FIL-02, AUT-01-P20 et P21 citent ce texte en paraphrase (R-06) ; le fichier du contrat présent dans cette branche est antérieur à la correction, et l'empreinte du contrat en tête du .md est celle de cette branche.
 - Écart (b), fiche D-65 : PqCertificate::verify (messages.rs:70-118) ne contrôle pas la durée maximale de 825 jours du §3.4 (appliquée à l'émission seulement) ; il exige not_after > not_before, plus strict que le contrat.
 - static_psk : chaque fiche dit si elle est énonçable (NV-01, NV-02). Les énoncés d'Orion supposent un profil static_psk côté Orion (NV-02), probablement inatteignable par l'import : population possiblement vide.
 - Rust : ancres lues à f9555c87 pour les fiches « examinée » seulement ; aucun test exécuté ; les fiches sans ancre sont « non_examinée ».
