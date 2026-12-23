@@ -209,6 +209,7 @@ mod tests {
             public_key: "peer".into(),
             address: "100.64.1.2/32".into(),
             installed_at: now - std::time::Duration::from_secs(120),
+            installed_boot: None,
             installed_wall: std::time::SystemTime::UNIX_EPOCH,
             bytes_baseline: Some(42),
             handshake_seen: HandshakeSighting {
