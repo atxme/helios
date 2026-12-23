@@ -1669,12 +1669,15 @@ Les priorités sont normatives :
    `key_negotiation_certificate_sha256` et
    `key_negotiation_pq_certificate_sha256`, comparé après l'adoption du
    point 4 : changer l'une d'elles, ou les ajouter à un pair qui n'en avait
-   pas, la change. Le nom, le keepalive, les adresses, le drapeau `admin`, le
-   PSK statique et le plancher de mode ne la changent pas. Le pair est retiré
-   du plan de données avant d'y être reposé sans PSK, son slot est révoqué et
-   son cache PSK runtime effacé.
-   Une préparation dont la connexion a été authentifiée avant la publication
-   qui retire le pair, ou change son identité, ne réserve rien après elle.
+   pas, la change. À ce jour, seules ces deux épingles sont comparées ; le
+   nom, le keepalive, les adresses, le drapeau `admin`, le PSK statique et le
+   plancher de mode ne la changent pas. Le pair est retiré du plan de données
+   avant d'y être reposé sans PSK, son slot est révoqué et son cache PSK
+   runtime effacé. Quand le registre de certificats a une fiche pour la clé,
+   lui seul détermine les certificats acceptés : changer les épingles coupe
+   le pair sans les remplacer.
+   Une préparation dont l'identité a été résolue avant la publication qui
+   retire le pair, ou change son identité, ne réserve rien après elle.
 2. Un `release` reçu dans WireGuard retire seulement un état `committed` dont
    il nomme exactement le propriétaire. Pendant `preparing`, la commande est
    un no-op : seule la garde de rollback de la transaction peut restaurer
