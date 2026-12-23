@@ -1412,7 +1412,7 @@ fixes:
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
-    Cas 1 seulement (pose tardive d’un PSK de l’ancienne admission sur un pair réadmis). Le contrat §11.1 et l’invariant « Removal clears the data plane ; do not leave orphaned PSKs » sont clairs, le code s’en écarte : la demande de pose porte l’époque d’admission, relevée à la réservation sous le verrou des transactions, et l’orchestrateur refuse une pose périmée (échec fermé). L’autre émetteur (`helios-api/src/provision.rs`) est couvert. Le contrat dit la règle sans promettre « aucun PSK de l’ancienne admission » tant que le cas 2 est ouvert. Cas 2 (adoption des secrets d’exécution) : escaladé au responsable (PASSE.md §3.1) ; la fiche ne se clôt pas avant sa réponse. Invariant touché : « Key negotiation », jetons de propriété, que la correction fait respecter.
+    Cas 1 seulement (pose tardive d’un PSK de l’ancienne admission sur un pair réadmis). Le contrat §11.1 et l’invariant « Removal clears the data plane ; do not leave orphaned PSKs » sont clairs, le code s’en écarte : la demande de pose porte l’époque d’admission, relevée à la réservation sous le verrou des transactions, et l’orchestrateur refuse une pose périmée (échec fermé). L’autre émetteur (`helios-api/src/provision.rs`) est couvert. Le contrat dit la règle sans promettre « aucun PSK de l’ancienne admission » tant que le cas 2 est ouvert. Cas 2 (adoption des secrets d’exécution) : escaladé au responsable (PASSE.md §3.1) ; la fiche ne se clôt pas avant sa réponse. Cas 1 fusionné le 2026-12-23 : branche fix/formal-D-57, commits 8bd6eb5b, ed6dc345, d06e255c, d2581933, b5b6fdf0, 86434363, main 475c033c (Helios 6.8.2 / Orion 7.8.3), relu par un agent distinct (approuvé avec réserves) ; tests a_candidate_of_a_retired_admission_is_refused, a_restore_of_a_retired_admission_is_refused, a_provisioning_request_of_a_retired_admission_is_refused, a_restore_carries_the_epoch_of_its_reservation, a_candidate_carries_the_epoch_of_its_reservation. Reste ouvert : cas 2, et le retrait et la réadmission fondus en une publication (PASSE.md §3, questions 1 et 10). Invariant touché : « Key negotiation », jetons de propriété, que la correction fait respecter.
   proposition: >-
     Constat de la revue d’ensemble de B61 (final-review.md, I-1), résidu de D-17 ; Fable classe et range dans un
     batch FIX. Cas 1 : une préparation, ou une restauration de rollback, d’un pair X tient `transactions`
@@ -1478,7 +1478,7 @@ fixes:
 - id: D-59
   source: checkpoints/B47.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -1510,6 +1510,18 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-59
+  commits:
+  - 82ac3988
+  - 2da0fe65
+  tests:
+  - 'contrat : §11.3'
+  version: aucune (contrat seul, Helios 6.8.0 inchangé à cette fusion)
+  merged_in: 475c033c
+  reexamen: >-
+    Contrat §11.3 précisé : après l'échec de l'écriture d'un candidat, la mémoire revient à la valeur d'avant la pose et la
+    transaction réécrit le PSK précédent ; pas de reprise automatique au-delà. Relu par un agent distinct. À recaler :
+    interfaces.yaml IFC-11.c6 (source du §11.3), EXP-05 (état restauré par le backend). D-73 ouverte par cette correction.
 - id: D-60
   source: checkpoints/B19.md
   nature: écart
@@ -1689,7 +1701,7 @@ fixes:
 - id: D-67
   source: corrections/reviews/D-60/revue.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -1711,6 +1723,28 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: fix/formal-D-67
+  commits:
+  - 4a56c2e4
+  - c7ec4c60
+  - 01c2e05f
+  tests:
+  - certificate_request_and_response_signed_bytes_match_the_specification
+  - the_derived_psk_matches_the_specified_hkdf_info
+  - a_certificate_with_a_non_canonical_key_is_refused
+  - a_request_with_a_non_canonical_key_is_refused
+  - a_response_with_a_non_canonical_key_is_refused
+  - the_static_psk_commitment_refuses_a_non_canonical_key
+  - a_release_with_a_non_canonical_key_is_refused
+  - an_uppercase_gateway_fingerprint_is_refused_before_signing
+  - canonical_validation_accepts_one_spelling_only
+  version: Helios 6.8.1 / Orion 7.8.1
+  merged_in: 475c033c
+  reexamen: >-
+    Le relecteur a reconstruit hors du code les octets signés du certificat, de la requête et de la réponse d'après le §8 :
+    identiques, le format sur le fil ne change pas. validate_key reste tolérante hors négociation (admission, network.toml,
+    enrôlement). À recaler : ancres Rust des lots PROP-IDE et EXP sur aether/src/key_negotiation ; FIL-02, AUT-01-P20 et
+    P21 peuvent citer le refus d'une clé non canonique. Non vérifié : parc déployé, Windows.
 - id: D-68
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
@@ -1875,7 +1909,16 @@ fixes:
 - id: D-75
   source: gov-review/HEBDO-2026-12-23/PASSE.md
   nature: écart
-  status: a_classer
+  status: fusionne
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Tests seulement : six tests d'interaction longs d'Orion reçoivent un délai explicite de 20 s. Aucune assertion, aucun
+    fichier de production, aucune nouvelle tentative automatique. Cause mesurée : temps de calcul des requêtes par rôle de
+    jsdom et du rendu, pas un délai artificiel. Sans cette correction, scripts/regression.sh échouait six fois sur sept le
+    2026-12-23 et ne pouvait plus servir de porte aux autres corrections. Aucune garantie de sécurité touchée.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/D-75.md
   proposition: >-
     Relevé le 2026-12-23 par Fable pendant les régressions de `main`. Les tests d’interaction de
     `apps/orion/src/views/ProfilesView.test.tsx` (52 tests) et un test de
@@ -1893,3 +1936,14 @@ fixes:
   clauses: []
   adr: []
   batch: null
+  branch: fix/formal-D-75
+  commits:
+  - cea2caf4
+  tests:
+  - ProfilesView interactions (cinq tests à délai explicite)
+  - GatewayRecoveryBlock shows the French sentence for each refusal code
+  version: Orion 7.8.2
+  merged_in: 475c033c
+  reexamen: >-
+    Régression complète verte sur main 475c033c en un seul enchaînement. Réserves du relecteur : marge d'environ deux
+    (9,7 s mesurées), commentaire du code à corriger, deux autres tests proches de 2,6 s à surveiller.

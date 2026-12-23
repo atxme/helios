@@ -897,6 +897,7 @@ results:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
@@ -909,6 +910,7 @@ results:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/heliosd/src/orchestrator/data_plane.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
@@ -983,6 +985,7 @@ results:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
@@ -995,6 +998,7 @@ results:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/heliosd/src/orchestrator/data_plane.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
@@ -1069,6 +1073,7 @@ results:
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
@@ -1084,6 +1089,7 @@ results:
     inputs:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/heliosd/src/orchestrator/data_plane.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
@@ -1277,7 +1283,10 @@ results:
   state_reasons:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
+  - 'entrée modifiée : crates/heliosd/src/key_negotiation/tests/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/mod.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
   - 'entrée modifiée : formal/TASK-REGISTRY.yaml'
@@ -1293,7 +1302,10 @@ results:
     inputs:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
+    - crates/heliosd/src/key_negotiation/tests/transaction.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/heliosd/src/orchestrator/data_plane.rs
+    - crates/heliosd/src/orchestrator/mod.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - formal/BATCHES.yaml
     - formal/TASK-REGISTRY.yaml
@@ -1355,6 +1367,7 @@ results:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/negotiation.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/wireguard.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
@@ -1368,6 +1381,7 @@ results:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/heliosd/src/orchestrator/data_plane.rs
     - crates/orion-core/src/backend/negotiation.rs
     - crates/orion-core/src/backend/wireguard.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
