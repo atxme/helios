@@ -244,14 +244,13 @@ pub(super) fn stale_profile_address_v6(
 ///
 /// Goes out on the internal API **through the tunnel that is still up**,
 /// which is why this runs before `down()` and not after. The attempt is
-/// bounded to two seconds at its await points: the protected-store read
-/// runs on the blocking pool, while the address check, ML-DSA signing and
-/// client build are CPU-bound and take milliseconds. Failures, timeouts
+/// bounded to two seconds, including against a step that never yields
+/// (see [`crate::key_negotiation::release_for_profile`]). Failures, timeouts
 /// included, are reported and swallowed: the gateway's own reclamation —
 /// five minutes of handshake silence — is the backstop, and it exists
 /// precisely because this message cannot be guaranteed.
 async fn release_receipt(
-    identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
+    identities: Option<&Arc<dyn crate::key_negotiation::IdentityProvider>>,
     installed: &InstalledNegotiation,
     sink: &EventSink,
 ) {
@@ -263,7 +262,7 @@ async fn release_receipt(
     }
     match crate::key_negotiation::release_for_profile(
         &installed.profile,
-        identities,
+        Arc::clone(identities),
         installed.transaction_id,
     )
     .await
@@ -294,7 +293,7 @@ async fn release_receipt(
 /// there, and the connection or disconnection that cancelled it takes it over
 /// before touching the adapter.
 async fn release_pending(
-    identities: Option<&dyn crate::key_negotiation::IdentityProvider>,
+    identities: Option<&Arc<dyn crate::key_negotiation::IdentityProvider>>,
     to_release: &Mutex<Vec<InstalledNegotiation>>,
     sink: &EventSink,
 ) {
@@ -650,7 +649,7 @@ impl VpnController {
         let handle = tokio::spawn(async move {
             // Before anything else: the previous profile's release goes out
             // through the tunnel that is still up.
-            release_pending(identities.as_deref(), &to_release, &sink).await;
+            release_pending(identities.as_ref(), &to_release, &sink).await;
             // The discriminant, not the presence of the block. A Helios
             // profile that lost its block is refused by `validate()` inside
             // the negotiation path; reading the block here would instead have
@@ -722,7 +721,7 @@ impl VpnController {
         // because a courtesy message did not land would be worse than the
         // courtesy.
         release_pending(
-            self.key_negotiation_identities.as_deref(),
+            self.key_negotiation_identities.as_ref(),
             &self.to_release,
             &sink,
         )

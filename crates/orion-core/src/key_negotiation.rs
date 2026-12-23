@@ -4,7 +4,7 @@
 //! is supplied at connection time by the shell's protected identity store and
 //! is never serialized by this module.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use aether::{
     key_negotiation::{
@@ -1277,10 +1277,9 @@ fn random_identifier() -> Result<[u8; KEY_NEGOTIATION_NONCE_LEN]> {
 /// Longest Orion spends on a release attempt, from the identity load to the
 /// answer of the gateway.
 ///
-/// The whole attempt is bounded to two seconds at its await points: the
-/// protected-store read runs on the blocking pool, and the remaining
-/// synchronous steps (address check, ML-DSA signing, client build) are
-/// CPU-bound and take milliseconds. The disconnection continues regardless. The release is
+/// The bound holds even against a step that never yields: the preparation runs
+/// in its own blocking task, which the caller stops waiting for. The
+/// disconnection continues regardless. The release is
 /// a courtesy: it lets the gateway zeroise the secret now instead of at the
 /// 300-second reclamation, and refusing to disconnect because a courtesy did
 /// not land would be worse than the courtesy. It also cannot be waited on
@@ -1301,13 +1300,17 @@ const RELEASE_TIMEOUT: Duration = Duration::from_secs(2);
 /// cover the identity load, the signature and the request together. Expiry
 /// is an error like any other, so the caller disconnects on time.
 ///
+/// Only the caller's own future posts, so nothing is sent once this function
+/// has returned or has been cancelled: an abandoned preparation can still run
+/// to its end, but holds no way to send what it signed.
+///
 /// There is no fallback: if `heliosd_url` is absent, does not name an address
 /// the tunnel routes, or the attempt fails, Orion unmounts and lets the
 /// gateway's data-plane reclamation do the rest. Falling back to the public
 /// port would reintroduce exactly the second listener this removed.
 pub async fn release_for_profile(
     profile: &ClientProfile,
-    identities: &dyn IdentityProvider,
+    identities: Arc<dyn IdentityProvider>,
     installed_transaction_id: [u8; KEY_NEGOTIATION_NONCE_LEN],
 ) -> Result<()> {
     tokio::time::timeout(
@@ -1323,9 +1326,47 @@ pub async fn release_for_profile(
 /// One release attempt, without its time bound: [`release_for_profile`] wraps it.
 async fn attempt_release(
     profile: &ClientProfile,
-    identities: &dyn IdentityProvider,
+    identities: Arc<dyn IdentityProvider>,
     installed_transaction_id: [u8; KEY_NEGOTIATION_NONCE_LEN],
 ) -> Result<()> {
+    let profile = profile.duplicate();
+    let runtime = tokio::runtime::Handle::current();
+    // Dropped with this future: the preparation then stops at its next await.
+    let (_waiting, abandoned) = tokio::sync::oneshot::channel::<()>();
+    // The blocking pool, not a plain task: a step that never yields on a worker
+    // thread could hold up the very timer that bounds it.
+    let prepared = tokio::task::spawn_blocking(move || {
+        runtime.block_on(async {
+            tokio::select! {
+                prepared = prepare_release(&profile, identities.as_ref(), installed_transaction_id) => prepared,
+                _ = abandoned => Err(anyhow::anyhow!("the PSK release attempt was abandoned")),
+            }
+        })
+    })
+    .await
+    .context("preparing the PSK release")??;
+
+    post_release(&prepared.http, prepared.target, &prepared.release).await?;
+    tracing::info!(
+        transaction = %hex_prefix(&installed_transaction_id),
+        "key negotiation: the gateway acknowledged the release request"
+    );
+    Ok(())
+}
+
+/// A signed release and what is needed to post it.
+struct PreparedRelease {
+    http: reqwest::Client,
+    target: reqwest::Url,
+    release: aether::key_negotiation::AuthenticatedPskRelease,
+}
+
+/// Everything a release needs short of sending it.
+async fn prepare_release(
+    profile: &ClientProfile,
+    identities: &dyn IdentityProvider,
+    installed_transaction_id: [u8; KEY_NEGOTIATION_NONCE_LEN],
+) -> Result<PreparedRelease> {
     let settings = profile
         .key_negotiation
         .as_ref()
@@ -1363,24 +1404,16 @@ async fn attempt_release(
     )
     .context("signing the PSK release")?;
 
-    post_release(target, &release).await?;
-    tracing::info!(
-        transaction = %hex_prefix(&installed_transaction_id),
-        "key negotiation: the gateway acknowledged the release request"
-    );
-    Ok(())
+    Ok(PreparedRelease {
+        http: release_client()?,
+        target,
+        release,
+    })
 }
 
-/// Posts the signed release to an address [`tunnel_routed_address`] approved.
-///
-/// Separate from the signing above so the transport can be exercised on its
-/// own: what this function refuses is not visible in the URL, and each refusal
-/// answers a way the request could still leave the tunnel or come back wrong.
-async fn post_release(
-    target: reqwest::Url,
-    release: &aether::key_negotiation::AuthenticatedPskRelease,
-) -> Result<()> {
-    let http = reqwest::Client::builder()
+/// The HTTP client a release is posted with.
+fn release_client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
         .timeout(RELEASE_TIMEOUT)
         // Two defaults that would undo the address check that just ran. An
         // environment proxy sends the request to a host the profile never
@@ -1391,7 +1424,20 @@ async fn post_release(
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .context("building the release HTTP client")?;
+        .context("building the release HTTP client")
+}
+
+/// Posts the signed release to an address [`tunnel_routed_address`] approved.
+///
+/// Separate from the signing above so the transport can be exercised on its
+/// own: what the client and this function refuse is not visible in the URL, and
+/// each refusal answers a way the request could still leave the tunnel or come
+/// back wrong.
+async fn post_release(
+    http: &reqwest::Client,
+    target: reqwest::Url,
+    release: &aether::key_negotiation::AuthenticatedPskRelease,
+) -> Result<()> {
     let response = http
         .post(target)
         .json(release)
