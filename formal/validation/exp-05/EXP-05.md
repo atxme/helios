@@ -244,7 +244,7 @@ Accès : AC-03, AC-06, AC-07. Restauration : détacher le témoin (les fils repr
 
 | Correction ouverte | Statut | Texte |
 |---|---|---|
-| D-57 | classe | ouverte : une restauration en file qui arrive après un retrait puis une réadmission du pair peut reposer le PSK de l'ancienne admission (install_peer_psk n'a pas d'époque d'admission) ; la configuration est figée pendant l'essai (PC-06) et le cas n'est pas joué |
+| D-73 | a_classer | ouverte, relevée par lecture et sans essai : quand la restauration d'un candidat posé échoue, la configuration en mémoire peut garder ce candidat jamais commité, qu'un rechargement à chaud ou une reconnexion de l'interface peut reposer ; le protocole ne joue pas ce cas, la configuration étant figée pendant l'essai (PC-06) |
 
 ### 2.9 Ce que l'état du pair permet de conclure
 

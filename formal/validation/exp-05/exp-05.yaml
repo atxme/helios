@@ -398,7 +398,7 @@ correction_expectations:
   - {name: a_client_certificate_that_expires_while_preparing_does_not_commit, file: crates/heliosd/src/key_negotiation/tests/transaction.rs}
   - {name: a_client_whose_pinned_identity_changes_while_preparing_does_not_commit, file: crates/heliosd/src/key_negotiation/tests/transaction.rs}
 open_corrections:
-- {id: D-57, status: classe, text: "ouverte : une restauration en file qui arrive après un retrait puis une réadmission du pair peut reposer le PSK de l'ancienne admission (install_peer_psk n'a pas d'époque d'admission) ; la configuration est figée pendant l'essai (PC-06) et le cas n'est pas joué"}
+- {id: D-73, status: a_classer, text: "ouverte, relevée par lecture et sans essai : quand la restauration d'un candidat posé échoue, la configuration en mémoire peut garder ce candidat jamais commité, qu'un rechargement à chaud ou une reconnexion de l'interface peut reposer ; le protocole ne joue pas ce cas, la configuration étant figée pendant l'essai (PC-06)"}
 
 # ---------------------------------------------------------------------------------------------------------------
 # Ce que l'état du pair permet ou non de conclure
