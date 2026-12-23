@@ -92,6 +92,18 @@ pub(crate) struct TestPki {
     pub(crate) gateway_pq_private_key: Vec<u8>,
 }
 
+/// A start just in the past, for leaves verified against the real clock.
+fn pq_leaf_start() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        - 3_600
+}
+
+/// The longest life a PQ leaf may be issued with (spec §3.4).
+const PQ_LEAF_LIFETIME_SECS: u64 = 825 * 86_400;
+
 pub(super) fn pq_identity(
     subject: &str,
     role: PqCertificateRole,
@@ -107,8 +119,8 @@ pub(super) fn pq_identity(
             role,
             wireguard_public_key: wireguard_public_key.into(),
             ml_dsa_87_public_key: base64::engine::general_purpose::STANDARD.encode(public_key),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: pq_leaf_start(),
+            not_after_unix: pq_leaf_start() + PQ_LEAF_LIFETIME_SECS,
             ml_dsa_87_signature: String::new(),
         },
         private_key.as_slice(),

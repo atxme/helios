@@ -47,6 +47,7 @@ use aether::certificates::transport::{
 };
 use aether::certificates::window::TransitionWindow;
 use aether::certificates::CERTIFICATE_FORMAT_VERSION;
+use aether::key_negotiation::MAX_PQ_CERTIFICATE_LIFETIME_DAYS;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -80,8 +81,9 @@ pub(super) const CAMPAIGN_WINDOW_SECS: u64 = 300;
 /// What the campaign's text names as the requester: the console, not a person.
 pub(super) const REQUESTED_BY: &str = "Orion";
 
-/// The longest term a gateway renewal may set, in days: each of the three terms runs from one
-/// day to this bound. The console reads the same constant to refuse its input.
+/// The longest preparation or overlap a gateway renewal may set, in days; each term runs from
+/// one day. The new leaf's validity is bounded by [`MAX_PQ_CERTIFICATE_LIFETIME_DAYS`]
+/// instead. The console reads the same constants to refuse its input.
 pub const MAX_GATEWAY_TERM_DAYS: u64 = 3_650;
 
 /// What the renewal needs from the far side of the tunnel.
@@ -250,8 +252,8 @@ pub enum GatewayRefusal {
     /// any campaign is opened.
     #[error("la gateway est déjà révoquée. Rien n'a été signé.")]
     AlreadyRevoked,
-    /// A renewal term is outside `1..=MAX_GATEWAY_TERM_DAYS`: refused before the gateway is asked.
-    #[error("les termes vont de 1 à {MAX_GATEWAY_TERM_DAYS} jours. Rien n'a été signé.")]
+    /// A renewal term is outside its range: refused before the gateway is asked.
+    #[error("les termes vont de 1 à {MAX_GATEWAY_TERM_DAYS} jours, la validité de 1 à {MAX_PQ_CERTIFICATE_LIFETIME_DAYS} jours et doit dépasser la préparation plus le recouvrement. Rien n'a été signé.")]
     TermsOutOfRange,
     /// The replacement waits for the end of the overlap: the gateway verifies it under the
     /// outgoing `CA-PQ` until then, and the vault cannot sign under that key (lot 6b, §7.1).
@@ -1525,15 +1527,17 @@ fn reason_label(options: RenewalOptions) -> &'static str {
     }
 }
 
-/// Whether each term is a whole number of days within `1..=MAX_GATEWAY_TERM_DAYS`.
+/// Whether each term is a whole number of days within its range, and the leaf outlives
+/// preparation and overlap, as the signature requires.
 fn terms_in_range(options: RenewalOptions) -> bool {
-    [
-        options.prepare_days,
-        options.overlap_days,
-        options.validity_days,
-    ]
-    .into_iter()
-    .all(|days| (1..=MAX_GATEWAY_TERM_DAYS).contains(&days))
+    [options.prepare_days, options.overlap_days]
+        .into_iter()
+        .all(|days| (1..=MAX_GATEWAY_TERM_DAYS).contains(&days))
+        && (1..=MAX_PQ_CERTIFICATE_LIFETIME_DAYS).contains(&options.validity_days)
+        && options
+            .prepare_days
+            .checked_add(options.overlap_days)
+            .is_some_and(|window| window < options.validity_days)
 }
 
 /// `at` plus `days`, or a refusal when the span does not fit.

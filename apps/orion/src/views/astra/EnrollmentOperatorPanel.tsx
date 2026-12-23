@@ -25,9 +25,9 @@ import { useOverview } from './useOverview'
 
 /** An invitation is a short window, not a standing right (Rust enforces the same bound). */
 const MAX_INVITE_HOURS = 24
-/** The leaves last a year unless the operator says otherwise; Rust bounds it to 1825 days. */
+/** The leaves last a year unless the operator says otherwise; Rust bounds it to 825 days (spec §3.4). */
 const DEFAULT_VALIDITY_DAYS = 365
-const MAX_VALIDITY_DAYS = 1825
+const MAX_VALIDITY_DAYS = 825
 
 const date = (unix: number) =>
   new Date(unix * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })

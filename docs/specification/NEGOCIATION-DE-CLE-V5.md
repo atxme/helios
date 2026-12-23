@@ -551,10 +551,17 @@ La vérification du certificat contrôle :
   celle du profil Orion ;
 - pour le client, la clé WireGuard égale à celle de la requête et l'empreinte
   égale à celle du pair admis ;
-- `not_before_unix <= not_after_unix`, une durée de 825 jours au plus et la
-  période de validité courante, par comparaisons vérifiées sans soustraction ;
+- `not_before_unix < not_after_unix`, une durée
+  `not_after_unix - not_before_unix` de 825 jours au plus et la période de
+  validité courante, par comparaisons vérifiées sans soustraction ;
 - la longueur et la forme des clés ML-DSA-87 ;
 - la signature de l'émetteur.
+
+**Non-conformité connue de l'implémentation (fiche D-65).** La règle ci-dessus
+reste exigée à la vérification. L'implémentation actuelle ne l'applique qu'à
+l'émission : elle accepte encore une leaf plus longue, ce qui est un écart au
+présent contrat et non une tolérance. Sa correction attend l'inventaire des
+durées du parc et la réémission des leafs concernées.
 
 Pour le certificat client, la gateway fait ces contrôles à la requête, avec la
 révocation et les épingles et ancres en vigueur, puis les refait au commit :

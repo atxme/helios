@@ -127,6 +127,10 @@ async fn signed_leaf(
             .decode(&secrets.ca_pq_private_key)
             .expect("fixture CA-PQ key"),
     );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after the epoch")
+        .as_secs();
     let certificate = PqCertificate {
         version: PQ_CERTIFICATE_VERSION,
         serial: [0x37; 16],
@@ -135,8 +139,8 @@ async fn signed_leaf(
         role: PqCertificateRole::Gateway,
         wireguard_public_key: astra_operator::operations::fixtures::gateway_key().to_base64(),
         ml_dsa_87_public_key: vault.ca_pq_public_key.clone(),
-        not_before_unix: 0,
-        not_after_unix: 4_000_000_000,
+        not_before_unix: now - 60,
+        not_after_unix: now - 60 + 825 * 86_400,
         ml_dsa_87_signature: String::new(),
     };
     on_work_stack("orion-test-gateway-leaf", "signature fixture", move || {

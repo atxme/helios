@@ -90,7 +90,7 @@ pub fn sign_gateway_transition(
     // inside its own overlap would retire the identity before the fleet has
     // finished adopting it.
     if decision.leaf_validity.0 > decision.window.not_before
-        || decision.leaf_validity.1 < decision.window.not_after
+        || decision.leaf_validity.1 <= decision.window.not_after
     {
         return Err(GestureError::Anchors(
             "la validité de la feuille ne couvre pas la fenêtre de transition".into(),

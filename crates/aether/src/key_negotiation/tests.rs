@@ -33,7 +33,7 @@ fn verify_targeting(
         observed,
         SERVER_NAME,
         GATEWAY_WG_KEY,
-        100,
+        test_now(),
     )
 }
 
@@ -486,8 +486,8 @@ fn pq_certificate(
             role,
             wireguard_public_key: wireguard_key.into(),
             ml_dsa_87_public_key: STANDARD.encode(subject_public_key),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: test_now() - 60,
+            not_after_unix: test_now() - 60 + 825 * 86_400,
             ml_dsa_87_signature: String::new(),
         },
         issuer_private_key,
@@ -519,8 +519,8 @@ fn self_signed_gateway_certificate(
             role: PqCertificateRole::Gateway,
             wireguard_public_key: wireguard_key.into(),
             ml_dsa_87_public_key: STANDARD.encode(subject_public_key),
-            not_before_unix: 1,
-            not_after_unix: u64::MAX,
+            not_before_unix: test_now() - 60,
+            not_after_unix: test_now() - 60 + 825 * 86_400,
             ml_dsa_87_signature: String::new(),
         },
         subject_private_key,
@@ -1821,4 +1821,32 @@ fn an_uppercase_gateway_fingerprint_is_refused_before_signing() {
         authentication::pq_request_signing_bytes(&request, &certificate),
         Err(KeyNegotiationError::InvalidCertificateFingerprint)
     );
+}
+
+/// Spec §3.4: no PQ certificate lasts more than 825 days, for either role.
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn issuance_refuses_a_certificate_lasting_more_than_825_days() {
+    const LIMIT: u64 = 825 * 86_400;
+    let (ca_private, _) = generate_ml_dsa_87_keypair().unwrap();
+    for role in [PqCertificateRole::Client, PqCertificateRole::Gateway] {
+        let mut certificate = vector_certificate(CLIENT_WG_KEY);
+        certificate.role = role;
+        certificate.ml_dsa_87_public_key = STANDARD.encode([4; ML_DSA_87_PUBLIC_KEY_LEN]);
+        for not_before in [0, 1_700_000_000, u64::MAX - LIMIT] {
+            certificate.not_before_unix = not_before;
+            certificate.not_after_unix = not_before + LIMIT;
+            assert!(
+                issue_pq_certificate(certificate.clone(), &ca_private).is_ok(),
+                "{role:?} from {not_before}"
+            );
+        }
+        certificate.not_before_unix = 1_700_000_000;
+        certificate.not_after_unix = 1_700_000_000 + LIMIT + 1;
+        assert_eq!(
+            issue_pq_certificate(certificate, &ca_private),
+            Err(KeyNegotiationError::PqCertificateLifetimeExceeded),
+            "{role:?}"
+        );
+    }
 }

@@ -1246,9 +1246,11 @@ fn prepare_acceptance(
             "ce fichier n'est pas une demande d'enrôlement : {error}"
         ))
     })?;
+    // The days typed run from `not_before`, the backdating included.
+    let not_before = now.saturating_sub(LEAF_BACKDATE_SECS);
     let not_after = u64::from(accept.validity_days)
         .checked_mul(DAY_SECS)
-        .and_then(|seconds| now.checked_add(seconds))
+        .and_then(|seconds| not_before.checked_add(seconds))
         .ok_or_else(|| mismatch("durée de validité hors bornes".to_string()))?;
 
     let record = registry.load(&request.invitation_id).map_err(|error| {
@@ -1317,7 +1319,7 @@ fn prepare_acceptance(
         vault,
         ca_tls_certificate,
         request,
-        leaf_validity: (now.saturating_sub(LEAF_BACKDATE_SECS), not_after),
+        leaf_validity: (not_before, not_after),
         pin,
     })
 }

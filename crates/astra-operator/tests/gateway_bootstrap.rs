@@ -238,7 +238,8 @@ fn a_fresh_domain_is_bootstrapped_and_finalized_in_one_gesture() {
             .to_string()
     );
     assert_eq!(leaf.not_before_unix, NOW - 300);
-    assert_eq!(leaf.not_after_unix, NOW + 365 * 86_400);
+    // The backdating counts inside the 365 days, so the leaf lasts exactly that.
+    assert_eq!(leaf.not_after_unix, NOW - 300 + 365 * 86_400);
     let Finalization::Issued(finalized) = finalization else {
         panic!("the domain was finished: {finalization:?}");
     };
