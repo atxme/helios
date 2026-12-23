@@ -36,6 +36,7 @@ fn run_daemon(directory: &Path, config: &str, arguments: &[&str]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_heliosd"))
         .args(arguments)
         .env("HELIOS_NETWORK_CONFIG", &network_config)
+        .env("HELIOS_LOCK_PATH", directory.join("heliosd.lock"))
         .env("HELIOS_UPDATE_STAGING", directory.join("updates"))
         .env("HELIOS_UPDATE_CHANNEL", "daemon-lifecycle-test")
         .env(
@@ -141,6 +142,24 @@ fn a_dev_start_with_an_unreadable_config_touches_no_data_plane() {
     let diagnostics = failed_start_diagnostics(directory.path(), &["run", "--dev"]);
     assert!(diagnostics.contains("TOML parse error"), "{diagnostics}");
     for message in ["kill-switch", "WireGuard interface"] {
+        assert!(!diagnostics.contains(message), "{diagnostics}");
+    }
+}
+
+#[cfg(not(any(feature = "netlink", feature = "wireguard")))]
+#[test]
+fn a_second_real_instance_is_refused_without_touching_the_data_plane() {
+    let directory = tempfile::tempdir().unwrap();
+    let held = fs::File::create(directory.path().join("heliosd.lock")).unwrap();
+    held.try_lock().unwrap();
+
+    let diagnostics = failed_start_diagnostics(directory.path(), &["run"]);
+
+    assert!(
+        diagnostics.contains("another heliosd is running"),
+        "{diagnostics}"
+    );
+    for message in ["kill-switch", "WireGuard interface", "TOML parse error"] {
         assert!(!diagnostics.contains(message), "{diagnostics}");
     }
 }

@@ -4,6 +4,9 @@
 //! or any backend is built: what this kernel actually offers (which decides
 //! simulation), and whether this process can refuse to be dumped.
 
+use std::fs::{File, OpenOptions, TryLockError};
+use std::path::{Path, PathBuf};
+
 use tracing::{info, warn};
 
 /// Determines whether we are under WSL2 (Microsoft kernel).
@@ -32,6 +35,33 @@ pub(crate) fn resolve_dry_run(explicit_dev: bool) -> bool {
         return true;
     }
     false
+}
+
+/// The file whose lock is the right to drive the data plane of this host.
+pub(crate) fn instance_lock_path() -> PathBuf {
+    std::env::var_os("HELIOS_LOCK_PATH")
+        .map_or_else(|| "/run/helios/heliosd.lock".into(), PathBuf::from)
+}
+
+/// Takes the instance lock. `Ok(None)`: another process holds it. Never waits.
+///
+/// An advisory `flock(2)` through [`File::try_lock`], like Astra's volume lock:
+/// the kernel releases it when the holding process ends, however it ends. The
+/// returned file holds the lock until it is dropped.
+pub(crate) fn try_lock_instance(path: &Path) -> std::io::Result<Option<File>> {
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+    }
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
 }
 
 /// Makes the process non-dumpable, **before** the first key is loaded.
@@ -97,5 +127,59 @@ mod tests {
         // SAFETY: PR_GET_DUMPABLE has no pointer argument and only reads the
         // current test process attribute.
         assert_eq!(unsafe { libc::prctl(libc::PR_GET_DUMPABLE) }, 0);
+    }
+
+    const LOCK_CHILD: &str = "HELIOS_TEST_LOCK_CHILD";
+
+    /// The child half: holds the lock until it is killed.
+    #[test]
+    fn hold_the_instance_lock_for_a_parent_test() {
+        let Some(path) = std::env::var_os(LOCK_CHILD).map(PathBuf::from) else {
+            return;
+        };
+        let _lock = try_lock_instance(&path).expect("lock").expect("free");
+        std::fs::write(path.with_extension("held"), b"").expect("signal");
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+
+    #[test]
+    fn the_instance_lock_refuses_a_second_process_and_dies_with_the_first() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("run/heliosd.lock");
+        let mut child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "process_guards::tests::hold_the_instance_lock_for_a_parent_test",
+            ])
+            .env(LOCK_CHILD, &path)
+            .spawn()
+            .expect("child");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !path.with_extension("held").exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let held = path.with_extension("held").exists();
+        let second = try_lock_instance(&path);
+        // SIGKILL: nothing in the holder gets to release anything.
+        child.kill().expect("kill the holder");
+        child.wait().expect("reap the holder");
+
+        assert!(held, "the holder never took the lock");
+        assert!(second.expect("lock file").is_none(), "two instances");
+        assert!(try_lock_instance(&path).expect("lock file").is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_instance_lock_file_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("run/heliosd.lock");
+        let _lock = try_lock_instance(&path).expect("lock").expect("free");
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 }

@@ -2144,6 +2144,8 @@ def _lancer_daemon(ctx: Contexte, arguments: dict[str, str], journal: str) -> st
     lancement = (
         f'cd "{repo}"; {environment} '
         f"HELIOS_READY_PATH={ctx.tmp}/helios-ready "
+        # Même raison pour le verrou d'instance, pris avant tout le reste.
+        f"HELIOS_LOCK_PATH={ctx.tmp}/heliosd.lock "
         f'HELIOS_NETWORK_CONFIG={ctx.tmp}/{arguments["config"]} '
         f'nohup ./target/release/heliosd {arguments["mode"]} '
         f"> {journal} 2>&1 </dev/null & echo $!"
