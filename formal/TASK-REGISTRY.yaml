@@ -428,6 +428,7 @@ tasks:
   - AUT-02
   - AUT-03
   write_scope: formal/properties/prop-ide/
+  status: accepted
 - id: PROP-FRA
   phase: '03'
   title: Décomposer fraîcheur et rejeu
@@ -441,6 +442,7 @@ tasks:
   - FRA-03
   - FRA-04
   write_scope: formal/properties/prop-fra/
+  status: accepted
 - id: PROP-CLE
   phase: '03'
   title: Décomposer dérivation et confidentialité

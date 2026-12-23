@@ -1,7 +1,7 @@
 # État courant de la campagne
 
 Point d’entrée d’une nouvelle session. Mis à jour à chaque clôture de batch
-et à chaque interruption prévisible. Dernière mise à jour : 2026-12-23 (passe de relecture de Fable, intégration de B19 ; B15 `partial`, ronde 4 en cours) ; auparavant 2026-12-21 (clôture de B47), 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
+et à chaque interruption prévisible. Dernière mise à jour : 2026-12-23 (passe de relecture de Fable, intégration de B19, clôture de B15) ; auparavant 2026-12-21 (clôture de B47), 2026-12-19 (clôture de B61), 2026-12-18 (clôture de B46), 2026-12-16 (clôture de B14), 2026-12-14,
 reprise sur l’hôte sans conteneur (`DEC-20`) après la fusion de `main`
 (Helios 6.7.14 / Orion 7.7.10).
 
@@ -231,7 +231,7 @@ reprises au registre en `fusionne`.
 | B47 | `EXP-03` à `EXP-05` (et réexamen d’`EXP-01`/`EXP-02`) | clos (2026-12-21) ; intégré à la branche dédiée ; protocoles `ouverte`, aucune cible ; D-58, D-59 `a_classer` | [B47.md](B47.md) |
 | B48 | `EXP-06` à `EXP-09` | éligible | |
 | **B62** | `FIX-03` : D-57 cas 1, D-58, D-59, D-61, D-63, D-64, D-67, D-68, D-69, D-71, D-72 | **in_progress** (2026-12-23) ; classement relu ([B62-classement.md](../corrections/reviews/B62-classement.md)) ; D-65, D-66, D-70 et D-57 cas 2 en attente du responsable | |
-| **B15** | `PROP-FRA`, `PROP-IDE` | **partial** (2026-12-23) : `PROP-FRA` approuvée, `PROP-IDE` en ronde 4 ; branche `formal-v5/B15` non fusionnée | [B15.md](B15.md) |
+| **B15** | `PROP-FRA`, `PROP-IDE` | **clos** (2026-12-23) : 148 propriétés élémentaires, 44 atteignabilités ; revue d’ensemble approuvée avec réserves ; fusion `7bb73680` | [B15.md](B15.md) |
 | B19 | `TAM-00` (noyau Tamarin, Codex) | clos ; relu par Fable le 2026-12-23 (validé avec réserves, [R5-B19.md](../gov-review/HEBDO-2026-12-23/R5-B19.md)) et intégré à la branche dédiée ; aucune obligation prouvée | [B19.md](B19.md) |
 | B16 et suivants | | non ouverts | |
 

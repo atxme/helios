@@ -44,7 +44,7 @@ counts:
   property_cards: 0
   obligations: 51
   obligations_with_result: 0
-  legacy_importable: 31
+  legacy_importable: 33
   legacy_not_importable: 17
 obligations:
   ENR-01:
@@ -1560,6 +1560,24 @@ legacy:
     tools:
     - name: tamarin-prover
       version: 1.12.0
+  - path: formal/properties/prop-fra/PROP-FRA.md
+    importable: true
+    task: PROP-FRA
+    batch: B15
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3
+  - path: formal/properties/prop-ide/PROP-IDE.md
+    importable: true
+    task: PROP-IDE
+    batch: B15
+    verdict: ouverte
+    reviewer: à désigner
+    tools:
+    - name: python3 + PyYAML
+      version: 3.14.4 / 6.0.3
   - path: formal/properties/prop-schema/PROP-SCHEMA.md
     importable: true
     task: PROP-SCHEMA

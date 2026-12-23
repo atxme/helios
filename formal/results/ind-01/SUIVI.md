@@ -19,7 +19,7 @@ Le comptage `DEC-09` (obligation portée par un lot) est un contrôle de registr
 | Obligations du catalogue | 51 |
 | Obligations avec au moins un résultat | 0 |
 | Fiches de propriété importées | 0 |
-| Livrables hérités importés / non importables | 31 / 17 |
+| Livrables hérités importés / non importables | 33 / 17 |
 
 ## Obligations du catalogue
 
@@ -150,7 +150,7 @@ Aucune correspondance Rust examinée ou proposée dans les fiches importées.
 
 ## Livrables hérités
 
-31 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
+33 en-têtes hérités importés (B02 à B13, `RESULT-HEADER.md`), non modifiés, listés dans `tracking.yaml`. 17 non importables :
 
 - `formal/properties/prop-schema/REVIEW-B14-PROP-SCHEMA.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
 - `formal/results/ind-01/REVIEW-B14-IND-01.md` : hérité, non importable : revue à vocabulaire de verdict d'acceptation, hors format de résultat (verdict : accepté avec réserves)
