@@ -898,6 +898,7 @@ results:
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/observation.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
@@ -912,6 +913,7 @@ results:
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
+    - crates/heliosd/src/orchestrator/observation.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
     - formal/BATCHES.yaml
@@ -1078,6 +1080,7 @@ results:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
   - 'entrée modifiée : crates/heliosd/src/orchestrator/data_plane.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/observation.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
   - 'entrée modifiée : formal/BATCHES.yaml'
@@ -1095,6 +1098,7 @@ results:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/transaction.rs
     - crates/heliosd/src/orchestrator/data_plane.rs
+    - crates/heliosd/src/orchestrator/observation.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
     - formal/BATCHES.yaml
@@ -1183,6 +1187,7 @@ results:
   - 'entrée modifiée : Cargo.lock'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/protocol.rs'
   - 'entrée modifiée : crates/heliosd/src/key_negotiation/transaction.rs'
+  - 'entrée modifiée : crates/heliosd/src/orchestrator/observation.rs'
   - 'entrée modifiée : crates/orion-core/src/backend/controller.rs'
   - 'entrée modifiée : docs/specification/NEGOCIATION-DE-CLE-V5.md'
   - 'entrée modifiée : docs/testing/TESTING.md'
@@ -1201,6 +1206,7 @@ results:
     - Cargo.lock
     - crates/heliosd/src/key_negotiation/protocol.rs
     - crates/heliosd/src/key_negotiation/transaction.rs
+    - crates/heliosd/src/orchestrator/observation.rs
     - crates/orion-core/src/backend/controller.rs
     - docs/specification/NEGOCIATION-DE-CLE-V5.md
     - docs/testing/TESTING.md
