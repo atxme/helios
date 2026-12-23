@@ -118,6 +118,20 @@ impl StaticPskMap {
         self.0.remove(public_key).is_some()
     }
 
+    /// Drops every entry whose public key `keep` rejects, and names them.
+    fn retain(&mut self, keep: impl Fn(&str) -> bool) -> Vec<String> {
+        let dropped: Vec<String> = self
+            .0
+            .keys()
+            .filter(|public_key| !keep(public_key))
+            .cloned()
+            .collect();
+        for public_key in &dropped {
+            self.0.remove(public_key);
+        }
+        dropped
+    }
+
     pub fn peers(&self) -> impl Iterator<Item = &str> {
         self.0.keys().map(String::as_str)
     }
@@ -383,6 +397,23 @@ pub fn rotate(
     Ok(map.len())
 }
 
+/// Drops from the sealed table the peers whose admission ended (spec §11.1).
+///
+/// `keep` answers for one public key. The table is resealed only when an entry
+/// went, and the public keys dropped are returned.
+pub fn purge(
+    path: &std::path::Path,
+    gateway_private_key: &str,
+    keep: impl Fn(&str) -> bool,
+) -> Result<Vec<String>, StaticPskError> {
+    let mut map = load(path, gateway_private_key)?;
+    let dropped = map.retain(keep);
+    if !dropped.is_empty() {
+        store(path, gateway_private_key, &map)?;
+    }
+    Ok(dropped)
+}
+
 /// Moves any plaintext static PSK out of `network.toml` and into the table,
 /// then fills the running config back from it.
 ///
@@ -393,6 +424,11 @@ pub fn rotate(
 /// Idempotent. A second call finds nothing to adopt and simply refills the
 /// config from the table, which is what every restart after the first does.
 ///
+/// An entry of a peer that `network.toml` no longer lists is dropped first: the
+/// peer was removed while no daemon was there to purge it, or a purge failed.
+/// An absent file lists nobody and removes nobody. A table that cannot be
+/// rewritten keeps the entry, which refills no peer.
+///
 /// Returns how many PSKs were adopted from the file — a number worth logging,
 /// because it is non-zero exactly once per gateway.
 pub fn adopt_from_config(
@@ -402,6 +438,16 @@ pub fn adopt_from_config(
 ) -> Result<usize, StaticPskError> {
     let mut map = load(path, gateway_private_key)?;
     let mut adopted = 0usize;
+    let removed = if aether::NetworkConfig::path().exists() {
+        map.retain(|public_key| {
+            network
+                .peers
+                .iter()
+                .any(|peer| peer.public_key == public_key)
+        })
+    } else {
+        Vec::new()
+    };
 
     for peer in &mut network.peers {
         match peer.preshared_key.take() {
@@ -422,6 +468,26 @@ pub fn adopt_from_config(
         // for good, and a static PSK has no recovery channel.
         store(path, gateway_private_key, &map)?;
         strip_from_file()?;
+    }
+    if !removed.is_empty() {
+        let written = if adopted > 0 {
+            Ok(())
+        } else {
+            store(path, gateway_private_key, &map)
+        };
+        match written {
+            Ok(()) => tracing::warn!(
+                peers = ?removed,
+                "static PSKs of peers no longer admitted removed from the sealed table"
+            ),
+            // Not returned: the peers still admitted must get their PSK.
+            Err(error) => tracing::error!(
+                %error,
+                peers = ?removed,
+                "static PSKs of peers no longer admitted could not be removed from the sealed \
+                 table"
+            ),
+        }
     }
 
     // Refill the running config: the data plane reads it, and a peer left

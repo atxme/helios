@@ -37,6 +37,53 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
         .collect()
 }
 
+/// Drops from the sealed static-PSK table what `published` does not keep
+/// admitted: an entry survives only for a peer of both configurations
+/// (spec §11.1).
+///
+/// An entry an earlier failed purge left behind belongs to no running peer, so
+/// the next publication drops it, its readmission included.
+///
+/// A failure does not undo the removal: it is reported, and the entry stays
+/// until a later publication or start can write the table.
+fn purge_retired_static_psks(
+    running: &NetworkConfig,
+    published: &NetworkConfig,
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) {
+    let keep = |public_key: &str| {
+        let admits = |network: &NetworkConfig| {
+            network
+                .peers
+                .iter()
+                .any(|peer| peer.public_key == public_key)
+        };
+        admits(running) && admits(published)
+    };
+    match crate::static_psk::purge(
+        &crate::static_psk::default_path(),
+        running.wg_private_key.expose(),
+        keep,
+    ) {
+        Ok(dropped) => {
+            for public_key in dropped {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!("static PSK of peer {public_key} removed from the sealed table"),
+                );
+            }
+        }
+        Err(error) => emit_log(
+            event_tx,
+            "error",
+            &format!(
+                "static PSK table not purged, a removed peer may keep its entry there: {error}"
+            ),
+        ),
+    }
+}
+
 /// Discards from `published` the PSKs its sender read before a removal.
 ///
 /// `epochs_seen` is the table as it stood when the sender read the running
@@ -430,6 +477,8 @@ pub(super) async fn handle_external_cmd(
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
             let mut retired = dropped_peers(&*shared_network.read().await, &new_cfg);
             retired.extend(reidentified);
+            // After the data plane, which no longer carries the removed peers.
+            purge_retired_static_psks(&*shared_network.read().await, &new_cfg, event_tx);
             {
                 // Lock order: network, then the epoch table and the retirement
                 // marks, two leaves. Both written under the write guard so

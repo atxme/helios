@@ -5,6 +5,7 @@ use std::sync::atomic::AtomicUsize;
 
 mod lifecycle;
 mod publication;
+mod sealed_psk;
 
 struct ObservedPeersBackend {
     peers: Option<Vec<PeerStatus>>,
