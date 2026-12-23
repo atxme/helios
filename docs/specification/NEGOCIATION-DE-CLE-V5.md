@@ -922,6 +922,8 @@ de fermeture QUIC est elle aussi la même pour tous les refus qui répondent par
 une trame avant la réponse de préparation ; un pair non admis (`rejected`), le
 débit par identité (`rate`) et une trame indécodable (raison vide) ferment sans
 trame.
+L'échéance absolue de la connexion et l'idle timeout QUIC ferment eux aussi sans
+trame ([§13](#étape-4--validation-de-la-requête), étape 4).
 
 `internal` ne peut être observé que par un pair déjà authentifié et admis. Il
 ne dit donc rien à un attaquant non admis.
@@ -2539,23 +2541,43 @@ Orion vérifie que l'identité annoncée correspond à ce que son profil épingl
 
 Le code gateway effectue ces contrôles, dans cet ordre :
 
-1. challenge présent dans l'état de la connexion, non expiré, non consommé, puis
-   **consommation atomique** : le challenge est consommé à ce contrôle, avant
-   tous les suivants ;
-2. version, représentations canoniques, formes, matériaux de mode, exclusivité
-   et contrôles d'entrée FIPS 203/FIPS 204 ;
-3. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
-   cryptographie — aucune soustraction susceptible de déborder ;
+1. challenge présent dans l'état de la connexion, non expiré, non consommé, égal
+   à celui que porte la demande, puis **consommation atomique** : le challenge
+   est consommé à ce contrôle, avant tous les suivants ;
+2. version, représentations canoniques, formes, dont les longueurs, matériaux de
+   mode et exclusivité ;
+3. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
 4. `gateway_wg_public_key`, `server_name` et `gateway_certificate_fingerprint`
-   égaux à l'identité effectivement servie ;
-5. `client_wg_public_key` égale à celle du pair déjà lié par l'empreinte TLS ;
-6. vérification du plancher du pair ;
-7. certificat PQ client signé par `CA-PQ` ;
-8. empreinte du certificat PQ admise pour le pair ;
-9. signature ML-DSA-87 de la requête ;
+   égaux à l'identité effectivement servie ; l'admission de l'empreinte TLS et
+   la clé du contrôle 3 sont ensuite relues ;
+5. vérification du plancher du pair ;
+6. fraîcheur de l'horodatage avec `abs_diff` ou calcul vérifié, avant toute
+   cryptographie sur la demande — aucune soustraction susceptible de déborder ;
+7. empreinte du certificat PQ admise pour le pair ;
+8. certificat PQ client signé par `CA-PQ`, avec les contrôles d'entrée
+   FIPS 204 ;
+9. signature ML-DSA-87 de la requête, avec les contrôles d'entrée FIPS 204 ;
 10. identifiant absent du cache de défense en profondeur ;
 11. absence de transaction concurrente et de période de repos pour ce pair ;
-12. réservation de la génération, sous le sérialiseur du pair.
+12. réservation de la génération, sous le sérialiseur du pair ;
+13. en `ml_kem`, contrôle d'entrée FIPS 203 de la clé d'encapsulation
+    (vérification du module), fait par l'encapsulation de
+    l'[étape 5](#étape-5--préparation-du-matériau).
+
+Les contrôles 10 à 12 se font sous ce sérialiseur, où l'admission et le plancher
+sont aussi relus avant la réservation.
+
+Aucun effet durable ne précède la réussite du dernier contrôle : rien n'est
+écrit sur disque, aucun plancher n'est relevé et aucun candidat n'est posé au
+plan de données. Le contrôle 13 échoue après la réservation : la gateway
+abandonne alors la transaction. Elle réécrit au plan de données le PSK que le
+pair portait à la réservation, rend au slot son état antérieur et n'arme aucun
+repos, aucune pose n'ayant été tentée. Il reste, en mémoire seulement,
+l'identifiant dans le cache anti-rejeu et deux générations consommées, l'une par
+la réservation, l'autre par l'abandon ; la réponse n'en dit rien au pair. Si la
+réécriture échoue, le slot reste `preparing` et le pair réservé, fermé par
+défaut ([§11.1](#111-états-gateway)). Les autres échecs qui suivent la
+réservation et précèdent la pose sont abandonnés de la même façon.
 
 Le challenge n'a que la connexion pour porteur : sa consommation est locale à
 la connexion et ne passe pas par le sérialiseur du pair, sous lequel se fait la
@@ -2568,6 +2590,15 @@ connexion et détruit le challenge ; une trame indécodable ne reçoit aucune
 réponse ([§5.3](#53-erreurs-publiques)). Un client légitime rouvre une connexion
 et obtient une autorisation fraîche ; un client hostile ne peut pas transformer
 un challenge en oracle cryptographique réutilisable.
+
+Deux autres fermetures n'envoient aucune trame. L'échéance absolue de la
+connexion (90 secondes, [§4.5](#45-délais-et-limites)), atteinte avant la
+lecture de la demande ou pendant son traitement, ferme sans répondre ; une
+transaction déjà ouverte est alors abandonnée. L'idle timeout QUIC (50 secondes)
+ferme au niveau transport la connexion d'un client resté silencieux : un
+challenge présenté après cette fermeture n'est jamais lu et ne reçoit pas de
+`rejected`. Un challenge expiré dont la demande est lue sur une connexion encore
+ouverte reçoit, lui, `rejected`.
 
 ### Étape 5 — préparation du matériau
 
