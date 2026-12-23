@@ -1823,3 +1823,27 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+- id: D-73
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur de D-59, confirmé par son relecteur, par lecture, sans
+    essai. Quand la pose d’un candidat a réussi puis que la restauration du PSK précédent échoue
+    (confirmation expirée ou refusée), `heliosd/src/orchestrator/data_plane.rs` remet la
+    configuration en mémoire à la valeur d’avant cette dernière écriture, c’est-à-dire au candidat.
+    Le slot reste `preparing`, en échec fermé, mais un rechargement à chaud de `network.toml` qui
+    change un autre point (`orchestrator/reload.rs`, adoption par `aether/src/config.rs`, puis
+    `sync_peers` dans `orchestrator/commands.rs`) ou une reconnexion de l’interface (pairs
+    reconstruits depuis la même mémoire) repose ce candidat jamais commité. Si le client l’a gardé,
+    le tunnel fonctionne sous un PSK sans commit, sans échéance ni récupération. Invariants touchés
+    dans l’esprit : « Commit requires proof of a WireGuard handshake observed after candidate
+    installation » et « stale generations must not mutate newer state ». Gravité moyenne à faible
+    (double condition, pair authentifié). Option la plus sûre : après une restauration en échec, la
+    mémoire ne garde pas le candidat (elle porte le PSK précédent ou aucun), de sorte qu’aucune
+    réécriture ultérieure ne le repose. Classement proposé : `code`. Test : pose réussie,
+    restauration en échec, puis rechargement ; le plan de données ne reçoit pas le candidat.
+  clauses:
+  - §11.3
+  adr: []
+  batch: null
