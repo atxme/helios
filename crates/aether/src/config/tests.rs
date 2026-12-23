@@ -1111,13 +1111,18 @@ fn client_dns_is_written_back_only_when_set() {
     assert!(!raw.contains("client_dns"), "{raw}");
 }
 
+fn recovery(raw: &str) -> NetworkConfig {
+    NetworkConfig::recovery_from_toml(raw, &["wan-auto".into()], Some(&["eth-phys".into()]))
+}
+
 #[test]
 fn recovery_keeps_only_the_administration_openings_of_a_refused_file() {
-    let recovery = NetworkConfig::recovery_from_toml(
+    let recovery = recovery(
         "wg_iface = \"wg-test\"\nwan_iface = [\"wan-test\"]\nadmin_iface_extra = [\"tailscale0\"]\n\
          allow_ssh_from = [\"192.0.2.0/24\"]\nallow_dhcp_on_wan = true\n\
-         allow_gateway_egress = \"yes\"\nlan_ifaces = [\"lan0\"]\nallow_client_internet = true\n\
+         allow_gateway_egress = true\nlan_ifaces = [\"lan0\"]\nallow_client_internet = true\n\
          wg_listen_port = \"not a port\"\n[nordvpn_meshnet]\n\
+         peer_cidrs = [\"0.0.0.0/0\"]\ninbound_tcp_ports = [22]\ninbound_udp_ports = [53]\n\
          traffic_routing_peer_cidrs = [\"100.64.0.0/10\"]\n\
          local_network_peer_cidrs = [\"100.64.0.0/10\"]\n",
     );
@@ -1126,14 +1131,12 @@ fn recovery_keeps_only_the_administration_openings_of_a_refused_file() {
     assert_eq!(recovery.wan_ifaces, ["wan-test"]);
     assert_eq!(recovery.admin_ifaces, ["tailscale0"]);
     assert_eq!(recovery.allow_ssh_from, ["192.0.2.0/24"]);
-    assert!(recovery.allow_dhcp_on_wan);
-    // A mistyped key keeps its closed default without losing the others.
-    assert!(!recovery.allow_gateway_egress);
+    assert!(recovery.allow_dhcp_on_wan && recovery.allow_gateway_egress);
     assert!(recovery.lan_ifaces.is_empty() && !recovery.allow_client_internet);
     assert!(recovery.peers.is_empty() && !recovery.wireguard_ready());
-    let meshnet = recovery
-        .nordvpn_meshnet
-        .expect("meshnet administration path");
+    let meshnet = recovery.nordvpn_meshnet.expect("meshnet transport");
+    assert!(meshnet.peer_cidrs.is_empty());
+    assert!(meshnet.inbound_tcp_ports.is_empty() && meshnet.inbound_udp_ports.is_empty());
     assert!(meshnet.traffic_routing_peer_cidrs.is_empty());
     assert!(meshnet.local_network_peer_cidrs.is_empty());
 }
@@ -1141,7 +1144,187 @@ fn recovery_keeps_only_the_administration_openings_of_a_refused_file() {
 #[test]
 fn recovery_from_a_file_that_is_not_toml_is_the_closed_default() {
     assert_eq!(
-        NetworkConfig::recovery_from_toml("admin_ifaces = [\"tailscale0\"\n"),
+        recovery("admin_ifaces = [\"tailscale0\"\n"),
         NetworkConfig::default()
+    );
+}
+
+#[test]
+fn recovery_never_opens_ssh_on_a_wan_interface() {
+    let recovery = recovery("wan_iface = \"eth0\"\nadmin_ifaces = [\"eth0\", \"tailscale0\"]\n");
+    assert_eq!(recovery.admin_ifaces, ["tailscale0"]);
+}
+
+#[test]
+fn recovery_drops_a_meshnet_the_normal_load_refuses() {
+    let probe = "wan_iface = \"eth0\"\nallow_gateway_egress = true\n[nordvpn_meshnet]\n\
+                 iface = \"eth0\"\nfwmark = 0\npeer_cidrs = [\"0.0.0.0/0\"]\n\
+                 inbound_tcp_ports = [22, 8080]\n";
+    assert_eq!(recovery(probe).nordvpn_meshnet, None);
+
+    for (egress, table) in [
+        (true, "fwmark = 0"),
+        (true, "iface = \"\""),
+        (true, "iface = \"helios0\""),
+        (true, "iface = \"eth0\""),
+        (true, "iface = \"an-interface-too-long\""),
+        (true, "fwmark = \"mark\""),
+        (false, "fwmark = 1"),
+    ] {
+        let raw = format!(
+            "wan_iface = \"eth0\"\nallow_gateway_egress = {egress}\n[nordvpn_meshnet]\n{table}\n"
+        );
+        assert_eq!(recovery(&raw).nordvpn_meshnet, None, "{raw}");
+    }
+}
+
+/// One refused value per key read back: each closes what depends on it.
+#[test]
+fn recovery_closes_what_depends_on_a_refused_or_unreadable_value() {
+    for raw in [
+        "wg_iface = 5\nadmin_ifaces = [\"tailscale0\"]\n",
+        "wg_iface = \"\"\nadmin_ifaces = [\"tailscale0\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"helios0\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"an-interface-too-long\"]\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = \"tailscale0\"\n",
+        "wan_iface = \"eth0\"\nadmin_ifaces = [\"a0\"]\nadmin_iface_extra = [\"b0\"]\n",
+        "admin_ifaces = [\"eth-phys\"]\n",
+        "wan_iface = 12\nadmin_ifaces = [\"eth-phys\"]\n",
+        "wan_iface = \"auto\"\nadmin_ifaces = [\"wan-auto\", \"eth-phys\"]\n",
+        "wan_iface = [\"auto\", \"eth0\"]\nadmin_ifaces = [\"eth-phys\"]\n",
+    ] {
+        assert!(recovery(raw).admin_ifaces.is_empty(), "{raw}");
+    }
+    for raw in [
+        "wan_iface = [\"auto\", \"eth0\"]\n",
+        "wan_iface = [\"eth0\", \"\"]\n",
+        "wan_iface = 12\n",
+        "wan_iface = \"a0\"\nwan_ifaces = [\"b0\"]\n",
+    ] {
+        assert!(recovery(raw).wan_ifaces.is_empty(), "{raw}");
+    }
+    let flags = recovery(
+        "wan_iface = \"eth0\"\nallow_dhcp_on_wan = \"yes\"\nallow_gateway_egress = 1\n\
+         allow_ssh_from = \"192.0.2.1\"\n",
+    );
+    assert!(!flags.allow_dhcp_on_wan && !flags.allow_gateway_egress);
+    assert!(flags.allow_ssh_from.is_empty());
+    // Nothing tells the host's uplinks apart: no interface can be validated.
+    let blind = NetworkConfig::recovery_from_toml("admin_ifaces = [\"tailscale0\"]\n", &[], None);
+    assert!(blind.admin_ifaces.is_empty());
+}
+
+/// Every opening of a policy, as comparable strings.
+fn openings(config: &NetworkConfig) -> std::collections::BTreeSet<String> {
+    let policy = config.firewall_policy();
+    let mut set = std::collections::BTreeSet::new();
+    set.extend(policy.admin_ifaces.iter().map(|i| format!("admin {i}")));
+    set.extend(policy.allow_ssh_from.iter().map(|s| format!("ssh {s}")));
+    set.extend(policy.lan_ifaces.iter().map(|i| format!("lan {i}")));
+    set.extend(policy.wg_peers.iter().map(|p| format!("peer {p}")));
+    set.extend(
+        policy
+            .split_tunnel_cidrs
+            .iter()
+            .map(|c| format!("split {c}")),
+    );
+    set.extend(
+        policy
+            .local_services
+            .iter()
+            .map(|s| format!("service {s:?}")),
+    );
+    set.extend(policy.wg_listen_port.map(|p| format!("listen {p}")));
+    set.extend(policy.allow_client_internet.then(|| "internet".to_string()));
+    for wan in &policy.wan_ifaces {
+        if policy.allow_dhcp_on_wan {
+            set.insert(format!("dhcp {wan}"));
+        }
+        if policy.allow_gateway_egress {
+            set.insert(format!("egress {wan}"));
+        }
+        if let Some(mesh) = &policy.nordvpn_meshnet {
+            set.insert(format!("mesh-transport {wan} {}", mesh.fwmark));
+        }
+    }
+    if let Some(mesh) = &policy.nordvpn_meshnet {
+        for peer in &mesh.peer_cidrs {
+            set.insert(format!("mesh-peer {} {peer}", mesh.iface));
+        }
+        for port in mesh.inbound_tcp_ports.iter().chain(&mesh.inbound_udp_ports) {
+            set.insert(format!("mesh-port {} {port}", mesh.iface));
+        }
+    }
+    set
+}
+
+#[test]
+fn recovery_opens_nothing_a_valid_file_with_the_same_keys_could_not() {
+    let base = "wan_iface = \"eth0\"\n";
+    let bad_key = "wg_listen_port = \"x\"\n";
+    let mesh = "allow_gateway_egress = true\n[nordvpn_meshnet]\n";
+    for (refused, valid) in [
+        (
+            "admin_ifaces = [\"eth0\", \"ts0\"]\n",
+            "admin_ifaces = [\"ts0\"]\n",
+        ),
+        (
+            "admin_ifaces = [\"helios0\", \"ts0\"]\n",
+            "admin_ifaces = [\"ts0\"]\n",
+        ),
+        (
+            "admin_ifaces = [\" \", \"ts0\"]\n",
+            "admin_ifaces = [\"ts0\"]\n",
+        ),
+        (
+            "allow_ssh_from = [\"100.64.1.2\"]\nwg_private_key = \"k\"\n",
+            "allow_ssh_from = [\"100.64.1.2\"]\n",
+        ),
+        ("allow_dhcp_on_wan = true\n", "allow_dhcp_on_wan = true\n"),
+    ] {
+        let refused_file = if refused.contains("wg_private_key") {
+            format!("{base}{refused}")
+        } else if refused == valid {
+            format!("{base}{refused}{bad_key}")
+        } else {
+            format!("{base}{refused}")
+        };
+        check_included(&refused_file, &format!("{base}{valid}"));
+    }
+    for (refused, valid) in [
+        (
+            "peer_cidrs = [\"0.0.0.0/0\", \"x\"]\ninbound_tcp_ports = [8080]\n",
+            "peer_cidrs = [\"100.64.0.0/10\"]\n",
+        ),
+        ("fwmark = 0\n", ""),
+        ("iface = \"eth0\"\n", ""),
+    ] {
+        let without_mesh = valid.is_empty();
+        let valid = if without_mesh {
+            format!("{base}allow_gateway_egress = true\n")
+        } else {
+            format!("{base}{mesh}{valid}")
+        };
+        check_included(&format!("{base}{mesh}{refused}"), &valid);
+    }
+}
+
+fn check_included(refused: &str, valid: &str) {
+    assert!(NetworkConfig::from_toml(refused).is_err(), "{refused}");
+    let allowed = openings(&NetworkConfig::from_toml(valid).expect(valid));
+    let recovered = openings(&recovery(refused));
+    let extra: Vec<_> = recovered.difference(&allowed).collect();
+    assert!(extra.is_empty(), "{refused} opens {extra:?}");
+}
+
+#[test]
+fn overlay_interfaces_are_named_even_in_a_refused_file() {
+    assert_eq!(
+        NetworkConfig::overlay_ifaces_in_toml(
+            "wg_iface = \"ts0\"\nadmin_ifaces = [\"ts0\", 4]\nadmin_iface_extra = [\"wt0\"]\n\
+             [nordvpn_meshnet]\nfwmark = 0\n"
+        ),
+        ["ts0", "wt0", "nordlynx"]
     );
 }

@@ -83,6 +83,12 @@ use self::{
 
 pub(crate) use self::startup::{guard_startup, recovery_config, DataPlane, KillSwitch};
 
+/// Context of an error the daemon stopped on while running, after its own
+/// shutdown: not a failed startup.
+#[derive(Debug, thiserror::Error)]
+#[error("heliosd failed while running")]
+pub(crate) struct RuntimeFailure;
+
 /// Logs **and** broadcasts: the event channel feeds the UI and
 /// `helios watch`, `tracing` feeds the console and journald.
 ///
@@ -455,7 +461,7 @@ pub async fn run(
     // it is state the daemon put there and must take back.
     let ipv6 = shared_ipv6.read().await.clone();
     unpin_peer_vips(dry_run, &ipv6).await;
-    loop_result
+    loop_result.map_err(|error| error.context(RuntimeFailure))
 }
 
 /// Keep or restore the selected firewall posture before removing WireGuard.

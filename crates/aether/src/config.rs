@@ -720,47 +720,133 @@ impl NetworkConfig {
     }
 
     /// What a failed startup still takes from a `network.toml` it may have
-    /// refused: the openings of the gateway's **own** administration, each key
-    /// read on its own so that an error elsewhere does not lose them.
+    /// refused: the openings of the gateway's **own** administration.
     ///
-    /// Everything else keeps its closed default. Nothing returned here relays
-    /// traffic: no LAN, no tunnel peer, no client egress, and the Meshnet
-    /// routing lists are emptied. A file that is not TOML yields the default.
-    pub fn recovery_from_toml(raw: &str) -> Self {
+    /// One rule: nothing is opened that a valid file could not open. Each
+    /// opening passes the check [`Self::validate`] applies to it, and one that
+    /// fails it, or whose check depends on a value that cannot be read, is
+    /// dropped. Everything else keeps its closed default: no LAN, no tunnel
+    /// peer, no client egress, and of the Meshnet only its transport. A file
+    /// that is not TOML yields the default.
+    ///
+    /// `auto_uplinks` is what `wan_iface = "auto"` resolves to on this host.
+    /// Unless the file names its uplinks, no interface is opened that is one of
+    /// `uplink_like` (physical, or carrying a default route), and none at all
+    /// when `uplink_like` is `None`: the host could not be observed.
+    pub fn recovery_from_toml(
+        raw: &str,
+        auto_uplinks: &[String],
+        uplink_like: Option<&[String]>,
+    ) -> Self {
         let mut recovery = Self::default();
         let Ok(document) = toml::from_str::<toml::Value>(raw) else {
             return recovery;
         };
-        let value = |key: &str| document.get(key).cloned();
-        let strings = |key: &str| -> Option<Vec<String>> { value(key)?.try_into().ok() };
-        let flag = |key: &str| value(key).and_then(|value| value.as_bool()) == Some(true);
-        if let Some(name) = value("wg_iface")
-            .as_ref()
-            .and_then(toml::Value::as_str)
-            .filter(|name| !name.trim().is_empty())
-        {
-            recovery.wg_iface = name.to_string();
-        }
-        if let Some(wan) = value("wan_iface")
-            .or_else(|| value("wan_ifaces"))
-            .and_then(|value| de_wan_ifaces(value).ok())
+        // Both spellings of a key at once is a file the load refuses, and
+        // nothing says which one was meant.
+        let value = |key: &str, alias: &str| match (document.get(key), document.get(alias)) {
+            (Some(_), Some(_)) => None,
+            (first, second) => first.or(second).cloned(),
+        };
+        let flag = |key: &str| document.get(key).and_then(toml::Value::as_bool) == Some(true);
+
+        let tunnel_known = match document.get("wg_iface") {
+            None => true,
+            Some(name) => match name.as_str().filter(|name| !name.trim().is_empty()) {
+                Some(name) => {
+                    recovery.wg_iface = name.to_string();
+                    true
+                }
+                None => false,
+            },
+        };
+        let mut named = false;
+        if let Some(wan) =
+            value("wan_iface", "wan_ifaces").and_then(|value| de_wan_ifaces(value).ok())
         {
             recovery.wan_ifaces = wan;
+            if recovery.check_wan_ifaces().is_err() {
+                recovery.wan_ifaces.clear();
+            } else if recovery.wan_iface_is_auto() {
+                recovery.wan_ifaces = auto_uplinks.to_vec();
+            } else {
+                named = !recovery.wan_ifaces.is_empty();
+            }
         }
-        recovery.admin_ifaces = strings("admin_ifaces")
-            .or_else(|| strings("admin_iface_extra"))
-            .unwrap_or_default();
-        recovery.allow_ssh_from = strings("allow_ssh_from").unwrap_or_default();
         recovery.allow_dhcp_on_wan = flag("allow_dhcp_on_wan");
         recovery.allow_gateway_egress = flag("allow_gateway_egress");
-        recovery.nordvpn_meshnet = value("nordvpn_meshnet")
-            .and_then(|value| value.try_into::<NordvpnMeshnetConfig>().ok())
-            .map(|mut meshnet| {
-                meshnet.traffic_routing_peer_cidrs.clear();
-                meshnet.local_network_peer_cidrs.clear();
-                meshnet
+        recovery.allow_ssh_from = document
+            .get("allow_ssh_from")
+            .and_then(|value| value.clone().try_into().ok())
+            .unwrap_or_default();
+
+        // The interfaces no administration opening may name.
+        let uplinks = match uplink_like {
+            _ if named => Some(recovery.wan_ifaces.clone()),
+            Some(observed) => Some([recovery.wan_ifaces.as_slice(), observed].concat()),
+            None => None,
+        };
+        let Some(uplinks) = uplinks.filter(|_| tunnel_known) else {
+            return recovery;
+        };
+        // The kernel's limit on a name (`IFNAMSIZ`), and no stray spaces: a
+        // rule naming anything else matches nothing anyone meant.
+        let nameable = |iface: &str| iface.len() <= 15 && iface.trim() == iface;
+        let declared: Vec<String> = value("admin_ifaces", "admin_iface_extra")
+            .and_then(|value| value.try_into().ok())
+            .unwrap_or_default();
+        recovery.admin_ifaces = declared
+            .iter()
+            .map(|iface| iface.trim())
+            .filter(|iface| nameable(iface) && recovery.check_admin_iface(iface, &uplinks).is_ok())
+            .map(str::to_string)
+            .collect();
+        recovery.nordvpn_meshnet = document
+            .get("nordvpn_meshnet")
+            .and_then(|value| value.clone().try_into::<NordvpnMeshnetConfig>().ok())
+            .filter(|meshnet| {
+                !recovery.wan_ifaces.is_empty()
+                    && nameable(&meshnet.iface)
+                    && recovery.check_meshnet_transport(meshnet, &uplinks).is_ok()
+            })
+            .map(|meshnet| NordvpnMeshnetConfig {
+                iface: meshnet.iface,
+                fwmark: meshnet.fwmark,
+                peer_cidrs: Vec::new(),
+                traffic_routing_peer_cidrs: Vec::new(),
+                local_network_peer_cidrs: Vec::new(),
+                inbound_tcp_ports: Vec::new(),
+                inbound_udp_ports: Vec::new(),
+                allow_icmp: false,
             });
         recovery
+    }
+
+    /// The interfaces a `network.toml`, however refused, names as overlays:
+    /// a failed startup never removes one of them.
+    pub fn overlay_ifaces_in_toml(raw: &str) -> Vec<String> {
+        let Ok(document) = toml::from_str::<toml::Value>(raw) else {
+            return Vec::new();
+        };
+        let mut overlays: Vec<String> = ["admin_ifaces", "admin_iface_extra"]
+            .iter()
+            .filter_map(|key| document.get(*key).and_then(toml::Value::as_array))
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .map(|iface| iface.trim().to_string())
+            .collect();
+        if let Some(meshnet) = document.get("nordvpn_meshnet") {
+            overlays.push(
+                meshnet
+                    .get("iface")
+                    .and_then(toml::Value::as_str)
+                    .map_or_else(
+                        || NordvpnMeshnetConfig::default().iface,
+                        |iface| iface.trim().to_string(),
+                    ),
+            );
+        }
+        overlays
     }
 
     /// Reads the raw text of `network.toml`, `None` when it does not exist.
@@ -1245,44 +1331,9 @@ impl NetworkConfig {
             crate::client_dns::validate_resolvers(servers)
                 .map_err(|error| HeliosError::Config(format!("client_dns: {error}")))?;
         }
-        // `auto` means « enumerate them all », so it cannot sit beside a name:
-        // the two readings — « these, plus whatever you find » and « just
-        // these » — differ, and a firewall built on the wrong one is a gateway
-        // that drops traffic it was told to pass.
-        if self.mentions_auto() && !self.wan_iface_is_auto() {
-            return Err(HeliosError::Config(
-                "wan_iface: « auto » stands alone, it does not combine with an interface name"
-                    .into(),
-            ));
-        }
-        if self.wan_ifaces.iter().any(|iface| iface.trim().is_empty()) {
-            return Err(HeliosError::Config(
-                "wan_iface: an empty interface name matches nothing and silently drops the \
-                 traffic it was meant to pass"
-                    .into(),
-            ));
-        }
+        self.check_wan_ifaces()?;
         for iface in &self.admin_ifaces {
-            let iface = iface.trim();
-            if iface.is_empty() {
-                return Err(HeliosError::Config(
-                    "admin_ifaces: an empty interface name matches nothing, and an administration \
-                     opening that matches nothing is a lockout waiting for the next restart"
-                        .into(),
-                ));
-            }
-            if iface == self.wg_iface.trim() {
-                return Err(HeliosError::Config(format!(
-                    "admin_ifaces: {iface} is the Helios tunnel interface — SSH through the \
-                     tunnel is allow_ssh_over_tunnel, which is opted into deliberately"
-                )));
-            }
-            if self.wan_ifaces.iter().any(|wan| wan.trim() == iface) {
-                return Err(HeliosError::Config(format!(
-                    "admin_ifaces: {iface} is a WAN interface — that would expose SSH to the \
-                     Internet, not to an out-of-band overlay"
-                )));
-            }
+            self.check_admin_iface(iface, &self.wan_ifaces)?;
         }
         // The lockout this catches: a deployment run *through* the Helios
         // tunnel reads its own source address — a peer VIP — and pins SSH to
@@ -1331,34 +1382,7 @@ impl NetworkConfig {
             )));
         }
         if let Some(meshnet) = &self.nordvpn_meshnet {
-            if !self.allow_gateway_egress {
-                return Err(HeliosError::Config(
-                    "nordvpn_meshnet requires allow_gateway_egress = true for NordVPN HTTPS control traffic"
-                        .into(),
-                ));
-            }
-            if meshnet.iface.trim().is_empty() {
-                return Err(HeliosError::Config(
-                    "nordvpn_meshnet.iface must not be empty".into(),
-                ));
-            }
-            if meshnet.iface == self.wg_iface {
-                return Err(HeliosError::Config(format!(
-                    "nordvpn_meshnet.iface must differ from the Helios WireGuard interface {}",
-                    self.wg_iface
-                )));
-            }
-            if self.wan_ifaces.iter().any(|wan| wan == &meshnet.iface) {
-                return Err(HeliosError::Config(format!(
-                    "nordvpn_meshnet.iface {} is an overlay and must not also be a WAN interface",
-                    meshnet.iface
-                )));
-            }
-            if meshnet.fwmark == 0 {
-                return Err(HeliosError::Config(
-                    "nordvpn_meshnet.fwmark must not be zero".into(),
-                ));
-            }
+            self.check_meshnet_transport(meshnet, &self.wan_ifaces)?;
             if meshnet.peer_cidrs.is_empty() {
                 return Err(HeliosError::Config(
                     "nordvpn_meshnet.peer_cidrs must name at least one Meshnet peer or network"
@@ -1423,6 +1447,92 @@ impl NetworkConfig {
                     )));
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// The rules of `wan_iface`, shared with [`Self::recovery_from_toml`].
+    fn check_wan_ifaces(&self) -> Result<()> {
+        // `auto` means « enumerate them all », so it cannot sit beside a name:
+        // the two readings — « these, plus whatever you find » and « just
+        // these » — differ, and a firewall built on the wrong one is a gateway
+        // that drops traffic it was told to pass.
+        if self.mentions_auto() && !self.wan_iface_is_auto() {
+            return Err(HeliosError::Config(
+                "wan_iface: « auto » stands alone, it does not combine with an interface name"
+                    .into(),
+            ));
+        }
+        if self.wan_ifaces.iter().any(|iface| iface.trim().is_empty()) {
+            return Err(HeliosError::Config(
+                "wan_iface: an empty interface name matches nothing and silently drops the \
+                 traffic it was meant to pass"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The rules of one `admin_ifaces` entry against the uplinks `wan_ifaces`,
+    /// shared with [`Self::recovery_from_toml`].
+    fn check_admin_iface(&self, iface: &str, wan_ifaces: &[String]) -> Result<()> {
+        let iface = iface.trim();
+        if iface.is_empty() {
+            return Err(HeliosError::Config(
+                "admin_ifaces: an empty interface name matches nothing, and an administration \
+                 opening that matches nothing is a lockout waiting for the next restart"
+                    .into(),
+            ));
+        }
+        if iface == self.wg_iface.trim() {
+            return Err(HeliosError::Config(format!(
+                "admin_ifaces: {iface} is the Helios tunnel interface — SSH through the \
+                 tunnel is allow_ssh_over_tunnel, which is opted into deliberately"
+            )));
+        }
+        if wan_ifaces.iter().any(|wan| wan.trim() == iface) {
+            return Err(HeliosError::Config(format!(
+                "admin_ifaces: {iface} is a WAN interface — that would expose SSH to the \
+                 Internet, not to an out-of-band overlay"
+            )));
+        }
+        Ok(())
+    }
+
+    /// The rules of the Meshnet **transport** opening against the uplinks
+    /// `wan_ifaces`, shared with [`Self::recovery_from_toml`].
+    fn check_meshnet_transport(
+        &self,
+        meshnet: &NordvpnMeshnetConfig,
+        wan_ifaces: &[String],
+    ) -> Result<()> {
+        if !self.allow_gateway_egress {
+            return Err(HeliosError::Config(
+                "nordvpn_meshnet requires allow_gateway_egress = true for NordVPN HTTPS control traffic"
+                    .into(),
+            ));
+        }
+        if meshnet.iface.trim().is_empty() {
+            return Err(HeliosError::Config(
+                "nordvpn_meshnet.iface must not be empty".into(),
+            ));
+        }
+        if meshnet.iface == self.wg_iface {
+            return Err(HeliosError::Config(format!(
+                "nordvpn_meshnet.iface must differ from the Helios WireGuard interface {}",
+                self.wg_iface
+            )));
+        }
+        if wan_ifaces.iter().any(|wan| wan == &meshnet.iface) {
+            return Err(HeliosError::Config(format!(
+                "nordvpn_meshnet.iface {} is an overlay and must not also be a WAN interface",
+                meshnet.iface
+            )));
+        }
+        if meshnet.fwmark == 0 {
+            return Err(HeliosError::Config(
+                "nordvpn_meshnet.fwmark must not be zero".into(),
+            ));
         }
         Ok(())
     }

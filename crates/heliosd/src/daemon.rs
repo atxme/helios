@@ -797,7 +797,7 @@ mod tests {
 
         let error = tokio::time::timeout(
             Duration::from_secs(10),
-            guard_startup(&plane, NetworkConfig::default, async |kill_switch| {
+            guard_startup(&plane, Default::default, async |kill_switch| {
                 super::run(
                     network,
                     false,

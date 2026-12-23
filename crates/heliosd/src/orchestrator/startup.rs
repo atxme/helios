@@ -37,12 +37,26 @@ impl DataPlane {
 
     /// Removes the interface, its peers and their PSKs: without a daemon,
     /// nothing would expire, reclaim or revoke them.
-    async fn remove_inherited_interface(&self, name: &str) {
+    ///
+    /// Never one of `overlays`, and only a link the backend reads as a
+    /// WireGuard device: a mistyped `wg_iface` must not take down the
+    /// operator's way back in.
+    async fn remove_inherited_interface(&self, name: &str, overlays: &[String]) {
         let Some(wireguard) = &self.wireguard else {
             return;
         };
+        if overlays.iter().any(|overlay| overlay == name.trim()) {
+            tracing::error!(
+                "startup failed: WireGuard interface {name} left in place, network.toml also \
+                 names it as an overlay"
+            );
+            return;
+        }
         let removed = match wireguard(name) {
-            Ok(backend) => backend.down().await.map_err(anyhow::Error::from),
+            Ok(backend) => match backend.peers().await {
+                Ok(_) => backend.down().await.map_err(anyhow::Error::from),
+                Err(error) => Err(anyhow::Error::from(error)),
+            },
             Err(error) => Err(error),
         };
         match removed {
@@ -147,26 +161,54 @@ impl KillSwitch<'_> {
     }
 }
 
-/// The administration openings still readable from `network.toml`.
-pub(crate) fn recovery_config() -> NetworkConfig {
+/// The administration openings still readable from `network.toml`, and the
+/// overlay interfaces it names.
+pub(crate) fn recovery_config() -> (NetworkConfig, Vec<String>) {
     // A legacy file holds the gateway key in the clear: wiped with the buffer.
     let raw = std::fs::read_to_string(NetworkConfig::path())
         .map(zeroize::Zeroizing::new)
         .unwrap_or_default();
-    let mut recovery = NetworkConfig::recovery_from_toml(&raw);
-    if let Err(error) = crate::commands::wan::resolve_uplink(&mut recovery) {
-        warn!("startup failed: WAN interface unresolved: {error:#}");
-    }
-    recovery
+    recover(&raw, Path::new("/sys/class/net"), Path::new("/proc"))
+}
+
+/// [`recovery_config`] against the host described by `sys_class_net` and
+/// `proc_dir`.
+fn recover(raw: &str, sys_class_net: &Path, proc_dir: &Path) -> (NetworkConfig, Vec<String>) {
+    // Without the route table, a virtual uplink would read as an overlay.
+    let facts = crate::uplink::observe(sys_class_net, proc_dir)
+        .ok()
+        .filter(|facts| !facts.is_empty() && proc_dir.join("net/route").is_file());
+    let uplink_like: Option<Vec<String>> = facts.as_ref().map(|facts| {
+        facts
+            .iter()
+            .filter(|iface| iface.physical || iface.default_route_metric.is_some())
+            .map(|iface| iface.name.clone())
+            .collect()
+    });
+    let auto = match facts.as_deref().map(crate::uplink::select) {
+        Some(Ok(selection)) => selection.interfaces,
+        Some(Err(error)) => {
+            warn!("startup failed: no uplink for `wan_iface = \"auto\"`: {error}");
+            Vec::new()
+        }
+        None => Vec::new(),
+    };
+    (
+        NetworkConfig::recovery_from_toml(raw, &auto, uplink_like.as_deref()),
+        NetworkConfig::overlay_ifaces_in_toml(raw),
+    )
 }
 
 /// Runs the whole startup, and leaves the data plane closed if it fails: the
 /// kill-switch engaged, and no WireGuard interface left without a daemon.
 ///
 /// `start` engages the kill-switch itself as soon as it knows the policy.
+///
+/// Only a returned error is covered. A panic before the engagement, an argument
+/// error, or a signal leaves the data plane as it was found.
 pub(crate) async fn guard_startup(
     plane: &DataPlane,
-    recovery: impl FnOnce() -> NetworkConfig,
+    recovery: impl FnOnce() -> (NetworkConfig, Vec<String>),
     start: impl AsyncFnOnce(&KillSwitch<'_>) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     let kill_switch = KillSwitch {
@@ -174,10 +216,15 @@ pub(crate) async fn guard_startup(
         engaged: AtomicBool::new(false),
     };
     let result = start(&kill_switch).await;
-    if result.is_err() {
-        let recovery = recovery();
-        kill_switch.engage_fallback(&recovery).await;
-        plane.remove_inherited_interface(&recovery.wg_iface).await;
+    if let Err(error) = &result {
+        // A running daemon that stops went through its own shutdown.
+        if error.downcast_ref::<RuntimeFailure>().is_none() {
+            let (recovery, overlays) = recovery();
+            kill_switch.engage_fallback(&recovery).await;
+            plane
+                .remove_inherited_interface(&recovery.wg_iface, &overlays)
+                .await;
+        }
     }
     result
 }
@@ -339,8 +386,27 @@ mod tests {
         }
     }
 
-    fn recovery(raw: &'static str) -> impl FnOnce() -> NetworkConfig {
-        move || NetworkConfig::recovery_from_toml(raw)
+    /// A host with one wired uplink, `eth-phys`, and its default route.
+    fn host() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("temp dir");
+        let iface = root.path().join("sys/eth-phys");
+        std::fs::create_dir_all(iface.join("device")).expect("device");
+        std::fs::write(iface.join("carrier"), "1").expect("carrier");
+        std::fs::create_dir_all(root.path().join("proc/net")).expect("proc");
+        std::fs::write(
+            root.path().join("proc/net/route"),
+            "Iface\nvpn0\t00000000\t0\t0\t0\t0\t50\t00000000\t0\t0\t0\n",
+        )
+        .expect("route");
+        std::fs::create_dir_all(root.path().join("sys/vpn0")).expect("vpn");
+        root
+    }
+
+    fn recovery(raw: &'static str) -> impl FnOnce() -> (NetworkConfig, Vec<String>) {
+        move || {
+            let host = host();
+            recover(raw, &host.path().join("sys"), &host.path().join("proc"))
+        }
     }
 
     async fn failed_start(bench: &Bench, raw: &'static str) -> anyhow::Error {
@@ -490,5 +556,113 @@ mod tests {
         assert!(real.firewall.is_some() && real.wireguard.is_some());
         let maintenance = DataPlane::for_mode(false, FirewallMode::DisabledForMaintenance);
         assert!(maintenance.firewall.is_none() && maintenance.wireguard.is_some());
+    }
+
+    #[tokio::test]
+    async fn an_overlay_interface_is_never_removed() {
+        for raw in [
+            "wg_iface = \"wg-old\"\nadmin_ifaces = [\"wg-old\"]\n",
+            "wg_iface = \"wg-old\"\nallow_gateway_egress = true\n[nordvpn_meshnet]\n\
+             iface = \"wg-old\"\n",
+        ] {
+            let bench = bench(false).await;
+
+            failed_start(&bench, raw).await;
+
+            assert!(bench.inherited.is_up(), "{raw}");
+            assert!(bench.removed.lock().expect("names").is_empty(), "{raw}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_link_the_backend_cannot_read_as_wireguard_is_not_removed() {
+        let mut bench = bench(false).await;
+        let journal = bench.journal.clone();
+        bench.plane.wireguard = Some(Box::new(move |_| {
+            Ok(Box::new(NotWireguard(journal.clone())))
+        }));
+
+        failed_start(&bench, "wg_iface = \"wg-old\"\n").await;
+
+        assert_eq!(bench.journal.entries(), ["firewall"]);
+    }
+
+    struct NotWireguard(Journal);
+
+    #[async_trait::async_trait]
+    impl WireguardBackend for NotWireguard {
+        async fn up(&self, _: &InterfaceConfig, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+            panic!("a failed startup brings nothing up");
+        }
+
+        async fn down(&self) -> helios_wireguard::Result<()> {
+            self.0.push("interface down");
+            Ok(())
+        }
+
+        async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+            panic!("a failed startup synchronizes nothing");
+        }
+
+        async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+            panic!("a failed startup configures nothing");
+        }
+
+        async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+            Err(helios_wireguard::WgError::Unavailable(
+                "not wireguard".into(),
+            ))
+        }
+
+        fn is_up(&self) -> bool {
+            true
+        }
+
+        fn kind(&self) -> &'static str {
+            "not-wireguard"
+        }
+    }
+
+    #[test]
+    fn a_fallback_without_a_readable_wan_opens_no_host_uplink() {
+        let (recovery, _) = recovery("admin_ifaces = [\"eth-phys\", \"vpn0\", \"ts0\"]\n")();
+        assert_eq!(recovery.admin_ifaces, ["ts0"]);
+
+        let auto = recovery_of("wan_iface = \"auto\"\nadmin_ifaces = [\"eth-phys\", \"ts0\"]\n");
+        assert_eq!(auto.wan_ifaces, ["eth-phys"]);
+        assert_eq!(auto.admin_ifaces, ["ts0"]);
+    }
+
+    #[test]
+    fn a_fallback_on_an_unobservable_host_opens_no_interface() {
+        let empty = tempfile::tempdir().expect("temp dir");
+        let (recovery, _) = recover(
+            "admin_ifaces = [\"ts0\"]\n",
+            &empty.path().join("sys"),
+            &empty.path().join("proc"),
+        );
+        assert!(recovery.admin_ifaces.is_empty());
+    }
+
+    fn recovery_of(raw: &'static str) -> NetworkConfig {
+        recovery(raw)().0
+    }
+
+    #[tokio::test]
+    async fn an_error_of_the_running_daemon_is_not_treated_as_a_failed_startup() {
+        let bench = bench(false).await;
+
+        tokio::time::timeout(
+            DEADLINE,
+            guard_startup(&bench.plane, recovery(""), async |_| {
+                Err(anyhow::anyhow!("reload").context(RuntimeFailure))
+            }),
+        )
+        .await
+        .expect("the guard ends")
+        .expect_err("the runtime error is returned");
+
+        assert!(bench.journal.entries().is_empty());
+        assert!(bench.inherited.is_up());
     }
 }
