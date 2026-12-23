@@ -2104,3 +2104,19 @@ fixes:
   - §11.1
   adr: []
   batch: null
+- id: D-82
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur de D-74, par lecture, antérieur à la campagne, banc
+    seulement. `scripts/target_campaign.py` supprime la table `inet helios` sans condition dans
+    `_pare_feu_purge` (vers 2073) et `_remettre_en_etat` (vers 2335, appelé vers 2552) : lancée
+    sur une machine où le service `heliosd` installé est actif, la campagne retire son
+    kill-switch. Depuis D-74 le lancement d’un démon réel y est refusé quand le service est
+    actif, mais la campagne se poursuit et ces deux fonctions s’exécutent. Ce n’est pas un
+    défaut du produit. Option la plus sûre : refuser toute la campagne au début de `main` quand
+    `systemctl is-active --quiet heliosd` réussit. Classement proposé : `code` (script de banc).
+  clauses: []
+  adr: []
+  batch: null
