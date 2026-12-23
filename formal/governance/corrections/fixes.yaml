@@ -1957,7 +1957,13 @@ fixes:
 - id: D-73
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Après une restauration échouée, la mémoire garde le PSK précédent, jamais le candidat non commité ; la règle ne vaut que pour la restauration (un `release` en échec garde le PSK committé). Le §11.3 le dit.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur de D-59, confirmé par son relecteur, par lecture, sans
     essai. Quand la pose d’un candidat a réussi puis que la restauration du PSK précédent échoue
@@ -1977,7 +1983,7 @@ fixes:
   clauses:
   - §11.3
   adr: []
-  batch: null
+  batch: B62
 - id: D-74
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2079,7 +2085,13 @@ fixes:
 - id: D-76
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    La table scellée suit l’admission : purge au retrait, dans le démon (la CLI ne purge pas non plus en production, constat du relecteur). Au changement d’identité, purge journalisée et annoncée ; l’ajout d’épingles sur un parc ancien `static_psk` est un sous-cas à escalader s’il détruit un PSK sans retour.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur de la suite de D-57, confirmé par son relecteur, par
     lecture, sans essai. (1) Au démarrage, `heliosd/src/daemon.rs` (vers 232, `adopt_from_config`)
@@ -2099,11 +2111,17 @@ fixes:
   clauses:
   - §11.1
   adr: []
-  batch: null
+  batch: B62
 - id: D-77
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    (1) Retrait puis réadmission identiques fondus : limite dite au §11.1. (2) Le veilleur compare aussi à la dernière configuration envoyée : le cas échoue ouvert (un pair ajouté par une publication en file reste admis alors que le fichier l’a retiré).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 avec la suite de D-57, par lecture. (1) Un retrait puis une réadmission
     à identité IDENTIQUE fondus en une seule publication par le sondage du fichier
@@ -2117,11 +2135,17 @@ fixes:
   clauses:
   - §11.1
   adr: []
-  batch: null
+  batch: B62
 - id: D-78
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Le choix touche l’autorité du registre de certificats sur les épingles : révoquer la fiche, ou refuser le changement d’épingles quand une fiche existe. Question 13 de PASSE.md.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur de la suite de D-57, par un essai temporaire. Quand le
     registre de certificats a une fiche pour la clé WireGuard d’un pair, changer ses épingles
@@ -2137,7 +2161,7 @@ fixes:
   - §11.1
   - §3.3
   adr: []
-  batch: null
+  batch: B62
 - id: D-79
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2206,7 +2230,13 @@ fixes:
 - id: D-81
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Les trois corrections changent qui écrit `network.toml` (architecture, `AGENTS.md` « Change discipline »). Gravité élevée. Question 14 de PASSE.md.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur de la suite de D-57, confirmé par son relecteur
     (gravité élevée), antérieur à la campagne. Une publication de configuration préparée à
@@ -2229,7 +2259,7 @@ fixes:
   clauses:
   - §11.1
   adr: []
-  batch: null
+  batch: B62
 - id: D-82
   source: corrections/reviews/B62-classement.md
   nature: écart
@@ -2267,7 +2297,13 @@ fixes:
 - id: D-83
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Fraîcheur du handshake : première observation jugée à l’horloge murale seule ; ensuite temps depuis un changement réellement observé, en `CLOCK_BOOTTIME` ; un recul d’horloge sans changement observé vaut périmé. La mesure de D-58 reprise telle quelle affaiblirait la porte `Up`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-58, par lecture.
     `handshake_is_fresh` (`heliosd/src/orchestrator/observation.rs` vers 72-76) juge la
@@ -2283,11 +2319,17 @@ fixes:
   clauses:
   - §12.4
   adr: []
-  batch: null
+  batch: B62
 - id: D-84
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Durée de vie de 24 heures : lire `CLOCK_BOOTTIME` et garder le maximum avec l’horloge murale (remplacer le mural affaiblirait la borne) ; le §12.3 admet ce maximum. Même motif côté Orion, à étendre ou à ficher.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur de D-58, par lecture, antérieur à la campagne. Le
     §12.3 demande, pour la durée de vie de 24 heures d’un PSK, un temps monotone qui inclut la
@@ -2300,11 +2342,17 @@ fixes:
   clauses:
   - §12.3
   adr: []
-  batch: null
+  batch: B62
 - id: D-85
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Script de banc : sonder le service avant chaque retrait de table et avant chaque `pkill`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-82, par lecture, banc
     seulement. `scripts/target_campaign.py` ne sonde le service `heliosd` installé qu’au
@@ -2315,12 +2363,18 @@ fixes:
     proposé : `code` (script de banc : re-sonder avant chaque retrait de table).
   clauses: []
   adr: []
-  batch: null
+  batch: B62
 
 - id: D-86
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Dire l’ordre réel des contrôles du §13 étape 4 en gardant les exigences : réordonner le code n’apporte presque rien (la fraîcheur précède déjà toute cryptographie ; le contrôle tardif n’est atteignable que par un pair admis ayant signé). Le point (2) est sans objet depuis D-64.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-64, par lecture. (1) L’ordre
     des contrôles du §13 étape 4 n’est pas celui du code
@@ -2338,11 +2392,17 @@ fixes:
   - §13
   - §5.3
   adr: []
-  batch: null
+  batch: B62
 - id: D-87
   source: corrections/reviews/B62-classement.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    `clear_slot` dit s’il a effacé ; l’expiration n’est comptée et journalisée que dans ce cas.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-2.md
   proposition: >-
     Relevé le 2026-12-23 par le relecteur de D-72, par lecture, antérieur à la campagne. Dans
     `heliosd/src/key_negotiation/transaction.rs` (vers 1360), le commentaire « Called only once
@@ -2354,4 +2414,4 @@ fixes:
   clauses:
   - §12.4
   adr: []
-  batch: null
+  batch: B62
