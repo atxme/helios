@@ -1559,3 +1559,213 @@ fn the_derived_psk_matches_the_specified_hkdf_info() {
     let psk = derive_negotiated_psk(&shared_secret, &request, &response).unwrap();
     assert_eq!(*psk, expected);
 }
+
+/// Every non-canonical spelling of the 32 bytes of `key` (spec §4.1): a
+/// lenient decoder, or a `trim`, would map each back to the same key.
+#[cfg(feature = "key-negotiation-signing")]
+fn non_canonical_spellings(key: &str) -> Vec<String> {
+    let body = key.strip_suffix('=').unwrap();
+    let (head, last) = body.split_at(body.len() - 1);
+    // The last symbol carries two unused bits: setting one keeps the bytes.
+    const ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let index = ALPHABET.find(last).unwrap();
+    let dirty = &ALPHABET[index + 1..index + 2];
+    vec![
+        format!(" {key}"),
+        format!("{key} "),
+        format!("{key}\n"),
+        format!("\t{key}"),
+        body.to_string(),
+        format!("{head}{dirty}="),
+    ]
+}
+
+/// A certificate, request and response signed over the received text, as a
+/// signer that skips the canonical check would produce them.
+#[cfg(feature = "key-negotiation-signing")]
+struct LenientSigner {
+    ca_private: Zeroizing<Vec<u8>>,
+    ca_public: Vec<u8>,
+    subject_private: Zeroizing<Vec<u8>>,
+    subject_public: Vec<u8>,
+}
+
+#[cfg(feature = "key-negotiation-signing")]
+impl LenientSigner {
+    fn new() -> Self {
+        let (ca_private, ca_public) = generate_ml_dsa_87_keypair().unwrap();
+        let (subject_private, subject_public) = generate_ml_dsa_87_keypair().unwrap();
+        Self {
+            ca_private,
+            ca_public,
+            subject_private,
+            subject_public,
+        }
+    }
+
+    fn certificate(&self, role: PqCertificateRole, wireguard_key: &str) -> PqCertificate {
+        let mut certificate = vector_certificate(wireguard_key);
+        certificate.role = role;
+        certificate.subject = SERVER_NAME.into();
+        certificate.ml_dsa_87_public_key = STANDARD.encode(&self.subject_public);
+        certificate.not_after_unix = u64::MAX;
+        certificate.ml_dsa_87_signature = authentication::sign_ml_dsa_87(
+            &self.ca_private,
+            PQ_CERTIFICATE_DOMAIN,
+            &expected_certificate_bytes(&certificate),
+        )
+        .unwrap();
+        certificate
+    }
+
+    fn sign(&self, domain: &[u8], message: &[u8]) -> String {
+        authentication::sign_ml_dsa_87(&self.subject_private, domain, message).unwrap()
+    }
+}
+
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_certificate_with_a_non_canonical_key_is_refused() {
+    let signer = LenientSigner::new();
+    let canonical = signer.certificate(PqCertificateRole::Client, CLIENT_WG_KEY);
+    canonical
+        .verify(
+            &signer.ca_public,
+            PqCertificateRole::Client,
+            None,
+            CLIENT_WG_KEY,
+            100,
+        )
+        .unwrap();
+
+    for key in non_canonical_spellings(CLIENT_WG_KEY) {
+        let certificate = signer.certificate(PqCertificateRole::Client, &key);
+        assert_eq!(
+            certificate.verify(
+                &signer.ca_public,
+                PqCertificateRole::Client,
+                None,
+                &key,
+                100,
+            ),
+            Err(KeyNegotiationError::InvalidPqCertificate),
+            "verification accepted {key:?}"
+        );
+        assert_eq!(
+            certificate.fingerprint(),
+            Err(KeyNegotiationError::InvalidPqCertificate),
+            "fingerprinted {key:?}"
+        );
+        assert_eq!(
+            issue_pq_certificate(certificate, &signer.ca_private),
+            Err(KeyNegotiationError::InvalidPqCertificate),
+            "issued {key:?}"
+        );
+    }
+}
+
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_request_with_a_non_canonical_key_is_refused() {
+    let signer = LenientSigner::new();
+    let mut cases = vec![(CLIENT_WG_KEY.to_string(), GATEWAY_WG_KEY.to_string())];
+    for key in non_canonical_spellings(CLIENT_WG_KEY) {
+        cases.push((key, GATEWAY_WG_KEY.to_string()));
+    }
+    for key in non_canonical_spellings(GATEWAY_WG_KEY) {
+        cases.push((CLIENT_WG_KEY.to_string(), key));
+    }
+
+    for (client_key, gateway_key) in cases {
+        let canonical = client_key == CLIENT_WG_KEY && gateway_key == GATEWAY_WG_KEY;
+        let certificate = signer.certificate(PqCertificateRole::Client, &client_key);
+        let fingerprint = expected_certificate_fingerprint(&certificate);
+        let mut request = vector_request(&client_key, &gateway_key);
+        request.timestamp_unix = test_now();
+        let authenticated = AuthenticatedKeyNegotiationRequest {
+            ml_dsa_87_signature: signer.sign(
+                PQ_REQUEST_DOMAIN,
+                &expected_request_bytes(&request, &certificate),
+            ),
+            request: request.clone(),
+            certificate: certificate.clone(),
+        };
+        let verified = authenticated.verify(&signer.ca_public, &fingerprint, test_now());
+        let signed = authenticate_request(request, certificate, signer.subject_private.as_slice());
+        if canonical {
+            verified.unwrap();
+            signed.unwrap();
+        } else {
+            assert_eq!(
+                verified,
+                Err(KeyNegotiationError::InvalidWireGuardKey),
+                "verification accepted {client_key:?} / {gateway_key:?}"
+            );
+            assert_eq!(
+                signed.err(),
+                Some(KeyNegotiationError::InvalidWireGuardKey),
+                "signed {client_key:?} / {gateway_key:?}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "key-negotiation-signing")]
+#[test]
+fn a_response_with_a_non_canonical_key_is_refused() {
+    let signer = LenientSigner::new();
+    let mut cases = Vec::new();
+    for key in non_canonical_spellings(CLIENT_WG_KEY) {
+        cases.push((key, GATEWAY_WG_KEY.to_string()));
+    }
+    for key in non_canonical_spellings(GATEWAY_WG_KEY) {
+        cases.push((CLIENT_WG_KEY.to_string(), key));
+    }
+
+    for (client_key, gateway_key) in cases {
+        let certificate = signer.certificate(PqCertificateRole::Gateway, GATEWAY_WG_KEY);
+        let request = vector_request(&client_key, &gateway_key);
+        let mut request = KeyNegotiationRequest {
+            mode: ProtectionMode::MlKem,
+            static_psk_commitment: None,
+            ..request
+        };
+        request.gateway_certificate_fingerprint = expected_certificate_fingerprint(&certificate);
+        let response = vector_response(&client_key, &gateway_key);
+
+        assert_eq!(
+            response.validate_for(&request, &gateway_key),
+            Err(KeyNegotiationError::InvalidWireGuardKey),
+            "validation accepted {client_key:?} / {gateway_key:?}"
+        );
+        assert_eq!(
+            authenticate_response(response, certificate, signer.subject_private.as_slice(),).err(),
+            Some(KeyNegotiationError::InvalidWireGuardKey),
+            "signed {client_key:?} / {gateway_key:?}"
+        );
+    }
+}
+
+#[test]
+fn the_static_psk_commitment_refuses_a_non_canonical_key() {
+    let commit = |client: &str, gateway: &str| {
+        static_psk_commitment(
+            &test_static_psk(),
+            &[1; KEY_NEGOTIATION_NONCE_LEN],
+            &[2; KEY_NEGOTIATION_NONCE_LEN],
+            &challenge(),
+            client,
+            gateway,
+        )
+    };
+    commit(CLIENT_WG_KEY, GATEWAY_WG_KEY).unwrap();
+    for (client, gateway) in [
+        (format!(" {CLIENT_WG_KEY}"), GATEWAY_WG_KEY.to_string()),
+        (CLIENT_WG_KEY.to_string(), format!("{GATEWAY_WG_KEY}\n")),
+    ] {
+        assert_eq!(
+            commit(&client, &gateway),
+            Err(KeyNegotiationError::InvalidWireGuardKey)
+        );
+    }
+}

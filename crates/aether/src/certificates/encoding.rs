@@ -16,11 +16,10 @@
 //! A `String` field validated three screens later would eventually be
 //! validated only twice.
 //!
-//! This is a deliberate divergence from [`crate::key_negotiation`], whose four
-//! oldest messages sign canonical *text* with a length prefix. Those have
-//! deployed signatures to preserve; these domains are new, so they follow the
-//! specification to the letter. Two encodings under two distinct domain
-//! separators cannot be confused for one another.
+//! [`crate::key_negotiation`] differs for its PQ certificate, request and
+//! response, which the specification (§8) has sign the canonical *text* of a
+//! key or fingerprint with a length prefix. Two encodings under two distinct
+//! domain separators cannot be confused for one another.
 
 use std::fmt;
 

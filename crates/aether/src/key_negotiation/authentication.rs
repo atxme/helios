@@ -6,6 +6,8 @@ use super::*;
 pub(super) fn pq_certificate_signing_bytes(
     certificate: &PqCertificate,
 ) -> Result<Vec<u8>, KeyNegotiationError> {
+    crate::wg::validate_canonical_key(&certificate.wireguard_public_key)
+        .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
     let public_key = STANDARD
         .decode(&certificate.ml_dsa_87_public_key)
         .map_err(|_| KeyNegotiationError::InvalidPqCertificate)?;
@@ -30,6 +32,11 @@ pub(super) fn pq_request_signing_bytes(
     request: &KeyNegotiationRequest,
     certificate: &PqCertificate,
 ) -> Result<Vec<u8>, KeyNegotiationError> {
+    validate_text_keys(
+        &request.client_wg_public_key,
+        &request.gateway_wg_public_key,
+    )?;
+    validate_hex_sha256(&request.gateway_certificate_fingerprint)?;
     let mut output = Vec::with_capacity(2048);
     output.extend_from_slice(PQ_REQUEST_DOMAIN);
     output.extend_from_slice(&request.protocol_version.to_be_bytes());
@@ -58,6 +65,10 @@ pub(super) fn pq_response_signing_bytes(
     response: &KeyNegotiationResponse,
     certificate: &PqCertificate,
 ) -> Result<Vec<u8>, KeyNegotiationError> {
+    validate_text_keys(
+        &response.client_wg_public_key,
+        &response.gateway_wg_public_key,
+    )?;
     let mut output = Vec::with_capacity(2048);
     output.extend_from_slice(PQ_RESPONSE_DOMAIN);
     output.extend_from_slice(&response.protocol_version.to_be_bytes());
@@ -74,17 +85,11 @@ pub(super) fn pq_response_signing_bytes(
     Ok(output)
 }
 
-/// Spec §8.4, and the one message in this module that follows §8 to the
-/// letter: keys and fingerprints are **decoded** to their 32 bytes, with no
-/// length prefix and no base64 or hexadecimal text in the signed transcript.
-///
-/// The four older messages still sign the canonical text with a `u32` length.
-/// That divergence is uniform, already served, and correcting it would
-/// invalidate every deployed pair at once. This message has no deployed
-/// signature to preserve — its domain is new — so it is written to the
-/// contract rather than to the neighbours. Two encodings under two distinct
-/// domains cannot be confused for one another; a standing divergence from the
-/// spec is the thing worth avoiding.
+/// Spec §8.4: unlike the certificate, the request and the response, which
+/// sign the canonical **text** of a key or fingerprint with a `u32` length
+/// (spec §8), the release signs keys and fingerprint **decoded** to their 32
+/// bytes, with no length prefix. Each type has its own domain, so one form is
+/// never read as the other.
 pub(super) fn pq_release_signing_bytes(
     release: &PskRelease,
     certificate: &PqCertificate,

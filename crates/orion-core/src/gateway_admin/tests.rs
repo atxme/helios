@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 const GATEWAY_KEY: &str = "GatewayKeyGatewayKeyGatewayKeyGatewayKey000=";
-const CLIENT_KEY: &str = "ClientKeyClientKeyClientKeyClientKeyClie0000=";
+const CLIENT_KEY: &str = "ClientKeyClientKeyClientKeyClientKeyClie000=";
 
 struct Leaves {
     tls: DerCertificate,
@@ -317,7 +317,7 @@ async fn a_certificate_bound_to_another_identity_is_refused() {
 #[tokio::test]
 async fn the_material_names_the_peer_and_tolerates_a_missing_trust_block() {
     let trust_path: &'static str =
-        "/api/key-negotiation/trust-enrolment/ClientKeyClientKeyClientKeyClientKeyClie0000%3D";
+        "/api/key-negotiation/trust-enrolment/ClientKeyClientKeyClientKeyClientKeyClie000%3D";
     let (base, _) = fake_gateway(vec![
         ("/api/network", 200, network_view(Some(GATEWAY_KEY))),
         ("/api/key-negotiation", 200, negotiation_view(GATEWAY_KEY)),
@@ -554,7 +554,7 @@ fn export_of(trust: serde_json::Value) -> EnrollmentExport {
 async fn material_from_export_matches_the_online_shape() {
     let trust = trust_material_fixture();
     let trust_path: &'static str =
-        "/api/key-negotiation/trust-enrolment/ClientKeyClientKeyClientKeyClientKeyClie0000%3D";
+        "/api/key-negotiation/trust-enrolment/ClientKeyClientKeyClientKeyClientKeyClie000%3D";
     let (base, _) = fake_gateway(vec![
         ("/api/network", 200, network_view(Some(GATEWAY_KEY))),
         ("/api/key-negotiation", 200, negotiation_view(GATEWAY_KEY)),
