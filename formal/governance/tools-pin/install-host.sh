@@ -89,11 +89,15 @@ if [ ! -x "$prefix/proverif/proverif" ]; then
 fi
 [ -x "$prefix/proverif/proverif" ] && ln -sf "$prefix/proverif/proverif" "$bin/proverif"
 
-if [ ! -f "$prefix/tla/tla2tools.jar" ]; then
+# The jar is used as downloaded, so its checksum is also what says whether an
+# installed one can be kept. It reaches $prefix only after the check.
+if ! echo "$TLA_SHA256  $prefix/tla/tla2tools.jar" | sha256sum -c --status - 2>/dev/null; then
     echo "==> TLA+ tools $TLA_VERSION"
     mkdir -p "$prefix/tla"
+    rm -f "$prefix/tla/tla2tools.jar"
     fetch "https://github.com/tlaplus/tlaplus/releases/download/v${TLA_VERSION}/tla2tools.jar" \
-        "$TLA_SHA256" "$prefix/tla/tla2tools.jar"
+        "$TLA_SHA256" "$work/tla2tools.jar"
+    mv "$work/tla2tools.jar" "$prefix/tla/tla2tools.jar"
 fi
 # The host has 15 GiB, not the container's 30: TLC defaults to 6 GiB of heap.
 launcher tlc "exec \"$java_home/bin/java\" \${TLC_JAVA_OPTS:--Xmx6g -XX:+UseParallelGC} -cp \"$prefix/tla/tla2tools.jar\" tlc2.TLC \"\$@\""
