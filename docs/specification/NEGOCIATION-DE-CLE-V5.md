@@ -1874,6 +1874,14 @@ précédent. Si cette restauration échoue aussi, la sortie de la connexion peut
 redemander aussitôt ; si aucune demande n'aboutit, la limite connue ci-dessous
 s'applique.
 
+Avant chaque restauration, la configuration en mémoire de la gateway reçoit le
+PSK précédent, ou aucun s'il n'y en avait pas. Elle le garde quand l'écriture
+échoue et ne garde donc jamais le candidat non commité : un rechargement ou une
+reconnexion qui réécrit le pair depuis elle pose le PSK précédent. Cette règle
+ne vaut que pour la restauration : un `release` refusé garde le PSK committé.
+Limite connue : une publication construite pendant la préparation et appliquée
+après la restauration porte encore le candidat.
+
 Un `release`, une échéance ou une récupération dont l'écriture échoue laisse le
 slot inchangé : `committed`, sous la même transaction et la même génération. Le
 `release` est répondu `500` et la gateway ne le rejoue pas d'elle-même ; un
