@@ -7,30 +7,32 @@
 //! once per process while other unit tests rely on it being absent.
 
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use aether::certificates::client::ClientCertificateGeneration;
-use aether::certificates::encoding::{generate_ml_dsa_87_keypair, DerCertificate};
-use aether::certificates::gateway::pq_certificate_fingerprint;
-use aether::key_negotiation::{issue_pq_certificate, PqCertificate};
+use aether::certificates::client::ClientCertificateRotationGrant;
+use aether::certificates::encoding::{DerCertificate, Fingerprint};
+use aether::certificates::window::TransitionWindow;
+use aether::key_negotiation::issue_pq_certificate;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, Issuer, KeyPair, KeyUsagePurpose};
 
+use super::fixtures::{grant, session};
 use crate::certificate_renewal::{
     candidate_identity_of, prepare_identity_for_connection, rollback_to_previous, trust_store_path,
 };
 use crate::certificates::{TrustState, TrustStore};
 use crate::identity_store::{
-    ClientIdentityBundle, PreviousIdentityPhase, ProtectedIdentityStore, SEALED_SUFFIX,
+    ClientIdentityBundle, PreviousIdentityPhase, PreviousIdentityStatus, ProtectedIdentityStore,
+    SEALED_SUFFIX,
 };
 use crate::key_negotiation::{GatewayTrust, IdentityProvider as _};
 use crate::test_domain::{
-    bundle, client_key, domain, domain_id, name, settings, store, Domain, SUBJECT,
+    bundle, client_key, domain, domain_id, settings, store, Domain, NOW, SUBJECT,
 };
 use crate::{ClientProfile, KeyNegotiationSettings};
 
 const CHILD: &str = "ORION_SEALED_STORE_CHILD";
+const CHILD_DEADLINE: Duration = Duration::from_secs(120);
 
 /// Runs `test` in a child of this test binary, over directories of its own.
 ///
@@ -45,7 +47,7 @@ fn in_child(test: &str) -> bool {
         return true;
     }
     let directory = tempfile::tempdir().expect("machine directory");
-    let status = std::process::Command::new(std::env::current_exe().expect("test binary"))
+    let mut child = std::process::Command::new(std::env::current_exe().expect("test binary"))
         .args([
             "--exact",
             &format!("certificate_renewal::tests::sealed_store::{test}"),
@@ -54,14 +56,32 @@ fn in_child(test: &str) -> bool {
         .env(CHILD, directory.path())
         .env("ORION_CONFIG", directory.path().join("profiles.toml"))
         .env("ORION_IDENTITY_DIR", directory.path().join("identities"))
-        .status()
+        .spawn()
         .expect("spawn the isolated test");
+    let status = wait_bounded(&mut child, test);
     assert!(status.success(), "isolated test {test} failed: {status}");
     assert!(
         directory.path().join(test).exists(),
         "the filter did not run {test}"
     );
     false
+}
+
+/// Waits for the child, and kills it at the deadline: a blocked one must fail
+/// this test rather than run into the limit of the CI job.
+fn wait_bounded(child: &mut std::process::Child, test: &str) -> std::process::ExitStatus {
+    let deadline = Instant::now() + CHILD_DEADLINE;
+    loop {
+        if let Some(status) = child.try_wait().expect("state of the isolated test") {
+            return status;
+        }
+        if Instant::now() >= deadline {
+            child.kill().expect("kill the isolated test");
+            child.wait().expect("reap the isolated test");
+            panic!("isolated test {test} still running after {CHILD_DEADLINE:?}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 fn child_ran(test: &str) {
@@ -82,43 +102,6 @@ fn fingerprint(bundle: &ClientIdentityBundle) -> String {
         .decode(bundle.pq_certificate.trim())
         .expect("sealed leaf is base64");
     crate::key_negotiation::pq_leaf_fingerprint(&raw).expect("fingerprint")
-}
-
-/// A renewed identity of the same client: same WireGuard key, other TLS and PQ
-/// leaves, sealed under the candidate's name.
-fn renewed_bundle(domain: &Domain) -> (ClientIdentityBundle, DerCertificate, PqCertificate) {
-    let (private, public) = generate_ml_dsa_87_keypair().expect("renewed client key");
-    let mut leaf = domain.active_client_leaf.clone();
-    leaf.serial = [3; 16];
-    leaf.ml_dsa_87_public_key = STANDARD.encode(public.as_bytes());
-    leaf.ml_dsa_87_signature.clear();
-    let leaf = issue_pq_certificate(leaf, &domain.ca_pq_private).expect("renewed leaf");
-
-    let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
-    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ClientAuth];
-    params.distinguished_name = name(SUBJECT);
-    let tls = DerCertificate::new(
-        params
-            .signed_by(
-                &KeyPair::generate().expect("leaf key"),
-                &Issuer::from_ca_cert_der(domain.tls_ca.der(), &domain.tls_ca_key)
-                    .expect("CA-TLS issuer"),
-            )
-            .expect("renewed TLS leaf")
-            .der()
-            .to_vec(),
-    )
-    .expect("der");
-
-    let renewed = ClientIdentityBundle {
-        identity: candidate_identity_of(SUBJECT),
-        certificate_chain: vec![STANDARD.encode(tls.as_bytes())],
-        private_key: STANDARD.encode([8u8; 64]).into(),
-        pq_certificate: STANDARD.encode(serde_json::to_vec(&leaf).expect("leaf encoding")),
-        pq_private_key: STANDARD.encode(private.as_slice()).into(),
-    };
-    (renewed, tls, leaf)
 }
 
 /// An enrolled machine: the active identity sealed, its trust state on disk.
@@ -180,29 +163,60 @@ impl Machine {
             .expect("trust state");
     }
 
-    /// Seals the candidate of a request; the trust state does not know it yet.
-    fn seal_candidate(&self) -> (String, DerCertificate, PqCertificate) {
-        let (renewed, tls, leaf) = renewed_bundle(&self.domain);
-        self.identities.store(&renewed).expect("seal the candidate");
-        (fingerprint(&renewed), tls, leaf)
+    fn trust_store(&self) -> TrustStore {
+        let path = trust_store_path(&domain_id(), &client_key()).expect("trust store path");
+        TrustStore::load(&path)
+            .expect("readable trust state")
+            .expect("saved trust state")
     }
 
-    /// Seals a candidate and commits it in the trust state with this window.
-    /// Returns the fingerprint of the renewed identity.
+    /// Seals the candidate of a request the way the exchange does, from the
+    /// grant answering it; the trust state does not know it yet.
+    fn seal_candidate(&self, window: TransitionWindow) -> (String, ClientCertificateRotationGrant) {
+        let session = session(&self.trust_store(), &self.domain);
+        let grant = grant(&self.domain, &session, window);
+        let candidate = session
+            .candidate_bundle(&candidate_identity_of(SUBJECT), &grant)
+            .expect("candidate bundle");
+        self.identities
+            .store(&candidate)
+            .expect("seal the candidate");
+        (fingerprint(&candidate), grant)
+    }
+
+    /// Seals a candidate, then stages and commits its grant in the trust
+    /// store. Returns the fingerprint of the renewed identity.
     fn commit_next(&mut self, activation_at: u64, retire_at: u64) -> String {
-        let (renewed, tls, leaf) = self.seal_candidate();
-        assert_ne!(renewed, self.active_fingerprint);
-        let certificates = &mut self.state.certificates;
-        certificates.next = Some(ClientCertificateGeneration {
-            generation: certificates.active.generation + 1,
-            tls_certificate_fingerprint: tls.fingerprint(),
-            pq_certificate_fingerprint: pq_certificate_fingerprint(&leaf).expect("fingerprint"),
-            ..certificates.active.clone()
+        let (renewed, grant) = self.seal_candidate(TransitionWindow {
+            not_before: activation_at - 60,
+            activation_at,
+            not_after: retire_at,
         });
-        certificates.activation_at = Some(activation_at);
-        certificates.retire_active_at = Some(retire_at);
-        self.save_state();
+        assert_ne!(renewed, self.active_fingerprint);
+        let mut trust = self.trust_store();
+        // `NOW` is the clock of the fixture grant's stage lease; the window
+        // it commits is the caller's, on the real clock.
+        trust
+            .stage_verified_grant(&grant, NOW)
+            .expect("stage the grant");
+        trust
+            .commit_staged_candidate(
+                &grant.stage_receipt.stage_id,
+                &Fingerprint::of(b"commit"),
+                NOW,
+            )
+            .expect("commit the candidate");
+        self.state = trust.state().clone();
         renewed
+    }
+
+    /// The previous slot of the sealed record, as read at `now_unix`.
+    fn previous_at(&self, now_unix: u64) -> PreviousIdentityStatus {
+        self.identities
+            .snapshot_at(SUBJECT, now_unix)
+            .expect("sealed record")
+            .previous
+            .expect("previous slot")
     }
 
     /// What the controller's renewal poll asks of the store.
@@ -256,7 +270,11 @@ async fn a_waiting_rotation_is_predicted_as_obtained() {
         return;
     }
     let mut machine = machine();
-    machine.seal_candidate();
+    machine.seal_candidate(TransitionWindow {
+        not_before: machine.now - 60,
+        activation_at: machine.now + 3_600,
+        not_after: machine.now + 7_200,
+    });
     machine
         .assert_presents(&machine.active_fingerprint, "request pending")
         .await;
@@ -289,7 +307,52 @@ async fn a_rotation_whose_overlap_ended_is_predicted_as_obtained() {
     }
     let mut machine = machine();
     let renewed = machine.commit_next(machine.now - 7_200, machine.now - 60);
-    machine.assert_presents(&renewed, "overlap ended").await;
+    machine
+        .assert_presents(&renewed, "overlap ended before the promotion")
+        .await;
+    child_ran(TEST);
+}
+
+/// The record was promoted during the overlap, which has ended since.
+#[tokio::test]
+async fn a_promoted_rotation_whose_overlap_ended_is_predicted_as_obtained() {
+    const TEST: &str = "a_promoted_rotation_whose_overlap_ended_is_predicted_as_obtained";
+    if !in_child(TEST) {
+        return;
+    }
+    let mut machine = machine();
+    let renewed = machine.commit_next(machine.now - 7_200, machine.now - 60);
+    let during = machine.now - 3_600;
+    prepare_identity_for_connection(&machine.settings, &machine.identities, during)
+        .expect("promotion during the overlap");
+    let previous = machine.previous_at(during);
+    assert_eq!(previous.phase, PreviousIdentityPhase::Available);
+    machine
+        .assert_presents(&renewed, "promoted, then overlap ended")
+        .await;
+    child_ran(TEST);
+}
+
+/// A rollback lapses with its window: the renewed identity is served again.
+#[tokio::test]
+async fn a_lapsed_rollback_is_predicted_as_obtained() {
+    const TEST: &str = "a_lapsed_rollback_is_predicted_as_obtained";
+    if !in_child(TEST) {
+        return;
+    }
+    let mut machine = machine();
+    let renewed = machine.commit_next(machine.now - 7_200, machine.now - 60);
+    let during = machine.now - 3_600;
+    prepare_identity_for_connection(&machine.settings, &machine.identities, during)
+        .expect("promotion during the overlap");
+    rollback_to_previous(&machine.settings, during).expect("rollback during the overlap");
+    assert!(machine.previous_at(during).selected, "rolled back");
+    machine
+        .assert_presents(&renewed, "rolled back, then overlap ended")
+        .await;
+    let previous = machine.previous_at(machine.now);
+    assert_eq!(previous.phase, PreviousIdentityPhase::Expired);
+    assert!(!previous.selected);
     child_ran(TEST);
 }
 
@@ -311,8 +374,10 @@ async fn a_rollback_is_predicted_as_obtained() {
     child_ran(TEST);
 }
 
-/// The leaf the connection path hands to a negotiation, which is the one its
-/// receipt records.
+/// The leaf the store hands out once prepared, which is the one a receipt
+/// records. This repeats the connection path's order, prepare then load: it
+/// does not prove that a negotiation is wired that way (`activation.rs` drives
+/// the negotiation from the controller, with a provider of its own).
 async fn negotiated(machine: &Machine) -> String {
     machine
         .identities
@@ -378,10 +443,12 @@ impl Machine {
     }
 }
 
-/// The gateway pairs a connection trusts come from the trust state that the
-/// sealed identity designates (D-42, D-55), before and after a client rotation
-/// and its rollback; an identity that cannot be opened refuses the reading
-/// instead of falling back to the enrolment pins.
+/// The gateway pairs a connection trusts are read from the trust state through
+/// the sealed identity (D-42, D-55). A client rotation and its rollback leave
+/// them unchanged: both identities share the WireGuard key, hence the state
+/// file, so those reads do not tell which identity designated it. What shows
+/// that the sealed record is opened is the last step: once tampered with, the
+/// reading fails instead of falling back to the enrolment pins.
 #[tokio::test]
 async fn the_gateway_trust_is_read_through_the_sealed_identity() {
     const TEST: &str = "the_gateway_trust_is_read_through_the_sealed_identity";
@@ -400,6 +467,7 @@ async fn the_gateway_trust_is_read_through_the_sealed_identity() {
     gateway.retire_active_at = Some(machine.now + 3_600);
     gateway.next_gateway_tls_certificate = Some(next_tls.clone());
     gateway.next_gateway_certificate = Some(next_pq.clone());
+    machine.save_state();
     machine.commit_next(machine.now - 60, machine.now + 3_600);
 
     let active_tls = machine
