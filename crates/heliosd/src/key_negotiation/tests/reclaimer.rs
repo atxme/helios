@@ -302,6 +302,140 @@ async fn a_rollback_restoring_an_expired_psk_clears_it_at_once() {
     );
 }
 
+/// Leaves `handler` with a `preparing` slot whose displaced state is a
+/// committed PSK a day past its lifetime, then rolls it back in a task that is
+/// destroyed once the restore has reached the data plane, before its
+/// acknowledgement. Returns the generation the preparation reserved.
+async fn cancel_a_rollback_of_an_expired_psk(
+    handler: &Arc<GatewayHandler>,
+    plane: &TestDataPlane,
+    previous_psk: &str,
+    transaction_id: [u8; 16],
+) -> u64 {
+    let generation = {
+        let mut state = handler.transactions.lock().await;
+        state.peers.insert(CLIENT_KEY.into());
+        let slot = state.slot(CLIENT_KEY);
+        let SlotState::Committed(mut installed) =
+            std::mem::replace(&mut slot.state, SlotState::Empty)
+        else {
+            panic!("the commit left a committed slot");
+        };
+        installed.installed_wall -= Duration::from_secs(24 * 3600);
+        slot.generation += 1;
+        slot.state = SlotState::Preparing {
+            transaction_id,
+            server_challenge: TEST_CHALLENGE,
+            previous: Box::new(SlotState::Committed(installed)),
+            address: "100.64.1.2/32".into(),
+            previous_psk: Some(SecretString::new(previous_psk)),
+            install_attempted: false,
+        };
+        slot.generation
+    };
+
+    let gate = plane
+        .pause_after_write(plane.writes().await.len() + 1)
+        .await;
+    let caller = Arc::clone(handler);
+    let rollback = tokio::spawn(async move {
+        caller
+            .abandon(transaction_id, TEST_CHALLENGE, Some(generation), CLIENT_KEY)
+            .await;
+    });
+    tokio::time::timeout(Duration::from_secs(10), gate.wait_until_entered())
+        .await
+        .expect("the restore reached the data plane");
+    rollback.abort();
+    assert!(rollback
+        .await
+        .expect_err("the rollback's caller was cancelled")
+        .is_cancelled());
+    gate.open();
+    generation
+}
+
+/// D-72: the expiry check belongs to the task that writes the restore, so a
+/// caller destroyed right after the restore cannot leave it to the next poll.
+/// The poll is never started here.
+#[tokio::test]
+async fn a_cancelled_rollback_still_clears_an_expired_restored_psk() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = Arc::new(handler);
+    commit(&handler, &plane, &fixture, [80; 16], PUBLIC_SOURCE).await;
+
+    let generation =
+        cancel_a_rollback_of_an_expired_psk(&handler, &plane, &previous_psk, [81; 16]).await;
+
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        wait_for_empty_slot(&handler, generation + 2),
+    )
+    .await
+    .expect("the expired PSK is cleared without a poll");
+    assert_eq!(plane.writes().await.last(), Some(&None));
+}
+
+/// D-72: with the data plane unreadable at that instant, the lifetime still
+/// applies at once.
+#[tokio::test]
+async fn a_cancelled_rollback_applies_the_lifetime_without_a_reading() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = Arc::new(handler);
+    commit(&handler, &plane, &fixture, [82; 16], PUBLIC_SOURCE).await;
+    plane.fail_observations().await;
+
+    let generation =
+        cancel_a_rollback_of_an_expired_psk(&handler, &plane, &previous_psk, [83; 16]).await;
+
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        wait_for_empty_slot(&handler, generation + 2),
+    )
+    .await
+    .expect("the expired PSK is cleared without a reading");
+    assert_eq!(plane.writes().await.last(), Some(&None));
+}
+
+/// D-72: a clear the data plane refuses leaves the restored slot `committed`,
+/// so the periodic reclaimer still owns it, and counts no expiry.
+#[tokio::test]
+async fn a_refused_clear_after_a_restore_keeps_the_slot_committed() {
+    let fixture = pq_fixture();
+    let previous_psk = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+    let (handler, plane) = gateway_with(&fixture, &previous_psk, ProtectionMode::MlKem);
+    let handler = Arc::new(handler);
+    commit(&handler, &plane, &fixture, [84; 16], PUBLIC_SOURCE).await;
+    // Write 2 is the restore, write 3 the clear.
+    let clear = plane.pause_before_write(3).await;
+
+    let generation =
+        cancel_a_rollback_of_an_expired_psk(&handler, &plane, &previous_psk, [85; 16]).await;
+
+    tokio::time::timeout(Duration::from_secs(10), clear.wait_until_entered())
+        .await
+        .expect("the clear reached the data plane");
+    plane.start_failing().await;
+    clear.open();
+
+    let mut state = tokio::time::timeout(Duration::from_secs(10), handler.transactions.lock())
+        .await
+        .expect("the refused clear releases the slot table");
+    let slot = state.slot(CLIENT_KEY);
+    assert!(matches!(slot.state, SlotState::Committed(_)));
+    assert_eq!(slot.generation, generation + 1);
+    drop(state);
+    let expired = handler
+        .rotations
+        .summary(std::time::Instant::now(), handler.started)
+        .expired;
+    assert_eq!(expired, 0, "a PSK that was not cleared did not expire");
+}
+
 /// The same rollback with a restored PSK still inside its lifetime keeps it:
 /// the immediate check applies only what is due.
 #[tokio::test]
