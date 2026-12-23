@@ -18,7 +18,7 @@ use crate::{
     TransportError, MAX_NEGOTIATIONS_PER_IDENTITY,
 };
 
-use super::{handle_connection, NegotiationHandler};
+use super::{handle_connection, NegotiationHandler, NO_CHALLENGE_DRAW};
 use crate::error::PublicError;
 use crate::framing::{read_frame, write_frame, ClientMessage, ServerMessage};
 use crate::tests::fixtures::{
@@ -665,6 +665,67 @@ async fn a_protocol_error_from_the_commit_is_answered_as_rejected() {
     assert_answer_then_close(
         &mut pending,
         &PublicError::Rejected,
+        b"confirmation rejected",
+    )
+    .await;
+    wait_for(&handler.rollback_completed).await;
+}
+
+/// A gateway that cannot draw a challenge fails before any pose: it answers
+/// `rejected` like any other such failure (spec §5.3).
+#[tokio::test]
+async fn a_failed_challenge_draw_is_answered_as_rejected() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    let connection = direct_connection(&pki, handler);
+    NO_CHALLENGE_DRAW.with(|draw| draw.set(true));
+
+    let outcome = request_challenge(
+        &connection.client,
+        connection.address,
+        "localhost",
+        GATEWAY_WG_KEY,
+    )
+    .await
+    .err();
+
+    NO_CHALLENGE_DRAW.with(|draw| draw.set(false));
+    assert!(
+        matches!(
+            outcome,
+            Some(TransportError::Rejected(PublicError::Rejected))
+        ),
+        "{outcome:?}"
+    );
+    assert!(connection
+        .handler_task
+        .await
+        .expect("handler task")
+        .is_err());
+}
+
+#[tokio::test]
+async fn an_internal_failure_at_the_commit_stays_internal() {
+    let (handler, _connection, mut pending, pki) = refusal_bench().await;
+    *handler.confirm_failure.lock().unwrap() = Some(PublicError::Internal);
+    let challenge = pending.server_challenge();
+    let request = signed_request(&pki, &pending);
+    send_request(&mut pending, request).await;
+    let response = read_frame::<ServerMessage>(&mut pending.recv).await;
+    assert!(
+        matches!(response, Ok(ServerMessage::Response { .. })),
+        "{response:?}"
+    );
+    let confirmation = authenticate_confirmation(
+        challenge,
+        [0x44; KEY_NEGOTIATION_NONCE_LEN],
+        &pki.client_pq_private_key,
+    )
+    .expect("signed confirmation");
+    send(&mut pending, &ClientMessage::Confirmation { confirmation }).await;
+    assert_answer_then_close(
+        &mut pending,
+        &PublicError::Internal,
         b"confirmation rejected",
     )
     .await;

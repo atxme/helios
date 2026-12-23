@@ -459,7 +459,21 @@ async fn handle_connection(
                     u32::try_from(CHALLENGE_VALIDITY.as_secs()).map_err(|_| {
                         TransportError::Protocol("challenge validity exceeds u32 seconds".into())
                     })?;
-                let challenge = random_challenge()?;
+                let challenge = match random_challenge() {
+                    Ok(challenge) => challenge,
+                    // A gateway failure before any pose: answered, then
+                    // returned for the journal (spec §5.3).
+                    Err(error) => {
+                        refuse(
+                            &connection,
+                            &mut send,
+                            PublicError::Rejected,
+                            REQUEST_REFUSED,
+                        )
+                        .await?;
+                        return Err(error);
+                    }
+                };
                 issued_challenge = Some(challenge);
                 let identity = handler.announced_identity();
                 write_frame(
@@ -734,7 +748,20 @@ fn consume_challenge(
     Ok(())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Makes [`random_challenge`] fail on this thread: the DRBG test provider
+    /// of `aether` is not reachable from this crate.
+    static NO_CHALLENGE_DRAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn random_challenge() -> Result<[u8; SERVER_CHALLENGE_LEN], TransportError> {
+    #[cfg(test)]
+    if NO_CHALLENGE_DRAW.with(std::cell::Cell::get) {
+        return Err(TransportError::Protocol(
+            "a test made the challenge draw fail".into(),
+        ));
+    }
     let mut challenge = [0u8; SERVER_CHALLENGE_LEN];
     aether::random::fill_public(&mut challenge).map_err(|error| {
         TransportError::Protocol(format!("the approved DRBG produced no challenge: {error}"))
