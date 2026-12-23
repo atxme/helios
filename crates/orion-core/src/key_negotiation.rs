@@ -1338,8 +1338,11 @@ async fn attempt_release(
     let prepared = tokio::task::spawn_blocking(move || {
         runtime.block_on(async {
             tokio::select! {
-                prepared = prepare_release(&profile, identities.as_ref(), installed_transaction_id) => prepared,
+                // Abandonment first: a preparation that starts after its caller
+                // gave up must not read the identity.
+                biased;
                 _ = abandoned => Err(anyhow::anyhow!("the PSK release attempt was abandoned")),
+                prepared = prepare_release(&profile, identities.as_ref(), installed_transaction_id) => prepared,
             }
         })
     })

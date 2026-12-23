@@ -708,5 +708,54 @@ async fn an_abandoned_release_never_posts() {
     );
 }
 
+/// Counts its loads and refuses them all.
+struct CountingIdentity(Arc<std::sync::atomic::AtomicUsize>);
+
+#[async_trait::async_trait]
+impl super::IdentityProvider for CountingIdentity {
+    async fn load(&self, _identity: &str) -> anyhow::Result<super::ClientIdentity> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        anyhow::bail!("identity store unavailable in this test")
+    }
+}
+
+/// A preparation abandoned before it could start does not read the identity.
+/// Repeated: an unordered choice between the two would pass one time in two.
+#[test]
+fn a_preparation_abandoned_before_it_starts_reads_no_identity() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut profile = renewal_profile();
+        profile.private_key = aether::wg::generate_keypair().unwrap().private_key;
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        // Holds the only blocking thread, so every preparation waits in line.
+        let (free, held) = std::sync::mpsc::channel::<()>();
+        let holder = tokio::task::spawn_blocking(move || held.recv());
+
+        for _ in 0..20 {
+            tokio::time::timeout(
+                std::time::Duration::from_millis(10),
+                super::release_for_profile(
+                    &profile,
+                    Arc::new(CountingIdentity(Arc::clone(&loads))),
+                    [9; KEY_NEGOTIATION_NONCE_LEN],
+                ),
+            )
+            .await
+            .expect_err("the preparation cannot start yet");
+        }
+
+        free.send(()).unwrap();
+        holder.await.unwrap().unwrap();
+        // The pool is first in, first out: this one runs after all the others.
+        tokio::task::spawn_blocking(|| ()).await.unwrap();
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 0);
+    });
+}
+
 mod gateway_trust;
 mod targeting;
