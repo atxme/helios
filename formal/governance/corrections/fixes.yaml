@@ -1956,3 +1956,96 @@ fixes:
   reexamen: >-
     Régression complète verte sur main 475c033c en un seul enchaînement. Réserves du relecteur : marge d'environ deux
     (9,7 s mesurées), commentaire du code à corriger, deux autres tests proches de 2,6 s à surveiller.
+- id: D-76
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur de la suite de D-57, confirmé par son relecteur, par
+    lecture, sans essai. (1) Au démarrage, `heliosd/src/daemon.rs` (vers 232, `adopt_from_config`)
+    repose par clé publique WireGuard le PSK statique de la table scellée : un pair retiré par
+    l’API, ou révoqué par un changement d’identité, retrouve après un redémarrage le PSK statique
+    de son ancienne admission. (2) La révocation par l’API (`helios-api/src/routes/peers.rs` vers
+    312) ne purge pas cette table, alors que la commande `heliosd peer remove`
+    (`heliosd/src/commands/peer.rs` vers 128) la purge : une réadmission ultérieure de la même clé
+    récupère l’ancien PSK statique. (3) À un changement d’identité, `orchestrator/commands.rs`
+    (vers 340) met `preshared_key` à `None`, y compris un PSK statique fourni dans la même
+    publication : un pair de plancher `static_psk` ne peut alors plus négocier avant un
+    redémarrage (échec fermé). Invariants touchés : « Removal clears the data plane before
+    forgetting state; do not leave orphaned PSKs ». Gravité moyenne. Option la plus sûre à
+    instruire : la table scellée suit l’admission (purge au retrait et au changement d’identité,
+    par les deux entrées), et un PSK statique fourni avec la nouvelle identité est accepté.
+    Classement proposé : `code`.
+  clauses:
+  - §11.1
+  adr: []
+  batch: null
+- id: D-77
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 avec la suite de D-57, par lecture. (1) Un retrait puis une réadmission
+    à identité IDENTIQUE fondus en une seule publication par le sondage du fichier
+    (`orchestrator/reload.rs` vers 86, `orchestrator/commands.rs` vers 23) sont indétectables :
+    la révocation voulue par l’opérateur n’a pas lieu (PSK, slot et génération conservés).
+    Gravité faible. (2) Le veilleur ignore une configuration égale à `running` alors qu’une
+    publication qui la change est encore en file (`reload.rs` vers 86) : le fichier et `running`
+    divergent, côté fermé. Gravité faible. Le contrat définit le retrait par la publication
+    (§11.1) et ne dit rien de l’intention de l’opérateur. À classer : `contrat` (dire la limite)
+    ou `code` (compteur de révision du fichier).
+  clauses:
+  - §11.1
+  adr: []
+  batch: null
+- id: D-78
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par le relecteur de la suite de D-57, par un essai temporaire. Quand le
+    registre de certificats a une fiche pour la clé WireGuard d’un pair, changer ses épingles
+    dans `network.toml` coupe le pair (correction de D-57 : PSK, slot, génération) mais ne
+    retire pas l’ancien certificat : la préparation avec l’ancien certificat reste acceptée
+    (`heliosd/src/key_negotiation/transaction.rs`, `registered_identity` ;
+    ROTATION-CERTIFICATS : les empreintes d’admission ne servent qu’en l’absence de fiche). La
+    décision DEC-23 (3) est donc appliquée comme coupure, pas comme changement des certificats
+    admis. Un opérateur qui croit révoquer une identité en éditant les épingles ne la révoque
+    pas. Le §11.1 le dit depuis la correction. Au responsable : un changement d’épingles doit-il
+    aussi remplacer ou révoquer la fiche du registre, ou être refusé quand une fiche existe ?
+  clauses:
+  - §11.1
+  - §3.3
+  adr: []
+  batch: null
+- id: D-79
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par l’implémenteur et le relecteur de D-74, par lecture.
+    `docs/PREMIER-DEPLOIEMENT.md` (vers 551 et 557) affirme que `systemctl stop heliosd` fait
+    tomber le kill-switch ; `stop_data_plane` (`heliosd/src/orchestrator/mod.rs` vers 462-480)
+    réapplique la politique `Down` sans retirer la table : elle reste après l’arrêt. Le code
+    est du côté sûr et conforme à l’invariant « keep it engaged on shutdown/failure » ; le
+    document est faux et peut conduire un opérateur à croire l’hôte ouvert, ou à se couper
+    l’accès. Classement proposé : `documentation`.
+  clauses: []
+  adr: []
+  batch: null
+- id: D-80
+  source: corrections/reviews/B62-classement.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-23 par deux relecteurs (D-74, suite de D-57). Les tests de processus de
+    `crates/heliosd/tests/daemon.rs` et les tests `cli` exécutent le binaire
+    `CARGO_BIN_EXE_heliosd` du répertoire cible ; quand plusieurs worktrees partagent un
+    `CARGO_TARGET_DIR`, une compilation concurrente peut remplacer ce binaire pendant le test
+    (un échec non reproductible a été vu). Un binaire remplacé compilé avec les backends réels
+    pourrait toucher le pare-feu de la machine de test. Ce n’est pas un défaut du produit.
+    Mesure prise dans la campagne : un répertoire cible par worktree pour ces tests. À
+    classer : `documentation` (le dire dans `docs/testing/TESTING.md`).
+  clauses: []
+  adr: []
+  batch: null

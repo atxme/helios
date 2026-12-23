@@ -125,6 +125,25 @@ Aucun constat critique.
     d’un pair à clé WireGuard inchangée doit-il valoir retrait puis
     réadmission ? À trancher avec le cas 2 (question 1).
 
+**Réponses reçues le 2026-12-23** (`DEC-23`) : questions 9 (D-74 d’abord,
+puis D-63), 1 (oui), 10 (oui) et 8 (825 jours si le contrat le demande). Les
+questions 2 à 7 restent ouvertes. Questions nouvelles, nées des corrections :
+
+11. **D-65, refus à la vérification.** Les 1825 et 3650 jours de l’interface
+    portaient bien sur des feuilles PQ, que le §3.4 borne à 825 jours pour les
+    deux rôles. L’émission est maintenant bornée. Refuser à la vérification
+    couperait toute feuille déjà émise au-delà (y compris les anciennes
+    saisies « 825 », qui dépassent de 300 s). Le parc contient-il de telles
+    feuilles, et accepte-t-on de les réémettre à la main ?
+12. **Identité d’admission, champs non tranchés.** Le changement des épingles
+    TLS ou PQ vaut retrait puis réadmission. L’adresse du pair, le droit
+    `admin`, un PSK statique modifié à la main et un plancher de mode relevé
+    ne le valent pas aujourd’hui : le contrat ne le dit pas. Lesquels doivent
+    le valoir ?
+13. **D-78.** Avec un registre de certificats, changer les épingles coupe le
+    pair mais ne retire pas son ancien certificat. Faut-il révoquer la fiche,
+    ou refuser le changement d’épingles quand une fiche existe ?
+
 Le classement du §2 a été relu par un agent distinct :
 [B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches
 sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
