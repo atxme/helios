@@ -431,11 +431,11 @@ async fn handle_connection(
                 // bounded how many were *valid* at once but not how many the
                 // gateway would produce.
                 if challenge_requests > 0 {
-                    write_frame(
+                    refuse(
+                        &connection,
                         &mut send,
-                        &ServerMessage::Error {
-                            error: PublicError::Protocol,
-                        },
+                        PublicError::Rejected,
+                        REQUEST_REFUSED,
                     )
                     .await?;
                     return Err(TransportError::Protocol(
@@ -444,11 +444,11 @@ async fn handle_connection(
                 }
                 challenge_requests = challenge_requests.saturating_add(1);
                 if protocol_version != KEY_NEGOTIATION_VERSION {
-                    write_frame(
+                    refuse(
+                        &connection,
                         &mut send,
-                        &ServerMessage::Error {
-                            error: PublicError::Protocol,
-                        },
+                        PublicError::Rejected,
+                        REQUEST_REFUSED,
                     )
                     .await?;
                     return Err(TransportError::Protocol(format!(
@@ -459,7 +459,21 @@ async fn handle_connection(
                     u32::try_from(CHALLENGE_VALIDITY.as_secs()).map_err(|_| {
                         TransportError::Protocol("challenge validity exceeds u32 seconds".into())
                     })?;
-                let challenge = random_challenge()?;
+                let challenge = match random_challenge() {
+                    Ok(challenge) => challenge,
+                    // A gateway failure before any pose: answered, then
+                    // returned for the journal (spec §5.3).
+                    Err(error) => {
+                        refuse(
+                            &connection,
+                            &mut send,
+                            PublicError::Rejected,
+                            REQUEST_REFUSED,
+                        )
+                        .await?;
+                        return Err(error);
+                    }
+                };
                 issued_challenge = Some(challenge);
                 let identity = handler.announced_identity();
                 write_frame(
@@ -482,21 +496,20 @@ async fn handle_connection(
                     challenge_deadline,
                     request.request.server_challenge,
                 ) {
-                    write_frame(&mut send, &ServerMessage::Error { error }).await?;
                     // §5.3: the gateway closes after every `rejected`. Returning
                     // here only dropped the handle: the close was implicit and
                     // the frame could be lost with it (AUD-08 D-11).
-                    drain_then_close(&connection, &mut send, "challenge rejected").await;
+                    refuse(&connection, &mut send, error, REQUEST_REFUSED).await?;
                     return Ok(());
                 }
                 break *request;
             }
             ClientMessage::Confirmation { .. } => {
-                write_frame(
+                refuse(
+                    &connection,
                     &mut send,
-                    &ServerMessage::Error {
-                        error: PublicError::Protocol,
-                    },
+                    PublicError::Rejected,
+                    REQUEST_REFUSED,
                 )
                 .await?;
                 return Err(TransportError::Protocol(
@@ -506,36 +519,30 @@ async fn handle_connection(
         }
     };
 
-    if request.request.validate().is_err() {
-        write_frame(
+    if let Err(error) = request.request.validate() {
+        tracing::warn!(%remote, %error, "key negotiation refused: malformed request");
+        refuse(
+            &connection,
             &mut send,
-            &ServerMessage::Error {
-                error: PublicError::Protocol,
-            },
+            PublicError::Rejected,
+            REQUEST_REFUSED,
         )
         .await?;
-        // The error frame is the public answer. Finish the stream and wait
-        // for the peer to take it before closing the connection; dropping it
-        // immediately makes Quinn report `connection lost` instead of the
-        // actual protocol refusal.
-        drain_then_close(&connection, &mut send, "malformed negotiation request").await;
         return Ok(());
     }
     // The request may only speak for the peer mTLS already bound it to.
     if request.request.client_wg_public_key != admitted_peer {
-        write_frame(
-            &mut send,
-            &ServerMessage::Error {
-                error: PublicError::Rejected,
-            },
-        )
-        .await?;
-        drain_then_close(
+        tracing::warn!(
+            %remote,
+            "key negotiation refused: certificate and WireGuard identities differ"
+        );
+        refuse(
             &connection,
             &mut send,
-            "certificate and WireGuard identities differ",
+            PublicError::Rejected,
+            REQUEST_REFUSED,
         )
-        .await;
+        .await?;
         return Ok(());
     }
 
@@ -557,13 +564,27 @@ async fn handle_connection(
             prepared
         }
         Err(error) => {
+            // A refusal is the handler's decision; anything else is a failure
+            // of the gateway and must not read like one in the journal.
+            let transaction = hex::encode(transaction_id);
+            if matches!(error, PublicError::Rejected) {
+                tracing::warn!(
+                    %remote,
+                    %transaction,
+                    peer = %admitted_peer,
+                    "key negotiation refused by the gateway"
+                );
+            } else {
+                tracing::error!(
+                    %remote,
+                    %transaction,
+                    peer = %admitted_peer,
+                    %error,
+                    "key negotiation failed in the gateway"
+                );
+            }
             guard.roll_back().await;
-            write_frame(&mut send, &ServerMessage::Error { error }).await?;
-            // The error is the final application frame, just like a commit.
-            // Returning immediately drops the stream before the peer has read
-            // it; Quinn then reports a connection loss and hides the public
-            // `rejected` result that was actually sent.
-            drain_then_close(&connection, &mut send, "negotiation rejected").await;
+            refuse(&connection, &mut send, error, REQUEST_REFUSED).await?;
             return Ok(());
         }
     };
@@ -634,11 +655,11 @@ async fn handle_connection(
         Ok(commit) => commit,
         Err(error) => {
             guard.roll_back().await;
-            write_frame(
+            refuse(
+                &connection,
                 &mut send,
-                &ServerMessage::Error {
-                    error: error.clone(),
-                },
+                error.clone(),
+                "confirmation rejected",
             )
             .await?;
             return Err(TransportError::Protocol(error.to_string()));
@@ -667,6 +688,32 @@ async fn handle_connection(
     // the degraded one.
     drain_then_close(&connection, &mut send, "negotiation committed").await;
     drop(permit);
+    Ok(())
+}
+
+/// Close reason shared by every refusal before the preparation response, so
+/// that it names no cause (spec §5.3).
+const REQUEST_REFUSED: &str = "negotiation rejected";
+
+/// Answers a refusal, then closes once the peer has taken the answer.
+///
+/// Every caller sits behind mTLS, where the contract allows no `protocol`
+/// answer (spec §5.3, §13 step 4): it is sent as `rejected`, whether the
+/// server decided it or the handler returned it. `internal` is left as it is.
+/// Returning without the drain would drop the stream before the peer has read
+/// the frame, and Quinn would report a lost connection instead.
+async fn refuse(
+    connection: &Connection,
+    send: &mut SendStream,
+    error: PublicError,
+    reason: &'static str,
+) -> Result<(), TransportError> {
+    let error = match error {
+        PublicError::Protocol => PublicError::Rejected,
+        other => other,
+    };
+    write_frame(send, &ServerMessage::Error { error }).await?;
+    drain_then_close(connection, send, reason).await;
     Ok(())
 }
 
@@ -720,7 +767,20 @@ fn consume_challenge(
     Ok(())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Makes [`random_challenge`] fail on this thread: the DRBG test provider
+    /// of `aether` is not reachable from this crate.
+    static NO_CHALLENGE_DRAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn random_challenge() -> Result<[u8; SERVER_CHALLENGE_LEN], TransportError> {
+    #[cfg(test)]
+    if NO_CHALLENGE_DRAW.with(std::cell::Cell::get) {
+        return Err(TransportError::Protocol(
+            "a test made the challenge draw fail".into(),
+        ));
+    }
     let mut challenge = [0u8; SERVER_CHALLENGE_LEN];
     aether::random::fill_public(&mut challenge).map_err(|error| {
         TransportError::Protocol(format!("the approved DRBG produced no challenge: {error}"))

@@ -28,9 +28,11 @@ pub(super) enum RotationEvent {
 /// A standard mutex, deliberately: it is held for one push or one scan and
 /// never across an await, so it cannot stall the runtime, and nothing about
 /// it needs the async lock the slot table uses.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct RotationLog {
-    events: std::sync::Mutex<VecDeque<(std::time::Instant, RotationEvent)>>,
+    /// Shared, so that the task finishing a restore can record into it after
+    /// its caller is gone.
+    events: std::sync::Arc<std::sync::Mutex<VecDeque<(std::time::Instant, RotationEvent)>>>,
 }
 
 impl RotationLog {

@@ -12,7 +12,7 @@ use super::fixtures::{
     bench, independent_client_identity, simple_request, test_now, test_pki, Handler, CLIENT_WG_KEY,
     GATEWAY_WG_KEY,
 };
-use crate::framing::{read_frame, write_frame, ServerMessage};
+use crate::framing::{read_frame, write_frame, ClientMessage, ServerMessage};
 use crate::{
     certificate_fingerprint_der, client_endpoint, negotiate, request_challenge, serve,
     server_endpoint, NegotiationHandler, PendingChallenge, PublicError, TlsIdentity,
@@ -217,10 +217,11 @@ async fn a_prepare_refusal_is_delivered_before_the_connection_closes() {
     task.abort();
 }
 
-/// Le challenge est à usage unique : le rejouer sur une seconde connexion
-/// échoue, ce qui est exactement la propriété que la v4 n'avait pas.
+/// The client's own guard: it never sends a request signed for the challenge
+/// of another connection. The gateway's refusal of such a replay is proven by
+/// `the_gateway_refuses_a_request_replayed_on_another_connection`.
 #[tokio::test]
-async fn a_challenge_cannot_be_replayed_on_another_connection() {
+async fn the_client_does_not_send_a_request_carrying_another_connections_challenge() {
     let pki = test_pki();
     let (handler, task, client, server_addr) = bench(&pki);
 
@@ -250,6 +251,63 @@ async fn a_challenge_cannot_be_replayed_on_another_connection() {
         "une requête portant le challenge d'une autre connexion doit être refusée : {outcome:?}"
     );
     assert!(!handler.confirmed.load(Ordering::SeqCst));
+
+    client.close(0u32.into(), b"test complete");
+    task.abort();
+}
+
+/// The challenge is single use and bound to its connection (spec §6.1): a
+/// request the gateway accepted once is refused by the **gateway** when it is
+/// presented again on a second connection (D-61). The frame is written
+/// directly, past the client's own check.
+#[tokio::test]
+async fn the_gateway_refuses_a_request_replayed_on_another_connection() {
+    let pki = test_pki();
+    let (handler, task, client, server_addr) = bench(&pki);
+
+    let first = request_challenge(&client, server_addr, "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    let mut request = simple_request([8; KEY_NEGOTIATION_NONCE_LEN]);
+    request.server_challenge = first.server_challenge();
+    request.server_name = "localhost".into();
+    let captured = authenticate_request(
+        request,
+        pki.client_pq_certificate.clone(),
+        &pki.client_pq_private_key,
+    )
+    .unwrap();
+    let (_, session) = negotiate(&client, first, &captured)
+        .await
+        .expect("the original request is accepted");
+    drop(session);
+
+    let mut second = request_challenge(&client, server_addr, "localhost", GATEWAY_WG_KEY)
+        .await
+        .unwrap();
+    write_frame(
+        &mut second.send,
+        &ClientMessage::Request {
+            request: Box::new(captured),
+        },
+    )
+    .await
+    .unwrap();
+    let answer = read_frame::<ServerMessage>(&mut second.recv).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(ServerMessage::Error {
+                error: PublicError::Rejected
+            })
+        ),
+        "the gateway must refuse the replayed request: {answer:?}"
+    );
+    assert_eq!(
+        handler.prepare_calls.load(Ordering::SeqCst),
+        1,
+        "only the original request may reach the handler"
+    );
 
     client.close(0u32.into(), b"test complete");
     task.abort();

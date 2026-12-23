@@ -236,6 +236,8 @@ pub(super) fn request_on_connection(
 pub(super) struct TestDataPlane {
     /// Every PSK write the data plane received, in order.
     pub(super) applied: Arc<Mutex<Vec<Option<String>>>>,
+    /// Writes refused because their admission was retired.
+    retired_refusals: Arc<Mutex<usize>>,
     /// When set, every write is acknowledged as a failure.
     pub(super) failing: Arc<Mutex<bool>>,
     pub(super) handshake: Arc<Mutex<Option<std::time::SystemTime>>>,
@@ -299,21 +301,23 @@ impl TestDataPlane {
         mpsc::Sender<InstallPskRequest>,
         mpsc::Sender<aether::ObserveHandshakeRequest>,
     ) {
-        Self::spawn_inner(None)
+        Self::spawn_inner(None, helios_api::AdmissionEpochs::default())
     }
 
     fn spawn_with_network(
         network: Arc<RwLock<NetworkConfig>>,
+        admission_epochs: helios_api::AdmissionEpochs,
     ) -> (
         Self,
         mpsc::Sender<InstallPskRequest>,
         mpsc::Sender<aether::ObserveHandshakeRequest>,
     ) {
-        Self::spawn_inner(Some(network))
+        Self::spawn_inner(Some(network), admission_epochs)
     }
 
     fn spawn_inner(
         shared_network: Option<Arc<RwLock<NetworkConfig>>>,
+        admission_epochs: helios_api::AdmissionEpochs,
     ) -> (
         Self,
         mpsc::Sender<InstallPskRequest>,
@@ -324,6 +328,8 @@ impl TestDataPlane {
         let handshake = Arc::new(Mutex::new(None));
         let (psk_tx, mut psk_rx) = mpsc::channel::<InstallPskRequest>(8);
         let writes = Arc::clone(&applied);
+        let retired_refusals = Arc::new(Mutex::new(0));
+        let count_retired = Arc::clone(&retired_refusals);
         let refuse = Arc::clone(&failing);
         let write_gate = Arc::new(Mutex::new(None::<Arc<BackendWriteGate>>));
         let paused_write_gate = Arc::clone(&write_gate);
@@ -333,7 +339,7 @@ impl TestDataPlane {
             while let Some(request) = psk_rx.recv().await {
                 let aether::InstallPskRequest {
                     public_key,
-                    admission_epoch: _,
+                    admission_epoch,
                     address: _,
                     psk,
                     reply,
@@ -342,6 +348,18 @@ impl TestDataPlane {
                 let gate = paused_before_write_gate.lock().await.clone();
                 if let Some(gate) = gate.filter(|gate| gate.write_number == upcoming_write) {
                     gate.hold().await;
+                }
+                // As `install_peer_psk`: a write decided under an admission
+                // retired since is refused before anything else is looked at.
+                if admission_epochs.current(&public_key) != admission_epoch {
+                    // Still an attempt, as for a peer no longer admitted.
+                    writes
+                        .lock()
+                        .await
+                        .push(psk.as_ref().map(|secret| secret.expose().to_string()));
+                    *count_retired.lock().await += 1;
+                    let _ = reply.send(Err(format!("peer admission retired: {public_key}")));
+                    continue;
                 }
                 let previous = if let Some(network) = &shared_network {
                     let mut network = network.write().await;
@@ -419,6 +437,7 @@ impl TestDataPlane {
         (
             Self {
                 applied,
+                retired_refusals,
                 failing,
                 handshake,
                 transfer,
@@ -471,6 +490,10 @@ impl TestDataPlane {
             std::time::SystemTime::now() - std::time::Duration::from_secs(1)
                 + std::time::Duration::from_nanos(*tick),
         );
+    }
+
+    pub(super) async fn retired_refusals(&self) -> usize {
+        *self.retired_refusals.lock().await
     }
 
     pub(super) async fn writes(&self) -> Vec<Option<String>> {
@@ -533,12 +556,13 @@ pub(super) fn gateway_with(
     );
     configured.peers[0].minimum_key_negotiation_mode = Some(floor);
     let shared_network = Arc::new(RwLock::new(configured));
+    let admission_epochs = helios_api::AdmissionEpochs::default();
     let (plane, psk_tx, handshake_tx) =
-        TestDataPlane::spawn_with_network(Arc::clone(&shared_network));
+        TestDataPlane::spawn_with_network(Arc::clone(&shared_network), admission_epochs.clone());
     let handler = GatewayHandler {
         network: shared_network,
         psk_tx,
-        admission_epochs: helios_api::AdmissionEpochs::default(),
+        admission_epochs,
         handshake_tx,
         gateway_public_key: GATEWAY_KEY.into(),
         client_pq_ca_public_key: fixture.client_ca_public_key.clone(),

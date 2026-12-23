@@ -79,7 +79,15 @@ impl NegotiationHandler for GatewayHandler {
                 );
                 PublicError::Rejected
             })?;
-        let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
+        let now = unix_time_now().map_err(|error| {
+            tracing::error!(
+                %transaction,
+                peer = %peer_key,
+                %error,
+                "key negotiation failed: the system clock cannot be read"
+            );
+            PublicError::Protocol
+        })?;
         let (admitted_public_key, pq_fingerprint, minimum_mode, authenticated_epoch) = {
             let network = self.network.read().await;
             let (peer, pq_fingerprint) = self
@@ -340,7 +348,13 @@ impl NegotiationHandler for GatewayHandler {
 
         let gateway_nonce = match random_nonce() {
             Ok(nonce) => nonce,
-            Err(_) => {
+            Err(error) => {
+                tracing::error!(
+                    %transaction,
+                    peer = %peer_key,
+                    %error,
+                    "key negotiation failed: no gateway nonce could be drawn"
+                );
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
@@ -383,7 +397,13 @@ impl NegotiationHandler for GatewayHandler {
             self.gateway_pq_private_key.as_slice(),
         ) {
             Ok(response) => response,
-            Err(_) => {
+            Err(error) => {
+                tracing::error!(
+                    %transaction,
+                    peer = %peer_key,
+                    %error,
+                    "key negotiation failed: the response could not be signed"
+                );
                 self.abandon(
                     request.transaction_id,
                     request.server_challenge,
@@ -668,7 +688,15 @@ impl NegotiationHandler for GatewayHandler {
                 transaction.certificate_sha256.clone(),
             )
         };
-        let now = unix_time_now().map_err(|_| PublicError::Protocol)?;
+        let now = unix_time_now().map_err(|error| {
+            tracing::error!(
+                transaction = %hex_prefix(&transaction_id),
+                peer = %public_key,
+                %error,
+                "confirmation failed: the system clock cannot be read"
+            );
+            PublicError::Internal
+        })?;
         if !self
             .client_trust_holds(&certificate_sha256, &client_certificate, &public_key, now)
             .await

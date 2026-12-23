@@ -26,8 +26,8 @@ use base64::Engine as _;
 use super::gateway_trust::{client_identity, gateway_leaf, settings, GatewayLeaf, SERVER_NAME};
 use crate::config::ProfileKind;
 use crate::key_negotiation::{
-    prepare_for_profile, ClientIdentity, GatewayPair, GatewayTargets, GatewayTrust,
-    IdentityProvider, NegotiatedKey,
+    is_gateway_refusal, prepare_for_profile, ClientIdentity, GatewayPair, GatewayTargets,
+    GatewayTrust, IdentityProvider, NegotiatedKey,
 };
 use crate::ClientProfile;
 
@@ -92,13 +92,7 @@ enum Behaviour {
     /// named: what a gateway that does not check, or a forger, would do.
     AnswersAnything,
     /// Fails after the request with a public error that is not `rejected`.
-    Fails(PublicErrorKind),
-}
-
-#[derive(Clone, Copy)]
-enum PublicErrorKind {
-    Internal,
-    Protocol,
+    Fails,
 }
 
 struct FakeGateway {
@@ -145,8 +139,7 @@ impl NegotiationHandler for FakeGateway {
             Behaviour::Honest if named != self.served.fingerprint() => {
                 return Err(PublicError::Rejected)
             }
-            Behaviour::Fails(PublicErrorKind::Internal) => return Err(PublicError::Internal),
-            Behaviour::Fails(PublicErrorKind::Protocol) => return Err(PublicError::Protocol),
+            Behaviour::Fails => return Err(PublicError::Internal),
             Behaviour::Honest | Behaviour::AnswersAnything => {}
         }
         let kem_ciphertext = match request.request.mode {
@@ -550,28 +543,34 @@ async fn a_pair_is_tried_at_most_once_in_a_sequence() {
 #[tokio::test]
 async fn only_a_rejected_switches_the_target() {
     let tls = gateway_leaf();
-    for kind in [PublicErrorKind::Internal, PublicErrorKind::Protocol] {
-        let world = world();
-        let (active_pq, next_pq) = (world.pq(), world.pq());
-        let scenario = world.serve(&tls, &active_pq, Behaviour::Fails(kind));
-        let error = world
-            .negotiate(
-                &scenario,
-                state(
-                    vec![pair(&tls, &active_pq), pair(&tls, &next_pq)],
-                    Vec::new(),
-                ),
-            )
-            .await
-            .err()
-            .expect("the gateway fails the request");
-        assert!(!is_rejection(&error), "{error:#}");
-        assert_eq!(
-            scenario.gateway.requested(),
-            vec![next_pq.fingerprint()],
-            "the target does not move"
-        );
-    }
+    let world = world();
+    let (active_pq, next_pq) = (world.pq(), world.pq());
+    let scenario = world.serve(&tls, &active_pq, Behaviour::Fails);
+    let error = world
+        .negotiate(
+            &scenario,
+            state(
+                vec![pair(&tls, &active_pq), pair(&tls, &next_pq)],
+                Vec::new(),
+            ),
+        )
+        .await
+        .err()
+        .expect("the gateway fails the request");
+    assert!(!is_rejection(&error), "{error:#}");
+    assert_eq!(
+        scenario.gateway.requested(),
+        vec![next_pq.fingerprint()],
+        "the target does not move"
+    );
+}
+
+/// An earlier gateway answered `protocol` after authentication (D-64). The
+/// current server cannot be made to, so the classification is checked alone.
+#[test]
+fn a_protocol_error_is_not_a_gateway_refusal() {
+    let error = anyhow::Error::from(TransportError::Rejected(PublicError::Protocol));
+    assert!(!is_gateway_refusal(&error));
 }
 
 /// A gateway that answers whatever the request named still has to answer with

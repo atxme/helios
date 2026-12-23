@@ -243,6 +243,10 @@ pub(crate) struct Handler {
     pub(crate) confirm_gate: tokio::sync::Semaphore,
     pub(super) gateway_pq_certificate: PqCertificate,
     pub(super) gateway_pq_private_key: Vec<u8>,
+    /// Errors the next `prepare` / `confirm` returns instead of succeeding.
+    pub(super) prepare_calls: std::sync::atomic::AtomicUsize,
+    pub(crate) prepare_failure: std::sync::Mutex<Option<PublicError>>,
+    pub(crate) confirm_failure: std::sync::Mutex<Option<PublicError>>,
     /// Every canonical connection source the server handed to the handler.
     pub(super) sources: std::sync::Mutex<Vec<std::net::IpAddr>>,
 }
@@ -284,6 +288,9 @@ impl Handler {
             confirm_gate: tokio::sync::Semaphore::new(confirm_permits),
             gateway_pq_certificate: pki.gateway_pq_certificate.clone(),
             gateway_pq_private_key: pki.gateway_pq_private_key.clone(),
+            prepare_calls: Default::default(),
+            prepare_failure: Default::default(),
+            confirm_failure: Default::default(),
             sources: Default::default(),
         }
     }
@@ -305,6 +312,7 @@ impl NegotiationHandler for Handler {
         request: AuthenticatedKeyNegotiationRequest,
     ) -> Result<PreparedNegotiation, PublicError> {
         self.sources.lock().unwrap().push(source);
+        self.prepare_calls.fetch_add(1, Ordering::SeqCst);
         // A wrong TLS fingerprint is `Rejected` like every other
         // pre-installation refusal: the public boundary must not let a
         // caller tell an unknown peer from a mismatched certificate.
@@ -313,6 +321,9 @@ impl NegotiationHandler for Handler {
         }
         if self.reject_prepare.load(Ordering::SeqCst) {
             return Err(PublicError::Rejected);
+        }
+        if let Some(error) = self.prepare_failure.lock().unwrap().clone() {
+            return Err(error);
         }
         Ok(PreparedNegotiation {
             reserved_generation: 1,
@@ -351,6 +362,9 @@ impl NegotiationHandler for Handler {
             .acquire()
             .await
             .expect("confirm gate closed");
+        if let Some(error) = self.confirm_failure.lock().unwrap().clone() {
+            return Err(error);
+        }
         let commit = authenticate_commit(
             confirmation.confirmation.server_challenge,
             confirmation.confirmation.transaction_id,
