@@ -213,10 +213,23 @@ def check_registry(doc, ctx):
     return f
 
 
+def _restates(statement, citing):
+    """True when a proposed hypothesis is, word for word, what a card citing it states: its statement, its conclusion or its summary."""
+    flat = lambda x: " ".join(str(x or "").split())
+    text = flat(statement)
+    for c in citing:
+        full = flat((c.get("formal") or {}).get("statement"))
+        parts = {full, flat(full.split("⇒", 1)[1]) if "⇒" in full else full, flat(c.get("summary"))} - {""}
+        if any(x in text for x in parts):
+            return True
+    return False
+
+
 def _check_proposed(err, doc, cards, ref):
     """X-27: a hypothesis that hypotheses.yaml does not hold may be cited by a card only when the registry proposes it:
     state 'proposée', a statement, an owner task other than the lot itself that receives it in `transmitted`, the exact list of the
-    cards citing it, each declaring that it conditions the result. The content of the statement is not judged (SG-7 does that).
+    cards citing it, each declaring that it conditions the result, and a reason why it is not circular. A statement that repeats word
+    for word the statement, the conclusion or the summary of a card citing it is refused; beyond that the content is not judged (SG-7).
     Returns the reference with the well-formed proposals added to the known hypotheses; any other unknown one stays refused (C-07)."""
     known, ok = set(ref["hyp"]), set()
     for h in doc.get("proposed_hypotheses") or []:
@@ -233,6 +246,8 @@ def _check_proposed(err, doc, cards, ref):
             err("X-27", f"proposed hypothesis {hid}: the owner must be another task than the one proposing it")
         elif any(x.get("conditions_result") is not True for x in entries):
             err("X-27", f"proposed hypothesis {hid}: a card citing it must declare conditions_result true")
+        elif not str(h.get("circularity", "")).strip() or _restates(h.get("statement"), [cards[pid] for pid in citing]):
+            err("X-27", f"proposed hypothesis {hid}: say why it is not circular; its statement may not repeat the statement, the conclusion or the summary of a card citing it")
         elif not citing or sorted(h.get("properties") or []) != citing:
             err("X-27", f"proposed hypothesis {hid}: properties must list exactly the cards citing it ({citing})")
         else:
