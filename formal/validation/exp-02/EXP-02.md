@@ -92,7 +92,7 @@ coordinateur). Les trois instants restent trois colonnes distinctes (`pose`, `ha
 `confirmation` (G-02).
 
 **Ordre attendu dans le code** (lu, non mesuré). Gateway Linux : comme `EXP-01` (`data_plane.rs` l. 376, `transaction.rs`
-l. 973 et 984, `protocol.rs` l. 588, 673 et 766). Orion Windows (`negotiation.rs`) : `pose_and_await_proof` (l. 607) appelle `up` (l. 617), qui
+l. 998 et 1009, `protocol.rs` l. 588, 673 et 766). Orion Windows (`negotiation.rs`) : `pose_and_await_proof` (l. 607) appelle `up` (l. 617), qui
 monte l'adaptateur s'il est absent, pose clé, port et pair par un `set_config` qui remplace les pairs et **enregistre « aucun
 handshake » à la pose** (`wireguard.rs` l. 1069, D-56) ; Orion prend cette référence une fois (l. 625) sans rien lire sur le
 pilote, prend l'instant de pose (l. 626), puis attend toutes les 250 ms jusqu'à 45 s une valeur non nulle
