@@ -128,16 +128,18 @@ impl DryRunBackend {
     fn decode_public_key(b64: &str) -> Result<Vec<u8>> {
         Self::decode(b64).map_err(|_| {
             WgError::BadKey(format!(
-                "peer public key refused: not a 32-byte base64 key, {}",
+                "peer public key refused: not a 32-byte key, {}",
                 crate::value_length(b64)
             ))
         })
     }
 
+    /// Validates the gateway's private key and quotes **nothing** of it on
+    /// failure: the error is logged and broadcast to the console (ADR-006 §5).
     fn check_private_key(b64: &str) -> Result<()> {
         let refused = || {
             WgError::BadKey(format!(
-                "gateway private key refused: not a 32-byte base64 key, {}",
+                "gateway private key refused: not a 32-byte key, {}",
                 crate::value_length(b64)
             ))
         };
@@ -526,6 +528,7 @@ mod tests {
                 for text in [format!("{error}"), format!("{error:?}")] {
                     assert!(!text.contains(witness), "{text}");
                     assert!(!text.contains("symbol"), "{text}");
+                    assert!(text.contains("not a 32-byte key"), "{text}");
                 }
                 assert!(
                     error

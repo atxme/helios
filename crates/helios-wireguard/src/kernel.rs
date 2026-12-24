@@ -97,7 +97,7 @@ impl KernelBackend {
     fn build_peer(cfg: &PeerConfig) -> Result<Peer> {
         let key = Key::try_from(cfg.public_key.as_str()).map_err(|_| {
             WgError::BadKey(format!(
-                "peer public key refused: not a 32-byte base64 key, {}",
+                "peer public key refused: not a 32-byte key, {}",
                 crate::value_length(&cfg.public_key)
             ))
         })?;
@@ -129,7 +129,7 @@ impl KernelBackend {
         {
             Some(psk) => Key::try_from(psk).map_err(|_| {
                 WgError::BadKey(format!(
-                    "post-quantum PSK: not a 32-byte base64 key, {}",
+                    "post-quantum PSK: not a 32-byte key, {}",
                     crate::value_length(psk)
                 ))
             })?,
@@ -164,7 +164,7 @@ impl KernelBackend {
     ) -> Result<InterfaceConfiguration> {
         Key::try_from(config.private_key.as_str()).map_err(|_| {
             WgError::BadKey(format!(
-                "gateway private key: not a 32-byte base64 key, {}",
+                "gateway private key: not a 32-byte key, {}",
                 crate::value_length(&config.private_key)
             ))
         })?;
