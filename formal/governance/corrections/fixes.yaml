@@ -3829,7 +3829,7 @@ fixes:
 - id: D-124
   source: corrections/reviews/B62-vague-8.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -3850,6 +3850,24 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-124
+  commits:
+  - fcecaef0
+  - 7d3db744
+  - 3474fdf2
+  - f3eee021
+  - b8a07bf1
+  - 328d00cf
+  - 7019a52d
+  - d6e52f4f
+  - 7e6bd9d6
+  tests:
+  - 'orion-core : an_older_applied_revocation_offered_again_has_no_effect, an_applied_revocation_of_the_outgoing_anchor_has_no_effect, an_unrecorded_revocation_below_the_counter_is_still_a_rollback'
+  - 'astra : a_revocation_of_another_anchor_is_not_offered'
+  - 'régression complète : main 66072580 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.33 / Orion 7.8.28'
+  merged_in: '66072580'
+  reexamen: 'Points (1) et (2) corrigés : un objet identique déjà inscrit est sans effet et ne rejette plus le lot ; Astra n’offre plus une révocation invérifiable. Le point (3) reste à D-130 (escalade). Limite : empreinte de l’avant-dernière révocation perdue sur la même feuille (D-138). Relecture : corrections/reviews/B62-vague-11.md.'
 - id: D-125
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
@@ -3938,7 +3956,7 @@ fixes:
 - id: D-128
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3954,6 +3972,23 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-124
+  commits:
+  - fcecaef0
+  - 7d3db744
+  - 3474fdf2
+  - f3eee021
+  - b8a07bf1
+  - 328d00cf
+  - 7019a52d
+  - d6e52f4f
+  - 7e6bd9d6
+  tests:
+  - 'heliosd : a_current_peer_reaches_the_authority_once_per_interval, a_new_gateway_revocation_is_asked_about_at_once, a_current_peer_is_not_told_so_when_the_transaction_is_refused'
+  - 'régression complète : main 66072580 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.33 / Orion 7.8.28'
+  merged_in: '66072580'
+  reexamen: 'La gateway interroge Astra pour un poste à jour quand son époque de révocation est non nulle, au plus une fois par poste, par minute et par époque ; `503` si Astra ne répond pas, sans effet sur le tunnel. Restes : D-137 (chemin « en retard » non borné), D-135 (rotation CA-PQ non relayée, antérieur). Relecture : corrections/reviews/B62-vague-11.md.'
 - id: D-129
   source: corrections/reviews/B62-relecture-responsable.md
   nature: écart
@@ -4050,5 +4085,61 @@ fixes:
     même instant par l’utilisateur. Gravité proposée : faible.
   clauses:
   - §12.5
+  adr: []
+  batch: B62
+- id: D-135
+  source: corrections/reviews/B62-vague-11.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture du relecteur de D-128, non reproduit. Pendant la préparation
+    d’une rotation CA-PQ, `ca_epoch` ne change qu’à `not_after` : les postes sont « à jour »
+    (`heliosd/src/certificates/mod.rs`, `stale_fields`), la gateway ne leur relaie pas la
+    nouvelle ancre, et Astra ne l’offre plus après `activation_at`. Un poste qui n’est en retard
+    sur aucun autre champ ne recevrait pas la rotation. Gravité proposée : élevée. À reproduire
+    avant classement.
+  clauses:
+  - ROTATION-CERTIFICATS §8.1.1
+  adr: []
+  batch: B62
+- id: D-136
+  source: corrections/reviews/B62-vague-11.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur, par lecture, non reproduit. Un abandon de transition
+    (`GatewayTransitionAbort`) n’a pas de fenêtre de distribution et le balayage d’Astra le
+    supprime toutes les 2 s (`astra/src/registry/transitions.rs:374-379`, `astra/src/daemon.rs:49`) :
+    il n’est presque jamais distribué aux postes. Gravité proposée : moyenne.
+  clauses:
+  - ROTATION-CERTIFICATS §8.1.1
+  adr: []
+  batch: B62
+- id: D-137
+  source: corrections/reviews/B62-vague-11.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-128, par lecture. La borne d’un relais par poste et par minute ne couvre pas le
+    chemin « en retard », antérieur : un poste admis qui signe des valeurs périmées provoque un
+    relais vers Astra par requête. Gravité proposée : faible. Limite écrite au §8.1.1.
+  clauses:
+  - ROTATION-CERTIFICATS §8.1.1
+  adr: []
+  batch: B62
+- id: D-138
+  source: corrections/reviews/B62-vague-11.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-124. L’empreinte de l’avant-dernière révocation est perdue quand la suivante
+    renomme toutes ses feuilles, ou après purge ; si Astra ressert encore la première, le lot
+    entier est rejeté jusqu’à l’expiration des feuilles (tout le parc pour une révocation de
+    gateway). Jugé quasi inatteignable avec l’outillage, par lecture (l’opérateur refuse de
+    révoquer deux fois). Correction possible sans contenu persistant, mais qui change §4.2 :
+    tenir pour sans effet un objet d’époque inférieure, vérifié sous l’ancre courante, dont
+    toutes les feuilles sont déjà au registre. Question 20 de PASSE.md.
+  clauses:
+  - ROTATION-CERTIFICATS §4.2
   adr: []
   batch: B62

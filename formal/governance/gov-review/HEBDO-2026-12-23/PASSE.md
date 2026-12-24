@@ -214,6 +214,13 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     `current + 1`, au prix de ne jamais apprendre les empreintes
     intermédiaires ?
 
+20. **D-138, deux révocations de la même feuille.** Si une seconde révocation
+    renomme les mêmes feuilles et qu’Astra ressert encore la première, Orion
+    ne reconnaît plus celle-ci et rejette tout le lot jusqu’à l’expiration
+    des feuilles. Peut-on tenir pour sans effet une révocation d’époque
+    inférieure, vérifiée sous l’ancre courante, dont toutes les feuilles sont
+    déjà révoquées au registre local (changement du §4.2 de ROTATION) ?
+
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut
 partout), la question 13 (D-78 : épingles contredites refusées) et la

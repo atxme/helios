@@ -108,6 +108,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-70 | code + contrat (responsable) | `0ca7f46c`, `6fe8c246` (`main` `2e326001`) | Helios 6.8.27 / Orion 7.8.22 | Corrigé par le responsable hors de la campagne le 2026-12-24. V5 §13 ne promet plus de cadence côté Orion ; 32 négociations par minute et 32 simultanées par adresse. Non relu par un relecteur distinct. |
 | D-113 | code + contrat | `8c883c07`, `21529b84`, `ac3105af`, `9b5c01b7`, `88509010`, `c36ffdde` (`main` `ad203b51`) | Helios 6.8.31 | B62, `DEC-22`. Le commit qui relève le plancher exige dans `network.toml` les épingles sous lesquelles le pair a été authentifié ; §11.2 précisé. |
 | D-120, D-121 | code + contrat | `95d89e74`, `702cb1b9`, `21a2a224`, `211f13dd`, `a79b9b5f`, `6d62b522`, `4c1e196a`, `5c75f05d`, `52a1a0f2`, `ad0fcf4a`, `892dd0b3`, `d4283cc8` (`main` `ad203b51`) | Orion 7.8.27 | B62, `DEC-22`. Orion n’annonce plus `up` sans commit vérifié après un échec et répare de lui-même un tunnel laissé sur un PSK non prouvé ; §11.4, §12.2, §12.5 réécrits. |
+| D-124, D-128 | code + contrat | `fcecaef0`, `7d3db744`, `3474fdf2`, `f3eee021`, `b8a07bf1`, `328d00cf`, `7019a52d`, `d6e52f4f`, `7e6bd9d6` (`main` `66072580`) | Helios 6.8.33 / Orion 7.8.28 | B62, `DEC-22`. Une révocation déjà appliquée et resservie ne rejette plus le lot ; Astra n’offre plus une révocation invérifiable ; la gateway relaie une révocation de gateway aux postes à jour ; ROTATION §4.2, §8.1.1, §10.2 complétés. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -453,6 +454,18 @@ vérifié. Sous Linux en tunnel complet, la réparation part dans le tunnel mort
 D-119). À recaler : ancres Rust des lots EXP et les lots qui citent §11.4, §12.2, §12.5 ou
 le passage à `up`. Relectures :
 [`corrections/reviews/B62-vague-10.md`](corrections/reviews/B62-vague-10.md).
+
+### D-124, D-128 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change sur le fil ni sur disque ; Orion,
+Astra et gateway. Après une révocation de gateway, chaque connexion d’un poste à jour
+provoque un relais vers Astra, au plus une fois par poste et par minute, et cela sans fin
+(l’époque de révocation ne revient pas à zéro) ; si Astra ne répond pas, le poste reçoit
+`503` et n’écrit qu’un avertissement, tunnel intact. Un poste qui n’a jamais vu la première
+époque de révocation reçoit désormais la seconde et la refuse, sans écriture (D-130, en
+attente du responsable). À recaler : ancres Rust des lots EXP et les lots qui citent
+ROTATION §4.2, §8.1.1 ou §10.2. Relectures :
+[`corrections/reviews/B62-vague-11.md`](corrections/reviews/B62-vague-11.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 
