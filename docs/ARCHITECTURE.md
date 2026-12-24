@@ -130,6 +130,18 @@ At startup the same check is fatal: `heliosd run` refuses a `network.toml`
 whose policy does not compile for every state, naming the address, before the
 TPM unseal and any networking.
 
+The shape of what the data plane reads is checked with the rest of the file
+(`NetworkConfig::validate`): every peer's `public_key` and a non-empty
+`wg_private_key` must be 32 bytes, in base64 or 64 hexadecimal characters (the
+forms the WireGuard backends read, one shared rule), and a non-empty
+`wg_address` an IPv4 address with an optional prefix length. A peer key is read
+as written; the plaintext private key is trimmed first. A file that fails this
+is refused whole: fatal at startup, and on a live reload the running
+configuration stays in force. `POST /api/network` answers `400` and writes
+nothing. Errors give the position and the field, never the value. `heliosd peer
+remove` edits the file without these rules, so a faulty entry can always be
+taken out.
+
 ## Key negotiation (v5)
 
 Before any WireGuard packet, Orion negotiates on a dedicated UDP port and leaves
@@ -238,9 +250,9 @@ rather than writing those keys in clear.
 The API listens on the host address of `wg_address` once the gateway is ready,
 otherwise on `127.0.0.1:8080`. nftables limits remote access to `admin_iface`.
 It never brings the initial tunnel up. That host must be an IPv4 address: a
-ready gateway whose `wg_address` names no IPv4 host (malformed, or IPv6) stops
-`heliosd run` at startup instead of moving the API and the speedtest to
-loopback, and `heliosd status` prints the reason.
+`wg_address` that is not one (malformed, or IPv6) refuses `network.toml`, so
+`heliosd run` stops at startup instead of moving the API and the speedtest to
+loopback, and `heliosd status` reports the refusal.
 In real mode the same router is also served on `/run/helios/admin.sock` for
 local administration (ADR-003, amendment of 3 October 2026): the kernel's peer
 credentials admit root and members of `sudo` only, and the listener marks
