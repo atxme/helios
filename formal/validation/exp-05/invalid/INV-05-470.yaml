@@ -1,0 +1,38 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-470
+expect: E-27
+document: lot
+description: Une fiche ouverte est déclarée close.
+patch:
+- op: set
+  path: closed_corrections
+  value:
+  - id: D-57
+    status: fusionne
+    merged_in: 4d06395d
+    text: 'corrigée : une restauration en file arrivant après un retrait puis une réadmission du pair reposait le PSK de l''ancienne
+      admission ; l''installation porte désormais l''époque d''admission et refuse une admission retirée. Non joué par le
+      protocole (PC-06)'
+  - id: D-73
+    status: fusionne
+    merged_in: 9b32a15a
+    text: 'corrigée : après l''échec d''une restauration, la configuration en mémoire gardait le candidat jamais commité ;
+      une erreur d''écriture n''est plus défaite pour une restauration (SC-07, CP-12)'
+  - id: D-91
+    status: fusionne
+    merged_in: 2695fb53
+    text: 'corrigée : une publication construite pendant qu''un slot est preparing et appliquée après une restauration pouvait
+      reposer le candidat jamais commité ; les PSK remplacés sont écartés des publications et une restauration dépassée garde
+      le PSK de l''opérateur (CP-12). Non joué par le protocole (PC-06)'
+  - id: D-102
+    status: fusionne
+    merged_in: 6a45cdee
+    text: 'corrigée : le §11.3 du contrat s''aligne sur le §13 étape 4 et sur le code, la réécriture du PSK précédent échouée
+      à l''abandon d''une transaction est redemandée une fois à la sortie de la connexion. Non joué par le protocole (Limites)'
+  - id: D-81
+    status: escalade
+    text: cas d'essai
+expect_messages:
+- 'correction close ''D-81'' : la fiche n''est ni fusionne ni clos'
+expect_count: 1
+expect_only: true

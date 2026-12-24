@@ -1,0 +1,16 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-479
+expect: E-27
+document: lot
+description: Une correction ouverte sans texte.
+patch:
+- op: set
+  path: open_corrections
+  value:
+  - id: D-81
+    status: escalade
+    text: ''
+expect_messages:
+- 'correction ouverte ''D-81'' : texte absent'
+expect_count: 1
+expect_only: true

@@ -9,6 +9,6 @@ replace:
     '
   new: "## 7. Limites \n"
 expect_messages:
-- 'le .md diffère du rendu de son fichier machine à la ligne 462 : ''## 7. Limites '''
+- 'le .md diffère du rendu de son fichier machine à la ligne 474 : ''## 7. Limites '''
 expect_count: 1
 expect_only: true

@@ -46,6 +46,7 @@ LIMITS = ("Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune 
           "La crate defguard_wireguard_rs 0.12.6 est lue aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. "
           "Le classement « périmé » d'IND-01 pour l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). "
           "Les ancres du code sont celles de 97de5da0 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n'est repris des cartes d'AUD-08. "
+          "Le protocole n'injecte l'échec de restauration qu'en W5 (IJ-04, IJ-05) : la seconde demande de restauration à la sortie de la connexion (contrat §13, étape 4) n'est pas jouée. "
           "Orion, le démarrage de la gateway (EXP-06) et la restauration après arrêt du processus sont hors du lot.")
 TITLE = "EXP-05 — Annulation après effet backend"
 INTRO = ("Ce protocole dit comment mesurer, sur la gateway Linux, l'ordre de l'appel d'écriture d'un PSK au backend, de son effet réel, de son acquittement, de la destruction de la tâche de la négociation et de la restauration du slot ; "
@@ -58,7 +59,7 @@ BASE = ("Obligations : ETAT-02 (une restauration n'écrase pas l'état d'une tra
         "EXP-PLAN borne le lot à la gateway Linux : le client Windows n'y intervient pas. Q-10 et Q-13 d'EXP-PLAN, relatives à la référence de handshake d'Orion, sont périmées et ne sont pas utilisées ici.")
 OPEN_EXTRA = ("Écarts de forme et de contrat vus pendant la lecture, hors du périmètre du lot et signalés au coordinateur : la clause IFC-04.c12 (variante implémentation) cite encore sync_peers, que le code lu n'appelle plus pour la pose ; "
               "le contrat dit que « le backend restaure aussi son état » alors que le code lu ne rétablit, après une erreur d'écriture, que la valeur en mémoire du PSK et n'émet pas de seconde écriture (CP-12) ; "
-              "la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 reste ouverte (classe).")
+              "la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 est corrigée et déclarée close.")
 
 
 def render(lot, d=None, blobs=None):
@@ -125,7 +126,11 @@ def render(lot, d=None, blobs=None):
     md += "\n### 2.8 Code corrigé : ce qu'on attend de D-08 et de D-16\n\n"
     md += table(["Attendu", "Fiche", "Attendu écrit avant exécution", "Observable par le protocole", "Comment", "Tests de garde"],
                 [[x["id"], x["fiche"], x["expected"], "oui" if x["observable_by_protocol"] else "non", x["observable_how"], " ; ".join(g["name"] + " (" + g["file"] + ")" for g in x["guard_tests"])] for x in d["correction_expectations"]])
-    md += "\n" + table(["Correction ouverte", "Statut", "Texte"], [[o["id"], o["status"], o["text"]] for o in d["open_corrections"]])
+    if d["open_corrections"]:
+        md += "\n" + table(["Correction ouverte", "Statut", "Texte"], [[o["id"], o["status"], o["text"]] for o in d["open_corrections"]])
+    else:
+        md += "\nAucune correction ouverte déclarée pour ce lot.\n"
+    md += "\n" + table(["Correction close", "Statut", "Fusion", "Texte"], [[o["id"], o["status"], o.get("merged_in", ""), o["text"]] for o in d["closed_corrections"]])
     md += "\n### 2.9 Ce que l'état du pair permet de conclure\n\nLe lot lit l'empreinte du PSK du pair (12 caractères, jamais le PSK) et le journal de heliosd. La génération numérique n'est pas une sortie de la gateway pendant un rollback : sa valeur est lue au journal debug quand il la porte, déduite de la fenêtre sinon (champ generation_basis : " + ", ".join(d["generation_basis"]) + ").\n\n"
     md += table(["Inférence", "Observation", "Permet", "Interdit"], [[x["id"], x["observation"], x["allows"], x["forbids"]] for x in d["peer_state_inferences"]])
     md += "\n### 2.10 Manques d'EXP-PLAN\n\n" + "\n".join(f"- **{g['id']}** : {g['text']}" for g in d["gaps_in_exp_plan"]) + "\n"
@@ -152,6 +157,7 @@ def render(lot, d=None, blobs=None):
     ex = ts["synthetic_example"]
     md += "\n### 5.1 Exemple synthétique\n\n**" + ex["banner"] + "**\n\n```json\n" + "\n".join(json.dumps(r, ensure_ascii=False) for r in ex["rows"]) + "\n```\n"
     md += "\n## 6. Ce qui reste ouvert\n\n" + d["open"].strip() + "\n\n" + OPEN_EXTRA + "\n"
+    md += "\n### Révisions\n\n" + "\n".join(f"- **{r['date']}** ({r['motive']}) : {r['text']}" for r in d.get("revisions", [])) + "\n"
     md += "\n## 7. Limites\n\n" + LIMITS + "\n\nAucune exécution n'a eu lieu : aucune valeur de ce document n'est un résultat, la vérification porte sur la cohérence du protocole avec le plan, le référentiel et le code relu, pas sur le comportement du noyau.\n"
     hyps = [{"id": h, "state": "mesure sur cible requise", "conditions_result": True, "discharged_by": None} for h in d["hypotheses"]]
     res = {"schema_version": 1, "kind": "result", "example": False, "result_id": f"RES-{lot}-01", "task": lot, "batch": "B47", "repo_sha": d["baseline"]["repo_sha"], "inputs": inp,

@@ -1,0 +1,14 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-480
+expect: E-27
+document: lot
+description: Une entrée de correction sans identifiant de fiche.
+patch:
+- op: set
+  path: open_corrections
+  value:
+  - D-81
+expect_messages:
+- 'open_corrections : entrée sans identifiant de fiche'
+expect_count: 1
+expect_only: true

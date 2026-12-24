@@ -7,7 +7,7 @@ replace:
 - old: Ce protocole dit comment
   new: Ce protocole explique comment
 expect_messages:
-- 'le .md diffère du rendu de son fichier machine à la ligne 95 : "Ce protocole explique comment mesurer, sur la gateway Linux,
+- 'le .md diffère du rendu de son fichier machine à la ligne 96 : "Ce protocole explique comment mesurer, sur la gateway Linux,
   l''ordre d"'
 expect_count: 1
 expect_only: true

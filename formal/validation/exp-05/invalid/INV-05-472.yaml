@@ -1,0 +1,17 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-472
+expect: E-27
+document: lot
+description: Une fiche est déclarée à la fois ouverte et close.
+patch:
+- op: set
+  path: open_corrections
+  value:
+  - id: D-102
+    status: fusionne
+    text: cas d'essai
+expect_messages:
+- la fiche D-102 est déclarée plus d'une fois dans les corrections
+- 'correction ouverte ''D-102'' : déjà fusionnée ou close'
+expect_count: 2
+expect_only: true

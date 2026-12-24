@@ -5,7 +5,7 @@ Même schéma de base que EXP-01 à EXP-04 (grandeurs locales, contrat d'observa
 trace attendue) et mêmes règles E-00 à E-19, plus des règles propres au lot : périmètre de plateforme (E-17), injection
 d'interruption (E-20), fenêtres d'annulation (E-21), sources non lues (E-22), contre-épreuves (E-23), ordre appel, effet,
 acquittement, annulation, restauration des scénarios (E-24), inférences sur l'état du pair (E-25), génération portée par
-chaque événement de rollback et de restauration (E-26), corrections D-08 et D-16 et tests de garde (E-27),
+chaque événement de rollback et de restauration (E-26), corrections D-08 et D-16, tests de garde et corrections ouvertes et closes confrontées au registre (E-27),
 contre-épreuve de génération (E-28), honnêteté de l'injecteur (E-29), cohérence de l'exemple de trace (E-30), rendu du
 .md (E-31), chemin du code requis (E-32) et instrument et hypothèses locaux (E-33).
 
@@ -103,7 +103,7 @@ RULES = {
     "E-24": "Chaque scénario écrit avant l'exécution l'ordre appel, effet, acquittement, annulation, restauration, compatible avec les contraintes du lot et avec sa fenêtre et son injection.",
     "E-25": "Les inférences sur l'état du pair disent ce que l'observation permet et ce qu'elle interdit, dont l'identité d'empreinte et la restauration invisible.",
     "E-26": "Chaque événement de rollback et de restauration porte sa génération et la base de cette génération, cohérentes avec la fenêtre.",
-    "E-27": "Les corrections D-08 et D-16 attendues sont des fiches fusionnées dont les tests existent dans la fiche et dans le code ; l'observabilité de chaque attendu est dite.",
+    "E-27": "Les corrections D-08 et D-16 attendues sont des fiches fusionnées dont les tests existent dans la fiche et dans le code ; l'observabilité de chaque attendu est dite. Le lot déclare les listes open_corrections et closed_corrections, non vides ensemble, chaque fiche y figurant une seule fois ; chaque entrée est confrontée au registre (fiche présente, statut identique, texte) ; une correction ouverte n'est ni fusionne ni clos ; une correction close est fusionne ou clos et porte le merged_in de la fiche s'il existe.",
     "E-28": "La contre-épreuve de génération dit ce qu'elle voit, ce qu'elle ne distingue pas (génération contre propriété) et nomme les tests unitaires qui gardent D-08.",
     "E-29": "L'injecteur est une proposition honnête : source non lue, version à relever, perturbation de la mesure et hypothèse de non-perturbation réfutable.",
     "E-30": "L'exemple de trace respecte, ligne à ligne, les ordres du lot, ses fenêtres et ses injections.",
@@ -1185,12 +1185,37 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
                 add("E-27", f"{x.get('id')} : le test {g.get('name')!r} n'est pas dans les tests de la fiche {fid}")
             if not fn_exists(g.get("file"), g.get("name")):
                 add("E-27", f"{x.get('id')} : le test {g.get('name')!r} n'existe pas comme fn dans {g.get('file')!r}")
-    for o in [x for x in _lst(doc.get("open_corrections")) if isinstance(x, dict)]:
-        fx = fixes.get(o.get("id"))
-        if fx is None or fx.get("status") != o.get("status") or o.get("status") == "fusionne" or _blank(o.get("text")):
-            add("E-27", f"correction ouverte {o.get('id')!r} : absente, statut différent de la fiche, ou déjà fusionnée")
-    if not _lst(doc.get("open_corrections")):
-        add("E-27", "aucune correction ouverte déclarée (D-57)")
+    declared = []
+    for key, closed in (("open_corrections", False), ("closed_corrections", True)):
+        kind = "close" if closed else "ouverte"
+        if not isinstance(doc.get(key), list):
+            add("E-27", f"{key} : liste à déclarer")
+        for o in _lst(doc.get(key)):
+            if not isinstance(o, dict) or _blank(o.get("id")):
+                add("E-27", f"{key} : entrée sans identifiant de fiche")
+                continue
+            oid = str(o.get("id"))
+            declared.append(oid)
+            fx = fixes.get(oid)
+            where = f"correction {kind} {oid!r}"
+            if fx is None:
+                add("E-27", f"{where} : fiche absente de fixes.yaml")
+                continue
+            if fx.get("status") != o.get("status"):
+                add("E-27", f"{where} : statut différent de la fiche")
+            if _blank(o.get("text")):
+                add("E-27", f"{where} : texte absent")
+            done = fx.get("status") in ("fusionne", "clos")
+            if closed and not done:
+                add("E-27", f"{where} : la fiche n'est ni fusionne ni clos")
+            if closed and o.get("merged_in") != fx.get("merged_in"):
+                add("E-27", f"{where} : merged_in différent de la fiche")
+            if not closed and (done or o.get("status") in ("fusionne", "clos")):
+                add("E-27", f"{where} : déjà fusionnée ou close")
+    for oid in sorted({x for x in declared if declared.count(x) > 1}):
+        add("E-27", f"la fiche {oid} est déclarée plus d'une fois dans les corrections")
+    if not _lst(doc.get("open_corrections")) and not _lst(doc.get("closed_corrections")):
+        add("E-27", "aucune correction déclarée, ni ouverte ni close")
 
     # E-23 contre-épreuves
     for c in ces:
@@ -1403,7 +1428,7 @@ def validate_markdown(lot, text, doc, ref, P, all_docs):
     d = _dct(doc)
     want = list(quantity_table(d, P))
     for k in ("local_intervals", "local_instruments", "local_hypotheses", "delegations", "orderings", "code_path", "third_party_reads",
-              "gaps_in_exp_plan", "conversions", "cancellation_windows", "scenarios", "correction_expectations", "open_corrections",
+              "gaps_in_exp_plan", "conversions", "cancellation_windows", "scenarios", "correction_expectations", "open_corrections", "closed_corrections",
               "peer_state_inferences"):
         want += [x.get("id") for x in _lst(d.get(k)) if isinstance(x, dict)]
     ijd = _dct(d.get("interruption_injection"))

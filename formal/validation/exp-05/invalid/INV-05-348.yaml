@@ -2,12 +2,15 @@
 id: INV-05-348
 expect: E-27
 document: lot
-description: Aucune correction ouverte déclarée.
+description: Aucune correction déclarée, ni ouverte ni close.
 patch:
 - op: set
   path: open_corrections
   value: []
+- op: set
+  path: closed_corrections
+  value: []
 expect_messages:
-- aucune correction ouverte déclarée (D-57)
+- aucune correction déclarée, ni ouverte ni close
 expect_count: 1
 expect_only: true

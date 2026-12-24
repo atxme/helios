@@ -2,12 +2,35 @@
 id: INV-05-349
 expect: E-27
 document: lot
-description: Une correction ouverte est déclarée avec un statut qui n'est pas celui de la fiche.
+description: Une fiche fusionnée est déclarée ouverte.
 patch:
 - op: set
-  path: open_corrections[0].status
-  value: fusionne
+  path: closed_corrections
+  value:
+  - id: D-57
+    status: fusionne
+    merged_in: 4d06395d
+    text: 'corrigée : une restauration en file arrivant après un retrait puis une réadmission du pair reposait le PSK de l''ancienne
+      admission ; l''installation porte désormais l''époque d''admission et refuse une admission retirée. Non joué par le
+      protocole (PC-06)'
+  - id: D-73
+    status: fusionne
+    merged_in: 9b32a15a
+    text: 'corrigée : après l''échec d''une restauration, la configuration en mémoire gardait le candidat jamais commité ;
+      une erreur d''écriture n''est plus défaite pour une restauration (SC-07, CP-12)'
+  - id: D-91
+    status: fusionne
+    merged_in: 2695fb53
+    text: 'corrigée : une publication construite pendant qu''un slot est preparing et appliquée après une restauration pouvait
+      reposer le candidat jamais commité ; les PSK remplacés sont écartés des publications et une restauration dépassée garde
+      le PSK de l''opérateur (CP-12). Non joué par le protocole (PC-06)'
+- op: set
+  path: open_corrections
+  value:
+  - id: D-102
+    status: fusionne
+    text: cas d'essai
 expect_messages:
-- 'correction ouverte ''D-102'' : absente, statut différent de la fiche, ou déjà fusionnée'
+- 'correction ouverte ''D-102'' : déjà fusionnée ou close'
 expect_count: 1
 expect_only: true
