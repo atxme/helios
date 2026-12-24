@@ -22,7 +22,8 @@ Il répond au besoin du [CONOPS](CONOPS.md) et est décliné dans le
 ## 2. Hypothèses d'environnement
 
 Si une hypothèse est fausse, les exigences qui en dépendent ne sont plus
-garanties.
+garanties. Leur validité en production, et ce qui la vérifie, sont dans
+[FORMAL-MAPPING §6](FORMAL-MAPPING.md#6-hypothèses).
 
 | ID | Hypothèse |
 | --- | --- |
@@ -30,12 +31,18 @@ garanties.
 | SYRS-ENV-02 | Aucun attaquant n'a les droits root sur la gateway ni administrateur sur le poste. |
 | SYRS-ENV-03 | WireGuard (noyau Linux, WireGuard-NT) respecte sa spécification, et mélange le PSK configuré dans chaque nouveau handshake. |
 | SYRS-ENV-04 | ML-KEM-1024, ML-DSA-65, ML-DSA-87, Ed25519, X25519, HKDF, HMAC, SHA-2, BLAKE3 et AES-256-GCM tiennent leur niveau de sécurité annoncé. |
-| SYRS-ENV-05 | Le générateur aléatoire fourni par AWS-LC et la source d'entropie de la plateforme sont sains. |
+| SYRS-ENV-05 | Le générateur aléatoire fourni par AWS-LC et la source d'entropie de la plateforme sont sains, et leur état n'est pas dupliqué par un clone ou un instantané de la machine. |
 | SYRS-ENV-06 | Le TPM 2.0 protège les clés non exportables, applique ses politiques PCR et ne fait jamais reculer un compteur NV. |
 | SYRS-ENV-07 | Au moment d'une négociation, l'écart entre l'horloge du poste et celle de la gateway, délai de transmission compris, ne dépasse pas PAR-17. Sinon la connexion est refusée (SRS-NEG-011), sans perte de sécurité. |
 | SYRS-ENV-08 | L'opérateur compare réellement les empreintes affichées par un canal indépendant. |
 | SYRS-ENV-09 | Les clés FIDO2 de l'opérateur ne sont pas perdues toutes à la fois, et le poste de l'opérateur est sain pendant une cérémonie. |
 | SYRS-ENV-10 | Le disque du poste et de la gateway est chiffré par le système (BitLocker, LUKS). |
+| SYRS-ENV-11 | Une écriture que le système déclare synchronisée sur disque survit à un redémarrage et à une coupure de courant. |
+| SYRS-ENV-12 | L'horloge qui compte la veille ne recule pas et ne s'arrête pas pendant que la machine fonctionne ou dort. |
+| SYRS-ENV-13 | WireGuard rapporte exactement ses handshakes, ses compteurs et la réussite d'une écriture ; une date de handshake nouvelle vient d'un handshake réel. |
+| SYRS-ENV-14 | Un PSK statique fourni par l'exploitant sort d'un générateur aléatoire cryptographique (V5 §9.1). |
+| SYRS-ENV-15 | Seul `heliosd` modifie l'interface WireGuard de la gateway. |
+| SYRS-ENV-16 | Les bibliothèques TLS 1.3 et QUIC respectent leur spécification. |
 
 ## 3. Modes et garanties
 

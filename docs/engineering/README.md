@@ -34,9 +34,10 @@ l'écart est à corriger ici, ou à inscrire au
 | [CRYPTO-SPEC](CRYPTO-SPEC.md) | Cryptographic Specification | algorithmes, clés, octets signés, dérivations | rédigé, à l'octet |
 | [VTP](VTP.md) | Verification Test Plan | méthodes, environnements, campagnes, essais système, critères | rédigé |
 | [VTR](VTR.md) | Verification Test Report | résultats | tests automatisés concluants ; aucun essai sur cible |
-| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 285 lignes dont les tests restent à relire |
+| [RTM](RTM.md) | Requirements Traceability Matrix | exigence → conception → code → test → verdict | complète ; 284 lignes dont les tests restent à relire |
 | [PERF](PERF.md) | Performance Documentation | objectifs, limites, méthodes, mesures | 13 objectifs à chiffrer ; presque aucune mesure |
 | [SBOM](SBOM.md) | Software Bill of Materials | dépendances, licences, contrôles | rédigé ; pas de fichier normalisé |
+| [FORMAL-MAPPING](FORMAL-MAPPING.md) | Formal verification mapping | obligations, hypothèses, menaces et écarts de la campagne formelle, face à ce dossier | provisoire ; aucune preuve disponible |
 | [ECARTS](ECARTS.md) | registre des écarts | ce que le logiciel ne tient pas encore, gravité, décision, preuve | tenu à jour |
 
 [REPRISE](REPRISE.md) s'y ajoute le temps de la migration : sort de chaque
@@ -133,8 +134,8 @@ Règles :
   exigence découpée garde son numéro pour la première obligation ; les autres
   prennent un nouveau numéro ;
 - ces préfixes sont distincts de ceux de la campagne de vérification formelle en
-  cours (`ENR`, `ETAT`, `MEN`, `HYP`, `C-`, `D-`, `DEC-`…). Aucune équivalence
-  n'est affirmée ici entre les deux.
+  cours (`ENR`, `ETAT`, `MEN`, `HYP`, `C-`, `D-`, `DEC-`…). Le rapprochement est
+  fait dans [FORMAL-MAPPING](FORMAL-MAPPING.md), et là seulement.
 
 ## 5. Rédiger une exigence
 
@@ -172,7 +173,7 @@ comportement et rendent le même verdict.
 | `C` | essai sur cible (noyau, TPM, Windows, clé FIDO2 réels) | matériel |
 | `I` | inspection du code, d'une unité ou d'une configuration | dépôt |
 | `A` | analyse ou raisonnement écrit | dépôt |
-| `P` | preuve formelle | réservé, aucune exigence ne l'utilise encore |
+| `P` | preuve formelle | réservé ; accueil préparé dans FORMAL-MAPPING §9 |
 
 Un `C` ne se coche jamais depuis WSL2.
 
@@ -183,7 +184,9 @@ Un `C` ne se coche jamais depuis WSL2.
 2. La rattacher à un parent principal du SyRS et aux exigences auxquelles elle
    contribue, puis mettre à jour l'élément du SAD, du SDD, de l'ICD ou de
    CRYPTO-SPEC qui la réalise.
-3. Mettre à jour sa ligne dans RTM, couverture et verdict compris.
+3. Mettre à jour sa ligne dans RTM, couverture et verdict compris, et sa ligne dans
+   FORMAL-MAPPING si une obligation formelle la cite. Tout résultat formel qui la couvre
+   passe alors « à revalider ».
 4. Tant que l'ancienne documentation est normative, faire **aussi** la
    modification dans la source citée : sinon les deux divergent.
 

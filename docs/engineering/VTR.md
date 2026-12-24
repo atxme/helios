@@ -65,6 +65,7 @@ la campagne précédente.
 | VTR-19 | tests des scripts | comme VTR-02 | 252 tests, 0 échec, 2 ignorés |
 | VTR-20 | console : tests | `npm run test:unit` dans `web` | 252 tests, 0 échec |
 | VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
+| VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
 tous été exécutés et sont passés. La RTM en nomme 487 depuis sa révision du même
@@ -104,13 +105,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 2 |
 | à jouer sur cible | 10 |
 | à inspecter | 10 |
-| à relire | 285 |
+| à relire | 284 |
 | partielle | 17 |
 | non vérifiée | 19 |
-| non conforme | 19 |
+| non conforme | 20 |
 | **total** | **362** |
 
-- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-OPS-002, SRS-ORI-001, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-013, SRS-PSK-045, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-OPS-002, SRS-ORI-001, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-013, SRS-PSK-022, SRS-PSK-045, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.

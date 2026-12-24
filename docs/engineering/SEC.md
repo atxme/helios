@@ -120,6 +120,6 @@ consignée à ce jour.
 | tests d'invariants, essais adverses, séquences aléatoires | [VTP §3](VTP.md#3-campagnes) |
 | fuzzing des analyseurs exposés | [VTP §3](VTP.md#3-campagnes) |
 | vulnérabilités et licences des dépendances | [SBOM §5](SBOM.md#5-contrôles) |
-| preuve formelle | campagne séparée, non raccordée à ce dossier |
+| preuve formelle | campagne séparée, sans résultat à ce jour ; correspondance dans [FORMAL-MAPPING](FORMAL-MAPPING.md) |
 
 Le signalement d'une vulnérabilité suit [SECURITY.md](../../SECURITY.md).

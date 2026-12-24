@@ -1,0 +1,282 @@
+# FORMAL-MAPPING — Correspondance avec la vérification formelle
+
+Statut : non normatif, **provisoire**, voir [README §1](README.md#1-statut). Ce
+document prépare le raccordement de la campagne formelle à ce dossier. Il ne modifie
+ni les modèles, ni les registres de la campagne, ni ses verdicts.
+
+## 1. Lire ce document
+
+**Une correspondance n'est pas une preuve.** « Complète » veut dire que les deux textes
+demandent la même chose, pas que la propriété est démontrée.
+
+| Statut | Sens |
+| --- | --- |
+| complète | les exigences citées couvrent toute l'obligation |
+| partielle | une partie de l'obligation n'a pas d'exigence ; elle est nommée |
+| divergence | les deux textes demandent des choses différentes |
+| sans obligation | exigence hors du périmètre formel, ou que le catalogue ne couvre pas (§4) |
+
+Les statuts viennent d'une seule lecture, texte contre texte, le 24 décembre 2026. La
+campagne ne les a pas relus. Le préfixe `SRS-` est omis dans la colonne des exigences.
+
+Révisions comparées :
+
+| Source | Révision |
+| --- | --- |
+| ce dossier | `fc3a30a6` (Helios 6.8.21, Orion 7.8.15), complété par les ajouts de ce document |
+| branche de la campagne, `docs/verification-formelle-v5` | `002cbffc` |
+| catalogue des obligations, menaces et hypothèses | `fced071d`, 28 novembre 2026 |
+| V5 lue par le catalogue et les audits | `fced071d` |
+| V5 et ROTATION actuelles | identiques sur les deux branches |
+
+V5 a beaucoup changé depuis `fced071d`. Un audit de la campagne se lit donc avec la
+révision qu'il cite, jamais avec le texte actuel.
+
+## 2. État de la campagne
+
+| Élément | Nombre au 24 décembre 2026 |
+| --- | --- |
+| obligations du catalogue | 51 |
+| obligations qui ont des propriétés écrites | 14 |
+| propriétés écrites, toutes au verdict « ouverte » | 201 |
+| propriétés établies ou contredites | 0 |
+| résultats enregistrés | 6 : tous ouverts, faute de cible, et périmés depuis que le code a changé |
+
+**Aucune exigence de ce dossier ne peut donc s'appuyer sur une preuve aujourd'hui.** La
+méthode `P` reste réservée.
+
+## 3. Des obligations aux exigences
+
+Bilan : 25 complètes, 23 partielles, 3 divergences.
+
+| Obligation | Correspondance | Exigences | Ce qui manque ou diverge |
+| --- | --- | --- | --- |
+| ENR-01 | complète | ADM-008, ADM-010, ADM-012 | dépend de SYRS-ENV-08 |
+| ENR-02 | partielle | ADM-003, ADM-008, ADM-013, ADM-026, ADM-027 | aucune exigence ne dit qu'une invitation expirée ou révoquée est refusée |
+| ENR-03 | partielle | ADM-011 | le refus d'un secret X25519 nul n'est pas une exigence |
+| ENR-04 | partielle | ADM-009, ADM-028, ADM-029 | deux demandes concurrentes sur une même invitation : l'atomicité n'est pas écrite |
+| ENR-05 | complète | ADM-003, ADM-013, ADM-022 | — |
+| ENR-06 | complète | ADM-012, ADM-026, ADM-030, PKI-014, PKI-034, ORI-010 | — |
+| ENR-07 | complète | ADM-007, ADM-025, PKI-001, SEC-009 | — |
+| ENR-08 | partielle | PKI-018, PKI-026 | la preuve de possession dans la demande de la gateway n'est pas une exigence ; ECA-27 |
+| IDE-01 | partielle | NEG-002, NEG-024, NEG-035, NEG-037 | le protocole applicatif (ALPN) exigé n'est pas une exigence |
+| IDE-02 | partielle | NEG-006, ADM-001, ADM-002, ADM-023 | l'unicité des certificats est exigée à l'admission, pas au chargement ni au rechargement |
+| IDE-03 | complète | NEG-023, NEG-035, PKI-006, PKI-007, PKI-010, PKI-017 | — |
+| IDE-04 | partielle | NEG-029, PKI-010, PKI-025, PKI-048 | version, rôle, numéro de série et ancre d'un certificat : pas d'exigence ; ECA-04, ECA-27 |
+| FIL-01 | complète | NEG-007, NEG-012, NEG-018, NEG-026, NEG-028, NEG-029 | — |
+| FIL-02 | partielle | NEG-003, NEG-029 | que deux objets différents ne donnent jamais les mêmes octets signés est décrit dans CRYPTO-SPEC, pas exigé |
+| FIL-03 | complète | NEG-007, NEG-022, NEG-034 | — |
+| AUT-01 | partielle | NEG-003, NEG-005, NEG-008, NEG-009, NEG-023, NEG-038 | le refus par Orion d'une réponse d'une autre transaction n'est pas une exigence |
+| AUT-02 | partielle | NEG-003, PSK-002, PSK-009 | même lacune pour la confirmation et le commit |
+| AUT-03 | partielle | PSK-003, PSK-048 | qu'Orion attende le commit vérifié pour conclure n'est pas une exigence |
+| FRA-01 | complète | NEG-004, NEG-016, NEG-020, NEG-027 | — |
+| FRA-02 | complète | NEG-004, NEG-005, NEG-021 | — |
+| FRA-03 | partielle | NEG-003 | même lacune que AUT-01, sur les trois messages |
+| FRA-04 | complète | NEG-004, NEG-011 | — |
+| CLE-01 | complète | NEG-001, NEG-009 | — |
+| CLE-02 | partielle | NEG-001, PSK-046 | ce qui reste secret après chaque divulgation est dit par SYS-01, sans détail |
+| CLE-03 | partielle | NEG-010, NEG-036 | la recherche hors ligne d'un PSK statique n'est traitée que par une hypothèse (SYRS-ENV-14) |
+| CLE-04 | partielle | NEG-017 | la fraîcheur des défis, nonces et identifiants n'est pas une exigence |
+| CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | ECA-30, ECA-31 |
+| CLE-06 | partielle | NEG-017 | réamorçage, fork et choix du moteur : règles de V5 §4.3 sans exigence ; ECA-16 à ECA-18 |
+| ETAT-01 | complète | PSK-009, PSK-023, PSK-024, PSK-056 | — |
+| ETAT-02 | complète | PSK-001, PSK-004, PSK-043 | — |
+| ETAT-03 | partielle | PSK-002, PSK-003, PSK-006, PSK-026, PSK-027, PSK-051 | **le SRS demande un handshake postérieur à la pose ; l'obligation, un handshake fait avec le candidat.** Le passage de l'un à l'autre repose sur SYRS-ENV-03 et SYRS-ENV-13 |
+| ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | ECA-40 ; PSK-057 est plus récente que le catalogue (§5) |
+| ETAT-05 | complète | PSK-004, PSK-011, PSK-029, PSK-031, PSK-042, PSK-052, NEG-033 | — |
+| ETAT-06 | partielle | PSK-005, PSK-048 | même lacune que AUT-02 : commit d'une autre transaction |
+| ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, PSK-010, PSK-044, TUN-010 | ECA-24, ECA-25, ECA-26, ECA-29 |
+| ETAT-08 | complète | PSK-007, PSK-008, PSK-037, SEC-015 | — |
+| ETAT-09 | complète | NEG-007, NEG-038, PSK-008, ORI-008, ORI-009, ORI-018 | — |
+| VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | le catalogue exclut tout renouvellement par le port public ; V5 §7.6 l'admet depuis sur un lien trop étroit, et PSK-047 suit V5 |
+| VIE-02 | complète | PSK-018, PSK-034, PSK-035, PSK-036, PSK-046 | — |
+| VIE-03 | divergence | PSK-013, PSK-014, PSK-016, PSK-028, PSK-029, PSK-045, PSK-053, PSK-058 | le catalogue demande un retrait au plafond ; le SRS, un retrait avant et un blocage (§5) ; ECA-39 |
+| VIE-04 | complète | NEG-003, PSK-020, PSK-030, PSK-039, PSK-049 | — |
+| VIE-05 | complète | NEG-016, PSK-015, PSK-021 | — |
+| VIE-06 | complète | ADM-004, ADM-024, PSK-015, PSK-032, PSK-033 | — |
+| VIE-07 | partielle | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054 | le temps de reprise n'est pas fixé (PERF-10) ; ECA-41 |
+| VIE-08 | partielle | NEG-016, PSK-031 | qu'une transaction annulée finisse par quitter `preparing` n'est pas une exigence |
+| VIE-09 | divergence | ORI-001, ORI-002, PSK-050 | SYS-12 va plus loin : dès la demande de connexion (à confirmer) et même si le moteur meurt ; ECA-36, ECA-37 |
+| OBS-01 | partielle | NEG-006, NEG-013, NEG-025, OPS-001 | le temps de réponse n'est couvert par aucune exigence |
+| OBS-02 | partielle | PSK-020, PSK-049 | la réponse identique entre libération faite et libération sans effet n'est pas une exigence |
+| OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031 | — |
+| OBS-04 | complète | NEG-012, NEG-020, API-011 | — |
+| OBS-05 | partielle | FW-014, FW-027, NEG-018, SEC-001, SEC-004, SEC-009 | les garanties du système et du TPM sont des hypothèses (SYRS-ENV-03, SYRS-ENV-06) |
+
+### 3.1 Exigences à écrire
+
+Ces règles sont dans V5 et n'ont pas d'exigence propre. Elles forment le prochain lot
+du SRS :
+
+- refuser une invitation expirée ou révoquée ; ne consommer qu'une fois une invitation
+  présentée par deux demandes concurrentes ; refuser un secret X25519 nul ;
+- exiger l'ALPN de la v5 ; refuser un certificat PQ de mauvaise version, de mauvais rôle
+  ou d'une autre ancre ;
+- garder les certificats uniques au chargement et au rechargement ;
+- refuser une réponse, une confirmation ou un commit d'une autre transaction ; ne
+  conclure côté Orion qu'après un commit vérifié ;
+- tirer un défi, des nonces et un identifiant neufs à chaque transaction ;
+- faire quitter `preparing` à toute transaction annulée ;
+- répondre de la même façon à une libération faite et à une libération sans effet.
+
+## 4. Exigences sans obligation
+
+Le catalogue porte sur la négociation v5. Le pare-feu, le TPM, les mises à jour,
+l'adressage, l'API, l'exploitation et les cérémonies d'Astra sont hors de son périmètre,
+sauf les exigences citées au §3. Elles se vérifient par `T`, `C`, `I` ou `A`.
+
+Dans les domaines `NEG`, `PSK` et `ADM`, ces exigences n'ont pas d'obligation :
+
+| Exigence | Sujet |
+| --- | --- |
+| SRS-PSK-038 | libérer l'ancien PSK avant de changer de profil |
+| SRS-PSK-040, SRS-PSK-055 | refus d'un renouvellement manuel |
+| SRS-ADM-005 | ne jamais écrire depuis la vue publique expurgée |
+| SRS-ADM-032 | avertir quand un retrait passe outre un verrou |
+| SRS-ADM-033 | refus par l'API d'un PSK statique déjà remplacé |
+| SRS-ADM-034 | couper avant de signer une révocation |
+
+## 5. Garanties plus récentes que le catalogue
+
+Une preuve faite sur le catalogue de novembre ne vaut pas pour ces garanties. Elles
+demandent une propriété nouvelle ou revue.
+
+| Garantie | Exigences | Depuis | Dans V5 |
+| --- | --- | --- | --- |
+| commit refusé si le fichier ne porte plus l'identité PQ du pair | SRS-PSK-057 | 24 décembre 2026 | oui, §11.2 |
+| renouvellement par le port public si le tunnel est trop étroit | SRS-PSK-047 | après `fced071d` | oui, §7.6 |
+| PSK retiré **avant** 24 h et 100 Gio | SRS-PSK-013, SRS-PSK-045 | 24 décembre 2026 | non : V5 §12.3 dit « à 100 % » |
+| trafic bloqué à la limite, même si `heliosd` est arrêté ou le retrait refusé | SRS-PSK-058 | 24 décembre 2026 | non |
+| protection du poste dès la demande de connexion | SYS-12 | **pas encore décidé** pour le tunnel complet (ECA-37) | non |
+| protection qui survit à la mort du moteur d'Orion | SYS-12 | **pas encore décidé** (ECA-36) | non |
+| délai de coupure d'un poste retiré | SYS-15, PERF-12 | **valeur proposée**, non décidée | non |
+
+SRS-PSK-056 n'en fait pas partie : V5 §11.1 et ETAT-01 demandaient déjà cette
+réservation indivisible.
+
+## 6. Hypothèses
+
+La campagne juge elle-même l'appui de ses 20 hypothèses : 13 « non justifiées », 6 qui
+demandent une mesure sur cible, 1 qui relève d'une décision d'exploitation. « Non
+justifiée » veut dire qu'une partie au moins n'a pas encore de source démontrée, pas
+qu'elle est fausse.
+
+Les hypothèses SYRS-ENV-11 à SYRS-ENV-16 ont été ajoutées au
+[SyRS §2](SyRS.md#2-hypothèses-denvironnement) après ce rapprochement : le dossier les
+supposait sans le dire. Les exigences touchées par une hypothèse se lisent au §3, par ses
+obligations.
+
+| Campagne | Ce qu'elle suppose | Dossier | Obligations qui en dépendent | Valide en production ? Comment le savoir | Si elle est fausse |
+| --- | --- | --- | --- | --- | --- |
+| HYP-01 | TLS et QUIC lient un message à sa connexion | SYRS-ENV-16 | IDE-01, IDE-02, IDE-03, AUT-01, FRA-02, FRA-03, OBS-01, OBS-03, VIE-01 | bibliothèques épinglées ; avis de sécurité suivis en CI | l'identité du pair n'est plus sûre |
+| HYP-02 | une signature ML-DSA ne se forge pas | SYRS-ENV-04 | AUT-01, AUT-02, AUT-03, IDE-03, IDE-04, ENR-03, ENR-06, ENR-08, FRA-02, FRA-03, VIE-04 | admis, norme FIPS 204 | tous les messages signés tombent |
+| HYP-03 | ML-KEM protège le secret | SYRS-ENV-04 | CLE-01, CLE-02, CLE-05 | admis, norme FIPS 203 | la protection post-quantique tombe |
+| HYP-04 | deux tirages honnêtes diffèrent | SYRS-ENV-05 | FRA-01, FRA-02, FRA-03, CLE-02, CLE-04, ENR-03 | admis ; une machine clonée est à exclure | rejeu et réutilisation possibles |
+| HYP-05 | une écriture synchronisée survit à un redémarrage | SYRS-ENV-11 | ENR-04, ENR-05, ETAT-04, ETAT-07, ETAT-08, ETAT-09, VIE-07 | **à mesurer** : coupure de courant sur la gateway | plancher et compteurs peuvent reculer |
+| HYP-06 | un nettoyage exécutable finit par s'exécuter | aucune | ETAT-05, VIE-05, VIE-08 | à démontrer par la campagne | le pair reste bloqué ; la sûreté tient |
+| HYP-07 | l'adversaire a les droits du scénario | SEC-ADV-01 à SEC-ADV-10 | toutes | sans objet : c'est le modèle d'attaque | sans objet |
+| HYP-08 | WireGuard authentifie son pair | SYRS-ENV-03 | IDE-02, AUT-03, ETAT-03, VIE-01, VIE-04, VIE-09, OBS-05 | admis pour le protocole ; **à mesurer** pour l'interface | l'adresse de tunnel ne prouve plus rien |
+| HYP-09 | un handshake utilise le PSK posé | SYRS-ENV-03 | ETAT-03, AUT-03, VIE-02, VIE-06, CLE-02 | **à mesurer**, sous Linux et sous Windows | le commit ne prouve plus le PSK |
+| HYP-10 | l'empreinte est comparée hors bande | SYRS-ENV-08 | ENR-01, ENR-02, ENR-06 | procédure humaine : rien ne la contrôle | fausse gateway acceptée |
+| HYP-11 | l'attaquant local a les droits du scénario | SYRS-ENV-01, SYRS-ENV-02, SYRS-ENV-10 | ENR-04, ENR-07, ETAT-04, ETAT-07, ETAT-08, ETAT-09, CLE-05, OBS-05 | configuration de la machine à inspecter | secrets lisibles |
+| HYP-12 | une empreinte n'a pas de collision | SYRS-ENV-04 | IDE-02, IDE-03, IDE-04, ENR-02, ENR-06, FIL-02 | admis | confusion d'identités |
+| HYP-13 | HMAC est sûr pour ces usages | SYRS-ENV-04 | CLE-03, ENR-03, OBS-01 | admis | l'engagement statique fuit |
+| HYP-14 | HKDF est sûr pour ces usages | SYRS-ENV-04 | CLE-01, CLE-02, CLE-05 | admis | le PSK dérivé n'est plus sûr |
+| HYP-15 | les horloges tiennent les bornes déclarées | SYRS-ENV-07, SYRS-ENV-12 | FRA-01, FRA-04, ENR-02, IDE-03, IDE-04, VIE-03, VIE-06, VIE-07, OBS-03, FIL-03 | **à mesurer** : veille réelle, pause d'hyperviseur | un PSK peut dépasser 24 h |
+| HYP-16 | le réseau et le noyau finissent par répondre | aucune | VIE-05, VIE-07, VIE-08, ETAT-05, ETAT-06 | sans garantie | pas de reprise ; la sûreté tient |
+| HYP-17 | l'adversaire futur a les captures | SEC-ADV-01 | CLE-02, CLE-05 | sans objet : c'est le modèle d'attaque | sans objet |
+| HYP-18 | WireGuard rapporte des états exacts | SYRS-ENV-13 | ETAT-02, ETAT-03, ETAT-05, ETAT-08, AUT-03, VIE-04, VIE-06, VIE-09 | **à mesurer**, sous Linux et sous Windows | le commit et les retraits se trompent |
+| HYP-19 | un PSK statique a assez d'aléa | SYRS-ENV-14 | CLE-03, CLE-04, CLE-06 | le code ne contrôle que la longueur et le format ; V5 §9.1 laisse le reste à l'outil qui produit le PSK, et aucun n'a été trouvé dans le dépôt | recherche hors ligne possible |
+| HYP-20 | le secret X25519 de l'invitation reste inconnu | SYRS-ENV-04, SYRS-ENV-05 | ENR-03 | admis | possession WireGuard non prouvée |
+
+La campagne propose aussi 21 hypothèses candidates `HC-nn`. Trois touchent
+l'exploitation :
+
+| Campagne | Sujet | Dossier |
+| --- | --- | --- |
+| HC-07 | huit connexions par minute et par adresse : des postes légitimes derrière un même NAT peuvent se gêner | limite connue, PERF §3 |
+| HC-09 | un seul programme pilote l'interface WireGuard | SRS-TUN-008, SYRS-ENV-15 |
+| HC-10 | l'état du générateur n'est pas dupliqué par un clone ou un instantané | SYRS-ENV-05 |
+
+## 7. Menaces
+
+| Campagne | Sujet | Scénario du SEC |
+| --- | --- | --- |
+| MEN-01, MEN-04 | fausse ancre, fichiers d'enrôlement modifiés | SEC-SCN-02, SEC-SCN-16 |
+| MEN-02 | demande composée de preuves de plusieurs personnes | SEC-SCN-16, en partie |
+| MEN-05 | amorçage d'une fausse gateway | SEC-SCN-02 |
+| MEN-06 | certificat valide mais pair non admis | SEC-SCN-07, SEC-SCN-08, SEC-SCN-10 |
+| MEN-08, MEN-09 | rejeu et détournement de messages | SEC-SCN-03 |
+| MEN-11, MEN-29 | baisse du niveau de protection | SEC-SCN-04 |
+| MEN-13, MEN-28 | capture puis divulgation de clés | SEC-SCN-01, SEC-SCN-20 |
+| MEN-15 | confirmation sans preuve WireGuard | SEC-SCN-07 |
+| MEN-17 | retrait concurrent d'une mutation | SEC-SCN-10 |
+| MEN-20, MEN-21 | agir sur le PSK d'un autre pair | SEC-SCN-08 |
+| MEN-22 | déduire qui est admis | SEC-SCN-06 |
+| MEN-23 | saturation | SEC-SCN-05 |
+| MEN-24 | accès local aux secrets | SEC-SCN-11, SEC-SCN-14 |
+| MEN-26 | restauration d'un ancien état | SEC-SCN-12 |
+| MEN-27, MEN-30 | trafic pendant une transition ou une panne | SEC-SCN-09 |
+| MEN-03, MEN-07, MEN-10, MEN-12, MEN-14, MEN-16, MEN-18, MEN-19, MEN-25 | invitation disputée, rotation en cours, messages ambigus, aléa en panne, engagements corrélés, concurrence, panne de disque, veille et horloge, commit perdu | **aucun** : à ajouter au SEC, ou à écarter avec une raison |
+
+## 8. Écarts
+
+Les deux registres restent séparés et gardent leurs identifiants. L'état est celui de la
+branche de la campagne à `002cbffc`.
+
+| Campagne | Écart | Sujet | État côté campagne |
+| --- | --- | --- | --- |
+| D-65 | ECA-04 | certificat PQ de plus de 825 jours | décidé par le responsable (DEC-23), correction à faire |
+| D-66 | ECA-27 | certificat de gateway auto-signé | attend le responsable |
+| D-70 | ECA-28 | cadence des négociations d'Orion | attend le responsable |
+| D-71 | ECA-34 | magasin d'identité sous Windows | preuve disponible, voir ci-dessous |
+| D-78 | ECA-26 | épingles modifiées sans révocation | attend le responsable |
+| D-81 | ECA-24 | poste retiré puis réadmis | attend le responsable |
+| D-93 | ECA-25 | ancien PSK rendu après un retrait hors ligne | attend le responsable |
+| D-100 | ECA-29 | retrait annoncé mais pas appliqué | correction prévue |
+| D-101, D-108 | ECA-30 | validation de configuration | correction prévue |
+| D-104 | ECA-31 | PSK gardé par Orion | correction prévue |
+| D-105 | ECA-32 | double saut d'horloge | V5 dira la limite |
+| D-107 | ECA-33 | état peu visible, scripts sans verrou | correction prévue |
+| D-109 | ECA-41 | handshake daté du futur côté Orion | à classer |
+
+**À transmettre à la campagne** :
+
+1. D-71 peut être clos : la CI Windows a exécuté les tests `sealed_store` (VTR-22).
+2. D-109 est confirmé par lecture du code (ECA-41).
+3. Aucune fiche `D-` n'a été trouvée pour ECA-36, ECA-37, ECA-38, ECA-39 et ECA-40. Les
+   cinq touchent son périmètre : ETAT-04, VIE-03, VIE-09 et la rotation.
+4. Les trois divergences du §3 demandent une mise à jour du catalogue ou une décision.
+
+**Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
+qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se
+coordonner avec elle.
+
+## 9. Accueillir les résultats
+
+Les résultats formels restent dans la campagne. Quand elle livrera, un tableau s'ajoutera
+ici, avec une ligne par exigence et par propriété. La ligne de la RTM portera la méthode
+`P` et renverra à ce tableau.
+
+| Champ | Contenu | Lieu |
+| --- | --- | --- |
+| exigence | identifiant `SRS-` | ici |
+| obligation et propriété | identifiants de la campagne, par exemple ETAT-01 et `ETAT-01-P02` | ici |
+| hypothèses | celles dont le résultat dépend, `HYP-` et `SYRS-ENV-` | ici |
+| périmètre | ce qui est couvert, et ce qui ne l'est pas | ici |
+| révision | modèle, V5 et code | ici |
+| résultat formel | lien vers le verdict de la campagne, jamais recopié | campagne |
+| état | valable, ou **à revalider** | ici |
+| tests et essais sur cible | comme aujourd'hui | RTM, VTR |
+| écarts | comme aujourd'hui | ECARTS |
+| verdict global | un seul par exigence | RTM |
+
+Règles :
+
+1. Une preuve ne suffit jamais seule : elle porte sur un modèle. Le verdict de la RTM
+   demande aussi les tests du code et, s'il y a lieu, l'essai sur cible.
+2. Un résultat passe « à revalider » dès que change l'exigence, une hypothèse, la clause
+   de V5 ou le mécanisme qu'il couvre.
+3. Une garantie ajoutée après une preuve n'en bénéficie pas (§5).
+4. Une hypothèse non vérifiée en production rend le résultat conditionnel, et la RTM le
+   dit.

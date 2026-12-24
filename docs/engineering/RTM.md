@@ -41,16 +41,17 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | vérifiée | 2 |
 | à jouer sur cible | 10 |
 | à inspecter | 10 |
-| à relire | 285 |
+| à relire | 284 |
 | partielle | 17 |
 | non vérifiée | 19 |
-| non conforme | 19 |
+| non conforme | 20 |
 | **total** | **362** |
 
 La matrice cite 487 tests distincts. Ils sont passés à la campagne du 24 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
-Aucune ligne ne s'appuie sur la preuve formelle à ce jour.
+Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
+[FORMAL-MAPPING §9](FORMAL-MAPPING.md#9-accueillir-les-résultats).
 
 ## 3. Du système au logiciel
 
@@ -214,7 +215,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-PSK-019 | SEQ-04 | [`heliosd/src/key_negotiation/origin.rs`](../../crates/heliosd/src/key_negotiation/origin.rs) | `crates/heliosd/src/key_negotiation/tests/renewal.rs::an_in_tunnel_negotiation_renews_a_committed_slot`<br>`crates/heliosd/src/key_negotiation/tests/renewal.rs::an_in_tunnel_negotiation_cannot_post_a_first_psk`<br>`crates/heliosd/src/key_negotiation/tests/renewal.rs::a_vip_belonging_to_another_peer_is_not_admitted` | non relue | à relire |
 | SRS-PSK-020 | SEQ-05 | [`helios-api/src/key_negotiation.rs`](../../crates/helios-api/src/key_negotiation.rs) | **aucun** | aucune | non vérifiée |
 | SRS-PSK-021 | SEQ-05 | [`orion-core/src/key_negotiation.rs`](../../crates/orion-core/src/key_negotiation.rs) | `crates/orion-core/src/key_negotiation/tests.rs::a_release_whose_identity_load_hangs_gives_up_after_two_seconds` | non relue | à relire |
-| SRS-PSK-022 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests.rs::a_stale_handshake_on_a_negotiated_tunnel_renegotiates_by_itself` | non relue | à relire |
+| SRS-PSK-022 | SEQ-11 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | `crates/orion-core/src/backend/tests.rs::a_stale_handshake_on_a_negotiated_tunnel_renegotiates_by_itself` | non relue | **non conforme** (ECA-41) |
 | SRS-PSK-023 | ETA-02 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/generation_limits.rs::prepare_at_max_minus_one_refuses_before_reserving_or_writing`<br>`crates/heliosd/src/key_negotiation/tests/admission_generation.rs::revocation_at_max_keeps_a_terminal_slot_and_clears_reservation` | non relue | à relire |
 | SRS-PSK-024 | ETA-02 MEC-11 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/sequences.rs::random_sequences_keep_the_slot_invariants`<br>`crates/heliosd/src/key_negotiation/tests/transaction.rs::a_refused_replay_cannot_roll_back_the_reservation_it_replayed` | non relue | à relire |
 | SRS-PSK-025 | ETA-02 MEC-11 | [`heliosd/src/key_negotiation/transaction.rs`](../../crates/heliosd/src/key_negotiation/transaction.rs) | `crates/heliosd/src/key_negotiation/tests/transaction_cancellation.rs::rolling_back_renewal_restores_the_committed_ml_kem_psk_and_owner` | partielle | partielle |

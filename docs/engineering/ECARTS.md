@@ -30,7 +30,7 @@ est au §3.
 | ECA-24 | P0 | retrait annulé par une requête concurrente | SRS-PSK-010, SRS-ADM-006 | un poste volé ou exclu peut retrouver son accès | à décider |
 | ECA-29 | P0 | retrait annoncé mais pas appliqué | SRS-ADM-006 | l'exploitant croit l'accès coupé alors qu'il ne l'est pas | correction annoncée |
 | ECA-36 | P0 | trafic en clair si Orion meurt | SYS-12, SRS-ORI-001 | le poste sort en clair sans que l'utilisateur le voie | à décider |
-| ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | à décider |
+| ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | décidé, à corriger |
 | ECA-09 | P1 | clé d'émission d'Astra en clair | SRS-SEC-012, SYS-20 | une copie du volume permet de renouveler des postes admis | à décider |
 | ECA-10 | P1 | route de pare-feu sans effet | aucune | l'administrateur croit sa règle appliquée | à décider |
 | ECA-25 | P1 | ancien PSK rendu après un retrait hors ligne | SRS-ADM-020 | un ancien secret reprend du service après réadmission | à décider |
@@ -49,22 +49,24 @@ est au §3.
 | ECA-23 | P2 | signature du document hors ligne | aucune | une seconde implémentation serait incompatible | à décider |
 | ECA-28 | P2 | cadence des négociations d'Orion | aucune | un poste peut épuiser son propre quota | à décider |
 | ECA-31 | P2 | PSK gardé par Orion au-delà de sa limite | SRS-PSK-053, SRS-SEC-009 | un secret périmé reste en mémoire hors tunnel monté | correction annoncée |
-| ECA-32 | P2 | double saut d'horloge | SRS-TUN-015 | coupure jusqu'au handshake suivant | à décider |
+| ECA-32 | P2 | double saut d'horloge | SRS-TUN-015 | coupure jusqu'au handshake suivant | correction annoncée |
 | ECA-33 | P2 | état peu visible, scripts sans verrou | SRS-SEC-014, SRS-OPS-002 | diagnostic difficile ; modification perdue possible | correction annoncée |
-| ECA-34 | P2 | magasin Orion non testé sous Windows | aucune | un défaut propre à Windows passerait inaperçu | à décider |
 | ECA-35 | P2 | révocation programmée non disponible | SRS-PKI-044 | il faut révoquer au moment voulu, pas à l'avance | à décider |
 | ECA-38 | P2 | révocation répétée refusée au lieu d'être sans effet | aucune | aucun effet connu : l'identité reste révoquée | à décider |
 | ECA-40 | P2 | identité PQ remplacée non comparée au commit | SRS-PSK-057 | un plancher peut être relevé sur la nouvelle identité du pair | à décider |
+| ECA-41 | P2 | handshake daté du futur tenu pour frais par Orion | SRS-PSK-022 | après un recul de l'horloge du poste, un tunnel mort reste affiché `up` et n'est pas renégocié | à décider |
 
 ## 3. Détail
 
-ECA-24 à ECA-34 viennent de la campagne formelle :
+ECA-24 à ECA-34 et ECA-41 viennent de la campagne formelle, qui suit aussi ECA-04 :
 `formal/governance/corrections/fixes.yaml`, branche
-`docs/verification-formelle-v5`, relevé le 24 décembre 2026.
+`docs/verification-formelle-v5`, relevé le 24 décembre 2026. La table des
+identifiants, et qui corrige quoi, sont dans
+[FORMAL-MAPPING §8](FORMAL-MAPPING.md#8-écarts).
 
 | ID | Constat | Choix à faire | Preuve attendue |
 | --- | --- | --- | --- |
-| ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | inventorier les certificats déployés, puis refuser à la vérification | test de refus à la vérification, des deux côtés |
+| ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | **décidé le 23 décembre 2026 (DEC-23) :** refuser à la vérification au-delà de 825 jours. Reste à confirmer que la règle vaut pour la gateway comme pour le client, et à compter d'abord les certificats déployés qui la dépassent | test de refus à la vérification, des deux côtés |
 | ECA-09 | ADR-008 §3 dit la clé d'émission d'Astra « scellée ». Le code l'écrit en clair dans un fichier privé `0600` du volume (`door/issuer.rs`), en appelant cela « seal ». Qui copie ce volume, sauvegarde comprise, obtient la délégation jusqu'à son échéance. | chiffrer cette clé, ou écrire dans l'ADR qu'elle ne l'est pas | signature impossible à partir d'une copie du volume, ou risque accepté par écrit |
 | ECA-10 | `POST /api/firewall/rules` répond avec succès et journalise « Custom nftables rules applied », mais n'applique rien. Le pare-feu n'est pas affaibli ; l'administrateur est trompé. | retirer la route, ou la faire échouer explicitement | la route est absente ou répond par une erreur |
 | ECA-14 | Le test `undelivered_commit_restores_the_previous_slot` vérifie aujourd'hui l'inverse de son nom : après la signature du commit, rien n'est restauré. Le nom date de la v4. | renommer le test | test renommé |
@@ -83,18 +85,19 @@ ECA-24 à ECA-34 viennent de la campagne formelle :
 | ECA-29 | (D-100) `peer remove` peut annoncer un retrait que le démon refuse d'appliquer à chaud : le pair reste admis jusqu'au redémarrage. | correction prévue | essai où le démon refuse la configuration ; la commande échoue et le dit |
 | ECA-30 | (D-101, D-108) Des erreurs de validation citent encore la valeur refusée. Une clé publique mal formée passe la validation et fait échouer la pose de tous les pairs. | correction prévue | test avec une clé mal formée ; message sans la valeur |
 | ECA-31 | (D-104) Hors de l'état `up`, Orion garde le PSK et son reçu au-delà de 24 heures. | correction proposée | test hors de l'état `up`, au-delà de 24 h |
-| ECA-32 | (D-105) Après un recul d'horloge, un saut avant dans les 10 s peut faire tomber le tunnel jusqu'au handshake suivant. | corriger, ou dire la limite | test du recul suivi d'un saut avant |
+| ECA-32 | (D-105) Après un recul d'horloge, un saut avant dans les 10 s peut faire tomber le tunnel jusqu'au handshake suivant. | la campagne propose de dire la limite dans V5 §12.4 | test du recul suivi d'un saut avant |
 | ECA-33 | (D-107) L'état « pair posé sous clé aléatoire » n'apparaît que dans le journal ; deux scripts écrivent `network.toml` sans verrou. | correction proposée | état publié ; verrou pris par les deux scripts |
-| ECA-34 | (D-71) Les tests du magasin d'identité réel n'ont jamais été exécutés sous Windows. | passage de la CI Windows | passage de la CI Windows consigné au VTR |
 | ECA-35 | Le format signé prévoit une révocation à effet futur. Astra la refuse, et la gateway appliquerait aussitôt celle qu'elle recevrait. Seul Orion sait la retenir, pour une gateway. | réaliser la conception de SDD-MEC-14, ou retirer la fonction | test de retenue, d'échéance et de redémarrage sur la gateway |
 | ECA-36 | Si le moteur d'Orion meurt, l'adaptateur disparaît et le trafic repart par l'interface physique (SDD-LIM-01). ADR-001 §3 bis a accepté ce cas du plantage et différé sa correction. Si seule l'interface meurt, le moteur démonte aussi le tunnel (`engine_host.rs`, fonction `session`) : un programme sans privilège du même compte peut donc provoquer ce cas, ce que l'ADR n'envisage pas. D'où la priorité P0. | filtrer côté poste, ou accepter le risque. Monter l'adaptateur plus tôt (ECA-37) ne suffit pas : il disparaît avec le moteur. Il faut un filtre système qui lui survive | capture sur l'interface physique après arrêt forcé d'Orion, ou risque accepté par écrit |
 | ECA-37 | ADR-001 §3 bis dit l'adaptateur créé à la connexion et jamais démonté sur échec, pour qu'un attaquant qui bloque l'UDP n'obtienne aucun octet en clair. Pour un profil Helios, Orion ne le monte qu'après la réponse de la gateway, à la pose du PSK candidat (`negotiation.rs`). Pendant ces essais, puis après leur échec, le trafic part en clair. | **décidé le 24 décembre 2026 :** la protection porte sur les flux que le profil destine au tunnel, pas sur les autres. **Reste à décider** pour le tunnel complet, où ce sont tous les flux : (A) tout bloquer dès la demande de connexion, comme le veut l'ADR et comme SYS-12 l'écrit ; un échec coupe alors Internet jusqu'à la déconnexion, et le portail captif d'un hôtel devient inaccessible tant que la connexion est demandée ; (B) ne protéger qu'à partir du premier montage, et corriger SYS-12 et l'ADR. Dans les deux cas, écrire les exceptions : négociation et tunnel vers la gateway, résolution de son nom, adresse du réseau local, origine publique d'Astra pour une récupération | capture sur l'interface physique, sous Windows, port de négociation bloqué |
 | ECA-38 | ROTATION §4.2 rend sans effet la répétition d'une décision aux octets identiques. La gateway et Orion refusent une révocation répétée, même identique. | aligner le code, ou écrire l'exception dans ROTATION | règle écrite et test de répétition identique |
 | ECA-39 | V5 §12.3 borne un PSK à 24 h et 100 Gio sans délai de grâce. La gateway ne constate le dépassement qu'à son relevé, et un retrait refusé par le noyau laisse la clé en service jusqu'à un essai réussi. | **décidé le 24 décembre 2026 : limite stricte.** Retirer avant le seuil, et bloquer le pair à la limite par un mécanisme qui ne dépend ni du relevé périodique ni du succès du retrait (SDD-MEC-12). Ce mécanisme **reste à concevoir** | essai sans renouvellement possible, à la limite de durée puis de volume, avec un retrait refusé, un relevé retardé et un lien plein dans les deux sens |
 | ECA-40 | V5 §11.2 refuse le commit si le fichier ne porte plus le pair avec son identité PQ. Le code (`raise_peer_floor`) vérifie qu'une identité PQ est présente, pas que c'est celle qui négocie. La fenêtre est celle de la relecture du fichier, PAR-49. | comparer l'empreinte, ou écrire que la présence suffit | test avec une identité remplacée dans le fichier pendant la confirmation |
+| ECA-41 | (D-109) Orion compte un âge nul pour un handshake daté après l'heure courante (`controller.rs`, fonction `poll_handshake`). Si l'horloge du poste recule d'une heure, un handshake reste « frais » une heure de trop. La gateway, elle, ne tient jamais une date future pour fraîche. Constaté par lecture, non reproduit. | aligner Orion sur la gateway (V5 §12.4), ou écrire la limite | test avec une horloge reculée |
 
 ## 4. Écarts soldés
 
 | ID | Constat | Résolution |
 | --- | --- | --- |
 | ECA-20 | Sans `--dev`, `heliosd run` passait seul en simulation sous WSL2 quand le module WireGuard n'y était pas chargé, contre SRS-TUN-009. | détection retirée : `--dev` est obligatoire partout |
+| ECA-34 | (D-71) Les tests du magasin d'identité réel d'Orion n'avaient jamais tourné sous Windows. | exécutés par la CI Windows, neuf tests `sealed_store` passés (VTR-22) |

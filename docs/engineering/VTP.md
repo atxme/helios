@@ -13,7 +13,7 @@ exigence dans la [RTM](RTM.md).
 | `C` | essai sur cible | la recette est jouée sur le matériel visé et son résultat consigné au VTR |
 | `I` | inspection | une personne a lu le code ou l'unité désignés et daté son constat |
 | `A` | analyse | le raisonnement est écrit et relu |
-| `P` | preuve formelle | réservé, non utilisé à ce jour |
+| `P` | preuve formelle | réservé, non utilisé à ce jour ; règles dans [FORMAL-MAPPING §9](FORMAL-MAPPING.md#9-accueillir-les-résultats) |
 
 Une exigence marquée `T C` demande les deux. **Un `C` ne se conclut jamais
 depuis WSL2 ni en simulation.**
