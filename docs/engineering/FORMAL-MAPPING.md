@@ -12,7 +12,7 @@ demandent la même chose, pas que la propriété est démontrée.
 | Statut | Sens |
 | --- | --- |
 | complète | les exigences citées couvrent toute l'obligation |
-| partielle | une partie de l'obligation n'a pas d'exigence ; elle est nommée |
+| partielle | une partie de l'obligation n'a pas d'exigence ; elle est nommée (aucune à ce jour) |
 | divergence | les deux textes demandent des choses différentes |
 | sans obligation | exigence hors du périmètre formel, ou que le catalogue ne couvre pas (§4) |
 
@@ -24,7 +24,7 @@ Révisions comparées :
 | Source | Révision |
 | --- | --- |
 | ce dossier | `fc3a30a6` (Helios 6.8.21, Orion 7.8.15), complété par les ajouts de ce document |
-| branche de la campagne, `docs/verification-formelle-v5` | `002cbffc` |
+| branche de la campagne, `docs/verification-formelle-v5` | `15637539` |
 | catalogue des obligations, menaces et hypothèses | `fced071d`, 28 novembre 2026 |
 | V5 lue par le catalogue et les audits | `fced071d` |
 | V5 et ROTATION actuelles | identiques sur les deux branches |
@@ -47,77 +47,65 @@ méthode `P` reste réservée.
 
 ## 3. Des obligations aux exigences
 
-Bilan : 25 complètes, 23 partielles, 3 divergences.
+Bilan : 50 complètes, 1 divergence, déjà tranchée.
 
-| Obligation | Correspondance | Exigences | Ce qui manque ou diverge |
+| Obligation | Correspondance | Exigences | Remarque |
 | --- | --- | --- | --- |
 | ENR-01 | complète | ADM-008, ADM-010, ADM-012 | dépend de SYRS-ENV-08 |
-| ENR-02 | partielle | ADM-003, ADM-008, ADM-013, ADM-026, ADM-027 | aucune exigence ne dit qu'une invitation expirée ou révoquée est refusée |
-| ENR-03 | partielle | ADM-011 | le refus d'un secret X25519 nul n'est pas une exigence |
-| ENR-04 | partielle | ADM-009, ADM-028, ADM-029 | deux demandes concurrentes sur une même invitation : l'atomicité n'est pas écrite |
+| ENR-02 | complète | ADM-003, ADM-008, ADM-013, ADM-026, ADM-027, ADM-035, ADM-036 | — |
+| ENR-03 | complète | ADM-011, ADM-037 | — |
+| ENR-04 | complète | ADM-009, ADM-028, ADM-029, ADM-038 | — |
 | ENR-05 | complète | ADM-003, ADM-013, ADM-022 | — |
 | ENR-06 | complète | ADM-012, ADM-026, ADM-030, PKI-014, PKI-034, ORI-010 | — |
 | ENR-07 | complète | ADM-007, ADM-025, PKI-001, SEC-009 | — |
-| ENR-08 | partielle | PKI-018, PKI-026 | la preuve de possession dans la demande de la gateway n'est pas une exigence ; ECA-27 |
-| IDE-01 | partielle | NEG-002, NEG-024, NEG-035, NEG-037 | le protocole applicatif (ALPN) exigé n'est pas une exigence |
-| IDE-02 | partielle | NEG-006, ADM-001, ADM-002, ADM-023 | l'unicité des certificats est exigée à l'admission, pas au chargement ni au rechargement |
+| ENR-08 | complète | PKI-018, PKI-026, PKI-055 | ECA-27 |
+| IDE-01 | complète | NEG-002, NEG-024, NEG-035, NEG-037, NEG-039 | — |
+| IDE-02 | complète | NEG-006, ADM-001, ADM-002, ADM-023, ADM-039 | — |
 | IDE-03 | complète | NEG-023, NEG-035, PKI-006, PKI-007, PKI-010, PKI-017 | — |
-| IDE-04 | partielle | NEG-029, PKI-010, PKI-025, PKI-048 | version, rôle, numéro de série et ancre d'un certificat : pas d'exigence ; ECA-04, ECA-27 |
+| IDE-04 | complète | NEG-029, PKI-010, PKI-025, PKI-048, PKI-056 | ECA-04, ECA-27 |
 | FIL-01 | complète | NEG-007, NEG-012, NEG-018, NEG-026, NEG-028, NEG-029 | — |
-| FIL-02 | partielle | NEG-003, NEG-029 | que deux objets différents ne donnent jamais les mêmes octets signés est décrit dans CRYPTO-SPEC, pas exigé |
+| FIL-02 | complète | NEG-003, NEG-029, NEG-040 | — |
 | FIL-03 | complète | NEG-007, NEG-022, NEG-034 | — |
-| AUT-01 | partielle | NEG-003, NEG-005, NEG-008, NEG-009, NEG-023, NEG-038 | le refus par Orion d'une réponse d'une autre transaction n'est pas une exigence |
-| AUT-02 | partielle | NEG-003, PSK-002, PSK-009 | même lacune pour la confirmation et le commit |
-| AUT-03 | partielle | PSK-003, PSK-048 | qu'Orion attende le commit vérifié pour conclure n'est pas une exigence |
+| AUT-01 | complète | NEG-003, NEG-005, NEG-008, NEG-009, NEG-023, NEG-038, NEG-041 | — |
+| AUT-02 | complète | NEG-003, PSK-002, PSK-009, NEG-042, NEG-043 | — |
+| AUT-03 | complète | PSK-003, PSK-048, PSK-059 | ECA-42 |
 | FRA-01 | complète | NEG-004, NEG-016, NEG-020, NEG-027 | — |
 | FRA-02 | complète | NEG-004, NEG-005, NEG-021 | — |
-| FRA-03 | partielle | NEG-003 | même lacune que AUT-01, sur les trois messages |
+| FRA-03 | complète | NEG-003, NEG-041 à NEG-043 | — |
 | FRA-04 | complète | NEG-004, NEG-011 | — |
 | CLE-01 | complète | NEG-001, NEG-009 | — |
-| CLE-02 | partielle | NEG-001, PSK-046 | ce qui reste secret après chaque divulgation est dit par SYS-01, sans détail |
-| CLE-03 | partielle | NEG-010, NEG-036 | la recherche hors ligne d'un PSK statique n'est traitée que par une hypothèse (SYRS-ENV-14) |
-| CLE-04 | partielle | NEG-017 | la fraîcheur des défis, nonces et identifiants n'est pas une exigence |
+| CLE-02 | complète | NEG-001, PSK-046, NEG-049 | dépend de SYRS-ENV-03 et SYRS-ENV-04 |
+| CLE-03 | complète | NEG-010, NEG-036, NEG-050 | ECA-30 ; dépend de SYRS-ENV-14 |
+| CLE-04 | complète | NEG-017, NEG-044 | — |
 | CLE-05 | complète | NEG-010, PSK-012, PSK-025, PSK-053, SEC-008, SEC-009 | ECA-30, ECA-31 |
-| CLE-06 | partielle | NEG-017 | réamorçage, fork et choix du moteur : règles de V5 §4.3 sans exigence ; ECA-16 à ECA-18 |
+| CLE-06 | complète | NEG-017, NEG-045 à NEG-048 | ECA-16, ECA-17, ECA-18 |
 | ETAT-01 | complète | PSK-009, PSK-023, PSK-024, PSK-056 | — |
 | ETAT-02 | complète | PSK-001, PSK-004, PSK-043 | — |
-| ETAT-03 | partielle | PSK-002, PSK-003, PSK-006, PSK-026, PSK-027, PSK-051 | **le SRS demande un handshake postérieur à la pose ; l'obligation, un handshake fait avec le candidat.** Le passage de l'un à l'autre repose sur SYRS-ENV-03 et SYRS-ENV-13 |
+| ETAT-03 | complète | PSK-002, PSK-003, PSK-006, PSK-026, PSK-027, PSK-051, PSK-060 | dépend de SYRS-ENV-03 et SYRS-ENV-13 |
 | ETAT-04 | complète | PSK-007, PSK-041, PSK-057 | ECA-40 ; PSK-057 est plus récente que le catalogue (§5) |
 | ETAT-05 | complète | PSK-004, PSK-011, PSK-029, PSK-031, PSK-042, PSK-052, NEG-033 | — |
-| ETAT-06 | partielle | PSK-005, PSK-048 | même lacune que AUT-02 : commit d'une autre transaction |
+| ETAT-06 | complète | PSK-005, PSK-048, NEG-043 | — |
 | ETAT-07 | complète | ADM-006, ADM-014 à ADM-021, ADM-031, PSK-010, PSK-044, TUN-010 | ECA-24, ECA-25, ECA-26, ECA-29 |
 | ETAT-08 | complète | PSK-007, PSK-008, PSK-037, SEC-015 | — |
 | ETAT-09 | complète | NEG-007, NEG-038, PSK-008, ORI-008, ORI-009, ORI-018 | — |
-| VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | le catalogue exclut tout renouvellement par le port public ; V5 §7.6 l'admet depuis sur un lien trop étroit, et PSK-047 suit V5 |
+| VIE-01 | divergence | PSK-017, PSK-019, PSK-047 | **tranché le 24 décembre 2026 : V5 a raison**, le tunnel est parfois trop étroit pour porter QUIC. V5 §7.6 et le code sont déjà ainsi ; le catalogue est à corriger |
 | VIE-02 | complète | PSK-018, PSK-034, PSK-035, PSK-036, PSK-046 | — |
-| VIE-03 | divergence | PSK-013, PSK-014, PSK-016, PSK-028, PSK-029, PSK-045, PSK-053, PSK-058 | le catalogue demande un retrait au plafond ; le SRS, un retrait avant et un blocage (§5) ; ECA-39 |
+| VIE-03 | complète | PSK-013, PSK-014, PSK-016, PSK-028, PSK-029, PSK-045, PSK-053, PSK-058 | le plafond strict du dossier est en plus (§5) |
 | VIE-04 | complète | NEG-003, PSK-020, PSK-030, PSK-039, PSK-049 | — |
 | VIE-05 | complète | NEG-016, PSK-015, PSK-021 | — |
 | VIE-06 | complète | ADM-004, ADM-024, PSK-015, PSK-032, PSK-033 | — |
-| VIE-07 | partielle | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054 | le temps de reprise n'est pas fixé (PERF-10) ; ECA-41 |
-| VIE-08 | partielle | NEG-016, PSK-031 | qu'une transaction annulée finisse par quitter `preparing` n'est pas une exigence |
-| VIE-09 | divergence | ORI-001, ORI-002, PSK-050 | SYS-12 va plus loin : dès la demande de connexion (à confirmer) et même si le moteur meurt ; ECA-36, ECA-37 |
-| OBS-01 | partielle | NEG-006, NEG-013, NEG-025, OPS-001 | le temps de réponse n'est couvert par aucune exigence |
-| OBS-02 | partielle | PSK-020, PSK-049 | la réponse identique entre libération faite et libération sans effet n'est pas une exigence |
+| VIE-07 | complète | NEG-019, NEG-032, PSK-022, PSK-036, PSK-050, PSK-054, PSK-061 | ECA-41 ; le temps de reprise reste proposé (PERF-10) |
+| VIE-08 | complète | NEG-016, PSK-031, PSK-062 | — |
+| VIE-09 | complète | ORI-001, ORI-002, PSK-050 | le dossier demande plus : ORI-023 et ORI-024 (§5) ; ECA-36, ECA-37 |
+| OBS-01 | complète | NEG-006, NEG-013, NEG-025, OPS-001, NEG-051 | le temps de réponse n'est pas promis constant (V5 §17.3, SEC-RIS-11) |
+| OBS-02 | complète | PSK-020, PSK-049, PSK-063 | — |
 | OBS-03 | complète | NEG-014, NEG-015, NEG-016, NEG-030, NEG-031 | — |
 | OBS-04 | complète | NEG-012, NEG-020, API-011 | — |
-| OBS-05 | partielle | FW-014, FW-027, NEG-018, SEC-001, SEC-004, SEC-009 | les garanties du système et du TPM sont des hypothèses (SYRS-ENV-03, SYRS-ENV-06) |
+| OBS-05 | complète | FW-014, FW-027, NEG-018, SEC-001, SEC-004, SEC-009 | dépend de SYRS-ENV-03 et SYRS-ENV-06 |
 
-### 3.1 Exigences à écrire
-
-Ces règles sont dans V5 et n'ont pas d'exigence propre. Elles forment le prochain lot
-du SRS :
-
-- refuser une invitation expirée ou révoquée ; ne consommer qu'une fois une invitation
-  présentée par deux demandes concurrentes ; refuser un secret X25519 nul ;
-- exiger l'ALPN de la v5 ; refuser un certificat PQ de mauvaise version, de mauvais rôle
-  ou d'une autre ancre ;
-- garder les certificats uniques au chargement et au rechargement ;
-- refuser une réponse, une confirmation ou un commit d'une autre transaction ; ne
-  conclure côté Orion qu'après un commit vérifié ;
-- tirer un défi, des nonces et un identifiant neufs à chaque transaction ;
-- faire quitter `preparing` à toute transaction annulée ;
-- répondre de la même façon à une libération faite et à une libération sans effet.
+Les 25 exigences écrites le 24 décembre 2026 pour combler les manques reprennent des
+règles de V5 ; aucune ne change le protocole. Leurs verdicts sont dans la
+[RTM](RTM.md#4-du-logiciel-aux-tests).
 
 ## 4. Exigences sans obligation
 
@@ -145,14 +133,14 @@ demandent une propriété nouvelle ou revue.
 | --- | --- | --- | --- |
 | commit refusé si le fichier ne porte plus l'identité PQ du pair | SRS-PSK-057 | 24 décembre 2026 | oui, §11.2 |
 | renouvellement par le port public si le tunnel est trop étroit | SRS-PSK-047 | après `fced071d` | oui, §7.6 |
-| PSK retiré **avant** 24 h et 100 Gio | SRS-PSK-013, SRS-PSK-045 | 24 décembre 2026 | non : V5 §12.3 dit « à 100 % » |
-| trafic bloqué à la limite, même si `heliosd` est arrêté ou le retrait refusé | SRS-PSK-058 | 24 décembre 2026 | non |
-| protection du poste dès la demande de connexion | SYS-12 | **pas encore décidé** pour le tunnel complet (ECA-37) | non |
-| protection qui survit à la mort du moteur d'Orion | SYS-12 | **pas encore décidé** (ECA-36) | non |
+| plafond strict au-dessus du retrait : 25 h et 120 Gio | SRS-PSK-058, PAR-55, PAR-56 | 24 décembre 2026 | non |
+| protection du poste dès la demande de connexion | SRS-ORI-024 | conception proposée ; **à confirmer** pour le tunnel complet (ECA-37) | non |
+| protection du poste sans le moteur d'Orion | SRS-ORI-023 | conception proposée, **ADR-001 à amender** (ECA-36) | non |
 | délai de coupure d'un poste retiré | SYS-15, PERF-12 | **valeur proposée**, non décidée | non |
 
 SRS-PSK-056 n'en fait pas partie : V5 §11.1 et ETAT-01 demandaient déjà cette
-réservation indivisible.
+réservation indivisible. Le retrait à 24 h et 100 Gio (SRS-PSK-013, SRS-PSK-045) non plus :
+c'est la règle de V5 et de VIE-03.
 
 ## 6. Hypothèses
 
@@ -222,7 +210,7 @@ l'exploitation :
 ## 8. Écarts
 
 Les deux registres restent séparés et gardent leurs identifiants. L'état est celui de la
-branche de la campagne à `002cbffc`.
+branche de la campagne à `15637539`.
 
 | Campagne | Écart | Sujet | État côté campagne |
 | --- | --- | --- | --- |
@@ -239,14 +227,20 @@ branche de la campagne à `002cbffc`.
 | D-105 | ECA-32 | double saut d'horloge | V5 dira la limite |
 | D-107 | ECA-33 | état peu visible, scripts sans verrou | correction prévue |
 | D-109 | ECA-41 | handshake daté du futur côté Orion | à classer |
+| D-110 | ECA-31 | PSK gardé par le pilote d'Orion après 24 h | à classer |
 
 **À transmettre à la campagne** :
 
 1. D-71 peut être clos : la CI Windows a exécuté les tests `sealed_store` (VTR-22).
 2. D-109 est confirmé par lecture du code (ECA-41).
-3. Aucune fiche `D-` n'a été trouvée pour ECA-36, ECA-37, ECA-38, ECA-39 et ECA-40. Les
-   cinq touchent son périmètre : ETAT-04, VIE-03, VIE-09 et la rotation.
-4. Les trois divergences du §3 demandent une mise à jour du catalogue ou une décision.
+3. **VIE-01 : le catalogue est à corriger**, par décision du responsable du 24 décembre
+   2026. Phrase proposée : « Le renouvellement passe par le tunnel. Exception, décidée
+   avant toute tentative : si la MTU du tunnel ne porte pas QUIC, il passe par le port
+   public (V5 §7.6). Un échec n'est jamais un motif de changer de chemin. »
+4. Aucune fiche `D-` n'a été trouvée pour ECA-36, ECA-37, ECA-38, ECA-39, ECA-40 et ECA-42.
+   Les six touchent son périmètre : ETAT-04, AUT-03, VIE-03, VIE-09 et la rotation.
+5. D-108 peut être complétée : un PSK statique qui ne fait pas 32 octets n'est pas refusé
+   au chargement (ECA-30).
 
 **Corrections.** La campagne corrige elle-même ses écarts, depuis `main` (DEC-22). Tant
 qu'elle est en cours, personne d'autre ne corrige un écart de ce tableau sans se

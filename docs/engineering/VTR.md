@@ -68,7 +68,7 @@ la campagne précédente.
 | VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 487 depuis sa révision du même
+tous été exécutés et sont passés. La RTM en nomme 506 depuis sa révision du même
 jour, tous pris dans ces suites.
 
 N'ont pas été joués : la campagne de provisioning simulée, les contrôles de
@@ -102,16 +102,16 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 | Verdict | Nombre |
 | --- | --- |
-| vérifiée | 2 |
-| à jouer sur cible | 10 |
-| à inspecter | 10 |
-| à relire | 284 |
-| partielle | 17 |
-| non vérifiée | 19 |
-| non conforme | 20 |
-| **total** | **362** |
+| vérifiée | 8 |
+| à jouer sur cible | 11 |
+| à inspecter | 12 |
+| à relire | 285 |
+| partielle | 29 |
+| non vérifiée | 21 |
+| non conforme | 24 |
+| **total** | **390** |
 
-- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-OPS-002, SRS-ORI-001, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-013, SRS-PSK-022, SRS-PSK-045, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-001, SRS-ORI-023, SRS-ORI-024, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
@@ -121,5 +121,5 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 
 Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
 n'est consigné. SYS-12 (ECA-36, ECA-37) et SYS-20 (ECA-09) ne sont pas
-tenues. SYS-04 ne l'est pas non plus (ECA-39). SYS-15 ne l'est pas dans les cas
+tenues. SYS-04 ne l'est pas quand le noyau refuse un retrait (ECA-39). SYS-15 ne l'est pas dans les cas
 d'ECA-24 et d'ECA-29.

@@ -87,7 +87,7 @@ Ces valeurs bornent le système. Ce ne sont pas des mesures.
 | négociations par poste | PAR-16 | quota par identité |
 | connexions depuis une même adresse | PAR-15 | quota par source ; des postes derrière un même NAT le partagent |
 | tunnels montés | aucune fixée | la négociation se ferme après le commit |
-| volume par clé | PAR-09 | un renouvellement à PAR-12 de ce volume |
+| volume par clé | retrait à PAR-09, plafond PAR-56 | un renouvellement à PAR-12 de ce volume |
 | fréquence de renouvellement à 1 Gbit/s soutenu | environ une toutes les 11 minutes | calcul : 80 Gio à 1 Gbit/s |
 | surcoût du tunnel | 80 octets par paquet | valeur retenue par `aether::mtu` ; 60 mesurés en IPv4 |
 | test de débit | 32 flux TCP et 32 sessions UDP | protection du service |

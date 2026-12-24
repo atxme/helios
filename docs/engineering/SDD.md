@@ -536,29 +536,19 @@ repart de zéro si le compteur recule, ce qui signale un pair recréé.
 
 Un PSK en préparation n'est jamais visé.
 
-**La limite d'un PSK est stricte** : décision du 24 décembre 2026. Le tableau décrit
-le logiciel actuel, qui ne la tient pas (ECA-39). Conception visée, non disponible :
-un retrait anticipé, puis un blocage qui ne dépend pas de lui.
+**Deux seuils** (décision du 24 décembre 2026). Le retrait part à PAR-08 ou PAR-09,
+valeurs partagées par la gateway et Orion. Le plafond, PAR-55 ou PAR-56, est la limite
+que la clé ne doit jamais dépasser. L'écart entre les deux absorbe le délai du tableau.
 
-1. **Retrait anticipé.** Le seuil est placé avant PAR-08 et PAR-09. Pour l'âge, la
-   marge couvre PAR-07 et la durée du retrait. Pour le volume, elle couvre ce qui peut
-   passer pendant deux fois PAR-07 et la durée du retrait, **dans les deux sens** : le
-   compteur additionne octets reçus et émis.
+| Écart | Couvre |
+| --- | --- |
+| 1 heure | PAR-07, puis de nouveaux essais pendant une heure si le retrait est refusé |
+| 20 Gio | deux fois PAR-07 à environ 4 Gbit/s dans chaque sens, en même temps |
 
-   | Lien plein dans les deux sens | Volume en 20 s | Part des 20 Gio laissés par PAR-12 |
-   | --- | --- | --- |
-   | 500 Mbit/s | 2,5 Go | 12 % |
-   | 1 Gbit/s | 5 Go | 23 % |
-   | 2,5 Gbit/s | 12,5 Go | 58 % |
-   | 10 Gbit/s | 50 Go | impossible : plus que la fenêtre |
-
-2. **Blocage à la limite** (SRS-PSK-058). La marge repose sur trois hypothèses : un
-   débit maximal, un relevé à l'heure et un retrait accepté. Si l'une tombe, la
-   surveillance périodique ne garantit plus rien. La limite doit donc être tenue par le
-   plan de données lui-même, sans attendre `heliosd`. Piste à évaluer : un quota
-   d'octets et une échéance par pair dans nftables. À démontrer avant de la retenir :
-   le compte des octets, surcoût WireGuard compris ; la conservation du compteur quand
-   les règles sont recompilées ; l'échéance après une veille ; un démon arrêté.
+Tant que le retrait est accepté, le logiciel actuel tient donc le plafond. Il ne le tient
+pas si le plan de données refuse tous les retraits (ECA-39) : le blocage de SRS-PSK-058
+**n'est pas conçu**. Piste : une échéance et un quota d'octets par pair dans nftables,
+qui agissent sans `heliosd`.
 
 La **fraîcheur** d'un pair (PAR-06), qui décide de l'état `up`, se compte avec
 l'horloge qui inclut la veille, depuis le dernier changement observé. Une valeur
@@ -763,13 +753,46 @@ et « appliquée », et un refus à l'application remonte à l'appelant. Tant qu
 manque, une interface ne doit pas présenter un retrait comme effectif avant d'avoir
 relu l'état.
 
+### SDD-MEC-19 — Protection du poste
+
+**Proposée, non réalisée.** Elle répond à ECA-36 et à ECA-37 par un seul mécanisme. Elle
+demande d'amender ADR-001, qui a écarté le filtre WFP pour son coût. Monter
+l'adaptateur plus tôt ne suffirait pas : il disparaît avec le moteur.
+
+Principe : le moteur d'Orion, déjà privilégié, pose un filtre dans le pare-feu de Windows
+(WFP). Le filtre bloque, sur toute interface autre que le tunnel, les adresses que le
+profil destine au tunnel (`AllowedIPs`). Les autres flux ne sont pas touchés.
+
+| Moment | Action |
+| --- | --- |
+| demande de connexion | résoudre le nom de la gateway, puis poser le filtre, puis négocier |
+| échec, handshake perdu, reprise | le filtre reste ; l'échec est affiché avec le bouton de déconnexion |
+| mort du moteur ou de l'interface | le filtre reste : il n'appartient pas au processus |
+| relance d'Orion | il retrouve son filtre, affiche « protégé, tunnel interrompu », propose de reconnecter ou de déconnecter |
+| changement de profil | le nouveau filtre est posé avant le retrait de l'ancien |
+| déconnexion voulue, verrouillage `nomade` | le filtre est retiré en dernier |
+| redémarrage du poste | le filtre disparaît, comme la demande de connexion |
+
+Exceptions, limitées à ce qui permet de se connecter : la négociation et WireGuard vers
+l'adresse de la gateway ; la boucle locale ; DHCP et la découverte de voisins ; l'origine
+publique d'Astra pendant une récupération.
+
+| Profil | Ce que voit l'utilisateur si la connexion échoue |
+| --- | --- |
+| tunnel partiel | seules les adresses du réseau distant sont coupées ; Internet marche |
+| tunnel complet | tout est coupé jusqu'à la déconnexion, en un geste |
+
+À vérifier avant de retenir la conception : la coexistence avec un autre VPN, un réseau
+local en tunnel complet, un portail captif, le retrait du filtre à la désinstallation, et
+le recours si Orion ne démarre plus.
+
 ## 5. Limites connues
 
 Limites acceptées de la conception actuelle, avec ce qui les lèverait.
 
 | ID | Limite | Pourquoi | Levée par |
 | --- | --- | --- | --- |
-| SDD-LIM-01 | si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair (ECA-36) | Orion n'a pas de pare-feu local | un filtrage système côté poste |
+| SDD-LIM-01 | si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair (ECA-36) | Orion n'a pas de pare-feu local | un filtrage système côté poste : SDD-MEC-19 |
 | SDD-LIM-02 | sous Linux, Orion n'enregistre aucun profil protégé | pas de racine matérielle intégrée | une intégration TPM ou trousseau sous Linux |
 | SDD-LIM-03 | une nouvelle identité de gateway exige un redémarrage de `heliosd` | l'identité est chargée au lancement | un rechargement du serveur de négociation |
 | SDD-LIM-04 | la restauration complète d'un poste à un état ancien n'est pas détectée | aucun compteur non restaurable côté poste | un compteur matériel côté poste |
