@@ -378,6 +378,11 @@ impl From<&NordvpnMeshnetConfig> for NordvpnMeshnetPolicy {
 
 /// What [`NetworkConfig::remove_peer_on_disk`] took out of `network.toml`.
 pub struct DiskRemoval {
+    /// The names of every entry taken out: the one asked for, then those of
+    /// the same key.
+    pub removed: Vec<String>,
+    /// Another entry of the requested name, with a key of its own, is left.
+    pub namesake_remains: bool,
     /// The WireGuard key of the removed peer, if its entry had one.
     pub public_key: Option<String>,
     /// The plaintext gateway identity the file holds, empty without one.
@@ -1125,20 +1130,37 @@ impl NetworkConfig {
         let Some(index) = peers.iter().position(named) else {
             return Ok(None);
         };
-        let removed = peers.remove(index);
-        let public_key = removed
+        let written_name = |peer: &toml::Value| {
+            peer.get("name")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let first = peers.remove(index);
+        let mut removed = vec![written_name(&first)];
+        // An empty key is nobody's identity.
+        let public_key = first
             .get("public_key")
             .and_then(toml::Value::as_str)
+            .filter(|key| !key.is_empty())
             .map(str::to_string);
         // Every entry of that key goes: one left behind would keep it admitted.
         if let Some(key) = &public_key {
             peers.retain(|peer| {
-                peer.get("public_key").and_then(toml::Value::as_str) != Some(key.as_str())
+                let same =
+                    peer.get("public_key").and_then(toml::Value::as_str) == Some(key.as_str());
+                if same {
+                    removed.push(written_name(peer));
+                }
+                !same
             });
         }
+        let namesake_remains = peers.iter().any(named);
         Self::write_document(&path, &document)?;
         let still_refused = Self::load().err().map(|error| error.to_string());
         Ok(Some(DiskRemoval {
+            removed,
+            namesake_remains,
             public_key,
             identity,
             still_refused,

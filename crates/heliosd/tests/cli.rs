@@ -575,6 +575,7 @@ fn offline_peer_removal_announces_that_it_does_not_purge_the_sealed_table() {
     for remedy in [
         "admit it again with a new preshared_key in network.toml before the next start",
         "once heliosd runs, admit it, let the daemon apply the admission, and remove it again",
+        "Both need a table heliosd can open",
     ] {
         assert!(printed.contains(remedy), "{printed}");
     }
@@ -644,4 +645,27 @@ fn peer_removal_is_not_blocked_by_a_file_refused_for_another_reason() {
     assert!(!reported.contains(STATIC_PSK), "{reported}");
     let rewritten = fs::read_to_string(&config).unwrap();
     assert!(!rewritten.contains(PEER_PUBLIC_KEY), "{rewritten}");
+}
+
+#[test]
+fn peer_removal_names_every_entry_it_takes_out() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join("network.toml");
+    let mut duplicated = configured_gateway("100.64.0.1/10");
+    duplicated.push_str(&format!(
+        "\n[[peers]]\nname = \"twin\"\npublic_key = \"{PEER_PUBLIC_KEY}\"\n\
+         address = \"100.64.1.3/32\"\n"
+    ));
+    fs::write(&config, duplicated).unwrap();
+
+    let printed = stdout(
+        Command::new(env!("CARGO_BIN_EXE_heliosd"))
+            .args(["peer", "remove", "--name", "operator"])
+            .env("HELIOS_NETWORK_CONFIG", &config)
+            .env("HELIOS_IDENTITY_DIR", directory.path().join("identity"))
+            .output()
+            .expect("run heliosd"),
+    );
+
+    assert!(printed.contains("operator, twin removed"), "{printed}");
 }

@@ -135,7 +135,12 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
     // Persisted before the table is touched: a file that cannot be written
     // leaves the peer admitted, and its static PSK with it.
     let removal = NetworkConfig::remove_peer_on_disk(name)
-        .context("writing the network configuration")?
+        .with_context(|| {
+            format!(
+                "revocation not applied: network.toml cannot be edited, {} is still admitted",
+                name.trim()
+            )
+        })?
         .ok_or_else(|| {
             anyhow::anyhow!(
                 "revocation refused: {}",
@@ -143,14 +148,19 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
             )
         })?;
     let name = name.trim();
-    println!("{name} removed");
+    println!("{} removed", removal.removed.join(", "));
     let identity = &removal.identity;
     let mut failures = Vec::new();
     if let Some(refusal) = &removal.still_refused {
         failures.push(format!(
-            "{name} is removed from network.toml, but the file is still refused: {refusal}. A \
-             running heliosd keeps its current configuration, which may still admit {name}, \
-             until the file is fixed."
+            "{name} is removed from network.toml, but the file is still refused: {refusal}. \
+             So the revocation is NOT in effect on a running heliosd: fix the error \
+             above, then check for \"applied without restart\" in its log."
+        ));
+    }
+    if removal.namesake_remains {
+        failures.push(format!(
+            "another peer named {name} is still admitted: run `peer remove` again to revoke it"
         ));
     }
     // The peer leaves the table too. Leaving its PSK behind would keep a shared
@@ -189,7 +199,9 @@ pub(crate) fn peer_remove(name: &str) -> anyhow::Result<()> {
                  without that line, it may get its old static PSK back. If heliosd was stopped, \
                  no purge follows: admit it again with a new preshared_key in network.toml \
                  before the next start, or, once heliosd runs, admit it, let the daemon \
-                 apply the admission, and remove it again."
+                 apply the admission, and remove it again. Both need a table heliosd can open: \
+                 if it reports the table as unusable, neither clears the old entry, and Helios \
+                 has no procedure to repair it."
             );
         }
     }
@@ -851,7 +863,7 @@ mod tests {
         let error = peer_command(network, remove("alice")).expect_err("nothing can be written");
 
         assert!(
-            format!("{error:#}").contains("writing the network configuration"),
+            format!("{error:#}").contains("revocation not applied"),
             "{error:#}"
         );
         assert_eq!(table_peers(), [peer_key(21), peer_key(22)]);
@@ -952,7 +964,8 @@ mod tests {
             "alice is removed from network.toml",
             "still refused",
             "key_negotiation_port",
-            "may still admit",
+            "the revocation is NOT in effect on a running heliosd",
+            "applied without restart",
         ] {
             assert!(message.contains(expected), "{message}");
         }
@@ -974,13 +987,90 @@ mod tests {
             .expect_err("nothing can be edited");
 
         let message = format!("{error:#}");
-        assert!(message.contains("TOML parse error at line"), "{message}");
+        for expected in [
+            "revocation not applied: network.toml cannot be edited",
+            "alice is still admitted",
+            "TOML parse error at line",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
         assert!(!message.contains("SENTINEL"), "{message}");
         assert_eq!(
             std::fs::read_to_string(NetworkConfig::path()).expect("file"),
             file
         );
         assert_eq!(table_peers(), [peer_key(21), peer_key(22)]);
+    }
+
+    fn peers_on_disk() -> Vec<(String, String)> {
+        NetworkConfig::load()
+            .expect("rewritten file loads")
+            .peers
+            .into_iter()
+            .map(|peer| (peer.name, peer.public_key))
+            .collect()
+    }
+
+    #[test]
+    fn peer_remove_matches_the_whole_name_only() {
+        if run_isolated_scenario("peer_remove_matches_the_whole_name_only") {
+            return;
+        }
+        let network = seed_legacy_gateway();
+        edit_file(|file| file.replace("name = \"bob\"", "name = \"al\""));
+
+        peer_command(network, remove("al")).expect("revocation succeeds");
+
+        assert_eq!(peers_on_disk(), [("alice".to_string(), peer_key(21))]);
+    }
+
+    #[test]
+    fn peer_remove_takes_every_entry_of_the_key_it_revokes() {
+        if run_isolated_scenario("peer_remove_takes_every_entry_of_the_key_it_revokes") {
+            return;
+        }
+        let network = seed_legacy_gateway();
+        edit_file(|file| file.replace(&peer_key(22), &peer_key(21)));
+
+        peer_command(network, remove("alice")).expect("revocation succeeds");
+
+        assert_eq!(peers_on_disk(), []);
+    }
+
+    #[test]
+    fn peer_remove_does_not_take_an_empty_key_for_an_identity() {
+        if run_isolated_scenario("peer_remove_does_not_take_an_empty_key_for_an_identity") {
+            return;
+        }
+        let network = seed_legacy_gateway();
+        edit_file(|file| file.replace(&peer_key(21), "").replace(&peer_key(22), ""));
+
+        // Whether the file is accepted afterwards is not the point here.
+        let _ = peer_command(network, remove("alice"));
+
+        let file = std::fs::read_to_string(NetworkConfig::path()).expect("file");
+        assert!(!file.contains("name = \"alice\""), "{file}");
+        assert!(file.contains("name = \"bob\""), "{file}");
+    }
+
+    #[test]
+    fn peer_remove_fails_while_a_namesake_stays_admitted() {
+        if run_isolated_scenario("peer_remove_fails_while_a_namesake_stays_admitted") {
+            return;
+        }
+        let network = seed_legacy_gateway();
+        edit_file(|file| file.replace("name = \"bob\"", "name = \"alice\""));
+
+        let error = peer_command(network, remove("alice")).expect_err("a namesake is left");
+
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("another peer named alice is still admitted"),
+            "{message}"
+        );
+        assert_eq!(peers_on_disk(), [("alice".to_string(), peer_key(22))]);
+        peer_command(NetworkConfig::default(), remove("alice")).expect("the namesake goes too");
+        assert_eq!(peers_on_disk(), []);
     }
 
     #[test]
