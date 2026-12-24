@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "aether"
-version = "5.5.14"
+version = "5.5.15"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys 0.45.0",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "astra"
-version = "1.9.5"
+version = "1.9.6"
 dependencies = [
  "aether",
  "anyhow",
@@ -2303,7 +2303,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "helios"
-version = "6.8.26"
+version = "6.8.27"
 dependencies = [
  "aether",
  "aether-key-negotiation",
@@ -2482,7 +2482,7 @@ dependencies = [
 
 [[package]]
 name = "heliosd"
-version = "6.8.26"
+version = "6.8.27"
 dependencies = [
  "aether",
  "aether-key-negotiation",
@@ -4003,7 +4003,7 @@ dependencies = [
 
 [[package]]
 name = "orion"
-version = "7.8.21"
+version = "7.8.22"
 dependencies = [
  "aether",
  "aether-fido",
@@ -4031,7 +4031,7 @@ dependencies = [
 
 [[package]]
 name = "orion-core"
-version = "4.5.13"
+version = "4.5.14"
 dependencies = [
  "aether",
  "aether-fido",
