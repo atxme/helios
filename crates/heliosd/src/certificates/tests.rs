@@ -2215,13 +2215,24 @@ async fn poll_current(
     service: &CertificateService,
     session: u8,
 ) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
+    poll_current_at(service, session, 0).await
+}
+
+/// [`poll_current`] at a chosen instant.
+async fn poll_current_at(
+    service: &CertificateService,
+    session: u8,
+    now: u64,
+) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
     let mut request = authenticated_request(&key(2));
     let registry = service.registry.lock().await;
     let peer = registry.peer(&key(2)).expect("peer");
     request.request = self::request(registry.state(), peer);
     request.request.request_id = Id16::new([session; 16]).expect("id");
     assert!(caller_is_current(registry.state(), peer, &request.request).expect("comparison"));
-    service.answer_verified(registry, key(2), &request, 0).await
+    service
+        .answer_verified(registry, key(2), &request, now)
+        .await
 }
 
 #[tokio::test]
@@ -2327,6 +2338,134 @@ async fn a_new_gateway_revocation_is_asked_about_at_once() {
         .revoke_gateway(Some(&Fingerprint::of(b"never held")), None, 2, None)
         .expect("revoked");
 
+    poll_current(&service, 2).await.expect("answer");
+
+    assert_eq!(authority.asked(), 2);
+}
+
+/// A gateway that revoked nothing and whose anchor the test holds, so that a
+/// rotation can be installed on it the way the console does.
+fn anchored_gateway(
+    answer: Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal>,
+) -> (
+    CertificateService,
+    Arc<CountingAuthority>,
+    tempfile::TempDir,
+    zeroize::Zeroizing<Vec<u8>>,
+) {
+    let (private, public) = generate_ml_dsa_87_keypair().expect("keygen");
+    let mut state = state();
+    state.gateway.current_ca_public_key = public;
+    state.peers.insert(key(2).to_base64(), peer());
+    let (service, directory) = service(state);
+    let authority = Arc::new(CountingAuthority {
+        asked: Default::default(),
+        answer,
+    });
+    (
+        service.with_authority(authority.clone()),
+        authority,
+        directory,
+        private,
+    )
+}
+
+/// Prepares a CA-PQ rotation on the gateway; returns its activation instant.
+async fn prepare_ca_rotation(service: &CertificateService, signer: &[u8]) -> u64 {
+    use helios_api::certificates::GatewayIdentityHandler;
+
+    let now = now_unix();
+    let window = aether::certificates::window::TransitionWindow::new(now, now + 600, now + 900)
+        .expect("window");
+    let transition = ca_pq_transition_within(service, signer, window);
+    service
+        .install_ca_transition(Box::new(transition))
+        .await
+        .expect("installed");
+    window.activation_at
+}
+
+/// Prepares a client CA-TLS rotation on the gateway; returns its activation
+/// instant.
+async fn prepare_client_tls_ca_rotation(service: &CertificateService, signer: &[u8]) -> u64 {
+    use helios_api::certificates::GatewayIdentityHandler;
+
+    let transition = client_tls_ca_transition(service, signer);
+    let activation_at = transition.window.activation_at;
+    service
+        .install_client_tls_ca_transition(Box::new(transition))
+        .await
+        .expect("installed");
+    activation_at
+}
+
+/// The epoch of an anchor moves at retirement only, so a peer is current for
+/// the whole preparation of its successor — the one time it can receive it.
+#[tokio::test]
+async fn a_current_peer_is_given_a_ca_rotation_in_preparation() {
+    let (service, authority, _directory, private) = anchored_gateway(one_transaction());
+    prepare_ca_rotation(&service, &private).await;
+
+    let answer = poll_current(&service, 1).await.expect("answer");
+
+    assert_eq!(authority.asked(), 1);
+    assert!(answer.manifest.is_some() && answer.chunk.is_some());
+}
+
+#[tokio::test]
+async fn a_current_peer_is_given_a_client_tls_ca_rotation_in_preparation() {
+    let (service, authority, _directory, private) = anchored_gateway(one_transaction());
+    prepare_client_tls_ca_rotation(&service, &private).await;
+
+    let answer = poll_current(&service, 1).await.expect("answer");
+
+    assert_eq!(authority.asked(), 1);
+    assert!(answer.manifest.is_some() && answer.chunk.is_some());
+}
+
+/// From `activation_at` the authority offers the rotation to no one.
+#[tokio::test]
+async fn an_activated_rotation_sends_no_current_peer_to_the_authority() {
+    for tls in [false, true] {
+        let (service, authority, _directory, private) = anchored_gateway(one_transaction());
+        let activation_at = if tls {
+            prepare_client_tls_ca_rotation(&service, &private).await
+        } else {
+            prepare_ca_rotation(&service, &private).await
+        };
+
+        let answer = poll_current_at(&service, 1, activation_at)
+            .await
+            .expect("up to date");
+
+        assert_eq!(authority.asked(), 0);
+        assert!(answer.manifest.is_none() && answer.chunk.is_none());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rotation_in_preparation_costs_one_relay_per_interval() {
+    let (service, authority, _directory, private) =
+        anchored_gateway(Err(TrustUpdateRefusal::Internal));
+    prepare_ca_rotation(&service, &private).await;
+
+    for session in 1..=8 {
+        assert!(matches!(
+            poll_current(&service, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+    assert_eq!(authority.asked(), 1);
+}
+
+/// A rotation installed within the interval does not wait for its end.
+#[tokio::test(start_paused = true)]
+async fn a_newly_installed_rotation_is_asked_about_at_once() {
+    let (service, authority, _directory, private) = anchored_gateway(nothing_to_give());
+    prepare_ca_rotation(&service, &private).await;
+    poll_current(&service, 1).await.expect("answer");
+
+    prepare_client_tls_ca_rotation(&service, &private).await;
     poll_current(&service, 2).await.expect("answer");
 
     assert_eq!(authority.asked(), 2);

@@ -199,17 +199,16 @@ impl CertificateService {
         let stale = stale_fields(state, peer, &request.request)
             .map_err(|_| TrustUpdateRefusal::Internal)?;
 
-        // The comparison has no revocation counter to read: the request does
-        // not carry one. Once this gateway's identity has had a revocation, a
-        // peer current on everything else may still be owed it.
+        // The comparison reads declared values only. A peer current on all of
+        // them may still be owed a revocation or the successor of an anchor.
         let current = stale.is_empty();
-        let revocation_epoch = state.gateway.revocation_epoch;
+        let undeclared = service::Undeclared::at(state, now);
         let up_to_date = TrustUpdateResponse {
             status: None,
             manifest: None,
             chunk: None,
         };
-        if current && revocation_epoch == 0 {
+        if current && undeclared.is_nothing() {
             return Ok(up_to_date);
         }
 
@@ -239,7 +238,7 @@ impl CertificateService {
             None => {
                 drop(registry);
                 if current {
-                    self.check_revocations(&caller, request, revocation_epoch, now)
+                    self.check_for_current_peer(&caller, request, undeclared, now)
                         .await?;
                 } else {
                     self.prepare_from_authority(&caller, request, now).await?;

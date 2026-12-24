@@ -7,17 +7,56 @@ use std::collections::HashMap;
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// How long one question to the authority about revocations stands for one
-/// current peer.
+use aether::certificates::encoding::Fingerprint;
+
+/// How long one question to the authority stands for one current peer.
 ///
 /// Each question costs a relay, the authority's manifest signature and a write
 /// of the registry, and a peer can poll as fast as it likes.
-const REVOCATION_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+const AUTHORITY_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+
+/// What this gateway holds that a peer current on every declared value may
+/// still be owed: the request carries none of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Undeclared {
+    /// The revocation counter of the gateway identity. It never returns to
+    /// zero.
+    revocation_epoch: u64,
+    /// The CA-PQ and client CA-TLS rotations in preparation, by the
+    /// fingerprint of the document that staged each. An anchor's epoch moves
+    /// at retirement only, and the authority offers a rotation before its
+    /// `activation_at` only.
+    ca_rotation: Option<Fingerprint>,
+    client_tls_ca_rotation: Option<Fingerprint>,
+}
+
+impl Undeclared {
+    pub(super) fn at(state: &helios_provisioning::certificates::RegistryState, now: u64) -> Self {
+        let preparing = |activation_at: Option<u64>| activation_at.is_some_and(|at| now < at);
+        Self {
+            revocation_epoch: state.gateway.revocation_epoch,
+            ca_rotation: state
+                .gateway
+                .next_ca_transition_fingerprint
+                .filter(|_| preparing(state.gateway.ca_activation_at)),
+            client_tls_ca_rotation: state
+                .client_tls_ca
+                .next_transition_fingerprint
+                .filter(|_| preparing(state.client_tls_ca.activation_at)),
+        }
+    }
+
+    pub(super) fn is_nothing(&self) -> bool {
+        self.revocation_epoch == 0
+            && self.ca_rotation.is_none()
+            && self.client_tls_ca_rotation.is_none()
+    }
+}
 
 /// The last time the authority was asked on behalf of one current peer.
-struct RevocationCheck {
-    /// The gateway's revocation epoch then: a later decision is asked at once.
-    revocation_epoch: u64,
+struct AuthorityCheck {
+    /// What the gateway held then: a later decision is asked at once.
+    undeclared: Undeclared,
     asked_at: Instant,
     /// Whether the authority answered: a failure must never read as "nothing".
     answered: bool,
@@ -49,7 +88,7 @@ pub struct CertificateService {
     /// answer, reached without a call that could not succeed.
     authority: Option<Arc<dyn ::astra_channel::TrustUpdatePreparer>>,
     /// One entry per admitted peer at most, keyed by its WireGuard key.
-    revocation_checks: Mutex<HashMap<String, RevocationCheck>>,
+    authority_checks: Mutex<HashMap<String, AuthorityCheck>>,
 }
 
 impl CertificateService {
@@ -59,7 +98,7 @@ impl CertificateService {
             signer,
             gateway_identity_secret: None,
             authority: None,
-            revocation_checks: Mutex::default(),
+            authority_checks: Mutex::default(),
         }
     }
 
@@ -141,30 +180,30 @@ impl CertificateService {
         Ok(AuthorityAnswer::Queued)
     }
 
-    /// Asks the authority whether a current peer is owed a revocation, at most
-    /// once per [`REVOCATION_CHECK_INTERVAL`] and gateway revocation epoch.
+    /// Asks the authority whether a current peer is owed something, at most
+    /// once per [`AUTHORITY_CHECK_INTERVAL`] and state of [`Undeclared`].
     ///
-    /// The request does not carry the peer's revocation counter, so only the
-    /// authority's answer can bring it the decision. Within the interval the
-    /// last outcome stands: up to date if the authority answered,
+    /// The request carries neither the peer's revocation counter nor the
+    /// successors it has staged, so only the authority's answer can bring it
+    /// either. Within the interval the last outcome stands: up to date if the authority answered,
     /// [`TrustUpdateRefusal::Unavailable`] if it did not.
-    pub(super) async fn check_revocations(
+    pub(super) async fn check_for_current_peer(
         &self,
         caller: &WireGuardKey,
         request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
-        revocation_epoch: u64,
+        undeclared: Undeclared,
         now: u64,
     ) -> Result<(), TrustUpdateRefusal> {
         let peer = caller.to_base64();
         {
-            let mut checks = self.revocation_checks.lock().await;
+            let mut checks = self.authority_checks.lock().await;
             let asked_at = Instant::now();
             checks.retain(|_, check| {
-                asked_at.duration_since(check.asked_at) < REVOCATION_CHECK_INTERVAL
+                asked_at.duration_since(check.asked_at) < AUTHORITY_CHECK_INTERVAL
             });
             if let Some(check) = checks
                 .get(&peer)
-                .filter(|check| check.revocation_epoch == revocation_epoch)
+                .filter(|check| check.undeclared == undeclared)
             {
                 return if check.answered {
                     Ok(())
@@ -176,8 +215,8 @@ impl CertificateService {
             // cancelled one do not each reach the authority.
             checks.insert(
                 peer.clone(),
-                RevocationCheck {
-                    revocation_epoch,
+                AuthorityCheck {
+                    undeclared,
                     asked_at,
                     answered: false,
                 },
@@ -186,7 +225,7 @@ impl CertificateService {
         if self.prepare_from_authority(caller, request, now).await? == AuthorityAnswer::Failed {
             return Err(TrustUpdateRefusal::Unavailable);
         }
-        if let Some(check) = self.revocation_checks.lock().await.get_mut(&peer) {
+        if let Some(check) = self.authority_checks.lock().await.get_mut(&peer) {
             check.answered = true;
         }
         Ok(())
