@@ -2298,9 +2298,17 @@ d'hyperviseur peut n'être comptée par aucune horloge monotone. Un recul de
 l'horloge murale ne prolonge donc jamais un slot. En contrepartie, un saut avant
 d'au moins 24 heures de cette horloge retire le PSK, même d'un pair présent.
 Sans la primitive, le temps monotone et le temps mural sont combinés de même.
-Orion mesure depuis sa propre pose et retient la plus précoce des échéances
-monotone et murale ; il n'emploie aucune source propre à la plateforme pour
-inclure la veille (limite connue, D-88).
+Orion mesure depuis sa propre pose et retient, à 80 % comme à 100 %, l'âge le
+plus long que donnent le temps monotone (`Instant`), l'horloge murale et, sur
+les plateformes suivantes, une source qui inclut la veille : `CLOCK_BOOTTIME`
+sous Linux, `GetTickCount64` sous Windows. Un recul de l'horloge murale pendant
+ou après une veille n'y prolonge donc pas un PSK. Aucune autre plateforme n'est
+une cible d'Orion : aucune source n'y est lue. Sans lecture, à la pose ou
+ensuite, les horloges monotone et murale décident seules, et l'absence est
+journalisée une fois : la veille n'est alors comptée que par l'horloge murale,
+sauf si `Instant` la compte. Une pause d'hyperviseur que ni ces sources ni
+l'horloge murale ne voient n'est pas comptée. Le comportement après une veille
+réelle reste à valider sur les systèmes cibles.
 `psk_lifetime_secs = 86400`, signé dans la réponse `ml_kem`, interdit aux deux
 bouts de diverger silencieusement sur la politique.
 
