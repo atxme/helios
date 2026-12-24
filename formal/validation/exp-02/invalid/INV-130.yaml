@@ -10,7 +10,7 @@ patch:
     id: CP-01
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
-    line: 377
+    line: 394
     symbol: wg.configure_peer(peer)
     role: pose gateway par configure_peer (même chemin qu'EXP-01) ; la gateway est Linux
 expect_messages:

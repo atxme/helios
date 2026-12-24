@@ -76,7 +76,7 @@ observation_contract:
 - quantity: Q-01
   instrument: INS-04
   resolution: horodatage du journal de heliosd ; format et résolution à relever (non lus)
-  allows: "borne basse de l'effet de la pose (début de l'appel configure_peer, reconstitué : data_plane.rs l. 377)"
+  allows: "borne basse de l'effet de la pose (début de l'appel configure_peer, reconstitué : data_plane.rs l. 394)"
   forbids: "dire que le noyau a appliqué le PSK ; l'appel n'a pas de message dédié (EXP-PLAN, note de Q-01)"
 - quantity: Q-02
   instrument: INS-03
@@ -85,14 +85,14 @@ observation_contract:
   forbids: "dater l'effet : il est seulement encadré entre Q-01 et cette lecture ; ne dit rien d'un handshake"
 - quantity: Q-03
   instrument: INS-04
-  resolution: horodatage du journal ; message « peer PSK slot installed » (data_plane.rs l. 391)
+  resolution: horodatage du journal ; message « peer PSK slot installed » (data_plane.rs l. 412)
   allows: "ordre : le retour de configure_peer précède la lecture de référence (Q-04) et la réponse à Orion"
   forbids: "conclure que le noyau applique déjà le PSK ou qu'aucun handshake à l'ancien PSK n'est encore en vol (D-03)"
 - quantity: Q-04
   instrument: INS-02
   resolution: la nanoseconde dans le message netlink ; résolution effective du noyau inconnue (HC-01 a)
   allows: "reconstituer la valeur brute de référence de la gateway comme la dernière lecture de la série avant la preuve"
-  forbids: "affirmer que la lecture du lecteur est celle du code : le code ne journalise pas la valeur (transaction.rs l. 1009)"
+  forbids: "affirmer que la lecture du lecteur est celle du code : le code ne journalise pas la valeur (transaction.rs l. 1008)"
 - quantity: Q-05
   instrument: INS-06
   resolution: horodatage du point de capture ; non lu
@@ -204,10 +204,10 @@ orderings:
 # ---------------------------------------------------------------------------------------------------------------
 code_path:
 - {id: CP-01, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 283, symbol: "pub(super) async fn install_peer_psk", role: "pose : met le PSK du pair à jour en mémoire puis écrit ce seul pair"}
-- {id: CP-02, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 377, symbol: "wg.configure_peer(peer)", role: "l'appel backend de pose ; plus de sync_peers depuis 320e328e (la clause IFC-04.c12 le dit encore : écart de référentiel, hors périmètre)"}
-- {id: CP-03, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 391, symbol: "peer PSK slot", role: "journal info de l'acquittement (Q-03), émis après le retour de configure_peer"}
-- {id: CP-04, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 998, symbol: "self.install(", role: "install_candidate : après la garde de propriété du slot (génération réservée et transaction propriétaire, D-08), pose sous le verrou de l'état, avant la réponse au client"}
-- {id: CP-05, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1009, symbol: "let handshake_at_pose", role: "lecture de référence (Q-04) par observe_handshake juste après la pose ; Ok(None) vaut « aucun handshake enregistré » ; la valeur est gardée dans l'enregistrement de transaction, sans journal ; une lecture en échec refuse la négociation (journal « could not be read after posing ») et l'appelant défait la pose par abandon sous la génération réservée"}
+- {id: CP-02, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 394, symbol: "wg.configure_peer(peer)", role: "l'appel backend de pose ; plus de sync_peers depuis 320e328e (la clause IFC-04.c12 le dit encore : écart de référentiel, hors périmètre)"}
+- {id: CP-03, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 412, symbol: "peer PSK slot", role: "journal info de l'acquittement (Q-03), émis après le retour de configure_peer"}
+- {id: CP-04, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 997, symbol: "self.install(", role: "install_candidate : après la garde de propriété du slot (génération réservée et transaction propriétaire, D-08), pose sous le verrou de l'état, avant la réponse au client"}
+- {id: CP-05, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1008, symbol: "let handshake_at_pose", role: "lecture de référence (Q-04) par observe_handshake juste après la pose ; Ok(None) vaut « aucun handshake enregistré » ; la valeur est gardée dans l'enregistrement de transaction, sans journal ; une lecture en échec refuse la négociation (journal « could not be read after posing ») et l'appelant défait la pose par abandon sous la génération réservée"}
 - {id: CP-06, side: gateway, file: crates/heliosd/src/orchestrator/observation.rs, line: 58, symbol: "wg.peers().await", role: "réponse à une demande d'observation : une lecture complète de l'interface, valeur brute du dernier handshake"}
 - {id: CP-07, side: gateway, file: crates/helios-wireguard/src/kernel.rs, line: 275, symbol: "last_handshake: p.last_handshake.filter", role: "filtre contre l'époque Unix ; read_interface_data de defguard (netlink get_host)"}
 - {id: CP-08, side: gateway, file: crates/heliosd/src/key_negotiation/protocol.rs, line: 609, symbol: "let proven = match", role: "test de progression : (_, None) faux, (None, Some) vrai (aucun handshake enregistré à la pose), (Some a, Some b) vrai si b > a ; relecture jusqu'à l'échéance de 45 s ; inchangé côté gateway par D-56"}

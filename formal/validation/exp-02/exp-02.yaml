@@ -181,8 +181,8 @@ orderings:
   interval: LINT-02-02
 
 code_path:
-- {id: CP-01, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 377, symbol: "wg.configure_peer(peer)", role: "pose gateway par configure_peer (même chemin qu'EXP-01) ; la gateway est Linux"}
-- {id: CP-02, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1009, symbol: "let handshake_at_pose", role: "lecture de référence gateway par observe_handshake juste après la pose ; Ok(None) vaut « aucun handshake enregistré » ; une lecture en échec refuse la négociation et l'appelant défait la pose"}
+- {id: CP-01, side: gateway, file: crates/heliosd/src/orchestrator/data_plane.rs, line: 394, symbol: "wg.configure_peer(peer)", role: "pose gateway par configure_peer (même chemin qu'EXP-01) ; la gateway est Linux"}
+- {id: CP-02, side: gateway, file: crates/heliosd/src/key_negotiation/transaction.rs, line: 1008, symbol: "let handshake_at_pose", role: "lecture de référence gateway par observe_handshake juste après la pose ; Ok(None) vaut « aucun handshake enregistré » ; une lecture en échec refuse la négociation et l'appelant défait la pose"}
 - {id: CP-03, side: gateway, file: crates/heliosd/src/key_negotiation/protocol.rs, line: 609, symbol: "let proven = match", role: "test de progression de la gateway, relecture jusqu'à 45 s ; inchangé côté gateway par D-56"}
 - {id: CP-04, side: gateway, file: crates/heliosd/src/key_negotiation/protocol.rs, line: 796, symbol: "key negotiation committed", role: "journal du commit (LQ-02-07), après la relecture de confiance (CP-13)"}
 - {id: CP-05, side: orion, file: crates/orion-core/src/backend/negotiation.rs, line: 625, symbol: "let reference = backend.take_pose_reference()", role: "référence d'Orion (Q-13) : prise une seule fois, juste après le retour de up, de ce que la pose a enregistré (Unknown, Never ou At) ; aucune lecture du pilote entre up et cette prise ; Q-13 n'est plus la référence du code (G-07)"}
