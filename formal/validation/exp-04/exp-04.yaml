@@ -110,8 +110,7 @@ gaps_in_exp_plan:
   text: 'Suite de G-02 (voir G-02) : LINT-04-01 et LINT-04-02, les intervalles de LQ-04-01 et LQ-04-02, n''ont pas non plus d''équivalent dans EXP-PLAN ; les durées DD-01 à DD-03 sont calculées à l''analyse, jamais écrites dans la trace.'
 - id: G-10
   text: 'INS-11 s''appelle « injection de saut d''horloge et de suspension » dans EXP-PLAN : ce lot ne couvre que le saut d''horloge murale (CI-01 à CI-05). La suspension
-    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_wall, transaction.rs l. 162
-    à 168), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
+    de l''hôte (veille, reprise de machine virtuelle), déclencheur réaliste d''un saut en avant et traité à part par le code (installed_boot et installed_wall, transaction.rs l. 157 à 168), n''a ni outil, ni étape, ni grandeur ici : c''est un manque d''EXP-PLAN, à reprendre avec EXP-12 et sur la cible dédiée (AC-07).'
 local_instant_kinds: {}
 local_quantities:
 - id: LQ-04-01
@@ -364,8 +363,7 @@ boundary_observations:
   text: 'Gateway, handshake_is_fresh (CP-03, CP-04) : l''âge vient de t.elapsed() sur l''horloge murale, et une valeur datée du futur donne une erreur, donc un pair
     non frais : relever l''état Up ou Connecting du pair avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01) est consigné, sans verdict (EXP-12).'
 - id: BO-03
-  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est SystemTime::now() moins la valeur lue, borné par l''âge du PSK (maximum des deux horloges,
-    CP-05) ; hypothèse non confirmée, dépendant de TD-01 : si la valeur est un instant mural réel, un saut en avant J d''un hôte dont le dernier handshake date de
+  text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est SystemTime::now() moins la valeur lue, borné par l''âge du PSK (maximum des trois horloges, CP-05) ; hypothèse non confirmée, dépendant de TD-01 : si la valeur est un instant mural réel, un saut en avant J d''un hôte dont le dernier handshake date de
     s secondes porte le silence à s + J, et le seuil de 300 s (CP-08) est franchi dès J ≥ 300 − s, donc 300 s est une condition suffisante, non nécessaire ; le PSK
     d''un pair vivant serait alors effacé ; relever, avec un slot commité et un pair vivant (S-06), le journal « reclaiming a negotiated PSK » après CI-05, CI-01
     et CI-03 (EXP-12 tient les seuils).'
@@ -502,13 +500,13 @@ code_path:
   file: crates/heliosd/src/orchestrator/observation.rs
   line: 326
   symbol: wg.peers().await
-  role: sondeur de handshake (toutes les 10 s) qui fait passer le pair entre Up et Connecting sur handshake_is_fresh
+  role: sondeur de handshake (toutes les 10 s) qui fait passer le pair entre Up et Connecting sur HandshakeWatch::is_fresh
 - id: CP-05
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
   line: 236
   symbol: pub(super) fn age(
-  role: 'âge d''un PSK posé : le plus grand de l''horloge monotone et de l''horloge murale ; une horloge murale en retard sur la pose ne compte pour rien'
+  role: 'âge d''un PSK posé : le plus grand de l''horloge monotone, de l''horloge murale et de l''horloge qui compte la veille (CLOCK_BOOTTIME) ; une horloge murale en retard sur la pose ne compte pour rien'
 - id: CP-06
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs

@@ -19,8 +19,7 @@ patch:
     file: crates/heliosd/src/orchestrator/data_plane.rs
     line: 394
     symbol: wg.configure_peer(peer)
-    role: 'l''appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet
-      le PSK précédent en mémoire'
+    role: 'l''appel backend unique : configure_peer (jamais sync_peers depuis 320e328e, jamais ReplacePeers) ; un refus remet le PSK précédent en mémoire, sauf pour une restauration'
   - id: CP-03
     side: gateway
     file: crates/heliosd/src/orchestrator/data_plane.rs
