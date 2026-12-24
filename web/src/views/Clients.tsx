@@ -449,7 +449,7 @@ export function ClientsView({ status, refresh, admitOpen, onAdmitOpenChange }: P
           value={String(online)}
           icon={Wifi}
           accent={online > 0 ? 'state.up.main' : undefined}
-          hint={`Handshake de moins de ${staleAfter} s — le même seuil que celui qui décide de la levée du kill-switch.`}
+          hint={`Handshake jugé frais par la passerelle (seuil de ${staleAfter} s), le jugement qui décide de la levée du kill-switch.`}
         />
         <Metric
           label="Trafic reçu"
