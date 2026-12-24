@@ -165,6 +165,43 @@ async fn an_identity_change_removes_the_peer_then_puts_it_back_without_a_psk() {
     }
 }
 
+/// D-118: `POST /api/network` may carry a `wg_private_key`. Replacing the
+/// identity in use would leave it unsealed, the interface under the former one
+/// and the static-PSK table closed; rotation has its own command.
+#[tokio::test]
+async fn a_publication_does_not_replace_the_identity_in_use() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let in_use = shared.read().await.wg_private_key.duplicate();
+    let (mut published, seen) = built_from(&shared, &epochs).await;
+    published.wg_private_key = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=".into();
+
+    apply(&wireguard, (published, seen), &shared, &epochs, None).await;
+
+    assert!(
+        shared.read().await.wg_private_key == in_use,
+        "the identity in use was replaced"
+    );
+}
+
+/// D-118: a gateway with no identity yet takes the first one published.
+#[tokio::test]
+async fn a_publication_provisions_a_first_identity() {
+    let mut unprovisioned = configured_network();
+    let first = unprovisioned.wg_private_key.duplicate();
+    unprovisioned.wg_private_key = aether::SecretString::default();
+    let shared = Arc::new(RwLock::new(unprovisioned));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = RecordingWireguard::default();
+    let (mut published, seen) = built_from(&shared, &epochs).await;
+    published.wg_private_key = first.duplicate();
+
+    apply(&wireguard, (published, seen), &shared, &epochs, None).await;
+
+    assert!(shared.read().await.wg_private_key == first);
+}
+
 #[tokio::test]
 async fn a_change_of_settings_retires_no_peer() {
     let cases: [(&str, Change, &str); 7] = [
