@@ -2221,9 +2221,7 @@ async fn poll_current(
     request.request = self::request(registry.state(), peer);
     request.request.request_id = Id16::new([session; 16]).expect("id");
     assert!(caller_is_current(registry.state(), peer, &request.request).expect("comparison"));
-    service
-        .answer_verified(registry, key(2), &request, 0)
-        .await
+    service.answer_verified(registry, key(2), &request, 0).await
 }
 
 #[tokio::test]
@@ -2251,8 +2249,7 @@ async fn a_current_peer_is_up_to_date_when_the_authority_has_nothing() {
 
 #[tokio::test]
 async fn a_current_peer_is_not_told_so_when_the_authority_does_not_answer() {
-    let (service, authority, _directory) =
-        revoking_gateway(1, Err(TrustUpdateRefusal::Internal));
+    let (service, authority, _directory) = revoking_gateway(1, Err(TrustUpdateRefusal::Internal));
 
     for session in [1, 2] {
         assert!(matches!(
