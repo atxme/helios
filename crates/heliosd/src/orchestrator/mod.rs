@@ -9,8 +9,8 @@
 //!
 //! The real data plane lives behind the `wireguard` (`helios-wireguard`) and
 //! `netlink` (`helios-firewall`) features: they **compile** everywhere but
-//! can only **run** on the target. Simulation backends are only selected in
-//! explicit or auto-detected dry-run.
+//! can only **run** on the target. Simulation backends are only selected by
+//! an explicit `--dev`.
 
 use std::{
     sync::{
