@@ -3077,7 +3077,13 @@ fixes:
 - id: D-104
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    L’échéance de 100 % s’applique à tout reçu, avant le test d’état ; renouvellement et reprises restent réservés à `Up`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-5.md
   proposition: >-
     Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-88, par lecture, antérieur à
     la campagne. (1) `orion-core/src/backend/controller.rs` (vers 913) : `poll_renewal` sort
@@ -3098,7 +3104,13 @@ fixes:
 - id: D-105
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: contrat
+  decided_by: Fable
+  rationale: >-
+    Le code est du côté fermé ; la correction de code reposerait sur une propriété du noyau non vérifiée. Le §12.4 dit la limite.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-5.md
   proposition: >-
     Relevé le 2026-12-24 par l’implémenteur de D-89, par lecture de `HandshakeWatch`
     (`heliosd`), non reproduit. Après un recul de l’horloge murale, un nouveau handshake daté
@@ -3156,7 +3168,13 @@ fixes:
 - id: D-107
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    État « table non lue » visible dans l’API et la console ; valeur du fichier marquée déjà tenue quand l’API fournit un PSK ; empreinte du veilleur prise avant le chargement initial ; scripts sous le verrou de `network.toml`.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-5.md
   proposition: >-
     Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-96 et de D-106, par lecture,
     non reproduit. (1) Depuis D-106, des pairs peuvent être posés sous une clé aléatoire
@@ -3179,7 +3197,13 @@ fixes:
 - id: D-108
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    `validate()` refuse ce que les backends refusent, sans citer la valeur ; `400` pour un corps refusé ; rejets sans valeur sur les routes de certificats.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-5.md
   proposition: >-
     Relevé le 2026-12-24 par le relecteur de D-101, par essai en mode `--dev` et par lecture,
     antérieur à la campagne. (1) `NetworkConfig::validate()` (`aether/src/config.rs`) ne
@@ -3195,5 +3219,19 @@ fixes:
     (contrôler la forme des clés à la validation, sans citer la valeur ; `400` ; rejet sans
     valeur).
   clauses: []
+  adr: []
+  batch: B62
+- id: D-109
+  source: corrections/reviews/B62-classement-5.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur du classement de D-105, par lecture, non reproduit.
+    `poll_handshake` d’Orion (`orion-core/src/backend/controller.rs`) tiendrait pour frais un
+    handshake daté dans le futur, sans borne, alors que la gateway ne tient une date future
+    pour preuve d’aucune présence (§12.4 depuis D-89). À confirmer sur le code avant
+    classement. Gravité faible.
+  clauses:
+  - §12.4
   adr: []
   batch: B62
