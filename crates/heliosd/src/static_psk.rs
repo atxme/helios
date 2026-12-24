@@ -676,7 +676,8 @@ fn posable(peer: &str, sealed: &SecretString) -> SecretString {
             tracing::error!(
                 %peer,
                 "sealed static PSK is not a WireGuard key: this peer is posed under a \
-                 blocking key and cannot connect; set a new PSK for it"
+                 blocking key and cannot connect; write a new one as its preshared_key in \
+                 network.toml, then restart heliosd to seal it"
             );
             SecretString::new(key.as_str())
         }
