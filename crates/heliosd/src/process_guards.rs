@@ -1,42 +1,14 @@
 //! Host and process preconditions, settled before the first secret exists.
 //!
 //! Two guards, consulted by `main` and by the daemon before any key is loaded
-//! or any backend is built: what this kernel actually offers (which decides
-//! simulation), and whether this process can refuse to be dumped.
+//! or any backend is built: whether this process is the only one driving the
+//! data plane of this host, and whether it can refuse to be dumped.
 
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
-use tracing::{info, warn};
-
-/// Determines whether we are under WSL2 (Microsoft kernel).
-fn is_wsl2() -> bool {
-    std::fs::read_to_string("/proc/version")
-        .map(|v| v.to_ascii_lowercase().contains("microsoft"))
-        .unwrap_or(false)
-}
-
-/// Checks whether the kernel WireGuard module is loaded.
-fn wireguard_module_present() -> bool {
-    std::path::Path::new("/sys/module/wireguard").exists()
-}
-
-/// Resolves dry-run mode: explicit (`--dev`) or auto-detected (WSL2 without WireGuard).
-pub(crate) fn resolve_dry_run(explicit_dev: bool) -> bool {
-    if explicit_dev {
-        info!("--dev mode enabled: simulating WireGuard, nftables and TPM");
-        return true;
-    }
-    if is_wsl2() && !wireguard_module_present() {
-        warn!(
-            "WSL2 detected without the WireGuard module — automatically switching \
-             to dev mode (simulation without crypto)"
-        );
-        return true;
-    }
-    false
-}
+use tracing::warn;
 
 /// The file whose lock is the right to drive the data plane of this host.
 ///
@@ -203,19 +175,6 @@ pub(crate) fn forbid_core_dumps(_dry_run: bool) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn explicit_development_mode_always_wins_auto_detection() {
-        assert!(resolve_dry_run(true));
-    }
-
-    #[test]
-    fn automatic_development_mode_matches_the_detected_kernel() {
-        assert_eq!(
-            resolve_dry_run(false),
-            is_wsl2() && !wireguard_module_present()
-        );
-    }
 
     #[cfg(unix)]
     #[test]

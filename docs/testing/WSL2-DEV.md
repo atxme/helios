@@ -46,6 +46,9 @@ HELIOS_NETWORK_CONFIG=/tmp/helios-network.toml \
 npm run dev --prefix web
 ```
 
+`--dev` est obligatoire sous WSL2 : sans lui, `heliosd run` exige les backends
+réels et refuse de démarrer s'ils manquent, comme sur toute machine Linux.
+
 Orion peut être exercé en simulation via Tauri/WSLg, ou seulement au niveau
 Rust et frontend :
 

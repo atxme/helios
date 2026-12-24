@@ -1,0 +1,125 @@
+# VTR — Rapport de vérification
+
+Statut : non normatif, voir [README §1](README.md#1-statut). Ce document
+consigne les résultats des campagnes du [VTP](VTP.md). Une campagne absente
+d'ici n'a pas été jouée, ou son résultat n'est pas consigné.
+
+## 1. Règle
+
+Chaque entrée nomme la version, la date, l'environnement, la commande et le
+résultat. On ajoute une entrée, on ne réécrit pas une ancienne. Un essai non
+joué se note « non joué ».
+
+Un **essai sur cible** ajoute : le matériel (gateway, poste, TPM, clé), les versions
+exactes de Helios et d'Orion, l'identifiant de l'essai (`VTP-nn` ou `VTP-SYS-nn`), les
+exigences visées, la valeur mesurée, le verdict, la personne qui l'a joué, et le lien
+vers le relevé. Sans relevé, l'essai ne compte pas.
+
+## 2. Campagne du 23 décembre 2026
+
+Commit `aef81fb4` (Helios 6.8.6, Orion 7.8.6), plus ce dossier de documentation,
+sans modification de code. Environnement VTP-ENV-01 : WSL2, Rust 1.100.0, Node 24.17.0.
+
+| ID | Contrôle | Commande | Résultat |
+| --- | --- | --- | --- |
+| VTR-01 | formatage | `cargo fmt --check` | conforme |
+| VTR-02 | tests des scripts | `python3 -B -m unittest discover -s scripts/tests -p 'test_*.py'` | 232 tests, 0 échec, 2 ignorés |
+| VTR-03 | console : tests et construction | `npm run test:unit`, `npm run build` dans `web` | 250 tests, 0 échec ; construite |
+| VTR-04 | interface d'Orion : tests et construction | idem dans `apps/orion` | 679 tests, 0 échec ; construite |
+| VTR-05 | tests Rust, toutes les options | `scripts/wsl-cargo test --workspace --all-features --no-fail-fast` | 5 256 tests, 0 échec, 2 ignorés (joués par VTR-06) |
+| VTR-06 | tests de `heliosd`, options par défaut | `scripts/wsl-cargo test -p heliosd --no-fail-fast` | 618 tests passés, **3 échecs** |
+| VTR-07 | vulnérabilités Rust | `cargo audit` | aucune vulnérabilité ; 6 avis tolérés |
+| VTR-08 | vulnérabilités npm | `npm audit --audit-level=moderate`, deux interfaces | aucune |
+
+Les 351 tests nommés dans la RTM ont tous été exécutés et sont passés.
+
+**Les trois échecs de VTR-06**, reproduits en relançant la seule cible
+`--test daemon` :
+
+- `a_real_start_with_an_unreadable_config_still_reaches_for_the_kill_switch`
+- `a_second_real_instance_is_refused_without_touching_the_data_plane`
+- `a_real_start_that_cannot_open_the_lock_file_touches_no_data_plane`
+
+Ils lancent `heliosd run` et attendent un démarrage réel. Sur ce poste, WSL2 sans
+module WireGuard chargé, `heliosd` passe seul en simulation : le comportement
+visé n'est donc pas exercé. C'est ECA-20. Ces tests n'existent pas dans VTR-05,
+qui active les backends réels. Leur résultat avec le module chargé, ou hors de
+WSL2, n'a pas été relevé.
+
+**Ce n'est pas la campagne VTP-01 complète.** N'ont pas été joués : Clippy, la
+campagne de provisioning simulée, les contrôles de construction en `release`,
+`cargo deny` et le contrôle du verrou de `fuzz/`.
+
+## 3. Campagne du 24 décembre 2026
+
+Commit `e1fd662b` : `main` à Helios 6.8.20 et Orion 7.8.15 (`6a45cdee`), plus le
+correctif qui retire la simulation automatique sous WSL2. Même environnement que
+la campagne précédente.
+
+| ID | Contrôle | Commande | Résultat |
+| --- | --- | --- | --- |
+| VTR-15 | tests Rust, toutes les options | `scripts/wsl-cargo test --workspace --all-features --no-fail-fast` | 5 452 tests passés, 0 échec, 2 ignorés |
+| VTR-16 | tests de `heliosd`, options par défaut | `scripts/wsl-cargo test -p heliosd --no-fail-fast` | 745 tests passés, 0 échec |
+| VTR-17 | Clippy, toutes les options | `scripts/wsl-cargo clippy --workspace --all-targets --all-features -- -D warnings` | aucun avertissement |
+| VTR-18 | Clippy de `heliosd`, options par défaut | `scripts/wsl-cargo clippy -p heliosd --all-targets -- -D warnings` | aucun avertissement |
+| VTR-19 | tests des scripts | comme VTR-02 | 252 tests, 0 échec, 2 ignorés |
+| VTR-20 | console : tests | `npm run test:unit` dans `web` | 252 tests, 0 échec |
+| VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
+| VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
+
+Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
+tous été exécutés et sont passés. La RTM en nomme 504 depuis sa révision du même
+jour, tous pris dans ces suites.
+
+N'ont pas été joués : la campagne de provisioning simulée, les contrôles de
+construction en `release`, l'audit des dépendances, `cargo deny` et le contrôle du
+verrou de `fuzz/`.
+
+## 4. Essais sur cible
+
+Aucun essai sur cible n'a été joué pour ce rapport. Voici ce que l'ancienne
+documentation déclare, sans relevé joint sauf mention contraire. **Ces lignes ne
+suffisent pas à conclure une exigence `C`.**
+
+| ID | Date | Essai | Déclaré | Relevé |
+| --- | --- | --- | --- | --- |
+| VTR-09 | non datée | pare-feu posé et conservé à l'arrêt, scellement TPM, tunnel réel, PSK posé avant annonce | constaté | description dans [TESTING](../testing/TESTING.md) |
+| VTR-10 | 18 octobre 2026 | banc réseau, premier passage | un défaut trouvé puis corrigé | description dans TESTING |
+| VTR-11 | 24 octobre 2026 | renouvellement du PSK sous trafic, chemin sain | validé | aucun (ECA-07) |
+| VTR-12 | 28 octobre 2026 | séparation moteur / interface sous Windows | validé | aucun (ECA-11) |
+| VTR-13 | non datée | lot d'installation reconstruit trois fois à l'identique, commit `6ad5b278` | identique | [procès-verbal](../testing/reproductibilite-f15.md) |
+| VTR-14 | 24 novembre 2026 | reproductibilité en CI, commit `06568672` | identique | workflow `reproducible.yml` |
+
+Non joués d'après la [ROADMAP](../ROADMAP.md) : campagnes V3, V4, V6 et V7
+(coupures réseau, IPv6 et Windows, TPM et clé FIDO2 réels, fenêtre de mise à
+jour).
+
+## 5. Conclusion
+
+### 5.1 Exigences logicielles
+
+Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
+
+| Verdict | Nombre |
+| --- | --- |
+| vérifiée | 8 |
+| à jouer sur cible | 12 |
+| à inspecter | 12 |
+| à relire | 286 |
+| partielle | 29 |
+| non vérifiée | 21 |
+| non conforme | 23 |
+| **total** | **391** |
+
+- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- La campagne du 24 décembre est concluante pour les contrôles joués ; elle
+  remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
+  corps de la plupart des tests reste à comparer au critère d'acceptation.
+- Aucune exigence `C` ne peut être déclarée vérifiée sur la base de ce rapport.
+
+### 5.2 Exigences système
+
+Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
+n'est consigné. SYS-12 (ECA-37, ECA-43) et SYS-20 (ECA-09) ne sont pas
+tenues. SYS-04 ne l'est pas quand le noyau refuse un retrait (ECA-39). SYS-15 ne l'est pas dans les cas
+d'ECA-24 et d'ECA-29.

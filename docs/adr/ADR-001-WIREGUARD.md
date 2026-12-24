@@ -198,6 +198,28 @@ détaillée en §3 bis.
 
 ### 3 bis. Orion est fail-open : classification, et l'invariante qui la neutralise
 
+> **Amendement du 24 décembre 2026 — un échec ou un plantage rend l'accès au poste.**
+> Décision du responsable du projet. **Non réalisée à cette date** pour les points 1 et 2 :
+> le logiciel suit encore l'ancien comportement. « Aucun pare-feu côté client » ne change
+> pas. L'invariante de l'adaptateur, plus bas, est remplacée par ces quatre règles :
+>
+> 1. **À la demande de connexion**, l'adaptateur et ses routes sont montés avant la
+>    négociation. Les flux que le profil destine au tunnel sont donc bloqués pendant les
+>    essais ; en tunnel complet, c'est tout Internet.
+> 2. **Si la connexion demandée échoue**, l'adaptateur est retiré. L'échec est affiché et le
+>    poste retrouve son accès normal.
+> 3. **Si un tunnel déjà établi se perd**, l'adaptateur reste monté, même après l'échec des
+>    reprises automatiques, jusqu'à une nouvelle demande ou une déconnexion.
+> 4. **Si le moteur ou l'interface d'Orion meurt**, le tunnel tombe et le poste retrouve son
+>    accès normal. Rien ne doit rester bloqué derrière un Orion en panne.
+>
+> **Risques acceptés.** Le trafic repart en clair après l'échec affiché d'une connexion,
+> qu'un attaquant peut provoquer en bloquant le port UDP. Il repart aussi en clair, sans
+> affichage, après un plantage, qu'un programme du même compte peut provoquer en arrêtant
+> l'interface. Un poste sans réseau à cause d'Orion est jugé pire.
+>
+> Conception : [SDD-MEC-19](../engineering/SDD.md#sdd-mec-19--protection-du-poste).
+
 **Décision : aucun pare-feu côté client.** Orion est un point de terminaison
 road-warrior standard. Aucun module pare-feu applicatif, aucun sous-système
 **WFP** (Windows Filtering Platform), aucun blocage de port n'est développé côté
