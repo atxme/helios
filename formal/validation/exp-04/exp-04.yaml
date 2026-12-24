@@ -498,7 +498,7 @@ code_path:
 - id: CP-04
   side: gateway
   file: crates/heliosd/src/orchestrator/observation.rs
-  line: 326
+  line: 347
   symbol: wg.peers().await
   role: sondeur de handshake (toutes les 10 s) qui fait passer le pair entre Up et Connecting sur HandshakeWatch::is_fresh
 - id: CP-05
@@ -554,7 +554,7 @@ code_path:
 - id: CP-13
   side: gateway
   file: crates/heliosd/src/key_negotiation/transaction.rs
-  line: 1438
+  line: 1482
   symbol: async fn apply(self, public_key
   role: récupération appliquée juste après un rollback (D-16), sur une lecture directe
 - id: CP-14
@@ -578,14 +578,14 @@ code_path:
 - id: CP-17
   side: orion
   file: crates/orion-core/src/backend/controller.rs
-  line: 780
+  line: 767
   symbol: pub async fn poll_handshake
   role: 'état du tunnel publié par Orion : frais si l''âge est inférieur à HANDSHAKE_STALE_AFTER ; un handshake daté après maintenant (saut en arrière) compte comme
     récent'
 - id: CP-18
   side: orion
   file: crates/orion-core/src/backend/controller.rs
-  line: 805
+  line: 792
   symbol: std::time::SystemTime::now()
   role: l'horloge murale locale de l'âge d'Orion ; unwrap_or_default donne un âge nul à une valeur du futur
 - id: CP-19
