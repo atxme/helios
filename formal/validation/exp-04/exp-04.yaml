@@ -161,7 +161,7 @@ conversions:
   to: nanosecondes depuis 1970-01-01 UTC
   factor_ns_per_unit: 1000000000
   offset_100ns: 0
-  zero_means: 'pair sans handshake : l''époque Unix, filtrée par la gateway (kernel.rs l. 275) et par Orion (wireguard.rs l. 1268)'
+  zero_means: 'pair sans handshake : l''époque Unix, filtrée par la gateway (kernel.rs l. 291) et par Orion (wireguard.rs l. 1311)'
   note: 'peer.rs l. 136 de defguard 0.12.6 : secondes converties en u64 sans contrôle de signe, nanosecondes additionnées avec saturation (lu, non mesuré)'
 - id: CV-02
   from: intervalles de 100 ns depuis 1601-01-01 UTC (champ LastHandshake de WIREGUARD_PEER)
@@ -190,7 +190,7 @@ clock_injection:
   - id: CI-02
     direction: backward
     magnitude_s: 600
-    purpose: 'saut en arrière de même grandeur : une valeur datée du futur (CP-17) ; masque d''un tunnel mort côté Orion tant que l''horloge n''a pas rattrapé'
+    purpose: 'saut en arrière de même grandeur : une valeur datée du futur (CP-17) ; au-delà de 150 s d''avance ni Orion ni la gateway ne la tiennent pour une présence ; un tunnel mort redevient récent chez Orion quand l''horloge revient à moins de 150 s de la valeur'
   - id: CI-03
     direction: forward
     magnitude_s: 2
@@ -357,11 +357,9 @@ scenarios:
     stricte du contrat (IFC-04.c3 : une correction d''horloge ne peut que bloquer) ; l''effet sur Orion est observé (BO-03)'
 boundary_observations:
 - id: BO-01
-  text: 'Orion, poll_handshake (CP-17, CP-18) : l''âge se calcule sur l''horloge murale ; un handshake daté du futur après un saut en arrière compte comme récent
-    (commentaire du code) : relever l''état du tunnel publié par Orion avant et après CI-02, sans verdict (seuils : EXP-12).'
+  text: 'Orion, poll_handshake (CP-17, CP-18) : l''âge se calcule sur l''horloge murale ; après un saut en arrière, un handshake daté d''au plus 150 s après l''horloge locale compte comme récent, au-delà il ne prouve aucune présence (contrat §12.4, D-109) : relever l''état du tunnel publié par Orion avant et après CI-02, sans verdict (seuils : EXP-12).'
 - id: BO-02
-  text: 'Gateway, handshake_is_fresh (CP-03, CP-04) : l''âge vient de t.elapsed() sur l''horloge murale, et une valeur datée du futur donne une erreur, donc un pair
-    non frais : relever l''état Up ou Connecting du pair avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01) est consigné, sans verdict (EXP-12).'
+  text: 'Gateway, HandshakeWatch::is_fresh (CP-03, CP-04) : une valeur vue changer vieillit sur l''horloge qui inclut la veille, une valeur seulement trouvée compte aussi à l''horloge murale, et une valeur datée après l''horloge murale n''est jamais fraîche, sans tolérance : relever l''état Up ou Connecting du pair avant et après CI-01 et CI-02 ; l''écart avec Orion (BO-01, tolérance de 150 s) est consigné, sans verdict (EXP-12).'
 - id: BO-03
   text: 'Gateway, due_reclamation (CP-06, CP-07, CP-08) : le silence est SystemTime::now() moins la valeur lue, borné par l''âge du PSK (maximum des trois horloges, CP-05) ; hypothèse non confirmée, dépendant de TD-01 : si la valeur est un instant mural réel, un saut en avant J d''un hôte dont le dernier handshake date de
     s secondes porte le silence à s + J, et le seuil de 300 s (CP-08) est franchi dès J ≥ 300 − s, donc 300 s est une condition suffisante, non nécessaire ; le PSK
@@ -485,7 +483,7 @@ code_path:
 - id: CP-02
   side: gateway
   file: crates/helios-wireguard/src/kernel.rs
-  line: 275
+  line: 291
   symbol: 'last_handshake: p.last_handshake.filter'
   role: 'lecture du pair par le noyau : l''époque Unix vaut « aucun handshake » (filtre) ; les compteurs sont lus avec la valeur'
 - id: CP-03
@@ -493,8 +491,7 @@ code_path:
   file: crates/heliosd/src/orchestrator/observation.rs
   line: 119
   symbol: pub(super) fn is_fresh
-  role: 'fraîcheur d''un handshake : t.elapsed() sur l''horloge murale, comparée à HANDSHAKE_STALE_AFTER ; une valeur datée du futur donne une erreur donc un pair
-    non frais'
+  role: 'fraîcheur d''un handshake (HandshakeWatch::is_fresh) : âge compté sur l''horloge qui inclut la veille depuis un changement observé, comparé à HANDSHAKE_STALE_AFTER ; une valeur seulement trouvée compte aussi à l''horloge murale ; une valeur datée après l''horloge murale, ou une horloge incluant la veille illisible, ne prouve aucune présence'
 - id: CP-04
   side: gateway
   file: crates/heliosd/src/orchestrator/observation.rs
@@ -522,7 +519,7 @@ code_path:
 - id: CP-08
   side: gateway
   file: crates/helios-wireguard/src/lib.rs
-  line: 169
+  line: 176
   symbol: pub const PSK_RECLAIM_AFTER_STALE_SECS
   role: seuil de silence de 300 s au-delà duquel la gateway efface le PSK négocié d'un pair
 - id: CP-09
@@ -560,19 +557,19 @@ code_path:
 - id: CP-14
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1255
+  line: 1298
   symbol: async fn last_handshake_age
   role: âge du dernier handshake lu pour Orion, sur l'horloge murale
 - id: CP-15
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1265
-  symbol: SystemTime::now().duration_since(last).ok()
-  role: âge = maintenant moins la valeur lue ; une valeur datée du futur ne donne aucun âge
+  line: 1308
+  symbol: handshake_age(last, SystemTime::now())
+  role: 'âge rendu par handshake_age : maintenant moins la valeur lue ; une valeur datée d''au plus 150 s après maintenant donne un âge nul, au-delà aucun âge (D-109)'
 - id: CP-16
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1268
+  line: 1311
   symbol: async fn last_handshake
   role: lecture de la valeur du pair par Orion (get_config sous Windows, netlink sous Linux), valeur brute
 - id: CP-17
@@ -580,14 +577,13 @@ code_path:
   file: crates/orion-core/src/backend/controller.rs
   line: 767
   symbol: pub async fn poll_handshake
-  role: 'état du tunnel publié par Orion : frais si l''âge est inférieur à HANDSHAKE_STALE_AFTER ; un handshake daté après maintenant (saut en arrière) compte comme
-    récent'
+  role: 'état du tunnel publié par Orion : frais si handshake_age rend un âge inférieur à HANDSHAKE_STALE_AFTER ; un handshake daté d''au plus 150 s après maintenant (saut en arrière) compte comme récent, au-delà il ne prouve aucune présence (D-109)'
 - id: CP-18
   side: orion
   file: crates/orion-core/src/backend/controller.rs
   line: 792
-  symbol: std::time::SystemTime::now()
-  role: l'horloge murale locale de l'âge d'Orion ; unwrap_or_default donne un âge nul à une valeur du futur
+  symbol: handshake_age(last, std::time::SystemTime::now())
+  role: 'l''horloge murale locale de l''âge d''Orion, passée à handshake_age (mod.rs) : une avance d''au plus 150 s est tolérée et lue comme un âge nul ; au-delà, aucun âge'
 - id: CP-19
   side: orion
   file: crates/orion-core/src/backend/mod.rs
@@ -604,13 +600,13 @@ code_path:
 - id: CP-21
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1188
+  line: 1231
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
   role: 'réinscription du pair : la référence est Never (un pair neuf n''a aucun handshake) ; prémisse du noyau ou du pilote (PV-04, CE-03)'
 - id: CP-22
   side: orion
   file: crates/orion-core/src/backend/wireguard.rs
-  line: 1069
+  line: 1112
   symbol: '*self.pose_reference() = Some(HandshakeReading::Never)'
   role: up enregistre Never après configure_interface, sans lecture (D-56) ; même prémisse sur le chemin de up
 - id: CP-23

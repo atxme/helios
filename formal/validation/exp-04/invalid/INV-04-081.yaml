@@ -38,21 +38,21 @@ patch:
   - id: CP-05
     side: gateway
     file: crates/helios-wireguard/src/kernel.rs
-    line: 252
+    line: 268
     symbol: async fn configure_peer
     role: 'KernelBackend::configure_peer : valide la clé avant le verrou, puis defguard configure_peer, donc set_peer (SetDevice
       sans ReplacePeers)'
   - id: CP-06
     side: gateway
     file: crates/helios-wireguard/src/kernel.rs
-    line: 131
+    line: 138
     symbol: peer.preshared_key = Some(psk)
-    role: l'attribut PSK est toujours écrit ; une clé nulle (NO_PRESHARED_KEY, l. 30 et 129) efface le PSK ; sans cela le
+    role: l'attribut PSK est toujours écrit ; une clé nulle (NO_PRESHARED_KEY, l. 30 et 136) efface le PSK ; sans cela le
       noyau gardait l'ancien PSK (commentaire l. 113 à 119, effet du noyau non lu)
   - id: CP-07
     side: gateway
     file: crates/helios-wireguard/src/kernel.rs
-    line: 227
+    line: 243
     symbol: async fn sync_peers
     role: 'publication de configuration : remove_peer des pairs hors de l''ensemble (l. 239) puis configure_peer de chaque
       pair : retrait puis réadmission côté gateway (MD-05)'
@@ -80,7 +80,7 @@ patch:
   - id: CP-23
     side: gateway
     file: crates/helios-wireguard/src/kernel.rs
-    line: 275
+    line: 291
     symbol: 'last_handshake: p.last_handshake.filter'
     role: 'lecture de la gateway : filtre contre l''époque Unix ; le pair absent de l''interface est absent de la liste'
   - id: CP-25
