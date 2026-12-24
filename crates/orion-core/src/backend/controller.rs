@@ -304,6 +304,56 @@ async fn release_pending(
     }
 }
 
+/// Says what an expiry did: once when the PSK expires, and once more when a
+/// withdrawal that had failed succeeds. `withdrawal` is `None` when the driver
+/// no longer held that PSK.
+fn report_expiry(
+    sink: &EventSink,
+    up: bool,
+    just_expired: bool,
+    withdrawal: Option<anyhow::Result<()>>,
+) {
+    // Outside `Up`, no handshake ageing is left to trigger §12.5.
+    let what_next = if up {
+        "Une nouvelle négociation reprendra dès que le handshake sera constaté absent."
+    } else {
+        "Si aucune négociation n'est en cours, se reconnecter pour en lancer une."
+    };
+    let outcome = match withdrawal {
+        Some(Ok(())) => format!(
+            "PSK échu retiré du pilote : le pair reçoit une clé aléatoire que la gateway n'a pas, \
+             le tunnel ne transporte plus rien, l'adaptateur et ses routes restent montés. \
+             {what_next}"
+        ),
+        Some(Err(error)) => {
+            tracing::warn!(
+                error = format!("{error:#}"),
+                "expired PSK still on the data plane, retried at the next tick"
+            );
+            if !just_expired {
+                return;
+            }
+            format!(
+                "Le pilote garde encore le PSK échu : remplacement refusé ({error:#}). Nouvel \
+                 essai à chaque sondage."
+            )
+        }
+        None if just_expired => "La copie du reçu est effacée ; le pilote porte déjà la clé d'une \
+                                 négociation plus récente, laissée en place."
+            .to_string(),
+        None => return,
+    };
+    let message = if just_expired {
+        format!(
+            "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la gateway retire \
+             son slot à cette échéance, plus aucun renouvellement dans le tunnel. {outcome}"
+        )
+    } else {
+        outcome
+    };
+    sink(ClientEvent::log("warn", message));
+}
+
 /// How long a reading of the identity that would be presented stays good.
 ///
 /// The read opens the protected store: the renewal poll ticks every few
@@ -415,6 +465,8 @@ pub(super) struct InstalledNegotiation {
     /// The PSK reached 100 % of a limit: the gateway withdrew its slot, the
     /// in-memory copy is erased and nothing is renewed any more (§12.2).
     pub(super) expired: bool,
+    /// What became of the PSK on the data plane, shared with every duplicate.
+    pub(super) fate: SharedPskFate,
     /// Fingerprint of the client PQ leaf the negotiation of this PSK presented
     /// (D-37). Compared with what a negotiation would present now: a renewed
     /// identity that became the one presented since asks for a renewal.
@@ -460,6 +512,7 @@ impl InstalledNegotiation {
             failures: 0,
             next_attempt: None,
             expired: false,
+            fate: SharedPskFate::default(),
             presented_client_pq,
         }
     }
@@ -473,6 +526,7 @@ impl InstalledNegotiation {
             failures: self.failures,
             next_attempt: self.next_attempt,
             expired: self.expired,
+            fate: Arc::clone(&self.fate),
             presented_client_pq: self.presented_client_pq.clone(),
         }
     }
@@ -824,7 +878,7 @@ impl VpnController {
                 sink(ClientEvent::log(
                     "warn",
                     format!(
-                        "aucun handshake WireGuard depuis {} s : le tunnel ne transporte plus \
+                        "aucun handshake WireGuard de moins de {} s : le tunnel ne transporte plus \
                          de trafic. L'adaptateur reste monté et bloque les paquets.",
                         HANDSHAKE_STALE_AFTER.as_secs()
                     ),
@@ -905,7 +959,9 @@ impl VpnController {
     /// it at 100 % of a limit.
     ///
     /// Called by the shell's state loop beside [`Self::poll_handshake`]. The
-    /// 100 % deadline applies to any receipt held, whatever the state (§12.2);
+    /// 100 % deadline applies to any receipt held, whatever the state (§12.2),
+    /// and takes the PSK off the data plane, again at every tick until the
+    /// backend accepts it;
     /// renewing, reading the presented identity and retrying are for a tunnel
     /// that is up. Never unmounts the adapter: a narrow tunnel renews on the public port
     /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
@@ -935,36 +991,34 @@ impl VpnController {
             else {
                 return;
             };
-            if receipt.expired {
-                return;
-            }
             let now = renewal::Clocks::now();
             // `due` first: it settles the byte baseline `expired` reads.
-            let due = receipt.clock.due(now, bytes);
-            if receipt.clock.expired(now, bytes) {
+            let due = (!receipt.expired)
+                .then(|| receipt.clock.due(now, bytes))
+                .flatten();
+            let just_expired = !receipt.expired && receipt.clock.expired(now, bytes);
+            if just_expired {
                 // §12.2: at 100 % the gateway withdraws its slot and Orion
-                // erases the PSK; §12.3: retries stop there. The copy the
-                // driver holds stays until a negotiation replaces it, because
-                // clearing it would let the tunnel go on without a PSK. The
-                // handshake then ages and §12.5 renegotiates.
+                // erases the PSK; §12.3: retries stop there.
                 receipt.expired = true;
                 receipt.next_attempt = None;
                 receipt.data_plane.preshared_key = None;
-                drop(installed);
-                // Outside `Up`, no handshake ageing is left to trigger §12.5.
-                let what_next = if up {
-                    "Une nouvelle négociation reprendra quand le handshake aura vieilli."
+            }
+            if receipt.expired {
+                let sink = self.wrap_sink(user_sink);
+                let fate = Arc::clone(&receipt.fate);
+                let mut fate = fate.lock().await;
+                fate.expired = true;
+                let withdrawal = if fate.replaced {
+                    None
                 } else {
-                    "Si aucune négociation n'est en cours, se reconnecter pour en lancer une."
+                    let posed = pose_unshared_key(&self.backend, &receipt.data_plane, &sink).await;
+                    fate.replaced = posed.is_ok();
+                    Some(posed)
                 };
-                self.wrap_sink(user_sink)(ClientEvent::log(
-                    "warn",
-                    format!(
-                        "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la \
-                         gateway a retiré son slot, plus aucun renouvellement dans le tunnel. \
-                         {what_next}"
-                    ),
-                ));
+                drop(fate);
+                drop(installed);
+                report_expiry(&sink, up, just_expired, withdrawal);
                 return;
             }
             if !up {

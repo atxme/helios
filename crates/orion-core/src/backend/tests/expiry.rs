@@ -44,6 +44,27 @@ async fn holding_a_receipt(
     (dry, ctrl, loads)
 }
 
+/// The single PSK the peer was re-registered with at the expiry: a key of its
+/// own, neither a negotiated one nor the all-zero value WireGuard reads as
+/// "no PSK".
+fn assert_withdrawn(dry: &DryRunBackend) -> aether::SecretString {
+    use base64::Engine as _;
+
+    let mut rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 1, "one re-registration");
+    let key = rekeyed
+        .remove(0)
+        .expect("a peer without a PSK would let the tunnel go on");
+    assert!(key != aether::SecretString::new(OLD_PSK));
+    assert!(key != aether::SecretString::new(NEW_PSK));
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(key.expose())
+        .expect("a WireGuard key is base64");
+    assert_eq!(raw.len(), 32);
+    assert!(raw.iter().any(|byte| *byte != 0));
+    key
+}
+
 /// Three ticks of the engine's poll, then what an expiry leaves behind.
 async fn assert_expired_once(dry: &DryRunBackend, ctrl: &VpnController, state: TunnelState) {
     let (log, lines) = logging_sink();
@@ -60,11 +81,15 @@ async fn assert_expired_once(dry: &DryRunBackend, ctrl: &VpnController, state: T
         assert!(receipt.data_plane.preshared_key.is_none(), "{state:?}");
         assert!(receipt.next_attempt.is_none(), "{state:?}");
     }
-    assert_eq!(lines.lock().unwrap().len(), 1, "{state:?}: {lines:?}");
-    assert_eq!(lines_naming(&lines, "arrivé à échéance"), 1);
-    // Neither released, nor renegotiated, nor taken off the data plane.
+    assert_eq!(lines_naming(&lines, "arrivé à échéance"), 1, "{lines:?}");
+    // Neither released nor renegotiated; the adapter stays, the PSK does not.
     assert!(ctrl.to_release.lock().await.is_empty());
-    assert!(dry.rekeyed_psks().is_empty());
+    let key = assert_withdrawn(dry);
+    assert_eq!(
+        lines_naming(&lines, key.expose()),
+        0,
+        "no secret in the log"
+    );
     assert!(dry.adapter_is_up());
     assert!(!ctrl.renewing.load(Ordering::SeqCst));
     assert_eq!(ctrl.state(), state);
@@ -183,4 +208,181 @@ async fn a_receipt_replaced_meanwhile_is_not_judged_on_the_previous_counter() {
             assert_eq!(receipt.failures, 0);
         }
     }
+}
+
+#[tokio::test]
+async fn an_expiry_while_up_takes_the_psk_off_the_data_plane() {
+    let lifetime = u64::from(aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS);
+    let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, lifetime).await;
+    assert_expired_once(&dry, &ctrl, TunnelState::Up).await;
+}
+
+/// The expired receipt is no reason to give up: the driver still holds the
+/// PSK until a re-registration succeeds.
+#[tokio::test]
+async fn a_withdrawal_that_fails_is_retried_on_the_next_tick() {
+    let lifetime = u64::from(aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS);
+    for state in [TunnelState::Up, TunnelState::Failed] {
+        let (dry, ctrl, _loads) = holding_a_receipt(state, lifetime).await;
+        dry.fail_rekeys(true);
+        let (log, lines) = logging_sink();
+
+        ctrl.poll_renewal(log.clone()).await;
+        ctrl.poll_renewal(log.clone()).await;
+
+        assert!(dry.rekeyed_psks().is_empty());
+        assert_eq!(
+            lines_naming(&lines, "garde encore le PSK échu"),
+            1,
+            "{lines:?}"
+        );
+        assert_eq!(lines_naming(&lines, "réinscription du pair refusée"), 1);
+
+        dry.fail_rekeys(false);
+        ctrl.poll_renewal(log.clone()).await;
+        ctrl.poll_renewal(log).await;
+
+        assert_withdrawn(&dry);
+        assert_eq!(
+            lines_naming(&lines, "PSK échu retiré du pilote"),
+            1,
+            "{lines:?}"
+        );
+    }
+}
+
+/// §12.5 still repairs the tunnel after the expiry: the renegotiation goes to
+/// the public port, which needs no working tunnel.
+#[tokio::test]
+async fn an_expiry_while_up_is_followed_by_the_renegotiation_of_12_5() {
+    let lifetime = u64::from(aether::key_negotiation::NEGOTIATED_PSK_LIFETIME_SECS);
+    let (dry, ctrl, loads) = holding_a_receipt(TunnelState::Up, lifetime).await;
+    // As on a real tunnel: no gateway holds the random key.
+    dry.hold_handshakes();
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log.clone()).await;
+    ctrl.poll_handshake(log).await;
+
+    assert_eq!(lines_naming(&lines, "renégociation 1/3"), 1, "{lines:?}");
+    assert_eq!(ctrl.state(), TunnelState::Connecting);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !loads.lock().unwrap().iter().any(|l| l.starts_with("load:")) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the negotiation on the public port starts");
+    assert_withdrawn(&dry);
+    assert!(ctrl.adapter_is_up());
+}
+
+/// The byte ceiling, reached on the peer the data plane currently has.
+fn expire_by_volume(dry: &DryRunBackend) {
+    dry.set_transfer_bytes(Some(aether::key_negotiation::NEGOTIATED_PSK_BYTE_LIMIT));
+}
+
+async fn until_rekeyed(dry: &DryRunBackend) {
+    while dry.rekeyed_psks().is_empty() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// The candidate of a renewal in flight is never overwritten by the expiry,
+/// and the renewal that then fails does not put the expired PSK back.
+#[tokio::test(start_paused = true)]
+async fn an_expiry_during_a_renewal_keeps_the_candidate_and_restores_nothing() {
+    let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, 0).await;
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let current = ctrl.installed.lock().await.as_ref().unwrap().duplicate();
+    dry.hold_handshakes();
+    let renewal = tokio::spawn(async move {
+        renew_slot(&backend, &current, pending(Ok(())), &sink(), owner())
+            .await
+            .map(|_| ())
+    });
+    until_rekeyed(&dry).await;
+    expire_by_volume(&dry);
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+
+    assert_eq!(lines_naming(&lines, "arrivé à échéance"), 1, "{lines:?}");
+    assert_eq!(dry.rekeyed_psks(), vec![secret(NEW_PSK)]);
+
+    assert!(renewal.await.unwrap().is_err(), "no handshake proved it");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(
+        dry.rekeyed_psks(),
+        vec![secret(NEW_PSK)],
+        "the expired PSK must not come back"
+    );
+}
+
+/// The same for a negotiation through the public port: its candidate stays,
+/// and its failure restores nothing once the previous PSK has expired.
+#[tokio::test(start_paused = true)]
+async fn an_expiry_during_a_negotiation_keeps_the_candidate_and_restores_nothing() {
+    let (dry, ctrl, _loads) = holding_a_receipt(TunnelState::Up, 0).await;
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let previous = ctrl
+        .installed
+        .lock()
+        .await
+        .as_ref()
+        .unwrap()
+        .data_plane
+        .duplicate();
+    let candidate = ClientProfile {
+        preshared_key: secret(NEW_PSK),
+        ..profile()
+    };
+    let progress = Arc::new(NegotiationProgress::renewal());
+    progress.replaces_the_psk_of(ctrl.installed.lock().await.as_ref());
+    dry.hold_handshakes();
+    let (posed, on_pose) = tokio::sync::oneshot::channel::<()>();
+    let (release, resume) = tokio::sync::oneshot::channel::<()>();
+    let run = Arc::clone(&progress);
+    let data_plane = Arc::clone(&backend);
+    let negotiation = tokio::spawn(async move {
+        restoring_on_failure(
+            &data_plane,
+            previous,
+            &sink(),
+            owner(),
+            Arc::clone(&run),
+            async {
+                pose_and_await_proof(
+                    &data_plane,
+                    &candidate,
+                    &sink(),
+                    &run,
+                    Duration::from_millis(10),
+                )
+                .await
+                .expect_err("no handshake proves the candidate");
+                posed.send(()).unwrap();
+                resume.await.unwrap();
+                anyhow::bail!("negotiation failed")
+            },
+        )
+        .await
+    });
+    on_pose.await.unwrap();
+    // `pose_and_await_proof` poses with `up`: nothing was re-registered yet.
+    expire_by_volume(&dry);
+    let (log, lines) = logging_sink();
+
+    ctrl.poll_renewal(log).await;
+
+    assert_eq!(lines_naming(&lines, "arrivé à échéance"), 1, "{lines:?}");
+    assert!(dry.rekeyed_psks().is_empty(), "the candidate stays");
+
+    release.send(()).unwrap();
+    assert!(negotiation.await.unwrap().is_err());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(
+        dry.rekeyed_psks().is_empty(),
+        "the expired PSK must not come back"
+    );
 }
