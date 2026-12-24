@@ -197,6 +197,10 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     l’empreinte d’état et consomme la capacité des entrées. Le responsable
     le veut-il, ou préfère-t-il écrire l’exception dans ROTATION, ce qui
     laisse l’effet ?
+    Troisième voie, relevée par le relecteur, sans rien écrire sur disque :
+    garder en mémoire dans le démon l’empreinte de la dernière révocation
+    appliquée par identité ; elle couvre le rejeu après une réponse perdue
+    tant que le démon vit, pas après son redémarrage.
 
 ## 4. Non exécuté
 

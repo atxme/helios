@@ -3507,7 +3507,13 @@ fixes:
 - id: D-116
   source: corrections/reviews/B62-classement-6.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Reproduit par le relecteur de D-115, gravité haute : la révocation d’un poste fait rejeter tout le lot par les autres postes, qui perdent transitions d’ancres, d’identité gateway et statuts jusqu’à l’expiration de la feuille révoquée. Correction : Astra n’offre une révocation de portée client qu’au poste concerné ; les révocations de gateway restent offertes à tous. Aucune vérification d’Orion n’est relâchée.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-vague-8.md
   proposition: >-
     Relevé le 2026-12-24 par le relecteur du classement de D-115, par lecture, à reproduire.
     `astra/src/distribution.rs` (vers 302-312) ne filtre pas les révocations par identité : la
@@ -3642,6 +3648,24 @@ fixes:
     nouveaux, mais un contenu persistant nouveau ; les révocations appliquées avant la mise à
     jour resteraient non reconnues). Autre voie : écrire l’exception dans ROTATION, ce qui
     laisse l’effet.
+  clauses: []
+  adr: []
+  batch: B62
+- id: D-124
+  source: corrections/reviews/B62-vague-8.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-115, reproduit par des sondes
+    du relecteur, antérieur au lot. Orion rejette un lot entier de mises à jour de confiance
+    dans trois cas où Astra ressert d’anciennes révocations : (1) deux révocations successives
+    de la même identité encore resservies (`GenerationRollback` sur la plus ancienne) ; (2)
+    après une rotation CA-PQ, une ancienne révocation resservie ne se vérifie plus
+    (`UnauthorizedIssuer`) ; (3) un poste qui n’a jamais vu l’époque 1 reçoit la seule époque 2
+    et la refuse (`GenerationSkipped`). Gravité moyenne à haute pour une révocation de gateway
+    (tout le parc), durée bornée par l’expiration de la feuille. Aussi : feuilles expirées et
+    tombstone purgé, le rejeu rend `GenerationConflict`, atteignable si l’horloge d’Orion
+    avance sur celle d’Astra. Hors du contrat de négociation V5 (rotation).
   clauses: []
   adr: []
   batch: B62

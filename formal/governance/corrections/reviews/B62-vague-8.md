@@ -1,16 +1,17 @@
 # B62, vague 8 : relectures de D-110, D-114 et D-107
 
 Date : 2026-12-24. Coordinateur : Fable. Lots écrits par des implémenteurs et
-relus par des agents distincts, sur `fix/formal-D-110` et `fix/formal-D-107`,
-partis de `main`. Ce fichier résume les verdicts et sert de source aux fiches
-D-119 à D-122. Il est complété à la fusion de la vague.
+relus par des agents distincts, sur `fix/formal-D-110`, `fix/formal-D-107` et
+`fix/formal-D-115`, partis de `main`. Ce fichier résume les verdicts et sert de
+source aux fiches D-119 à D-124 et au classement de D-116. Il est complété à la fusion de la vague.
 
 ## Verdicts
 
 | Lot | Fiches | Verdict |
 |---|---|---|
 | `fix/formal-D-110` | D-110, D-114 | approuvé avec réserves |
-| `fix/formal-D-107` | D-107 | en cours d'écriture |
+| `fix/formal-D-107` | D-107 | approuvé avec réserves ; ronde 2 en cours |
+| `fix/formal-D-115` | D-115 (côté Orion), D-116 | approuvé avec réserves ; ronde 2 en cours |
 
 ## Constats de la relecture de `fix/formal-D-110`
 
@@ -39,6 +40,30 @@ D-119 à D-122. Il est complété à la fusion de la vague.
   qu'Orion écrit lui-même dans ses journaux.
 - Ronde 2 non relue. Fusion : `main` `4c150d5d`, Orion 7.8.20 ; régression
   complète, 32 étapes, code de retour 0.
+
+## Constats de la relecture de `fix/formal-D-107`
+
+- La révocation n'est pas bloquée : `peer remove` retire le pair du fichier
+  avant de prendre le verrou de la table ; aucun chemin ne tient les deux
+  verrous. Lu, expiration du verrou non essayée.
+- Important : un PSK révoqué était encore scellé après un retrait puis un
+  rajout de la même clé sans PSK pendant le démarrage (antérieur au lot).
+- Important, reproduit : la relecture faite dès le démarrage publiait la
+  `wg_private_key` en clair du fichier à la place de l'identité scellée
+  (fiche D-118, point 4, rendu atteignable au démarrage par ce lot). Correction
+  demandée dans le lot.
+- Six mutations sur six détectées ; champs d'API additifs, sans secret.
+
+## Constats de la relecture de `fix/formal-D-115`
+
+- Côté Orion : le rejeu n'est accepté que pour l'objet signé identique
+  (empreinte SHA-256 entière, signature comprise), après la vérification
+  complète ; rien n'est écrit. Aucun affaiblissement trouvé.
+- Côté gateway : non corrigé, constat de l'implémenteur exact ; fiche D-123,
+  question 17 au responsable.
+- D-116 reproduite, gravité haute : classée `code` et ajoutée au lot (Astra
+  n'offre une révocation de portée client qu'au poste concerné).
+- Restes antérieurs reproduits : fiche D-124.
 
 ## Non vérifié
 
