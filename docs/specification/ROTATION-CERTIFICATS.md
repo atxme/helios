@@ -2114,6 +2114,18 @@ grossières :
 de 32 Kio, `415` hors JSON et `500` après une erreur interne. Le motif détaillé
 reste dans le journal protégé de la gateway.
 
+La requête ne porte pas le compteur de révocation. Dès que l'identité de la
+gateway a connu une révocation (`revocation_epoch` non nul), Helios interroge
+donc aussi Astra pour un poste à jour par ailleurs, au plus une fois par poste
+et par minute, une nouvelle époque étant demandée aussitôt. Si Astra n'a rien
+à donner, la réponse reste « à jour » ; si Astra ne répond pas, refuse, ou rend
+une transaction inutilisable, elle est `503`. Dans la minute, la dernière issue
+vaut sans nouveau relais.
+
+**Limite connue :** cette borne ne couvre pas un poste en retard. Un poste
+admis qui déclare des valeurs périmées, que sa propre clé signe, provoque un
+relais par requête sans transaction en file.
+
 Une suite qui ne tient pas dans 64 Kio reste **une seule transaction logique**.
 Son `TrustUpdateTransactionManifest` contient un `transaction_id`, la cible,
 le `base_state_fingerprint` déclaré par cette cible, `created_at`, `expires_at`,
