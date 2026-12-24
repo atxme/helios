@@ -596,6 +596,28 @@ describe('Clients', () => {
   })
 })
 
+describe('Table des PSK statiques non lue', () => {
+  const unread: Status = {
+    ...STATUS,
+    static_psk_table_unread: true,
+    peers: [peer({ name: 'poste-bloque', post_quantum: false, psk_blocked: true })],
+  }
+
+  it('says so, and shows the blocked peer as blocked rather than without a PSK', () => {
+    mount(<ClientsView status={unread} refresh={vi.fn()} admitOpen={false} onAdmitOpenChange={vi.fn()} />)
+
+    expect(screen.getByRole('alert').textContent).toContain('Table des PSK statiques non lue')
+    expect(screen.getByText('Bloqué')).toBeTruthy()
+  })
+
+  it('says nothing of it for a gateway that does not serve the fields', () => {
+    mount(<ClientsView status={STATUS} refresh={vi.fn()} admitOpen={false} onAdmitOpenChange={vi.fn()} />)
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('Bloqué')).toBeNull()
+  })
+})
+
 describe('PKI et confiance', () => {
   it('warns that a development keyring is compiled into this binary', async () => {
     mount(<PkiView status={STATUS} checks={checksOf(STATUS, NO_FACTS)} supervision={null} />)

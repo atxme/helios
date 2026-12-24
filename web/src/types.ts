@@ -40,6 +40,12 @@ export interface PeerSummary {
    * Optional: a gateway that does not serve it, or did not judge this peer.
    */
   handshake_fresh?: boolean
+  /**
+   * The gateway did not read its static-PSK table and holds no PSK for this
+   * peer: it is posed under a key nobody holds and cannot connect. Optional:
+   * served only while the table is unread.
+   */
+  psk_blocked?: boolean
   endpoint: string | null
   rx_bytes: number | null
   tx_bytes: number | null
@@ -113,6 +119,8 @@ export interface Status {
    * the firewall had already cut it.
    */
   handshake_stale_after_seconds: number
+  /** `true` when a sealed static-PSK table exists and was not read at the start; absent otherwise. */
+  static_psk_table_unread?: boolean
   /** Observed on the data plane at the last bring-up, not read from the configuration. */
   ipv6: Ipv6TunnelStatus
   /**

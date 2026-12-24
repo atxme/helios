@@ -1,3 +1,4 @@
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -178,7 +179,7 @@ function PeerRow({
         </Typography>
       </Box>
 
-      <PskCell psk={peer.psk} />
+      <PskCell psk={peer.psk} blocked={peer.psk_blocked} />
 
       <Stack spacing={0.25}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'traffic.rx' }}>
@@ -457,6 +458,12 @@ export function ClientsView({ status, refresh, admitOpen, onAdmitOpenChange }: P
 
   return (
     <Stack spacing={2.5}>
+      {status?.static_psk_table_unread && (
+        <Alert severity="warning">
+          Table des PSK statiques non lue : les pairs sans PSK sont bloqués. Réparer la table puis
+          redémarrer heliosd.
+        </Alert>
+      )}
       <Box
         sx={{
           display: 'grid',
