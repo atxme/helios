@@ -398,7 +398,7 @@ correction_expectations:
   - {name: a_client_certificate_that_expires_while_preparing_does_not_commit, file: crates/heliosd/src/key_negotiation/tests/transaction.rs}
   - {name: a_client_whose_pinned_identity_changes_while_preparing_does_not_commit, file: crates/heliosd/src/key_negotiation/tests/transaction.rs}
 open_corrections:
-- {id: D-91, status: classe, text: "ouverte, relevée par lecture et sans essai : une publication de configuration construite pendant qu'un slot est preparing et appliquée après une restauration peut reposer le candidat jamais commité ; le protocole ne joue pas ce cas, la configuration étant figée pendant l'essai (PC-06)"}
+- {id: D-102, status: a_classer, text: "ouverte, relevée par lecture du contrat : quand la réécriture du PSK précédent échoue à l'abandon d'une transaction, le §13 étape 4 dit que la sortie de la connexion la redemande une fois, le §11.3 qu'elle peut la redemander ; le code la redemande une fois. Le protocole n'injecte l'échec de restauration qu'en W5 (IJ-04, IJ-05), pas dans l'abandon de prepare : cette seconde demande n'est pas jouée"}
 
 # ---------------------------------------------------------------------------------------------------------------
 # Ce que l'état du pair permet ou non de conclure
