@@ -1216,6 +1216,10 @@ fn a_parse_error_never_carries_a_misplaced_secret() {
         // Lines of a multi-line string, not keys of the file.
         "note = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
         "note = '''\nsentinel_secret = \u{1}\n'''\n".to_string(),
+        // Quotes that a count of delimiters takes for a closed string.
+        "note = \"\"\"\n\\\"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "# \"\"\"\nnote = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
+        "x = '\"\"\"'\nnote = \"\"\"\nsentinel_secret = \\q\n\"\"\"\n".to_string(),
     ];
     for file in files {
         with_network_file("misplaced", Some(&file), |_| {
@@ -1231,6 +1235,60 @@ fn a_parse_error_never_carries_a_misplaced_secret() {
                 assert!(text.contains("line "), "{file}: {text}");
             }
         });
+    }
+}
+
+/// The field names serde knows of `T`, aliases included.
+fn serde_fields<T: for<'de> serde::Deserialize<'de>>() -> &'static [&'static str] {
+    use serde::de::{value::Error, Error as _, Visitor};
+
+    struct Fields<'a>(&'a mut &'static [&'static str]);
+
+    impl<'de> serde::Deserializer<'de> for Fields<'_> {
+        type Error = Error;
+
+        fn deserialize_any<V: Visitor<'de>>(self, _: V) -> std::result::Result<V::Value, Error> {
+            Err(Error::custom("not a structure"))
+        }
+
+        fn deserialize_struct<V: Visitor<'de>>(
+            self,
+            _: &'static str,
+            fields: &'static [&'static str],
+            _: V,
+        ) -> std::result::Result<V::Value, Error> {
+            *self.0 = fields;
+            Err(Error::custom("fields recorded"))
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf option unit unit_struct newtype_struct seq tuple
+            tuple_struct map enum identifier ignored_any
+        }
+    }
+
+    let mut fields: &'static [&'static str] = &[];
+    assert!(T::deserialize(Fields(&mut fields)).is_err());
+    assert!(!fields.is_empty(), "a structure with fields");
+    fields
+}
+
+/// A parse error only names the keys of this list.
+#[test]
+fn every_configuration_field_is_a_key_an_error_may_name() {
+    for field in [
+        serde_fields::<NetworkConfig>(),
+        serde_fields::<WgPeer>(),
+        serde_fields::<NordvpnMeshnetConfig>(),
+        serde_fields::<crate::policy::LocalService>(),
+    ]
+    .concat()
+    {
+        assert!(
+            crate::error::CONFIGURATION_KEYS.contains(&field),
+            "{field} is missing from CONFIGURATION_KEYS"
+        );
     }
 }
 

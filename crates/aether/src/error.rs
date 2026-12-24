@@ -21,12 +21,69 @@ pub enum HeliosError {
 
 pub type Result<T> = std::result::Result<T, HeliosError>;
 
+/// The keys of `network.toml` an error may name. A test fails when a field of
+/// the configuration is missing here.
+pub(crate) const CONFIGURATION_KEYS: &[&str] = &[
+    // `NetworkConfig`, aliases included.
+    "wan_iface",
+    "wan_ifaces",
+    "lan_ifaces",
+    "allow_ssh_from",
+    "admin_ifaces",
+    "admin_iface_extra",
+    "allow_dhcp_on_wan",
+    "allow_client_internet",
+    "client_dns",
+    "allow_tunnel_icmp",
+    "allow_gateway_egress",
+    "allow_ssh_over_tunnel",
+    "iperf_port",
+    "admin_iface",
+    "split_tunnel_cidrs",
+    "nordvpn_meshnet",
+    "local_services",
+    "wg_iface",
+    "wg_private_key",
+    "wg_address",
+    "wg_address_v6",
+    "wg_listen_port",
+    "key_negotiation_port",
+    "peers",
+    "static_peer_addrs",
+    "escrow_public_key",
+    // `WgPeer`.
+    "name",
+    "public_key",
+    "address",
+    "address_v6",
+    "admin",
+    "preshared_key",
+    "key_negotiation_certificate_sha256",
+    "key_negotiation_pq_certificate_sha256",
+    "minimum_key_negotiation_mode",
+    "persistent_keepalive_secs",
+    // `NordvpnMeshnetConfig`.
+    "iface",
+    "fwmark",
+    "peer_cidrs",
+    "traffic_routing_peer_cidrs",
+    "local_network_peer_cidrs",
+    "inbound_tcp_ports",
+    "inbound_udp_ports",
+    "allow_icmp",
+    // `LocalService`, and the key its refusal of a widened rule names.
+    "host",
+    "peer",
+    "port",
+    "protocol",
+];
+
 /// Describes why `raw` was refused without quoting any secret of it.
 ///
 /// The `Display` of a `toml` error prints the offending line, and its message
 /// may carry the offending value. A file holding secrets would put them in the
 /// journal and on the terminal. What is kept: the position, the key assigned on
-/// that line, and the message in two cases where it cannot name a secret: a
+/// that line if it is one of [`CONFIGURATION_KEYS`], and the message in two cases where it cannot name a secret: a
 /// missing or duplicated field of the program, and a refused tunnel IPv6
 /// address whose value is only hexadecimal digits and `:./%`, with a `:` or a
 /// `.`, which no key or PSK encoding has.
@@ -38,22 +95,11 @@ pub fn toml_error_without_content(raw: &str, error: &toml::de::Error) -> String 
         .and_then(|at| raw.get(at..))
         .and_then(|rest| rest.lines().next())
         .and_then(|text| text.split_once('='));
-    // Only a plain lower-case word left of the first `=` is a key: a base64
-    // secret wrapped onto its own line ends with `=` too.
-    // Inside a multi-line string, a line is a value, whatever it looks like.
-    let in_string = line_start.and_then(|at| raw.get(..at)).is_some_and(|text| {
-        ["\"\"\"", "'''"]
-            .iter()
-            .any(|quotes| text.matches(quotes).count() % 2 == 1)
-    });
-    let assignment = assignment.filter(|_| !in_string);
-    let key = assignment.map(|(key, _)| key.trim()).filter(|key| {
-        !key.is_empty()
-            && key.len() <= 48
-            && key
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte == b'_' || byte.is_ascii_digit())
-    });
+    // Only a known key is named: what stands left of a `=` may be a secret
+    // wrapped onto its own line, or the content of a multi-line string.
+    let key = assignment
+        .map(|(key, _)| key.trim())
+        .filter(|key| CONFIGURATION_KEYS.contains(key));
     let address_refusal = matches!(key, Some("address_v6" | "wg_address_v6"))
         && assignment
             .and_then(|(_, value)| value.trim().strip_prefix('"'))
