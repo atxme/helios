@@ -218,6 +218,21 @@ pub async fn network_set(
     Ok(Json(CmdResponse::ok()))
 }
 
+/// Writes `updated` to `network.toml`, never below the floors and pins of
+/// `running`.
+fn persist_over(
+    running: &aether::NetworkConfig,
+    updated: &mut aether::NetworkConfig,
+    dry_run: bool,
+) -> aether::Result<()> {
+    updated.adopt_negotiation_trust_from(running);
+    if dry_run {
+        updated.save_for_development()
+    } else {
+        updated.save_redacted()
+    }
+}
+
 /// Persists a mutated configuration then forwards it to the orchestrator.
 ///
 /// [`aether::NetworkConfig::save_redacted`] owns the production projection and
@@ -244,16 +259,9 @@ pub(super) async fn apply_network(
     mut updated: aether::NetworkConfig,
     epochs_seen: std::collections::HashMap<String, u64>,
 ) -> Result<(), (StatusCode, String)> {
-    {
-        let running = s.network.read().await;
-        updated.adopt_negotiation_trust_from(&running);
-        let persisted = if s.dry_run {
-            updated.save_for_development()
-        } else {
-            updated.save_redacted()
-        };
-        persisted.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    }
+    // The borrow keeps the guard until the file is written.
+    persist_over(&*s.network.read().await, &mut updated, s.dry_run)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     s.cmd_tx
         .send(OrchestratorCmd::LoadNetworkConfig(
