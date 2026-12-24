@@ -1749,8 +1749,8 @@ Les priorités sont normatives :
    `helios` montrent ces pairs comme bloqués, non comme sans PSK.
    L'adoption au démarrage relit `network.toml` sous le verrou de la table,
    sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
-   le fichier déclare encore sous la même identité d'admission, et ne retire
-   du fichier que les valeurs que la table tient. Le veilleur part de l'état
+   le fichier déclare encore sous la même identité d'admission et avec la même
+   valeur, et ne retire du fichier que les valeurs que la table tient. Le veilleur part de l'état
    du fichier relevé avant son chargement initial : un changement fait pendant
    le démarrage, un retrait en premier lieu, est appliqué. `peer remove`
    cherche la table sous son verrou, et purge donc aussi celle qu'un démarrage

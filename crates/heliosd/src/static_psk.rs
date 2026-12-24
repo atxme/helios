@@ -525,8 +525,10 @@ pub fn purge(
 /// `network` was loaded earlier, and `peer remove` may have run since. The file
 /// is read again under the table's lock, without taking its own, and a PSK goes
 /// into the table only for a peer it still declares under the same admission
-/// identity. A peer left out keeps its PSK in `network` until the watcher,
-/// which sees the change, takes it off.
+/// identity and with the same value: `peer remove` then `peer add` of one key
+/// leaves the identity and drops the PSK. A peer left out keeps its PSK in
+/// `network` for this run, or until the watcher, which sees the change, takes
+/// the peer or its identity off.
 ///
 /// Returns how many PSKs were adopted from the file — a number worth logging,
 /// because it is non-zero exactly once per gateway.
@@ -584,11 +586,11 @@ pub fn adopt_from_config(
         let Some(psk) = &peer.preshared_key else {
             continue;
         };
-        if declared
-            .peers
-            .iter()
-            .any(|now| now.public_key == peer.public_key && now.same_admission_identity(peer))
-        {
+        if declared.peers.iter().any(|now| {
+            now.public_key == peer.public_key
+                && now.same_admission_identity(peer)
+                && now.preshared_key.as_ref() == Some(psk)
+        }) {
             // The file wins over the table: an operator who edited
             // `network.toml` by hand meant that value, and silently keeping
             // the old one would make the edit look ignored.
@@ -1123,7 +1125,11 @@ mod tests {
     /// sealed again (D-107).
     #[test]
     fn an_adoption_never_writes_back_a_peer_removed_since_the_load() {
-        for case in ["removed", "readmitted under another identity"] {
+        for case in [
+            "removed",
+            "readmitted under another identity",
+            "readmitted without a PSK",
+        ] {
             let dir = dir("adopt-removed");
             let path = dir.join("static-psk.hvlt");
             let (gateway, alice, bob) = (identity(), peer(), peer());
@@ -1134,6 +1140,12 @@ mod tests {
             let pin = "c".repeat(64);
             let alice_now = match case {
                 "removed" => String::new(),
+                // `peer remove` then `peer add` of the same key: the identity
+                // is the one that was loaded, the revoked PSK is gone.
+                "readmitted without a PSK" => format!(
+                    "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
+                     address = \"100.64.1.2/32\"\n"
+                ),
                 _ => format!(
                     "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
                      address = \"100.64.1.2/32\"\n\
