@@ -133,6 +133,15 @@ pub(super) fn spawn_network_config_watcher(
                 // now would be announced, and would purge the static-PSK
                 // table, as an identity nothing runs under.
                 if !running.wg_private_key.is_empty() {
+                    if merged.wg_private_key != running.wg_private_key {
+                        warn!(
+                            "network.toml holds a wg_private_key that differs from the \
+                             identity in use; it is not applied while heliosd runs. At the \
+                             next start a sealed identity takes precedence; without one, \
+                             the file's key is used, and a static PSK table sealed under \
+                             the identity in use will not open"
+                        );
+                    }
                     merged.wg_private_key = running.wg_private_key.duplicate();
                 }
                 // The API also rewrites the file: without this comparison,

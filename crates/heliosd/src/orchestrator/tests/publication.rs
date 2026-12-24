@@ -1881,3 +1881,105 @@ async fn a_reload_never_replaces_the_identity_in_use() {
     };
     assert_eq!(config.wg_private_key.expose(), stale().expose());
 }
+
+/// The operator is told that the key written in the file is not the one in
+/// use, without a byte of either (D-107).
+#[tokio::test(start_paused = true)]
+async fn a_reload_warns_of_a_key_it_does_not_apply() {
+    const CHILD: &str = "HELIOS_TEST_IDENTITY_WARNING_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_reload_warns_of_a_key_it_does_not_apply",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    #[derive(Clone, Default)]
+    struct Journal(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Journal {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("journal").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl Journal {
+        fn text(&self) -> String {
+            String::from_utf8_lossy(&self.0.lock().expect("journal")).into_owned()
+        }
+        fn warnings(&self) -> usize {
+            self.text()
+                .matches("differs from the identity in use")
+                .count()
+        }
+    }
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    const OTHER_KEY: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
+
+    let journal = Journal::default();
+    let writer = journal.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .finish();
+    let _capture = tracing::subscriber::set_default(subscriber);
+
+    let running = configured_network();
+    running.save_redacted().expect("public config");
+    let in_use = running.wg_private_key.expose().to_owned();
+    let shared = Arc::new(RwLock::new(running));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
+    tokio::task::yield_now().await;
+
+    let mut file = configured_network();
+    for (name, with_key) in [("the same key", true), ("no key in the file", false)] {
+        file.peers[0].name = name.into();
+        if with_key {
+            file.save_for_development().expect("network.toml");
+        } else {
+            file.save_redacted().expect("network.toml");
+        }
+        poll().await;
+        let Ok(OrchestratorCmd::LoadNetworkConfig(config, basis)) = received.try_recv() else {
+            panic!("the edit is published: {name}");
+        };
+        apply(&wireguard, (*config, basis), &shared, &epochs, None).await;
+        assert_eq!(journal.warnings(), 0, "{name}");
+    }
+
+    file.wg_private_key = aether::SecretString::new(OTHER_KEY);
+    file.save_for_development()
+        .expect("another key in the file");
+    for _ in 0..3 {
+        poll().await;
+    }
+    assert_eq!(journal.warnings(), 1, "{}", journal.text());
+    assert!(received.try_recv().is_err(), "only the key differs");
+    for key in [OTHER_KEY, in_use.as_str()] {
+        assert!(!journal.text().contains(key.trim_end_matches('=')));
+    }
+}

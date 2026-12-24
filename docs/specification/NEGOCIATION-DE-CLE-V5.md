@@ -1755,11 +1755,14 @@ Les priorités sont normatives :
    changement fait pendant le démarrage, un retrait en premier lieu, est
    appliqué. Une relecture ne remplace jamais l'identité de gateway en mémoire
    par un `wg_private_key` différent trouvé dans le fichier : un tel changement
-   ne prend effet qu'au redémarrage, où une identité scellée l'emporte. Avec
-   une identité en clair dans `network.toml`, `peer remove` cherche la table
-   sous son verrou, et purge donc aussi celle qu'un démarrage est en train de
-   créer ; avec une identité scellée, la commande ne purge rien et seule la
-   purge du démon, à l'application du retrait, agit.
+   ne prend effet qu'au redémarrage, où une identité scellée l'emporte. Le
+   démon en avertit l'opérateur à chaque relecture qui le trouve. Sans identité
+   scellée, la clé du fichier est prise au redémarrage, et une table des PSK
+   statiques scellée sous l'identité précédente ne s'ouvre pas.
+   Avec une identité en clair dans `network.toml`, `peer remove` cherche la
+   table sous son verrou, et purge donc aussi celle qu'un démarrage est en
+   train de créer ; avec une identité scellée, la commande ne purge rien et
+   seule la purge du démon, à l'application du retrait, agit.
    L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
