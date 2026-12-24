@@ -289,6 +289,32 @@ impl RegistryState {
         })
     }
 
+    /// Whether the record of `peer` contradicts its admission pins: it is
+    /// revoked, or none of its generations is that pair. Without a record,
+    /// nothing does.
+    ///
+    /// The record alone decides which certificates are accepted: new pins
+    /// would cut the peer and leave its former certificate valid (V5 spec
+    /// §11.1).
+    pub fn contradicts_pins(&self, peer: &aether::WgPeer) -> bool {
+        let Some(record) = self.peers.get(peer.public_key.trim()) else {
+            return false;
+        };
+        let pins = (
+            peer.key_negotiation_certificate_sha256.as_deref(),
+            peer.key_negotiation_pq_certificate_sha256.as_deref(),
+        );
+        record.state.revoked
+            || ![Some(&record.state.active), record.state.next.as_ref()]
+                .into_iter()
+                .flatten()
+                .any(|generation| {
+                    let tls = generation.tls_certificate_fingerprint.to_hex();
+                    let pq = generation.pq_certificate_fingerprint.to_hex();
+                    pins == (Some(tls.as_str()), Some(pq.as_str()))
+                })
+    }
+
     /// Every ML-DSA-87 key that may have signed an admitted client's leaf.
     ///
     /// The domain anchor, its successor during a CA overlap, and the delegated
@@ -324,6 +350,11 @@ pub struct CertificateRegistry {
 impl CertificateRegistry {
     pub fn peer(&self, wg_public_key: &WireGuardKey) -> Option<&PeerCertificates> {
         self.state.peers.get(&wg_public_key.to_base64())
+    }
+
+    /// The file this registry is kept in.
+    pub fn file(&self) -> &std::path::Path {
+        &self.path
     }
 
     /// PQ fingerprints this peer may present at `now_unix`.

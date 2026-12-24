@@ -342,7 +342,7 @@ certificat PQ.
 | SRS-PKI-025 | **Durée à l'émission.** L'émission d'un certificat PQ d'une durée supérieure à PAR-26 doit être refusée. | 825 jours acceptés, une seconde de plus refusée, par tous les outils d'émission. | V5 §3.4 | T |
 | SRS-PKI-026 | **Certificat émis par `CA-PQ`.** Une nouvelle gateway doit refuser tout certificat PQ qui n'est pas émis par `CA-PQ` pour sa propre clé. | Un certificat auto-signé ou émis pour une autre clé est refusé. | ROT §13.1 | T |
 | SRS-PKI-027 | **Tunnel sans Astra.** L'indisponibilité d'Astra ne doit pas couper un tunnel monté. | Astra arrêtée, le trafic continue et le PSK se renouvelle. | ADR-008 §5 | T A |
-| SRS-PKI-028 | **Autorité du registre.** Dès que le registre de certificats a une fiche pour un pair, elle seule doit déterminer les certificats acceptés de ce pair. | Les épingles de `network.toml` sont alors ignorées ; elles servent en l'absence de fiche. | ROT §10.2 | T |
+| SRS-PKI-028 | **Autorité du registre.** Dès que le registre de certificats a une fiche pour un pair, elle seule doit déterminer les certificats acceptés de ce pair. | Les épingles de `network.toml` servent en l'absence de fiche. De nouvelles épingles que la fiche contredit sont refusées, sans couper le pair. | ROT §10.2 | T |
 | SRS-PKI-029 | **Registre illisible.** Un registre de certificats présent mais illisible doit empêcher le démarrage de la gateway. | L'erreur nomme le fichier ; les épingles de `network.toml` ne sont pas utilisées. | ROT §10.2 | T |
 | SRS-PKI-030 | **Publiée avant l'envoi.** Une transition de gateway doit être enregistrée comme publiée avant l'envoi de son premier octet. | Si l'enregistrement échoue, rien n'est envoyé. | ROT §6.3 | T |
 | SRS-PKI-031 | **Service de la nouvelle identité.** La gateway ne doit servir sa nouvelle identité qu'une fois la transition publiée et sa date d'activation passée. | Une seule des deux conditions laisse l'ancienne identité servie. | ROT §6.3 | T C |
@@ -371,6 +371,7 @@ certificat PQ.
 | SRS-PKI-054 | **Compteur durable.** Une génération ou une époque doit être enregistrée durablement avant de prendre effet. | Si l'écriture échoue, l'ancienne valeur reste servie. | ROT §4.2 | T |
 | SRS-PKI-055 | **Possession de la clé de gateway.** Le poste opérateur doit refuser une demande d'amorçage qui ne prouve pas la possession de la clé ML-DSA-87 de la gateway. | Changer la clé WireGuard ou le nom de serveur après la signature suffit au refus ; aucune clé matérielle n'est sollicitée. | V5 §15.4 | T |
 | SRS-PKI-056 | **Champs du certificat PQ.** La vérification d'un certificat PQ doit échouer si l'un des champs listés par V5 §3.4 n'a pas la valeur attendue. | Version, série non nulle, rôle, sujet et clé WireGuard ; signature sous une ancre en vigueur. La durée relève de SRS-PKI-048. | V5 §3.4 | T |
+| SRS-PKI-057 | **Ancre exigée.** Orion doit refuser, pour un profil qui a une ancre `CA-PQ`, tout certificat PQ de gateway qui ne vérifie pas sous une ancre en vigueur. | À l'import et à chaque réponse, un certificat auto-signé est refusé, même épinglé. Un profil sans ancre garde son certificat auto-signé épinglé. | V5 §3.4 | T |
 
 ### 4.8 SEC — Secrets au repos et en mémoire
 

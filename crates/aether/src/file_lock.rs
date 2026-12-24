@@ -43,6 +43,17 @@ pub struct FileLock {
 }
 
 impl FileLock {
+    /// Takes the lock of `guarded` if it is free, without waiting; `None` when
+    /// another writer holds it.
+    pub fn try_acquire(guarded: &Path) -> Result<Option<Self>> {
+        let file = open(&lock_path(guarded))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Self { _file: file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(error),
+        }
+    }
+
     /// Takes the lock of `guarded`, blocking for at most [`LOCK_WAIT`].
     ///
     /// An async caller runs this on a blocking thread.

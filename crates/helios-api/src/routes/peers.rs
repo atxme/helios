@@ -152,6 +152,7 @@ pub async fn peer_admit(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<PeerAdmitRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
+    network::settle(&s).await?;
     let (mut updated, basis) = running_copy(&s).await;
     // The collision view takes the live WireGuard table as well as the
     // declared peers (`ADRESSAGE-IPV6.md` §3 bis.2, rule 2). This is the
@@ -307,11 +308,14 @@ async fn register_first_generation(
 
 /// The running configuration to edit, with the admission epochs as they stand
 /// under the same read: the publication built from it carries both.
-async fn running_copy(s: &AppState) -> (aether::NetworkConfig, aether::PublicationBasis) {
+async fn running_copy(s: &AppState) -> (aether::NetworkConfig, network::EditBasis) {
     let running = s.network.read().await;
     (
         running.duplicate(),
-        s.admission_epochs.publication_basis(&running, None),
+        network::EditBasis::new(
+            &running,
+            s.admission_epochs.publication_basis(&running, None),
+        ),
     )
 }
 
@@ -323,9 +327,7 @@ pub async fn peer_revoke(
     State(s): State<AppState>,
     SafeJson(body): SafeJson<PeerRevokeRequest>,
 ) -> Result<Json<Revocation>, (StatusCode, String)> {
-    let (mut updated, basis) = running_copy(&s).await;
-    let peer = helios_provisioning::revoke(&mut updated, &body.name).map_err(admission_status)?;
-    let unlocked = apply_revocation(&s, updated, basis).await?;
+    let (peer, unlocked) = apply_revocation(&s, &body.name).await?;
 
     tracing::warn!(peer = %peer.name, "peer removed from admission");
     let warning = unlocked.map(|error| {
@@ -359,7 +361,7 @@ pub struct Revocation {
 
 /// Translates an admission refusal into an HTTP code: each cause has its
 /// own, so the caller can tell an input error from a state conflict.
-fn admission_status(error: helios_provisioning::AdmissionError) -> (StatusCode, String) {
+pub(super) fn admission_status(error: helios_provisioning::AdmissionError) -> (StatusCode, String) {
     use helios_provisioning::AdmissionError as E;
     let code = match &error {
         E::EmptyName

@@ -75,7 +75,7 @@ pub(crate) async fn isolated_config() -> (tokio::sync::MutexGuard<'static, ()>, 
 }
 
 /// Admin request authenticated by the VIP of peer `workstation`, who is `admin`.
-fn admin_request(uri: &str, body: &str) -> Request<Body> {
+pub(crate) fn admin_request(uri: &str, body: &str) -> Request<Body> {
     let mut request = Request::builder()
         .method(Method::POST)
         .uri(uri)
@@ -768,6 +768,10 @@ struct RecordingTrustHandler {
 
 #[async_trait::async_trait]
 impl certificates::TrustUpdateHandler for RecordingTrustHandler {
+    async fn contradicts_pins(&self, _peer: &aether::WgPeer) -> bool {
+        true
+    }
+
     async fn trust_enrolment(
         &self,
         _peer_wg_public_key: &str,
@@ -839,6 +843,50 @@ async fn admission_into_a_trust_domain_refuses_fingerprints_alone() {
         message.contains("certificates"),
         "the refusal names what is missing: {message}"
     );
+}
+
+/// D-78: new pins for a peer the registry has another record of are refused
+/// before anything is written; the same pins are not a change.
+#[tokio::test]
+async fn a_config_reload_with_pins_the_registry_contradicts_is_refused() {
+    let (_lock, path) = isolated_config().await;
+    let (mut state, mut cmd_rx) = state();
+    state.trust_update = Some(Arc::new(RecordingTrustHandler {
+        admitted: Default::default(),
+    }));
+    let pins = |digit: &str| {
+        let pin = digit.repeat(64);
+        format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                "address":"100.64.1.2/32","admin":true,
+                "key_negotiation_certificate_sha256":"{pin}",
+                "key_negotiation_pq_certificate_sha256":"{pin}",
+                "minimum_key_negotiation_mode":"ml_kem"}}]}}"#
+        )
+    };
+    {
+        let mut running = state.network.write().await;
+        running.peers[0].key_negotiation_certificate_sha256 = Some("a".repeat(64));
+        running.peers[0].key_negotiation_pq_certificate_sha256 = Some("a".repeat(64));
+    }
+
+    let changed = router(state.clone())
+        .oneshot(admin_request("/api/network", &pins("b")))
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), StatusCode::CONFLICT);
+    let body = to_bytes(changed.into_body(), usize::MAX).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("renew its certificate"));
+    assert!(!path.exists(), "nothing is written");
+    assert!(cmd_rx.try_recv().is_err(), "nothing is published");
+
+    let unchanged = router(state)
+        .oneshot(admin_request("/api/network", &pins("a")))
+        .await
+        .unwrap();
+    assert_eq!(unchanged.status(), StatusCode::OK);
+    let _ = std::fs::remove_file(&path);
 }
 
 /// The peer table pins digests and the registry records objects. If the
@@ -1102,7 +1150,12 @@ async fn readmission_keeps_the_vip_and_only_adds_the_ipv6_one() {
     );
 
     let prefix: aether::net::TunnelPrefixV6 = "fd3c:91a2:7e04::1/64".parse().unwrap();
-    state.network.write().await.wg_address_v6 = Some(prefix);
+    {
+        // The prefix comes with a restart: from the file.
+        let mut restarted = state.network.write().await;
+        restarted.wg_address_v6 = Some(prefix);
+        restarted.save_for_development().expect("network.toml");
+    }
     assert_eq!(admit(state.clone()).await.status(), StatusCode::OK);
     match cmd_rx.recv().await {
         Some(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
@@ -1489,7 +1542,7 @@ async fn client_tls_ca_route_refuses_an_unreadable_body() {
 /// read, so that the orchestrator can tell a stale secret (spec §11.1).
 #[tokio::test]
 async fn every_publishing_route_carries_the_admission_epochs() {
-    let (_lock, _path) = isolated_config().await;
+    let (_lock, path) = isolated_config().await;
     let network = r#"{"wan_iface":"eth1","peers":[{"name":"workstation",
         "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
         "address":"100.64.1.2/32","admin":true}]}"#;
@@ -1499,6 +1552,8 @@ async fn every_publishing_route_carries_the_admission_epochs() {
         ("/api/peers", admission.as_str()),
         ("/api/peers/revoke", r#"{"name":"workstation"}"#),
     ] {
+        // Another daemon each time: not the file of the previous one.
+        let _ = std::fs::remove_file(&path);
         let (state, mut cmd_rx) = state();
         state
             .admission_epochs
@@ -1534,6 +1589,7 @@ async fn a_config_reload_names_the_psks_the_request_supplies() {
     );
     let repeated = format!(r#","preshared_key":"{PEER_PSK}""#);
     for (psk, expected) in [(supplied.as_str(), 1), (repeated.as_str(), 0), ("", 0)] {
+        let _ = std::fs::remove_file(&path);
         let (state, mut cmd_rx) = state();
         state
             .admission_epochs
@@ -1747,6 +1803,11 @@ async fn a_supplied_psk_marks_the_value_the_file_holds_as_already_held() {
         std::fs::write(&path, &file).unwrap();
         let (state, mut commands) = state();
         let epochs = state.admission_epochs.clone();
+        // The gateway runs what the file declares, the hand-written PSK not
+        // applied: nothing else is waiting, so the edit is not refused (D-81).
+        *state.network.write().await = aether::NetworkConfig::load()
+            .expect("network.toml")
+            .without_secrets();
 
         let response = router(state)
             .oneshot(admin_request("/api/network", &body(supplied)))

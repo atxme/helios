@@ -51,7 +51,7 @@ de rotation de parc défini ci-dessous.
 | Sujet | Décision normative |
 | --- | --- |
 | identité stable de la gateway | clé publique WireGuard et `server_name`, tous deux inchangés pendant une rotation |
-| certificat PQ gateway | émis par `CA-PQ` dans l'état cible ; l'auto-signature actuelle n'est admise que jusqu'à la bascule de §13 |
+| certificat PQ gateway | émis par `CA-PQ` dans l'état cible ; l'auto-signature actuelle n'est admise que par un profil sans ancre `CA-PQ`, donc avant la bascule de §13 |
 | certificat TLS gateway | épinglage actif/suivant ; une transition peut remplacer TLS, PQ ou les deux atomiquement |
 | état d'un profil | certificat actif et certificat suivant, jamais davantage |
 | état d'un client admis | génération active et suivante, chacune associant exactement une empreinte TLS et une empreinte PQ |
@@ -4110,6 +4110,12 @@ La migration suit cet ordre :
 8. Une fois tous les profils préparés, promouvoir atomiquement l'identité de
    staging et redémarrer `heliosd`, puis activer les profils préparés. Après ce
    point, le chemin cible refuse toute leaf gateway auto-signée.
+
+Un profil qui porte l'ancre `CA-PQ` refuse la leaf auto-signée dès son
+activation, sans tolérance pendant la bascule
+([V5, §3.4](NEGOCIATION-DE-CLE-V5.md#34-identité-pq-applicative)). Une gateway
+qui a déjà un registre mais sert encore une leaf auto-signée doit donc recevoir
+sa leaf `CA-PQ` avant qu'un Orion portant l'ancre s'y connecte.
 
 L'étape 8 côté gateway et Orion forme une bascule coordonnée, avec une
 indisponibilité possible. Les slots actif/suivant ne la suppriment pas : ils ne

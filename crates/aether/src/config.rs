@@ -399,9 +399,9 @@ impl From<&NordvpnMeshnetConfig> for NordvpnMeshnetPolicy {
 /// writes are its methods, and those of [`NetworkConfig`] that take it
 /// themselves.
 ///
-/// It orders writers, not what they write: two publications the API built from
-/// the same view, or a `running` copy written over a CLI removal the daemon has
-/// not read yet, still lose a change.
+/// It orders writers, not what they write. A writer whose edit was built before
+/// it took the lock checks under it that nothing changed since
+/// ([`NetworkConfig::declares_the_same_as`]).
 pub struct NetworkConfigLock {
     path: PathBuf,
     /// `None` only for a revocation past the bound of a kept lock.
@@ -439,6 +439,36 @@ impl NetworkConfigLock {
     /// [`NetworkConfig::save_redacted`] under this lock.
     pub fn save_redacted(&self, config: &NetworkConfig) -> Result<()> {
         self.write(config, false, Some(&|_, _| true))
+    }
+
+    /// Takes out of the file every entry of that name or that key, and keeps
+    /// every other value as written. Only the TOML syntax is required, as for
+    /// [`NetworkConfig::remove_peer_on_disk`]. `false`, with nothing written,
+    /// without a file.
+    pub fn remove_peer(&self, name: &str, public_key: &str) -> Result<bool> {
+        let Some(raw) = NetworkConfig::read_file(&self.path)? else {
+            return Ok(false);
+        };
+        let mut document: toml::Value = toml::from_str(&raw).map_err(|e| {
+            let refusal = crate::error::toml_error_without_content(&raw, &e);
+            HeliosError::Config(format!("parsing {}: {refusal}", self.path.display()))
+        })?;
+        if let Some(peers) = document
+            .get_mut("peers")
+            .and_then(toml::Value::as_array_mut)
+        {
+            let text = |peer: &toml::Value, key: &str| {
+                peer.get(key)
+                    .and_then(toml::Value::as_str)
+                    .map(|value| value.trim().to_string())
+            };
+            peers.retain(|peer| {
+                text(peer, "name").as_deref() != Some(name.trim())
+                    && text(peer, "public_key").as_deref() != Some(public_key.trim())
+            });
+        }
+        NetworkConfig::write_document(&self.path, &document)?;
+        Ok(true)
     }
 
     /// [`NetworkConfig::save_for_development`] under this lock.
@@ -998,10 +1028,14 @@ impl NetworkConfig {
     /// Loads the network config from `/var/lib/helios/network.toml`.
     /// Returns an empty config if the file does not exist yet.
     pub fn load() -> Result<Self> {
-        match Self::read_file(&Self::path())? {
-            Some(raw) => Self::from_toml(&raw),
-            None => Ok(Self::default()),
-        }
+        Ok(Self::load_existing()?.unwrap_or_default())
+    }
+
+    /// [`Self::load`], telling an absent file (`None`) from an empty one.
+    pub fn load_existing() -> Result<Option<Self>> {
+        Self::read_file(&Self::path())?
+            .map(|raw| Self::from_toml(&raw))
+            .transpose()
     }
 
     /// What a failed startup still takes from a `network.toml` it may have
@@ -1388,6 +1422,17 @@ impl NetworkConfig {
         })
     }
 
+    /// [`Self::lock`] without waiting; `None` when another writer holds it.
+    pub fn try_lock() -> Result<Option<NetworkConfigLock>> {
+        let path = Self::path();
+        let lock = FileLock::try_acquire(&path)
+            .map_err(|e| HeliosError::Config(format!("locking {}: {e}", path.display())))?;
+        Ok(lock.map(|lock| NetworkConfigLock {
+            path,
+            _lock: Some(lock),
+        }))
+    }
+
     /// [`Self::lock`] for a revocation, which no other writer may hold back:
     /// without the lock, the write goes on all the same, and the error says
     /// why it is unordered. The holder may then write the revoked peer back,
@@ -1549,6 +1594,27 @@ impl NetworkConfig {
             }
             peer.adopt_negotiation_trust_from(known);
         }
+    }
+
+    /// Whether applying this configuration to `running` would change nothing,
+    /// what only the daemon decides left aside: the secrets, a floor it raised,
+    /// and the uplinks it follows, which the file may name as they once were.
+    pub fn declares_the_same_as(&self, running: &Self) -> bool {
+        let mut declared = self.without_secrets();
+        declared.wan_ifaces.clone_from(&running.wan_ifaces);
+        declared.adopt_runtime_secrets_from(running);
+        declared == *running
+    }
+
+    /// A copy without the gateway identity nor any PSK.
+    #[must_use]
+    pub fn without_secrets(&self) -> Self {
+        let mut public = self.duplicate();
+        public.wg_private_key = SecretString::default();
+        for peer in &mut public.peers {
+            peer.preshared_key = None;
+        }
+        public
     }
 
     /// The admission pins and mode floor part of

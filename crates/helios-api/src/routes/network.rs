@@ -1,6 +1,6 @@
 //! The network configuration view, its replacement and the gateway WireGuard key.
 
-use std::net::Ipv4Addr;
+use std::{net::Ipv4Addr, time::Duration};
 
 use super::*;
 
@@ -189,9 +189,16 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// peer key or `wg_address`, a duplicate VIP — or which supplies a private key
 /// or a static PSK that is not a 32-byte key, is refused with
 /// `400 Bad Request`, also before any write.
+/// A body that changes the certificate pins of a peer the certificate registry
+/// has another record of is refused with `409 Conflict` (V5 spec §11.1).
 /// A body supplying a PSK its peer held before is refused with `409 Conflict`
 /// too: the orchestrator would set it aside. The static PSK last supplied,
 /// repeated under the same identity, is accepted and changes nothing.
+///
+/// So is a request overtaken by another change of the configuration, or made
+/// while `network.toml` holds one the gateway does not apply. The body itself
+/// is the operator's declaration: a file prepared before a peer was removed
+/// declares that peer again.
 pub async fn network_set(
     State(s): State<AppState>,
     SafeJson(mut new_config): SafeJson<NetworkConfig>,
@@ -208,7 +215,8 @@ pub async fn network_set(
     let supplied_shape = new_config
         .check_private_key_shape()
         .and_then(|()| new_config.check_static_psk_shape());
-    let basis = {
+    settle(&s).await?;
+    let (basis, repinned) = {
         let running = s.network.read().await;
         // Read before the adoption, which makes the body's PSKs and the
         // running ones indistinguishable.
@@ -241,8 +249,25 @@ pub async fn network_set(
         new_config
             .check_hot_reload(&running)
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
-        basis
+        (
+            EditBasis::new(&running, basis),
+            repinned_peers(&running, &new_config),
+        )
     };
+    if let Some(registry) = &s.trust_update {
+        for (index, peer) in new_config.peers.iter().enumerate() {
+            if repinned.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
+                return Err((
+                    StatusCode::CONFLICT,
+                    format!(
+                        "new certificate pins of {} refused: {}",
+                        aether::error::entry_label("peers", index, &peer.name),
+                        crate::certificates::PINS_HELD_BY_REGISTRY
+                    ),
+                ));
+            }
+        }
+    }
     // Same reasoning for an address the ruleset compiler refuses — a
     // split-tunnel CIDR, an SSH source: the orchestrator keeps the running
     // configuration, so writing this one would answer "ok" for a change that
@@ -263,6 +288,20 @@ pub async fn network_set(
     })?;
     apply_network(&s, new_config, basis).await?;
     Ok(Json(CmdResponse::ok()))
+}
+
+/// The peers `updated` keeps under other admission pins.
+fn repinned_peers(running: &aether::NetworkConfig, updated: &aether::NetworkConfig) -> Vec<String> {
+    updated
+        .peers
+        .iter()
+        .filter(|peer| {
+            running.peers.iter().any(|known| {
+                known.public_key == peer.public_key && !peer.same_admission_identity(known)
+            })
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
 }
 
 /// Whether the PSK `peer` supplies was held before and is not merely the
@@ -324,6 +363,68 @@ fn persist_over(
     }
 }
 
+/// Longest wait for the running configuration to match `network.toml`: an API
+/// publication is applied at once, an edit by the CLI within the two seconds
+/// of the daemon's watcher.
+const SETTLE_WAIT: Duration = Duration::from_secs(3);
+
+const SETTLE_POLL: Duration = Duration::from_millis(50);
+
+/// What an edit was built from, read at one instant.
+pub(super) struct EditBasis {
+    /// The running configuration, without its secrets.
+    seen: aether::NetworkConfig,
+    publication: aether::PublicationBasis,
+}
+
+impl EditBasis {
+    pub(super) fn new(
+        running: &aether::NetworkConfig,
+        publication: aether::PublicationBasis,
+    ) -> Self {
+        Self {
+            seen: running.without_secrets(),
+            publication,
+        }
+    }
+}
+
+/// Refuses when `network.toml` holds a change `running` does not: writing over
+/// it would undo it, and could readmit a peer just removed (D-81).
+fn refuse_unapplied_file(running: &aether::NetworkConfig) -> Result<(), (StatusCode, String)> {
+    match aether::NetworkConfig::load_existing() {
+        Ok(None) => Ok(()),
+        Ok(Some(file)) if file.declares_the_same_as(running) => Ok(()),
+        Ok(Some(_)) => Err((
+            StatusCode::CONFLICT,
+            "network.toml holds a change the gateway has not applied; nothing was written. Try \
+             again; if this persists, the journal of heliosd says why the file is not applied"
+                .to_string(),
+        )),
+        Err(_) => Err((
+            StatusCode::CONFLICT,
+            "network.toml is not usable; nothing was written. The journal of heliosd says why; \
+             correct the file, then try again"
+                .to_string(),
+        )),
+    }
+}
+
+/// Waits, for at most [`SETTLE_WAIT`], until the running configuration is the
+/// one `network.toml` declares. An edit built earlier would be refused by
+/// [`apply_network`], although nobody is competing with it.
+pub(super) async fn settle(s: &AppState) -> Result<(), (StatusCode, String)> {
+    let started = tokio::time::Instant::now();
+    loop {
+        // Bound first, so that the guard is not held through the pause.
+        let settled = refuse_unapplied_file(&*s.network.read().await);
+        if settled.is_ok() || started.elapsed() >= SETTLE_WAIT {
+            return settled;
+        }
+        tokio::time::sleep(SETTLE_POLL).await;
+    }
+}
+
 /// Persists a mutated configuration then forwards it to the orchestrator.
 ///
 /// [`aether::NetworkConfig::save_redacted`] owns the production projection and
@@ -347,59 +448,125 @@ fn persist_over(
 /// spec §14). The write is synchronous, so no `await` runs under the guard.
 ///
 /// The lock of the file is taken before the guard and off the runtime, as every
-/// writer of `network.toml` takes it. It orders the writes; a publication built
-/// from a view older than the file still replaces what it did not see.
+/// writer of `network.toml` takes it. Under both, an edit built from a
+/// configuration that changed since, running or on disk, is refused with `409`
+/// and nothing is written: it would undo a change it did not see.
+///
+/// The room in the queue is reserved before the lock, so that the publication
+/// is sent under it: publications reach the orchestrator in the order the file
+/// was written, and no wait for the orchestrator, which takes this lock too,
+/// runs under it.
 pub(super) async fn apply_network(
     s: &AppState,
-    updated: aether::NetworkConfig,
-    basis: aether::PublicationBasis,
+    mut updated: aether::NetworkConfig,
+    basis: EditBasis,
 ) -> Result<(), (StatusCode, String)> {
+    let room = s.cmd_tx.reserve().await.map_err(|_| unreachable_error())?;
     let file = tokio::task::spawn_blocking(aether::NetworkConfig::lock)
         .await
         .map_err(|e| internal(e.to_string()))?
         .map_err(|e| internal(e.to_string()))?;
-    publish_under(s, file, updated, basis).await
+    {
+        let running = s.network.read().await;
+        if !basis.seen.declares_the_same_as(&running) {
+            return Err((
+                StatusCode::CONFLICT,
+                "the network configuration changed while this request was handled; nothing was \
+                 written. Try again"
+                    .to_string(),
+            ));
+        }
+        refuse_unapplied_file(&running)?;
+        // After the refusals: a request that writes nothing records nothing.
+        hold_file_psks(&s.admission_epochs, &file, &updated, &basis.publication)
+            .map_err(|e| internal(e.to_string()))?;
+        persist_over(&file, &running, &mut updated, s.dry_run)
+            .map_err(|e| internal(e.to_string()))?;
+    }
+    room.send(OrchestratorCmd::LoadNetworkConfig(
+        Box::new(updated),
+        basis.publication,
+    ));
+    drop(file);
+    Ok(())
 }
 
-/// [`apply_network`] for a revocation, which no other writer may hold back:
-/// past the bound of a kept lock it is written without it, and the returned
-/// error says why the file may get the peer back.
+/// Takes the peer named `name` out of `network.toml` and of the running
+/// configuration. Returns it, and why the file may get it back if it was
+/// written without its lock.
+///
+/// A revocation is never refused because something changed: it edits the file
+/// as it stands, so it undoes no change of another writer, and publishes that
+/// file when the gateway can apply it, the running configuration otherwise. No
+/// other writer holds it back: past the bound of a kept lock it is written
+/// without it.
 pub(super) async fn apply_revocation(
     s: &AppState,
-    updated: aether::NetworkConfig,
-    basis: aether::PublicationBasis,
-) -> Result<Option<String>, (StatusCode, String)> {
+    name: &str,
+) -> Result<(aether::WgPeer, Option<String>), (StatusCode, String)> {
+    // Bounded: the file is written even when the orchestrator does not answer.
+    let room = match tokio::time::timeout(aether::file_lock::LOCK_WAIT, s.cmd_tx.reserve()).await {
+        Ok(Ok(room)) => Some(room),
+        _ => None,
+    };
     let (file, unlocked) = tokio::task::spawn_blocking(aether::NetworkConfig::lock_for_revocation)
         .await
         .map_err(|e| internal(e.to_string()))?;
-    publish_under(s, file, updated, basis).await?;
-    Ok(unlocked)
+    let (peer, command) = {
+        let running = s.network.read().await;
+        let mut remaining = running.duplicate();
+        let peer =
+            helios_provisioning::revoke(&mut remaining, name).map_err(peers::admission_status)?;
+        let publication = s.admission_epochs.publication_basis(&running, None);
+        let edited = file.remove_peer(name, &peer.public_key);
+        if !matches!(edited, Ok(true)) {
+            // No file, or one that is not TOML: it is written from the running
+            // configuration.
+            persist_over(&file, &running, &mut remaining, s.dry_run)
+                .map_err(|e| internal(e.to_string()))?;
+        }
+        let updated = applicable_file(&running).unwrap_or(remaining);
+        (
+            peer,
+            OrchestratorCmd::LoadNetworkConfig(Box::new(updated), publication),
+        )
+    };
+    match room {
+        Some(room) => {
+            room.send(command);
+            drop(file);
+        }
+        None => {
+            drop(file);
+            s.cmd_tx
+                .send(command)
+                .await
+                .map_err(|_| unreachable_error())?;
+        }
+    }
+    Ok((peer, unlocked))
+}
+
+/// The configuration `network.toml` declares, with the secrets and uplinks of
+/// `running`, if the orchestrator can apply it live.
+fn applicable_file(running: &aether::NetworkConfig) -> Option<aether::NetworkConfig> {
+    let mut declared = aether::NetworkConfig::load_existing()
+        .ok()??
+        .without_secrets();
+    declared.wan_ifaces.clone_from(&running.wan_ifaces);
+    declared.adopt_runtime_secrets_from(running);
+    declared.check_hot_reload(running).ok()?;
+    ruleset::check_policy(&declared.firewall_policy()).ok()?;
+    Some(declared)
 }
 
 fn internal(message: String) -> (StatusCode, String) {
     (StatusCode::INTERNAL_SERVER_ERROR, message)
 }
 
-async fn publish_under(
-    s: &AppState,
-    file: aether::config::NetworkConfigLock,
-    mut updated: aether::NetworkConfig,
-    basis: aether::PublicationBasis,
-) -> Result<(), (StatusCode, String)> {
-    hold_file_psks(&s.admission_epochs, &file, &updated, &basis)
-        .map_err(|e| internal(e.to_string()))?;
-    // The borrow keeps the guard until the file is written.
-    persist_over(&file, &*s.network.read().await, &mut updated, s.dry_run)
-        .map_err(|e| internal(e.to_string()))?;
-    drop(file);
-
-    s.cmd_tx
-        .send(OrchestratorCmd::LoadNetworkConfig(Box::new(updated), basis))
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "orchestrator unreachable".to_string(),
-            )
-        })
+fn unreachable_error() -> (StatusCode, String) {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        "orchestrator unreachable".to_string(),
+    )
 }

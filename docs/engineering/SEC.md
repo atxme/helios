@@ -83,7 +83,7 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | SEC-SCN-07 | utiliser une identité de négociation volée sans la clé WireGuard | SEC-ADV-05 | PSK-002, PSK-004, PSK-011 | gêne répétée du pair visé, dans la limite des quotas |
 | SEC-SCN-08 | viser un autre pair depuis un tunnel valide | SEC-ADV-04 | NEG-006, PSK-019, PSK-020, API-002, API-005 | trafic entre clients selon la politique déclarée |
 | SEC-SCN-09 | faire passer du trafic pendant une panne | SEC-ADV-02 | TUN-001, TUN-006, TUN-007, FW-001, FW-002 | si le processus d'Orion meurt, le poste repart en clair (SDD-LIM-01) |
-| SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une requête d'API concurrente peut réadmettre le poste (ECA-24) |
+| SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une édition à la main, sans verrou, peut encore réécrire le poste |
 | SEC-SCN-20 | continuer après une révocation sans retrait | SEC-ADV-04 | PKI-017, PKI-043, ADM-034 | le tunnel monté tient jusqu'à PAR-08 en `ml_kem`, sans limite en `static_psk` (SEC-RIS-08) |
 | SEC-SCN-11 | lire les secrets d'une gateway éteinte | SEC-ADV-06 | TPM-001, SEC-001, SEC-010 | clé d'émission d'Astra et clé de canal en clair sur disque : ECA-09, SEC-013 |
 | SEC-SCN-12 | remettre un ancien état | SEC-ADV-06 | TPM-004, PKI-008, UPD-004 | restauration complète d'un poste (SDD-LIM-04) |
@@ -110,7 +110,7 @@ Ces points demandent une décision du responsable. Deux acceptations sont consig
 | SEC-RIS-06 | certificat PQ trop long accepté à la vérification | SRS-PKI-048 | ECA-04 | refuser après inventaire |
 | SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | toutes | constat du 23 décembre 2026 | en commander un, ou accepter |
 | SEC-RIS-08 | révoquer sans retirer laisse le tunnel monté, sans limite de durée en `static_psk` | SYS-31 | V5 et ROTATION §10.2 | accepter avec consigne, ou lier les deux gestes sur la gateway |
-| SEC-RIS-09 | un poste retiré peut être réadmis par une requête d'API concurrente | SYS-15 | ECA-24 | corriger |
+| SEC-RIS-09 | une configuration préparée avant un retrait et reposée après, à la main ou par `helios network load`, réadmet le poste | SYS-15 | V5 §11.2 | accepter avec consigne : relire la liste des pairs avant de reposer un fichier |
 | SEC-RIS-10 | trafic du poste en clair après l'échec affiché d'une connexion, qu'un attaquant réseau peut provoquer en bloquant le port ; aujourd'hui aussi pendant les essais (ECA-37) | SYS-12 | ADR-001 §3 bis | **accepté le 24 décembre 2026** après l'échec affiché ; pendant les essais, réaliser SDD-MEC-19 |
 | SEC-RIS-11 | le temps de réponse à un refus n'est pas constant et peut aider à deviner sa cause | SRS-NEG-025 | V5 §17.3 | accepter : le sondeur est déjà admis, et les quotas bornent ses essais |
 

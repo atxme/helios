@@ -76,6 +76,10 @@ impl TrustUpdateHandler for CertificateService {
             .await
     }
 
+    async fn contradicts_pins(&self, peer: &aether::WgPeer) -> bool {
+        self.registry.lock().await.state().contradicts_pins(peer)
+    }
+
     async fn trust_enrolment(
         &self,
         peer_wg_public_key: &str,

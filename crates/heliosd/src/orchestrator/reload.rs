@@ -69,13 +69,10 @@ pub(super) fn spawn_network_config_watcher(
     loaded: ConfigStamp,
 ) {
     /// Removes the keys a file may still carry, and tells whether it did.
-    fn without_secrets(mut config: NetworkConfig) -> (NetworkConfig, bool) {
-        let mut held = !config.wg_private_key.is_empty();
-        config.wg_private_key = aether::SecretString::default();
-        for peer in &mut config.peers {
-            held |= peer.preshared_key.take().is_some();
-        }
-        (config, held)
+    fn without_secrets(config: NetworkConfig) -> (NetworkConfig, bool) {
+        let held = !config.wg_private_key.is_empty()
+            || config.peers.iter().any(|peer| peer.preshared_key.is_some());
+        (config.without_secrets(), held)
     }
 
     tokio::spawn(async move {
@@ -92,6 +89,9 @@ pub(super) fn spawn_network_config_watcher(
         // result is the same each time. Lifting it needs the orchestrator to
         // acknowledge each publication.
         let mut unapplied: Option<(NetworkConfig, bool)> = None;
+        // Whether the last look left a change for this one, another writer
+        // holding the file.
+        let mut waited = false;
         loop {
             ticker.tick().await;
             // An empty queue and a running configuration that matches: nothing
@@ -110,7 +110,32 @@ pub(super) fn spawn_network_config_watcher(
             if current == seen {
                 continue;
             }
-            seen = current;
+            // What is read here is sent before another writer can replace it: a
+            // removal would otherwise be overtaken by the file it edited, still
+            // holding the peer (D-81). The room in the queue comes first, no
+            // wait for the orchestrator running under the lock. A holder is
+            // waited for once: a lock that is kept must not hold back a
+            // revocation written without it.
+            let room = match cmd_tx.try_reserve() {
+                Ok(room) => room,
+                Err(mpsc::error::TrySendError::Full(())) => continue,
+                // The orchestrator is gone: the daemon is shutting down.
+                Err(mpsc::error::TrySendError::Closed(())) => return,
+            };
+            let _file = match NetworkConfig::try_lock() {
+                Ok(None) if !waited => {
+                    waited = true;
+                    continue;
+                }
+                Ok(file) => file,
+                Err(error) => {
+                    warn!(%error, "network.toml is read without its lock");
+                    None
+                }
+            };
+            waited = false;
+            // Again under the lock: the file may have been replaced since.
+            seen = config_stamp();
 
             // `save()` writes to a temporary file then renames: a partial
             // file is never observed. A parse error therefore reports a
@@ -171,14 +196,7 @@ pub(super) fn spawn_network_config_watcher(
                 "network.toml changed on disk: {} peer(s) applied without restart",
                 merged.peers.len()
             );
-            if cmd_tx
-                .send(OrchestratorCmd::LoadNetworkConfig(Box::new(merged), basis))
-                .await
-                .is_err()
-            {
-                // The orchestrator is gone: the daemon is shutting down.
-                return;
-            }
+            room.send(OrchestratorCmd::LoadNetworkConfig(Box::new(merged), basis));
             unapplied = Some(without_secrets(from_disk));
         }
     });

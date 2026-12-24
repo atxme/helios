@@ -451,7 +451,8 @@ async fn a_re_registered_peer_proves_only_a_handshake_after_the_rekey() {
     let backend: Arc<dyn VpnBackend> = Arc::new(backend);
     let sink: EventSink = Arc::new(|_| {});
 
-    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+    let proof =
+        rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2), None).await;
 
     assert!(
         proof.is_err(),
@@ -472,7 +473,8 @@ async fn a_re_registered_peer_commits_on_its_own_handshake() {
     let backend: Arc<dyn VpnBackend> = Arc::new(backend);
     let sink: EventSink = Arc::new(|_| {});
 
-    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+    let proof =
+        rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2), None).await;
 
     assert!(proof.is_ok(), "{proof:?}");
 }
@@ -511,7 +513,8 @@ async fn a_re_registered_peer_proves_with_a_handshake_older_than_the_previous_on
     let backend: Arc<dyn VpnBackend> = Arc::new(backend);
     let sink: EventSink = Arc::new(|_| {});
 
-    let proof = rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2)).await;
+    let proof =
+        rekey_and_await_proof(&backend, &profile(), &sink, Duration::from_secs(2), None).await;
 
     assert!(proof.is_ok(), "{proof:?}");
 }

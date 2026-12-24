@@ -695,9 +695,11 @@ L'élévation d'un plancher n'édite que cette valeur dans le fichier lu sur le
 moment : elle ne réécrit pas la configuration en mémoire, qui peut être plus
 ancienne.
 
-Le verrou ordonne les écritures, pas leur contenu. L'API écrit la copie de la
-configuration courante : elle peut écraser un changement de la CLI non encore
-relu, retrait compris (ECA-24). Une édition à la main ne prend pas le verrou.
+Le verrou ordonne les écritures, pas leur contenu. Une modification par l'API est
+donc refusée si, sous le verrou, la configuration courante ou le fichier a changé
+depuis qu'elle a été construite. Un retrait n'est jamais refusé pour cela : il édite
+le fichier tel qu'il est. L'API publie dans l'ordre où elle écrit, et le veilleur lit
+et publie sous le même verrou. Une édition à la main ne prend pas le verrou.
 
 ### SDD-MEC-17 — PSK statiques et publications
 

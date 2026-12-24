@@ -64,6 +64,10 @@ pub trait TrustUpdateHandler: Send + Sync {
         pq_certificate: Box<PqCertificate>,
     ) -> Result<(), TrustUpdateRefusal>;
 
+    /// Whether the registry has a record of `peer` that contradicts its
+    /// admission pins (V5 spec §11.1).
+    async fn contradicts_pins(&self, peer: &aether::WgPeer) -> bool;
+
     /// `caller_wg_public_key` is the identity `require_peer` resolved from the
     /// source address — the trusted one. The request's own copy is only ever
     /// compared against it.
@@ -81,6 +85,12 @@ pub trait TrustUpdateHandler: Send + Sync {
         request: Box<StageCommitRequest>,
     ) -> Result<(), TrustUpdateRefusal>;
 }
+
+/// Why a change of pins is refused, and what to do instead.
+pub const PINS_HELD_BY_REGISTRY: &str =
+    "the certificate registry holds a record of this peer, and it alone decides which \
+     certificates are accepted; renew its certificate, or revoke it, remove the peer and admit it \
+     again";
 
 /// The one status each refusal class is served as.
 ///
