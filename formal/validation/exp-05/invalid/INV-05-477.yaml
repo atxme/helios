@@ -7,10 +7,10 @@ patch:
 - op: set
   path: open_corrections
   value:
-  - id: D-81
+  - id: D-93
     status: classe
     text: cas d'essai
 expect_messages:
-- 'correction ouverte ''D-81'' : statut différent de la fiche'
+- 'correction ouverte ''D-93'' : statut différent de la fiche'
 expect_count: 1
 expect_only: true

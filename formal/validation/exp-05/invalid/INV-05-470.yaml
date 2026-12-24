@@ -29,10 +29,10 @@ patch:
     merged_in: 6a45cdee
     text: 'corrigée : le §11.3 du contrat s''aligne sur le §13 étape 4 et sur le code, la réécriture du PSK précédent échouée
       à l''abandon d''une transaction est redemandée une fois à la sortie de la connexion. Non joué par le protocole (Limites)'
-  - id: D-81
+  - id: D-93
     status: escalade
     text: cas d'essai
 expect_messages:
-- 'correction close ''D-81'' : la fiche n''est ni fusionne ni clos'
+- 'correction close ''D-93'' : la fiche n''est ni fusionne ni clos'
 expect_count: 1
 expect_only: true
