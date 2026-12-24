@@ -2281,19 +2281,28 @@ copie que tient son contrôleur et retire le PSK du pilote WireGuard : il
 réinscrit le pair sous une clé aléatoire de 256 bits, que la gateway n'a pas,
 tirée du générateur des secrets puis effacée. Le tunnel cesse de transporter du
 trafic ; il ne continue jamais sans PSK. L'adaptateur et ses routes restent en
-place. La clé n'est jamais journalisée.
+place. Orion n'écrit cette clé dans aucun de ses propres messages.
 
-- Si le pilote refuse la réinscription, Orion le journalise et recommence à
+- Si la réinscription n'est pas confirmée, Orion le journalise et recommence à
   chaque sondage jusqu'au succès.
 - Une clé posée depuis par une négociation ou un renouvellement n'est pas
   écrasée.
 - Aucun retour arrière ultérieur ne repose le PSK échu.
 
 La renégociation de [§12.5](#125-redémarrage-de-la-gateway), sur le port
-public, rétablit ensuite le tunnel. Elle part d'elle-même si le tunnel était
-`up` ; sinon le journal invite à se reconnecter quand aucune négociation n'est
-en cours. Le `release` d'une déconnexion, dans un tunnel qui ne transporte plus
-rien, reste borné à deux secondes.
+public, est ensuite tentée. Elle part d'elle-même si le tunnel était `up` ;
+sinon le journal invite à se déconnecter puis à se reconnecter quand aucune
+négociation n'est en cours. Le `release` d'une déconnexion, dans un tunnel qui
+ne transporte plus rien, reste borné à deux secondes.
+
+Limite connue : sous Linux en tunnel complet, cette renégociation ne sort pas
+du tunnel. Après cette échéance, comme après toute perte du tunnel, elle ne
+peut donc pas aboutir et l'utilisateur doit se déconnecter puis se reconnecter.
+Orion n'y épingle pas la socket de négociation, le pair n'y a pas de route hôte
+vers la gateway, et la marque qui contourne le tunnel n'est portée que par la
+socket WireGuard. Seule une route plus spécifique que la route par défaut, déjà
+présente sur le poste, laisserait passer la négociation. Windows épingle la
+socket hors du tunnel et n'a pas cette limite.
 
 Une déconnexion VPN explicite en mode `ml_kem` déclenche un `release` sur l'API
 interne **avant** la zéroïsation de sa copie locale du PSK, puis le démontage de
