@@ -244,7 +244,7 @@ Accès : AC-03, AC-06, AC-07. Restauration : détacher le témoin (les fils repr
 
 | Correction ouverte | Statut | Texte |
 |---|---|---|
-| D-102 | a_classer | ouverte, relevée par lecture du contrat : quand la réécriture du PSK précédent échoue à l'abandon d'une transaction, le §13 étape 4 dit que la sortie de la connexion la redemande une fois, le §11.3 qu'elle peut la redemander ; le code la redemande une fois. Le protocole n'injecte l'échec de restauration qu'en W5 (IJ-04, IJ-05), pas dans l'abandon de prepare : cette seconde demande n'est pas jouée |
+| D-102 | classe | ouverte, relevée par lecture du contrat : quand la réécriture du PSK précédent échoue à l'abandon d'une transaction, le §13 étape 4 dit que la sortie de la connexion la redemande une fois, le §11.3 qu'elle peut la redemander ; le code la redemande une fois. Le protocole n'injecte l'échec de restauration qu'en W5 (IJ-04, IJ-05), pas dans l'abandon de prepare : cette seconde demande n'est pas jouée |
 
 ### 2.9 Ce que l'état du pair permet de conclure
 
