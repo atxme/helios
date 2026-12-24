@@ -1330,3 +1330,21 @@ async fn a_network_post_provisions_a_first_identity() {
     };
     assert_eq!(published.wg_private_key.expose(), PRIVATE_KEY);
 }
+
+/// D-118: the rotation route reads the two spellings the gateway reads, and
+/// hands over one.
+#[tokio::test]
+async fn a_hexadecimal_gateway_key_is_rotated_in_as_base64() {
+    let (state, mut commands) = app_state(TunnelState::Down);
+    let body = serde_json::from_value(serde_json::json!({ "private_key": "ab".repeat(32) }))
+        .expect("request");
+
+    let _ = network::gateway_key_set(State(state), SafeJson(body))
+        .await
+        .unwrap_or_else(|(status, message)| panic!("{status} {message}"));
+
+    let Some(OrchestratorCmd::UpdateGatewayKey(key)) = commands.recv().await else {
+        panic!("expected a key rotation");
+    };
+    assert_eq!(key.expose(), "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=");
+}

@@ -141,16 +141,18 @@ pub async fn gateway_key_set(
     use base64::Engine as _;
 
     let key = body.private_key.expose().trim();
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(key)
-        // The decoder's error names a byte of the private key.
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                "undecodable key: not standard base64".to_string(),
-            )
-        })?;
-    if raw.len() != 32 {
+    // The two spellings the rest of the gateway reads; what follows only says
+    // why a value is neither.
+    if aether::wg::read_backend_key(key).is_none() {
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(key)
+            // The decoder's error names a byte of the private key.
+            .map_err(|_| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    "undecodable key: neither standard base64 nor hexadecimal".to_string(),
+                )
+            })?;
         return Err((
             StatusCode::BAD_REQUEST,
             format!(
@@ -162,7 +164,9 @@ pub async fn gateway_key_set(
 
     let ok = s
         .cmd_tx
-        .send(OrchestratorCmd::UpdateGatewayKey(key.into()))
+        .send(OrchestratorCmd::UpdateGatewayKey(
+            aether::wg::canonical_key(key).into(),
+        ))
         .await
         .is_ok();
     Ok(Json(if ok {
