@@ -2006,8 +2006,14 @@ La persistance de l'étape 4 ne modifie que le plancher de ce pair dans le
 document `network.toml` lu à cet instant ; la configuration courante, qui peut
 être plus ancienne que le fichier tant qu'une publication s'applique, n'y est
 pas réécrite. Si le plancher doit monter et que le fichier ne porte plus ce
-pair avec son identité PQ, le commit est refusé (`rejected`) sans écriture :
-un pair retiré ne commite pas ([§11.1](#111-états-gateway), priorité 1). Un
+pair avec son identité PQ, avec les mêmes épingles, le commit est refusé
+(`rejected`) sans écriture : un pair retiré ou réidentifié ne commite pas
+([§11.1](#111-états-gateway), priorité 1). Les deux épingles du fichier sont
+comparées à celles que la relecture de confiance de l'étape 4 a vues dans la
+configuration courante, non au certificat qui négocie. Une exception : si la
+configuration courante porte encore ces dernières et que le registre contredit
+celles du fichier ([§11.1](#111-états-gateway)), elles restent en service et le
+commit n'est pas refusé pour cet écart. Un
 fichier illisible (TOML non analysable, plancher inconnu) ou une écriture
 refusée refuse aussi le commit. La validation complète du fichier n'est pas
 rejouée : un fichier qu'elle refuse pour une autre raison est édité et reste
