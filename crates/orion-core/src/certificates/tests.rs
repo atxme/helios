@@ -1743,7 +1743,10 @@ fn a_staged_ca_rotation_offered_again_does_not_reject_the_batch() {
     assert_eq!(store.state(), &staged);
 
     let mut batch = rotations.to_vec();
-    batch.push(revocation_object(&signed_revocation(&anchor_private, 9_000)));
+    batch.push(revocation_object(&signed_revocation(
+        &anchor_private,
+        9_000,
+    )));
     assert_eq!(store.apply(&batch, 1_300).expect("with a revocation"), 1);
     assert_eq!(store.state().certificates.revocation_epoch, 1);
     assert_eq!(store.state().gateway, staged.gateway);
