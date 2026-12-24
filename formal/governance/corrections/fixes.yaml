@@ -3066,3 +3066,26 @@ fixes:
   adr:
   - ADR-006
   batch: B62
+- id: D-107
+  source: corrections/reviews/B62-vague-5.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par l’implémenteur et le relecteur de D-96 et de D-106, par lecture,
+    non reproduit. (1) Depuis D-106, des pairs peuvent être posés sous une clé aléatoire
+    (table scellée non lue) : cet état n’apparaît que dans le journal ; ni l’API
+    d’administration ni la console ne le montrent, et la console affiche ces pairs comme sans
+    PSK. (2) Depuis D-106, un `preshared_key` écrit à la main dans `network.toml` y reste
+    après une écriture de l’API ; s’il n’a jamais été posé (écrit juste avant, ou rechargement
+    à chaud refusé), le veilleur l’applique à la relecture suivante et il remplace le PSK que
+    l’API venait de fournir, alors qu’avant il était effacé du fichier. (3) Un `peer remove`
+    tombant entre le chargement de `network.toml` au démarrage et l’adoption peut réinscrire
+    le PSK du pair retiré dans la table scellée ; la relecture par le veilleur devrait le
+    purger. (4) `scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh` écrivent
+    `network.toml` sans le verrou de D-96 (dit au §11.2). Gravité faible. Classement
+    proposé : `code` pour (1) à (3) ; (4) : `code` si les scripts tournent démon en marche.
+  clauses:
+  - §11.1
+  - §11.2
+  adr: []
+  batch: B62
