@@ -2563,6 +2563,12 @@ différente. À 150 secondes la gateway cesse de compter le pair comme connecté
 à 300 secondes elle détruit son secret. Une ressource ne se libère pas au même
 instant où l'on cesse de croire à une présence.
 
+Ces 150 secondes se comptent avec l'horloge qui inclut la veille : un saut
+avant de l'horloge murale ne périme pas un handshake que la gateway a vu
+changer ; pour une valeur seulement trouvée, l'horloge murale compte aussi. Un
+handshake daté après l'horloge murale, ou une horloge incluant la veille
+illisible, ne prouve aucune présence.
+
 #### Ce qui reste en deçà de la v4
 
 À 300 secondes contre 35, la fenêtre pendant laquelle un slot survit à son

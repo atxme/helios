@@ -81,9 +81,15 @@ const TUNNEL_TONE: Record<TunnelState, CheckTone> = {
 /** The DNS4EU resolvers pushed to the pairs when none is configured. */
 const DNS4EU_DEFAULT = ['86.54.11.100', '86.54.11.200']
 
-/** A peer counts as connected while its last handshake is younger than the daemon's threshold. */
+/**
+ * A peer counts as connected when the daemon says its handshake is fresh. Without
+ * a verdict, its last handshake must be younger than the daemon's threshold.
+ */
 export function isConnected(peer: PeerSummary, staleAfterSeconds: number): boolean {
-  return peer.last_handshake_age_seconds !== null && peer.last_handshake_age_seconds < staleAfterSeconds
+  return (
+    peer.handshake_fresh ??
+    (peer.last_handshake_age_seconds !== null && peer.last_handshake_age_seconds < staleAfterSeconds)
+  )
 }
 
 /** Rules in a `nftables` ruleset: the lines that actually match traffic. */

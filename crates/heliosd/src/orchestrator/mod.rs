@@ -195,6 +195,8 @@ pub async fn run(
     // WireGuard backend and must not, so the runtime reaches it the same way
     // the tunnel state does.
     shared_peers: Arc<RwLock<Vec<PeerStatus>>>,
+    // The poller's verdict on each peer of that snapshot.
+    shared_freshness: helios_api::PeerFreshness,
     // What the last bring-up did with IPv6, published for the API like the
     // snapshot above. Every later projection of the peers also reads it, so a
     // PSK installation or a reload never puts back an IPv6 `/128` the
@@ -283,6 +285,7 @@ pub async fn run(
         Arc::clone(&shared_state),
         Arc::clone(&shared_network),
         Arc::clone(&shared_peers),
+        shared_freshness,
         event_tx.clone(),
         internal_tx.clone(),
     );

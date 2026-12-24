@@ -134,6 +134,37 @@ async fn a_handshake_dated_in_the_future_is_reported_as_unknown() {
 }
 
 #[tokio::test]
+async fn status_reports_the_daemon_verdict_across_a_forward_wall_clock_step() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    // The poller still counts the peer as fresh: its handshake only reads an
+    // hour old because the wall clock was stepped.
+    let peer = observed(PEER_KEY, Duration::from_secs(3_600));
+    app.peer_freshness
+        .write()
+        .await
+        .insert(peer.public_key.clone(), true);
+    *app.peer_runtime.write().await = vec![peer];
+
+    let response = status(State(app)).await.0;
+
+    let peer = &response.peers[0];
+    assert_eq!(peer.handshake_fresh, Some(true));
+    let age = peer.last_handshake_age_seconds.expect("handshake observed");
+    assert!(age >= 3_600, "the age keeps its meaning: {age}");
+}
+
+#[tokio::test]
+async fn status_omits_the_verdict_of_a_peer_that_was_not_judged() {
+    let (app, _cmd_rx) = app_state(TunnelState::Up);
+    *app.peer_runtime.write().await = vec![observed(PEER_KEY, Duration::from_secs(30))];
+
+    let response = status(State(app)).await.0;
+
+    let peer = serde_json::to_value(&response.peers[0]).unwrap();
+    assert!(peer.get("handshake_fresh").is_none(), "{peer}");
+}
+
+#[tokio::test]
 async fn status_publishes_the_freshness_threshold_it_is_judged_by() {
     let (app, _cmd_rx) = app_state(TunnelState::Up);
 

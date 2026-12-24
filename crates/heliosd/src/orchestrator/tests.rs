@@ -674,6 +674,7 @@ async fn handshake_promotion_goes_through_the_main_loop() {
         Arc::clone(&state),
         Arc::clone(&network),
         Arc::new(RwLock::new(Vec::new())),
+        helios_api::PeerFreshness::default(),
         event_tx,
         internal_tx,
     );
@@ -738,6 +739,8 @@ impl WireguardBackend for SteppedClockBackend {
 #[tokio::test(start_paused = true)]
 async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
     let (internal_tx, mut internal_rx) = mpsc::channel(8);
+    let published = Arc::new(RwLock::new(Vec::new()));
+    let verdicts = helios_api::PeerFreshness::default();
     spawn_handshake_poller(
         Arc::new(SteppedClockBackend {
             reads: AtomicUsize::new(0),
@@ -745,7 +748,8 @@ async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
         }),
         Arc::new(RwLock::new(TunnelState::Connecting)),
         Arc::new(RwLock::new(configured_network())),
-        Arc::new(RwLock::new(Vec::new())),
+        Arc::clone(&published),
+        Arc::clone(&verdicts),
         broadcast::channel(16).0,
         internal_tx,
     );
@@ -757,6 +761,95 @@ async fn the_poller_remembers_a_peer_from_one_round_to_the_next() {
         received,
         Some(OrchestratorCmd::TunnelStateInferred(TunnelState::Up))
     ));
+    // D-89: what made the state `Up` is published with the snapshot, although
+    // that handshake reads an hour old on the wall clock.
+    let published = published.read().await;
+    let peer = published.first().expect("the snapshot is published");
+    assert_eq!(verdicts.read().await.get(&peer.public_key), Some(&true));
+}
+
+/// A data plane whose first reading succeeds and every later one fails, and
+/// whose interface a test can take down.
+struct OneReadingBackend {
+    reads: AtomicUsize,
+    up: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for OneReadingBackend {
+    async fn up(&self, _: &InterfaceConfig, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected up".into()))
+    }
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected down".into()))
+    }
+    async fn sync_peers(&self, _: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected sync".into()))
+    }
+    async fn configure_peer(&self, _: &PeerConfig) -> helios_wireguard::Result<()> {
+        Err(WgError::Unavailable("unexpected peer configuration".into()))
+    }
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        if self.reads.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Err(WgError::Unavailable("unreadable".into()));
+        }
+        let mut peer = connected_peer("192.0.2.1:51820");
+        peer.last_handshake = Some(std::time::SystemTime::now());
+        Ok(vec![peer])
+    }
+    fn is_up(&self) -> bool {
+        self.up.load(Ordering::SeqCst)
+    }
+    fn kind(&self) -> &'static str {
+        "test"
+    }
+}
+
+/// Runs the poller over one successful reading, applies `then`, and returns
+/// the number of peers and of verdicts published a round later.
+async fn published_after_one_reading(then: impl FnOnce(&OneReadingBackend)) -> (usize, usize) {
+    let backend = Arc::new(OneReadingBackend {
+        reads: AtomicUsize::new(0),
+        up: AtomicBool::new(true),
+    });
+    let published = Arc::new(RwLock::new(Vec::new()));
+    let verdicts = helios_api::PeerFreshness::default();
+    let (internal_tx, mut internal_rx) = mpsc::channel(8);
+    spawn_handshake_poller(
+        Arc::clone(&backend) as Arc<dyn WireguardBackend>,
+        Arc::new(RwLock::new(TunnelState::Connecting)),
+        Arc::new(RwLock::new(configured_network())),
+        Arc::clone(&published),
+        Arc::clone(&verdicts),
+        broadcast::channel(16).0,
+        internal_tx,
+    );
+    // The promotion is sent once the first reading is published.
+    time::timeout(Duration::from_secs(5), internal_rx.recv())
+        .await
+        .expect("the first reading promotes the tunnel");
+    assert_eq!(published.read().await.len(), 1);
+    assert_eq!(verdicts.read().await.len(), 1);
+
+    then(&backend);
+    time::sleep(Duration::from_secs(15)).await;
+
+    let counts = (published.read().await.len(), verdicts.read().await.len());
+    counts
+}
+
+/// D-89: a verdict that can no longer be renewed is withdrawn, so that the
+/// clients judge the age again. The snapshot stays for its other readers.
+#[tokio::test(start_paused = true)]
+async fn a_failed_reading_withdraws_the_verdicts() {
+    assert_eq!(published_after_one_reading(|_| {}).await, (1, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interface_down_empties_the_snapshot_and_the_verdicts() {
+    let counts =
+        published_after_one_reading(|backend| backend.up.store(false, Ordering::SeqCst)).await;
+    assert_eq!(counts, (0, 0));
 }
 
 /// D-83: a peer that left the data plane comes back as a first sighting.
