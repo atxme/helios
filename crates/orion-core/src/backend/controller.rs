@@ -430,7 +430,7 @@ pub struct VpnController {
     /// Negotiations running, each counted by a [`NegotiationInFlight`]. While
     /// there is one, a handshake promotes nothing: `Up` is announced by the
     /// negotiation itself, on a verified commit (spec §13 étape 9).
-    negotiations: Arc<AtomicU32>,
+    pub(super) negotiations: Arc<AtomicU32>,
     /// Is a PSK renewal in flight? At most one at a time.
     pub(super) renewing: Arc<AtomicBool>,
     /// What a negotiation would present now, read at most once a minute.
@@ -833,7 +833,8 @@ impl VpnController {
     /// # Not while a negotiation runs
     ///
     /// Its candidate completes a handshake before the gateway commits (§13):
-    /// that handshake promotes nothing.
+    /// that handshake promotes nothing. Its pose drops the previous one: that
+    /// silence starts no §12.5 renegotiation.
     ///
     /// # Two outcomes, because the two situations differ
     ///
@@ -846,6 +847,10 @@ impl VpnController {
     /// adapter; that stays the privilege of an explicit disconnection.
     pub async fn poll_handshake(&self, user_sink: EventSink) {
         let link_lost = self.link_lost.load(Ordering::SeqCst);
+        // Read on both sides of the handshake and the state: a negotiation
+        // ending between the reads has already written its outcome, and one
+        // starting has already raised the count.
+        let was_negotiating = self.negotiating();
         // An unreadable data plane says nothing about the tunnel. Reading it
         // as "no handshake" announced a dead tunnel and spent the §12.5
         // renegotiation budget on a read error (AUD-08 D-53).
@@ -877,10 +882,6 @@ impl VpnController {
             // the mere fact of having attempted a renegotiation.
             self.stale_renegotiations.store(0, Ordering::SeqCst);
         }
-        // Read on both sides of the state: a negotiation ending between the two
-        // reads has already written its outcome, and one starting has already
-        // raised the count.
-        let was_negotiating = self.negotiating();
         let current = self.state();
         let negotiating = was_negotiating || self.negotiating();
         // Read after the above, and only when it decides something: a pose in
@@ -908,7 +909,10 @@ impl VpnController {
             (TunnelState::Up, false) if link_lost => {
                 sink(ClientEvent::state(TunnelState::Down));
             }
-            (TunnelState::Up, false) => {
+            // A renewal drops the handshake while it poses its PSK: §12.5 waits
+            // for its outcome. Every negotiation is bounded by its own
+            // timeouts, and a restore by `RESTORE_PROOF_WINDOW`.
+            (TunnelState::Up, false) if !negotiating => {
                 sink(ClientEvent::log(
                     "warn",
                     format!(
@@ -1254,7 +1258,7 @@ impl VpnController {
             ),
         ));
         sink(ClientEvent::state(TunnelState::Connecting));
-        let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let owner = DataPlaneOwner::claim(&self.data_plane_epoch).holding(&self.negotiations);
         let backend = Arc::clone(&self.backend);
         let installed = Arc::clone(&self.installed);
         let link_lost = Arc::clone(&self.link_lost);
@@ -1389,7 +1393,7 @@ impl VpnController {
         let sink = self.wrap_sink(user_sink);
         sink(ClientEvent::Renewal { in_flight: true });
         flag.announce = Some(Arc::clone(&sink));
-        let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let owner = DataPlaneOwner::claim(&self.data_plane_epoch).holding(&self.negotiations);
         let negotiation = NegotiationInFlight::begin(&self.negotiations);
         let handle = tokio::spawn(async move {
             let _flag = flag;
@@ -1431,6 +1435,7 @@ impl VpnController {
 pub(super) struct DataPlaneOwner {
     epoch: Arc<AtomicU64>,
     held: u64,
+    negotiations: Arc<AtomicU32>,
 }
 
 impl DataPlaneOwner {
@@ -1438,7 +1443,20 @@ impl DataPlaneOwner {
         Self {
             epoch: Arc::clone(epoch),
             held: epoch.load(Ordering::SeqCst),
+            negotiations: Arc::default(),
         }
+    }
+
+    /// Counts what this owner still does to the data plane after its task —
+    /// the restore of a previous PSK — among the negotiations running.
+    pub(super) fn holding(mut self, negotiations: &Arc<AtomicU32>) -> Self {
+        self.negotiations = Arc::clone(negotiations);
+        self
+    }
+
+    /// A negotiation counted until dropped, for work outliving its task.
+    pub(super) fn count_in_flight(&self) -> NegotiationInFlight {
+        NegotiationInFlight::begin(&self.negotiations)
     }
 
     pub(super) fn still_held(&self) -> bool {
@@ -1448,7 +1466,7 @@ impl DataPlaneOwner {
 
 /// One negotiation counted as running, until dropped: on success, on error
 /// and when its task is aborted alike.
-struct NegotiationInFlight(Arc<AtomicU32>);
+pub(super) struct NegotiationInFlight(Arc<AtomicU32>);
 
 impl NegotiationInFlight {
     fn begin(count: &Arc<AtomicU32>) -> Self {

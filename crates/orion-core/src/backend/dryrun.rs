@@ -57,6 +57,9 @@ pub struct DryRunBackend {
     /// Run once, right after the next transfer reading (tests only).
     #[cfg(test)]
     after_transfer_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Run once, right after the next handshake reading (tests only).
+    #[cfg(test)]
+    after_handshake_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// The tunnel MTU the simulation reports, `None` until a test sets one.
     tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -94,6 +97,8 @@ impl Default for DryRunBackend {
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
+            #[cfg(test)]
+            after_handshake_read: std::sync::Mutex::new(None),
             tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
@@ -138,6 +143,15 @@ impl DryRunBackend {
     pub(crate) fn after_next_transfer_read(&self, hook: impl FnOnce() + Send + 'static) {
         *self
             .after_transfer_read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
+    }
+
+    /// Runs `hook` between the next handshake reading and its use.
+    #[cfg(test)]
+    pub(crate) fn after_next_handshake_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *self
+            .after_handshake_read
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
     }
@@ -490,7 +504,19 @@ impl VpnBackend for DryRunBackend {
         if self.fail_handshake_read.load(Ordering::SeqCst) {
             anyhow::bail!("[dry-run] lecture du plan de données impossible");
         }
-        Ok(*self.handshake_slot())
+        let read = *self.handshake_slot();
+        #[cfg(test)]
+        {
+            let hook = self
+                .after_handshake_read
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        Ok(read)
     }
 
     fn adapter_is_up(&self) -> bool {

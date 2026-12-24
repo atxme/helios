@@ -5,6 +5,10 @@
 
 use super::*;
 
+/// How long a restored PSK is given to complete a handshake before its silence
+/// counts again (§12.5). WireGuard starts one at once and retries every 5 s.
+const RESTORE_PROOF_WINDOW: Duration = Duration::from_secs(15);
+
 /// What a renewal needs from a prepared negotiation.
 ///
 /// Implemented by [`crate::key_negotiation::NegotiatedKey`]; tests substitute
@@ -170,9 +174,12 @@ impl Drop for RestorePrevious {
         let backend = Arc::clone(&self.backend);
         let sink = Arc::clone(&self.sink);
         let owner = self.owner.clone();
+        // Counted from here, while the renewal still is: no gap in between.
+        let restoring = owner.count_in_flight();
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
                 runtime.spawn(async move {
+                    let _restoring = restoring;
                     if !owner.still_held() {
                         tracing::info!(
                             "renewal rollback skipped: a connection or a disconnection took the \
@@ -218,6 +225,10 @@ impl Drop for RestorePrevious {
                             ),
                         )),
                     }
+                    drop(fate);
+                    // The peer was just re-registered: any handshake is new.
+                    wait_for_new_handshake(&backend, HandshakeReading::Never, RESTORE_PROOF_WINDOW)
+                        .await;
                 });
             }
             Err(_) => {

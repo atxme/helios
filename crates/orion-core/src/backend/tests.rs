@@ -2347,4 +2347,5 @@ mod activation;
 mod expiry;
 mod future_handshake;
 mod promotion;
+mod renewal_window;
 mod unproven_receipt;
