@@ -85,7 +85,8 @@ This applies to every refused file, a malformed peer key, static PSK or
 `wg_address` included: instead of its full policy, such a gateway keeps only
 the openings above and stops. The LAN, the tunnel peers, client egress and the
 Meshnet peers, ports and routing are dropped, and so is an `admin_ifaces` entry
-naming a physical or default-route interface when `wan_iface` is `auto`.
+naming a physical or default-route interface unless `wan_iface` names its
+uplinks.
 
 Maintenance mode leaves the firewall as it is and still removes the interface;
 `--dev` takes no lock and touches neither.
@@ -146,8 +147,8 @@ is judged when the file is read (`specification/NEGOCIATION-DE-CLE-V5.md`
 fatal at startup, and on a live reload the running configuration stays in
 force. `POST /api/network` answers `400` and writes nothing; it also refuses a
 `wg_private_key` in its body that is no key. The file's `wg_private_key` is
-not checked: with a sealed identity it is never read. Errors give the position
-and the field, never the value.
+not checked: at startup it is not used when the sealed identity is loaded.
+Errors give the position and the field, never the value.
 
 `heliosd peer remove` edits the file without these rules, so a faulty entry can
 always be taken out. While the file is still refused (an unreadable
