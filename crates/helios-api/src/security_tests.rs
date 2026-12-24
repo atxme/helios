@@ -75,7 +75,7 @@ pub(crate) async fn isolated_config() -> (tokio::sync::MutexGuard<'static, ()>, 
 }
 
 /// Admin request authenticated by the VIP of peer `workstation`, who is `admin`.
-fn admin_request(uri: &str, body: &str) -> Request<Body> {
+pub(crate) fn admin_request(uri: &str, body: &str) -> Request<Body> {
     let mut request = Request::builder()
         .method(Method::POST)
         .uri(uri)

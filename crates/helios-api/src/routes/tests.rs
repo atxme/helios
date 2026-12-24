@@ -1037,25 +1037,38 @@ async fn two_peers_on_disk(
     (state, commands, without_other)
 }
 
-/// Admits `laptop`, as `POST /api/peers` does.
-async fn admit_laptop(state: AppState) -> Result<(), (StatusCode, String)> {
+/// Sends an administrator's request through the router: the body, or the
+/// refusal.
+async fn post(state: AppState, uri: &str, body: &str) -> Result<serde_json::Value, StatusCode> {
+    use tower::ServiceExt as _;
+
+    let response = crate::router(state)
+        .oneshot(crate::security_tests::admin_request(uri, body))
+        .await
+        .expect("response");
+    if response.status() != StatusCode::OK {
+        return Err(response.status());
+    }
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    Ok(serde_json::from_slice(&body).expect("JSON"))
+}
+
+/// Admits `laptop`.
+async fn admit_laptop(state: AppState) -> Result<serde_json::Value, StatusCode> {
     let request = serde_json::json!({
         "name": "laptop",
         "public_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
         "key_negotiation_certificate_sha256": "ee".repeat(32),
         "key_negotiation_pq_certificate_sha256": "ff".repeat(32),
     });
-    let request = serde_json::from_value(request).expect("request");
-    peers::peer_admit(State(state), Json(request))
-        .await
-        .map(|_| ())
+    post(state, "/api/peers", &request.to_string()).await
 }
 
-async fn revoke(state: &AppState, name: &str) -> Result<serde_json::Value, (StatusCode, String)> {
-    let request = serde_json::from_value(serde_json::json!({ "name": name })).expect("request");
-    peers::peer_revoke(State(state.clone()), Json(request))
-        .await
-        .map(|response| serde_json::to_value(&response.0).expect("body"))
+async fn revoke(state: &AppState, name: &str) -> Result<serde_json::Value, StatusCode> {
+    let request = serde_json::json!({ "name": name });
+    post(state.clone(), "/api/peers/revoke", &request.to_string()).await
 }
 
 fn published(commands: &mut mpsc::Receiver<OrchestratorCmd>) -> Vec<String> {
@@ -1086,7 +1099,7 @@ async fn a_removal_overtakes_an_admission(applied: bool) {
 
     let outcome = admission.await.expect("task");
     assert_eq!(admitted_on_disk(), ["test-workstation"]);
-    assert_eq!(outcome.expect_err("overtaken").0, StatusCode::CONFLICT);
+    assert_eq!(outcome.expect_err("overtaken"), StatusCode::CONFLICT);
     assert!(commands.try_recv().is_err(), "nothing is published");
 }
 
