@@ -19,6 +19,7 @@
 
 mod astra_channel;
 mod certificates;
+mod clock;
 mod commands;
 mod daemon;
 mod gateway_key;
@@ -47,7 +48,7 @@ use crate::commands::identity::{
     init_astra_channel, init_identity, init_key_negotiation, show_identity,
 };
 use crate::commands::ipv6_prefix::init_ipv6_prefix;
-use crate::commands::peer::peer_command;
+use crate::commands::peer::{peer_command, peer_remove};
 use crate::commands::tpm::{provision_tpm, tpm_command};
 use crate::commands::trust::{
     abort_gateway_transition, export_enrolment, init_trust_domain, install_astra_credentials,
@@ -646,7 +647,9 @@ async fn main() -> anyhow::Result<()> {
                         // Before the first load: the typed load refuses a legacy
                         // `classic` floor, so it is rewritten here, and a failure
                         // stops the daemon.
-                        migrate_legacy_key_negotiation_floors()?;
+                        tokio::task::spawn_blocking(migrate_legacy_key_negotiation_floors)
+                            .await
+                            .context("migrating the legacy floors")??;
                         let network =
                             NetworkConfig::load().context("loading the network config")?;
                         run(
@@ -737,10 +740,12 @@ async fn main() -> anyhow::Result<()> {
         ),
         Command::ShowUplink => show_uplink(),
         Command::ShowIdentity => show_identity(),
-        Command::Peer { command } => {
-            let network = NetworkConfig::load().context("loading the network config")?;
-            peer_command(network, command)
-        }
+        // Ahead of the load: a file refused for an unrelated reason must not
+        // hold back a revocation.
+        Command::Peer {
+            command: PeerCommand::Remove { name },
+        } => peer_remove(&name),
+        Command::Peer { command } => peer_command(command),
         Command::Tpm { command } => tpm_command(command),
     }
 }

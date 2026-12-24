@@ -3,13 +3,13 @@
 
 use super::*;
 use aether::key_negotiation::ProtectionMode;
-use std::collections::HashMap;
+use aether::PublicationBasis;
 
 /// What a case changes in the published peer.
 type Change = fn(&mut aether::WgPeer);
 
-/// A publication: the configuration and the epochs its sender saw.
-type Publication = (NetworkConfig, HashMap<String, u64>);
+/// A publication: the configuration and what its sender saw.
+type Publication = (NetworkConfig, PublicationBasis);
 
 /// A peer with both admission pins and a negotiated PSK.
 fn pinned_network() -> NetworkConfig {
@@ -27,7 +27,10 @@ async fn built_from(
     admission_epochs: &AdmissionEpochs,
 ) -> Publication {
     let running = shared_network.read().await;
-    (running.duplicate(), admission_epochs.snapshot())
+    (
+        running.duplicate(),
+        admission_epochs.publication_basis(&running, None),
+    )
 }
 
 /// A data plane that is up and carries the running peers.
@@ -120,7 +123,7 @@ async fn a_stale_publication_keeps_the_psk_of_the_current_admission() {
     let (mut readmission, _) = built_from(&shared, &epochs).await;
     readmission.peers[0].preshared_key = None;
     apply(&wireguard, (removal, seen), &shared, &epochs, None).await;
-    let fresh = (readmission, epochs.snapshot());
+    let fresh = (readmission, built_from(&shared, &epochs).await.1);
     apply(&wireguard, fresh, &shared, &epochs, None).await;
     shared.write().await.peers[0].preshared_key = Some("psk-of-the-new-admission".into());
 
@@ -383,4 +386,1276 @@ async fn a_registry_rotation_retires_no_peer() {
     assert!(gateway.holds_a_committed_slot().await);
     within(gateway.renew()).await;
     assert!(gateway.holds_a_committed_slot().await);
+}
+
+/// A negotiation gateway whose PSK requests go through `install_peer_psk`,
+/// over a data plane that refuses its `refused`-th peer write.
+struct ServedGateway {
+    gateway: crate::key_negotiation::tests::InterceptedGateway,
+    shared: Arc<RwLock<NetworkConfig>>,
+    wireguard: Arc<RecordingWireguard>,
+}
+
+impl ServedGateway {
+    fn new(refused: usize) -> Self {
+        let mut gateway = crate::key_negotiation::tests::InterceptedGateway::new();
+        let shared = gateway.network();
+        let wireguard = Arc::new(RecordingWireguard::default());
+        wireguard
+            .refused_configure
+            .store(refused, Ordering::Relaxed);
+        // As the daemon does at startup.
+        gateway
+            .epochs()
+            .record_static_bases(&shared.try_read().expect("not yet shared"));
+        let (_, mut closed) = mpsc::channel(1);
+        std::mem::swap(&mut closed, &mut gateway.installs);
+        let network = Arc::clone(&shared);
+        let epochs = gateway.epochs().clone();
+        let backend = Arc::clone(&wireguard);
+        tokio::spawn(async move {
+            let (events, _) = broadcast::channel(8);
+            let ipv6 = Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured));
+            while let Some(request) = closed.recv().await {
+                install_peer_psk(request, &network, &epochs, backend.as_ref(), &ipv6, &events)
+                    .await;
+            }
+        });
+        Self {
+            gateway,
+            shared,
+            wireguard,
+        }
+    }
+
+    /// Brings the interface up, then publishes a change unrelated to PSKs.
+    async fn reload_another_setting(&self) {
+        let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+        let (_, peers) = wg_config(&*self.shared.read().await, &Ipv6TunnelStatus::NotConfigured);
+        self.wireguard
+            .up(&iface, &peers)
+            .await
+            .expect("dry-run bring-up");
+        let (mut published, seen) = built_from(&self.shared, self.gateway.epochs()).await;
+        published.peers[0].name = "renamed".into();
+        apply(
+            &self.wireguard,
+            (published, seen),
+            &self.shared,
+            self.gateway.epochs(),
+            None,
+        )
+        .await;
+    }
+
+    async fn reconnect(&self) {
+        let mut network = self.shared.read().await.duplicate();
+        let complete = configured_network();
+        network.wg_iface = complete.wg_iface;
+        network.wg_private_key = complete.wg_private_key;
+        network.wg_address = complete.wg_address;
+        network.wg_listen_port = complete.wg_listen_port;
+        let (events, _) = broadcast::channel(8);
+        within(do_connect(
+            &network,
+            self.wireguard.as_ref(),
+            &Arc::new(RwLock::new(TunnelState::Down)),
+            &events,
+            &DryRunBackend,
+            &network.firewall_policy(),
+            true,
+            &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        ))
+        .await
+        .expect("reconnection");
+    }
+}
+
+/// The candidate is posed, then writing the previous PSK back is refused:
+/// no later write of the configuration may pose the candidate (§11.3).
+#[tokio::test]
+async fn a_refused_restore_leaves_the_previous_psk_for_later_writes() {
+    let served = ServedGateway::new(2);
+    let peer = crate::key_negotiation::tests::client_key();
+    let previous = running_psk(&served.shared).await;
+    assert!(previous.is_some());
+    assert!(within(served.gateway.spawn_prepare())
+        .await
+        .expect("preparation task"));
+    assert_ne!(running_psk(&served.shared).await, previous);
+
+    within(served.gateway.spawn_rollback())
+        .await
+        .expect("rollback task");
+
+    assert_eq!(served.wireguard.configured.lock().expect("writes").len(), 2);
+    assert_eq!(running_psk(&served.shared).await, previous);
+
+    served.reload_another_setting().await;
+    let expected = vec![(peer.to_string(), previous)];
+    assert_eq!(
+        synced(&served.wireguard),
+        std::slice::from_ref(&expected),
+        "reload"
+    );
+
+    served.reconnect().await;
+    assert_eq!(
+        *served
+            .wireguard
+            .brought_up_with
+            .lock()
+            .expect("recorded bring-up"),
+        expected,
+        "reconnection"
+    );
+}
+
+/// A refused `release` is not a restore: the committed PSK stays.
+#[tokio::test]
+async fn a_refused_release_keeps_the_committed_psk() {
+    let served = ServedGateway::new(2);
+    let previous = running_psk(&served.shared).await;
+    assert!(within(served.gateway.spawn_prepare())
+        .await
+        .expect("preparation task"));
+    within(served.gateway.commit()).await;
+    let committed = running_psk(&served.shared).await;
+    assert_ne!(committed, previous);
+
+    let released = within(served.gateway.spawn_release())
+        .await
+        .expect("release task");
+
+    assert!(!released, "the data plane refused the clear");
+    assert_eq!(running_psk(&served.shared).await, committed);
+}
+
+/// The file goes A, B, then back to A while B is still queued: A must be
+/// published behind B, or B's added peer stays admitted. In a child process,
+/// as the configuration path is process-wide.
+#[tokio::test(start_paused = true)]
+async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() {
+    const CHILD: &str = "HELIOS_TEST_NETWORK_REVERT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 a_return_to_the_running_configuration_overtakes_a_queued_publication",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    fn publication(received: &mut mpsc::Receiver<OrchestratorCmd>) -> Publication {
+        match received.try_recv().expect("a publication") {
+            OrchestratorCmd::LoadNetworkConfig(config, seen) => (*config, seen),
+            _ => panic!("expected a network reload"),
+        }
+    }
+
+    let a = configured_network();
+    let mut b = a.duplicate();
+    b.peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    a.save_redacted().expect("A on disk");
+    let shared = Arc::new(RwLock::new(a.duplicate()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    tokio::task::yield_now().await;
+
+    b.save_redacted().expect("B on disk");
+    poll().await;
+    a.save_redacted().expect("back to A on disk");
+    poll().await;
+
+    for expected_peers in [2, 1] {
+        let next = publication(&mut received);
+        assert_eq!(next.0.peers.len(), expected_peers);
+        apply(&wireguard, next, &shared, &epochs, None).await;
+    }
+    assert_eq!(shared.read().await.peers.len(), 1);
+    assert_eq!(synced(&wireguard).last().map(Vec::len), Some(1));
+    for _ in 0..3 {
+        poll().await;
+    }
+    assert!(received.try_recv().is_err(), "nothing changed on disk");
+
+    // Once a publication is applied, a change made through the API (running
+    // configuration and file together) is not published a second time.
+    b.save_redacted().expect("B on disk again");
+    poll().await;
+    let next = publication(&mut received);
+    apply(&wireguard, next, &shared, &epochs, None).await;
+    poll().await;
+    shared.write().await.peers[0].name = "renamed".into();
+    let through_the_api = shared.read().await.duplicate();
+    through_the_api.save_redacted().expect("API rewrite");
+    poll().await;
+    assert!(received.try_recv().is_err(), "applied twice");
+}
+
+/// A commit raises peer A's floor while the publication that removes peer B
+/// is still being applied: the file already holds the publication, the running
+/// configuration does not yet. The watcher reads the file either before or
+/// after the publication is applied; neither may bring B back.
+async fn a_floor_raise_during_a_removal(watcher_reads_first: bool, test: &str) {
+    const CHILD: &str = "HELIOS_TEST_FLOOR_DURING_REMOVAL_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                &format!("orchestrator::tests::publication::{test}"),
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+
+    let mut running = pinned_network();
+    running
+        .peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    running.save_redacted().expect("A and B on disk");
+    let shared = Arc::new(RwLock::new(running.duplicate()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    tokio::task::yield_now().await;
+
+    // The API writes the file, then hands the publication over.
+    let (mut removal, seen) = built_from(&shared, &epochs).await;
+    removal.peers.truncate(1);
+    removal.save_redacted().expect("publication on disk");
+    assert!(
+        crate::key_negotiation::tests::raise_floor_as_a_commit_does(
+            &shared,
+            PEER_KEY,
+            ProtectionMode::MlKem,
+        )
+        .await,
+        "peer A is still admitted"
+    );
+
+    if watcher_reads_first {
+        poll().await;
+    }
+    apply(&wireguard, (removal, seen), &shared, &epochs, None).await;
+    for _ in 0..3 {
+        poll().await;
+        while let Ok(OrchestratorCmd::LoadNetworkConfig(config, seen)) = received.try_recv() {
+            apply(&wireguard, (*config, seen), &shared, &epochs, None).await;
+        }
+    }
+
+    assert_eq!(shared.read().await.peers.len(), 1, "B was readmitted");
+    assert_eq!(synced(&wireguard).last().map(Vec::len), Some(1));
+    let restarted = NetworkConfig::load().expect("the file loads");
+    assert_eq!(restarted.peers.len(), 1, "B comes back at restart");
+    assert_eq!(restarted.peers[0].public_key, PEER_KEY);
+    assert_eq!(
+        restarted.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_floor_raise_does_not_readmit_a_removed_peer_through_the_watcher() {
+    a_floor_raise_during_a_removal(
+        false,
+        "a_floor_raise_does_not_readmit_a_removed_peer_through_the_watcher",
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_floor_raise_does_not_bring_a_removed_peer_back_at_restart() {
+    a_floor_raise_during_a_removal(
+        true,
+        "a_floor_raise_does_not_bring_a_removed_peer_back_at_restart",
+    )
+    .await;
+}
+
+type Gateway = crate::key_negotiation::tests::InterceptedGateway;
+
+/// Applies the gateway's next PSK request with `install_peer_psk`.
+async fn serve(gateway: &mut Gateway, wireguard: &RecordingWireguard) {
+    let request = within(gateway.installs.recv())
+        .await
+        .expect("a PSK request");
+    serve_request(gateway, wireguard, request).await;
+}
+
+async fn serve_request(
+    gateway: &Gateway,
+    wireguard: &RecordingWireguard,
+    request: InstallPskRequest,
+) {
+    let (events, _) = broadcast::channel(8);
+    install_peer_psk(
+        request,
+        &gateway.network(),
+        gateway.epochs(),
+        wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+}
+
+/// A prepared candidate on a data plane refusing its second peer write, the
+/// restore.
+async fn prepared_before_a_refused_restore() -> (Gateway, RecordingWireguard) {
+    let mut gateway = Gateway::new();
+    let wireguard = RecordingWireguard::default();
+    wireguard.refused_configure.store(2, Ordering::Relaxed);
+    let preparation = gateway.spawn_prepare();
+    serve(&mut gateway, &wireguard).await;
+    assert!(within(preparation).await.expect("preparation task"));
+    (gateway, wireguard)
+}
+
+/// A publication built while the candidate was posed, and applied before the
+/// restore, carries the candidate into memory. The refused restore must not
+/// leave it there.
+#[tokio::test]
+async fn a_refused_restore_overrides_a_publication_carrying_the_candidate() {
+    let previous = running_psk(&Gateway::new().network()).await;
+    let (mut gateway, wireguard) = prepared_before_a_refused_restore().await;
+    let shared = gateway.network();
+    let candidate = running_psk(&shared).await;
+    assert_ne!(candidate, previous);
+    let publication = built_from(&shared, gateway.epochs()).await;
+
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("the restore request");
+    apply(&wireguard, publication, &shared, gateway.epochs(), None).await;
+    assert_eq!(running_psk(&shared).await, candidate);
+    serve_request(&gateway, &wireguard, restore).await;
+    within(rollback).await.expect("rollback task");
+
+    assert_eq!(wireguard.configured.lock().expect("writes").len(), 2);
+    assert_eq!(running_psk(&shared).await, previous);
+}
+
+/// A restore decided under an admission retired since writes nothing: neither
+/// the candidate nor the previous PSK comes back.
+#[tokio::test]
+async fn a_restore_of_a_retired_admission_writes_nothing() {
+    let (mut gateway, wireguard) = prepared_before_a_refused_restore().await;
+    let shared = gateway.network();
+    let (mut readmission, _) = built_from(&shared, gateway.epochs()).await;
+    readmission.peers[0].preshared_key = None;
+    let (mut removal, seen) = built_from(&shared, gateway.epochs()).await;
+    removal.peers.clear();
+
+    let rollback = gateway.spawn_rollback();
+    let restore = within(gateway.installs.recv())
+        .await
+        .expect("the restore request");
+    apply(&wireguard, (removal, seen), &shared, gateway.epochs(), None).await;
+    let fresh = (readmission, built_from(&shared, gateway.epochs()).await.1);
+    apply(&wireguard, fresh, &shared, gateway.epochs(), None).await;
+    serve_request(&gateway, &wireguard, restore).await;
+    within(rollback).await.expect("rollback task");
+
+    assert_eq!(wireguard.configured.lock().expect("writes").len(), 1);
+    assert_eq!(running_psk(&shared).await, None);
+}
+
+/// The file goes A, B, A while B is queued, so the publication of A was built
+/// before B was applied: it takes B's peer away, not its floor or its pins
+/// (§14: no hot reload lowers the floor).
+#[tokio::test]
+async fn a_publication_built_before_a_floor_was_raised_does_not_lower_it() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let a = built_from(&shared, &epochs).await;
+    let (mut b, seen) = built_from(&shared, &epochs).await;
+    let pins = pinned_network().peers.remove(0);
+    b.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::MlKem);
+    b.peers[0].key_negotiation_certificate_sha256 = pins.key_negotiation_certificate_sha256.clone();
+    b.peers[0].key_negotiation_pq_certificate_sha256 =
+        pins.key_negotiation_pq_certificate_sha256.clone();
+    b.peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+
+    apply(&wireguard, (b, seen), &shared, &epochs, None).await;
+    apply(&wireguard, a, &shared, &epochs, None).await;
+
+    let running = shared.read().await;
+    assert_eq!(running.peers.len(), 1, "B's peer is removed");
+    let peer = &running.peers[0];
+    assert_eq!(
+        peer.minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+    assert_eq!(
+        peer.key_negotiation_certificate_sha256,
+        pins.key_negotiation_certificate_sha256
+    );
+    assert_eq!(
+        peer.key_negotiation_pq_certificate_sha256,
+        pins.key_negotiation_pq_certificate_sha256
+    );
+}
+
+/// A commit may raise a floor while a publication synchronizes the data plane,
+/// after its first adoption: publishing must not write it over (§11.1).
+#[tokio::test]
+async fn a_floor_raised_during_a_publication_is_kept() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (mut published, seen) = built_from(&shared, &epochs).await;
+    published.peers[0].name = "renamed".into();
+    wireguard
+        .floor_raised_during_sync
+        .set(Arc::clone(&shared))
+        .expect("set once");
+
+    apply(&wireguard, (published, seen), &shared, &epochs, None).await;
+
+    let running = shared.read().await;
+    assert_eq!(running.peers[0].name, "renamed");
+    assert_eq!(
+        running.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::MlKem)
+    );
+}
+
+/// A publication whose source, `network.toml` or a request body, is the
+/// running configuration without its PSKs, as changed by `change`.
+async fn built_from_source(
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+    change: impl FnOnce(&mut aether::WgPeer),
+) -> Publication {
+    let running = shared_network.read().await;
+    let mut source = running.duplicate();
+    for peer in &mut source.peers {
+        peer.preshared_key = None;
+    }
+    change(&mut source.peers[0]);
+    let basis = admission_epochs.publication_basis(&running, Some(&source));
+    source.adopt_runtime_secrets_from(&running);
+    (source, basis)
+}
+
+/// Applies `publication` to a served gateway and returns the running PSK,
+/// which the data plane must have been given too.
+async fn apply_served(served: &ServedGateway, publication: Publication) -> Option<String> {
+    let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+    let (_, peers) = wg_config(
+        &*served.shared.read().await,
+        &Ipv6TunnelStatus::NotConfigured,
+    );
+    served
+        .wireguard
+        .up(&iface, &peers)
+        .await
+        .expect("dry-run bring-up");
+    apply(
+        &served.wireguard,
+        publication,
+        &served.shared,
+        served.gateway.epochs(),
+        None,
+    )
+    .await;
+    let running = running_psk(&served.shared).await;
+    let synced = synced(&served.wireguard).pop().expect("a synchronization");
+    assert_eq!(synced[0].1, running, "memory and data plane agree");
+    running
+}
+
+async fn prepare(served: &ServedGateway) {
+    assert!(within(served.gateway.spawn_prepare())
+        .await
+        .expect("preparation task"));
+}
+
+/// Built during `preparing`, applied after the restore, accepted or refused:
+/// the candidate, never committed, must not come back (§11.3).
+#[tokio::test]
+async fn a_publication_built_during_preparing_does_not_repose_the_candidate() {
+    for refused in [0, 2] {
+        let served = ServedGateway::new(refused);
+        let previous = running_psk(&served.shared).await;
+        prepare(&served).await;
+        let publication = built_from(&served.shared, served.gateway.epochs()).await;
+        assert_ne!(publication.0.peers[0].preshared_key, None);
+        within(served.gateway.spawn_rollback())
+            .await
+            .expect("rollback task");
+
+        let running = apply_served(&served, publication).await;
+
+        assert_eq!(running, previous, "refused write: {refused}");
+    }
+}
+
+#[tokio::test]
+async fn a_publication_built_before_a_commit_does_not_undo_it() {
+    let served = ServedGateway::new(0);
+    let publication = built_from(&served.shared, served.gateway.epochs()).await;
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let committed = running_psk(&served.shared).await;
+
+    assert_eq!(apply_served(&served, publication).await, committed);
+}
+
+#[tokio::test]
+async fn a_publication_built_before_a_release_does_not_repose_the_released_psk() {
+    let served = ServedGateway::new(0);
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let publication = built_from(&served.shared, served.gateway.epochs()).await;
+    assert!(within(served.gateway.spawn_release())
+        .await
+        .expect("release task"));
+    let released = running_psk(&served.shared).await;
+
+    assert_eq!(apply_served(&served, publication).await, released);
+}
+
+/// A refused pose is written to memory and then taken back: a publication
+/// built in between carries a PSK that never reached the data plane.
+#[tokio::test]
+async fn a_publication_built_during_a_refused_pose_does_not_pose_it() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    wireguard.refused_configure.store(1, Ordering::Relaxed);
+    wireguard
+        .read_during_configure
+        .set((Arc::clone(&shared), epochs.clone()))
+        .expect("set once");
+    let (events, _) = broadcast::channel(8);
+    let (reply, response) = tokio::sync::oneshot::channel();
+    install_peer_psk(
+        InstallPskRequest {
+            public_key: PEER_KEY.into(),
+            admission_epoch: 0,
+            address: "100.64.1.2/32".into(),
+            psk: Some("psk-refused".into()),
+            restoration: false,
+            reply,
+        },
+        &shared,
+        &epochs,
+        &wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+    assert!(response.await.expect("acknowledged").is_err());
+    let publication = wireguard
+        .published_during_configure
+        .lock()
+        .expect("recorded publication")
+        .take()
+        .expect("built during the write");
+
+    apply(&wireguard, publication, &shared, &epochs, None).await;
+
+    assert_eq!(running_psk(&shared).await.as_deref(), Some("psk-test"));
+}
+
+/// The operator changes the static PSK while a candidate is posed: the change
+/// applies, and the rollback of the candidate does not undo it.
+#[tokio::test]
+async fn a_static_psk_changed_by_the_operator_survives_a_negotiation_in_flight() {
+    for refused in [0, 2] {
+        let served = ServedGateway::new(refused);
+        let publication = built_from_source(&served.shared, served.gateway.epochs(), |peer| {
+            peer.preshared_key = Some("psk-of-the-operator".into());
+        })
+        .await;
+        prepare(&served).await;
+        let operator = Some("psk-of-the-operator".to_string());
+
+        assert_eq!(apply_served(&served, publication).await, operator);
+        within(served.gateway.spawn_rollback())
+            .await
+            .expect("rollback task");
+
+        assert_eq!(running_psk(&served.shared).await, operator, "{refused}");
+        served.reconnect().await;
+        let posed = served
+            .wireguard
+            .brought_up_with
+            .lock()
+            .expect("recorded bring-up")
+            .clone();
+        assert_eq!(posed[0].1, operator, "{refused}");
+    }
+}
+
+/// A source that only repeats the PSK already running changes nothing: the
+/// commit that followed wins.
+#[tokio::test]
+async fn a_source_repeating_the_running_psk_does_not_undo_a_commit() {
+    let served = ServedGateway::new(0);
+    let previous = running_psk(&served.shared).await;
+    let publication = built_from_source(&served.shared, served.gateway.epochs(), |peer| {
+        peer.preshared_key = previous.map(aether::SecretString::new);
+    })
+    .await;
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let committed = running_psk(&served.shared).await;
+
+    assert_eq!(apply_served(&served, publication).await, committed);
+}
+
+/// A publication queued behind the operator's change, and built before it was
+/// applied, does not bring the old static PSK back.
+#[tokio::test]
+async fn a_queued_publication_does_not_undo_a_static_psk_change() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let change = built_from_source(&shared, &epochs, |peer| {
+        peer.preshared_key = Some("psk-of-the-operator".into());
+    })
+    .await;
+    let queued = built_from(&shared, &epochs).await;
+
+    apply(&wireguard, change, &shared, &epochs, None).await;
+    apply(&wireguard, queued, &shared, &epochs, None).await;
+
+    assert_eq!(
+        running_psk(&shared).await.as_deref(),
+        Some("psk-of-the-operator")
+    );
+}
+
+/// A static PSK supplied with a new admission identity is kept when it is new,
+/// and dropped when it is the one of the old identity (§11.1, D-93).
+#[tokio::test]
+async fn a_new_identity_keeps_only_a_new_static_psk() {
+    let new_pins: Change = |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        peer.key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+    };
+    let cases = [
+        ("pins changed", pinned_network(), "psk-new", Some("psk-new")),
+        ("pins changed", pinned_network(), "psk-test", None),
+        (
+            "pins added",
+            configured_network(),
+            "psk-new",
+            Some("psk-new"),
+        ),
+        ("pins added", configured_network(), "psk-test", None),
+    ];
+    for (case, running, supplied, expected) in cases {
+        let shared = Arc::new(RwLock::new(running));
+        let epochs = AdmissionEpochs::default();
+        let wireguard = brought_up(&shared).await;
+        let publication = built_from_source(&shared, &epochs, |peer| {
+            new_pins(peer);
+            peer.preshared_key = Some(supplied.into());
+        })
+        .await;
+
+        apply(&wireguard, publication, &shared, &epochs, None).await;
+
+        assert_eq!(
+            running_psk(&shared).await.as_deref(),
+            expected,
+            "{case}: {supplied}"
+        );
+        assert_eq!(synced(&wireguard), [vec![], carried(expected)], "{case}");
+    }
+}
+
+/// The file still holds the old static PSK while a commit replaced it in
+/// memory: a new identity must not bring it back.
+#[tokio::test]
+async fn a_new_identity_does_not_bring_back_the_psk_read_before_a_commit() {
+    let served = ServedGateway::new(0);
+    let previous = running_psk(&served.shared).await;
+    let publication = built_from_source(&served.shared, served.gateway.epochs(), |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        peer.preshared_key = previous.map(aether::SecretString::new);
+    })
+    .await;
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+
+    assert_eq!(apply_served(&served, publication).await, None);
+}
+
+/// Applies `publication` over a data plane that is up, and returns the
+/// warnings it logged.
+async fn apply_warnings(
+    wireguard: &RecordingWireguard,
+    publication: Publication,
+    shared_network: &Arc<RwLock<NetworkConfig>>,
+    admission_epochs: &AdmissionEpochs,
+) -> Vec<String> {
+    let (events, mut received) = broadcast::channel(32);
+    within(publish_logged(
+        wireguard,
+        &Arc::new(RwLock::new(TunnelState::Connecting)),
+        publication,
+        shared_network,
+        admission_epochs,
+        None,
+        &events,
+    ))
+    .await
+    .expect("publication");
+    let mut warnings = Vec::new();
+    while let Ok(event) = received.try_recv() {
+        if let HeliosEvent::Log { level, message } = event {
+            if level == "warn" {
+                warnings.push(message);
+            }
+        }
+    }
+    warnings
+}
+
+/// The static PSK a negotiation replaced, still in the file when it is read
+/// again, comes back neither under the same identity, where it asks for
+/// nothing, nor under a new one.
+#[tokio::test]
+async fn a_replaced_static_psk_supplied_again_is_not_applied() {
+    for reidentified in [false, true] {
+        for supplied in ["the old one", "a new one"] {
+            let served = ServedGateway::new(0);
+            let old = running_psk(&served.shared).await.expect("static PSK");
+            prepare(&served).await;
+            within(served.gateway.commit()).await;
+            let committed = running_psk(&served.shared).await;
+            let psk = if supplied == "the old one" {
+                old.clone()
+            } else {
+                "psk-of-the-operator".to_string()
+            };
+            let publication = built_from_source(&served.shared, served.gateway.epochs(), |peer| {
+                if reidentified {
+                    peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+                }
+                peer.preshared_key = Some(psk.as_str().into());
+            })
+            .await;
+            let wireguard = brought_up(&served.shared).await;
+
+            let warnings = apply_warnings(
+                &wireguard,
+                publication,
+                &served.shared,
+                served.gateway.epochs(),
+            )
+            .await;
+
+            let expected = match (supplied, reidentified) {
+                ("a new one", _) => Some(psk.clone()),
+                (_, true) => None,
+                (_, false) => committed,
+            };
+            let case = format!("{supplied}, reidentified: {reidentified}");
+            assert_eq!(running_psk(&served.shared).await, expected, "{case}");
+            assert_eq!(
+                synced(&wireguard).last(),
+                Some(&vec![(
+                    crate::key_negotiation::tests::client_key().to_string(),
+                    expected
+                )]),
+                "{case}"
+            );
+            let refusals: Vec<_> = warnings
+                .iter()
+                .filter(|warning| warning.contains("held before"))
+                .collect();
+            assert_eq!(
+                refusals.len(),
+                usize::from(supplied == "the old one" && reidentified),
+                "{case}: {warnings:?}"
+            );
+            assert!(warnings.iter().all(|warning| !warning.contains(&old)));
+        }
+    }
+}
+
+/// A readmission published after the removal does not bring back a PSK of the
+/// old admission either, whatever the file still says.
+#[tokio::test]
+async fn a_readmission_does_not_bring_back_a_psk_of_the_old_admission() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let readmitted = configured_network();
+    let (mut removal, seen) = built_from(&shared, &epochs).await;
+    removal.peers.clear();
+    apply(&wireguard, (removal, seen), &shared, &epochs, None).await;
+    let basis = {
+        let running = shared.read().await;
+        epochs.publication_basis(&running, Some(&readmitted))
+    };
+
+    let warnings = apply_warnings(&wireguard, (readmitted, basis), &shared, &epochs).await;
+
+    assert_eq!(running_psk(&shared).await, None);
+    assert_eq!(synced(&wireguard).last(), Some(&carried(None)));
+    assert!(warnings
+        .iter()
+        .any(|warning| warning.contains("held before")));
+}
+
+/// A PSK supplied by a publication built before the peer was removed and
+/// readmitted is discarded, and said so.
+#[tokio::test]
+async fn a_supplied_psk_of_a_retired_admission_is_reported() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let stale = built_from_source(&shared, &epochs, |peer| {
+        peer.preshared_key = Some("psk-of-the-operator".into());
+    })
+    .await;
+    within(remove_and_readmit(&shared, &epochs, None)).await;
+
+    let warnings = apply_warnings(&wireguard, stale, &shared, &epochs).await;
+
+    assert_ne!(
+        running_psk(&shared).await.as_deref(),
+        Some("psk-of-the-operator")
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("retired since")),
+        "{warnings:?}"
+    );
+}
+
+/// The commit that raises a peer's floor edits `network.toml` and leaves the
+/// static PSK written there. The watcher publishes the edited file: the
+/// negotiated PSK stays (D-94 with D-91). In a child process, as the
+/// configuration path is process-wide.
+#[tokio::test(start_paused = true)]
+async fn a_floor_raise_editing_the_file_does_not_repose_the_static_psk() {
+    const CHILD: &str = "HELIOS_TEST_FLOOR_KEEPS_PSK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 a_floor_raise_editing_the_file_does_not_repose_the_static_psk",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated watcher test starts");
+        assert!(status.success(), "isolated watcher test must succeed");
+        return;
+    }
+
+    let served = ServedGateway::new(0);
+    let peer = crate::key_negotiation::tests::client_key();
+    let static_psk = running_psk(&served.shared).await.expect("static PSK");
+    {
+        let mut running = served.shared.write().await;
+        let complete = configured_network();
+        running.wg_iface = complete.wg_iface;
+        running.wg_private_key = complete.wg_private_key;
+        running.wg_address = complete.wg_address;
+        running.wg_listen_port = complete.wg_listen_port;
+        running.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+        running.save_redacted().expect("network.toml");
+    }
+    let path = NetworkConfig::path();
+    let written = std::fs::read_to_string(&path).expect("network.toml");
+    let line = format!("public_key = \"{peer}\"");
+    assert!(written.contains(&line), "{written}");
+    let psk_line = format!("preshared_key = \"{static_psk}\"");
+    std::fs::write(
+        &path,
+        written.replace(&line, &format!("{line}\n{psk_line}")),
+    )
+    .expect("the operator's static PSK");
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&served.shared),
+        served.gateway.epochs().clone(),
+        sender,
+    );
+    tokio::task::yield_now().await;
+
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let negotiated = running_psk(&served.shared).await;
+    assert_ne!(negotiated.as_deref(), Some(static_psk.as_str()));
+    let edited = std::fs::read_to_string(&path).expect("network.toml");
+    assert!(edited.contains("ml_kem"), "the commit edited the file");
+    assert!(edited.contains(&static_psk), "and left the static PSK");
+    time::advance(Duration::from_secs(3)).await;
+    tokio::task::yield_now().await;
+    let OrchestratorCmd::LoadNetworkConfig(config, basis) =
+        received.try_recv().expect("the edited file is published")
+    else {
+        panic!("expected a network reload");
+    };
+
+    let (iface, peers) = wg_config(
+        &*served.shared.read().await,
+        &Ipv6TunnelStatus::NotConfigured,
+    );
+    served
+        .wireguard
+        .up(&iface, &peers)
+        .await
+        .expect("dry-run bring-up");
+    let warnings = apply_warnings(
+        &served.wireguard,
+        (*config, basis),
+        &served.shared,
+        served.gateway.epochs(),
+    )
+    .await;
+
+    assert_eq!(running_psk(&served.shared).await, negotiated);
+    assert_eq!(
+        synced(&served.wireguard).last(),
+        Some(&vec![(peer.to_string(), negotiated)])
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+/// The PSK of a refused pose reached the running configuration: it was held,
+/// and a source naming it does not supply a new one.
+#[tokio::test]
+async fn a_psk_of_a_refused_pose_is_not_new() {
+    let shared = Arc::new(RwLock::new(configured_network()));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    wireguard.refused_configure.store(1, Ordering::Relaxed);
+    let (events, _) = broadcast::channel(8);
+    let (reply, response) = tokio::sync::oneshot::channel();
+    install_peer_psk(
+        InstallPskRequest {
+            public_key: PEER_KEY.into(),
+            admission_epoch: 0,
+            address: "100.64.1.2/32".into(),
+            psk: Some("psk-refused".into()),
+            restoration: false,
+            reply,
+        },
+        &shared,
+        &epochs,
+        &wireguard,
+        &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+        &events,
+    )
+    .await;
+    assert!(response.await.expect("acknowledged").is_err());
+    let publication = built_from_source(&shared, &epochs, |peer| {
+        peer.preshared_key = Some("psk-refused".into());
+    })
+    .await;
+
+    apply(&wireguard, publication, &shared, &epochs, None).await;
+
+    assert_eq!(running_psk(&shared).await.as_deref(), Some("psk-test"));
+}
+
+/// Publishes a source carrying `psk` for the served peer, changed by `change`,
+/// and returns the running PSK and the warnings.
+async fn supply(
+    served: &ServedGateway,
+    psk: &str,
+    change: impl FnOnce(&mut aether::WgPeer),
+) -> (Option<String>, Vec<String>) {
+    let publication = built_from_source(&served.shared, served.gateway.epochs(), |peer| {
+        change(peer);
+        peer.preshared_key = Some(psk.into());
+    })
+    .await;
+    let (iface, _) = wg_config(&configured_network(), &Ipv6TunnelStatus::NotConfigured);
+    let (_, peers) = wg_config(
+        &*served.shared.read().await,
+        &Ipv6TunnelStatus::NotConfigured,
+    );
+    served
+        .wireguard
+        .up(&iface, &peers)
+        .await
+        .expect("dry-run bring-up");
+    let warnings = apply_warnings(
+        &served.wireguard,
+        publication,
+        &served.shared,
+        served.gateway.epochs(),
+    )
+    .await;
+    let running = running_psk(&served.shared).await;
+    let posed = synced(&served.wireguard).pop().expect("a synchronization");
+    assert_eq!(posed[0].1, running, "memory and data plane agree");
+    (running, warnings)
+}
+
+/// The operator reloads the same master file, to admit another peer: the
+/// static PSK it repeats asks for nothing over the negotiated one.
+#[tokio::test]
+async fn a_master_file_reloaded_after_a_negotiation_keeps_it_and_applies_the_rest() {
+    let served = ServedGateway::new(0);
+    let base = running_psk(&served.shared).await.expect("static PSK");
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let negotiated = running_psk(&served.shared).await;
+    let mut master = served.shared.read().await.duplicate();
+    master.peers[0].preshared_key = Some(base.as_str().into());
+    master
+        .peers
+        .push(two_peer_test_network().peers.pop().expect("second peer"));
+    let basis = served
+        .gateway
+        .epochs()
+        .publication_basis(&*served.shared.read().await, Some(&master));
+    let wireguard = brought_up(&served.shared).await;
+
+    let warnings = apply_warnings(
+        &wireguard,
+        (master, basis),
+        &served.shared,
+        served.gateway.epochs(),
+    )
+    .await;
+
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(running_psk(&served.shared).await, negotiated);
+    assert_eq!(served.shared.read().await.peers.len(), 2);
+    let posed = synced(&wireguard).pop().expect("a synchronization");
+    assert_eq!(posed.len(), 2);
+    assert_eq!(posed[0].1, negotiated);
+}
+
+/// With no negotiated PSK in place, after a release, the static PSK last
+/// supplied is posed again, as a restart would.
+#[tokio::test]
+async fn the_static_psk_supplied_again_after_a_release_is_posed() {
+    let served = ServedGateway::new(0);
+    let base = running_psk(&served.shared).await.expect("static PSK");
+    assert_eq!(supply(&served, &base, |_| {}).await.0, Some(base.clone()));
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    assert!(within(served.gateway.spawn_release())
+        .await
+        .expect("release task"));
+    assert_eq!(running_psk(&served.shared).await, None);
+
+    let (running, warnings) = supply(&served, &base, |_| {}).await;
+
+    assert_eq!(running, Some(base));
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+/// Once the operator supplied another static PSK, the previous one is old.
+#[tokio::test]
+async fn a_static_psk_older_than_the_last_supplied_is_refused() {
+    let served = ServedGateway::new(0);
+    let first = running_psk(&served.shared).await.expect("static PSK");
+    let (second, _) = supply(&served, "psk-of-the-operator", |_| {}).await;
+
+    let (running, warnings) = supply(&served, &first, |_| {}).await;
+
+    assert_eq!(running, second);
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("held before")),
+        "{warnings:?}"
+    );
+    assert!(warnings.iter().all(|warning| !warning.contains(&first)));
+}
+
+/// The new identity, or admission, that did not get the static PSK does not
+/// get it from the next reading of the same source either.
+#[tokio::test]
+async fn a_static_psk_stays_refused_after_the_identity_it_was_refused_to() {
+    let served = ServedGateway::new(0);
+    let base = running_psk(&served.shared).await.expect("static PSK");
+    prepare(&served).await;
+    within(served.gateway.commit()).await;
+    let new_pins: Change = |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    };
+    for reading in 0..2 {
+        assert_eq!(supply(&served, &base, new_pins).await.0, None, "{reading}");
+    }
+
+    let (shared, epochs) = (&served.shared, served.gateway.epochs());
+    let admitted = shared.read().await.duplicate();
+    let (mut removal, seen) = built_from(shared, epochs).await;
+    removal.peers.clear();
+    apply(&served.wireguard, (removal, seen), shared, epochs, None).await;
+    for reading in 0..2 {
+        let mut source = admitted.duplicate();
+        source.peers[0].preshared_key = Some(base.as_str().into());
+        let basis = epochs.publication_basis(&*shared.read().await, Some(&source));
+        apply(&served.wireguard, (source, basis), shared, epochs, None).await;
+        assert_eq!(running_psk(shared).await, None, "{reading}");
+    }
+}
+
+/// An operator's PSK covered by the candidate already on its way, then by the
+/// restore of the former static one, is posed again when supplied again.
+#[tokio::test]
+async fn the_last_supplied_psk_is_posed_over_a_former_static_one() {
+    let served = ServedGateway::new(0);
+    let former = running_psk(&served.shared).await.expect("static PSK");
+    supply(&served, "psk-of-the-operator", |_| {}).await;
+    let (events, _) = broadcast::channel(8);
+    for (psk, restoration) in [("candidate", false), (former.as_str(), true)] {
+        let (reply, response) = tokio::sync::oneshot::channel();
+        install_peer_psk(
+            InstallPskRequest {
+                public_key: crate::key_negotiation::tests::client_key().into(),
+                admission_epoch: 0,
+                address: "100.64.1.2/32".into(),
+                psk: Some(psk.into()),
+                restoration,
+                reply,
+            },
+            &served.shared,
+            served.gateway.epochs(),
+            served.wireguard.as_ref(),
+            &Arc::new(RwLock::new(Ipv6TunnelStatus::NotConfigured)),
+            &events,
+        )
+        .await;
+        response.await.expect("acknowledged").expect("written");
+    }
+    assert_eq!(running_psk(&served.shared).await, Some(former));
+
+    let (running, warnings) = supply(&served, "psk-of-the-operator", |_| {}).await;
+
+    assert_eq!(running.as_deref(), Some("psk-of-the-operator"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+/// The running PSK repeated with a new identity is dropped like the one a
+/// source omits, and the drop is said, naming the peer only by its key.
+#[tokio::test]
+async fn a_psk_dropped_by_a_new_identity_is_reported() {
+    let served = ServedGateway::new(0);
+    let running = running_psk(&served.shared).await.expect("static PSK");
+
+    let (psk, warnings) = supply(&served, &running, |peer| {
+        peer.key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    })
+    .await;
+
+    assert_eq!(psk, None);
+    let key = crate::key_negotiation::tests::client_key();
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.contains("new admission identity") && warning.contains(key)),
+        "{warnings:?}"
+    );
+    assert!(warnings.iter().all(|warning| !warning.contains(&running)));
+}
+
+/// §11.2, step 4: the client's trust is read after every wait of the commit,
+/// the one for the lock of `network.toml` included. In a child process, as the
+/// configuration path is process-wide.
+#[tokio::test]
+async fn a_trust_lost_while_the_commit_waits_for_the_file_refuses_it() {
+    const CHILD: &str = "HELIOS_TEST_TRUST_AFTER_LOCK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::\
+                 a_trust_lost_while_the_commit_waits_for_the_file_refuses_it",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .status()
+            .expect("isolated commit test starts");
+        assert!(status.success(), "isolated commit test must succeed");
+        return;
+    }
+
+    let served = ServedGateway::new(0);
+    {
+        let mut running = served.shared.write().await;
+        let complete = configured_network();
+        running.wg_iface = complete.wg_iface;
+        running.wg_private_key = complete.wg_private_key;
+        running.wg_address = complete.wg_address;
+        running.wg_listen_port = complete.wg_listen_port;
+        running.peers[0].minimum_key_negotiation_mode = Some(ProtectionMode::StaticPsk);
+        running.save_redacted().expect("network.toml");
+    }
+    prepare(&served).await;
+    let mut name = NetworkConfig::path().into_os_string();
+    name.push(".lock");
+    let held = std::fs::File::options()
+        .write(true)
+        .open(name)
+        .expect("lock file");
+    held.try_lock().expect("free");
+
+    let commit = served.gateway.spawn_commit().await;
+    time::sleep(Duration::from_millis(500)).await;
+    served.shared.write().await.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+    drop(held);
+
+    assert!(!within(commit).await.expect("commit task"), "committed");
+    assert_eq!(
+        served.shared.read().await.peers[0].minimum_key_negotiation_mode,
+        Some(ProtectionMode::StaticPsk)
+    );
 }

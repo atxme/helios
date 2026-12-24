@@ -48,9 +48,36 @@ ne touche jamais le disque en clair. Elle refuse d'écraser une identité
 existante — `--rotate` l'assume explicitement, en sachant que **tous** les
 clients devront mettre à jour leur `peer_public_key`.
 
+Si une table de PSK statiques (`/var/lib/helios/static-psk.hvlt`) existe,
+`init-identity` la ré-enveloppe sous la nouvelle identité ; arrêter `heliosd`
+avant de le lancer. Il refuse, sans rien changer, quand aucune identité
+présente n'ouvre la table. Restaurer alors l'identité qui l'a scellée ; ou
+abandonner ses PSK en déplaçant le fichier, puis relancer la commande et
+réécrire un `preshared_key` pour chaque pair statique dans `network.toml`
+avant de démarrer.
+
+Les fichiers `network.toml.lock` et `static-psk.hvlt.lock`, à côté des
+fichiers qu'ils gardent, sont les verrous des écrivains : ne pas les supprimer
+ni les renommer. Une commande qui ne peut pas obtenir un verrou en deux
+secondes échoue et le dit : terminer le processus qui le tient. La révocation
+(`peer remove`) passe outre et le signale : vérifier ensuite `peer list`.
+
+Une ligne `preshared_key` restée dans `network.toml` l'emporte au redémarrage
+sur la table scellée, même après un autre PSK fourni par l'API : après un tel
+remplacement, retirer la ligne à la main.
+
 Ce chemin est nécessairement local. `POST /api/gateway/wireguard-key` vit
 derrière `helios0`, donc derrière un tunnel qui suppose déjà une identité et un
 pair administrateur : c'est un chemin de rotation, pas de bootstrap.
+
+Avant de revenir à un binaire antérieur après un arrêt en pleine rotation
+d'identité (`static-psk.hvlt.next` présent et table illisible par la nouvelle
+identité), que ce binaire ne saurait pas terminer, remettre la table en place,
+`heliosd` arrêté. Cette manœuvre n'a pas été essayée.
+
+```sh
+sudo mv /var/lib/helios/static-psk.hvlt.next /var/lib/helios/static-psk.hvlt
+```
 
 `init-ipv6-prefix` tire un Global ID ULA et l'écrit dans `wg_address_v6` de
 `network.toml`. La commande ne change jamais un préfixe déjà présent. Le

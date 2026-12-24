@@ -302,11 +302,126 @@ class LancementDaemonTests(unittest.TestCase):
         pid = campaign._lancer_daemon(ctx, {"mode": "run", "config": "n.toml"}, "/tmp/j")
         self.assertEqual(pid, "4242")
 
-    def test_a_dev_launch_touches_no_data_plane_and_is_not_refused(self):
+    def test_a_dev_launch_does_not_kill_an_active_service(self):
         ctx, commandes = self.contexte("active")
         arguments = {"mode": "run --dev", "config": "n.toml"}
+        with self.assertRaisesRegex(RuntimeError, "heliosd est actif"):
+            campaign._lancer_daemon(ctx, arguments, "/tmp/j")
+        self.assertEqual(commandes, [SONDE])
+
+    def test_a_dev_launch_proceeds_when_the_service_is_inactive(self):
+        ctx, _ = self.contexte("inactive")
+        arguments = {"mode": "run --dev", "config": "n.toml"}
         self.assertEqual(campaign._lancer_daemon(ctx, arguments, "/tmp/j"), "4242")
-        self.assertFalse(any("is-active" in commande for commande in commandes))
+
+
+PKILL = "pkill -x heliosd; sleep 0.5; true"
+RETRAIT = "sudo -n nft delete table inet helios"
+
+
+def cible_de_retrait(*etats):
+    """A target whose unit probe answers `etats` in turn, the last one for good."""
+    commandes = []
+    restants = list(etats)
+
+    def executer(commande, **_):
+        commandes.append(commande)
+        if "is-active" in commande:
+            return sonde(restants.pop(0) if len(restants) > 1 else restants[0])
+        # The table is listed until it is deleted.
+        if "nft list table" in commande:
+            return campaign.Sortie(1 if RETRAIT in commandes else 0, "", "")
+        return campaign.Sortie(0, "", "")
+
+    cible = mock.Mock()
+    cible.executer.side_effect = executer
+    ctx = campaign.Contexte(
+        cible=cible, branche="", prefixe_gestion="", pare_feu_autorise=True
+    )
+    return ctx, commandes
+
+
+class ServiceDemarreEnCoursDeCampagneTests(unittest.TestCase):
+    """A unit started during the campaign keeps its daemon and its table."""
+
+    def jouer_un(self, ctx, scenario):
+        registre = [("essai", "campagne", scenario)]
+        with mock.patch.object(campaign, "_REGISTRE", registre):
+            with contextlib.redirect_stdout(io.StringIO()):
+                return campaign.jouer(ctx, ["campagne"])[0]
+
+    def remettre(self, ctx):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return campaign._remettre_en_etat(ctx)
+
+    def test_the_daemons_are_not_killed_beside_a_service_that_is_not_stopped(self):
+        for etat in ("active", "activating", "deactivating", ""):
+            with self.subTest(etat=etat):
+                ctx, commandes = cible_de_retrait(etat)
+                self.assertIn("non tué", campaign._tuer_daemons(ctx))
+                self.assertEqual(commandes, [SONDE])
+
+    def test_every_stopped_state_lets_the_kill_through(self):
+        for etat in ("inactive", "failed", "absent"):
+            with self.subTest(etat=etat):
+                ctx, commandes = cible_de_retrait(etat)
+                self.assertIsNone(campaign._tuer_daemons(ctx))
+                self.assertEqual(commandes, [SONDE, PKILL])
+
+    def test_the_purge_keeps_the_table_and_fails(self):
+        ctx, commandes = cible_de_retrait("active")
+        etat, message = campaign._pare_feu_purge(ctx)
+        self.assertIs(etat, campaign.Etat.ECHEC)
+        self.assertIn("heliosd est actif", message)
+        self.assertNotIn(RETRAIT, commandes)
+
+    def test_the_purge_probes_right_before_the_removal(self):
+        ctx, commandes = cible_de_retrait("inactive")
+        campaign._pare_feu_purge(ctx)
+        self.assertEqual(commandes[commandes.index(RETRAIT) - 1], SONDE)
+
+    def test_the_restore_neither_kills_nor_removes(self):
+        ctx, commandes = cible_de_retrait("active")
+        self.assertIn("heliosd est actif", self.remettre(ctx))
+        self.assertEqual(commandes, [SONDE])
+
+    def test_the_restore_probes_again_between_the_kill_and_the_removal(self):
+        ctx, commandes = cible_de_retrait("inactive", "active")
+        self.assertIn("heliosd est actif", self.remettre(ctx))
+        self.assertIn(PKILL, commandes)
+        self.assertNotIn(RETRAIT, commandes)
+
+    def test_a_refused_kill_fails_a_scenario_that_succeeded(self):
+        def scenario(ctx):
+            try:
+                return campaign.Etat.OK, "tour complet"
+            finally:
+                campaign._tuer_daemons(ctx)
+
+        ctx, _ = cible_de_retrait("active")
+        resultat = self.jouer_un(ctx, scenario)
+        self.assertIs(resultat.etat, campaign.Etat.ECHEC)
+        self.assertIn("tour complet", resultat.message)
+        self.assertIn("heliosd est actif", resultat.message)
+
+    def test_a_refused_kill_does_not_mask_the_original_error(self):
+        def scenario(ctx):
+            try:
+                raise ValueError("original failure")
+            finally:
+                campaign._tuer_daemons(ctx)
+
+        ctx, _ = cible_de_retrait("active")
+        resultat = self.jouer_un(ctx, scenario)
+        self.assertIs(resultat.etat, campaign.Etat.ECHEC)
+        self.assertIn("ValueError: original failure", resultat.message)
+        self.assertIn("heliosd est actif", resultat.message)
+
+    def test_a_refusal_is_reported_by_the_scenario_that_met_it_only(self):
+        ctx, _ = cible_de_retrait("active", "inactive")
+        campaign._tuer_daemons(ctx)
+        resultat = self.jouer_un(ctx, lambda _: (campaign.Etat.OK, "sain"))
+        self.assertIs(resultat.etat, campaign.Etat.OK)
 
 
 class RefusCampagneTests(unittest.TestCase):
@@ -380,6 +495,30 @@ class RefusCampagneTests(unittest.TestCase):
                 self.assertFalse(
                     any("nft" in c or "pkill" in c for c in commandes), commandes
                 )
+
+    def test_a_service_started_during_the_campaign_fails_it_and_is_left_alone(self):
+        etats = ["inactive", "active"]
+        commandes = []
+
+        def executer(commande, **_):
+            commandes.append(commande)
+            if "is-active" in commande:
+                return sonde(etats.pop(0) if len(etats) > 1 else etats[0])
+            return mock.Mock(ok=True, stdout="/tmp/campaign\n")
+
+        with mock.patch.object(campaign, "Cible") as cible, mock.patch.object(
+            campaign, "jouer", return_value=[]
+        ), mock.patch.object(sys, "argv", ["target_campaign.py"]):
+            cible.return_value.__enter__.return_value.executer.side_effect = executer
+            with contextlib.redirect_stdout(io.StringIO()) as sortie:
+                code = campaign.main()
+        self.assertNotEqual(code, 0)
+        self.assertFalse(
+            any("pkill" in c or "delete table" in c for c in commandes), commandes
+        )
+        self.assertIn("non retirée", sortie.getvalue())
+        # The temporary directory, with its disposable keys, is still removed.
+        self.assertTrue(any(c.startswith("rm -rf ") for c in commandes), commandes)
 
     def test_the_campaign_proceeds_without_a_running_service(self):
         # `absent` is the machine without systemd.

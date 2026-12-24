@@ -378,8 +378,31 @@ fn a_negotiation_floor_does_not_allow_reclassifying_the_profile() {
     assert!(cfg.find("poste").unwrap().key_negotiation.is_some());
 }
 
+/// Both tests below point `ORION_CONFIG` at their own file.
+static ORION_CONFIG_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn a_damaged_config_is_reported_without_quoting_it() {
+    let _guard = ORION_CONFIG_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("orion-damaged-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("profiles.toml");
+    std::fs::write(&path, "[[profiles]]\nprivate_key = \"SECRET-SENTINEL\n").unwrap();
+    std::env::set_var("ORION_CONFIG", &path);
+
+    let error = ClientConfig::load().expect_err("damaged");
+
+    std::env::remove_var("ORION_CONFIG");
+    let _ = std::fs::remove_dir_all(&dir);
+    for text in [format!("{error:#}"), format!("{error:?}")] {
+        assert!(!text.contains("SENTINEL"), "{text}");
+        assert!(text.contains("line 2"), "{text}");
+    }
+}
+
 #[test]
 fn disk_roundtrip() {
+    let _guard = ORION_CONFIG_ENV.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("orion-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("profiles.toml");

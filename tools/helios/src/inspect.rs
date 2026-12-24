@@ -289,13 +289,13 @@ fn list_or(items: &[String], empty: &str) -> String {
     }
 }
 
-fn handshake_cell(age: Option<u64>, stale: Option<u64>) -> Cell {
+fn handshake_cell(age: Option<u64>, online: bool) -> Cell {
     match age {
         None => Cell::new("never", Tone::Dim),
-        Some(age) if stale.is_none_or(|stale| age <= stale) => {
-            Cell::new(format!("{} ago", duration(age)), Tone::Good)
-        }
-        Some(age) => Cell::new(format!("{} ago", duration(age)), Tone::Dim),
+        Some(age) => Cell::new(
+            format!("{} ago", duration(age)),
+            if online { Tone::Good } else { Tone::Dim },
+        ),
     }
 }
 
@@ -381,15 +381,12 @@ pub fn render_status(ui: &Ui, status: &Status) -> String {
     let live: Vec<Vec<Cell>> = status
         .peers
         .iter()
-        .filter(|peer| {
-            peer.last_handshake_age_seconds
-                .is_some_and(|age| stale.is_none_or(|stale| age <= stale))
-        })
+        .filter(|peer| peer.is_online(stale))
         .map(|peer| {
             vec![
                 Cell::new(&peer.name, Tone::Bold),
                 Cell::plain(host(&peer.address)),
-                handshake_cell(peer.last_handshake_age_seconds, stale),
+                handshake_cell(peer.last_handshake_age_seconds, peer.is_online(stale)),
                 Cell::plain(traffic(peer.rx_bytes, peer.tx_bytes)),
                 if peer.post_quantum {
                     Cell::new("ML-KEM", Tone::Good)
@@ -458,7 +455,7 @@ pub fn render_peers(ui: &Ui, status: &Status) -> String {
                 } else {
                     Cell::new("–", Tone::Dim)
                 },
-                handshake_cell(peer.last_handshake_age_seconds, stale),
+                handshake_cell(peer.last_handshake_age_seconds, peer.is_online(stale)),
                 Cell::new(traffic(peer.rx_bytes, peer.tx_bytes), Tone::Dim),
             ];
             if !uniform {

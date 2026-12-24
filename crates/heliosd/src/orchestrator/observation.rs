@@ -69,13 +69,121 @@ pub(super) async fn observe_peer_handshake(
     let _ = reply.send(answer);
 }
 
-pub(super) fn handshake_is_fresh(peer: &helios_wireguard::PeerStatus) -> bool {
-    peer.last_handshake
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age < HANDSHAKE_STALE_AFTER)
+/// What the handshake poller remembers of each peer's handshake, by public key.
+///
+/// The handshake value is a wall clock stamp, so its distance to the present
+/// grows with every step of that clock. A peer whose value has been seen to
+/// change is therefore aged on the suspend-inclusive clock from that change:
+/// a forward step does not make it stale, a suspend does, and a step backward
+/// prolongs nothing. A value merely found, at the first sighting or unchanged
+/// since, proves no recent exchange, so the wall clock still counts for it. A
+/// handshake dated after the wall clock is stale in every case.
+///
+/// # Known limitation
+///
+/// A pause that the suspend-inclusive clock does not count, as some hypervisor
+/// pauses, cannot be told from a forward step: after it, a peer that was seen
+/// to speak stays fresh until [`HANDSHAKE_STALE_AFTER`] of counted time has
+/// passed. A clock that counts such pauses would lift this. Outside Linux,
+/// where no suspend-inclusive clock is read (see [`Clocks`]), a suspend is
+/// such a pause: a peer seen to speak would stay fresh after it.
+#[derive(Default)]
+pub(super) struct HandshakeWatch {
+    sightings: std::collections::HashMap<Vec<u8>, Sighting>,
+    /// When the data plane was last asked, on the suspend-inclusive clock.
+    asked: Option<Option<Duration>>,
 }
 
-/// Logs peer connections and disconnections, once each.
+/// One peer's handshake value and what is known of its age.
+struct Sighting {
+    value: Option<std::time::SystemTime>,
+    /// Age of the handshake when the value was first read.
+    age: Duration,
+    /// When it was first read, on the suspend-inclusive clock.
+    since: Option<Duration>,
+    /// Whether the value was seen to change, rather than merely found.
+    changed: bool,
+    /// When the previous reading of this peer was asked for, on the same clock.
+    polled: Option<Duration>,
+}
+
+impl HandshakeWatch {
+    /// Records that the data plane is about to be asked for its peers. A
+    /// handshake that reading does not show can have happened at any time since,
+    /// however long the answer took.
+    pub(super) fn reading_starts(&mut self, boot: Option<Duration>) {
+        self.asked = Some(boot);
+    }
+
+    /// Takes one reading of a peer and says whether its handshake is fresh.
+    pub(super) fn is_fresh(&mut self, peer: &helios_wireguard::PeerStatus, now: Clocks) -> bool {
+        let walled = peer
+            .last_handshake
+            .and_then(|t| now.wall.duration_since(t).ok());
+        // Without a recorded start, the reading is taken to be instant.
+        let asked = self.asked.unwrap_or(now.boot);
+        let sighting = self
+            .sightings
+            .entry(peer.public_key.clone())
+            .or_insert_with(|| Sighting {
+                value: peer.last_handshake,
+                age: walled.unwrap_or_default(),
+                since: now.boot,
+                changed: false,
+                polled: asked,
+            });
+        if sighting.value != peer.last_handshake {
+            let since_poll = now
+                .boot
+                .zip(sighting.polled)
+                .map_or(Duration::MAX, |(now, then)| now.saturating_sub(then));
+            // A later value was stamped after the previous reading, which
+            // bounds its age however far the wall clock was stepped. An
+            // earlier one proves nothing of the kind: only the wall clock
+            // dates it.
+            sighting.age = if peer.last_handshake > sighting.value {
+                walled.map_or(since_poll, |age| age.min(since_poll))
+            } else {
+                walled.unwrap_or(since_poll)
+            };
+            sighting.value = peer.last_handshake;
+            sighting.since = now.boot;
+            sighting.changed = true;
+        }
+        sighting.polled = asked;
+
+        // No handshake, or one dated after the wall clock.
+        let Some(walled) = walled else {
+            return false;
+        };
+        let Some((now, since)) = now.boot.zip(sighting.since) else {
+            return false;
+        };
+        let elapsed = sighting.age.saturating_add(now.saturating_sub(since));
+        let age = if sighting.changed {
+            elapsed
+        } else {
+            elapsed.max(walled)
+        };
+        age < HANDSHAKE_STALE_AFTER
+    }
+}
+
+/// What the poller carries from one round to the next.
+#[derive(Default)]
+pub(super) struct PeerMemory {
+    handshakes: HandshakeWatch,
+    /// Freshness and endpoint last reported: without them, "this peer just
+    /// connected" cannot be distinguished from "this peer has been connected
+    /// for an hour", and it would be logged every ten seconds.
+    reported: std::collections::HashMap<Vec<u8>, (bool, Option<String>)>,
+}
+
+/// Logs peer connections and disconnections, once each, and says whether any
+/// peer's handshake is fresh.
+///
+/// `asked` is the suspend-inclusive clock read before the data plane was asked
+/// for `peers` (see [`HandshakeWatch::reading_starts`]).
 ///
 /// This is the trace that lets us assert that **it really is `heliosd`
 /// holding the tunnel**: the peer's name comes from its admission table, the
@@ -105,15 +213,22 @@ pub(super) fn handshake_is_fresh(peer: &helios_wireguard::PeerStatus) -> bool {
 /// cost of a noisy log on an exposed gateway.
 pub(super) async fn log_peer_transitions(
     peers: &[helios_wireguard::PeerStatus],
+    asked: Option<Duration>,
     shared_network: &Arc<RwLock<NetworkConfig>>,
-    seen: &mut std::collections::HashMap<Vec<u8>, (bool, Option<String>)>,
+    memory: &mut PeerMemory,
     event_tx: &broadcast::Sender<HeliosEvent>,
-) {
+) -> bool {
     let network = shared_network.read().await;
+    let now = Clocks::read();
+    let mut any_fresh = false;
+    memory.handshakes.reading_starts(asked);
     for peer in peers {
-        let fresh = handshake_is_fresh(peer);
+        let fresh = memory.handshakes.is_fresh(peer, now);
+        any_fresh |= fresh;
         let observed = (fresh, peer.endpoint.clone());
-        let previous = seen.insert(peer.public_key.clone(), observed.clone());
+        let previous = memory
+            .reported
+            .insert(peer.public_key.clone(), observed.clone());
         if previous.as_ref() == Some(&observed) {
             continue;
         }
@@ -165,6 +280,39 @@ pub(super) async fn log_peer_transitions(
             }
         }
     }
+    // A peer that left the data plane comes back as a first sighting.
+    let present: std::collections::HashSet<&[u8]> = peers
+        .iter()
+        .map(|peer| peer.public_key.as_slice())
+        .collect();
+    memory
+        .handshakes
+        .sightings
+        .retain(|key, _| present.contains(key.as_slice()));
+    memory
+        .reported
+        .retain(|key, _| present.contains(key.as_slice()));
+    any_fresh
+}
+
+/// Publishes a reading of the data plane with the verdict on each of its peers,
+/// the one the tunnel state is inferred from. An empty reading publishes none,
+/// whatever `memory` still holds.
+async fn publish_reading(
+    shared_peers: &RwLock<Vec<PeerStatus>>,
+    shared_freshness: &RwLock<std::collections::HashMap<Vec<u8>, bool>>,
+    peers: Vec<PeerStatus>,
+    memory: &PeerMemory,
+) {
+    let mut snapshot = shared_peers.write().await;
+    *shared_freshness.write().await = peers
+        .iter()
+        .filter_map(|peer| {
+            let (fresh, _) = memory.reported.get(&peer.public_key)?;
+            Some((peer.public_key.clone(), *fresh))
+        })
+        .collect();
+    *snapshot = peers;
 }
 
 /// Periodically polls peer handshakes to infer the state.
@@ -177,41 +325,41 @@ pub(super) fn spawn_handshake_poller(
     shared: Arc<RwLock<TunnelState>>,
     shared_network: Arc<RwLock<NetworkConfig>>,
     shared_peers: Arc<RwLock<Vec<PeerStatus>>>,
+    shared_freshness: helios_api::PeerFreshness,
     event_tx: broadcast::Sender<HeliosEvent>,
     internal_tx: mpsc::Sender<OrchestratorCmd>,
 ) {
     tokio::spawn(async move {
         let mut ticker = time::interval(Duration::from_secs(10));
-        // Freshness observed on the previous round, by public key: without
-        // this memory, "this peer just connected" cannot be distinguished
-        // from "this peer has been connected for an hour", and it would be
-        // logged every ten seconds.
-        let mut seen: std::collections::HashMap<Vec<u8>, (bool, Option<String>)> =
-            std::collections::HashMap::new();
+        let mut memory = PeerMemory::default();
         loop {
             ticker.tick().await;
             if !wg.is_up() {
                 // Emptied rather than left as it was: a console still listing
                 // yesterday's peers as connected, while the interface is down,
                 // is worse than one listing none.
-                shared_peers.write().await.clear();
+                publish_reading(&shared_peers, &shared_freshness, Vec::new(), &memory).await;
                 continue;
             }
+            // Read before the peers are, while the wall clock is read after:
+            // neither order can make a handshake look younger than it is.
+            let asked = Clocks::read().boot;
             let peers = match wg.peers().await {
                 Ok(peers) => peers,
                 Err(e) => {
                     warn!("could not read WireGuard peers: {e}");
+                    // The snapshot stays for its other readers; the verdicts go,
+                    // so that clients judge the age as it grows.
+                    shared_freshness.write().await.clear();
                     continue;
                 }
             };
 
+            let fresh =
+                log_peer_transitions(&peers, asked, &shared_network, &mut memory, &event_tx).await;
             // Published before the state is inferred: the snapshot is what the
             // console reads, and it must never lag behind the state it explains.
-            *shared_peers.write().await = peers.clone();
-
-            log_peer_transitions(&peers, &shared_network, &mut seen, &event_tx).await;
-
-            let fresh = peers.iter().any(handshake_is_fresh);
+            publish_reading(&shared_peers, &shared_freshness, peers, &memory).await;
             let current = *shared.read().await;
             let next = match (current, fresh) {
                 (TunnelState::Connecting, true) => TunnelState::Up,

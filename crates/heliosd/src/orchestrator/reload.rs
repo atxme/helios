@@ -52,12 +52,45 @@ pub(super) fn spawn_network_config_watcher(
         Some((metadata.modified().ok()?, metadata.len()))
     }
 
+    /// Removes the keys a file may still carry, and tells whether it did.
+    fn without_secrets(mut config: NetworkConfig) -> (NetworkConfig, bool) {
+        let mut held = !config.wg_private_key.is_empty();
+        config.wg_private_key = aether::SecretString::default();
+        for peer in &mut config.peers {
+            held |= peer.preshared_key.take().is_some();
+        }
+        (config, held)
+    }
+
     tokio::spawn(async move {
         let path = NetworkConfig::path();
         let mut seen = stamp(&path);
         let mut ticker = time::interval(NETWORK_CONFIG_POLL_INTERVAL);
+        // The last publication sent, as read from the file, secrets removed,
+        // until it is seen applied; and whether the file held any. Without
+        // them it cannot be told apart from the running configuration, so
+        // one that held some is never seen applied.
+        //
+        // **Limite connue** : one the orchestrator refused is never seen
+        // applied either: the next rewrite by the API is then published a
+        // second time. While the file keeps secrets, every rewrite is. The
+        // result is the same each time. Lifting it needs the orchestrator to
+        // acknowledge each publication.
+        let mut unapplied: Option<(NetworkConfig, bool)> = None;
         loop {
             ticker.tick().await;
+            // An empty queue and a running configuration that matches: nothing
+            // sent is still waiting to change the running one.
+            if let Some((sent, false)) = &unapplied {
+                if cmd_tx.capacity() == cmd_tx.max_capacity() {
+                    let running = shared_network.read().await;
+                    let mut applied = sent.duplicate();
+                    applied.adopt_runtime_secrets_from(&running);
+                    if applied == *running {
+                        unapplied = None;
+                    }
+                }
+            }
             let current = stamp(&path);
             if current == seen {
                 continue;
@@ -76,14 +109,22 @@ pub(super) fn spawn_network_config_watcher(
                 }
             };
 
-            let mut merged = from_disk;
-            let epochs_seen = {
+            let mut merged = from_disk.duplicate();
+            let basis = {
                 let running = shared_network.read().await;
                 merged.adopt_runtime_secrets_from(&running);
                 // The API also rewrites the file: without this comparison,
                 // every mutation through the API would be applied twice —
                 // once by the route, once by this watcher.
-                if merged == *running {
+                //
+                // Not enough while a publication of ours is unapplied: a file
+                // back to the running configuration must be sent behind it, or
+                // the queued one wins over the file.
+                if merged == *running
+                    && unapplied
+                        .as_ref()
+                        .is_none_or(|(sent, _)| *sent == from_disk)
+                {
                     continue;
                 }
                 // Refused here rather than sent: the orchestrator would refuse
@@ -92,7 +133,7 @@ pub(super) fn spawn_network_config_watcher(
                     warn!(%refusal, "network.toml changed on disk but cannot be applied live; keeping the running configuration");
                     continue;
                 }
-                admission_epochs.snapshot()
+                admission_epochs.publication_basis(&running, Some(&from_disk))
             };
 
             info!(
@@ -100,16 +141,14 @@ pub(super) fn spawn_network_config_watcher(
                 merged.peers.len()
             );
             if cmd_tx
-                .send(OrchestratorCmd::LoadNetworkConfig(
-                    Box::new(merged),
-                    epochs_seen,
-                ))
+                .send(OrchestratorCmd::LoadNetworkConfig(Box::new(merged), basis))
                 .await
                 .is_err()
             {
                 // The orchestrator is gone: the daemon is shutting down.
                 return;
             }
+            unapplied = Some(without_secrets(from_disk));
         }
     });
 }

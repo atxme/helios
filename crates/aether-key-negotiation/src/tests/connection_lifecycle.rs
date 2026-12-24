@@ -8,16 +8,17 @@ use std::{
 };
 
 use aether::key_negotiation::{
-    authenticate_confirmation, authenticate_request, KEY_NEGOTIATION_NONCE_LEN,
+    authenticate_confirmation, authenticate_request, AuthenticatedKeyNegotiationRequest,
+    KEY_NEGOTIATION_NONCE_LEN, KEY_NEGOTIATION_VERSION,
 };
 use quinn::Endpoint;
 
 use crate::{
-    client_endpoint, negotiate, request_challenge, server_endpoint, TransportError,
-    MAX_NEGOTIATIONS_PER_IDENTITY,
+    client_endpoint, negotiate, request_challenge, server_endpoint, PendingChallenge,
+    TransportError, MAX_NEGOTIATIONS_PER_IDENTITY,
 };
 
-use super::{handle_connection, NegotiationHandler};
+use super::{handle_connection, NegotiationHandler, NO_CHALLENGE_DRAW};
 use crate::error::PublicError;
 use crate::framing::{read_frame, write_frame, ClientMessage, ServerMessage};
 use crate::tests::fixtures::{
@@ -387,7 +388,7 @@ async fn a_wrong_challenge_is_refused_then_the_connection_is_closed() {
     );
     assert_eq!(
         close_reason(&pending.connection).await,
-        b"challenge rejected"
+        b"negotiation rejected"
     );
     connection.client.close(0u32.into(), b"test complete");
     connection.server.close(0u32.into(), b"test complete");
@@ -463,4 +464,270 @@ async fn a_mismatched_confirmation_is_refused_then_the_connection_is_closed() {
     wait_for(&handler.rollback_completed).await;
     connection.client.close(0u32.into(), b"test complete");
     connection.server.close(0u32.into(), b"test complete");
+}
+
+// §5.3 and §13 step 4: once mTLS has named the peer, every refusal is the one
+// `rejected` answer, delivered before the same explicit close (D-64). One
+// test per refusal path of the server.
+
+const REFUSED: &[u8] = b"negotiation rejected";
+
+async fn refusal_bench() -> (Arc<Handler>, DirectConnection, PendingChallenge, TestPki) {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    let connection = direct_connection(&pki, Arc::clone(&handler));
+    let pending = request_challenge(
+        &connection.client,
+        connection.address,
+        "localhost",
+        GATEWAY_WG_KEY,
+    )
+    .await
+    .expect("challenge");
+    (handler, connection, pending, pki)
+}
+
+/// A signed request carrying this connection's challenge.
+fn signed_request(pki: &TestPki, pending: &PendingChallenge) -> AuthenticatedKeyNegotiationRequest {
+    let mut request = simple_request([0x44; KEY_NEGOTIATION_NONCE_LEN]);
+    request.server_challenge = pending.server_challenge();
+    request.server_name = "localhost".into();
+    authenticate_request(
+        request,
+        pki.client_pq_certificate.clone(),
+        &pki.client_pq_private_key,
+    )
+    .expect("signed request")
+}
+
+async fn send(pending: &mut PendingChallenge, message: &ClientMessage) {
+    write_frame(&mut pending.send, message)
+        .await
+        .expect("frame sent");
+}
+
+/// Sends the request as it is, past the checks `negotiate` makes locally.
+async fn send_request(pending: &mut PendingChallenge, request: AuthenticatedKeyNegotiationRequest) {
+    send(
+        pending,
+        &ClientMessage::Request {
+            request: Box::new(request),
+        },
+    )
+    .await;
+}
+
+async fn assert_answer_then_close(
+    pending: &mut PendingChallenge,
+    expected: &PublicError,
+    reason: &[u8],
+) {
+    let answer = read_frame::<ServerMessage>(&mut pending.recv).await;
+    match answer {
+        Ok(ServerMessage::Error { error }) => {
+            assert_eq!(error.to_string(), expected.to_string());
+        }
+        other => panic!("expected {expected:?}, got {other:?}"),
+    }
+    let closed = close_reason(&pending.connection).await;
+    assert_eq!(
+        String::from_utf8_lossy(&closed),
+        String::from_utf8_lossy(reason)
+    );
+}
+
+#[tokio::test]
+async fn a_second_challenge_request_is_refused_as_rejected() {
+    let (_handler, _connection, mut pending, _pki) = refusal_bench().await;
+    send(
+        &mut pending,
+        &ClientMessage::ChallengeRequest {
+            protocol_version: KEY_NEGOTIATION_VERSION,
+        },
+    )
+    .await;
+    assert_answer_then_close(&mut pending, &PublicError::Rejected, REFUSED).await;
+}
+
+#[tokio::test]
+async fn an_unsupported_version_in_the_challenge_request_is_refused_as_rejected() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    let connection = direct_connection(&pki, handler);
+    let quic = connection
+        .client
+        .connect(connection.address, "localhost")
+        .expect("connect configuration")
+        .await
+        .expect("mTLS connection");
+    let (mut send, mut recv) = quic.open_bi().await.expect("stream");
+    write_frame(
+        &mut send,
+        &ClientMessage::ChallengeRequest {
+            protocol_version: KEY_NEGOTIATION_VERSION - 1,
+        },
+    )
+    .await
+    .expect("frame sent");
+    let answer = read_frame::<ServerMessage>(&mut recv).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(ServerMessage::Error {
+                error: PublicError::Rejected
+            })
+        ),
+        "{answer:?}"
+    );
+    assert_eq!(close_reason(&quic).await, REFUSED);
+}
+
+#[tokio::test]
+async fn a_confirmation_before_the_request_is_refused_as_rejected() {
+    let (_handler, _connection, mut pending, pki) = refusal_bench().await;
+    let confirmation = authenticate_confirmation(
+        pending.server_challenge(),
+        [0x44; KEY_NEGOTIATION_NONCE_LEN],
+        &pki.client_pq_private_key,
+    )
+    .expect("signed confirmation");
+    send(&mut pending, &ClientMessage::Confirmation { confirmation }).await;
+    assert_answer_then_close(&mut pending, &PublicError::Rejected, REFUSED).await;
+}
+
+#[tokio::test]
+async fn an_unsupported_version_in_the_request_is_refused_as_rejected() {
+    let (_handler, _connection, mut pending, pki) = refusal_bench().await;
+    let mut request = signed_request(&pki, &pending);
+    request.request.protocol_version = KEY_NEGOTIATION_VERSION - 1;
+    send_request(&mut pending, request).await;
+    assert_answer_then_close(&mut pending, &PublicError::Rejected, REFUSED).await;
+}
+
+#[tokio::test]
+async fn a_malformed_request_after_the_challenge_is_refused_as_rejected() {
+    let (_handler, _connection, mut pending, pki) = refusal_bench().await;
+    let mut request = signed_request(&pki, &pending);
+    request.request.static_psk_commitment = None;
+    send_request(&mut pending, request).await;
+    assert_answer_then_close(&mut pending, &PublicError::Rejected, REFUSED).await;
+}
+
+#[tokio::test]
+async fn another_peers_wireguard_key_is_refused_like_any_other_request() {
+    let (_handler, _connection, mut pending, pki) = refusal_bench().await;
+    let mut request = signed_request(&pki, &pending);
+    request.request.client_wg_public_key = GATEWAY_WG_KEY.into();
+    send_request(&mut pending, request).await;
+    assert_answer_then_close(&mut pending, &PublicError::Rejected, REFUSED).await;
+}
+
+/// The handler answers `protocol` for a gateway clock before the epoch, a
+/// DRBG or signature failure and non-canonical ML-KEM material.
+#[tokio::test]
+async fn a_protocol_error_from_preparation_is_answered_as_rejected() {
+    let (handler, _connection, mut pending, pki) = refusal_bench().await;
+    *handler.prepare_failure.lock().unwrap() = Some(PublicError::Protocol);
+    let request = signed_request(&pki, &pending);
+    send_request(&mut pending, request).await;
+    assert_answer_then_close(&mut pending, &PublicError::Rejected, REFUSED).await;
+}
+
+/// The mapping covers `protocol` only: an installation failure stays visible.
+#[tokio::test]
+async fn an_internal_error_from_preparation_stays_internal() {
+    let (handler, _connection, mut pending, pki) = refusal_bench().await;
+    *handler.prepare_failure.lock().unwrap() = Some(PublicError::Internal);
+    let request = signed_request(&pki, &pending);
+    send_request(&mut pending, request).await;
+    assert_answer_then_close(&mut pending, &PublicError::Internal, REFUSED).await;
+}
+
+#[tokio::test]
+async fn a_protocol_error_from_the_commit_is_answered_as_rejected() {
+    let (handler, _connection, mut pending, pki) = refusal_bench().await;
+    *handler.confirm_failure.lock().unwrap() = Some(PublicError::Protocol);
+    let challenge = pending.server_challenge();
+    let request = signed_request(&pki, &pending);
+    send_request(&mut pending, request).await;
+    let response = read_frame::<ServerMessage>(&mut pending.recv).await;
+    assert!(
+        matches!(response, Ok(ServerMessage::Response { .. })),
+        "{response:?}"
+    );
+    let confirmation = authenticate_confirmation(
+        challenge,
+        [0x44; KEY_NEGOTIATION_NONCE_LEN],
+        &pki.client_pq_private_key,
+    )
+    .expect("signed confirmation");
+    send(&mut pending, &ClientMessage::Confirmation { confirmation }).await;
+    assert_answer_then_close(
+        &mut pending,
+        &PublicError::Rejected,
+        b"confirmation rejected",
+    )
+    .await;
+    wait_for(&handler.rollback_completed).await;
+}
+
+/// A gateway that cannot draw a challenge fails before any pose: it answers
+/// `rejected` like any other such failure (spec §5.3).
+#[tokio::test]
+async fn a_failed_challenge_draw_is_answered_as_rejected() {
+    let pki = test_pki();
+    let handler = Arc::new(Handler::new(&pki));
+    let connection = direct_connection(&pki, handler);
+    NO_CHALLENGE_DRAW.with(|draw| draw.set(true));
+
+    let outcome = request_challenge(
+        &connection.client,
+        connection.address,
+        "localhost",
+        GATEWAY_WG_KEY,
+    )
+    .await
+    .err();
+
+    NO_CHALLENGE_DRAW.with(|draw| draw.set(false));
+    assert!(
+        matches!(
+            outcome,
+            Some(TransportError::Rejected(PublicError::Rejected))
+        ),
+        "{outcome:?}"
+    );
+    assert!(connection
+        .handler_task
+        .await
+        .expect("handler task")
+        .is_err());
+}
+
+#[tokio::test]
+async fn an_internal_failure_at_the_commit_stays_internal() {
+    let (handler, _connection, mut pending, pki) = refusal_bench().await;
+    *handler.confirm_failure.lock().unwrap() = Some(PublicError::Internal);
+    let challenge = pending.server_challenge();
+    let request = signed_request(&pki, &pending);
+    send_request(&mut pending, request).await;
+    let response = read_frame::<ServerMessage>(&mut pending.recv).await;
+    assert!(
+        matches!(response, Ok(ServerMessage::Response { .. })),
+        "{response:?}"
+    );
+    let confirmation = authenticate_confirmation(
+        challenge,
+        [0x44; KEY_NEGOTIATION_NONCE_LEN],
+        &pki.client_pq_private_key,
+    )
+    .expect("signed confirmation");
+    send(&mut pending, &ClientMessage::Confirmation { confirmation }).await;
+    assert_answer_then_close(
+        &mut pending,
+        &PublicError::Internal,
+        b"confirmation rejected",
+    )
+    .await;
+    wait_for(&handler.rollback_completed).await;
 }

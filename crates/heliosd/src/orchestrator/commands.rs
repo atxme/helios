@@ -1,7 +1,7 @@
 //! The orchestrator's commands: what the API and the daemon ask of it.
 
 use super::*;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 /// The public keys admitted by `running` and not by `published`: the peers a
 /// publication takes off the data plane.
@@ -26,37 +26,265 @@ fn reidentified_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec
         .iter()
         .filter(|peer| {
             running.peers.iter().any(|known| {
-                known.public_key == peer.public_key
-                    && (known.key_negotiation_certificate_sha256
-                        != peer.key_negotiation_certificate_sha256
-                        || known.key_negotiation_pq_certificate_sha256
-                            != peer.key_negotiation_pq_certificate_sha256)
+                known.public_key == peer.public_key && !peer.same_admission_identity(known)
             })
         })
         .map(|peer| peer.public_key.clone())
         .collect()
 }
 
+/// The peers `published` keeps with a modified admission pin. A pin added
+/// where there was none is not a modification.
+fn repinned_peers(running: &NetworkConfig, published: &NetworkConfig) -> Vec<String> {
+    let modified = |known: &Option<String>, new: &Option<String>| known.is_some() && known != new;
+    published
+        .peers
+        .iter()
+        .filter(|peer| {
+            running.peers.iter().any(|known| {
+                known.public_key == peer.public_key
+                    && (modified(
+                        &known.key_negotiation_certificate_sha256,
+                        &peer.key_negotiation_certificate_sha256,
+                    ) || modified(
+                        &known.key_negotiation_pq_certificate_sha256,
+                        &peer.key_negotiation_pq_certificate_sha256,
+                    ))
+            })
+        })
+        .map(|peer| peer.public_key.clone())
+        .collect()
+}
+
+/// Drops from the sealed static-PSK table the entries of `retired`, the peers
+/// this publication removes or repins, and those an earlier purge left in
+/// `unpurged` (spec §11.1). No other entry goes: the daemon purges only what
+/// it saw being removed. With nothing to purge, the table is not opened.
+///
+/// Added pins keep the entry: it is the operator's configuration, and nothing
+/// could give it back.
+///
+/// A failure does not undo the removal: it is reported, and the keys stay in
+/// `unpurged`, in memory only, until a later publication writes the table,
+/// whether or not their peers have been admitted again.
+async fn purge_retired_static_psks(
+    retired: Vec<String>,
+    gateway_private_key: &str,
+    unpurged: &mut HashSet<String>,
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) {
+    unpurged.extend(retired);
+    if unpurged.is_empty() {
+        return;
+    }
+    let table = crate::static_psk::default_path();
+    // Without a table there is nothing to purge, and nothing to wait for.
+    if !crate::static_psk::exists(&table) {
+        unpurged.clear();
+        return;
+    }
+    let purged = crate::static_psk::lock_off_the_runtime(table.clone())
+        .await
+        .and_then(|held| {
+            crate::static_psk::purge(&held, &table, gateway_private_key, |public_key| {
+                !unpurged.contains(public_key)
+            })
+        });
+    match purged {
+        Ok(dropped) => {
+            unpurged.clear();
+            for public_key in dropped {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!("static PSK of peer {public_key} removed from the sealed table"),
+                );
+            }
+        }
+        Err(error) => emit_log(
+            event_tx,
+            "error",
+            &format!(
+                "static PSK table not purged, a removed peer may keep its entry there: {error}"
+            ),
+        ),
+    }
+}
+
+/// Decides which PSK each peer of `published` gets, and returns the peers
+/// whose PSK is a new one the operator supplied.
+///
+/// A supplied PSK is new when it is not the running one and the peer never
+/// held it: a new one stands, an old one is set aside. Under an unchanged
+/// identity, the static PSK last supplied asks for nothing: it keeps a
+/// negotiated PSK silently, and is posed again when none is running. A peer under
+/// a new admission identity gets none (spec §11.1), and one whose PSK was
+/// written since the publication was built keeps the running one (§11.3).
+fn settle_psks(
+    running: &NetworkConfig,
+    published: &mut NetworkConfig,
+    basis: &PublicationBasis,
+    reidentified: &[String],
+    admission_epochs: &helios_api::AdmissionEpochs,
+    event_tx: &broadcast::Sender<HeliosEvent>,
+) -> HashSet<String> {
+    let mut accepted = HashSet::new();
+    for peer in &mut published.peers {
+        let known = running
+            .peers
+            .iter()
+            .find(|known| known.public_key == peer.public_key);
+        let current = known.and_then(|known| known.preshared_key.as_ref());
+        let differs = peer.preshared_key.as_ref() != current;
+        let supplied = peer
+            .preshared_key
+            .as_ref()
+            .filter(|_| differs && basis.supplied_psks.contains(&peer.public_key));
+        let keep_current = if let Some(psk) = supplied {
+            if !admission_epochs.has_held_psk(&peer.public_key, psk) {
+                accepted.insert(peer.public_key.clone());
+                continue;
+            }
+            // Forgotten at a removal; a new identity is not given it either.
+            let base = known.is_some()
+                && !reidentified.contains(&peer.public_key)
+                && admission_epochs.is_static_base(&peer.public_key, psk);
+            // Posed again when no negotiated PSK is running: none at all, or
+            // a former static one a restore put back.
+            let negotiated_running = current.is_some_and(|current| {
+                !admission_epochs.is_former_static_base(&peer.public_key, current)
+            });
+            if base && !negotiated_running {
+                continue;
+            }
+            if base {
+                debug!(peer = %peer.public_key, "static PSK repeated: the running PSK is kept");
+            } else {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!(
+                        "PSK supplied for peer {} not applied: it is one the peer held before, \
+                         other than the static PSK last supplied for it under this identity; \
+                         supply a new one; a restart only takes a PSK still written in \
+                         network.toml",
+                        peer.public_key
+                    ),
+                );
+            }
+            true
+        } else {
+            let seen = basis.psk_writes.get(&peer.public_key).copied();
+            let written = known.is_some()
+                && differs
+                && admission_epochs.psk_writes(&peer.public_key) != seen.unwrap_or(0);
+            if written && !reidentified.contains(&peer.public_key) {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!(
+                        "PSK of peer {} written since this configuration was read: \
+                         the running one is kept",
+                        peer.public_key
+                    ),
+                );
+            }
+            written
+        };
+        if reidentified.contains(&peer.public_key) {
+            // A supplied one set aside has been reported already.
+            if supplied.is_none() && current.is_some() {
+                let key = &peer.public_key;
+                let message = format!("PSK of peer {key} dropped: new admission identity");
+                emit_log(event_tx, "warn", &message);
+            }
+            peer.preshared_key = None;
+        } else if keep_current {
+            peer.preshared_key = current.map(aether::SecretString::duplicate);
+        }
+    }
+    accepted
+}
+
+/// Records what `published` is about to change in the PSKs of the running
+/// configuration, `accepted` being those the operator supplied.
+fn record_published_psks(
+    running: &NetworkConfig,
+    published: &NetworkConfig,
+    accepted: &HashSet<String>,
+    reidentified: &[String],
+    admission_epochs: &helios_api::AdmissionEpochs,
+) {
+    fn psk_of<'a>(network: &'a NetworkConfig, key: &str) -> Option<&'a aether::SecretString> {
+        network
+            .peers
+            .iter()
+            .find(|peer| peer.public_key == key)
+            .and_then(|peer| peer.preshared_key.as_ref())
+    }
+    // Removed peers included.
+    for known in &running.peers {
+        // Its static PSK ends with its admission identity.
+        if reidentified.contains(&known.public_key)
+            || !published
+                .peers
+                .iter()
+                .any(|peer| peer.public_key == known.public_key)
+        {
+            admission_epochs.forget_static_base(&known.public_key);
+        }
+        if let Some(psk) = &known.preshared_key {
+            if psk_of(published, &known.public_key) != Some(psk) {
+                admission_epochs.record_replaced_psk(&known.public_key, psk, true);
+            }
+        }
+    }
+    for peer in &published.peers {
+        if psk_of(running, &peer.public_key) != peer.preshared_key.as_ref() {
+            admission_epochs.record_psk_write(&peer.public_key);
+            if let Some(psk) = &peer.preshared_key {
+                if accepted.contains(&peer.public_key) {
+                    admission_epochs.record_operator_psk(&peer.public_key, psk);
+                }
+            }
+        }
+    }
+}
+
 /// Discards from `published` the PSKs its sender read before a removal.
 ///
-/// `epochs_seen` is the table as it stood when the sender read the running
+/// `basis` holds the epoch table as it stood when the sender read the running
 /// configuration. For a peer whose epoch advanced since, only `running` holds
 /// the PSK of the current admission, or none (spec §11.1).
 fn discard_retired_secrets(
     running: &NetworkConfig,
     published: &mut NetworkConfig,
-    epochs_seen: &HashMap<String, u64>,
+    basis: &PublicationBasis,
     admission_epochs: &helios_api::AdmissionEpochs,
+    event_tx: &broadcast::Sender<HeliosEvent>,
 ) {
     for peer in &mut published.peers {
-        let seen = epochs_seen.get(&peer.public_key).copied().unwrap_or(0);
-        if admission_epochs.current(&peer.public_key) != seen {
-            peer.preshared_key = running
+        let seen = basis.admission_epochs.get(&peer.public_key).copied();
+        if admission_epochs.current(&peer.public_key) != seen.unwrap_or(0) {
+            let current = running
                 .peers
                 .iter()
                 .find(|known| known.public_key == peer.public_key)
-                .and_then(|known| known.preshared_key.as_ref())
-                .map(aether::SecretString::duplicate);
+                .and_then(|known| known.preshared_key.as_ref());
+            if basis.supplied_psks.contains(&peer.public_key)
+                && peer.preshared_key.as_ref() != current
+            {
+                emit_log(
+                    event_tx,
+                    "warn",
+                    &format!(
+                        "PSK supplied for peer {} discarded: its admission was retired \
+                         since this configuration was read; supply it again",
+                        peer.public_key
+                    ),
+                );
+            }
+            peer.preshared_key = current.map(aether::SecretString::duplicate);
         }
     }
 }
@@ -85,6 +313,8 @@ pub(super) async fn handle_external_cmd(
     // peers a published configuration drops, so their slots are revoked
     // before any readmission (spec §11.1, priority 1).
     negotiation: Option<&crate::key_negotiation::GatewayHandler>,
+    // Removed peers whose sealed static PSK could not be purged yet.
+    unpurged_psks: &mut HashSet<String>,
 ) -> anyhow::Result<()> {
     match cmd {
         OrchestratorCmd::Connect => {
@@ -116,12 +346,19 @@ pub(super) async fn handle_external_cmd(
             // Identity rotation: seal first, apply only afterwards. Sealing
             // after bringing up the interface would leave a window where the
             // key in effect would not be the one that survives a restart.
-            match crate::gateway_key::update_sealed(
+            // The table's lock first, waited for off the runtime and before
+            // the configuration is held.
+            let table_lock =
+                crate::static_psk::lock_off_the_runtime(crate::static_psk::default_path()).await;
+            let rotation = crate::gateway_key::update_sealed(
                 &*shared_network.read().await,
                 boot,
                 new_key.expose(),
                 tpm,
-            ) {
+                &table_lock,
+            );
+            drop(table_lock);
+            match rotation {
                 Err(e) => {
                     warn!("WireGuard key rotation refused: {e}");
                     emit_log(event_tx, "error", &format!("Rotation refused: {e}"));
@@ -311,7 +548,7 @@ pub(super) async fn handle_external_cmd(
             }
         }
 
-        OrchestratorCmd::LoadNetworkConfig(mut new_cfg, epochs_seen) => {
+        OrchestratorCmd::LoadNetworkConfig(mut new_cfg, basis) => {
             // Both reload paths — the API and the `network.toml` watcher —
             // converge here, so this is where a value the running data plane
             // cannot take is refused. The whole configuration is kept, not
@@ -331,15 +568,22 @@ pub(super) async fn handle_external_cmd(
             discard_retired_secrets(
                 &*shared_network.read().await,
                 &mut new_cfg,
-                &epochs_seen,
+                &basis,
                 admission_epochs,
+                event_tx,
             );
+            // The sender adopted the pins and floor of the configuration it
+            // read; the running one may have raised them since (§14).
+            new_cfg.adopt_negotiation_trust_from(&*shared_network.read().await);
             let reidentified = reidentified_peers(&*shared_network.read().await, &new_cfg);
-            for peer in &mut new_cfg.peers {
-                if reidentified.contains(&peer.public_key) {
-                    peer.preshared_key = None;
-                }
-            }
+            let accepted_psks = settle_psks(
+                &*shared_network.read().await,
+                &mut new_cfg,
+                &basis,
+                &reidentified,
+                admission_epochs,
+                event_tx,
+            );
             // Same refusal for what only the firewall can judge — an address
             // in `split_tunnel_cidrs` or `allow_ssh_from`, say. Apply the
             // candidate against a private copy: neither the running policy nor
@@ -428,8 +672,24 @@ pub(super) async fn handle_external_cmd(
             }
 
             info!("network config reloaded: {} peer(s)", new_cfg.peers.len());
-            let mut retired = dropped_peers(&*shared_network.read().await, &new_cfg);
-            retired.extend(reidentified);
+            // Copied out, so that no guard is held while the table is written.
+            let (mut retired, repinned, identity) = {
+                let running = shared_network.read().await;
+                (
+                    dropped_peers(&running, &new_cfg),
+                    repinned_peers(&running, &new_cfg),
+                    running.wg_private_key.duplicate(),
+                )
+            };
+            // After the data plane, which no longer carries the removed peers.
+            purge_retired_static_psks(
+                retired.iter().chain(&repinned).cloned().collect(),
+                identity.expose(),
+                unpurged_psks,
+                event_tx,
+            )
+            .await;
+            retired.extend(reidentified.iter().cloned());
             {
                 // Lock order: network, then the epoch table and the retirement
                 // marks, two leaves. Both written under the write guard so
@@ -439,6 +699,16 @@ pub(super) async fn handle_external_cmd(
                 if let Some(negotiation) = negotiation {
                     negotiation.retire_removed(retired);
                 }
+                // A commit may have raised a floor since the adoption above,
+                // while the data plane was being synchronized.
+                new_cfg.adopt_negotiation_trust_from(&running);
+                record_published_psks(
+                    &running,
+                    &new_cfg,
+                    &accepted_psks,
+                    &reidentified,
+                    admission_epochs,
+                );
                 *running = *new_cfg;
             }
             *policy = candidate_policy;

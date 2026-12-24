@@ -6,7 +6,9 @@ use std::{
     sync::Arc,
 };
 
+use crate::clock::Clocks;
 use aether::{
+    config::NetworkConfigLock,
     key_negotiation::{
         authenticate_commit, authenticate_response, generate_ml_dsa_87_keypair,
         verify_client_certificate_trust, AuthenticatedKeyNegotiationCommit,
@@ -135,7 +137,19 @@ fn hex_prefix(bytes: &[u8]) -> String {
         .collect()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Makes [`unix_time_now`] fail on this thread: a test cannot set the
+    /// system clock before the epoch.
+    static UNREADABLE_CLOCK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn unix_time_now() -> Result<u64> {
+    #[cfg(test)]
+    anyhow::ensure!(
+        !UNREADABLE_CLOCK.with(std::cell::Cell::get),
+        "system clock made unreadable by a test"
+    );
     Ok(std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .context("system clock predates the Unix epoch")?

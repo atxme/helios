@@ -23,7 +23,7 @@ use std::{
 use aether::{
     net::{Ipv6TunnelStatus, Ipv6Unavailable, TunnelPrefixV6},
     FirewallPolicy, HeliosEvent, InstallPskRequest, NetworkConfig, ObserveHandshakeRequest,
-    OrchestratorCmd, TunnelEvent, TunnelState,
+    OrchestratorCmd, PublicationBasis, TunnelEvent, TunnelState,
 };
 use anyhow::Context;
 use helios_api::{ConsoleFeeds, MtuObservation};
@@ -35,8 +35,10 @@ use tokio::{
     sync::{broadcast, mpsc, RwLock},
     time,
 };
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
+
+use crate::clock::Clocks;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// WireGuard UDP listening port (architectural invariant).
@@ -163,6 +165,16 @@ fn record_state(clock: &std::sync::Mutex<Option<(TunnelState, Instant)>>, state:
     }
 }
 
+/// The backend [`run`] writes peers through. Every write of a peer goes
+/// through it, so the guard of an unread static-PSK table sits there.
+pub(crate) fn guarded_wireguard(
+    backend: Arc<dyn WireguardBackend>,
+    network: &NetworkConfig,
+    table: &std::path::Path,
+) -> Arc<dyn WireguardBackend> {
+    crate::static_psk::withhold_unkeyed(backend, table, network.wg_private_key.expose(), network)
+}
+
 /// Daemon's main loop.
 ///
 /// Many parameters, but each is a distinct dependency injected once from
@@ -193,6 +205,8 @@ pub async fn run(
     // WireGuard backend and must not, so the runtime reaches it the same way
     // the tunnel state does.
     shared_peers: Arc<RwLock<Vec<PeerStatus>>>,
+    // The poller's verdict on each peer of that snapshot.
+    shared_freshness: helios_api::PeerFreshness,
     // What the last bring-up did with IPv6, published for the API like the
     // snapshot above. Every later projection of the peers also reads it, so a
     // PSK installation or a reload never puts back an IPv6 `/128` the
@@ -218,13 +232,19 @@ pub async fn run(
         Arc::clone(&shared_state),
         Arc::clone(&feeds.tunnel_since),
     );
+    // Before any publication: the PSKs running here are the static ones.
+    admission_epochs.record_static_bases(&*shared_network.read().await);
     let mut policy = shared_network.read().await.firewall_policy();
     sync_policy(&shared_policy, &policy).await;
 
     let fw = firewall_backend(dry_run, firewall_mode)?;
     let wg: Arc<dyn WireguardBackend> = {
-        let ifname = shared_network.read().await.wg_iface.clone();
-        Arc::from(wireguard_backend(dry_run, &ifname)?)
+        let network = shared_network.read().await;
+        guarded_wireguard(
+            Arc::from(wireguard_backend(dry_run, &network.wg_iface)?),
+            &network,
+            &crate::static_psk::default_path(),
+        )
     };
     let (internal_tx, mut internal_rx) = mpsc::channel::<OrchestratorCmd>(8);
 
@@ -279,6 +299,7 @@ pub async fn run(
         Arc::clone(&shared_state),
         Arc::clone(&shared_network),
         Arc::clone(&shared_peers),
+        shared_freshness,
         event_tx.clone(),
         internal_tx.clone(),
     );
@@ -317,6 +338,7 @@ pub async fn run(
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
     let mut unsupported_mss_clamp_reported = false;
+    let mut unpurged_psks = std::collections::HashSet::new();
 
     // Errors inside the command loop must still pass through shutdown cleanup.
     let loop_result: anyhow::Result<()> = async {
@@ -347,6 +369,7 @@ pub async fn run(
                             c, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
                             &shared_ipv6, &feeds, &admission_epochs, negotiation.as_deref(),
+                            &mut unpurged_psks,
                         ).await?;
                     }
                 }
@@ -432,6 +455,7 @@ pub async fn run(
                             cmd, &shared_network, dry_run, wg.as_ref(), &shared_state, &event_tx,
                             fw.as_ref(), &mut policy, &internal_tx, &shared_policy, &boot, &tpm,
                             &shared_ipv6, &feeds, &admission_epochs, negotiation.as_deref(),
+                            &mut unpurged_psks,
                         ).await?;
                     }
                     // The kernel's uplinks moved under `wan_iface = "auto"`.

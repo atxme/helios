@@ -90,6 +90,17 @@ impl Default for SecretString {
     }
 }
 
+impl SecretString {
+    /// SHA-256 of the value, to recognize a secret held before without
+    /// keeping it.
+    pub fn sha256(&self) -> [u8; 32] {
+        let mut digest = [0; 32];
+        let value = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, self.0.as_bytes());
+        digest.copy_from_slice(value.as_ref());
+        digest
+    }
+}
+
 /// Reads a secret from a serialized document. See the module documentation
 /// for why the mirror image — `Serialize` — is deliberately absent.
 impl<'de> Deserialize<'de> for SecretString {

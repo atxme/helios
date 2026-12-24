@@ -193,6 +193,7 @@ pub fn default_backend() -> anyhow::Result<Arc<dyn VpnBackend>> {
 mod controller;
 mod negotiation;
 mod slot_renewal;
+mod suspend_clock;
 
 pub use controller::VpnController;
 use controller::*;

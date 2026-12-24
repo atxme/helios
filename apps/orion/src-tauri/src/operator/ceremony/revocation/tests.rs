@@ -165,6 +165,7 @@ struct Gateway {
     admitted: Vec<AdmittedPeer>,
     reads: Cell<usize>,
     cuts: Cell<usize>,
+    warning: Option<String>,
 }
 
 impl Gateway {
@@ -176,6 +177,7 @@ impl Gateway {
             }],
             reads: Cell::new(0),
             cuts: Cell::new(0),
+            warning: None,
         }
     }
 
@@ -184,9 +186,9 @@ impl Gateway {
         Ok(self.admitted.clone())
     }
 
-    fn withdraw(&self, _base: &str, _name: &str) -> Result<(), GatewayAdminError> {
+    fn withdraw(&self, _base: &str, _name: &str) -> Result<Option<String>, GatewayAdminError> {
         self.cuts.set(self.cuts.get() + 1);
-        Ok(())
+        Ok(self.warning.clone())
     }
 }
 
@@ -504,6 +506,30 @@ fn revoke_runs_to_revoked() {
     assert!(
         !pending_on_disk(&domain),
         "the record leaves with the deposit"
+    );
+}
+
+/// The gateway may say the cut can be undone: the ceremony goes on, and every status
+/// after the cut carries its words.
+#[test]
+fn a_cut_that_may_be_undone_says_so_to_the_end() {
+    let domain = domain();
+    let mut gateway = Gateway::admitting("poste-1", &peer());
+    gateway.warning = Some("written without its lock".to_string());
+    let remote = Remote::armed(&domain, 2);
+    let ran = drive(
+        &domain,
+        revoke(&peer(), "poste-1"),
+        &target(None),
+        &gateway,
+        &remote,
+        Answer::Keys,
+    );
+
+    assert_eq!(ran.last().gesture, GestureState::Done);
+    assert_eq!(
+        ran.last().cut_warning.as_deref(),
+        Some("written without its lock")
     );
 }
 

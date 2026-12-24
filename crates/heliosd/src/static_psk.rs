@@ -33,9 +33,11 @@
 //! was agreed with, never slide onto a peer admitted later.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use aether::SecretString;
+use aether::{file_lock::FileLock, SecretString};
 use helios_tpm::Context;
+use helios_wireguard::{InterfaceConfig, PeerConfig, PeerStatus, WireguardBackend};
 use zeroize::Zeroizing;
 
 /// Vault domain of the table (ADR-006 §2).
@@ -114,8 +116,23 @@ impl StaticPskMap {
         self.0.insert(public_key.into(), psk);
     }
 
+    #[cfg(test)]
     pub fn remove(&mut self, public_key: &str) -> bool {
         self.0.remove(public_key).is_some()
+    }
+
+    /// Drops every entry whose public key `keep` rejects, and names them.
+    fn retain(&mut self, keep: impl Fn(&str) -> bool) -> Vec<String> {
+        let dropped: Vec<String> = self
+            .0
+            .keys()
+            .filter(|public_key| !keep(public_key))
+            .cloned()
+            .collect();
+        for public_key in &dropped {
+            self.0.remove(public_key);
+        }
+        dropped
     }
 
     pub fn peers(&self) -> impl Iterator<Item = &str> {
@@ -126,6 +143,7 @@ impl StaticPskMap {
         self.0.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -262,7 +280,34 @@ fn context_for(gateway_private_key: &str, map: &StaticPskMap) -> Result<Context,
         .field("peer_table", &map.fingerprint()?))
 }
 
-/// Seals the table under the gateway identity.
+/// The lock of the table ([`aether::file_lock`]). Every writer holds it from
+/// the read its write is built from to the write: the functions that write take
+/// it as their proof. Blocks for at most [`aether::file_lock::LOCK_WAIT`]; a
+/// read alone needs none.
+pub fn lock(path: &std::path::Path) -> Result<FileLock, StaticPskError> {
+    FileLock::acquire(path).map_err(|e| StaticPskError::Io {
+        path: path.display().to_string(),
+        cause: e.to_string(),
+    })
+}
+
+/// [`lock`], waited for on a blocking thread.
+pub async fn lock_off_the_runtime(path: std::path::PathBuf) -> Result<FileLock, StaticPskError> {
+    let shown = path.display().to_string();
+    tokio::task::spawn_blocking(move || lock(&path))
+        .await
+        .map_err(|e| StaticPskError::Io {
+            path: shown,
+            cause: e.to_string(),
+        })?
+}
+
+/// Whether there is anything a writer could drop a peer from.
+pub fn exists(path: &std::path::Path) -> bool {
+    path.exists() || staged_path(path).exists()
+}
+
+/// Seals the table under the gateway identity. The caller holds [`lock`].
 pub fn store(
     path: &std::path::Path,
     gateway_private_key: &str,
@@ -347,26 +392,39 @@ pub fn load(
     Ok(map)
 }
 
-/// Re-wraps the table from the old identity onto the new one.
+/// Where a rotation writes the re-wrapped table, beside the table.
+fn staged_path(path: &std::path::Path) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".next");
+    name.into()
+}
+
+/// First half of an identity rotation: writes the table, re-wrapped under the
+/// new identity, **beside** the table, which stays readable under the old one.
+/// The caller then publishes the identity and calls [`promote_rotation`]. A
+/// stop or a failure between the two leaves one of the two files readable under
+/// whichever identity is in force, and [`recover`] puts it in place.
+///
+/// An empty table is re-wrapped like any other: it is sealed under the identity
+/// too. `None`, with nothing written: there is no table.
 ///
 /// Verifies the result **before** returning, because the caller publishes the
-/// new public key on success: a table that turned out unreadable afterwards
-/// would leave every static peer unable to handshake, with the old identity
-/// already gone.
-pub fn rotate(
+/// new public key on success.
+pub fn stage_rotation(
+    lock: &FileLock,
     path: &std::path::Path,
     old_private_key: &str,
     new_private_key: &str,
-) -> Result<usize, StaticPskError> {
-    let map = load(path, old_private_key)?;
-    if map.is_empty() {
-        // Nothing to carry over. Re-sealing an empty table would still be
-        // correct, but writing a file where there was none is a surprise.
-        return Ok(0);
+) -> Result<Option<usize>, StaticPskError> {
+    recover(lock, path, old_private_key)?;
+    if !path.exists() {
+        return Ok(None);
     }
-    store(path, new_private_key, &map)?;
+    let map = load(path, old_private_key)?;
+    let staged = staged_path(path);
+    store(&staged, new_private_key, &map)?;
 
-    let reopened = load(path, new_private_key)?;
+    let reopened = load(&staged, new_private_key)?;
     if reopened.len() != map.len() || reopened.peers().ne(map.peers()) {
         return Err(StaticPskError::Encoding(
             "la table ré-enveloppée ne correspond pas à l'ancienne".into(),
@@ -380,7 +438,73 @@ pub fn rotate(
             return Err(StaticPskError::Encoding("PSK altéré à la rotation".into()));
         }
     }
-    Ok(map.len())
+    Ok(Some(map.len()))
+}
+
+/// Second half of a rotation: the staged table takes the table's place.
+pub fn promote_rotation(_lock: &FileLock, path: &std::path::Path) -> Result<(), StaticPskError> {
+    std::fs::rename(staged_path(path), path).map_err(|e| StaticPskError::Io {
+        path: path.display().to_string(),
+        cause: e.to_string(),
+    })
+}
+
+/// Completes a rotation that stopped after the identity was published: the
+/// staged table replaces a table that `gateway_private_key` cannot open, if the
+/// key opens the staged one. Any other case changes nothing.
+pub fn recover(
+    lock: &FileLock,
+    path: &std::path::Path,
+    gateway_private_key: &str,
+) -> Result<(), StaticPskError> {
+    let staged = staged_path(path);
+    if !staged.exists()
+        || !matches!(
+            load(path, gateway_private_key),
+            Err(StaticPskError::Undecipherable)
+        )
+        || load(&staged, gateway_private_key).is_err()
+    {
+        return Ok(());
+    }
+    promote_rotation(lock, path)
+}
+
+/// Removes what a rotation that never published its identity left behind: a
+/// staged table beside one that `gateway_private_key` opens. Only the daemon
+/// calls it, at start, with the identity it resolved.
+fn discard_abandoned_rotation(
+    _lock: &FileLock,
+    path: &std::path::Path,
+    gateway_private_key: &str,
+) -> Result<(), StaticPskError> {
+    let staged = staged_path(path);
+    if !staged.exists() || !path.exists() || load(path, gateway_private_key).is_err() {
+        return Ok(());
+    }
+    std::fs::remove_file(&staged).map_err(|e| StaticPskError::Io {
+        path: staged.display().to_string(),
+        cause: e.to_string(),
+    })
+}
+
+/// Drops from the sealed table the peers whose admission ended (spec §11.1).
+///
+/// `keep` answers for one public key. The table is resealed only when an entry
+/// went, and the public keys dropped are returned.
+pub fn purge(
+    lock: &FileLock,
+    path: &std::path::Path,
+    gateway_private_key: &str,
+    keep: impl Fn(&str) -> bool,
+) -> Result<Vec<String>, StaticPskError> {
+    recover(lock, path, gateway_private_key)?;
+    let mut map = load(path, gateway_private_key)?;
+    let dropped = map.retain(keep);
+    if !dropped.is_empty() {
+        store(path, gateway_private_key, &map)?;
+    }
+    Ok(dropped)
 }
 
 /// Moves any plaintext static PSK out of `network.toml` and into the table,
@@ -400,7 +524,31 @@ pub fn adopt_from_config(
     path: &std::path::Path,
     gateway_private_key: &str,
 ) -> Result<usize, StaticPskError> {
-    let mut map = load(path, gateway_private_key)?;
+    // Locked only to write: a start with nothing to adopt waits for nobody.
+    let staged = staged_path(path).exists();
+    let writes = staged
+        || network.peers.iter().any(|peer| {
+            peer.preshared_key
+                .as_ref()
+                .is_some_and(|psk| !psk.is_empty())
+        });
+    let prepared = writes.then(|| lock(path)).transpose().and_then(|held| {
+        if let Some(held) = held.as_ref().filter(|_| staged) {
+            recover(held, path, gateway_private_key)?;
+            discard_abandoned_rotation(held, path, gateway_private_key)?;
+        }
+        Ok(held)
+    });
+    let mut map = read_current(path, gateway_private_key)?;
+    let held = match prepared {
+        Ok(held) => held,
+        // Nothing may be written, but reading needs no lock: no static peer is
+        // left without its PSK over a lock. The file keeps what it holds.
+        Err(refused) => {
+            fill_missing(network, &map);
+            return Err(refused);
+        }
+    };
     let mut adopted = 0usize;
 
     for peer in &mut network.peers {
@@ -416,22 +564,153 @@ pub fn adopt_from_config(
             _ => {}
         }
     }
-    if adopted > 0 {
+    let written = if adopted > 0 {
         // Sealed table first, file second. The reverse order has a window in
         // which the PSK exists nowhere: a crash between the two would lose it
         // for good, and a static PSK has no recovery channel.
-        store(path, gateway_private_key, &map)?;
-        strip_from_file()?;
-    }
+        store(path, gateway_private_key, &map).and_then(|()| {
+            // Released first: the two locks are never held together.
+            drop(held);
+            strip_from_file()
+        })
+    } else {
+        Ok(())
+    };
 
-    // Refill the running config: the data plane reads it, and a peer left
-    // without its PSK would fail every handshake with no channel to recover.
+    // Refill the running config, whether or not the writes succeeded: the PSKs
+    // were taken out of it above, the data plane reads it, and a peer left
+    // without its PSK would be posed without one.
     for peer in &mut network.peers {
         if let Some(psk) = map.get(&peer.public_key) {
             peer.preshared_key = Some(psk.duplicate());
         }
     }
-    Ok(adopted)
+    written.map(|()| adopted)
+}
+
+/// The table as `gateway_private_key` opens it, without writing: the one a
+/// rotation left staged when the table itself is under the identity it
+/// replaced.
+fn read_current(
+    path: &std::path::Path,
+    gateway_private_key: &str,
+) -> Result<StaticPskMap, StaticPskError> {
+    match load(path, gateway_private_key) {
+        Err(StaticPskError::Undecipherable) => load(&staged_path(path), gateway_private_key)
+            .ok()
+            .filter(|_| staged_path(path).exists())
+            .ok_or(StaticPskError::Undecipherable),
+        read => read,
+    }
+}
+
+/// Gives the table's PSK to the peers that carry none.
+fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
+    for peer in &mut network.peers {
+        let carries = peer
+            .preshared_key
+            .as_ref()
+            .is_some_and(|psk| !psk.is_empty());
+        if let Some(psk) = map.get(&peer.public_key).filter(|_| !carries) {
+            peer.preshared_key = Some(psk.duplicate());
+        }
+    }
+}
+
+/// The data plane of a gateway that may not know which peers must have a PSK.
+///
+/// A static PSK is operator configuration for any peer, and the sealed table
+/// alone says which. When a table exists and `gateway_private_key` does not
+/// open it, a peer without a PSK is posed under a random key nobody holds
+/// instead of the null one, which would let the WireGuard key alone connect
+/// (ADR-006 §4). A PSK installed later, negotiated or supplied, replaces it.
+/// Decided once, at the start: restarting is what reads a repaired table.
+pub fn withhold_unkeyed(
+    wg: Arc<dyn WireguardBackend>,
+    path: &std::path::Path,
+    gateway_private_key: &str,
+    network: &aether::NetworkConfig,
+) -> Arc<dyn WireguardBackend> {
+    let Err(error) = read_current(path, gateway_private_key) else {
+        return wg;
+    };
+    let withheld: Vec<&str> = network
+        .peers
+        .iter()
+        .filter(|peer| peer.preshared_key.as_ref().is_none_or(|psk| psk.is_empty()))
+        .map(|peer| peer.name.as_str())
+        .collect();
+    tracing::error!(
+        %error,
+        peers = %withheld.join(", "),
+        "table des PSK statiques non lue : ces pairs sont posés sous une clé bloquante \
+         et ne pourront pas se connecter sans PSK ; réparer la table puis redémarrer"
+    );
+    Arc::new(Withholding(wg))
+}
+
+/// See [`withhold_unkeyed`].
+struct Withholding(Arc<dyn WireguardBackend>);
+
+impl Withholding {
+    fn keyed(peer: &PeerConfig) -> helios_wireguard::Result<PeerConfig> {
+        use base64::Engine as _;
+
+        let psk = match &peer.preshared_key {
+            Some(psk) if !psk.trim().is_empty() => Zeroizing::new(psk.to_string()),
+            _ => {
+                let random = aether::random::secret_bytes::<32>().map_err(|e| {
+                    helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
+                })?;
+                Zeroizing::new(base64::engine::general_purpose::STANDARD.encode(random.as_slice()))
+            }
+        };
+        Ok(PeerConfig {
+            public_key: peer.public_key.clone(),
+            allowed_ips: peer.allowed_ips.clone(),
+            preshared_key: Some(psk),
+            persistent_keepalive_secs: peer.persistent_keepalive_secs,
+        })
+    }
+
+    fn all_keyed(peers: &[PeerConfig]) -> helios_wireguard::Result<Vec<PeerConfig>> {
+        peers.iter().map(Self::keyed).collect()
+    }
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for Withholding {
+    async fn up(
+        &self,
+        config: &InterfaceConfig,
+        peers: &[PeerConfig],
+    ) -> helios_wireguard::Result<()> {
+        self.0.up(config, &Self::all_keyed(peers)?).await
+    }
+
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        self.0.down().await
+    }
+
+    async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        self.0.sync_peers(&Self::all_keyed(peers)?).await
+    }
+
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.0.configure_peer(&Self::keyed(peer)?).await
+    }
+
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        self.0.peers().await
+    }
+
+    fn is_up(&self) -> bool {
+        self.0.is_up()
+    }
+
+    fn kind(&self) -> &'static str {
+        self.0.kind()
+    }
 }
 
 /// Removes every `preshared_key` from `network.toml`, and nothing else.
@@ -454,26 +733,24 @@ fn strip_from_file() -> Result<(), StaticPskError> {
         // API has no file yet, and creating one here would be a surprise.
         return Ok(());
     }
-    let mut on_disk = aether::NetworkConfig::load().map_err(|e| StaticPskError::Io {
+    let failed = |e: aether::HeliosError| StaticPskError::Io {
         path: path.display().to_string(),
         cause: e.to_string(),
-    })?;
-    if on_disk
-        .peers
-        .iter()
-        .all(|peer| peer.preshared_key.is_none())
-    {
+    };
+    let carries = |config: &aether::NetworkConfig| {
+        config.peers.iter().any(|peer| peer.preshared_key.is_some())
+    };
+    // A file with nothing to redact waits for nobody.
+    if !carries(&aether::NetworkConfig::load().map_err(failed)?) {
         return Ok(());
     }
+    let file = aether::NetworkConfig::lock().map_err(failed)?;
+    let mut on_disk = aether::NetworkConfig::load().map_err(failed)?;
     for peer in &mut on_disk.peers {
         peer.preshared_key = None;
     }
-    on_disk
-        .save_preserving_legacy_identity()
-        .map_err(|e| StaticPskError::Io {
-            path: path.display().to_string(),
-            cause: e.to_string(),
-        })
+    file.save_preserving_legacy_identity(&on_disk)
+        .map_err(failed)
 }
 
 #[cfg(test)]
@@ -490,6 +767,15 @@ mod tests {
 
     fn peer() -> String {
         aether::wg::generate_keypair().expect("keypair").public_key
+    }
+
+    fn rotate(path: &std::path::Path, old: &str, new: &str) -> Result<usize, StaticPskError> {
+        let held = lock(path)?;
+        let carried = stage_rotation(&held, path, old, new)?;
+        if carried.is_some() {
+            promote_rotation(&held, path)?;
+        }
+        Ok(carried.unwrap_or_default())
     }
 
     fn dir(name: &str) -> std::path::PathBuf {
@@ -570,6 +856,347 @@ mod tests {
             matches!(error, StaticPskError::Undecipherable),
             "obtained: {error}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A rotation stopped on either side of the identity's publication: the
+    /// next start opens the table under the identity in force (D-103).
+    #[test]
+    fn a_rotation_stopped_halfway_is_settled_at_the_next_start() {
+        for published in [false, true] {
+            let dir = dir("halfway");
+            let path = dir.join("static-psk.hvlt");
+            let (old, new, alice) = (identity(), identity(), peer());
+            store(&path, &old, &table(&[(alice.as_str(), "cHNr")])).expect("store");
+            stage_rotation(&lock(&path).expect("lock"), &path, &old, &new).expect("stage");
+            let in_force = if published { &new } else { &old };
+
+            let mut network = aether::NetworkConfig::default();
+            adopt_from_config(&mut network, &path, in_force).expect("start");
+
+            let loaded = load(&path, in_force).expect("load");
+            assert_eq!(loaded.get(&alice).expect("psk").expose(), "cHNr");
+            assert!(!staged_path(&path).exists(), "published: {published}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Adoption is a read and a write of the table: with another writer in it,
+    /// nothing moves, and the configuration keeps the PSK of the file (D-98).
+    #[test]
+    fn an_adoption_of_a_locked_table_changes_nothing() {
+        let dir = dir("adopt-locked");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        let alice = peer();
+        store(&path, &gateway, &StaticPskMap::default()).expect("store");
+        let before = std::fs::read(&path).expect("table");
+        let held = std::fs::File::create(dir.join("static-psk.hvlt.lock")).expect("lock file");
+        held.try_lock().expect("free");
+        let mut network = aether::NetworkConfig {
+            peers: vec![admitted(&alice, Some("cHNr"))],
+            ..aether::NetworkConfig::default()
+        };
+
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
+        });
+
+        assert_eq!(std::fs::read(&path).expect("table"), before);
+        assert!(network.peers[0].preshared_key.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn admitted(public_key: &str, psk: Option<&str>) -> aether::WgPeer {
+        aether::WgPeer {
+            name: "alice".into(),
+            public_key: public_key.into(),
+            address: "100.64.1.2/32".into(),
+            address_v6: None,
+            admin: false,
+            preshared_key: psk.map(SecretString::new),
+            key_negotiation_certificate_sha256: None,
+            key_negotiation_pq_certificate_sha256: None,
+            minimum_key_negotiation_mode: None,
+            persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
+        }
+    }
+
+    fn held_lock(guarded: &std::path::Path) -> std::fs::File {
+        let mut name = guarded.as_os_str().to_owned();
+        name.push(".lock");
+        let file = std::fs::File::create(name).expect("lock file");
+        file.try_lock().expect("free");
+        file
+    }
+
+    fn psk_of<'a>(network: &'a aether::NetworkConfig, public_key: &str) -> Option<&'a str> {
+        network
+            .peers
+            .iter()
+            .find(|peer| peer.public_key == public_key)
+            .and_then(|peer| peer.preshared_key.as_ref())
+            .map(SecretString::expose)
+    }
+
+    /// One peer with its PSK still in the file, one with its PSK in the table.
+    fn two_static_peers(alice: &str, alice_psk: &str, bob: &str) -> aether::NetworkConfig {
+        let mut second = admitted(bob, None);
+        second.name = "bob".into();
+        second.address = "100.64.1.3/32".into();
+        aether::NetworkConfig {
+            peers: vec![admitted(alice, Some(alice_psk)), second],
+            ..aether::NetworkConfig::default()
+        }
+    }
+
+    fn write_file(path: &std::path::Path, alice: &str, bob: &str) -> String {
+        let content = format!(
+            "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
+             address = \"100.64.1.2/32\"\npreshared_key = \"cHNrLWE=\"\n\
+             [[peers]]\nname = \"bob\"\npublic_key = \"{bob}\"\n\
+             address = \"100.64.1.3/32\"\n"
+        );
+        std::fs::write(path, &content).expect("network.toml");
+        content
+    }
+
+    /// The file cannot be redacted: the table holds the PSK, the file keeps
+    /// it, and no static peer is left without it in memory.
+    #[test]
+    fn an_adoption_that_cannot_redact_the_file_still_fills_every_peer() {
+        let dir = dir("adopt-file-locked");
+        let path = dir.join("static-psk.hvlt");
+        let (gateway, alice, bob) = (identity(), peer(), peer());
+        store(&path, &gateway, &table(&[(bob.as_str(), "cHNrLWI=")])).expect("store");
+        let file = write_file(&dir.join("network.toml"), &alice, &bob);
+        let mut network = two_static_peers(&alice, "cHNrLWE=", &bob);
+        let _held = held_lock(&dir.join("network.toml"));
+
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the file is locked")
+        });
+
+        assert_eq!(psk_of(&network, &alice), Some("cHNrLWE="));
+        assert_eq!(psk_of(&network, &bob), Some("cHNrLWI="));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("network.toml")).expect("file"),
+            file
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Reading the table needs no lock: a refused one keeps the adoption from
+    /// writing, not the peers from their PSK.
+    #[test]
+    fn an_adoption_of_a_locked_table_still_fills_every_peer() {
+        for rotation_to_complete in [false, true] {
+            let dir = dir("adopt-table-locked");
+            let path = dir.join("static-psk.hvlt");
+            let (mut gateway, alice, bob) = (identity(), peer(), peer());
+            store(&path, &gateway, &table(&[(bob.as_str(), "cHNrLWI=")])).expect("store");
+            if rotation_to_complete {
+                let new = identity();
+                stage_rotation(&lock(&path).expect("lock"), &path, &gateway, &new).expect("stage");
+                gateway = new;
+            }
+            let mut network = two_static_peers(&alice, "cHNrLWE=", &bob);
+            let _held = held_lock(&path);
+
+            with_network_config(&dir, || {
+                adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
+            });
+
+            assert_eq!(psk_of(&network, &alice), Some("cHNrLWE="));
+            assert_eq!(
+                psk_of(&network, &bob),
+                Some("cHNrLWI="),
+                "staged: {rotation_to_complete}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// A table that cannot be written changes nothing on disk, and no static
+    /// peer is left without its PSK in memory.
+    #[test]
+    fn an_adoption_that_cannot_write_the_table_still_fills_every_peer() {
+        let dir = dir("adopt-unwritable");
+        let path = dir.join("static-psk.hvlt");
+        let (gateway, alice, bob) = (identity(), peer(), peer());
+        store(&path, &gateway, &table(&[(bob.as_str(), "cHNrLWI=")])).expect("store");
+        let before = std::fs::read(&path).expect("table");
+        // Past the bound of one field of the table.
+        let oversized = "A".repeat(MAX_FIELD_BYTES + 1);
+        let mut network = two_static_peers(&alice, &oversized, &bob);
+
+        with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the table refuses it")
+        });
+
+        assert_eq!(psk_of(&network, &alice), Some(oversized.as_str()));
+        assert_eq!(psk_of(&network, &bob), Some("cHNrLWI="));
+        assert_eq!(std::fs::read(&path).expect("table"), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What the data plane was last asked to pose.
+    #[derive(Default)]
+    struct Posed(std::sync::Mutex<Vec<Option<String>>>);
+
+    impl Posed {
+        fn record(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+            *self.0.lock().expect("posed") = peers
+                .iter()
+                .map(|peer| peer.preshared_key.as_ref().map(|psk| psk.to_string()))
+                .collect();
+            Ok(())
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl WireguardBackend for Posed {
+        async fn up(
+            &self,
+            _: &helios_wireguard::InterfaceConfig,
+            peers: &[PeerConfig],
+        ) -> helios_wireguard::Result<()> {
+            self.record(peers)
+        }
+
+        async fn down(&self) -> helios_wireguard::Result<()> {
+            Ok(())
+        }
+
+        async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+            self.record(peers)
+        }
+
+        async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+            self.record(std::slice::from_ref(peer))
+        }
+
+        async fn peers(&self) -> helios_wireguard::Result<Vec<helios_wireguard::PeerStatus>> {
+            Ok(Vec::new())
+        }
+
+        fn is_up(&self) -> bool {
+            true
+        }
+
+        fn kind(&self) -> &'static str {
+            "posed"
+        }
+    }
+
+    /// The PSKs posed by each of the three writes of the data plane, for a
+    /// peer without one and a peer with one.
+    async fn posed_through(table: &std::path::Path, gateway: &str) -> Vec<Vec<Option<String>>> {
+        let posed = std::sync::Arc::new(Posed::default());
+        let network = aether::NetworkConfig {
+            wg_private_key: gateway.into(),
+            peers: vec![admitted(&peer(), None)],
+            ..aether::NetworkConfig::default()
+        };
+        let wg = crate::orchestrator::guarded_wireguard(posed.clone(), &network, table);
+        let config = |psk: Option<&str>| PeerConfig {
+            public_key: peer(),
+            allowed_ips: vec!["100.64.1.2/32".into()],
+            preshared_key: psk.map(|psk| Zeroizing::new(psk.to_owned())),
+            persistent_keepalive_secs: 25,
+        };
+        let peers = [config(None), config(Some("cHNr"))];
+        let interface = helios_wireguard::InterfaceConfig {
+            name: "wg0".into(),
+            private_key: Zeroizing::new(gateway.to_owned()),
+            listen_port: 51820,
+            addresses: vec!["100.64.0.1/10".into()],
+            mtu: None,
+        };
+        let taken = || posed.0.lock().expect("posed").clone();
+        let mut writes = Vec::new();
+        wg.up(&interface, &peers).await.expect("up");
+        writes.push(taken());
+        wg.sync_peers(&peers).await.expect("sync");
+        writes.push(taken());
+        wg.configure_peer(&peers[0]).await.expect("configure");
+        writes.push(taken());
+        writes
+    }
+
+    /// D-106: a table that was not read hides which peers must have a PSK, so
+    /// none is posed with the null key the data plane uses for "no PSK".
+    #[tokio::test]
+    async fn an_unread_table_leaves_no_peer_posed_without_a_psk() {
+        use base64::Engine as _;
+
+        let dir = dir("unread");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        for case in ["corrupted", "another identity", "no identity"] {
+            let (content, key) = match case {
+                "corrupted" => (Some(b"not a table".to_vec()), gateway.clone()),
+                other => {
+                    store(&path, &identity(), &table(&[(peer().as_str(), "cHNr")])).expect("store");
+                    let key = if other == "no identity" {
+                        String::new()
+                    } else {
+                        gateway.clone()
+                    };
+                    (None, key)
+                }
+            };
+            if let Some(content) = content {
+                std::fs::write(&path, content).expect("corrupt");
+            }
+
+            let writes = posed_through(&path, &key).await;
+
+            for write in &writes {
+                let blocking = write[0].as_deref().expect(case);
+                let raw = base64::engine::general_purpose::STANDARD
+                    .decode(blocking)
+                    .expect("base64");
+                assert!(raw.len() == 32 && raw != [0; 32], "{case}");
+            }
+            assert_eq!(writes[0][1].as_deref(), Some("cHNr"), "{case}");
+            assert_ne!(writes[0][0], writes[1][0], "{case}: a fresh key each time");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Without a table, or with one that was read, a peer without a PSK is a
+    /// legitimate one.
+    #[tokio::test]
+    async fn a_read_or_absent_table_poses_peers_as_declared() {
+        let dir = dir("read");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        for case in ["absent", "read"] {
+            if case == "read" {
+                store(&path, &gateway, &table(&[])).expect("store");
+            }
+            for write in posed_through(&path, &gateway).await {
+                assert_eq!(write[0], None, "{case}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Neither file opens under an identity that no rotation staged.
+    #[test]
+    fn a_staged_table_of_another_identity_is_not_promoted() {
+        let dir = dir("foreign-staged");
+        let path = dir.join("static-psk.hvlt");
+        let old = identity();
+        store(&path, &old, &table(&[(peer().as_str(), "cHNr")])).expect("store");
+        let held = lock(&path).expect("lock");
+        stage_rotation(&held, &path, &old, &identity()).expect("stage");
+
+        recover(&held, &path, &identity()).expect("nothing to complete");
+
+        assert!(load(&path, &old).is_ok(), "the table is left as it was");
+        assert!(staged_path(&path).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -659,6 +1286,24 @@ mod tests {
             matches!(error, StaticPskError::Undecipherable),
             "obtained: {error}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A purge leaves a table with no entry: it is still sealed under the
+    /// identity, and has to follow it (D-103).
+    #[test]
+    fn a_rotation_rewraps_a_table_that_holds_no_entry() {
+        let dir = dir("rotate-emptied");
+        let path = dir.join("static-psk.hvlt");
+        let old = identity();
+        let new = identity();
+        store(&path, &old, &StaticPskMap::default()).expect("store");
+
+        assert_eq!(rotate(&path, &old, &new).expect("rotate"), 0);
+
+        assert!(load(&path, &new)
+            .expect("under the new identity")
+            .is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -904,7 +904,14 @@ impl ClientConfig {
         match std::fs::read_to_string(&path) {
             Ok(raw) => {
                 let raw = zeroize::Zeroizing::new(raw);
-                toml::from_str(&raw).with_context(|| format!("config invalide: {}", path.display()))
+                // Never the `toml` error itself: it quotes the file.
+                toml::from_str(&raw).map_err(|e| {
+                    anyhow::anyhow!(
+                        "config invalide: {}: {}",
+                        path.display(),
+                        aether::error::toml_error_without_content(&raw, &e)
+                    )
+                })
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e).with_context(|| format!("lecture de {}", path.display())),

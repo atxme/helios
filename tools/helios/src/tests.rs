@@ -423,6 +423,26 @@ async fn network_load_rejects_invalid_toml_before_contacting_the_gateway() {
     );
 }
 
+#[tokio::test]
+async fn network_load_never_quotes_a_refused_file() {
+    let directory = tempfile::tempdir().expect("temporary network config directory");
+    let path = directory.path().join("invalid.toml");
+    for file in [
+        "[[peers]]\npreshared_key = \"SECRET-SENTINEL\n",
+        "wg_listen_port = \"SECRET-SENTINEL\"\n",
+    ] {
+        std::fs::write(&path, file).expect("write invalid config");
+        let error = cmd_network_load(&reqwest::Client::new(), "http://127.0.0.1:1", &path)
+            .await
+            .expect_err("refused locally");
+        for text in [format!("{error:#}"), format!("{error:?}")] {
+            assert!(!text.contains("SENTINEL"), "{text}");
+            assert!(text.contains("invalid TOML"), "{text}");
+            assert!(text.contains("line "), "{text}");
+        }
+    }
+}
+
 /// Without `--url`, the transport decides (local socket or in-tunnel API):
 /// the parser must not invent a TCP address.
 #[test]
@@ -452,6 +472,30 @@ fn online_peers_follow_the_gateway_staleness_bound() {
     }))
     .unwrap();
     assert_eq!(status.online_peers(), (1, 3));
+}
+
+/// The gateway's verdict outweighs the age, which a wall clock step inflates.
+/// A peer it did not judge is judged on the age, as with an older gateway.
+#[test]
+fn online_peers_follow_the_gateway_verdict_when_it_gives_one() {
+    let status: Status = serde_json::from_value(serde_json::json!({
+        "state": "up", "version": "1.13.0", "wan_ifaces": [], "lan_ifaces": [],
+        "wg_peers": [], "allow_ssh_from": [], "wg_iface": "helios0",
+        "wg_listen_port": 51820, "dry_run": false, "split_tunnel_cidrs": [],
+        "mss_clamp": null, "captive_portal_gateway": null,
+        "handshake_stale_after_seconds": 150,
+        "peers": [
+            {"name": "stepped", "public_key": "k", "address": "100.64.1.2/32", "post_quantum": false, "last_handshake_age_seconds": 3600, "handshake_fresh": true},
+            {"name": "gone", "public_key": "k", "address": "100.64.1.3/32", "post_quantum": false, "last_handshake_age_seconds": 12, "handshake_fresh": false},
+            {"name": "unjudged", "public_key": "k", "address": "100.64.1.4/32", "post_quantum": false, "last_handshake_age_seconds": 12},
+        ]
+    }))
+    .unwrap();
+    assert_eq!(status.online_peers(), (2, 3));
+
+    let rendered = crate::inspect::render_status(&crate::ui::Ui::plain(None), &status);
+    assert!(rendered.contains("stepped"), "{rendered}");
+    assert!(!rendered.contains("gone"), "{rendered}");
 }
 
 /// A refusal from the gateway is a failed command: the shell then closes its

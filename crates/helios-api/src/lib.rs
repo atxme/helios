@@ -63,7 +63,7 @@ use std::sync::{
 
 use aether::{
     net::Ipv6TunnelStatus, FirewallPolicy, HeliosEvent, InstallPskRequest, NetworkConfig,
-    OrchestratorCmd, TunnelState,
+    OrchestratorCmd, PublicationBasis, SecretString, TunnelState,
 };
 use axum::{
     body::Body,
@@ -120,20 +120,188 @@ pub struct ConsoleFeeds {
 /// per key removed at least once. A restart empties it together with the
 /// in-memory channel, so no request outlives its table.
 ///
-/// Lock order: a leaf, taken under the transaction and network locks or
-/// alone, and never held across an await.
+/// The handle also counts the PSK writes of each peer (§11.3), in a table of
+/// its own: a write advances no epoch and refuses no PSK request.
+///
+/// Lock order: both are leaves, taken under the transaction and network locks
+/// or alone, and never held across an await.
 #[derive(Clone, Debug, Default)]
-pub struct AdmissionEpochs(Arc<std::sync::Mutex<HashMap<String, u64>>>);
+pub struct AdmissionEpochs {
+    epochs: Arc<std::sync::Mutex<HashMap<String, u64>>>,
+    psks: Arc<std::sync::Mutex<PskWrites>>,
+}
+
+#[derive(Debug, Default)]
+struct PskWrites {
+    /// Writes of each peer's PSK in the running configuration.
+    counts: HashMap<String, u64>,
+    /// Peers whose PSK a publication changed on the operator's word, with no
+    /// candidate posed since.
+    from_operator: std::collections::HashSet<String>,
+    /// Digests of the PSKs each peer held, in memory only. Kept when the peer
+    /// is removed: a readmission does not bring one back.
+    held: HashMap<String, HeldPsks>,
+    /// Digests of the static PSKs supplied for each peer under its current
+    /// admission identity, by the gateway's start or by a publication, the
+    /// last one last. Only the operator's actions add to it.
+    bases: HashMap<String, Vec<[u8; 32]>>,
+}
+
+impl PskWrites {
+    fn supply(&mut self, public_key: &str, digest: [u8; 32]) {
+        let bases = self.bases.entry(public_key.to_owned()).or_default();
+        bases.retain(|known| *known != digest);
+        bases.push(digest);
+    }
+}
+
+/// Negotiated PSKs remembered per peer. None can come back from a source, as
+/// none is ever persisted: an older one forgotten changes nothing.
+const RECENT_PSKS: usize = 64;
+
+/// The SHA-256 digests of the PSKs a peer no longer holds.
+#[derive(Debug, Default)]
+struct HeldPsks {
+    /// Never forgotten: the first one replaced, which is the static PSK the
+    /// gateway started with, and those a publication supplied or replaced.
+    /// Only the operator's actions add to it.
+    lasting: std::collections::HashSet<[u8; 32]>,
+    /// The last [`RECENT_PSKS`] others.
+    recent: std::collections::VecDeque<[u8; 32]>,
+}
 
 impl AdmissionEpochs {
     pub fn current(&self, public_key: &str) -> u64 {
         self.lock().get(public_key).copied().unwrap_or(0)
     }
 
-    /// A copy of the table, for a publication to carry. Taken under the read
-    /// of the network configuration that publication is built from.
+    /// A copy of the epoch table.
     pub fn snapshot(&self) -> HashMap<String, u64> {
         self.lock().clone()
+    }
+
+    /// What a publication built from `running` carries. `source` is the file
+    /// or request it comes from, before the runtime secrets are adopted over
+    /// it, and `None` for a copy of the running configuration.
+    ///
+    /// The caller holds the read of the configuration `running` is, so that
+    /// no write falls between the two.
+    pub fn publication_basis(
+        &self,
+        running: &NetworkConfig,
+        source: Option<&NetworkConfig>,
+    ) -> PublicationBasis {
+        let supplied_psks = source
+            .into_iter()
+            .flat_map(|source| &source.peers)
+            .filter(|peer| {
+                peer.preshared_key.is_some()
+                    && running
+                        .peers
+                        .iter()
+                        .find(|known| known.public_key == peer.public_key)
+                        .is_none_or(|known| known.preshared_key != peer.preshared_key)
+            })
+            .map(|peer| peer.public_key.clone())
+            .collect();
+        PublicationBasis {
+            admission_epochs: self.snapshot(),
+            psk_writes: self.psks().counts.clone(),
+            supplied_psks,
+        }
+    }
+
+    /// How many times this peer's PSK was written in memory.
+    pub fn psk_writes(&self, public_key: &str) -> u64 {
+        self.psks().counts.get(public_key).copied().unwrap_or(0)
+    }
+
+    /// Records a write of this peer's PSK in the running configuration.
+    pub fn record_psk_write(&self, public_key: &str) {
+        let mut psks = self.psks();
+        let count = psks.counts.entry(public_key.to_owned()).or_default();
+        // One step per write: u64 cannot be exhausted.
+        *count = count.saturating_add(1);
+    }
+
+    /// Records the static PSKs the gateway starts with.
+    pub fn record_static_bases(&self, network: &NetworkConfig) {
+        let mut psks = self.psks();
+        for peer in &network.peers {
+            if let Some(psk) = &peer.preshared_key {
+                psks.supply(&peer.public_key, psk.sha256());
+            }
+        }
+    }
+
+    /// Whether `psk` is the static PSK last supplied for this peer: a source
+    /// repeating it asks for no change.
+    pub fn is_static_base(&self, public_key: &str, psk: &SecretString) -> bool {
+        self.psks()
+            .bases
+            .get(public_key)
+            .is_some_and(|bases| bases.last() == Some(&psk.sha256()))
+    }
+
+    /// Whether `psk` is a static PSK the last supplied one has replaced.
+    pub fn is_former_static_base(&self, public_key: &str, psk: &SecretString) -> bool {
+        !self.is_static_base(public_key, psk)
+            && self
+                .psks()
+                .bases
+                .get(public_key)
+                .is_some_and(|bases| bases.contains(&psk.sha256()))
+    }
+
+    /// Records that this peer's admission identity ended.
+    pub fn forget_static_base(&self, public_key: &str) {
+        self.psks().bases.remove(public_key);
+    }
+
+    /// Records that a publication applied a PSK the operator supplied.
+    pub fn record_operator_psk(&self, public_key: &str, psk: &SecretString) {
+        let mut psks = self.psks();
+        psks.supply(public_key, psk.sha256());
+        psks.from_operator.insert(public_key.to_owned());
+        let held = psks.held.entry(public_key.to_owned()).or_default();
+        held.lasting.insert(psk.sha256());
+    }
+
+    /// Records that the running configuration no longer holds `psk` for this
+    /// peer. `by_publication` says the operator's change displaced it.
+    pub fn record_replaced_psk(&self, public_key: &str, psk: &SecretString, by_publication: bool) {
+        let digest = psk.sha256();
+        let mut psks = self.psks();
+        let held = psks.held.entry(public_key.to_owned()).or_default();
+        if by_publication || (held.lasting.is_empty() && held.recent.is_empty()) {
+            held.lasting.insert(digest);
+        } else if !held.lasting.contains(&digest) && !held.recent.contains(&digest) {
+            held.recent.push_back(digest);
+            if held.recent.len() > RECENT_PSKS {
+                held.recent.pop_front();
+            }
+        }
+    }
+
+    /// Whether this peer held `psk` since this process started. The running
+    /// PSK is not told apart: compare with it first.
+    pub fn has_held_psk(&self, public_key: &str, psk: &SecretString) -> bool {
+        let digest = psk.sha256();
+        self.psks()
+            .held
+            .get(public_key)
+            .is_some_and(|held| held.lasting.contains(&digest) || held.recent.contains(&digest))
+    }
+
+    /// Whether the operator's PSK came after the last candidate posed, so
+    /// that a restore must not put an older one over it.
+    pub fn holds_operator_psk(&self, public_key: &str) -> bool {
+        self.psks().from_operator.contains(public_key)
+    }
+
+    /// Records that a candidate or a release was posed since.
+    pub fn forget_operator_psk(&self, public_key: &str) {
+        self.psks().from_operator.remove(public_key);
     }
 
     /// Records that a published configuration removed these keys.
@@ -147,7 +315,13 @@ impl AdmissionEpochs {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, u64>> {
-        self.0
+        self.epochs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn psks(&self) -> std::sync::MutexGuard<'_, PskWrites> {
+        self.psks
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -237,6 +411,10 @@ pub struct AppState {
     /// the orchestrator publishes. It is emptied when the interface goes down,
     /// because a stale list of "connected" peers is worse than no list.
     pub peer_runtime: Arc<RwLock<Vec<PeerStatus>>>,
+    /// The poller's freshness verdict for each peer of [`Self::peer_runtime`],
+    /// by raw public key. Written while the snapshot's write lock is held, and
+    /// read under its read lock, so that both describe the same reading.
+    pub peer_freshness: PeerFreshness,
     /// Release of the daemon serving this API, reported by `/api/status`.
     pub daemon_version: &'static str,
     /// What the orchestrator's last bring-up did with the IPv6 tunnel prefix,
@@ -253,6 +431,9 @@ pub struct AppState {
     /// Measurements the console displays, published by the orchestrator.
     pub feeds: ConsoleFeeds,
 }
+
+/// Freshness verdicts of the handshake poller, by raw public key.
+pub type PeerFreshness = Arc<RwLock<std::collections::HashMap<Vec<u8>, bool>>>;
 
 /// Public key-negotiation material, exactly as an Orion profile pins it.
 ///
@@ -299,6 +480,7 @@ impl AppState {
             operator_campaign: None,
             tpm: None,
             peer_runtime: Arc::new(RwLock::new(Vec::new())),
+            peer_freshness: PeerFreshness::default(),
             // Visible rather than wrong when a binary forgets to name itself:
             // this crate's own version is not the gateway's release.
             daemon_version: "unknown",

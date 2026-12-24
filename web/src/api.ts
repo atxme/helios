@@ -70,7 +70,8 @@ export const admitPeer = (peer: PeerAdmission) =>
  * attempt, there is no revocation list (ADR-004).
  */
 export const revokePeer = (name: string) =>
-  json<PeerSummary>('/api/peers/revoke', {
+  // `warning`: the peer is removed, but the removal may be undone (see the text).
+  json<PeerSummary & { warning?: string }>('/api/peers/revoke', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
