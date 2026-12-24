@@ -340,7 +340,7 @@ scenarios:
   injection: IJ-05
   event_order: [InstallCallIssued, InstallEffectApplied, InstallAcknowledged, RollbackTriggered, RestoreCallIssued, RestoreEffectApplied, RestoreFailed]
   expected_written_before: true
-  expected: "Restauration faite, accusé perdu : le noyau porte déjà le PSK d'avant (LQ-05-04 vu) alors que le journal dit l'échec (LQ-05-06) et que le slot reste preparing, en échec fermé : la table des slots ne sait pas que la restauration a pris effet. La configuration en mémoire garde la valeur écrite par la restauration : le PSK d'avant ou son absence, ou, si une publication a fourni depuis la pose un PSK de l'opérateur, celui que la configuration porte alors ; une erreur d'écriture n'est pas défaite pour une restauration (CP-12). Le candidat n'y est donc pas remis (en mode static_psk, le candidat est le PSK configuré et peut être égal au PSK d'avant). La lecture du PSK en mémoire n'est pas observable par ce protocole."
+  expected: "Restauration faite, accusé perdu : le noyau porte déjà le PSK d'avant (LQ-05-04 vu) alors que le journal dit l'échec (LQ-05-06) et que le slot reste preparing, en échec fermé : la table des slots ne sait pas que la restauration a pris effet."
   generation: named
 - id: SC-08
   window: W5
@@ -404,7 +404,7 @@ closed_corrections:
 - {id: D-91, status: fusionne, merged_in: 2695fb53, text: "corrigée : une publication construite pendant qu'un slot est preparing et appliquée après une restauration pouvait reposer le candidat jamais commité ; les PSK remplacés sont écartés des publications et une restauration dépassée garde le PSK de l'opérateur (CP-12). Non joué par le protocole (PC-06)"}
 - {id: D-102, status: fusionne, merged_in: 6a45cdee, text: "corrigée : le §11.3 du contrat s'aligne sur le §13 étape 4 et sur le code, la réécriture du PSK précédent échouée à l'abandon d'une transaction est redemandée une fois à la sortie de la connexion. Non joué par le protocole (Limites)"}
 revisions:
-- {date: "2026-12-24", motive: "D-73, D-91, D-102 fusionnées", text: "E-27 confronte corrections ouvertes et closes au registre ; attendu de SC-07 et rôle de CP-12 récrits d'après le code de main 6a45cdee ; préconditions PC-10 et PC-11 ajoutées. Aucune trace antérieure à la révision."}
+- {date: "2026-12-24", motive: "D-57, D-73, D-91, D-102 fusionnées", text: "E-27 confronte corrections ouvertes et closes au registre ; attendu de SC-07 et rôle de CP-12 récrits d'après le code de main 6a45cdee ; préconditions PC-10 et PC-11 ajoutées. Aucune trace antérieure à la révision."}
 
 # ---------------------------------------------------------------------------------------------------------------
 # Ce que l'état du pair permet ou non de conclure
@@ -489,8 +489,8 @@ protocol:
   - {id: PC-07, text: "Survie de l'accès de gestion et restauration prévues (AC-05, AC-06) ; le témoin est détaché et le pair d'essai retiré à la fin de chaque série."}
   - {id: PC-08, text: "Un seul pair d'essai et un seul client à la fois ; le récupérateur et les lectures de preuve de heliosd émettent aussi des requêtes netlink : le comptage de l'étalonnage (S-02) en tient compte (G-08) ; la restauration garde le verrou global `transactions` (transaction.rs l. 485 ; write_then_record, l. 749 à 753) : sous IJ-06 la préparation d'un autre pair et le réclamateur attendraient aussi, d'où un seul pair d'essai (SC-08)."}
   - {id: PC-09, text: "Portée de ptrace relevée avant le premier essai : valeur de ptrace_scope (Yama), capacité CAP_SYS_PTRACE (AC-03), durcissement de l'unité systemd de heliosd qui interdit ou restreint ptrace : à relever sur la cible, non lu ici."}
-  - {id: PC-10, text: "Aucun autre écrivain de network.toml pendant l'essai que heliosd pour la négociation essayée : ni commande heliosd, ni API d'administration, ni édition à la main, ni script (le commit qui relève le plancher attend le verrou du fichier au plus deux secondes et est refusé au-delà)."}
-  - {id: PC-11, text: "Table scellée des PSK statiques lisible au démarrage de heliosd, relevé au journal avant le premier essai : sinon un pair sans PSK est posé sous une clé aléatoire (§11.1) et les empreintes lues ne sont pas interprétables."}
+  - {id: PC-10, text: "Aucun autre écrivain de network.toml pendant l'essai que heliosd pour la négociation essayée : ni commande heliosd, ni API d'administration, ni édition à la main, ni script (le commit qui relève le plancher attend le verrou du fichier au plus deux secondes et est refusé au-delà). Vérification : comparer network.toml avant et après l'essai, hors minimum_key_negotiation_mode, et consigner les commandes lancées."}
+  - {id: PC-11, text: "Table scellée des PSK statiques lisible au démarrage de heliosd, relevé au journal avant le premier essai, la preuve étant qu'aucune ligne error « table des PSK statiques non lue : ces pairs sont posés sous une clé bloquante et ne pourront pas se connecter sans PSK ; réparer la table puis redémarrer » ne figure au démarrage : sinon un pair sans PSK est posé sous une clé aléatoire (§11.1) et les empreintes lues ne sont pas interprétables."}
   population:
     nominal_per_mode: 10
     counter_test_each: 5
@@ -675,4 +675,8 @@ open: >-
   réadmission (D-57, corrigée ; PC-06 fige la configuration) ; l'arrêt du processus pendant une négociation (le lot ne met pas à l'épreuve la
   tâche détachée de la garde quand le runtime s'arrête, CP-05 : EXP-06 pour le démarrage) ; la restauration d'Orion et la
   réinscription en deux écritures sous Linux (hors de la ligne du lot) ; la garde de génération elle-même (D-08), que seuls
-  ses tests unitaires gardent. Module noyau WireGuard non lu. Aucune cible réelle autorisée.
+  ses tests unitaires gardent. Non observable par ce protocole (SC-07) : d'après le code lu, après l'échec d'une
+  restauration la configuration en mémoire garde la valeur écrite par la restauration, le PSK d'avant ou son absence, car une
+  erreur d'écriture n'est pas défaite pour une restauration (CP-12) ; le candidat n'y est donc pas remis (en mode static_psk,
+  le candidat est le PSK configuré et peut être égal au PSK d'avant). La branche où une publication a fourni depuis la pose un
+  PSK de l'opérateur, qui serait alors gardé, est exclue par PC-10 et n'est pas jouée. Module noyau WireGuard non lu. Aucune cible réelle autorisée.

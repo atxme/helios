@@ -1210,7 +1210,7 @@ def rules_lot(lot, doc, P, ref, quantities, plats, steps, ces, ors, ets, all_int
                 add("E-27", f"{where} : la fiche n'est ni fusionne ni clos")
             if closed and o.get("merged_in") != fx.get("merged_in"):
                 add("E-27", f"{where} : merged_in différent de la fiche")
-            if not closed and (done or o.get("status") in ("fusionne", "clos")):
+            if not closed and done:
                 add("E-27", f"{where} : déjà fusionnée ou close")
     for oid in sorted({x for x in declared if declared.count(x) > 1}):
         add("E-27", f"la fiche {oid} est déclarée plus d'une fois dans les corrections")

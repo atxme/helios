@@ -1,0 +1,15 @@
+# Cas invalide : le validateur doit le refuser pour la règle E-27.
+id: INV-05-481
+expect: E-27
+document: lot
+description: Une fiche close est déclarée ouverte.
+patch:
+- op: set
+  path: open_corrections
+  value:
+  - id: D-02
+    status: clos
+    text: cas d'essai
+expect_messages:
+- 'correction ouverte ''D-02'' : déjà fusionnée ou close'
+expect_count: 1

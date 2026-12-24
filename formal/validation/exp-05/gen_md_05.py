@@ -45,8 +45,9 @@ LIMITS = ("Protocole : aucune cible réelle (APPROVAL.md), aucune trace, aucune 
           "Ni la disponibilité de strace et de ses options d'injection ni leur comportement sur un fil du runtime de heliosd ne sont lus : l'injecteur est une proposition « à vérifier » sur la cible. "
           "La crate defguard_wireguard_rs 0.12.6 est lue aux fichiers cités, leurs SHA-256 sont dans le .md : les sources Cargo sont hors dépôt, donc hors inputs. "
           "Le classement « périmé » d'IND-01 pour l'écart d'outil python3 et PyYAML (3.14.4 et 6.0.3 relevés sur l'hôte, 3.12.3 et 6.0.1 épinglés par TOOLS-PIN pour le conteneur) sont suivis par l'importeur IND-01 ; TOOLS-PIN n'est pas modifié (DEC-20). "
-          "Les ancres du code sont celles de 97de5da0 (Helios 6.7.16, Orion 7.7.12) ; le code sous crates/ est identique à 66eac551 : rien n'est repris des cartes d'AUD-08. "
+          "Ancres relevées à 97de5da0 (Helios 6.7.16, Orion 7.7.12) puis recalées sur main 6a45cdee (CP-12, SC-07, révision du 2026-12-24) ; baseline et empreintes d'entrées restent celles de la production (péremption suivie par IND-01) ; rien n'est repris des cartes d'AUD-08. "
           "Le protocole n'injecte l'échec de restauration qu'en W5 (IJ-04, IJ-05) : la seconde demande de restauration à la sortie de la connexion (contrat §13, étape 4) n'est pas jouée. "
+          "Les cas invalides INV-05-340, 470, 475, 477 et 479 supposent la fiche D-81 « escalade » : ils sont à reprendre à sa fusion. "
           "Orion, le démarrage de la gateway (EXP-06) et la restauration après arrêt du processus sont hors du lot.")
 TITLE = "EXP-05 — Annulation après effet backend"
 INTRO = ("Ce protocole dit comment mesurer, sur la gateway Linux, l'ordre de l'appel d'écriture d'un PSK au backend, de son effet réel, de son acquittement, de la destruction de la tâche de la négociation et de la restauration du slot ; "
@@ -58,7 +59,7 @@ BASE = ("Obligations : ETAT-02 (une restauration n'écrase pas l'état d'une tra
         "Le plafond de 90 s de la connexion, le délai de 45 s de la confirmation et le repos de dix secondes sont des constantes du code lu, non des seuils de ce lot. "
         "EXP-PLAN borne le lot à la gateway Linux : le client Windows n'y intervient pas. Q-10 et Q-13 d'EXP-PLAN, relatives à la référence de handshake d'Orion, sont périmées et ne sont pas utilisées ici.")
 OPEN_EXTRA = ("Écarts de forme et de contrat vus pendant la lecture, hors du périmètre du lot et signalés au coordinateur : la clause IFC-04.c12 (variante implémentation) cite encore sync_peers, que le code lu n'appelle plus pour la pose ; "
-              "le contrat dit que « le backend restaure aussi son état » alors que le code lu ne rétablit, après une erreur d'écriture, que la valeur en mémoire du PSK et n'émet pas de seconde écriture (CP-12) ; "
+              "après l'erreur d'écriture d'une pose, le code lu ne rétablit que la valeur en mémoire du PSK et n'émet pas de seconde écriture (CP-12) ; "
               "la ligne de journal « key negotiation rolled back » est émise à l'entrée de rollback, avant la restauration et même quand elle est sans effet (CP-15). D-57 est corrigée et déclarée close.")
 
 

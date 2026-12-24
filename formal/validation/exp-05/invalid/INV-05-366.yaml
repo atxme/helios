@@ -7,6 +7,6 @@ replace:
 - old: Annulation après effet backend
   new: Annulation après effet
 expect_messages:
-- 'le .md diffère du rendu de son fichier machine à la ligne 94 : ''# EXP-05 — Annulation après effet'''
+- 'le .md diffère du rendu de son fichier machine à la ligne 96 : ''# EXP-05 — Annulation après effet'''
 expect_count: 1
 expect_only: true
