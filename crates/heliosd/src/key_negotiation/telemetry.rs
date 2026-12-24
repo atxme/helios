@@ -290,6 +290,18 @@ mod tests {
     }
 
     #[test]
+    fn a_slot_age_posed_without_the_suspend_inclusive_clock_is_unknown() {
+        let clocks = Clocks {
+            monotonic: base(),
+            boot: Some(hours(10)),
+            wall: std::time::SystemTime::now(),
+        };
+        let slot = committed_before_a_suspend(clocks, None);
+
+        assert_eq!(project("peer", &slot, clocks).age_seconds, None);
+    }
+
+    #[test]
     fn a_slot_age_without_the_suspend_inclusive_clock_is_unknown() {
         let clocks = Clocks {
             monotonic: base(),
