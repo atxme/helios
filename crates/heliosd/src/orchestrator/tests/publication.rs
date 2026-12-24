@@ -1796,3 +1796,88 @@ async fn a_held_file_psk_never_replaces_the_one_the_api_supplied() {
         );
     }
 }
+
+/// The identity in use is the one the daemon holds, sealed or taken from the
+/// file at start: a different `wg_private_key` found in the file at a reload is
+/// not published over it (D-107). A gateway holding none takes the file's.
+#[tokio::test(start_paused = true)]
+async fn a_reload_never_replaces_the_identity_in_use() {
+    const CHILD: &str = "HELIOS_TEST_IDENTITY_AT_RELOAD_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_reload_never_replaces_the_identity_in_use",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    async fn poll() {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+    let stale = || aether::SecretString::new("CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=");
+
+    let running = configured_network();
+    running.save_redacted().expect("public config");
+    let in_use = running.wg_private_key.expose().to_owned();
+    let shared = Arc::new(RwLock::new(running));
+    let epochs = AdmissionEpochs::default();
+    let wireguard = brought_up(&shared).await;
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
+    tokio::task::yield_now().await;
+
+    let mut file = configured_network();
+    file.wg_private_key = stale();
+    file.save_for_development()
+        .expect("another key in the file");
+    poll().await;
+    assert!(received.try_recv().is_err(), "only the key differs");
+
+    file.peers[0].name = "renamed".into();
+    file.save_for_development().expect("an edit beside it");
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, basis)) = received.try_recv() else {
+        panic!("the edit is published");
+    };
+    assert_eq!(config.wg_private_key.expose(), in_use);
+    apply(&wireguard, (*config, basis), &shared, &epochs, None).await;
+    assert_eq!(shared.read().await.peers[0].name, "renamed");
+    assert_eq!(shared.read().await.wg_private_key.expose(), in_use);
+
+    // No identity in use: the key an operator writes is still read.
+    let mut unkeyed = configured_network();
+    unkeyed.wg_private_key = aether::SecretString::default();
+    unkeyed.save_redacted().expect("no key anywhere");
+    let shared = Arc::new(RwLock::new(unkeyed));
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&shared),
+        AdmissionEpochs::default(),
+        sender,
+        config_stamp(),
+    );
+    tokio::task::yield_now().await;
+    file.save_for_development().expect("the operator's key");
+    poll().await;
+    let Ok(OrchestratorCmd::LoadNetworkConfig(config, _)) = received.try_recv() else {
+        panic!("the key is published");
+    };
+    assert_eq!(config.wg_private_key.expose(), stale().expose());
+}

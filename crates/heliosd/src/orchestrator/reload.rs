@@ -121,6 +121,13 @@ pub(super) fn spawn_network_config_watcher(
             let basis = {
                 let running = shared_network.read().await;
                 merged.adopt_runtime_secrets_from(&running);
+                // The identity in use comes from the sealed vault, or from the
+                // file as the start read it. A different key found in the file
+                // now would be announced, and would purge the static-PSK
+                // table, as an identity nothing runs under.
+                if !running.wg_private_key.is_empty() {
+                    merged.wg_private_key = running.wg_private_key.duplicate();
+                }
                 // The API also rewrites the file: without this comparison,
                 // every mutation through the API would be applied twice —
                 // once by the route, once by this watcher.
