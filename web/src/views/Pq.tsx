@@ -11,6 +11,7 @@ import { Fingerprint, KeyRound, Wifi } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fetchKeyNegotiation } from '../api'
 import { DataRow } from '../components/DataRow'
+import { PskCell } from '../components/PskCell'
 import { SectionCard } from '../components/SectionCard'
 import { formatAge, formatSpan } from '../format'
 import { isConnected } from '../overview/checks'
@@ -142,8 +143,12 @@ function PqPeerRow({ peer, staleAfter }: { peer: PeerSummary; staleAfter: number
         {online ? 'Connecté' : 'Hors ligne'}
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatAge(peer.last_handshake_age_seconds)}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{generation ?? <NoPsk />}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{age ?? <NoPsk />}</TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        {peer.psk_blocked ? <PskCell psk={null} blocked /> : (generation ?? <NoPsk />)}
+      </TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        {peer.psk_blocked ? <PskCell psk={null} blocked /> : (age ?? <NoPsk />)}
+      </TableCell>
     </TableRow>
   )
 }

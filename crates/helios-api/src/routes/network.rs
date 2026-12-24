@@ -322,6 +322,31 @@ fn refused_psk(
     !repeated && epochs.has_held_psk(&peer.public_key, psk)
 }
 
+/// Records as held the `preshared_key` the file keeps for a peer the request
+/// supplies another PSK for. One written by hand and never applied would
+/// otherwise replace the supplied one at the watcher's next reading. Recorded
+/// before the write, which is what makes the watcher read the file again.
+fn hold_file_psks(
+    epochs: &crate::AdmissionEpochs,
+    file: &aether::config::NetworkConfigLock,
+    updated: &aether::NetworkConfig,
+    basis: &aether::PublicationBasis,
+) -> aether::Result<()> {
+    if basis.supplied_psks.is_empty() {
+        return Ok(());
+    }
+    for (public_key, in_file) in file.file_static_psks(updated)? {
+        let replaced = basis.supplied_psks.contains(&public_key)
+            && updated.peers.iter().any(|peer| {
+                peer.public_key == public_key && peer.preshared_key.as_ref() != Some(&in_file)
+            });
+        if replaced {
+            epochs.record_replaced_psk(&public_key, &in_file, true);
+        }
+    }
+    Ok(())
+}
+
 /// Writes `updated` to `network.toml`, under its lock, never below the floors and pins of
 /// `running`.
 fn persist_over(
@@ -452,6 +477,9 @@ pub(super) async fn apply_network(
             ));
         }
         refuse_unapplied_file(&running)?;
+        // After the refusals: a request that writes nothing records nothing.
+        hold_file_psks(&s.admission_epochs, &file, &updated, &basis.publication)
+            .map_err(|e| internal(e.to_string()))?;
         persist_over(&file, &running, &mut updated, s.dry_run)
             .map_err(|e| internal(e.to_string()))?;
     }

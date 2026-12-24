@@ -6,6 +6,10 @@ import type { PeerPskView } from '../types'
 /** Why a peer shows no PSK: the gateway holds none for it, so the cell says so. */
 const NO_PSK = 'Aucun PSK négocié'
 
+/** Why a blocked peer cannot connect: it is not one without a PSK. */
+const BLOCKED =
+  'Table des PSK statiques non lue : ce pair est posé sous une clé que personne ne détient.'
+
 /** The percentage of a ceiling that has been used, or `null` when either side is unmeasured. */
 function share(used: number | null, limit: number | null): number | null {
   if (used === null || limit === null || limit === 0) return null
@@ -19,7 +23,16 @@ function share(used: number | null, limit: number | null): number | null {
  * The tooltip gives how far the PSK has run towards its two ceilings, lifetime
  * and bytes, and only when both are known: a half-measured ceiling is not shown.
  */
-export function PskCell({ psk }: { psk: PeerPskView | null | undefined }) {
+export function PskCell({ psk, blocked }: { psk: PeerPskView | null | undefined; blocked?: boolean }) {
+  if (blocked) {
+    return (
+      <Tooltip title={BLOCKED}>
+        <Box component="span" sx={{ color: 'warning.main', fontWeight: 600 }}>
+          Bloqué
+        </Box>
+      </Tooltip>
+    )
+  }
   if (psk?.slot === 'committed') {
     const text =
       psk.age_seconds === null ? `g${psk.generation}` : `g${psk.generation} · ${formatSpan(psk.age_seconds)}`

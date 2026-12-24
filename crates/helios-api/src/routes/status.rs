@@ -20,6 +20,10 @@ pub struct StatusResponse {
     /// back in without reading `network.toml` on the gateway.
     pub admin_ifaces: Vec<String>,
     pub peers: Vec<PeerSummary>,
+    /// `true` when a sealed static-PSK table exists and was not read at the
+    /// start; absent otherwise. See [`PeerSummary::psk_blocked`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub static_psk_table_unread: Option<bool>,
     pub wg_iface: String,
     pub wg_listen_port: Option<u16>,
     /// Public UDP port of the pre-WireGuard key negotiation, `None` when the
@@ -89,12 +93,22 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         slot_by_key.entry(slot.public_key.as_str()).or_insert(slot);
     }
     let now = SystemTime::now();
+    let psk_table_unread = s
+        .feeds
+        .static_psk_table_unread
+        .load(std::sync::atomic::Ordering::Acquire);
     let peers: Vec<PeerSummary> = network
         .peers
         .iter()
         .map(|p| {
             let runtime = runtime_by_key.get(&p.public_key).copied();
             let mut summary = PeerSummary::from_config(p);
+            // The rule of the data-plane guard (`static_psk::withhold_unkeyed`).
+            summary.psk_blocked = psk_table_unread.then(|| {
+                p.preshared_key
+                    .as_ref()
+                    .is_none_or(|psk| psk.expose().trim().is_empty())
+            });
             if let Some(status) = runtime {
                 summary = summary.with_runtime(status, now);
                 summary.handshake_fresh = verdicts.get(&status.public_key).copied();
@@ -118,6 +132,7 @@ pub async fn status(State(s): State<AppState>) -> Json<StatusResponse> {
         allow_ssh_from: network.allow_ssh_from.clone(),
         admin_ifaces: network.admin_ifaces.clone(),
         peers,
+        static_psk_table_unread: psk_table_unread.then_some(true),
         wg_iface: network.wg_iface.clone(),
         wg_listen_port: policy.wg_listen_port,
         key_negotiation_port: network.key_negotiation_port,

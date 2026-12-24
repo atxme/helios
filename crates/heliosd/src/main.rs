@@ -650,10 +650,13 @@ async fn main() -> anyhow::Result<()> {
                         tokio::task::spawn_blocking(migrate_legacy_key_negotiation_floors)
                             .await
                             .context("migrating the legacy floors")??;
-                        let network =
-                            NetworkConfig::load().context("loading the network config")?;
+                        // No change falls between the file the daemon holds
+                        // and the one its watcher knows.
+                        let (loaded, network) = orchestrator::behind_stamp(NetworkConfig::load);
+                        let network = network.context("loading the network config")?;
                         run(
                             network,
+                            loaded,
                             dry_run,
                             firewall_mode,
                             kill_switch,

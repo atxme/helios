@@ -522,6 +522,14 @@ pub fn purge(
 /// Idempotent. A second call finds nothing to adopt and simply refills the
 /// config from the table, which is what every restart after the first does.
 ///
+/// `network` was loaded earlier, and `peer remove` may have run since. The file
+/// is read again under the table's lock, without taking its own, and a PSK goes
+/// into the table only for a peer it still declares under the same admission
+/// identity and with the same value: `peer remove` then `peer add` of one key
+/// leaves the identity and drops the PSK. A peer left out keeps its PSK in
+/// `network` for this run, or until the watcher, which sees the change, takes
+/// the peer or its identity off.
+///
 /// Returns how many PSKs were adopted from the file — a number worth logging,
 /// because it is non-zero exactly once per gateway.
 pub fn adopt_from_config(
@@ -557,16 +565,38 @@ pub fn adopt_from_config(
     let mut adopted = 0usize;
 
     for peer in &mut network.peers {
-        match peer.preshared_key.take() {
-            Some(psk) if !psk.is_empty() => {
-                // The file wins over the table: an operator who edited
-                // `network.toml` by hand meant that value, and silently
-                // keeping the old one would make the edit look ignored.
-                map.insert(peer.public_key.clone(), psk);
-                // A count of entries in `network.peers`, which cannot reach usize::MAX.
-                adopted = adopted.saturating_add(1);
-            }
-            _ => {}
+        peer.preshared_key = peer.preshared_key.take().filter(|psk| !psk.is_empty());
+    }
+    let carried = network
+        .peers
+        .iter()
+        .any(|peer| peer.preshared_key.is_some());
+    let declared = match carried.then(aether::NetworkConfig::load).transpose() {
+        Ok(declared) => declared.unwrap_or_default(),
+        // Which peers are still admitted cannot be told: nothing is written.
+        Err(error) => {
+            fill_missing(network, &map);
+            return Err(StaticPskError::Io {
+                path: aether::NetworkConfig::path().display().to_string(),
+                cause: error.to_string(),
+            });
+        }
+    };
+    for peer in &network.peers {
+        let Some(psk) = &peer.preshared_key else {
+            continue;
+        };
+        if declared.peers.iter().any(|now| {
+            now.public_key == peer.public_key
+                && now.same_admission_identity(peer)
+                && now.preshared_key.as_ref() == Some(psk)
+        }) {
+            // The file wins over the table: an operator who edited
+            // `network.toml` by hand meant that value, and silently keeping
+            // the old one would make the edit look ignored.
+            map.insert(peer.public_key.clone(), psk.duplicate());
+            // A count of entries in `network.peers`, which cannot reach usize::MAX.
+            adopted = adopted.saturating_add(1);
         }
     }
     let written = if adopted > 0 {
@@ -576,20 +606,16 @@ pub fn adopt_from_config(
         store(path, gateway_private_key, &map).and_then(|()| {
             // Released first: the two locks are never held together.
             drop(held);
-            strip_from_file()
+            strip_from_file(&map)
         })
     } else {
         Ok(())
     };
 
-    // Refill the running config, whether or not the writes succeeded: the PSKs
-    // were taken out of it above, the data plane reads it, and a peer left
-    // without its PSK would be posed without one.
-    for peer in &mut network.peers {
-        if let Some(psk) = map.get(&peer.public_key) {
-            peer.preshared_key = Some(psk.duplicate());
-        }
-    }
+    // Fill the running config, whether or not the writes succeeded: the data
+    // plane reads it, and a peer left without its PSK would be posed without
+    // one.
+    fill_missing(network, &map);
     written.map(|()| adopted)
 }
 
@@ -630,15 +656,18 @@ fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
 /// instead of the null one, which would let the WireGuard key alone connect
 /// (ADR-006 §4). A PSK installed later, negotiated or supplied, replaces it.
 /// Decided once, at the start: restarting is what reads a repaired table.
+/// `unread` is then set, for the API to publish.
 pub fn withhold_unkeyed(
     wg: Arc<dyn WireguardBackend>,
     path: &std::path::Path,
     gateway_private_key: &str,
     network: &aether::NetworkConfig,
+    unread: &std::sync::atomic::AtomicBool,
 ) -> Arc<dyn WireguardBackend> {
     let Err(error) = read_current(path, gateway_private_key) else {
         return wg;
     };
+    unread.store(true, std::sync::atomic::Ordering::Release);
     let withheld: Vec<&str> = network
         .peers
         .iter()
@@ -648,8 +677,8 @@ pub fn withhold_unkeyed(
     tracing::error!(
         %error,
         peers = %withheld.join(", "),
-        "table des PSK statiques non lue : ces pairs sont posés sous une clé bloquante \
-         et ne pourront pas se connecter sans PSK ; réparer la table puis redémarrer"
+        "static PSK table not read: these peers are posed under a blocking key and cannot \
+         connect without a PSK; repair the table, then restart"
     );
     Arc::new(Withholding(wg))
 }
@@ -718,7 +747,8 @@ impl WireguardBackend for Withholding {
     }
 }
 
-/// Removes every `preshared_key` from `network.toml`, and nothing else.
+/// Removes from `network.toml` every `preshared_key` that `sealed` holds, the
+/// empty ones too, and nothing else.
 ///
 /// ADR-006 §4 says the file never carries a static PSK. Warning the operator
 /// to delete it by hand left the secret on disk for as long as nobody read the
@@ -731,7 +761,7 @@ impl WireguardBackend for Withholding {
 /// clear. Re-reading touches one field and leaves `wg_private_key` exactly as
 /// the file holds it — including the legacy plaintext case, where erasing it
 /// would take the gateway's identity away.
-fn strip_from_file() -> Result<(), StaticPskError> {
+fn strip_from_file(sealed: &StaticPskMap) -> Result<(), StaticPskError> {
     let path = aether::NetworkConfig::path();
     if !path.exists() {
         // Nothing on disk to redact: a gateway configured entirely through the
@@ -742,25 +772,33 @@ fn strip_from_file() -> Result<(), StaticPskError> {
         path: path.display().to_string(),
         cause: e.to_string(),
     };
-    let carries = |config: &aether::NetworkConfig| {
-        config.peers.iter().any(|peer| peer.preshared_key.is_some())
+    // A value the table does not hold, written since it was read, stays. An
+    // empty one is no PSK and goes.
+    let redundant = |peer: &aether::WgPeer| {
+        peer.preshared_key
+            .as_ref()
+            .is_some_and(|psk| psk.is_empty() || sealed.get(&peer.public_key) == Some(psk))
     };
+    let carries = |config: &aether::NetworkConfig| config.peers.iter().any(redundant);
     // A file with nothing to redact waits for nobody.
     if !carries(&aether::NetworkConfig::load().map_err(failed)?) {
         return Ok(());
     }
     let file = aether::NetworkConfig::lock().map_err(failed)?;
-    let mut on_disk = aether::NetworkConfig::load().map_err(failed)?;
-    for peer in &mut on_disk.peers {
-        peer.preshared_key = None;
-    }
-    file.save_preserving_legacy_identity(&on_disk)
-        .map_err(failed)
+    let on_disk = aether::NetworkConfig::load().map_err(failed)?;
+    file.save_redacting_psks(&on_disk, &|public_key, psk| {
+        sealed.get(public_key) != Some(psk)
+    })
+    .map_err(failed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Static PSKs of the shape `network.toml` accepts.
+    const ALICE_PSK: &str = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
+    const NEW_PSK: &str = "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=";
 
     fn identity() -> String {
         aether::wg::generate_keypair()
@@ -814,12 +852,12 @@ mod tests {
         let path = dir.join("static-psk.hvlt");
         let gateway = identity();
         let alice = peer();
-        let map = table(&[(alice.as_str(), "cHNrLWFsaWNl")]);
+        let map = table(&[(alice.as_str(), ALICE_PSK)]);
 
         store(&path, &gateway, &map).expect("store");
         let loaded = load(&path, &gateway).expect("load");
         assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded.get(&alice).expect("psk").expose(), "cHNrLWFsaWNl");
+        assert_eq!(loaded.get(&alice).expect("psk").expose(), ALICE_PSK);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -958,7 +996,7 @@ mod tests {
     fn write_file(path: &std::path::Path, alice: &str, bob: &str) -> String {
         let content = format!(
             "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
-             address = \"100.64.1.2/32\"\npreshared_key = \"cHNrLWE=\"\n\
+             address = \"100.64.1.2/32\"\npreshared_key = \"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=\"\n\
              [[peers]]\nname = \"bob\"\npublic_key = \"{bob}\"\n\
              address = \"100.64.1.3/32\"\n"
         );
@@ -973,17 +1011,29 @@ mod tests {
         let dir = dir("adopt-file-locked");
         let path = dir.join("static-psk.hvlt");
         let (gateway, alice, bob) = (identity(), peer(), peer());
-        store(&path, &gateway, &table(&[(bob.as_str(), "cHNrLWI=")])).expect("store");
+        store(
+            &path,
+            &gateway,
+            &table(&[(bob.as_str(), "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=")]),
+        )
+        .expect("store");
         let file = write_file(&dir.join("network.toml"), &alice, &bob);
-        let mut network = two_static_peers(&alice, "cHNrLWE=", &bob);
+        let mut network =
+            two_static_peers(&alice, "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=", &bob);
         let _held = held_lock(&dir.join("network.toml"));
 
         with_network_config(&dir, || {
             adopt_from_config(&mut network, &path, &gateway).expect_err("the file is locked")
         });
 
-        assert_eq!(psk_of(&network, &alice), Some("cHNrLWE="));
-        assert_eq!(psk_of(&network, &bob), Some("cHNrLWI="));
+        assert_eq!(
+            psk_of(&network, &alice),
+            Some("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=")
+        );
+        assert_eq!(
+            psk_of(&network, &bob),
+            Some("QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=")
+        );
         assert_eq!(
             std::fs::read_to_string(dir.join("network.toml")).expect("file"),
             file
@@ -999,23 +1049,32 @@ mod tests {
             let dir = dir("adopt-table-locked");
             let path = dir.join("static-psk.hvlt");
             let (mut gateway, alice, bob) = (identity(), peer(), peer());
-            store(&path, &gateway, &table(&[(bob.as_str(), "cHNrLWI=")])).expect("store");
+            store(
+                &path,
+                &gateway,
+                &table(&[(bob.as_str(), "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=")]),
+            )
+            .expect("store");
             if rotation_to_complete {
                 let new = identity();
                 stage_rotation(&lock(&path).expect("lock"), &path, &gateway, &new).expect("stage");
                 gateway = new;
             }
-            let mut network = two_static_peers(&alice, "cHNrLWE=", &bob);
+            let mut network =
+                two_static_peers(&alice, "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=", &bob);
             let _held = held_lock(&path);
 
             with_network_config(&dir, || {
                 adopt_from_config(&mut network, &path, &gateway).expect_err("the table is locked")
             });
 
-            assert_eq!(psk_of(&network, &alice), Some("cHNrLWE="));
+            assert_eq!(
+                psk_of(&network, &alice),
+                Some("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=")
+            );
             assert_eq!(
                 psk_of(&network, &bob),
-                Some("cHNrLWI="),
+                Some("QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI="),
                 "staged: {rotation_to_complete}"
             );
             let _ = std::fs::remove_dir_all(&dir);
@@ -1026,22 +1085,167 @@ mod tests {
     /// peer is left without its PSK in memory.
     #[test]
     fn an_adoption_that_cannot_write_the_table_still_fills_every_peer() {
+        // SAFETY: no arguments, and it cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root writes into a read-only directory");
+            return;
+        }
         let dir = dir("adopt-unwritable");
         let path = dir.join("static-psk.hvlt");
         let (gateway, alice, bob) = (identity(), peer(), peer());
-        store(&path, &gateway, &table(&[(bob.as_str(), "cHNrLWI=")])).expect("store");
+        store(
+            &path,
+            &gateway,
+            &table(&[(bob.as_str(), "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=")]),
+        )
+        .expect("store");
         let before = std::fs::read(&path).expect("table");
-        // Past the bound of one field of the table.
-        let oversized = "A".repeat(MAX_FIELD_BYTES + 1);
-        let mut network = two_static_peers(&alice, &oversized, &bob);
+        write_file(&dir.join("network.toml"), &alice, &bob);
+        let mut network = two_static_peers(&alice, ALICE_PSK, &bob);
+        // The lock exists already; the replacement of the table is refused.
+        drop(lock(&path).expect("lock file"));
+        let writable = |mode| {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode))
+                .expect("directory mode");
+        };
+        writable(0o500);
 
         with_network_config(&dir, || {
             adopt_from_config(&mut network, &path, &gateway).expect_err("the table refuses it")
         });
 
-        assert_eq!(psk_of(&network, &alice), Some(oversized.as_str()));
-        assert_eq!(psk_of(&network, &bob), Some("cHNrLWI="));
+        writable(0o700);
+        assert_eq!(psk_of(&network, &alice), Some(ALICE_PSK));
+        assert_eq!(
+            psk_of(&network, &bob),
+            Some("QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=")
+        );
         assert_eq!(std::fs::read(&path).expect("table"), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Which peers are still admitted cannot be told from a file that no
+    /// longer loads: nothing is written, and every peer keeps its PSK in
+    /// memory.
+    #[test]
+    fn an_adoption_beside_an_unusable_file_writes_nothing() {
+        let dir = dir("adopt-file-invalid");
+        let path = dir.join("static-psk.hvlt");
+        let (gateway, alice, bob) = (identity(), peer(), peer());
+        let bob_psk = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=";
+        store(&path, &gateway, &table(&[(bob.as_str(), bob_psk)])).expect("store");
+        let before = std::fs::read(&path).expect("table");
+        std::fs::write(dir.join("network.toml"), "invalid = [").expect("network.toml");
+        let mut network = two_static_peers(&alice, ALICE_PSK, &bob);
+
+        let refused = with_network_config(&dir, || {
+            adopt_from_config(&mut network, &path, &gateway).expect_err("the file is unusable")
+        });
+
+        assert!(matches!(refused, StaticPskError::Io { .. }), "{refused}");
+        assert_eq!(psk_of(&network, &alice), Some(ALICE_PSK));
+        assert_eq!(psk_of(&network, &bob), Some(bob_psk));
+        assert_eq!(std::fs::read(&path).expect("table"), before);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("network.toml")).expect("file"),
+            "invalid = ["
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The startup window: the configuration was loaded, then the file changed
+    /// before the adoption took the table's lock. A revoked PSK must not be
+    /// sealed again (D-107).
+    #[test]
+    fn an_adoption_never_writes_back_a_peer_removed_since_the_load() {
+        for case in [
+            "removed",
+            "readmitted under another identity",
+            "readmitted without a PSK",
+        ] {
+            let dir = dir("adopt-removed");
+            let path = dir.join("static-psk.hvlt");
+            let (gateway, alice, bob) = (identity(), peer(), peer());
+            let mut network =
+                two_static_peers(&alice, "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=", &bob);
+            network.peers[1].preshared_key =
+                Some("QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=".into());
+            let pin = "c".repeat(64);
+            let alice_now = match case {
+                "removed" => String::new(),
+                // `peer remove` then `peer add` of the same key: the identity
+                // is the one that was loaded, the revoked PSK is gone.
+                "readmitted without a PSK" => format!(
+                    "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
+                     address = \"100.64.1.2/32\"\n"
+                ),
+                _ => format!(
+                    "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
+                     address = \"100.64.1.2/32\"\n\
+                     key_negotiation_certificate_sha256 = \"{pin}\"\n\
+                     key_negotiation_pq_certificate_sha256 = \"{pin}\"\n\
+                     minimum_key_negotiation_mode = \"static_psk\"\n"
+                ),
+            };
+            std::fs::write(
+                dir.join("network.toml"),
+                format!(
+                    "{alice_now}[[peers]]\nname = \"bob\"\npublic_key = \"{bob}\"\n\
+                     address = \"100.64.1.3/32\"\npreshared_key = \"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=\"\n"
+                ),
+            )
+            .expect("network.toml");
+
+            let adopted =
+                with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
+                    .expect("adopt");
+
+            let sealed = load(&path, &gateway).expect("load");
+            assert_eq!(sealed.peers().collect::<Vec<_>>(), [bob.as_str()], "{case}");
+            assert_eq!(adopted, 1, "{case}");
+            // Until the watcher applies the removal, the peer is not posed
+            // without the PSK it had.
+            assert_eq!(
+                psk_of(&network, &alice),
+                Some("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="),
+                "{case}"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// A PSK written into the file since the load is in no table yet: the
+    /// redaction must leave it where it is.
+    #[test]
+    fn an_adoption_redacts_only_what_the_table_holds() {
+        let dir = dir("adopt-added");
+        let path = dir.join("static-psk.hvlt");
+        let (gateway, alice, bob) = (identity(), peer(), peer());
+        write_file(&dir.join("network.toml"), &alice, &bob);
+        let mut network = aether::NetworkConfig {
+            peers: vec![admitted(
+                &alice,
+                Some("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="),
+            )],
+            ..aether::NetworkConfig::default()
+        };
+        let added = std::fs::read_to_string(dir.join("network.toml")).expect("file")
+            + "preshared_key = \"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=\"\n";
+        std::fs::write(dir.join("network.toml"), added).expect("network.toml");
+
+        with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
+            .expect("adopt");
+
+        let raw = std::fs::read_to_string(dir.join("network.toml")).expect("file");
+        assert!(
+            !raw.contains("QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="),
+            "adopted, then removed: {raw}"
+        );
+        assert!(
+            raw.contains("QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI="),
+            "sealed nowhere: {raw}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1096,14 +1300,18 @@ mod tests {
 
     /// The PSKs posed by each of the three writes of the data plane, for a
     /// peer without one and a peer with one.
-    async fn posed_through(table: &std::path::Path, gateway: &str) -> Vec<Vec<Option<String>>> {
+    async fn posed_through(
+        table: &std::path::Path,
+        gateway: &str,
+    ) -> (Vec<Vec<Option<String>>>, bool) {
         let posed = std::sync::Arc::new(Posed::default());
         let network = aether::NetworkConfig {
             wg_private_key: gateway.into(),
             peers: vec![admitted(&peer(), None)],
             ..aether::NetworkConfig::default()
         };
-        let wg = crate::orchestrator::guarded_wireguard(posed.clone(), &network, table);
+        let unread = std::sync::atomic::AtomicBool::new(false);
+        let wg = crate::orchestrator::guarded_wireguard(posed.clone(), &network, table, &unread);
         let config = |psk: Option<&str>| PeerConfig {
             public_key: peer(),
             allowed_ips: vec!["100.64.1.2/32".into()],
@@ -1126,7 +1334,7 @@ mod tests {
         writes.push(taken());
         wg.configure_peer(&peers[0]).await.expect("configure");
         writes.push(taken());
-        writes
+        (writes, unread.into_inner())
     }
 
     /// D-106: a table that was not read hides which peers must have a PSK, so
@@ -1155,7 +1363,8 @@ mod tests {
                 std::fs::write(&path, content).expect("corrupt");
             }
 
-            let writes = posed_through(&path, &key).await;
+            let (writes, unread) = posed_through(&path, &key).await;
+            assert!(unread, "{case}: published");
 
             for write in &writes {
                 let blocking = write[0].as_deref().expect(case);
@@ -1181,7 +1390,9 @@ mod tests {
             if case == "read" {
                 store(&path, &gateway, &table(&[])).expect("store");
             }
-            for write in posed_through(&path, &gateway).await {
+            let (writes, unread) = posed_through(&path, &gateway).await;
+            assert!(!unread, "{case}");
+            for write in writes {
                 assert_eq!(write[0], None, "{case}");
             }
         }
@@ -1264,14 +1475,26 @@ mod tests {
         store(
             &path,
             &old,
-            &table(&[(alice.as_str(), "cHNrLWE="), (bob.as_str(), "cHNrLWI=")]),
+            &table(&[
+                (
+                    alice.as_str(),
+                    "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
+                ),
+                (bob.as_str(), "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI="),
+            ]),
         )
         .expect("store");
 
         assert_eq!(rotate(&path, &old, &new).expect("rotate"), 2);
         let loaded = load(&path, &new).expect("load under the new identity");
-        assert_eq!(loaded.get(&alice).expect("alice").expose(), "cHNrLWE=");
-        assert_eq!(loaded.get(&bob).expect("bob").expose(), "cHNrLWI=");
+        assert_eq!(
+            loaded.get(&alice).expect("alice").expose(),
+            "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="
+        );
+        assert_eq!(
+            loaded.get(&bob).expect("bob").expose(),
+            "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI="
+        );
         // And the old identity no longer opens it.
         assert!(load(&path, &old).is_err());
         let _ = std::fs::remove_dir_all(&dir);
@@ -1367,6 +1590,18 @@ mod tests {
         assert!(StaticPskMap::decode(&encoded).is_err());
     }
 
+    /// A `network.toml` declaring `alice` with `psk`, as a start loads it.
+    fn declare(dir: &std::path::Path, alice: &str, psk: &str) {
+        std::fs::write(
+            dir.join("network.toml"),
+            format!(
+                "[[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
+                 address = \"100.64.1.2/32\"\npreshared_key = \"{psk}\"\n"
+            ),
+        )
+        .expect("network.toml");
+    }
+
     /// The bridge: the file must stop carrying PSKs, and the data plane must
     /// keep having them.
     #[test]
@@ -1383,7 +1618,7 @@ mod tests {
                 address: "100.64.1.2/32".into(),
                 address_v6: None,
                 admin: false,
-                preshared_key: Some("cHNrLWFsaWNl".into()),
+                preshared_key: Some(ALICE_PSK.into()),
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
@@ -1392,6 +1627,7 @@ mod tests {
             ..aether::NetworkConfig::default()
         };
 
+        declare(&dir, &alice, ALICE_PSK);
         assert_eq!(
             with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
                 .expect("adopt"),
@@ -1403,7 +1639,7 @@ mod tests {
                 .preshared_key
                 .as_ref()
                 .map(SecretString::expose),
-            Some("cHNrLWFsaWNl")
+            Some(ALICE_PSK)
         );
         // …and in the sealed table.
         assert_eq!(
@@ -1412,7 +1648,7 @@ mod tests {
                 .get(&alice)
                 .expect("psk")
                 .expose(),
-            "cHNrLWFsaWNl"
+            ALICE_PSK
         );
 
         // Idempotent: a restart adopts nothing and still refills.
@@ -1427,7 +1663,7 @@ mod tests {
                 .preshared_key
                 .as_ref()
                 .map(SecretString::expose),
-            Some("cHNrLWFsaWNl")
+            Some(ALICE_PSK)
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1449,7 +1685,7 @@ mod tests {
                 address: "100.64.1.2/32".into(),
                 address_v6: None,
                 admin: false,
-                preshared_key: Some("bm91dmVhdQ==".into()),
+                preshared_key: Some(NEW_PSK.into()),
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
@@ -1457,6 +1693,7 @@ mod tests {
             }],
             ..aether::NetworkConfig::default()
         };
+        declare(&dir, &alice, NEW_PSK);
         with_network_config(&dir, || adopt_from_config(&mut network, &path, &gateway))
             .expect("adopt");
         assert_eq!(
@@ -1465,7 +1702,7 @@ mod tests {
                 .get(&alice)
                 .expect("psk")
                 .expose(),
-            "bm91dmVhdQ=="
+            NEW_PSK
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

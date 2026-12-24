@@ -38,7 +38,7 @@ const PeerRow = memo(function PeerRow({ peer }: { peer: PeerSummary }) {
         {modeLabel(peer)}
       </TableCell>
       <TableCell>
-        <PskCell psk={peer.psk} />
+        <PskCell psk={peer.psk} blocked={peer.psk_blocked} />
       </TableCell>
       <TableCell sx={{ fontFamily: MONO_FONT, whiteSpace: 'nowrap' }}>
         <Box component="span" sx={{ color: 'traffic.rx' }}>

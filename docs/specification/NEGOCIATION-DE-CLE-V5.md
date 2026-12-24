@@ -1756,7 +1756,26 @@ Les priorités sont normatives :
    ne sait pas quels pairs doivent un PSK : tout pair sans PSK en mémoire est
    posé sous une clé aléatoire que personne ne détient, jamais sous la clé
    nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
-   jusqu'au redémarrage sur une table lisible.
+   jusqu'au redémarrage sur une table lisible. `GET /api/status` porte alors
+   `static_psk_table_unread` et, par pair, `psk_blocked`, sans clé, chemin ni
+   texte d'erreur ; les deux champs sont absents sinon. La console et
+   `helios` montrent ces pairs comme bloqués, non comme sans PSK.
+   L'adoption au démarrage relit `network.toml` sous le verrou de la table,
+   sans prendre celui du fichier : elle n'inscrit un PSK que pour un pair que
+   le fichier déclare encore sous la même identité d'admission et avec la même
+   valeur, et ne retire du fichier que les valeurs que la table tient. Le
+   veilleur part de l'état du fichier relevé avant son chargement initial : un
+   changement fait pendant le démarrage, un retrait en premier lieu, est
+   appliqué. Une relecture ne remplace jamais l'identité de gateway en mémoire
+   par un `wg_private_key` différent trouvé dans le fichier : un tel changement
+   ne prend effet qu'au redémarrage, où une identité scellée l'emporte. Le
+   démon en avertit l'opérateur à chaque relecture qui le trouve. Sans identité
+   scellée, la clé du fichier est prise au redémarrage, et une table des PSK
+   statiques scellée sous l'identité précédente ne s'ouvre pas.
+   Avec une identité en clair dans `network.toml`, `peer remove` cherche la
+   table sous son verrou, et purge donc aussi celle qu'un démarrage est en
+   train de créer ; avec une identité scellée, la commande ne purge rien et
+   seule la purge du démon, à l'application du retrait, agit.
    L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
    porte pour un pair gardé sous la même identité d'admission : il peut n'être
    attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
@@ -1850,6 +1869,12 @@ Les priorités sont normatives :
    pour ce qui change entre cette réponse et l'application. Un PSK fourni pour
    un pair retiré depuis la lecture est écarté lui aussi, avec un
    avertissement.
+   Quand une requête d'API fournit un PSK pour un pair, la valeur différente
+   que `network.toml` porte pour lui est notée comme déjà tenue, avant
+   l'écriture : écrite à la main et jamais appliquée, elle ne remplace donc pas
+   le PSK fourni à la relecture suivante. Elle reste dans le fichier. La marque
+   étant posée avant l'écriture, si celle-ci échoue ou si le PSK fourni est
+   écarté, la valeur du fichier reste refusée en 409 jusqu'au redémarrage.
    Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
    journalisées ni persistées, conservées au retrait du pair : sans limite pour
    le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
@@ -2036,8 +2061,9 @@ Limites connues :
 - le corps de `POST /api/network` est la déclaration de l'exploitant : un
   fichier préparé avant un retrait déclare encore le pair, et le réadmet ;
 - un nom d'interface montante modifié à la main et non encore relu est écrasé ;
-- une édition à la main ou un script (dont `scripts/network-bootstrap.sh` et
-  `scripts/key-negotiation-setup.sh`) ne prend pas le verrou.
+- `scripts/network-bootstrap.sh` et `scripts/key-negotiation-setup.sh` prennent
+  ce verrou par `flock(1)`, avec la même attente, et n'écrivent rien à
+  l'échéance ; une édition à la main ou un autre script ne le prend pas.
 
 La persistance du plancher précède la signature, et c'est délibéré. Un plancher
 qui monte alors que le client ne verra jamais le commit reste **exact** : le
