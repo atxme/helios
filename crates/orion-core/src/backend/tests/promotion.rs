@@ -147,6 +147,29 @@ async fn an_expired_receipt_does_not_announce_up_after_a_failure() {
     assert_eq!(ctrl.state(), TunnelState::Failed);
 }
 
+/// Nor does it bring `Failed` back up while another negotiation runs.
+#[tokio::test]
+async fn a_valid_receipt_does_not_announce_up_while_a_negotiation_runs() {
+    let dry = Arc::new(DryRunBackend::default());
+    let (identities, events) = stalling();
+    let ctrl = VpnController::new(dry.clone()).with_key_negotiation_identities(identities);
+    let same = negotiation_profile();
+    *ctrl.installed.lock().await = Some(InstalledNegotiation::new(
+        [7; 16],
+        same.duplicate(),
+        profile(),
+        None,
+    ));
+    ctrl.connect(same, sink()).await;
+    until_loading(&events).await;
+    *ctrl.state.write().unwrap() = TunnelState::Failed;
+    handshake_of_a_candidate(&dry).await;
+
+    ctrl.poll_handshake(sink()).await;
+
+    assert_eq!(ctrl.state(), TunnelState::Failed);
+}
+
 /// A PSK written in the profile involves no negotiation: unchanged.
 #[tokio::test]
 async fn a_static_psk_profile_comes_back_up_after_a_silence() {
