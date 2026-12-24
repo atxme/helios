@@ -1246,8 +1246,7 @@ impl VpnBackend for WireGuardBackend {
         }
         sink(ClientEvent::log(
             "info",
-            "pair réinscrit — session WireGuard réinitialisée sur la nouvelle clé post-quantique"
-                .to_string(),
+            "pair réinscrit — session WireGuard réinitialisée".to_string(),
         ));
         Ok(())
     }

@@ -44,6 +44,10 @@ pub struct DryRunBackend {
     rekeyed: std::sync::Mutex<Vec<Option<SecretString>>>,
     /// `true` = every `rekey_peer` fails (rollback tests).
     fail_rekey: AtomicBool,
+    /// `true` = `rekey_peer` poses the peer, then fails as a routing step that
+    /// follows the pose does (tests only).
+    #[cfg(test)]
+    fail_routing: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
     /// Run once, right after the next transfer reading (tests only).
@@ -79,6 +83,8 @@ impl Default for DryRunBackend {
             hold_handshakes: AtomicBool::new(false),
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
+            #[cfg(test)]
+            fail_routing: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
             #[cfg(test)]
             after_transfer_read: std::sync::Mutex::new(None),
@@ -192,6 +198,12 @@ impl DryRunBackend {
     /// Makes every following `rekey_peer` fail (rollback tests).
     pub fn fail_rekeys(&self, fail: bool) {
         self.fail_rekey.store(fail, Ordering::SeqCst);
+    }
+
+    /// Makes every following `rekey_peer` pose the peer and then fail.
+    #[cfg(test)]
+    pub(crate) fn fail_routing_after_rekey(&self, fail: bool) {
+        self.fail_routing.store(fail, Ordering::SeqCst);
     }
 
     /// Sets the tunnel MTU the simulation reports (`None` = unknown).
@@ -416,6 +428,10 @@ impl VpnBackend for DryRunBackend {
             "info",
             "[dry-run] pair réinscrit — session WireGuard réinitialisée".to_string(),
         ));
+        #[cfg(test)]
+        if self.fail_routing.load(Ordering::SeqCst) {
+            anyhow::bail!("[dry-run] routage du pair refusé");
+        }
         Ok(())
     }
 
