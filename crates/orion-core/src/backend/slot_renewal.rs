@@ -373,6 +373,8 @@ pub(super) fn settle_renewal(
             let failures = receipt.failures.saturating_add(1);
             let delay = renewal::retry_delay(failures);
             *receipt = renewed;
+            // It serves the release and the expiry; it proves no later `Up`.
+            receipt.commit_verified = false;
             receipt.failures = failures;
             receipt.next_attempt = Some(renewal::Backoff::start(Pose::now(), delay));
             sink(ClientEvent::log(

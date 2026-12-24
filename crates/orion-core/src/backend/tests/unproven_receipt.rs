@@ -138,3 +138,27 @@ async fn a_repointed_receipt_does_not_announce_up() {
         "the receipt still names the slot the gateway may have committed"
     );
 }
+
+/// A renewal in the tunnel whose confirmation went unanswered: the tunnel stays
+/// `up`, but its receipt proves no `Up` after a later failure.
+#[tokio::test]
+async fn an_unconfirmed_renewal_does_not_announce_up_after_a_failure() {
+    let (dry, backend, current) = mounted().await;
+    let ctrl = VpnController::new(dry.clone());
+    let outcome = renew_slot(
+        &backend,
+        &current,
+        pending(Err("lost".into())),
+        &sink(),
+        owner(),
+    )
+    .await;
+    let mut receipt = current;
+    receipt.profile = negotiation_profile();
+    *ctrl.installed.lock().await = Some(receipt);
+    settle_renewal(&mut *ctrl.installed.lock().await, [7; 16], outcome, &sink());
+
+    let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
+
+    assert_eq!(state, TunnelState::Connecting);
+}
