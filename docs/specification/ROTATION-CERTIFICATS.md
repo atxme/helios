@@ -2120,21 +2120,40 @@ grossières :
 de 32 Kio, `415` hors JSON et `500` après une erreur interne. Le motif détaillé
 reste dans le journal protégé de la gateway.
 
-La requête ne porte pas le compteur de révocation. Dès que l'identité de la
-gateway a connu une révocation (`revocation_epoch` non nul), Helios interroge
-donc aussi Astra pour un poste à jour par ailleurs, au plus une fois par poste
-et par minute. Une nouvelle époque est demandée aussitôt, sauf transaction déjà
-en file pour le même état, qui est servie d'abord. Si Astra n'a rien à donner,
-la réponse reste « à jour » ; si Astra ne répond pas, refuse, ou rend une
-transaction inutilisable, elle est `503`. Dans la minute, la dernière issue
-vaut sans nouveau relais. Sans transaction en file, une requête concurrente
-d'un relais en cours rend `503` ; si la requête qui relaie est annulée, les
-suivantes rendent `503` jusqu'à la fin de la minute.
+La requête ne porte ni le compteur de révocation ni les successeurs d'ancre que
+le poste a préparés, et l'époque d'une ancre ne change qu'à `not_after`. Helios
+interroge donc aussi Astra pour un poste à jour par ailleurs dans deux cas :
+une rotation `CA-PQ` ou CA TLS cliente est installée sur la gateway et son
+`activation_at` n'est pas atteint, ou l'identité de la gateway a connu une
+révocation (`revocation_epoch` non nul). Hors de ces cas, il répond « à jour »
+sans relais.
 
-**Coût permanent :** `revocation_epoch` ne revient jamais à zéro. Après une
-première révocation de la gateway, chaque connexion de chaque poste à jour
-relaie vers Astra (au plus une fois par minute et par poste), bien après
-l'expiration des feuilles révoquées.
+Ce relais est borné à un par poste et par minute. Une nouvelle époque de
+révocation ou une rotation nouvellement installée est demandée aussitôt, sauf
+transaction déjà en file pour le même état, qui est servie d'abord. Si Astra
+n'a rien à donner, la réponse reste « à jour » ; si Astra ne répond pas,
+refuse, ou rend une transaction inutilisable, elle est `503`, sans effet sur le
+tunnel. Dans la minute, la dernière issue vaut sans nouveau relais. Sans
+transaction en file, une requête concurrente d'un relais en cours rend `503` ;
+si la requête qui relaie est annulée, les suivantes rendent `503` jusqu'à la
+fin de la minute.
+
+**Coût :** de l'installation d'une rotation à son `activation_at`, chaque
+connexion de chaque poste à jour relaie vers Astra, au plus une fois par minute
+et par poste, y compris pour le poste qui a déjà préparé le successeur : la
+gateway ne peut pas le savoir, et il le reçoit de nouveau sans effet.
+`revocation_epoch` ne revient jamais à zéro : après une première révocation de
+la gateway, ce relais est permanent, bien après l'expiration des feuilles
+révoquées.
+
+**Limite connue :** un poste ne reçoit le successeur d'une ancre que s'il se
+connecte entre l'installation de la rotation sur la gateway et
+`activation_at`, Orion n'interrogeant qu'une fois par connexion. Un poste
+connecté sans interruption ou absent pendant toute cette période la manque, de
+même que tout le parc si la gateway ne l'installe qu'à `activation_at` ou
+après. Après `not_after`, aucune réparation n'existe : le poste se connecte
+encore, mais ne vérifie plus ce que signe la nouvelle ancre (pour `CA-PQ` :
+identité gateway, révocations, délégation et donc renouvellement).
 
 **Limite connue :** le chemin « en retard » n'est pas borné. Un poste admis qui
 déclare des valeurs périmées, que sa propre clé signe, provoque un relais par
@@ -2784,7 +2803,8 @@ refusée. Le recouvrement n'est pas prolongé : 30 jours au plus (§4.1). De la
 signature à `not_after`, 37 jours par défaut. Une transition n'est jamais
 re-signée : une même époque avec d'autres octets est un conflit (§4.2). Après
 `not_after`, il n'existe pas de réparation (promotion sans recouvrement non
-construite) ; c'est une limite connue.
+construite) ; c'est une limite connue. Les postes ne reçoivent la transition
+que par la mise à jour de confiance, avant `activation_at` (§8.1.1).
 
 Chaque transition est conservée par l'outillage opérateur sous son numéro de
 génération afin qu'un client hors ligne puisse reconstruire une chaîne
@@ -2872,7 +2892,8 @@ atteint, par la route `client-tls-ca-transition` et la commande hors ligne
 `heliosd install-client-tls-ca`, avec les mêmes vérifications. Une installation
 tardive demande un redémarrage de `heliosd` : l'ensemble des racines QUIC est lu
 au démarrage, donc la racine suivante n'est offerte qu'après ce redémarrage.
-Rien ne redémarre seul. Le poste ne suit pas cette règle (§8.1.1).
+Rien ne redémarre seul. Le poste ne suit pas cette règle : il ne reçoit la
+transition qu'avant `activation_at` (§8.1.1).
 
 Si `CA-TLS` est soupçonnée
 compromise, la transition normale avec chevauchement est interdite : la gateway
