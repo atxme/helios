@@ -3,6 +3,7 @@
 
 use super::super::*;
 use super::fixtures::*;
+use super::generation_limits::NetworkConfigEnvironment;
 use aether::TunnelState;
 use orion_core::backend::{EventSink, HandshakeReading, VpnBackend, VpnController};
 use orion_core::events::{ClientEvent, PskKind};
@@ -217,6 +218,22 @@ async fn disconnecting_orion_before_a_fresh_handshake_rolls_back_the_gateway_can
     .await;
 }
 
+/// A commit refused because the floor cannot be persisted: the server removes
+/// the candidate from the data plane (V5 spec §11.2, §11.3).
+#[tokio::test]
+async fn a_commit_that_cannot_persist_the_floor_removes_the_candidate() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    std::fs::write(&path, "peers = [").expect("unreadable network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    end_to_end_negotiation(
+        GatewayLeaf::SelfSigned,
+        ClientFamily::Ipv4,
+        Connection::FloorNotPersisted,
+    )
+    .await;
+}
+
 /// The address family Orion reaches the dual-stack listener on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ClientFamily {
@@ -246,6 +263,8 @@ enum Connection {
     Commit,
     SeparateWireGuardHost,
     DisconnectBeforeHandshake,
+    /// The handshake is proven, then persisting the floor fails.
+    FloorNotPersisted,
 }
 
 async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenario: Connection) {
@@ -297,7 +316,12 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
             aether_key_negotiation::certificate_fingerprint_der(&tls.client_certificate),
         ),
         key_negotiation_pq_certificate_sha256: Some(client_pq_certificate.fingerprint().unwrap()),
-        minimum_key_negotiation_mode: Some(ProtectionMode::MlKem),
+        // Below the negotiated mode, the commit has a floor to persist.
+        minimum_key_negotiation_mode: Some(if scenario == Connection::FloorNotPersisted {
+            ProtectionMode::StaticPsk
+        } else {
+            ProtectionMode::MlKem
+        }),
         persistent_keepalive_secs: aether::config::DEFAULT_PERSISTENT_KEEPALIVE_SECS,
     });
 
@@ -486,6 +510,28 @@ async fn end_to_end_negotiation(leaf: GatewayLeaf, family: ClientFamily, scenari
     // that involves the peer's WireGuard private key.
     plane.handshake_happens().await;
     backend.fresh_handshake.store(true, Ordering::SeqCst);
+    if scenario == Connection::FloorNotPersisted {
+        // The peer had no PSK: rolling back writes none over the candidate.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while plane.writes().await.len() < 2 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the server removes the candidate after the refused commit");
+        assert!(matches!(plane.writes().await.as_slice(), [Some(_), None]));
+        let mut state = handler.transactions.lock().await;
+        let slot = state.slot(&client_wg.public_key);
+        assert!(matches!(slot.state, SlotState::Empty));
+        drop(state);
+        assert_eq!(
+            handler.network.read().await.peers[0].minimum_key_negotiation_mode,
+            Some(ProtectionMode::StaticPsk)
+        );
+        controller.disconnect(sink).await.expect("disconnect Orion");
+        served.abort();
+        return;
+    }
     let mut protection = None;
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
