@@ -20,3 +20,54 @@ pub enum HeliosError {
 }
 
 pub type Result<T> = std::result::Result<T, HeliosError>;
+
+/// Describes why `raw` was refused without quoting any secret of it.
+///
+/// The `Display` of a `toml` error prints the offending line, and its message
+/// may carry the offending value. A file holding secrets would put them in the
+/// journal and on the terminal. What is kept: the position, the key assigned on
+/// that line, and the message in two cases where it cannot name a secret: a
+/// missing or duplicated field of the program, and a refused tunnel IPv6
+/// address whose value holds a `:` or a `.`, which no key or PSK encoding does.
+pub fn toml_error_without_content(raw: &str, error: &toml::de::Error) -> String {
+    let start = error.span().map(|span| span.start);
+    let before = start.and_then(|start| raw.get(..start));
+    let line_start = before.map(|text| text.rfind('\n').map_or(0, |at| at.saturating_add(1)));
+    let assignment = line_start
+        .and_then(|at| raw.get(at..))
+        .and_then(|rest| rest.lines().next())
+        .and_then(|text| text.split_once('='));
+    // Only a plain lower-case word left of the first `=` is a key: a base64
+    // secret wrapped onto its own line ends with `=` too.
+    let key = assignment.map(|(key, _)| key.trim()).filter(|key| {
+        !key.is_empty()
+            && key.len() <= 48
+            && key
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte == b'_' || byte.is_ascii_digit())
+    });
+    let address_refusal = matches!(key, Some("address_v6" | "wg_address_v6"))
+        && assignment
+            .and_then(|(_, value)| value.trim().strip_prefix('"'))
+            .and_then(|value| value.split('"').next())
+            .is_some_and(|value| value.contains([':', '.']));
+    let message = error.message();
+    let kept = if address_refusal
+        || message.starts_with("missing field `")
+        || message.starts_with("duplicate field `")
+    {
+        format!(": {message}")
+    } else {
+        String::new()
+    };
+    let (Some(before), Some(line_start)) = (before, line_start) else {
+        return format!("TOML parse error{kept}");
+    };
+    let line = before.matches('\n').count().saturating_add(1);
+    let column = before
+        .get(line_start..)
+        .map_or(0, |text| text.chars().count())
+        .saturating_add(1);
+    let key = key.map(|key| format!(" (key `{key}`)")).unwrap_or_default();
+    format!("TOML parse error at line {line}, column {column}{key}{kept}")
+}

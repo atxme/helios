@@ -1134,6 +1134,77 @@ fn a_floor_raise_refuses_an_unreadable_file_without_quoting_it() {
     });
 }
 
+/// Every path that parses `network.toml` reports where it failed, never what
+/// the line holds: the error reaches the journal and the operator's terminal.
+#[test]
+fn a_parse_error_gives_its_position_and_never_quotes_the_file() {
+    use crate::key_negotiation::ProtectionMode;
+    let peer = "[[peers]]\nname = \"a\"\npublic_key = \"CLE\"\n";
+    // The file, the position and key expected, and whether it parses as TOML.
+    let files = [
+        (
+            format!("{peer}preshared_key = \"SECRET-SENTINEL\n"),
+            "line 4",
+            "preshared_key",
+            false,
+        ),
+        (
+            "wg_private_key = SECRET-SENTINEL\n".to_string(),
+            "line 1",
+            "wg_private_key",
+            false,
+        ),
+        (
+            "wg_listen_port = \"SECRET-SENTINEL\"\n".to_string(),
+            "line 1",
+            "wg_listen_port",
+            true,
+        ),
+        (
+            "wg_address = \"100.64.0.1/10\"\nwg_private_key = 8675309\n".to_string(),
+            "line 2",
+            "wg_private_key",
+            true,
+        ),
+        // The address refusals are kept, but not for what is no address.
+        (
+            "wg_address_v6 = \"SECRET-SENTINEL\"\n".to_string(),
+            "line 1",
+            "wg_address_v6",
+            true,
+        ),
+        // A value alone on its line must not pass for a key.
+        (
+            "wg_address = \"100.64.0.1/10\"\nSECRET-SENTINEL=\n".to_string(),
+            "line 2",
+            "TOML parse error",
+            false,
+        ),
+    ];
+    for (file, position, key, is_toml) in files {
+        with_network_file("parse-error", Some(&file), |_| {
+            let mut errors = vec![NetworkConfig::load().expect_err("refused")];
+            if !is_toml {
+                errors.push(
+                    NetworkConfig::migrate_legacy_classic_floor().expect_err("refused at startup"),
+                );
+                errors.push(
+                    NetworkConfig::raise_peer_floor_on_disk("CLE", ProtectionMode::MlKem)
+                        .expect_err("refused at commit"),
+                );
+            }
+            for error in errors {
+                for text in [error.to_string(), format!("{error:?}")] {
+                    assert!(!text.contains("SENTINEL"), "{text}");
+                    assert!(!text.contains("8675309"), "{text}");
+                    assert!(text.contains(position), "{file}: {text}");
+                    assert!(text.contains(key), "{file}: {text}");
+                }
+            }
+        });
+    }
+}
+
 #[test]
 fn client_dns_refuses_private_and_ipv6_entries() {
     let toml = r#"

@@ -918,8 +918,10 @@ impl NetworkConfig {
     fn from_toml(raw: &str) -> Result<Self> {
         // Looked at before the typed parse, so a legacy file gets a message
         // that names the peers instead of a serde error on an unknown value.
-        let document: toml::Value =
-            toml::from_str(raw).map_err(|e| HeliosError::Config(e.to_string()))?;
+        let refused = |e: toml::de::Error| {
+            HeliosError::Config(crate::error::toml_error_without_content(raw, &e))
+        };
+        let document: toml::Value = toml::from_str(raw).map_err(refused)?;
         let legacy = legacy_classic_peer_names(&document);
         if !legacy.is_empty() {
             return Err(HeliosError::Config(format!(
@@ -929,7 +931,7 @@ impl NetworkConfig {
                 legacy.join(", ")
             )));
         }
-        let config: Self = toml::from_str(raw).map_err(|e| HeliosError::Config(e.to_string()))?;
+        let config: Self = toml::from_str(raw).map_err(refused)?;
         config.validate()?;
         Ok(config)
     }
@@ -951,8 +953,8 @@ impl NetworkConfig {
         let Some(raw) = Self::read_file(&path)? else {
             return Ok(Vec::new());
         };
-        let mut document: toml::Value =
-            toml::from_str(&raw).map_err(|e| HeliosError::Config(e.to_string()))?;
+        let mut document: toml::Value = toml::from_str(&raw)
+            .map_err(|e| HeliosError::Config(crate::error::toml_error_without_content(&raw, &e)))?;
         let mut migrated = Vec::new();
         if let Some(peers) = document
             .get_mut("peers")
@@ -1032,7 +1034,8 @@ impl NetworkConfig {
             return Ok(false);
         };
         let mut document: toml::Value = toml::from_str(&raw).map_err(|e: toml::de::Error| {
-            HeliosError::Config(format!("parsing {}: {}", path.display(), e.message()))
+            let refusal = crate::error::toml_error_without_content(&raw, &e);
+            HeliosError::Config(format!("parsing {}: {refusal}", path.display()))
         })?;
         let Some(peer) = document
             .get_mut("peers")
