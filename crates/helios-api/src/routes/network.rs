@@ -185,7 +185,9 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// `409 Conflict` and nothing is written: the tunnel prefix is applied at
 /// startup only, so it is changed in `network.toml` followed by a restart. A
 /// body whose firewall policy does not compile — an invalid split-tunnel CIDR
-/// or SSH source — is refused with `400 Bad Request`, also before any write.
+/// or SSH source — or which [`NetworkConfig::validate`] refuses — a malformed
+/// key or `wg_address`, a duplicate VIP — is refused with `400 Bad Request`,
+/// also before any write.
 /// A body supplying a PSK its peer held before is refused with `409 Conflict`
 /// too: the orchestrator would set it aside. The static PSK last supplied,
 /// repeated under the same identity, is accepted and changes nothing.
@@ -240,6 +242,14 @@ pub async fn network_set(
     // configuration, so writing this one would answer "ok" for a change that
     // is not in force, and leave it in the file for the next start.
     ruleset::check_policy(&new_config.firewall_policy()).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("network configuration refused: {error}"),
+        )
+    })?;
+    // The rules the write would refuse it on: a refusal of the body, not a
+    // failure of the gateway.
+    new_config.validate().map_err(|error| {
         (
             StatusCode::BAD_REQUEST,
             format!("network configuration refused: {error}"),
