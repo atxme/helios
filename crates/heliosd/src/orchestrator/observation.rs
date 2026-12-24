@@ -348,6 +348,9 @@ pub(super) fn spawn_handshake_poller(
                 Ok(peers) => peers,
                 Err(e) => {
                     warn!("could not read WireGuard peers: {e}");
+                    // The snapshot stays for its other readers; the verdicts go,
+                    // so that clients judge the age as it grows.
+                    shared_freshness.write().await.clear();
                     continue;
                 }
             };

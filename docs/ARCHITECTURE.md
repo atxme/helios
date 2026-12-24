@@ -43,7 +43,8 @@ The order is a security property:
 `GET /api/status` publishes that per-peer judgement as the optional
 `handshake_fresh`. `last_handshake_age_seconds` remains a wall clock distance,
 which a clock step inflates: clients read the verdict when it is present and
-judge the age against `handshake_stale_after_seconds` when it is not.
+judge the age against `handshake_stale_after_seconds` when it is not. A failed
+data-plane read withdraws these verdicts: clients then judge the age.
 
 Step 2 comes as soon as the policy is known: the file is loaded and the uplinks
 are resolved, but the TPM is not yet unsealed, so no listener is open yet.
