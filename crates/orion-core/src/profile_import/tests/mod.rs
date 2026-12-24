@@ -2,6 +2,7 @@
 
 mod address_v6;
 mod document_intake;
+mod error_values;
 mod field_inspection;
 mod fixtures;
 mod invitation_completion;

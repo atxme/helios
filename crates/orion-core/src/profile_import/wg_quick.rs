@@ -109,6 +109,17 @@ fn wg_executable_field(field: &str) -> bool {
     )
 }
 
+/// A section or property name as an error shows it. A line holding only a
+/// base64 key reads as a property named after it, so a long or unusual name is
+/// described by its length (D-101).
+fn shown_name(name: &str) -> String {
+    if (1..=32).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        name.to_string()
+    } else {
+        format!("({} caractères)", name.chars().count())
+    }
+}
+
 pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickImport> {
     let mut section = None;
     let mut interface = HashMap::new();
@@ -146,7 +157,10 @@ pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickI
                     }
                     Some(WgSection::Peer)
                 }
-                other => anyhow::bail!("ligne {line_number} : section [{other}] inconnue"),
+                other => anyhow::bail!(
+                    "ligne {line_number} : section [{}] inconnue",
+                    shown_name(other)
+                ),
             };
             continue;
         }
@@ -164,7 +178,10 @@ pub(super) fn parse_wg_quick(contents: &str, file_name: &str) -> Result<WgQuickI
             }
         };
         if fields.insert(key.clone(), value).is_some() {
-            anyhow::bail!("ligne {line_number} : propriété {key} déclarée plusieurs fois");
+            anyhow::bail!(
+                "ligne {line_number} : propriété {} déclarée plusieurs fois",
+                shown_name(&key)
+            );
         }
     }
 
@@ -260,8 +277,9 @@ fn classify_wg_fields(
             // guessing which half of the trade it falls on is how a silent
             // behaviour change gets shipped.
             None => anyhow::bail!(
-                "propriété {field} de {section} inconnue d'Orion ; la retirer modifierait \
-                 peut-être le comportement du profil"
+                "propriété {} de {section} inconnue d'Orion ; la retirer modifierait \
+                 peut-être le comportement du profil",
+                shown_name(field)
             ),
         }
     }

@@ -207,6 +207,9 @@ pub(crate) fn decode_document(bytes: &[u8]) -> Result<String> {
 
 /// Says what the document starts with, for a format error.
 ///
+/// Only a markup head is quoted: any other first line may be a key pasted
+/// into a file (D-101).
+///
 /// «format inconnu» alone leaves the user re-reading a file that looks right
 /// to them. Quoting the head is what distinguishes an empty file from an
 /// HTML error page saved by mistake, or from a text mangled by an encoding
@@ -221,6 +224,9 @@ fn describe_head(trimmed: &str) -> String {
         return "le fichier n'est pas du texte UTF-8 : le réenregistrer en UTF-8, ou le recopier \
                 sans passer par un éditeur"
             .to_string();
+    }
+    if !trimmed.starts_with('<') {
+        return "son contenu n'est pas cité : il peut porter une clé".to_string();
     }
     let head: String = trimmed
         .chars()
