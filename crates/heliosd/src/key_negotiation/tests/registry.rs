@@ -1,6 +1,7 @@
 //! Admission pins must never restore a generation the registry has refused.
 use super::super::*;
 use super::fixtures::*;
+use super::generation_limits::NetworkConfigEnvironment;
 use crate::certificates::tests::{peer, state};
 use aether::certificates::encoding::{Fingerprint, WireGuardKey};
 use helios_provisioning::certificates::{CertificateRegistry, PeerCertificates};
@@ -228,4 +229,138 @@ async fn readmission_requires_replacing_the_revoked_record() {
         )
         .unwrap();
     assert_accepted(&handler, &fixture, NEXT_TLS).await;
+}
+
+/// Prepares and proves an `ml_kem` candidate for a peer at the `static_psk`
+/// floor: the commit left to send raises the floor in `network.toml`.
+async fn a_commit_raising_the_floor(
+    handler: &GatewayHandler,
+    plane: &TestDataPlane,
+    fixture: &PqFixture,
+) -> aether::key_negotiation::AuthenticatedKeyNegotiationConfirmation {
+    handler.network.write().await.peers[0].minimum_key_negotiation_mode =
+        Some(ProtectionMode::StaticPsk);
+    handler
+        .prepare(
+            CERTIFICATE_FINGERPRINT.into(),
+            PUBLIC_SOURCE,
+            request([45; 16], fixture),
+        )
+        .await
+        .expect("prepare");
+    plane.handshake_happens().await;
+    authenticate_confirmation(TEST_CHALLENGE, [45; 16], &fixture.client_private_key).unwrap()
+}
+
+/// Writes the running configuration to the file, with other pins.
+async fn file_with_pins(handler: &GatewayHandler, tls: &str, pq: &str) {
+    let mut published = handler.network.read().await.duplicate();
+    published.peers[0].key_negotiation_certificate_sha256 = Some(tls.into());
+    published.peers[0].key_negotiation_pq_certificate_sha256 = Some(pq.into());
+    published.save_for_development().expect("seed the file");
+}
+
+/// D-78: the running pins stay in force when the registry contradicts those of
+/// the file. Such a file does not refuse the commits of the peer.
+#[tokio::test]
+async fn pins_the_registry_contradicts_in_the_file_do_not_block_the_commit() {
+    let fixture = pq_fixture();
+    let (handler, plane, directory) =
+        gateway(&fixture, Some(record(&fixture, CERTIFICATE_FINGERPRINT)));
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let confirmation = a_commit_raising_the_floor(&handler, &plane, &fixture).await;
+    file_with_pins(&handler, NEXT_TLS, &"d".repeat(64)).await;
+
+    handler.confirm(confirmation).await.expect("commit");
+
+    let written = std::fs::read_to_string(&path).expect("file");
+    assert!(
+        written.contains("minimum_key_negotiation_mode = \"ml_kem\""),
+        "{written}"
+    );
+}
+
+/// An admission queued by the console replaces the record: its pins are a new
+/// identity, not ones the registry contradicts.
+#[tokio::test]
+async fn pins_of_a_queued_admission_in_the_file_refuse_the_commit() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    let fixture = pq_fixture();
+    let (handler, plane, directory) =
+        gateway(&fixture, Some(record(&fixture, CERTIFICATE_FINGERPRINT)));
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let confirmation = a_commit_raising_the_floor(&handler, &plane, &fixture).await;
+    let next = pq_fixture();
+    let tls = aether::certificates::test_x509::client_material("orion");
+    crate::certificates::queue_admission(
+        &directory.path().join("certificates.json"),
+        &crate::certificates::QueuedAdmission {
+            name: "orion".into(),
+            client_wg_public_key: CLIENT_KEY.into(),
+            tls_certificate: STANDARD.encode(tls.leaf.as_bytes()),
+            pq_certificate: STANDARD.encode(serde_json::to_vec(&next.client_certificate).unwrap()),
+        },
+    )
+    .expect("queued");
+    file_with_pins(
+        &handler,
+        &tls.leaf.fingerprint().to_hex(),
+        &next.client_certificate.fingerprint().unwrap(),
+    )
+    .await;
+    let written = std::fs::read_to_string(&path).expect("file");
+
+    let refusal = handler.confirm(confirmation).await;
+
+    assert!(matches!(refusal, Err(PublicError::Rejected)), "{refusal:?}");
+    assert_eq!(std::fs::read_to_string(&path).expect("file"), written);
+}
+
+/// A publication applied between the trust re-read and the floor write does not
+/// move the reference: the pins compared are those the re-read saw.
+#[tokio::test]
+async fn pins_published_after_the_trust_re_read_refuse_the_commit() {
+    let fixture = pq_fixture();
+    let (handler, plane, directory) = gateway(&fixture, None);
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let confirmation = a_commit_raising_the_floor(&handler, &plane, &fixture).await;
+    file_with_pins(&handler, NEXT_TLS, &"d".repeat(64)).await;
+    let written = std::fs::read_to_string(&path).expect("file");
+    let handler = Arc::new(handler);
+
+    // The trust re-read holds the running configuration while it waits for the
+    // registry; a publication queued then is applied right after it.
+    let registry = Arc::clone(handler.registry.as_ref().unwrap());
+    let held = registry.lock().await;
+    let commit = tokio::spawn({
+        let handler = Arc::clone(&handler);
+        async move { handler.confirm(confirmation).await }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while handler.network.try_write().is_ok() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the commit reaches its trust re-read");
+    let publication = tokio::spawn({
+        let network = Arc::clone(&handler.network);
+        async move {
+            let mut network = network.write().await;
+            network.peers[0].key_negotiation_certificate_sha256 = Some(NEXT_TLS.into());
+            network.peers[0].key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+        }
+    });
+    tokio::task::yield_now().await;
+    drop(held);
+
+    publication.await.expect("publication");
+    let refusal = commit.await.expect("commit task");
+
+    assert!(matches!(refusal, Err(PublicError::Rejected)), "{refusal:?}");
+    assert_eq!(std::fs::read_to_string(&path).expect("file"), written);
 }

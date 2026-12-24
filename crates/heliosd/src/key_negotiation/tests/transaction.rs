@@ -2019,6 +2019,86 @@ async fn a_peer_the_file_holds_without_an_identity_does_not_commit() {
     assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::StaticPsk));
 }
 
+/// §11.2: the file holds other pins than those the commit's trust re-read saw.
+/// The floor proven under the former identity is not written on the new one.
+#[tokio::test]
+async fn a_peer_whose_pins_changed_in_the_file_does_not_commit() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    for (tls, pq) in [(false, true), (true, false), (true, true)] {
+        let (handler, confirmation) = a_commit_that_raises_the_floor([74; 16]).await;
+        let mut published = handler.network.read().await.duplicate();
+        if tls {
+            published.peers[0].key_negotiation_certificate_sha256 = Some("c".repeat(64));
+        }
+        if pq {
+            published.peers[0].key_negotiation_pq_certificate_sha256 = Some("d".repeat(64));
+        }
+        published.save_for_development().expect("seed the file");
+        let written = std::fs::read_to_string(&path).expect("file");
+
+        let refusal = handler.confirm(confirmation).await;
+
+        assert!(
+            matches!(refusal, Err(PublicError::Rejected)),
+            "tls: {tls}, pq: {pq}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("file"), written);
+        assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::StaticPsk));
+        assert!(matches!(
+            handler.transactions.lock().await.slot(CLIENT_KEY).state,
+            SlotState::Preparing { .. }
+        ));
+    }
+}
+
+/// The same pins commit, whatever else changed in the file.
+#[tokio::test]
+async fn an_unrelated_change_in_the_file_does_not_block_the_commit() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let (handler, confirmation) = a_commit_that_raises_the_floor([75; 16]).await;
+    let mut published = handler.network.read().await.duplicate();
+    published.peers[0].name = "renamed".into();
+    published.save_for_development().expect("seed the file");
+
+    handler.confirm(confirmation).await.expect("commit");
+
+    let written = std::fs::read_to_string(&path).expect("file");
+    assert!(written.contains("renamed"), "{written}");
+    assert!(
+        written.contains("minimum_key_negotiation_mode = \"ml_kem\""),
+        "{written}"
+    );
+    assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::MlKem));
+}
+
+/// A file that lost the TLS pin no longer holds the pins of the negotiation.
+#[tokio::test]
+async fn a_peer_whose_tls_pin_left_the_file_does_not_commit() {
+    let directory = tempfile::tempdir().expect("directory");
+    let path = directory.path().join("network.toml");
+    let _environment = NetworkConfigEnvironment::set(&path);
+    let (handler, confirmation) = a_commit_that_raises_the_floor([76; 16]).await;
+    let published = handler.network.read().await.duplicate();
+    published.save_for_development().expect("seed the file");
+    let written: String = std::fs::read_to_string(&path)
+        .expect("file")
+        .lines()
+        .filter(|line| !line.starts_with("key_negotiation_certificate_sha256"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    std::fs::write(&path, &written).expect("hand edit");
+
+    let refusal = handler.confirm(confirmation).await;
+
+    assert!(matches!(refusal, Err(PublicError::Rejected)));
+    assert_eq!(std::fs::read_to_string(&path).expect("file"), written);
+    assert_eq!(floor_of_a(&handler).await, Some(ProtectionMode::StaticPsk));
+}
+
 /// An unreadable file or a refused write refuses the commit and restores the
 /// floor in memory.
 #[cfg(unix)]
