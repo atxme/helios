@@ -1776,10 +1776,15 @@ Les priorités sont normatives :
    celui en cours, à sa lecture comme à son application, et jamais tenu par ce
    pair depuis le démarrage. Un PSK fourni que le pair a tenu puis remplacé
    n'est appliqué ni sous la même identité, où le PSK en cours reste, ni sous
-   une nouvelle, où il n'y en a aucun, ni à la réadmission du pair ; un
-   avertissement nomme sa clé publique et demande un PSK neuf ou un
-   redémarrage. Un PSK fourni pour un pair retiré depuis la lecture est écarté
-   lui aussi, avec un avertissement.
+   une nouvelle, où il n'y en a aucun, ni à la réadmission du pair, qui est
+   alors posé sans PSK statique ; un avertissement nomme sa clé publique et
+   demande un PSK neuf. Un redémarrage ne reprend qu'un PSK encore écrit dans
+   `network.toml` : celui d'une requête d'API n'y est jamais écrit.
+   `POST /api/network` refuse un tel PSK par `409` avant toute écriture, en
+   nommant le pair et sans citer le PSK ; l'orchestrateur garde la même règle
+   pour ce qui change entre cette réponse et l'application. Un PSK fourni pour
+   un pair retiré depuis la lecture est écarté lui aussi, avec un
+   avertissement.
    Pour cela la gateway garde en mémoire des empreintes SHA-256, jamais
    journalisées ni persistées, conservées au retrait du pair : sans limite pour
    le premier PSK remplacé depuis le démarrage et pour ceux qu'une publication
@@ -1797,7 +1802,8 @@ Les priorités sont normatives :
    préparation et la pose de son candidat est recouvert par cette pose, puis
    remplacé par le précédent au rollback. Le `release`, l'échéance ou la
    récupération d'un slot `committed` l'effacent comme le PSK du slot. Dans ces
-   cas ce PSK a été tenu : l'opérateur doit en fournir un neuf, ou redémarrer.
+   cas ce PSK a été tenu : l'opérateur doit en fournir un neuf, ou redémarrer si
+   `network.toml` le porte encore.
 5. Un rollback n'est exécuté que si l'état est encore `preparing` avec la même
    génération et la même transaction. Sinon il est un no-op.
 
