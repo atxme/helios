@@ -904,21 +904,24 @@ impl VpnController {
         true
     }
 
-    /// Renews the negotiated PSK through the tunnel once it is due.
+    /// Renews the negotiated PSK through the tunnel once it is due, and erases
+    /// it at 100 % of a limit.
     ///
-    /// Called by the shell's state loop beside [`Self::poll_handshake`].
-    /// Never unmounts the adapter: a narrow tunnel renews on the public port
+    /// Called by the shell's state loop beside [`Self::poll_handshake`]. The
+    /// 100 % deadline applies to any receipt held, whatever the state (§12.2);
+    /// renewing, reading the presented identity and retrying are for a tunnel
+    /// that is up. Never unmounts the adapter: a narrow tunnel renews on the public port
     /// instead of in the tunnel (see [`Self::renegotiate_on_narrow_link`]).
     pub async fn poll_renewal(&self, user_sink: EventSink) {
-        if self.state() != TunnelState::Up {
-            return;
-        }
+        let up = self.state() == TunnelState::Up;
         // Read before taking the receipt lock: the counters come from the
         // data plane, and the lock is not held across that call.
         let bytes = self.backend.transfer_bytes().await;
         // Same reason, and the provider reads the protected store: refreshed
         // at most once a minute, outside the receipt lock.
-        self.refresh_presented_identity().await;
+        if up {
+            self.refresh_presented_identity().await;
+        }
         let (trigger, path) = {
             let mut installed = self.installed.lock().await;
             let Some(receipt) = installed.as_mut() else {
@@ -940,13 +943,23 @@ impl VpnController {
                 receipt.next_attempt = None;
                 receipt.data_plane.preshared_key = None;
                 drop(installed);
+                // Outside `Up`, no handshake ageing is left to trigger §12.5.
+                let what_next = if up {
+                    "Une nouvelle négociation reprendra quand le handshake aura vieilli."
+                } else {
+                    "Si aucune négociation n'est en cours, se reconnecter pour en lancer une."
+                };
                 self.wrap_sink(user_sink)(ClientEvent::log(
                     "warn",
-                    "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la gateway a \
-                     retiré son slot, plus aucun renouvellement dans le tunnel. Une nouvelle \
-                     négociation reprendra quand le handshake aura vieilli."
-                        .to_string(),
+                    format!(
+                        "PSK post-quantique arrivé à échéance (durée de vie ou volume) : la \
+                         gateway a retiré son slot, plus aucun renouvellement dans le tunnel. \
+                         {what_next}"
+                    ),
                 ));
+                return;
+            }
+            if !up {
                 return;
             }
             if receipt.next_attempt.is_some_and(|at| now.at < at) {
