@@ -219,7 +219,15 @@ sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
     ne reconnaît plus celle-ci et rejette tout le lot jusqu’à l’expiration
     des feuilles. Peut-on tenir pour sans effet une révocation d’époque
     inférieure, vérifiée sous l’ancre courante, dont toutes les feuilles sont
-    déjà révoquées au registre local (changement du §4.2 de ROTATION) ?
+    déjà révoquées au registre local ou expirées (changement du §4.2 de
+    ROTATION) ? La purge n’est pas couverte par cette piste.
+
+21. **D-139, rotation de gateway après un abandon.** Après l’abandon d’une
+    transition de gateway, aucun poste ne peut suivre la rotation suivante
+    (par lecture, non reproduit). Orion doit-il accepter un tombstone signé
+    `CA-PQ` sans détenir la transition annulée et avancer sa seule décision
+    (amendement du §6.3 de ROTATION), ou faut-il interdire l’abandon tant que
+    ce chemin n’existe pas ?
 
 Réponses reçues le 2026-12-24 par `main` `e6029956` (`docs/engineering/`,
 FORMAL-MAPPING §8 point 7 et ECARTS) : la question sur D-66 (§3.4 vaut

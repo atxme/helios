@@ -4050,7 +4050,13 @@ fixes:
 - id: D-132
   source: corrections/reviews/B62-vague-10.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Gravité ramenée à faible par la relecture : la gateway retire son slot à sa propre limite. Soumettre ces PSK à une échéance ou les retirer du pilote ; à corriger en dernier dans le lot Orion D-134, D-133, D-132.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Reste de D-120 et D-121, par lecture du relecteur. Côté Orion, un PSK peut rester dans le
     pilote sans reçu, donc sans échéance : candidat d’une première connexion échouée, d’un
@@ -4064,7 +4070,13 @@ fixes:
 - id: D-133
   source: corrections/reviews/B62-vague-10.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Constat précisé : l’enchaînement sans espacement n’existe que si le reçu ne prouve plus le PSK. Espacer les essais 2 et 3 ne contredit aucun délai du contrat ; journaliser l’épuisement du budget. Gravité moyenne.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Reste de D-120, estimation par lecture. Les essais de réparation §12.5 s’enchaînent sans
     espacement : une coupure de quelques minutes épuise le budget, puis Orion reste `Failed`
@@ -4078,7 +4090,13 @@ fixes:
 - id: D-134
   source: corrections/reviews/B62-vague-10.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Constat partiellement exact, précisé par la relecture ; sérialiser le `connect` du sondage avec les gestes de l’utilisateur. Gravité faible ; à corriger en premier dans le lot Orion.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Constat antérieur au lot, par lecture : le `connect` lancé par le sondage (§12.5 et la
     réparation de D-120) n’est pas sérialisé avec une connexion ou une déconnexion demandée au
@@ -4090,7 +4108,13 @@ fixes:
 - id: D-135
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Confirmé par lecture et plus large : vaut aussi pour la CA TLS cliente ; après `not_after`, le poste qui n’a pas reçu l’ancre n’a plus de réparation. Gravité élevée. Essai minimal décrit par la relecture (`heliosd/src/certificates/tests.rs`). À corriger avec D-137, sans changement sur le fil.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Constat antérieur, par lecture du relecteur de D-128, non reproduit. Pendant la préparation
     d’une rotation CA-PQ, `ca_epoch` ne change qu’à `not_after` : les postes sont « à jour »
@@ -4105,7 +4129,13 @@ fixes:
 - id: D-136
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code
+  decided_by: Fable
+  rationale: >-
+    Constat corrigé par la relecture : aucun poste ne garde d’ancre préparée ; le défaut réel du point (1) est que le balayage efface la garde qui interdit de publier la transition abandonnée. Lot Astra court. Le point (2) est une décision du responsable : fiche D-139.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Constat antérieur, par lecture, non reproduit. Un abandon de transition
     (`GatewayTransitionAbort`) n’a pas de fenêtre de distribution et le balayage d’Astra le
@@ -4118,7 +4148,13 @@ fixes:
 - id: D-137
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: a_classer
+  status: classe
+  disposition: code+contrat
+  decided_by: Fable
+  rationale: >-
+    Confirmé ; borner aussi le chemin « en retard » ; à corriger avec D-135. Gravité faible.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Reste de D-128, par lecture. La borne d’un relais par poste et par minute ne couvre pas le
     chemin « en retard », antérieur : un poste admis qui signe des valeurs périmées provoque un
@@ -4130,7 +4166,13 @@ fixes:
 - id: D-138
   source: corrections/reviews/B62-vague-11.md
   nature: écart
-  status: a_classer
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    La correction proposée ne couvre pas la purge et change une règle normative de ROTATION §4.2 : décision du responsable (question 20 de PASSE.md, à lire avec D-130).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
   proposition: >-
     Reste de D-124. L’empreinte de l’avant-dernière révocation est perdue quand la suivante
     renomme toutes ses feuilles, ou après purge ; si Astra ressert encore la première, le lot
@@ -4141,5 +4183,23 @@ fixes:
     toutes les feuilles sont déjà au registre. Question 20 de PASSE.md.
   clauses:
   - ROTATION-CERTIFICATS §4.2
+  adr: []
+  batch: B62
+- id: D-139
+  source: corrections/reviews/B62-classement-8.md
+  nature: écart
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Accepter un tombstone d’abandon sans détenir la transition annulée amende ROTATION §6.3 ; interdire l’abandon change ce que l’opérateur peut faire : décision du responsable (question 21 de PASSE.md).
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-8.md
+  proposition: >-
+    Point (2) de D-136, séparé par la relecture du classement, par lecture, non reproduit.
+    Après tout abandon d’une transition de gateway, aucun poste ne peut suivre la rotation de
+    gateway suivante (limite écrite dans le code, contraire au §6.3). Gravité proposée : élevée.
+  clauses:
+  - ROTATION-CERTIFICATS §6.3
   adr: []
   batch: B62
