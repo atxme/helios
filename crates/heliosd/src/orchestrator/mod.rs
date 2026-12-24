@@ -229,8 +229,15 @@ pub async fn run(
 
     let fw = firewall_backend(dry_run, firewall_mode)?;
     let wg: Arc<dyn WireguardBackend> = {
-        let ifname = shared_network.read().await.wg_iface.clone();
-        Arc::from(wireguard_backend(dry_run, &ifname)?)
+        let network = shared_network.read().await;
+        // Every write of a peer goes through this backend: the guard of an
+        // unread static-PSK table sits there.
+        crate::static_psk::withhold_unkeyed(
+            Arc::from(wireguard_backend(dry_run, &network.wg_iface)?),
+            &crate::static_psk::default_path(),
+            network.wg_private_key.expose(),
+            &network,
+        )
     };
     let (internal_tx, mut internal_rx) = mpsc::channel::<OrchestratorCmd>(8);
 

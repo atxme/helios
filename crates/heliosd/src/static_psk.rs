@@ -33,9 +33,11 @@
 //! was agreed with, never slide onto a peer admitted later.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use aether::{file_lock::FileLock, SecretString};
 use helios_tpm::Context;
+use helios_wireguard::{InterfaceConfig, PeerConfig, PeerStatus, WireguardBackend};
 use zeroize::Zeroizing;
 
 /// Vault domain of the table (ADR-006 §2).
@@ -615,6 +617,102 @@ fn fill_missing(network: &mut aether::NetworkConfig, map: &StaticPskMap) {
     }
 }
 
+/// The data plane of a gateway that may not know which peers must have a PSK.
+///
+/// A static PSK is operator configuration for any peer, and the sealed table
+/// alone says which. When a table exists and `gateway_private_key` does not
+/// open it, a peer without a PSK is posed under a random key nobody holds
+/// instead of the null one, which would let the WireGuard key alone connect
+/// (ADR-006 §4). A PSK installed later, negotiated or supplied, replaces it.
+/// Decided once, at the start: restarting is what reads a repaired table.
+pub fn withhold_unkeyed(
+    wg: Arc<dyn WireguardBackend>,
+    path: &std::path::Path,
+    gateway_private_key: &str,
+    network: &aether::NetworkConfig,
+) -> Arc<dyn WireguardBackend> {
+    let Err(error) = read_current(path, gateway_private_key) else {
+        return wg;
+    };
+    let withheld: Vec<&str> = network
+        .peers
+        .iter()
+        .filter(|peer| peer.preshared_key.as_ref().is_none_or(|psk| psk.is_empty()))
+        .map(|peer| peer.name.as_str())
+        .collect();
+    tracing::error!(
+        %error,
+        peers = %withheld.join(", "),
+        "table des PSK statiques non lue : ces pairs sont posés sous une clé bloquante \
+         et ne pourront pas se connecter sans PSK ; réparer la table puis redémarrer"
+    );
+    Arc::new(Withholding(wg))
+}
+
+/// See [`withhold_unkeyed`].
+struct Withholding(Arc<dyn WireguardBackend>);
+
+impl Withholding {
+    fn keyed(peer: &PeerConfig) -> helios_wireguard::Result<PeerConfig> {
+        use base64::Engine as _;
+
+        let psk = match &peer.preshared_key {
+            Some(psk) if !psk.trim().is_empty() => Zeroizing::new(psk.to_string()),
+            _ => {
+                let random = aether::random::secret_bytes::<32>().map_err(|e| {
+                    helios_wireguard::WgError::Unavailable(format!("blocking key: {e}"))
+                })?;
+                Zeroizing::new(base64::engine::general_purpose::STANDARD.encode(random.as_slice()))
+            }
+        };
+        Ok(PeerConfig {
+            public_key: peer.public_key.clone(),
+            allowed_ips: peer.allowed_ips.clone(),
+            preshared_key: Some(psk),
+            persistent_keepalive_secs: peer.persistent_keepalive_secs,
+        })
+    }
+
+    fn all_keyed(peers: &[PeerConfig]) -> helios_wireguard::Result<Vec<PeerConfig>> {
+        peers.iter().map(Self::keyed).collect()
+    }
+}
+
+#[async_trait::async_trait]
+impl WireguardBackend for Withholding {
+    async fn up(
+        &self,
+        config: &InterfaceConfig,
+        peers: &[PeerConfig],
+    ) -> helios_wireguard::Result<()> {
+        self.0.up(config, &Self::all_keyed(peers)?).await
+    }
+
+    async fn down(&self) -> helios_wireguard::Result<()> {
+        self.0.down().await
+    }
+
+    async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+        self.0.sync_peers(&Self::all_keyed(peers)?).await
+    }
+
+    async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+        self.0.configure_peer(&Self::keyed(peer)?).await
+    }
+
+    async fn peers(&self) -> helios_wireguard::Result<Vec<PeerStatus>> {
+        self.0.peers().await
+    }
+
+    fn is_up(&self) -> bool {
+        self.0.is_up()
+    }
+
+    fn kind(&self) -> &'static str {
+        self.0.kind()
+    }
+}
+
 /// Removes every `preshared_key` from `network.toml`, and nothing else.
 ///
 /// ADR-006 §4 says the file never carries a static PSK. Warning the operator
@@ -939,6 +1037,148 @@ mod tests {
         assert_eq!(psk_of(&network, &alice), Some(oversized.as_str()));
         assert_eq!(psk_of(&network, &bob), Some("cHNrLWI="));
         assert_eq!(std::fs::read(&path).expect("table"), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What the data plane was last asked to pose.
+    #[derive(Default)]
+    struct Posed(std::sync::Mutex<Vec<Option<String>>>);
+
+    impl Posed {
+        fn record(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+            *self.0.lock().expect("posed") = peers
+                .iter()
+                .map(|peer| peer.preshared_key.as_ref().map(|psk| psk.to_string()))
+                .collect();
+            Ok(())
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl WireguardBackend for Posed {
+        async fn up(
+            &self,
+            _: &helios_wireguard::InterfaceConfig,
+            peers: &[PeerConfig],
+        ) -> helios_wireguard::Result<()> {
+            self.record(peers)
+        }
+
+        async fn down(&self) -> helios_wireguard::Result<()> {
+            Ok(())
+        }
+
+        async fn sync_peers(&self, peers: &[PeerConfig]) -> helios_wireguard::Result<()> {
+            self.record(peers)
+        }
+
+        async fn configure_peer(&self, peer: &PeerConfig) -> helios_wireguard::Result<()> {
+            self.record(std::slice::from_ref(peer))
+        }
+
+        async fn peers(&self) -> helios_wireguard::Result<Vec<helios_wireguard::PeerStatus>> {
+            Ok(Vec::new())
+        }
+
+        fn is_up(&self) -> bool {
+            true
+        }
+
+        fn kind(&self) -> &'static str {
+            "posed"
+        }
+    }
+
+    /// The PSKs posed by each of the three writes of the data plane, for a
+    /// peer without one and a peer with one.
+    async fn posed_through(table: &std::path::Path, gateway: &str) -> Vec<Vec<Option<String>>> {
+        let posed = std::sync::Arc::new(Posed::default());
+        let network = aether::NetworkConfig {
+            peers: vec![admitted(&peer(), None)],
+            ..aether::NetworkConfig::default()
+        };
+        let wg = withhold_unkeyed(posed.clone(), table, gateway, &network);
+        let config = |psk: Option<&str>| PeerConfig {
+            public_key: peer(),
+            allowed_ips: vec!["100.64.1.2/32".into()],
+            preshared_key: psk.map(|psk| Zeroizing::new(psk.to_owned())),
+            persistent_keepalive_secs: 25,
+        };
+        let peers = [config(None), config(Some("cHNr"))];
+        let interface = helios_wireguard::InterfaceConfig {
+            name: "wg0".into(),
+            private_key: Zeroizing::new(gateway.to_owned()),
+            listen_port: 51820,
+            addresses: vec!["100.64.0.1/10".into()],
+            mtu: None,
+        };
+        let taken = || posed.0.lock().expect("posed").clone();
+        let mut writes = Vec::new();
+        wg.up(&interface, &peers).await.expect("up");
+        writes.push(taken());
+        wg.sync_peers(&peers).await.expect("sync");
+        writes.push(taken());
+        wg.configure_peer(&peers[0]).await.expect("configure");
+        writes.push(taken());
+        writes
+    }
+
+    /// D-106: a table that was not read hides which peers must have a PSK, so
+    /// none is posed with the null key the data plane uses for "no PSK".
+    #[tokio::test]
+    async fn an_unread_table_leaves_no_peer_posed_without_a_psk() {
+        use base64::Engine as _;
+
+        let dir = dir("unread");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        for case in ["corrupted", "another identity", "no identity"] {
+            let (content, key) = match case {
+                "corrupted" => (Some(b"not a table".to_vec()), gateway.clone()),
+                other => {
+                    store(&path, &identity(), &table(&[(peer().as_str(), "cHNr")])).expect("store");
+                    let key = if other == "no identity" {
+                        String::new()
+                    } else {
+                        gateway.clone()
+                    };
+                    (None, key)
+                }
+            };
+            if let Some(content) = content {
+                std::fs::write(&path, content).expect("corrupt");
+            }
+
+            let writes = posed_through(&path, &key).await;
+
+            for write in &writes {
+                let blocking = write[0].as_deref().expect(case);
+                let raw = base64::engine::general_purpose::STANDARD
+                    .decode(blocking)
+                    .expect("base64");
+                assert!(raw.len() == 32 && raw != [0; 32], "{case}");
+            }
+            assert_eq!(writes[0][1].as_deref(), Some("cHNr"), "{case}");
+            assert_ne!(writes[0][0], writes[1][0], "{case}: a fresh key each time");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Without a table, or with one that was read, a peer without a PSK is a
+    /// legitimate one.
+    #[tokio::test]
+    async fn a_read_or_absent_table_poses_peers_as_declared() {
+        let dir = dir("read");
+        let path = dir.join("static-psk.hvlt");
+        let gateway = identity();
+        for case in ["absent", "read"] {
+            if case == "read" {
+                store(&path, &gateway, &table(&[])).expect("store");
+            }
+            for write in posed_through(&path, &gateway).await {
+                assert_eq!(write[0], None, "{case}");
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

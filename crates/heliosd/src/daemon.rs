@@ -237,11 +237,10 @@ pub(crate) async fn run(
     // refilled from the table, because the data plane reads it and a peer
     // without its PSK fails every handshake with no recovery channel.
     //
-    // Not fatal when it cannot be read: `Undecipherable` means the identity
-    // changed without the table being re-wrapped, and the ADR forbids both
-    // starting without the PSK and falling back to classic mode. So the
-    // affected peers keep no PSK and stay unable to handshake, which is the
-    // fail-closed outcome — announced loudly rather than silently degraded.
+    // Not fatal when it cannot be read: the gateway starts, and the data plane
+    // poses every peer left without a PSK under a key nobody holds
+    // (`static_psk::withhold_unkeyed`), since the ADR forbids both posing such
+    // a peer without its PSK and falling back to classic mode.
     if !network.wg_private_key.is_empty() {
         let table = static_psk::default_path();
         // A copy, because `adopt_from_config` needs `&mut network` and the
@@ -264,8 +263,7 @@ pub(crate) async fn run(
             ),
             Err(error) => error!(
                 %error,
-                "reprise des PSK statiques incomplète — un pair dont le PSK n'a pas pu \
-                 être lu reste sans PSK et ne pourra pas établir de handshake"
+                "reprise des PSK statiques incomplète"
             ),
         }
     }
