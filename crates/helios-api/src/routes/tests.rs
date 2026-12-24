@@ -1230,3 +1230,103 @@ async fn an_uplink_the_daemon_followed_does_not_block_an_admission() {
 
     admit_laptop(state).await.expect("admitted");
 }
+
+/// The body a client posts for the gateway of [`negotiating_state`], with the
+/// identity it names, if it names one.
+async fn posted_network(state: &AppState, identity: Option<&str>) -> NetworkConfig {
+    let running = state.network.read().await;
+    let peer = &running.peers[0];
+    let mut body = serde_json::json!({
+        "wan_iface": ["eth0"],
+        "lan_ifaces": ["lan0"],
+        "admin_iface": "helios0",
+        "wg_address": "100.64.0.1/10",
+        "wg_listen_port": 51820,
+        "key_negotiation_port": 51821,
+        "peers": [{
+            "name": peer.name,
+            "public_key": peer.public_key,
+            "address": peer.address,
+            "admin": peer.admin,
+            "key_negotiation_certificate_sha256": peer.key_negotiation_certificate_sha256,
+            "key_negotiation_pq_certificate_sha256": peer.key_negotiation_pq_certificate_sha256,
+            "minimum_key_negotiation_mode": peer.minimum_key_negotiation_mode,
+        }],
+    });
+    if let Some(identity) = identity {
+        body["wg_private_key"] = identity.into();
+    }
+    serde_json::from_value(body).expect("a network body")
+}
+
+async fn post_network(
+    state: &AppState,
+    identity: Option<&str>,
+) -> Result<(), (StatusCode, String)> {
+    let body = posted_network(state, identity).await;
+    network::network_set(State(state.clone()), SafeJson(body))
+        .await
+        .map(|_| ())
+}
+
+/// D-118: a body naming another identity is refused before anything is written.
+/// Accepted, a `--dev` gateway wrote it and took it at its next start, where the
+/// sealed static-PSK table no longer opens.
+#[tokio::test]
+async fn a_network_post_naming_another_identity_is_refused_and_writes_nothing() {
+    let (_lock, path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    NetworkConfig::lock()
+        .expect("lock")
+        .save_for_development(&*state.network.read().await)
+        .expect("seed network.toml");
+    let seeded = std::fs::read(&path).expect("network.toml");
+
+    for other in [
+        "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=".to_string(),
+        "07".repeat(32),
+    ] {
+        let (status, message) = post_network(&state, Some(&other))
+            .await
+            .expect_err("another identity");
+        assert_eq!(status, StatusCode::CONFLICT, "{message}");
+        assert!(message.contains("/api/gateway/wireguard-key"), "{message}");
+        assert!(!message.contains(&other), "{message}");
+        assert_eq!(std::fs::read(&path).expect("network.toml"), seeded);
+        assert!(commands.try_recv().is_err(), "published");
+    }
+}
+
+/// D-118: what the console and `helios network load` send stays accepted: no
+/// identity, an empty one, or the one in use under either spelling.
+#[tokio::test]
+async fn a_network_post_without_another_identity_is_accepted() {
+    for identity in [
+        None,
+        Some(String::new()),
+        Some(PRIVATE_KEY.to_string()),
+        Some("00".repeat(32)),
+    ] {
+        let (_lock, _path) = crate::security_tests::isolated_config().await;
+        let (state, _commands) = negotiating_state().await;
+        post_network(&state, identity.as_deref())
+            .await
+            .unwrap_or_else(|(status, message)| panic!("{identity:?}: {status} {message}"));
+    }
+}
+
+#[tokio::test]
+async fn a_network_post_provisions_a_first_identity() {
+    let (_lock, _path) = crate::security_tests::isolated_config().await;
+    let (state, mut commands) = negotiating_state().await;
+    state.network.write().await.wg_private_key = Default::default();
+
+    post_network(&state, Some(PRIVATE_KEY))
+        .await
+        .unwrap_or_else(|(status, message)| panic!("{status} {message}"));
+
+    let Some(OrchestratorCmd::LoadNetworkConfig(published, _)) = commands.recv().await else {
+        panic!("expected a network reload");
+    };
+    assert_eq!(published.wg_private_key.expose(), PRIVATE_KEY);
+}

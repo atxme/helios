@@ -218,6 +218,15 @@ pub async fn network_set(
     settle(&s).await?;
     let (basis, repinned) = {
         let running = s.network.read().await;
+        // Before the adoption, after which the body always names one.
+        if names_another_identity(&new_config, &running) {
+            return Err((
+                StatusCode::CONFLICT,
+                "wg_private_key differs from the identity in use; nothing was written. Leave \
+                 it out, or change the identity with POST /api/gateway/wireguard-key"
+                    .to_string(),
+            ));
+        }
         // Read before the adoption, which makes the body's PSKs and the
         // running ones indistinguishable.
         let basis = s
@@ -288,6 +297,17 @@ pub async fn network_set(
     })?;
     apply_network(&s, new_config, basis).await?;
     Ok(Json(CmdResponse::ok()))
+}
+
+/// Whether `body` holds a key, and `running` another identity. The bytes are
+/// compared, so that the spelling counts for nothing. A gateway without an
+/// identity takes the body's; a value that is no key is refused on its shape.
+fn names_another_identity(body: &aether::NetworkConfig, running: &aether::NetworkConfig) -> bool {
+    let bytes = |config: &aether::NetworkConfig| {
+        aether::wg::read_backend_key(config.wg_private_key.expose().trim())
+    };
+    !running.wg_private_key.is_empty()
+        && bytes(body).is_some_and(|supplied| bytes(running) != Some(supplied))
 }
 
 /// The peers `updated` keeps under other admission pins.
