@@ -3176,3 +3176,24 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+- id: D-108
+  source: corrections/reviews/B62-vague-6.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Relevé le 2026-12-24 par le relecteur de D-101, par essai en mode `--dev` et par lecture,
+    antérieur à la campagne. (1) `NetworkConfig::validate()` (`aether/src/config.rs`) ne
+    contrôle pas la forme de `public_key` d’un pair, de `wg_private_key` ni de `wg_address` :
+    un fichier ou un corps de `POST /api/network` qui porte une clé publique mal formée est
+    accepté (200, écriture) et n’échoue qu’au backend WireGuard, à la pose des pairs
+    (« Peer synchronization failed »), où la synchronisation de tous les pairs échoue.
+    (2) `POST /api/network` rend `500` au lieu de `400` pour un corps que `validate()` refuse
+    (rien n’est écrit ni appliqué). (3) Les routes clientes de renouvellement de certificat
+    (`helios-api`, `certificates/renewal.rs`) journalisent l’erreur `serde_json` d’un corps
+    refusé, qui peut citer une valeur (par lecture). Gravité faible à moyenne (disponibilité :
+    une seule entrée fautive empêche la pose de tous les pairs). Classement proposé : `code`
+    (contrôler la forme des clés à la validation, sans citer la valeur ; `400` ; rejet sans
+    valeur).
+  clauses: []
+  adr: []
+  batch: B62
