@@ -269,7 +269,7 @@ properties:
   rust:
     status: examinée
     revision: f9555c87b8919d4e8501dc6d81796dda72ae5380
-    correspondence: consume_challenge retire la valeur puis refuse si l'échéance est passée ; l'échéance est armée avant la boucle de lecture, donc avant l'émission (plus strict).
+    correspondence: consume_challenge retire la valeur puis refuse si l'échéance est passée ; l'échéance est armée avant la boucle de lecture, donc avant l'émission (conforme depuis D-90).
     anchors:
     - file: crates/aether-key-negotiation/src/server.rs
       line: 411
@@ -3104,9 +3104,10 @@ properties:
     - SlotRestoredLogically
     - RestoreFailed
     - RestoreCallIssued
+    - ConfirmationAccepted
     scope: une transaction pour le pair ; restauration réussie, ou échouée deux fois (si la réécriture échoue encore à la sortie de la connexion, le slot reste preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici ; énoncé sans retrait ni révocation concurrents du pair (le §11.3 et le code n'écrivent alors rien)
     quantifiers: universel sur les valeurs citées
-    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,static_commitment,code,why)@j ⇒ m = static_psk ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n ∧ n < j ∧ ¬(∃ t2,a,b,c,d,k. SlotReserved(p,t2,a,b,c,d)@k ∧ i < k ∧ k < n)) ∧ (∃ z. RestoreCallIssued(p,t,previous)@z ∧ i < z) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
+    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,static_commitment,code,why)@j ⇒ m = static_psk ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n ∧ n < j ∧ ¬(∃ t2,c2,g2,k. ConfirmationAccepted(p,t2,c2,g2)@k ∧ t2 ≠ t ∧ i < k ∧ k < n)) ∧ (∃ z. RestoreCallIssued(p,t,previous)@z ∧ i < z) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
     nominal_trace: Réservation, identifiant au cache, refus, restauration du slot avec une seconde génération.
   antecedent:
   - RequestReceived
@@ -3174,9 +3175,10 @@ properties:
     - SlotRestoredLogically
     - RestoreFailed
     - RestoreCallIssued
+    - ConfirmationAccepted
     scope: une transaction pour le pair ; restauration réussie, ou échouée deux fois (si la réécriture échoue encore à la sortie de la connexion, le slot reste preparing, fermé par défaut) ; les autres effets durables et le repos ne sont pas des événements énoncés ici ; énoncé sans retrait ni révocation concurrents du pair (le §11.3 et le code n'écrivent alors rien)
     quantifiers: universel sur les valeurs citées
-    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,kem_input,code,why)@j ⇒ m = ml_kem ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n ∧ n < j ∧ ¬(∃ t2,a,b,c,d,k. SlotReserved(p,t2,a,b,c,d)@k ∧ i < k ∧ k < n)) ∧ (∃ z. RestoreCallIssued(p,t,previous)@z ∧ i < z) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
+    statement: ∀ s,t,p,req,code,why,gb,ga,prev,m,r,i,j. RequestReceived(s,t;req)@r ∧ SlotReserved(p,t,gb,ga,prev,m)@i ∧ RequestRejected(s,kem_input,code,why)@j ⇒ m = ml_kem ∧ r < i ∧ i < j ∧ gb ≠ ga ∧ (∄ md,cd,k. CandidateDerivedAtGateway(t,md,cd)@k) ∧ (∄ ci,gn,l. InstallCallIssued(p,t,ci,gn)@l) ∧ (∄ f,w,o,n. FloorSyncCallReturned(p,f,w,o)@n ∧ i < n ∧ n < j ∧ ¬(∃ t2,c2,g2,k. ConfirmationAccepted(p,t2,c2,g2)@k ∧ t2 ≠ t ∧ i < k ∧ k < n)) ∧ (∃ z. RestoreCallIssued(p,t,previous)@z ∧ i < z) ∧ (∃ h. TransactionIdRecorded(t,p)@h) ∧ ((∃ gr,x. SlotRestoredLogically(p,t,prev,ga,gr)@x ∧ gr ≠ ga ∧ i < x) ∨ (∃ cs,y. RestoreFailed(p,t,cs)@y ∧ i < y))
     nominal_trace: Réservation, identifiant au cache, refus, restauration du slot avec une seconde génération.
   antecedent:
   - RequestReceived
@@ -4034,11 +4036,14 @@ revisions:
 - id: R-14
   change: '2026-12-24, relecture : FRA-03-P08 et P09 n''interdisent plus le plancher d''une autre transaction du même pair réservée après l''abandon (traces PT-PEER-12 et 13) et excluent le retrait et la révocation concurrents ; citations de FRA-01-P07, E02 et E04 recalées sur le §6.1 règle 4 (D-90).'
   reason: Réserves du relecteur et fusion de main 2695fb53.
+- id: R-15
+  change: '2026-12-24, relecture : FRA-03-P08 et P09 n''excusent un plancher que par la confirmation acceptée d''une autre transaction du pair (§11.2), et non par sa seule réservation ; marge de latence du challenge maintenue à TIM-01.'
+  reason: La clause de R-14 excusait le plancher synchronisé par la transaction abandonnée.
 ambiguities:
 - id: AMB-36
   reading: 'Résolue par le texte de B61 (§6.1 règle 5) : consommation à la lecture de la première requête, avant tout contrôle.'
 - id: AMB-92
-  reading: 'Consommation au rang 1 (texte courant, B61) : la fenêtre du rang 3 au rang 12 n''existe plus et les lectures L1 et L2 coïncident sur le challenge. Origine des 45 s : l''émission par la gateway, seule mesurable par la gateway. Cette lecture n''est pas la plus défavorable au protocole (R-G2) : mesurer depuis la réception par Orion allonge la fenêtre du délai réseau. Elle est retenue pour FRA-01-P05 et déclarée (lecture dépassée le 2026-12-24 par D-90, voir limits) ; la marge de latence est à instruire par TIM-01. TIM-01 reçoit la question de l''origine des 45 s.'
+  reading: 'Consommation au rang 1 (texte courant, B61) : la fenêtre du rang 3 au rang 12 n''existe plus et les lectures L1 et L2 coïncident sur le challenge. Origine des 45 s : l''émission par la gateway, seule mesurable par la gateway. Cette lecture n''est pas la plus défavorable au protocole (R-G2) : mesurer depuis la réception par Orion allonge la fenêtre du délai réseau. Elle est retenue pour FRA-01-P05 et déclarée (lecture dépassée le 2026-12-24 par D-90, voir limits) ; la marge de latence est à instruire par TIM-01. La question de l''origine, fixée par D-90, ne reste plus à TIM-01.'
 - id: AMB-37
   reading: 'Portée de l''élimination du rejeu : connexion, gateway, démarrage, sans le cache (FRA-02-P07).'
 - id: AMB-21
@@ -4076,8 +4081,8 @@ limits:
 - 'honnete(p) sous ADV-PEER : le pair contrôlé n''émet aucun événement d''Orion et les énoncés restreints à honnete(p) ne disent rien de lui ; le choix du pair contrôlé est un fait de trace libre (trace_facts.honest). Un autre pair p'' reste honnête et couvert, les énoncés étant quantifiés sur p.'
 - 'FRA-01-P07, FRA-02-P03 (sous ADV-GW-ALT), FRA-02-P04 et FRA-02-P05 : sous leurs profils, le modèle non muté refuse l''attaque, et la faute visée (consommation après fermeture, acceptation d''un challenge d''une autre gateway ou d''avant le redémarrage, tgt ≠ ident(g)) n''est atteinte que dans le modèle muté. Leurs traces de profil atteignent l''antécédent par un échange légitime ajouté après le refus (X-25 l''exige désormais) : elles montrent que l''énoncé n''est pas vrai à vide, non qu''il résiste à l''attaque.'
 - 'Les règles X-17 à X-25 de check_props.py sont obligatoires pour tout registre PROP-* depuis la vague finale de B15 : un registre sans event_additions emploie les paramètres d''events.yaml tels quels, et `conventions` est requis.'
-- '2026-12-24, D-90 (§4.5, §6.1 règle 4) : le contrat fait désormais courir les 45 s depuis l''acceptation du flux, qui précède l''émission ; expires_in_secs n''est qu''une borne haute. FRA-01-P05 reste vraie (borne depuis l''émission, plus faible que celle du contrat) mais n''énonce pas la borne depuis l''acceptation, faute d''événement pour cet instant ; la lecture de AMB-92, la transmission à TIM-01 et la mention « plus strict » de FRA-01-P04 sont dépassées.'
-- 'FRA-03-P08 et P09 : une réservation d''une autre transaction du même pair entre la réservation abandonnée et un plancher synchronisé avant le refus suffit à excuser ce plancher, FloorSyncCallReturned ne nommant pas la transaction.'
+- '2026-12-24, D-90 (§4.5, §6.1 règle 4) : le contrat fait désormais courir les 45 s depuis l''acceptation du flux, qui précède l''émission ; expires_in_secs n''est qu''une borne haute. FRA-01-P05 reste vraie (borne depuis l''émission, plus faible que celle du contrat) mais n''énonce pas la borne depuis l''acceptation, faute d''événement pour cet instant ; la lecture de AMB-92 est dépassée ; la question de l''origine transmise à TIM-01 est dépassée, pas celle de la marge : la marge de latence reste à instruire, le client dispose de moins de 45 s.'
+- 'FRA-03-P08 et P09 : seule une confirmation acceptée d''une autre transaction du pair entre la réservation abandonnée et le plancher l''excuse.'
 transmitted:
 - to: PROP-VIE
   item: 'VIE-01 : FRA-03-P07 énonce le contrôle du rang 12 faute de registre VIE ; à reprendre ou confirmer.'
@@ -4108,7 +4113,7 @@ transmitted:
 - to: FIX-02
   item: events.yaml, LIN-01 et state.yaml portent l'ancien ordre de consommation (rang 12) ; définition de RequestChecksPassed (« rangs 1 à 11 ») périmée depuis B61 (D-10), reprise le 2026-12-24 (EV-R01).
 - to: TIM-01
-  item: 'AMB-92 : origine des 45 s du challenge (émission par la gateway, lecture retenue par FRA-01-P05) ; marge de latence réseau entre l''émission et la réception par Orion à instruire.'
+  item: 'AMB-92 : origine des 45 s du challenge fixée par D-90 (acceptation du flux) ; marge de latence réseau jusqu''à la réception par Orion à instruire, le client disposant de moins de 45 s.'
 - to: PROP-IDE
   item: 'Conventions communes dans la clé `conventions` du registre PROP-FRA : honnete(p) et sa partition des profils, liste fermée des étages de refus, fonctions et littéraux admis ; règles de check_props.py X-19 à X-25, obligatoires pour tout registre PROP-*, X-25 exigeant en outre qu''une trace de profil atteigne l''antécédent.'
 event_additions:
