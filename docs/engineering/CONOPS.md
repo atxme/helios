@@ -70,8 +70,8 @@ monté. En cas de vol ou de perte, il faut les deux, dans cet ordre.
 | --- | --- | --- | --- |
 | UC-01 | lot modifié, matériel sans TPM | refus avant toute installation | configuration existante intacte |
 | UC-03 | invitation expirée ou déjà utilisée, empreinte différente | refus motivé | aucune admission partielle |
-| UC-04, première connexion | horloge décalée de plus de PAR-17, port public bloqué, poste retiré | échec affiché après PAR-20 essais | rien n'est posé ; **le trafic du poste reste en clair** (ECA-37) |
-| UC-04, tunnel déjà monté | les mêmes causes, pendant une reprise | échec affiché après PAR-20 essais | l'adaptateur reste monté : pas de trafic en clair |
+| UC-04, connexion demandée | horloge décalée de plus de PAR-17, port public bloqué, poste retiré | échec affiché après PAR-20 essais | le poste retrouve son accès normal ; pendant les essais, aucun trafic en clair (**non tenu**, ECA-37) |
+| UC-04, tunnel déjà monté | les mêmes causes, pendant une reprise automatique | échec affiché après PAR-20 essais | l'adaptateur reste monté : pas de trafic en clair |
 | UC-05 | renouvellement manqué | rien, nouvel essai plus tard ; à la limite, reconnexion | l'ancien PSK sert jusqu'à sa limite |
 | UC-07 | Astra arrêtée | rien jusqu'à l'échéance du certificat | tunnel monté conservé |
 | UC-08 | ancienne clé perdue | refus ; il faut réenrôler | aucune récupération sans preuve |

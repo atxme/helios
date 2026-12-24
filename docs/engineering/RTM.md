@@ -44,10 +44,10 @@ Un verdict « à relire » peut aussi demander un essai sur cible : voir la colo
 | à relire | 285 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 24 |
-| **total** | **390** |
+| non conforme | 25 |
+| **total** | **391** |
 
-La matrice cite 506 tests distincts. Ils sont passés à la campagne du 24 décembre 2026
+La matrice cite 504 tests distincts. Ils sont passés à la campagne du 24 décembre 2026
 ([VTR §3](VTR.md#3-campagne-du-24-décembre-2026)). Un nom de test peut mentir
 (ECA-14) : c'est pourquoi un test vert ne suffit pas à un verdict « vérifiée ».
 Aucune ligne ne s'appuie sur la preuve formelle à ce jour. Son accueil est préparé dans
@@ -472,7 +472,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 
 | Exigence | Conception | Code | Tests | Couverture | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| SRS-ORI-001 | SEQ-11 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts`<br>`crates/orion-core/src/backend/tests.rs::adapter_stays_mounted_after_failure`<br>`crates/orion-engine/src/service/connection/tests.rs::failed_handshake_keeps_the_adapter_until_explicit_disconnect` | non relue | **non conforme** (ECA-36) |
+| SRS-ORI-001 | SEQ-11 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | **non conforme** (ECA-36) |
 | SRS-ORI-002 | SEQ-11 | [`orion-core/src/config.rs`](../../crates/orion-core/src/config.rs) | `crates/orion-core/src/config/tests.rs::the_default_full_tunnel_captures_both_families` | relue | à jouer sur cible |
 | SRS-ORI-003 | SEQ-11 | [`orion-core/src/backend/wireguard.rs`](../../crates/orion-core/src/backend/wireguard.rs) | `crates/orion-core/src/backend/wireguard.rs::a_route_the_kernel_refused_is_a_gap`<br>`crates/orion-core/src/backend/wireguard.rs::a_missing_address_reaches_the_screen_as_a_warning_naming_it` | non relue | à relire |
 | SRS-ORI-004 | MEC-02 | [`orion-core/src/backend/mod.rs`](../../crates/orion-core/src/backend/mod.rs) | **aucun** | aucune | non vérifiée |
@@ -497,6 +497,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-023 | MEC-19 | [`orion-engine/src/lifecycle.rs`](../../crates/orion-engine/src/lifecycle.rs) | **aucun** | aucune | **non conforme** (ECA-36) |
 | SRS-ORI-024 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | **aucun** | aucune | **non conforme** (ECA-37) |
 | SRS-ORI-025 | MEC-19 | [`orion-core/src/backend/controller.rs`](../../crates/orion-core/src/backend/controller.rs) | `crates/orion-core/src/backend/tests.rs::only_explicit_disconnection_unmounts` | non relue | à relire |
+| SRS-ORI-026 | MEC-19 | [`orion-core/src/backend/negotiation.rs`](../../crates/orion-core/src/backend/negotiation.rs) | **aucun** | aucune | **non conforme** (ECA-43) |
 
 ### OPS — Exploitation et observabilité
 
@@ -538,6 +539,7 @@ logicielle a exactement un parent principal. Les essais de bout en bout sont au
 | SRS-ORI-019 | Validation avant enregistrement | importer, puis fermer l'aperçu sans valider |
 | SRS-ORI-023 | Protection sans moteur | arrêter de force le moteur, puis l'interface, tunnel monté |
 | SRS-ORI-024 | Protection dès la demande | bloquer le port de négociation, demander la connexion et capturer |
+| SRS-ORI-026 | Rétablissement après échec | faire échouer la connexion avant, puis après la pose du PSK, et constater l'accès réseau |
 | SRS-PKI-027 | Tunnel sans Astra | un tunnel monté avec Astra arrêtée |
 | SRS-PKI-048 | Durée à la vérification | présenter un certificat signé de plus de 825 jours ; aujourd'hui accepté |
 | SRS-PSK-020 | Libération dans le tunnel | envoyer une libération sur le port public |

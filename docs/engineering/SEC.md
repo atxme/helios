@@ -97,12 +97,12 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 
 ## 6. Risques résiduels à accepter
 
-Ces points demandent une décision du responsable. Aucune acceptation n'est
-consignée à ce jour.
+Ces points demandent une décision du responsable. Une seule acceptation est consignée à
+ce jour, SEC-RIS-10.
 
 | ID | Risque | Exigence touchée | Origine | Décision attendue |
 | --- | --- | --- | --- | --- |
-| SEC-RIS-01 | trafic du poste en clair si le moteur ou l'interface d'Orion meurt | SYS-12 | ECA-36, SDD-LIM-01 | adopter SDD-MEC-19 et amender ADR-001, ou accepter |
+| SEC-RIS-01 | trafic du poste en clair si le moteur ou l'interface d'Orion meurt | SYS-12 | ECA-36, SDD-LIM-01 | **décidé le 24 décembre 2026** : réaliser SDD-MEC-19 |
 | SEC-RIS-02 | clé d'émission déléguée d'Astra lisible sur le disque et dans les sauvegardes | SRS-SEC-012 | ECA-09 | chiffrer, ou accepter |
 | SEC-RIS-03 | un seul opérateur : deux clés matérielles ne prouvent pas deux personnes | SRS-PKI-018 | SDD-LIM-07 | accepter, ou prévoir un quorum |
 | SEC-RIS-04 | Astra et la gateway partagent la même machine | SYS-19 | SDD-LIM-06 | accepter, ou séparer |
@@ -111,7 +111,7 @@ consignée à ce jour.
 | SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | toutes | constat du 23 décembre 2026 | en commander un, ou accepter |
 | SEC-RIS-08 | révoquer sans retirer laisse le tunnel monté, sans limite de durée en `static_psk` | SYS-31 | V5 et ROTATION §10.2 | accepter avec consigne, ou lier les deux gestes sur la gateway |
 | SEC-RIS-09 | un poste retiré peut être réadmis par une requête d'API concurrente | SYS-15 | ECA-24 | corriger |
-| SEC-RIS-10 | trafic du poste en clair pendant la première négociation, qu'un attaquant réseau peut prolonger en bloquant le port | SYS-12 | ECA-37 | adopter SDD-MEC-19, ou accepter |
+| SEC-RIS-10 | trafic du poste en clair après l'échec affiché d'une connexion, qu'un attaquant réseau peut provoquer en bloquant le port ; aujourd'hui aussi pendant les essais (ECA-37) | SYS-12 | ADR-001 §3 bis | **accepté le 24 décembre 2026** après l'échec affiché ; pendant les essais, réaliser SDD-MEC-19 |
 | SEC-RIS-11 | le temps de réponse à un refus n'est pas constant et peut aider à deviner sa cause | SRS-NEG-025 | V5 §17.3 | accepter : le sondeur est déjà admis, et les quotas bornent ses essais |
 
 ## 7. Vérifications de sécurité

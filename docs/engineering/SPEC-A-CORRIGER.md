@@ -1,0 +1,50 @@
+# SPEC-A-CORRIGER — Textes de spécification à traiter
+
+Statut : non normatif, voir [README §1](README.md#1-statut). Ce fichier liste chaque
+passage d'une spécification qui ne dit pas ce que le système doit faire. Le détail d'un
+écart est dans [ECARTS](ECARTS.md), un seul endroit, sous le même numéro ; les défauts du
+seul logiciel n'apparaissent que là-bas.
+
+## 1. Règles
+
+- Une ligne sort du §2 ou du §3 quand le texte est corrigé ; elle passe au §4 avec sa date.
+- V5 et ROTATION servent de base à la campagne formelle, numéros de ligne compris. Leur
+  correction se fait donc **avec elle**, jamais seule.
+- Un texte et le code qu'il décrit changent ensemble : la colonne « Avec » le dit.
+
+## 2. Décidé, à écrire
+
+| Écart | Texte | Il dit | Il doit dire | Avec |
+| --- | --- | --- | --- | --- |
+| VIE-01 | catalogue formel, ligne VIE-01 | le renouvellement passe toujours par le tunnel | sauf si la MTU est trop étroite pour QUIC : alors par le port public, comme V5 §7.6 | la campagne |
+| VIE-09, ECA-43 | V5 §11.4 et §17.1 ; catalogue formel, ligne VIE-09 | après un échec, l'adaptateur reste monté | l'échec d'une connexion demandée rétablit l'accès ; un tunnel établi puis perdu reste protégé | la campagne |
+| ECA-43 | TESTING, invariant 5 ; README d'Orion, « Cycle de vie » ; ARCHITECTURE, « Orion lifecycle » | seule la déconnexion démonte l'adaptateur ; aucun pare-feu local | la règle de l'ADR-001 §3 bis amendé | le code du filtre |
+| ECA-39 | V5 §12.3 | retrait à 24 h ou 100 Gio, sans plafond au-dessus | ajouter le plafond strict de 25 h ou 120 Gio | la campagne |
+| ECA-04 | V5 §3.4, note de non-conformité D-65 | le logiciel accepte encore un certificat PQ de plus de 825 jours | retirer la note | le code du refus |
+
+## 3. À décider : corriger le texte ou le code
+
+| Écart | Texte | Il dit | Le logiciel fait | Proposition |
+| --- | --- | --- | --- | --- |
+| ECA-27 | V5 §3.4 contre ROTATION | V5 refuse un certificat de gateway auto-signé si le profil a une ancre `CA-PQ` ; ROTATION l'admet pendant la bascule | il l'accepte | aucune : une seule des deux règles est à garder |
+| ECA-09 | ADR-008 §3 | la clé d'émission d'Astra est scellée | il l'écrit en clair dans un fichier privé | corriger le code |
+| ECA-16 | V5 §4.3 | réamorçage avant chaque clé privée | il ajoute une entrée, sans forcer le réamorçage | corriger le texte, avec sa justification |
+| ECA-17 | V5 §4.3 | les clés TLS viennent du générateur d'AWS-LC | celles du port public viennent de `ring` | corriger le code, ou restreindre le texte |
+| ECA-28 | V5 §13 | six négociations au plus par minute | il peut en faire plus | corriger le code |
+| ECA-32 | V5 §12.4 | rien sur un recul d'horloge suivi d'un saut avant | le tunnel peut tomber jusqu'au handshake suivant | écrire la limite, comme la campagne le propose |
+| ECA-35 | ROTATION §10.1, champ `effective_at` | la fonction existe | seul Orion sait la retenir, pour une gateway | retirer la fonction du texte tant qu'elle n'est pas réalisée |
+| ECA-38 | ROTATION §4.2 | répéter la même décision est sans effet | il refuse la répétition | écrire l'exception |
+| ECA-40 | V5 §11.2 | commit refusé si le pair n'a plus son identité PQ | il vérifie qu'une identité est présente, pas laquelle | corriger le code |
+| ECA-41 | V5 §12.4 | un handshake daté du futur n'est pas frais | Orion le tient pour frais | corriger le code |
+| ECA-21 | ROTATION §7.5 | la demande de récupération porte deux champs de version | ils n'existent pas | corriger le texte |
+| ECA-22 | ROTATION §8.1.1 | empreinte calculée sur les objets complets | il hache leurs empreintes | corriger le texte |
+| ECA-23 | ROTATION §8.4 | document hors ligne signé en JCS | il signe une forme binaire | corriger le texte |
+
+Une proposition n'est pas une décision. Les contradictions entre anciens documents, sans
+effet sur le logiciel, restent dans [REPRISE §4](REPRISE.md#4-contradictions-entre-anciens-documents).
+
+## 4. Fait
+
+| Écart | Texte | Corrigé le |
+| --- | --- | --- |
+| VIE-09, ECA-36, ECA-37, ECA-43 | ADR-001 §3 bis : filtre Windows, accès rétabli après une connexion échouée | 24 décembre 2026 |

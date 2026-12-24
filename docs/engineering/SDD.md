@@ -317,13 +317,17 @@ Un refus à une étape laisse tout en place.
 
 ### SDD-SEQ-11 — Déconnexion et panne côté Orion
 
-Un échec, un handshake périmé ou une négociation perdue laissent l'adaptateur et
-ses routes en place : le trafic part dans un tunnel muet et n'est pas envoyé en
-clair. Cela suppose un adaptateur déjà monté : à la première connexion d'un profil
-Helios, il ne l'est qu'à la pose du PSK candidat, après la réponse de la gateway
-(ECA-37). Seule la déconnexion demandée par l'utilisateur, ou le verrouillage d'un
-profil `nomade`, démonte l'adaptateur. La fin du moteur ou de l'interface le démonte
-aussi : c'est un défaut connu (SDD-LIM-01, ECA-36), pas une règle.
+Un tunnel établi puis perdu garde son adaptateur et ses routes, même quand la reprise
+automatique échoue : le trafic part dans un tunnel muet et n'est pas envoyé en clair.
+Quand c'est une connexion demandée par l'utilisateur qui échoue, le poste retrouve son
+accès normal (SRS-ORI-026).
+
+Trois points de cette règle ne sont pas encore réalisés :
+
+- pendant la première négociation, l'adaptateur n'existe pas et le trafic part en clair
+  (ECA-37) ;
+- la fin du moteur ou de l'interface démonte l'adaptateur (SDD-LIM-01, ECA-36) ;
+- un échec qui suit la pose du PSK laisse l'adaptateur monté, donc l'accès coupé (ECA-43).
 
 ## 3. Données
 
@@ -755,9 +759,9 @@ relu l'état.
 
 ### SDD-MEC-19 — Protection du poste
 
-**Proposée, non réalisée.** Elle répond à ECA-36 et à ECA-37 par un seul mécanisme. Elle
-demande d'amender ADR-001, qui a écarté le filtre WFP pour son coût. Monter
-l'adaptateur plus tôt ne suffirait pas : il disparaît avec le moteur.
+**Décidée le 24 décembre 2026, non réalisée.** Elle répond à ECA-36, ECA-37 et ECA-43 par
+un seul mécanisme (ADR-001 §3 bis, amendement). Monter l'adaptateur plus tôt ne suffirait
+pas : il disparaît avec le moteur.
 
 Principe : le moteur d'Orion, déjà privilégié, pose un filtre dans le pare-feu de Windows
 (WFP). Le filtre bloque, sur toute interface autre que le tunnel, les adresses que le
@@ -766,9 +770,10 @@ profil destine au tunnel (`AllowedIPs`). Les autres flux ne sont pas touchés.
 | Moment | Action |
 | --- | --- |
 | demande de connexion | résoudre le nom de la gateway, puis poser le filtre, puis négocier |
-| échec, handshake perdu, reprise | le filtre reste ; l'échec est affiché avec le bouton de déconnexion |
+| la connexion demandée échoue | l'adaptateur puis le filtre sont retirés ; l'échec est affiché, l'accès est rétabli |
+| un tunnel établi se perd | le filtre et l'adaptateur restent, même si la reprise automatique échoue |
 | mort du moteur ou de l'interface | le filtre reste : il n'appartient pas au processus |
-| relance d'Orion | il retrouve son filtre, affiche « protégé, tunnel interrompu », propose de reconnecter ou de déconnecter |
+| relance d'Orion | il retrouve son filtre, affiche « protégé, tunnel interrompu », propose de reconnecter ou de déconnecter ; si la reconnexion échoue, l'accès est rétabli |
 | changement de profil | le nouveau filtre est posé avant le retrait de l'ancien |
 | déconnexion voulue, verrouillage `nomade` | le filtre est retiré en dernier |
 | redémarrage du poste | le filtre disparaît, comme la demande de connexion |
@@ -777,12 +782,15 @@ Exceptions, limitées à ce qui permet de se connecter : la négociation et Wire
 l'adresse de la gateway ; la boucle locale ; DHCP et la découverte de voisins ; l'origine
 publique d'Astra pendant une récupération.
 
-| Profil | Ce que voit l'utilisateur si la connexion échoue |
+| Profil | Ce que voit l'utilisateur pendant une connexion qui échoue |
 | --- | --- |
-| tunnel partiel | seules les adresses du réseau distant sont coupées ; Internet marche |
-| tunnel complet | tout est coupé jusqu'à la déconnexion, en un geste |
+| tunnel partiel | Internet marche tout du long ; seules les adresses du réseau distant sont bloquées pendant les essais |
+| tunnel complet | Internet est coupé pendant les essais (PAR-20), puis revient seul |
 
-À vérifier avant de retenir la conception : la coexistence avec un autre VPN, un réseau
+**Risque accepté** : après l'échec affiché, le trafic repart en clair. Un attaquant qui
+bloque le port peut donc l'obtenir, mais pas à l'insu de l'utilisateur (SEC-RIS-10).
+
+À vérifier avant de coder : la coexistence avec un autre VPN, un réseau
 local en tunnel complet, un portail captif, le retrait du filtre à la désinstallation, et
 le recours si Orion ne démarre plus.
 
