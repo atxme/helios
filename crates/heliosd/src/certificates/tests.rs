@@ -2147,3 +2147,161 @@ fn view_of_a_serving_gateway_is_not_revoked() {
     assert!(!view.gateway_revoked);
     assert_eq!(view.gateway_awaited_replacement, None);
 }
+
+/// An authority that counts what it is asked, and answers as it was built to.
+struct CountingAuthority {
+    asked: std::sync::atomic::AtomicUsize,
+    answer: Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal>,
+}
+
+impl CountingAuthority {
+    fn asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl ::astra_channel::TrustUpdatePreparer for CountingAuthority {
+    async fn prepare(
+        &self,
+        _relayed: &::astra_channel::RelayedTrustUpdatePreparation,
+    ) -> Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.answer.clone()
+    }
+}
+
+fn nothing_to_give() -> Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal> {
+    Ok(::astra_channel::PreparedTrustUpdate { transaction: None })
+}
+
+fn one_transaction() -> Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal> {
+    let prepared = distribution(0, 1);
+    Ok(::astra_channel::PreparedTrustUpdate {
+        transaction: Some(::astra_channel::PreparedTrustUpdateTransaction {
+            manifest: prepared.manifest.clone(),
+            chunks: prepared.chunks.clone(),
+        }),
+    })
+}
+
+/// A gateway at `revocation_epoch`, with its authority.
+fn revoking_gateway(
+    revocation_epoch: u64,
+    answer: Result<::astra_channel::PreparedTrustUpdate, TrustUpdateRefusal>,
+) -> (
+    CertificateService,
+    Arc<CountingAuthority>,
+    tempfile::TempDir,
+) {
+    let mut state = state();
+    state.gateway.revocation_epoch = revocation_epoch;
+    state.peers.insert(key(2).to_base64(), peer());
+    let (service, directory) = service(state);
+    let authority = Arc::new(CountingAuthority {
+        asked: Default::default(),
+        answer,
+    });
+    (
+        service.with_authority(authority.clone()),
+        authority,
+        directory,
+    )
+}
+
+/// One poll of an authenticated peer that declares exactly this gateway's
+/// state, `session` telling one poll from the next.
+async fn poll_current(
+    service: &CertificateService,
+    session: u8,
+) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
+    let mut request = authenticated_request(&key(2));
+    let registry = service.registry.lock().await;
+    let peer = registry.peer(&key(2)).expect("peer");
+    request.request = self::request(registry.state(), peer);
+    request.request.request_id = Id16::new([session; 16]).expect("id");
+    assert!(caller_is_current(registry.state(), peer, &request.request).expect("comparison"));
+    service
+        .answer_verified(registry, key(2), &request, 0)
+        .await
+}
+
+#[tokio::test]
+async fn a_current_peer_is_given_a_gateway_revocation() {
+    let (service, authority, _directory) = revoking_gateway(1, one_transaction());
+
+    let answer = poll_current(&service, 1).await.expect("answer");
+
+    assert_eq!(authority.asked(), 1);
+    assert!(answer.manifest.is_some());
+    assert!(answer.chunk.is_some());
+}
+
+#[tokio::test]
+async fn a_current_peer_is_up_to_date_when_the_authority_has_nothing() {
+    let (service, authority, _directory) = revoking_gateway(1, nothing_to_give());
+
+    let answer = poll_current(&service, 1)
+        .await
+        .expect("up to date, not 503");
+
+    assert_eq!(authority.asked(), 1);
+    assert!(answer.manifest.is_none() && answer.chunk.is_none());
+}
+
+#[tokio::test]
+async fn a_current_peer_is_not_told_so_when_the_authority_does_not_answer() {
+    let (service, authority, _directory) =
+        revoking_gateway(1, Err(TrustUpdateRefusal::Internal));
+
+    for session in [1, 2] {
+        assert!(matches!(
+            poll_current(&service, session).await,
+            Err(TrustUpdateRefusal::Unavailable)
+        ));
+    }
+    assert_eq!(authority.asked(), 1, "the failure is not retried at once");
+}
+
+#[tokio::test]
+async fn a_gateway_that_revoked_nothing_asks_no_one_for_a_current_peer() {
+    let (service, authority, _directory) = revoking_gateway(0, one_transaction());
+
+    let answer = poll_current(&service, 1).await.expect("answer");
+
+    assert_eq!(authority.asked(), 0);
+    assert!(answer.manifest.is_none() && answer.chunk.is_none());
+}
+
+/// Each poll is a signature, a relay and a disk write: a peer repeating them
+/// costs the authority one relay per interval, whatever it is answered.
+#[tokio::test(start_paused = true)]
+async fn a_current_peer_reaches_the_authority_once_per_interval() {
+    for answer in [nothing_to_give(), one_transaction()] {
+        let (service, authority, _directory) = revoking_gateway(1, answer);
+        for session in 1..=8 {
+            poll_current(&service, session).await.expect("answer");
+        }
+        assert_eq!(authority.asked(), 1);
+
+        tokio::time::advance(std::time::Duration::from_secs(61)).await;
+        poll_current(&service, 9).await.expect("answer");
+        assert_eq!(authority.asked(), 2);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_gateway_revocation_is_asked_about_at_once() {
+    let (service, authority, _directory) = revoking_gateway(1, nothing_to_give());
+    poll_current(&service, 1).await.expect("answer");
+    service
+        .registry
+        .lock()
+        .await
+        .revoke_gateway(Some(&Fingerprint::of(b"never held")), None, 2, None)
+        .expect("revoked");
+
+    poll_current(&service, 2).await.expect("answer");
+
+    assert_eq!(authority.asked(), 2);
+}

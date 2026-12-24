@@ -3,6 +3,37 @@
 
 use super::*;
 
+use std::collections::HashMap;
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// How long one question to the authority about revocations stands for one
+/// current peer.
+///
+/// Each question costs a relay, the authority's manifest signature and a write
+/// of the registry, and a peer can poll as fast as it likes.
+const REVOCATION_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The last time the authority was asked on behalf of one current peer.
+struct RevocationCheck {
+    /// The gateway's revocation epoch then: a later decision is asked at once.
+    revocation_epoch: u64,
+    asked_at: Instant,
+    /// Whether the authority answered: a failure must never read as "nothing".
+    answered: bool,
+}
+
+/// What asking the authority for a transaction came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AuthorityAnswer {
+    /// There is nothing to give, or this gateway has no authority.
+    Nothing,
+    /// A transaction was built and queued for the peer.
+    Queued,
+    /// The authority did not answer, refused, or built something unusable.
+    Failed,
+}
+
 /// Owner of the registry, and the only writer of its file.
 pub struct CertificateService {
     pub(super) registry: SharedRegistry,
@@ -17,6 +48,8 @@ pub struct CertificateService {
     /// lagging client is told the authority has queued nothing — the same
     /// answer, reached without a call that could not succeed.
     authority: Option<Arc<dyn ::astra_channel::TrustUpdatePreparer>>,
+    /// One entry per admitted peer at most, keyed by its WireGuard key.
+    revocation_checks: Mutex<HashMap<String, RevocationCheck>>,
 }
 
 impl CertificateService {
@@ -26,6 +59,7 @@ impl CertificateService {
             signer,
             gateway_identity_secret: None,
             authority: None,
+            revocation_checks: Mutex::default(),
         }
     }
 
@@ -46,11 +80,9 @@ impl CertificateService {
     /// Asks the authority to build what this lagging peer is missing, and
     /// queues it (spec §0.6).
     ///
-    /// Every failure is swallowed into a log line rather than returned: the
-    /// caller's next act is to read the queue again, and an empty queue is
-    /// already the answer this path produces when nothing can be prepared. A
-    /// distinct error here would only turn "the authority is down" into a
-    /// second refusal class the client cannot act on differently.
+    /// An authority's failure is a log line and [`AuthorityAnswer::Failed`],
+    /// not an error: for a lagging peer an empty queue already says it, and
+    /// only a current peer has to be told apart from "nothing to give".
     ///
     /// What is relayed is a **canonical object this gateway builds**: the
     /// client's authenticated request, the caller resolved from the source
@@ -61,9 +93,9 @@ impl CertificateService {
         caller: &WireGuardKey,
         request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
         now: u64,
-    ) -> Result<(), TrustUpdateRefusal> {
+    ) -> Result<AuthorityAnswer, TrustUpdateRefusal> {
         let Some(authority) = &self.authority else {
-            return Ok(());
+            return Ok(AuthorityAnswer::Nothing);
         };
         let peer = {
             let registry = self.registry.lock().await;
@@ -87,11 +119,11 @@ impl CertificateService {
                     peer = %caller, ?refusal,
                     "the authority refused to prepare a transaction for this peer"
                 );
-                return Ok(());
+                return Ok(AuthorityAnswer::Failed);
             }
         };
         let Some(transaction) = prepared.transaction else {
-            return Ok(());
+            return Ok(AuthorityAnswer::Nothing);
         };
         let mut registry = self.registry.lock().await;
         if let Err(error) =
@@ -104,6 +136,58 @@ impl CertificateService {
                 peer = %caller, %error,
                 "the authority prepared a transaction this gateway refused to queue"
             );
+            return Ok(AuthorityAnswer::Failed);
+        }
+        Ok(AuthorityAnswer::Queued)
+    }
+
+    /// Asks the authority whether a current peer is owed a revocation, at most
+    /// once per [`REVOCATION_CHECK_INTERVAL`] and gateway revocation epoch.
+    ///
+    /// The request does not carry the peer's revocation counter, so only the
+    /// authority's answer can bring it the decision. Within the interval the
+    /// last outcome stands: up to date if the authority answered,
+    /// [`TrustUpdateRefusal::Unavailable`] if it did not.
+    pub(super) async fn check_revocations(
+        &self,
+        caller: &WireGuardKey,
+        request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
+        revocation_epoch: u64,
+        now: u64,
+    ) -> Result<(), TrustUpdateRefusal> {
+        let peer = caller.to_base64();
+        {
+            let mut checks = self.revocation_checks.lock().await;
+            let asked_at = Instant::now();
+            checks.retain(|_, check| {
+                asked_at.duration_since(check.asked_at) < REVOCATION_CHECK_INTERVAL
+            });
+            if let Some(check) = checks
+                .get(&peer)
+                .filter(|check| check.revocation_epoch == revocation_epoch)
+            {
+                return if check.answered {
+                    Ok(())
+                } else {
+                    Err(TrustUpdateRefusal::Unavailable)
+                };
+            }
+            // Recorded before the relay, so that concurrent polls and a
+            // cancelled one do not each reach the authority.
+            checks.insert(
+                peer.clone(),
+                RevocationCheck {
+                    revocation_epoch,
+                    asked_at,
+                    answered: false,
+                },
+            );
+        }
+        if self.prepare_from_authority(caller, request, now).await? == AuthorityAnswer::Failed {
+            return Err(TrustUpdateRefusal::Unavailable);
+        }
+        if let Some(check) = self.revocation_checks.lock().await.get_mut(&peer) {
+            check.answered = true;
         }
         Ok(())
     }

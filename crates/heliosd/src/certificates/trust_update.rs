@@ -161,85 +161,7 @@ impl TrustUpdateHandler for CertificateService {
                 TrustUpdateRefusal::Rejected
             })?;
 
-        let peer = registry.peer(&caller).ok_or(TrustUpdateRefusal::Rejected)?;
-        let stale = stale_fields(state, peer, &request.request)
-            .map_err(|_| TrustUpdateRefusal::Internal)?;
-
-        if stale.is_empty() {
-            return Ok(TrustUpdateResponse {
-                status: None,
-                manifest: None,
-                chunk: None,
-            });
-        }
-
-        // Behind. Whether there is anything to hand over is a question about
-        // the queue, not about the comparison — and the two are kept apart
-        // because a client that is current must never pay for a queue read.
-        let request_id = request.request.request_id;
-        drop(registry);
-        let mut registry = self.registry.lock().await;
-        let served = registry
-            .take_distribution_chunk(
-                &caller,
-                &request_id,
-                &request.request.base_state_fingerprint,
-                now,
-            )
-            .map_err(|error| {
-                tracing::warn!(peer = %caller_wg_public_key, %error, "trust distribution unreadable");
-                classify(error)
-            })?;
-        let served = match served {
-            Some(served) => Some(served),
-            // Nothing queued for this exact base state — either nothing was
-            // ever queued, or what was queued described a state this client
-            // has since left and the read above dropped it. Both mean the same
-            // thing: ask the authority to build one for the state this request
-            // signed (§0.6).
-            None => {
-                drop(registry);
-                self.prepare_from_authority(&caller, &request, now).await?;
-                let mut registry = self.registry.lock().await;
-                registry
-                    .take_distribution_chunk(
-                        &caller,
-                        &request_id,
-                        &request.request.base_state_fingerprint,
-                        now,
-                    )
-                    .map_err(|error| {
-                        tracing::warn!(
-                            peer = %caller_wg_public_key, %error,
-                            "trust distribution unreadable after preparation"
-                        );
-                        classify(error)
-                    })?
-            }
-        };
-        match served {
-            Some((manifest, chunk)) => Ok(TrustUpdateResponse {
-                // Never a status: one is signed by Astra's service key, which
-                // this gateway does not hold and must not hold. A client that
-                // needs a signed freshness statement asks the authority for it
-                // (§8.2); what it gets here is the transaction itself.
-                status: None,
-                manifest: Some(manifest),
-                chunk: Some(chunk),
-            }),
-            None => {
-                // Behind, and the authority has nothing for it. Saying so
-                // beats claiming the client is up to date: an empty update is
-                // the one answer a client does not recover from, because it
-                // stops asking.
-                tracing::warn!(
-                    peer = %caller_wg_public_key,
-                    stale = %stale.join(", "),
-                    "trust update: the caller is behind and the authority has nothing for it"
-                );
-                Err(TrustUpdateRefusal::Unavailable)
-            }
-        }
+        self.answer_verified(registry, caller, &request, now).await
     }
 
     async fn stage_commit(
@@ -258,5 +180,110 @@ impl TrustUpdateHandler for CertificateService {
                 classify(error)
             })?;
         Ok(())
+    }
+}
+
+impl CertificateService {
+    /// The answer to a request whose signature has been verified.
+    ///
+    /// The registry guard is the one the verification was done under.
+    pub(super) async fn answer_verified(
+        &self,
+        registry: tokio::sync::MutexGuard<'_, CertificateRegistry>,
+        caller: WireGuardKey,
+        request: &aether::certificates::transport::AuthenticatedTrustUpdateRequest,
+        now: u64,
+    ) -> Result<TrustUpdateResponse, TrustUpdateRefusal> {
+        let state = registry.state();
+        let peer = registry.peer(&caller).ok_or(TrustUpdateRefusal::Rejected)?;
+        let stale = stale_fields(state, peer, &request.request)
+            .map_err(|_| TrustUpdateRefusal::Internal)?;
+
+        // The comparison has no revocation counter to read: the request does
+        // not carry one. Once this gateway's identity has had a revocation, a
+        // peer current on everything else may still be owed it.
+        let current = stale.is_empty();
+        let revocation_epoch = state.gateway.revocation_epoch;
+        let up_to_date = TrustUpdateResponse {
+            status: None,
+            manifest: None,
+            chunk: None,
+        };
+        if current && revocation_epoch == 0 {
+            return Ok(up_to_date);
+        }
+
+        // Whether there is anything to hand over is a question about the
+        // queue, not about the comparison.
+        let request_id = request.request.request_id;
+        drop(registry);
+        let mut registry = self.registry.lock().await;
+        let served = registry
+            .take_distribution_chunk(
+                &caller,
+                &request_id,
+                &request.request.base_state_fingerprint,
+                now,
+            )
+            .map_err(|error| {
+                tracing::warn!(peer = %caller, %error, "trust distribution unreadable");
+                classify(error)
+            })?;
+        let served = match served {
+            Some(served) => Some(served),
+            // Nothing queued for this exact base state — either nothing was
+            // ever queued, or what was queued described a state this client
+            // has since left and the read above dropped it. Both mean the same
+            // thing: ask the authority to build one for the state this request
+            // signed (§0.6).
+            None => {
+                drop(registry);
+                if current {
+                    self.check_revocations(&caller, request, revocation_epoch, now)
+                        .await?;
+                } else {
+                    self.prepare_from_authority(&caller, request, now).await?;
+                }
+                let mut registry = self.registry.lock().await;
+                registry
+                    .take_distribution_chunk(
+                        &caller,
+                        &request_id,
+                        &request.request.base_state_fingerprint,
+                        now,
+                    )
+                    .map_err(|error| {
+                        tracing::warn!(
+                            peer = %caller, %error,
+                            "trust distribution unreadable after preparation"
+                        );
+                        classify(error)
+                    })?
+            }
+        };
+        match served {
+            Some((manifest, chunk)) => Ok(TrustUpdateResponse {
+                // Never a status: one is signed by Astra's service key, which
+                // this gateway does not hold and must not hold. A client that
+                // needs a signed freshness statement asks the authority for it
+                // (§8.2); what it gets here is the transaction itself.
+                status: None,
+                manifest: Some(manifest),
+                chunk: Some(chunk),
+            }),
+            None if current => Ok(up_to_date),
+            None => {
+                // Behind, and the authority has nothing for it. Saying so
+                // beats claiming the client is up to date: an empty update is
+                // the one answer a client does not recover from, because it
+                // stops asking.
+                tracing::warn!(
+                    peer = %caller,
+                    stale = %stale.join(", "),
+                    "trust update: the caller is behind and the authority has nothing for it"
+                );
+                Err(TrustUpdateRefusal::Unavailable)
+            }
+        }
     }
 }
