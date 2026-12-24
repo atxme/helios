@@ -83,6 +83,7 @@ use self::{
     commands::*, data_plane::*, observation::*, probes::*, reload::*, telemetry::*, uplinks::*,
 };
 
+pub(crate) use self::reload::{config_stamp, ConfigStamp};
 pub(crate) use self::startup::{guard_startup, recovery_config, DataPlane, KillSwitch};
 
 /// Context of an error the daemon stopped on while running, after its own
@@ -225,6 +226,8 @@ pub async fn run(
     // `wan_iface = "auto"` in the file: the list in `shared_network` is then
     // the kernel's, and keeps following it (`uplinks`).
     wan_auto: bool,
+    // The stamp of `network.toml` before it was loaded.
+    loaded: ConfigStamp,
 ) -> anyhow::Result<()> {
     // Before the first `transition`, so the clock sees the initial Down.
     spawn_state_clock(
@@ -323,6 +326,7 @@ pub async fn run(
         Arc::clone(&shared_network),
         admission_epochs.clone(),
         internal_tx.clone(),
+        loaded,
     );
 
     // 6. Uplinks plugged in or lost after startup, under `wan_iface = "auto"`.

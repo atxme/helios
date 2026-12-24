@@ -563,7 +563,7 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
     let epochs = AdmissionEpochs::default();
     // A removal published before the file changes: the reload must say so.
     epochs.advance(&[PEER_KEY.to_string()]);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     std::fs::write(&path, "invalid = [").expect("invalid config");

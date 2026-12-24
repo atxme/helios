@@ -65,6 +65,7 @@ impl Running {
             helios_tpm::TpmSettings::default(),
             Arc::new(AtomicBool::new(ready)),
             false,
+            None,
         ));
         Self {
             task,

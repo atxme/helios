@@ -577,7 +577,7 @@ async fn a_return_to_the_running_configuration_overtakes_a_queued_publication() 
     let epochs = AdmissionEpochs::default();
     let wireguard = brought_up(&shared).await;
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     b.save_redacted().expect("B on disk");
@@ -650,7 +650,7 @@ async fn a_floor_raise_during_a_removal(watcher_reads_first: bool, test: &str) {
     let epochs = AdmissionEpochs::default();
     let wireguard = brought_up(&shared).await;
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs.clone(), sender, config_stamp());
     tokio::task::yield_now().await;
 
     // The API writes the file, then hands the publication over.
@@ -1324,6 +1324,7 @@ async fn a_floor_raise_editing_the_file_does_not_repose_the_static_psk() {
         Arc::clone(&served.shared),
         served.gateway.epochs().clone(),
         sender,
+        config_stamp(),
     );
     tokio::task::yield_now().await;
 
@@ -1691,7 +1692,7 @@ async fn a_malformed_peer_key_on_disk_is_never_published() {
     let shared = Arc::new(RwLock::new(running));
     let epochs = AdmissionEpochs::default();
     let (sender, mut received) = mpsc::channel(4);
-    spawn_network_config_watcher(Arc::clone(&shared), epochs, sender);
+    spawn_network_config_watcher(Arc::clone(&shared), epochs, sender, config_stamp());
     tokio::task::yield_now().await;
 
     let edited = std::fs::read_to_string(&path)
@@ -1703,4 +1704,60 @@ async fn a_malformed_peer_key_on_disk_is_never_published() {
 
     assert!(received.try_recv().is_err(), "the file must be refused");
     assert_eq!(shared.read().await.peers[0].public_key, PEER_KEY);
+}
+
+/// The daemon loads `network.toml` long before the watcher starts: a change made
+/// in between is read, not taken for what was loaded (D-107).
+#[tokio::test(start_paused = true)]
+async fn a_change_made_between_the_load_and_the_watcher_is_applied() {
+    const CHILD: &str = "HELIOS_TEST_CHANGE_DURING_START_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let directory = tempfile::tempdir().expect("temporary configuration directory");
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "orchestrator::tests::publication::a_change_made_between_the_load_and_the_watcher_is_applied",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env(
+                "HELIOS_NETWORK_CONFIG",
+                directory.path().join("network.toml"),
+            )
+            .output()
+            .expect("isolated watcher test starts");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated watcher test failed:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    configured_network().save_redacted().expect("network.toml");
+    let loaded = config_stamp();
+    let shared = Arc::new(RwLock::new(configured_network()));
+    // `peer remove`, while the start is still under way.
+    let mut removed = configured_network();
+    removed.peers.clear();
+    removed.save_redacted().expect("revocation");
+    let (sender, mut received) = mpsc::channel(4);
+    spawn_network_config_watcher(
+        Arc::clone(&shared),
+        AdmissionEpochs::default(),
+        sender,
+        loaded,
+    );
+    for _ in 0..3 {
+        time::advance(Duration::from_secs(3)).await;
+        tokio::task::yield_now().await;
+    }
+
+    match received.try_recv() {
+        Ok(OrchestratorCmd::LoadNetworkConfig(config, _)) => {
+            assert!(config.peers.is_empty(), "the removal is what is applied");
+        }
+        _ => panic!("the removal was never read"),
+    }
 }

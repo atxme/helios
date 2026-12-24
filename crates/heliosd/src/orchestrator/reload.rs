@@ -10,6 +10,16 @@ use super::*;
 /// the cost between two admissions is one `stat` every two seconds.
 const NETWORK_CONFIG_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
+/// What the watcher compares to notice a rewrite without reading the file:
+/// its modification time and its size.
+pub(crate) type ConfigStamp = Option<(std::time::SystemTime, u64)>;
+
+/// The stamp of `network.toml` as it stands.
+pub(crate) fn config_stamp() -> ConfigStamp {
+    let metadata = std::fs::metadata(NetworkConfig::path()).ok()?;
+    Some((metadata.modified().ok()?, metadata.len()))
+}
+
 /// Applies `network.toml` to the running gateway when it changes on disk.
 ///
 /// # Why watch a file rather than take an order
@@ -41,17 +51,16 @@ const NETWORK_CONFIG_POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// configuration by [`NetworkConfig::adopt_runtime_secrets_from`]. Skipping
 /// that step would erase the sealed private key and every negotiated PSK on
 /// the first admission — the exact accident this reload exists to avoid.
+///
+/// `loaded` is the stamp taken **before** the daemon loaded the file: a change
+/// made while the start was under way, a removal above all, is read at the
+/// first look (D-107).
 pub(super) fn spawn_network_config_watcher(
     shared_network: Arc<RwLock<NetworkConfig>>,
     admission_epochs: helios_api::AdmissionEpochs,
     cmd_tx: mpsc::Sender<OrchestratorCmd>,
+    loaded: ConfigStamp,
 ) {
-    /// Timestamp and size: enough to notice a rewrite without reading it.
-    fn stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
-        let metadata = std::fs::metadata(path).ok()?;
-        Some((metadata.modified().ok()?, metadata.len()))
-    }
-
     /// Removes the keys a file may still carry, and tells whether it did.
     fn without_secrets(mut config: NetworkConfig) -> (NetworkConfig, bool) {
         let mut held = !config.wg_private_key.is_empty();
@@ -63,8 +72,7 @@ pub(super) fn spawn_network_config_watcher(
     }
 
     tokio::spawn(async move {
-        let path = NetworkConfig::path();
-        let mut seen = stamp(&path);
+        let mut seen = loaded;
         let mut ticker = time::interval(NETWORK_CONFIG_POLL_INTERVAL);
         // The last publication sent, as read from the file, secrets removed,
         // until it is seen applied; and whether the file held any. Without
@@ -91,7 +99,7 @@ pub(super) fn spawn_network_config_watcher(
                     }
                 }
             }
-            let current = stamp(&path);
+            let current = config_stamp();
             if current == seen {
                 continue;
             }
