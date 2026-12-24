@@ -66,14 +66,15 @@ la campagne précédente.
 | VTR-20 | console : tests | `npm run test:unit` dans `web` | 252 tests, 0 échec |
 | VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
 | VTR-22 | Orion et Astra sous Windows | CI « Régression », job `orion-windows`, commit `e099cbbb` | conforme au second passage. Au premier, un test de débit a échoué : port UDP refusé par Windows. Les neuf tests `sealed_store` sont passés |
+| VTR-23 | corrections de D-66, D-78 et D-81 (ECA-27, ECA-26, ECA-24), commit `6c1b5aa0` | `clippy` avec et sans features, `cargo test --workspace --all-features`, `cargo test -p heliosd`, interfaces, campagne de provisioning simulée | 5466 tests Rust réussis toutes features, 0 échec ; interfaces : 252 et 680 tests, 0 échec ; campagne simulée conforme. Les nouveaux tests d'ECA-24, d'ECA-26 et d'ECA-27 échouent sans la correction. Relecture par un relecteur distinct à faire |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés. La RTM en nomme 504 depuis sa révision du même
-jour, tous pris dans ces suites.
+tous été exécutés et sont passés. La RTM en nomme 513 depuis sa révision du même
+jour : 504 pris dans ces suites, neuf ajoutés par les corrections de VTR-23.
 
-N'ont pas été joués : la campagne de provisioning simulée, les contrôles de
-construction en `release`, l'audit des dépendances, `cargo deny` et le contrôle du
-verrou de `fuzz/`.
+N'ont pas été joués : les contrôles de construction en `release`, l'audit des
+dépendances et `cargo deny`. La campagne de provisioning simulée et le verrou de
+`fuzz/` ne l'ont été que pour VTR-23.
 
 ## 4. Essais sur cible
 
@@ -105,13 +106,13 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 | vérifiée | 8 |
 | à jouer sur cible | 12 |
 | à inspecter | 12 |
-| à relire | 286 |
+| à relire | 289 |
 | partielle | 29 |
 | non vérifiée | 21 |
-| non conforme | 23 |
-| **total** | **391** |
+| non conforme | 21 |
+| **total** | **392** |
 
-- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
+- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-NEG-046, SRS-NEG-048, SRS-NEG-050, SRS-OPS-002, SRS-ORI-024, SRS-ORI-026, SRS-PKI-044, SRS-PKI-048, SRS-PSK-022, SRS-PSK-053, SRS-PSK-057, SRS-PSK-058, SRS-PSK-059, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
   remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
   corps de la plupart des tests reste à comparer au critère d'acceptation.
@@ -122,4 +123,4 @@ Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
 Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
 n'est consigné. SYS-12 (ECA-37, ECA-43) et SYS-20 (ECA-09) ne sont pas
 tenues. SYS-04 ne l'est pas quand le noyau refuse un retrait (ECA-39). SYS-15 ne l'est pas dans les cas
-d'ECA-24 et d'ECA-29.
+d'ECA-29.
