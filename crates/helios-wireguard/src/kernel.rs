@@ -92,10 +92,16 @@ impl KernelBackend {
         })
     }
 
+    /// A key in one of the forms [`aether::wg::read_backend_key`] reads,
+    /// the rule the configuration and the simulation apply too.
+    fn key(text: &str) -> Option<Key> {
+        aether::wg::read_backend_key(text).map(|bytes| Key::new(*bytes))
+    }
+
     /// Translates a Helios peer into a `defguard` peer. **Without an
     /// endpoint**: see the module's doc-comment.
     fn build_peer(cfg: &PeerConfig) -> Result<Peer> {
-        let key = Key::try_from(cfg.public_key.as_str()).map_err(|_| {
+        let key = Self::key(&cfg.public_key).ok_or_else(|| {
             WgError::BadKey(format!(
                 "peer public key refused: not a 32-byte key, {}",
                 crate::value_length(&cfg.public_key)
@@ -162,7 +168,7 @@ impl KernelBackend {
         config: &InterfaceConfig,
         peers: &[PeerConfig],
     ) -> Result<InterfaceConfiguration> {
-        Key::try_from(config.private_key.as_str()).map_err(|_| {
+        Self::key(&config.private_key).ok_or_else(|| {
             WgError::BadKey(format!(
                 "gateway private key: not a 32-byte key, {}",
                 crate::value_length(&config.private_key)
@@ -311,6 +317,37 @@ mod tests {
     use zeroize::Zeroizing;
 
     const KEY_B: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+
+    /// The shared rule is the one the crate applies: a form it read and the
+    /// rule refused would lock a working gateway out of its configuration.
+    #[test]
+    fn the_shared_key_rule_is_the_one_of_the_wireguard_crate() {
+        let hex = "0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789abcdefABCD";
+        for text in [
+            "",
+            KEY_B,
+            hex,
+            &hex[1..],
+            &format!("{hex}0"),
+            &hex.replacen('a', "g", 1),
+            &KEY_B[..43],
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQF=",
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ==",
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+            // 64 characters of base64 are read as hexadecimal.
+            &"AQEB".repeat(16),
+            &format!(" {KEY_B}"),
+            &format!("{KEY_B}\n"),
+            &format!(" {hex}"),
+            &"é".repeat(32),
+        ] {
+            assert_eq!(
+                KernelBackend::key(text).map(|key| key.as_array()),
+                Key::try_from(text).ok().map(|key| key.as_array()),
+                "{text:?}"
+            );
+        }
+    }
 
     #[test]
     fn failed_revocation_is_reported_after_all_stale_peers_are_attempted() {

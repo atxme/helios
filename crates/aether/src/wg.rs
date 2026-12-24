@@ -25,6 +25,7 @@
 //! same identity, which makes any key comparison misleading.
 
 use base64::Engine as _;
+use zeroize::Zeroizing;
 
 use crate::SecretString;
 
@@ -102,6 +103,30 @@ pub fn validate_canonical_key(key_b64: &str) -> Result<(), WgKeyError> {
         return Err(WgKeyError::NotCanonical);
     }
     Ok(())
+}
+
+/// The bytes the gateway's WireGuard backend reads in `text`: 64 hexadecimal
+/// characters, or the padded standard base64 of 32 bytes. Nothing is trimmed.
+/// `None` for anything else.
+///
+/// This is `Key::try_from` of `defguard_wireguard_rs`, which the kernel
+/// backend hands its keys to. Configuration validation and both backends call
+/// this one function: none of them may accept what another refuses. The other
+/// functions of this module read base64 only.
+pub fn read_backend_key(text: &str) -> Option<Zeroizing<[u8; KEY_LEN]>> {
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    if text.len() == KEY_LEN * 2 {
+        hex::decode_to_slice(text, key.as_mut_slice()).ok()?;
+    } else {
+        // Wrapped before its length is checked: a refused text may still
+        // hold key material.
+        let raw = Zeroizing::new(B64.decode(text).ok()?);
+        if raw.len() != KEY_LEN {
+            return None;
+        }
+        key.copy_from_slice(&raw);
+    }
+    Some(key)
 }
 
 fn decode_key(key_b64: &str) -> Result<[u8; KEY_LEN], WgKeyError> {
