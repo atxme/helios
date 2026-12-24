@@ -9,9 +9,11 @@ les objectifs, les limites fixées par conception, les méthodes et les mesures.
 dans le dépôt.** Les outils existent (§4) ; les campagnes restent à jouer et à
 consigner au §5. Aucun chiffre de débit ne doit être annoncé d'ici là.
 
-## 2. Objectifs connus
+## 2. Objectifs
 
-Les seuls seuils fixés portent sur le renouvellement du PSK sous trafic. Source :
+### 2.1 Fixés
+
+Ils portent sur le renouvellement du PSK sous trafic. Source :
 [V5 §12.3](../specification/NEGOCIATION-DE-CLE-V5.md#123-politique-de-renouvellement).
 
 | ID | Grandeur | Seuil |
@@ -21,9 +23,30 @@ Les seuls seuils fixés portent sur le renouvellement du PSK sous trafic. Source
 | PERF-03 | connexions TCP rompues | aucune |
 | PERF-04 | renouvellements consécutifs réussis | 20 sur 20 |
 
-À fixer par le responsable, faute de quoi rien ne peut être déclaré conforme :
-débit minimal par poste, débit total, nombre de postes, durée de connexion,
-processeur et mémoire de la gateway au repos.
+### 2.2 À fixer par le responsable
+
+Aucun seuil n'est proposé : il dépend du besoin et du matériel visé. « Connu
+aujourd'hui » donne ce que la conception impose déjà ; ce n'est ni une mesure ni un
+engagement.
+
+| ID | Grandeur à fixer | Exigence | Connu aujourd'hui | À mesurer par |
+| --- | --- | --- | --- | --- |
+| PERF-05 | nombre de postes enregistrés | SYS-11 | aucune limite dans le code | PERF-MET-04 |
+| PERF-06 | nombre de tunnels actifs à la fois | SYS-06 | PAR-14 négociations simultanées ; tunnels non limités | PERF-MET-04 |
+| PERF-07 | débit minimal par poste | aucune | jamais mesuré | PERF-MET-01 |
+| PERF-08 | débit total minimal de la gateway | aucune | jamais mesuré | PERF-MET-02, puis essai sur cible |
+| PERF-09 | temps maximal de connexion | SYS-05 | une négociation est coupée à PAR-13 | essai sur cible |
+| PERF-10 | temps maximal de reconnexion après coupure | SYS-05 | la perte n'est constatée qu'après PAR-06 | essai sur cible |
+| PERF-11 | durée maximale d'un redémarrage de la gateway | SYS-26 | non mesurée ; les postes renégocient ensuite | essai sur cible |
+| PERF-12 | délai maximal entre le retrait d'un poste et la coupure de son trafic | SYS-15, SRS-ADM-006 | par l'API : mis en file aussitôt ; par le fichier : relu toutes les PAR-49 | capture sur la gateway |
+| PERF-13 | indisponibilité maximale pendant une mise à jour | SYS-26 | non mesurée | essai sur cible |
+| PERF-14 | durée maximale d'un retour à la version précédente | SYS-26 | PAR-46 d'attente, puis un redémarrage | essai sur cible |
+| PERF-15 | mémoire maximale de `heliosd` | aucune | jamais mesurée | PERF-MET-04 |
+| PERF-16 | processeur de `heliosd`, au repos et en charge | aucune | un relevé isolé, §5 | PERF-MET-04 |
+| PERF-17 | charge d'attaque à soutenir, et part des connexions légitimes qui doivent réussir | SYS-06 | PAR-14, PAR-15, PAR-16 | banc avec sources multiples |
+| PERF-18 | délai maximal d'affichage d'une erreur dans Orion | SYS-30 | trois essais espacés de 11 s avant l'échec | essai sur poste |
+
+La rétention du journal est déjà fixée : PAR-47 et PAR-48.
 
 ## 3. Limites par conception
 

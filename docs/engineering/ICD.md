@@ -48,6 +48,21 @@ limitent aux commandes principales. Les octets signés sont dans
 | `10.88.7.0/29` (`astra0`) | pont privé, interne : `heliosd` en `.1`, Astra en `.2` |
 | `10.88.7.8/29` (`astra1`) | pont de publication : hôte en `.9`, Astra en `.10` |
 
+### 2.1 Privilèges des services
+
+| Privilège | `heliosd` | Conteneur Astra |
+| --- | --- | --- |
+| compte | root, groupe `tss` | `10001:10001` |
+| capacités | `CAP_NET_ADMIN`, `CAP_NET_RAW` | aucune |
+| nouveaux privilèges | interdits | interdits |
+| système de fichiers | lecture seule, sauf `/var/lib/helios` et `/run/helios` | lecture seule, sauf son volume et un `/tmp` en mémoire de 16 Mo |
+| familles de sockets | IPv4, IPv6, Netlink, Unix | celles du conteneur |
+| dossiers personnels, modules, réglages du noyau, cgroups | inaccessibles ou en lecture seule | ceux du conteneur |
+| vidage mémoire | interdit | non réglé |
+
+Font foi : [`heliosd.service`](../../deploy/systemd/heliosd.service) et
+[`compose.yaml`](../../deploy/astra/compose.yaml).
+
 ## 3. ICD-01 — Tunnel WireGuard
 
 WireGuard standard, sans modification. Particularités :
@@ -120,7 +135,7 @@ local.
 | POST | `/api/gateway/wireguard-key` | remplacer l'identité WireGuard de la gateway ; le corps porte la clé **privée**, que `heliosd` rescelle |
 | POST | `/api/tunnel/start`, `/api/tunnel/stop` | piloter le tunnel |
 | GET | `/api/firewall/rules` | règles calculées |
-| POST | `/api/firewall/rules` | acceptée mais **sans effet** : voir [ECA-10](REPRISE.md#4-registre-des-écarts) |
+| POST | `/api/firewall/rules` | acceptée mais **sans effet** : voir [ECA-10](ECARTS.md) |
 | POST | `/api/captive-portal/release`, `/api/split-tunnel` | portail, contournements |
 | GET | `/api/update` | état des mises à jour |
 | POST | `/api/update/stage`, `/chunk`, `/finalize`, `/activate` | déposer puis activer |
@@ -145,6 +160,23 @@ Routes de l'espace opérateur, relayées vers Astra, sous
 | 409 | conflit avec l'état courant, ou redémarrage nécessaire |
 | 413 | corps trop grand |
 | 415 | corps qui n'est pas du JSON |
+
+Le retrait d'un pair répond dès que le fichier est écrit et la demande mise en
+file. Le champ `warning` est présent si le fichier a été écrit sans son verrou.
+
+### 5.1 Taille maximale du corps
+
+Au-delà, la réponse est `413`.
+
+| Routes | Limite |
+| --- | --- |
+| `/api/key-negotiation/release` | 32 Kio |
+| `/api/key-negotiation/trust-update`, `…/certificate-renewal/request` | 32 Kio |
+| `/api/key-negotiation/stage-commit`, `…/certificate-renewal/stage-commit` | 128 Kio |
+| espace opérateur : `/signer-results`, `/gateway-identity/publish`, `/campaigns`, `/chain/next`, `/chain/reopen` | 64 Kio |
+| espace opérateur : `/vault-copy` | `MAX_OPERATOR_VAULT_COPY_BODY_BYTES` ([`authority_routes.rs`](../../crates/astra-channel/src/authority_routes.rs)) |
+| `/api/speedtest/upload` | 64 Mio |
+| toutes les autres | 2 Mio, valeur par défaut du serveur HTTP |
 
 ## 6. ICD-04 — API de pair
 
@@ -283,7 +315,7 @@ Index NV du TPM : `0x01804845` (fenêtre de mise à jour), `0x01804847` (compteu
 
 Dans le volume d'Astra (`/var/lib/astra`) : registre, journal d'audit, coffre
 d'autorité chiffré, clés de l'émetteur délégué (`issuer-pq-key-<époque>.bin`,
-`issuer-tls-key-<époque>.der`, voir [ECA-09](REPRISE.md#4-registre-des-écarts)) et
+`issuer-tls-key-<époque>.der`, voir [ECA-09](ECARTS.md)) et
 `operator.sock`, porte locale des campagnes, `0600`.
 
 ## 14. ICD-12 — Installation

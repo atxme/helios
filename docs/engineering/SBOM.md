@@ -93,4 +93,10 @@ npm sbom --prefix apps/orion --sbom-format cyclonedx --omit dev
 ```
 
 Le fichier produit est un artefact de livraison : il accompagne le lot et ne se
-commite pas. Le rendre obligatoire serait une décision à consigner dans un ADR.
+commite pas.
+
+**À automatiser à chaque livraison** : produire les trois fichiers sur le commit
+livré, les joindre au lot, et vérifier que leurs versions sont celles de
+`Cargo.lock` et des deux `package-lock.json`. Le rendre obligatoire est une décision
+à consigner dans un ADR. Tant qu'elle manque, les tableaux du §3 sont un relevé daté,
+pas l'inventaire d'une livraison.

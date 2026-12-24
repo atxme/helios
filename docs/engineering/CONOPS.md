@@ -13,7 +13,7 @@ Internet, à travers une machine que l'exploitant possède. L'exploitant veut :
   ordinateur quantique existera ;
 - qu'une panne coupe l'accès au lieu de laisser passer du trafic en clair ;
 - décider seul qui entre, sans service tiers ;
-- retirer un poste immédiatement ;
+- couper un poste retiré sans attendre ni redémarrer ;
 - que l'entretien courant ne demande aucun geste.
 
 ## 2. Système
@@ -52,12 +52,32 @@ restent séparés.
 | UC-06 | Se déconnecter | utilisateur | déconnecter | PSK libéré, adaptateur retiré | SDD-SEQ-05 |
 | UC-07 | Renouveler un certificat | aucun | Orion demande, Astra émet, la gateway valide | génération suivante active | SDD-SEQ-07 |
 | UC-08 | Récupérer un poste expiré | utilisateur, opérateur | preuve de l'ancienne clé, accord d'une clé matérielle | poste de nouveau admis, sans réenrôlement | SDD-SEQ-07 |
-| UC-09 | Retirer un poste | pair administrateur, opérateur | supprimer le pair, ou révoquer son certificat | accès coupé sans redémarrage | SDD-SEQ-05 |
+| UC-09 | Retirer un poste | pair administrateur, opérateur | retirer son admission | tunnel coupé sans redémarrage ; le poste ne revient que par une nouvelle admission | SDD-SEQ-05 |
 | UC-10 | Changer une autorité | opérateur | campagne, deux clés matérielles, double signature | recouvrement, puis nouvelle autorité seule | SDD-SEQ-08 |
 | UC-11 | Mettre à jour la gateway | pair administrateur | téléverser, confirmer la séquence | nouvelle version, ou retour automatique à la précédente | SDD-SEQ-09 |
 | UC-12 | Mettre à jour le système de la gateway | administrateur local | armer la fenêtre TPM, mettre à jour, redémarrer | secrets conservés | SDD-ETA-05 |
 | UC-13 | Récupérer une gateway dont la mesure a changé | administrateur local, éditeur | autorisation signée, séquestre WireGuard | identité restaurée | SDD-ETA-05 |
 | UC-14 | Voyager avec un poste exposé | utilisateur | profil `nomade`, passphrase | profil verrouillé dès que la session l'est | SDD-SEQ-11 |
+| UC-15 | Révoquer l'identité d'un poste | opérateur | Orion retire d'abord l'admission (UC-09), puis fait signer la révocation avec une clé matérielle | identité refusée à toute nouvelle négociation, même si l'admission est rétablie par erreur | SDD-SEQ-08 |
+
+**Retirer et révoquer sont deux gestes différents.** Retirer coupe le trafic.
+Révoquer interdit l'identité pour l'avenir, mais ne coupe **pas** un tunnel déjà
+monté. En cas de vol ou de perte, il faut les deux, dans cet ordre.
+
+### 4.1 Échecs attendus
+
+| Cas | Ce qui peut échouer | Ce que l'acteur constate | Ce qui reste garanti |
+| --- | --- | --- | --- |
+| UC-01 | lot modifié, matériel sans TPM | refus avant toute installation | configuration existante intacte |
+| UC-03 | invitation expirée ou déjà utilisée, empreinte différente | refus motivé | aucune admission partielle |
+| UC-04 | horloge décalée de plus de PAR-17, port public bloqué, poste retiré | échec affiché après PAR-20 essais | l'adaptateur reste monté : pas de trafic en clair |
+| UC-05 | renouvellement manqué | rien, nouvel essai plus tard ; à la limite, reconnexion | l'ancien PSK sert jusqu'à sa limite |
+| UC-07 | Astra arrêtée | rien jusqu'à l'échéance du certificat | tunnel monté conservé |
+| UC-08 | ancienne clé perdue | refus ; il faut réenrôler | aucune récupération sans preuve |
+| UC-09 | fichier de configuration verrouillé | retrait fait, avec avertissement | trafic coupé |
+| UC-10, UC-15 | clé matérielle absente, Astra injoignable | geste interrompu, à reprendre | pour UC-15, le tunnel est déjà coupé |
+| UC-11 | nouvelle version qui ne démarre pas | retour à la version précédente | réseau bloqué pendant la bascule |
+| UC-12 | mesure différente de celle attendue | la gateway ne démarre pas | réseau bloqué ; récupération par UC-13 |
 
 ## 5. Modes d'exploitation
 
@@ -66,11 +86,12 @@ restent séparés.
 | nominal | au moins un handshake récent | relayé selon la politique | tunnel, SSH déclaré |
 | attente | démarrage, ou aucun pair actif | bloqué | SSH déclaré ; tunnel dès qu'il monte |
 | échec | erreur du plan de données | bloqué | SSH déclaré |
-| portail captif | réseau d'accès qui exige une page web | bloqué | SSH déclaré |
+| portail captif | réseau d'accès qui exige une page web | bloqué ; le LAN n'a que le HTTP et le HTTPS | SSH déclaré |
 | sans IPv6 | IPv6 configurée mais impossible à installer | relayé en IPv4 | inchangée |
 | maintenance sans pare-feu | choix explicite de l'exploitant | **non filtré** | inchangée ; état signalé |
 | développement (`--dev`) | poste de développement | simulé | boucle locale |
 
+Les garanties de chaque mode sont au [SyRS §3](SyRS.md#3-modes-et-garanties).
 Astra arrêtée, les tunnels montés continuent ; les renouvellements de
 certificats attendent.
 
@@ -79,8 +100,9 @@ certificats attendent.
 - La gateway est derrière une box ou un pare-feu qui lui redirige deux ports UDP
   (PAR-01, PAR-02).
 - Une seule gateway par domaine ; pas de haute disponibilité.
-- Le nombre de postes visé n'est fixé nulle part, et aucune mesure n'établit de
-  limite haute.
+- Le nombre de postes visé reste à fixer (PERF-05, PERF-06) ; aucune mesure
+  n'établit de limite haute.
+- Les horloges du poste et de la gateway sont synchronisées (SYRS-ENV-07).
 - L'exploitant garde un accès de secours à la gateway : console ou SSH hors
   tunnel.
 

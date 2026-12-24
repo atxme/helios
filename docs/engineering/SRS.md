@@ -22,9 +22,23 @@ en dépendent ne sont plus garanties.
 
 ## 3. Forme d'une exigence
 
-Une phrase, un « doit », un résultat observable. Chaque exigence dérive d'au
-moins une exigence système ; la correspondance est dans le
-[SyRS §3](SyRS.md#3-exigences-système).
+Chaque exigence suit la [règle de rédaction](README.md#5-rédiger-une-exigence) :
+
+- **titre** : l'intention, en quelques mots ;
+- **exigence** : une seule obligation, un seul « doit » ;
+- **critère d'acceptation** : ce qu'on observe pour rendre un verdict. Il fait
+  partie de l'exigence ;
+- **source** : le texte normatif actuel ;
+- **vérif.** : les méthodes demandées.
+
+**Applicabilité.** Sauf mention contraire, une exigence vaut pour une gateway en
+mode réel, pare-feu actif, et pour un Orion livré. Le mode `--dev` et la
+maintenance sans pare-feu sont hors du champ des exigences TUN et FW, sauf
+celles qui les nomment ([SyRS §3](SyRS.md#3-modes-et-garanties)). NEG et PSK ne
+s'appliquent qu'aux pairs Helios v5.
+
+Le rattachement aux exigences système est dans le
+[SyRS §4](SyRS.md#4-exigences-système).
 
 ## 4. Exigences
 
@@ -40,333 +54,431 @@ sources abrégées sont : `V5` = [négociation v5](../specification/NEGOCIATION-
 
 ### 4.1 TUN — Cycle de vie du tunnel et de la gateway
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-TUN-001 | Au démarrage, la gateway doit appliquer la politique de blocage avant d'ouvrir un port d'écoute, de desceller un secret du TPM ou de créer l'interface WireGuard. | ARC « Gateway startup » | T C |
-| SRS-TUN-002 | L'état du tunnel doit être à tout instant l'un des cinq états `down`, `connecting`, `up`, `failed`, `captive_portal`, et n'évoluer que par les transitions de SDD-ETA-01. | ADR-001 §3 | T |
-| SRS-TUN-003 | La gateway ne doit relayer du trafic entre le tunnel, le LAN et un WAN que dans l'état `up`, sauf l'ouverture de portail captif de SRS-FW-011. | ADR-001 §3, TST invariant 1 | T C |
-| SRS-TUN-004 | La gateway doit passer à `up` seulement après un handshake WireGuard plus récent que PAR-06, et revenir à `connecting` quand aucun pair n'en a plus. | ADR-001 §3 | T |
-| SRS-TUN-005 | La gateway doit relire l'âge des handshakes au moins toutes les PAR-07. | ADR-001 §3 | I |
-| SRS-TUN-006 | Un démarrage qui échoue doit laisser la politique de blocage appliquée et tenter de retirer l'interface WireGuard laissée par une instance précédente. | ARC « Gateway startup » | T C |
-| SRS-TUN-007 | À l'arrêt, la gateway doit appliquer la politique de l'état `down` avant de démonter WireGuard, même si l'une des deux opérations échoue. | ADR-003 §6 | T C |
-| SRS-TUN-008 | Une seule instance réelle de `heliosd run` doit pouvoir piloter un espace de noms réseau donné. | ARC « Gateway startup » | T |
-| SRS-TUN-009 | En mode réel, l'absence d'un backend noyau opérationnel doit faire échouer le démarrage, sans repli vers la simulation. | TST invariant 3 | T |
-| SRS-TUN-010 | Un rechargement à chaud doit conserver la clé privée, les PSK et les planchers détenus en mémoire. | ADR-004 §4, V5 §11.1 | T |
-| SRS-TUN-011 | Une configuration ou une politique refusée doit laisser en vigueur celle qui tourne, et le refus doit être journalisé. | ARC « Gateway startup » | T |
-| SRS-TUN-012 | Une configuration dont la politique ne se compile pas dans tous les états doit empêcher le démarrage, en nommant la valeur fautive, avant tout descellement et tout réseau. | ARC « Gateway startup » | T |
-| SRS-TUN-013 | Le préfixe IPv6 du tunnel ne doit pas pouvoir changer sans redémarrage de la gateway. | IP6 §5.4 | T |
-| SRS-TUN-014 | La gateway doit déduire la MTU du tunnel de celle du transport, et utiliser cette même valeur pour l'interface et pour la borne MSS. | ARC « Backends and validation » | T C |
-| SRS-TUN-015 | Un saut avant de l'horloge murale ne doit pas périmer un handshake que la gateway a vu changer ; une veille du système doit compter dans son âge. | V5 §12.4 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-TUN-001 | **Blocage d'abord.** Au démarrage, la gateway doit appliquer la politique de blocage avant toute autre action sur le réseau ou le TPM. | Le blocage est posé avant l'ouverture d'un port, le descellement et la création de l'interface WireGuard ; s'il échoue, aucune de ces étapes n'a lieu. | ARC « Gateway startup » | T C |
+| SRS-TUN-002 | **États du tunnel.** L'état publié du tunnel doit être l'un des cinq états `down`, `connecting`, `up`, `failed`, `captive_portal`. | Aucune autre valeur n'apparaît dans l'état publié. | ADR-001 §3 | T |
+| SRS-TUN-003 | **Relais conditionné.** La gateway ne doit relayer le trafic des clients que dans l'état `up`. | Dans les quatre autres états, aucun paquet ne passe entre le tunnel, le LAN et un WAN, hors SRS-FW-011. | ADR-001 §3, TST invariant 1 | T C |
+| SRS-TUN-004 | **Passage à `up`.** La gateway ne doit passer à `up` qu'après avoir lu un handshake d'âge inférieur ou égal à PAR-06. | Un handshake absent, plus ancien ou daté du futur laisse l'état à `connecting`. | ADR-001 §3 | T |
+| SRS-TUN-005 | **Période d'observation.** La gateway doit relire l'âge des handshakes au moins toutes les PAR-07. | L'intervalle programmé entre deux lectures ne dépasse pas PAR-07. | ADR-001 §3 | I |
+| SRS-TUN-006 | **Démarrage en échec.** Un démarrage qui échoue doit laisser la politique de blocage appliquée. | Pour chaque étape mise en échec, le blocage est encore en place après la fin du processus. | ARC « Gateway startup » | T C |
+| SRS-TUN-007 | **Ordre d'arrêt.** À l'arrêt, la gateway doit appliquer la politique de l'état `down` avant de démonter WireGuard. | L'ordre est respecté même si l'une des deux opérations échoue ; l'autre est quand même tentée. | ADR-003 §6 | T C |
+| SRS-TUN-008 | **Instance unique.** Une seule instance réelle de `heliosd run` doit pouvoir piloter un espace de noms réseau. | La seconde instance s'arrête en erreur sans toucher au plan de données ; le verrou tombe avec la première. | ARC « Gateway startup » | T |
+| SRS-TUN-009 | **Pas de repli simulé.** Sans `--dev`, l'absence d'un backend noyau opérationnel doit faire échouer le démarrage. | Le processus sort en erreur ; aucun composant simulé n'est construit. | TST invariant 3 | T |
+| SRS-TUN-010 | **Secrets conservés au rechargement.** Un rechargement à chaud doit conserver la clé privée, les PSK et les planchers détenus en mémoire. | Après rechargement d'un fichier sans secret, les trois valeurs sont inchangées pour tout pair resté admis sous la même identité. | ADR-004 §4, V5 §11.1 | T |
+| SRS-TUN-011 | **Refus sans effet.** Une configuration ou une politique refusée doit laisser en vigueur celle qui tourne. | Après un refus, la configuration, les règles du noyau et l'état du tunnel sont identiques à ceux d'avant. | ARC « Gateway startup » | T |
+| SRS-TUN-012 | **Politique impossible.** Une configuration dont la politique ne se compile pas dans les cinq états doit empêcher le démarrage. | Le refus précède tout descellement et toute ouverture de port. | ARC « Gateway startup » | T |
+| SRS-TUN-013 | **Préfixe IPv6 figé.** La gateway doit refuser à chaud tout changement du préfixe IPv6 du tunnel. | Le rechargement est refusé et l'ancien préfixe reste en vigueur jusqu'au redémarrage. | IP6 §5.4 | T |
+| SRS-TUN-014 | **MTU du tunnel.** La gateway doit fixer la MTU du tunnel à celle du transport moins 80 octets. | Transport à 1500 : tunnel à 1420. | ARC « Backends and validation » | T C |
+| SRS-TUN-015 | **Saut d'horloge en avant.** Un saut avant de l'horloge murale ne doit pas périmer un handshake que la gateway a vu changer. | Un pair qui parle toujours reste frais après le saut. | V5 §12.4 | T |
+| SRS-TUN-016 | **Transitions du tunnel.** L'état du tunnel ne doit évoluer que par les transitions de SDD-ETA-01. | Toute autre transition demandée est rejetée et l'état ne change pas. | ADR-001 §3 | T |
+| SRS-TUN-017 | **Retour à l'attente.** La gateway doit quitter `up` pour `connecting` quand aucun pair n'a plus de handshake frais. | Le passage a lieu à la première observation (PAR-07) après que le dernier handshake a dépassé PAR-06. | ADR-001 §3 | T |
+| SRS-TUN-018 | **Interface héritée.** Un démarrage qui échoue doit tenter de retirer l'interface WireGuard laissée par une instance précédente. | L'interface héritée est retirée derrière le blocage ; un échec de ce retrait est journalisé. | ARC « Gateway startup » | T C |
+| SRS-TUN-019 | **Refus journalisé.** Tout refus d'une configuration ou d'une politique doit être journalisé avec sa cause. | Le journal contient une ligne par refus, qui nomme le champ ou la règle en cause. | ARC « Gateway startup » | T |
+| SRS-TUN-020 | **Borne MSS.** La borne MSS posée par le pare-feu doit être déduite de la MTU appliquée au tunnel. | Un segment plein remplit exactement un paquet du tunnel, sans fragmentation. | ARC « Backends and validation » | T C |
+| SRS-TUN-021 | **Veille du système.** Le temps passé en veille doit compter dans l'âge d'un handshake. | Après une veille plus longue que PAR-06, le handshake est périmé ; une horloge illisible vaut « périmé ». | V5 §12.4 | T |
+| SRS-TUN-022 | **Valeur fautive nommée.** Le refus d'une politique qui ne se compile pas doit nommer la valeur fautive. | Le message contient le champ et l'entrée refusée. | ARC « Gateway startup » | T |
 
 ### 4.2 FW — Pare-feu
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-FW-001 | Tout paquet entrant, sortant ou relayé qui ne correspond à aucune ouverture déclarée doit être rejeté, dans tous les états. | ADR-001 §1, FW2 | T C |
-| SRS-FW-002 | Le filtrage et le NAT doivent être remplacés par une transaction noyau unique, après traduction complète de toutes les règles ; une règle intraduisible doit annuler tout l'envoi. | TST invariant 4, FW2 | T C |
-| SRS-FW-003 | Un paquet que le suivi de connexion juge invalide doit être rejeté avant l'examen de toute ouverture. | FW2 « Ordre des règles conntrack » | T |
-| SRS-FW-004 | Le port de l'API ne doit être joignable à distance que depuis l'interface du tunnel. | ARC « Administration API » | T C |
-| SRS-FW-005 | SSH doit rester accepté sur les interfaces d'administration hors bande déclarées, dans tous les états du tunnel. | ADR-001 §3 quater | T C |
-| SRS-FW-006 | La configuration doit refuser comme interface d'administration hors bande celle du tunnel ou d'un WAN, et refuser comme source SSH une adresse du réseau du tunnel. | ADR-001 §3 quater | T |
-| SRS-FW-007 | La sortie Internet des clients doit être fermée par défaut et, si elle est activée, n'exister que dans l'état `up`, en IPv4 seulement, NAT compris. | FW2 « Aucun relais IPv6 » | T C |
-| SRS-FW-008 | Un paquet IPv6 d'un client destiné à un WAN doit recevoir un refus explicite immédiat, dans tous les états. | SOR §3.1 | T C |
-| SRS-FW-009 | Aucune règle ne doit relayer ni traduire l'IPv6 d'un client vers un WAN. | SOR §3.1 | T |
-| SRS-FW-010 | Le contrôle IPv6 du lien (voisins, routeur, multicast) doit rester possible dans tous les états, avec une annonce de routeur acceptée sur les seuls WAN et aucune redirection acceptée. | FW2 « Contrôle IPv6 des liens » | T C |
-| SRS-FW-011 | Dans l'état `captive_portal`, seul le HTTP/HTTPS de la gateway et des interfaces LAN vers le portail doit s'ouvrir, jamais celui des clients du tunnel. | FW2 « Rejet explicite » | T |
-| SRS-FW-012 | Un contournement de tunnel partagé ne doit s'appliquer que dans l'état `up`, au trafic qui entre par une interface LAN. | FW2 « Rejet explicite » | T |
-| SRS-FW-013 | Une règle qui nomme le WAN doit exister pour chaque uplink configuré. | ARC « Gateway startup » | T C |
-| SRS-FW-014 | Le port WireGuard doit être ouvert sur chaque WAN, et le port de négociation sur chaque WAN et sur l'interface du tunnel, sur aucune autre interface. | ADR-005 amendement du 9 octobre | T C |
-| SRS-FW-015 | Un service local déclaré ne doit ouvrir qu'une règle de sortie à quatre coordonnées (interface, source, destination, port TCP). | ADR-001 amendement du 25 novembre | T |
-| SRS-FW-016 | Le canal privé d'Astra ne doit être ouvert que sur ses adresses et ports fixes. | ROT §8.3 | T C |
-| SRS-FW-017 | L'exploitation sans pare-feu doit résulter d'un choix explicite de l'opérateur, jamais d'une erreur, et être visible dans l'état publié. | ADR-001 §3 ter | T C |
-| SRS-FW-018 | Une adresse ou un réseau invalide doit être refusé à la compilation de la politique, avant tout envoi au noyau. | FW2 « Pipeline » | T |
-| SRS-FW-019 | L'accès d'un pair d'overlay aux réseaux locaux de sa famille d'adresses doit être refusé sauf autorisation déclarée pour ce pair. | FW2 « Cartographie » | T |
-| SRS-FW-020 | Un message de découverte de voisin ou de routeur dont la limite de sauts n'est pas 255 ne doit pas être accepté. | FW2 « Contrôle IPv6 des liens » | T C |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-FW-001 | **Rejet par défaut.** Tout paquet qui ne correspond à aucune ouverture déclarée doit être rejeté. | Vrai en entrée, en sortie et en relais, dans les cinq états, en IPv4 comme en IPv6. | ADR-001 §1, FW2 | T C |
+| SRS-FW-002 | **Remplacement atomique.** Le filtrage et le NAT doivent être remplacés par une seule transaction du noyau. | Aucun paquet n'est jugé par un mélange de l'ancienne et de la nouvelle politique. | TST invariant 4, FW2 | T C |
+| SRS-FW-003 | **Paquets invalides.** Un paquet que le suivi de connexion juge invalide doit être rejeté avant l'examen de toute ouverture. | La règle de rejet précède toutes les règles d'acceptation dans chaque chaîne. | FW2 « Ordre des règles conntrack » | T |
+| SRS-FW-004 | **API dans le tunnel.** Le port de l'API ne doit être joignable à distance que par l'interface du tunnel. | PAR-03 est refusé depuis le LAN, un WAN et une interface d'administration. | ARC « Administration API » | T C |
+| SRS-FW-005 | **SSH de secours.** SSH doit rester accepté sur les interfaces d'administration hors bande déclarées, dans tous les états. | Une connexion SSH aboutit par cette interface dans chacun des cinq états. | ADR-001 §3 quater | T C |
+| SRS-FW-006 | **Interface d'administration.** La configuration doit refuser comme interface d'administration hors bande celle du tunnel ou d'un WAN. | Le chargement échoue en nommant l'interface. | ADR-001 §3 quater | T |
+| SRS-FW-007 | **Sortie Internet fermée.** La sortie Internet des clients doit être fermée par défaut. | Sans `allow_client_internet`, aucune règle de relais vers un WAN ni de NAT n'existe pour les clients. | FW2 « Aucun relais IPv6 » | T C |
+| SRS-FW-008 | **Refus IPv6 explicite.** Un paquet IPv6 d'un client destiné à un WAN doit recevoir un refus immédiat. | Le client reçoit une réponse de rejet, pas un silence, dans tous les états. | SOR §3.1 | T C |
+| SRS-FW-009 | **Aucun relais IPv6.** Aucune règle ne doit relayer ni traduire l'IPv6 d'un client vers un WAN. | L'inspection des règles des cinq états n'en montre aucune. | SOR §3.1 | T |
+| SRS-FW-010 | **Contrôle IPv6 du lien.** La découverte de voisins et les messages multicast MLD doivent rester possibles sur chaque WAN et LAN, dans tous les états. | Les types ICMPv6 correspondants sont acceptés en entrée et en sortie. | FW2 « Contrôle IPv6 des liens » | T C |
+| SRS-FW-011 | **Portail captif.** Dans l'état `captive_portal`, la gateway ne doit ouvrir aux interfaces LAN que le HTTP et le HTTPS. | Seuls les ports TCP 80 et 443 passent ; vers la seule adresse du portail si elle est connue, vers toute adresse sinon. | FW2 « Rejet explicite » | T |
+| SRS-FW-012 | **Contournement de tunnel.** Un contournement de tunnel partagé ne doit s'appliquer qu'au trafic entrant par une interface LAN, dans l'état `up`. | Hors de `up`, ou par une autre interface, le même paquet est rejeté. | FW2 « Rejet explicite » | T |
+| SRS-FW-013 | **Tous les uplinks.** Une règle qui nomme le WAN doit exister pour chaque uplink configuré. | Avec deux uplinks, chaque règle WAN apparaît deux fois, une par interface. | ARC « Gateway startup » | T C |
+| SRS-FW-014 | **Port WireGuard.** Le port WireGuard ne doit être ouvert que sur les interfaces WAN. | PAR-01 est accepté sur chaque WAN et refusé ailleurs. | ADR-005 amendement du 9 octobre | T C |
+| SRS-FW-015 | **Service local.** Un service local déclaré ne doit ouvrir qu'une règle de sortie, fixée par interface, source, destination et port TCP. | La politique avec le service diffère de la politique sans lui d'une seule règle. | ADR-001 amendement du 25 novembre | T |
+| SRS-FW-016 | **Canal d'Astra.** Le canal privé d'Astra ne doit être ouvert que sur les adresses et ports fixes de l'ICD §2. | Un paquet dont une seule des coordonnées diffère est rejeté. | ROT §8.3 | T C |
+| SRS-FW-017 | **Maintenance sans pare-feu.** L'exploitation sans pare-feu doit résulter d'une option explicite de l'opérateur. | Aucune erreur, absence de module ou valeur de configuration n'y conduit. | ADR-001 §3 ter | T C |
+| SRS-FW-018 | **Réseau invalide.** Une adresse ou un réseau invalide doit être refusé avant tout envoi au noyau. | Le refus nomme l'entrée ; aucune transaction n'est ouverte. | FW2 « Pipeline » | T |
+| SRS-FW-019 | **Pair d'overlay.** L'accès d'un pair d'overlay aux réseaux locaux doit être refusé sauf autorisation déclarée pour ce pair. | La règle de rejet de sa famille d'adresses précède toute acceptation. | FW2 « Cartographie » | T |
+| SRS-FW-020 | **Limite de sauts.** Un message de découverte de voisin ou de routeur dont la limite de sauts n'est pas 255 ne doit pas être accepté. | Le même message est accepté à 255 et rejeté à 254. | FW2 « Contrôle IPv6 des liens » | T C |
+| SRS-FW-021 | **Règle intraduisible.** Une règle que la gateway ne sait pas traduire pour le noyau doit annuler l'envoi de toute la politique. | Aucune requête n'est émise vers le noyau. | FW2 | T |
+| SRS-FW-022 | **Source SSH.** La configuration doit refuser comme source SSH une adresse du réseau du tunnel. | Le chargement échoue en nommant l'adresse. | ADR-001 §3 quater | T |
+| SRS-FW-023 | **Sortie Internet selon l'état.** La sortie Internet activée ne doit exister que dans l'état `up`. | Les règles de relais et de NAT disparaissent dans les quatre autres états. | FW2 « Aucun relais IPv6 » | T C |
+| SRS-FW-024 | **Annonces de routeur.** Une annonce de routeur ne doit être acceptée que sur une interface WAN. | La même annonce reçue par un LAN est rejetée. | FW2 « Contrôle IPv6 des liens » | T C |
+| SRS-FW-025 | **Redirections ICMPv6.** Aucune redirection ICMPv6 ne doit être acceptée. | Aucune règle n'accepte ce type, dans aucun état. | FW2 « Contrôle IPv6 des liens » | T C |
+| SRS-FW-026 | **Portail et clients du tunnel.** L'ouverture de portail captif ne doit jamais s'appliquer au trafic entrant par le tunnel. | Dans `captive_portal`, le HTTP d'un client du tunnel est rejeté. | FW2 « Rejet explicite » | T |
+| SRS-FW-027 | **Port de négociation.** Le port de négociation ne doit être ouvert que sur les interfaces WAN et sur celle du tunnel. | PAR-02 est accepté sur ces interfaces et refusé sur un LAN. | ADR-005 amendement du 9 octobre | T C |
+| SRS-FW-028 | **Maintenance visible.** L'exploitation sans pare-feu doit être visible dans l'état publié. | Le marqueur `/run/helios/ready` et l'état de l'API portent ce mode. | ADR-001 §3 ter | T C |
 
 ### 4.3 NET — Adressage et DNS des clients
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-NET-001 | Chaque pair admis doit posséder exactement une adresse IPv4 de tunnel, en `/32`, dans `100.64.0.0/10`. | IP6 §2.1 | T |
-| SRS-NET-002 | L'adresse d'un pair doit être choisie à l'admission seulement, puis lue dans la configuration persistée ; aucun chemin ne doit la recalculer. | IP6 §3 bis.2 | T |
-| SRS-NET-003 | Une adresse attribuée ne doit être ni celle de la gateway, ni une adresse réservée, ni celle d'un autre pair déclaré ou présent dans le plan de données. | IP6 §3 bis.2 | T |
-| SRS-NET-004 | Une attribution qui ne trouve pas d'adresse libre en PAR-28 essais doit échouer sans rien écrire. | IP6 §3.3 | T |
-| SRS-NET-005 | Réadmettre une clé déjà admise avec la même identité doit rendre les mêmes adresses, et n'ajouter que la famille manquante. | IP6 §3 bis.2 | T |
-| SRS-NET-006 | Une gateway sans préfixe IPv6 doit se comporter exactement comme si l'IPv6 du tunnel n'existait pas. | IP6 §2.2 | T |
-| SRS-NET-007 | Le préfixe IPv6 du tunnel doit être un ULA `fd00::/8` de longueur `/64` dont la gateway est l'hôte `::1` ; tout autre doit être refusé. | IP6 §2.4 | T |
-| SRS-NET-008 | Le préfixe IPv6 doit être tiré une seule fois, sur commande explicite, puis conservé. | IP6 §2.5 | T |
-| SRS-NET-009 | Un pair doit avoir au plus une adresse IPv6 de tunnel, en `/128`. | IP6 §2.3 | T |
-| SRS-NET-010 | Une adresse IPv6 ne doit jamais servir à identifier un appelant. | IP6 §2.6 | T |
-| SRS-NET-011 | Quand l'IPv6 configurée ne peut pas être installée, y compris parce que la MTU du tunnel est sous PAR-29, la gateway doit démarrer en IPv4 seule et publier la raison. | IP6 §6.2 | T C |
-| SRS-NET-012 | La gateway doit proposer à chaque pair les résolveurs configurés, ou ceux par défaut si rien n'est configuré, et n'en proposer aucun si la sortie Internet des clients est fermée. | ADR-001 amendement DNS | T |
-| SRS-NET-013 | Une liste de résolveurs doit être refusée si elle contient plus de PAR-30 adresses, un doublon, une adresse IPv6 ou une adresse non publique. | ADR-001 amendement DNS | T |
-| SRS-NET-014 | Les adresses autorisées d'un pair côté gateway doivent être exactement ses adresses de tunnel, sans autre préfixe. | IP6 §6.1 | T C |
-| SRS-NET-015 | Une configuration sans IPv6 doit être réécrite à l'identique, octet pour octet. | IP6 §5.1 | T |
-| SRS-NET-016 | Le provisionnement doit rendre les adresses enregistrées du pair, et échouer si elles sont illisibles plutôt que d'en dériver d'autres. | IP6 §3 bis.2 | T |
-| SRS-NET-017 | Une adresse IPv6 de pair doit être refusée si elle est hors du préfixe de la gateway, réservée, en double, plus large qu'un `/128`, ou déclarée sans préfixe de gateway. | IP6 §5.2 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-NET-001 | **Adresse IPv4.** Chaque pair admis doit posséder exactement une adresse IPv4 de tunnel, en `/32`, dans `100.64.0.0/10`. | Un pair sans adresse, avec deux adresses ou hors du réseau est refusé. | IP6 §2.1 | T |
+| SRS-NET-002 | **Adresse stable.** L'adresse d'un pair doit être choisie à l'admission seulement. | Après un redémarrage, une déconnexion ou un rechargement, l'adresse rendue est celle du fichier. | IP6 §3 bis.2 | T |
+| SRS-NET-003 | **Adresse libre.** L'adresse attribuée doit être libre. | Elle n'est ni celle de la gateway, ni réservée, ni celle d'un pair déclaré ou présent dans le plan de données. | IP6 §3 bis.2 | T |
+| SRS-NET-004 | **Attribution bornée.** Une attribution qui ne trouve pas d'adresse libre en PAR-28 essais doit échouer. | L'erreur est rendue et rien n'est écrit. | IP6 §3.3 | T |
+| SRS-NET-005 | **Réadmission identique.** Réadmettre une clé déjà admise sous la même identité doit rendre les mêmes adresses. | Seule une famille d'adresses manquante peut être ajoutée. | IP6 §3 bis.2 | T |
+| SRS-NET-006 | **Gateway sans IPv6.** Une gateway sans préfixe IPv6 ne doit produire aucune adresse, route ni règle IPv6 pour ses clients. | Le fichier écrit, l'interface et les `AllowedIPs` sont ceux d'une gateway IPv4 ; l'état publie « non configurée ». | IP6 §2.2 | T |
+| SRS-NET-007 | **Forme du préfixe.** La gateway doit refuser un préfixe IPv6 de tunnel autre qu'un ULA `fd00::/8` de longueur `/64` dont elle est l'hôte `::1`. | Le chargement échoue en nommant la clé. | IP6 §2.4 | T |
+| SRS-NET-008 | **Tirage du préfixe.** Le préfixe IPv6 ne doit être tiré que sur commande explicite, une seule fois. | Une seconde commande rend le préfixe existant sans réécrire le fichier. | IP6 §2.5 | T |
+| SRS-NET-009 | **Adresse IPv6 unique.** Un pair ne doit pas avoir plus d'une adresse IPv6 de tunnel. | Le champ accepte une seule adresse, en `/128`. | IP6 §2.3 | T |
+| SRS-NET-010 | **Pas d'identité par IPv6.** Une adresse source IPv6 ne doit jamais identifier un appelant. | Une requête d'API venue de l'IPv6 du tunnel est refusée. | IP6 §2.6 | T |
+| SRS-NET-011 | **Repli en IPv4.** Quand l'IPv6 configurée ne peut pas être installée, la gateway doit démarrer en IPv4 seule. | Vrai si le noyau refuse l'adresse et si la MTU du tunnel est inférieure à PAR-29. | IP6 §6.2 | T C |
+| SRS-NET-012 | **Résolveurs proposés.** La gateway doit proposer à chaque pair les résolveurs configurés, ou ceux par défaut si rien n'est configuré. | La route des résolveurs rend cette liste dans l'ordre configuré. | ADR-001 amendement DNS | T |
+| SRS-NET-013 | **Liste de résolveurs.** La configuration doit refuser une liste de résolveurs invalide. | Sont refusés : plus de PAR-30 adresses, un doublon, une adresse IPv6, une adresse non publique. | ADR-001 amendement DNS | T |
+| SRS-NET-014 | **Adresses autorisées.** Les `AllowedIPs` d'un pair côté gateway doivent être exactement ses adresses de tunnel. | Un `/32`, plus un `/128` si le pair en a un, et rien d'autre. | IP6 §6.1 | T C |
+| SRS-NET-015 | **Fichier inchangé.** Une configuration sans IPv6 doit être réécrite à l'identique. | Le fichier produit est égal octet pour octet au fichier lu. | IP6 §5.1 | T |
+| SRS-NET-016 | **Adresse rendue.** Le provisionnement doit rendre l'adresse enregistrée du pair. | Après une collision à l'admission, c'est l'adresse retenue qui est rendue, pas l'adresse dérivée. | IP6 §3 bis.2 | T |
+| SRS-NET-017 | **Adresse IPv6 invalide.** La configuration doit refuser une adresse IPv6 de pair invalide. | Sont refusées : hors du préfixe, réservée, en double, plus large qu'un `/128`, déclarée sans préfixe de gateway. | IP6 §5.2 | T |
+| SRS-NET-018 | **Raison du repli.** La raison d'un démarrage sans l'IPv6 configurée doit être publiée dans l'état de la gateway. | L'état porte « indisponible » et le motif. | IP6 §6.2 | T C |
+| SRS-NET-019 | **Pas de résolveur sans Internet.** La gateway ne doit proposer aucun résolveur quand la sortie Internet des clients est fermée. | La liste rendue est vide. | ADR-001 amendement DNS | T |
+| SRS-NET-020 | **Adresse illisible.** Le provisionnement d'un pair dont l'adresse enregistrée est illisible doit échouer. | Aucune adresse n'est dérivée à la place. | IP6 §3 bis.2 | T |
 
 ### 4.4 NEG — Protocole de négociation de clé
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-NEG-001 | En mode `ml_kem`, le premier handshake WireGuard d'une connexion doit utiliser un PSK frais issu d'un échange ML-KEM-1024. | ADR-005, V5 §1 | T C |
-| SRS-NEG-002 | L'échange doit se faire sur TLS 1.3 avec authentification mutuelle, sans reprise de session ni données anticipées. | V5 §4.1 | T |
-| SRS-NEG-003 | La requête, la réponse, la confirmation, le commit et la libération doivent chacun porter une signature ML-DSA-87 sous un contexte propre à leur type. | V5 §8 | T |
-| SRS-NEG-004 | Une requête doit porter le défi émis par la gateway pour cette connexion ; ce défi doit être à usage unique et expirer PAR-11 après l'acceptation du flux. | V5 §6 | T |
-| SRS-NEG-005 | Une requête qui ne nomme pas exactement la gateway jointe (clé WireGuard, nom de serveur, empreinte de certificat) doit être refusée avant toute pose. | V5 §7.1 | T |
-| SRS-NEG-006 | Le pair d'une connexion doit être déterminé par son certificat TLS, et la clé WireGuard annoncée doit seulement lui être comparée. | V5 §3.3 | T |
-| SRS-NEG-007 | Le protocole ne doit accepter que les modes `static_psk` et `ml_kem` ; toute autre valeur doit être refusée au décodage. | V5 §9, §19 | T |
-| SRS-NEG-008 | La gateway ne doit jamais remplacer le mode demandé par un autre. | ADR-005 §1 | T |
-| SRS-NEG-009 | Le PSK dérivé doit dépendre du défi, des nonces, de l'identifiant de transaction, de l'horodatage, du mode, du nom de serveur et des identités des deux extrémités. | V5 §10 | T |
-| SRS-NEG-010 | En mode `static_psk`, le PSK ne doit pas circuler ; sa connaissance doit être prouvée par un engagement différent à chaque transaction. | V5 §9.1 | T |
-| SRS-NEG-011 | Une requête dont l'horodatage s'écarte de plus de PAR-17 de l'horloge de la gateway doit être refusée. | V5 §17.2 | T |
-| SRS-NEG-012 | Un message plus long que PAR-18, un champ inconnu ou dupliqué, ou une représentation non canonique doit être refusé. | V5 §5.1, §8 | T |
-| SRS-NEG-013 | Une erreur renvoyée sur le port public ne doit révéler que l'un des trois codes `protocol`, `rejected`, `internal`. | V5 §5.3 | T |
-| SRS-NEG-014 | Une adresse source doit être validée avant toute allocation d'état ou cryptographie pour elle. | V5 §4.5 | I C |
-| SRS-NEG-015 | La gateway doit limiter les handshakes par source à PAR-15, les négociations par identité à PAR-16 et les connexions simultanées à PAR-14. | V5 §4.5 | T |
-| SRS-NEG-016 | Une connexion de négociation doit prendre fin au plus tard PAR-13 après son ouverture, quel que soit son trafic. | V5 §4.5 | T |
-| SRS-NEG-017 | Un échec du générateur aléatoire doit faire échouer l'opération sans produire d'octet. | V5 §4.3 | T |
-| SRS-NEG-018 | Une clé ou un chiffré ML-KEM qui échoue aux contrôles d'entrée de FIPS 203 doit être refusé. | V5 §9.2 | T |
-| SRS-NEG-019 | Orion doit arrêter ses tentatives après PAR-20 échecs consécutifs et afficher l'erreur. | V5 §11.4 | T |
-| SRS-NEG-020 | Une connexion de négociation ne doit porter qu'un flux, un défi et une requête ; tout message répété ou hors ordre doit la fermer. | V5 §4.5, §20.1 | T I |
-| SRS-NEG-021 | Le défi doit être consommé avant tout autre contrôle de la requête, même si celle-ci est ensuite refusée. | V5 §13 étape 4 | T |
-| SRS-NEG-022 | Orion doit refuser, sans la corriger, une réponse dont le délai de confirmation sort de PAR-31 ou dont la durée de vie n'est pas PAR-08 en `ml_kem` et 0 en `static_psk`. | V5 §13 étape 7 | T |
-| SRS-NEG-023 | Orion ne doit accepter une réponse que si le certificat PQ est celui visé par sa requête et forme, avec le certificat TLS de la connexion, une paire autorisée par le profil. | V5 §13 étape 7 | T |
-| SRS-NEG-024 | Orion doit abandonner avant de signer sa requête si l'identité annoncée par la gateway diffère de celle du profil. | V5 §13 étape 3 | T |
-| SRS-NEG-025 | Après l'authentification, tout refus antérieur à la pose doit répondre `rejected` sans nommer la cause, sauf l'épuisement des générations, qui répond `internal`. | V5 §5.3 | T |
-| SRS-NEG-026 | Aucun effet durable ne doit précéder la réussite du dernier contrôle d'une requête : ni écriture sur disque, ni élévation de plancher, ni pose. | V5 §13 étape 4 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-NEG-001 | **PSK frais.** En mode `ml_kem`, le premier handshake WireGuard d'une connexion doit utiliser un PSK issu d'un échange ML-KEM-1024 propre à cette connexion. | Sans négociation réussie, le profil n'atteint jamais le plan de données ; les deux extrémités dérivent le même PSK. | ADR-005, V5 §1 | T C |
+| SRS-NEG-002 | **Canal authentifié.** L'échange doit se faire sur TLS 1.3 avec authentification des deux extrémités. | Un certificat client d'une autorité non configurée est refusé, de même qu'une version antérieure de TLS. | V5 §4.1 | T |
+| SRS-NEG-003 | **Messages signés.** La requête, la réponse, la confirmation, le commit et la libération doivent chacun porter une signature ML-DSA-87 sous un contexte propre à leur type. | Une signature valide pour un type est refusée pour un autre. | V5 §8 | T |
+| SRS-NEG-004 | **Défi à usage unique.** La gateway doit refuser une requête qui ne porte pas le défi émis pour sa connexion. | Un défi absent, modifié, déjà utilisé ou venu d'une autre connexion fait refuser la requête. | V5 §6 | T |
+| SRS-NEG-005 | **Bonne gateway.** La gateway doit refuser une requête qui ne la nomme pas exactement. | Une différence de clé WireGuard, de nom de serveur ou d'empreinte de certificat suffit ; aucune pose n'a lieu. | V5 §7.1 | T |
+| SRS-NEG-006 | **Pair désigné par TLS.** Le pair d'une connexion doit être déterminé par son certificat TLS. | Une requête qui annonce la clé WireGuard d'un autre pair est refusée. | V5 §3.3 | T |
+| SRS-NEG-007 | **Modes admis.** Le protocole ne doit accepter que les modes `static_psk` et `ml_kem`. | Toute autre valeur est refusée au décodage, de même qu'un mode avec le matériel de l'autre. | V5 §9, §19 | T |
+| SRS-NEG-008 | **Mode inchangé.** Le mode répondu par la gateway doit être celui demandé. | Orion refuse une réponse dont le mode diffère de sa requête. | ADR-005 §1 | T |
+| SRS-NEG-009 | **Contexte du PSK.** Le PSK dérivé doit dépendre de tout le contexte de la transaction listé dans CRYPTO-SPEC §5.7. | Changer un seul de ces champs change le PSK. | V5 §10 | T |
+| SRS-NEG-010 | **PSK statique non transmis.** En mode `static_psk`, aucun message ne doit contenir le PSK. | Les messages ne portent qu'un engagement ; un engagement calculé avec un autre PSK est refusé. | V5 §9.1 | T |
+| SRS-NEG-011 | **Fraîcheur de la requête.** La gateway doit refuser une requête dont l'horodatage diffère de son heure de plus de PAR-17. | Un écart de 30 s est accepté, un écart de 31 s refusé, dans les deux sens. | V5 §17.2 | T |
+| SRS-NEG-012 | **Taille d'un message.** Un message de négociation plus long que PAR-18 doit être refusé. | Le refus a lieu sur la longueur annoncée, avant lecture du contenu. | V5 §5.1 | T |
+| SRS-NEG-013 | **Erreurs publiques.** Une erreur renvoyée sur le port public ne doit révéler que l'un des trois codes `protocol`, `rejected`, `internal`. | Aucune trame d'erreur ne contient de texte, de nom ou de motif. | V5 §5.3 | T |
+| SRS-NEG-014 | **Adresse source validée.** L'adresse source d'une connexion doit être validée avant toute allocation d'état ou calcul cryptographique pour elle. | Une source falsifiée ne reçoit qu'un paquet Retry de QUIC. | V5 §4.5 | I C |
+| SRS-NEG-015 | **Quota par source.** La gateway doit limiter les handshakes d'une même source à PAR-15. | Le neuvième en 60 s est refusé ; une autre source n'est pas touchée ; un préfixe IPv6 `/64` compte pour une source. | V5 §4.5 | T |
+| SRS-NEG-016 | **Durée d'une connexion.** Une connexion de négociation doit prendre fin au plus tard PAR-13 après son ouverture. | Un échange de trames continu ne repousse pas cette échéance. | V5 §4.5 | T |
+| SRS-NEG-017 | **Panne d'aléa.** Un échec du générateur aléatoire doit faire échouer l'opération. | Aucun octet n'est rendu à l'appelant. | V5 §4.3 | T |
+| SRS-NEG-018 | **Contrôles FIPS 203.** Une clé ou un chiffré ML-KEM qui échoue aux contrôles d'entrée de FIPS 203 doit être refusé. | Vrai de la clé reçue par la gateway et du chiffré reçu par Orion. | V5 §9.2 | T |
+| SRS-NEG-019 | **Tentatives bornées.** Orion doit arrêter ses tentatives de négociation après PAR-20 échecs consécutifs. | Une erreur définitive, telle qu'une signature fausse, arrête dès la première. | V5 §11.4 | T |
+| SRS-NEG-020 | **Un seul échange.** Une connexion de négociation ne doit porter qu'un flux, un défi et une requête. | Un second flux n'est pas servi ; une seconde requête est refusée. | V5 §4.5, §20.1 | T I |
+| SRS-NEG-021 | **Défi consommé d'abord.** Le défi doit être consommé avant tout autre contrôle de la requête. | Après une requête refusée pour une autre raison, le même défi est refusé. | V5 §13 étape 4 | T |
+| SRS-NEG-022 | **Délai de confirmation.** Orion doit refuser une réponse dont le délai de confirmation sort de PAR-31. | 0 s et 46 s sont refusés ; la valeur n'est pas corrigée. | V5 §13 étape 7 | T |
+| SRS-NEG-023 | **Certificat visé.** Orion doit refuser une réponse dont le certificat PQ n'est pas celui que visait sa requête. | Un autre certificat valide de la même gateway est refusé. | V5 §13 étape 7 | T |
+| SRS-NEG-024 | **Identité annoncée.** Orion doit abandonner avant de signer sa requête si l'identité annoncée par la gateway diffère de celle du profil. | Aucune requête signée n'est envoyée. | V5 §13 étape 3 | T |
+| SRS-NEG-025 | **Refus sans cause.** Après l'authentification, un refus antérieur à la pose doit répondre `rejected`. | Le motif figure au journal, pas dans la réponse. Seule exception : l'épuisement des générations répond `internal`. | V5 §5.3 | T |
+| SRS-NEG-026 | **Aucun effet avant accord.** Aucun effet durable ne doit précéder la réussite du dernier contrôle d'une requête. | Après un refus, le fichier, le plancher et le plan de données sont inchangés. | V5 §13 étape 4 | T |
+| SRS-NEG-027 | **Défi périmé.** La gateway doit refuser un défi plus vieux que PAR-11. | L'âge se compte depuis l'acceptation du flux. | V5 §6 | T |
+| SRS-NEG-028 | **Champs stricts.** Un message qui contient un champ inconnu ou dupliqué doit être refusé. | Le message est refusé en entier, au décodage. | V5 §5.1, §8 | T |
+| SRS-NEG-029 | **Forme canonique.** Une représentation non canonique d'une clé ou d'un identifiant doit être refusée. | Une clé en base64 dont les bits de fin ne sont pas nuls est refusée. | V5 §8 | T |
+| SRS-NEG-030 | **Quota par identité.** La gateway doit limiter les négociations d'une même identité à PAR-16. | La neuvième en 60 s est refusée, quelle que soit son adresse source. | V5 §4.5 | T |
+| SRS-NEG-031 | **Plafond de connexions.** La gateway ne doit pas servir plus de PAR-14 connexions de négociation à la fois. | La suivante est refusée ; elle est servie dès qu'une place se libère. | V5 §4.5 | T |
+| SRS-NEG-032 | **Échec affiché.** Orion doit afficher la dernière erreur quand il arrête ses tentatives. | L'état passe à l'échec et porte un message. | V5 §11.4 | T |
+| SRS-NEG-033 | **Message hors ordre.** Un message de négociation répété ou hors ordre doit fermer la connexion. | Le PSK candidat éventuel est défait. | V5 §20.1 | T |
+| SRS-NEG-034 | **Durée annoncée.** Orion doit refuser une réponse dont la durée de vie du PSK ne correspond pas au mode. | Seules valeurs admises : PAR-08 en `ml_kem`, 0 en `static_psk`. | V5 §13 étape 7 | T |
+| SRS-NEG-035 | **Paire de certificats.** Orion doit refuser une réponse dont les certificats TLS et PQ ne forment pas une paire autorisée par le profil. | Deux certificats valides de deux paires différentes sont refusés. | V5 §13 étape 7 | T |
+| SRS-NEG-036 | **Engagement non corrélable.** L'engagement sur un PSK statique doit différer à chaque transaction. | Deux transactions du même pair avec le même PSK donnent deux engagements différents. | V5 §9.1 | T |
+| SRS-NEG-037 | **Ni reprise ni données anticipées.** La négociation doit refuser la reprise de session TLS et les données anticipées. | Une reconnexion refait un handshake TLS complet. | V5 §4.1 | T |
 
 ### 4.5 PSK — Cycle de vie du slot PSK
 
 « Pose » désigne l'écriture du PSK candidat dans le plan de données ; « commit »
 désigne la signature par laquelle la gateway rend ce candidat définitif.
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-PSK-001 | La gateway doit poser le candidat avant de l'annoncer au client, et refuser la requête si la pose échoue. | V5 §13 étape 6 | T |
-| SRS-PSK-002 | La gateway ne doit signer un commit qu'après avoir observé un handshake WireGuard du pair postérieur à la pose du candidat. | V5 §11.2 | T C |
-| SRS-PSK-003 | Orion ne doit envoyer sa confirmation qu'après avoir observé lui-même un handshake postérieur à sa propre pose. | V5 §11.2 | T C |
-| SRS-PSK-004 | Tout échec antérieur au commit doit restaurer l'état précédent du slot, tâche annulée ou connexion détruite comprises. | V5 §11.3 | T |
-| SRS-PSK-005 | Après la signature du commit, aucune opération ne doit restaurer l'état précédent du slot. | V5 §11.2 | T |
-| SRS-PSK-006 | Au commit, la gateway doit revérifier la validité et la non-révocation du certificat du client. | V5 §11.2 | T |
-| SRS-PSK-007 | Le plancher de mode du pair doit être élevé et synchronisé sur disque avant la signature du commit. | V5 §11.2 | T |
-| SRS-PSK-008 | Le plancher de mode ne doit baisser que par une modification locale de la configuration suivie d'un redémarrage. | V5 §14 | T |
-| SRS-PSK-009 | Une opération décidée sur une génération périmée du slot ne doit rien écrire. | V5 §11.1 | T |
-| SRS-PSK-010 | La révocation d'un pair doit l'emporter sur toute opération concurrente, et une réadmission doit repartir d'un slot vide. | V5 §11.1 | T |
-| SRS-PSK-011 | Après une restauration qui suit une pose tentée, le pair doit attendre PAR-19 avant une nouvelle pose. | V5 §4.5 | T |
-| SRS-PSK-012 | Un PSK négocié ne doit jamais être écrit sur disque, d'aucun des deux côtés. | V5 §12.5 | T I |
-| SRS-PSK-013 | La gateway doit retirer un PSK `ml_kem` à PAR-08 d'âge ou à PAR-09 de volume, au premier atteint, sans délai de grâce. | V5 §12.3 | T |
-| SRS-PSK-014 | L'âge d'un PSK ne doit être prolongé ni par un recul de l'horloge ni par une mise en veille. | V5 §12.3 | T |
-| SRS-PSK-015 | La gateway doit retirer le PSK `ml_kem` d'un pair sans handshake depuis PAR-10. | V5 §12.4 | T C |
-| SRS-PSK-016 | Orion doit renouveler le PSK à PAR-12 de l'une ou l'autre limite, par une transaction entièrement nouvelle. | V5 §12.3 | T C |
-| SRS-PSK-017 | Le renouvellement doit passer dans le tunnel, sans repli vers le port public, sauf si la MTU du tunnel ne porte pas QUIC. | V5 §7.6 | T |
-| SRS-PSK-018 | Un renouvellement qui échoue avant la preuve de handshake doit rétablir l'ancien PSK ; après cette preuve, Orion doit garder le nouveau. | V5 §12.3 | T |
-| SRS-PSK-019 | Une négociation reçue par le tunnel ne doit être acceptée que pour renouveler le slot `ml_kem` déjà validé du pair propriétaire de l'adresse source. | V5 §7.6 | T |
-| SRS-PSK-020 | Une libération doit être acceptée dans le tunnel seulement, et n'agir que si elle nomme la transaction validée du pair appelant. | V5 §7.5 | T C |
-| SRS-PSK-021 | L'échec d'une libération ne doit pas retarder la déconnexion de plus de PAR-21. | V5 §12.2 | T |
-| SRS-PSK-022 | Orion doit renégocier de lui-même quand le handshake d'un tunnel négocié dépasse PAR-06, dans la limite de PAR-20 tentatives. | V5 §12.5 | T C |
-| SRS-PSK-023 | L'épuisement du compteur de générations doit produire une erreur, jamais un retour à zéro. | V5 §11.1 | T |
-| SRS-PSK-024 | Un pair ne doit avoir qu'une transaction en préparation à la fois, réservée en une seule étape avec sa génération. | V5 §11.1 | T |
-| SRS-PSK-025 | L'ancien PSK ne doit subsister pendant une préparation que comme donnée de restauration en mémoire, détruite à la signature du commit. | V5 §11.2, §12.2 | T |
-| SRS-PSK-026 | La gateway doit relever sa référence de handshake après la pose acquittée et avant de répondre ; si ce relevé échoue, elle doit défaire la pose. | V5 §11.2 | T |
-| SRS-PSK-027 | Orion ne doit accepter aucun handshake comme preuve tant que sa référence est inconnue. | V5 §11.2 | T |
-| SRS-PSK-028 | Une échéance ou une récupération ne doit jamais viser un PSK en préparation. | V5 §11.1 | T |
-| SRS-PSK-029 | Un PSK restauré dont l'échéance ou la récupération est déjà due doit être retiré dès la fin de la restauration, même si la connexion est détruite ; sans lecture du plan de données, seule la durée est jugée aussitôt. | V5 §11.1 | T |
-| SRS-PSK-030 | Un retrait de PSK dont l'écriture échoue doit laisser le slot inchangé ; une échéance ou une récupération doit être retentée à la période PAR-07 suivante. | V5 §11.3 | T |
-| SRS-PSK-031 | Si la restauration elle-même échoue, le pair doit rester réservé : aucune autre préparation ne doit être acceptée avant une restauration réussie, le commit prouvé de son propriétaire, son retrait ou un redémarrage. | V5 §11.3 | T |
-| SRS-PSK-032 | Un saut de l'horloge murale, dans un sens ou dans l'autre, ne doit jamais avancer la récupération pour silence. | V5 §12.4 | T |
-| SRS-PSK-033 | Le silence d'un pair doit se compter au plus tôt depuis le commit de son slot. | V5 §12.4 | T |
-| SRS-PSK-034 | Pour renouveler un PSK dans le tunnel, Orion doit réinscrire le pair afin de forcer un nouveau handshake. | V5 §12.3 | T C |
-| SRS-PSK-035 | Orion doit rétablir l'ancien PSK même si la tâche de renouvellement est annulée avant la preuve. | V5 §12.3 | T |
-| SRS-PSK-036 | Un renouvellement manqué doit être retenté selon PAR-36, jusqu'à la limite du PSK et pas au-delà. | V5 §12.3 | T |
-| SRS-PSK-037 | Un redémarrage de la gateway doit laisser tous les slots sans PSK négocié. | V5 §12.5 | I C |
-| SRS-PSK-038 | Avant de changer de profil ou de reconnecter un profil sans négociation, Orion doit tenter de libérer l'ancien PSK dans l'ancien tunnel, et reprendre cette tentative si elle est interrompue. | V5 §12.2 | T |
-| SRS-PSK-039 | Un PSK statique ne doit ni expirer, ni être retiré par une libération ou une récupération. | V5 §12.2 | T |
-| SRS-PSK-040 | Un renouvellement demandé par l'utilisateur doit être refusé hors d'un tunnel `ml_kem` monté et pendant un autre renouvellement. | V5 §12.3 | T |
-| SRS-PSK-041 | L'élévation du plancher ne doit modifier que ce plancher dans le fichier lu à cet instant ; si le fichier ne porte plus le pair avec son identité PQ, le commit doit être refusé sans écriture. | V5 §11.2 | T |
-| SRS-PSK-042 | Après une restauration refusée par le plan de données, la configuration en mémoire doit porter le PSK précédent, jamais le candidat. | V5 §11.3 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-PSK-001 | **Pose avant annonce.** La gateway doit poser le PSK candidat avant de l'annoncer au client. | La réponse signée n'est émise qu'après l'accusé du plan de données. | V5 §13 étape 6 | T |
+| SRS-PSK-002 | **Preuve côté gateway.** La gateway ne doit signer un commit qu'après avoir observé un handshake du pair postérieur à la pose du candidat. | Un handshake égal ou antérieur à la référence fait refuser la confirmation à l'échéance. | V5 §11.2 | T C |
+| SRS-PSK-003 | **Preuve côté Orion.** Orion ne doit envoyer sa confirmation qu'après avoir observé un handshake postérieur à sa propre pose. | Un handshake récent mais antérieur à la pose ne suffit pas. | V5 §11.2 | T C |
+| SRS-PSK-004 | **Restauration.** Tout échec antérieur au commit doit restaurer l'état précédent du slot. | Vrai aussi si la tâche est annulée ou la connexion détruite. | V5 §11.3 | T |
+| SRS-PSK-005 | **Point de non-retour.** Après la signature du commit, aucune opération ne doit restaurer l'état précédent du slot. | Vrai même si le commit n'atteint jamais le client. | V5 §11.2 | T |
+| SRS-PSK-006 | **Confiance au commit.** La gateway doit refuser le commit si le client n'est plus digne de confiance à cet instant. | Cas : certificat expiré ou révoqué, épingle modifiée, émetteur retiré depuis la requête. | V5 §11.2 | T |
+| SRS-PSK-007 | **Plancher durable.** Le plancher de mode du pair doit être synchronisé sur disque avant la signature du commit. | Après une coupure juste après le commit, le plancher relu est le nouveau. | V5 §11.2 | T |
+| SRS-PSK-008 | **Plancher monotone.** Le plancher de mode ne doit baisser que par une modification locale de la configuration suivie d'un redémarrage. | Aucun message, appel d'API ou rechargement à chaud ne l'abaisse. | V5 §14 | T |
+| SRS-PSK-009 | **Génération périmée.** Une opération décidée sur une génération périmée du slot ne doit rien écrire. | Le plan de données et le slot sont inchangés. | V5 §11.1 | T |
+| SRS-PSK-010 | **Priorité au retrait.** Le retrait d'un pair doit l'emporter sur toute opération concurrente. | Quel que soit l'entrelacement, le pair finit absent du plan de données et de la configuration. | V5 §11.1 | T |
+| SRS-PSK-011 | **Repos.** Après une restauration qui suit une pose tentée, la gateway doit refuser toute nouvelle pose pour ce pair pendant PAR-19. | Un refus antérieur à la pose n'arme pas ce repos. | V5 §4.5 | T |
+| SRS-PSK-012 | **PSK négocié en mémoire seule.** Un PSK négocié ne doit jamais être écrit sur disque. | Aucun fichier de la gateway ni du poste ne le contient, sous aucune forme. | V5 §12.5 | T I |
+| SRS-PSK-013 | **Fin de vie par l'âge.** La gateway doit demander le retrait d'un PSK `ml_kem` au plus PAR-07 après que son âge a atteint PAR-08. | L'âge se compte depuis la pose. Un PSK en préparation relève de SRS-PSK-028, un retrait refusé de SRS-PSK-030. | V5 §12.3 | T |
+| SRS-PSK-014 | **Horloge manipulée.** L'âge d'un PSK ne doit être réduit ni par un recul de l'horloge ni par une mise en veille. | L'âge retenu est le plus grand de ceux que donnent les horloges de SDD-MEC-12. | V5 §12.3 | T |
+| SRS-PSK-015 | **Pair silencieux.** La gateway doit demander le retrait du PSK `ml_kem` d'un pair sans handshake depuis PAR-10. | La demande part au plus PAR-07 après ce seuil. | V5 §12.4 | T C |
+| SRS-PSK-016 | **Renouvellement.** Orion doit lancer le renouvellement du PSK à PAR-12 de l'une ou l'autre limite. | Déclenchement à 19 h 12 d'âge ou à 80 Gio ; rien avant. | V5 §12.3 | T C |
+| SRS-PSK-017 | **Renouvellement dans le tunnel.** Le renouvellement doit passer dans le tunnel quand sa MTU porte QUIC. | Aucun paquet de négociation ne part vers le port public. | V5 §7.6 | T |
+| SRS-PSK-018 | **Renouvellement manqué.** Un renouvellement qui échoue avant la preuve de handshake doit rétablir l'ancien PSK côté Orion. | Le trafic reprend sous l'ancien PSK sans déconnexion. | V5 §12.3 | T |
+| SRS-PSK-019 | **Portée d'une négociation interne.** Une négociation reçue par le tunnel ne doit être acceptée que pour renouveler le slot `ml_kem` validé du pair propriétaire de l'adresse source. | Sont refusés : une première pose, un autre mode, l'adresse d'un autre pair. | V5 §7.6 | T |
+| SRS-PSK-020 | **Libération dans le tunnel.** Une libération ne doit être acceptée que si elle arrive par le tunnel. | Le port public la refuse. | V5 §7.5 | T C |
+| SRS-PSK-021 | **Déconnexion bornée.** L'échec d'une libération ne doit pas retarder la déconnexion de plus de PAR-21. | Vrai aussi si la lecture de l'identité ou le réseau ne répond pas. | V5 §12.2 | T |
+| SRS-PSK-022 | **Reprise automatique.** Orion doit renégocier de lui-même quand le handshake d'un tunnel négocié dépasse PAR-06. | La négociation part sans geste de l'utilisateur et sans démonter l'adaptateur. | V5 §12.5 | T C |
+| SRS-PSK-023 | **Compteur épuisé.** L'épuisement du compteur de générations doit produire une erreur. | Le compteur ne revient jamais à zéro et rien n'est posé. | V5 §11.1 | T |
+| SRS-PSK-024 | **Une transaction à la fois.** Un pair ne doit avoir qu'une transaction en préparation à la fois. | La seconde est refusée et ne peut pas défaire la première. | V5 §11.1 | T |
+| SRS-PSK-025 | **Ancien PSK détruit.** L'ancien PSK conservé pour restauration doit être détruit à la signature du commit. | Aucune structure de la gateway ne le contient plus après le commit. | V5 §11.2, §12.2 | T |
+| SRS-PSK-026 | **Référence de handshake.** La gateway doit relever sa référence de handshake après la pose acquittée et avant de répondre. | Un handshake survenu sous l'ancien PSK avant la pose ne vaut pas preuve. | V5 §11.2 | T |
+| SRS-PSK-027 | **Référence inconnue.** Orion ne doit accepter aucun handshake comme preuve tant que sa référence est inconnue. | Une lecture en erreur n'est pas traitée comme « aucun handshake ». | V5 §11.2 | T |
+| SRS-PSK-028 | **Préparation protégée.** Une échéance ou une récupération ne doit jamais viser un PSK en préparation. | Un slot en préparation n'apparaît pas parmi les PSK à retirer. | V5 §11.1 | T |
+| SRS-PSK-029 | **PSK restauré déjà échu.** Un PSK restauré dont l'échéance est déjà due doit être retiré dès la fin de la restauration. | Vrai même si la connexion est détruite. Sans lecture du plan de données, seule la durée est jugée aussitôt. | V5 §11.1 | T |
+| SRS-PSK-030 | **Retrait refusé.** Un retrait de PSK dont l'écriture échoue doit laisser le slot inchangé. | Le slot reste occupé par le même PSK et la même génération. | V5 §11.3 | T |
+| SRS-PSK-031 | **Restauration refusée.** Si la restauration échoue, le pair doit rester fermé à toute autre préparation. | Seuls le rouvrent : une restauration réussie, le commit prouvé de son propriétaire, son retrait, un redémarrage. | V5 §11.3 | T |
+| SRS-PSK-032 | **Silence et horloge.** Un saut de l'horloge murale ne doit jamais avancer la récupération pour silence. | Vrai dans les deux sens, pour un pair qui parle encore. | V5 §12.4 | T |
+| SRS-PSK-033 | **Début du silence.** Le silence d'un pair doit se compter au plus tôt depuis le commit de son slot. | Un handshake plus ancien que le slot ne le fait pas récupérer. | V5 §12.4 | T |
+| SRS-PSK-034 | **Handshake forcé.** Lors d'un renouvellement, Orion doit provoquer un nouveau handshake WireGuard sous le PSK candidat. | Le handshake a lieu sans attendre la rotation spontanée de WireGuard. | V5 §12.3 | T C |
+| SRS-PSK-035 | **Annulation avant preuve.** Orion doit rétablir l'ancien PSK si la tâche de renouvellement est annulée avant la preuve. | Vrai pour une annulation à n'importe quel point d'attente. | V5 §12.3 | T |
+| SRS-PSK-036 | **Nouvel essai.** Orion doit retenter un renouvellement manqué selon les délais de PAR-36. | Les attentes successives sont 1, 2, 4, 8 puis 15 min. | V5 §12.3 | T |
+| SRS-PSK-037 | **Redémarrage.** Un redémarrage de la gateway doit laisser tous les slots sans PSK négocié. | Aucun PSK `ml_kem` n'est présent après le démarrage. | V5 §12.5 | I C |
+| SRS-PSK-038 | **Changement de profil.** Avant de changer de profil, Orion doit tenter de libérer l'ancien PSK dans l'ancien tunnel. | Vrai aussi pour un profil devenu générique sous le même nom. | V5 §12.2 | T |
+| SRS-PSK-039 | **PSK statique permanent.** Un PSK statique ne doit ni expirer, ni être retiré par une libération ou une récupération. | Ces trois opérations sont sans effet sur lui. | V5 §12.2 | T |
+| SRS-PSK-040 | **Renouvellement manuel hors tunnel.** Orion doit refuser un renouvellement demandé par l'utilisateur hors d'un tunnel `ml_kem` monté. | Le refus est affiché et aucun message ne part. | V5 §12.3 | T |
+| SRS-PSK-041 | **Écriture limitée au plancher.** L'élévation d'un plancher ne doit modifier que cette valeur dans le fichier de configuration. | Un autre changement fait entre-temps dans le fichier est conservé ; un pair absent du fichier fait refuser le commit. | V5 §11.2 | T |
+| SRS-PSK-042 | **Mémoire après restauration refusée.** Après une restauration refusée par le plan de données, la configuration en mémoire doit porter le PSK précédent. | Toute réécriture ultérieure du pair pose ce PSK, jamais le candidat. | V5 §11.3 | T |
+| SRS-PSK-043 | **Pose refusée.** La gateway doit refuser la requête si la pose du candidat échoue. | Le client reçoit `internal` et l'état précédent du slot est rétabli. | V5 §13 étape 6 | T |
+| SRS-PSK-044 | **Réadmission à vide.** La réadmission d'un pair doit repartir d'un slot vide. | Ni PSK, ni transaction, ni génération de l'ancienne admission ne sont repris. | V5 §11.1 | T |
+| SRS-PSK-045 | **Fin de vie par le volume.** La gateway doit demander le retrait d'un PSK `ml_kem` au plus deux fois PAR-07 après que son volume a atteint PAR-09. | Le volume se compte depuis le commit, dans les deux sens. 99 Gio : conservé ; 100 Gio : retiré. | V5 §12.3 | T |
+| SRS-PSK-046 | **Renouvellement complet.** Un renouvellement doit être une transaction entièrement nouvelle. | Clé ML-KEM, nonces, défi et identifiant diffèrent de ceux de la précédente. | V5 §12.3 | T |
+| SRS-PSK-047 | **Tunnel trop étroit.** Orion ne doit renouveler par le port public que si la MTU du tunnel ne porte pas QUIC. | Une route impossible à établir est un échec, pas un repli. | V5 §7.6 | T |
+| SRS-PSK-048 | **Garder le nouveau PSK.** Après la preuve de handshake, Orion doit garder le nouveau PSK même si la confirmation échoue. | L'ancien PSK n'est pas reposé. | V5 §12.3 | T |
+| SRS-PSK-049 | **Libération ciblée.** Une libération ne doit agir que sur la transaction validée qu'elle nomme, chez le pair appelant. | Une autre transaction, un autre pair ou un slot en préparation : aucun effet. | V5 §7.5 | T |
+| SRS-PSK-050 | **Reprise bornée.** La reprise automatique doit s'arrêter après PAR-20 tentatives. | L'état passe à l'échec, adaptateur monté. | V5 §12.5 | T |
+| SRS-PSK-051 | **Référence illisible.** La gateway doit défaire la pose si elle ne peut pas relever sa référence de handshake. | L'état précédent du slot est rétabli et la requête refusée. | V5 §11.2 | T |
+| SRS-PSK-052 | **Nouvel essai de retrait.** La gateway doit retenter un retrait de PSK refusé à chaque période PAR-07. | Les essais continuent jusqu'à la réussite. | V5 §11.3 | T |
+| SRS-PSK-053 | **Limite côté Orion.** Orion doit effacer son PSK `ml_kem` quand il atteint l'une de ses deux limites. | À 100 %, le PSK est effacé et les renouvellements cessent. | V5 §12.3 | T |
+| SRS-PSK-054 | **Libération interrompue.** Orion doit reprendre une libération interrompue avant la fin d'un changement de profil. | Le reçu de l'ancien PSK est gardé tant que l'essai n'est pas terminé. | V5 §12.2 | T |
+| SRS-PSK-055 | **Renouvellements simultanés.** Orion doit refuser un renouvellement manuel pendant un autre renouvellement. | Le refus est affiché ; le renouvellement en cours continue. | V5 §12.3 | T |
 
 ### 4.6 ADM — Admission et enrôlement
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-ADM-001 | L'admission d'un pair Helios doit lier sa clé publique WireGuard, son certificat TLS et son certificat PQ ; l'absence de certificat PQ doit la faire refuser. | V5 §14, §19 | T |
-| SRS-ADM-002 | Une empreinte de certificat ou une clé WireGuard déjà liée à un pair doit être refusée pour un autre. | V5 §20.1 | T |
-| SRS-ADM-003 | Toute nouvelle admission doit recevoir `ml_kem` comme plancher. | V5 §14 | T |
-| SRS-ADM-004 | Tout pair négocié doit avoir un keepalive non nul posé par la gateway ; une valeur nulle doit être refusée à l'admission et au chargement. | V5 §12.1 | T |
-| SRS-ADM-005 | Une modification de la table des pairs ne doit jamais partir de la vue publique expurgée des secrets. | ADR-004 §4 | T I |
-| SRS-ADM-006 | La révocation d'un pair doit le retirer du plan de données sans redémarrage. | V5 §11.1 | T C |
-| SRS-ADM-007 | Les clés privées d'un client doivent être créées sur son poste et n'apparaître dans aucun document échangé. | V5 §15.1 | T |
-| SRS-ADM-008 | Une invitation doit être signée par `CA-PQ`, viser une gateway précise, expirer en PAR-24 au plus et n'être utilisable qu'une fois. | V5 §15.2 | T |
-| SRS-ADM-009 | L'invitation doit être consommée et synchronisée avant l'émission d'un certificat. | V5 §15.2 | T |
-| SRS-ADM-010 | Orion ne doit produire aucune demande d'enrôlement avant la confirmation manuelle de l'empreinte de `CA-PQ`. | V5 §15.2 | T |
-| SRS-ADM-011 | Une demande d'enrôlement doit prouver la possession des trois clés privées et les lier à l'invitation. | V5 §15.2 | T |
-| SRS-ADM-012 | Orion doit refuser un document de profil qui n'est pas signé par la `CA-PQ` épinglée, ou qui ne répond pas à sa propre demande. | V5 §15.3 | T |
-| SRS-ADM-013 | Réadmettre une clé retirée doit exiger une invitation qui l'autorise explicitement. | V5 §15.2 | T |
-| SRS-ADM-014 | Changer l'empreinte TLS ou PQ admise d'un pair doit valoir retrait puis réadmission : slot révoqué, pair reposé sans PSK, sauf un PSK statique neuf fourni avec la nouvelle identité. | V5 §11.1 | T |
-| SRS-ADM-015 | Une pose de PSK décidée sous une admission retirée depuis doit être refusée. | V5 §11.1 | T |
-| SRS-ADM-016 | Une configuration construite avant le retrait d'un pair ne doit pas rétablir ses PSK. | V5 §11.1 | T |
-| SRS-ADM-017 | Une publication construite avant une écriture de PSK ne doit pas défaire cette écriture. | V5 §11.1 point 4 | T |
-| SRS-ADM-018 | Une publication ne doit abaisser ni un plancher ni une épingle relevés depuis sa construction, en mémoire comme dans le fichier. | V5 §11.1 point 4, §14 | T |
-| SRS-ADM-019 | Un PSK statique que le pair a déjà tenu puis remplacé ne doit pas être reposé ; l'API doit le refuser par `409` avant toute écriture. | V5 §11.1 point 4 | T |
-| SRS-ADM-020 | Le retrait à chaud d'un pair, ou la modification d'une de ses épingles, doit purger son PSK de la table scellée, et retenter la purge à chaque publication tant qu'elle échoue. | V5 §11.1 point 1 | T |
-| SRS-ADM-021 | La révocation d'un pair doit s'appliquer même si le fichier est verrouillé par un autre écrivain ou refusé pour une autre raison, et avertir l'appelant quand elle a passé outre un verrou. | V5 §11.2 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-ADM-001 | **Identité liée.** L'admission d'un pair Helios doit lier sa clé WireGuard, son certificat TLS et son certificat PQ. | Les trois empreintes figurent dans l'entrée du pair, sous forme canonique. | V5 §14 | T |
+| SRS-ADM-002 | **Certificat déjà pris.** La gateway doit refuser d'admettre un certificat déjà lié à un autre pair. | Vrai pour l'empreinte TLS comme pour l'empreinte PQ. | V5 §20.1 | T |
+| SRS-ADM-003 | **Plancher initial.** Toute nouvelle admission doit recevoir `ml_kem` comme plancher. | Une admission demandée avec un plancher inférieur est refusée. | V5 §14 | T |
+| SRS-ADM-004 | **Keepalive posé.** La gateway doit poser elle-même un keepalive non nul pour tout pair négocié. | Sans valeur déclarée, PAR-05 s'applique. | V5 §12.1 | T |
+| SRS-ADM-005 | **Source d'une modification.** Une modification de la table des pairs ne doit jamais partir de la vue publique expurgée. | Après une admission, les PSK des autres pairs sont intacts. | ADR-004 §4 | T I |
+| SRS-ADM-006 | **Retrait effectif.** Le retrait d'un pair doit le supprimer du plan de données sans redémarrage. | Par l'API : la réponse part quand le retrait est écrit et mis en file, avant la coupure. Par le fichier : relecture toutes les PAR-49. Ensuite, aucun paquet du pair n'est relayé. Délai maximal à fixer : PERF-12. | V5 §11.1 | T C |
+| SRS-ADM-007 | **Clés créées sur le poste.** Les clés privées d'un client doivent être créées sur son poste. | Aucune commande de la gateway ou de l'opérateur ne produit de clé privée de client. | V5 §15.1 | T |
+| SRS-ADM-008 | **Invitation authentique.** Orion doit refuser une invitation dont la signature `CA-PQ` est invalide. | Un seul octet modifié suffit. | V5 §15.2 | T |
+| SRS-ADM-009 | **Consommer avant d'émettre.** L'invitation doit être consommée et synchronisée avant l'émission d'un certificat. | Après une coupure entre les deux étapes, l'invitation est consommée et aucun second certificat n'est possible. | V5 §15.2 | T |
+| SRS-ADM-010 | **Empreinte confirmée.** Orion ne doit produire aucune demande d'enrôlement avant la confirmation manuelle de l'empreinte de `CA-PQ`. | Une confirmation fausse ne crée ni clé ni demande. | V5 §15.2 | T |
+| SRS-ADM-011 | **Preuve de possession.** Une demande d'enrôlement doit prouver la possession des trois clés privées. | Une preuve faite avec une autre clé est refusée. | V5 §15.2 | T |
+| SRS-ADM-012 | **Profil authentique.** Orion doit refuser un document de profil qui n'est pas signé par la `CA-PQ` épinglée. | Rien n'est enregistré. | V5 §15.3 | T |
+| SRS-ADM-013 | **Réadmission explicite.** Réadmettre une clé retirée doit exiger une invitation qui l'autorise explicitement. | Une invitation ordinaire est refusée pour cette clé. | V5 §15.2 | T |
+| SRS-ADM-014 | **Changement d'identité.** Changer l'empreinte TLS ou PQ admise d'un pair doit valoir retrait puis réadmission. | Le slot est vidé et le pair reposé sans PSK, sauf un PSK statique neuf fourni avec la nouvelle identité. | V5 §11.1 | T |
+| SRS-ADM-015 | **Pose périmée.** Une pose de PSK décidée sous une admission retirée depuis doit être refusée. | Le pair réadmis ne reçoit pas ce PSK. | V5 §11.1 | T |
+| SRS-ADM-016 | **PSK d'une ancienne admission.** Une configuration construite avant le retrait d'un pair ne doit pas rétablir ses PSK. | Publiée après la réadmission, elle laisse le slot tel quel. | V5 §11.1 | T |
+| SRS-ADM-017 | **Publication ancienne et PSK.** Une publication construite avant une écriture de PSK ne doit pas défaire cette écriture. | Vrai pour un commit, une libération et une préparation en cours. | V5 §11.1 point 4 | T |
+| SRS-ADM-018 | **Publication ancienne et plancher.** Une publication ne doit abaisser ni un plancher ni une épingle relevés depuis sa construction. | Vrai en mémoire et dans le fichier. | V5 §11.1 point 4, §14 | T |
+| SRS-ADM-019 | **PSK statique remplacé.** Un PSK statique que le pair a déjà tenu puis remplacé ne doit pas être reposé. | Le PSK en cours reste en place, quel que soit le nombre de publications. | V5 §11.1 point 4 | T |
+| SRS-ADM-020 | **Purge de la table scellée.** Le retrait à chaud d'un pair ou la modification d'une de ses épingles doit purger son PSK de la table scellée. | Après redémarrage, l'ancien PSK ne revient pas. | V5 §11.1 point 1 | T |
+| SRS-ADM-021 | **Retrait prioritaire sur le fichier.** Le retrait d'un pair doit s'appliquer même si le fichier est verrouillé ou refusé pour une autre raison. | Le pair est retiré du fichier ; les autres entrées sont intactes. | V5 §11.2 | T |
+| SRS-ADM-022 | **PQ obligatoire.** L'admission d'un pair Helios sans certificat PQ doit être refusée. | Rien n'est écrit. | V5 §14, §19 | T |
+| SRS-ADM-023 | **Clé déjà prise.** La gateway doit refuser d'admettre une clé WireGuard déjà liée à un autre pair. | L'entrée existante est inchangée. | V5 §20.1 | T |
+| SRS-ADM-024 | **Keepalive nul.** Un keepalive nul doit être refusé pour un pair négocié. | Vrai à l'admission et au chargement de la configuration. | V5 §12.1 | T |
+| SRS-ADM-025 | **Documents sans clé privée.** Aucun document échangé pour l'enrôlement ne doit contenir une clé privée de client. | Vrai de la demande, de l'invitation et du profil ; un profil qui en contient une est refusé. | V5 §15.1 | T |
+| SRS-ADM-026 | **Profil d'une autre gateway.** Orion doit refuser un profil dont la gateway n'est pas celle nommée par l'invitation. | La clé WireGuard et l'empreinte du certificat de gateway sont comparées ; rien n'est enregistré. | V5 §15.2 | T |
+| SRS-ADM-027 | **Durée d'une invitation.** La durée de validité d'une invitation ne doit pas dépasser PAR-24. | Une fenêtre plus longue est refusée à l'émission et à la vérification. | V5 §15.2 | T |
+| SRS-ADM-028 | **Invitation à usage unique.** Le poste opérateur doit refuser une invitation déjà consommée. | Aucun second certificat n'est émis. | V5 §15.2 | T |
+| SRS-ADM-029 | **Demande liée à l'invitation.** Le poste opérateur doit refuser une demande d'enrôlement qui ne nomme pas l'invitation présentée. | La comparaison porte sur l'empreinte de l'invitation. | V5 §15.2 | T |
+| SRS-ADM-030 | **Profil d'une autre demande.** Orion doit refuser un document de profil qui ne répond pas à sa propre demande. | Des certificats qui ne portent pas les clés locales sont refusés. | V5 §15.3 | T |
+| SRS-ADM-031 | **Purge retentée.** Une purge manquée de la table scellée doit être retentée à chaque publication jusqu'à sa réussite. | L'échec est journalisé à chaque essai. | V5 §11.1 point 1 | T |
+| SRS-ADM-032 | **Avertissement de retrait.** Un retrait qui a passé outre un verrou doit avertir l'appelant. | L'API et la commande rendent un avertissement qui nomme le fichier. | V5 §11.2 | T |
+| SRS-ADM-033 | **Ancien PSK refusé par l'API.** L'API doit refuser une configuration qui fournit un PSK statique déjà remplacé. | Réponse `409`, avant toute écriture. | V5 §11.1 point 4 | T |
+| SRS-ADM-034 | **Couper avant de signer.** Lors de la révocation d'un poste, Orion doit retirer son admission avant d'engager la signature de la révocation. | Le tunnel du poste est coupé même si Astra ou les clés matérielles sont indisponibles. | ADR-008 amendement du 9 novembre | T |
 
 ### 4.7 PKI — Certificats, Astra et autorité opérateur
 
 « Génération » désigne le couple indissociable formé d'un certificat TLS et d'un
 certificat PQ.
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-PKI-001 | Les clés privées `CA-PQ` et `CA-TLS` ne doivent jamais être déchiffrées sur la gateway ni dans Astra. | ADR-008 §4 | I A |
-| SRS-PKI-002 | Le coffre d'autorité doit exiger une clé matérielle présente et vérifiée, et garder PAR-35 clés enregistrées dont chacune suffit à l'ouvrir. | ADR-008 §4 | T C |
-| SRS-PKI-003 | L'émetteur délégué d'Astra ne doit pouvoir émettre que la génération suivante d'un pair admis et non révoqué, pour une gateway, une fenêtre et une durée bornées. | ADR-008 §3 | T |
-| SRS-PKI-004 | Une délégation, une campagne ou une autorisation qui porte une autre politique d'émission que celle épinglée doit être refusée, même correctement signée. | ADR-008 §3 | T |
-| SRS-PKI-005 | Orion doit lancer le renouvellement de son certificat à PAR-32 de sa durée de validité, sans intervention de l'opérateur. | ADR-008 §5 | T C |
-| SRS-PKI-006 | Une génération doit être acceptée entière ; un couple mêlant deux générations doit être refusé. | ROT §3.3 | T |
-| SRS-PKI-007 | Une identité ne doit jamais avoir plus de deux générations acceptées à la fois, sur un recouvrement de PAR-22 au plus. | ROT §3.2, §4.1 | T |
-| SRS-PKI-008 | Une génération ou une époque doit avancer exactement de un et être persistée avant de prendre effet. | ROT §4.2 | T |
-| SRS-PKI-009 | Un recul de l'horloge ne doit jamais réactiver une génération retirée. | ROT §4.2 | T |
-| SRS-PKI-010 | Un certificat expiré doit être refusé par la négociation, quel que soit le statut publié. | ADR-008 §6 | T |
-| SRS-PKI-011 | La récupération d'une identité expirée doit exiger la preuve de l'ancienne clé privée et l'accord d'une clé matérielle active. | ADR-008 §6 | T C |
-| SRS-PKI-012 | Un candidat non validé doit être purgé à l'échéance de son bail, de PAR-23 au plus. | ROT §7.3 | T |
-| SRS-PKI-013 | Valider un candidat doit exiger la signature de la clé active et celle de la clé candidate. | ROT §7.3 | T |
-| SRS-PKI-014 | Le remplacement de `CA-PQ` doit être signé par l'ancienne et par la nouvelle autorité. | ROT §9.1 | T |
-| SRS-PKI-015 | Une transition de gateway ne doit pouvoir être annulée qu'avant sa publication et avant son activation, et son époque doit rester consommée. | ADR-008 §8 | T |
-| SRS-PKI-016 | Une transition ne doit plus être installée à partir de sa date de fin. | ROT §6.3 | T |
-| SRS-PKI-017 | Une révocation doit prendre effet sans délai de grâce et l'emporter sur tout candidat, validation ou promotion. | ROT §10.2 | T |
-| SRS-PKI-018 | Changer une autorité, amorcer une gateway ou réadmettre sans continuité doit exiger deux clés matérielles distinctes. | ROT §0.2 | T C |
-| SRS-PKI-019 | Une campagne doit s'ouvrir par un point d'entrée unique, pour PAR-25 au plus, et son ouverture ne doit rien autoriser par elle-même. | ROT §0.9 | T |
-| SRS-PKI-020 | L'origine publique d'Astra ne doit pas permettre d'ouvrir une campagne. | ROT §12.5 | T |
-| SRS-PKI-021 | Le canal entre Astra et la gateway doit être un TLS 1.3 à certificats mutuellement épinglés et échange de clés éphémère. | ROT §8.3 | T C |
-| SRS-PKI-022 | Quand un tunnel est monté, les échanges de certificats doivent y passer, sans repli silencieux vers l'origine publique. | ADR-008 §2 | T |
-| SRS-PKI-023 | Le statut public d'un certificat ne doit être rendu qu'à celui qui prouve la clé PQ correspondante. | ROT §8.2 | T |
-| SRS-PKI-024 | Le journal d'audit d'Astra doit être chaîné, et un registre divergent de la dernière tête connue doit être refusé au démarrage. | ADR-008 §1 | T |
-| SRS-PKI-025 | Un certificat PQ d'une durée supérieure à PAR-26 doit être refusé à l'émission et à la vérification. | V5 §3.4 | T |
-| SRS-PKI-026 | Une nouvelle gateway doit refuser un certificat PQ auto-signé et n'accepter que celui émis par `CA-PQ` pour sa clé. | ROT §13.1 | T |
-| SRS-PKI-027 | L'indisponibilité d'Astra ne doit ni couper un tunnel monté ni prolonger un certificat. | ADR-008 §5 | T A |
-| SRS-PKI-028 | Dès que le registre de certificats a une fiche pour un pair, elle seule doit déterminer les certificats acceptés de ce pair. | ROT §10.2 | T |
-| SRS-PKI-029 | Un registre de certificats présent mais illisible doit empêcher le démarrage de la gateway, sans repli vers `network.toml`. | ROT §10.2 | T |
-| SRS-PKI-030 | Une transition de gateway doit être enregistrée comme publiée avant l'envoi de son premier octet. | ROT §6.3 | T |
-| SRS-PKI-031 | La gateway ne doit servir sa nouvelle identité qu'après la date d'activation et si la transition est publiée. | ROT §6.3 | T C |
-| SRS-PKI-032 | Une décision déjà appliquée doit être sans effet si ses octets sont identiques, et refusée comme conflit s'ils diffèrent. | ROT §4.2 | T |
-| SRS-PKI-033 | Une même autorité ne doit jamais avoir plus de deux ancres acceptées à la fois. | ROT §9.2, §9.4 | T |
-| SRS-PKI-034 | Une mise à jour de confiance doit s'appliquer en entier ou pas du tout, et être refusée si l'état local a changé depuis la demande. | ROT §8.1.1 | T |
-| SRS-PKI-035 | Une empreinte révoquée doit rester mémorisée jusqu'à la fin de validité signée ; un registre plein doit refuser la nouvelle révocation plutôt qu'en oublier une. | ROT §10.2 | T |
-| SRS-PKI-036 | La gateway doit juger le bail d'un candidat sur sa propre horloge, quelle que soit la date écrite dans la validation. | ROT §7.3 | T |
-| SRS-PKI-037 | Un retour temporaire à l'ancienne identité ne doit être possible que pendant le recouvrement, sans modifier aucun compteur. | ROT §4.4 | T |
-| SRS-PKI-038 | Orion doit enregistrer un candidat vérifié avant d'en envoyer la validation, et ne le rendre utilisable qu'après la confirmation de la gateway. | ROT §7.3 | T |
-| SRS-PKI-039 | Un jeton de capacité d'Astra ne doit valoir que pour une opération, un manifeste, un coffre et un usage, pendant PAR-37 au plus. | ROT §8.2 | T |
-| SRS-PKI-040 | Le refus d'une opération inconnue et celui d'une opération expirée doivent être indiscernables pour l'appelant. | ROT §8.2, §8.5.4 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-PKI-001 | **Autorités hors ligne.** Les clés privées `CA-PQ` et `CA-TLS` ne doivent jamais être déchiffrées sur la gateway ni dans Astra. | Aucun chemin de code de ces deux programmes n'ouvre le coffre d'autorité. | ADR-008 §4 | I A |
+| SRS-PKI-002 | **Coffre à clé matérielle.** L'ouverture du coffre d'autorité doit exiger une clé matérielle enregistrée, présente et vérifiée. | Sans clé, avec une clé inconnue ou sans vérification de l'utilisateur, le coffre reste fermé. | ADR-008 §4 | T C |
+| SRS-PKI-003 | **Délégation étroite.** L'émetteur délégué d'Astra ne doit pouvoir émettre que la génération suivante d'un pair admis et non révoqué. | Sont refusés : une autre gateway, une génération sautée, un motif non délégable, une date hors de la fenêtre déléguée. | ADR-008 §3 | T |
+| SRS-PKI-004 | **Politique épinglée.** Une délégation, une campagne ou une autorisation qui porte une autre politique d'émission que celle épinglée doit être refusée. | Vrai même si sa signature est valide. | ADR-008 §3 | T |
+| SRS-PKI-005 | **Renouvellement automatique.** Orion doit lancer le renouvellement de son certificat à PAR-32 de sa durée de validité. | Aucun geste de l'utilisateur ni de l'opérateur n'est demandé. | ADR-008 §5 | T C |
+| SRS-PKI-006 | **Génération entière.** Un couple de certificats qui mêle deux générations doit être refusé. | Vrai pendant un recouvrement, où chaque moitié est valide seule. | ROT §3.3 | T |
+| SRS-PKI-007 | **Deux générations au plus.** Une identité ne doit jamais avoir plus de deux générations acceptées à la fois. | Leur recouvrement ne dépasse pas PAR-22. | ROT §3.2, §4.1 | T |
+| SRS-PKI-008 | **Compteur sans saut.** Une génération ou une époque ne doit avancer que de un, et seulement après son enregistrement durable. | Un saut ou une répétition est refusé ; l'ancienne valeur reste servie si l'écriture échoue. | ROT §4.2 | T |
+| SRS-PKI-009 | **Pas de retour par l'horloge.** Un recul de l'horloge ne doit jamais réactiver une génération retirée. | La génération retirée reste refusée après le recul. | ROT §4.2 | T |
+| SRS-PKI-010 | **Certificat expiré.** Un certificat expiré doit être refusé par la négociation. | Vrai quel que soit le statut publié. | ADR-008 §6 | T |
+| SRS-PKI-011 | **Récupération contrôlée.** La récupération d'une identité expirée doit exiger la preuve de l'ancienne clé privée et l'accord d'une clé matérielle active. | L'une sans l'autre est refusée. | ADR-008 §6 | T C |
+| SRS-PKI-012 | **Candidat abandonné.** Un candidat non validé doit être purgé à l'échéance de son bail, de PAR-23 au plus. | Après l'échéance, le candidat est refusé et absent du registre. | ROT §7.3 | T |
+| SRS-PKI-013 | **Double signature du commit.** Valider un candidat doit exiger la signature de la clé active et celle de la clé candidate. | Une seule des deux est refusée. | ROT §7.3 | T |
+| SRS-PKI-014 | **Changement de `CA-PQ`.** Le remplacement de `CA-PQ` doit être signé par l'ancienne et par la nouvelle autorité. | Une seule des deux signatures est refusée. | ROT §9.1 | T |
+| SRS-PKI-015 | **Annulation d'une transition.** Une transition de gateway ne doit pouvoir être annulée qu'avant sa publication et avant son activation. | Après l'une des deux, l'annulation est refusée. | ADR-008 §8 | T |
+| SRS-PKI-016 | **Transition terminée.** Une transition ne doit plus être installée à partir de sa date de fin. | Acceptée une seconde avant, refusée à la date exacte. | ROT §6.3 | T |
+| SRS-PKI-017 | **Identité révoquée refusée.** La gateway doit refuser toute nouvelle négociation d'une identité révoquée dès l'enregistrement de la révocation. | Le tunnel déjà monté n'est **pas** coupé : c'est l'objet de SRS-ADM-006. En `ml_kem`, il finit au plus tard à PAR-08. | ROT §10.2 | T |
+| SRS-PKI-018 | **Deux clés matérielles.** Changer une autorité, amorcer une gateway ou réadmettre sans continuité doit exiger deux clés matérielles distinctes. | La même clé présentée deux fois est refusée. | ROT §0.2 | T C |
+| SRS-PKI-019 | **Durée d'une campagne.** Une campagne ne doit pas rester ouverte plus de PAR-25. | Une durée nulle ou supérieure est refusée. | ROT §0.9 | T |
+| SRS-PKI-020 | **Campagne et origine publique.** L'origine publique d'Astra ne doit pas permettre d'ouvrir une campagne. | La route publique répond toujours par un refus. | ROT §12.5 | T |
+| SRS-PKI-021 | **Canal d'Astra.** Le canal entre Astra et la gateway doit être un TLS 1.3 à certificats épinglés des deux côtés et échange de clés éphémère. | Sont refusés : TLS 1.2, la reprise de session, les données anticipées, une identité non épinglée. | ROT §8.3 | T C |
+| SRS-PKI-022 | **Échanges dans le tunnel.** Quand un tunnel est monté, les échanges de certificats doivent y passer. | Un échec dans le tunnel est rendu comme échec, sans essai par l'origine publique. | ADR-008 §2 | T |
+| SRS-PKI-023 | **Statut réservé au porteur.** Le statut public d'un certificat ne doit être rendu qu'à celui qui prouve la clé PQ correspondante. | Preuve fausse et pair inconnu reçoivent la même réponse. | ROT §8.2 | T |
+| SRS-PKI-024 | **Journal chaîné.** Toute altération du journal d'audit d'Astra doit être détectée au chargement. | Une entrée modifiée ou retirée rompt la chaîne et fait refuser le démarrage. | ADR-008 §1 | T |
+| SRS-PKI-025 | **Durée à l'émission.** L'émission d'un certificat PQ d'une durée supérieure à PAR-26 doit être refusée. | 825 jours acceptés, une seconde de plus refusée, par tous les outils d'émission. | V5 §3.4 | T |
+| SRS-PKI-026 | **Certificat émis par `CA-PQ`.** Une nouvelle gateway doit refuser tout certificat PQ qui n'est pas émis par `CA-PQ` pour sa propre clé. | Un certificat auto-signé ou émis pour une autre clé est refusé. | ROT §13.1 | T |
+| SRS-PKI-027 | **Tunnel sans Astra.** L'indisponibilité d'Astra ne doit pas couper un tunnel monté. | Astra arrêtée, le trafic continue et le PSK se renouvelle. | ADR-008 §5 | T A |
+| SRS-PKI-028 | **Autorité du registre.** Dès que le registre de certificats a une fiche pour un pair, elle seule doit déterminer les certificats acceptés de ce pair. | Les épingles de `network.toml` sont alors ignorées ; elles servent en l'absence de fiche. | ROT §10.2 | T |
+| SRS-PKI-029 | **Registre illisible.** Un registre de certificats présent mais illisible doit empêcher le démarrage de la gateway. | L'erreur nomme le fichier ; les épingles de `network.toml` ne sont pas utilisées. | ROT §10.2 | T |
+| SRS-PKI-030 | **Publiée avant l'envoi.** Une transition de gateway doit être enregistrée comme publiée avant l'envoi de son premier octet. | Si l'enregistrement échoue, rien n'est envoyé. | ROT §6.3 | T |
+| SRS-PKI-031 | **Service de la nouvelle identité.** La gateway ne doit servir sa nouvelle identité qu'une fois la transition publiée et sa date d'activation passée. | Une seule des deux conditions laisse l'ancienne identité servie. | ROT §6.3 | T C |
+| SRS-PKI-032 | **Décision répétée.** Une décision déjà appliquée doit être sans effet si ses octets sont identiques. | Le même compteur avec d'autres octets est un conflit ; un compteur plus ancien, un retour en arrière. | ROT §4.2 | T |
+| SRS-PKI-033 | **Deux ancres au plus.** Une même autorité ne doit jamais avoir plus de deux ancres acceptées à la fois. | Trois changements successifs n'en laissent jamais trois. | ROT §9.2, §9.4 | T |
+| SRS-PKI-034 | **Mise à jour de confiance entière.** Une mise à jour de confiance doit s'appliquer en entier ou pas du tout. | Un objet refusé laisse tout l'état antérieur en place. | ROT §8.1.1 | T |
+| SRS-PKI-035 | **Révocation mémorisée.** Une empreinte révoquée doit rester mémorisée jusqu'à la fin de sa validité signée. | Elle est refusée pendant tout ce temps, rotations comprises. | ROT §10.2 | T |
+| SRS-PKI-036 | **Bail jugé par la gateway.** La gateway doit juger le bail d'un candidat sur sa propre horloge. | Une validation reçue à l'échéance est refusée, quelle que soit la date qu'elle porte. | ROT §7.3 | T |
+| SRS-PKI-037 | **Retour temporaire.** Un retour à l'ancienne identité de la gateway ne doit être possible que pendant le recouvrement. | Avant ou après, la demande est refusée. | ROT §4.4 | T |
+| SRS-PKI-038 | **Candidat enregistré d'abord.** Orion doit enregistrer un candidat vérifié avant d'en envoyer la validation. | Après une coupure, le candidat est retrouvé et la validation reprise. | ROT §7.3 | T |
+| SRS-PKI-039 | **Jeton étroit.** Un jeton de capacité d'Astra ne doit valoir que pour une opération, un manifeste, un coffre et un usage. | Changer un seul de ces éléments le fait refuser ; sa validité ne dépasse pas PAR-37. | ROT §8.2 | T |
+| SRS-PKI-040 | **Refus indiscernables.** Le refus d'une opération inconnue et celui d'une opération expirée doivent être identiques pour l'appelant. | Même code et même corps. | ROT §8.2, §8.5.4 | T |
+| SRS-PKI-041 | **Clés de secours.** Chacune des clés matérielles enregistrées doit suffire à ouvrir le coffre d'autorité. | Le coffre garde PAR-35 clés ; un retrait qui descendrait sous ce minimum est refusé. | ADR-008 §4 | T C |
+| SRS-PKI-042 | **Époque consommée.** L'époque d'une transition annulée doit rester consommée. | La transition suivante porte l'époque d'après. | ADR-008 §8 | T |
+| SRS-PKI-043 | **Révocation prioritaire.** Une révocation doit l'emporter sur tout candidat, toute validation et toute promotion en cours. | Quel que soit l'ordre d'arrivée, l'identité finit révoquée. | ROT §10.2 | T |
+| SRS-PKI-044 | **Révocation programmée.** Une révocation à effet futur doit prendre effet à sa date signée, ni avant ni après. | Vrai aussi si la gateway a redémarré entre-temps. Capacité : PAR-41. | ROT §10.1, §10.2 | T |
+| SRS-PKI-045 | **Ouverture sans pouvoir.** L'ouverture d'une campagne ne doit rien autoriser par elle-même. | Sans approbation par clé matérielle, aucun objet n'est signé. | ROT §0.9 | T |
+| SRS-PKI-046 | **Point d'entrée des campagnes.** Une campagne ne doit pouvoir s'ouvrir que par la porte locale d'Astra ou par la route opérateur dans le tunnel. | Toute autre route répond par un refus. | ROT §0.9 | T |
+| SRS-PKI-047 | **Registre divergent.** Astra doit refuser de démarrer sur un registre qui ne prolonge pas la dernière tête connue. | Un registre tronqué ou bifurqué est refusé. | ADR-008 §1 | T |
+| SRS-PKI-048 | **Durée à la vérification.** La vérification d'un certificat PQ d'une durée supérieure à PAR-26 doit échouer. | Vrai côté gateway comme côté Orion, même si la signature est valide. | V5 §3.4 | T |
+| SRS-PKI-049 | **Certificat non prolongé.** L'indisponibilité d'Astra ne doit pas prolonger la validité d'un certificat. | À son échéance, le certificat est refusé même si Astra n'a pas pu le renouveler. | ADR-008 §5 | T A |
+| SRS-PKI-050 | **État local changé.** Une mise à jour de confiance doit être refusée si l'état local a changé depuis la demande. | L'état local est inchangé après le refus. | ROT §8.1.1 | T |
+| SRS-PKI-051 | **Registre de révocations plein.** Une révocation qui dépasse la capacité PAR-40 doit être refusée. | Aucune révocation encore utile n'est oubliée ; une révocation échue libère sa place. | ROT §10.2 | T |
+| SRS-PKI-052 | **Retour sans compteur.** Un retour temporaire à l'ancienne identité ne doit modifier aucun compteur. | Génération et époque sont identiques avant et après. | ROT §4.4 | T |
+| SRS-PKI-053 | **Candidat confirmé.** Orion ne doit utiliser un candidat qu'après la confirmation de la gateway. | Jusque-là, l'ancienne génération est présentée. | ROT §7.3 | T |
 
 ### 4.8 SEC — Secrets au repos et en mémoire
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-SEC-001 | Toute clé d'identité, tout PSK, tout profil et toute autorité persistés par `heliosd`, Orion ou l'opérateur doivent être scellés par le matériel ou contenus dans un coffre chiffré et authentifié. | ADR-006 §2 | T I |
-| SRS-SEC-002 | Un coffre altéré, tronqué ou destiné à un autre objet, profil ou domaine doit être refusé. | ADR-006 §2 | T |
-| SRS-SEC-003 | Un coffre plus gros que PAR-27 doit être refusé avant d'être chargé en mémoire. | ADR-006 §2 | T |
-| SRS-SEC-004 | Sous Windows, la racine des clés d'Orion doit être liée au TPM puis à DPAPI ; l'absence de TPM ne doit être acceptée que sur dérogation explicite et visible. | ADR-006 §3 | T C |
-| SRS-SEC-005 | Sur une plateforme sans stockage protégé, l'enregistrement d'un secret doit échouer explicitement. | ADR-006 §3 | T |
-| SRS-SEC-006 | Un profil `nomade` doit exiger à la fois la racine du poste et une passphrase. | ADR-006 §3 | T C |
-| SRS-SEC-007 | Un fichier de secret doit être remplacé atomiquement et créé lisible par son seul propriétaire. | ADR-006 §4 | T |
-| SRS-SEC-008 | Aucun secret ne doit apparaître dans un journal, un message d'erreur, une représentation de débogage ou une réponse de lecture. | ADR-006 §5 | T |
-| SRS-SEC-009 | Un secret doit être effacé de la mémoire dès qu'il n'est plus utile. | V5 §16 | I |
-| SRS-SEC-010 | En production, le fichier de configuration de la gateway ne doit contenir ni clé privée ni PSK. | ADR-006 §4 | T |
-| SRS-SEC-011 | Un arrêt brutal de `heliosd` ne doit pas écrire le contenu de sa mémoire sur disque. | ADR-006 §6 | I C |
-| SRS-SEC-012 | La clé d'émission déléguée d'Astra doit être scellée dans l'état d'Astra. | ADR-008 §3 | I |
-| SRS-SEC-013 | La clé du canal privé entre Astra et la gateway doit n'être lisible que par le compte de son service, et ne rien autoriser par elle-même. | [`astra_channel.rs`](../../crates/heliosd/src/astra_channel.rs) | T |
-| SRS-SEC-014 | Deux écrivains Helios de `network.toml`, ou de la table scellée, doivent s'exclure de leur lecture à leur écriture ; hors révocation, un verrou non obtenu en PAR-45 ne doit rien écrire. | V5 §11.1, §11.2 | T |
-| SRS-SEC-015 | Quand la table des PSK statiques existe mais ne s'ouvre pas, aucun pair ne doit être posé sans PSK : un pair sans PSK connu doit rester injoignable. | V5 §11.1 point 1 | T |
-| SRS-SEC-016 | Une rotation d'identité interrompue à n'importe quel moment doit laisser la table des PSK statiques lisible sous l'identité en vigueur. | V5 §11.1 point 1, ADR-006 §4 | T |
-| SRS-SEC-017 | L'API ne doit pas retirer de `network.toml` un PSK que le fichier porte pour un pair gardé sous la même identité. | V5 §11.1 point 1 | T |
-| SRS-SEC-018 | Une erreur d'analyse d'un fichier de configuration doit donner une position et jamais le contenu refusé. | ADR-006 §5 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-SEC-001 | **Secrets au repos.** Tout secret persistant de `heliosd`, d'Orion et de l'opérateur doit être scellé par le matériel ou contenu dans un coffre chiffré et authentifié. | L'inventaire de CRYPTO-SPEC §3 ne contient aucun secret en clair, hors SRS-SEC-013. | ADR-006 §2 | T I |
+| SRS-SEC-002 | **Coffre altéré.** Un coffre altéré, tronqué ou destiné à un autre usage doit être refusé. | Changer un octet quelconque, tronquer à toute longueur, ou changer l'objet, le profil ou le domaine suffit. | ADR-006 §2 | T |
+| SRS-SEC-003 | **Coffre trop gros.** Un coffre plus gros que PAR-27 doit être refusé avant d'être chargé en mémoire. | Un fichier creux de grande taille est refusé sans lecture. | ADR-006 §2 | T |
+| SRS-SEC-004 | **Racine d'Orion.** Sous Windows, la racine des clés d'Orion doit être liée au TPM, puis à DPAPI. | Une clé TPM exportable, logicielle ou trop faible est refusée. | ADR-006 §3 | T C |
+| SRS-SEC-005 | **Sans stockage protégé.** Sur une plateforme sans stockage protégé, l'enregistrement d'un secret doit échouer. | Une erreur est affichée et aucun fichier n'est écrit. | ADR-006 §3 | T |
+| SRS-SEC-006 | **Profil `nomade`.** L'ouverture d'un profil `nomade` doit exiger la racine du poste et une passphrase. | L'une sans l'autre ne l'ouvre pas. | ADR-006 §3 | T C |
+| SRS-SEC-007 | **Écriture atomique.** Un fichier de secret doit être remplacé atomiquement. | Après une coupure, le fichier est l'ancien ou le nouveau, entier. | ADR-006 §4 | T |
+| SRS-SEC-008 | **Secrets non affichés.** Aucun secret ne doit apparaître dans un journal, un message d'erreur, un affichage de débogage ou une réponse de lecture. | Un secret reconnaissable, introduit dans chaque structure, est absent de toutes ces sorties. | ADR-006 §5 | T |
+| SRS-SEC-009 | **Effacement en mémoire.** Chaque secret de CRYPTO-SPEC §3.1 doit être effacé de la mémoire à l'événement que ce tableau indique. | Le conteneur efface son tampon ; l'événement est relu dans le code pour chaque ligne. | V5 §16 | T I |
+| SRS-SEC-010 | **Configuration sans secret.** En production, `network.toml` ne doit contenir ni clé privée ni PSK après une écriture par la gateway. | Exception : un PSK que l'opérateur y a mis et que la table scellée n'a pas pu recevoir (SRS-SEC-017). | ADR-006 §4 | T |
+| SRS-SEC-011 | **Pas de vidage mémoire.** Un arrêt brutal de `heliosd` ne doit pas écrire le contenu de sa mémoire sur disque. | L'unité systemd porte `LimitCORE=0` et `CoredumpFilter=0` ; le processus le vérifie au lancement. | ADR-006 §6 | I C |
+| SRS-SEC-012 | **Clé d'émission scellée.** La clé d'émission déléguée d'Astra doit être scellée dans l'état d'Astra. | La copie du volume d'Astra ne suffit pas à signer. | ADR-008 §3 | I |
+| SRS-SEC-013 | **Clé du canal d'Astra.** La clé du canal privé entre Astra et la gateway ne doit être lisible que par le compte de son service. | Fichier en mode `0600` ; la clé est masquée dans tout affichage. | [`astra_channel.rs`](../../crates/heliosd/src/astra_channel.rs) | T |
+| SRS-SEC-014 | **Écrivains exclusifs.** Deux écrivains Helios de `network.toml`, ou de la table scellée, doivent s'exclure de leur lecture à leur écriture. | Deux modifications simultanées sont toutes deux présentes à la fin. | V5 §11.1, §11.2 | T |
+| SRS-SEC-015 | **Table scellée illisible.** Quand la table des PSK statiques existe mais ne s'ouvre pas, aucun pair ne doit être posé sans PSK. | Un pair sans PSK connu reçoit une clé aléatoire que personne ne détient : il est injoignable. | V5 §11.1 point 1 | T |
+| SRS-SEC-016 | **Rotation interrompue.** Une rotation d'identité interrompue doit laisser la table des PSK statiques lisible sous l'identité en vigueur. | Vrai pour une coupure entre deux écritures quelconques. | V5 §11.1 point 1, ADR-006 §4 | T |
+| SRS-SEC-017 | **PSK du fichier conservé.** L'API ne doit pas retirer de `network.toml` un PSK que le fichier porte pour un pair gardé sous la même identité. | Le PSK est encore dans le fichier après une écriture de l'API. | V5 §11.1 point 1 | T |
+| SRS-SEC-018 | **Erreur sans contenu.** Une erreur d'analyse de `network.toml` ne doit jamais citer le contenu refusé. | Elle donne la ligne, la colonne et, si elle est connue, le nom de la clé. | ADR-006 §5 | T |
+| SRS-SEC-019 | **Dérogation sans TPM.** Sous Windows, l'absence de TPM ne doit être acceptée que sur une dérogation explicite de l'utilisateur. | La dérogation reste visible dans l'interface. | ADR-006 §3 | T C |
+| SRS-SEC-020 | **Droits d'un secret.** Un fichier de secret doit être créé lisible par son seul propriétaire. | Mode `0600` dès la création ; une réécriture ne l'élargit pas. | ADR-006 §4 | T |
+| SRS-SEC-021 | **Canal d'Astra sans pouvoir.** La clé du canal privé d'Astra ne doit rien autoriser par elle-même. | Un objet non signé par l'autorité est refusé sur ce canal. | [`astra_channel.rs`](../../crates/heliosd/src/astra_channel.rs) | T |
+| SRS-SEC-022 | **Verrou non obtenu.** Hors retrait de pair, un écrivain qui n'obtient pas le verrou en PAR-45 ne doit rien écrire. | L'opération échoue et le fichier est inchangé. | V5 §11.1, §11.2 | T |
 
 ### 4.9 TPM — Démarrage mesuré et récupération
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-TPM-001 | Le secret racine de la gateway doit être scellé au TPM sur les PCR 0, 4 et 7. | ADR-007 | T C |
-| SRS-TPM-002 | Un changement de mesure sans autorisation valide doit faire échouer le démarrage, sans créer de nouveau secret. | ADR-007 §2 | T C |
-| SRS-TPM-003 | Un artefact de rescellement ou de récupération doit être refusé si l'une de ses deux signatures manque, ou s'il vise une autre machine ou un autre secret. | ADR-002 | T |
-| SRS-TPM-004 | Un artefact de rescellement ou de récupération ne doit être accepté que si son compteur égale celui du TPM, incrémenté avant l'action. | ADR-002 amendement 2 | T C |
-| SRS-TPM-005 | Un compteur illisible doit faire refuser l'artefact sans empêcher un démarrage nominal. | ADR-002 amendement 2 | T |
-| SRS-TPM-006 | Une fenêtre de mise à jour ne doit s'armer qu'après un descellement nominal, servir une seule fois et se fermer si le PCR 0 ou 7 change. | ADR-007 §1 | T C |
-| SRS-TPM-007 | Une fenêtre non utilisée doit être effacée du TPM après son échéance. | ADR-007 §3 | T C |
-| SRS-TPM-008 | Le nouveau secret scellé doit être durable sur disque avant l'effacement de la fenêtre. | ADR-007 §2 | T |
-| SRS-TPM-009 | Une panne pendant l'usage d'une fenêtre doit arrêter le démarrage et ne jamais basculer vers un billet de rescellement. | ADR-007 §2 | T |
-| SRS-TPM-010 | Le séquestre de l'identité WireGuard doit être chiffré pour une clé dont la partie privée n'est jamais sur la gateway. | ADR-006 §4 | T |
-| SRS-TPM-011 | Un billet de rescellement d'un format antérieur doit être refusé, sans période de compatibilité. | TST invariant 11 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-TPM-001 | **Scellement.** Le secret racine de la gateway doit être scellé au TPM sur les PCR 0, 4 et 7. | Il s'ouvre avec les mêmes mesures et reste fermé si l'une des trois change. | ADR-007 | T C |
+| SRS-TPM-002 | **Mesure changée.** Un changement de mesure sans autorisation valide doit faire échouer le démarrage. | Le blocage réseau reste en place. | ADR-007 §2 | T C |
+| SRS-TPM-003 | **Double signature.** Un artefact de rescellement ou de récupération doit être refusé si l'une de ses deux signatures manque ou est fausse. | Vrai séparément pour Ed25519 et ML-DSA-65. | ADR-002 | T |
+| SRS-TPM-004 | **Compteur du TPM.** Un artefact de rescellement ou de récupération ne doit être accepté que si son compteur égale celui du TPM. | Un compteur inférieur ou supérieur est refusé. | ADR-002 amendement 2 | T C |
+| SRS-TPM-005 | **Compteur illisible.** Un compteur illisible doit faire refuser l'artefact. | Aucune valeur par défaut n'est supposée. | ADR-002 amendement 2 | T |
+| SRS-TPM-006 | **Fenêtre après démarrage sain.** Une fenêtre de mise à jour ne doit s'armer qu'après un descellement nominal. | Après un démarrage par billet ou par récupération, l'armement est refusé. | ADR-007 §1 | T C |
+| SRS-TPM-007 | **Fenêtre expirée.** Une fenêtre non utilisée doit être effacée du TPM après son échéance. | Un passage toutes les 5 min efface une fenêtre de plus de PAR-54, sans descellement. | ADR-007 §3 | T C |
+| SRS-TPM-008 | **Nouveau secret durable.** Le nouveau secret scellé doit être durable sur disque avant l'effacement de la fenêtre. | Une coupure entre les deux laisse toujours une façon d'ouvrir le secret. | ADR-007 §2 | T |
+| SRS-TPM-009 | **Panne pendant la fenêtre.** Une panne pendant l'usage d'une fenêtre doit arrêter le démarrage. | Le processus sort en erreur, blocage réseau en place. | ADR-007 §2 | T |
+| SRS-TPM-010 | **Séquestre.** Le séquestre de l'identité WireGuard doit être chiffré pour une clé dont la partie privée n'est jamais sur la gateway. | La gateway ne peut pas relire ce qu'elle a écrit ; l'opérateur le peut. | ADR-006 §4 | T |
+| SRS-TPM-011 | **Ancien format de billet.** Un billet de rescellement d'un format antérieur doit être refusé. | Aucune période de compatibilité n'existe. | TST invariant 11 | T |
+| SRS-TPM-012 | **Artefact d'une autre machine.** Un artefact de rescellement ou de récupération qui vise une autre machine ou un autre secret doit être refusé. | Vrai même si ses deux signatures sont valides. | ADR-002 | T |
+| SRS-TPM-013 | **Compteur consommé d'abord.** Le compteur du TPM doit être incrémenté avant l'action que l'artefact autorise. | Après une coupure entre les deux, l'artefact est refusé. | ADR-002 amendement 2 | T C |
+| SRS-TPM-014 | **Démarrage nominal sans compteur.** Un compteur illisible ne doit pas empêcher un démarrage dont les mesures sont inchangées. | Le secret s'ouvre et la gateway démarre. | ADR-002 amendement 2 | T |
+| SRS-TPM-015 | **Fenêtre à usage unique.** Une fenêtre de mise à jour ne doit servir qu'une fois. | Restaurer son marqueur sur disque ne la rouvre pas. | ADR-007 §1 | T C |
+| SRS-TPM-016 | **Firmware changé.** Une fenêtre de mise à jour doit être refusée si le PCR 0 ou le PCR 7 a changé depuis son armement. | Seul un changement du PCR 4 est admis. | ADR-007 §1 | T C |
+| SRS-TPM-017 | **Pas de bascule vers un billet.** Une panne pendant l'usage d'une fenêtre ne doit jamais faire consommer un billet de rescellement. | Le billet est encore présent et valide ensuite. | ADR-007 §2 | T |
+| SRS-TPM-018 | **Pas de secret de remplacement.** Un démarrage dont le secret ne s'ouvre pas ne doit pas créer un nouveau secret. | Les fichiers scellés sont inchangés après l'échec. | ADR-007 §2 | T C |
 
 ### 4.10 UPD — Livraison et mises à jour
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-UPD-001 | Un artefact livré à la gateway doit être refusé si sa signature Ed25519 ou sa signature ML-DSA-65 manque ou est fausse. | ADR-002 §1 | T |
-| SRS-UPD-002 | Une signature produite pour un type d'artefact ou une époque de clés ne doit pas être valable pour un autre. | ADR-002 §3 | T |
-| SRS-UPD-003 | Un binaire de production ne doit pas pouvoir être compilé avec le trousseau éditeur de développement. | TST invariant 10 | I |
-| SRS-UPD-004 | Une version dont le numéro de séquence n'est pas strictement supérieur au dernier confirmé doit être refusée. | ADR-003 §4 | T |
-| SRS-UPD-005 | Un lot d'installation dont un fichier est modifié, manquant, en trop, lié symboliquement ou sans destination connue doit être refusé en entier. | ADR-004 §7 bis | T |
-| SRS-UPD-006 | L'installateur doit revérifier lui-même les octets et les signatures, sans accès au réseau. | ADR-003 §6 | T I |
-| SRS-UPD-007 | La bascule de version doit être atomique, et la version précédente doit être restaurée si la nouvelle ne se déclare pas prête. | ADR-003 §6 | T C |
-| SRS-UPD-008 | L'activation d'une mise à jour doit exiger une confirmation qui nomme la séquence. | ADR-003 §5 | T |
-| SRS-UPD-009 | Une installation ne doit jamais écraser la configuration existante. | ADR-004 | T |
-| SRS-UPD-010 | Un artefact d'un autre canal ou d'une autre architecture doit être refusé. | ADR-003 §4 | T |
-| SRS-UPD-011 | Aucune clé privée éditeur ne doit être présente sur une gateway ni dans une CI hébergée. | ADR-004 §7 | I |
-| SRS-UPD-012 | Le lot d'installation de la gateway doit être reconstructible à l'identique, hors signature, par un tiers. | ADR-004 « Limites connues » | T C |
-| SRS-UPD-013 | La réception d'une mise à jour doit borner la taille du binaire à PAR-33 et celle d'un fragment à PAR-34. | ADR-003 §5 | T |
-| SRS-UPD-014 | Un installateur Windows de production doit être signé et horodaté. | [ORION-DISTRIBUTION](../security/ORION-DISTRIBUTION.md) | T C |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-UPD-001 | **Double signature éditeur.** La gateway doit refuser un artefact dont la signature Ed25519 ou ML-DSA-65 manque ou est fausse. | Vrai séparément pour chacune des deux. | ADR-002 §1 | T |
+| SRS-UPD-002 | **Signature non transférable.** Une signature produite pour un type d'artefact ou une époque de clés ne doit pas être valable pour un autre. | Changer l'étiquette, la version de format ou l'époque suffit à la faire refuser. | ADR-002 §3 | T |
+| SRS-UPD-003 | **Trousseau de production.** Un binaire de production ne doit pas pouvoir être compilé avec le trousseau éditeur de développement. | La compilation `release` échoue avec ce trousseau. | TST invariant 10 | I |
+| SRS-UPD-004 | **Pas de retour de version.** Une version dont la séquence n'est pas strictement supérieure à la dernière confirmée doit être refusée. | La même séquence est refusée elle aussi. | ADR-003 §4 | T |
+| SRS-UPD-005 | **Lot exact.** Un lot d'installation qui ne correspond pas exactement à son manifeste doit être refusé en entier. | Un fichier modifié, manquant, en trop, lié symboliquement ou sans destination connue suffit. | ADR-004 §7 bis | T |
+| SRS-UPD-006 | **Contrôle par l'installateur.** L'installateur doit revérifier lui-même les octets et les signatures avant d'installer. | Un fichier modifié après le contrôle de la gateway est refusé. | ADR-003 §6 | T I |
+| SRS-UPD-007 | **Bascule atomique.** La bascule de version doit être atomique. | À tout instant, le lien de version active désigne une version entière. | ADR-003 §6 | T C |
+| SRS-UPD-008 | **Confirmation nommée.** L'activation d'une mise à jour doit exiger une confirmation qui nomme sa séquence. | Une confirmation absente ou qui nomme une autre séquence est refusée. | ADR-003 §5 | T |
+| SRS-UPD-009 | **Configuration préservée.** Une installation ne doit jamais écraser une configuration existante. | Le fichier est identique octet pour octet après l'installation. | ADR-004 | T |
+| SRS-UPD-010 | **Bon canal.** Un artefact d'un autre canal de diffusion doit être refusé. | Vrai même si ses deux signatures sont valides. | ADR-003 §4 | T |
+| SRS-UPD-011 | **Clés éditeur hors gateway.** Aucune clé privée éditeur ne doit être présente sur une gateway. | L'inventaire des fichiers installés n'en contient aucune. | ADR-004 §7 | I |
+| SRS-UPD-012 | **Lot reproductible.** Un tiers doit pouvoir reconstruire à l'identique le lot d'installation de la gateway, hors signatures. | Deux constructions depuis le même commit donnent la même liste d'empreintes. | ADR-004 « Limites connues » | T C |
+| SRS-UPD-013 | **Taille du binaire.** La réception d'une mise à jour doit refuser un binaire plus gros que PAR-33. | Le refus a lieu sur la taille annoncée, puis sur les octets reçus. | ADR-003 §5 | T |
+| SRS-UPD-014 | **Installateur Windows signé.** Un installateur Windows de production doit porter une signature Authenticode. | La fabrication échoue sans certificat de signature. | [ORION-DISTRIBUTION](../security/ORION-DISTRIBUTION.md) | T C |
+| SRS-UPD-015 | **Installateur sans réseau.** L'installateur ne doit accéder à aucun réseau. | L'unité systemd lui retire l'accès au réseau. | ADR-003 §6 | I |
+| SRS-UPD-016 | **Retour automatique.** L'installateur doit restaurer la version précédente si la nouvelle ne se déclare pas prête en PAR-46. | L'ancienne version redémarre et la séquence confirmée n'avance pas. | ADR-003 §6 | T C |
+| SRS-UPD-017 | **Bonne architecture.** Un artefact construit pour une autre architecture de processeur doit être refusé. | L'architecture lue dans le binaire est comparée à celle du manifeste. | ADR-003 §4 | T |
+| SRS-UPD-018 | **Clés éditeur hors CI.** Aucune clé privée éditeur ne doit être confiée à une CI hébergée. | Aucun secret de signature n'est référencé par les workflows. | ADR-004 §7 | I |
+| SRS-UPD-019 | **Taille d'un fragment.** La réception d'une mise à jour doit refuser un fragment plus gros que PAR-34. | Les fragments déjà reçus sont conservés. | ADR-003 §5 | T |
+| SRS-UPD-020 | **Installateur horodaté.** La signature d'un installateur Windows de production doit être horodatée. | La fabrication échoue sans adresse de service d'horodatage. | [ORION-DISTRIBUTION](../security/ORION-DISTRIBUTION.md) | T C |
 
 ### 4.11 API — Administration et autorisation
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-API-001 | L'API doit écouter sur l'adresse de tunnel de la gateway configurée, et seulement sur la boucle locale tant qu'elle ne l'est pas. | ARC « Administration API » | T |
-| SRS-API-002 | L'appelant doit être identifié par l'adresse source réelle de sa connexion, sans tenir compte d'aucun en-tête. | ADR-003 §3 | T |
-| SRS-API-003 | Une adresse inconnue ou partagée par plusieurs pairs doit être refusée. | [SECURITY](../security/SECURITY.md) | T |
-| SRS-API-004 | Toute lecture de l'état de la gateway et toute modification doivent exiger un pair administrateur. | ARC « Administration API » | T |
-| SRS-API-005 | Un pair ordinaire ne doit atteindre que les routes qui le concernent lui-même. | ARC « Administration API » | T |
-| SRS-API-006 | Une modification dont le corps n'est pas du JSON doit être refusée. | TST invariant 8 | T |
-| SRS-API-007 | Une requête de navigateur dont l'origine diffère de l'hôte visé doit être refusée. | [SECURITY](../security/SECURITY.md) | T |
-| SRS-API-008 | Le socket local d'administration ne doit servir que root et les membres du groupe `sudo`, identifiés par le noyau. | ADR-003 amendement du 3 octobre | T |
-| SRS-API-009 | Une modification réseau invalide doit être refusée sans rien écrire ni appliquer. | ARC « Gateway startup » | T |
-| SRS-API-010 | Un PSK ne doit pas pouvoir être posé par l'API pour un pair qui négocie en v5. | V5 §19 | T |
-| SRS-API-011 | L'API doit borner la taille du corps de chaque requête. | ROT §8 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-API-001 | **Adresse d'écoute.** L'API ne doit écouter que sur l'adresse de tunnel de la gateway. | Aucune autre adresse de la machine n'accepte de connexion sur PAR-03. | ARC « Administration API » | T |
+| SRS-API-002 | **Identité par l'adresse source.** L'appelant doit être identifié par l'adresse source réelle de sa connexion. | Un en-tête de proxy falsifié ne change rien. | ADR-003 §3 | T |
+| SRS-API-003 | **Adresse inconnue ou partagée.** Une requête dont l'adresse source ne désigne pas exactement un pair doit être refusée. | Réponse `401`, que l'adresse soit inconnue ou déclarée deux fois. | [SECURITY](../security/SECURITY.md) | T |
+| SRS-API-004 | **Droit d'administration.** Toute route de l'ICD §5 doit exiger un pair administrateur. | Un pair ordinaire reçoit `403`, en lecture comme en écriture. | ARC « Administration API » | T |
+| SRS-API-005 | **Portée d'un pair.** Un pair ordinaire ne doit pouvoir agir que sur lui-même. | Une clé d'un autre pair dans le corps d'une requête est refusée. | ARC « Administration API » | T |
+| SRS-API-006 | **JSON obligatoire.** Une modification dont le corps n'est pas déclaré en JSON doit être refusée. | Réponse `415` ; un formulaire de navigateur est refusé. Exception : l'envoi binaire du test de débit. | TST invariant 8 | T |
+| SRS-API-007 | **Origine du navigateur.** Une requête de navigateur dont l'origine diffère de l'hôte visé doit être refusée. | Réponse `403` ; hôte et port sont comparés exactement. | [SECURITY](../security/SECURITY.md) | T |
+| SRS-API-008 | **Socket d'administration.** Le socket local ne doit servir que root et les membres du groupe `sudo`. | L'identité vient du noyau ; tout autre compte est refusé. | ADR-003 amendement du 3 octobre | T |
+| SRS-API-009 | **Modification invalide.** Une configuration réseau invalide envoyée à l'API doit être refusée. | Le fichier et la configuration en vigueur sont inchangés. | ARC « Gateway startup » | T |
+| SRS-API-010 | **Pas de PSK pour un pair v5.** L'API ne doit pas permettre de poser un PSK pour un pair qui négocie en v5. | `/api/provision` répond `409` et rien n'est posé. | V5 §19 | T |
+| SRS-API-011 | **Corps trop grand.** L'API doit refuser une requête dont le corps dépasse la limite de sa route. | Un octet de trop reçoit `413` et ne modifie rien. Limites : ICD §5.1. | ROT §8 | T |
+| SRS-API-012 | **Gateway non configurée.** Tant qu'aucune adresse de tunnel n'est configurée, l'API ne doit écouter que sur la boucle locale. | Aucune machine du réseau ne peut joindre PAR-03. | ARC « Administration API » | T |
 
 ### 4.12 ORI — Client Orion
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-ORI-001 | Orion ne doit démonter son adaptateur que sur une déconnexion explicite, jamais à la suite d'un échec. | ADR-001 §3 bis, TST invariant 5 | T C |
-| SRS-ORI-002 | Le tunnel complet par défaut doit capturer tout l'IPv4 et tout l'IPv6. | ADR-001 §3 bis | T C |
-| SRS-ORI-003 | Une route ou une adresse que le système n'a pas appliquée doit être signalée à l'utilisateur. | [Orion](../../apps/orion/README.md) « Ce qui passe par le tunnel » | T C |
-| SRS-ORI-004 | L'indisponibilité du backend WireGuard réel doit empêcher un Orion livré de démarrer, sans repli simulé. | TST invariant 6 | T |
-| SRS-ORI-005 | Sous Windows, l'interface d'Orion doit s'exécuter sans élévation, et le coffre ne doit être accessible qu'au moteur élevé. | ADR-006 §7 | I C |
-| SRS-ORI-006 | Le moteur élevé doit refuser tout client autre que l'interface qui l'a lancé. | ADR-004 « Limites connues » | T C |
-| SRS-ORI-007 | Aucune clé privée ni PSK ne doit traverser le canal entre le moteur et l'interface en direction de l'interface. | ADR-006 §7 | T |
-| SRS-ORI-008 | Un profil WireGuard générique doit rester distinct d'un profil Helios, et ne jamais ouvrir de négociation. | V5 §19 | T |
-| SRS-ORI-009 | Un profil Helios qui perd son bloc de négociation ou baisse son plancher doit être refusé. | V5 §14 | T |
-| SRS-ORI-010 | L'import d'un profil doit refuser un champ inconnu, une commande, plusieurs pairs ou une clé invalide, sans rien enregistrer avant validation par l'utilisateur. | [Orion](../../apps/orion/README.md) « Importer » | T |
-| SRS-ORI-011 | En tunnel complet, Orion doit appliquer le résolveur choisi par l'utilisateur, sinon celui de la gateway ; un échec DNS ne doit pas démonter le tunnel. | ADR-001 amendement DNS | T C |
-| SRS-ORI-012 | Quand la gateway ne propose aucun résolveur, Orion doit retirer celui de l'adaptateur et le dire. | ADR-001 amendement DNS | T C |
-| SRS-ORI-013 | Orion doit signaler un profil dont l'adresse diffère de celle de la gateway, sans le modifier. | IP6 §3 bis.4 | T |
-| SRS-ORI-014 | Le tunnel d'un profil `nomade` doit tomber et le profil se verrouiller au verrouillage de la session, à la veille et à la déconnexion distante. | ADR-006 §3 | T C |
-| SRS-ORI-015 | La configuration de test sans interface (`headless`) ne doit être présente dans aucun livrable. | ADR-006 amendement du 1er décembre | I |
-| SRS-ORI-016 | Orion doit être le seul binaire livré sur un poste, opérateur compris. | [ROADMAP](../ROADMAP.md) F14 | I |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-ORI-001 | **Adaptateur conservé.** Orion ne doit démonter son adaptateur que sur une déconnexion explicite ou sur un événement de SRS-ORI-014. | Après un handshake perdu, une négociation échouée ou une erreur réseau, l'adaptateur et ses routes sont en place. | ADR-001 §3 bis, TST invariant 5 | T C |
+| SRS-ORI-002 | **Capture complète.** Le tunnel complet par défaut doit capturer tout l'IPv4 et tout l'IPv6. | `AllowedIPs` vaut `0.0.0.0/0, ::/0`. | ADR-001 §3 bis | T C |
+| SRS-ORI-003 | **Route manquante.** Orion doit signaler une route ou une adresse que le système n'a pas appliquée. | L'avertissement nomme la route ou l'adresse. | [Orion](../../apps/orion/README.md) « Ce qui passe par le tunnel » | T C |
+| SRS-ORI-004 | **Pas de repli simulé.** Sans backend WireGuard réel, un Orion livré ne doit pas démarrer. | Un message d'erreur est affiché ; aucun tunnel simulé n'est proposé. | TST invariant 6 | T |
+| SRS-ORI-005 | **Interface sans privilège.** Sous Windows, l'interface d'Orion doit s'exécuter sans élévation. | Une interface déjà élevée ne lance pas le moteur ; l'utilisateur n'élève que le moteur. | ADR-006 §7 | I C |
+| SRS-ORI-006 | **Moteur réservé.** Le moteur élevé doit refuser tout client autre que l'interface qui l'a lancé. | Un autre processus, un autre exécutable ou un identifiant de processus réutilisé est refusé. | ADR-004 « Limites connues » | T C |
+| SRS-ORI-007 | **Secrets gardés par le moteur.** Le moteur ne doit envoyer à l'interface ni clé privée ni PSK. | Aucune trame n'en contient, erreurs comprises. | ADR-006 §7 | T |
+| SRS-ORI-008 | **Profil générique.** Un profil WireGuard générique ne doit jamais ouvrir de négociation Helios. | Un profil générique qui porte un bloc de négociation est refusé. | V5 §19 | T |
+| SRS-ORI-009 | **Bloc de négociation perdu.** Orion doit refuser un profil Helios qui a perdu son bloc de négociation. | Il n'est pas traité comme un profil générique. | V5 §14 | T |
+| SRS-ORI-010 | **Import strict.** L'import doit refuser un profil dont un champ n'est pas reconnu ou pas valide. | Sont refusés : champ inconnu, commande, plusieurs pairs, clé invalide ; toutes les fautes sont affichées ensemble. | [Orion](../../apps/orion/README.md) « Importer » | T |
+| SRS-ORI-011 | **Choix du résolveur.** En tunnel complet, Orion doit appliquer le résolveur choisi par l'utilisateur, sinon celui de la gateway. | L'adaptateur porte cette liste. | ADR-001 amendement DNS | T C |
+| SRS-ORI-012 | **Aucun résolveur proposé.** Quand la gateway ne propose aucun résolveur, Orion doit retirer celui de l'adaptateur. | Vrai même si l'utilisateur en avait choisi un. Sous Linux, voir SDD-LIM-11. | ADR-001 amendement DNS | T C |
+| SRS-ORI-013 | **Adresse périmée.** Orion doit signaler un profil dont l'adresse diffère de celle de la gateway. | L'avertissement est affiché et le profil n'est pas modifié. | IP6 §3 bis.4 | T |
+| SRS-ORI-014 | **Fermeture du profil `nomade`.** Le tunnel d'un profil `nomade` doit tomber au verrouillage de la session, à la veille et à la déconnexion distante. | L'adaptateur est démonté à chacun des trois événements. | ADR-006 §3 | T C |
+| SRS-ORI-015 | **Pas de version de test livrée.** La configuration de test sans interface (`headless`) ne doit être présente dans aucun livrable. | L'option est absente de la commande de fabrication de chaque livrable. | ADR-006 amendement du 1er décembre | I |
+| SRS-ORI-016 | **Un seul binaire.** Orion doit être le seul binaire livré sur un poste. | L'installateur contient un seul exécutable, opérateur compris. | [ROADMAP](../ROADMAP.md) F14 | I |
+| SRS-ORI-017 | **Coffre réservé au moteur.** Sous Windows, le coffre d'Orion ne doit être accessible qu'au moteur élevé. | La lecture par le compte de l'utilisateur, sans élévation, est refusée par le système. | ADR-006 §7 | I C |
+| SRS-ORI-018 | **Plancher du profil.** Orion doit refuser d'enregistrer un profil Helios dont le plancher a baissé. | L'ancien plancher reste enregistré. | V5 §14 | T |
+| SRS-ORI-019 | **Validation avant enregistrement.** Orion ne doit rien enregistrer d'un profil importé avant la validation de l'utilisateur. | Fermer l'aperçu laisse la liste des profils inchangée. | [Orion](../../apps/orion/README.md) « Importer » | T |
+| SRS-ORI-020 | **Panne DNS sans coupure.** Un échec de réglage du DNS ne doit pas démonter le tunnel. | Le tunnel reste monté et l'échec est affiché. | ADR-001 amendement DNS | T C |
+| SRS-ORI-021 | **Résolveur retiré signalé.** Orion doit dire à l'utilisateur que la gateway ne propose aucun résolveur. | L'état affiché le mentionne. | ADR-001 amendement DNS | T C |
+| SRS-ORI-022 | **Verrouillage du profil `nomade`.** Un profil `nomade` doit se verrouiller aux mêmes événements que SRS-ORI-014. | La passphrase est redemandée à la connexion suivante. | ADR-006 §3 | T C |
 
 ### 4.13 OPS — Exploitation et observabilité
 
-| ID | Exigence | Source | Vérif. |
-| --- | --- | --- | --- |
-| SRS-OPS-001 | Le journal de la gateway doit nommer le pair et la cause de chaque refus de négociation, élévation de plancher et retrait de PSK. | V5 §5.3, §11.5 | T I |
-| SRS-OPS-002 | Un mode dégradé (sans pare-feu, sans IPv6, simulation) doit être visible dans l'état publié. | ARC, ADR-001 §3 ter | T |
-| SRS-OPS-003 | L'opérateur doit pouvoir lire le plancher de mode courant de chaque pair. | V5 §11.5 | T |
-| SRS-OPS-004 | `heliosd` doit s'exécuter avec les seules capacités réseau nécessaires, sur un système de fichiers en lecture seule hors de son état. | ADR-006 §6 | I C |
-| SRS-OPS-005 | Le conteneur Astra doit s'exécuter sans capacité, sans escalade possible, sous un compte dédié et sur une racine en lecture seule. | ADR-008 §1 | I C |
-| SRS-OPS-006 | La rétention du journal de la gateway doit être bornée sans purger celui des autres services. | [unité heliosd](../../deploy/systemd/heliosd.service) | I |
-| SRS-OPS-007 | Le test de débit doit être réservé aux pairs, borné en durée, en nombre de flux et en sessions. | [SPEEDTEST](../specification/SPEEDTEST.md) | T |
-| SRS-OPS-008 | La gateway doit signaler qu'un redémarrage est nécessaire pour servir une nouvelle identité. | ROT §12.5 | T |
+| ID | Exigence | Critère d'acceptation | Source | Vérif. |
+| --- | --- | --- | --- | --- |
+| SRS-OPS-001 | **Refus expliqué.** Le journal de la gateway doit nommer le pair et la cause de chaque refus de négociation. | Une ligne par refus ; le pair n'est nommé qu'après son authentification. | V5 §5.3 | T I |
+| SRS-OPS-002 | **Mode dégradé visible.** Tout mode dégradé doit être visible dans l'état publié de la gateway. | Modes : sans pare-feu, sans IPv6, simulation, pair posé sous une clé aléatoire. | ARC, ADR-001 §3 ter | T |
+| SRS-OPS-003 | **Plancher lisible.** L'opérateur doit pouvoir lire le plancher de mode de chaque pair. | La route de négociation de l'API le donne, sans aucun PSK. | V5 §11.5 | T |
+| SRS-OPS-004 | **Privilèges de `heliosd`.** `heliosd` ne doit disposer que des privilèges listés à l'ICD §2.1. | L'unité installée porte exactement cette liste. | ADR-006 §6 | I C |
+| SRS-OPS-005 | **Privilèges d'Astra.** Le conteneur Astra ne doit disposer que des privilèges listés à l'ICD §2.1. | Le conteneur lancé porte exactement cette liste. | ADR-008 §1 | I C |
+| SRS-OPS-006 | **Rétention du journal.** Le journal de la gateway ne doit garder ni plus de PAR-47 d'historique, ni plus de PAR-48. | Purge toutes les heures : un dépassement ne dure pas plus d'une heure. | [service de purge](../../deploy/systemd/helios-log-prune.service) | I |
+| SRS-OPS-007 | **Test de débit réservé.** Le test de débit ne doit servir que les pairs admis. | Une source inconnue ne reçoit aucune réponse utile, sonde comprise. | [SPEEDTEST](../specification/SPEEDTEST.md) | T |
+| SRS-OPS-008 | **Redémarrage signalé.** La gateway doit signaler qu'un redémarrage est nécessaire pour servir une nouvelle identité. | L'état des certificats le dit dès la date d'activation. | ROT §12.5 | T |
+| SRS-OPS-009 | **Plancher journalisé.** Le journal doit nommer le pair à chaque élévation de plancher. | La ligne du commit nomme le pair, le mode et la génération. | V5 §11.5 | T I |
+| SRS-OPS-010 | **Retrait journalisé.** Le journal doit nommer le pair et la cause de chaque retrait de PSK. | Causes : âge, volume, silence. | V5 §5.3 | T I |
+| SRS-OPS-011 | **Purge isolée.** La purge du journal de la gateway ne doit pas toucher celui des autres services. | Elle ne vise que l'espace de journal `helios`. | [unité heliosd](../../deploy/systemd/heliosd.service) | I |
+| SRS-OPS-012 | **Durée d'un test.** Un test de débit ne doit pas durer plus de PAR-50 par sens. | Une durée supérieure est refusée ou ramenée à cette borne. | [SPEEDTEST](../specification/SPEEDTEST.md) | T |
+| SRS-OPS-013 | **Flux TCP bornés.** La gateway ne doit pas servir plus de PAR-51 flux TCP de test à la fois. | Le flux suivant est refusé. | [SPEEDTEST](../specification/SPEEDTEST.md) | T |
+| SRS-OPS-014 | **Sessions UDP bornées.** La gateway ne doit pas servir plus de PAR-52 sessions UDP de test à la fois, ni plus de PAR-53 par source. | La session suivante est refusée ; une réservation non démarrée libère sa place. | [SPEEDTEST](../specification/SPEEDTEST.md) | T |
 
 ## 5. Paramètres
 
@@ -420,6 +532,15 @@ nomme la constante qui fait foi.
 | PAR-43 | validité d'une demande de récupération | 300 s | `MAX_RECOVERY_REQUEST_LIFETIME_SECS` |
 | PAR-44 | cibles d'une campagne | 256 | `MAX_CAMPAIGN_TARGETS` |
 | PAR-45 | attente d'un verrou de fichier | 2 s | `LOCK_WAIT` |
+| PAR-46 | délai laissé à une nouvelle version pour se déclarer prête | 30 s | `HEALTH_TIMEOUT` |
+| PAR-47 | ancienneté maximale du journal de la gateway | 3 jours | `helios-log-prune.service` |
+| PAR-48 | taille maximale du journal de la gateway | 100 Mo | `helios-log-prune.service` |
+| PAR-49 | période de relecture de `network.toml` | 2 s | `NETWORK_CONFIG_POLL_INTERVAL` |
+| PAR-50 | durée d'un test de débit, par sens | 30 s | `SPEEDTEST_MAX_DURATION_SECS` |
+| PAR-51 | flux TCP de test simultanés | 32 | `MAX_TCP_STREAMS` |
+| PAR-52 | sessions UDP de test simultanées | 32 | `MAX_SESSIONS` |
+| PAR-53 | sessions UDP de test par source | 4 | `MAX_SESSIONS_PER_SOURCE` |
+| PAR-54 | durée par défaut d'une fenêtre de mise à jour TPM | 30 min | `update_window_seconds` |
 
 ## 6. Glossaire
 

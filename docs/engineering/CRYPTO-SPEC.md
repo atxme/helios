@@ -49,7 +49,7 @@ la durée vient de ML-KEM, dont le résultat entre dans le PSK.
 | échec | l'opération échoue sans produire d'octet ; aucun générateur de remplacement |
 | valeur nulle | un identifiant, un nonce ou un défi entièrement nul est refusé à la réception |
 
-Trois réserves, au [registre des écarts](REPRISE.md#4-registre-des-écarts) :
+Trois réserves, au [registre des écarts](ECARTS.md) :
 ECA-16 (réamorçage non garanti avant une clé privée), ECA-17 (secrets de session
 TLS du port public tirés par `ring`), ECA-18 (deux versions d'AWS-LC dans un même
 binaire).
@@ -70,6 +70,20 @@ binaire).
 | CRY-KEY-10 | émetteur délégué et clé de service d'Astra | Astra | état d'Astra (ECA-09 pour l'émetteur) | bornée par la délégation |
 | CRY-KEY-11 | éditeur, Ed25519 et ML-DSA-65 | poste éditeur | hors ligne | une époque |
 | CRY-KEY-12 | séquestre X25519 | poste opérateur | jamais sur la gateway | jusqu'à remplacement |
+
+### 3.1 Effacement en mémoire
+
+| Secret | Effacé |
+| --- | --- |
+| clé privée ML-KEM éphémère | après décapsulation, avant la dérivation |
+| secret partagé ML-KEM | après `HKDF-Extract`, avant `HKDF-Expand` |
+| clé intermédiaire HKDF (`PRK`) | après `HKDF-Expand` |
+| PSK négocié, côté Orion | à la déconnexion, au remplacement, à la limite, à la désinstallation |
+| PSK négocié, côté gateway | au retrait du slot, quelle qu'en soit la cause |
+| PSK précédent, gardé pour restauration | à la signature du commit, ou après restauration |
+| PSK statique en mémoire | à l'arrêt du processus |
+| clé HMAC de l'engagement statique | après calcul, des deux côtés |
+| clés privées ouvertes par le TPM | à l'arrêt du processus |
 
 ## 4. Conventions de signature
 

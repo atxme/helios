@@ -10,6 +10,7 @@ interfaces dans l'[ICD](ICD.md), les raisons dans les [ADR](../adr/README.md).
 | `SAD-CTX` | contexte et frontières de confiance | [§1](#1-contexte) |
 | `SAD-CMP` | composants | [§2](#2-composants) |
 | `SAD-PRO` | processus et privilèges | [§3](#3-processus-et-privilèges) |
+| `SAD-DEF` | pannes et leur portée | [§4](#4-domaines-de-panne) |
 
 ## 1. Contexte
 
@@ -134,9 +135,27 @@ binaire livré.
 | SAD-PRO-05 | interface Orion | utilisateur | aucun | ne reçoit que des vues expurgées |
 | SAD-PRO-06 | expiration de fenêtre TPM | root, minuterie | efface l'index NV | processus court |
 
+La liste exacte des privilèges de SAD-PRO-01 et SAD-PRO-03 est à
+l'[ICD §2.1](ICD.md#21-privilèges-des-services).
+
 ### SAD-PRO-07 — Pourquoi deux processus Orion
 
 L'interface traite du contenu et du rendu web ; le moteur tient les clés. Les
 séparer fait qu'un programme non élevé du même compte, y compris une interface
 compromise, n'atteint pas le coffre. Le moteur contrôle le compte, l'identifiant
 de processus, l'exécutable et l'heure de création de son client.
+
+## 4. Domaines de panne
+
+Ce qu'une panne arrête, et ce qu'elle n'arrête pas.
+
+| ID | En panne | S'arrête | Continue | Reprise |
+| --- | --- | --- | --- | --- |
+| SAD-DEF-01 | `heliosd` | négociations, API, renouvellements ; après un arrêt ordonné, tout le trafic | les règles de pare-feu en place ; après un arrêt brutal, l'état du noyau reste tel quel jusqu'au redémarrage | redémarrage automatique après 2 s en cas d'échec ; les postes renégocient |
+| SAD-DEF-02 | TPM de la gateway | le démarrage | un `heliosd` déjà lancé | récupération autorisée (SYS-24) |
+| SAD-DEF-03 | Astra | renouvellement et campagnes de certificats | tunnels, PSK, admission locale | redémarrage du conteneur |
+| SAD-DEF-04 | hôte de la gateway | tout, Astra comprise : même machine | le poste garde son adaptateur, sans trafic en clair | remise en route de l'hôte |
+| SAD-DEF-05 | moteur Orion | le tunnel du poste ; **le trafic repart en clair** (ECA-36) | les autres postes | relancer Orion |
+| SAD-DEF-06 | interface Orion | le moteur démonte le tunnel : même effet que SAD-DEF-05 | les autres postes | relancer Orion |
+| SAD-DEF-07 | poste opérateur ou clés matérielles | admission par invitation, révocation, cérémonies | le service rendu aux postes admis ; le retrait par un pair administrateur | clé de secours |
+| SAD-DEF-08 | horloge d'un côté | nouvelles négociations au-delà de PAR-17 d'écart | tunnel monté, jusqu'au renouvellement | synchroniser l'horloge |

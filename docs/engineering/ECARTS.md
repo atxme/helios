@@ -1,0 +1,91 @@
+# ECARTS — Registre des écarts
+
+Statut : non normatif, voir [README §1](README.md#1-statut). Ce registre liste ce
+que le logiciel ne tient pas encore. Il reste en place après la disparition de
+[REPRISE](REPRISE.md), qui ne garde que les contradictions entre anciens documents.
+
+## 1. Règles
+
+- **Priorité** : `P0`, une garantie de sécurité annoncée peut être fausse sans que
+  l'exploitant le sache ; `P1`, une exigence importante n'est pas tenue ou une
+  réponse trompe l'administrateur ; `P2`, le reste.
+- **Livraison** : un `P0` bloque ; un `P1` bloque sauf acceptation écrite du
+  responsable ; un `P2` ne bloque pas. Cette règle est **proposée** : elle ne vaut
+  qu'une fois validée par le responsable.
+- **Décision** : elle revient au responsable du projet pour tous les écarts. Une
+  recommandation n'est pas une décision.
+- Un écart est soldé quand la preuve demandée existe et qu'elle est consignée au
+  [VTR](VTR.md). Il passe alors au §4 ; son numéro n'est pas réutilisé.
+- Une exigence contredite par un écart ouvert est « non conforme » dans la
+  [RTM](RTM.md), même si tous ses tests passent.
+
+## 2. Vue d'ensemble
+
+Aucune décision n'est consignée à ce jour. État : `à décider`, ou `correction
+annoncée` quand la campagne formelle en propose une.
+
+| ID | Priorité | Écart | Exigences | Conséquence | État |
+| --- | --- | --- | --- | --- | --- |
+| ECA-24 | P0 | retrait annulé par une requête concurrente | SRS-PSK-010, SRS-ADM-006 | un poste volé ou exclu peut retrouver son accès | à décider |
+| ECA-29 | P0 | retrait annoncé mais pas appliqué | SRS-ADM-006 | l'exploitant croit l'accès coupé alors qu'il ne l'est pas | correction annoncée |
+| ECA-04 | P1 | certificat PQ trop long accepté | SRS-PKI-048 | une identité peut durer plus que prévu | à décider |
+| ECA-09 | P1 | clé d'émission d'Astra en clair | SRS-SEC-012, SYS-20 | une copie du volume permet de renouveler des postes admis | à décider |
+| ECA-10 | P1 | route de pare-feu sans effet | aucune | l'administrateur croit sa règle appliquée | à décider |
+| ECA-25 | P1 | ancien PSK rendu après un retrait hors ligne | SRS-ADM-020 | un ancien secret reprend du service après réadmission | à décider |
+| ECA-26 | P1 | épingles modifiées sans révocation | SRS-PKI-028 | le poste est coupé, son ancien certificat reste valable | à décider |
+| ECA-27 | P1 | certificat de gateway auto-signé accepté | aucune, règle à trancher | l'ancre `CA-PQ` du profil n'est pas toujours exigée | à décider |
+| ECA-30 | P1 | validation de configuration incomplète | SRS-SEC-008, SRS-API-009 | une seule clé mal formée empêche la pose de tous les pairs | correction annoncée |
+| ECA-36 | P1 | trafic en clair si Orion meurt | SYS-12, SRS-ORI-001 | le poste sort en clair sans que l'utilisateur le voie | à décider |
+| ECA-14 | P2 | nom de test trompeur | aucune | un relecteur peut croire l'inverse du comportement | à décider |
+| ECA-16 | P2 | réamorçage du générateur | aucune | aucun effet connu | à décider |
+| ECA-17 | P2 | aléa TLS du port public | aucune | aucun effet connu | à décider |
+| ECA-18 | P2 | deux copies d'AWS-LC | aucune | la bannière nomme la mauvaise version | à décider |
+| ECA-19 | P2 | version minimale de Rust non imposée | aucune | compilation possible avec une chaîne trop ancienne | à décider |
+| ECA-21 | P2 | champs de version absents de la récupération | aucune | aucun effet connu | à décider |
+| ECA-22 | P2 | empreinte de fragment | aucune | une seconde implémentation serait incompatible | à décider |
+| ECA-23 | P2 | signature du document hors ligne | aucune | une seconde implémentation serait incompatible | à décider |
+| ECA-28 | P2 | cadence des négociations d'Orion | aucune | un poste peut épuiser son propre quota | à décider |
+| ECA-31 | P2 | PSK gardé par Orion au-delà de sa limite | SRS-PSK-053, SRS-SEC-009 | un secret périmé reste en mémoire hors tunnel monté | correction annoncée |
+| ECA-32 | P2 | double saut d'horloge | SRS-TUN-015 | coupure jusqu'au handshake suivant | à décider |
+| ECA-33 | P2 | état peu visible, scripts sans verrou | SRS-SEC-014, SRS-OPS-002 | diagnostic difficile ; modification perdue possible | correction annoncée |
+| ECA-34 | P2 | magasin Orion non testé sous Windows | aucune | un défaut propre à Windows passerait inaperçu | à décider |
+| ECA-35 | P2 | révocation programmée non disponible | SRS-PKI-044 | il faut révoquer au moment voulu, pas à l'avance | à décider |
+
+## 3. Détail
+
+ECA-24 à ECA-34 viennent de la campagne formelle :
+`formal/governance/corrections/fixes.yaml`, branche
+`docs/verification-formelle-v5`, relevé le 24 décembre 2026.
+
+| ID | Constat | Choix à faire | Preuve attendue |
+| --- | --- | --- | --- |
+| ECA-04 | V5 §3.4 borne un certificat PQ à 825 jours. L'émission l'applique partout ; la vérification, non. V5 le reconnaît (D-65). | inventorier les certificats déployés, puis refuser à la vérification | test de refus à la vérification, des deux côtés |
+| ECA-09 | ADR-008 §3 dit la clé d'émission d'Astra « scellée ». Le code l'écrit en clair dans un fichier privé `0600` du volume (`door/issuer.rs`), en appelant cela « seal ». Qui copie ce volume, sauvegarde comprise, obtient la délégation jusqu'à son échéance. | chiffrer cette clé, ou écrire dans l'ADR qu'elle ne l'est pas | signature impossible à partir d'une copie du volume, ou risque accepté par écrit |
+| ECA-10 | `POST /api/firewall/rules` répond avec succès et journalise « Custom nftables rules applied », mais n'applique rien. Le pare-feu n'est pas affaibli ; l'administrateur est trompé. | retirer la route, ou la faire échouer explicitement | la route est absente ou répond par une erreur |
+| ECA-14 | Le test `undelivered_commit_restores_the_previous_slot` vérifie aujourd'hui l'inverse de son nom : après la signature du commit, rien n'est restauré. Le nom date de la v4. | renommer le test | test renommé |
+| ECA-16 | V5 §4.3 exige un réamorçage du générateur avant chaque clé privée. Le code ajoute une entrée supplémentaire, ce qui ne force pas ce réamorçage. Limite reconnue dans `aether::random` et TESTING, pas dans la spécification. | assouplir la règle avec sa justification, ou changer d'interface de bibliothèque | règle ou code aligné |
+| ECA-17 | V5 §4.3 place les clés TLS sous le générateur d'AWS-LC. Les secrets de session TLS du port public viennent de `ring`. Même statut que ECA-16. | passer QUIC sur AWS-LC, ou restreindre la règle | règle ou code aligné |
+| ECA-18 | `Cargo.lock` contient deux AWS-LC : `aws-lc-sys` 0.47.0 sous `aws-lc-rs`, et 0.45.0 que `aether` appelle directement pour l'aléa **secret**. Les tirages secrets et publics viennent donc de deux copies de la bibliothèque, alors que `aether::random` affirme un moteur unique. La bannière de démarrage nomme la version d'`aws-lc-rs`, pas celle qui tire les secrets. Aucune faiblesse connue n'en découle. | aligner `aws-lc-sys` sur la version d'`aws-lc-rs`, et le contrôler en CI | une seule version dans `Cargo.lock` |
+| ECA-19 | La version minimale de Rust, 1.100, est déclarée à la racine de `Cargo.toml`, mais aucun crate n'en hérite (`rust-version.workspace`). Cargo ne l'impose donc pas : une chaîne plus ancienne compile sans avertissement. La CI, elle, est épinglée. | faire hériter les crates | refus de Cargo avec une version plus ancienne |
+| ECA-21 | ROTATION §7.5 place `format_version` et `protocol_version` dans la demande de récupération d'une identité expirée. Le code n'a pas ces champs et ne les signe pas ; seul le domaine `…-v5` distingue la version. | ajouter les champs au prochain format, ou corriger ROTATION | texte et octets identiques |
+| ECA-22 | ROTATION §8.1.1 calcule l'empreinte d'un fragment sur les objets complets. Le code hache leurs empreintes. La liaison aux objets est équivalente, les octets diffèrent. | corriger ROTATION | texte et octets identiques |
+| ECA-23 | ROTATION §8.4 fait signer le document hors ligne sous une forme JCS. Le code signe une forme binaire à empreintes. | corriger ROTATION | texte et octets identiques |
+| ECA-24 | (D-81) Une requête d'API construite avant un retrait peut réécrire le pair retiré dans `network.toml` et le **réadmettre**. Les verrous de fichier ne ferment pas ce cas. | qui écrit `network.toml` | essai qui entrelace un retrait et une modification par l'API, dans les deux ordres |
+| ECA-25 | (D-93) La table scellée ne porte ni admission ni épingle : un retrait fait démon arrêté n'est pas purgé, et ajouter une épingle fait revenir l'ancien PSK au redémarrage. | changer le format de la table, ou accepter | test avec le démon arrêté, puis avec une épingle ajoutée |
+| ECA-26 | (D-78) Changer les épingles d'un pair qui a une fiche au registre le coupe, sans révoquer son ancien certificat. | révoquer la fiche, ou refuser le changement | test de changement d'épingles sur un pair qui a une fiche |
+| ECA-27 | (D-66) Orion accepte un certificat de gateway auto-signé même si le profil a une ancre `CA-PQ`. V5 §3.4 le refuse ; ROTATION l'admet pendant la bascule. | laquelle des deux règles vaut | règle écrite au SRS, puis test |
+| ECA-28 | (D-70) V5 §13 annonce six négociations au plus par minute côté Orion. Le code peut en faire davantage. | corriger le texte, ou borner le code | texte ou code aligné |
+| ECA-29 | (D-100) `peer remove` peut annoncer un retrait que le démon refuse d'appliquer à chaud : le pair reste admis jusqu'au redémarrage. | correction prévue | essai où le démon refuse la configuration ; la commande échoue et le dit |
+| ECA-30 | (D-101, D-108) Des erreurs de validation citent encore la valeur refusée. Une clé publique mal formée passe la validation et fait échouer la pose de tous les pairs. | correction prévue | test avec une clé mal formée ; message sans la valeur |
+| ECA-31 | (D-104) Hors de l'état `up`, Orion garde le PSK et son reçu au-delà de 24 heures. | correction proposée | test hors de l'état `up`, au-delà de 24 h |
+| ECA-32 | (D-105) Après un recul d'horloge, un saut avant dans les 10 s peut faire tomber le tunnel jusqu'au handshake suivant. | corriger, ou dire la limite | test du recul suivi d'un saut avant |
+| ECA-33 | (D-107) L'état « pair posé sous clé aléatoire » n'apparaît que dans le journal ; deux scripts écrivent `network.toml` sans verrou. | correction proposée | état publié ; verrou pris par les deux scripts |
+| ECA-34 | (D-71) Les tests du magasin d'identité réel n'ont jamais été exécutés sous Windows. | passage de la CI Windows | passage de la CI Windows consigné au VTR |
+| ECA-35 | Le format signé prévoit une révocation à effet futur. Astra la refuse, et la gateway appliquerait aussitôt celle qu'elle recevrait. Seul Orion sait la retenir, pour une gateway. | réaliser la conception de SDD-MEC-14, ou retirer la fonction | test de retenue, d'échéance et de redémarrage sur la gateway |
+| ECA-36 | Si le moteur d'Orion meurt, l'adaptateur disparaît et le trafic repart par l'interface physique (SDD-LIM-01, ADR-001 §3 bis). Si seule l'interface meurt, le moteur démonte aussi le tunnel (`engine_host.rs`, fonction `session`) : un programme sans privilège du même compte peut donc provoquer ce cas. | filtrer côté poste, ou accepter le risque | capture sur l'interface physique après arrêt forcé d'Orion, ou risque accepté par écrit |
+
+## 4. Écarts soldés
+
+| ID | Constat | Résolution |
+| --- | --- | --- |
+| ECA-20 | Sans `--dev`, `heliosd run` passait seul en simulation sous WSL2 quand le module WireGuard n'y était pas chargé, contre SRS-TUN-009. | détection retirée : `--dev` est obligatoire partout |

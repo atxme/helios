@@ -43,7 +43,7 @@ depuis WSL2 ni en simulation.**
 | VTP-09 | reproductibilité du lot | workflow `reproducible.yml` | 03 | avant une publication | UPD-012 |
 | VTP-10 | dépendances | `cargo audit`, `cargo deny check`, `npm audit` | 01, 03 | à chaque changement de dépendance | [SBOM §5](SBOM.md#5-contrôles) |
 | VTP-11 | couverture | `bash scripts/coverage.sh` | 01 | à la demande | aucune : mesure de l'effort de test |
-| VTP-12 | renouvellement de PSK sous trafic | [TESTING](../testing/TESTING.md), « Renouvellement du PSK à chaud » | 04, 05 | une fois par version majeure du protocole | PSK-016 à PSK-018, [PERF-01 à PERF-04](PERF.md#2-objectifs-connus) |
+| VTP-12 | renouvellement de PSK sous trafic | [TESTING](../testing/TESTING.md), « Renouvellement du PSK à chaud » | 04, 05 | une fois par version majeure du protocole | PSK-016 à PSK-018, [PERF-01 à PERF-04](PERF.md#21-fixés) |
 
 ## 4. Critères
 
@@ -53,14 +53,22 @@ depuis WSL2 ni en simulation.**
 2. Chaque exigence `T` touchée par la modification a un test qui échouerait sans
    elle.
 3. Les campagnes cible des domaines touchés sont jouées et consignées au VTR.
-4. Aucun écart de [REPRISE §4.1](REPRISE.md#4-registre-des-écarts) n'est
-   aggravé.
+4. Aucun écart `P0` du registre [ECARTS](ECARTS.md) n'est ouvert, et chaque `P1`
+   ouvert a une acceptation écrite du responsable. Règle proposée, à valider.
+5. Aucun autre écart ouvert n'est aggravé.
+6. Une exigence non conforme touchée par la livraison est citée dans ses notes.
 
 ### 4.2 Déclarer une exigence vérifiée
 
-Toutes ses méthodes sont concluantes, sur une version identifiée, et la ligne
-correspondante du VTR le dit. Un essai non joué se note « non joué », jamais
-« réussi ».
+**Exigence logicielle.** Toutes ses méthodes sont concluantes sur une version
+identifiée, le corps des tests a été relu contre le critère d'acceptation, et aucun
+écart ouvert ne la contredit.
+
+**Exigence système.** Les exigences logicielles qui la portent ou y contribuent sont
+vérifiées, et son essai du §5 est concluant sur la configuration réelle.
+
+Un essai non joué se note « non joué », jamais « réussi ». Les verdicts possibles
+sont définis dans la [RTM §1](RTM.md#1-lire-ce-tableau).
 
 ### 4.3 Règles de conception des tests
 
@@ -69,11 +77,52 @@ correspondante du VTR le dit. Un essai non joué se note « non joué », jamais
 - une valeur attendue est écrite en dur, pas recalculée par le code testé ;
 - un test porte le nom du comportement qu'il vérifie.
 
-## 5. Ce qui manque
+## 5. Vérification des exigences système
+
+Ces essais se jouent sur le système assemblé. **Aucun n'a été joué ni consigné sous
+cette forme à ce jour.**
+
+| ID | Exigence | Essai | Attendu | Env. |
+| --- | --- | --- | --- | --- |
+| VTP-SYS-01 | SYS-01 | capturer le trafic public d'une connexion et d'un renouvellement ; chercher un contenu connu | aucun contenu ; mode annoncé `ml_kem` | 05 |
+| VTP-SYS-02 | SYS-02 | présenter une fausse gateway à Orion, puis un faux poste à la gateway, avec des certificats TLS valides | aucun commit, aucun PSK changé | 01, 05 |
+| VTP-SYS-03 | SYS-03 | après une session `ml_kem`, demander `static_psk` par le réseau, par l'API, puis par rechargement | trois refus ; plancher inchangé | 01, 04 |
+| VTP-SYS-04 | SYS-04 | tenir une session plus de 24 h, puis dépasser 80 Gio | un renouvellement avant chaque limite, sans geste | 05 |
+| VTP-SYS-05 | SYS-05 | couper le réseau, puis tuer un côté, à chaque étape de SDD-SEQ-03 | reconnexion après PAR-19 ; jamais d'état mêlé | 05 |
+| VTP-SYS-06 | SYS-06 | envoyer des négociations depuis des sources au-delà de leur quota, et connecter un poste admis | taux de réussite de PERF-17, **à fixer** | 04 |
+| VTP-SYS-07 | SYS-07 | envoyer un flux continu et passer par chaque mode du SyRS §3 | aucun paquet relayé là où le tableau dit « bloqué » | 02, 04 |
+| VTP-SYS-08 | SYS-08 | balayer la gateway depuis le tunnel, le LAN et un WAN, en IPv4 et IPv6 | seules les ouvertures déclarées répondent | 02, 04 |
+| VTP-SYS-09 | SYS-09 | déposer une configuration invalide pendant un transfert | transfert intact ; règles identiques | 04 |
+| VTP-SYS-10 | SYS-10 | ouvrir une session SSH hors bande dans chacun des cinq états | cinq sessions ouvertes | 04 |
+| VTP-SYS-11 | SYS-11 | relever l'adresse d'un poste après reconnexion, redémarrage et réadmission | même adresse | 04, 05 |
+| VTP-SYS-12 | SYS-12 | capturer l'interface physique pendant une panne, un renouvellement, un changement de réseau et un arrêt forcé d'Orion | seul le trafic d'Helios sort. **Échec attendu** sur l'arrêt forcé (ECA-36) | 05 |
+| VTP-SYS-13 | SYS-13 | importer un profil WireGuard ordinaire et s'y connecter | aucune protection post-quantique annoncée | 05 |
+| VTP-SYS-14 | SYS-14 | tenter une admission sans invitation, puis avec une invitation expirée ou déjà utilisée | aucune admission | 04, 05 |
+| VTP-SYS-15 | SYS-15 | retirer un poste pendant un flux continu ; le faire revenir ; redémarrer la gateway | flux coupé dans le délai de PERF-12, **à fixer** ; aucun retour | 04, 05 |
+| VTP-SYS-16 | SYS-16 | laisser un poste passer son échéance de renouvellement, puis récupérer une identité expirée | renouvelé sans geste ; récupéré avec accord | 04, 05 |
+| VTP-SYS-17 | SYS-17 | avec les droits complets sur la gateway et sur Astra, chercher à signer sous `CA-PQ` | impossible | 04 |
+| VTP-SYS-18 | SYS-18 | changer d'autorité et d'identité de gateway avec un poste en service | le poste se reconnecte sans réenrôlement | 04, 05 |
+| VTP-SYS-19 | SYS-19 | arrêter Astra pendant un flux ; puis agir avec son état complet | flux intact ; aucune admission | 04 |
+| VTP-SYS-20 | SYS-20 | copier le disque de la gateway, un poste et le volume d'Astra sur d'autres machines | secrets inutilisables. **Échec attendu** pour Astra (ECA-09) | 04, 05 |
+| VTP-SYS-21 | SYS-21 | chercher des secrets connus dans journaux, interfaces, sauvegardes et fichiers | aucun trouvé | 04, 05 |
+| VTP-SYS-22 | SYS-22 | depuis un programme non élevé du même compte, lire le coffre et ouvrir le canal du moteur | deux refus | 05 |
+| VTP-SYS-23 | SYS-23 | démarrer le disque sur une autre machine, puis avec un autre chargeur | secrets fermés ; réseau bloqué | 04 |
+| VTP-SYS-24 | SYS-24 | utiliser une autorisation de récupération, la rejouer, la présenter à une autre machine | une réussite, deux refus | 04 |
+| VTP-SYS-25 | SYS-25 | présenter un lot modifié, un lot d'un autre canal, un lot d'une autre architecture | trois refus | 04 |
+| VTP-SYS-26 | SYS-26 | installer une version qui ne démarre pas, puis une version saine | retour automatique dans le premier cas ; durées de PERF-13 et PERF-14, **à fixer** | 04 |
+| VTP-SYS-27 | SYS-27 | reconstruire le lot depuis le dépôt sur une machine neuve et vérifier les signatures | empreintes identiques | 03 |
+| VTP-SYS-28 | SYS-28 | appeler chaque route comme pair ordinaire, comme inconnu et depuis une page web étrangère | aucune donnée, aucun effet | 01, 04 |
+| VTP-SYS-29 | SYS-29 | relever les privilèges des deux services en marche | identiques à l'ICD §2.1 | 04 |
+| VTP-SYS-30 | SYS-30 | provoquer chaque mode dégradé et chaque type de refus | cause lisible dans l'état ou le journal | 04, 05 |
+| VTP-SYS-31 | SYS-31 | révoquer un poste, puis le laisser négocier avec l'ancien et le nouveau certificat | deux refus | 04, 05 |
+
+## 6. Ce qui manque
 
 | Manque | Effet | Ce qui le lève |
 | --- | --- | --- |
-| deux exigences `T` sans test | [RTM §5](RTM.md#5-exigences-sans-test-repéré) | écrire ces tests |
+| exigences `T` sans test, ou à test partiel | [RTM §5](RTM.md#5-exigences-sans-test-repéré) et [§6](RTM.md#6-couverture-partielle) | écrire ces tests |
+| essais du §5 non joués | aucune exigence système n'est vérifiée | une campagne sur gateway et poste réels |
+| seuils de [PERF §2.2](PERF.md#22-à-fixer-par-le-responsable) non fixés | SYS-06, SYS-15 et SYS-26 sans verdict complet | décision du responsable |
 | corps des tests non relus un à un | une ligne de RTM peut être fausse | revue par domaine |
 | pas de vecteurs de test publiés pour CRYPTO-SPEC | une seconde implémentation ne peut pas se vérifier | extraire des vecteurs figés du code |
 | résultats cible dispersés ou absents | la plupart des `C` ne sont pas concluants | tenir le VTR à chaque campagne |

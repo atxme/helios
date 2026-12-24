@@ -83,7 +83,8 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 | SEC-SCN-07 | utiliser une identité de négociation volée sans la clé WireGuard | SEC-ADV-05 | PSK-002, PSK-004, PSK-011 | gêne répétée du pair visé, dans la limite des quotas |
 | SEC-SCN-08 | viser un autre pair depuis un tunnel valide | SEC-ADV-04 | NEG-006, PSK-019, PSK-020, API-002, API-005 | trafic entre clients selon la politique déclarée |
 | SEC-SCN-09 | faire passer du trafic pendant une panne | SEC-ADV-02 | TUN-001, TUN-006, TUN-007, FW-001, FW-002 | si le processus d'Orion meurt, le poste repart en clair (SDD-LIM-01) |
-| SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010, PKI-017 | aucun connu sur une gateway saine |
+| SEC-SCN-10 | continuer après un retrait | SEC-ADV-04 | ADM-006, ADM-013, PSK-010 | une requête d'API concurrente peut réadmettre le poste (ECA-24) |
+| SEC-SCN-20 | continuer après une révocation sans retrait | SEC-ADV-04 | PKI-017, PKI-043, ADM-034 | le tunnel monté tient jusqu'à PAR-08 en `ml_kem`, sans limite en `static_psk` (SEC-RIS-08) |
 | SEC-SCN-11 | lire les secrets d'une gateway éteinte | SEC-ADV-06 | TPM-001, SEC-001, SEC-010 | clé d'émission d'Astra et clé de canal en clair sur disque : ECA-09, SEC-013 |
 | SEC-SCN-12 | remettre un ancien état | SEC-ADV-06 | TPM-004, PKI-008, UPD-004 | restauration complète d'un poste (SDD-LIM-04) |
 | SEC-SCN-13 | profiter d'une mise à jour système | SEC-ADV-06 | TPM-006, TPM-007 | lecture pendant la fenêtre ouverte (SDD-LIM-05) |
@@ -96,18 +97,20 @@ Elles sont écartées volontairement ; aucune exigence ne prétend les traiter.
 
 ## 6. Risques résiduels à accepter
 
-Ces points demandent une décision du responsable, pas une correction du
-document.
+Ces points demandent une décision du responsable. Aucune acceptation n'est
+consignée à ce jour.
 
-| ID | Risque | Origine |
-| --- | --- | --- |
-| SEC-RIS-01 | trafic du poste en clair si le processus d'Orion meurt | SDD-LIM-01 |
-| SEC-RIS-02 | clé d'émission déléguée d'Astra lisible sur le disque et dans les sauvegardes | ECA-09 |
-| SEC-RIS-03 | un seul opérateur : deux clés matérielles ne prouvent pas deux personnes | SDD-LIM-07 |
-| SEC-RIS-04 | Astra et la gateway partagent la même machine | SDD-LIM-06 |
-| SEC-RIS-05 | première installation fondée sur une vérification humaine | SDD-LIM-10 |
-| SEC-RIS-06 | certificat PQ trop long accepté à la vérification | ECA-04 |
-| SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | constat du 23 décembre 2026 |
+| ID | Risque | Exigence touchée | Origine | Décision attendue |
+| --- | --- | --- | --- | --- |
+| SEC-RIS-01 | trafic du poste en clair si le moteur ou l'interface d'Orion meurt | SYS-12 | ECA-36, SDD-LIM-01 | filtrer côté poste, ou accepter |
+| SEC-RIS-02 | clé d'émission déléguée d'Astra lisible sur le disque et dans les sauvegardes | SRS-SEC-012 | ECA-09 | chiffrer, ou accepter |
+| SEC-RIS-03 | un seul opérateur : deux clés matérielles ne prouvent pas deux personnes | SRS-PKI-018 | SDD-LIM-07 | accepter, ou prévoir un quorum |
+| SEC-RIS-04 | Astra et la gateway partagent la même machine | SYS-19 | SDD-LIM-06 | accepter, ou séparer |
+| SEC-RIS-05 | première installation fondée sur une vérification humaine | SYS-25 | SDD-LIM-10 | accepter |
+| SEC-RIS-06 | certificat PQ trop long accepté à la vérification | SRS-PKI-048 | ECA-04 | refuser après inventaire |
+| SEC-RIS-07 | aucun audit de sécurité externe n'est consigné dans le dépôt | toutes | constat du 23 décembre 2026 | en commander un, ou accepter |
+| SEC-RIS-08 | révoquer sans retirer laisse le tunnel monté, sans limite de durée en `static_psk` | SYS-31 | V5 et ROTATION §10.2 | accepter avec consigne, ou lier les deux gestes sur la gateway |
+| SEC-RIS-09 | un poste retiré peut être réadmis par une requête d'API concurrente | SYS-15 | ECA-24 | corriger |
 
 ## 7. Vérifications de sécurité
 

@@ -320,7 +320,8 @@ Un refus à une étape laisse tout en place.
 Un échec, un handshake périmé ou une négociation perdue laissent l'adaptateur et
 ses routes en place : le trafic part dans un tunnel muet et n'est pas envoyé en
 clair. Seule la déconnexion demandée par l'utilisateur, ou le verrouillage d'un
-profil `nomade`, démonte l'adaptateur.
+profil `nomade`, démonte l'adaptateur. La fin du moteur ou de l'interface le démonte
+aussi : c'est un défaut connu (SDD-LIM-01, ECA-36), pas une règle.
 
 ## 3. Données
 
@@ -522,6 +523,18 @@ l'horloge ne prolonge donc rien ; un saut avant de 24 heures retire le PSK d'un
 pair présent. Le **volume** part du compteur lu au commit et
 repart de zéro si le compteur recule, ce qui signale un pair recréé.
 
+**Du seuil au retrait**, quatre instants se suivent :
+
+| Instant | Délai |
+| --- | --- |
+| 1. le seuil est franchi | référence |
+| 2. la gateway le constate | PAR-07 au plus pour l'âge ; deux fois PAR-07 pour le volume et le silence, dont le relevé peut déjà dater de PAR-07 |
+| 3. elle demande le retrait | aussitôt après |
+| 4. le plan de données confirme | non borné ; en cas de refus, nouvelle demande à chaque PAR-07 |
+
+« Sans délai de grâce » veut dire que la gateway n'attend pas volontairement entre
+1 et 3. Un PSK en préparation n'est jamais visé.
+
 La **fraîcheur** d'un pair (PAR-06), qui décide de l'état `up`, se compte avec
 l'horloge qui inclut la veille, depuis le dernier changement observé. Une valeur
 seulement trouvée est aussi jugée sur l'horloge murale. Une horloge illisible ne
@@ -595,11 +608,20 @@ La confiance envers un pair vient du registre dès qu'il y a une fiche. Les
 empreintes de `network.toml` ne servent que sans fiche. Un fichier absent vaut
 « pas de registre » ; un fichier présent mais illisible arrête le démarrage.
 
-Une révocation prend effet à sa date signée. Elle laisse une trace jusqu'à la fin
+Une révocation laisse une trace jusqu'à la fin
 de validité du certificat, dans la limite PAR-40. Une trace échue libère sa
-place ; une trace vivante n'est jamais évincée. Les révocations programmées sont
-bornées par PAR-41. Une demande de certificat vaut PAR-42 au plus, une demande de
+place ; une trace vivante n'est jamais évincée. Une demande de certificat vaut PAR-42 au plus, une demande de
 récupération PAR-43, et une campagne vise PAR-44 cibles au plus.
+
+**Révocation à effet futur : non disponible** (ECA-35). Le format la prévoit et
+Orion sait retenir celle d'une gateway jusqu'à sa date. Astra refuse toute
+révocation future, et la gateway appliquerait aussitôt celle qu'elle recevrait.
+Conception visée : une file durable de PAR-41 entrées, compteurs réservés,
+application à l'échéance, redémarrage compris.
+
+Une révocation ne touche ni la table des pairs ni le slot PSK : le tunnel monté
+continue. En `ml_kem`, le renouvellement est ensuite refusé et la gateway retire le
+PSK à sa limite. En `static_psk`, rien ne le borne : seul le retrait du pair coupe.
 
 Fenêtre d'une transition : `not_before < activation_at < not_after`, avec un
 recouvrement borné par PAR-22. Le candidat n'est accepté que si l'heure de la
@@ -686,7 +708,7 @@ Limites acceptées de la conception actuelle, avec ce qui les lèverait.
 
 | ID | Limite | Pourquoi | Levée par |
 | --- | --- | --- | --- |
-| SDD-LIM-01 | si le processus Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair | Orion n'a pas de pare-feu local | un filtrage système côté poste |
+| SDD-LIM-01 | si le moteur ou l'interface d'Orion meurt, l'adaptateur disparaît et le trafic du poste repart en clair (ECA-36) | Orion n'a pas de pare-feu local | un filtrage système côté poste |
 | SDD-LIM-02 | sous Linux, Orion n'enregistre aucun profil protégé | pas de racine matérielle intégrée | une intégration TPM ou trousseau sous Linux |
 | SDD-LIM-03 | une nouvelle identité de gateway exige un redémarrage de `heliosd` | l'identité est chargée au lancement | un rechargement du serveur de négociation |
 | SDD-LIM-04 | la restauration complète d'un poste à un état ancien n'est pas détectée | aucun compteur non restaurable côté poste | un compteur matériel côté poste |

@@ -10,6 +10,11 @@ Chaque entrée nomme la version, la date, l'environnement, la commande et le
 résultat. On ajoute une entrée, on ne réécrit pas une ancienne. Un essai non
 joué se note « non joué ».
 
+Un **essai sur cible** ajoute : le matériel (gateway, poste, TPM, clé), les versions
+exactes de Helios et d'Orion, l'identifiant de l'essai (`VTP-nn` ou `VTP-SYS-nn`), les
+exigences visées, la valeur mesurée, le verdict, la personne qui l'a joué, et le lien
+vers le relevé. Sans relevé, l'essai ne compte pas.
+
 ## 2. Campagne du 23 décembre 2026
 
 Commit `aef81fb4` (Helios 6.8.6, Orion 7.8.6), plus ce dossier de documentation,
@@ -62,7 +67,8 @@ la campagne précédente.
 | VTR-21 | interface d'Orion : tests | `npm run test:unit` dans `apps/orion` | 680 tests, 0 échec |
 
 Les trois tests en échec de VTR-06 passent. Les 463 tests nommés dans la RTM ont
-tous été exécutés et sont passés.
+tous été exécutés et sont passés. La RTM en nomme 483 depuis sa révision du même
+jour, tous pris dans ces suites.
 
 N'ont pas été joués : la campagne de provisioning simulée, les contrôles de
 construction en `release`, l'audit des dépendances, `cargo deny` et le contrôle du
@@ -89,10 +95,29 @@ jour).
 
 ## 5. Conclusion
 
+### 5.1 Exigences logicielles
+
+Le verdict de chacune est dans la [RTM §4](RTM.md#4-du-logiciel-aux-tests).
+
+| Verdict | Nombre |
+| --- | --- |
+| vérifiée | 4 |
+| à jouer sur cible | 10 |
+| à inspecter | 10 |
+| à relire | 288 |
+| partielle | 12 |
+| non vérifiée | 18 |
+| non conforme | 15 |
+| **total** | **357** |
+
+- **Non conformes** : SRS-ADM-006, SRS-ADM-020, SRS-API-009, SRS-OPS-002, SRS-ORI-001, SRS-PKI-028, SRS-PKI-044, SRS-PKI-048, SRS-PSK-010, SRS-PSK-053, SRS-SEC-008, SRS-SEC-009, SRS-SEC-012, SRS-SEC-014, SRS-TUN-015. Causes et priorités : [ECARTS](ECARTS.md).
 - La campagne du 24 décembre est concluante pour les contrôles joués ; elle
-  remplace VTR-05 et VTR-06.
+  remplace VTR-05 et VTR-06. Tests verts ne veut pas dire exigence vérifiée : le
+  corps de la plupart des tests reste à comparer au critère d'acceptation.
 - Aucune exigence `C` ne peut être déclarée vérifiée sur la base de ce rapport.
-- Deux exigences `T` n'ont pas de test repéré ([RTM §5](RTM.md#5-exigences-sans-test-repéré)).
-- SRS-PKI-025 et SRS-SEC-012 ne sont **pas** satisfaites par le code
-  (ECA-04, ECA-09). SRS-PSK-010 et SRS-ADM-006 ne le sont pas face à une requête
-  d'API concurrente (ECA-24).
+
+### 5.2 Exigences système
+
+Aucune n'est vérifiée : aucun essai du [VTP §5](VTP.md#5-vérification-des-exigences-système)
+n'est consigné. SYS-12 et SYS-20 ne sont pas tenues (ECA-36, ECA-09). SYS-15 ne
+l'est pas dans les cas d'ECA-24 et d'ECA-29.
