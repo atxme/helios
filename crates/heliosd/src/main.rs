@@ -25,6 +25,7 @@ mod daemon;
 mod gateway_key;
 mod gateway_rotation;
 mod key_negotiation;
+mod logging;
 mod orchestrator;
 mod process_guards;
 mod static_psk;
@@ -42,6 +43,7 @@ use aether::NetworkConfig;
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
 use tracing::{info, warn};
+use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
 use crate::commands::identity::{
@@ -594,10 +596,7 @@ async fn main() -> anyhow::Result<()> {
     // what one is actually chasing.
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tss_esapi=warn"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .init();
+    logging::log_subscriber(filter, std::io::stderr).init();
 
     // The randomness pipeline is named before anything draws from it. Both
     // specifications require the banner (§4.3, §2.3.2), and an unusable

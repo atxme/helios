@@ -61,6 +61,8 @@ aether = { workspace = true, features = ["publisher-signing"] }
 # Paused time makes cache-lock cancellation tests deterministic, as in Orion.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
+# Emits a record as the WireGuard library does, through the `log` bridge.
+log = "0.4"
 # The gateway does not depend on the client — but their interoperability has to
 # be proven somewhere, and the only honest place is against the real client
 # code. `orion-core` is therefore a **test-only** dependency, and it proves two
