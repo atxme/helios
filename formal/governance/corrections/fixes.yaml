@@ -3347,8 +3347,8 @@ fixes:
 - id: D-110
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
-  disposition: code
+  status: fusionne
+  disposition: code+contrat
   decided_by: Fable
   rationale: >-
     À l’échéance, poser le pair sous une clé aléatoire (`rekey_peer`), ce qui retire le PSK du pilote sans laisser le tunnel continuer sans PSK ni démonter l’adaptateur. Conditions de la relecture : ne pas écraser un candidat en vol, ne pas restaurer l’ancien PSK, réessayer si la pose échoue, retirer la « Limite connue » du §12.2. Option la plus sûre, sans escalade.
@@ -3369,6 +3369,19 @@ fixes:
   - §12.2
   adr: []
   batch: B62
+  branch: fix/formal-D-110
+  commits:
+  - 93c80f89
+  - 36b4a171
+  - 9da888e6
+  - 106241fa
+  - 9ef7c7fb
+  tests:
+  - 'orion-core : an_expiry_while_up_takes_the_psk_off_the_data_plane, a_withdrawal_that_fails_is_retried_on_the_next_tick, an_expiry_during_a_renewal_keeps_the_candidate_and_restores_nothing, an_expiry_removes_a_psk_restored_by_a_rollback_that_then_failed'
+  - 'régression complète : main 4c150d5d (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.20'
+  merged_in: 4c150d5d
+  reexamen: 'À l’échéance de 100 %, Orion pose le pair sous une clé aléatoire (`rekey_peer`) : le pilote WireGuard n’a plus le PSK échu, l’adaptateur et les routes restent ; un candidat en vol n’est pas écrasé, aucun retour arrière ne remet l’ancien PSK, la pose est réessayée à chaque sondage. §12.2 : la « Limite connue » est retirée et la limite Linux en tunnel complet est écrite (la renégociation ne sort pas du tunnel mort, fiche D-119). Relecture : approuvé avec réserves, aucune course trouvée ; ronde 2 non relue. Code Windows lu, non compilé ; aucun essai sur WireGuard réel. Relecture : corrections/reviews/B62-vague-8.md.'
 - id: D-111
   source: corrections/reviews/B62-vague-6.md
   nature: écart
@@ -3444,7 +3457,7 @@ fixes:
 - id: D-114
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3462,6 +3475,16 @@ fixes:
   - §13
   adr: []
   batch: B62
+  branch: fix/formal-D-110
+  commits:
+  - ae48d3fa
+  - 9d4fee91
+  tests:
+  - 'orion-core : a_handshake_before_the_commit_does_not_announce_up, a_renegotiation_on_the_public_port_is_not_announced_up_before_its_commit, a_renewal_in_the_tunnel_is_not_announced_up_before_its_commit, a_valid_receipt_does_not_announce_up_while_a_negotiation_runs'
+  - 'régression complète : main 4c150d5d (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.20'
+  merged_in: 4c150d5d
+  reexamen: 'Aucune promotion à `up` tant qu’une négociation est en cours et que son commit n’est pas vérifié ; la garde baisse le compteur sur retour, erreur et abandon ; profils `static_psk` et WireGuard nu inchangés ; un renouvellement dans le tunnel reste affiché `up`. Dix mutations sur dix détectées après la ronde 2 (non relue). Restes mis en fiche : D-120 (retour à `up` après `Failed` par un ancien reçu ; reçu repointé par le port public). Relecture : corrections/reviews/B62-vague-8.md.'
 - id: D-115
   source: corrections/reviews/B62-vague-6.md
   nature: écart

@@ -101,6 +101,7 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-104, D-105, D-109 | code + contrat | `5afbbd40`, `4c3855ce`, `510a290b`, `c6464425`, `61a5078a`, `b0195b13`, `2741b859` (`main` `fdbebd87`) | Orion 7.8.18 | B62, `DEC-22`. Échéance du PSK appliquée par Orion dans tous les états ; avance d’un handshake bornée à 150 secondes ; §12.2 et §12.4 complétés. |
 | D-71 | code (tests) | `ecd9e68a`, `2f59752b`, `c724d845` (`main` `536a5687`) | Orion 7.8.9 | B62. Tests du magasin d’identité exécutés sous Windows par la CI, d’après `docs/engineering/VTR.md` (VTR-22). |
 | D-108 | code | `0ce9b633`, `e6d5d540`, `1bdd65be`, `1af1f8b9`, `f71348b2`, `bf7ff2d4`, `8f2ea97a`, `c4f3c785`, `5d29ad84`, `8cf57bc9`, `67a24137`, `95f304a4` (`main` `95f304a4`) | Helios 6.8.24 / Orion 7.8.19 | B62, `DEC-22`. Clés, adresse de tunnel et PSK statique mal formés refusés à la lecture ; le démon ne sort plus au rechargement ; `400` au lieu de `500`. |
+| D-110, D-114 | code + contrat | `93c80f89`, `ae48d3fa`, `36b4a171`, `9da888e6`, `9d4fee91`, `106241fa`, `9ef7c7fb` (`main` `4c150d5d`) | Orion 7.8.20 | B62, `DEC-22`. Le PSK échu est retiré du pilote WireGuard d’Orion ; `up` n’est annoncé qu’après un commit vérifié ; §12.2 réécrit. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -413,6 +414,18 @@ retrait n’est pas appliqué à chaud et la commande le dit. Deux cas qui tourn
 mal formé sont refusés : `--dev` et une passerelle sans identité ou sans `wg_address`.
 `helios-wireguard` dépend désormais d’`aether`. Relectures :
 [`corrections/reviews/B62-vague-7.md`](corrections/reviews/B62-vague-7.md).
+
+### D-110, D-114 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; Orion seul. À l’échéance d’un PSK
+négocié (24 heures ou volume), le tunnel tombe aussitôt au lieu du handshake suivant, puis
+Orion renégocie ; l’adaptateur et les routes restent. Sous Linux en tunnel complet, la
+renégociation ne sort pas du tunnel mort : il faut déconnecter puis reconnecter (limite
+écrite au §12.2, fiche D-119 ; ce défaut existait après toute perte du tunnel). Pendant une
+négociation, l’état reste `connecting` jusqu’au commit vérifié, même si un handshake est
+déjà passé. À recaler : ancres Rust des lots EXP et les lots qui citent le §12.2 ou le
+passage à `up` (§13). Relectures :
+[`corrections/reviews/B62-vague-8.md`](corrections/reviews/B62-vague-8.md).
 
 ### Textes de gouvernance
 
