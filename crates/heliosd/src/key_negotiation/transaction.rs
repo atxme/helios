@@ -495,6 +495,37 @@ pub struct GatewayHandler {
     pub(super) started: std::time::Instant,
 }
 
+/// The admission pins the commit's trust re-read saw on the peer in the
+/// running configuration (spec §11.2, step 4).
+pub(super) struct AdmissionPins {
+    pub(super) tls: Option<String>,
+    pub(super) pq: Option<String>,
+}
+
+impl AdmissionPins {
+    pub(super) fn of(peer: &aether::WgPeer) -> Self {
+        Self {
+            tls: peer.key_negotiation_certificate_sha256.clone(),
+            pq: peer.key_negotiation_pq_certificate_sha256.clone(),
+        }
+    }
+
+    fn are(&self, tls: Option<&str>, pq: Option<&str>) -> bool {
+        self.tls.as_deref() == tls && self.pq.as_deref() == pq
+    }
+}
+
+/// Whether the registry refuses the new pins of `peer`, the running ones then
+/// staying in force (spec §11.1). An admission still queued by the console
+/// replaces the record, so it is not contradicted.
+fn registry_refuses_pins(
+    registry: &helios_provisioning::certificates::CertificateRegistry,
+    peer: &aether::WgPeer,
+) -> bool {
+    registry.state().contradicts_pins(peer)
+        && !crate::certificates::admission_is_queued(registry.file(), peer)
+}
+
 pub(super) fn elevate_security_floor(
     network: &mut NetworkConfig,
     public_key: &str,
@@ -600,8 +631,7 @@ impl GatewayHandler {
     }
 
     /// Those of `repinned` whose new pins in `published` the certificate
-    /// registry contradicts (spec §11.1). An admission still queued by the
-    /// console replaces the record, so it is not contradicted.
+    /// registry refuses ([`registry_refuses_pins`]).
     pub async fn contradicted_pins(
         &self,
         published: &NetworkConfig,
@@ -616,10 +646,7 @@ impl GatewayHandler {
             .peers
             .iter()
             .filter(|peer| repinned.contains(&peer.public_key))
-            .filter(|peer| {
-                registry.state().contradicts_pins(peer)
-                    && !crate::certificates::admission_is_queued(registry.file(), peer)
-            })
+            .filter(|peer| registry_refuses_pins(&registry, peer))
             .map(|peer| peer.public_key.clone())
             .collect()
     }
@@ -1353,23 +1380,62 @@ impl GatewayHandler {
 
     /// Raises the floor in memory and in `network.toml`, under the lock of
     /// [`Self::floor_lock`].
+    ///
+    /// The file must still hold the peer under `seen`, the pins of the
+    /// commit's trust re-read: a floor proven under one identity is not
+    /// written on another. One exception: the running configuration still
+    /// holds `seen`, and the file holds both pins, which the registry refuses,
+    /// so `seen` stays in force.
     pub(super) async fn raise_security_floor(
         &self,
         file: Option<NetworkConfigLock>,
         public_key: &str,
         mode: ProtectionMode,
+        seen: &AdmissionPins,
     ) -> Result<(), PublicError> {
         let Some(file) = file else {
             return Ok(());
         };
         let mut network = self.network.write().await;
+        // Asked about the pins of the file. Lock order: the configuration,
+        // then the registry. Taken before the floor moves in memory: nothing
+        // may suspend, and so be cancelled, between that and the file write.
+        let registry = match &self.registry {
+            Some(registry) => Some(registry.lock().await),
+            None => None,
+        };
         let Some(previous) = elevate_security_floor(&mut network, public_key, mode)? else {
             return Ok(());
         };
 
+        // The running entry, while it still carries the pins of the re-read.
+        let running = network
+            .peers
+            .iter()
+            .find(|peer| peer.public_key == public_key)
+            .filter(|peer| {
+                seen.are(
+                    peer.key_negotiation_certificate_sha256.as_deref(),
+                    peer.key_negotiation_pq_certificate_sha256.as_deref(),
+                )
+            })
+            .map(aether::WgPeer::duplicate);
+        let negotiating = |tls: Option<&str>, pq: &str| {
+            seen.are(tls, Some(pq))
+                || tls.is_some()
+                    && registry
+                        .as_ref()
+                        .zip(running)
+                        .is_some_and(|(registry, mut published)| {
+                            published.key_negotiation_certificate_sha256 = tls.map(str::to_string);
+                            published.key_negotiation_pq_certificate_sha256 = Some(pq.to_string());
+                            registry_refuses_pins(registry, &published)
+                        })
+        };
+
         // The file, not `network`, is edited: while a publication is being
         // applied, the running configuration is older than the file.
-        let refusal = match file.raise_peer_floor(public_key, mode) {
+        let refusal = match file.raise_peer_floor(public_key, mode, negotiating) {
             Ok(true) => return Ok(()),
             Ok(false) => {
                 tracing::warn!(

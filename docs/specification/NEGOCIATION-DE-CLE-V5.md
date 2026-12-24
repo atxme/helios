@@ -2006,14 +2006,22 @@ La persistance de l'étape 4 ne modifie que le plancher de ce pair dans le
 document `network.toml` lu à cet instant ; la configuration courante, qui peut
 être plus ancienne que le fichier tant qu'une publication s'applique, n'y est
 pas réécrite. Si le plancher doit monter et que le fichier ne porte plus ce
-pair avec son identité PQ, le commit est refusé (`rejected`) sans écriture :
-un pair retiré ne commite pas ([§11.1](#111-états-gateway), priorité 1). Un
-fichier illisible (TOML non analysable, plancher inconnu) ou une écriture
-refusée refuse aussi le commit. La validation complète du fichier n'est pas
-rejouée : un fichier qu'elle refuse pour une autre raison est édité et reste
-refusé, l'édition n'ajoutant ni ne retirant aucun pair, sauf si son seul
-défaut était le plancher absent de ce pair : il redevient valide et le
-veilleur l'applique.
+pair avec son identité PQ, avec les mêmes épingles, le commit est refusé
+(`rejected`) sans écriture : un pair retiré ou réidentifié ne commite pas
+([§11.1](#111-états-gateway), priorité 1). Les deux épingles du fichier sont
+comparées à celles que la relecture de confiance de l'étape 4 a vues dans la
+configuration courante, non au certificat qui négocie. Une exception : si la
+configuration courante porte encore ces dernières, que le fichier porte ses
+deux épingles et que le registre les contredit ([§11.1](#111-états-gateway)),
+les épingles courantes restent en service et le commit n'est pas refusé pour
+cet écart. Quand le plancher n'a pas à monter, le fichier n'est pas lu : le
+commit n'est alors pas refusé, même si le fichier ne porte plus le pair ou
+porte d'autres épingles. Un fichier illisible (TOML non analysable, plancher
+inconnu) ou une écriture refusée refuse le commit qui doit élever le plancher.
+La validation complète du fichier n'est pas rejouée : un fichier qu'elle refuse
+pour une autre raison est édité et reste refusé, l'édition n'ajoutant ni ne
+retirant aucun pair, sauf si son seul défaut était le plancher absent de ce
+pair : il redevient valide et le veilleur l'applique.
 
 Le commit tient la configuration courante en écriture pendant cette lecture et
 ce renommage, et l'API la tient en lecture pendant qu'elle écrit le fichier :
@@ -2185,8 +2193,11 @@ reprise plus précoce, et l'écart est celui du
 [§12.5](#125-redémarrage-de-la-gateway). Une tentative complète pose un nouveau
 PSK des deux côtés.
 
-Après trois échecs, le tunnel reste en erreur et l'utilisateur doit se
-déconnecter puis se reconnecter.
+Après trois échecs, le tunnel reste en erreur. Si le reçu détenu ne prouve
+plus le PSK du pilote, Orion renégocie de lui-même
+([§12.5](#125-redémarrage-de-la-gateway)), dans la limite de son budget ;
+sinon, ou une fois ce budget épuisé, l'utilisateur doit se déconnecter puis
+se reconnecter.
 
 ### 11.5 Perte du commit : divergence tolérée
 
@@ -2402,6 +2413,24 @@ tentative, qu'elle réussisse, échoue ou dépasse les deux secondes. Si une
 nouvelle connexion ou une déconnexion annule la tentative, elle la reprend
 avant de monter ou de démonter quoi que ce soit ; la gateway accepte sans effet
 un `release` répété.
+
+Si cette nouvelle connexion échoue avant d'avoir rien posé sur le plan de
+données, le pilote porte encore le PSK précédent, qu'aucun reçu ne vieillit
+plus. Orion le retire alors comme à l'échéance, sous une clé aléatoire que la
+gateway n'a pas, sans démonter l'adaptateur ni retirer ses routes, et
+recommence à chaque sondage tant que la réinscription n'est pas confirmée. Il
+ne le fait pas avant l'échec : sous Linux, l'ancien tunnel peut être le chemin
+de la nouvelle négociation. Dès qu'une pose est tentée, ou après une
+déconnexion, l'ancien pair n'est plus jamais réinscrit.
+
+Deux restes sont connus, où le pilote garde un PSK que rien ne vieillit :
+
+- la pose de la nouvelle connexion échoue avant d'avoir rien modifié : Orion
+  ne sait pas le distinguer d'une pose partielle, l'ancien PSK reste ;
+- le candidat d'un essai échoué sur le même profil n'a pas de reçu propre. La
+  renégociation de [§12.5](#125-redémarrage-de-la-gateway) le remplace quand un
+  reçu non échu est détenu et que son budget n'est pas épuisé ; il reste sinon,
+  en particulier à la première connexion ou après l'échéance de l'ancien reçu.
 
 Si une déconnexion `ml_kem` arrive pendant `preparing`, Orion annule la tâche
 et ferme la connexion de transaction. La garde gateway rollbacke le candidat ;
@@ -2791,7 +2820,14 @@ tentative est elle-même la boucle bornée de la négociation, dont le délai en
 essais est de onze secondes parce que [§4.5](#45-délais-et-limites) arme dix
 secondes de repos après un rollback — une reprise à l'intérieur de cette
 fenêtre est refusée par construction. Le budget n'est rendu que par un
-handshake réussi, jamais par le fait d'avoir tenté une réparation.
+handshake vu sur un tunnel `up` sans négociation en cours, jamais par le fait
+d'avoir tenté une réparation ni par le handshake qu'un candidat obtient avant
+son commit.
+
+Le déclencheur attend aussi qu'aucune négociation ne soit en cours : la pose
+d'un renouvellement efface le handshake précédent, et ce silence n'est pas un
+slot perdu. La remise en place d'un ancien PSK compte comme négociation jusqu'à
+un handshake, pendant quinze secondes au plus.
 
 Le déclencheur exige un **reçu de commit `ml_kem`**. Un slot `static_psk` est
 la configuration de l'opérateur : `network.toml` le contient, la gateway le
@@ -2801,8 +2837,26 @@ réessaie seul.
 
 Le reçu précédent reste détenu jusqu'au commit de son remplaçant. Une
 renégociation qui échoue avant ce commit ne prouve pas que l'ancien slot a
-disparu : si son handshake revient, Orion repasse à `Up`, et une déconnexion
-peut encore nommer exactement cette transaction dans son `release` signé.
+disparu : une déconnexion peut encore nommer exactement cette transaction dans
+son `release` signé. Orion ne repasse à `Up` sur ce reçu que si son handshake
+revient, que son commit a été vérifié **et** que le pilote porte encore son
+PSK : aucune pose n'a été tentée par-dessus, ou la remise en place de l'ancien
+PSK a réussi.
+
+Sinon, le reçu ne prouve rien : un candidat est resté sur le pilote, ou la
+confirmation de ce PSK est restée sans réponse vérifiée, par le port public
+comme dans le tunnel. La gateway a pu annuler ce PSK ou le valider. Depuis
+l'erreur, avec ou sans handshake, et dès qu'aucune négociation n'est en cours,
+Orion renégocie alors de lui-même, comme le prévoit
+[§11.5](#115-perte-du-commit--divergence-tolérée) ; `Up` reste réservé au commit
+vérifié. Ces essais sont comptés dans le même budget de trois. Le reçu sert
+encore à la libération et à l'échéance.
+
+Restent à la main, par une reconnexion : une erreur après que le budget est
+épuisé ; un échec qui n'a rien posé avec un reçu vérifié, si son handshake ne
+revient pas ; une erreur sans reçu, dont la première connexion ; un reçu échu ;
+un lien de session perdu. Aucun de ces cas ne déclenche de reconnexion
+automatique depuis l'erreur.
 
 ## 13. Déroulement nominal
 

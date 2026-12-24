@@ -223,8 +223,19 @@ pub(crate) async fn raise_floor_as_a_commit_does(
     let Ok(file) = handler.floor_lock(public_key, mode).await else {
         return false;
     };
+    let pins = handler
+        .network
+        .read()
+        .await
+        .peers
+        .iter()
+        .find(|peer| peer.public_key == public_key)
+        .map(super::AdmissionPins::of);
+    let Some(pins) = pins else {
+        return false;
+    };
     handler
-        .raise_security_floor(file, public_key, mode)
+        .raise_security_floor(file, public_key, mode, &pins)
         .await
         .is_ok()
 }

@@ -5,6 +5,10 @@
 
 use super::*;
 
+/// How long a restored PSK is given to complete a handshake before its silence
+/// counts again (§12.5). WireGuard starts one at once and retries every 5 s.
+const RESTORE_PROOF_WINDOW: Duration = Duration::from_secs(15);
+
 /// What a renewal needs from a prepared negotiation.
 ///
 /// Implemented by [`crate::key_negotiation::NegotiatedKey`]; tests substitute
@@ -52,6 +56,9 @@ pub(super) struct PskFate {
     /// The driver no longer holds it: a candidate, or the key an expiry poses,
     /// was put over it.
     pub(super) replaced: bool,
+    /// A negotiation or a renewal started posing over it, and no restore has
+    /// succeeded since: the driver can no longer be said to carry it.
+    pub(super) pose_attempted: bool,
 }
 
 pub(super) type SharedPskFate = Arc<Mutex<PskFate>>;
@@ -167,9 +174,12 @@ impl Drop for RestorePrevious {
         let backend = Arc::clone(&self.backend);
         let sink = Arc::clone(&self.sink);
         let owner = self.owner.clone();
+        // Counted from here, while the renewal still is: no gap in between.
+        let restoring = owner.count_in_flight();
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
                 runtime.spawn(async move {
+                    let _restoring = restoring;
                     if !owner.still_held() {
                         tracing::info!(
                             "renewal rollback skipped: a connection or a disconnection took the \
@@ -198,6 +208,10 @@ impl Drop for RestorePrevious {
                     }
                     match backend.rekey_peer(&previous, &sink).await {
                         Ok(()) => {
+                            // Only now is the driver known to carry it again.
+                            if let Some(fate) = fate.as_mut() {
+                                fate.pose_attempted = false;
+                            }
                             sink(ClientEvent::log(
                                 "warn",
                                 "renouvellement non abouti : l'ancienne clé post-quantique est \
@@ -214,6 +228,10 @@ impl Drop for RestorePrevious {
                             ),
                         )),
                     }
+                    drop(fate);
+                    // The peer was just re-registered: any handshake is new.
+                    wait_for_new_handshake(&backend, HandshakeReading::Never, RESTORE_PROOF_WINDOW)
+                        .await;
                 });
             }
             Err(_) => {
@@ -290,6 +308,11 @@ pub(super) async fn rekey_and_await_proof(
             Some(fate) => Some(fate.lock().await),
             None => None,
         };
+        // Before the call, as for a negotiation's pose: only a restore that
+        // succeeds proves the driver carries the previous PSK again.
+        if let Some(fate) = replaces.as_mut() {
+            fate.pose_attempted = true;
+        }
         backend
             .rekey_peer(renewed, sink)
             .await
@@ -358,6 +381,8 @@ pub(super) fn settle_renewal(
             let failures = receipt.failures.saturating_add(1);
             let delay = renewal::retry_delay(failures);
             *receipt = renewed;
+            // It serves the release and the expiry; it proves no later `Up`.
+            receipt.commit_verified = false;
             receipt.failures = failures;
             receipt.next_attempt = Some(renewal::Backoff::start(Pose::now(), delay));
             sink(ClientEvent::log(
@@ -464,6 +489,9 @@ pub(super) fn repoint_to_candidate(
         attempt.pose,
         Some(attempt.presented_client_pq),
     );
+    // The confirmation left, but no commit came back verified: the receipt
+    // serves the release and the expiry, and proves no `Up`.
+    candidate.commit_verified = false;
     candidate.failures = receipt.failures;
     candidate.next_attempt = receipt.next_attempt;
     *receipt = candidate;
