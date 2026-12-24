@@ -1930,11 +1930,11 @@ fixes:
 - id: D-70
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
-  status: escalade
-  disposition: escalade
-  decided_by: Fable
+  status: fusionne
+  disposition: code+contrat
+  decided_by: responsable
   rationale: >-
-    « Six négociations au plus par fenêtre de 60 secondes » (§13 étape 7) n’est pas tenu par le code. Corriger le texte ou borner le code modifie une limite annoncée : décision du responsable (PASSE.md §3.5).
+    Décision du responsable du 2026-12-24 (ECA-28) : V5 §13 ne promet plus de nombre de négociations par minute côté Orion, la gateway seule limite le débit ; la limite par adresse passe de 8 à 32 par minute et une adresse ne tient pas plus de 32 négociations à la fois (SRS-NEG-052) ; la limite par identité reste à 8.
   proposition: >-
     Passe de Fable du 2026-12-23, A-I3. Le §13 étape 7 (texte de B61) dit « six négociations au plus
     par fenêtre de 60 secondes » : le code ne tient pas cette borne (perdants de la course de
@@ -1949,6 +1949,16 @@ fixes:
   weakens_guarantee: false
   classification_review: corrections/reviews/B62-classement.md
   batch: B62
+  branch: main
+  commits:
+  - 0ca7f46c
+  - 6fe8c246
+  tests:
+  - 'aether-key-negotiation : ten_peers_behind_one_address_can_each_make_three_attempts, a_source_holding_its_share_of_connections_is_refused_until_one_ends'
+  - 'régression complète : main e13db9e4 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.27 / Orion 7.8.22'
+  merged_in: 2e326001
+  reexamen: 'Corrigé le 2026-12-24 par le responsable, hors de la campagne (`docs/engineering/FORMAL-MAPPING.md` §8, point 8). Non relu par un relecteur distinct. À reprendre dans la campagne : l’hypothèse HC-07 (8 par adresse) et toute borne qui en découle, et la nouvelle borne de 32 négociations simultanées par adresse dans OBS-03.'
 - id: D-71
   source: gov-review/HEBDO-2026-12-23/R3-B60.md
   nature: écart
@@ -3261,8 +3271,8 @@ fixes:
 - id: D-107
   source: corrections/reviews/B62-vague-5.md
   nature: écart
-  status: classe
-  disposition: code
+  status: fusionne
+  disposition: code+contrat
   decided_by: Fable
   rationale: >-
     État « table non lue » visible dans l’API et la console ; valeur du fichier marquée déjà tenue quand l’API fournit un PSK ; empreinte du veilleur prise avant le chargement initial ; scripts sous le verrou de `network.toml`.
@@ -3287,6 +3297,33 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-107
+  commits:
+  - 4d38e33d
+  - 5b3dc410
+  - 7d32de0e
+  - 3a9714e7
+  - 317168b1
+  - a3321618
+  - b761477f
+  - 8cc2eaa7
+  - 48b65406
+  - 8a6fc524
+  - 4e0dcdc2
+  - 1816fb8e
+  - 69d7611a
+  - ddcf3b4b
+  - 5f487ed7
+  - ed0277db
+  tests:
+  - 'heliosd : an_adoption_never_writes_back_a_peer_removed_since_the_load, a_change_made_between_the_load_and_the_watcher_is_applied, peer_remove_purges_a_table_being_created, a_reload_never_replaces_the_identity_in_use, a_reload_warns_of_a_key_it_does_not_apply'
+  - 'helios-api : a_supplied_psk_marks_the_value_the_file_holds_as_already_held, status_publishes_an_unread_static_psk_table_and_the_peers_it_blocks'
+  - 'scripts : test_network_toml_lock.py'
+  - 'web : 255 tests'
+  - 'régression complète : main e13db9e4 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.30'
+  merged_in: a7041291
+  reexamen: '(1) L’API publie `static_psk_table_unread` et `psk_blocked` (champs additifs, absents quand la table est lue) ; console et outil `helios` affichent l’état bloqué. (2) Quand l’API fournit un PSK, la valeur du fichier est notée déjà tenue et ne le remplace plus à la relecture. (3) L’empreinte du veilleur est prise avant le chargement ; l’adoption relit le fichier sous le verrou de la table et ne scelle un PSK que si le fichier porte encore cette valeur. (4) Les deux scripts prennent le verrou de `network.toml` par `flock(1)`. Ajout demandé par la relecture : une `wg_private_key` du fichier ne remplace plus l’identité en service au rechargement, et un avertissement le dit ; changement de comportement : sans identité scellée, changer la clé à la main demande un redémarrage. Relecture : approuvé avec réserves, six mutations sur six ; rondes 2 et 3 et la fusion avec les corrections D-66, D-78 et D-81 du responsable (commit ed0277db) relues par lecture seule : approuvé. Restes : D-118, D-129. Aucun essai sur gateway réelle. Relecture : corrections/reviews/B62-vague-8.md.'
 - id: D-108
   source: corrections/reviews/B62-vague-6.md
   nature: écart
@@ -3513,7 +3550,7 @@ fixes:
 - id: D-115
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3529,11 +3566,23 @@ fixes:
   clauses:
   adr: []
   batch: B62
+  branch: fix/formal-D-115
+  commits:
+  - ec328956
+  - d889bf1d
+  - 5798cced
+  - 78599db0
+  tests:
+  - 'orion-core : an_identical_revocation_replay_has_no_effect, a_replayed_revocation_does_not_reject_the_rest_of_the_batch, a_revocation_differing_from_the_applied_one_is_still_refused, a_replay_that_finds_the_revocation_due_applies_and_persists_it'
+  - 'régression complète : main e13db9e4 (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.25'
+  merged_in: a7041291
+  reexamen: 'Côté Orion seulement : le rejeu d’une révocation déjà appliquée, aux octets signés identiques (empreinte SHA-256 entière, signature comprise), est accepté sans effet après la vérification complète ; rien n’est écrit ; autres octets ou compteur inférieur : refus inchangé. Côté gateway non corrigé : fiche D-123, question 17 au responsable. Limites connues : fiche D-124. Relecture : approuvé, six mutations sur six après la ronde 2. Relecture : corrections/reviews/B62-vague-8.md.'
 - id: D-116
   source: corrections/reviews/B62-classement-6.md
   nature: écart
-  status: classe
-  disposition: code
+  status: fusionne
+  disposition: code+contrat
   decided_by: Fable
   rationale: >-
     Reproduit par le relecteur de D-115, gravité haute : la révocation d’un poste fait rejeter tout le lot par les autres postes, qui perdent transitions d’ancres, d’identité gateway et statuts jusqu’à l’expiration de la feuille révoquée. Correction : Astra n’offre une révocation de portée client qu’au poste concerné ; les révocations de gateway restent offertes à tous. Aucune vérification d’Orion n’est relâchée.
@@ -3548,6 +3597,17 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-115
+  commits:
+  - 4faecc48
+  - a74f80ee
+  - f8f0bd52
+  tests:
+  - 'astra : a_client_revocation_is_not_offered_to_another_peer, a_gateway_revocation_is_offered_to_every_peer'
+  - 'régression complète : main e13db9e4 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.30'
+  merged_in: a7041291
+  reexamen: 'Astra n’offre une révocation de portée client qu’au poste qu’elle nomme ; une révocation de gateway reste offerte à tous ; la gateway reçoit les révocations de clients par le canal privé, inchangé. ROTATION-CERTIFICATS §10.2 l’écrit. Relecture : approuvé, deux mutations sur deux. Reste : D-128. Aucun essai de bout en bout Astra, gateway, Orion. Relecture : corrections/reviews/B62-vague-8.md.'
 - id: D-117
   source: corrections/reviews/B62-vague-7.md
   nature: écart

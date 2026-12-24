@@ -10,8 +10,8 @@ source aux fiches D-119 à D-124 et au classement de D-116. Il est complété à
 | Lot | Fiches | Verdict |
 |---|---|---|
 | `fix/formal-D-110` | D-110, D-114 | approuvé avec réserves |
-| `fix/formal-D-107` | D-107 | approuvé avec réserves ; ronde 2 en cours |
-| `fix/formal-D-115` | D-115 (côté Orion), D-116 | approuvé avec réserves ; ronde 2 en cours |
+| `fix/formal-D-107` | D-107 | approuvé avec réserves, puis approuvé |
+| `fix/formal-D-115` | D-115 (côté Orion), D-116 | approuvé avec réserves, puis approuvé |
 
 ## Constats de la relecture de `fix/formal-D-110`
 
@@ -64,6 +64,26 @@ source aux fiches D-119 à D-124 et au classement de D-116. Il est complété à
 - D-116 reproduite, gravité haute : classée `code` et ajoutée au lot (Astra
   n'offre une révocation de portée client qu'au poste concerné).
 - Restes antérieurs reproduits : fiche D-124.
+
+## Rondes suivantes et fusion de `fix/formal-D-107` et `fix/formal-D-115`
+
+- D-107, ronde 2 : les deux réserves importantes corrigées, essais vus en échec
+  avant. Changement de comportement déclaré et jugé par la contre-relecture
+  (lecture seule) : sans identité scellée, une `wg_private_key` changée à la
+  main n'est plus prise à chaud ; sur `main` cette prise à chaud laissait un
+  état incohérent ; aucune procédure du dépôt n'en dépend. Ronde 3 :
+  avertissement au journal.
+- D-107 a été fusionnée avec les corrections D-66, D-78 et D-81 du responsable
+  (`ed0277db`) : une fusion automatique sans marqueur appelait une fonction
+  supprimée, corrigée ; résolution relue par lecture seule, approuvée, aucun
+  cycle de verrous trouvé.
+- D-115 et D-116, ronde 2 : approuvé ; le filtre d'Astra compare l'identité
+  authentifiée de l'appelant ; la gateway reçoit les révocations de clients par
+  le canal privé.
+- Fusion : `main` `a7041291`, Helios 6.8.30 / Orion 7.8.25, avec les commits
+  D-70 du responsable ; régression complète sur `e13db9e4`, 32 étapes, code de
+  retour 0. `a7041291` n'ajoute qu'une ligne de `Cargo.lock`, perdue par ma
+  résolution de la fusion et vérifiée par `cargo metadata --locked`.
 
 ## Non vérifié
 
