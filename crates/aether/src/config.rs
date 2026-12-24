@@ -134,6 +134,13 @@ fn valid_ipv4_cidr(value: &str) -> bool {
     prefix <= 32
 }
 
+/// Whether `value` is a `wg_address` the gateway can run with: empty (not
+/// configured), or an IPv4 address with an optional prefix length, as the
+/// data plane reads the whole text and the API listens on its host.
+fn readable_wg_address(value: &str) -> bool {
+    value.trim().is_empty() || value.parse::<Ipv4Addr>().is_ok() || valid_ipv4_cidr(value)
+}
+
 /// Network configuration loadable by the operator via CLI or graphical interface.
 ///
 /// Persisted in `/var/lib/helios/network.toml`. It is the only configuration
@@ -1032,7 +1039,10 @@ impl NetworkConfig {
             .is_some_and(|key| key.as_str() != Some(""));
         let address = match document.get("wg_address") {
             None => Some(recovery.wg_address.clone()),
-            Some(address) => address.as_str().map(str::to_string),
+            Some(address) => address
+                .as_str()
+                .filter(|address| readable_wg_address(address))
+                .map(str::to_string),
         };
         // With such a key, an address that cannot be read leaves the rule
         // without its data: no source is kept.
@@ -1842,6 +1852,40 @@ impl NetworkConfig {
                 }
             }
         }
+        self.check_wireguard_shape()
+    }
+
+    /// Refuses a WireGuard key or `wg_address` the data plane would refuse.
+    /// Past this point such a value fails the installation of **every** peer,
+    /// and the gateway with it. No value is quoted: any of them may be a
+    /// secret written on the wrong line.
+    fn check_wireguard_shape(&self) -> Result<()> {
+        const KEY: &str = "not a 32-byte key (base64 or 64 hexadecimal characters)";
+        // Empty: the identity is sealed, or there is none yet. The daemon
+        // trims the plaintext one before using it.
+        let private = self.wg_private_key.expose().trim();
+        if !private.is_empty() && crate::wg::read_backend_key(private).is_none() {
+            return Err(HeliosError::Config(format!(
+                "wg_private_key: {KEY}, {}",
+                value_length(private)
+            )));
+        }
+        let address = self.wg_address.as_str();
+        if !readable_wg_address(address) {
+            return Err(HeliosError::Config(format!(
+                "wg_address: not an IPv4 address with an optional prefix length, {}",
+                value_length(address)
+            )));
+        }
+        for (index, peer) in self.peers.iter().enumerate() {
+            if crate::wg::read_backend_key(&peer.public_key).is_none() {
+                return Err(HeliosError::Config(format!(
+                    "{}: public_key is {KEY}, {}",
+                    entry_label("peers", index, &peer.name),
+                    value_length(&peer.public_key)
+                )));
+            }
+        }
         Ok(())
     }
 
@@ -2080,11 +2124,12 @@ impl NetworkConfig {
     /// than bound.
     ///
     /// A host that does not parse is an error, not a fallback to loopback.
-    /// [`Self::validate`] does not check `wg_address`, so this is where a bad
-    /// one surfaces first. Falling back would leave a gateway whose tunnel may
-    /// well come up while its API, release and provisioning are out of every
-    /// client's reach, with nothing saying why. Only the host is read: the
-    /// prefix belongs to the data plane, which refuses its own bad cases.
+    /// [`Self::validate`] refuses such a `wg_address`, but a configuration
+    /// built in memory reaches this point without it. Falling back would
+    /// leave a gateway whose tunnel may well come up while its API, release
+    /// and provisioning are out of every client's reach, with nothing saying
+    /// why. Only the host is read: the prefix belongs to the data plane,
+    /// which refuses its own bad cases.
     fn tunnel_bind(&self, loopback: SocketAddr) -> Result<SocketAddr> {
         if !self.wireguard_ready() {
             return Ok(loopback);

@@ -1483,7 +1483,7 @@ mod tests {
         let table_path = dir.join("static-psk.hvlt");
         let gateway = identity();
         let alice = peer();
-        const LEGACY_IDENTITY: &str = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
+        const LEGACY_IDENTITY: &str = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
 
         let on_disk = aether::NetworkConfig {
             wg_private_key: LEGACY_IDENTITY.into(),
