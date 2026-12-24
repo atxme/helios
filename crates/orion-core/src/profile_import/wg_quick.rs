@@ -77,6 +77,29 @@ fn shown_value(value: &str, understood: bool) -> String {
     }
 }
 
+/// A name a `DNS =` line may carry as a search domain: short labels, and
+/// either one short word or a name ending in an alphabetic label. A key, in
+/// base64 or in hexadecimal, has neither shape.
+fn is_search_domain(value: &str) -> bool {
+    let labels: Vec<&str> = value.split('.').collect();
+    value.len() <= 253
+        && labels.iter().all(|label| {
+            (1..=31).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+        && if labels.len() == 1 {
+            value.len() <= 15
+        } else {
+            labels
+                .last()
+                .is_some_and(|label| label.bytes().all(|byte| byte.is_ascii_alphabetic()))
+        }
+}
+
 /// Reads the `DNS =` line of a wg-quick file into the profile's resolvers.
 ///
 /// Each entry is tried in order against the rules the gateway's list obeys
@@ -97,7 +120,10 @@ fn import_dns_line(value: &str, notices: &mut Vec<String>) -> Option<Vec<Ipv4Add
             trial.push(*address);
             validate_resolvers(&trial).is_ok()
         });
-        let shown = shown_value(entry, entry.parse::<std::net::IpAddr>().is_ok());
+        let shown = shown_value(
+            entry,
+            entry.parse::<std::net::IpAddr>().is_ok() || is_search_domain(entry),
+        );
         match accepted {
             Some(address) => kept.push(address),
             None => refused.push(shown.clone()),

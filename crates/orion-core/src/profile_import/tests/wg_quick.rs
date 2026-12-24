@@ -140,7 +140,7 @@ fn a_dns_line_keeps_ipv4_and_names_the_rest() {
     assert_eq!(dns_notices.len(), 1, "notices: {:?}", imported.notices);
     assert_eq!(
         refused_entries(dns_notices[0]),
-        "2606:4700::1111, (12 caractères)"
+        "2606:4700::1111, corp.example"
     );
 }
 

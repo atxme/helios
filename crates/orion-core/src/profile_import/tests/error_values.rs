@@ -112,3 +112,21 @@ fn a_wireguard_notice_repeats_only_a_value_that_parses() {
         imported.notices
     );
 }
+
+#[test]
+fn a_dns_line_never_repeats_a_key() {
+    let key = "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAA=";
+    let hexadecimal = "d101".repeat(16);
+    let contents = format!(
+        "[Interface]\nPrivateKey={key}\nAddress=100.64.1.2/32\nDNS={WITNESS}, {hexadecimal}\n\
+         [Peer]\nPublicKey={key}\nEndpoint=203.0.113.10:51820\nAllowedIPs=0.0.0.0/0\n"
+    );
+    let imported = parse_profile_import(&contents, "site.conf").expect("imported");
+
+    assert_eq!(imported.notices.len(), 1, "{:?}", imported.notices);
+    let notice = &imported.notices[0];
+    assert!(!notice.contains("SecretKey"), "{notice}");
+    assert!(!notice.contains(&hexadecimal), "{notice}");
+    assert!(notice.contains("44 caractères"), "{notice}");
+    assert!(notice.contains("64 caractères"), "{notice}");
+}
