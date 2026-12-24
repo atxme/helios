@@ -243,3 +243,21 @@ fn a_peer_with_a_malformed_static_psk_can_be_removed() {
         assert_eq!(removal.still_refused, None);
     });
 }
+
+/// The entry left behind does not hold the revocation of another peer back,
+/// and the refusal that remains names it without its value.
+#[cfg(unix)]
+#[test]
+fn another_peer_is_removed_beside_a_malformed_static_psk() {
+    let raw = file_with_psk("short");
+    with_network_file("shape-psk-remove-other", Some(&raw), |path| {
+        let removal = NetworkConfig::remove_peer_on_disk("alice")
+            .expect("removal")
+            .expect("alice is in the file");
+        let written = std::fs::read_to_string(path).expect("rewritten");
+        assert!(!written.contains("alice"), "{written}");
+        let refused = removal.still_refused.expect("bob keeps the malformed PSK");
+        assert!(refused.contains("peers[0].preshared_key"), "{refused}");
+        assert!(!refused.contains("short"), "{refused}");
+    });
+}
