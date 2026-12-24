@@ -6,6 +6,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::error::{entry_label, quotable_name, shown_cidr, shown_iface, value_length};
 use crate::secret::SecretString;
 
 use crate::error::{HeliosError, Result};
@@ -81,8 +82,14 @@ where
         return Ok(None);
     };
     text.parse().map(Some).map_err(|error: AddressError| {
-        serde::de::Error::custom(format!("wg_address_v6 `{text}`: {error}"))
+        serde::de::Error::custom(refused_address("wg_address_v6", &text, &error))
     })
+}
+
+/// What a refused IPv6 key says: the reason, and the length of the text when
+/// the reason does not print it parsed.
+fn refused_address(key: &str, text: &str, error: &AddressError) -> String {
+    format!("{key}: {} ({})", error.without_text(), value_length(text))
 }
 
 /// Reads a peer's optional `address_v6`: one host, written `…/128` (§2.3 of
@@ -100,7 +107,7 @@ where
     };
     parse_vip_v6(&text)
         .map(Some)
-        .map_err(|error| serde::de::Error::custom(format!("address_v6 `{text}`: {error}")))
+        .map_err(|error| serde::de::Error::custom(refused_address("address_v6", &text, &error)))
 }
 
 /// Validates a NordVPN Meshnet peer CIDR, which must be IPv4.
@@ -849,17 +856,16 @@ fn legacy_classic_peer_names(document: &toml::Value) -> Vec<String> {
         .and_then(toml::Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(toml::Value::as_table)
-        .filter(|peer| {
+        .enumerate()
+        .filter_map(|(index, peer)| Some((index, peer.as_table()?)))
+        .filter(|(_, peer)| {
             peer.get(MINIMUM_MODE_KEY)
                 .and_then(toml::Value::as_str)
                 .is_some_and(|mode| mode == LEGACY_CLASSIC_MODE)
         })
-        .map(|peer| {
-            peer.get("name")
-                .and_then(toml::Value::as_str)
-                .unwrap_or("<unnamed>")
-                .to_string()
+        .map(|(index, peer)| {
+            let name = peer.get("name").and_then(toml::Value::as_str);
+            entry_label("peers", index, name.unwrap_or_default())
         })
         .collect()
 }
@@ -1066,7 +1072,9 @@ impl NetworkConfig {
         recovery.admin_ifaces = declared
             .iter()
             .map(|iface| iface.trim())
-            .filter(|iface| nameable(iface) && recovery.check_admin_iface(iface, &uplinks).is_ok())
+            .filter(|iface| {
+                nameable(iface) && recovery.check_admin_iface(0, iface, &uplinks).is_ok()
+            })
             .map(str::to_string)
             .collect();
         recovery.nordvpn_meshnet = document
@@ -1197,7 +1205,10 @@ impl NetworkConfig {
             .get_mut("peers")
             .and_then(toml::Value::as_array_mut)
         {
-            for peer in peers.iter_mut().filter_map(toml::Value::as_table_mut) {
+            for (index, peer) in peers.iter_mut().enumerate() {
+                let Some(peer) = peer.as_table_mut() else {
+                    continue;
+                };
                 // A PQ peer written without a floor took `classic` by default
                 // before v5: the same legacy value, only implicit.
                 let legacy = match peer.get(MINIMUM_MODE_KEY) {
@@ -1207,11 +1218,12 @@ impl NetworkConfig {
                 if !legacy {
                     continue;
                 }
-                let name = peer
-                    .get("name")
-                    .and_then(toml::Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
+                // Logged before the file is validated: a name that cannot be
+                // repeated is replaced by the position.
+                let name = peer.get("name").and_then(toml::Value::as_str);
+                let name = name
+                    .and_then(quotable_name)
+                    .map_or_else(|| entry_label("peers", index, ""), str::to_string);
                 let floor = if peer.contains_key(PQ_IDENTITY_KEY) {
                     let floor = crate::key_negotiation::ProtectionMode::MlKem;
                     peer.insert(
@@ -1531,17 +1543,18 @@ impl NetworkConfig {
         // which is what makes the mTLS resolution towards a peer total.
         let mut tls_owners = std::collections::HashMap::new();
         let mut pq_owners = std::collections::HashMap::new();
-        for peer in &self.peers {
+        for (index, peer) in self.peers.iter().enumerate() {
+            let entry = entry_label("peers", index, &peer.name);
             let (host, prefix) = peer.address.split_once('/').ok_or_else(|| {
                 HeliosError::Config(format!(
-                    "peer {} VIP without /32 prefix: {}",
-                    peer.name, peer.address
+                    "{entry}: VIP without /32 prefix: {}",
+                    value_length(&peer.address)
                 ))
             })?;
             if prefix != "32" || host.parse::<Ipv4Addr>().is_err() {
                 return Err(HeliosError::Config(format!(
-                    "invalid VIP for peer {}, a /32 IPv4 is required: {}",
-                    peer.name, peer.address
+                    "{entry}: invalid VIP, a /32 IPv4 is required: {}",
+                    shown_cidr(&peer.address)
                 )));
             }
             if !addresses.insert(host.to_string()) {
@@ -1551,24 +1564,21 @@ impl NetworkConfig {
             }
             if !public_keys.insert(peer.public_key.as_str()) {
                 return Err(HeliosError::Config(format!(
-                    "duplicate WireGuard public key for peer {}",
-                    peer.name
+                    "{entry}: duplicate WireGuard public key"
                 )));
             }
             let tls_identity = peer.key_negotiation_certificate_sha256.as_deref();
             let pq_identity = peer.key_negotiation_pq_certificate_sha256.as_deref();
             if tls_identity.is_some() != pq_identity.is_some() {
                 return Err(HeliosError::Config(format!(
-                    "peer {} has an incomplete TLS/PQ key-negotiation identity",
-                    peer.name
+                    "{entry}: incomplete TLS/PQ key-negotiation identity"
                 )));
             }
             for fingerprint in [tls_identity, pq_identity].into_iter().flatten() {
                 crate::key_negotiation::validate_certificate_fingerprint(fingerprint).map_err(
                     |_| {
                         HeliosError::Config(format!(
-                            "peer {} has an invalid key-negotiation certificate fingerprint",
-                            peer.name
+                            "{entry}: invalid key-negotiation certificate fingerprint"
                         ))
                     },
                 )?;
@@ -1580,11 +1590,15 @@ impl NetworkConfig {
                 let Some(fingerprint) = fingerprint else {
                     continue;
                 };
-                if let Some(owner) = owners.insert(fingerprint.trim(), peer.public_key.as_str()) {
+                // The keys of a refused table are never repeated: entries are
+                // designated by position.
+                if let Some((owner, owner_name)) =
+                    owners.insert(fingerprint.trim(), (index, peer.name.as_str()))
+                {
                     return Err(HeliosError::Config(format!(
-                        "duplicate {kind} key-negotiation certificate fingerprint: WireGuard keys \
-                         {owner} and {} share it",
-                        peer.public_key
+                        "duplicate {kind} key-negotiation certificate fingerprint: {} and {entry} \
+                         share it",
+                        entry_label("peers", owner, owner_name)
                     )));
                 }
             }
@@ -1594,14 +1608,12 @@ impl NetworkConfig {
             match (peer.minimum_key_negotiation_mode, pq_identity) {
                 (Some(_), None) => {
                     return Err(HeliosError::Config(format!(
-                        "peer {} requires a PQ key-negotiation identity for its security floor",
-                        peer.name
+                        "{entry}: requires a PQ key-negotiation identity for its security floor"
                     )));
                 }
                 (None, Some(_)) => {
                     return Err(HeliosError::Config(format!(
-                        "peer {} has a PQ key-negotiation identity but no security floor",
-                        peer.name
+                        "{entry}: has a PQ key-negotiation identity but no security floor"
                     )));
                 }
                 _ => {}
@@ -1614,9 +1626,8 @@ impl NetworkConfig {
             // documented as an operator responsibility.
             if pq_identity.is_some() && peer.persistent_keepalive_secs == 0 {
                 return Err(HeliosError::Config(format!(
-                    "peer {} negotiates its PSK but has persistent_keepalive_secs = 0; \
-                     liveness is read from the data plane and needs handshakes to read",
-                    peer.name
+                    "{entry}: negotiates its PSK but has persistent_keepalive_secs = 0; \
+                     liveness is read from the data plane and needs handshakes to read"
                 )));
             }
         }
@@ -1637,32 +1648,30 @@ impl NetworkConfig {
     /// one the API resolves callers from, and the IPv6 VIP is not an identity
     /// source (§2.6).
     fn validate_peer_vips_v6(&self) -> Result<()> {
-        let mut owners: HashMap<Ipv6Addr, &str> = HashMap::new();
-        for peer in &self.peers {
+        let mut owners: HashMap<Ipv6Addr, (usize, &str)> = HashMap::new();
+        for (index, peer) in self.peers.iter().enumerate() {
+            let entry = entry_label("peers", index, &peer.name);
             let Some(vip) = peer.address_v6 else {
                 continue;
             };
             let Some(prefix) = &self.wg_address_v6 else {
                 return Err(HeliosError::Config(format!(
-                    "peer {}: address_v6 {} is declared but wg_address_v6 is absent: {}",
-                    peer.name,
+                    "{entry}: address_v6 {} is declared but wg_address_v6 is absent: {}",
                     format_vip_v6(vip),
                     AddressError::V6WithoutTunnelPrefix(vip)
                 )));
             };
             prefix.check_peer_vip(vip).map_err(|error| {
                 HeliosError::Config(format!(
-                    "peer {}: address_v6 {} is refused under wg_address_v6 {prefix}: {error}",
-                    peer.name,
+                    "{entry}: address_v6 {} is refused under wg_address_v6 {prefix}: {error}",
                     format_vip_v6(vip)
                 ))
             })?;
-            if let Some(owner) = owners.insert(vip, &peer.name) {
+            if let Some((owner, owner_name)) = owners.insert(vip, (index, &peer.name)) {
                 return Err(HeliosError::Config(format!(
-                    "duplicate address_v6 in the peer table: {} is declared by peer {owner} and \
-                     by peer {}",
+                    "duplicate address_v6 in the peer table: {} is declared by {} and by {entry}",
                     format_vip_v6(vip),
-                    peer.name
+                    entry_label("peers", owner, owner_name)
                 )));
             }
         }
@@ -1721,8 +1730,8 @@ impl NetworkConfig {
                 .map_err(|error| HeliosError::Config(format!("client_dns: {error}")))?;
         }
         self.check_wan_ifaces()?;
-        for iface in &self.admin_ifaces {
-            self.check_admin_iface(iface, &self.wan_ifaces)?;
+        for (index, iface) in self.admin_ifaces.iter().enumerate() {
+            self.check_admin_iface(index, iface, &self.wan_ifaces)?;
         }
         for source in &self.allow_ssh_from {
             self.check_ssh_source(self.wireguard_ready(), source)?;
@@ -1762,21 +1771,33 @@ impl NetworkConfig {
                         .into(),
                 ));
             }
-            for peer in &meshnet.peer_cidrs {
+            for (index, peer) in meshnet.peer_cidrs.iter().enumerate() {
                 if !valid_ipv4_cidr(peer) {
                     return Err(HeliosError::Config(format!(
-                        "invalid nordvpn_meshnet peer CIDR `{peer}`"
+                        "invalid nordvpn_meshnet peer CIDR at nordvpn_meshnet.peer_cidrs[{index}]: \
+                         {}",
+                        shown_cidr(peer)
                     )));
                 }
             }
-            for (permission, peers) in [
-                ("traffic routing", &meshnet.traffic_routing_peer_cidrs),
-                ("local network access", &meshnet.local_network_peer_cidrs),
+            for (permission, key, peers) in [
+                (
+                    "traffic routing",
+                    "traffic_routing_peer_cidrs",
+                    &meshnet.traffic_routing_peer_cidrs,
+                ),
+                (
+                    "local network access",
+                    "local_network_peer_cidrs",
+                    &meshnet.local_network_peer_cidrs,
+                ),
             ] {
-                for peer in peers {
+                for (index, peer) in peers.iter().enumerate() {
                     if !valid_ipv4_cidr(peer) {
                         return Err(HeliosError::Config(format!(
-                            "invalid nordvpn_meshnet {permission} peer CIDR `{peer}`"
+                            "invalid nordvpn_meshnet {permission} peer CIDR at \
+                             nordvpn_meshnet.{key}[{index}]: {}",
+                            shown_cidr(peer)
                         )));
                     }
                     if !meshnet.peer_cidrs.contains(peer) {
@@ -1848,7 +1869,7 @@ impl NetworkConfig {
 
     /// The rules of one `admin_ifaces` entry against the uplinks `wan_ifaces`,
     /// shared with [`Self::recovery_from_toml`].
-    fn check_admin_iface(&self, iface: &str, wan_ifaces: &[String]) -> Result<()> {
+    fn check_admin_iface(&self, index: usize, iface: &str, wan_ifaces: &[String]) -> Result<()> {
         let iface = iface.trim();
         if iface.is_empty() {
             return Err(HeliosError::Config(
@@ -1859,14 +1880,16 @@ impl NetworkConfig {
         }
         if iface == self.wg_iface.trim() {
             return Err(HeliosError::Config(format!(
-                "admin_ifaces: {iface} is the Helios tunnel interface — SSH through the \
-                 tunnel is allow_ssh_over_tunnel, which is opted into deliberately"
+                "admin_ifaces[{index}]: {} is the Helios tunnel interface — SSH through the \
+                 tunnel is allow_ssh_over_tunnel, which is opted into deliberately",
+                shown_iface(iface)
             )));
         }
         if wan_ifaces.iter().any(|wan| wan.trim() == iface) {
             return Err(HeliosError::Config(format!(
-                "admin_ifaces: {iface} is a WAN interface — that would expose SSH to the \
-                 Internet, not to an out-of-band overlay"
+                "admin_ifaces[{index}]: {} is a WAN interface — that would expose SSH to the \
+                 Internet, not to an out-of-band overlay",
+                shown_iface(iface)
             )));
         }
         Ok(())
@@ -1915,13 +1938,13 @@ impl NetworkConfig {
         if meshnet.iface == self.wg_iface {
             return Err(HeliosError::Config(format!(
                 "nordvpn_meshnet.iface must differ from the Helios WireGuard interface {}",
-                self.wg_iface
+                shown_iface(&self.wg_iface)
             )));
         }
         if wan_ifaces.iter().any(|wan| wan == &meshnet.iface) {
             return Err(HeliosError::Config(format!(
                 "nordvpn_meshnet.iface {} is an overlay and must not also be a WAN interface",
-                meshnet.iface
+                shown_iface(&meshnet.iface)
             )));
         }
         if meshnet.fwmark == 0 {
@@ -2074,9 +2097,9 @@ impl NetworkConfig {
             .trim();
         let host: Ipv4Addr = host.parse().map_err(|_| {
             HeliosError::Config(format!(
-                "wg_address `{}` has no IPv4 host to listen on: the API and the speedtest \
+                "wg_address ({}) has no IPv4 host to listen on: the API and the speedtest \
                  listen on the gateway's IPv4 VIP only",
-                self.wg_address
+                shown_cidr(&self.wg_address)
             ))
         })?;
         Ok(SocketAddr::new(host.into(), loopback.port()))
