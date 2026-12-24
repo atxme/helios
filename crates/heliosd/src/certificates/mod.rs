@@ -29,7 +29,9 @@
 //! A caller that is provably behind with nothing queued for it still receives
 //! [`TrustUpdateRefusal::Unavailable`] — a `503` — rather than an empty update,
 //! because an empty update tells a client the opposite of the truth and it
-//! would stop asking.
+//! would stop asking. A current caller is told it is up to date; once the
+//! gateway identity has had a revocation, only after the authority has been
+//! asked whether it is owed one, at a bounded rate.
 //!
 //! # Limite connue : la réponse ne porte jamais de statut signé
 //!

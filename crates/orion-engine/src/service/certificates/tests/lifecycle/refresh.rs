@@ -45,6 +45,10 @@ fn trust_refresh_reports_signed_changes_once_and_keeps_current_state_quiet() {
     report_trust_refresh(Ok(TrustUpdateOutcome::UpToDate), &sink);
     assert!(events.try_recv().is_err());
 
+    // A batch of objects already held applies nothing: not worth a line.
+    report_trust_refresh(Ok(TrustUpdateOutcome::Applied { objects: 0 }), &sink);
+    assert!(events.try_recv().is_err());
+
     report_trust_refresh(Ok(TrustUpdateOutcome::Applied { objects: 3 }), &sink);
     let ClientEvent::Log { level, message } = events.try_recv().expect("applied event") else {
         panic!("expected a user-visible trust refresh log");
