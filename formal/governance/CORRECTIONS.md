@@ -106,6 +106,8 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-107 | code + contrat | `4d38e33d`, `5b3dc410`, `7d32de0e`, `3a9714e7`, `317168b1`, `a3321618`, `b761477f`, `8cc2eaa7`, `48b65406`, `8a6fc524`, `4e0dcdc2`, `1816fb8e`, `69d7611a`, `ddcf3b4b`, `5f487ed7`, `ed0277db` (`main` `a7041291`) | Helios 6.8.30 | B62, `DEC-22`. État « pair bloqué » publié ; un PSK de pair retiré au démarrage n’est plus scellé ; scripts sous verrou ; la clé du fichier ne remplace plus l’identité en service. |
 | D-115, D-116 | code + contrat | `ec328956`, `d889bf1d`, `5798cced`, `78599db0`, `4faecc48`, `a74f80ee`, `f8f0bd52` (`main` `a7041291`) | Helios 6.8.30 / Orion 7.8.25 | B62, `DEC-22`. Orion accepte sans effet le rejeu d’une révocation identique ; Astra n’offre une révocation de poste qu’à ce poste. Côté gateway de D-115 : fiche D-123. |
 | D-70 | code + contrat (responsable) | `0ca7f46c`, `6fe8c246` (`main` `2e326001`) | Helios 6.8.27 / Orion 7.8.22 | Corrigé par le responsable hors de la campagne le 2026-12-24. V5 §13 ne promet plus de cadence côté Orion ; 32 négociations par minute et 32 simultanées par adresse. Non relu par un relecteur distinct. |
+| D-113 | code + contrat | `8c883c07`, `21529b84`, `ac3105af`, `9b5c01b7`, `88509010`, `c36ffdde` (`main` `ad203b51`) | Helios 6.8.31 | B62, `DEC-22`. Le commit qui relève le plancher exige dans `network.toml` les épingles sous lesquelles le pair a été authentifié ; §11.2 précisé. |
+| D-120, D-121 | code + contrat | `95d89e74`, `702cb1b9`, `21a2a224`, `211f13dd`, `a79b9b5f`, `6d62b522`, `4c1e196a`, `5c75f05d`, `52a1a0f2`, `ad0fcf4a`, `892dd0b3`, `d4283cc8` (`main` `ad203b51`) | Orion 7.8.27 | B62, `DEC-22`. Orion n’annonce plus `up` sans commit vérifié après un échec et répare de lui-même un tunnel laissé sur un PSK non prouvé ; §11.4, §12.2, §12.5 réécrits. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -430,6 +432,27 @@ négociation, l’état reste `connecting` jusqu’au commit vérifié, même si
 déjà passé. À recaler : ancres Rust des lots EXP et les lots qui citent le §12.2 ou le
 passage à `up` (§13). Relectures :
 [`corrections/reviews/B62-vague-8.md`](corrections/reviews/B62-vague-8.md).
+
+### D-113 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; gateway seule. Si `network.toml`
+porte pour un pair d’autres épingles que celles en service (publication refusée, retrait
+puis réadmission pas encore appliqués), le premier commit qui relèverait le plancher de ce
+pair est refusé jusqu’à ce que le fichier et la configuration en service concordent ; les
+renouvellements d’un pair déjà à son plancher ne lisent pas le fichier et ne sont pas
+touchés. À recaler : ancres Rust des lots EXP et les lots qui citent le §11.2. Relectures :
+[`corrections/reviews/B62-vague-10.md`](corrections/reviews/B62-vague-10.md).
+
+### D-120, D-121 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format ne change ; Orion seul. Après un échec qui laisse
+dans le pilote un PSK que le reçu ne prouve plus, Orion affiche `connecting` et renégocie
+de lui-même, dans la limite de trois essais ; budget épuisé, il reste en erreur jusqu’à une
+reconnexion manuelle (fiche D-133). Une confirmation perdue ne rend plus `up` sans commit
+vérifié. Sous Linux en tunnel complet, la réparation part dans le tunnel mort (fiche
+D-119). À recaler : ancres Rust des lots EXP et les lots qui citent §11.4, §12.2, §12.5 ou
+le passage à `up`. Relectures :
+[`corrections/reviews/B62-vague-10.md`](corrections/reviews/B62-vague-10.md).
 
 ### D-66, D-78, D-81 (responsable, sur `main`)
 

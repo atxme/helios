@@ -3497,7 +3497,7 @@ fixes:
 - id: D-113
   source: corrections/reviews/B62-vague-6.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3516,6 +3516,20 @@ fixes:
   - §11.2
   adr: []
   batch: B62
+  branch: fix/formal-D-113
+  commits:
+  - 8c883c07
+  - 21529b84
+  - ac3105af
+  - 9b5c01b7
+  - 88509010
+  - c36ffdde
+  tests:
+  - 'heliosd : a_peer_whose_pins_changed_in_the_file_does_not_commit, pins_of_a_queued_admission_in_the_file_refuse_the_commit, pins_published_after_the_trust_re_read_refuse_the_commit, a_cancelled_commit_keeps_the_floor_in_memory_and_in_the_file_in_step, a_file_without_the_tls_pin_refuses_the_commit_despite_a_record'
+  - 'régression complète : main ad203b51 (32 étapes, code de retour 0)'
+  version: 'Helios 6.8.31'
+  merged_in: ad203b51
+  reexamen: 'Les deux épingles du fichier sont comparées à celles lues sous le verrou de la décision de confiance ; refus : fichier et plancher inchangés ; exception D-78 par le prédicat de la publication. Défaut introduit puis corrigé en ronde 2 (annulation entre mémoire et fichier). Limite écrite au §11.2 : quand le plancher n’a pas à monter, le fichier n’est pas lu. Ronde 2 non relue par un tiers. Relecture : corrections/reviews/B62-vague-10.md.'
 - id: D-114
   source: corrections/reviews/B62-vague-6.md
   nature: écart
@@ -3681,7 +3695,7 @@ fixes:
 - id: D-120
   source: corrections/reviews/B62-vague-8.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3703,10 +3717,30 @@ fixes:
   - §13
   adr: []
   batch: B62
+  branch: fix/formal-D-120
+  commits:
+  - 95d89e74
+  - 702cb1b9
+  - 21a2a224
+  - 211f13dd
+  - a79b9b5f
+  - 6d62b522
+  - 4c1e196a
+  - 5c75f05d
+  - 52a1a0f2
+  - ad0fcf4a
+  - 892dd0b3
+  - d4283cc8
+  tests:
+  - 'orion-core : tests/unproven_receipt.rs, tests/failed_repair.rs (dont un commit vérifié contre une gateway de test locale)'
+  - 'régression complète : main ad203b51 (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.27'
+  merged_in: ad203b51
+  reexamen: '`up` n’est plus annoncé sans commit vérifié après `Failed` ; depuis `Failed`, avec un reçu non échu qui ne prouve plus le PSK du pilote, Orion renégocie dans la limite du budget §12.5. Restes mis en fiche : D-132, D-133, D-134. Code Windows non compilé. Relecture : corrections/reviews/B62-vague-10.md.'
 - id: D-121
   source: corrections/reviews/B62-vague-8.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -3727,6 +3761,26 @@ fixes:
   - §12.5
   adr: []
   batch: B62
+  branch: fix/formal-D-120
+  commits:
+  - 95d89e74
+  - 702cb1b9
+  - 21a2a224
+  - 211f13dd
+  - a79b9b5f
+  - 6d62b522
+  - 4c1e196a
+  - 5c75f05d
+  - 52a1a0f2
+  - ad0fcf4a
+  - 892dd0b3
+  - d4283cc8
+  tests:
+  - 'orion-core : tests/renewal_window.rs, tests/orphaned_psk.rs'
+  - 'régression complète : main ad203b51 (32 étapes, code de retour 0)'
+  version: 'Orion 7.8.27'
+  merged_in: ad203b51
+  reexamen: 'Un sondage ne lance plus §12.5 pendant un renouvellement (fenêtre de 15 s) ; budget rendu seulement après un commit vérifié ; ancien PSK retiré après une connexion qui n’a rien posé. Restes : D-132. Relecture : corrections/reviews/B62-vague-10.md.'
 - id: D-122
   source: corrections/reviews/B62-vague-8.md
   nature: écart
@@ -3956,5 +4010,45 @@ fixes:
     1577), les noms d’interfaces montantes étant exclus de la comparaison de D-81.
   clauses:
   - §11.2
+  adr: []
+  batch: B62
+- id: D-132
+  source: corrections/reviews/B62-vague-10.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-120 et D-121, par lecture du relecteur. Côté Orion, un PSK peut rester dans le
+    pilote sans reçu, donc sans échéance : candidat d’une première connexion échouée, d’un
+    budget épuisé ou d’un reçu échu ; ancien PSK quand le `up` de la nouvelle connexion échoue
+    avant toute modification. Gravité proposée : moyenne si la gateway avait validé le candidat
+    (SRS-PSK-053), faible sinon. Limite écrite au §12.2.
+  clauses:
+  - §12.2
+  adr: []
+  batch: B62
+- id: D-133
+  source: corrections/reviews/B62-vague-10.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Reste de D-120, estimation par lecture. Les essais de réparation §12.5 s’enchaînent sans
+    espacement : une coupure de quelques minutes épuise le budget, puis Orion reste `Failed`
+    jusqu’à une reconnexion manuelle (accès coupé en tunnel complet), sans message qui le dise
+    (`controller.rs`, vers 1022-1028 et 1128). Gravité proposée : moyenne. Piste : espacer les
+    essais, et journaliser au dernier « en cas d’échec, se reconnecter ».
+  clauses:
+  - §12.5
+  adr: []
+  batch: B62
+- id: D-134
+  source: corrections/reviews/B62-vague-10.md
+  nature: écart
+  status: a_classer
+  proposition: >-
+    Constat antérieur au lot, par lecture : le `connect` lancé par le sondage (§12.5 et la
+    réparation de D-120) n’est pas sérialisé avec une connexion ou une déconnexion demandée au
+    même instant par l’utilisateur. Gravité proposée : faible.
+  clauses:
+  - §12.5
   adr: []
   batch: B62
