@@ -21,8 +21,9 @@
 //! table. No path holds both locks. One that had to would take
 //! `network.toml`'s first.
 //!
-//! It only orders the writers that take it: an editor or a shell script does
-//! not.
+//! It only orders the writers that take it: an editor does not. The deployment
+//! scripts that rewrite `network.toml` take it with `flock(1)`, the same
+//! `flock(2)`.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Error, ErrorKind, Result};
@@ -137,6 +138,30 @@ mod tests {
         std::os::unix::fs::symlink(&target, directory.join("linked.lock")).expect("link");
         FileLock::acquire(&directory.join("linked")).expect_err("a link is not followed");
         assert!(!target.exists(), "nothing was created through the link");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// What lets the deployment scripts take this lock: `flock(1)` uses the
+    /// same primitive, so each excludes the other.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn flock_1_and_this_lock_exclude_each_other() {
+        let directory = tempfile_dir("flock");
+        let guarded = directory.join("guarded");
+        let shell_takes_it = || {
+            std::process::Command::new("flock")
+                .args(["-x", "-n"])
+                .arg(directory.join("guarded.lock"))
+                .arg("true")
+                .status()
+                .expect("flock(1)")
+                .success()
+        };
+
+        let held = FileLock::acquire(&guarded).expect("free");
+        assert!(!shell_takes_it());
+        drop(held);
+        assert!(shell_takes_it());
         let _ = std::fs::remove_dir_all(&directory);
     }
 
