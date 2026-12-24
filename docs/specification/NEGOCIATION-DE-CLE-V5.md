@@ -1738,6 +1738,16 @@ Les priorités sont normatives :
    fournit les autres ; aucun pair statique n'est posé sans PSK pour un verrou
    refusé ou une écriture refusée. La révocation dans `network.toml` n'attend
    jamais ce verrou.
+   Quand la table existe et que l'identité présente au démarrage ne l'ouvre
+   pas (corrompue, autre identité, identité absente), la gateway démarre mais
+   ne sait pas quels pairs doivent un PSK : tout pair sans PSK en mémoire est
+   posé sous une clé aléatoire que personne ne détient, jamais sous la clé
+   nulle. Il reste injoignable jusqu'à la pose d'un PSK (négocié ou fourni) ou
+   jusqu'au redémarrage sur une table lisible.
+   L'API ne retire jamais de `network.toml` un `preshared_key` que le fichier
+   porte pour un pair gardé sous la même identité d'admission : il peut n'être
+   attesté nulle part ailleurs. Seule l'adoption au démarrage le retire, après
+   avoir écrit la table. L'API n'y écrit aucun PSK tenu en mémoire.
    La rotation d'identité ré-enveloppe la table, vide comprise. La table
    ré-enveloppée est d'abord écrite à côté (`static-psk.hvlt.next`), puis
    l'identité est scellée, puis ce fichier prend la place de la table. Après un
