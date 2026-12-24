@@ -262,7 +262,12 @@ fn identity_material(gateway_private_key: &str) -> Result<Zeroizing<Vec<u8>>, St
 
     let raw = base64::engine::general_purpose::STANDARD
         .decode(gateway_private_key.trim())
-        .map_err(|e| StaticPskError::Identity(format!("base64 illisible : {e}")))?;
+        .map_err(|_| {
+            StaticPskError::Identity(format!(
+                "base64 illisible : encodage invalide, {} caractères",
+                gateway_private_key.chars().count()
+            ))
+        })?;
     if raw.len() != 32 {
         return Err(StaticPskError::Identity(format!(
             "{} octets au lieu de 32",
@@ -1585,5 +1590,15 @@ mod tests {
             "obtenu : {error}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_identity_gives_no_byte_of_the_key() {
+        let error = identity_material("AAAA!AAA").expect_err("not base64");
+        for text in [format!("{error}"), format!("{error:?}")] {
+            assert!(!text.to_ascii_lowercase().contains("symbol"), "{text}");
+            assert!(!text.contains("offset"), "{text}");
+            assert!(text.contains("8 caractères"), "{text}");
+        }
     }
 }

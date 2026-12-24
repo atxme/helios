@@ -320,7 +320,8 @@ async fn scenario_provisioning_nominal(profile: &ClientProfile, url: &str) -> Ou
                 Ok(n) => Outcome::fail(format!(
                     "PSK of {n} bytes: the WireGuard slot requires exactly 32"
                 )),
-                Err(e) => Outcome::fail(format!("PSK not decodable as base64: {e}")),
+                // The decoder names a byte of the PSK: not repeated.
+                Err(_) => Outcome::fail("PSK not decodable as base64".to_string()),
             }
         }
     }

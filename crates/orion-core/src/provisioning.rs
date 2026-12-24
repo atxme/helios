@@ -211,7 +211,12 @@ impl ClientProfile {
         use base64::Engine as _;
         let raw = base64::engine::general_purpose::STANDARD
             .decode(self.private_key.expose().trim())
-            .map_err(|e| ProvisionError::Profile(format!("clé privée illisible : {e}")))?;
+            .map_err(|_| {
+                ProvisionError::Profile(format!(
+                    "clé privée illisible : encodage base64 invalide, {} caractères",
+                    self.private_key.expose().chars().count()
+                ))
+            })?;
         let raw: [u8; 32] = raw
             .try_into()
             .map_err(|_| ProvisionError::Profile("clé privée de longueur invalide".into()))?;
@@ -374,5 +379,16 @@ mod tests {
             "ephemeral pair per session"
         );
         assert_ne!(n1, n2, "fresh nonce per session");
+    }
+
+    #[test]
+    fn an_unreadable_private_key_gives_none_of_its_bytes() {
+        let mut p = profile();
+        p.private_key = "AAAA!AAA".into();
+        let error = p.wg_public_key().expect_err("not base64");
+        for text in [format!("{error}"), format!("{error:?}")] {
+            assert!(!text.contains("symbol"), "{text}");
+            assert!(!text.contains("offset"), "{text}");
+        }
     }
 }

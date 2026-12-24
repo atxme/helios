@@ -107,7 +107,13 @@ pub fn validate_canonical_key(key_b64: &str) -> Result<(), WgKeyError> {
 fn decode_key(key_b64: &str) -> Result<[u8; KEY_LEN], WgKeyError> {
     let raw = B64
         .decode(key_b64.trim())
-        .map_err(|e| WgKeyError::Encoding(e.to_string()))?;
+        // The decoder names a byte of the key and its position: not repeated.
+        .map_err(|_| {
+            WgKeyError::Encoding(format!(
+                "invalid encoding, {}",
+                crate::error::value_length(key_b64)
+            ))
+        })?;
     let len = raw.len();
     raw.try_into().map_err(|_| WgKeyError::Length(len))
 }
@@ -168,6 +174,18 @@ mod tests {
             !rendered.contains(pair.private_key.expose()),
             "the private key leaked: {rendered}"
         );
+    }
+
+    /// The decoder's own message names a byte of the key and its position.
+    #[test]
+    fn an_encoding_refusal_says_nothing_of_the_content() {
+        let error = validate_key("AAAA!AAA").expect_err("not base64");
+        for text in [format!("{error}"), format!("{error:?}")] {
+            assert!(text.contains("invalid encoding"), "{text}");
+            assert!(text.contains("8 characters"), "{text}");
+            assert!(!text.contains("symbol"), "{text}");
+            assert!(!text.contains("offset"), "{text}");
+        }
     }
 
     #[test]
