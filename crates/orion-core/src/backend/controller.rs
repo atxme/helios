@@ -387,28 +387,15 @@ pub struct VpnController {
     key_negotiation_identities: Option<Arc<dyn crate::key_negotiation::IdentityProvider>>,
 }
 
+/// When a PSK reached the data plane, on every clock it is aged on.
+pub(super) type Pose = renewal::Clocks;
+
 /// The PSK currently posed for this tunnel, and which transaction posed it.
 ///
 /// v4 kept a live QUIC link here and treated its closure as the end of the
 /// tunnel. v5 keeps a receipt instead: the transaction identifier the gateway
 /// recorded as the slot's owner, which is what a signed release must name to
 /// be accepted. Nothing about the tunnel depends on a connection any more.
-/// When a PSK reached the data plane, on both clocks.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Pose {
-    pub(super) at: std::time::Instant,
-    pub(super) wall: std::time::SystemTime,
-}
-
-impl Pose {
-    pub(super) fn now() -> Self {
-        Self {
-            at: std::time::Instant::now(),
-            wall: std::time::SystemTime::now(),
-        }
-    }
-}
-
 pub(super) struct InstalledNegotiation {
     pub(super) transaction_id: [u8; 16],
     /// The profile that negotiated it — the release has to be signed with the
@@ -469,7 +456,7 @@ impl InstalledNegotiation {
             transaction_id,
             profile,
             data_plane,
-            clock: renewal::RenewalClock::start(pose.at, pose.wall, bytes),
+            clock: renewal::RenewalClock::start(pose, bytes),
             failures: 0,
             next_attempt: None,
             expired: false,
@@ -940,10 +927,10 @@ impl VpnController {
             if receipt.expired {
                 return;
             }
-            let (now, wall) = (std::time::Instant::now(), std::time::SystemTime::now());
+            let now = renewal::Clocks::now();
             // `due` first: it settles the byte baseline `expired` reads.
-            let due = receipt.clock.due(now, wall, bytes);
-            if receipt.clock.expired(now, wall, bytes) {
+            let due = receipt.clock.due(now, bytes);
+            if receipt.clock.expired(now, bytes) {
                 // §12.2: at 100 % the gateway withdraws its slot and Orion
                 // erases the PSK; §12.3: retries stop there. The copy the
                 // driver holds stays until a negotiation replaces it, because
@@ -962,7 +949,7 @@ impl VpnController {
                 ));
                 return;
             }
-            if receipt.next_attempt.is_some_and(|at| now < at) {
+            if receipt.next_attempt.is_some_and(|at| now.at < at) {
                 return;
             }
             // The 80 % deadlines first; failing that, a renewed client identity

@@ -1,6 +1,6 @@
 [package]
 name = "orion-core"
-version = "4.5.6"
+version = "4.5.7"
 publish = false
 edition.workspace = true
 authors.workspace = true
@@ -56,11 +56,11 @@ aether-fido = { workspace = true }
 # saisie sur deux systèmes dérive deux clés différentes (ADR-006 §3).
 unicode-normalization = "0.1"
 
-# Identifiant effectif du processus et ouverture sans suivre les liens, pour le
-# coffre de test headless. Optionnelle : seule la feature `headless` la tire.
-# Déjà au verrou du workspace : aucun nouveau paquet.
+# Horloge incluant la veille (`CLOCK_BOOTTIME`) pour la durée de vie du PSK ;
+# identifiant effectif du processus et ouverture sans suivre les liens pour le
+# coffre de test headless. Déjà au verrou du workspace : aucun nouveau paquet.
 [target.'cfg(unix)'.dependencies]
-libc = { version = "0.2", optional = true }
+libc = "0.2"
 
 # Suppression de l'interface par netlink quand `defguard` échoue avant (voir
 # `backend::wireguard::linux_link`). Mêmes versions que celles que `defguard`
@@ -100,6 +100,8 @@ windows-sys = { version = "0.61", features = [
   # `WerRegisterExcludedMemoryBlock` : exclusion des pages secrètes des
   # rapports d'erreur Windows (ADR-006 §5).
   "Win32_System_ErrorReporting",
+  # `GetTickCount64`, qui compte la veille : durée de vie du PSK.
+  "Win32_System_SystemInformation",
 ] }
 # WMI (posture BitLocker) : `windows-sys` n'expose aucune interface COM, seul
 # le crate `windows` le fait. Il est déjà présent dans le lockfile.
@@ -138,7 +140,7 @@ wireguard = [
 certificate-signing = ["aether/key-negotiation-signing"]
 # Coffre et scellement de test pour `orion --headless` : Linux seulement, jamais
 # dans une build livrée. Sans la feature, rien de ce mode n'est compilé.
-headless = ["dep:libc"]
+headless = []
 
 [dev-dependencies]
 tempfile = "3"

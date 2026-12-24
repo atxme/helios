@@ -321,7 +321,7 @@ async fn the_deadline_and_the_activation_together_start_one_renewal() {
         let receipt = installed.as_mut().unwrap();
         let mut pose = Pose::now();
         pose.wall -= Duration::from_secs(aether::key_negotiation::psk_renewal_after_secs());
-        receipt.clock = renewal::RenewalClock::start(pose.at, pose.wall, Some(0));
+        receipt.clock = renewal::RenewalClock::start(pose, Some(0));
     }
     tunnel.provider.commit_next();
     tunnel.provider.reach_activation();
