@@ -40,6 +40,40 @@ impl PendingRenewal for crate::key_negotiation::NegotiatedKey {
     }
 }
 
+/// What became of the PSK of one receipt, shared by the receipt and by every
+/// task holding a copy of it that could reach the data plane.
+///
+/// The lock is held across each write to the data plane that depends on it, so
+/// an expiry is ordered against a candidate's pose and against a rollback.
+#[derive(Debug, Default)]
+pub(super) struct PskFate {
+    /// 100 % of a limit reached: this PSK never goes back to the data plane.
+    pub(super) expired: bool,
+    /// The driver no longer holds it: a candidate, or the key an expiry poses,
+    /// was put over it.
+    pub(super) replaced: bool,
+}
+
+pub(super) type SharedPskFate = Arc<Mutex<PskFate>>;
+
+/// Takes an expired PSK off the data plane by posing the peer under a key of
+/// its own that nobody else holds. Clearing the slot would let the tunnel go
+/// on without any PSK; the adapter and its routes stay.
+pub(super) async fn pose_unshared_key(
+    backend: &Arc<dyn VpnBackend>,
+    data_plane: &ClientProfile,
+    sink: &EventSink,
+) -> anyhow::Result<()> {
+    use base64::Engine as _;
+
+    let key = aether::random::secret_bytes::<32>().context("drawing a random PresharedKey")?;
+    let mut withdrawn = data_plane.duplicate();
+    withdrawn.preshared_key = Some(aether::SecretString::new(
+        base64::engine::general_purpose::STANDARD.encode(key.as_slice()),
+    ));
+    backend.rekey_peer(&withdrawn, sink).await
+}
+
 /// Re-registers the previous peer unless disarmed.
 ///
 /// On an error return **and** when the renewal future is dropped mid-way: a
@@ -60,12 +94,16 @@ impl PendingRenewal for crate::key_negotiation::NegotiatedKey {
 /// The narrow-link renewal reuses it with a [`NegotiationProgress`]: it
 /// restores only when a candidate reached the data plane and its confirmation
 /// never left (nothing to put back before; possibly committed after).
+///
+/// Never once the previous PSK has expired (§12.2): the candidate stays.
 pub(super) struct RestorePrevious {
     backend: Arc<dyn VpnBackend>,
     previous: Option<ClientProfile>,
     sink: EventSink,
     owner: DataPlaneOwner,
     progress: Option<Arc<NegotiationProgress>>,
+    /// Of `previous`'s PSK, when `progress` does not carry it.
+    fate: Option<SharedPskFate>,
 }
 
 impl RestorePrevious {
@@ -99,6 +137,7 @@ where
         sink: Arc::clone(sink),
         owner,
         progress: Some(progress),
+        fate: None,
     };
     let outcome = negotiation.await;
     if outcome.is_ok() {
@@ -119,6 +158,12 @@ impl Drop for RestorePrevious {
         {
             return;
         }
+        // Read here: the negotiation records it only once it has started.
+        let fate = self.fate.clone().or_else(|| {
+            self.progress
+                .as_ref()
+                .and_then(|progress| progress.replaced_fate())
+        });
         let backend = Arc::clone(&self.backend);
         let sink = Arc::clone(&self.sink);
         let owner = self.owner.clone();
@@ -132,17 +177,40 @@ impl Drop for RestorePrevious {
                         );
                         return;
                     }
-                    match backend.rekey_peer(&previous, &sink).await {
-                        Ok(()) => sink(ClientEvent::log(
+                    let mut fate = match &fate {
+                        Some(fate) => Some(fate.lock().await),
+                        None => None,
+                    };
+                    if fate.as_ref().is_some_and(|fate| fate.expired) {
+                        sink(ClientEvent::log(
                             "warn",
-                            "renouvellement non abouti : l'ancienne clé post-quantique est remise en place"
+                            "renouvellement non abouti : l'ancienne clé post-quantique est arrivée \
+                             à échéance, elle n'est pas remise en place"
                                 .to_string(),
-                        )),
+                        ));
+                        return;
+                    }
+                    // Before the call: it may fail after the pose, and the
+                    // expiry must then still take this PSK off. At worst it
+                    // overwrites a candidate the gateway has rolled back.
+                    if let Some(fate) = fate.as_mut() {
+                        fate.replaced = false;
+                    }
+                    match backend.rekey_peer(&previous, &sink).await {
+                        Ok(()) => {
+                            sink(ClientEvent::log(
+                                "warn",
+                                "renouvellement non abouti : l'ancienne clé post-quantique est \
+                                 remise en place"
+                                    .to_string(),
+                            ));
+                        }
                         Err(error) => sink(ClientEvent::log(
                             "error",
                             format!(
-                                "renouvellement non abouti et ancienne clé post-quantique non remise en place \
-                                 ({error:#}) : la reconnexion automatique prendra le relais"
+                                "renouvellement non abouti, et remise en place de l'ancienne clé \
+                                 post-quantique non confirmée ({error:#}) : la reconnexion \
+                                 automatique prendra le relais"
                             ),
                         )),
                     }
@@ -185,8 +253,9 @@ pub(super) async fn renew_slot(
         sink: Arc::clone(sink),
         owner,
         progress: None,
+        fate: Some(Arc::clone(&current.fate)),
     };
-    let pose = rekey_and_await_proof(backend, &renewed, sink, timeout).await?;
+    let pose = rekey_and_await_proof(backend, &renewed, sink, timeout, Some(&current.fate)).await?;
     restore.disarm();
     let confirmed = pending.confirm().await.context("confirming the renewal");
     let receipt = InstalledNegotiation::posed(
@@ -214,11 +283,21 @@ pub(super) async fn rekey_and_await_proof(
     renewed: &ClientProfile,
     sink: &EventSink,
     timeout: Duration,
+    replaces: Option<&SharedPskFate>,
 ) -> anyhow::Result<Pose> {
-    backend
-        .rekey_peer(renewed, sink)
-        .await
-        .context("re-registering the peer with the renewed PSK")?;
+    {
+        let mut replaces = match replaces {
+            Some(fate) => Some(fate.lock().await),
+            None => None,
+        };
+        backend
+            .rekey_peer(renewed, sink)
+            .await
+            .context("re-registering the peer with the renewed PSK")?;
+        if let Some(fate) = replaces.as_mut() {
+            fate.replaced = true;
+        }
+    }
     let reference = backend.take_pose_reference();
     let pose = Pose::now();
     if !wait_for_new_handshake(backend, reference, timeout).await {
@@ -293,6 +372,13 @@ pub(super) fn settle_renewal(
                 ),
             ));
         }
+        Err(error) if receipt.expired => sink(ClientEvent::log(
+            "warn",
+            format!(
+                "renouvellement de la clé post-quantique : échec — {error:#}. L'ancienne clé est \
+                 arrivée à échéance : plus de nouvel essai dans le tunnel."
+            ),
+        )),
         Err(error) => {
             let delay = receipt.defer_next_attempt(Pose::now());
             sink(ClientEvent::log(

@@ -141,6 +141,8 @@ pub(super) struct NegotiationProgress {
     candidate_installed: AtomicBool,
     confirmation_sent: AtomicBool,
     confirmed: std::sync::Mutex<Option<ConfirmedAttempt>>,
+    /// The PSK this run's candidate is put over, if a receipt holds one.
+    replaced: std::sync::Mutex<Option<SharedPskFate>>,
 }
 
 /// The attempt whose confirmation left: what a receipt for it would carry.
@@ -158,6 +160,21 @@ impl NegotiationProgress {
             renewal: true,
             ..Self::default()
         }
+    }
+
+    pub(super) fn replaces_the_psk_of(&self, receipt: Option<&InstalledNegotiation>) {
+        *self
+            .replaced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            receipt.map(|receipt| Arc::clone(&receipt.fate));
+    }
+
+    pub(super) fn replaced_fate(&self) -> Option<SharedPskFate> {
+        self.replaced
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub(super) fn candidate_going_up(&self) {
@@ -213,6 +230,8 @@ pub(super) async fn negotiate_and_mount(
         .as_ref()
         .map(|settings| settings.endpoint.clone())
         .unwrap_or_default();
+
+    progress.replaces_the_psk_of(installed.lock().await.as_ref());
 
     let mut last_error = None;
     for attempt in 1..=KEY_NEGOTIATION_ATTEMPTS {
@@ -391,6 +410,10 @@ pub(super) async fn negotiate_and_mount(
     // client holds a PSK the gateway does not, and WireGuard drops everything
     // (the anti-leak invariant working as intended). A renewal of a tunnel
     // already up leaves something different, which depends on how far it got.
+    let previous_expired = match progress.replaced_fate() {
+        Some(fate) => fate.lock().await.expired,
+        None => false,
+    };
     let left = if !progress.renewal {
         "Le PSK du dernier essai reste posé côté client. Tant que les deux bouts ne tiennent \
          pas le même PSK, aucun handshake n'aboutira. Se déconnecter puis se reconnecter en \
@@ -398,6 +421,8 @@ pub(super) async fn negotiate_and_mount(
     } else if progress.confirmation_sent() {
         "Le PSK du dernier essai reste posé côté client : la gateway a pu le valider. Si le \
          handshake vieillit, une renégociation reprendra."
+    } else if previous_expired {
+        "L'ancienne clé est arrivée à échéance : elle n'est pas remise en place."
     } else if progress.candidate_installed() {
         "L'ancienne clé est remise en place ; un nouvel essai suivra selon le calendrier de \
          renouvellement."
@@ -613,10 +638,20 @@ pub(super) async fn pose_and_await_proof(
 ) -> anyhow::Result<Pose> {
     // Raised before the call: a failing `up` may have applied it in part.
     progress.candidate_going_up();
-    backend
-        .up(negotiated_profile, sink)
-        .await
-        .context("installing the negotiated PSK on the data plane")?;
+    {
+        let replaced = progress.replaced_fate();
+        let mut replaced = match &replaced {
+            Some(fate) => Some(fate.lock().await),
+            None => None,
+        };
+        backend
+            .up(negotiated_profile, sink)
+            .await
+            .context("installing the negotiated PSK on the data plane")?;
+        if let Some(fate) = replaced.as_mut() {
+            fate.replaced = true;
+        }
+    }
     // The reference was recorded by the pose itself: `up` (re)creates the peer
     // with the candidate, or reads it in place, before any routing or DNS
     // work. No read happens here, so no handshake of an earlier PSK can stand

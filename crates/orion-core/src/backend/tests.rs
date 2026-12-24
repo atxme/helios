@@ -1437,7 +1437,10 @@ async fn at_one_hundred_percent_the_psk_is_erased_and_renewals_stop() {
         assert!(receipt.next_attempt.is_none());
     }
     assert!(!ctrl.renewing.load(Ordering::SeqCst));
-    assert!(dry.rekeyed_psks().is_empty());
+    // One re-registration, under a key that is not the expired PSK.
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 1);
+    assert!(rekeyed[0].is_some() && rekeyed[0] != secret(OLD_PSK));
     assert_eq!(
         lines
             .lock()
@@ -2343,3 +2346,4 @@ async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
 mod activation;
 mod expiry;
 mod future_handshake;
+mod promotion;
