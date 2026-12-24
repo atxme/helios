@@ -90,6 +90,10 @@ Validation : les corrections livrées jusqu'à Helios 6.4.3 / Orion 7.4.2 sont p
 | D-76 | code + contrat | `96eac8b7`, `f5309e89`, `d1eb9ce1`, `ab50c1fb`, `f10c5cb0`, `f0cbcc16`, `ec926881`, `a6db675a`, `a3b791db` (`main` `9b32a15a`) | Helios 6.8.12 | B62, `DEC-22`. La table scellée des PSK statiques est purgée d’un pair retiré à chaud ou dont une épingle existante est modifiée ; le démarrage ne purge rien. Reste chez le responsable : D-93. |
 | D-87, D-84, D-83 | code + contrat | `e22482b5`, `925f4473`, `c411f425`, `20154c4c`, `8622bbb2`, `19b5e006`, `c45c5664`, `1c13f2d5`, `b1b46931` (`main` `9b32a15a`) | Helios 6.8.13 | B62, `DEC-22`. Durée de vie de 24 heures comptée à travers la veille (`CLOCK_BOOTTIME`, maximum avec l’horloge murale) ; un pair qui parle reste frais après un saut d’horloge ; une expiration n’est comptée qu’après effacement. |
 | D-73, D-77 | code + contrat | `664d33f8`, `eab7f9ea`, `75018021`, `2c7fc829`, `e09160d5`, `faba8ba1`, `42d709f4`, `fe4549c9`, `78adca85`, `b3bb0b95`, `52d61dd8` (`main` `9b32a15a`) | Helios 6.8.14 / Orion 7.8.10 | B62, `DEC-22`. Après une restauration refusée la mémoire garde le PSK précédent ; un retour du fichier à la configuration en cours est publié derrière une publication en file, sans abaisser plancher ni épingles. |
+| D-90 | contrat | `dd91f438` (`main` `2695fb53`) | aucune | B62, `DEC-22`. La validité du challenge court depuis l’acceptation du flux ; `expires_in_secs` est une borne haute. |
+| D-94, D-95 | code + contrat | `a203a2ec`, `8b23076e`, `23f94bc3`, `f860151c`, `20e4c3ae`, `c2076509`, `d214d518`, `469865d0` (`main` `2695fb53`) | Helios 6.8.15 / Orion 7.8.11 | B62, `DEC-22`. Le commit qui relève un plancher n’écrit plus que ce plancher dans `network.toml` ; l’API réadopte et écrit sous une garde qui exclut ce commit. Un pair retiré ne revient plus par ce chemin. |
+| D-91, D-93 (2) | code + contrat | `5b80073e`, `a72da599`, `a9bb4c36`, `88b709b2`, `04bd3e3e`, `e1ca188b`, `2d674b00`, `bb3ba4d7`, `8227c6b7`, `421a2185` (`main` `2695fb53`) | Helios 6.8.16 / Orion 7.8.12 | B62, `DEC-22`. Une publication périmée ne réécrit plus un PSK ; un PSK statique déjà tenu par le pair n’est pas reposé ; `409` de l’API pour un PSK plus ancien que le dernier fourni. **La fiche D-93 reste `escalade`** pour ses points (1) et (3). |
+| D-92, D-97 | code | `95e93139`, `3c844e4e`, `cc1d0fe8`, `b3ba100a`, `391b964b`, `a677648a` (`main` `2695fb53`) | Helios 6.8.17 / Orion 7.8.13 | B62, `DEC-22`. `heliosd peer remove` ne peut plus être bloqué ; les erreurs de chargement TOML ne citent plus le fichier. |
 
 ## 3. Écarts examinés sans changement de code
 
@@ -348,6 +352,18 @@ côté d’un service `heliosd` actif. À recaler : ancres Rust des lots EXP (`t
 `observation.rs`, `commands.rs`, `reload.rs`, `data_plane.rs`) et la prose des lots EXP qui
 décrit la fraîcheur du handshake sur l’horloge murale seule (D-83) ou l’ordre des contrôles du
 §13 (D-86). Relectures : [`corrections/reviews/B62-vague-3.md`](corrections/reviews/B62-vague-3.md).
+
+### D-90 à D-95, D-97 (B62 sur `main`)
+
+Effets pour un déploiement : aucun format sur le fil ni sur disque ne change. L’API
+d’administration répond `409` à un PSK statique que le pair a déjà tenu et qui n’est pas le
+dernier fourni ; `heliosd peer add` et `peer remove` fonctionnent avec une identité en clair
+héritée ; les erreurs de chargement d’un fichier TOML donnent la position et la clé, plus
+l’extrait ; le commit qui relève un plancher et `peer remove` resérialisent `network.toml`.
+À recaler : ancres Rust des lots EXP (`transaction.rs`, `commands.rs`, `data_plane.rs`,
+`reload.rs`, `config.rs`), et les lots qui citent le §6.1 (`prop-fra`, `spec-state`,
+`spec-events`), le §11.1, le §11.2 ou le §11.3. Relectures :
+[`corrections/reviews/B62-vague-4.md`](corrections/reviews/B62-vague-4.md).
 
 ### Textes de gouvernance
 

@@ -2607,7 +2607,7 @@ fixes:
 - id: D-90
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: contrat
   decided_by: Fable
   rationale: >-
@@ -2624,10 +2624,18 @@ fixes:
   - §6.1
   adr: []
   batch: B62
+  branch: fix/formal-D-90
+  commits:
+  - dd91f438
+  tests:
+  - 'aucun (texte) : relu contre `server.rs`'
+  version: 'aucune (contrat)'
+  merged_in: 2695fb53
+  reexamen: '§4.5 et §6.1 disent que la validité de 45 secondes court depuis l’acceptation du flux par la gateway et que `expires_in_secs` est une borne haute. Orion n’utilise pas ce champ. Relu par un agent distinct (approuvé). À recaler : les lots de la campagne qui citent l’ancienne phrase du §6.1.'
 - id: D-91
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -2655,10 +2663,29 @@ fixes:
   - §11.3
   adr: []
   batch: B62
+  branch: fix/formal-D-91
+  commits:
+  - 5b80073e
+  - a72da599
+  - a9bb4c36
+  - 88b709b2
+  - 04bd3e3e
+  - e1ca188b
+  - 2d674b00
+  - bb3ba4d7
+  - 8227c6b7
+  - 421a2185
+  tests:
+  - 'heliosd : orchestrator::tests::publication (a_publication_built_during_preparing_does_not_repose_the_candidate, a_replaced_static_psk_supplied_again_is_not_applied, a_master_file_reloaded_after_a_negotiation_keeps_it_and_applies_the_rest)'
+  - 'helios-api : a_config_reload_repeating_the_static_psk_under_new_pins_is_refused'
+  - 'régression complète : main 2695fb53'
+  version: 'Helios 6.8.16 / Orion 7.8.12'
+  merged_in: 2695fb53
+  reexamen: 'Un compteur d’écritures de PSK par pair, lu à la construction d’une publication et comparé à son application, garde le PSK de la mémoire courante quand il a avancé (candidat reposé, commit annulé, PSK relâché reposé : fermés). Un PSK fourni par la source n’est appliqué que s’il diffère du courant et n’a jamais été tenu par le pair (empreintes SHA-256 en mémoire) ; refournir le dernier PSK statique fourni est sans effet à identité inchangée ; l’API répond `409` avant toute écriture pour un PSK plus ancien. D-93 (2) : un PSK neuf fourni avec une nouvelle identité est gardé. Relu par un agent distinct sur quatre rondes (refusé, puis approuvé avec réserves ; comparé à `main` chemin par chemin) ; dernier passage non relu. Limites dites au §11.1 et au §11.3 : « confirm après restauration refusée », historique perdu au redémarrage. Reste : D-100 (2).'
 - id: D-92
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2679,6 +2706,18 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-92
+  commits:
+  - 95e93139
+  - cc1d0fe8
+  - 391b964b
+  tests:
+  - 'heliosd : commands::peer (peer_remove_*, peer_removal_*), tests/cli.rs'
+  - 'aether : remove_peer_on_disk (nom exact, entrées de même clé)'
+  - 'régression complète : main 2695fb53'
+  version: 'Helios 6.8.17'
+  merged_in: 2695fb53
+  reexamen: '`peer remove` édite le document sur disque (`NetworkConfig::remove_peer_on_disk`) puis purge la table scellée : ni un `preshared_key` d’un autre pair, ni une identité en clair, ni une table abîmée, ni un fichier refusé pour une autre raison n’empêchent le retrait ; sur un fichier que le démon refuse, le message dit que la révocation n’est pas en vigueur sur un démon en marche. `peer add` enregistre en préservant une identité en clair héritée, signalée par un `warn!`. Relu par un agent distinct (refusé, puis approuvé avec réserves) ; ronde 3 non relue. Non essayé avec un démon réel. Reste : D-98, D-100 (1).'
 - id: D-93
   source: corrections/reviews/B62-vague-3.md
   nature: écart
@@ -2711,7 +2750,7 @@ fixes:
 - id: D-94
   source: corrections/reviews/B62-vague-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code+contrat
   decided_by: Fable
   rationale: >-
@@ -2731,10 +2770,25 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-94
+  commits:
+  - a203a2ec
+  - 8b23076e
+  - 23f94bc3
+  - 20e4c3ae
+  - c2076509
+  - 469865d0
+  tests:
+  - 'heliosd : a_floor_raise_does_not_readmit_a_removed_peer_through_the_watcher, a_floor_raise_does_not_bring_a_removed_peer_back_at_restart, a_commit_that_cannot_persist_the_floor_removes_the_candidate'
+  - 'aether : a_floor_raise_edits_one_value_of_the_file'
+  - 'régression complète : main 2695fb53'
+  version: 'Helios 6.8.15 / Orion 7.8.11'
+  merged_in: 2695fb53
+  reexamen: 'Le commit qui relève un plancher édite le document sur disque pour le seul plancher du pair (`NetworkConfig::raise_peer_floor_on_disk`) au lieu de persister tout `running`. Pair absent du fichier ou sans identité PQ : `rejected`, rien d’écrit ; écriture refusée : `internal`, plancher en mémoire restauré, candidat retiré. Six mutations détectées en relecture (agent distinct, approuvé avec réserves) ; dernière ronde non relue. Course résiduelle dite au §11.2 : fermée pour l’API par D-95, ouverte pour la CLI (D-96) et entre deux requêtes API (D-81).'
 - id: D-95
   source: corrections/reviews/B62-classement-3.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2754,6 +2808,16 @@ fixes:
   - §11.1
   adr: []
   batch: B62
+  branch: fix/formal-D-94
+  commits:
+  - f860151c
+  - d214d518
+  tests:
+  - 'helios-api : a_publication_built_before_a_floor_raise_does_not_lower_it_on_disk, a_publication_is_not_written_while_a_commit_persists_its_floor'
+  - 'régression complète : main 2695fb53'
+  version: 'Helios 6.8.15'
+  merged_in: 2695fb53
+  reexamen: '`apply_network`, seul écrivain de `network.toml` dans l’API, réadopte planchers et épingles puis écrit sous une même garde de lecture (`persist_over`), qui exclut le commit en cours de persistance. Relu par un agent distinct (approuvé avec réserves) ; l’emprunt qui tient la garde pendant l’écriture a été ajouté ensuite, non relu. Reste : D-96 (CLI).'
 - id: D-96
   source: corrections/reviews/B62-vague-4.md
   nature: écart
@@ -2784,7 +2848,7 @@ fixes:
 - id: D-97
   source: corrections/reviews/B62-vague-4.md
   nature: écart
-  status: classe
+  status: fusionne
   disposition: code
   decided_by: Fable
   rationale: >-
@@ -2803,6 +2867,19 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+  branch: fix/formal-D-92
+  commits:
+  - 3c844e4e
+  - b3ba100a
+  - a677648a
+  tests:
+  - 'aether : a_parse_error_gives_its_position_and_never_quotes_the_file, a_parse_error_never_carries_a_misplaced_secret'
+  - 'helios : network_load_never_quotes_a_refused_file'
+  - 'orion-core : a_damaged_config_is_reported_without_quoting_it'
+  - 'régression complète : main 2695fb53'
+  version: 'Helios 6.8.17 / Orion 7.8.13'
+  merged_in: 2695fb53
+  reexamen: 'L’erreur de chargement d’un fichier TOML donne la ligne, la colonne et, si elle appartient aux champs connus de la configuration (`CONFIGURATION_KEYS`, vérifiée contre les structures par un test), la clé ; jamais l’extrait. Relu par un agent distinct (approuvé avec réserves) ; la liste des clés connues a remplacé ensuite le comptage des guillemets, non relu. Reste : D-101 (`validate()` cite des valeurs).'
 - id: D-98
   source: corrections/reviews/B62-vague-4.md
   nature: écart
