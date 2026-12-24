@@ -3620,3 +3620,28 @@ fixes:
   clauses: []
   adr: []
   batch: B62
+- id: D-123
+  source: corrections/reviews/B62-vague-8.md
+  nature: écart
+  status: escalade
+  disposition: escalade
+  decided_by: Fable
+  rationale: >-
+    Reconnaître côté gateway le rejeu d’une révocation identique demande d’y garder l’empreinte de l’objet signé, donc un contenu persistant nouveau qui entre dans l’empreinte d’état et consomme la capacité des tombstones : décision du responsable (question 17 de PASSE.md). Classement proposé par l’implémenteur de D-115, qui s’est arrêté sur ce point comme sa consigne le demandait.
+  weakens_guarantee: false
+  classification_review: corrections/reviews/B62-classement-6.md
+  proposition: >-
+    Reste de D-115, relevé le 2026-12-24 par son implémenteur, par lecture. ROTATION §4.2 rend
+    sans effet le rejeu d’une révocation aux octets identiques. La gateway refuse ce rejeu et ne
+    peut pas le reconnaître : `heliosd/src/certificates/astra.rs` (vers 107) ne transmet que le
+    compteur, `helios-provisioning/src/certificates/staging.rs` (vers 535) écrit
+    `revocation_fingerprint: None`, et `revoke_gateway` n’écrit aucun tombstone. Effet : après
+    une réponse perdue, le rejeu demandé par Astra (`astra/src/service.rs`, vers 1110-1142)
+    est refusé à chaque essai et l’approbation n’est jamais consommée. Option : écrire dans le
+    ledger existant un tombstone par feuille nommée, avec l’empreinte (pas de champ ni de format
+    nouveaux, mais un contenu persistant nouveau ; les révocations appliquées avant la mise à
+    jour resteraient non reconnues). Autre voie : écrire l’exception dans ROTATION, ce qui
+    laisse l’effet.
+  clauses: []
+  adr: []
+  batch: B62

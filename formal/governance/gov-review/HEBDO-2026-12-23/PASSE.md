@@ -186,6 +186,18 @@ Le classement du §2 a été relu par un agent distinct :
 [B62-classement.md](../../corrections/reviews/B62-classement.md). Onze fiches
 sont `classe` et confiées au batch B62 ; D-65, D-66 et D-70 sont `escalade`.
 
+17. **D-123, rejeu d’une révocation identique côté gateway (ECA-38).**
+    ROTATION §4.2 veut ce rejeu sans effet. Orion peut s’y aligner sans rien
+    changer à ce qu’il garde (lot de D-115). La gateway, elle, ne garde rien
+    qui identifie la révocation déjà appliquée : après une réponse perdue, le
+    rejeu demandé par Astra est refusé à chaque essai et l’approbation n’est
+    jamais consommée. Le fermer demande d’écrire dans le registre existant
+    une entrée par feuille révoquée, avec l’empreinte de l’objet signé :
+    aucun champ nouveau, mais un contenu persistant nouveau, qui entre dans
+    l’empreinte d’état et consomme la capacité des entrées. Le responsable
+    le veut-il, ou préfère-t-il écrire l’exception dans ROTATION, ce qui
+    laisse l’effet ?
+
 ## 4. Non exécuté
 
 Tests Rust des lots relus ; test de reproduction de D-57 ; mutation du test de
