@@ -8,7 +8,7 @@
 use aether::{FirewallPolicy, Result};
 
 use super::ChainKind::{Input, Output};
-use super::{parse_network, Match, Rule, Verdict, L4};
+use super::{parse_listed, Match, Rule, Verdict, L4};
 
 pub(super) fn wireguard_listener(
     rules: &mut Vec<Rule>,
@@ -146,13 +146,13 @@ pub(super) fn site_to_site_peers(
     // ── Outbound WireGuard transport to static peers (site-to-site) ─────────
     // Scoped by destination: opening 51820 outbound without restricting the
     // destination would be a leak.
-    for peer in &policy.wg_peers {
+    for (index, peer) in policy.wg_peers.iter().enumerate() {
         for wan in wan_ifaces {
             rules.push(Rule::new(
                 Output,
                 vec![
                     Match::OutIface(wan.clone()),
-                    Match::DestNet(parse_network(peer)?),
+                    Match::DestNet(parse_listed("static_peer_addrs", index, peer)?),
                     Match::DestPort {
                         port: 51820,
                         proto: L4::Udp,

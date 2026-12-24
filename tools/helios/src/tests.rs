@@ -594,3 +594,34 @@ fn profile_emit_has_neither_an_assisted_mode_nor_an_admission_role() {
         );
     }
 }
+
+/// D-100: a refusal of the API is plain text, not JSON. The operator must get
+/// the status and the reason, not « unexpected JSON response ».
+#[tokio::test]
+async fn a_refused_request_reports_the_status_and_the_reason_of_the_gateway() {
+    let client = Client::new();
+    let reason = "PSK of peers[0] (laptop) refused: supply a new one";
+
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let file = directory.path().join("network.toml");
+    std::fs::write(&file, "wan_iface = \"eth0\"\n").expect("configuration");
+    for status in ["409 Conflict", "400 Bad Request"] {
+        let (base, _request) = one_response_server(status, reason).await;
+        let error = cmd_network_load(&client, &base, &file)
+            .await
+            .expect_err("refused");
+        let message = format!("{error:#}");
+        assert!(message.contains(status), "{message}");
+        assert!(message.contains(reason), "{message}");
+    }
+
+    let (base, _request) = one_response_server("403 Forbidden", reason).await;
+    let error = api_post(&client, &base, "/api/tunnel/start")
+        .await
+        .expect_err("refused");
+    assert_eq!(error.to_string(), format!("403 Forbidden : {reason}"));
+
+    let (base, _request) = one_response_server("403 Forbidden", reason).await;
+    let error = api_status(&client, &base).await.expect_err("refused");
+    assert_eq!(error.to_string(), format!("403 Forbidden : {reason}"));
+}

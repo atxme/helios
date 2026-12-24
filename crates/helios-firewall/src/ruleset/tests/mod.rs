@@ -2,6 +2,7 @@
 
 mod access;
 mod egress;
+mod error_values;
 mod golden;
 mod ipv6_relay;
 mod link_ipv6;

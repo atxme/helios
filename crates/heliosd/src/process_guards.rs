@@ -55,6 +55,9 @@ pub(crate) enum LockFailure {
     Unavailable(anyhow::Error),
 }
 
+const LOCK_RETRIES: u32 = 5;
+const LOCK_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(20);
+
 /// Takes the instance lock, held until the returned file is dropped.
 pub(crate) fn take_instance_lock(path: &Path) -> Result<File, LockFailure> {
     let open = || -> std::io::Result<File> {
@@ -81,7 +84,17 @@ pub(crate) fn take_instance_lock(path: &Path) -> Result<File, LockFailure> {
             )
         }
     })?;
-    match file.try_lock() {
+    let mut locked = file.try_lock();
+    // `heliosd peer` takes the lock shared for an instant to ask whether a
+    // daemon runs. Only this exclusive lock proves there is no other one.
+    for _ in 0..LOCK_RETRIES {
+        if !matches!(locked, Err(TryLockError::WouldBlock)) {
+            break;
+        }
+        std::thread::sleep(LOCK_RETRY_DELAY);
+        locked = file.try_lock();
+    }
+    match locked {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => Err(LockFailure::Refused(anyhow::anyhow!(
             "another heliosd is running ({} is locked): nothing was changed",
@@ -355,5 +368,29 @@ mod tests {
                 PathBuf::from(format!("/run/helios/heliosd.{inode}.lock"))
             );
         }
+    }
+
+    /// The CLI asks whether a daemon runs by taking the lock shared for an
+    /// instant: a start that meets it must not mistake it for a daemon.
+    #[test]
+    fn a_passing_probe_does_not_refuse_the_start() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("heliosd.lock");
+        std::fs::write(&path, b"").expect("lock file");
+        let probe = File::open(&path).expect("open");
+        probe.try_lock_shared().expect("probe");
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            drop(probe);
+        });
+
+        let taken = take_instance_lock(&path);
+        release.join().expect("probe thread");
+
+        assert!(taken.is_ok(), "{:?}", taken.err());
+        assert!(
+            matches!(take_instance_lock(&path), Err(LockFailure::Refused(_))),
+            "a held exclusive lock still refuses a second instance"
+        );
     }
 }

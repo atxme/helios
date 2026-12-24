@@ -555,7 +555,7 @@ mod tests {
         let error = prepare_startup_network(&mut network)
             .expect_err("invalid policy must stop daemon startup");
 
-        assert!(format!("{error:#}").contains("10.0.0.0/33"));
+        assert!(format!("{error:#}").contains("split_tunnel_cidrs[0]"));
         assert_eq!(network.wan_ifaces, ["eth9"]);
     }
 

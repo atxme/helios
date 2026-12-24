@@ -175,6 +175,7 @@ pub async fn trust_update(
                      failing until then."
                 ),
                 None => {
+                    let error = crate::body::unreadable(&error);
                     tracing::warn!(peer = %caller_key, %error, "trust update refused: unreadable body")
                 }
             }

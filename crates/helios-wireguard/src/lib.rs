@@ -68,6 +68,13 @@ pub enum WgError {
 
 pub type Result<T> = std::result::Result<T, WgError>;
 
+/// What an error says of a refused value: its length, never its content, which
+/// may be a key pasted in the wrong place. The decoder's own message is left out
+/// too: it names a byte of the value and its position.
+pub(crate) fn value_length(value: &str) -> String {
+    format!("a value of {} characters", value.chars().count())
+}
+
 /// Configuration of the gateway's WireGuard interface.
 ///
 /// Deliberately derives **neither `Debug` nor `Clone`**: it carries the

@@ -633,7 +633,7 @@ async fn network_watcher_keeps_runtime_secrets_and_refuses_invalid_changes() {
             .expect("public config")
             .replace(
                 &format!("public_key = \"{PEER_KEY}\""),
-                &format!("public_key = \"{PEER_KEY}\"\npreshared_key = \"psk-of-the-operator\""),
+                &format!("public_key = \"{PEER_KEY}\"\npreshared_key = \"KCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCg=\""),
             ),
     )
     .expect("edited config");
@@ -2752,7 +2752,7 @@ async fn an_invalid_split_tunnel_cidr_keeps_the_running_policy() {
         assert_eq!(policy, running, "{state:?}");
         assert_eq!(*shared_policy.read().await, running, "{state:?}");
         let message = single_error(&events);
-        assert!(message.contains("fd00::/129"), "{message}");
+        assert!(message.contains("split_tunnel_cidrs[1]"), "{message}");
     }
 }
 
@@ -2828,7 +2828,7 @@ async fn a_reload_the_firewall_refuses_keeps_the_running_configuration() {
     assert_eq!(policy, running);
     assert_eq!(*shared_policy.read().await, running);
     let message = single_error(&events);
-    assert!(message.contains("10.0.0.0/33"), "{message}");
+    assert!(message.contains("split_tunnel_cidrs[0]"), "{message}");
 }
 
 #[tokio::test]
@@ -3302,12 +3302,12 @@ fn a_policy_that_does_not_compile_refuses_the_start() {
 
     network.split_tunnel_cidrs.push("10.0.0.0/33".into());
     let refusal = format!("{:#}", check_startup_policy(&network).unwrap_err());
-    assert!(refusal.contains("10.0.0.0/33"), "{refusal}");
+    assert!(refusal.contains("split_tunnel_cidrs[2]"), "{refusal}");
 
     let mut network = configured_network();
     network.allow_ssh_from = vec!["fd00::/129".into()];
     let refusal = format!("{:#}", check_startup_policy(&network).unwrap_err());
-    assert!(refusal.contains("fd00::/129"), "{refusal}");
+    assert!(refusal.contains("allow_ssh_from[0]"), "{refusal}");
 }
 
 // ─── `wan_iface = "auto"` following the kernel (`uplinks`) ───────────────────
@@ -3951,10 +3951,14 @@ fn spawn_provisioning(state: &AppState) -> tokio::task::JoinHandle<Result<(), u1
     };
     let state = state.clone();
     tokio::spawn(async move {
-        helios_api::provision::provision(axum::extract::State(state), None, axum::Json(request))
-            .await
-            .map(drop)
-            .map_err(|(status, _)| status.as_u16())
+        helios_api::provision::provision(
+            axum::extract::State(state),
+            None,
+            helios_api::body::SafeJson(request),
+        )
+        .await
+        .map(drop)
+        .map_err(|(status, _)| status.as_u16())
     })
 }
 

@@ -78,7 +78,10 @@ fn a_policy_check_covers_the_states_that_do_not_read_a_field() {
     assert!(super::super::render(&p, TunnelState::Down).is_ok());
 
     let error = check_policy(&p).expect_err("an invalid split-tunnel CIDR must be refused");
-    assert!(error.to_string().contains("192.168.1.0/33"), "{error}");
+    assert!(
+        error.to_string().contains("split_tunnel_cidrs[0]"),
+        "{error}"
+    );
 }
 
 /// Without a LAN interface no split-tunnel bypass is rendered, but the CIDRs
@@ -91,7 +94,10 @@ fn a_policy_check_refuses_an_invalid_split_tunnel_cidr_without_a_lan() {
     p.split_tunnel_cidrs = vec!["192.168.1.0/24".into(), "fd00::/129".into()];
 
     let error = check_policy(&p).expect_err("an invalid split-tunnel CIDR must be refused");
-    assert!(error.to_string().contains("fd00::/129"), "{error}");
+    assert!(
+        error.to_string().contains("split_tunnel_cidrs[1]"),
+        "{error}"
+    );
     assert!(super::super::render(&p, TunnelState::Up).is_err());
 }
 
@@ -118,11 +124,11 @@ fn a_policy_check_renders_every_tunnel_state() {
 }
 
 #[test]
-fn the_public_parser_names_the_refused_entry() {
+fn the_public_parser_describes_the_refused_entry_without_repeating_it() {
     assert!(parse_network("10.0.0.0/8").is_ok());
     assert!(parse_network("2001:db8::/32").is_ok());
     let error = parse_network("2001:db8::/129").expect_err("prefix beyond 128");
-    assert!(error.to_string().contains("`2001:db8::/129`"), "{error}");
+    assert!(error.to_string().contains("14 characters"), "{error}");
 }
 
 /// The WireGuard listener is in `input` (traffic towards the gateway),
@@ -570,7 +576,7 @@ fn an_invalid_captive_portal_gateway_is_refused_without_a_lan() {
         let error = super::super::render(&p, TunnelState::CaptivePortal)
             .expect_err("an invalid captive-portal gateway must be refused");
         assert!(
-            error.to_string().contains("192.0.2.1/33"),
+            error.to_string().contains("captive_portal_gateway"),
             "lan {lan_ifaces:?}: {error}"
         );
         assert!(check_policy(&p).is_err(), "lan {lan_ifaces:?}");

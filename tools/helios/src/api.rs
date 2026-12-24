@@ -168,13 +168,36 @@ pub async fn post_json<B: Serialize, T: DeserializeOwned>(
     decode_response(status, &text, path)
 }
 
+/// The gateway answered, with an error status.
+#[derive(Debug)]
+pub(crate) struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Reads the answer to a request already sent: a refusal is plain text, and
+/// is surfaced with its status instead of failing to parse.
+pub(crate) async fn read_response<T: DeserializeOwned>(
+    response: reqwest::Response,
+    path: &str,
+) -> Result<T> {
+    let status = response.status();
+    let text = response.text().await.context("unreadable response body")?;
+    decode_response(status, &text, path)
+}
+
 fn decode_response<T: DeserializeOwned>(
     status: reqwest::StatusCode,
     text: &str,
     path: &str,
 ) -> Result<T> {
     if !status.is_success() {
-        anyhow::bail!("{} : {}", status, text.trim());
+        return Err(Refused(format!("{} : {}", status, text.trim())).into());
     }
     serde_json::from_str(text)
         .with_context(|| format!("unexpected JSON response from {path}: {text}"))

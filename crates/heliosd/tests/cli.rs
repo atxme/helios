@@ -106,8 +106,10 @@ fn status_displays_gateway_and_peer_details_without_disclosing_secrets() {
     assert_eq!(fs::read_to_string(config).unwrap(), original);
 }
 
+/// An address the daemon cannot listen on refuses the file (D-108): `status`
+/// says which field, without repeating the value.
 #[test]
-fn status_keeps_diagnostics_when_the_gateway_address_cannot_bind_the_api() {
+fn status_names_a_gateway_address_the_daemon_cannot_use() {
     let directory = tempfile::tempdir().unwrap();
     fs::write(
         directory.path().join("network.toml"),
@@ -115,13 +117,11 @@ fn status_keeps_diagnostics_when_the_gateway_address_cannot_bind_the_api() {
     )
     .unwrap();
 
-    let printed = stdout(heliosd(directory.path(), &["status"]));
-    let interface = reported(&printed, "web interface");
-    assert!(interface.starts_with("none"));
-    assert!(interface.contains("no IPv4 host"));
-    assert!(!interface.contains("127.0.0.1"));
-    assert_eq!(reported(&printed, "WG address"), "fd00:1:2::1/64");
-    assert_eq!(reported(&printed, "peers"), "1");
+    let output = heliosd(directory.path(), &["status"]);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("wg_address: not an IPv4 address"), "{error}");
+    assert!(!error.contains("fd00:1:2::1"), "{error}");
 }
 
 #[test]

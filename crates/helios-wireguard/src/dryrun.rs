@@ -10,9 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::SystemTime;
 
 use async_trait::async_trait;
-use base64::Engine as _;
 use tracing::info;
-use zeroize::Zeroizing;
 
 use crate::{InterfaceConfig, PeerConfig, PeerStatus, Result, WgError, WireguardBackend};
 
@@ -110,51 +108,29 @@ impl DryRunBackend {
         locked(&self.addresses).clone()
     }
 
-    /// Decodes a 32-byte base64 key, reporting the failure **without** the
-    /// value.
-    fn decode(b64: &str) -> std::result::Result<Vec<u8>, String> {
-        let raw = base64::engine::general_purpose::STANDARD
-            .decode(b64)
-            .map_err(|e| e.to_string())?;
-        if raw.len() == 32 {
-            Ok(raw)
-        } else {
-            Err(format!("length {} instead of 32", raw.len()))
-        }
+    /// Decodes a peer's **public** key. The refused value is not quoted: its
+    /// shape is not checked before it gets here, so it may be a secret.
+    fn decode_public_key(text: &str) -> Result<Vec<u8>> {
+        aether::wg::read_backend_key(text)
+            .map(|key| key.to_vec())
+            .ok_or_else(|| {
+                WgError::BadKey(format!(
+                    "peer public key refused: not a 32-byte key, {}",
+                    crate::value_length(text)
+                ))
+            })
     }
 
-    /// Decodes a peer's **public** key. The failing value is part of the
-    /// message: a public key is an identity, and naming it is what makes the
-    /// error actionable for the operator.
-    fn decode_public_key(b64: &str) -> Result<Vec<u8>> {
-        Self::decode(b64).map_err(|e| WgError::BadKey(format!("`{b64}`: {e}")))
-    }
-
-    /// Validates the gateway's private key under the same rules, and names
-    /// **nothing** on failure.
-    ///
-    /// The previous single helper put the offending value in the message, and
-    /// `up` validates the private key through it: a mistyped key wrote the
-    /// gateway's identity into an error that the orchestrator logs and
-    /// broadcasts to the console (ADR-006 §5).
-    fn check_private_key(b64: &str) -> Result<()> {
-        // Wrap the decoded buffer before checking its length: malformed keys
-        // still contain private material, and the generic public-key helper
-        // would otherwise drop that allocation without wiping it on this
-        // error path.
-        let raw = Zeroizing::new(
-            base64::engine::general_purpose::STANDARD
-                .decode(b64)
-                .map_err(|e| WgError::BadKey(format!("gateway private key: {e}")))?,
-        );
-        if raw.len() == 32 {
-            Ok(())
-        } else {
-            Err(WgError::BadKey(format!(
-                "gateway private key: length {} instead of 32",
-                raw.len()
-            )))
-        }
+    /// Validates the gateway's private key and quotes **nothing** of it on
+    /// failure: the error is logged and broadcast to the console (ADR-006 §5).
+    fn check_private_key(text: &str) -> Result<()> {
+        // The decoded buffer is wiped on drop, refused or not.
+        aether::wg::read_backend_key(text).map(drop).ok_or_else(|| {
+            WgError::BadKey(format!(
+                "gateway private key refused: not a 32-byte key, {}",
+                crate::value_length(text)
+            ))
+        })
     }
 }
 
@@ -300,6 +276,7 @@ fn is_ipv6_cidr(cidr: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zeroize::Zeroizing;
 
     const KEY_A: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     const KEY_B: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
@@ -382,6 +359,26 @@ mod tests {
             .configure_peer(&peer(KEY_B, "100.64.1.2/32"))
             .await
             .is_err());
+    }
+
+    /// The kernel backend reads a key written as 64 hexadecimal characters;
+    /// the simulation must not refuse what the target accepts.
+    #[tokio::test]
+    async fn a_hexadecimal_key_is_read_like_the_kernel_backend_does() {
+        const HEX: &str = "0101010101010101010101010101010101010101010101010101010101010101";
+        let be = DryRunBackend::new();
+        let mut cfg = iface();
+        cfg.private_key = Zeroizing::new(HEX.into());
+        be.up(&cfg, &[peer(HEX, "100.64.1.2/32")])
+            .await
+            .expect("hexadecimal keys");
+        be.sync_peers(&[peer(HEX, "100.64.1.2/32")])
+            .await
+            .expect("hexadecimal peer key");
+        be.configure_peer(&peer(HEX, "100.64.1.2/32"))
+            .await
+            .expect("hexadecimal peer key");
+        assert_eq!(be.peers().await.unwrap()[0].public_key, [1; 32]);
     }
 
     #[tokio::test]
@@ -502,5 +499,39 @@ mod tests {
 
         be.up(&iface(), &[]).await.unwrap();
         assert_eq!(be.interface_addresses(), ["100.64.0.1/10"]);
+    }
+
+    /// A 64-character near-hexadecimal key and a malformed base64 one: the two
+    /// shapes a misplaced secret takes (D-101).
+    #[tokio::test]
+    async fn a_refused_key_is_never_quoted() {
+        let be = DryRunBackend::new();
+        for witness in [
+            "d101d101d101d101d101d101d101d101d101d101d101d101d101d101d101d10g",
+            "D101+Witness/SecretKeyMaterialDoNotPrint01!=",
+        ] {
+            let refused = peer(witness, "100.64.1.2/32");
+            let mut gateway = iface();
+            gateway.private_key = Zeroizing::new(witness.into());
+            for error in [
+                be.up(&iface(), std::slice::from_ref(&refused)).await,
+                be.sync_peers(std::slice::from_ref(&refused)).await,
+                be.configure_peer(&refused).await,
+                be.up(&gateway, &[]).await,
+            ] {
+                let error = error.expect_err("must be refused");
+                for text in [format!("{error}"), format!("{error:?}")] {
+                    assert!(!text.contains(witness), "{text}");
+                    assert!(!text.contains("symbol"), "{text}");
+                    assert!(text.contains("not a 32-byte key"), "{text}");
+                }
+                assert!(
+                    error
+                        .to_string()
+                        .contains(&format!("{} characters", witness.len())),
+                    "{error}"
+                );
+            }
+        }
     }
 }

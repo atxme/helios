@@ -144,7 +144,7 @@ pub struct PeerRevokeRequest {
 /// configuration is known.
 pub async fn peer_admit(
     State(s): State<AppState>,
-    Json(body): Json<PeerAdmitRequest>,
+    SafeJson(body): SafeJson<PeerAdmitRequest>,
 ) -> Result<Json<PeerSummary>, (StatusCode, String)> {
     network::settle(&s).await?;
     let (mut updated, basis) = running_copy(&s).await;
@@ -319,7 +319,7 @@ async fn running_copy(s: &AppState) -> (aether::NetworkConfig, network::EditBasi
 /// handshake attempt, there is no revocation list (ADR-004).
 pub async fn peer_revoke(
     State(s): State<AppState>,
-    Json(body): Json<PeerRevokeRequest>,
+    SafeJson(body): SafeJson<PeerRevokeRequest>,
 ) -> Result<Json<Revocation>, (StatusCode, String)> {
     let (peer, unlocked) = apply_revocation(&s, &body.name).await?;
 

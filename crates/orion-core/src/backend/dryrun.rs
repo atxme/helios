@@ -16,7 +16,7 @@ use crate::config::ClientProfile;
 use crate::dns::{decide, DnsDecision};
 use crate::events::{ClientEvent, DnsCheck};
 
-use super::{EventSink, HandshakeReading, VpnBackend};
+use super::{handshake_age, EventSink, HandshakeReading, VpnBackend};
 
 /// Sentinel: "transfer counter unreadable".
 const NO_COUNTER: u64 = u64::MAX;
@@ -44,8 +44,15 @@ pub struct DryRunBackend {
     rekeyed: std::sync::Mutex<Vec<Option<SecretString>>>,
     /// `true` = every `rekey_peer` fails (rollback tests).
     fail_rekey: AtomicBool,
+    /// `true` = `rekey_peer` poses the peer, then fails as a routing step that
+    /// follows the pose does (tests only).
+    #[cfg(test)]
+    fail_routing: AtomicBool,
     /// Simulated bytes sent plus received since the peer was registered.
     transfer: AtomicU64,
+    /// Run once, right after the next transfer reading (tests only).
+    #[cfg(test)]
+    after_transfer_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// The tunnel MTU the simulation reports, `None` until a test sets one.
     tunnel_mtu: std::sync::Mutex<Option<u32>>,
     /// The resolver proposal the gateway sent, with the name of the profile it
@@ -76,7 +83,11 @@ impl Default for DryRunBackend {
             hold_handshakes: AtomicBool::new(false),
             rekeyed: std::sync::Mutex::new(Vec::new()),
             fail_rekey: AtomicBool::new(false),
+            #[cfg(test)]
+            fail_routing: AtomicBool::new(false),
             transfer: AtomicU64::new(0),
+            #[cfg(test)]
+            after_transfer_read: std::sync::Mutex::new(None),
             tunnel_mtu: std::sync::Mutex::new(None),
             gateway_dns: std::sync::Mutex::new(None),
             dns_applied: std::sync::Mutex::new(None),
@@ -108,6 +119,21 @@ impl DryRunBackend {
         )]
         let aged = age.map(|age| std::time::SystemTime::now() - age);
         *self.handshake_slot() = aged;
+    }
+
+    /// Forces the stamp of the last handshake, which may be later than now.
+    #[cfg(test)]
+    pub(crate) fn set_handshake_at(&self, at: std::time::SystemTime) {
+        *self.handshake_slot() = Some(at);
+    }
+
+    /// Runs `hook` between the next transfer reading and its use.
+    #[cfg(test)]
+    pub(crate) fn after_next_transfer_read(&self, hook: impl FnOnce() + Send + 'static) {
+        *self
+            .after_transfer_read
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(hook));
     }
 
     /// Makes every handshake read fail, as an unreadable data plane does.
@@ -172,6 +198,12 @@ impl DryRunBackend {
     /// Makes every following `rekey_peer` fail (rollback tests).
     pub fn fail_rekeys(&self, fail: bool) {
         self.fail_rekey.store(fail, Ordering::SeqCst);
+    }
+
+    /// Makes every following `rekey_peer` pose the peer and then fail.
+    #[cfg(test)]
+    pub(crate) fn fail_routing_after_rekey(&self, fail: bool) {
+        self.fail_routing.store(fail, Ordering::SeqCst);
     }
 
     /// Sets the tunnel MTU the simulation reports (`None` = unknown).
@@ -396,22 +428,36 @@ impl VpnBackend for DryRunBackend {
             "info",
             "[dry-run] pair réinscrit — session WireGuard réinitialisée".to_string(),
         ));
+        #[cfg(test)]
+        if self.fail_routing.load(Ordering::SeqCst) {
+            anyhow::bail!("[dry-run] routage du pair refusé");
+        }
         Ok(())
     }
 
     async fn transfer_bytes(&self) -> Option<u64> {
-        match self.transfer.load(Ordering::SeqCst) {
+        let read = match self.transfer.load(Ordering::SeqCst) {
             NO_COUNTER => None,
             bytes => Some(bytes),
+        };
+        #[cfg(test)]
+        {
+            let hook = self
+                .after_transfer_read
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            if let Some(hook) = hook {
+                hook();
+            }
         }
+        read
     }
 
     async fn last_handshake_age(&self) -> Option<Duration> {
         let last = (*self.handshake_slot())?;
         // Whole seconds, as the simulation always reported them.
-        let age = std::time::SystemTime::now()
-            .duration_since(last)
-            .unwrap_or_default();
+        let age = handshake_age(last, std::time::SystemTime::now())?;
         Some(Duration::from_secs(age.as_secs()))
     }
 

@@ -885,3 +885,92 @@ async fn a_refused_status_relays_its_class_and_no_channel_is_unavailable() {
         operator_status(State(state_with(None)), Extension(operator_caller_at(true))).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+/// Every field of every event emitted on this thread, rendered into one text.
+#[derive(Clone, Default)]
+struct Journal(Arc<Mutex<String>>);
+
+impl tracing::Subscriber for Journal {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        struct Text<'a>(&'a mut String);
+        impl tracing::field::Visit for Text<'_> {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                use std::fmt::Write as _;
+                let _ = write!(self.0, "{}={value:?} ", field.name());
+            }
+        }
+        event.record(&mut Text(&mut self.0.lock().unwrap()));
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// The parser's message quotes values of a refused body: the journal keeps
+/// its kind and position only (D-108), with the same status as before.
+#[tokio::test]
+async fn a_refused_certificate_body_is_journalled_without_its_values() {
+    const WITNESS: &str = "D108+Witness/SecretKeyMaterialDoNotPrint012=";
+    let journal = Journal::default();
+    let _capture = tracing::subscriber::set_default(journal.clone());
+    let body = || Bytes::from(format!("\"{WITNESS}\""));
+    let state = || State(state_with(None));
+    let caller = || Extension(operator_caller_at(true));
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(
+        axum::http::header::AUTHORIZATION,
+        "Bearer submit".parse().unwrap(),
+    );
+
+    let statuses = [
+        (
+            "commit refused",
+            stage_commit(state(), caller(), body()).await,
+        ),
+        (
+            "renewal refused",
+            renewal_request(state(), caller(), body()).await.status(),
+        ),
+        (
+            "trust update refused",
+            trust_update(state(), caller(), body()).await.status(),
+        ),
+        (
+            "unreadable result",
+            operator_signer_result(
+                state(),
+                caller(),
+                axum::extract::Path(OPERATION_HEX.into()),
+                headers,
+                body(),
+            )
+            .await
+            .status(),
+        ),
+        (
+            "unreadable opening",
+            operator_open(state(), caller(), body()).await.status(),
+        ),
+        (
+            "gateway publication refused",
+            operator_gateway_publish(state(), caller(), body())
+                .await
+                .status(),
+        ),
+    ];
+
+    let journal = journal.0.lock().unwrap().clone();
+    for (line, status) in statuses {
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{line}");
+        assert!(journal.contains(line), "{line}: {journal}");
+    }
+    assert!(!journal.contains("SecretKeyMaterial"), "{journal}");
+    assert!(journal.contains("line 1"), "{journal}");
+}

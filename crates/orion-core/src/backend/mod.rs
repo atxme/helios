@@ -58,6 +58,18 @@ pub mod wireguard;
 /// flap at the slightest jitter (ADR-001 §3).
 pub const HANDSHAKE_STALE_AFTER: Duration = Duration::from_secs(150);
 
+/// Age of a handshake stamped `last`, read on the wall clock at `now`.
+///
+/// A stamp ahead of `now` means the clock stepped back since. Up to
+/// [`HANDSHAKE_STALE_AFTER`] ahead it is tolerated and reads as just made;
+/// further ahead it proves no presence, and there is no age to give.
+fn handshake_age(last: std::time::SystemTime, now: std::time::SystemTime) -> Option<Duration> {
+    match now.duration_since(last) {
+        Ok(age) => Some(age),
+        Err(ahead) => (ahead.duration() <= HANDSHAKE_STALE_AFTER).then_some(Duration::ZERO),
+    }
+}
+
 /// Event sink: the backend pushes its state transitions and logs here.
 /// The Tauri shell provides an implementation that relays to the frontend.
 pub type EventSink = Arc<dyn Fn(ClientEvent) + Send + Sync>;

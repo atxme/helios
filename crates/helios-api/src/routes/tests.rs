@@ -492,7 +492,7 @@ async fn command_routes_forward_the_exact_intent() {
     assert!(
         split_tunnel_set(
             State(app.clone()),
-            Json(SplitTunnelRequest {
+            SafeJson(SplitTunnelRequest {
                 cidrs: vec!["10.0.0.0/8".into()]
             }),
         )
@@ -519,25 +519,25 @@ async fn set_split_tunnel(
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     split_tunnel_set(
         State(app.clone()),
-        Json(SplitTunnelRequest {
+        SafeJson(SplitTunnelRequest {
             cidrs: cidrs.iter().map(|cidr| cidr.to_string()).collect(),
         }),
     )
     .await
 }
 
-/// A CIDR the ruleset compiler would refuse is answered `400`, naming it, and
-/// never reaches the orchestrator — which has no way to report it back.
+/// A CIDR the ruleset compiler would refuse is answered `400`, naming its
+/// position, and never reaches the orchestrator — which has no way to report it back.
 #[tokio::test]
 async fn an_invalid_split_tunnel_cidr_is_refused_before_the_orchestrator() {
     let (app, mut cmd_rx) = app_state(TunnelState::Up);
 
     for (cidrs, refused) in [
-        (vec!["10.0.0.0/33"], "10.0.0.0/33"),
-        (vec!["fd00::/129"], "fd00::/129"),
+        (vec!["10.0.0.0/33"], "cidrs[0]"),
+        (vec!["fd00::/129"], "cidrs[0]"),
         (
             vec!["192.168.1.0/24", "not-a-cidr", "fd00::/64"],
-            "not-a-cidr",
+            "cidrs[1]",
         ),
     ] {
         let (status, message) = set_split_tunnel(&app, &cidrs)
@@ -545,7 +545,7 @@ async fn an_invalid_split_tunnel_cidr_is_refused_before_the_orchestrator() {
             .err()
             .unwrap_or_else(|| panic!("{cidrs:?} must be refused"));
         assert_eq!(status, StatusCode::BAD_REQUEST, "{cidrs:?}");
-        assert!(message.contains(&format!("`{refused}`")), "{message}");
+        assert!(message.contains(refused), "{cidrs:?}: {message}");
     }
 
     assert!(
@@ -976,7 +976,7 @@ async fn a_revocation_is_applied_past_a_kept_file_lock() {
 
     let response = peers::peer_revoke(
         State(state),
-        Json(serde_json::from_value(serde_json::json!({ "name": name })).expect("request")),
+        SafeJson(serde_json::from_value(serde_json::json!({ "name": name })).expect("request")),
     )
     .await
     .unwrap_or_else(|(status, message)| panic!("{status}: {message}"));

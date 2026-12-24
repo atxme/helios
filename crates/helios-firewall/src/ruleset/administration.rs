@@ -8,7 +8,7 @@
 use aether::{FirewallPolicy, Result};
 
 use super::ChainKind::Input;
-use super::{parse_network, Match, Rule, Verdict, L4};
+use super::{parse_listed, Match, Rule, Verdict, L4};
 
 pub(super) fn admin_api(rules: &mut Vec<Rule>, policy: &FirewallPolicy) {
     // ── Administration: the API must only be reachable through the tunnel ──
@@ -48,11 +48,11 @@ pub(super) fn admin_api(rules: &mut Vec<Rule>, policy: &FirewallPolicy) {
 
 pub(super) fn ssh_sources(rules: &mut Vec<Rule>, policy: &FirewallPolicy) -> Result<()> {
     // ── Administrative SSH, regardless of tunnel state ───────────────────────
-    for src in &policy.allow_ssh_from {
+    for (index, src) in policy.allow_ssh_from.iter().enumerate() {
         rules.push(Rule::new(
             Input,
             vec![
-                Match::SourceNet(parse_network(src)?),
+                Match::SourceNet(parse_listed("allow_ssh_from", index, src)?),
                 Match::DestPort {
                     port: 22,
                     proto: L4::Tcp,

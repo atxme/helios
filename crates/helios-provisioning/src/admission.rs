@@ -58,7 +58,7 @@ pub enum AdmissionError {
     /// mTLS resolution towards a peer is total only because of it.
     #[error(
         "this {kind} key-negotiation certificate is already admitted for « {name} » \
-         (WireGuard key {existing_key}); refused for WireGuard key {refused_key}"
+         (WireGuard key {existing_key}); refused for the key supplied"
     )]
     IdentityTaken {
         kind: &'static str,
@@ -73,7 +73,7 @@ pub enum AdmissionError {
     ReadmissionDiffers(String),
     #[error("« {name} » is admitted without a readable address: {source}")]
     UndeclaredAddress { name: String, source: AddressError },
-    #[error("no peer named « {0} »")]
+    #[error("{}", unknown_peer(.0))]
     Unknown(String),
     #[error("VIP assignment impossible: {0}")]
     Ipam(#[from] crate::ipam::IpamError),
@@ -89,6 +89,18 @@ pub enum AdmissionError {
          by editing network.toml locally"
     )]
     FloorBelowMlKem(ProtectionMode),
+}
+
+/// The name asked for is not an admitted one: it is repeated only when it
+/// cannot be a secret pasted by mistake.
+fn unknown_peer(name: &str) -> String {
+    match aether::error::quotable_name(name) {
+        Some(name) => format!("no peer named « {name} »"),
+        None => format!(
+            "no peer by that name ({})",
+            aether::error::value_length(name)
+        ),
+    }
 }
 
 /// What an admission did to the peer table.
@@ -401,6 +413,29 @@ mod tests {
             Some(&pq_fingerprint(public_key)),
             ProtectionMode::MlKem,
         )
+    }
+
+    /// D-101: a refusal shown to the caller repeats neither the key it
+    /// refused nor a name that could be a secret.
+    #[test]
+    fn a_refusal_never_repeats_an_unaccepted_value() {
+        let witness = "D101+Witness/SecretKeyMaterialDoNotPrint012=";
+        let unknown = AdmissionError::Unknown(witness.into()).to_string();
+        assert!(!unknown.contains("SecretKeyMaterial"), "{unknown}");
+        assert!(unknown.contains("44 characters"), "{unknown}");
+        assert_eq!(
+            AdmissionError::Unknown("laptop".into()).to_string(),
+            "no peer named « laptop »"
+        );
+        let taken = AdmissionError::IdentityTaken {
+            kind: "TLS",
+            name: "laptop".into(),
+            existing_key: "accepted-key".into(),
+            refused_key: witness.into(),
+        }
+        .to_string();
+        assert!(!taken.contains("SecretKeyMaterial"), "{taken}");
+        assert!(taken.contains("accepted-key"), "{taken}");
     }
 
     #[test]

@@ -1389,7 +1389,7 @@ async fn a_failed_renewal_schedules_the_next_attempt() {
     assert_eq!(receipt.failures, 1);
     assert!(receipt
         .next_attempt
-        .is_some_and(|at| at > std::time::Instant::now()));
+        .is_some_and(|pause| pause.holds(Pose::now())));
 }
 
 #[tokio::test]
@@ -1437,7 +1437,10 @@ async fn at_one_hundred_percent_the_psk_is_erased_and_renewals_stop() {
         assert!(receipt.next_attempt.is_none());
     }
     assert!(!ctrl.renewing.load(Ordering::SeqCst));
-    assert!(dry.rekeyed_psks().is_empty());
+    // One re-registration, under a key that is not the expired PSK.
+    let rekeyed = dry.rekeyed_psks();
+    assert_eq!(rekeyed.len(), 1);
+    assert!(rekeyed[0].is_some() && rekeyed[0] != secret(OLD_PSK));
     assert_eq!(
         lines
             .lock()
@@ -1907,7 +1910,7 @@ async fn a_narrow_tunnel_renews_through_the_public_port() {
     assert_eq!(receipt.failures, 1);
     assert!(receipt
         .next_attempt
-        .is_some_and(|at| at > std::time::Instant::now()));
+        .is_some_and(|pause| pause.holds(Pose::now())));
     drop(installed);
 
     // The renegotiation has no identity to run with, so it fails. Whatever
@@ -2043,7 +2046,7 @@ async fn a_narrow_renegotiation_failing_before_any_install_restores_nothing() {
 fn a_receipt_follows_the_candidate_whose_confirmation_left() {
     let mut started = InstalledNegotiation::new([7; 16], profile(), profile(), Some(0));
     started.failures = 2;
-    let deferred = std::time::Instant::now() + Duration::from_secs(120);
+    let deferred = renewal::Backoff::start(Pose::now(), Duration::from_secs(120));
     started.next_attempt = Some(deferred);
     let mut slot = Some(started);
 
@@ -2341,3 +2344,6 @@ async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
 }
 
 mod activation;
+mod expiry;
+mod future_handshake;
+mod promotion;

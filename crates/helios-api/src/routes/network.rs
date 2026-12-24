@@ -136,14 +136,20 @@ pub struct GatewayKeyRequest {
 /// key never travels all the way to the TPM.
 pub async fn gateway_key_set(
     State(s): State<AppState>,
-    Json(body): Json<GatewayKeyRequest>,
+    SafeJson(body): SafeJson<GatewayKeyRequest>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     use base64::Engine as _;
 
     let key = body.private_key.expose().trim();
     let raw = base64::engine::general_purpose::STANDARD
         .decode(key)
-        .map_err(|e| (StatusCode::BAD_REQUEST, format!("undecodable key: {e}")))?;
+        // The decoder's error names a byte of the private key.
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                "undecodable key: not standard base64".to_string(),
+            )
+        })?;
     if raw.len() != 32 {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -179,9 +185,12 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// `409 Conflict` and nothing is written: the tunnel prefix is applied at
 /// startup only, so it is changed in `network.toml` followed by a restart. A
 /// body whose firewall policy does not compile — an invalid split-tunnel CIDR
-/// or SSH source — is refused with `400 Bad Request`, also before any write.
-/// So is a body that changes the certificate pins of a peer the certificate
-/// registry has another record of (V5 spec §11.1).
+/// or SSH source — or which [`NetworkConfig::validate`] refuses — a malformed
+/// peer key or `wg_address`, a duplicate VIP — or which supplies a private key
+/// or a static PSK that is not a 32-byte key, is refused with
+/// `400 Bad Request`, also before any write.
+/// A body that changes the certificate pins of a peer the certificate registry
+/// has another record of is refused with `409 Conflict` (V5 spec §11.1).
 /// A body supplying a PSK its peer held before is refused with `409 Conflict`
 /// too: the orchestrator would set it aside. The static PSK last supplied,
 /// repeated under the same identity, is accepted and changes nothing.
@@ -192,7 +201,7 @@ pub async fn network_get(State(s): State<AppState>) -> Json<NetworkConfigView> {
 /// declares that peer again.
 pub async fn network_set(
     State(s): State<AppState>,
-    Json(mut new_config): Json<NetworkConfig>,
+    SafeJson(mut new_config): SafeJson<NetworkConfig>,
 ) -> Result<Json<CmdResponse>, (StatusCode, String)> {
     // `GET /api/network` exposes neither the private key nor the PSKs: a
     // configuration read back and reposted by the UI therefore necessarily
@@ -201,6 +210,11 @@ pub async fn network_set(
     // the sealed vault and every negotiated PSK — the gateway would stay up,
     // then every handshake would fail with nothing tying the failure to the
     // setting that caused it.
+    // Judged on the body alone, before the adoption fills it with the running
+    // secrets, which come from the vault and the table.
+    let supplied_shape = new_config
+        .check_private_key_shape()
+        .and_then(|()| new_config.check_static_psk_shape());
     settle(&s).await?;
     let (basis, repinned) = {
         let running = s.network.read().await;
@@ -212,16 +226,18 @@ pub async fn network_set(
         new_config.adopt_runtime_secrets_from(&running);
         // Under the same read, before anything is written. The orchestrator
         // checks again, for a write that lands in between.
-        if let Some(peer) = new_config.peers.iter().find(|peer| {
+        if let Some((index, peer)) = new_config.peers.iter().enumerate().find(|(_, peer)| {
             basis.supplied_psks.contains(&peer.public_key)
                 && refused_psk(&s.admission_epochs, &running, peer)
         }) {
+            // The body is not validated: neither its key nor a name that
+            // could be a secret is repeated.
             return Err((
                 StatusCode::CONFLICT,
                 format!(
-                    "PSK of peer {} ({}) refused: the peer held it before and it is not \
-                     the static PSK last supplied for it under this identity; supply a new one",
-                    peer.name, peer.public_key
+                    "PSK of {} refused: the peer held it before and it is not the static PSK \
+                     last supplied for it under this identity; supply a new one",
+                    aether::error::entry_label("peers", index, &peer.name)
                 ),
             ));
         }
@@ -239,14 +255,13 @@ pub async fn network_set(
         )
     };
     if let Some(registry) = &s.trust_update {
-        for peer in &new_config.peers {
+        for (index, peer) in new_config.peers.iter().enumerate() {
             if repinned.contains(&peer.public_key) && registry.contradicts_pins(peer).await {
                 return Err((
                     StatusCode::CONFLICT,
                     format!(
-                        "new certificate pins of peer {} ({}) refused: {}",
-                        peer.name,
-                        peer.public_key,
+                        "new certificate pins of {} refused: {}",
+                        aether::error::entry_label("peers", index, &peer.name),
                         crate::certificates::PINS_HELD_BY_REGISTRY
                     ),
                 ));
@@ -258,6 +273,14 @@ pub async fn network_set(
     // configuration, so writing this one would answer "ok" for a change that
     // is not in force, and leave it in the file for the next start.
     ruleset::check_policy(&new_config.firewall_policy()).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("network configuration refused: {error}"),
+        )
+    })?;
+    // The rules the write would refuse it on: a refusal of the body, not a
+    // failure of the gateway.
+    new_config.validate().and(supplied_shape).map_err(|error| {
         (
             StatusCode::BAD_REQUEST,
             format!("network configuration refused: {error}"),

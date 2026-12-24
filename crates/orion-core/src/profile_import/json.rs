@@ -3,6 +3,8 @@
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+use aether::error::quotable_name;
+
 use aether::key_negotiation::{EnrollmentDocument, ProtectionMode, ENROLLMENT_DOCUMENT_VERSION};
 
 use crate::{ClientProfile, KeyNegotiationSettings, DEFAULT_ALLOWED_IPS, DEFAULT_KEEPALIVE_SECS};
@@ -184,16 +186,43 @@ impl From<JsonProfile> for ClientProfile {
     }
 }
 
+/// A `serde_json` refusal without the values it quotes: the document may hold
+/// a private key or a PSK. What is kept is the position and the field, when
+/// the message names one of them.
+fn without_values(context: &str, error: &serde_json::Error) -> anyhow::Error {
+    let message = error.to_string();
+    let quoted = |prefix: &str| {
+        let name = message.strip_prefix(prefix)?.split_once('`')?.0;
+        // The name of an unknown field comes from the document.
+        let is_field = (1..=40).contains(&name.len())
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+        is_field.then(|| format!(" : {prefix}{name}`"))
+    };
+    let field = ["missing field `", "duplicate field `", "unknown field `"]
+        .into_iter()
+        .find_map(quoted)
+        .unwrap_or_default();
+    // A value converted from an already parsed one carries no position.
+    let position = match error.line() {
+        0 => String::new(),
+        line => format!(" (ligne {line}, colonne {})", error.column()),
+    };
+    anyhow::anyhow!("{context}{field}{position}")
+}
+
 pub(super) fn parse_json(contents: &str) -> Result<ParsedJson> {
     // Reading the header first guarantees an intelligible version error even
     // if a future version entirely changes the shape of `profile`.
-    let header: JsonHeader =
-        serde_json::from_str(contents).context("document JSON Orion invalide")?;
+    let header: JsonHeader = serde_json::from_str(contents)
+        .map_err(|error| without_values("document JSON Orion invalide", &error))?;
     if header.format != PROFILE_IMPORT_FORMAT {
-        anyhow::bail!(
-            "format JSON non reconnu : « {} » au lieu de « {PROFILE_IMPORT_FORMAT} »",
-            header.format
+        let found = quotable_name(&header.format).map_or_else(
+            || format!("une valeur de {} caractères", header.format.chars().count()),
+            |format| format!("« {format} »"),
         );
+        anyhow::bail!("format JSON non reconnu : {found} au lieu de « {PROFILE_IMPORT_FORMAT} »");
     }
     match (header.version, header.format_version) {
         (Some(PROFILE_IMPORT_VERSION), None) => parse_v1(contents),
@@ -213,8 +242,8 @@ fn parse_v1(contents: &str) -> Result<ParsedJson> {
     // Decided on the raw value, before the typed parse: the fields that made
     // a v1 document Helios no longer exist in [`JsonProfile`], and a refusal
     // on an unknown field would not say what to do instead.
-    let raw: serde_json::Value =
-        serde_json::from_str(contents).context("document JSON Orion invalide")?;
+    let raw: serde_json::Value = serde_json::from_str(contents)
+        .map_err(|error| without_values("document JSON Orion invalide", &error))?;
     if let Some(profile) = raw.get("profile").and_then(serde_json::Value::as_object) {
         let declared_helios = profile
             .get("type")
@@ -228,8 +257,8 @@ fn parse_v1(contents: &str) -> Result<ParsedJson> {
             anyhow::bail!("{UNSIGNED_HELIOS_DOCUMENT}");
         }
     }
-    let envelope: JsonEnvelope =
-        serde_json::from_str(contents).context("document JSON Orion invalide")?;
+    let envelope: JsonEnvelope = serde_json::from_str(contents)
+        .map_err(|error| without_values("document JSON Orion invalide", &error))?;
     Ok(ParsedJson {
         profile: into_client_profile(envelope.profile)?,
         enrollment: None,
@@ -245,7 +274,7 @@ fn parse_v5(contents: &str) -> Result<ParsedJson> {
         .map_err(|error| anyhow::anyhow!("document Orion signé illisible : {error}"))?;
     let profile: JsonProfile =
         serde_json::from_value(serde_json::Value::Object(document.profile.clone()))
-            .context("profil du document signé invalide")?;
+            .map_err(|error| without_values("profil du document signé invalide", &error))?;
     if !profile.private_key.is_empty() {
         anyhow::bail!(
             "un document signé ne porte jamais de clé privée : celle de ce poste n'a pas quitté \

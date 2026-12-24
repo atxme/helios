@@ -180,12 +180,11 @@ async fn probe(client: &Client, base: &str) -> Gateway {
                 peers_total,
             }
         }
-        // The commands themselves still report the full error.
+        // The commands themselves still report the full error. A gateway that
+        // answered, with a refusal or an unreadable view, is not silent.
         Ok(Err(error))
             if error.chain().any(|cause| {
-                cause
-                    .downcast_ref::<reqwest::Error>()
-                    .is_some_and(reqwest::Error::is_decode)
+                cause.is::<crate::api::Refused>() || cause.is::<serde_json::Error>()
             }) =>
         {
             Gateway::Unavailable(Unavailable::Incompatible)

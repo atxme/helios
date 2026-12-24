@@ -262,7 +262,12 @@ fn identity_material(gateway_private_key: &str) -> Result<Zeroizing<Vec<u8>>, St
 
     let raw = base64::engine::general_purpose::STANDARD
         .decode(gateway_private_key.trim())
-        .map_err(|e| StaticPskError::Identity(format!("base64 illisible : {e}")))?;
+        .map_err(|_| {
+            StaticPskError::Identity(format!(
+                "base64 illisible : encodage invalide, {} caractères",
+                gateway_private_key.chars().count()
+            ))
+        })?;
     if raw.len() != 32 {
         return Err(StaticPskError::Identity(format!(
             "{} octets au lieu de 32",
@@ -1478,7 +1483,7 @@ mod tests {
         let table_path = dir.join("static-psk.hvlt");
         let gateway = identity();
         let alice = peer();
-        const LEGACY_IDENTITY: &str = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
+        const LEGACY_IDENTITY: &str = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
 
         let on_disk = aether::NetworkConfig {
             wg_private_key: LEGACY_IDENTITY.into(),
@@ -1489,7 +1494,7 @@ mod tests {
                 address: "100.64.1.2/32".into(),
                 address_v6: None,
                 admin: false,
-                preshared_key: Some("cHNrLXN0YXRpcXVlLWVuLWNsYWly".into()),
+                preshared_key: Some("cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE=".into()),
                 key_negotiation_certificate_sha256: None,
                 key_negotiation_pq_certificate_sha256: None,
                 minimum_key_negotiation_mode: None,
@@ -1504,7 +1509,7 @@ mod tests {
                 "wg_private_key = \"{LEGACY_IDENTITY}\"\nwg_address = \"100.64.0.1/10\"\n\
                  [[peers]]\nname = \"alice\"\npublic_key = \"{alice}\"\n\
                  address = \"100.64.1.2/32\"\nadmin = false\n\
-                 preshared_key = \"cHNrLXN0YXRpcXVlLWVuLWNsYWly\"\n"
+                 preshared_key = \"cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE=\"\n"
             );
             std::fs::write(&network_path, legacy).expect("write the legacy file");
             // What the daemon holds by then: the identity already resolved from
@@ -1521,7 +1526,7 @@ mod tests {
 
         let raw = std::fs::read_to_string(&network_path).expect("reread");
         assert!(
-            !raw.contains("cHNrLXN0YXRpcXVlLWVuLWNsYWly"),
+            !raw.contains("cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE="),
             "le PSK statique est resté dans network.toml :\n{raw}"
         );
         assert!(
@@ -1540,7 +1545,7 @@ mod tests {
                 .get(&alice)
                 .expect("psk")
                 .expose(),
-            "cHNrLXN0YXRpcXVlLWVuLWNsYWly"
+            "cHNrLXN0YXRpcXVlLWVuLWNsYWlyLTMyLW9jdGV0cyE="
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1585,5 +1590,15 @@ mod tests {
             "obtenu : {error}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_identity_gives_no_byte_of_the_key() {
+        let error = identity_material("AAAA!AAA").expect_err("not base64");
+        for text in [format!("{error}"), format!("{error:?}")] {
+            assert!(!text.to_ascii_lowercase().contains("symbol"), "{text}");
+            assert!(!text.contains("offset"), "{text}");
+            assert!(text.contains("8 caractères"), "{text}");
+        }
     }
 }

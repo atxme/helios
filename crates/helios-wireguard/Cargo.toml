@@ -1,6 +1,6 @@
 [package]
 name = "helios-wireguard"
-version = "1.8.7"
+version = "1.8.10"
 publish = false
 edition.workspace = true
 authors.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 description = "Plan de données WireGuard de la gateway Helios : trait + backend dry-run (testable partout) et backend noyau (feature `wireguard`, target-only)."
 
 [dependencies]
+aether = { workspace = true }
 async-trait = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

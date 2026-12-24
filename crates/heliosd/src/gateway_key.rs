@@ -1249,6 +1249,33 @@ mod tests {
         assert_eq!(std::fs::read(path).unwrap(), b"vault marker");
     }
 
+    /// A sealed identity wins over whatever the file carries, so a leftover
+    /// `wg_private_key` that is no key keeps the gateway starting (D-108).
+    #[test]
+    fn a_sealed_vault_starts_beside_an_unreadable_file_key() {
+        if run_isolated_identity_scenario("a_sealed_vault_starts_beside_an_unreadable_file_key") {
+            return;
+        }
+        let dir = identity_dir();
+        let Some(trial) = KeyTrial::start(&dir) else {
+            return;
+        };
+        let tpm = &trial.settings;
+        let secret = boot_secret(tpm);
+        let (private_key, _) = keypair();
+        seal_vault(&secret, &private_key);
+        let file = dir.join("network.toml");
+        std::fs::write(&file, "wg_private_key = \"moved-to-the-vault\"\n").expect("file");
+        // The scenario runs alone in its process.
+        std::env::set_var("HELIOS_NETWORK_CONFIG", &file);
+        let network = NetworkConfig::load().expect("the file loads");
+
+        let resolved = resolve(&network, &BootDecision::Unsealed(secret), tpm);
+
+        assert_eq!(resolved.origin, KeyOrigin::Sealed);
+        assert_eq!(resolved.private_key.expose(), private_key.as_str());
+    }
+
     /// A signed authorization for the current counter restores the identity:
     /// the counter is spent, the key is resealed under the current secret, and
     /// the file is erased.
