@@ -2346,3 +2346,4 @@ async fn a_narrow_renewal_waits_for_a_connection_still_negotiating() {
 mod activation;
 mod expiry;
 mod future_handshake;
+mod promotion;

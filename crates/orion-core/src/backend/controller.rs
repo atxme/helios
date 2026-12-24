@@ -426,6 +426,10 @@ pub struct VpnController {
     /// the only fact that proves the repair worked — a fresh handshake — never
     /// by having attempted one.
     pub(super) stale_renegotiations: Arc<AtomicU32>,
+    /// Negotiations running, each counted by a [`NegotiationInFlight`]. While
+    /// there is one, a handshake promotes nothing: `Up` is announced by the
+    /// negotiation itself, on a verified commit (spec §13 étape 9).
+    negotiations: Arc<AtomicU32>,
     /// Is a PSK renewal in flight? At most one at a time.
     pub(super) renewing: Arc<AtomicBool>,
     /// What a negotiation would present now, read at most once a minute.
@@ -552,6 +556,7 @@ impl VpnController {
             link_lost: Arc::new(AtomicBool::new(false)),
             mounted_profile: Arc::new(Mutex::new(None)),
             stale_renegotiations: Arc::new(AtomicU32::new(0)),
+            negotiations: Arc::new(AtomicU32::new(0)),
             renewing: Arc::new(AtomicBool::new(false)),
             presented_identity: std::sync::Mutex::new(PresentedIdentityCache::default()),
             renewal_task: Mutex::new(None),
@@ -609,6 +614,10 @@ impl VpnController {
     /// that the tunnel is down — the two differ during a negotiation.
     pub async fn mounted_profile(&self) -> Option<String> {
         self.mounted_profile.lock().await.clone()
+    }
+
+    fn negotiating(&self) -> bool {
+        self.negotiations.load(Ordering::SeqCst) > 0
     }
 
     /// Builds a sink that synchronizes internal state **before** relaying
@@ -681,6 +690,11 @@ impl VpnController {
         // Emitting it here rather than in the spawned task is deliberate: the
         // caller must be able to observe the transition as soon as `connect`
         // returns, without racing the task it just started.
+        // Raised before `Connecting` is announced, lowered when the task ends
+        // or is aborted.
+        let negotiation = profile
+            .negotiates()
+            .then(|| NegotiationInFlight::begin(&self.negotiations));
         sink(ClientEvent::state(TunnelState::Connecting));
         let backend = Arc::clone(&self.backend);
         let identities = self.key_negotiation_identities.clone();
@@ -688,6 +702,7 @@ impl VpnController {
         let to_release = Arc::clone(&self.to_release);
         let link_lost = Arc::clone(&self.link_lost);
         let handle = tokio::spawn(async move {
+            let _negotiation = negotiation;
             // Before anything else: the previous profile's release goes out
             // through the tunnel that is still up.
             release_pending(identities.as_ref(), &to_release, &sink).await;
@@ -809,6 +824,11 @@ impl VpnController {
     /// it also has to: without it, this poll would hoist the tunnel back to
     /// `Up` three seconds after the closure was announced.
     ///
+    /// # Not while a negotiation runs
+    ///
+    /// Its candidate completes a handshake before the gateway commits (§13):
+    /// that handshake promotes nothing.
+    ///
     /// # Two outcomes, because the two situations differ
     ///
     /// A stale handshake is recoverable: WireGuard renegotiates on its own once
@@ -851,13 +871,24 @@ impl VpnController {
             // the mere fact of having attempted a renegotiation.
             self.stale_renegotiations.store(0, Ordering::SeqCst);
         }
+        // An expired receipt no longer proves which tunnel carries traffic.
+        let retained_receipt = self
+            .installed
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|receipt| !receipt.expired);
+        // Read on both sides of the state: a negotiation ending between the two
+        // reads has already written its outcome, and one starting has already
+        // raised the count.
+        let was_negotiating = self.negotiating();
         let current = self.state();
-        let retained_receipt = self.installed.lock().await.is_some();
+        let negotiating = was_negotiating || self.negotiating();
         let raw_sink = Arc::clone(&user_sink);
         let sink = self.wrap_sink(user_sink);
 
         match (current, fresh) {
-            (TunnelState::Connecting, true) => {
+            (TunnelState::Connecting, true) if !negotiating => {
                 sink(ClientEvent::state(TunnelState::Up));
             }
             // A same-profile renegotiation may fail before replacing the old
@@ -865,7 +896,7 @@ impl VpnController {
             // returns, the retained receipt proves which negotiated tunnel is
             // carrying traffic; keeping `Failed` would contradict the data
             // plane and would also strand a releasable gateway slot.
-            (TunnelState::Failed, true) if retained_receipt => {
+            (TunnelState::Failed, true) if retained_receipt && !negotiating => {
                 sink(ClientEvent::state(TunnelState::Up));
             }
             // The closure has just been announced by the link watcher, with the
@@ -1190,6 +1221,7 @@ impl VpnController {
         let sink = self.wrap_sink(user_sink);
         sink(ClientEvent::Renewal { in_flight: true });
         flag.announce = Some(Arc::clone(&sink));
+        let negotiation = NegotiationInFlight::begin(&self.negotiations);
         sink(ClientEvent::log(
             "info",
             format!(
@@ -1206,6 +1238,7 @@ impl VpnController {
         let link_lost = Arc::clone(&self.link_lost);
         let handle = tokio::spawn(async move {
             let _flag = flag;
+            let _negotiation = negotiation;
             let progress = Arc::new(NegotiationProgress::renewal());
             let outcome = restoring_on_failure(
                 &backend,
@@ -1335,8 +1368,10 @@ impl VpnController {
         sink(ClientEvent::Renewal { in_flight: true });
         flag.announce = Some(Arc::clone(&sink));
         let owner = DataPlaneOwner::claim(&self.data_plane_epoch);
+        let negotiation = NegotiationInFlight::begin(&self.negotiations);
         let handle = tokio::spawn(async move {
             let _flag = flag;
+            let _negotiation = negotiation;
             run_renewal(
                 &backend,
                 identities.as_ref(),
@@ -1386,6 +1421,23 @@ impl DataPlaneOwner {
 
     pub(super) fn still_held(&self) -> bool {
         self.epoch.load(Ordering::SeqCst) == self.held
+    }
+}
+
+/// One negotiation counted as running, until dropped: on success, on error
+/// and when its task is aborted alike.
+struct NegotiationInFlight(Arc<AtomicU32>);
+
+impl NegotiationInFlight {
+    fn begin(count: &Arc<AtomicU32>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(count))
+    }
+}
+
+impl Drop for NegotiationInFlight {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
