@@ -74,7 +74,8 @@ async fn a_pose_that_failed_midway_keeps_the_tunnel_failed() {
 }
 
 /// Once the previous PSK is put back, the old tunnel is the one the receipt
-/// proves, even when the restore fails after its pose.
+/// proves. A restore that reports a failure, even after its pose, proves
+/// nothing: it cannot be told from one refused before it.
 #[tokio::test(start_paused = true)]
 async fn a_restored_psk_brings_the_tunnel_back_up() {
     for routing_fails in [false, true] {
@@ -108,7 +109,12 @@ async fn a_restored_psk_brings_the_tunnel_back_up() {
 
         let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
 
-        assert_eq!(state, TunnelState::Up, "routing fails: {routing_fails}");
+        let expected = if routing_fails {
+            TunnelState::Connecting
+        } else {
+            TunnelState::Up
+        };
+        assert_eq!(state, expected, "routing fails: {routing_fails}");
     }
 }
 
@@ -161,4 +167,63 @@ async fn an_unconfirmed_renewal_does_not_announce_up_after_a_failure() {
     let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
 
     assert_eq!(state, TunnelState::Connecting);
+}
+
+/// A restore the backend refuses before any pose leaves the candidate on the
+/// driver, after a public-port negotiation as after a renewal in the tunnel.
+#[tokio::test(start_paused = true)]
+async fn a_refused_restore_keeps_the_tunnel_from_being_announced_up() {
+    // Public port: the candidate is posed with `up`.
+    let (dry, ctrl) = holding_a_committed_receipt().await;
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let previous = ctrl
+        .installed
+        .lock()
+        .await
+        .as_ref()
+        .unwrap()
+        .data_plane
+        .duplicate();
+    let progress = Arc::new(NegotiationProgress::renewal());
+    dry.fail_rekeys(true);
+    let outcome = restoring_on_failure(
+        &backend,
+        previous,
+        &sink(),
+        owner(),
+        Arc::clone(&progress),
+        async {
+            assert!(pose_a_candidate(&dry, &ctrl, &progress).await);
+            anyhow::bail!("failed before the confirmation")
+        },
+    )
+    .await;
+    assert!(outcome.is_err());
+    tokio::time::sleep(Duration::from_secs(60)).await;
+
+    let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
+
+    assert_eq!(state, TunnelState::Connecting, "public port");
+
+    // In the tunnel: the candidate is posed with `rekey_peer`.
+    let (dry, ctrl) = holding_a_committed_receipt().await;
+    let backend: Arc<dyn VpnBackend> = dry.clone();
+    let current = ctrl.installed.lock().await.as_ref().unwrap().duplicate();
+    dry.hold_handshakes();
+    let renewal = tokio::spawn(async move {
+        renew_slot(&backend, &current, pending(Ok(())), &sink(), owner())
+            .await
+            .map(|_| ())
+    });
+    while dry.rekeyed_psks().is_empty() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    dry.fail_rekeys(true);
+    assert!(renewal.await.unwrap().is_err(), "no handshake proved it");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(dry.rekeyed_psks(), vec![secret(NEW_PSK)], "not restored");
+
+    let state = after_a_failure_with_a_fresh_handshake(&dry, &ctrl).await;
+
+    assert_eq!(state, TunnelState::Connecting, "in the tunnel");
 }

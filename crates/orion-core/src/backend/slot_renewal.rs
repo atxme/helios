@@ -56,8 +56,8 @@ pub(super) struct PskFate {
     /// The driver no longer holds it: a candidate, or the key an expiry poses,
     /// was put over it.
     pub(super) replaced: bool,
-    /// A negotiation started posing over it, and the pose may have gone
-    /// through in part: the driver can no longer be said to carry it.
+    /// A negotiation or a renewal started posing over it, and no restore has
+    /// succeeded since: the driver can no longer be said to carry it.
     pub(super) pose_attempted: bool,
 }
 
@@ -205,10 +205,13 @@ impl Drop for RestorePrevious {
                     // overwrites a candidate the gateway has rolled back.
                     if let Some(fate) = fate.as_mut() {
                         fate.replaced = false;
-                        fate.pose_attempted = false;
                     }
                     match backend.rekey_peer(&previous, &sink).await {
                         Ok(()) => {
+                            // Only now is the driver known to carry it again.
+                            if let Some(fate) = fate.as_mut() {
+                                fate.pose_attempted = false;
+                            }
                             sink(ClientEvent::log(
                                 "warn",
                                 "renouvellement non abouti : l'ancienne clé post-quantique est \
@@ -305,6 +308,11 @@ pub(super) async fn rekey_and_await_proof(
             Some(fate) => Some(fate.lock().await),
             None => None,
         };
+        // Before the call, as for a negotiation's pose: only a restore that
+        // succeeds proves the driver carries the previous PSK again.
+        if let Some(fate) = replaces.as_mut() {
+            fate.pose_attempted = true;
+        }
         backend
             .rekey_peer(renewed, sink)
             .await
