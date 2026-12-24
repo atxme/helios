@@ -191,8 +191,13 @@ pub async fn network_set(
     // the sealed vault and every negotiated PSK — the gateway would stay up,
     // then every handshake would fail with nothing tying the failure to the
     // setting that caused it.
-    let epochs_seen = {
+    let basis = {
         let running = s.network.read().await;
+        // Read before the adoption, which makes the body's PSKs and the
+        // running ones indistinguishable.
+        let basis = s
+            .admission_epochs
+            .publication_basis(&running, Some(&new_config));
         new_config.adopt_runtime_secrets_from(&running);
         // Refused before anything is written. The orchestrator would not
         // apply such a change anyway, and persisting it here would answer
@@ -202,7 +207,7 @@ pub async fn network_set(
         new_config
             .check_hot_reload(&running)
             .map_err(|refusal| (StatusCode::CONFLICT, refusal.to_string()))?;
-        s.admission_epochs.snapshot()
+        basis
     };
     // Same reasoning for an address the ruleset compiler refuses — a
     // split-tunnel CIDR, an SSH source: the orchestrator keeps the running
@@ -214,7 +219,7 @@ pub async fn network_set(
             format!("network configuration refused: {error}"),
         )
     })?;
-    apply_network(&s, new_config, epochs_seen).await?;
+    apply_network(&s, new_config, basis).await?;
     Ok(Json(CmdResponse::ok()))
 }
 
@@ -236,7 +241,7 @@ pub async fn network_set(
 pub(super) async fn apply_network(
     s: &AppState,
     updated: aether::NetworkConfig,
-    epochs_seen: std::collections::HashMap<String, u64>,
+    basis: aether::PublicationBasis,
 ) -> Result<(), (StatusCode, String)> {
     let persisted = if s.dry_run {
         updated.save_for_development()
@@ -246,10 +251,7 @@ pub(super) async fn apply_network(
     persisted.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     s.cmd_tx
-        .send(OrchestratorCmd::LoadNetworkConfig(
-            Box::new(updated),
-            epochs_seen,
-        ))
+        .send(OrchestratorCmd::LoadNetworkConfig(Box::new(updated), basis))
         .await
         .map_err(|_| {
             (

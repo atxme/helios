@@ -110,7 +110,7 @@ pub(super) fn spawn_network_config_watcher(
             };
 
             let mut merged = from_disk.duplicate();
-            let epochs_seen = {
+            let basis = {
                 let running = shared_network.read().await;
                 merged.adopt_runtime_secrets_from(&running);
                 // The API also rewrites the file: without this comparison,
@@ -133,7 +133,7 @@ pub(super) fn spawn_network_config_watcher(
                     warn!(%refusal, "network.toml changed on disk but cannot be applied live; keeping the running configuration");
                     continue;
                 }
-                admission_epochs.snapshot()
+                admission_epochs.publication_basis(&running, Some(&from_disk))
             };
 
             info!(
@@ -141,10 +141,7 @@ pub(super) fn spawn_network_config_watcher(
                 merged.peers.len()
             );
             if cmd_tx
-                .send(OrchestratorCmd::LoadNetworkConfig(
-                    Box::new(merged),
-                    epochs_seen,
-                ))
+                .send(OrchestratorCmd::LoadNetworkConfig(Box::new(merged), basis))
                 .await
                 .is_err()
             {

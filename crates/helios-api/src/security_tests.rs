@@ -1509,9 +1509,45 @@ async fn every_publishing_route_carries_the_admission_epochs() {
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         match tokio::time::timeout(std::time::Duration::from_secs(10), cmd_rx.recv()).await {
             Ok(Some(OrchestratorCmd::LoadNetworkConfig(_, seen))) => {
-                assert_eq!(seen, expected, "{uri}");
+                assert_eq!(seen.admission_epochs, expected, "{uri}");
             }
             other => panic!("{uri}: unexpected command: {other:?}"),
         }
     }
+}
+
+/// The orchestrator keeps the running PSK over a publication built before it
+/// was written, except one the request itself supplies: the route tells the
+/// two apart before it adopts the runtime secrets.
+#[tokio::test]
+async fn a_config_reload_names_the_psks_the_request_supplies() {
+    let (_lock, path) = isolated_config().await;
+    let supplied = format!(r#","preshared_key":"{}""#, "another-static-psk");
+    let repeated = format!(r#","preshared_key":"{PEER_PSK}""#);
+    for (psk, expected) in [(supplied.as_str(), 1), (repeated.as_str(), 0), ("", 0)] {
+        let (state, mut cmd_rx) = state();
+        state
+            .admission_epochs
+            .record_psk_write("peer-written-earlier");
+        let body = format!(
+            r#"{{"wan_iface":"eth1","peers":[{{"name":"workstation",
+                "public_key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                "address":"100.64.1.2/32","admin":true{psk}}}]}}"#
+        );
+
+        let response = router(state)
+            .oneshot(admin_request("/api/network", &body))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        match cmd_rx.recv().await {
+            Some(OrchestratorCmd::LoadNetworkConfig(_, basis)) => {
+                assert_eq!(basis.supplied_psks.len(), expected, "{psk}");
+                assert_eq!(basis.psk_writes.get("peer-written-earlier"), Some(&1));
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
+    let _ = std::fs::remove_file(&path);
 }

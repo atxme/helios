@@ -79,8 +79,11 @@ impl Gateway {
         let (internal_tx, _internal_rx) = mpsc::channel(1);
         let mut policy = self.running.read().await.firewall_policy();
         let shared_policy = Arc::new(RwLock::new(policy.clone()));
+        let basis = self
+            .epochs
+            .publication_basis(&*self.running.read().await, None);
         within(handle_external_cmd(
-            OrchestratorCmd::LoadNetworkConfig(Box::new(network), self.epochs.snapshot()),
+            OrchestratorCmd::LoadNetworkConfig(Box::new(network), basis),
             &self.running,
             true,
             &self.wireguard,

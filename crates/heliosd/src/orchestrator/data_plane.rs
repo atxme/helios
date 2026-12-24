@@ -351,7 +351,19 @@ pub(super) async fn install_peer_psk(
                 // dropped on success — it used to be a bare `String` that
                 // survived either way (ADR-006 §5).
                 let previous = peer.preshared_key.take();
-                peer.preshared_key = psk.as_ref().map(aether::SecretString::duplicate);
+                // A restore puts back what a candidate displaced, which the
+                // operator has replaced since: theirs stays, and the write
+                // below poses it over the candidate.
+                if restoration && admission_epochs.holds_operator_psk(&public_key) {
+                    warn!(
+                        peer = %public_key,
+                        "restore overtaken by a PSK the operator published: the latter is kept"
+                    );
+                    peer.preshared_key = previous.as_ref().map(aether::SecretString::duplicate);
+                } else {
+                    peer.preshared_key = psk.as_ref().map(aether::SecretString::duplicate);
+                }
+                admission_epochs.record_psk_write(&public_key);
                 previous
             }
         }
@@ -383,7 +395,11 @@ pub(super) async fn install_peer_psk(
 
     match applied {
         Ok(()) => {
-            let action = if psk.is_some() {
+            if !restoration {
+                admission_epochs.forget_operator_psk(&public_key);
+            }
+            // An overtaken restore wrote the operator's PSK, whatever it asked.
+            let action = if psk.is_some() || admission_epochs.holds_operator_psk(&public_key) {
                 "installed"
             } else {
                 "cleared"
@@ -408,6 +424,7 @@ pub(super) async fn install_peer_psk(
                     .find(|p| p.public_key == public_key)
                 {
                     peer.preshared_key = previous;
+                    admission_epochs.record_psk_write(&public_key);
                 }
             }
             warn!(peer = %public_key, "could not install the PSK: {e}");

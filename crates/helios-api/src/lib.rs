@@ -63,7 +63,7 @@ use std::sync::{
 
 use aether::{
     net::Ipv6TunnelStatus, FirewallPolicy, HeliosEvent, InstallPskRequest, NetworkConfig,
-    OrchestratorCmd, TunnelState,
+    OrchestratorCmd, PublicationBasis, TunnelState,
 };
 use axum::{
     body::Body,
@@ -120,20 +120,94 @@ pub struct ConsoleFeeds {
 /// per key removed at least once. A restart empties it together with the
 /// in-memory channel, so no request outlives its table.
 ///
-/// Lock order: a leaf, taken under the transaction and network locks or
-/// alone, and never held across an await.
+/// The handle also counts the PSK writes of each peer (§11.3), in a table of
+/// its own: a write advances no epoch and refuses no PSK request.
+///
+/// Lock order: both are leaves, taken under the transaction and network locks
+/// or alone, and never held across an await.
 #[derive(Clone, Debug, Default)]
-pub struct AdmissionEpochs(Arc<std::sync::Mutex<HashMap<String, u64>>>);
+pub struct AdmissionEpochs {
+    epochs: Arc<std::sync::Mutex<HashMap<String, u64>>>,
+    psks: Arc<std::sync::Mutex<PskWrites>>,
+}
+
+#[derive(Debug, Default)]
+struct PskWrites {
+    /// Writes of each peer's PSK in the running configuration.
+    counts: HashMap<String, u64>,
+    /// Peers whose PSK a publication changed on the operator's word, with no
+    /// candidate posed since.
+    from_operator: std::collections::HashSet<String>,
+}
 
 impl AdmissionEpochs {
     pub fn current(&self, public_key: &str) -> u64 {
         self.lock().get(public_key).copied().unwrap_or(0)
     }
 
-    /// A copy of the table, for a publication to carry. Taken under the read
-    /// of the network configuration that publication is built from.
+    /// A copy of the epoch table.
     pub fn snapshot(&self) -> HashMap<String, u64> {
         self.lock().clone()
+    }
+
+    /// What a publication built from `running` carries. `source` is the file
+    /// or request it comes from, before the runtime secrets are adopted over
+    /// it, and `None` for a copy of the running configuration.
+    ///
+    /// The caller holds the read of the configuration `running` is, so that
+    /// no write falls between the two.
+    pub fn publication_basis(
+        &self,
+        running: &NetworkConfig,
+        source: Option<&NetworkConfig>,
+    ) -> PublicationBasis {
+        let supplied_psks = source
+            .into_iter()
+            .flat_map(|source| &source.peers)
+            .filter(|peer| {
+                peer.preshared_key.is_some()
+                    && running
+                        .peers
+                        .iter()
+                        .find(|known| known.public_key == peer.public_key)
+                        .is_none_or(|known| known.preshared_key != peer.preshared_key)
+            })
+            .map(|peer| peer.public_key.clone())
+            .collect();
+        PublicationBasis {
+            admission_epochs: self.snapshot(),
+            psk_writes: self.psks().counts.clone(),
+            supplied_psks,
+        }
+    }
+
+    /// How many times this peer's PSK was written in memory.
+    pub fn psk_writes(&self, public_key: &str) -> u64 {
+        self.psks().counts.get(public_key).copied().unwrap_or(0)
+    }
+
+    /// Records a write of this peer's PSK in the running configuration.
+    pub fn record_psk_write(&self, public_key: &str) {
+        let mut psks = self.psks();
+        let count = psks.counts.entry(public_key.to_owned()).or_default();
+        // One step per write: u64 cannot be exhausted.
+        *count = count.saturating_add(1);
+    }
+
+    /// Records that a publication applied a PSK the operator supplied.
+    pub fn record_operator_psk(&self, public_key: &str) {
+        self.psks().from_operator.insert(public_key.to_owned());
+    }
+
+    /// Whether the operator's PSK came after the last candidate posed, so
+    /// that a restore must not put an older one over it.
+    pub fn holds_operator_psk(&self, public_key: &str) -> bool {
+        self.psks().from_operator.contains(public_key)
+    }
+
+    /// Records that a candidate or a release was posed since.
+    pub fn forget_operator_psk(&self, public_key: &str) {
+        self.psks().from_operator.remove(public_key);
     }
 
     /// Records that a published configuration removed these keys.
@@ -147,7 +221,13 @@ impl AdmissionEpochs {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, u64>> {
-        self.0
+        self.epochs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn psks(&self) -> std::sync::MutexGuard<'_, PskWrites> {
+        self.psks
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }

@@ -23,7 +23,7 @@ use std::{
 use aether::{
     net::{Ipv6TunnelStatus, Ipv6Unavailable, TunnelPrefixV6},
     FirewallPolicy, HeliosEvent, InstallPskRequest, NetworkConfig, ObserveHandshakeRequest,
-    OrchestratorCmd, TunnelEvent, TunnelState,
+    OrchestratorCmd, PublicationBasis, TunnelEvent, TunnelState,
 };
 use anyhow::Context;
 use helios_api::{ConsoleFeeds, MtuObservation};
